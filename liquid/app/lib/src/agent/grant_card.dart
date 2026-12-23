@@ -4,6 +4,7 @@ import '../controls.dart';
 import '../format.dart';
 import '../owned_subtree.dart';
 import '../rust/api/workspace.dart';
+import '../workspace/host_names.dart';
 import '../workspace/roles.dart' show agentRoleOf;
 import 'agent_card_frame.dart';
 import 'agent_cards.dart';
@@ -46,7 +47,9 @@ class _GrantCardState() extends State<GrantCard> {
     .allowed when _over => const CardLine('Access ended after 7 days'),
     .allowed => _allowed(context),
     .unlinked => CardLine(
-      'Access ended when ${widget.grant.hostName} was unlinked',
+      'Access ended when '
+      '${widget.cards.workspace.hostShown(widget.grant.host, widget.grant.hostName)} '
+      'was unlinked',
     ),
     _ => const CardLine('Denied'),
   };

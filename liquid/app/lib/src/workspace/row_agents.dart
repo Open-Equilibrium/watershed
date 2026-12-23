@@ -65,6 +65,8 @@ class const RowWork(
 
 class const _Refusal(final String reason) implements Exception;
 
+typedef _Reached = ({String? address, HostBackend host});
+
 typedef _Target = ({
   String thread,
   bool busy,
@@ -136,24 +138,71 @@ class RowAgents(final WorkspaceState _workspace, final SessionState _session)
 
   SessionState get session => _session;
 
+  WorkspaceState get workspace => _workspace;
+
   List<BridgeStart> get _starts => _workspace.starts.value;
 
   bool connected(String host) => _session.hostIn(host) != null;
 
-  bool onLinkedHost(String host) => _session.hostAddresses.any(
-    (address) => address != null && _session.lastAnsweredAt(address, host),
-  );
+  bool _connects(String environment, HostBackend host) =>
+      _session.hostsIn(environment).any((at) => identical(at.host, host));
 
-  BridgeHostAccess? accessOn(String host) =>
-      switch (_session.hostIn(host)?.address) {
-        final address? => _asked[address]?.access,
-        null => .ready,
-      };
+  bool onLinkedHost(String host) =>
+      host != _workspace.agentWork.knownHosts.value.thisComputer &&
+      !_session.lastAnsweredAt(null, host);
+
+  Iterable<({String id, String name, String address, bool linked})>
+  get linkedHosts => [
+    for (final address in _session.hostAddresses)
+      if (address != null)
+        (
+          id: _session.environmentOf(address) ?? '',
+          name: _session.hostNameOf(address),
+          address: address,
+          linked: true,
+        ),
+  ];
+
+  BridgeHostAccess? accessOn(String host) => switch (_reached(host)) {
+    (:final address?, host: _) => _asked[address]?.access,
+    (address: null, host: _) => .ready,
+    null => null,
+  };
+
+  _Reached? _reached(String host, [BridgeStart? start]) {
+    final reached = _session.hostsIn(host);
+    if (start?.over case final over?) {
+      final same = reached.where((at) => at.host.pairing == over).firstOrNull;
+      if (same != null || start!.held) return same;
+    }
+    return reached
+            .where((at) => _asked[at.address]?.access != .refused)
+            .firstOrNull ??
+        reached.firstOrNull;
+  }
+
+  Future<Map<String, Object>> _unanswered(String host) async {
+    final failed = <String, Object>{};
+    await Future.wait([
+      for (final (:address, :host) in _session.hostsIn(host))
+        if (address != null)
+          _ask(address, host).then(
+            (_) {},
+            onError: (Object error) {
+              failed[address] = error;
+            },
+          ),
+    ]);
+    return failed;
+  }
 
   Future<BridgeHostAccess> _ask(String address, HostBackend host) {
     final known = _asked[address];
     if (known != null && identical(known.host, host)) return known.answer;
-    final asked = _Asked(host, host.answerTo(_workspace.workspace));
+    final asked = _Asked(
+      host,
+      host.answerTo(_workspace.workspace, _session.hostNameOf(address)),
+    );
     _asked[address] = asked;
     return asked.answer.then(
       (access) {
@@ -178,6 +227,15 @@ class RowAgents(final WorkspaceState _workspace, final SessionState _session)
         _asked.remove(address);
       }
     }
+  }
+
+  void _askAgain() {
+    if (_disposed) return;
+    _asked.removeWhere(
+      (_, asked) => asked.access != null && asked.access != .ready,
+    );
+    _askHosts();
+    notifyListeners();
   }
 
   Future<void> _unlinkForgotten() async {
@@ -206,8 +264,11 @@ class RowAgents(final WorkspaceState _workspace, final SessionState _session)
     if (_disposed) return;
     final before = _addresses;
     _addresses = _session.hostAddresses.toSet();
-    if (!_addresses.containsAll(before)) unawaited(_unlinkForgotten());
-    _askHosts();
+    if (_addresses.containsAll(before)) {
+      _askHosts();
+    } else {
+      unawaited(_unlinkForgotten().whenComplete(_askAgain));
+    }
     _tell();
     notifyListeners();
     _advance();
@@ -301,7 +362,7 @@ class RowAgents(final WorkspaceState _workspace, final SessionState _session)
     for (final start in _starts) {
       if (start.state == .asked ||
           start.state == .refused ||
-          !connected(start.to.host) ||
+          _reached(start.to.host, start) == null ||
           !_handling.add(start.id)) {
         continue;
       }
@@ -330,19 +391,24 @@ class RowAgents(final WorkspaceState _workspace, final SessionState _session)
 
   Future<void> _handle(BridgeStart asked) async {
     if (_disposed) return;
-    final at = _session.hostIn(asked.to.host);
-    if (at == null) return;
     try {
-      if (at.address case final address?) await _ask(address, at.host);
+      final failed = await _unanswered(asked.to.host);
       final start = (await _workspace.workspace.starts())
           .where((known) => known.id == asked.id)
           .firstOrNull;
-      switch (start?.state) {
+      if (start == null) return;
+      final at = _reached(start.to.host, start);
+      if (at == null || _disposed) return;
+      if (at.address case final address?) {
+        if (failed[address] case final error?) throw error;
+        await _ask(address, at.host);
+      }
+      switch (start.state) {
         case .ready || .sending:
-          await _begin(start!, at.host);
+          await _begin(start, at.host);
         case .canceled:
-          await _withdraw(start!, at.host, start.thread!);
-        case .asked || .refused || null:
+          await _withdraw(start, at.host, start.thread!);
+        case .asked || .refused:
           return;
       }
     } on Object catch (error) {
@@ -365,13 +431,28 @@ class RowAgents(final WorkspaceState _workspace, final SessionState _session)
         return _tryLater();
       }
       if (taken) {
-        if (start.state == .ready) {
-          await _workspace.workspace.sendStart(start: start.id, thread: sent);
+        if (start.state == .ready &&
+            !await _workspace.workspace.sendStart(
+              start: start.id,
+              thread: sent,
+              over: host.pairing,
+            )) {
+          return;
         }
         return _accept(start, host, sent);
       }
+      if (start.state == .sending &&
+          !await _workspace.workspace.unsendStart(
+            start: start.id,
+            thread: sent,
+          )) {
+        return;
+      }
     }
-    final order = await _workspace.workspace.startOrder(start: start.id);
+    final order = await _workspace.workspace.startOrder(
+      start: start.id,
+      over: host.pairing,
+    );
     if (order == null) return;
     final title = titled(order.title);
     if (order.stale case final reason?) {
@@ -389,7 +470,7 @@ class RowAgents(final WorkspaceState _workspace, final SessionState _session)
     } on _Refusal catch (refusal) {
       return _refuse(start, host, refusal.reason);
     } on Object catch (error) {
-      if (!identical(_session.hostIn(start.to.host)?.host, host)) return;
+      if (!_connects(start.to.host, host)) return;
       return _refuse(start, host, '$error');
     }
     if (target.busy) {
@@ -402,15 +483,10 @@ class RowAgents(final WorkspaceState _workspace, final SessionState _session)
       );
       return;
     }
-    if (start.state == .sending && start.thread != target.thread) {
-      await _workspace.workspace.unsendStart(
-        start: start.id,
-        thread: start.thread!,
-      );
-    }
     final sends = await _workspace.workspace.sendStart(
       start: start.id,
       thread: target.thread,
+      over: host.pairing,
     );
     if (!sends) return;
     try {
@@ -613,7 +689,7 @@ class RowAgents(final WorkspaceState _workspace, final SessionState _session)
     String thread,
   ) async {
     final ran = await _workspace.edited(
-      _workspace.workspace.acceptStart(start: start.id),
+      _workspace.workspace.acceptStart(start: start.id, over: host.pairing),
     );
     if (_disposed) return;
     if (ran == null) return _withdraw(start, host, thread);
@@ -835,7 +911,7 @@ class RowAgents(final WorkspaceState _workspace, final SessionState _session)
     switch (start.state) {
       .refused => .refused,
       .canceled => .canceling,
-      _ when connected(start.to.host) => .starting,
+      _ when _reached(start.to.host, start) != null => .starting,
       _ => .waiting,
     },
     start: start,

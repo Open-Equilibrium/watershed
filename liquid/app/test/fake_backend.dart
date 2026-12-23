@@ -171,7 +171,13 @@ class FakeAgentHost({FakeSession? session, FakeGit? git})
   void Function()? answered;
 
   @override
-  Future<BridgeHostAccess> answerTo(LiquidWorkspace workspace) async {
+  String? pairing;
+
+  @override
+  Future<BridgeHostAccess> answerTo(
+    LiquidWorkspace workspace,
+    String name,
+  ) async {
     await hook('answer');
     answered?.call();
     return access;
@@ -1447,6 +1453,7 @@ class FakeAgentHost({FakeSession? session, FakeGit? git})
 
 BridgeAgent agentOf(
   String name, {
+  String? id,
   bool named = true,
   String? title,
   String icon = '',
@@ -1456,7 +1463,7 @@ BridgeAgent agentOf(
   String? set,
   BridgePermissions permissions = .supervised,
 }) => BridgeAgent(
-  id: 'agent-$name',
+  id: id ?? 'agent-$name',
   setId: set,
   name: name,
   title: title ?? name,

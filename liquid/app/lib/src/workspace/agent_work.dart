@@ -2,13 +2,14 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 
+import '../rust/api/hosts.dart';
 import '../rust/api/workspace.dart';
 import 'follow.dart';
 import 'workspace_state.dart';
 
 class AgentWork(final WorkspaceState _state) {
   final grants = ValueNotifier<List<BridgeAgentGrant>>(const []);
-  final hostsLinkedBefore = ValueNotifier<Set<String>>(const {});
+  final knownHosts = ValueNotifier(const BridgeKnownHosts(linked: []));
   final proposals = ValueNotifier<List<BridgeProposal>>(const []);
   final drafts = ValueNotifier<Map<String, BridgeApp>>(const {});
 
@@ -59,11 +60,13 @@ class AgentWork(final WorkspaceState _state) {
 
   Future<void> _readGrants() async {
     final answer = await _state.read(query(.agentGrants));
-    final before = await _state.workspace.hostsLinkedBefore();
+    final known = await _state.workspace.knownHosts();
     if (_closed) return;
     grants.value = answer.agentGrants;
-    if (!setEquals(before.toSet(), hostsLinkedBefore.value)) {
-      hostsLinkedBefore.value = before.toSet();
+    final before = knownHosts.value;
+    if (known.thisComputer != before.thisComputer ||
+        !listEquals(known.linked, before.linked)) {
+      knownHosts.value = known;
     }
   }
 
@@ -97,7 +100,7 @@ class AgentWork(final WorkspaceState _state) {
     _subscriptions.clear();
     _appWatch.clear();
     grants.dispose();
-    hostsLinkedBefore.dispose();
+    knownHosts.dispose();
     proposals.dispose();
     drafts.dispose();
   }

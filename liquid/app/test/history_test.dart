@@ -6,6 +6,7 @@ import 'package:liquid/src/rust/api/automation.dart';
 import 'package:liquid/src/rust/api/database.dart';
 import 'package:liquid/src/rust/api/role.dart';
 import 'package:liquid/src/rust/api/section.dart';
+import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/settings_page.dart';
 import 'package:liquid/src/workspace/field_panel.dart' show fieldKindName;
 import 'package:liquid/src/workspace/section/section_model.dart';
@@ -13,6 +14,7 @@ import 'package:liquid/src/workspace/section/section_model.dart';
 import 'automations_test.dart' show addAutomation;
 import 'core_kit.dart';
 import 'core_workspace.dart' show canEdit;
+import 'fake_backend.dart';
 import 'focus_kit.dart';
 import 'row_agents_kit.dart';
 
@@ -206,7 +208,7 @@ void main() {
     final core = kit.core..link(desk);
     AssigningTable(core, kit.blockAt(0))
       ..automate(assignOf(hostName: 'Build server', role: canEdit))
-      ..accept('r1', 'thread-1');
+      ..accept('r1', 'thread-1', over: 'link of $desk');
     core.agent('row add', {'table': 'Expenses'}, over: 'link of $desk');
     await tap(tester, find.byKey(const Key('sidebar history')));
     expectOne(inHistory(find.text('An agent on Build server for you · CLI')));
@@ -225,6 +227,34 @@ void main() {
         ),
       ),
     );
+  });
+
+  testWidgets('a linked host that shares its name is told apart by its '
+      'address, and names no agent of its own', (tester) async {
+    final host = FakeAgentHost()
+      ..agentList = [agentOf('others', id: 'other-agents', title: 'Tide')];
+    final state = SessionState(null);
+    await state.addHost('build-box', host);
+    final kit = CoreKit();
+    await kit.show(tester, const [
+      TablePart([], fields: assigningFields),
+    ], session: state);
+    final core = kit.core..link(desk);
+    AssigningTable(core, kit.blockAt(0))
+      ..automate(assignOf(hostName: 'Build server', role: canEdit))
+      ..accept('r1', 'thread-1', over: 'link of $desk');
+    core.agent('row add', {'table': 'Expenses'}, over: 'link of $desk');
+    await tap(tester, find.byKey(const Key('sidebar history')));
+    void isNamed(String name) =>
+        expectOne(inHistory(find.text('$name for you · CLI')));
+    isNamed('An agent on Build server');
+
+    core.link('env-other', name: ' build  Server ');
+    await tester.pumpAndSettle();
+    isNamed('An agent on Build server ($desk)');
+    core.unlink(desk);
+    await tester.pumpAndSettle();
+    isNamed('An agent on Build server ($desk, no longer linked)');
   });
 
   testWidgets('a change that would have started an Automation says that it '

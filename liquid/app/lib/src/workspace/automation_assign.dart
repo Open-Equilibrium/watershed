@@ -103,7 +103,7 @@ extension _AssignEditing on _AutomationEditorState {
               for (final (host, agent)
                   in agents?.persistent ?? const <(AssignHost, BridgeAgent)>[])
                 (
-                  '${agent.title} · ${host.name}',
+                  '${agent.title} · ${host.shown}',
                   agent.id == assign.agent?.id &&
                       host.environment == assign.host,
                   () => set(
@@ -188,12 +188,12 @@ extension _AssignEditing on _AutomationEditorState {
     const Text('on'),
     Token(
       name: 'assign host $index',
-      label: _hostFor(assign)?.name ?? _hostNamed(assign),
+      label: _hostNamed(assign),
       reference: true,
       danger: assign.host.isEmpty && hosts.isEmpty,
       choices: _choices(
         hosts,
-        (host) => (host.name, host.environment),
+        (host) => (host.shown, host.environment),
         assign.host,
         (host) => unawaited(() async {
           final next = await _newThreadOn(
@@ -207,8 +207,20 @@ extension _AssignEditing on _AutomationEditorState {
     ),
   ];
 
+  bool _onLinkedHost(BridgeAssign assign) => assign.host.isEmpty
+      ? !(_hostFor(assign)?.local ?? true)
+      : _agents?.onLinkedHost(assign.host) ?? true;
+
   String _hostNamed(BridgeAssign assign) =>
-      assign.host.isEmpty ? 'an agent host' : assign.hostName;
+      _hostFor(assign)?.shown ??
+      switch (assign) {
+        BridgeAssign(host: '') => 'an agent host',
+        _ when _onLinkedHost(assign) => _state.hostShown(
+          assign.host,
+          assign.hostName,
+        ),
+        _ => assign.hostName,
+      };
 
   void _setProject(
     void Function(BridgeAssign Function(BridgeAssign now)) set,
@@ -305,9 +317,7 @@ extension _AssignEditing on _AutomationEditorState {
     BridgeAssign assign,
     BridgeNewThread thread,
   ) {
-    if (thread.role == null || !(_agents?.onLinkedHost(assign.host) ?? false)) {
-      return null;
-    }
+    if (thread.role == null || !_onLinkedHost(assign)) return null;
     final area = thread.area == null
         ? null
         : titled(_state.areas.value.byId(thread.area)?.name ?? '');
@@ -325,11 +335,11 @@ extension _AssignEditing on _AutomationEditorState {
     void Function(BridgeAssign Function(BridgeAssign now)) set,
   ) {
     final muted = compactStyle(context.ws.textMuted);
-    final host = _hostFor(assign);
-    final linked = host != null && !host.local;
-    final without = linked
-        ? withoutCalls(host.name, _agents!.accessOn(host.environment))
-        : null;
+    final linked = _onLinkedHost(assign);
+    final access = linked
+        ? _agents?.accessOn(_hostFor(assign)?.environment ?? assign.host)
+        : BridgeHostAccess.ready;
+    final without = withoutCalls(_hostNamed(assign), access);
     final area = _state.areas.value.byId(thread.area);
     final first = thread.role == null
         ? _state.tables.value.byId(_table)?.area
@@ -384,17 +394,15 @@ extension _AssignEditing on _AutomationEditorState {
             ],
           ),
         ],
-        if (without ??
-                switch (thread) {
-                  _ when thread.role != null =>
-                    'until the thread is archived'
-                        '${linked ? ', 7 days at most' : ''}',
-                  _ when linked =>
-                    'The agent sees only the row in its message.',
-                  _ => null,
-                }
-            case final note?)
-          Text(note, style: muted),
+        if ([
+              if (thread.role != null && (access == null || access == .ready))
+                'until the thread is archived${linked ? ', 7 days at most' : ''}',
+              ?without,
+              if (thread.role == null && without == null && linked)
+                'The agent sees only the row in its message.',
+            ]
+            case final notes when notes.isNotEmpty)
+          Text(notes.join('. '), style: muted),
       ],
     );
   }

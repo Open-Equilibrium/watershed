@@ -66,8 +66,10 @@ class HostBackend(AgentHost host) {
 
   Future<String> environmentId() => _host.environmentId();
 
-  Future<BridgeHostAccess> answerTo(LiquidWorkspace workspace) =>
-      workspace.answerHost(host: _host);
+  String? get pairing => _host.pairing();
+
+  Future<BridgeHostAccess> answerTo(LiquidWorkspace workspace, String name) =>
+      workspace.answerHost(host: _host, name: name);
 
   Future<List<handoff.BridgeHandoffOption>> handoffOptions(
     String root,

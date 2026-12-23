@@ -262,6 +262,10 @@ void main() {
     expectNone(find.byKey(const Key('revoke grant')));
     await show(_copyOf(grant, .unlinked), DateTime(2099, 12, 2));
     expectOne(find.text('Access ended when Build server was unlinked'));
+    chat.kit.core.link('env-other');
+    await tester.pumpAndSettle();
+    await show(_copyOf(grant, .unlinked), DateTime(2099, 12, 3));
+    expectOne(find.textContaining('when Build server (${grant.host}) was'));
   });
 
   testWidgets(

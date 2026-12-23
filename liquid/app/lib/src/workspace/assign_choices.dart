@@ -9,9 +9,15 @@ import '../session/agents_state.dart';
 import '../session/model_favorites.dart';
 import '../session/projects.dart';
 import '../session/session_state.dart';
+import 'host_names.dart';
 import 'row_agents.dart';
 
-typedef AssignHost = ({String environment, String name, bool local});
+typedef AssignHost = ({
+  String environment,
+  String name,
+  String shown,
+  bool local,
+});
 
 typedef AssignProject = ({String root, String name});
 
@@ -108,6 +114,13 @@ extension AssignChoices on RowAgents {
         (
           environment: environment,
           name: session.hostNameOf(address),
+          shown: address == null
+              ? session.hostNameOf(null)
+              : workspace.hostShown(
+                  environment,
+                  session.hostNameOf(address),
+                  address: address,
+                ),
           local: address == null,
         ),
   ];

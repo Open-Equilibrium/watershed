@@ -255,6 +255,63 @@ void main() {
     expectNone(find.text('Can view'));
   });
 
+  testWidgets('a host Liquid has not reached counts as linked', (tester) async {
+    final desk = await _desk(
+      tester,
+      assign: assignOf(
+        host: 'env-build',
+        hostName: 'Build server',
+        role: canEdit,
+      ),
+    );
+    await _openEditor(tester, desk);
+    expectOne(
+      find.text(
+        'until the thread is archived, 7 days at most. '
+        'Liquid has not reached Build server yet.',
+      ),
+    );
+    expectOne(
+      find.text(
+        'Build server and everyone who controls it can read and change your '
+        'whole Workspace while this access lasts.',
+      ),
+    );
+    await tap(tester, find.byKey(const Key('token assign role 0')));
+    expectNone(find.text('Can view'));
+    expectOne(find.text('nobody'));
+  });
+
+  testWidgets('this computer is known also while its host is away', (
+    tester,
+  ) async {
+    final desk = await _desk(
+      tester,
+      assign: assignOf(host: 'env-mine', role: canEdit),
+    );
+    desk.core.isHere('env-mine');
+    await tester.pumpAndSettle();
+    await _openEditor(tester, desk);
+    expectOne(find.text('until the thread is archived'));
+    expectNone(find.byType(WarningNotice));
+  });
+
+  testWidgets('hosts of one name show their addresses, but are saved by name', (
+    tester,
+  ) async {
+    final desk = await _desk(tester, assign: assignOf(), linked: .ready);
+    final other = FakeAgentHost()
+      ..environment = 'env-other'
+      ..hostName = 'This Mac'
+      ..projectList = desk.host.projectList;
+    await desk.state.addHost('wss://other', other);
+    await _openEditor(tester, desk);
+    await _choose(tester, 'assign host 0', 'This Mac (wss://other)');
+    expect((desk.assign.host, desk.assign.hostName), ('env-other', 'This Mac'));
+    await _choose(tester, 'assign role 0', 'Can view');
+    expectOne(find.textContaining('This Mac (wss://other) and everyone'));
+  });
+
   testWidgets('a persistent agent brings its own settings', (tester) async {
     final desk = await _desk(
       tester,

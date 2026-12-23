@@ -11,6 +11,7 @@ import '../text.dart';
 import '../rust/api/agents.dart' show BridgeAgent;
 import '../rust/api/automation.dart';
 import '../rust/api/database.dart';
+import '../rust/api/hosts.dart' show BridgeHostAccess;
 import '../rust/api/session.dart'
     show BridgeModelChoice, BridgeModelFavorite, BridgePermissions;
 import '../rust/api/workspace.dart';
@@ -25,6 +26,7 @@ import 'automation_tokens.dart';
 import 'automations.dart';
 import 'explorer.dart' show untitled;
 import 'follow.dart';
+import 'host_names.dart';
 import 'lookup.dart';
 import 'pending_setup.dart';
 import 'roles.dart' show RunsAs;

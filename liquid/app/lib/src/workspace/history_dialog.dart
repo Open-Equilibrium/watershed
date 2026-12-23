@@ -14,8 +14,10 @@ import '../theme/tokens.g.dart';
 import 'automations.dart' show DialogHeader;
 import '../session/agents_state.dart' show HostAgent;
 import 'confirm_danger.dart';
+import 'host_names.dart';
 import 'lookup.dart';
 import 'page_icon.dart';
+import 'roles.dart' show otherAgents;
 import 'test_plan.dart' show skippedSteps;
 import 'workspace_state.dart';
 import '../format.dart';
@@ -60,17 +62,22 @@ String agentName(
   BridgeActor actor,
   List<HostAgent> agents,
 ) {
-  final name = actor.id == state.builtInAgent
-      ? 'Tide'
-      : agents
-                .where((hosted) => hosted.agent.id == actor.id)
-                .firstOrNull
-                ?.name ??
-            'An agent';
   final host = actor.host;
+  final name = switch (actor.id) {
+    final id when id == state.builtInAgent => 'Tide',
+    otherAgents => 'An agent',
+    _ when host != null => 'An agent',
+    final id =>
+      agents
+              .where(
+                (hosted) => hosted.address == null && hosted.agent.id == id,
+              )
+              .firstOrNull
+              ?.name ??
+          'An agent',
+  };
   if (host == null) return name;
-  final gone = state.agentWork.hostsLinkedBefore.value.contains(host.id);
-  return '$name on ${host.name}${gone ? ' (no longer linked)' : ''}';
+  return '$name on ${state.hostShown(host.id, host.name, ended: true)}';
 }
 
 String byLine(WorkspaceState state, BridgeEntry entry, List<HostAgent> agents) {
@@ -123,7 +130,7 @@ class _HistoryDialogState() extends State<HistoryDialog> {
   @override
   void initState() {
     super.initState();
-    _state.agentWork.hostsLinkedBefore.addListener(_linksChanged);
+    _state.agentWork.knownHosts.addListener(_linksChanged);
     unawaited(_read(fresh: true));
     afterBuild(_root.requestFocus);
   }
@@ -132,7 +139,7 @@ class _HistoryDialogState() extends State<HistoryDialog> {
 
   @override
   void dispose() {
-    _state.agentWork.hostsLinkedBefore.removeListener(_linksChanged);
+    _state.agentWork.knownHosts.removeListener(_linksChanged);
     _root.dispose();
     super.dispose();
   }
@@ -417,7 +424,10 @@ class _HistoryDialogState() extends State<HistoryDialog> {
   Widget _list(BuildContext context) {
     final ws = context.ws;
     final now = DateTime.now();
-    final gone = _state.agentWork.hostsLinkedBefore.value;
+    final gone = {
+      for (final host in _state.agentWork.knownHosts.value.linked)
+        if (!host.linked) host.id,
+    };
     final rows = <Widget>[];
     String? day;
     for (final entry in _entries) {

@@ -90,6 +90,8 @@ class CoreWorkspace() implements CoreCalls {
 
   bool _over = false;
 
+  void Function()? forgets;
+
   void dispose() {
     _over = true;
     if (!bridge.isDisposed) bridge.dispose();
@@ -158,13 +160,26 @@ class CoreWorkspace() implements CoreCalls {
     'agent': {'thread': thread, 'command': command, 'args': args},
   });
 
-  void link(String host, {String? liq = '/usr/local/bin/liq'}) =>
-      CoreLibrary.instance.ask(bridge, {
-        'links': {'host': host, 'over': 'link of $host', 'liq': ?liq},
-      });
+  bool link(
+    String host, {
+    String? liq = '/usr/local/bin/liq',
+    String name = 'Build server',
+    String? over,
+  }) => CoreLibrary.instance.ask(bridge, {
+    'links': {
+      'host': host,
+      'over': over ?? 'link of $host',
+      'name': name,
+      'liq': ?liq,
+    },
+  }) as bool;
 
-  void unlink(String host) =>
-      CoreLibrary.instance.ask(bridge, {'unlinks': 'link of $host'});
+  void unlink(String host) => unlinkOver('link of $host');
+
+  void unlinkOver(String link) =>
+      CoreLibrary.instance.ask(bridge, {'unlinks': link});
+
+  void isHere(String host) => CoreLibrary.instance.ask(bridge, {'here': host});
 
   String? remembered(String key) =>
       now((bridge) => bridge.remembered(key: key));
@@ -296,6 +311,7 @@ class CoreWorkspace() implements CoreCalls {
 
   Future<T> _unlinksNone<T>() async {
     calls.add((name: 'unlink_forgotten_hosts', args: const {}));
+    forgets?.call();
     return null as T;
   }
 
