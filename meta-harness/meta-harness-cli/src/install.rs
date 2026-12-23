@@ -7,6 +7,7 @@ use crate::{USAGE, ignore_missing};
 
 const PROGRAMS: [&str; 2] = ["liq", "meta"];
 const NOTICES: [&str; 3] = ["LICENSE", "LICENSE-t3code", "THIRD_PARTY_NOTICES.md"];
+const LIQ_COPY: &str = "liq";
 const MOVE_TRIES: u32 = 60;
 const MOVE_WAIT: std::time::Duration = std::time::Duration::from_millis(500);
 
@@ -67,6 +68,21 @@ pub fn install_files(
     }
     let lib = prefix.join("lib").join("meta-harness");
     let bin = prefix.join("bin");
+    let (liq, new_liq) = (
+        executable("liq"),
+        bundle.join("bin").join(executable("liq")),
+    );
+    let there = bin.join(&liq);
+    if there.symlink_metadata().is_ok()
+        && !same_file(&there, &lib.join(LIQ_COPY))
+        && !same_file(&there, &new_liq)
+    {
+        return Err(format!(
+            "Meta-Harness did not install {}, so nothing was changed. Move it elsewhere or pass \
+             another --prefix.",
+            there.display()
+        ));
+    }
     let share = prefix.join("share").join("meta-harness");
     for folder in [&lib, &bin, &share] {
         std::fs::create_dir_all(folder)
@@ -92,10 +108,15 @@ pub fn install_files(
     let stage = lib.join(format!(".{}.install", name.to_string_lossy()));
     let _ = std::fs::remove_dir_all(&stage);
     copy_tree(t3_source, &stage)?;
+    let liq_stage = lib.join(".liq.install");
+    std::fs::copy(&new_liq, &liq_stage)
+        .map_err(|e| format!("Could not copy {}: {e}", new_liq.display()))?;
     let mut placed = Vec::new();
     for name in &programs {
-        if let Err(error) = place(&bundle.join("bin").join(name), &bin, name, &mut placed) {
-            return Err(put_back(&stage, &placed, error));
+        let aside = lib.join(format!(".{name}.old"));
+        let program = bin.join(name);
+        if let Err(error) = place(&bundle.join("bin").join(name), program, aside, &mut placed) {
+            return Err(put_back(&stage, placed, &error));
         }
     }
     let installed = lib.join(name);
@@ -106,27 +127,26 @@ pub fn install_files(
         while let Err(error) = std::fs::rename(&installed, &aside) {
             tries += 1;
             if tries >= MOVE_TRIES {
-                return Err(put_back(
-                    &stage,
-                    &placed,
-                    format!(
-                        "The running Meta-Harness still holds {} ({error}), so nothing was \
-                     replaced. Stop it with `meta service uninstall` and install again.",
-                        installed.display()
-                    ),
-                ));
+                let error = format!(
+                    "The running Meta-Harness still holds {} ({error}). Stop it with `meta \
+                     service uninstall` and install again.",
+                    installed.display()
+                );
+                return Err(put_back(&stage, placed, &error));
             }
             std::thread::sleep(MOVE_WAIT);
         }
     }
     if let Err(error) = std::fs::rename(&stage, &installed) {
-        let _ = std::fs::rename(&aside, &installed);
-        return Err(put_back(
-            &stage,
-            &placed,
-            format!("Could not place {}: {error}", installed.display()),
-        ));
+        let error = format!("Could not place {}: {error}.", installed.display());
+        placed.push(Placed {
+            program: installed,
+            previous: aside.exists().then_some(aside),
+        });
+        return Err(put_back(&stage, placed, &error));
     }
+    std::fs::rename(&liq_stage, lib.join(LIQ_COPY))
+        .map_err(|e| format!("Could not note the installed {liq}: {e}"))?;
     for notice in NOTICES {
         std::fs::copy(bundle.join(notice), share.join(notice))
             .map_err(|e| format!("Could not install {notice}: {e}"))?;
@@ -138,10 +158,12 @@ pub fn install_files(
     {
         let leftover = old.file_name().is_some_and(|n| {
             let n = n.to_string_lossy();
-            n.starts_with("t3-") || n.starts_with(".t3-")
+            n.starts_with("t3-")
+                || n.starts_with(".t3-")
+                || (n.starts_with('.') && n.ends_with(".old"))
         });
         if leftover && old != installed {
-            let _ = std::fs::remove_dir_all(&old);
+            let _ = remove(&old);
         }
     }
     Ok(bin.join(executable("meta")))
@@ -156,36 +178,76 @@ struct Placed {
     previous: Option<PathBuf>,
 }
 
-fn place(from: &Path, bin: &Path, name: &str, placed: &mut Vec<Placed>) -> Result<(), String> {
-    let (program, old) = (bin.join(name), bin.join(format!("{name}.old")));
+fn same_file(one: &Path, other: &Path) -> bool {
+    let read = |path: &Path| {
+        let kind = path.symlink_metadata().ok()?.file_type();
+        kind.is_file().then(|| std::fs::read(path).ok()).flatten()
+    };
+    matches!((read(one), read(other)), (Some(one), Some(other)) if one == other)
+}
+
+fn remove(path: &Path) -> std::io::Result<()> {
+    ignore_missing(if path.is_dir() {
+        std::fs::remove_dir_all(path)
+    } else {
+        std::fs::remove_file(path)
+    })
+}
+
+fn place(
+    from: &Path,
+    program: PathBuf,
+    aside: PathBuf,
+    placed: &mut Vec<Placed>,
+) -> Result<(), String> {
     let kept = program.exists();
     if kept {
-        let _ = std::fs::remove_file(&old);
-        std::fs::rename(&program, &old).map_err(|e| {
+        let _ = std::fs::remove_file(&aside);
+        std::fs::rename(&program, &aside).map_err(|e| {
             format!(
-                "Could not move the running {} aside: {e}",
+                "Could not move the running {} aside: {e}.",
                 program.display()
             )
         })?;
     }
-    placed.push(Placed {
-        program: program.clone(),
-        previous: kept.then_some(old),
-    });
-    std::fs::copy(from, &program)
+    let copied = std::fs::copy(from, &program)
         .map(|_| ())
-        .map_err(|e| format!("Could not install {}: {e}", program.display()))
+        .map_err(|e| format!("Could not install {}: {e}.", program.display()));
+    placed.push(Placed {
+        program,
+        previous: kept.then_some(aside),
+    });
+    copied
 }
 
-fn put_back(stage: &Path, placed: &[Placed], error: String) -> String {
+fn put_back(stage: &Path, placed: Vec<Placed>, error: &str) -> String {
     let _ = std::fs::remove_dir_all(stage);
-    for Placed { program, previous } in placed {
-        let _ = std::fs::remove_file(program);
-        if let Some(previous) = previous {
-            let _ = std::fs::rename(previous, program);
+    let mut left = Vec::new();
+    for Placed { program, previous } in placed.into_iter().rev() {
+        let removed = remove(&program);
+        let failed = match &previous {
+            Some(previous) => std::fs::rename(previous, &program),
+            None => removed,
+        };
+        if let Err(error) = failed {
+            left.push(match previous {
+                Some(previous) => format!(
+                    "The earlier {} is now {} ({error}).",
+                    program.display(),
+                    previous.display()
+                ),
+                None => format!("The new {} stays there ({error}).", program.display()),
+            });
         }
     }
-    error
+    if left.is_empty() {
+        format!("{error} Nothing was replaced.")
+    } else {
+        format!(
+            "{error} Not everything could be put back. {}",
+            left.join(" ")
+        )
+    }
 }
 
 fn copy_tree(from: &Path, to: &Path) -> Result<(), String> {
@@ -428,6 +490,11 @@ fn uninstall_at(
 }
 
 fn remove_installation(prefix: &Path) -> Result<(), String> {
+    let liq = prefix.join("bin").join(executable("liq"));
+    let ours = same_file(&liq, &prefix.join("lib/meta-harness").join(LIQ_COPY));
+    if !ours && liq.symlink_metadata().is_ok() {
+        println!("Meta-Harness did not install {}; it stays.", liq.display());
+    }
     for folder in [
         prefix.join("lib/meta-harness"),
         prefix.join("share/meta-harness"),
@@ -435,9 +502,13 @@ fn remove_installation(prefix: &Path) -> Result<(), String> {
         ignore_missing(std::fs::remove_dir_all(&folder))
             .map_err(|e| format!("Could not remove {}: {e}", folder.display()))?;
     }
-    let programs = PROGRAMS.map(executable);
-    let old = programs.iter().map(|program| format!("{program}.old"));
-    for name in programs.iter().cloned().chain(old) {
+    let meta = executable("meta");
+    let old = format!("{meta}.old");
+    for name in ours
+        .then(|| executable("liq"))
+        .into_iter()
+        .chain([meta, old])
+    {
         let path = prefix.join("bin").join(&name);
         let removed = std::fs::remove_file(&path).or_else(|error| {
             let aside = std::env::temp_dir()
@@ -494,12 +565,16 @@ mod tests {
         );
         put(bundle.join("bin").join(&meta), "new meta");
         let liq = executable("liq");
-        assert!(install_files(&bundle, &root.join("whole"), "test-x64", &[]).is_err());
-        put(bundle.join("bin").join(&liq), "new liq");
         for notice in NOTICES {
             put(bundle.join(notice), notice);
         }
         put(bundle.join("bundle-info"), "1.0.0\ntest-x64\n");
+        let whole = root.join("whole");
+        let lacking = install_files(&bundle, &whole, "test-x64", &[]).unwrap_err();
+        let missing = bundle.join("bin").join(&liq);
+        assert_eq!(lacking, format!("download lacks {}", missing.display()));
+        assert!(!whole.exists());
+        put(missing, "new liq");
         let prefix = root.join("prefix");
         std::fs::create_dir_all(prefix.join("lib/meta-harness/t3-0.1.9-test-x64")).unwrap();
         put(prefix.join("bin").join(&meta), "old meta");
@@ -518,23 +593,88 @@ mod tests {
             read(install_files(&bundle, &prefix, "test-x64", &[]).unwrap()),
             "new meta"
         );
-        assert_eq!(read(prefix.join("bin").join(&liq)), "new liq");
         assert!(!prefix.join("lib/meta-harness/t3-0.1.9-test-x64").exists());
+        for text in ["new liq", "newer liq"] {
+            put(bundle.join("bin").join(&liq), text);
+            install_files(&bundle, &prefix, "test-x64", &[]).unwrap();
+            assert_eq!(read(prefix.join("bin").join(&liq)), text);
+        }
+        let entries = |folder: PathBuf| {
+            let entries = std::fs::read_dir(folder).unwrap();
+            let mut names: Vec<_> = entries.map(|entry| entry.unwrap().file_name()).collect();
+            names.sort();
+            names
+        };
+        assert_eq!(entries(prefix.join("bin")), [&*liq, &*meta]);
+        let kept = [".install.lock", "liq", "t3-0.1.11-test-x64"];
+        assert_eq!(entries(prefix.join("lib/meta-harness")), kept);
     }
 
     #[test]
-    fn a_program_that_cannot_be_installed_leaves_every_old_one_in_place() {
+    fn a_liq_that_meta_harness_did_not_install_stays_as_it_is() {
         let root = Dir::new();
-        let bin = root.join("bin");
-        put(bin.join("liq"), "old liq");
-        put(bin.join("meta"), "old meta");
-        put(root.join("new"), "new liq");
-        let mut placed = Vec::new();
-        place(&root.join("new"), &bin, "liq", &mut placed).unwrap();
-        assert_eq!(read(bin.join("liq")), "new liq");
-        let failed = place(&root.join("missing"), &bin, "meta", &mut placed).unwrap_err();
-        put_back(&root.join("stage"), &placed, failed);
+        let bundle = root.join("bundle");
+        let (meta, liq) = (executable("meta"), executable("liq"));
+        put(bundle.join("lib/meta-harness/t3-1-test-x64/t3"), "t3");
+        for file in NOTICES {
+            put(bundle.join(file), file);
+        }
+        put(bundle.join("bin").join(&meta), "meta");
+        put(bundle.join("bin").join(&liq), "liq");
+        put(bundle.join("bundle-info"), "1.0.0\ntest-x64\n");
+        let prefix = root.join("prefix");
+        let bin = prefix.join("bin");
+        let old = bin.join(format!("{liq}.old"));
+        put(bin.join(&liq), "someone's liq");
+        put(&old, "someone's old liq");
+        let refused = install_files(&bundle, &prefix, "test-x64", &[]).unwrap_err();
+        assert!(refused.contains("did not install"), "{refused}");
+        assert_eq!(read(bin.join(&liq)), "someone's liq");
+        assert!(!prefix.join("lib").exists() && !bin.join(&meta).exists());
+
+        std::fs::remove_file(bin.join(&liq)).unwrap();
+        install_files(&bundle, &prefix, "test-x64", &[]).unwrap();
+        put(bundle.join("bin").join(&liq), "next liq");
+        install_files(&bundle, &prefix, "test-x64", &[]).unwrap();
+        assert_eq!(read(bin.join(&liq)), "next liq");
+        put(bin.join(&liq), "someone's liq");
+        remove_installation(&prefix).unwrap();
+        assert_eq!(read(bin.join(&liq)), "someone's liq");
+        assert_eq!(read(&old), "someone's old liq");
+        assert!(!bin.join(&meta).exists() && !prefix.join("lib").exists());
+    }
+
+    #[test]
+    fn a_program_that_cannot_be_installed_leaves_every_old_one_in_place_or_says_where_it_is() {
+        let root = Dir::new();
+        let (bin, stage) = (root.join("bin"), root.join("stage"));
+        let old = |name: &str| root.join(format!(".{name}.old"));
+        let attempt = |undo_fails: bool| {
+            put(bin.join("liq"), "old liq");
+            put(bin.join("meta"), "old meta");
+            put(root.join("new"), "new liq");
+            let mut placed = Vec::new();
+            place(&root.join("new"), bin.join("liq"), old("liq"), &mut placed).unwrap();
+            assert_eq!(read(bin.join("liq")), "new liq");
+            let missing = root.join("missing");
+            let failed = place(&missing, bin.join("meta"), old("meta"), &mut placed);
+            if undo_fails {
+                std::fs::rename(old("liq"), root.join("lost")).unwrap();
+            }
+            put_back(&stage, placed, &failed.unwrap_err())
+        };
+        let told = attempt(false);
+        assert!(told.ends_with("Nothing was replaced."), "{told}");
         assert_eq!(read(bin.join("liq")), "old liq");
+        assert_eq!(read(bin.join("meta")), "old meta");
+        let told = attempt(true);
+        let where_it_is = format!(
+            "The earlier {} is now {}",
+            bin.join("liq").display(),
+            old("liq").display()
+        );
+        assert!(told.contains(&where_it_is), "{told}");
+        assert!(!told.contains("Nothing was replaced"), "{told}");
         assert_eq!(read(bin.join("meta")), "old meta");
     }
 
@@ -545,6 +685,7 @@ mod tests {
         put(prefix.join("bin").join(&program), "meta");
         put(prefix.join("bin").join(format!("{program}.old")), "old");
         put(prefix.join("bin").join(executable("liq")), "liq");
+        put(prefix.join("lib/meta-harness/liq"), "liq");
         remove_installation(&prefix).unwrap();
         assert!(!prefix.exists());
         let kept = prefix

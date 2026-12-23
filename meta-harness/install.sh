@@ -93,10 +93,15 @@ esac
 t3_stage=$lib/.$t3_name.install.$$
 meta_stage=$bin/.meta.install.$$
 liq_stage=$bin/.liq.install.$$
+liq_copy=$lib/liq
+if [ -L "$bin/liq" ] || { [ -e "$bin/liq" ] && ! cmp -s "$bin/liq" "$liq_copy" \
+    && ! cmp -s "$bin/liq" "$bundle/bin/liq"; }; then
+    fail "Meta-Harness did not install $bin/liq, so nothing was changed. Move it elsewhere or pass another --prefix"
+fi
 cleanup() {
     status=$?
     rm -rf -- "$t3_stage"
-    rm -f -- "$meta_stage" "$liq_stage"
+    rm -f -- "$meta_stage" "$liq_stage" "$liq_copy.install"
     exit "$status"
 }
 trap cleanup EXIT
@@ -106,11 +111,13 @@ mkdir -p -- "$lib" "$bin" "$share"
 cp -R "$t3_source" "$t3_stage"
 cp "$bundle/bin/meta" "$meta_stage"
 cp "$bundle/bin/liq" "$liq_stage"
+cp "$bundle/bin/liq" "$liq_copy.install"
 chmod 755 "$meta_stage" "$liq_stage"
 
 rm -rf -- "$lib/$t3_name"
 mv -- "$t3_stage" "$lib/$t3_name"
 mv -f -- "$liq_stage" "$bin/liq"
+mv -f -- "$liq_copy.install" "$liq_copy"
 mv -f -- "$meta_stage" "$bin/meta"
 for old in "$lib"/t3-*; do
     if [ -d "$old" ] && [ "$old" != "$lib/$t3_name" ]; then
