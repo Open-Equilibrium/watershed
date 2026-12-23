@@ -279,6 +279,7 @@ pub unsafe extern "C" fn liquid_test_open(
             opened
         }
         Err(reason) => {
+            locked(&MODELS).remove(&port);
             keep_for(port, reason.into_bytes());
             0
         }

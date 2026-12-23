@@ -60,6 +60,11 @@ impl FakeModel {
     }
 
     #[cfg(test)]
+    pub(crate) fn rests(&self) -> bool {
+        !locked(&self.hold).deciding
+    }
+
+    #[cfg(test)]
     pub(crate) fn was_canceled(&self) -> bool {
         locked(&self.hold).canceled
     }
@@ -124,7 +129,9 @@ impl LocalModel for FakeModel {
         if hold.holds {
             (hold.deciding, hold.canceled) = (true, false);
             self.held.notify_all();
-            return Err(match self.wait(hold, |hold| hold.canceled) {
+            let canceled = self.wait(hold, |hold| hold.canceled);
+            locked(&self.hold).deciding = false;
+            return Err(match canceled {
                 true => ModelFailure::Canceled,
                 false => ModelFailure::Stopped("nobody canceled".into()),
             });

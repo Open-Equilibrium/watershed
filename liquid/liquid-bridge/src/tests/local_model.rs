@@ -236,6 +236,7 @@ fn closing_ends_the_piece_and_the_workspace_opens_again_at_once() {
         working.join().unwrap()
     });
     assert_eq!(turn.kind, BridgeModelTurnKind::Canceled);
+    assert!(d.model.rests(), "the next decision is seen anew");
     d.model.hold(false);
     let after = d.space.work_on_next().unwrap();
     assert_eq!(after.kind, BridgeModelTurnKind::Idle);
