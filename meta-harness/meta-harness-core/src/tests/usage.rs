@@ -4,6 +4,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use serde_json::{Value, json};
 
 use super::fake_t3::{Fake, fail, ok};
+use super::until;
 use crate::host::usage::{
     ModelAlias, ModelPrice, ResetCreditUse, UsageAccessRequest, UsageAnswer, UsagePeriod,
     UsagePriceChange, UsageRead, period, read, read_limits, read_prices, use_reset_credit,
@@ -322,6 +323,7 @@ async fn a_reset_credit_is_spent_once_and_a_lost_answer_is_not_sent_again() {
     );
     lost.unwrap_err();
     fake.accepted(2).await;
+    until("the client reconnects".to_owned(), || client.connected()).await;
     use_reset_credit(&client, "codex", None, None)
         .await
         .unwrap();
