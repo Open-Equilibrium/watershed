@@ -104,12 +104,26 @@ impl<S: Store> Workspace<S> {
         self.take_new(actor, mutation)
     }
 
-    pub fn take_all(&mut self, actor: Actor, take_over: Mutation) -> Result<TakenOver, Error> {
+    pub fn take_all(
+        &mut self,
+        actor: Actor,
+        host: String,
+        instructions: Items,
+        (skills, mcp_servers): (Skills, Items),
+        sets: TakenSets,
+    ) -> Result<TakenOver, Error> {
         if !self.item_ids()?.is_empty() {
             return Err(refused(
                 "Capabilities already hold instructions, skills or MCP servers.",
             ));
         }
+        let take_over = Mutation::TakeOver {
+            host,
+            instructions,
+            skills,
+            mcp_servers,
+            sets,
+        };
         self.take_new(actor, take_over)
     }
 
@@ -120,9 +134,13 @@ impl<S: Store> Workspace<S> {
             origin: Origin::Ui,
             mutation,
         })?;
-        let mut created = self.item_ids()?;
-        created.retain(|_, id| !before.values().any(|held| held == id));
-        Ok(TakenOver { applied, created })
+        let made = self.item_ids()?.into_iter();
+        let made = made.filter(|(_, id)| !before.values().any(|held| held == id));
+        let created = made.map(|(name, id)| (name, id.as_str().to_owned()));
+        Ok(TakenOver {
+            applied,
+            created: created.collect(),
+        })
     }
 
     fn adding_sets(

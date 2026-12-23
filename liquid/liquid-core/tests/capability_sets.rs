@@ -878,6 +878,24 @@ fn theirs(names: &[&str], text: &str) -> BTreeMap<String, Option<String>> {
 }
 
 #[test]
+fn a_server_counts_as_made_even_when_a_skill_has_the_same_id() {
+    let mut w = capabilities();
+    let page = skill(&mut w, "notes");
+    let linear = BlockId::parse(page.as_str()).unwrap();
+    let hiring = SetId::new().unwrap();
+    let sets = TakenSets {
+        sets: vec![taken(&hiring, "Hiring", &[], &["linear"])],
+        server_ids: [("linear".into(), linear.clone())].into(),
+        ..TakenSets::default()
+    };
+    let servers = theirs(&["linear"], "{\"command\": \"theirs\"}");
+    let items = (BTreeMap::new(), servers);
+    let made = w.add_sets(owner(), "Laptop".into(), items, sets).unwrap();
+    let name = (CapabilityKind::McpServer, "linear".into());
+    assert_eq!(made.created, [(name, linear.to_string())].into());
+}
+
+#[test]
 fn a_hosts_sets_are_added_beside_the_own_ones_as_one_step_that_undo_takes_back() {
     let mut w = capabilities();
     let github = server(&mut w, "github");

@@ -362,14 +362,10 @@ impl LiquidWorkspace {
             .sets
             .map(|held| left_out(held, &sets, &skills, &mcp_servers))
             .unwrap_or_default();
-        let take = Mutation::TakeOver {
-            host,
-            instructions: texts(desired.instructions),
-            skills,
-            mcp_servers,
-            sets,
-        };
-        let created = self.taken_over(|workspace, owner| workspace.take_all(owner, take))?;
+        let instructions = texts(desired.instructions);
+        let created = self.taken_over(|workspace, owner| {
+            workspace.take_all(owner, host, instructions, (skills, mcp_servers), sets)
+        })?;
         Ok(BridgeTakenOver { created, left })
     }
 
