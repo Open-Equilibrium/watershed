@@ -883,6 +883,26 @@ fn a_closed_page_outlives_the_table_its_row_began_in() {
 }
 
 #[test]
+fn a_closed_page_outlives_the_undone_move_that_first_took_it_there() {
+    let (mut s, _, plans) = product();
+    let row = named(&mut s.w, &s.tickets, "CSV export breaks");
+    let old = s.w.row_page(&s.tickets, &row).unwrap();
+    section(&mut s.w, &old, None, "Steps");
+    comment(&mut s.w, &old, "Internal words").unwrap();
+    let rows = std::slice::from_ref(&row);
+    move_rows(&mut s.w, &s.tickets, rows, &s.requests, Vec::new());
+    s.w.undo(&owner()).unwrap().unwrap();
+    let there = move_rows(&mut s.w, &s.tickets, rows, &s.requests, Vec::new());
+    move_apart(&mut s.w, &s.requests, &there[0], &plans);
+
+    let requests = liquid_core::Purge::Table(s.requests.clone());
+    s.w.purge(&owner(), &requests).ok();
+    let mut w = Workspace::open(s.w.into_store()).unwrap();
+    assert_eq!(texts(&mut w, &old), [["Steps"]]);
+    assert_eq!(w.comments(&old).unwrap().len(), 1);
+}
+
+#[test]
 fn a_move_offers_what_fits_and_the_way_back_what_it_was() {
     let mut s = support();
     let status = field(&mut s.w, &s.tickets, "Status", FieldKind::Select);

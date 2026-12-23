@@ -615,12 +615,23 @@ impl<S: Store> Workspace<S> {
         table: &BlockId,
         rows: BTreeSet<RowId>,
     ) -> Result<Vec<PageId>, Error> {
+        let lives = self.table_name(table)?.is_some();
+        let doc = self.doc(&Document::Table(table.clone()))?;
         let mut pages = Vec::new();
+        let mut closed = HashSet::new();
+        for (row, _) in row_move::all_moved(doc, table) {
+            let at = (table.clone(), row);
+            if let Some(page) = self.closed(&at)?
+                && lives
+                && self.reads_closed(&page, &at.0, &at.1)?
+            {
+                closed.insert(page);
+            }
+        }
         for row in rows {
             let doc = self.doc(&Document::Table(table.clone()))?;
             if let Some(moved) = row_move::moved(doc, table, &row) {
-                let stays = self.table_name(table)?.is_some() && self.row_lives(&moved.to)?;
-                pages.extend(moved.closed.filter(|_| !stays));
+                pages.extend(moved.closed);
                 continue;
             }
             let doc = self.doc(&Document::Table(table.clone()))?;
@@ -631,6 +642,7 @@ impl<S: Store> Workspace<S> {
                 pages.push(page);
             }
         }
+        pages.retain(|page| !closed.contains(page));
         Ok(pages)
     }
 
