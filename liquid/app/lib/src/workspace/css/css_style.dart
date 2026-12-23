@@ -221,6 +221,23 @@ final class CssStyle(final Json map) {
 
   late final CssStyle across = CssStyle({...map}..remove('writing-mode'));
 
+  (double, CssStyle)? _enlarged;
+
+  CssStyle enlarged(double by) {
+    if (_enlarged case (final known, final style) when known == by) {
+      return style;
+    }
+    final made = CssStyle({
+      ...map,
+      for (final name in const ['letter-spacing', 'word-spacing'])
+        name: resolve(map[name], fontSize) * by,
+      'font-size': fontSize * by,
+      'zoom': zoom * by,
+    });
+    _enlarged = (by, made);
+    return made;
+  }
+
   late final CssStyle upright = CssStyle({
     ...across.map,
     'letter-spacing': 0,

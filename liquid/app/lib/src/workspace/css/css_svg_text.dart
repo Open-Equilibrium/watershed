@@ -11,6 +11,9 @@ import 'css_svg_shape.dart';
 import 'css_svg_words.dart';
 import 'css_value.dart';
 
+const _sharp = 32.0;
+const _tallest = 1024.0;
+
 typedef SvgBrush = Paint? Function(Box owner, String name, Rect bounds);
 
 typedef _Run = ({
@@ -238,18 +241,29 @@ final class SvgText(
         ? ((start + lean * base - slip).roundToDouble() - start) / lean
         : base;
     final eased = shaper.ink.eased(matrix);
+    final most = _tallest / math.max(owner.style.fontSize, 1e-6);
+    final by = grown > _sharp ? math.max(1.0, math.min(grown, most)) : 1.0;
+    final style = by > 1 ? owner.style.enlarged(by) : owner.style;
     for (final name in paintOrder(owner.style)) {
       final paint = brush(owner, name, bounds);
       if (paint == null) continue;
       final plain = paint.shader == null && paint.style == .fill;
+      final large = by > 1 && paint.shader == null;
+      if (large) {
+        canvas
+          ..save()
+          ..scale(1 / by);
+        paint.strokeWidth *= by;
+      }
       shaper
           .shape(
             shaped.text,
-            owner.style,
+            large ? style : owner.style,
             colour: plain ? paint.color : null,
             brush: plain ? null : paint,
           )
-          .paint(canvas, Offset(at.dx, level) + eased);
+          .paint(canvas, (Offset(at.dx, level) + eased) * (large ? by : 1));
+      if (large) canvas.restore();
     }
   }
 }
