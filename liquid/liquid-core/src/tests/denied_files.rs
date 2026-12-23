@@ -1,8 +1,16 @@
 use super::commands::{agent, page_in};
 use super::*;
+use crate::ProposalId;
 
-#[test]
-fn a_denied_proposal_gives_up_its_file_in_the_same_write() {
+struct Proposed {
+    workspace: Workspace<Flaky>,
+    owner: Actor,
+    area: AreaId,
+    photo: AttachmentId,
+    proposal: ProposalId,
+}
+
+fn proposed() -> Proposed {
     let owner = Actor::Person(PersonId::new("benni"));
     let mut workspace = Workspace::create(PersonId::new("benni"), Flaky::default()).unwrap();
     let (area, _) = new_page(&mut workspace);
@@ -10,7 +18,7 @@ fn a_denied_proposal_gives_up_its_file_in_the_same_write() {
     let setup = RoleSetup {
         name: "Suggests".into(),
         grants: vec![Grant {
-            target: Target::Area(area),
+            target: Target::Area(area.clone()),
             allows: Allows {
                 read: true,
                 propose: true,
@@ -46,10 +54,47 @@ fn a_denied_proposal_gives_up_its_file_in_the_same_write() {
     };
     workspace.apply(add).unwrap();
     let proposal = workspace.proposals().unwrap()[0].id.clone();
+    Proposed {
+        workspace,
+        owner,
+        area,
+        photo,
+        proposal,
+    }
+}
 
+#[test]
+fn a_denied_proposal_gives_up_its_file_in_the_same_write() {
+    let Proposed {
+        mut workspace,
+        owner,
+        photo,
+        proposal,
+        ..
+    } = proposed();
     workspace.store.writes_left = Some(1);
     workspace
         .deny(&owner, &Permission::Owner, &proposal)
         .unwrap();
     assert_eq!(workspace.attachment_size(&photo), Ok(None));
+}
+
+#[test]
+fn a_proposal_is_denied_and_its_file_kept_while_another_page_cannot_be_read() {
+    let Proposed {
+        mut workspace,
+        owner,
+        area,
+        photo,
+        proposal,
+    } = proposed();
+    let other = page_in(&mut workspace, &area, "Broken");
+    let mut store = workspace.into_store();
+    store.unreadable = Some(Document::Page(other));
+    let mut workspace = Workspace::open(store).unwrap();
+    workspace
+        .deny(&owner, &Permission::Owner, &proposal)
+        .unwrap();
+    assert!(workspace.proposals().unwrap().is_empty());
+    assert_eq!(workspace.attachment_size(&photo), Ok(Some(5)));
 }
