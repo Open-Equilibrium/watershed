@@ -12,7 +12,7 @@ use crate::config::{
     ApplyReport, BlockKind, BlockState, Blocks, Catalog, Homes, Managed, Person, Proposed,
 };
 use crate::host::provider_instances::save_instance;
-use crate::host::provider_setup;
+use crate::host::provider_setup::{self, SignIns};
 use crate::relay::Relay;
 use crate::store::Store;
 use crate::t3::Client;
@@ -28,6 +28,7 @@ const WAITING: &str = "T3 has not taken the latest MCP servers and Skill switche
 pub(crate) struct Tools {
     relay: Relay,
     person: Arc<Person>,
+    sign_ins: Arc<SignIns>,
     serial: tokio::sync::Mutex<()>,
     soon: tokio::sync::Notify,
     outcome: Mutex<Outcome>,
@@ -42,9 +43,10 @@ pub(crate) struct Outcome {
 }
 
 impl Tools {
-    pub fn new(relay: Relay) -> Self {
+    pub fn new(relay: Relay, sign_ins: Arc<SignIns>) -> Self {
         Self {
             relay,
+            sign_ins,
             ..Self::default()
         }
     }
@@ -148,7 +150,7 @@ impl Tools {
         let (moved, mut failures) = homes.settle(store, &self.person, &instances);
         for (instance, entry) in moved {
             let save = save_instance(t3, json!({}), "upsert", &instance, Some(entry.clone()));
-            match provider_setup::replace(t3, &instance, save).await {
+            match provider_setup::replace(t3, &self.sign_ins, &instance, save).await {
                 Ok(()) => drop(instances.insert(instance, entry)),
                 Err(error) => failures.push(error),
             }
