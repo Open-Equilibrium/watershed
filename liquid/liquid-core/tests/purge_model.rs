@@ -426,7 +426,7 @@ impl Model {
     }
 
     fn settle_lost(&self, state: &mut State) {
-        let dead = |shown: &Key| state.get(shown).is_none_or(|held| held.gone);
+        let dead = |shown: &Key| !self.visible(state, shown);
         let mut turned = Vec::new();
         for (key, held) in state.iter().filter(|(key, _)| matches!(key, Key::View(..))) {
             let holders = self.known.holders(key);
@@ -2284,7 +2284,8 @@ impl Model {
                         .iter()
                         .any(|(key, before, _)| key == page && before.is_none())
                 });
-            act.stripped = (touches && (changes || (mutation && mentions)))
+            let names = mutation || act.kind == Kind::Restore;
+            act.stripped = (touches && (changes || (names && mentions)))
                 || (mutation
                     && (created || on || anywhere.iter().any(|id| act.operation.contains(id))));
             act.touched.retain(|document| !gone.contains(document));
@@ -2710,7 +2711,17 @@ impl Model {
             })
         };
         let steps = act.kind.reverted().iter().chain(&act.passed);
+        let undone = self.done_with();
+        let passed = steps.clone().min().map_or(beside.at, |oldest| oldest + 1);
+        let newer = self.acts[passed..beside.at].iter().enumerate();
+        let newer = newer.filter(|(at, newer)| {
+            matches!(act.kind, Kind::Undo(_) | Kind::Redo(_))
+                && newer.own
+                && newer.stripped
+                && !undone.contains(&(passed + at))
+        });
         let acts = steps.map(|at| &self.acts[*at]).chain([act]);
+        let acts = acts.chain(newer.map(|(_, newer)| newer));
         let shows = Key::Area(area.to_string());
         acts.flat_map(|act| act.touched.iter().chain(&act.documents))
             .any(within)
