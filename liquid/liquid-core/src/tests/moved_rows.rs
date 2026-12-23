@@ -1,20 +1,38 @@
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 
-use super::{Chance, Flaky, agrees, apply, created, new_page, row_query};
+use serde_json::{Value, json};
+
+use super::{Chance, Flaky, agrees, apply, created, new_page, read, row_query};
 use crate::{
-    ActionId, Actor, BlockId, Cell, Created, Document, Error, FieldId, FieldKind, FieldMove,
-    Mutation, Operation, PageId, PersonId, Place, Purge, RowId, Workspace, row_move,
+    ActionId, Actor, AgentProfileId, Allows, BlockId, Cell, Created, Document, Error, Field,
+    FieldId, FieldKind, FieldMove, Filter, Grant, Layout, Match, Mutation, Operation, PageId,
+    PersonId, Place, Purge, RoleSetup, Row, RowId, Target, ViewId, Workspace, row_move,
 };
 
 const TABLES: [&str; 3] = ["Tickets", "Requests", "Ideas"];
 const STEPS: usize = 45;
+const KINDS: [FieldKind; 6] = [
+    FieldKind::Text,
+    FieldKind::Number,
+    FieldKind::Date,
+    FieldKind::Checkbox,
+    FieldKind::Select,
+    FieldKind::Link,
+];
+
+struct Held {
+    name: String,
+    row: Option<(BlockId, RowId)>,
+}
 
 struct World {
     w: Workspace<Flaky>,
     chance: Chance,
     pages: Vec<PageId>,
     tables: Vec<BlockId>,
+    views: Vec<ViewId>,
     links: Vec<FieldId>,
+    values: usize,
     ids: BTreeMap<PageId, String>,
     said: Vec<(ActionId, PageId, String)>,
     purged: HashSet<PageId>,
@@ -40,14 +58,23 @@ fn grouping_opens_only_the_tables_that_linked_rows_went_to() {
     let mut world = World::new(1);
     let [tickets, requests, ideas] = [0, 1, 2].map(|at| world.tables[at].clone());
     let rows = world.rows(&tickets);
-    let linking = world.rows(&requests).remove(0);
-    let link = Mutation::SetCell {
+    let others = Mutation::RemoveRows {
         block: requests.clone(),
-        row: linking,
-        field: world.links[1].clone(),
-        value: Cell::Links(vec![rows[0].clone()]),
+        rows: world.rows(&requests),
     };
-    apply(&mut world.w, link).unwrap();
+    apply(&mut world.w, others).unwrap();
+    for linked in [vec![rows[0].clone()], Vec::new()] {
+        let field = world.links[1].clone();
+        let cells = linked
+            .into_iter()
+            .map(|row| (field.clone(), Cell::Links(vec![row])));
+        let linking = Mutation::AddRow {
+            block: requests.clone(),
+            place: Place::Last,
+            cells: cells.collect(),
+        };
+        apply(&mut world.w, linking).unwrap();
+    }
     let to_ideas = |row: &RowId| Mutation::MoveRows {
         from: tickets.clone(),
         rows: vec![row.clone()],
@@ -76,7 +103,9 @@ impl World {
             chance: Chance(seed),
             pages,
             tables: Vec::new(),
+            views: Vec::new(),
             links: Vec::new(),
+            values: 1_000,
             ids: BTreeMap::new(),
             said: Vec::new(),
             purged: HashSet::new(),
@@ -84,6 +113,10 @@ impl World {
         for (at, name) in TABLES.iter().enumerate() {
             let on = if at < 2 { &page } else { &other };
             world.add_table(on, name);
+        }
+        for at in 0..TABLES.len() {
+            world.add_ideas_field(at);
+            world.change_kind(at, 0);
             for _ in 0..3 {
                 world.add_row(at);
             }
@@ -99,9 +132,10 @@ impl World {
             layout: crate::Layout::Table,
             id: None,
         };
-        let Created::Block { block, .. } = created(&mut self.w, table) else {
+        let Created::Block { block, view } = created(&mut self.w, table) else {
             panic!("a Table")
         };
+        self.views.push(view);
         let ids = Mutation::AddIdField {
             block: block.clone(),
             place: Place::Last,
@@ -112,6 +146,7 @@ impl World {
         created(&mut self.w, ids);
         for (name, kind) in [
             (name.to_lowercase(), FieldKind::Number),
+            (format!("{name} note"), FieldKind::Text),
             ("Linked".to_owned(), FieldKind::Link),
         ] {
             let field = Mutation::AddField {
@@ -136,13 +171,241 @@ impl World {
         self.tables.push(block);
     }
 
-    fn add_row(&mut self, table: usize) {
-        let added = Mutation::AddRow {
-            block: self.tables[table].clone(),
+    fn add_ideas_field(&mut self, at: usize) {
+        let block = self.tables[at].clone();
+        let field = Mutation::AddField {
+            block: block.clone(),
             place: Place::Last,
-            cells: Vec::new(),
+            name: "Idea".into(),
+            kind: FieldKind::Link,
         };
-        apply(&mut self.w, added).ok();
+        let Created::Field(field) = created(&mut self.w, field) else {
+            panic!("a field")
+        };
+        let link = Mutation::SetFieldLink {
+            block,
+            field,
+            table: Some(self.tables[2].clone()),
+        };
+        apply(&mut self.w, link).unwrap();
+    }
+
+    fn change_kind(&mut self, table: usize, field: usize) {
+        let block = self.tables[table].clone();
+        let Some(database) = self.w.database(&block).unwrap() else {
+            return;
+        };
+        let field = &database.fields[field % database.fields.len()];
+        if field.kind == FieldKind::Id || self.links.contains(&field.id) {
+            return;
+        }
+        let kind = KINDS[self.chance.below(KINDS.len())];
+        let change = Mutation::SetFieldKind {
+            block: block.clone(),
+            field: field.id.clone(),
+            kind,
+            several: self.chance.below(2) == 0 && matches!(kind, FieldKind::Select),
+        };
+        let field = field.id.clone();
+        if apply(&mut self.w, change).is_ok() && kind == FieldKind::Link {
+            let table = Some(self.tables[self.chance.below(3)].clone());
+            let link = Mutation::SetFieldLink {
+                block,
+                field,
+                table,
+            };
+            apply(&mut self.w, link).ok();
+        }
+    }
+
+    fn some_value(&mut self, field: &Field) -> Cell {
+        self.values += 1;
+        let value = self.values;
+        match field.kind {
+            FieldKind::Text => Cell::Text(format!("note {value}")),
+            FieldKind::Number => Cell::Number(value as f64),
+            FieldKind::Date => Cell::Date(format!("{}-02-03", value + 1_000)),
+            FieldKind::Checkbox => Cell::Checkbox(true),
+            FieldKind::Select => match field.options.len() {
+                0 => Cell::Empty,
+                known => Cell::Select(field.options[self.chance.below(known)].id.clone()),
+            },
+            FieldKind::Link => {
+                let rows = field.link.clone().map(|table| self.rows(&table));
+                let rows = rows.unwrap_or_default();
+                match rows.len() {
+                    0 => Cell::Empty,
+                    known => Cell::Links(vec![rows[self.chance.below(known)].clone()]),
+                }
+            }
+            _ => Cell::Empty,
+        }
+    }
+
+    fn add_row(&mut self, table: usize) {
+        let block = self.tables[table].clone();
+        let Some(database) = self.w.database(&block).unwrap() else {
+            return;
+        };
+        let mut cells = Vec::new();
+        for field in &database.fields {
+            let value = self.some_value(field);
+            if value != Cell::Empty && self.chance.below(4) > 0 {
+                cells.push((field.id.clone(), value));
+            }
+        }
+        let added = Mutation::AddRow {
+            block,
+            place: Place::Last,
+            cells,
+        };
+        apply(&mut self.w, added).unwrap();
+    }
+
+    fn row(&mut self, table: &BlockId, row: &RowId) -> Row {
+        let rows = self.w.rows(table, &every_row()).unwrap().rows;
+        rows.into_iter().find(|known| known.id == *row).unwrap()
+    }
+
+    fn held(&mut self, table: &BlockId, row: &RowId, fields: &[Field]) -> Vec<Held> {
+        let row = self.row(table, row);
+        let mut held = Vec::new();
+        for field in fields {
+            match row.cell(&field.id) {
+                Some(Cell::Links(_)) => {
+                    let linked = row.links.iter().filter(|(id, _)| *id == field.id);
+                    held.extend(linked.flat_map(|(_, rows)| rows).map(|linked| Held {
+                        name: linked.name.clone(),
+                        row: Some((linked.table.clone(), linked.id.clone())),
+                    }));
+                }
+                Some(cell) if !row_move::leaves_nothing(field.kind) => {
+                    let text = cell.text(field);
+                    let names = text.split(", ").filter(|name| !name.is_empty());
+                    held.extend(names.map(|name| Held {
+                        name: name.to_owned(),
+                        row: None,
+                    }));
+                }
+                _ => {}
+            }
+        }
+        held
+    }
+
+    fn check_arrived(&mut self, held: Vec<Held>, (table, row): (&BlockId, &RowId), step: &str) {
+        let fields = self.w.database(table).unwrap().unwrap().fields;
+        let there = self.held(table, row, &fields);
+        let page = self.w.row_page(table, row).unwrap();
+        let written = format!("{:?}", self.w.page_text(&page).unwrap());
+        for value in held {
+            let place = value.row.map(|(table, row)| self.w.living(&table, &row));
+            let place = place.transpose().unwrap();
+            let stands = there.iter().any(|held| match (&place, &held.row) {
+                (Some(place), Some((table, row))) => self.w.living(table, row).unwrap() == *place,
+                _ => value.name == held.name,
+            });
+            assert!(
+                stands || written.contains(&value.name),
+                "{step} lost {}",
+                value.name
+            );
+        }
+    }
+
+    fn move_over(&mut self, from: &BlockId, rows: Vec<RowId>, to: &BlockId) -> Vec<RowId> {
+        let fields = self.matching(from, to);
+        let apart = self.chance.below(3) == 0;
+        let known = self.w.database(from).unwrap().unwrap().fields;
+        let mut stays = known.clone();
+        stays.retain(|field| {
+            let mut told = fields.iter().filter(|(from, _)| *from == field.id);
+            !told.any(|(_, how)| *how == FieldMove::LeaveOut)
+        });
+        let held: Vec<_> = rows
+            .iter()
+            .map(|row| self.held(from, row, &stays))
+            .collect();
+        let moving = Mutation::MoveRows {
+            from: from.clone(),
+            rows: rows.clone(),
+            to: to.clone(),
+            fields,
+            apart,
+        };
+        let step = format!("{moving:?}");
+        let Created::Rows(made) = created(&mut self.w, moving) else {
+            panic!("the moved rows")
+        };
+        assert_eq!(made.len(), rows.len(), "{step}");
+        let left = self.rows(from);
+        for ((row, made), held) in rows.iter().zip(&made).zip(held) {
+            assert!(!left.contains(row), "{step}");
+            let at = (to.clone(), made.clone());
+            assert_eq!(self.w.living(from, row).unwrap(), at, "{step}");
+            self.check_arrived(held, (to, made), &step);
+        }
+        made
+    }
+
+    fn other_table(&mut self, table: &BlockId) -> Option<BlockId> {
+        let mut others = self.tables.clone();
+        others.retain(|other| other != table && self.w.table_name(other).unwrap().is_some());
+        match others.len() {
+            0 => None,
+            known => Some(others.swap_remove(self.chance.below(known))),
+        }
+    }
+
+    fn move_on_and_undo_at_once(&mut self) -> Option<&'static str> {
+        let (first, (mut table, mut row)) = self.some_row()?;
+        let before = read(&mut self.w);
+        let mut actions = Vec::new();
+        for _ in 0..2 + self.chance.below(2) {
+            let to = self.other_table(&table)?;
+            row = self.move_over(&table, vec![row], &to).remove(0);
+            table = to;
+            actions.push(self.newest());
+        }
+        let page = self.w.row_page(&table, &row).unwrap();
+        let (later, refuses) = match self.chance.below(4) {
+            0 => {
+                let words = Mutation::AddSection {
+                    id: None,
+                    page: page.clone(),
+                    after: None,
+                    text: "changed since".into(),
+                };
+                (Some(words), page != first)
+            }
+            1 => {
+                let fields = self.w.database(&table).unwrap().unwrap().fields;
+                let field = &fields[self.chance.below(fields.len())];
+                let cell = Mutation::SetCell {
+                    block: table.clone(),
+                    row: row.clone(),
+                    field: field.id.clone(),
+                    value: self.some_value(field),
+                };
+                (Some(cell), true)
+            }
+            _ => (None, false),
+        };
+        let changed = later.is_some_and(|later| apply(&mut self.w, later).is_ok());
+        let undone = self.w.revert(&owner(), &actions);
+        if changed && refuses {
+            let refused = undone.unwrap_err();
+            assert!(matches!(refused, Error::MovedSince(_)), "{refused:?}");
+            return Some("several moves");
+        }
+        undone.unwrap();
+        if changed {
+            let written = format!("{:?}", self.w.page_text(&first).unwrap());
+            assert!(written.contains("changed since"), "{written}");
+        } else {
+            assert_eq!(read(&mut self.w), before, "several moves undone");
+        }
+        Some("several moves undone")
     }
 
     fn rows(&mut self, table: &BlockId) -> Vec<RowId> {
@@ -183,30 +446,28 @@ impl World {
     }
 
     fn matching(&mut self, from: &BlockId, to: &BlockId) -> Vec<(FieldId, FieldMove)> {
-        let source = self.w.database(from).unwrap().unwrap();
-        let target = self.w.database(to).unwrap().unwrap();
-        let numbers = |fields: &[crate::Field]| -> Vec<FieldId> {
-            let numbers = fields
-                .iter()
-                .filter(|field| field.kind == FieldKind::Number);
-            numbers.map(|field| field.id.clone()).collect()
-        };
-        let mut open = numbers(&target.fields);
+        let source = self.w.database(from).unwrap().unwrap().fields;
+        let mut open = self.w.database(to).unwrap().unwrap().fields;
+        let room = open.len() < 9;
+        open.remove(0);
         let mut matching = Vec::new();
-        for field in numbers(&source.fields) {
+        for field in &source[1..] {
+            if row_move::leaves_nothing(field.kind) {
+                continue;
+            }
             let how = match self.chance.below(8) {
                 0 => FieldMove::Page,
                 1 => FieldMove::LeaveOut,
-                2 if target.fields.len() < 7 => FieldMove::Add,
-                _ => match open.pop() {
-                    Some(field) => FieldMove::Into {
-                        field,
+                2 if room => FieldMove::Add,
+                _ => match open.iter().position(|to| row_move::fits(field, to)) {
+                    Some(at) => FieldMove::Into {
+                        field: open.remove(at).id,
                         options: Vec::new(),
                     },
                     None => continue,
                 },
             };
-            matching.push((field, how));
+            matching.push((field.id.clone(), how));
         }
         matching
     }
@@ -239,7 +500,7 @@ impl World {
     fn step(&mut self) -> String {
         let before: BTreeSet<PageId> = self.live().into_keys().collect();
         let mut moved = None;
-        let done = match self.chance.below(20) {
+        let done = match self.chance.below(23) {
             0..=2 => {
                 let table = self.chance.below(3);
                 self.add_row(table);
@@ -249,49 +510,30 @@ impl World {
                 let Some((_, (from, row))) = self.some_row() else {
                     return "nothing".into();
                 };
-                let to = self.tables[self.chance.below(3)].clone();
-                if self.w.table_name(&to).unwrap().is_none() {
+                let Some(to) = self.other_table(&from) else {
                     return "nothing".into();
-                }
+                };
                 let mut rows = vec![row];
                 let others = self.rows(&from);
                 if self.chance.below(3) == 0 {
                     rows.extend(others.into_iter().find(|other| *other != rows[0]));
                 }
-                let fields = self.matching(&from, &to);
-                let apart = self.chance.below(3) == 0;
-                let moving = Mutation::MoveRows {
-                    from: from.clone(),
-                    rows,
-                    to: to.clone(),
-                    fields,
-                    apart,
-                };
-                match apply(&mut self.w, moving) {
-                    Ok(_) => assert_ne!(from, to),
-                    Err(error) => assert_eq!((error, &from), (Error::NoChange, &to)),
-                }
-                moved = Some(apart);
+                self.move_over(&from, rows, &to);
+                let newest = self.newest();
+                moved = self.moves(&newest);
                 "move"
             }
             9 | 10 => {
                 let Some((_, (table, row))) = self.some_row() else {
                     return "nothing".into();
                 };
-                let database = self.w.database(&table).unwrap().unwrap();
-                let number = database
-                    .fields
-                    .iter()
-                    .find(|field| field.kind == FieldKind::Number);
-                let Some(number) = number.map(|field| field.id.clone()) else {
-                    return "nothing".into();
-                };
-                let value = Cell::Number(self.chance.below(100) as f64);
+                let fields = self.w.database(&table).unwrap().unwrap().fields;
+                let field = &fields[self.chance.below(fields.len())];
                 let set = Mutation::SetCell {
                     block: table,
                     row,
-                    field: number,
-                    value,
+                    field: field.id.clone(),
+                    value: self.some_value(field),
                 };
                 apply(&mut self.w, set).ok();
                 "set"
@@ -376,7 +618,15 @@ impl World {
             18 => {
                 let table = self.tables[self.chance.below(3)].clone();
                 let gone = self.w.documents_of_gone_rows(&table).unwrap();
-                self.w.purge(&owner(), &Purge::Table(table)).ok();
+                let purged = self.w.purge(&owner(), &Purge::Table(table.clone()));
+                if let Err(error) = purged {
+                    assert_eq!(error, Error::NotFound);
+                    let left = self.w.documents_of_gone_rows(&table).unwrap();
+                    assert_eq!(left, gone, "a refused purge took something");
+                    return "purge refused".into();
+                }
+                let left = self.w.documents_of_gone_rows(&table).unwrap();
+                assert!(left.is_empty(), "a purge left {left:?}");
                 for document in gone {
                     if let Document::Page(page) | Document::Comments(page) = document {
                         assert!(!before.contains(&page), "a living row lost its Page");
@@ -385,6 +635,18 @@ impl World {
                 }
                 moved = Some(false);
                 "purge"
+            }
+            19 | 20 => {
+                moved = Some(true);
+                match self.move_on_and_undo_at_once() {
+                    Some(done) => done,
+                    None => return "nothing".into(),
+                }
+            }
+            21 => {
+                let (table, field) = (self.chance.below(3), self.chance.below(9));
+                self.change_kind(table, field);
+                "change kind"
             }
             _ => {
                 let page = self.pages[self.chance.below(2)].clone();
@@ -503,6 +765,157 @@ impl World {
         assert!(matches!(refused, Error::Refused(_)), "{step} {refused:?}");
     }
 
+    fn answers(&mut self, by: &Actor, name: &str) -> Vec<(String, String)> {
+        for at in 0..2 {
+            self.show_board(at, None);
+        }
+        let mut asked = Vec::new();
+        for table in &self.tables[..2] {
+            let table = table.to_string();
+            asked.push(("table read", json!({ "table": table })));
+            for link in ["Linked", "Idea"] {
+                let totals = ["empty", "filled", "count"].map(|total| format!("{link}:{total}"));
+                asked.push(("table rows", json!({ "table": table, "total": totals })));
+                let equals = [format!("{link}={name}")];
+                asked.push(("table rows", json!({ "table": table, "where": equals })));
+            }
+            asked.push(("table rows", json!({ "table": table, "search": name })));
+        }
+        let mut answers = Vec::new();
+        for (command, args) in asked {
+            answers.push(self.answer(by, command, args));
+        }
+        for at in 0..2 {
+            for matches in [None, Some(Match::Empty), Some(Match::NotEmpty)] {
+                self.show_board(at, matches);
+                let board = json!({ "view": self.views[at].to_string(), "tab": "Table" });
+                answers.push(self.answer(by, "view rows", board));
+            }
+        }
+        answers
+    }
+
+    fn answer(&mut self, by: &Actor, command: &str, args: Value) -> (String, String) {
+        let asked = format!("{command} {args}");
+        let answer = self.w.cli(by.clone(), command, args);
+        (asked, format!("{:?}", answer.map(|(answer, _)| answer)))
+    }
+
+    fn show_board(&mut self, at: usize, matches: Option<Match>) {
+        let (page, view) = (self.pages[0].clone(), self.views[at].clone());
+        let shown = self.w.views(&page, 0, usize::MAX).unwrap();
+        let Some(shown) = shown.into_iter().find(|shown| shown.id == view) else {
+            return;
+        };
+        let tab = shown.tabs[0].id.clone();
+        let field = self.links[at].clone();
+        let filter = matches.map(|matches| Filter {
+            field: field.clone(),
+            matches,
+        });
+        for step in [
+            Mutation::SetTabLayout {
+                page: page.clone(),
+                view: view.clone(),
+                tab: tab.clone(),
+                layout: Layout::Board,
+            },
+            Mutation::SetTabGroup {
+                page: page.clone(),
+                view: view.clone(),
+                tab: tab.clone(),
+                group: Some(field),
+            },
+            Mutation::SetTabFilter {
+                page,
+                view,
+                tab,
+                filters: filter.into_iter().collect(),
+            },
+        ] {
+            let done = apply(&mut self.w, step);
+            assert!(matches!(done, Ok(_) | Err(Error::NoChange)), "{done:?}");
+        }
+    }
+
+    fn reader(&mut self) -> Actor {
+        let read = |target| Grant {
+            target,
+            allows: Allows {
+                read: true,
+                ..Allows::default()
+            },
+        };
+        let mut tables = self.tables[..2].to_vec();
+        tables.retain(|table| self.w.table_name(table).unwrap().is_some());
+        let tables = tables.into_iter().map(Target::Table);
+        let grants = tables.chain([Target::Page(self.pages[0].clone())]);
+        let setup = RoleSetup {
+            name: "Narrow".into(),
+            grants: grants.map(read).collect(),
+            sensitive: Vec::new(),
+        };
+        let Created::Role(role) = created(&mut self.w, Mutation::CreateRole { setup }) else {
+            panic!("a Role")
+        };
+        let scribe = AgentProfileId::new("scribe");
+        let known = Mutation::SetAgentRole {
+            agent: scribe.clone(),
+            role: role.clone(),
+        };
+        apply(&mut self.w, known).unwrap();
+        let grant = Mutation::AllowAgentGrant {
+            host: "desk".into(),
+            thread: "t".into(),
+            profile: scribe.clone(),
+            role,
+            area: None,
+            expires: None,
+        };
+        apply(&mut self.w, grant).unwrap();
+        let reader = self
+            .w
+            .agent_actor("desk", "t", Some(&scribe), &mut Vec::new());
+        reader.unwrap()
+    }
+
+    fn check_reader(&mut self, step: &str) -> bool {
+        let ideas = self.tables[2].clone();
+        let mut hidden = self.rows(&ideas);
+        hidden.retain(|row| {
+            let doc = self.w.doc(&Document::Table(ideas.clone())).unwrap();
+            row_move::kept(doc, &ideas, row).is_some_and(|kept| !kept.from.is_empty())
+        });
+        if hidden.is_empty() {
+            return false;
+        }
+        let store = Flaky {
+            inner: self.w.store.inner.clone(),
+            ..Flaky::default()
+        };
+        let here = Workspace::open(store).unwrap();
+        let before = std::mem::replace(&mut self.w, here);
+        let fields = self.w.database(&ideas).unwrap().unwrap().fields;
+        let titles = self.held(&ideas, &hidden[0], &fields[..1]);
+        let name = titles
+            .first()
+            .map_or("nothing", |held| &held.name)
+            .to_owned();
+        let reader = self.reader();
+        let moved = self.answers(&reader, &name);
+        let remove = Mutation::RemoveRows {
+            block: ideas,
+            rows: hidden,
+        };
+        apply(&mut self.w, remove).unwrap();
+        let deleted = self.answers(&reader, &name);
+        for (moved, deleted) in moved.iter().zip(&deleted) {
+            assert_eq!(moved, deleted, "{step}");
+        }
+        self.w = before;
+        true
+    }
+
     fn shown_ids(&mut self) -> BTreeMap<(BlockId, RowId), String> {
         let mut shown = BTreeMap::new();
         for table in self.tables.clone() {
@@ -522,11 +935,17 @@ impl World {
 
 #[test]
 fn every_id_leads_to_one_living_row_or_none_whatever_is_moved_undone_and_purged() {
-    for seed in 0..6 {
+    let mut asked = 0;
+    for seed in 0..4 {
         let mut world = World::new(seed);
         for at in 0..STEPS {
             let done = world.step();
-            world.check(&format!("seed {seed} step {at} {done}"));
+            let step = format!("seed {seed} step {at} {done}");
+            world.check(&step);
+            if at % 5 == 0 {
+                asked += usize::from(world.check_reader(&step));
+            }
         }
     }
+    assert!(asked > 10, "the reader was asked {asked} times");
 }
