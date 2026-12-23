@@ -2,9 +2,13 @@ mod agent;
 mod agent_grant;
 mod app;
 mod app_check;
-pub use app_check::MAX_CHECK_SESSIONS;
+mod app_checks;
+pub use app_checks::{CheckDone, CheckRun, MAX_CHECK_SESSIONS};
 mod app_cli;
+mod app_copy;
 mod app_draft;
+mod app_font;
+mod app_render;
 mod app_run;
 mod app_tables;
 mod assign;
@@ -137,6 +141,8 @@ pub use app::{
 pub use app_draft::{
     AppDraft, AppVersion, ChangeKind, DraftChange, MAX_SUMMARY_BYTES, actor_label,
 };
+pub use app_font::AppFontFamily;
+pub use app_render::{AppRender, OpenRender};
 pub use app_run::{APP_PAGE_ROWS, ActionRun, MAX_APP_PAGE_ROWS, QueryLease, QueryRun};
 pub use assign::{
     Access, Assign, Assignee, MAX_TASK, ModelPick, NamedAgent, NewThread, ThreadPermissions, Worker,
