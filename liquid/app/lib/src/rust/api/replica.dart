@@ -442,6 +442,8 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
 
   Future<bool> undo();
 
+  Future<bool> unsendStart({required String start, required String thread});
+
   Future<void> updateSourceTab({
     required String sourceId,
     required String tabId,
