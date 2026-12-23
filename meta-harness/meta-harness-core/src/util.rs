@@ -113,6 +113,7 @@ where
         tokio::select! {
             accepted = listener.accept() => match accepted {
                 Ok((socket, _)) => {
+                    let _ = socket.set_nodelay(true);
                     connections.spawn(serve(socket));
                 }
                 Err(_) => tokio::time::sleep(Duration::from_millis(100)).await,

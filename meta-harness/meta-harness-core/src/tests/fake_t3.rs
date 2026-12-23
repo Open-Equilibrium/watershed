@@ -72,6 +72,7 @@ impl Fake {
                     _ = stop_task.notified() => break 'connections,
                     connection = listener.accept() => connection.unwrap().0,
                 };
+                connection.set_nodelay(true).unwrap();
                 counter.fetch_add(1, Ordering::SeqCst);
                 let mut socket = accept_async(connection).await.unwrap();
                 loop {

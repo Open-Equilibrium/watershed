@@ -474,6 +474,7 @@ async fn dial(
         let host = host.ok_or(UrlError::UnsupportedUrlScheme)?;
         let address = format!("{host}:{}", uri.port_u16().unwrap_or(80));
         let stream = TcpStream::connect(address).await?;
+        stream.set_nodelay(true)?;
         upgrade(request, stream).await
     })
     .await
