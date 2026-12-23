@@ -10,6 +10,7 @@ mod history;
 mod host;
 mod host_notices;
 mod joined;
+mod linked_thread;
 pub(crate) mod markdown;
 mod mutation;
 mod resource;

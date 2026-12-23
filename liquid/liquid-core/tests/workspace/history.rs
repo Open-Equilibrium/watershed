@@ -3,7 +3,7 @@ use std::slice::from_ref;
 use liquid_core::{
     ActionId, Actor, AgentProfileId, AreaId, BlockId, Cell, Changed, Created, EntryQuery, Error,
     FieldId, FieldKind, Mutation, Operation, Origin, PageId, PersonId, Place, Purge, Request,
-    RevertKind, ReviewState, RowId, SourceId, SourceKind, Template,
+    RevertKind, ReviewState, RowId, SectionEdit, SourceId, SourceKind, Template, TextStyle,
 };
 
 use super::entries;
@@ -651,8 +651,30 @@ fn a_page_among_pages_that_contain_each_other_is_deleted_for_good_only_once_move
 }
 
 #[test]
+fn reverting_a_paragraph_that_is_gone_leaves_a_later_one_in_its_place() {
+    let mut budget = Budget::new();
+    budget.typed(0, "Rent");
+    let end = 5;
+    let (page, block) = (budget.page.clone(), budget.text.clone());
+    let split = |style| Mutation::EditSection {
+        page: page.clone(),
+        block: block.clone(),
+        edits: vec![SectionEdit::Split { at: end, style }],
+    };
+    let first = apply(&mut budget.workspace, split(TextStyle::Paragraph)).unwrap();
+    let gone = splice(&page, &block, end, 1, "");
+    apply(&mut budget.workspace, gone).unwrap();
+    apply(&mut budget.workspace, split(TextStyle::Heading(1))).unwrap();
+    let before = budget.workspace.section(&page, &block).unwrap();
+    assert_eq!(budget.text(), "Rent\n");
+    let reverted = budget.workspace.revert(&owner(), from_ref(&first.action));
+    let after = budget.workspace.section(&page, &block).unwrap();
+    assert_eq!(after, before, "{reverted:?}");
+}
+
+#[test]
 fn reverting_a_style_change_takes_back_only_that_style() {
-    use liquid_core::{SectionEdit, TextMark};
+    use liquid_core::TextMark;
     let (mut workspace, _, page) = private_page("Trip");
     let (block, _) = section(&mut workspace, &page, None, "Pack shirts");
     let edit = |edit| Mutation::EditSection {
@@ -697,4 +719,57 @@ fn reverting_a_style_change_takes_back_only_that_style() {
     );
     workspace.revert(&owner(), from_ref(&plain)).unwrap();
     assert_eq!(runs(&mut workspace), italic_shirts);
+}
+
+#[test]
+fn a_changed_row_reads_as_its_table_shows_it() {
+    let mut budget = Budget::new();
+    let table = budget.table.clone();
+    let paid = field(&mut budget.workspace, &table, "Paid", FieldKind::Checkbox);
+    let category = field(&mut budget.workspace, &table, "Category", FieldKind::Select);
+    let food = option(&mut budget.workspace, &table, &category, "Food");
+    let groceries = row(&mut budget.workspace, &table);
+    budget.set(&groceries, 84.2);
+    let mut change = |field: &FieldId, cell: Cell| {
+        set_cell(&mut budget.workspace, &table, &groceries, field, cell);
+        let set = budget.workspace.history(None, 1).unwrap().remove(0).id;
+        let changes = budget.workspace.changes(from_ref(&set)).unwrap();
+        (changes[0].before.clone(), changes[0].after.clone())
+    };
+    assert_eq!(
+        change(&category, Cell::Select(food)),
+        (Some("84.2".into()), Some("84.2, Food".into()))
+    );
+    assert_eq!(
+        change(&paid, Cell::Checkbox(true)),
+        (Some("84.2, Food".into()), Some("84.2, Paid, Food".into()))
+    );
+}
+
+#[test]
+fn a_file_replaced_by_one_of_the_same_name_reads_as_a_change() {
+    let mut budget = Budget::new();
+    let (table, person) = (budget.table.clone(), owner());
+    let files = field(&mut budget.workspace, &table, "Receipt", FieldKind::File);
+    let trip = row(&mut budget.workspace, &table);
+    let mut put = |bytes: &[u8]| {
+        let workspace = &mut budget.workspace;
+        let mut upload = workspace.begin_upload(&person, bytes.len() as u64).unwrap();
+        workspace.upload(&mut upload, bytes).unwrap();
+        let report = liquid_core::Media {
+            name: "report.pdf".into(),
+            media_type: "application/pdf".into(),
+            attachment: workspace.finish_upload(upload).unwrap().id,
+            size: bytes.len() as u64,
+        };
+        set_cell(workspace, &table, &trip, &files, Cell::Files(vec![report]));
+        let set = workspace.history(None, 1).unwrap().remove(0).id;
+        let change = workspace.changes(from_ref(&set)).unwrap().remove(0);
+        (change.before.unwrap(), change.after.unwrap())
+    };
+    put(b"draft");
+    assert_eq!(
+        put(b"final"),
+        ("report.pdf".into(), "report.pdf (new file)".into())
+    );
 }

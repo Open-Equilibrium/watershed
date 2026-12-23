@@ -806,6 +806,7 @@ impl<S: Store> Workspace<S> {
                 | Mutation::DeleteFolder { .. }
                 | Mutation::MoveToFolder { .. }
                 | Mutation::SkipVersion { .. }
+                | Mutation::StartCapabilities
                 | Mutation::TakeOver { .. } => self.capability_title(mutation),
             },
         }

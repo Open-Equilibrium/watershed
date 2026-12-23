@@ -11,6 +11,8 @@ import 'theme/icons.dart';
 import 'theme/theme.dart';
 import 'theme/tokens.g.dart';
 
+typedef MenuPin = ({String name, bool on, VoidCallback toggle});
+
 sealed class const MenuEntry();
 
 final class MenuRow extends MenuEntry {
@@ -28,24 +30,28 @@ final class MenuRow extends MenuEntry {
     this.danger = false,
     this.disabledReason,
     this.wrap = false,
+    this.pin,
   }) : child = null,
+       submenuLabel = null,
        submenu = null;
 
   const MenuRow.submenu({
     this.key,
     required String this.label,
     required List<MenuEntry> this.submenu,
+    this.submenuLabel,
+    this.onTap,
     this.icon,
+    this.detail,
     this.disabledReason,
-  }) : onTap = null,
-       lead = null,
+  }) : lead = null,
        leading = null,
-       detail = null,
        description = null,
        trailing = null,
        checked = false,
        danger = false,
        wrap = false,
+       pin = null,
        child = null;
 
   const MenuRow.custom({
@@ -63,6 +69,8 @@ final class MenuRow extends MenuEntry {
        description = null,
        danger = false,
        wrap = false,
+       pin = null,
+       submenuLabel = null,
        submenu = null;
 
   final Key? key;
@@ -70,6 +78,7 @@ final class MenuRow extends MenuEntry {
   final String? lead;
   final Widget? child;
   final VoidCallback? onTap;
+  final MenuPin? pin;
   final IconData? icon;
   final Widget? leading;
   final String? detail;
@@ -81,6 +90,7 @@ final class MenuRow extends MenuEntry {
   final String? disabledReason;
 
   final List<MenuEntry>? submenu;
+  final String? submenuLabel;
 }
 
 final class const MenuHeading(final String text) extends MenuEntry;
@@ -252,10 +262,10 @@ class _MenuState() extends State<Menu> {
     final shown = _shown[index];
     final entry = shown.entry;
     if (entry is! MenuRow) return;
-    if (entry.submenu != null) {
+    if (entry.onTap case final onTap?) {
+      onTap();
+    } else if (entry.submenu != null) {
       _toggle(shown.top);
-    } else {
-      entry.onTap?.call();
     }
   }
 
@@ -305,9 +315,48 @@ class _MenuState() extends State<Menu> {
           _activate(at);
         }
       default:
-        return .ignored;
+        final at = _at;
+        final entry = at == null || at >= _shown.length
+            ? null
+            : _shown[at].entry;
+        if (entry is! MenuRow || entry.pin == null || event is! KeyDownEvent) {
+          return .ignored;
+        }
+        final keys = Keymap.of(context).bindings(.pinThread);
+        if (!keys.any((keys) => keys.activator.accepts(event, .instance))) {
+          return .ignored;
+        }
+        entry.pin!.toggle();
     }
     return .handled;
+  }
+
+  Widget _pin(MenuPin pin) {
+    final keys = Keymap.of(context).label(.pinThread);
+    final action = '${pin.on ? 'Unpin' : 'Pin'} ${pin.name}';
+    return Tooltip(
+      message: keys.isEmpty ? action : '$action ($keys)',
+      excludeFromSemantics: true,
+      child: Semantics(
+        container: true,
+        button: true,
+        label: action,
+        onTap: pin.toggle,
+        child: GestureDetector(
+          behavior: .opaque,
+          excludeFromSemantics: true,
+          onTap: pin.toggle,
+          child: SizedBox.square(
+            dimension: 20,
+            child: Icon(
+              pin.on ? LucideIcons.pinOff : LucideIcons.pin,
+              size: WsMetrics.iconSm,
+              color: context.ws.textMuted,
+            ),
+          ),
+        ),
+      ),
+    );
   }
 
   Widget _row(
@@ -330,7 +379,7 @@ class _MenuState() extends State<Menu> {
       },
       child: GestureDetector(
         behavior: .opaque,
-        onTap: submenu == null ? row.onTap : () => _toggle(top),
+        onTap: row.onTap ?? (submenu == null ? null : () => _toggle(top)),
         child: Opacity(
           opacity: enabled ? 1 : 0.45,
           child: Container(
@@ -370,13 +419,11 @@ class _MenuState() extends State<Menu> {
                       _labelled(ws, row, tint ?? ws.text),
                 ),
                 if (submenu != null)
-                  Icon(
-                    open ? LucideIcons.chevronDown : LucideIcons.chevronRight,
-                    size: WsMetrics.iconSm,
-                    color: ws.textFaint,
-                  )
+                  _chevron(ws, row, open: open, toggle: () => _toggle(top))
                 else
                   ?row.trailing,
+                if (row.pin case final pin? when pin.on || highlighted)
+                  _pin(pin),
                 if (row.checked)
                   Icon(
                     LucideIcons.check,
@@ -392,6 +439,28 @@ class _MenuState() extends State<Menu> {
     return reason == null || enabled
         ? shown
         : Tooltip(message: reason, child: shown);
+  }
+
+  Widget _chevron(
+    WsPalette ws,
+    MenuRow row, {
+    required bool open,
+    required VoidCallback toggle,
+  }) {
+    final icon = Icon(
+      open ? LucideIcons.chevronDown : LucideIcons.chevronRight,
+      size: WsMetrics.iconSm,
+      color: ws.textFaint,
+    );
+    final label = row.submenuLabel;
+    return row.onTap == null || label == null
+        ? icon
+        : ChromeButton(
+            label: label,
+            tooltip: label,
+            onPressed: toggle,
+            builder: (context, hovered, focused) => icon,
+          );
   }
 
   Widget _labelled(WsPalette ws, MenuRow row, Color color) {

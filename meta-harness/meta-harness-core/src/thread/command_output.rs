@@ -28,7 +28,7 @@ impl CommandOutput {
                 .map(Some)
                 .map_err(|error| format!("T3 sent command output unexpectedly: {error}")),
             None => match self.0.failure() {
-                Some(Failure::Refused(error)) => Err(error),
+                Some(Failure::Refused(error, _)) => Err(error),
                 Some(Failure::ConnectionLost) => Err("T3 closed the connection.".to_owned()),
                 None => Ok(None),
             },

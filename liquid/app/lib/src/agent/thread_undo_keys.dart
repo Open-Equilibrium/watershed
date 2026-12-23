@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
+import '../editing/line_field.dart' show inTextField;
 import '../listening.dart';
 import '../session/thread_undo.dart';
 import 'terminal_panel.dart';
@@ -68,7 +69,7 @@ class _ThreadUndoKeysState() extends State<ThreadUndoKeys> with Listening {
 
   static bool get _typing {
     final at = primaryFocus?.context;
-    return at?.findAncestorWidgetOfExactType<EditableText>() != null ||
+    return inTextField(at) ||
         at?.findAncestorWidgetOfExactType<TerminalPanel>() != null;
   }
 

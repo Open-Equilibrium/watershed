@@ -28,6 +28,9 @@ mod cli;
 mod cli_page;
 mod cli_table;
 mod cli_view;
+mod clock;
+#[cfg(feature = "test-clock")]
+pub use clock::passed;
 mod connection;
 mod conversation;
 mod copies;
@@ -120,7 +123,7 @@ pub use capability::{
 pub use capability_folder::{CapabilityFolder, CliEntry, FolderItem, FolderKind};
 pub use capability_sent::{CapabilityKind, CapabilityName, ForHost, SentCapabilities};
 pub use capability_set::{CapabilitySet, ExportedSet};
-pub use capability_taken::{TakenSet, TakenSets, cut_name, unlike};
+pub use capability_taken::{TakenOver, TakenSet, TakenSets, cut_name, unlike};
 pub use capability_tools::{MAX_TOOLS, ToolChoice};
 pub use capability_transfer::CapabilityExport;
 pub use chart::{

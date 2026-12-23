@@ -41,6 +41,17 @@ impl ToolChoice {
         }
     }
 
+    pub(crate) fn is_within(&self, other: &Self) -> bool {
+        match (self, other) {
+            (_, Self::All) | (Self::ReadOnly, Self::ReadOnly) => true,
+            (Self::Selected(now), Self::Selected(before)) => {
+                let mut on = now.iter().filter(|(_, on)| **on);
+                on.all(|(tool, _)| before.get(tool) == Some(&true))
+            }
+            _ => false,
+        }
+    }
+
     pub(crate) fn mark(&self) -> Option<String> {
         let given: BTreeSet<&String> = match self {
             Self::All => return None,
@@ -146,7 +157,7 @@ fn shown(description: &str) -> String {
     crate::util::clamp(&plain, MAX_DESCRIPTION)
 }
 
-pub(super) fn digest(text: &str) -> String {
+pub(crate) fn digest(text: &str) -> String {
     use sha2::Digest as _;
     crate::util::hex(&sha2::Sha256::digest(text)[..8])
 }

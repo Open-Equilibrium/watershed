@@ -1,10 +1,9 @@
-use std::time::{SystemTime, UNIX_EPOCH};
-
 use automerge::transaction::Transactable;
 use automerge::{AutoCommit, ObjId, ROOT};
 use serde::{Deserialize, Serialize};
 
 use crate::agent::{scope_of, sensitive_kind};
+use crate::clock::now_ms;
 use crate::model;
 use crate::revision::Known;
 use crate::role::Scope;
@@ -159,13 +158,6 @@ fn missing(steps: &[Staged]) -> String {
         _ => "edits",
     };
     format!("{noun} this change {verb} no longer exists.")
-}
-
-fn now_ms() -> i64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_millis() as i64
 }
 
 fn hostless(actor: &Actor) -> bool {

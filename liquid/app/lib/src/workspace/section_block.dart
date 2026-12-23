@@ -9,8 +9,10 @@ import '../menu.dart';
 import '../rust/api/section.dart';
 import '../rust/api/workspace.dart';
 import '../shortcuts/keymap.dart';
+import '../shortcuts/paste_keys.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'app_picker.dart';
 import 'block_insert.dart';
 import 'explorer.dart' show untitled;
 import 'formula_field.dart';
@@ -26,7 +28,6 @@ import 'section/section_links.dart';
 import 'section/section_model.dart';
 import 'section/section_outline.dart';
 import 'slash_commands.dart';
-import 'app_picker.dart';
 import 'table_pickers.dart';
 import 'workspace_state.dart';
 
@@ -428,24 +429,27 @@ class SectionBlockState()
   void _insert(int para, Future<void> Function(String? after) add) {
     final at = model.marker(para);
     final last = para == model.paras.length - 1;
+    final blankOnly = _blankLine;
     model.cut(para);
     final index = widget.index;
     _then((block, view) async {
       final views = widget.views;
-      final stays = index == (views.count ?? 0) - 1;
+      final stays = index >= (views.count ?? 0) - 1;
       String? after = view;
       if (at == 0) {
         after = index == 0 ? null : (await views.viewAt(index - 1))?.id;
       }
-      final broken = await views.write(
-        mutation(.breakSection, page: _page, view: view, at: at),
-        [block],
-      );
+      final broken = blankOnly
+          ? null
+          : await views.write(
+              mutation(.breakSection, page: _page, view: view, at: at),
+              [block],
+            );
       await add(after);
       if (!last || stays) return;
-      final left = at > 0 ? broken.view : view;
+      final left = at > 0 ? broken?.view : view;
       final blank = at > 0
-          ? broken.block != null && await _blankSection(broken.block!)
+          ? broken?.block != null && await _blankSection(broken!.block!)
           : _blankLine;
       if (blank && left != null) {
         await views.write(

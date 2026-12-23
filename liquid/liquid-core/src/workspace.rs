@@ -5,6 +5,7 @@ use automerge::transaction::Transactable;
 use automerge::{ActorId, AutoCommit, ChangeHash, ROOT};
 
 use crate::app::{AppRuntime, AppRuntimeSource, Hosted};
+use crate::capability::CapabilityRef;
 use crate::history::Header;
 use crate::id::{random_bytes, taken};
 use crate::link_index;
@@ -71,6 +72,7 @@ pub(crate) struct Written {
     pub(crate) touched: Vec<Document>,
     pub(crate) new: Vec<(Document, AutoCommit)>,
     pub(crate) index: Vec<IndexWrite>,
+    pub(crate) taken: Vec<String>,
 }
 
 impl Written {
@@ -79,6 +81,11 @@ impl Written {
         self.changed.extend(other.changed);
         self.index.extend(other.index);
         self.new.extend(other.new);
+        self.taken.extend(other.taken);
+    }
+
+    pub(crate) fn replace(&mut self, item: &CapabilityRef) {
+        self.taken.push(item.as_str().to_owned());
     }
 
     pub(crate) fn new(touched: Document, changed: Changed) -> Self {
@@ -88,6 +95,7 @@ impl Written {
             touched: vec![touched],
             new: Vec::new(),
             index: Vec::new(),
+            taken: Vec::new(),
         }
     }
 

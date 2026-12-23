@@ -3,6 +3,7 @@ mod annotation;
 pub mod api;
 mod arrival;
 mod attachments;
+mod backlog;
 mod composer;
 mod config;
 mod context;
@@ -43,7 +44,7 @@ pub use config::{
     Action, ApplyReport, Block, BlockKind, BlockReport, BlockState, Blocks, CapabilitySet, Change,
     Current, Diagnostic, Difference, Direction, Follows, HostSets, LogEntry, McpServer, Proposal,
     Proposed, Sent, SentBlock, ServerTool, ServerTools, ServerVersion, SetChoice, Sets,
-    SyntaxCheck, ToolChanges, ToolChoice, ValueKeys, ValueKind, Versions, diff_blocks,
+    SyntaxCheck, TakenBlock, ToolChanges, ToolChoice, ValueKeys, ValueKind, Versions, diff_blocks,
     fixed_version,
 };
 pub use context::Context;
@@ -79,6 +80,7 @@ pub use host::github_accounts::{
     AccountCandidate, AccountOverride, AccountProject, AccountRule, AccountRuleKind, BrokenAccount,
     GitHubAccountHost,
 };
+pub use host::limit_sources::{LimitSource, LimitSourceKind, NewLimitSource, SavedLimitSource};
 pub use host::model_fallback::ModelFallback;
 pub use host::notices::{
     ForceStop, ForceStopEnd, HostNotices, HostPressure, MacMemory, PressureAgent, PressureKind,
@@ -132,8 +134,9 @@ pub use thread::files::{
 };
 pub use thread::{
     Automation, BackgroundKind, BackgroundTask, BrowserAdjust, BrowserDownload, BrowserFile,
-    BrowserViewItem, BrowserViewport, ChatItem, CommandOutputFrame, CommandOutputKind,
-    CompactFirst, Delivery, FileShell, Group, HostResources, LimitPause, Lineage, LineageRow,
+    BrowserLook, BrowserViewItem, BrowserViewport, ChatItem, CommandOutputFrame, CommandOutputKind,
+    CompactFirst, Delivery, EarlierTurns, FileShell, Group, HostResources, LimitPause, Lineage,
+    LineageRow, LinkedThreadFailure, LinkedThreadFrame, LinkedThreadProblem, LinkedThreadView,
     LocalServer, MAX_BROWSER_FILE_BYTES, MAX_BROWSER_FILES, Pace, ProjectScript, PromptSuggestion,
     QueuedMessage, QueuedSource, Relation, RemoteOpenTarget, Repository, RepositoryDiff, RunPhase,
     RunStatus, Schedule, ScheduleKind, ServerBrowserTab, ServerBrowserTabState, SetupPhase,
@@ -143,10 +146,10 @@ pub use thread::{
 };
 pub use thread_placement::Placement;
 pub use thread_reference::ThreadReference;
-pub use thread_sets::{CarriedTools, ThreadSet, ThreadTools};
+pub use thread_sets::{CarriedTools, Ceilings, ThreadSet, ThreadTools};
 pub use thread_signals::Signals;
 pub use thread_state::ThreadState;
-pub use util::rfc3339_millis;
+pub use util::{json_size, rfc3339_millis};
 pub use visible_text::{from_visible, hides, visible, visible_lines, visible_name};
 
 #[cfg(test)]

@@ -1528,17 +1528,23 @@ class BridgeLinkedPullRequest {
   final String source;
   final bool read;
   final BridgePullRequestSummary pullRequest;
+  final bool watching;
 
   const BridgeLinkedPullRequest({
     required this.key,
     required this.source,
     required this.read,
     required this.pullRequest,
+    this.watching = false,
   });
 
   @override
   int get hashCode =>
-      key.hashCode ^ source.hashCode ^ read.hashCode ^ pullRequest.hashCode;
+      key.hashCode ^
+      source.hashCode ^
+      read.hashCode ^
+      pullRequest.hashCode ^
+      watching.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -1548,7 +1554,8 @@ class BridgeLinkedPullRequest {
           key == other.key &&
           source == other.source &&
           read == other.read &&
-          pullRequest == other.pullRequest;
+          pullRequest == other.pullRequest &&
+          watching == other.watching;
 }
 
 class BridgeListCursor {

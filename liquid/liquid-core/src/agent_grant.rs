@@ -1,8 +1,7 @@
-use std::time::{SystemTime, UNIX_EPOCH};
-
 use automerge::ReadDoc;
 use automerge::transaction::Transactable;
 
+use crate::clock::now_ms;
 use crate::model::{self, Entry};
 use crate::store::{Store, Write};
 use crate::workspace::Written;
@@ -88,13 +87,6 @@ fn ended(grant: &AgentGrant, now: i64) -> bool {
         GrantState::Allowed => grant.expires.is_some_and(|at| at <= now),
         GrantState::Requested | GrantState::Denied => false,
     }
-}
-
-fn now_ms() -> i64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_millis() as i64
 }
 
 impl<S: Store> Workspace<S> {
