@@ -18,11 +18,15 @@ Follow ADR-0350 for Liquid's agent surface.
 - **Workflows.** Live updates, a feed with references and linked threads, Needs you shortcuts, external edit warning and remaining Labs settings.
 - **Scheduled tasks.** Filters and a signature while adding a routine, an existing thread as destination, and T3's age limit, duplicate and coalescing keys, gate script and task templates.
 - **Link requests.** Answer an agent's request once the host it named is linked, instead of the person telling the agent.
-- **Chat.** Provider setup banners need installation, authentication and setup fields through service and bridge. Tools other than commands need their output through `orchestration.getTurnItem`, which T3 omits from the thread stream. HTML renders need links, images and `htmlPreviewWidth`. Defer Markdown Mermaid while HTML renders suffice and merman requires unmaintained fonts.
+- **Provider setup.** Pick a saved ChatGPT account, add agents of the ACP registry, remove or reinstall a CLI T3 manages, and reset a built-in provider. Edit an instance's binary path, launch arguments and environment variables, and a custom model's name and options. Offer T3's Turn off and Don't ask again beside an MCP server's sign-in in the Chat.
+- **Import of an own `.codex` or `.claude` folder.** Take over copies only what Meta-Harness already holds. A real import needs a reader for instructions, skills and MCP servers (`config.toml`, `.claude.json`) with size and name checks that makes a proposal the person reviews and keeps secret environment and header values on the host. Until then the notice about an unused home names no MCP servers from `.claude.json`, which nothing reads.
+- **Linear and Jira.** Connecting them from Liquid is a potential feature, not scheduled: Liquid already shows their issues once the agent host has access, for example set up through T3, and connecting needs typed tokens and a test account.
+- **Chat.** Tools other than commands need their output through `orchestration.getTurnItem`, which T3 omits from the thread stream. HTML renders need links, images and `htmlPreviewWidth`. Defer Markdown Mermaid while HTML renders suffice and merman requires unmaintained fonts.
 
 ## Review follow-ups
 
 - **Agent moves.** Retry a refused move without a restart.
+- **Launch while a home moves.** T3 rebuilds a provider whose instance moves to its managed home and has none to launch with for some milliseconds, so a thread started right then fails. Its list shows the old entry meanwhile, so the wait `change_provider` uses cannot tell when it is done.
 
 ## Milestones
 

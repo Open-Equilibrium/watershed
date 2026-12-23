@@ -47,6 +47,14 @@ pub(super) async fn thread_call(thread: &Thread, call: ThreadCall) -> Result<Val
         ThreadCall::DeclineSecret(request) => {
             to(thread.decline_secret(&RequestId(request)).await?)
         }
+        ThreadCall::StartMcpSignIn(server) => to(thread.start_mcp_sign_in(&server).await?),
+        ThreadCall::FinishMcpSignIn {
+            server,
+            provider_thread,
+            address,
+        } => to(thread
+            .finish_mcp_sign_in(&server, &provider_thread, &address)
+            .await?),
         ThreadCall::SetBranch { branch, worktree } => to(thread
             .set_branch(&branch, worktree.as_deref().map(Path::new))
             .await?),

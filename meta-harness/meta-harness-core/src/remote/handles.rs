@@ -203,6 +203,12 @@ impl Thread {
             ThreadCall::Answer { request: request.0.clone(), answers: answers.to_vec() };
         answer_secret(request: &RequestId, values: Vec<(String, crate::Secret)>) -> () =>
             ThreadCall::AnswerSecret { request: request.0.clone(), values };
+        start_mcp_sign_in(server: &str) -> crate::McpSignInPage =>
+            ThreadCall::StartMcpSignIn(server.to_owned());
+        finish_mcp_sign_in(server: &str, provider_thread: &str, address: crate::Secret) -> u64 =>
+            ThreadCall::FinishMcpSignIn {
+                server: server.to_owned(), provider_thread: provider_thread.to_owned(), address
+            };
         set_branch(branch: &str, worktree: Option<&Path>) -> () =>
             ThreadCall::SetBranch { branch: branch.to_owned(), worktree: worktree.map(text_path).transpose()? };
         preview_write(connection: &str, data: &[u8]) -> () =>

@@ -27,6 +27,7 @@ pub mod markdown;
 pub mod media;
 pub mod private_text;
 pub mod project_settings;
+pub mod provider_setup;
 pub(crate) mod record;
 pub mod replica;
 pub mod role;

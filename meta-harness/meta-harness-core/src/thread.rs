@@ -22,6 +22,7 @@ pub(crate) mod files;
 mod forward;
 pub(crate) mod lineage;
 pub(crate) mod linked;
+mod mcp_sign_in;
 mod notices;
 mod queue;
 pub(crate) mod record;
@@ -47,6 +48,7 @@ pub use lineage::{Group, Lineage, LineageRow, Relation};
 pub use linked::{
     EarlierTurns, LinkedThreadFailure, LinkedThreadFrame, LinkedThreadProblem, LinkedThreadView,
 };
+pub use mcp_sign_in::McpSignInPage;
 pub use notices::{CompactFirst, PromptSuggestion, ThreadFailure};
 pub use preview::{
     BrowserAdjust, BrowserLook, BrowserViewItem, BrowserViewport, ServerBrowserTab,

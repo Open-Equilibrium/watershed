@@ -19,7 +19,7 @@ pub const API_HEADER: &str = "meta-harness-api";
 
 pub const PAIRING_HEADER: &str = "meta-harness-pairing";
 
-pub const API_VERSION: u32 = 48;
+pub const API_VERSION: u32 = 49;
 
 pub const UNKNOWN_REQUEST: &str = "Meta-Harness does not understand this request";
 
@@ -157,6 +157,33 @@ pub(crate) enum HostCall {
     },
     ProviderStatuses,
     UpdateProvider(String),
+    ChangeProvider {
+        instance: String,
+        change: crate::InstanceChange,
+    },
+    InstallProvider(String),
+    CancelInstall {
+        instance: String,
+        operation: String,
+    },
+    StartSignIn {
+        instance: String,
+        method: Option<String>,
+    },
+    AcceptSignIn {
+        instance: String,
+        flow: String,
+        step: String,
+    },
+    FinishSignIn {
+        instance: String,
+        code: crate::SignInCode,
+    },
+    CancelSignIn {
+        instance: String,
+        flow: String,
+    },
+    SignOut(String),
     ForceStop(String),
     ChangeTask {
         id: String,
@@ -390,6 +417,12 @@ pub(crate) enum ThreadCall {
         values: Vec<(String, Secret)>,
     },
     DeclineSecret(String),
+    StartMcpSignIn(String),
+    FinishMcpSignIn {
+        server: String,
+        provider_thread: String,
+        address: Secret,
+    },
     SetBranch {
         branch: String,
         worktree: Option<String>,
@@ -758,6 +791,7 @@ pub(crate) enum Stream {
     AgentAnnouncements,
     ThreadChanges,
     HostNotices,
+    ProviderSetup(String),
     ScheduledTasks,
     Servers {
         root: String,

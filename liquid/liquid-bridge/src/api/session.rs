@@ -9,7 +9,8 @@ use meta_harness_core::{
     Attachment, Automation, LineageChanges, LocalServer, ModelFavorite, Outgoing,
     PreviewAnnotation, PreviewElement, PreviewRect, PreviewStyleChange, ProviderStatusKey,
     ReviewComment, StartThread, ThreadChange, ThreadEvent, ThreadReference, ThreadSummary,
-    TurnDiff, TurnStatus, Watch, Workspace, default_home, visible, visible_lines, visible_name,
+    TurnDiff, TurnStatus, Watch, Workspace, default_home, from_visible, visible, visible_lines,
+    visible_name,
 };
 use tokio::runtime::{Runtime, RuntimeFlavor};
 
@@ -26,6 +27,7 @@ use crate::api::files::{
 use crate::api::git::GitCheckout;
 use crate::api::host_notices::BridgeProviderUpdate;
 use crate::api::host_settings::{BridgeHostSettings, BridgeHostSettingsPatch};
+use crate::api::provider_setup::BridgeSetupOffer;
 use crate::api::record::{README, THREAD_FILE, download_dir, record_name, write_folder};
 use crate::api::terminal::{BridgeTerminalEvent, grid};
 use crate::api::thread::{BridgeContext, BridgeSnapshot, BridgeStatistics, BridgeTurn};
@@ -195,6 +197,7 @@ pub enum BridgeProviderStatusKey {
     Error,
 }
 
+#[flutter_rust_bridge::frb]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeProviderStatus {
     pub instance: String,
@@ -208,6 +211,24 @@ pub struct BridgeProviderStatus {
     pub usage_access: Option<bool>,
     pub update: Option<BridgeProviderUpdate>,
     pub problem: Option<BridgeProviderProblem>,
+    pub setup: Option<BridgeSetupOffer>,
+    pub custom_models: Option<Vec<String>>,
+    #[frb(default = false)]
+    pub removable: bool,
+    pub unused_home: Option<BridgeUnusedHome>,
+}
+
+#[derive(Clone, PartialEq, Eq)]
+pub struct BridgeMcpSignInPage {
+    pub provider_thread: String,
+    pub url: Option<String>,
+    pub signed_in_ms: Option<i64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeUnusedHome {
+    pub folder: String,
+    pub holds: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -477,6 +498,7 @@ pub struct AgentHost {
     thread_changes: stream::Generation,
     pub(crate) notices: stream::Generation,
     pub(crate) scheduled_tasks: stream::Generation,
+    pub(crate) provider_setups: Arc<Mutex<HashMap<String, tokio::sync::watch::Sender<()>>>>,
 }
 
 impl AgentHost {
@@ -494,6 +516,7 @@ impl AgentHost {
             thread_changes: stream::Generation::default(),
             notices: stream::Generation::default(),
             scheduled_tasks: stream::Generation::default(),
+            provider_setups: Arc::default(),
         })
     }
 
@@ -513,6 +536,7 @@ impl AgentHost {
             thread_changes: stream::Generation::default(),
             notices: stream::Generation::default(),
             scheduled_tasks: stream::Generation::default(),
+            provider_setups: Arc::default(),
         })
     }
 
@@ -634,6 +658,15 @@ impl AgentHost {
                     title: visible_name(&problem.title),
                     message: visible_lines(&problem.message),
                     warning: problem.warning,
+                }),
+                setup: status.setup.mirror(),
+                custom_models: status
+                    .custom_models
+                    .map(|models| models.iter().map(|model| visible_name(model)).collect()),
+                removable: status.removable,
+                unused_home: status.unused_home.map(|unused| BridgeUnusedHome {
+                    folder: visible_name(&unused.folder),
+                    holds: unused.holds,
                 }),
             })
             .collect())
@@ -1474,6 +1507,28 @@ impl AgentSession {
         run(self
             .thread
             .decline_secret(&meta_harness_core::RequestId(request)))
+    }
+
+    pub fn start_mcp_sign_in(&self, server: String) -> Result<BridgeMcpSignInPage, String> {
+        let page = run(self.thread.start_mcp_sign_in(&from_visible(&server)))?;
+        Ok(BridgeMcpSignInPage {
+            provider_thread: page.provider_thread,
+            url: page.url.map(|url| (*url).to_owned()),
+            signed_in_ms: page.signed_in_ms.map(convert::int),
+        })
+    }
+
+    pub fn finish_mcp_sign_in(
+        &self,
+        server: String,
+        provider_thread: String,
+        address: String,
+    ) -> Result<i64, String> {
+        let address = meta_harness_core::Secret::from(address);
+        run(self
+            .thread
+            .finish_mcp_sign_in(&from_visible(&server), &provider_thread, address))
+        .map(convert::int)
     }
 
     pub fn statistics(&self) -> Result<BridgeStatistics, String> {
