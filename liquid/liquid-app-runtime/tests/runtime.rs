@@ -345,3 +345,30 @@ fn an_app_that_fills_the_memory_of_its_worker_ends_in_a_limit_error_and_harms_no
     worker.load("app.ts", app).expect("a small App loads");
     assert_eq!(total(&mut worker, &[]).unwrap(), 9);
 }
+
+#[test]
+fn a_source_nested_without_end_ends_in_an_error_and_harms_no_other() {
+    let mut worker = loaded();
+    let nested = |open: &str, close: &str| {
+        let (open, close) = (open.repeat(100_000), close.repeat(100_000));
+        format!("export default () => {open}1{close};")
+    };
+    for source in [
+        nested("(", ")"),
+        nested("[", "]"),
+        nested("-(", ")"),
+        nested("<i>", "</i>"),
+        nested("() => ", ""),
+        format!("export default () => 1{};", "+1".repeat(500_000)),
+    ] {
+        let app = files(&[("app.ts", APP), ("math.ts", MATH), ("ui.tsx", &source)]);
+        fails(
+            worker.load("app.ts", app),
+            "worker stopped",
+            AppErrorKind::Worker,
+        );
+        let app = files(&[("app.ts", APP), ("math.ts", MATH)]);
+        worker.load("app.ts", app).expect("a small App loads");
+        assert_eq!(total(&mut worker, &[]).unwrap(), 9);
+    }
+}

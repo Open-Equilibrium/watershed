@@ -38,7 +38,10 @@ double _piecewise(List<Object?> points, double t) {
   double out(int i) => number((points[i]! as List)[0]);
   double at(int i) => number((points[i]! as List)[1]);
   if (points.length < 2) return points.isEmpty ? t : out(0);
-  final next = points.indexWhere((point) => t <= number((point! as List)[1]), 1);
+  final next = points.indexWhere(
+    (point) => t <= number((point! as List)[1]),
+    1,
+  );
   final i = next < 0 ? points.length - 1 : next;
   final span = at(i) - at(i - 1);
   if (span <= 0) return out(i);

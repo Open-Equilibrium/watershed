@@ -61,6 +61,8 @@ void main() {
     expect(input.focusable(app.box('out')), isTrue);
     await app.press('out');
     expect(focused('one'), isTrue);
+    await app.keys([_escape]);
+    expect(focused('out'), isTrue);
   });
 
   testWidgets('screen readers hear only an open modal dialog', (tester) async {

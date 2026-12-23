@@ -124,3 +124,115 @@ for (let i = 0; i < 1000; i++) c.fillRect(0, 0, 100, 50);
 .w { position: absolute; inset: 0; opacity: 0.5; }
 ---
 <div className="page">{Array.from({ length: 900 }, (_, i) => <i key={i} className="w">a</i>)}</div>
+
+=== values-that-double
+.page { --v0: 1px; --v1: var(--v0) var(--v0); --v2: var(--v1) var(--v1); --v3: var(--v2) var(--v2); --v4: var(--v3) var(--v3); --v5: var(--v4) var(--v4); --v6: var(--v5) var(--v5); --v7: var(--v6) var(--v6); --v8: var(--v7) var(--v7); --v9: var(--v8) var(--v8); --v10: var(--v9) var(--v9); --v11: var(--v10) var(--v10); --v12: var(--v11) var(--v11); --v13: var(--v12) var(--v12); --v14: var(--v13) var(--v13); --v15: var(--v14) var(--v14); --v16: var(--v15) var(--v15); --v17: var(--v16) var(--v16); --v18: var(--v17) var(--v17); --v19: var(--v18) var(--v18); --v20: var(--v19) var(--v19); --v21: var(--v20) var(--v20); --v22: var(--v21) var(--v21); --v23: var(--v22) var(--v22); --v24: var(--v23) var(--v23); --v25: var(--v24) var(--v24); --v26: var(--v25) var(--v25); --v27: var(--v26) var(--v26); --v28: var(--v27) var(--v27); --v29: var(--v28) var(--v28); width: calc(var(--v29)); }
+---
+<div className="page">x</div>
+
+=== values-of-many-doubled
+.page { --v0: 1px; --v1: var(--v0) var(--v0); --v2: var(--v1) var(--v1); --v3: var(--v2) var(--v2); --v4: var(--v3) var(--v3); --v5: var(--v4) var(--v4); --v6: var(--v5) var(--v5); --v7: var(--v6) var(--v6); --v8: var(--v7) var(--v7); --v9: var(--v8) var(--v8); --v10: var(--v9) var(--v9); --v11: var(--v10) var(--v10); }
+i { --w: var(--v11); width: var(--w); }
+---
+<div className="page">{Array.from({ length: 1500 }, (_, i) => <i key={i}>x</i>)}</div>
+
+=== parents-of-many-parents
+.a, .b, .c { .a, .b, .c { .a, .b, .c { .a, .b, .c { .a, .b, .c { .a, .b, .c { .a, .b, .c { .a, .b, .c { .a, .b, .c { .a, .b, .c { color: red; }}}}}}}}}}
+---
+<div className="page"><p className="a b c">x</p></div>
+
+=== ancestors-that-never-match
+.n i i i i i i i i i i i i u { color: red; }
+---
+<div className="page">{Array.from({ length: 50 }).reduce((inner) => <i>{inner}{inner ? <b>x</b> : null}</i>, <b>x</b>)}</div>
+
+=== brothers-that-never-match
+.n ~ i ~ i ~ i ~ i ~ i ~ i ~ i { color: red; }
+---
+<div className="page">{Array.from({ length: 1900 }, (_, i) => <i key={i}>x</i>)}</div>
+
+=== has-in-every-box
+.page:has(i ~ i ~ i ~ u) i, i:has(~ i ~ i ~ u) { color: red; }
+---
+<div className="page">{Array.from({ length: 1900 }, (_, i) => <i key={i}>x</i>)}</div>
+
+=== counted-among-many
+i:nth-last-child(2n+1 of :nth-child(3n of i)) { color: red; }
+---
+<div className="page">{Array.from({ length: 1900 }, (_, i) => <i key={i}>x</i>)}</div>
+
+=== sums-in-sums
+.page { width: 10px; }
+---
+<div className="page"><p style={{ width: "calc(1px + ".repeat(5000) + "1px" + ")".repeat(5000) }}>x</p></div>
+
+=== a-value-without-end
+.page { width: 10px; }
+---
+<div className="page"><p style={{ boxShadow: Array.from({ length: 20000 }, (_, i) => `${i}px 0 0 red`).join(", ") }}>x</p></div>
+
+=== tracks-without-end
+.g { display: grid; width: 100000000px; grid-template-columns: repeat(auto-fill, 1px); }
+---
+<div className="page"><div className="g">{Array.from({ length: 1000 }, (_, i) => <i key={i}>x</i>)}</div></div>
+
+=== items-over-all-tracks
+.g { display: grid; grid-template-columns: repeat(500, auto); }
+.g > i { grid-column: 1 / span 499; }
+---
+<div className="page"><div className="g">{Array.from({ length: 1500 }, (_, i) => <i key={i}>x</i>)}</div></div>
+
+=== grids-in-grids
+.g { display: grid; grid-template-columns: repeat(200, auto); }
+.s { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; }
+---
+<div className="page"><div className="g">{Array.from({ length: 40 }).reduce((inner) => <div className="s">{inner}<i>x</i></div>, <i>x</i>)}</div></div>
+
+=== tables-in-tables
+td { padding: 1px; }
+---
+<div className="page">{Array.from({ length: 13 }).reduce((inner) => <table><tbody><tr><td>{inner}</td><td>x</td></tr></tbody></table>, <i>x</i>)}</div>
+
+=== cells-over-all-columns
+---
+<div className="page"><table><tbody>{Array.from({ length: 600 }, (_, i) => <tr key={i}><td colSpan={1000}>x</td><td rowSpan={60000}>x</td></tr>)}</tbody></table></div>
+
+=== rows-of-rows
+.f { display: flex; flex-wrap: wrap; align-items: center; }
+---
+<div className="page">{Array.from({ length: 50 }).reduce((inner) => <div className="f">{inner}<i>x</i></div>, <i>x</i>)}</div>
+
+=== floats-of-many-heights
+i { float: left; width: 1px; }
+p { width: 200px; }
+---
+<div className="page"><p>{Array.from({ length: 1500 }, (_, i) => <i key={i} style={{ height: 1 + (i % 97) }} />)}{"a ".repeat(20000)}</p></div>
+
+=== columns-in-columns
+.c { columns: 2; }
+---
+<div className="page">{Array.from({ length: 30 }).reduce((inner) => <div className="c">{inner}<p>x</p></div>, <p>{"word ".repeat(400)}</p>)}</div>
+
+=== boxes-that-ask-their-size
+.c { container-type: inline-size; }
+@container (min-width: 1px) { .c { padding: 1px; } }
+---
+<div className="page">{Array.from({ length: 50 }).reduce((inner) => <div className="c">{inner}</div>, <p>x</p>)}</div>
+
+=== a-word-without-end
+.page { width: 60px; overflow-wrap: anywhere; hyphens: auto; }
+---
+<div className="page">{"a".repeat(200000)}</div>
+
+=== numbers-beyond-numbers
+.page { width: 1e308px; margin: -1e308px; font-size: 1e30px; letter-spacing: 1e38px; transform: scale(1e300) rotate(1e300turn); }
+---
+<div className="page">x</div>
+
+=== a-state-that-sets-itself
+---
+<div className="page">{said}<canvas width="1" height="1" /></div>
+---
+---
+say(said + "x");
+for (;;) say(`${Math.random()}`);
