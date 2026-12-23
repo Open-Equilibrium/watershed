@@ -15,7 +15,7 @@ Write TSX and CSS as for a web page. Liquid draws them itself, with the look of 
 - An App stands in a Page, often about 700 px wide, 340 px beside a chat, and grows with its content. `vw` and `@media (width)` mean the App; `vh`, `position: fixed` and `sticky` follow the visible height.
 - In dark, text and fields without a colour of yours turn light on dark. Set `color` wherever you set `background`, and handle dark with `@media (prefers-color-scheme: dark)`; a design for light only sets `color` and `color-scheme: light` on its root element. To look like Liquid use `var(--liquid-background)`, `-surface`, `-border`, `-text`, `-text-muted`, `-accent`, `-success`, `-warning`, `-danger`, `-data1`, `-data2`, `-data3`.
 - Motion and frames pause out of view and stop under reduced motion: the last keyframe must look right alone, and a game computes from the time it is given, never from a count of frames.
-- Keys arrive only while the focus is inside the App; an element needs `tabIndex={0}` to take it. Liquid's own shortcuts win.
+- Keys arrive only while the focus is inside the App; an element needs `tabIndex={0}` to take it. Liquid's own shortcuts win. `focus()`, `autoFocus` and `showModal()` take the focus only if the App has it or was just pressed.
 
 ## What an App cannot do
 
