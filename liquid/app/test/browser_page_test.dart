@@ -167,6 +167,7 @@ void main() {
         zoom: 1.0,
         viewport: null,
         appearance: BrowserAppearance.system,
+        muted: false,
         profile: 'default',
         reach: reach,
       ));
