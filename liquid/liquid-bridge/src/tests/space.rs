@@ -253,6 +253,7 @@ pub(super) fn cell(kind: BridgeCellKind) -> BridgeCell {
         links: Vec::new(),
         options: Vec::new(),
         worker: None,
+        shared: false,
     }
 }
 

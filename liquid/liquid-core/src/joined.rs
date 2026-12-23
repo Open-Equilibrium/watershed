@@ -483,7 +483,11 @@ impl Columns<'_> {
         let mut misfits = Vec::new();
         let mut placed: Vec<(FieldId, Vec<(usize, usize)>)> = Vec::new();
         for (table, member) in self.tables.iter().enumerate() {
-            for (field, known) in member.database.fields.iter().enumerate().skip(1) {
+            let title = member.database.title_at();
+            for (field, known) in member.database.fields.iter().enumerate() {
+                if Some(field) == title {
+                    continue;
+                }
                 match placements.get(&key(&member.id, known.id.as_str())) {
                     Some(column) => match placed.iter_mut().find(|(id, _)| id == column) {
                         Some((_, members)) => members.push((table, field)),
@@ -561,7 +565,7 @@ impl Columns<'_> {
 fn title_column(joined: &Joined, tables: &[Member]) -> Option<Building> {
     let firsts: Vec<(&BlockId, &FieldId)> = tables
         .iter()
-        .filter_map(|member| Some((&member.id, &member.database.fields.first()?.id)))
+        .filter_map(|member| Some((&member.id, &member.database.title()?.id)))
         .collect();
     let (table, field) = firsts.first()?;
     let id = firsts
@@ -575,8 +579,7 @@ fn title_column(joined: &Joined, tables: &[Member]) -> Option<Building> {
         members: tables
             .iter()
             .enumerate()
-            .filter(|(_, member)| !member.database.fields.is_empty())
-            .map(|(at, _)| (at, 0))
+            .filter_map(|(at, member)| Some((at, member.database.title_at()?)))
             .collect(),
         placed: true,
     })
@@ -670,6 +673,8 @@ fn table_field(joined: &Joined, tables: &[Member]) -> JoinedColumn {
             formula: String::new(),
             format: NumberFormat::default(),
             link: None,
+            prefix: String::new(),
+            former: Vec::new(),
             several: false,
         },
         members: Vec::new(),
@@ -729,6 +734,8 @@ pub(crate) fn resolve(joined: &Joined, tables: &[Member], incomplete: bool) -> J
                 formula: String::new(),
                 format: head.format.clone(),
                 link: None,
+                prefix: String::new(),
+                former: Vec::new(),
                 several: members.iter().any(|(_, field)| field.several),
             },
             members: members

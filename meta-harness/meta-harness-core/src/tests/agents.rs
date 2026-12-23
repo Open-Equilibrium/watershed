@@ -373,7 +373,7 @@ fn an_agent_name_is_its_heading_and_refuses_hidden_characters() {
 
 #[tokio::test]
 async fn a_lagged_announcement_still_tells_the_thread_its_agent_changed() {
-    let (_events, events_rx) = tokio::sync::mpsc::channel(8);
+    let (_events, events_rx) = crate::backlog::backlog(usize::MAX);
     let (announced, changed) = tokio::sync::broadcast::channel(2);
     for _ in 0..3 {
         announced.send(()).unwrap();

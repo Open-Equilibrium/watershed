@@ -31,7 +31,7 @@ List<BridgeField> cardFieldsOf(
   final chosen = tab.cards;
   if (chosen == null) {
     return [
-      for (final field in fields.skip(1))
+      for (final field in fields.besideTitle)
         if (field.id != exclude) field,
     ];
   }

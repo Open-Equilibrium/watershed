@@ -1,11 +1,11 @@
 use std::collections::HashMap;
-use std::time::{SystemTime, UNIX_EPOCH};
 
 use automerge::transaction::Transactable;
 use automerge::{AutoCommit, ObjId, ReadDoc};
 use serde::{Deserialize, Serialize};
 
 use crate::Capability::{Apply, Read};
+use crate::clock;
 use crate::database::Database;
 use crate::database_query;
 use crate::model;
@@ -14,9 +14,9 @@ use crate::store::Store;
 use crate::values::{ids, without};
 use crate::workspace::Written;
 use crate::{
-    Action, ActionId, Actor, AreaId, AutomationId, BlockId, Cell, Changed, Document, Error,
-    FieldId, FieldKind, Filter, Match, Mutation, Operation, OptionId, Origin, PageId, Permission,
-    Place, RowId, Value, ValueChange, Workspace, database,
+    Action, ActionId, Actor, AreaId, AutomationId, BlockId, Cell, Changed, Created, Document,
+    Error, FieldId, FieldKind, Filter, Match, Mutation, Operation, OptionId, Origin, PageId,
+    Permission, Place, RowId, Value, ValueChange, Workspace, database,
 };
 
 const AUTOMATIONS: &str = "automations";
@@ -336,12 +336,6 @@ pub(crate) fn tokens(message: &str) -> impl Iterator<Item = &str> {
         .filter_map(|(at, _)| token_at(message, at))
 }
 
-pub(crate) fn now() -> i64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |elapsed| elapsed.as_secs() as i64)
-}
-
 pub(crate) fn encode<T: Serialize>(value: &T) -> Result<String, Error> {
     serde_json::to_string(value).map_err(|_| Error::WrongKind)
 }
@@ -378,6 +372,21 @@ fn from_entry(listed: model::Entry) -> Option<Automation> {
             .map_or_else(|| crate::Template::CanEdit.id(), crate::RoleId::stored),
         setup,
     })
+}
+
+fn check_size(setup: &AutomationSetup) -> Result<(), Error> {
+    let long = |text: &str| text.chars().count() > MAX_AUTOMATION_TEXT;
+    let long_message = |step: &Step| matches!(step, Step::Notify { message } if long(message));
+    if long(&setup.name) {
+        return Err(Error::TooLong);
+    }
+    if setup.conditions.len() > MAX_CONDITIONS || setup.steps.len() > MAX_STEPS {
+        return Err(Error::TooMany);
+    }
+    if setup.steps.iter().any(long_message) {
+        return Err(Error::TooLong);
+    }
+    Ok(())
 }
 
 fn check_condition(database: &Database, condition: &Filter) -> Result<(), Error> {
@@ -422,13 +431,7 @@ impl<S: Store> Workspace<S> {
     }
 
     fn check(&mut self, setup: &AutomationSetup) -> Result<(), Error> {
-        let long = |text: &str| text.chars().count() > MAX_AUTOMATION_TEXT;
-        if long(&setup.name) {
-            return Err(Error::TooLong);
-        }
-        if setup.conditions.len() > MAX_CONDITIONS || setup.steps.len() > MAX_STEPS {
-            return Err(Error::TooMany);
-        }
+        check_size(setup)?;
         let Some(trigger) = &setup.trigger else {
             return match setup.conditions.is_empty() && setup.steps.is_empty() {
                 true => Ok(()),
@@ -446,7 +449,7 @@ impl<S: Store> Workspace<S> {
             Trigger::FieldChanged(table, field) => {
                 if matches!(
                     kind(self, table, field)?,
-                    FieldKind::Formula | FieldKind::Button | FieldKind::Agent
+                    FieldKind::Formula | FieldKind::Button | FieldKind::Agent | FieldKind::Id
                 ) {
                     return Err(Error::WrongKind);
                 }
@@ -525,9 +528,6 @@ impl<S: Store> Workspace<S> {
                     }
                 }
                 Step::Notify { message } => {
-                    if long(message) {
-                        return Err(Error::TooLong);
-                    }
                     self.check_tokens(table, message)?;
                 }
                 Step::Assign(assign) => {
@@ -605,14 +605,26 @@ impl<S: Store> Workspace<S> {
         }
     }
 
+    fn settled(&mut self, setup: &AutomationSetup) -> Result<AutomationSetup, Error> {
+        check_size(setup)?;
+        let mut setup = setup.clone();
+        if let Some(trigger) = &setup.trigger
+            && let Some(database) = self.database(trigger.table())?
+        {
+            database_query::numbered(&database, &mut setup.conditions)?;
+        }
+        self.check(&setup)?;
+        Ok(setup)
+    }
+
     pub(crate) fn write_create_automation(
         &mut self,
         setup: &AutomationSetup,
     ) -> Result<Written, Error> {
-        self.check(setup)?;
+        let setup = self.settled(setup)?;
         let mut written = written();
         let on = setup.assigns().is_none();
-        let setup = encode(&self.with_agent_field(setup, &mut written)?)?;
+        let setup = encode(&self.with_agent_field(&setup, &mut written)?)?;
         let doc = self.doc(&Document::Workspace)?;
         let map = model::ensure_map(doc, AUTOMATIONS)?;
         let held = model::sorted_in(doc, &map);
@@ -632,10 +644,10 @@ impl<S: Store> Workspace<S> {
         automation: &AutomationId,
         setup: &AutomationSetup,
     ) -> Result<Written, Error> {
-        self.check(setup)?;
+        let setup = self.settled(setup)?;
         let mut written = written();
         let off = !self.automation(automation)?.on && setup.assigns().is_none();
-        let setup = encode(&self.with_agent_field(setup, &mut written)?)?;
+        let setup = encode(&self.with_agent_field(&setup, &mut written)?)?;
         let doc = self.doc(&Document::Workspace)?;
         let entry = entry(doc, automation)?;
         doc.put(&entry, SETUP, setup)?;
@@ -1103,7 +1115,7 @@ impl<S: Store> Workspace<S> {
         self.permitted(automation, &table)?;
         let mut touched = vec![Document::Workspace];
         let mut last = LastRun {
-            at: now(),
+            at: clock::now_ms() / 1000,
             ..LastRun::default()
         };
         let triggering = self
@@ -1112,7 +1124,7 @@ impl<S: Store> Workspace<S> {
             .cells(row)
             .cloned()
             .unwrap_or_default();
-        let mut writes = Vec::new();
+        let mut made: Vec<(Mutation, Written)> = Vec::new();
         let role = Permission::Role(automation.role.clone());
         for step in &automation.setup.steps {
             match step {
@@ -1121,6 +1133,13 @@ impl<S: Store> Workspace<S> {
                     last.set += 1;
                     touched.push(Document::Table(table.clone()));
                     changed.push(Changed::Table(table.clone()));
+                    let set = Mutation::SetCell {
+                        block: table.clone(),
+                        row: row.clone(),
+                        field: field.clone(),
+                        value: value.clone(),
+                    };
+                    made.push((set, Written::default()));
                 }
                 Step::Change { field, add, remove } => {
                     let change = ValueChange {
@@ -1137,6 +1156,7 @@ impl<S: Store> Workspace<S> {
                     self.table_doc(to)?;
                     let (doc, index) = self.database_index(to)?;
                     let added = database::add_row(doc, index, to, Place::Last)?;
+                    let mut filled = Vec::with_capacity(cells.len());
                     for (field, input) in cells {
                         let value = match input {
                             CellInput::Value(value) => value,
@@ -1145,24 +1165,35 @@ impl<S: Store> Workspace<S> {
                             }
                         };
                         self.write_set_cell(to, &added, field, value)?;
+                        filled.push((field.clone(), value.clone()));
                     }
                     last.added += 1;
                     touched.push(Document::Table(to.clone()));
                     changed.push(Changed::Table(to.clone()));
+                    let add = Mutation::AddRow {
+                        block: to.clone(),
+                        place: Place::Last,
+                        cells: filled,
+                    };
+                    let written = Written {
+                        created: Some(Created::Row(added)),
+                        ..Written::default()
+                    };
+                    made.push((add, written));
                 }
                 Step::CreatePage {
                     template,
                     row: true,
                     ..
                 } => {
-                    let Some((made, written)) = self.fill_row_page(&table, row, template)? else {
+                    let Some((fill, written)) = self.fill_row_page(&table, row, template)? else {
                         last.kept += 1;
                         continue;
                     };
-                    writes.extend(self.index_writes(&made, &written, None)?);
                     last.pages += 1;
-                    touched.extend(written.touched);
-                    changed.extend(written.changed);
+                    touched.extend(written.touched.iter().cloned());
+                    changed.extend(written.changed.iter().cloned());
+                    made.push((fill, written));
                 }
                 Step::CreatePage {
                     template,
@@ -1180,16 +1211,16 @@ impl<S: Store> Workspace<S> {
                             });
                     let written =
                         self.create_page_from(area, parent.as_ref(), template, title, None)?;
-                    let made = Mutation::CreatePageFrom {
+                    let create = Mutation::CreatePageFrom {
                         id: None,
                         area: area.clone(),
                         parent: parent.clone(),
                         template: template.clone(),
                     };
-                    writes.extend(self.index_writes(&made, &written, None)?);
                     last.pages += 1;
-                    touched.extend(written.touched);
-                    changed.extend(written.changed);
+                    touched.extend(written.touched.iter().cloned());
+                    changed.extend(written.changed.iter().cloned());
+                    made.push((create, written));
                 }
                 Step::Notify { message } => {
                     notices.push(self.render(&role, &table, row, message)?);
@@ -1230,6 +1261,11 @@ impl<S: Store> Workspace<S> {
                 }
             }
         }
+        let mut writes = Vec::new();
+        for (mutation, written) in &made {
+            writes.extend(self.index_writes(mutation, written, None)?);
+        }
+        self.refresh_shown_values(&mut touched, changed, &mut writes)?;
         let doc = self.doc(&Document::Workspace)?;
         let entry = entry(doc, &automation.id)?;
         doc.put(&entry, LAST, encode(&last)?)?;
@@ -1304,13 +1340,7 @@ pub(crate) fn field_text(field: &crate::Field, shown: &crate::Row) -> String {
             .links
             .iter()
             .find(|(id, _)| *id == field.id)
-            .map(|(_, linked)| {
-                linked
-                    .iter()
-                    .map(|(_, name)| name.as_str())
-                    .collect::<Vec<_>>()
-                    .join(", ")
-            })
+            .map(|(_, linked)| database::joined(linked))
             .unwrap_or_default(),
         FieldKind::Formula => shown
             .computed(&field.id)

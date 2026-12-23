@@ -93,6 +93,14 @@ pub fn rfc3339_millis(text: &str) -> Option<i64> {
 }
 
 pub(crate) fn json_fits(value: &impl serde::Serialize, limit: usize) -> bool {
+    measured(value, limit).is_some()
+}
+
+pub fn json_size(value: &impl serde::Serialize) -> usize {
+    measured(value, usize::MAX).unwrap_or(usize::MAX)
+}
+
+fn measured(value: &impl serde::Serialize, limit: usize) -> Option<usize> {
     struct SizeLimit(usize);
 
     impl std::io::Write for SizeLimit {
@@ -108,7 +116,9 @@ pub(crate) fn json_fits(value: &impl serde::Serialize, limit: usize) -> bool {
             Ok(())
         }
     }
-    serde_json::to_writer(SizeLimit(limit), value).is_ok()
+    let mut left = SizeLimit(limit);
+    serde_json::to_writer(&mut left, value).ok()?;
+    Some(limit - left.0)
 }
 
 pub(crate) async fn accept_each<F, Fut>(listener: TcpListener, serve: F)

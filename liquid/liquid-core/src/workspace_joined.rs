@@ -9,9 +9,9 @@ use crate::joined_query::{self, HELD, Held, Moved, Plan, Sources};
 use crate::role::Scope;
 use crate::store::Store;
 use crate::{
-    BlockId, BlockKind, Cell, Error, FieldId, FieldTotal, JoinedGroup, JoinedRow, JoinedRows,
-    JoinedTables, PageId, Permission, Row, RowId, RowQuery, Total, Used, Value, View, ViewId,
-    Workspace,
+    BlockId, BlockKind, Cell, Error, FieldId, FieldTotal, JoinedGroup, JoinedGroups, JoinedRow,
+    JoinedRows, JoinedTables, PageId, Permission, Row, RowId, RowQuery, Total, Used, Value, View,
+    ViewId, Workspace,
 };
 
 type Pick = (usize, usize);
@@ -102,18 +102,20 @@ impl<S: Store> Workspace<S> {
         view: &ViewId,
         query: &RowQuery,
         field: &FieldId,
-    ) -> Result<Vec<JoinedGroup>, Error> {
+    ) -> Result<JoinedGroups, Error> {
         let plan = self.joined_plan(reader, page, view)?;
         let grouped = plan.database.field(field)?.clone();
         let query = &database_query::usable(&plan.database, query.clone());
         let at = self.held_answer(&plan, page, query, Some(field))?;
-        let buckets = joined_query::buckets(&grouped, query, &self.joined[at])?;
+        let held = &self.joined[at];
+        let buckets = joined_query::buckets(&grouped, query, held)?;
+        let read = held.uses.clone();
         let every: Vec<Vec<Pick>> = if query.totals.is_empty() {
             vec![Vec::new(); buckets.len()]
         } else {
             buckets.iter().map(|bucket| bucket.rows.clone()).collect()
         };
-        let (totals, _) = self.joined_totals(&plan, &query.totals, &every)?;
+        let (totals, summed) = self.joined_totals(&plan, &query.totals, &every)?;
         let skipped = if query.totals.is_empty() {
             0
         } else {
@@ -126,9 +128,12 @@ impl<S: Store> Workspace<S> {
             windows.extend(bucket.rows.iter().skip(skipped).take(query.limit));
             sizes.push(windows.len() - before);
         }
-        let (rows, _) = self.picked(&plan, &windows)?;
+        let (rows, mut uses) = self.picked(&plan, &windows)?;
+        uses.extend(read.into_iter().chain(summed));
+        uses.sort();
+        uses.dedup();
         let mut rows = rows.into_iter();
-        Ok(buckets
+        let groups = buckets
             .into_iter()
             .zip(totals)
             .zip(sizes)
@@ -140,7 +145,8 @@ impl<S: Store> Workspace<S> {
                 rows: rows.by_ref().take(size).collect(),
                 totals,
             })
-            .collect())
+            .collect();
+        Ok(JoinedGroups { groups, uses })
     }
 
     pub(crate) fn joined_plan(
@@ -204,6 +210,7 @@ impl<S: Store> Workspace<S> {
             let Some(database) = self.table_setup(table)? else {
                 continue;
             };
+            let database = self.with_former(table, database)?;
             let hidden = self.hidden_fields(reader, table, &database, &[])?;
             members.push(Member {
                 id: table.clone(),
@@ -375,7 +382,8 @@ impl<S: Store> Workspace<S> {
             search: None,
             totals: Vec::new(),
         };
-        let all = self.all_rows(table, &plain, false)?;
+        let database = self.database(table)?.ok_or(Error::NotFound)?;
+        let all = self.all_rows(table, &database, &plain, false)?;
         Ok((all.rows, all.uses))
     }
 
@@ -481,7 +489,6 @@ impl<S: Store> Workspace<S> {
                         computed: Vec::new(),
                         links: Vec::new(),
                         page: false,
-                        linked: Vec::new(),
                     })
                     .collect();
                 crate::total::compute(&rows, &plan.database.fields, &totals)

@@ -39,6 +39,12 @@ pub struct JoinedGroup {
     pub totals: Vec<(FieldId, crate::Value)>,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct JoinedGroups {
+    pub groups: Vec<JoinedGroup>,
+    pub uses: Vec<crate::Used>,
+}
+
 #[derive(PartialEq, Eq)]
 pub(crate) struct Sources {
     pub(crate) title: String,
@@ -80,6 +86,7 @@ enum Key {
     Text(String),
     Checkbox(bool),
     Position(usize),
+    Id(String, u64),
 }
 
 #[derive(Default)]
@@ -350,6 +357,19 @@ impl Source {
                     _ => Test::Always(false),
                 }
             }
+            found if field.is_some_and(|field| field.kind == FieldKind::Id) => {
+                let mut own = Filter {
+                    field: native.clone(),
+                    matches: found.clone(),
+                };
+                match database_query::numbered(&self.database, std::slice::from_mut(&mut own)) {
+                    Ok(()) => {
+                        database_query::whole_id(&self.database, &mut own);
+                        Test::Cell(native, own.matches, None)
+                    }
+                    Err(_) => Test::Always(matches!(found, Match::IsNot(_))),
+                }
+            }
             found => {
                 let own = Filter {
                     field: native.clone(),
@@ -421,6 +441,7 @@ impl Source {
             .filter(|option| option.name.to_lowercase().contains(text))
             .map(|option| &option.id)
             .collect();
+        let numbers = self.database.numbers_of(text);
         let fields: Vec<&FieldId> = self
             .database
             .fields
@@ -434,6 +455,7 @@ impl Source {
                 .iter()
                 .any(|field| match row.value(field).as_deref() {
                     Some(Cell::Text(shown)) => shown.to_lowercase().contains(text),
+                    Some(Cell::Id(id)) => database_query::names(id, &numbers, text),
                     Some(Cell::Select(option)) => options.contains(option),
                     Some(Cell::Options(held)) => held.iter().any(|held| options.contains(held)),
                     _ => false,
@@ -447,12 +469,6 @@ impl Source {
             row.cells.retain(|(field, _)| !hidden.contains(field));
             row.computed.retain(|(field, _)| !hidden.contains(field));
             row.links.retain(|(field, _)| !hidden.contains(field));
-            let links = &row.links;
-            row.linked.retain(|row| {
-                links
-                    .iter()
-                    .any(|(_, shown)| shown.iter().any(|(id, _)| id == row))
-            });
         }
         JoinedRow {
             table: self.id.clone(),
@@ -504,6 +520,9 @@ fn key(cell: Option<&Cell>, positions: &HashMap<&str, usize>) -> Key {
         Some(Cell::Select(option)) => positions
             .get(option.as_str())
             .map_or(Key::Missing, |at| Key::Position(*at)),
+        Some(Cell::Id(id)) => id
+            .number
+            .map_or(Key::Missing, |number| Key::Id(id.prefix.clone(), number)),
         Some(Cell::Options(held)) => {
             let places = held
                 .iter()
@@ -522,7 +541,8 @@ impl Key {
             Self::Text(_) => 3,
             Self::Checkbox(_) => 4,
             Self::Position(_) => 5,
-            Self::Missing => 6,
+            Self::Id(..) => 6,
+            Self::Missing => 7,
         }
     }
 
@@ -532,6 +552,7 @@ impl Key {
             (Self::Date(a), Self::Date(b)) | (Self::Text(a), Self::Text(b)) => a.cmp(b),
             (Self::Checkbox(a), Self::Checkbox(b)) => a.cmp(b),
             (Self::Position(a), Self::Position(b)) => a.cmp(b),
+            (Self::Id(a, m), Self::Id(b, n)) => (a, m).cmp(&(b, n)),
             _ => self.rank().cmp(&other.rank()),
         }
     }

@@ -7,9 +7,11 @@ import '../after_build.dart';
 import '../controls.dart';
 import '../menu.dart';
 import '../rust/api/database.dart';
+import '../rust/api/workspace.dart';
 import '../shortcuts/keymap.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'follow.dart';
 import 'joined_data.dart';
 import 'row_popover.dart';
 import 'table_data.dart';
@@ -48,6 +50,17 @@ abstract class CardLayoutState<T extends CardLayout>() extends State<T> {
     cardFields = _cardFields;
   }
 
+  late final _followed = FollowedSources(
+    widget.data.views.state.workspace,
+    changed: () => unawaited(load()),
+    failed: widget.data.views.state.readFailed,
+  );
+
+  Future<void> load();
+
+  void follow(Iterable<BridgeAnswer> answers) =>
+      _followed.sync([for (final answer in answers) ...answer.follows]);
+
   @override
   void initState() {
     super.initState();
@@ -57,6 +70,7 @@ abstract class CardLayoutState<T extends CardLayout>() extends State<T> {
   @override
   void dispose() {
     widget.inputs.removeListener(_forget);
+    _followed.dispose();
     for (final card in _cards.values) {
       card.dispose();
     }
@@ -96,7 +110,8 @@ abstract class CardLayoutState<T extends CardLayout>() extends State<T> {
     final cells = {
       id: ?value,
       for (final filter in widget.tab.filters)
-        if (filter.field != id)
+        if (filter.field != id &&
+            widget.data.database.fields.byId(filter.field)?.kind != .id)
           if (filter.matches == .is_)
             filter.field: ?filter.value
           else if (filter.matches != .contains)

@@ -8,7 +8,8 @@ use crate::model::{self, AREAS, BLOCKS, KIND, NAME, PAGES, TABLES, TITLE};
 use crate::store::Store;
 use crate::workspace::Workspace;
 use crate::{
-    Action, ActionId, BlockId, Cell, Document, Error, PageId, RowId, database, patch, values,
+    Action, ActionId, BlockId, Cell, Document, Error, FieldId, PageId, RowId, database, patch,
+    values,
 };
 
 const LIMIT: usize = 300;
@@ -71,7 +72,10 @@ pub(crate) fn paths(
     let deps = change.deps().to_vec();
     let mut found: Vec<Vec<String>> = Vec::new();
     let mut seen = HashSet::new();
-    for patch in patch::of_change(doc, &change, false) {
+    for patch in patch::of_change(doc, &change) {
+        if patch::is_mark(&patch) {
+            continue;
+        }
         let last = match &patch.action {
             automerge::PatchAction::PutMap { key, .. }
             | automerge::PatchAction::DeleteMap { key } => Some(key.as_str()),
@@ -201,23 +205,83 @@ fn block_kind(name: Option<&str>) -> &'static str {
     }
 }
 
-type Titles = HashMap<(BlockId, RowId), String>;
-
-fn row_text(doc: &AutoCommit, table: &str, row: &str, titles: &Titles) -> Option<String> {
-    let cells = database::row_cells(doc, &BlockId::stored(table), &RowId::stored(row))?;
-    let texts = cells.iter().map(|(field, cell)| match (cell, &field.link) {
-        (Cell::Links(rows), Some(target)) => {
-            let title = |row: &RowId| titles.get(&(target.clone(), row.clone()));
-            values::join_names(rows.iter().filter_map(title).map(String::as_str))
-        }
-        _ => cell.text(field),
-    });
-    let texts: Vec<String> = texts.filter(|text| !text.is_empty()).collect();
-    Some(texts.join(", "))
+#[derive(PartialEq)]
+struct ShownCell {
+    field: FieldId,
+    cell: Cell,
+    text: String,
 }
 
-fn summary(doc: &AutoCommit, target: &Target, titles: &Titles) -> Option<(&'static str, String)> {
-    match target {
+impl ShownCell {
+    fn since(&self, before: &[Self]) -> String {
+        let alike =
+            |was: &&Self| was.field == self.field && was.text == self.text && was.cell != self.cell;
+        match before.iter().find(alike) {
+            Some(was) => {
+                let note = self.cell.told_apart_from(&was.cell);
+                format!("{} ({note})", self.text).trim_start().to_owned()
+            }
+            None => self.text.clone(),
+        }
+    }
+}
+
+#[derive(PartialEq)]
+struct Shown {
+    kind: &'static str,
+    text: String,
+    cells: Vec<ShownCell>,
+}
+
+impl Shown {
+    fn since(self, before: Option<&Self>) -> String {
+        let Some(before) = before else {
+            return self.text;
+        };
+        let text = if self.cells.is_empty() {
+            self.text
+        } else {
+            joined(self.cells.iter().map(|cell| cell.since(&before.cells)))
+        };
+        if text == before.text {
+            format!("{text} (changed)").trim_start().to_owned()
+        } else {
+            text
+        }
+    }
+}
+
+fn joined(texts: impl Iterator<Item = String>) -> String {
+    let shown: Vec<String> = texts.filter(|text| !text.is_empty()).collect();
+    shown.join(", ")
+}
+
+type Titles = HashMap<(BlockId, RowId), String>;
+
+fn shown_row(doc: &AutoCommit, table: &str, row: &str, titles: &Titles) -> Option<Vec<ShownCell>> {
+    let cells = database::row_cells(doc, &BlockId::stored(table), &RowId::stored(row))?;
+    let shown = cells.into_iter().filter_map(|(field, cell)| {
+        let text = match (&cell, &field.link) {
+            (Cell::Empty | Cell::Checkbox(false), _) => return None,
+            (Cell::Checkbox(true), _) => field.name,
+            (Cell::Links(rows), Some(target)) => {
+                let title = |row: &RowId| titles.get(&(target.clone(), row.clone()));
+                values::join_names(rows.iter().filter_map(title).map(String::as_str))
+            }
+            _ => cell.text(&field),
+        };
+        Some(ShownCell {
+            field: field.id,
+            cell,
+            text,
+        })
+    });
+    Some(shown.collect())
+}
+
+fn summary(doc: &AutoCommit, target: &Target, titles: &Titles) -> Option<Shown> {
+    let mut cells = Vec::new();
+    let (kind, text) = match target {
         Target::Block(block) => {
             let obj = object(doc, &[BLOCKS, block])?;
             let kind = block_kind(model::string(doc, &obj, KIND).as_deref());
@@ -237,26 +301,30 @@ fn summary(doc: &AutoCommit, target: &Target, titles: &Titles) -> Option<(&'stat
                     out.join(", ")
                 }
             };
-            Some((kind, text))
+            (kind, text)
         }
         Target::Page(page) => {
             let obj = object(doc, &[PAGES, page])?;
-            Some(("Page", model::string(doc, &obj, TITLE).unwrap_or_default()))
+            ("Page", model::string(doc, &obj, TITLE).unwrap_or_default())
         }
-        Target::Row(table, row) => Some(("Row", row_text(doc, table, row, titles)?)),
+        Target::Row(table, row) => {
+            cells = shown_row(doc, table, row, titles)?;
+            ("Row", joined(cells.iter().map(|cell| cell.text.clone())))
+        }
         Target::Field(table, field) => {
             let obj = object(doc, &[BLOCKS, table, "fields", field])?;
-            Some(("Field", model::string(doc, &obj, NAME).unwrap_or_default()))
+            ("Field", model::string(doc, &obj, NAME).unwrap_or_default())
         }
         Target::Table(table) => {
             let obj = object(doc, &[TABLES, table]).or_else(|| object(doc, &[BLOCKS, table]))?;
-            Some(("Table", model::string(doc, &obj, NAME).unwrap_or_default()))
+            ("Table", model::string(doc, &obj, NAME).unwrap_or_default())
         }
         Target::Area(area) => {
             let obj = object(doc, &[AREAS, area])?;
-            Some(("Area", model::string(doc, &obj, NAME).unwrap_or_default()))
+            ("Area", model::string(doc, &obj, NAME).unwrap_or_default())
         }
-    }
+    };
+    Some(Shown { kind, text, cells })
 }
 
 impl<S: Store> Workspace<S> {
@@ -309,7 +377,7 @@ impl<S: Store> Workspace<S> {
 
     pub fn changes(&mut self, ids: &[ActionId]) -> Result<Vec<ObjectChange>, Error> {
         let actions = self.actions(ids)?;
-        let mut changes: Vec<ObjectChange> = Vec::new();
+        let mut changes: Vec<(Option<Shown>, Option<Shown>)> = Vec::new();
         let mut position: HashMap<Target, usize> = HashMap::new();
         for action in actions.iter().rev() {
             for (document, hash) in &action.changes {
@@ -324,39 +392,29 @@ impl<S: Store> Workspace<S> {
                 for (target, _) in &found {
                     self.linked_titles(&past, target, &mut titles)?;
                     self.linked_titles(&now, target, &mut titles)?;
-                    let before = summary(&past, target, &titles);
                     let after = summary(&now, target, &titles);
-                    let kind = after
-                        .as_ref()
-                        .or(before.as_ref())
-                        .map_or("Block", |found| found.0);
-                    let name = after
-                        .as_ref()
-                        .or(before.as_ref())
-                        .map(|found| found.1.trim().chars().take(60).collect())
-                        .unwrap_or_default();
-                    match position.get(target) {
-                        Some(&index) => changes[index].after = after.map(|found| found.1),
-                        None => {
-                            position.insert(target.clone(), changes.len());
-                            changes.push(ObjectChange {
-                                kind: kind.into(),
-                                name,
-                                before: before.map(|found| found.1),
-                                after: after.map(|found| found.1),
-                            });
-                        }
+                    if let Some(&index) = position.get(target) {
+                        changes[index].1 = after;
+                    } else {
+                        position.insert(target.clone(), changes.len());
+                        changes.push((summary(&past, target, &titles), after));
                     }
                 }
             }
         }
         Ok(changes
             .into_iter()
-            .filter(|change| change.before != change.after)
-            .map(|change| ObjectChange {
-                before: change.before.map(clip),
-                after: change.after.map(clip),
-                ..change
+            .filter(|(before, after)| before != after)
+            .map(|(before, after)| {
+                let shown = after.as_ref().or(before.as_ref());
+                ObjectChange {
+                    kind: shown.map_or("Block", |shown| shown.kind).into(),
+                    name: shown
+                        .map(|shown| shown.text.trim().chars().take(60).collect())
+                        .unwrap_or_default(),
+                    after: after.map(|after| clip(after.since(before.as_ref()))),
+                    before: before.map(|before| clip(before.text)),
+                }
             })
             .collect())
     }

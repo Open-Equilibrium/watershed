@@ -22,6 +22,7 @@ mod opening;
 mod private_text;
 mod reach;
 mod record;
+mod row_ids;
 mod row_pages;
 mod scheduled_tasks;
 mod screen;
@@ -32,5 +33,7 @@ mod source;
 mod space;
 mod stream;
 mod t3;
+#[cfg(feature = "test-harness")]
+mod test_entry;
 mod values;
 mod workspace;

@@ -9,6 +9,7 @@ import 'file_cells.dart';
 import 'cell_values.dart';
 import 'link_cells.dart';
 import 'media_block.dart';
+import 'row_id.dart';
 
 String numberText(NumberFormat format, double number) {
   if (!number.isFinite) return format.format(number);
@@ -92,6 +93,7 @@ String cellPlainText(
       if (cell.options.contains(option.id)) option.name,
   ].join(', '),
   .checkbox => cell.checked ? '✓' : '',
+  .id => cell.text ?? '',
   _ => '',
 };
 
@@ -185,6 +187,7 @@ class const CellView({
       .checkbox => CellCheckbox(checked: cell!.checked),
       .agent => cellText(cell!.worker?.agent?.name ?? 'Thread'),
       .files => FileChips(cell!.files, uploading: uploading),
+      .id => RowIdView(cell!),
     };
   }
 }

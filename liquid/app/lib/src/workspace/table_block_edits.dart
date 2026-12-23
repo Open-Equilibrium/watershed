@@ -116,6 +116,7 @@ extension _TableBlockEdits on _TableBlockState {
 
   Future<void> _takeFilterValue(String row) async {
     for (final filter in _liveFilters) {
+      if (_database?.fields.byId(filter.field)?.kind == .id) continue;
       if (filledBy(filter).firstOrNull case final value?) {
         await _table.setCell(row, filter.field, value);
       }
@@ -167,6 +168,29 @@ extension _TableBlockEdits on _TableBlockState {
 
   void _menusChanged() {
     if (mounted) _update(() {});
+  }
+
+  NewId? _newId() {
+    final fields = _database?.fields;
+    if (fields == null || fields.any((field) => field.kind == .id)) {
+      return null;
+    }
+    return NewId(
+      fields: fields,
+      offer: (prefix) async =>
+          (await _state.read(query(.idOffer, block: _block, search: prefix)))
+              .idOffer!,
+      onAdd: _addId,
+    );
+  }
+
+  Future<void> _addId(String name, String prefix, String? numbers) async {
+    await _table.ask(
+      _table.change(.addIdField, text: name, prefix: prefix, field: numbers),
+    );
+    if (!mounted) return;
+    _panel.hide();
+    if (_sideways.hasClients) _silently(() => _sideways.jumpTo(0));
   }
 
   Future<void> _addField(String name, BridgeFieldKind kind) async {

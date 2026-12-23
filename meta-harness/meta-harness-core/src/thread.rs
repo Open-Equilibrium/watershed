@@ -3,9 +3,10 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
 use serde_json::{Value, json};
-use tokio::sync::{mpsc, watch};
+use tokio::sync::watch;
 use tokio::task::JoinHandle;
 
+use crate::backlog::{self, MOST_BYTES, backlog};
 use crate::event::{
     AgentEvent, Attached, ItemDetail, ItemId, ItemKind, ItemStatus, PendingRequest, TurnId,
 };
@@ -20,6 +21,7 @@ pub(crate) mod details;
 pub(crate) mod files;
 mod forward;
 pub(crate) mod lineage;
+pub(crate) mod linked;
 mod notices;
 mod queue;
 pub(crate) mod record;
@@ -42,9 +44,13 @@ pub use details::{
 };
 pub(crate) use details::{editor_ids, routine};
 pub use lineage::{Group, Lineage, LineageRow, Relation};
+pub use linked::{
+    EarlierTurns, LinkedThreadFailure, LinkedThreadFrame, LinkedThreadProblem, LinkedThreadView,
+};
 pub use notices::{CompactFirst, PromptSuggestion, ThreadFailure};
 pub use preview::{
-    BrowserAdjust, BrowserViewItem, BrowserViewport, ServerBrowserTab, ServerBrowserTabState,
+    BrowserAdjust, BrowserLook, BrowserViewItem, BrowserViewport, ServerBrowserTab,
+    ServerBrowserTabState,
 };
 pub use queue::{QueuedMessage, QueuedSource};
 use record::{active, checkpoints, predecessor, run_id, turns};
@@ -59,8 +65,6 @@ mod preview;
 fn decode<T: serde::de::DeserializeOwned>(value: Value) -> Result<T, String> {
     serde_json::from_value(value).map_err(|e| format!("T3 sent a thread handoff unexpectedly: {e}"))
 }
-
-const BACKLOG: usize = 4096;
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
 pub struct ThreadEvent {
@@ -136,12 +140,30 @@ struct State {
     projection: Projection,
     sequence: u64,
     items: HashMap<String, ItemId>,
-    subscribers: Vec<mpsc::Sender<ThreadEvent>>,
+    forgotten: u64,
+    subscribers: Vec<backlog::Sender<ThreadEvent>>,
     ended: bool,
     metadata: u64,
     lineage: watch::Sender<()>,
     activity: ThreadActivity,
     around: notices::Around,
+}
+
+impl State {
+    fn new(projection: Projection, sequence: u64) -> Self {
+        Self {
+            projection,
+            sequence,
+            items: HashMap::new(),
+            forgotten: 0,
+            subscribers: Vec::new(),
+            ended: false,
+            metadata: 0,
+            lineage: watch::Sender::new(()),
+            activity: ThreadActivity::default(),
+            around: notices::Around::default(),
+        }
+    }
 }
 
 struct Follower([JoinHandle<()>; 2]);
@@ -172,6 +194,7 @@ pub struct Thread {
     id: String,
     pub(crate) root: String,
     state: Arc<Mutex<State>>,
+    linked: linked::LinkedThreads,
     _follower: Arc<Follower>,
 }
 
@@ -191,17 +214,10 @@ impl Thread {
                 break message;
             }
         };
-        let state = Arc::new(Mutex::new(State {
-            projection: Projection::from_snapshot(first["projection"].take()),
-            sequence: first["snapshotSequence"].as_u64().unwrap_or_default(),
-            items: HashMap::new(),
-            subscribers: Vec::new(),
-            ended: false,
-            metadata: 0,
-            lineage: watch::Sender::new(()),
-            activity: ThreadActivity::default(),
-            around: notices::Around::default(),
-        }));
+        let state = Arc::new(Mutex::new(State::new(
+            Projection::from_snapshot(first["projection"].take()),
+            first["snapshotSequence"].as_u64().unwrap_or_default(),
+        )));
         let around = notices::attend(client.clone(), id.clone(), state.clone());
         let applied = state.clone();
         let (again, thread) = (client.clone(), id.clone());
@@ -227,6 +243,7 @@ impl Thread {
             id,
             root,
             state,
+            linked: Arc::default(),
             _follower: Arc::new(Follower([follower, around])),
         })
     }
@@ -297,8 +314,8 @@ impl Thread {
         self.thread_text("/linkOrigin/sessionId")
     }
 
-    pub fn subscribe(&self) -> (Snapshot, mpsc::Receiver<ThreadEvent>) {
-        let (sender, receiver) = mpsc::channel(BACKLOG);
+    pub fn subscribe(&self) -> (Snapshot, backlog::Receiver<ThreadEvent>) {
+        let (sender, receiver) = backlog(MOST_BYTES);
         let mut state = self.state();
         state
             .subscribers

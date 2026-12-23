@@ -1,4 +1,4 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use crate::database_query;
 use crate::row_page::id_of;
@@ -19,14 +19,10 @@ fn row_text(fields: &[Field], row: &database::Row) -> String {
         .iter()
         .filter_map(|field| {
             let shown = match row.links.iter().find(|(id, _)| id == &field.id) {
-                Some((_, linked)) => linked
-                    .iter()
-                    .map(|(_, name)| name.as_str())
-                    .collect::<Vec<_>>()
-                    .join(", "),
+                Some((_, linked)) => crate::database::joined(linked),
                 None => row
                     .cell(&field.id)
-                    .filter(|cell| !matches!(cell, Cell::Checkbox(_)))
+                    .filter(|cell| !matches!(cell, Cell::Checkbox(_) | Cell::Id(_)))
                     .map(|cell| cell.text(field))
                     .unwrap_or_default(),
             };
@@ -90,7 +86,15 @@ impl<S: Store> Workspace<S> {
         if words.is_empty() {
             return Ok(Vec::new());
         }
-        self.store.search(&words, found, limit)
+        let mut hits = match found {
+            Found::Row => self.id_hits(query)?,
+            _ => Vec::new(),
+        };
+        let mut named: HashSet<String> = hits.iter().map(|hit| hit.id.clone()).collect();
+        let worded = self.store.search(&words, found, limit)?.into_iter();
+        hits.extend(worded.filter(|hit| named.insert(hit.id.clone())));
+        hits.truncate(limit);
+        Ok(hits)
     }
 
     pub(crate) fn ensure_index(&mut self) -> Result<(), Error> {
@@ -278,9 +282,14 @@ impl<S: Store> Workspace<S> {
 
     pub(crate) fn page_text(&mut self, page: &PageId) -> Result<Vec<IndexWrite>, Error> {
         let blocks = self.text_blocks(page)?;
+        self.entries_on(page, &blocks)
+    }
+
+    fn entries_on(&mut self, page: &PageId, blocks: &[BlockId]) -> Result<Vec<IndexWrite>, Error> {
         let mut writes = Vec::new();
-        for block in &blocks {
-            writes.extend(self.block_entries(page, block)?);
+        for block in blocks {
+            writes.extend(self.text_writes(page, block)?);
+            writes.push(self.media_entry(page, block)?);
         }
         writes.push(self.view_entry(page)?);
         Ok(writes)
@@ -288,11 +297,18 @@ impl<S: Store> Workspace<S> {
 
     pub(crate) fn block_entries(
         &mut self,
-        page: &PageId,
-        block: &BlockId,
+        blocks: impl IntoIterator<Item = (PageId, BlockId)>,
     ) -> Result<Vec<IndexWrite>, Error> {
-        let mut writes = self.text_writes(page, block)?;
-        writes.push(self.media_entry(page, block)?);
+        let mut pages: BTreeMap<PageId, Vec<BlockId>> = BTreeMap::new();
+        for (page, block) in blocks {
+            pages.entry(page).or_default().push(block);
+        }
+        let mut writes = Vec::new();
+        for (page, blocks) in pages {
+            if self.page_lives(&page)? {
+                writes.extend(self.entries_on(&page, &blocks)?);
+            }
+        }
         Ok(writes)
     }
 
@@ -690,9 +706,7 @@ impl<S: Store> Workspace<S> {
         blocks.dedup();
         tables.sort();
         tables.dedup();
-        for (page, block) in blocks {
-            writes.extend(self.block_entries(&page, &block)?);
-        }
+        writes.extend(self.block_entries(blocks)?);
         for table in tables {
             let name = self.table_name(&table)?;
             writes.push(table_entry(&table, name.as_deref()));
@@ -703,6 +717,6 @@ impl<S: Store> Workspace<S> {
     pub(crate) fn first_field(&mut self, table: &BlockId) -> Result<Option<FieldId>, Error> {
         Ok(self
             .database(table)?
-            .and_then(|database| database.fields.first().map(|field| field.id.clone())))
+            .and_then(|database| database.title().map(|field| field.id.clone())))
     }
 }

@@ -191,10 +191,12 @@ extension _FakeJoined on FakeWorkspace {
         .fields
         .firstWhere((field) => field.id == member.field);
     for (final table in tables) {
-      for (final (nth, field) in databases[table]!.fields.indexed) {
+      final fields = databases[table]!.fields;
+      final title = fields.title;
+      for (final field in [?title, ...fields.besideTitle]) {
         final member = BridgeColumnMember(table: table, field: field.id);
         final placed = joined.fields[(table, field.id)];
-        final at = nth == 0
+        final at = field == title
             ? (built.isEmpty ? -1 : 0)
             : built.indexWhere(
                 (column) =>

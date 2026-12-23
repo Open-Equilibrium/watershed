@@ -410,7 +410,7 @@ class _NewRowEntryState() extends State<NewRowEntry> {
     selectAllOnFocus: false,
     style: compactStyle(context.ws.text),
     decoration: .collapsed(
-      hintText: titled(_data.database.fields.firstOrNull?.name),
+      hintText: titled(_data.database.fields.title?.name),
       hintStyle: TextStyle(color: context.ws.textFaint),
     ),
   );

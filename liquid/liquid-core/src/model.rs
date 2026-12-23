@@ -308,6 +308,9 @@ pub(crate) fn entry_of(doc: &AutoCommit, id: &str, obj: &ObjId) -> Option<Entry>
             ValueRef::Scalar(ScalarValueRef::Boolean(value)) => {
                 fields.push((field.key.to_string(), value.to_string()));
             }
+            ValueRef::Scalar(ScalarValueRef::Uint(value)) => {
+                fields.push((field.key.to_string(), value.to_string()));
+            }
             _ => {}
         }
     }

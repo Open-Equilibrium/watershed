@@ -12,8 +12,8 @@ use crate::row_json::row_fields;
 use crate::row_page::id_of;
 use crate::store::Store;
 use crate::{
-    BlockId, Cell, Created, Document, Error, FieldId, FieldKind, Mutation, PageId, Place, Row,
-    RowId, TableEntry, ValueChange, Workspace, values,
+    BlockId, Cell, Created, Document, Error, FieldId, FieldKind, LinkedRow, Mutation, PageId,
+    Place, Row, RowId, TableEntry, ValueChange, Workspace, values,
 };
 
 fn listed(text: &str) -> Option<Vec<String>> {
@@ -58,13 +58,16 @@ pub(crate) fn cell_of(field: &Field, text: &str) -> Result<Cell, Failure> {
                 _ => Cell::Options(given),
             }
         }
-        _ => {
-            return Err(Failure::new(
-                "unsupported",
-                format!("The field {} cannot be set from the CLI.", field.name),
-            ));
-        }
+        FieldKind::Id => Cell::Number(field.typed_number(text).ok_or_else(wrong)? as f64),
+        _ => return Err(unsettable(field)),
     })
+}
+
+fn unsettable(field: &Field) -> Failure {
+    Failure::new(
+        "unsupported",
+        format!("The field {} cannot be set from the CLI.", field.name),
+    )
 }
 
 fn row_json(table: &BlockId, database: &Database, row: &Row, hidden: &[FieldId]) -> Value {
@@ -153,12 +156,17 @@ pub(crate) fn sorted_by(
     Ok(sort)
 }
 
-fn row_id(call: &Call) -> Result<RowId, Failure> {
-    RowId::parse(call.required("row")?)
-        .ok_or_else(|| Failure::new("not_found", "No row with that id."))
-}
-
 impl<S: Store> Workspace<S> {
+    fn row_id(&mut self, call: &Call, table: &BlockId) -> Result<RowId, Failure> {
+        let given = call.required("row")?;
+        if let Some(row) = RowId::parse(given) {
+            return Ok(row);
+        }
+        let named = self.rows_named(table, given)?.into_iter();
+        let found = named.map(|row| (row, given.to_owned())).collect();
+        pick(given, "row", found)
+    }
+
     fn given_cell(&mut self, call: &Call, field: &Field, text: &str) -> Result<Cell, Failure> {
         if field.kind != FieldKind::Link {
             return cell_of(field, text);
@@ -184,6 +192,13 @@ impl<S: Store> Workspace<S> {
         for asked in given {
             let (_, index) = self.table_index(target)?;
             let known = RowId::parse(&asked).filter(|row| index.positions.contains_key(row));
+            let known = match known {
+                Some(row) => Some(row),
+                None => match self.rows_named(target, &asked)?.as_slice() {
+                    [row] => Some(row.clone()),
+                    _ => None,
+                },
+            };
             let row = match (known, &titled) {
                 (Some(row), _) => Some(row),
                 (None, Some(titled)) => titled.get(&asked).cloned().flatten(),
@@ -209,16 +224,12 @@ impl<S: Store> Workspace<S> {
         let shown = self.database(table)?.ok_or_else(|| missing("Table"))?;
         let hidden = self.hidden_fields(call.permission, table, &shown, &[])?;
         let mut titled = HashMap::new();
-        if shown
-            .fields
-            .first()
-            .is_none_or(|first| hidden.contains(&first.id))
-        {
+        if shown.title().is_none_or(|title| hidden.contains(&title.id)) {
             return Ok(titled);
         }
-        for (row, (title, _)) in self.row_names(table)? {
-            let only = !titled.contains_key(&title);
-            titled.insert(title, only.then_some(row));
+        for (row, LinkedRow { name, .. }) in self.row_names(table)? {
+            let only = !titled.contains_key(&name);
+            titled.insert(name, only.then_some(row));
         }
         Ok(titled)
     }
@@ -233,6 +244,9 @@ impl<S: Store> Workspace<S> {
         for pair in call.strings(key)? {
             let (name, text) = split(pair)?;
             let field = field_named(database, name)?;
+            if field.kind == FieldKind::Id {
+                return Err(unsettable(field));
+            }
             let values = matches!(field.kind, FieldKind::Select | FieldKind::Link);
             if key != "set" && !(values && field.several) {
                 let told = format!("{} holds one value, so it takes --set.", field.name);
@@ -301,6 +315,9 @@ impl<S: Store> Workspace<S> {
                             .map(|option| option.name.clone())
                             .collect::<Vec<_>>()
                     );
+                }
+                if !field.prefix.is_empty() {
+                    value["prefix"] = json!(field.prefix);
                 }
                 if matches!(field.kind, FieldKind::Select | FieldKind::Link) {
                     value["several"] = json!(field.several);
@@ -438,7 +455,7 @@ impl<S: Store> Workspace<S> {
 
     pub(crate) fn row_set(&mut self, call: &mut Call) -> Answer {
         let (block, database) = self.table_named(call)?;
-        let row = row_id(call)?;
+        let row = self.row_id(call, &block)?;
         let cells = self.given_cells(call, &database, "set")?;
         let mut values = Vec::new();
         for (field, add) in self.given_cells(call, &database, "add")? {
@@ -467,7 +484,7 @@ impl<S: Store> Workspace<S> {
 
     pub(crate) fn row_rm(&mut self, call: &mut Call) -> Answer {
         let block = self.table_id(call)?;
-        let row = row_id(call)?;
+        let row = self.row_id(call, &block)?;
         Ok(answer(
             &self.write_as(call, Mutation::RemoveRow { block, row })?,
         ))

@@ -467,10 +467,25 @@ impl<S: Store> Workspace<S> {
                 name,
                 kind,
             } => {
+                if *kind == crate::FieldKind::Id {
+                    return Err(Error::WrongKind);
+                }
                 let doc = self.table_doc(block)?;
                 let field = database::add_field(doc, block, place.as_ref(), name, *kind)?;
                 Ok(table_changed(block, Some(Created::Field(field))))
             }
+            Mutation::AddIdField {
+                block,
+                place,
+                name,
+                prefix,
+                numbers,
+            } => self.write_add_id_field(block, place.as_ref(), name, prefix, numbers.as_ref()),
+            Mutation::SetPrefix {
+                block,
+                field,
+                prefix,
+            } => self.write_set_prefix(block, field, prefix),
             Mutation::SetFieldFormula {
                 block,
                 field,
@@ -497,7 +512,13 @@ impl<S: Store> Workspace<S> {
             Mutation::RemoveField { block, field } => {
                 let mut written = table_changed(block, None);
                 self.field_removed(block, field, &mut written)?;
-                database::remove_field(self.table_doc(block)?, block, field)?;
+                let doc = self.table_doc(block)?;
+                let shows_ids = database::field_kind(doc, block, field)? == crate::FieldKind::Id;
+                database::remove_field(doc, block, field)?;
+                if shows_ids {
+                    let (doc, index) = self.table_index(block)?;
+                    index.show_ids(doc, block)?;
+                }
                 self.relink_table(block)?;
                 Ok(written.also(vec![Document::Workspace]))
             }
@@ -701,7 +722,7 @@ impl<S: Store> Workspace<S> {
                 view,
                 tab,
                 filters,
-            } => self.write_tab(page, view, tab, |setup| setup.filters.clone_from(filters)),
+            } => self.write_tab_filters(page, view, tab, filters),
             Mutation::SetTabTotal {
                 page,
                 view,
@@ -853,13 +874,14 @@ impl<S: Store> Workspace<S> {
                 self.write_move_to_folder(item, folder.as_ref())
             }
             Mutation::SkipVersion { server, version } => self.write_skip_version(server, version),
+            Mutation::StartCapabilities => self.write_start_capabilities(),
             Mutation::TakeOver {
+                host,
                 instructions,
                 skills,
                 mcp_servers,
                 sets,
-                ..
-            } => self.write_take_over(instructions, skills, mcp_servers, sets),
+            } => self.write_take_over(host, (instructions, skills, mcp_servers), sets),
         }
     }
 

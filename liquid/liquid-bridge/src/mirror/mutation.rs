@@ -167,6 +167,10 @@ impl BridgeMutation {
             AddField {
                 block, place: place(self.last, &self.after)?, name = text, kind: kind()?
             }
+            AddIdField {
+                block, place: place(self.last, &self.after)?, name = text, prefix, numbers = field
+            }
+            SetPrefix { block, field, prefix }
             RenameField { block, field, name = text }
             SetFieldKind { block, field, kind: kind()?, several: self.on }
             SetFieldSeveral { block, field, several: self.on, rest: self.text.clone() }

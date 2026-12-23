@@ -28,14 +28,20 @@ mod cli;
 mod cli_page;
 mod cli_table;
 mod cli_view;
+mod clock;
+#[cfg(feature = "test-clock")]
+pub use clock::passed;
 mod connection;
 mod conversation;
+mod copies;
 mod database;
 mod database_query;
 mod drawing;
 mod formula;
 mod history;
 mod id;
+mod inverse;
+mod inverse_sequence;
 mod joined;
 mod joined_query;
 mod link_index;
@@ -43,6 +49,7 @@ mod markdown;
 mod mcp_value;
 mod model;
 mod mutation;
+mod numbering;
 mod order;
 mod patch;
 mod private_text;
@@ -60,6 +67,7 @@ mod row_page;
 mod search;
 mod section;
 mod section_value;
+mod shown_id;
 mod skill_file;
 mod sort_key;
 mod source;
@@ -117,7 +125,7 @@ pub use capability::{
 pub use capability_folder::{CapabilityFolder, CliEntry, FolderItem, FolderKind};
 pub use capability_sent::{CapabilityKind, CapabilityName, ForHost, SentCapabilities};
 pub use capability_set::{CapabilitySet, ExportedSet};
-pub use capability_taken::{TakenSet, TakenSets, cut_name, unlike};
+pub use capability_taken::{TakenOver, TakenSet, TakenSets, cut_name, unlike};
 pub use capability_tools::{MAX_TOOLS, ToolChoice};
 pub use capability_transfer::CapabilityExport;
 pub use chart::{
@@ -128,10 +136,12 @@ pub use conversation::{
     MIN_CONVERSATION_HEIGHT,
 };
 pub use database::{
-    Conversion, Database, Field, MAX_FIELDS, MAX_FILES, MAX_OPTIONS, NumberFormat, NumberStyle,
-    Row, SelectOption, Surplus,
+    Conversion, Database, Field, LinkedRow, MAX_FIELDS, MAX_FILES, MAX_OPTIONS, NumberFormat,
+    NumberStyle, Row, SelectOption, Surplus,
 };
-pub use database_query::{Filter, Group, GroupUnit, MAX_FILTER_TEXT, Match, RowQuery, Rows, Sort};
+pub use database_query::{
+    Filter, Group, GroupUnit, Groups, MAX_FILTER_TEXT, Match, RowQuery, Rows, Sort,
+};
 pub use drawing::{
     Anchor, Binding, Content, Drawing, DrawingStyle, Element, ElementChange, Frame, InkColor,
     MAX_BOARD_POINTS, MAX_DOC_PAGES, MAX_DRAWING_ELEMENTS, MAX_DRAWING_POINTS, MAX_ELEMENT_TEXT,
@@ -141,7 +151,7 @@ pub use formula::{
     Failure, Formula, MAX_FORMULA, MAX_NESTING, MAX_TEXT, Operand, Reference, Resolve, Syntax,
     Value,
 };
-pub use history::{Action, Document, Operation, Permission, Purge, RevertKind};
+pub use history::{Action, Copied, Document, Operation, Permission, Purge, RevertKind};
 pub use id::{
     ActionId, AgentProfileId, AreaId, AutomationId, BlockId, CliId, ElementId, FieldId, FolderId,
     LineId, OptionId, PageId, ParagraphId, PersonId, ProposalId, RoleId, RowId, SetId, SourceId,
@@ -151,7 +161,7 @@ pub use joined::{
     ColumnMember, Joined, JoinedColumn, JoinedTable, JoinedTables, MAX_VIEW_TABLES, ValueMember,
     ViewRow,
 };
-pub use joined_query::{JoinedGroup, JoinedRow, JoinedRows};
+pub use joined_query::{JoinedGroup, JoinedGroups, JoinedRow, JoinedRows};
 pub use markdown::{
     Item as MarkdownItem, Line as MarkdownLine, chat_blocks, chat_task_markers,
     copy as markdown_of, images as markdown_images, parse as parse_markdown,
@@ -161,9 +171,10 @@ pub use model::{
     Area, BlockKind, Code, GRID_COLUMNS, MAX_TILE_ROWS, PageEntry, TableEntry, Tile, View,
 };
 pub use mutation::{
-    Actor, Applied, Cell, Changed, Created, Error, FieldKind, Limit, Mutation, Origin, Place,
+    Actor, Applied, Cell, Changed, Created, Error, FieldKind, Left, Limit, Mutation, Origin, Place,
     Request, TextStyle, ValueChange,
 };
+pub use numbering::IdOffer;
 pub use private_text::{MAX_PRIVATE_TEXT, PrivateText, PrivateTextStore};
 pub use proposal::Proposal;
 pub use repository_link::{GithubView, github_view};
@@ -182,6 +193,7 @@ pub use search::{
     Found, Hit, INDEX_VERSION, IndexEntry, IndexWrite, block_of, is_chunk_of, search_words,
 };
 pub use section::{Paragraph, Run, SectionEdit, TextMark};
+pub use shown_id::{MAX_PREFIX, NumberedId};
 pub use source::{SourceEntry, SourceKind, SourceUser};
 pub use source_file::{
     Column, FileEntry, MAX_SOURCE_FILE, Shown, SourceFile, SourceTable, list_source, read_source,

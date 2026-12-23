@@ -13,7 +13,7 @@ use crate::{
     Actor, Applied, AreaId, BlockId, BlockKind, Cell, Changed, ChartSource, Created, Document,
     Error, FieldId, FieldKind, Formula, Found, Layout, Media, Mutation, Origin, PageId, Place,
     Request, RowId, TabSetup, Target, ValueChange, ViewId, calculation, chart, connection,
-    database, link_index, tab, values,
+    database, link_index, numbering, tab, values,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -282,6 +282,7 @@ impl<S: Store> Workspace<S> {
             Some(source) => database::copy(self.table_doc(source)?, source, &mut doc, &table)?,
             None => database::create(&mut doc, &table)?,
         }
+        numbering::claim_copied(self.doc(&Document::Workspace)?, &table, &mut doc)?;
         let (touched, changed) = self.link_table(&table, &doc)?;
         let mut written = Written::new(Document::Workspace, Changed::Tables);
         written.touched.push(Document::Table(table.clone()));
@@ -547,7 +548,7 @@ impl<S: Store> Workspace<S> {
                     names.extend(
                         linked
                             .flat_map(|(_, rows)| rows)
-                            .map(|(id, name)| (id.to_string(), name)),
+                            .map(|linked| (linked.id.to_string(), linked.name)),
                     );
                 }
             }

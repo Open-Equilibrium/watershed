@@ -3,20 +3,19 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/section.dart';
-import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/workspace/formula_field.dart';
 import 'package:liquid/src/workspace/page_views.dart';
 import 'package:liquid/src/workspace/section/section_editor.dart';
+import 'package:liquid/src/workspace/section/section_model.dart';
 import 'package:liquid/src/workspace/section/section_paragraph.dart';
 import 'package:liquid/src/workspace/section_block.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 
-import 'fake_workspace.dart';
 import 'focus_kit.dart';
-import 'page_kit.dart';
+import 'core_kit.dart';
 
 void main() {
-  final kit = PageKit(statusBar: true);
+  final kit = CoreKit(statusBar: true);
 
   Finder outlineDashes() => find.byWidgetPredicate(
     (widget) => '${widget.key}'.contains('outline dash'),
@@ -26,7 +25,7 @@ void main() {
     (widget) => '${widget.key}'.contains('outline heading'),
   );
 
-  List<List<String>> sections() => kit.fake.sectionsOf(kit.page);
+  List<List<String>> sections() => kit.core.sectionsOf(kit.page);
 
   testWidgets('--- breaks a Section and ⌫ at its start joins it again', (
     tester,
@@ -55,34 +54,81 @@ void main() {
     ]);
   });
 
+  int reads() => kit.core.asked.where((query) => query.kind == .section).length;
+
+  testWidgets('typing reads the Section back once it pauses, not per key', (
+    tester,
+  ) async {
+    await kit.show(tester, const [TextPart('Plan')]);
+    await place(tester, 0, (para: 0, offset: 4));
+    final before = reads();
+    for (final letter in 's for Rome'.split('')) {
+      strike(tester, letter);
+      await tester.pump(readBackPause ~/ 2);
+    }
+    expect(sections(), [
+      ['Plans for Rome'],
+    ]);
+    expect(reads(), before);
+    await tester.pump(readBackPause);
+    expect(reads(), before + 1);
+    await tester.pump(readBackPause * 3);
+    expect(reads(), before + 1);
+  });
+
   testWidgets('typing reads the Section back once it is written, not while', (
     tester,
   ) async {
     await kit.show(tester, const [TextPart('Plan')]);
     await place(tester, 0, (para: 0, offset: 4));
-    int reads() =>
-        kit.fake.asked.where((query) => query.kind == .section).length;
-    final gate = kit.fake.gate = Completer<void>();
-    kit.fake.gatedKinds = {.editSection};
+    final gate = kit.core.gate = Completer<void>();
+    kit.core.gatedKinds = {.editSection};
     final before = reads();
     await typeIn(tester, 's');
     await typeIn(tester, '!');
     expect(reads(), before);
     gate.complete();
     await tester.pumpAndSettle();
+    await tester.pump(readBackPause);
     expect(sections(), [
       ['Plans!'],
     ]);
-    expect(reads() - before, inInclusiveRange(1, 2));
+    expect(reads(), before + 1);
   });
 
-  void elsewhere(void Function(String block) change) {
-    final block = kit.blockAt(0);
-    change(block);
-    kit.fake.announce(
-      BridgeResource(kind: .block, page: kit.page, block: block),
-    );
-  }
+  void elsewhere(BridgeSectionEdit edit) => kit.change(
+    mutation(
+      .editSection,
+      page: kit.page,
+      block: kit.blockAt(0),
+      edits: [edit],
+    ),
+  );
+
+  testWidgets('a change from elsewhere right after a key shows without waiting '
+      'for the pause', (tester) async {
+    await kit.show(tester, const [TextPart('Plan')]);
+    await place(tester, 0, (para: 0, offset: 4));
+    final before = reads();
+    strike(tester, 's');
+    await tester.pump();
+    elsewhere(edit(.insert, at: 1, text: 'Our '));
+    await tester.pumpAndSettle();
+    expect(editorOf(tester, 0).model.paras.single.text, 'Our Plans');
+    expect(reads(), before + 1);
+    await tester.pump(readBackPause * 3);
+    expect(reads(), before + 1);
+  });
+
+  testWidgets('a Section that leaves the screen before the pause is read when '
+      'it shows again', (tester) async {
+    await kit.show(tester, const [TextPart('Plan')]);
+    await place(tester, 0, (para: 0, offset: 4));
+    await typeIn(tester, 's');
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(readBackPause * 3);
+    expect(tester.takeException(), isNull);
+  });
 
   List<int> indents(WidgetTester tester) => [
     for (final para in editorOf(tester, 0).model.paras) para.indent,
@@ -92,22 +138,28 @@ void main() {
     tester,
   ) async {
     await kit.show(tester, const [TextPart('Plan\nIdeas')]);
-    elsewhere((block) => kit.fake.paraIndents[block] = [0, 2]);
+    elsewhere(edit(.indent, at: 5, level: 2));
     await tester.pumpAndSettle();
     expect(indents(tester), [0, 2]);
   });
 
   testWidgets('Undo after ⇥ gives a paragraph its indent back', (tester) async {
     await kit.show(tester, const [TextPart('Plan\nIdeas', .bullet)]);
+    List<int> kept() => [
+      for (final para
+          in kit.core
+              .ask(.section, page: kit.page, block: kit.blockAt(0))
+              .section)
+        para.indent,
+    ];
     await place(tester, 0, (para: 1, offset: 0));
     await key(tester, .tab);
     expect(indents(tester), [0, 1]);
-    expect(kit.fake.paraIndents[kit.blockAt(0)], [0, 1]);
-    kit.fake.takeBack = () =>
-        elsewhere((block) => kit.fake.paraIndents[block] = [0, 0]);
+    expect(kept(), [0, 1]);
     await kit.workspace.undo();
     await tester.pumpAndSettle();
     expect(indents(tester), [0, 0]);
+    expect(kept(), [0, 0]);
   });
 
   testWidgets('a selection in one of several paragraphs added since the '
@@ -132,9 +184,9 @@ void main() {
     await kit.show(tester, const [TextPart('Plan')]);
     await place(tester, 0, (para: 0, offset: 4));
     String shown() => editorOf(tester, 0).model.paras.single.text;
-    final acknowledged = kit.fake.ackGate = Completer<void>();
+    final acknowledged = kit.core.ackGate = Completer<void>();
     await typeIn(tester, 's');
-    elsewhere((block) => kit.fake.texts[block] = '${marker}Our Plans');
+    elsewhere(edit(.insert, at: 1, text: 'Our '));
     await tester.pumpAndSettle();
     expect(shown(), 'Plans');
     acknowledged.complete();
@@ -147,12 +199,12 @@ void main() {
     await kit.show(tester, const [TextPart('Plan')]);
     await place(tester, 0, (para: 0, offset: 4));
     String shown() => editorOf(tester, 0).model.paras.single.text;
-    final gate = kit.fake.gate = Completer<void>();
-    kit.fake
+    final gate = kit.core.gate = Completer<void>();
+    kit.core
       ..gatedKinds = {.editSection}
       ..refuseNext = 1;
     await typeIn(tester, 's');
-    elsewhere((block) => kit.fake.texts[block] = '${marker}Our Plan');
+    elsewhere(edit(.insert, at: 1, text: 'Our '));
     await tester.pumpAndSettle();
     expect(shown(), 'Plans');
     gate.complete();
@@ -166,16 +218,19 @@ void main() {
       for (var index = 0; index < 6; index++) TextPart('Plan $index'),
     ]);
     await tester.pump(const Duration(seconds: 2));
-    bool heights(String key) => key.startsWith('flow height');
-    expect(kit.fake.device.keys.where(heights), hasLength(1));
+    Iterable<String> heights(String call) => kit.core
+        .called(call)
+        .map((args) => args['key'] as String)
+        .where((key) => key.startsWith('flow height'));
+    expect(heights('remember').toSet(), hasLength(1));
 
     final shown = kit.workspace.currentPage.value!;
     final views = [for (var at = 0; at < 6; at++) shown.at(at)!.id];
-    kit.fake.recalled.clear();
+    kit.core.calls.clear();
     final again = PageViews(kit.workspace, kit.page);
     addTearDown(again.dispose);
     await tester.runAsync(() => again.viewAt(0));
-    expect(kit.fake.recalled.where(heights), hasLength(1));
+    expect(heights('remembered'), hasLength(1));
     for (final view in views) {
       expect(again.floorOf(view), shown.floorOf(view)!.roundToDouble());
     }
@@ -198,11 +253,11 @@ void main() {
     (tester) async {
       await kit.show(tester, const [TablePart([])]);
       await tester.tap(find.byKey(const Key('page-title')));
-      kit.fake.gate = Completer<void>();
-      kit.fake.gatedKinds = {.addSection};
+      kit.core.gate = Completer<void>();
+      kit.core.gatedKinds = {.addSection};
       await tester.sendKeyEvent(.enter);
       await tester.sendKeyEvent(.enter);
-      kit.fake.gate!.complete();
+      kit.core.gate!.complete();
       await tester.pumpAndSettle();
       expect(sections(), [
         [''],
@@ -215,7 +270,7 @@ void main() {
     (tester) async {
       await kit.show(tester, const [TextPart('Hello')]);
       await tap(tester, find.byKey(const Key('page-tail')));
-      expect(kit.fake.views[kit.page], hasLength(1));
+      expect(kit.core.viewsOf(kit.page), hasLength(1));
       expectNone(find.byType(SectionDivider));
       expect(sections(), [
         ['Hello', ''],
@@ -229,11 +284,11 @@ void main() {
   ) async {
     await kit.show(tester, const [TextPart('Intro'), TextPart('Below')]);
     await place(tester, 1, (para: 0, offset: 0));
-    kit.fake.deferReads(.section);
+    kit.core.deferReads(.section);
     await key(tester, .backspace);
     await tester.tap(find.byKey(const Key('page-title')));
     await tester.pump();
-    for (final read in [...kit.fake.deferred!]) {
+    for (final read in [...kit.core.deferred!]) {
       read.complete();
     }
     await tester.pumpAndSettle();
@@ -247,7 +302,7 @@ void main() {
       await place(tester, 0, (para: 0, offset: 5));
       await key(tester, .enter);
       await tap(tester, find.byKey(const Key('page-tail')));
-      expect(kit.fake.views[kit.page], hasLength(1));
+      expect(kit.core.viewsOf(kit.page), hasLength(1));
       expect(sections(), [
         ['Hello', ''],
       ]);
@@ -260,11 +315,11 @@ void main() {
     (tester) async {
       await kit.show(tester, const [TextPart('Hello')]);
       await place(tester, 0, (para: 0, offset: 5));
-      kit.fake.gate = Completer<void>();
-      kit.fake.gatedKinds = {.editSection};
+      kit.core.gate = Completer<void>();
+      kit.core.gatedKinds = {.editSection};
       await typeIn(tester, ' world');
       await tester.tap(find.byKey(const Key('page-tail')));
-      kit.fake.gate!.complete();
+      kit.core.gate!.complete();
       await tester.pumpAndSettle();
       expect(sections(), [
         ['Hello world', ''],
@@ -278,11 +333,11 @@ void main() {
     (tester) async {
       await kit.show(tester, const [TextPart('Hello')]);
       await place(tester, 0, (para: 0, offset: 5));
-      kit.fake.gate = Completer<void>();
-      kit.fake.gatedKinds = {.editSection};
+      kit.core.gate = Completer<void>();
+      kit.core.gatedKinds = {.editSection};
       await tester.tap(find.byKey(const Key('page-tail')));
       await typeIn(tester, 'Next');
-      kit.fake.gate!.complete();
+      kit.core.gate!.complete();
       await tester.pumpAndSettle();
       expect(sections(), [
         ['Hello', 'Next'],
@@ -295,7 +350,7 @@ void main() {
     tester,
   ) async {
     await kit.show(tester, const [TextPart('Hello')]);
-    kit.fake.refuse = 'read-only';
+    kit.core.refuse = 'read-only';
     await tap(tester, find.byKey(const Key('page-tail')));
     expect(tester.takeException(), isNull);
   });
@@ -304,7 +359,8 @@ void main() {
     '↓ in the title of a long Page moves into its first Section, not to a new one at the end',
     (tester) async {
       await kit.show(tester, [
-        for (var table = 0; table < 120; table++) const TablePart([]),
+        for (var table = 0; table < 120; table++)
+          const TablePart([], fields: []),
         const TextPart('Hello'),
       ]);
       await tester.tap(find.byKey(const Key('page-title')));
@@ -313,7 +369,7 @@ void main() {
       expect(sections(), [
         ['Hello'],
       ]);
-      expect(kit.fake.views[kit.page], hasLength(121));
+      expect(kit.core.viewsOf(kit.page), hasLength(121));
     },
   );
 
@@ -322,10 +378,11 @@ void main() {
     (tester) async {
       await kit.show(tester, [
         const CodePart('x = 1'),
-        for (var table = 0; table < 120; table++) const TablePart([]),
+        for (var table = 0; table < 120; table++)
+          const TablePart([], fields: []),
         const TextPart('Hello'),
       ]);
-      final section = kit.fake.views[kit.page]![121].id;
+      final section = kit.core.viewsOf(kit.page)[121].id;
       final views = PageViews(kit.workspace, kit.page);
       addTearDown(views.dispose);
       await views.viewAt(0);
@@ -345,8 +402,8 @@ void main() {
       addTearDown(views.dispose);
       await views.viewAt(0);
       views.caretAfter(-1, sectionFirst: true);
-      expect(views.caret.value?.view, kit.fake.views[kit.page]!.single.id);
-      expect(kit.fake.views[kit.page], hasLength(1));
+      expect(views.caret.value?.view, kit.core.viewsOf(kit.page).single.id);
+      expect(kit.core.viewsOf(kit.page), hasLength(1));
     },
   );
 
@@ -355,21 +412,24 @@ void main() {
     (tester) async {
       await kit.show(tester, [
         TablePart(expenses),
-        for (var table = 0; table < 119; table++) const TablePart([]),
+        for (var table = 0; table < 119; table++)
+          const TablePart([], fields: []),
       ]);
       await tester.tap(find.byKey(const Key('page-title')));
       final scroll = find.byType(CustomScrollView).last;
       final top = tester.widget<CustomScrollView>(scroll).controller!.offset;
-      kit.fake.deferReads(.views);
+      kit.core.deferReads(.views);
       await key(tester, .arrowDown);
       await tap(
         tester,
-        kit.inTable(find.byKey(const ValueKey('cell r1 name'))),
+        kit.inTable(
+          find.byKey(ValueKey('cell ${kit.id('r1')} ${kit.id('name')}')),
+        ),
       );
-      kit.fake.resumeReads();
+      kit.core.resumeReads();
       await tester.pumpAndSettle();
       expect(kit.applied(.addSection), isEmpty);
-      expect(kit.fake.views[kit.page], hasLength(120));
+      expect(kit.core.viewsOf(kit.page), hasLength(120));
       expect(kit.workspace.currentPage.value?.caret.value, isNull);
       expect(tester.widget<CustomScrollView>(scroll).controller!.offset, top);
     },
@@ -384,7 +444,7 @@ void main() {
     expect(sections(), [
       ['Hello'],
     ]);
-    expect(kit.fake.views[kit.page], hasLength(1));
+    expect(kit.core.viewsOf(kit.page), hasLength(1));
   });
 
   testWidgets('the caret is as tall as the text and centred on its glyphs', (
@@ -411,16 +471,21 @@ void main() {
     (tester) async {
       await kit.show(tester, [
         TablePart(expenses),
-        for (var table = 0; table < 119; table++) const TablePart([]),
+        for (var table = 0; table < 119; table++)
+          const TablePart([], fields: []),
         const TextPart('Hello'),
       ]);
       await tester.tap(find.byKey(const Key('page-title')));
-      kit.fake.deferReads(.views);
+      kit.core.deferReads(.views);
       await key(tester, .arrowDown);
-      await tester.tap(kit.inTable(find.byKey(const ValueKey('cell r1 name'))));
+      await tester.tap(
+        kit.inTable(
+          find.byKey(ValueKey('cell ${kit.id('r1')} ${kit.id('name')}')),
+        ),
+      );
       await tester.tap(find.byKey(const Key('page-title')));
       await key(tester, .arrowDown);
-      kit.fake.resumeReads();
+      kit.core.resumeReads();
       await tester.pumpAndSettle();
       expect(FocusManager.instance.primaryFocus?.debugLabel, 'Section');
     },
@@ -483,10 +548,10 @@ void main() {
       'popover', (tester) async {
     await kit.show(tester, const [TextPart('Spent ')]);
     await place(tester, 0, (para: 0, offset: 6));
-    kit.fake.deferReads(.tables);
+    kit.core.deferReads(.tables);
     await typeIn(tester, '=');
     kit.workspace.dropPendingPlacements();
-    kit.fake.resumeReads();
+    kit.core.resumeReads();
     await tester.pumpAndSettle();
     expectNone(find.byType(FormulaField));
   });
@@ -538,18 +603,17 @@ void main() {
     'a formula whose value loads after a click came keeps that click',
     (tester) async {
       await kit.show(tester, const [TextPart('Spent ')]);
-      kit.fake.computed['1+2'] = '3';
       await place(tester, 0, (para: 0, offset: 6));
       await typeIn(tester, '=');
       tester.testTextInput.updateEditingValue(
         const TextEditingValue(text: '1+2', selection: .collapsed(offset: 3)),
       );
       await tester.pumpAndSettle();
-      kit.fake.deferReads(.section);
+      kit.core.deferReads(.section);
       await key(tester, .enter);
       kit.workspace.dropPendingPlacements();
       editorOf(tester, 0).select((para: 0, offset: 0));
-      kit.fake.resumeReads();
+      kit.core.resumeReads();
       await tester.pumpAndSettle();
       expect(editorOf(tester, 0).caret, (para: 0, offset: 0));
     },
@@ -559,8 +623,6 @@ void main() {
     tester,
   ) async {
     await kit.show(tester, const [TextPart('Spent ')]);
-    kit.fake.computed['1+2'] = '3';
-    kit.fake.computed['1+2*2'] = '5';
     await place(tester, 0, (para: 0, offset: 6));
     await typeIn(tester, '=');
     tester.testTextInput.updateEditingValue(
@@ -621,7 +683,8 @@ void main() {
     'a click below a Section whose typed text is still saving adds the paragraph after that text, while the Section is off screen',
     (tester) async {
       await kit.show(tester, [
-        for (var table = 0; table < 120; table++) const TablePart([]),
+        for (var table = 0; table < 120; table++)
+          const TablePart([], fields: []),
         const TextPart('Hello'),
       ]);
       final scroll = find.byType(CustomScrollView).last;
@@ -630,8 +693,8 @@ void main() {
         await tester.pumpAndSettle();
       }
       await place(tester, 0, (para: 0, offset: 5));
-      kit.fake.gate = Completer<void>();
-      kit.fake.gatedKinds = {.editSection};
+      kit.core.gate = Completer<void>();
+      kit.core.gatedKinds = {.editSection};
       await typeIn(tester, ' world');
       for (var drag = 0; drag < 3; drag++) {
         await tester.drag(scroll, const Offset(0, 10000));
@@ -641,7 +704,7 @@ void main() {
       final views = kit.workspace.currentPage.value!;
       views.caretAfter(views.count! - 1);
       await tester.pumpAndSettle();
-      kit.fake.gate!.complete();
+      kit.core.gate!.complete();
       await tester.pumpAndSettle();
       expect(sections(), [
         ['Hello world', ''],
@@ -653,19 +716,20 @@ void main() {
     '⏎ in the title of a long Page with only Tables enters the new Section once the view list shows it',
     (tester) async {
       await kit.show(tester, [
-        for (var table = 0; table < 120; table++) const TablePart([]),
+        for (var table = 0; table < 120; table++)
+          const TablePart([], fields: []),
       ]);
       await tester.tap(find.byKey(const Key('page-title')));
-      kit.fake.gate = Completer<void>();
-      kit.fake.gatedKinds = {.addSection};
+      kit.core.gate = Completer<void>();
+      kit.core.gatedKinds = {.addSection};
       await key(tester, .enter);
-      kit.fake.deferReads(.views);
-      kit.fake.gate!.complete();
+      kit.core.deferReads(.views);
+      kit.core.gate!.complete();
       await tester.pumpAndSettle();
       expect(sections(), [
         [''],
       ]);
-      kit.fake.resumeReads();
+      kit.core.resumeReads();
       for (
         var frame = 0;
         frame < 20 && find.byType(SectionEditor).evaluate().isEmpty;
@@ -683,11 +747,15 @@ void main() {
     (tester) async {
       await kit.show(tester, [TablePart(expenses)]);
       await tester.tap(find.byKey(const Key('page-title')));
-      kit.fake.gate = Completer<void>();
-      kit.fake.gatedKinds = {.addSection};
+      kit.core.gate = Completer<void>();
+      kit.core.gatedKinds = {.addSection};
       await key(tester, .arrowDown);
-      await tester.tap(kit.inTable(find.byKey(const ValueKey('cell r1 name'))));
-      kit.fake.gate!.complete();
+      await tester.tap(
+        kit.inTable(
+          find.byKey(ValueKey('cell ${kit.id('r1')} ${kit.id('name')}')),
+        ),
+      );
+      kit.core.gate!.complete();
       await tester.pumpAndSettle();
       expect(sections(), [
         [''],
@@ -703,13 +771,13 @@ void main() {
       final views = PageViews(kit.workspace, kit.page);
       addTearDown(views.dispose);
       await views.viewAt(0);
-      final hello = kit.fake.views[kit.page]![0].id;
-      kit.fake.gate = Completer<void>();
-      kit.fake.gatedKinds = {.addSection};
+      final hello = kit.core.viewsOf(kit.page)[0].id;
+      kit.core.gate = Completer<void>();
+      kit.core.gatedKinds = {.addSection};
       views.caretAfter(1);
       views.caretAfter(-1, sectionFirst: true);
       expect(views.caret.value?.view, hello);
-      kit.fake.gate!.complete();
+      kit.core.gate!.complete();
       await tester.pumpAndSettle();
       expect(views.caret.value?.view, hello);
     },
@@ -719,13 +787,14 @@ void main() {
     '⏎ in the title of a Page with exactly 100 Tables moves the caret into the new Section',
     (tester) async {
       await kit.show(tester, [
-        for (var table = 0; table < 100; table++) const TablePart([]),
+        for (var table = 0; table < 100; table++)
+          const TablePart([], fields: []),
       ]);
       await tester.tap(find.byKey(const Key('page-title')));
       await key(tester, .enter);
       expect(
         kit.workspace.currentPage.value!.lastFocused,
-        kit.fake.views[kit.page]![100].id,
+        kit.core.viewsOf(kit.page)[100].id,
       );
       expect(editorOf(tester, 0).focus.hasFocus, isTrue);
       await tester.pumpAndSettle();
@@ -742,15 +811,19 @@ void main() {
       await kit.show(
         tester,
         [const CodePart('x = 1'), TablePart(expenses)],
-        before: () => kit.fake.deferReads(.code),
+        before: () => kit.core.deferReads(.code),
         settle: false,
       );
       await tester.tap(find.byKey(const Key('page-title')));
       await tester.sendKeyEvent(.arrowDown);
       await tester.pump();
-      await tester.tap(kit.inTable(find.byKey(const ValueKey('cell r1 name'))));
+      await tester.tap(
+        kit.inTable(
+          find.byKey(ValueKey('cell ${kit.id('r1')} ${kit.id('name')}')),
+        ),
+      );
       kit.workspace.dropPendingPlacements();
-      kit.fake.resumeReads();
+      kit.core.resumeReads();
       await tester.pumpAndSettle();
       expect(
         linesIn(
@@ -767,10 +840,10 @@ void main() {
     (tester) async {
       await kit.show(tester, const [
         TextPart('Hello'),
-      ], before: () => kit.fake.deferReads(.section));
+      ], before: () => kit.core.deferReads(.section));
       final views = kit.workspace.currentPage.value!;
       views.caretAfter(views.count! - 1);
-      kit.fake.resumeReads();
+      kit.core.resumeReads();
       await tester.pumpAndSettle();
       expect(sections(), [
         ['Hello', ''],
@@ -784,14 +857,14 @@ void main() {
     (tester) async {
       await kit.show(tester, const [TextPart('Hello')]);
       await place(tester, 0, (para: 0, offset: 5));
-      kit.fake.gate = Completer<void>();
-      kit.fake.gatedKinds = {.editSection};
+      kit.core.gate = Completer<void>();
+      kit.core.gatedKinds = {.editSection};
       await typeIn(tester, ' world');
       final views = kit.workspace.currentPage.value!;
       views.caretAfter(views.count! - 1);
       await tester.pump();
       await typeIn(tester, '!');
-      kit.fake.gate!.complete();
+      kit.core.gate!.complete();
       await tester.pumpAndSettle();
       expect(sections(), [
         ['Hello world', '!'],
@@ -809,11 +882,15 @@ void main() {
       await place(tester, 0, (para: 0, offset: 4));
       await key(tester, .enter);
       await typeIn(tester, '---');
-      kit.fake.gate = Completer<void>();
-      kit.fake.gatedKinds = {.breakSection};
+      kit.core.gate = Completer<void>();
+      kit.core.gatedKinds = {.breakSection};
       await key(tester, .enter);
-      await tester.tap(kit.inTable(find.byKey(const ValueKey('cell r1 name'))));
-      kit.fake.gate!.complete();
+      await tester.tap(
+        kit.inTable(
+          find.byKey(ValueKey('cell ${kit.id('r1')} ${kit.id('name')}')),
+        ),
+      );
+      kit.core.gate!.complete();
       await tester.pumpAndSettle();
       expect(editorOf(tester, 1).focus.hasFocus, isFalse);
     },
@@ -826,11 +903,11 @@ void main() {
       await place(tester, 0, (para: 0, offset: 4));
       await key(tester, .enter);
       await typeIn(tester, '---');
-      kit.fake.gate = Completer<void>();
-      kit.fake.gatedKinds = {.breakSection};
+      kit.core.gate = Completer<void>();
+      kit.core.gatedKinds = {.breakSection};
       await key(tester, .enter);
       await chord(tester, .metaLeft, .keyK);
-      kit.fake.gate!.complete();
+      kit.core.gate!.complete();
       await tester.pumpAndSettle();
       expect(sections(), [
         ['Plan'],
@@ -844,17 +921,15 @@ void main() {
   testWidgets(
     'a title ↓ onto a Section below uneven Blocks reveals and focuses it',
     (tester) async {
+      final rows = TablePart([
+        for (var number = 1; number <= 15; number++) namedRow(number),
+      ]);
       await kit.show(tester, [
-        for (var table = 0; table < 40; table++) const TablePart([]),
         for (var table = 0; table < 40; table++)
-          TablePart([
-            for (var number = 1; number <= 15; number++) namedRow(number),
-          ]),
+          const TablePart([], fields: []),
+        for (var table = 0; table < 40; table++) rows,
         const TextPart('Hello'),
-        for (var table = 0; table < 20; table++)
-          TablePart([
-            for (var number = 1; number <= 15; number++) namedRow(number),
-          ]),
+        for (var table = 0; table < 20; table++) rows,
       ]);
       await tester.tap(find.byKey(const Key('page-title')));
       await key(tester, .arrowDown);
@@ -867,7 +942,7 @@ void main() {
     (tester) async {
       await kit.show(tester, const [TextPart('Hello')]);
       final views = kit.workspace.currentPage.value!;
-      views.moveCaret(Caret(kit.fake.views[kit.page]![0].id, 99));
+      views.moveCaret(Caret(kit.core.viewsOf(kit.page)[0].id, 99));
       await tester.pumpAndSettle();
       expect(editorOf(tester, 0).caret, (para: 0, offset: 5));
       expect(views.caret.value, isNull);

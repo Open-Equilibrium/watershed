@@ -55,6 +55,7 @@ pub enum FieldKind {
     Button,
     Link,
     Agent,
+    Id,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -69,9 +70,14 @@ pub enum Cell {
     Files(Vec<crate::Media>),
     Links(Vec<crate::RowId>),
     Agent(Box<crate::Worker>),
+    Id(crate::NumberedId),
 }
 
 impl Cell {
+    pub(crate) fn shares_id(&self) -> bool {
+        matches!(self, Cell::Id(id) if id.shared)
+    }
+
     pub(crate) fn text(&self, field: &crate::Field) -> String {
         match self {
             Cell::Empty => String::new(),
@@ -98,6 +104,22 @@ impl Cell {
                 .join(", "),
             Cell::Links(_) => String::new(),
             Cell::Agent(worker) => worker.label().to_owned(),
+            Cell::Id(id) => id.to_string(),
+        }
+    }
+
+    pub(crate) fn told_apart_from(&self, before: &Cell) -> &'static str {
+        match (before, self) {
+            (Cell::Files(_), Cell::Files(_)) => "new file",
+            (Cell::Links(_), Cell::Links(_)) => "other rows",
+            (Cell::Agent(was), Cell::Agent(is)) => {
+                if (&was.host, &was.thread) == (&is.host, &is.thread) {
+                    "asked again"
+                } else {
+                    "other thread"
+                }
+            }
+            _ => "changed",
         }
     }
 }
@@ -114,6 +136,7 @@ impl PartialEq for Cell {
             (Self::Files(a), Self::Files(b)) => a == b,
             (Self::Links(a), Self::Links(b)) => a == b,
             (Self::Agent(a), Self::Agent(b)) => a == b,
+            (Self::Id(a), Self::Id(b)) => a == b,
             _ => false,
         }
     }
@@ -749,6 +772,18 @@ pub enum Mutation {
         name: String,
         kind: FieldKind,
     },
+    AddIdField {
+        block: BlockId,
+        place: Place<FieldId>,
+        name: String,
+        prefix: String,
+        numbers: Option<FieldId>,
+    },
+    SetPrefix {
+        block: BlockId,
+        field: FieldId,
+        prefix: String,
+    },
     RenameField {
         block: BlockId,
         field: FieldId,
@@ -1035,6 +1070,7 @@ pub enum Mutation {
         server: BlockId,
         version: String,
     },
+    StartCapabilities,
     TakeOver {
         host: String,
         instructions: BTreeMap<String, Option<String>>,
@@ -1296,6 +1332,12 @@ pub struct Applied {
     pub created: Option<Created>,
     pub changed: Vec<Changed>,
     pub ran: Vec<crate::Ran>,
+    pub left: Left,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Left {
+    pub cells: usize,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

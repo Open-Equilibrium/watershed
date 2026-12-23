@@ -20,6 +20,7 @@ import '../rust/api/drawing.dart';
 import '../rust/api/history.dart';
 import '../rust/api/workspace.dart';
 import '../session/session_state.dart';
+import '../theme/seam_lights.dart';
 import 'agent_work.dart';
 import 'follow.dart';
 import 'kept_tabs.dart';
@@ -30,6 +31,8 @@ import 'row_agents.dart';
 import 'row_pages.dart';
 
 const window = 500;
+
+const _seenChanges = 'seen changes';
 
 typedef Reveal = ({String page, String block, bool caret});
 
@@ -97,6 +100,7 @@ BridgeMutation mutation(
   String? template,
   String? source,
   String? table,
+  String? prefix,
   BridgeConversationThread? conversation,
   int? height,
   List<String> tables = const [],
@@ -158,6 +162,7 @@ BridgeMutation mutation(
   template: template,
   source: source,
   table: table,
+  prefix: prefix,
   conversation: conversation,
   height: height,
   tables: tables,
@@ -638,6 +643,11 @@ class WorkspaceState(
   final open = ValueNotifier<OpenPage?>(null);
 
   late final keptTabs = KeptTabs(workspace);
+
+  late final seamLights = SeamLights(
+    read: () => workspace.remembered(key: _seenChanges),
+    write: (kept) => workspace.remember(key: _seenChanges, value: kept),
+  );
 
   void Function(VoidCallback open)? openAside;
 
@@ -1206,6 +1216,7 @@ class WorkspaceState(
     await _loadLayout();
     await _loadRecent();
     await keptTabs.load();
+    unawaited(seamLights.load());
     await agentWork.start();
     final areas = _Reread(_readAreas);
     _listen(const BridgeResource(kind: .areas), areas);

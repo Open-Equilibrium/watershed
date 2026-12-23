@@ -14,6 +14,18 @@ extension FieldById on Iterable<BridgeField> {
   BridgeField? byId(String? id) => where((field) => field.id == id).firstOrNull;
 }
 
+extension TitleField on List<BridgeField> {
+  BridgeField? get title => where((field) => field.kind != .id).firstOrNull;
+
+  List<BridgeField> get besideTitle {
+    final named = title?.id;
+    return [
+      for (final field in this)
+        if (field.id != named) field,
+    ];
+  }
+}
+
 extension TableById on Iterable<BridgeTable> {
   BridgeTable? byId(String? id) => where((table) => table.id == id).firstOrNull;
 }

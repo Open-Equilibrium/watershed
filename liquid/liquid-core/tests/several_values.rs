@@ -122,6 +122,7 @@ impl Tickets {
 
     fn columns(&mut self) -> Vec<(Cell, Vec<usize>)> {
         let groups = self.w.groups(&self.table, &all(), &self.labels).unwrap();
+        let groups = groups.groups;
         let at = |id: &RowId| self.rows.iter().position(|row| row == id).unwrap();
         groups
             .into_iter()
@@ -341,7 +342,7 @@ fn a_row_stands_in_the_column_of_each_value_and_a_total_counts_it_once() {
     query.totals = vec![filled];
     let totals = t.w.rows(&t.table, &query).unwrap().totals;
     assert_eq!(totals[0].1, liquid_core::Value::Number(3.0));
-    let groups = t.w.groups(&t.table, &query, &t.labels).unwrap();
+    let groups = t.w.groups(&t.table, &query, &t.labels).unwrap().groups;
     assert_eq!(groups[2].totals[0].1, liquid_core::Value::Number(1.0));
     let sum = |part: fn(&liquid_core::Group) -> usize| groups.iter().map(part).sum::<usize>();
     let several = t
@@ -413,6 +414,59 @@ fn undoing_one_value_keeps_the_ones_added_after_it() {
     t.change(0, t.of(&[1]), Empty).unwrap();
     t.w.revert(&owner(), &[first]).unwrap();
     assert_eq!(t.held(), [t.of(&[1])]);
+}
+
+#[test]
+fn undoing_a_step_counts_a_cell_whose_values_were_added_again_once() {
+    let mut t = tickets(&[&[]]);
+    let name = t.w.database(&t.table).unwrap().unwrap().fields[0]
+        .id
+        .clone();
+    let step = Mutation::ChangeValues {
+        block: t.table.clone(),
+        row: t.rows[0].clone(),
+        cells: vec![(name.clone(), Text("Slow".into()))],
+        values: vec![ValueChange {
+            field: t.labels.clone(),
+            add: t.of(&[0, 1]),
+            remove: Empty,
+        }],
+    };
+    apply(&mut t.w, step).unwrap();
+    let step = entries(&mut t.w)[0].actions[0].clone();
+    t.change(0, t.of(&[0, 1]), Empty).unwrap();
+    let undone = t.w.revert(&owner(), &[step]).unwrap();
+    assert_eq!(undone.left.cells, 1);
+    assert_eq!(t.cells(&name), [Empty]);
+    assert_eq!(t.held(), [t.of(&[0, 1])]);
+}
+
+#[test]
+fn undoing_beside_a_later_choice_puts_no_second_value_into_a_field_of_one() {
+    let mut t = tickets(&[&[], &[], &[], &[]]);
+    let table = t.table.clone();
+    let link = linked(&mut t, "Epic", &table);
+    let one = Mutation::SetFieldSeveral {
+        block: table.clone(),
+        field: link.clone(),
+        several: false,
+        rest: None,
+    };
+    apply(&mut t.w, one).unwrap();
+    let rows = t.rows.clone();
+    for to in &rows[1..] {
+        let set = Mutation::SetCell {
+            block: table.clone(),
+            row: rows[0].clone(),
+            field: link.clone(),
+            value: Links(vec![to.clone()]),
+        };
+        apply(&mut t.w, set).unwrap();
+    }
+    let second = entries(&mut t.w)[1].actions[0].clone();
+    let refused = t.w.revert(&owner(), &[second]).unwrap_err();
+    assert_eq!(refused, Error::Conflict);
+    assert_eq!(t.cells(&link)[0], Links(vec![rows[3].clone()]));
 }
 
 #[test]
@@ -655,6 +709,7 @@ impl Both {
         };
         groups
             .unwrap()
+            .groups
             .into_iter()
             .map(|group| {
                 let rows = group.rows.into_iter().map(|row| row.row.id).collect();
@@ -1548,7 +1603,7 @@ fn a_link_cell_whose_rows_are_all_gone_counts_as_empty_until_one_returns() {
             let shown = shown.unwrap().rows.into_iter().map(|row| row.row.id);
             let wanted: Vec<RowId> = wanted.iter().map(|&at| t.rows[at].clone()).collect();
             assert_eq!(shown.collect::<Vec<_>>(), wanted);
-            let groups = t.w.groups(&table, &query, &labels).unwrap();
+            let groups = t.w.groups(&table, &query, &labels).unwrap().groups;
             let counted: usize = groups.iter().map(|group| group.count).sum();
             assert_eq!(counted, wanted.len());
         }

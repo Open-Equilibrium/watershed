@@ -274,6 +274,7 @@ fn one_table() {
     let groups: Read = Box::new(move |w, query| {
         w.groups(&table, query, &status)
             .expect("the groups are read")
+            .groups
             .len()
     });
     observe("one Table", &mut w, &[sheet], &sort, &rows, &groups);
@@ -329,6 +330,7 @@ fn joined(shape: &str, sizes: &[usize]) {
     let groups: Read = Box::new(move |w, query| {
         w.joined_groups(&Permission::Owner, &by.0, &by.1, query, &status)
             .expect("the View is read")
+            .groups
             .len()
     });
     observe(shape, &mut w, &sheets, &sort, &rows, &groups);

@@ -157,9 +157,10 @@ fn add_tickets(
     workspace: &mut Workspace<MemoryStore>,
     block: &BlockId,
     fields: &[Field],
+    count: usize,
     held: impl Fn(usize) -> Cell,
 ) {
-    for i in 0..OPENED_ROWS {
+    for i in 0..count {
         let add = Mutation::AddRow {
             block: block.clone(),
             place: Place::Last,
@@ -172,6 +173,87 @@ fn add_tickets(
             .apply(request(add))
             .expect("the fixture creates a row");
     }
+}
+
+const NUMBERED_ROWS: usize = 50_000;
+
+fn number_rows() {
+    let (mut workspace, block, fields) = tickets();
+    add_tickets(&mut workspace, &block, &fields, NUMBERED_ROWS, |i| {
+        Cell::Select(fields[1].options[i % 3].id.clone())
+    });
+    let mut cold = Vec::new();
+    for _ in 0..OPENINGS {
+        workspace = Workspace::open(workspace.into_store()).expect("the Workspace opens");
+        let start = Instant::now();
+        workspace.rows(&block, &window(0)).expect("the Table reads");
+        cold.push(start.elapsed());
+    }
+    summary(
+        &format!("opening a Table of {NUMBERED_ROWS} rows, first 100"),
+        cold,
+    );
+    let add_row = |w: &mut Workspace<MemoryStore>| {
+        let add = Mutation::AddRow {
+            block: block.clone(),
+            place: Place::Last,
+            cells: Vec::new(),
+        };
+        let start = Instant::now();
+        w.apply(request(add)).expect("the fixture creates a row");
+        start.elapsed()
+    };
+    let before = (0..OPENINGS).map(|_| add_row(&mut workspace)).collect();
+    summary("a row added to it", before);
+    let add = Mutation::AddIdField {
+        block: block.clone(),
+        place: Place::First,
+        name: "ID".into(),
+        prefix: "APP".into(),
+        numbers: None,
+    };
+    let start = Instant::now();
+    let created = workspace
+        .apply(request(add))
+        .expect("the rows are numbered");
+    let took = start.elapsed().as_secs_f64() * 1e3;
+    println!("its rows numbered for the first time: {took:.0} ms");
+    let Some(Created::Field(id)) = created.created else {
+        panic!("a field")
+    };
+    let start = Instant::now();
+    workspace.rows(&block, &window(0)).expect("the Table reads");
+    let took = start.elapsed().as_secs_f64() * 1e3;
+    println!("its first 100 rows after that: {took:.0} ms");
+    let after = (0..OPENINGS).map(|_| add_row(&mut workspace)).collect();
+    summary("a row added with its number", after);
+
+    let (mut cold, mut found, mut filtered) = (Vec::new(), Vec::new(), Vec::new());
+    for opening in 0..OPENINGS {
+        workspace = Workspace::open(workspace.into_store()).expect("the Workspace opens");
+        let start = Instant::now();
+        workspace.rows(&block, &window(0)).expect("the Table reads");
+        cold.push(start.elapsed());
+        let number = (opening + 1) * 2_000;
+        let start = Instant::now();
+        let hits = workspace.id_hits(&format!("app {number}"));
+        found.push(start.elapsed());
+        assert_eq!(hits.expect("the search answers").len(), 1);
+        let query = RowQuery {
+            filters: vec![Filter {
+                field: id.clone(),
+                matches: Match::Is(Cell::Number(number as f64)),
+            }],
+            ..window(0)
+        };
+        let start = Instant::now();
+        let rows = workspace.rows(&block, &query).expect("the Table reads");
+        filtered.push(start.elapsed());
+        assert_eq!(rows.count, 1);
+    }
+    summary("opening it with its IDs", cold);
+    summary("a row found by its ID", found);
+    summary("the same as a filter", filtered);
 }
 
 fn open_labels(each: usize) {
@@ -202,7 +284,7 @@ fn open_labels(each: usize) {
         .expect("the Table exists")
         .fields;
     let labels: Vec<_> = fields[1].options.iter().map(|o| o.id.clone()).collect();
-    add_tickets(&mut workspace, &block, &fields, |i| {
+    add_tickets(&mut workspace, &block, &fields, OPENED_ROWS, |i| {
         let held = (0..each).map(|at| labels[(i + at * 5) % LABELS].clone());
         Cell::Options(held.collect())
     });
@@ -244,7 +326,7 @@ fn open_labels(each: usize) {
 
 fn open_table() {
     let (mut workspace, block, fields) = tickets();
-    add_tickets(&mut workspace, &block, &fields, |i| {
+    add_tickets(&mut workspace, &block, &fields, OPENED_ROWS, |i| {
         Cell::Select(fields[1].options[i % 3].id.clone())
     });
     let mut workspace = observe_openings(workspace, &block, &fields[1].id, "", false);
@@ -274,7 +356,7 @@ fn open_table() {
 
 fn open_links() {
     let (mut workspace, block, fields) = tickets();
-    add_tickets(&mut workspace, &block, &fields, |i| {
+    add_tickets(&mut workspace, &block, &fields, OPENED_ROWS, |i| {
         Cell::Select(fields[1].options[i % 3].id.clone())
     });
     let home = page(&mut workspace);
@@ -430,6 +512,9 @@ fn main() {
     }
     if std::env::args().any(|arg| arg == "--links") {
         return open_links();
+    }
+    if std::env::args().any(|arg| arg == "--ids") {
+        return number_rows();
     }
     if std::env::args().any(|arg| arg == "--labels") {
         open_labels(1);
@@ -664,7 +749,8 @@ fn main() {
     let start = Instant::now();
     let groups = workspace
         .groups(&block, &first_cards, &fields[3])
-        .expect("the Database groups its rows");
+        .expect("the Database groups its rows")
+        .groups;
     println!(
         "{} groups with their first {} rows each, sorted by amount: {:.2} ms",
         groups.len(),

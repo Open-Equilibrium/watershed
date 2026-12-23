@@ -60,13 +60,21 @@ impl<S: Store> Workspace<S> {
             let readable = self.may_read(call, &Scope::Page(page.clone()))?;
             return Ok(readable.then_some(page));
         }
-        let Some(row) = RowId::parse(given) else {
-            return Ok(None);
-        };
+        let mut named = Vec::new();
+        if let Some(row) = RowId::parse(given) {
+            let tables = self.readable_tables(call)?.into_iter();
+            named.extend(tables.map(|table| (table.id, row.clone())));
+        } else {
+            for (table, row) in self.rows_with_id(given)? {
+                if self.may_read(call, &Scope::Table(table.clone()))? {
+                    named.push((table, row));
+                }
+            }
+        }
         let mut found = Vec::new();
-        for table in self.readable_tables(call)? {
-            let place = self.visiting(Document::Table(table.id.clone()), |w| {
-                w.place_of_row(&table.id, &row)
+        for (table, row) in named {
+            let place = self.visiting(Document::Table(table.clone()), |w| {
+                w.place_of_row(&table, &row)
             })?;
             found.extend(place.map(|place| (place.page, given.to_owned())));
         }
@@ -146,7 +154,7 @@ impl<S: Store> Workspace<S> {
         let code = self.code_id(call)?;
         let text = self.code_text(&code)?;
         let (_, name) = self
-            .capability_label(&CapabilityRef::Code(code.clone()))
+            .capability_label(&CapabilityRef::Code(code.clone()))?
             .ok_or(Error::NotFound)?;
         Ok(json!({"code": code.to_string(), "name": name, "text": text}))
     }

@@ -25,7 +25,7 @@ impl Shape {
     }
 
     pub(crate) fn holds_values(&self) -> bool {
-        matches!(self.kind, FieldKind::Select | FieldKind::Link)
+        holds_values(self.kind)
     }
 
     pub(crate) fn cell(&self, mut ids: Vec<String>) -> Cell {
@@ -39,6 +39,10 @@ impl Shape {
         }
         holding(self.kind, self.several, &ids)
     }
+}
+
+pub(crate) fn holds_values(kind: FieldKind) -> bool {
+    matches!(kind, FieldKind::Select | FieldKind::Link)
 }
 
 pub(crate) fn holding(kind: FieldKind, several: bool, ids: &[impl AsRef<str>]) -> Cell {

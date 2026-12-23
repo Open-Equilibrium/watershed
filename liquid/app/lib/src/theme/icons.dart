@@ -18,6 +18,7 @@ abstract final class LucideIcons() {
   static const arrowDown = IconData(0xe042, fontFamily: _family);
   static const arrowUpLeft = IconData(0xe04b, fontFamily: _family);
   static const pin = IconData(0xe259, fontFamily: _family);
+  static const pinOff = IconData(0xe2b6, fontFamily: _family);
   static const alarmClock = IconData(0xe03a, fontFamily: _family);
   static const folderPlus = IconData(0xe0d9, fontFamily: _family);
   static const plus = IconData(0xe13d, fontFamily: _family);
@@ -67,6 +68,7 @@ abstract final class LucideIcons() {
   static const filePlus = IconData(0xe0c9, fontFamily: _family);
   static const clipboardCopy = IconData(0xe225, fontFamily: _family);
   static const text = IconData(0xe185, fontFamily: _family);
+  static const barcode = IconData(0xe533, fontFamily: _family);
   static const hash = IconData(0xe0ef, fontFamily: _family);
   static const circleChevronDown = IconData(0xe4dd, fontFamily: _family);
   static const calendar = IconData(0xe063, fontFamily: _family);
@@ -189,4 +191,6 @@ abstract final class LucideIcons() {
   static const squareTerminal = IconData(0xe20a, fontFamily: _family);
   static const files = IconData(0xe0cf, fontFamily: _family);
   static const panelRight = IconData(0xe431, fontFamily: _family);
+  static const volume2 = IconData(0xe1ab, fontFamily: _family);
+  static const volumeOff = IconData(0xe626, fontFamily: _family);
 }

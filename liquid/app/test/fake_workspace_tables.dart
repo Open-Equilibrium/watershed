@@ -83,7 +83,12 @@ extension _FakeTables on FakeWorkspace {
                 ? (mutation.groupUnit,)
                 : null,
             sorts: mutation.kind == .setTabSort ? mutation.sorts : null,
-            filters: mutation.kind == .setTabFilter ? mutation.filters : null,
+            filters: mutation.kind == .setTabFilter
+                ? [
+                    for (final filter in mutation.filters)
+                      _numbered(shown.block, filter),
+                  ]
+                : null,
             folded: mutation.kind == .setTabFolded
                 ? mutation.tabs.first.folded
                 : null,
@@ -167,6 +172,35 @@ extension _FakeTables on FakeWorkspace {
         _setFields(mutation.block, fields);
         _changed(_tableResource(mutation.block));
         return _done(field: field.id);
+      case .addIdField:
+        final prefix = _freePrefix(mutation);
+        final field = BridgeField(
+          id: _id(),
+          name: mutation.text!,
+          kind: .id,
+          options: const [],
+          formula: '',
+          prefix: prefix,
+        );
+        final fields = databases[mutation.block]!.fields;
+        _setFields(mutation.block, [field, ...fields]);
+        rows[mutation.block!] = [
+          for (final (at, row) in rows[mutation.block]!.indexed)
+            _withCell(row, field.id, idCell(prefix, at + 1)),
+        ];
+        _changed(_tableResource(mutation.block));
+        return _done(field: field.id);
+      case .setPrefix:
+        final prefix = _freePrefix(mutation);
+        final fields = databases[mutation.block]!.fields;
+        _setFields(mutation.block, [
+          for (final known in fields)
+            known.id == mutation.field
+                ? changedField(known, prefix: prefix)
+                : known,
+        ]);
+        _changed(_tableResource(mutation.block));
+        return _done();
       case .setCell || .setFirstCell:
         final table = rows[mutation.block]!;
         final at = table.indexWhere((row) => row.id == mutation.row);
@@ -216,12 +250,10 @@ extension _FakeTables on FakeWorkspace {
                 for (final link in cell.value.links)
                   if (link.id != mutation.link) link,
         ];
-        final name = rows[field.link]!
-            .firstWhere((row) => row.id == mutation.link)
-            .cells
-            .firstOrNull
-            ?.value
-            .text;
+        final linked = rows[field.link]!.firstWhere(
+          (row) => row.id == mutation.link,
+        );
+        final name = _titleOfRow(field.link!, linked.id);
         table[at] = _withCell(
           table[at],
           mutation.field!,
@@ -233,7 +265,11 @@ extension _FakeTables on FakeWorkspace {
             links: [
               ...others,
               if (mutation.on_)
-                BridgeLinkedRow(id: mutation.link!, name: name ?? ''),
+                BridgeLinkedRow(
+                  id: mutation.link!,
+                  name: name,
+                  shownId: _shownId(linked),
+                ),
             ],
           ),
         );
@@ -599,6 +635,7 @@ BridgeField changedField(
   List<BridgeOption>? options,
   String? formula,
   BridgeNumberFormat? format,
+  String? prefix,
   bool? several,
 }) => BridgeField(
   id: field.id,
@@ -608,8 +645,20 @@ BridgeField changedField(
   formula: formula ?? field.formula,
   format: format ?? field.format,
   link: field.link,
+  prefix: prefix ?? field.prefix,
   several: several ?? field.several,
 );
+
+BridgeCell idCell(String prefix, int number, {bool shared = false}) =>
+    BridgeCell(
+      kind: .id,
+      text: '$prefix-${number == 0 ? '…' : number}',
+      number: number.toDouble(),
+      checked: false,
+      files: const [],
+      links: const [],
+      shared: shared,
+    );
 
 void _insertAfter<T>(
   List<T> list,

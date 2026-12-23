@@ -24,7 +24,7 @@
 .dk{
   --chrome:#0e1013; --card:#1e2126; --raised:#282c33; --hover:#2d3138; --field:#1f2227; --hover-card:#2a2e34;
   --line:#2d3138; --edge:#6b717b; --text:#e6e8eb; --muted:#b3b8c0; --faint:#959ba4;
-  --person:#67d5ea; --person-soft:rgba(103,213,234,.22); --tide:#b6a1fb; --under:rgba(182,161,251,.16);
+  --person:#67d5ea; --person-soft:rgba(103,213,234,.22); --tide:#b6a1fb; --under:rgba(182,161,251,.16); --seam:0 0 0 1px rgba(182,161,251,.75),0 0 7px rgba(182,161,251,.45);
   --focus:#e6e8eb; --key:#e6e8eb; --on-key:#16181c; --recess:#15171b;
   --glass:rgba(16,19,24,.70); --gsat:150%; --phd:#d3d6db; --danger:#ffb6ae; --rim:rgba(255,255,255,.16); --spec:rgba(255,255,255,.10);
   --vrim:rgba(182,161,251,.46); --crim:rgba(103,213,234,.46);
@@ -34,7 +34,7 @@
 .lt{
   --chrome:#eae5da; --card:#fefaf0; --raised:#f2ecdf; --hover:#d0c9bb; --field:#ded8cc; --hover-card:#efe8da;
   --line:#e6dfd1; --edge:#777268; --text:#1d2026; --muted:#444950; --faint:#5c6169;
-  --person:#065c6a; --person-soft:rgba(6,92,106,.14); --tide:#5a35c4; --under:rgba(90,53,196,.10);
+  --person:#065c6a; --person-soft:rgba(6,92,106,.14); --tide:#5a35c4; --under:rgba(90,53,196,.10); --seam:0 0 0 1px rgba(90,53,196,.75),0 0 7px rgba(90,53,196,.45);
   --focus:#1d2026; --key:#1d2026; --on-key:#fefaf0; --recess:#f2ecdf;
   --glass:rgba(254,250,240,.60); --gsat:180%; --phd:#2a2e34; --danger:#86201e; --rim:rgba(20,24,32,.10); --spec:rgba(255,255,255,.95);
   --vrim:rgba(90,53,196,.40); --crim:rgba(6,92,106,.40);
@@ -153,7 +153,10 @@ table.t code{font:13px ui-monospace,SFMono-Regular,Menlo,monospace;color:#e3e6ea
 .person{color:var(--person);font-weight:600}.tn{color:var(--tide);font-weight:600}
 .p{font-size:16px;line-height:24px;color:var(--text)}
 del{color:var(--muted);text-decoration:line-through 1.5px;text-decoration-color:var(--muted)}
-ins{text-decoration:underline 2px var(--tide);text-underline-offset:4px;background:var(--under);padding:0 1px}
+ins{text-decoration:none}.sb ins{text-decoration:underline 2px var(--tide);text-underline-offset:4px;background:var(--under);padding:0 1px}
+/* Light seam: around the changed Block, value or script; its light is in the app */
+.chg::after,.blk:has(ins)::after{content:"";position:absolute;inset:-4px -8px;border-radius:5px;box-shadow:var(--seam);pointer-events:none}
+td .ex{border-radius:3px;box-shadow:var(--seam);padding:0 4px;margin-inline-start:-4px}
 .blk{position:relative}
 .chg{position:relative;margin:24px 0 0}
 /* Change numbers: violet text, no shape, no underline; the current one is bold, and its review keys stand beside it */

@@ -424,7 +424,7 @@ class const _TableField({
   required final ValueChanged<BridgeMutation> onChange,
 }) extends StatelessWidget {
   List<BridgeField> _offered() {
-    final title = table.fields.firstOrNull?.id;
+    final title = table.fields.title?.id;
     final fitting = {
       for (final known in data.joined.columns)
         if (known.field.kind == column.field.kind)
@@ -572,6 +572,7 @@ String _kindWords(BridgeFieldKind kind) => switch (kind) {
   .button => 'a button',
   .link => 'a link',
   .agent => 'an agent field',
+  .id => 'an ID',
 };
 
 class const _ConversionBox({

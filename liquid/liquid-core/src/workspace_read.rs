@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;
 
 use automerge::ROOT;
@@ -11,7 +11,7 @@ use crate::store::Store;
 use crate::workspace::Workspace;
 use crate::{
     Action, ActionId, Area, AreaId, BlockId, Cell, Code, Conversation, Document, Error, Field,
-    FieldId, FieldKind, Media, PageEntry, PageId, RowId, TableEntry, Used, View, ViewId,
+    FieldId, FieldKind, LinkedRow, Media, PageEntry, PageId, RowId, TableEntry, Used, View, ViewId,
     calculation, chart, conversation, database, drawing, total,
 };
 
@@ -121,10 +121,30 @@ impl<S: Store> Workspace<S> {
         let Some(name) = self.table_name(table)? else {
             return Ok(None);
         };
-        Ok(self.table_setup(table)?.map(|read| database::Database {
+        let Some(read) = self.table_setup(table)? else {
+            return Ok(None);
+        };
+        let read = self.with_former(table, read)?;
+        Ok(Some(database::Database {
             name,
             fields: read.fields.clone(),
         }))
+    }
+
+    pub(crate) fn with_former(
+        &mut self,
+        table: &BlockId,
+        mut read: Arc<database::Database>,
+    ) -> Result<Arc<database::Database>, Error> {
+        if read.fields.iter().any(|field| field.kind == FieldKind::Id) {
+            let own = self.own_prefixes(table)?;
+            let ids = Arc::make_mut(&mut read).fields.iter_mut();
+            for field in ids.filter(|field| field.kind == FieldKind::Id) {
+                field.former.clone_from(&own);
+                field.former.retain(|prefix| *prefix != field.prefix);
+            }
+        }
+        Ok(read)
     }
 
     pub(crate) fn table_setup(
@@ -249,18 +269,18 @@ impl<S: Store> Workspace<S> {
         query: &database_query::RowQuery,
     ) -> Result<database_query::Rows, Error> {
         let database = self.database(table)?.ok_or(Error::NotFound)?;
-        database_query::fits(&database, query)?;
+        let query = &database_query::checked(&database, query)?;
         if database_query::by_formula(&database, query) {
             return self.formula_page(table, &database, query);
         }
         let gone = self.gone_links(table, &database, query.asked())?;
-        let (doc, index) = self.table_index(table)?;
-        let mut rows = database_query::rows(doc, index, table, query, &gone)?;
+        let (_, index) = self.table_index(table)?;
+        let mut rows = database_query::rows(index, &database, query, &gone)?;
         rows.uses = self.fill_rows(table, &mut rows.rows)?;
         if !query.totals.is_empty() {
-            let all = self.all_rows(table, query, true)?.rows;
-            let fields = self.table_fields(table)?;
-            rows.totals = crate::total::compute(&all, &fields, &query.totals);
+            let all = self.all_rows(table, &database, query, true)?;
+            rows.totals = crate::total::compute(&all.rows, &database.fields, &query.totals);
+            rows.uses = all.uses;
         }
         Ok(rows)
     }
@@ -284,26 +304,32 @@ impl<S: Store> Workspace<S> {
         table: &BlockId,
         query: &database_query::RowQuery,
         field: &FieldId,
-    ) -> Result<Vec<database_query::Group>, Error> {
+    ) -> Result<database_query::Groups, Error> {
         let database = self.database(table)?.ok_or(Error::NotFound)?;
-        database_query::fits(&database, query)?;
-        if database_query::by_formula(&database, query)
-            || database_query::is_formula(&database, field)
-        {
-            let (rows, _) = self.formula_rows(table, &database, query)?;
-            return database_query::groups(&database, query, field, rows);
-        }
-        if !query.totals.is_empty() {
-            let all = self.all_rows(table, query, query.limit > 0)?;
-            return database_query::groups(&database, query, field, all.rows);
+        let query = &database_query::checked(&database, query)?;
+        let computed = database_query::by_formula(&database, query)
+            || database_query::is_formula(&database, field);
+        if computed || !query.totals.is_empty() {
+            let (rows, uses) = if computed {
+                self.formula_rows(table, &database, query)?
+            } else {
+                let all = self.all_rows(table, &database, query, query.limit > 0)?;
+                (all.rows, all.uses)
+            };
+            let groups = database_query::groups(&database, query, field, rows)?;
+            return Ok(database_query::Groups { groups, uses });
         }
         let gone = self.gone_links(table, &database, query.asked())?;
         let (_, index) = self.table_index(table)?;
         let mut groups = database_query::indexed_groups(index, &database, query, &gone, field)?;
+        let mut uses = BTreeSet::new();
         for group in &mut groups {
-            self.fill_rows(table, &mut group.rows)?;
+            uses.extend(self.fill_rows(table, &mut group.rows)?);
         }
-        Ok(groups)
+        Ok(database_query::Groups {
+            groups,
+            uses: uses.into_iter().collect(),
+        })
     }
 
     fn table_fields(&mut self, table: &BlockId) -> Result<Vec<Field>, Error> {
@@ -330,7 +356,7 @@ impl<S: Store> Workspace<S> {
         let Some(database) = self.database(table)? else {
             return Ok(());
         };
-        let mut names: HashMap<BlockId, HashMap<RowId, (String, bool)>> = HashMap::new();
+        let mut names: HashMap<BlockId, HashMap<RowId, LinkedRow>> = HashMap::new();
         for field in database
             .fields
             .iter()
@@ -351,20 +377,14 @@ impl<S: Store> Workspace<S> {
                 let Some(Cell::Links(linked)) = row.cell(&field.id).cloned() else {
                     continue;
                 };
-                let mut shown = Vec::new();
-                for id in linked {
-                    let Some((name, page)) = known.and_then(|known| known.get(&id)) else {
-                        continue;
-                    };
-                    if *page && !row.linked.contains(&id) {
-                        row.linked.push(id.clone());
-                    }
-                    shown.push((id, name.clone()));
-                }
+                let shown: Vec<LinkedRow> = linked
+                    .iter()
+                    .filter_map(|id| known?.get(id).cloned())
+                    .collect();
                 row.cells
                     .retain(|(id, _)| *id != field.id || !shown.is_empty());
                 if let Some((_, cell)) = row.cells.iter_mut().find(|(id, _)| *id == field.id) {
-                    *cell = Cell::Links(shown.iter().map(|(id, _)| id.clone()).collect());
+                    *cell = Cell::Links(shown.iter().map(|linked| linked.id.clone()).collect());
                 }
                 row.links.push((field.id.clone(), shown));
             }
@@ -375,12 +395,17 @@ impl<S: Store> Workspace<S> {
     pub(crate) fn row_names(
         &mut self,
         table: &BlockId,
-    ) -> Result<HashMap<RowId, (String, bool)>, Error> {
+    ) -> Result<HashMap<RowId, LinkedRow>, Error> {
         let Some(database) = self.database(table)? else {
             return Ok(HashMap::new());
         };
-        let Some(first) = database.fields.first().cloned() else {
-            return Ok(HashMap::new());
+        let title = database.title();
+        let numbered = database
+            .fields
+            .iter()
+            .find(|field| field.kind == FieldKind::Id);
+        let shown = |row: &database::Row, field: Option<&Field>| {
+            field.and_then(|field| Some(row.cell(&field.id)?.text(field)))
         };
         let all = database_query::RowQuery {
             sorts: Vec::new(),
@@ -392,16 +417,18 @@ impl<S: Store> Workspace<S> {
             search: None,
             totals: Vec::new(),
         };
-        let (doc, index) = self.database_index(table)?;
-        let rows = database_query::rows(doc, index, table, &all, &Gone::default())?.rows;
+        let (_, index) = self.database_index(table)?;
+        let rows = database_query::rows(index, &database, &all, &Gone::default())?.rows;
         Ok(rows
             .into_iter()
             .map(|row| {
-                let name = row
-                    .cell(&first.id)
-                    .map(|cell| cell.text(&first))
-                    .unwrap_or_default();
-                (row.id, (name, row.page))
+                let linked = LinkedRow {
+                    name: shown(&row, title).unwrap_or_default(),
+                    shown_id: shown(&row, numbered),
+                    page: row.page,
+                    id: row.id.clone(),
+                };
+                (row.id, linked)
             })
             .collect())
     }
@@ -412,7 +439,7 @@ impl<S: Store> Workspace<S> {
         database: &Database,
         query: &database_query::RowQuery,
     ) -> Result<(Vec<database::Row>, Vec<Used>), Error> {
-        let all = self.all_rows(table, query, false)?;
+        let all = self.all_rows(table, database, query, false)?;
         let gone = Gone::default();
         Ok((
             database_query::matching(database, query, &gone, all.rows.into_iter()),
@@ -447,6 +474,7 @@ impl<S: Store> Workspace<S> {
     pub(crate) fn all_rows(
         &mut self,
         table: &BlockId,
+        database: &Database,
         query: &database_query::RowQuery,
         sorted: bool,
     ) -> Result<database_query::Rows, Error> {
@@ -459,12 +487,9 @@ impl<S: Store> Workspace<S> {
         if !sorted {
             all.sorts.clear();
         }
-        let gone = match self.database(table)? {
-            Some(database) => self.gone_links(table, &database, all.asked())?,
-            None => Gone::default(),
-        };
-        let (doc, index) = self.database_index(table)?;
-        let mut rows = database_query::rows(doc, index, table, &all, &gone)?;
+        let gone = self.gone_links(table, database, all.asked())?;
+        let (_, index) = self.database_index(table)?;
+        let mut rows = database_query::rows(index, database, &all, &gone)?;
         rows.uses = self.fill_rows(table, &mut rows.rows)?;
         Ok(rows)
     }
