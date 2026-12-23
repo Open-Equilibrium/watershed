@@ -117,7 +117,7 @@ impl BridgeMutation {
             EditText {
                 page, block, at: at()?, delete: units(self.delete, "delete")?, insert = text
             }
-            PasteMarkdown { page, view, at: at()?, text, id }
+            PasteMarkdown { page, view, at: at()?, delete: units(self.delete, "delete")?, text }
             RemoveView { page, view }
             RemoveViews { page, first = view, last: last()? }
             MoveViews { page, first = view, last: last()?, after }

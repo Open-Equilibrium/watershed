@@ -18,7 +18,8 @@ void main() {
           for (var number = 1; number <= 50; number++)
             prOf(number, 'Pull request $number'),
         ];
-      final workspace = WorkspaceState(repositoryWorkspace());
+      final core = CoreRepository();
+      final workspace = WorkspaceState(core.bridge);
       addTearDown(workspace.dispose);
       final session = SessionState(FakeAgentHost());
       addTearDown(session.dispose);
@@ -28,6 +29,7 @@ void main() {
       await mountRepositoryList(
         tester,
         workspace,
+        core.page(),
         session: session,
         reads: FakeReads(git),
       );

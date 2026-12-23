@@ -3,7 +3,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/database.dart';
 import 'package:liquid/src/workspace/table_cells.dart';
 
-import 'fake_workspace.dart';
 import 'focus_kit.dart';
 import 'core_kit.dart';
 
