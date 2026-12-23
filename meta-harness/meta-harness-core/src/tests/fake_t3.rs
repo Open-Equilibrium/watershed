@@ -128,6 +128,7 @@ impl Fake {
                 }
                 hung_up_task.fetch_add(1, Ordering::SeqCst);
             }
+            while listener.accept().await.is_ok() {}
         });
         Self {
             origin,
