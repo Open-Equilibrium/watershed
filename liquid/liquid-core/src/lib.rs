@@ -27,6 +27,7 @@ mod capability_transfer;
 mod chart;
 mod cli;
 mod cli_page;
+mod cli_search;
 mod cli_table;
 mod cli_view;
 mod clock;
@@ -151,6 +152,7 @@ pub use capability_transfer::CapabilityExport;
 pub use chart::{
     Chart, ChartKind, ChartPoint, ChartSetup, ChartSource, ChartValue, MAX_CHART_POINTS,
 };
+pub use cli_search::PageSearch;
 pub use conversation::{
     Conversation, ConversationThread, MAX_CONVERSATION_HEIGHT, MAX_CONVERSATION_TEXT,
     MIN_CONVERSATION_HEIGHT,
@@ -212,7 +214,8 @@ pub use role::{
 };
 pub use row_page::RowPlace;
 pub use search::{
-    Found, Hit, INDEX_VERSION, IndexEntry, IndexWrite, block_of, is_chunk_of, search_words,
+    Found, Hit, INDEX_VERSION, IndexEntry, IndexMatch, IndexWrite, block_of, is_chunk_of,
+    search_words,
 };
 pub use section::{Paragraph, Run, SectionEdit, TextMark};
 pub use shown_id::{MAX_PREFIX, NumberedId};

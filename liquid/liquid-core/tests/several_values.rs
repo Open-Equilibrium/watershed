@@ -541,7 +541,7 @@ fn liq_sets_adds_and_removes_values_and_links() {
     let (table, row) = (t.table.to_string(), t.rows[0].to_string());
     let next = t.rows[1].to_string();
     let ask = |more: Value| {
-        let mut asked = json!({"table": table, "row": row});
+        let mut asked = json!({"table": table, "rows": [row]});
         for (key, value) in more.as_object().unwrap() {
             asked[key] = value.clone();
         }
@@ -561,7 +561,7 @@ fn liq_sets_adds_and_removes_values_and_links() {
     t.liq("row set", change).unwrap();
     let now = cells(&mut t);
     assert_eq!(now["Labels"], json!(["Customer", "Safari"]));
-    assert_eq!(now["Sprint"], json!([next]));
+    assert_eq!(now["Sprint"], json!([{"id": next, "name": ""}]));
     let one = ask(json!({"set": ["Labels=Export"]}));
     t.liq("row set", one).unwrap();
     assert_eq!(cells(&mut t)["Labels"], json!(["Export"]));
@@ -577,6 +577,128 @@ fn liq_sets_adds_and_removes_values_and_links() {
     assert_eq!(t.liq("table rows", rows).unwrap()["count"], json!(1));
     let read = t.liq("table read", json!({"table": table})).unwrap();
     assert_eq!(read["fields"][1]["several"], json!(true));
+}
+
+#[test]
+fn many_rows_take_ids_lists_and_links_by_title_in_one_command() {
+    let mut t = tickets(&[&[], &[], &[]]);
+    let table = t.table.clone();
+    let numbered = Mutation::AddIdField {
+        block: table.clone(),
+        place: Place::First,
+        name: "ID".into(),
+        prefix: "APP".into(),
+        numbers: None,
+    };
+    apply(&mut t.w, numbered).unwrap();
+    let area = t.w.areas().unwrap().remove(0).id;
+    let epics = table_in_area(&mut t.w, &area, "Epics");
+    let epic = field(&mut t.w, &table, "Epic", FieldKind::Link);
+    let target = Mutation::SetFieldLink {
+        block: table.clone(),
+        field: epic,
+        table: Some(epics.clone()),
+    };
+    apply(&mut t.w, target).unwrap();
+    t.liq(
+        "row add",
+        json!({"table": epics.to_string(), "set": ["Name=Launch"]}),
+    )
+    .unwrap();
+    let ask = |more: Value| {
+        let mut asked = json!({"table": table.to_string()});
+        for (key, value) in more.as_object().unwrap() {
+            asked[key] = value.clone();
+        }
+        asked
+    };
+    let shown = |t: &mut Tickets| -> Vec<Value> {
+        let rows = json!({"table": t.table.to_string(), "field": ["ID", "Labels", "Epic"]});
+        let mut read = t.liq("table rows", rows).unwrap();
+        let rows = read["rows"].as_array_mut().unwrap().iter_mut();
+        rows.map(|row| {
+            let mut cells = row["cells"].take();
+            if let Some(linked) = cells.get_mut("Epic") {
+                *linked = linked[0]["name"].take();
+            }
+            cells
+        })
+        .collect()
+    };
+    let file = [
+        json!({"id": "APP-1", "cells": {"Labels": ["Export", "Safari"], "Epic": "Launch"}}),
+        json!({"id": "app 2", "cells": {"Labels": "Customer", "Epic": ["Launch"]}}),
+    ];
+    let text = |lines: &[Value]| {
+        let lines: Vec<String> = lines.iter().map(Value::to_string).collect();
+        ask(json!({"text": lines.join("\n")}))
+    };
+    t.liq("row set", text(&file)).unwrap();
+    let filled = [
+        json!({"ID": "APP-1", "Labels": ["Export", "Safari"], "Epic": "Launch"}),
+        json!({"ID": "APP-2", "Labels": ["Customer"], "Epic": "Launch"}),
+        json!({"ID": "APP-3"}),
+    ];
+    assert_eq!(shown(&mut t), filled);
+
+    let empty = json!({"rows": ["APP-1", "APP-2"], "set": ["Labels=[]", "Epic=[]"]});
+    t.liq("row set", ask(empty)).unwrap();
+    assert_eq!(
+        shown(&mut t),
+        ["APP-1", "APP-2", "APP-3"].map(|id| json!({"ID": id}))
+    );
+    t.w.undo(&owner()).unwrap().unwrap();
+    assert_eq!(shown(&mut t), filled);
+
+    let added = [
+        json!({"cells": {"Epic": "Launch"}}),
+        json!({"cells": {"Labels": null}}),
+    ];
+    t.liq("row add", text(&added)).unwrap();
+    assert_eq!(
+        shown(&mut t)[3..],
+        [
+            json!({"ID": "APP-4", "Epic": "Launch"}),
+            json!({"ID": "APP-5"})
+        ]
+    );
+    for (command, asked, code) in [
+        (
+            "row set",
+            json!({"rows": ["APP-1", "APP-2"], "add": ["Labels=Export"]}),
+            "usage",
+        ),
+        (
+            "row set",
+            json!({"rows": ["APP-1", "APP-9"], "set": ["Labels=Export"]}),
+            "not_found",
+        ),
+        ("row rm", json!({"rows": ["APP-1", "LAW-2"]}), "not_found"),
+    ] {
+        assert_eq!(t.liq(command, ask(asked)), Err(code.to_owned()));
+    }
+    let twice = [&file[0], &json!({"id": t.rows[0].to_string(), "cells": {}})].map(Clone::clone);
+    for (line, code) in [
+        (json!({"id": "APP-1", "cells": {"ID": 7}}), "unsupported"),
+        (
+            json!({"id": "APP-1", "cells": {"Epic": "Landing"}}),
+            "bad_value",
+        ),
+        (
+            json!({"id": "APP-1", "cells": {"Labels": ["Export", 1]}}),
+            "bad_value",
+        ),
+        (
+            json!({"id": "APP-1", "cells": {"Labels": {"Export": true}}}),
+            "bad_value",
+        ),
+    ] {
+        assert_eq!(t.liq("row set", text(&[line])), Err(code.to_owned()));
+    }
+    assert_eq!(t.liq("row set", text(&twice)), Err("usage".to_owned()));
+    t.liq("row rm", ask(json!({"rows": ["APP-1", "APP-4", "app-5"]})))
+        .unwrap();
+    assert_eq!(shown(&mut t), filled[1..]);
 }
 
 #[test]
@@ -914,7 +1036,7 @@ fn an_agents_added_value_is_marked_at_its_cell() {
     let mut t = tickets(&[&[0]]);
     let agent = scribe(&mut t.w, Template::CanEdit);
     let (table, row) = (t.table.to_string(), t.rows[0].to_string());
-    let asked = json!({"table": table, "row": row, "add": ["Labels=Safari"]});
+    let asked = json!({"table": table, "rows": [row], "add": ["Labels=Safari"]});
     t.w.cli(agent, "row set", asked).unwrap();
     let marks = t.w.review_marks(&t.page).unwrap();
     let cells: Vec<_> = marks.cells.iter().map(|(_, _, field, _)| field).collect();

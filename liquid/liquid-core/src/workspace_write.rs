@@ -594,20 +594,27 @@ impl<S: Store> Workspace<S> {
                 place,
                 cells,
             } => {
-                let (doc, index) = self.table_index(block)?;
-                let row = database::add_row(doc, index, block, place.as_ref())?;
-                let mut written = table_changed(block, Some(Created::Row(row.clone())));
-                for (field, value) in cells {
-                    written.absorb(self.write_set_cell(block, &row, field, value)?);
-                }
-                Ok(written)
+                let row = self.write_row(block, place.as_ref(), cells)?;
+                Ok(table_changed(block, Some(Created::Row(row))))
+            }
+            Mutation::AddRows { block, rows } => {
+                let made: Vec<_> = rows
+                    .iter()
+                    .map(|cells| self.write_row(block, crate::Place::Last, cells))
+                    .collect::<Result<_, _>>()?;
+                Ok(table_changed(block, Some(Created::Rows(made))))
             }
             Mutation::SetCells { block, row, cells } => {
-                let mut written = table_changed(block, None);
-                for (field, value) in cells {
-                    written.absorb(self.write_set_cell(block, row, field, value)?);
+                self.write_cells(block, row, cells)?;
+                Ok(table_changed(block, None))
+            }
+            Mutation::SetRows { block, sets } => {
+                for (rows, cells) in sets {
+                    for row in rows {
+                        self.write_cells(block, row, cells)?;
+                    }
                 }
-                Ok(written)
+                Ok(table_changed(block, None))
             }
             Mutation::ChangeValues {
                 block,
@@ -644,12 +651,9 @@ impl<S: Store> Workspace<S> {
                 Ok(table_changed(block, None))
             }
             Mutation::RemoveRow { block, row } => {
-                let (doc, index) = self.table_index(block)?;
-                database::remove_row(doc, index, block, row)?;
-                let mut written = table_changed(block, None);
-                self.leave_row_page(block, row, &mut written)?;
-                Ok(written)
+                self.write_remove_rows(block, std::slice::from_ref(row))
             }
+            Mutation::RemoveRows { block, rows } => self.write_remove_rows(block, rows),
             Mutation::SetCell {
                 block,
                 row,

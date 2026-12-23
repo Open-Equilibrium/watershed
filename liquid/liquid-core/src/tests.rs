@@ -86,6 +86,7 @@ mod growing_markdown;
 mod history_entries;
 mod review_marks;
 mod root_map;
+mod search;
 mod start;
 mod table_index;
 mod table_reads;
@@ -109,6 +110,8 @@ struct Flaky {
     actions_read: usize,
     actions_found: Vec<ActionId>,
     chunk_reads: usize,
+    texts_read: usize,
+    crowd: Option<(usize, BlockId)>,
 }
 
 impl Flaky {
@@ -343,13 +346,40 @@ impl Store for Flaky {
         self.inner.text_entries()
     }
 
-    fn search(
+    fn matched(
         &mut self,
         words: &[String],
-        found: crate::Found,
+        found: Found,
         limit: usize,
-    ) -> Result<Vec<crate::Hit>, Error> {
-        self.inner.search(words, found, limit)
+    ) -> Result<Vec<crate::IndexMatch>, Error> {
+        self.inner.matched(words, found, limit)
+    }
+
+    fn every_match(
+        &mut self,
+        words: &[String],
+        found: Found,
+    ) -> Result<Vec<crate::IndexMatch>, Error> {
+        let mut hits = Vec::new();
+        if let Some((many, table)) = &self.crowd {
+            hits.extend((0..*many).map(|at| crate::IndexMatch {
+                id: format!("{at:032x}"),
+                page: PageId::parse(&format!("{at:032x}")),
+                table: Some(table.clone()),
+            }));
+        }
+        hits.extend(self.inner.every_match(words, found)?);
+        Ok(hits)
+    }
+
+    fn matched_text(
+        &mut self,
+        words: &[String],
+        found: Found,
+        id: &str,
+    ) -> Result<Option<String>, Error> {
+        self.texts_read += 1;
+        self.inner.matched_text(words, found, id)
     }
 }
 
@@ -1335,6 +1365,7 @@ fn text_that_only_an_absorbed_legacy_block_had_finds_the_section_once_until_remo
     let (mut legacy, page) = legacy_heading_and_paragraph();
     let indexed = |text: &str| IndexEntry {
         page: Some(page.clone()),
+        table: None,
         text: text.into(),
     };
     legacy
@@ -1397,6 +1428,7 @@ fn an_interrupted_section_migration_drops_the_absorbed_search_entries_on_the_nex
     let (mut legacy, page) = legacy_heading_and_paragraph();
     let indexed = |text: &str| IndexEntry {
         page: Some(page.clone()),
+        table: None,
         text: text.into(),
     };
     legacy
@@ -1468,6 +1500,7 @@ fn a_page_whose_database_cannot_migrate_does_not_keep_another_pages_absorbed_sea
                 id: "old-paragraph#0".into(),
                 entry: Some(IndexEntry {
                     page: Some(page.clone()),
+                    table: None,
                     text: "World".into(),
                 }),
             }],

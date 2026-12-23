@@ -150,7 +150,7 @@ impl<S: Store> Workspace<S> {
         page: &PageId,
         view: &ViewId,
     ) -> Result<Option<TabSetup>, Failure> {
-        let Some(given) = call.text("tab") else {
+        let Some(given) = call.text("tab")? else {
             return Ok(None);
         };
         let shown = self.view(page, view)?.ok_or_else(|| missing("View"))?;
@@ -169,15 +169,7 @@ impl<S: Store> Workspace<S> {
 
     pub(crate) fn view_rows(&mut self, call: &Call) -> Answer {
         let holds = format!("A page holds at most {ROWS_MAX} rows.");
-        let limit = call.limit("view rows", holds, ROWS_MAX, ROWS_DEFAULT)?;
-        if limit == 0 {
-            return Err(usage("view rows --limit takes at least 1 row."));
-        }
-        let start = call.text("cursor").map_or(Ok(0), |cursor| {
-            cursor
-                .parse::<usize>()
-                .map_err(|_| usage("The cursor is not one from view rows."))
-        })?;
+        let window = call.window("view rows", holds, ROWS_MAX, ROWS_DEFAULT)?;
         let (page, view) = self.view_named(call)?;
         let plan = self.joined_plan(call.permission, &page, &view)?;
         let setup = self.tab_setup(call, &page, &view)?;
@@ -189,8 +181,8 @@ impl<S: Store> Workspace<S> {
             filters,
             unit: crate::GroupUnit::default(),
             within: None,
-            start,
-            limit,
+            start: window.start,
+            limit: window.limit,
             search: None,
             totals: Vec::new(),
         };
@@ -210,17 +202,17 @@ impl<S: Store> Workspace<S> {
                 .push(sorted_by(&plan.database, field, descending)?);
         }
         let read = self.planned_rows(&plan, &page, &query)?;
-        let next = start + read.rows.len();
         let group = group.filter(|group| *group != table_column());
         let rows = read.rows.iter().filter_map(|row| {
             let member = plan.members.iter().find(|member| member.id == row.table)?;
             Some(row_listed(&plan, member, group.as_ref(), row))
         });
-        Ok(json!({
+        let mut listed = json!({
             "rows": rows.collect::<Vec<_>>(),
             "count": read.count,
-            "cursor": (next < read.count).then(|| next.to_string()),
             "incomplete": read.incomplete,
-        }))
+        });
+        window.mark(&mut listed, window.end() < read.count);
+        Ok(listed)
     }
 }

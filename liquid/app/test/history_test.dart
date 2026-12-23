@@ -202,7 +202,7 @@ void main() {
       ..allowAgent()
       ..agent('row set', {
         'table': table,
-        'row': kit.id(expenses.first.id),
+        'rows': [kit.id(expenses.first.id)],
         'set': ['Amount=600'],
       });
     await tap(tester, find.byKey(const Key('sidebar history')));
