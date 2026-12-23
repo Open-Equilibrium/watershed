@@ -323,6 +323,7 @@ export default () => {
         json!({"element": "#1"})
     };
     let pressed = session.run("app press", button).unwrap();
+    assert_eq!(pressed["presses"], 1, "{pressed}");
     let errors = pressed["errors"].as_array().unwrap();
     let videos = errors
         .iter()
@@ -502,6 +503,49 @@ export default () => {
     assert!(typed["ui"].as_str().unwrap().contains("Enter"), "{typed}");
 }
 
+const COUNTED: &str = r#"
+import {action, app, query, table, text} from "liquid:app";
+const notes = table("Notes", {name: text()});
+export default app({
+  tables: {notes},
+  queries: {count: query((db) => db.table(notes).list().length)},
+  actions: {add: action({description: "Add"}, (db) => { db.table(notes).insert({name: "a"}); })},
+});"#;
+
+fn counted(effect: &str) -> Session {
+    let mut s = Session::new();
+    s.write("app.ts", COUNTED).unwrap();
+    let ui = r#"import {useAction, useEffect, useInterval, useQuery} from "liquid:app";
+export default function UI() {
+  const [add, count] = [useAction("add"), useQuery("count")];
+  EFFECT
+  return <main><p>{count} notes</p><button onClick={() => add()}>Add</button></main>;
+}"#;
+    s.write("ui.tsx", &ui.replace("EFFECT", effect)).unwrap();
+    s
+}
+
+#[test]
+fn a_check_tries_timers_on_data_of_their_own() {
+    let mut s = counted("useInterval(() => add(), 1000);");
+    let press = s.button();
+    let pressed = s.run("app press", press).unwrap();
+    assert!(pressed["ui"].to_string().contains("1 notes"), "{pressed}");
+    assert_eq!(pressed["actions"], 1);
+}
+
+#[test]
+fn a_check_shows_what_an_effect_wrote_and_refuses_one_that_never_ends() {
+    let mut s = counted("useEffect(() => { add(); }, []);");
+    let check = s.run("app check", json!({})).unwrap();
+    assert!(check["ui"].to_string().contains("1 notes"), "{check}");
+    assert_eq!(check["errors"], json!([]));
+    let mut s = counted("useEffect(() => { add(); }, [count]);");
+    let check = s.run("app check", json!({})).unwrap();
+    let errors = check["errors"].to_string();
+    assert!(errors.contains("runs an action again"), "{check}");
+}
+
 #[test]
 fn a_draft_keeps_its_new_tables_after_a_refused_action_and_a_deletion() {
     let mut s = Session::new();
@@ -543,7 +587,11 @@ fn a_draft_keeps_its_new_tables_after_a_refused_action_and_a_deletion() {
         (pressed["ui"].to_string(), pressed["errors"].to_string())
     };
     assert!(press("#1").0.contains("1 notes"));
-    press("#2");
+    let (ui, errors) = press("#2");
+    assert!(
+        ui.contains("1 notes") && errors.contains("not now"),
+        "{errors}"
+    );
     let (ui, errors) = press("#1");
     assert!(ui.contains("2 notes"), "{ui} {errors}");
     let (ui, errors) = press("#3");
@@ -626,16 +674,18 @@ fn what_a_draft_does_on_its_copy_reaches_no_real_row_automation_or_notification(
 
     let render = s.w.app_render(&s.actor, &s.app.to_string()).unwrap();
     let lines = ["[1,null]", "[2,null]", "{}"].map(|line| Ok(line.into()));
-    let mut last = String::new();
+    let mut said: Vec<String> = Vec::new();
     let drawn = render.open().unwrap().serve(lines.into_iter(), |_, text| {
-        last = text.to_owned();
+        said.push(text.to_owned());
         Ok(())
     });
     assert_eq!(
         drawn.unwrap().unwrap()["on"],
         "the draft's copy, no real data"
     );
-    assert!(last.contains("0 tasks, 0 logged"), "{last}");
+    let two = said.iter().any(|text| text.contains("2 tasks, 0 logged"));
+    let last = said.last().unwrap();
+    assert!(two && last.contains("0 tasks, 0 logged"), "{said:?}");
     assert_eq!(real(&mut s), before);
 
     s.run("app check", json!({"done": true})).unwrap();

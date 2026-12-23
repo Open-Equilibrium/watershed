@@ -2,7 +2,7 @@ use liquid_app_runtime::{AppError, AppWorker, Host};
 use serde_json::{Value, json};
 
 use crate::Error;
-use crate::app_copy::{AppCopy, ON_COPY, error_text};
+use crate::app_copy::{AppCopy, CopySource, ON_COPY, error_text};
 
 const VIEW: u64 = 1;
 const REHEARSAL: u64 = 2;
@@ -20,11 +20,20 @@ pub(crate) struct AppCheck {
     notes: Vec<String>,
     reading: Vec<String>,
     heard: u64,
+    refreshed: usize,
 }
 
 impl AppCheck {
-    pub(crate) fn open(copy: AppCopy) -> Self {
-        let mut check = Self {
+    pub(crate) fn open(source: CopySource) -> Result<Self, Error> {
+        let mut check = Self::on(source.clone().open()?);
+        if let Err(message) = check.start(source) {
+            check.errors.push(message);
+        }
+        Ok(check)
+    }
+
+    fn on(copy: AppCopy) -> Self {
+        Self {
             copy,
             worker: None,
             built: false,
@@ -35,14 +44,11 @@ impl AppCheck {
             notes: Vec::new(),
             reading: Vec::new(),
             heard: 0,
-        };
-        if let Err(message) = check.start() {
-            check.errors.push(message);
+            refreshed: 0,
         }
-        check
     }
 
-    fn start(&mut self) -> Result<(), String> {
+    fn start(&mut self, source: CopySource) -> Result<(), String> {
         let (runtime, app) = self.copy.runtime_and_app().map_err(error_text)?;
         let (mut worker, report) = runtime
             .load(&app.entry, app.files.clone())
@@ -61,12 +67,12 @@ impl AppCheck {
         self.notes.extend(fonts.notes);
         self.note(&self.tree["css"].clone());
         self.exercise();
-        self.rehearse();
+        self.rehearse(source);
         self.review();
         Ok(())
     }
 
-    fn rehearse(&mut self) {
+    fn rehearse(&mut self, source: CopySource) {
         let timers = match self.tree["css"]["timers"].as_array() {
             Some(timers) if !timers.is_empty() => timers.clone(),
             _ => return,
@@ -74,20 +80,34 @@ impl AppCheck {
         let Some(mut worker) = self.worker.take() else {
             return;
         };
-        let (shown, actions) = (self.tree.clone(), self.copy.actions);
-        let heard = std::mem::take(&mut self.heard);
+        let copy = source.open().and_then(|mut copy| {
+            copy.reconcile(self.declaration.clone())?;
+            Ok(copy)
+        });
+        match copy {
+            Ok(copy) => {
+                let mut other = Self::on(copy);
+                other.fire(&mut worker, &timers);
+                worker.close_view(REHEARSAL);
+                other.errors.iter().for_each(|error| self.fault(error));
+                self.note(&json!({"notes": other.notes}));
+            }
+            Err(error) => self.fault(&error_text(error)),
+        }
+        self.worker = Some(worker);
+    }
+
+    fn fire(&mut self, worker: &mut AppWorker, timers: &[Value]) {
         let opened = worker.open_view(REHEARSAL, self);
         self.render(opened);
-        self.show(&mut worker, REHEARSAL);
+        self.show(worker, REHEARSAL);
         for timer in timers {
             let handler = timer[0].as_u64().unwrap_or(0);
             let fired = worker.view_event(REHEARSAL, handler, Value::Null, self);
             self.render(fired);
         }
-        self.lay_out(&mut worker, REHEARSAL);
-        worker.close_view(REHEARSAL);
-        (self.tree, self.heard, self.copy.actions) = (shown, heard, actions);
-        self.worker = Some(worker);
+        self.lay_out(worker, REHEARSAL);
+        self.follow(worker, REHEARSAL);
     }
 
     fn show(&mut self, worker: &mut AppWorker, view: u64) {
@@ -146,6 +166,7 @@ impl AppCheck {
                 break;
             }
         }
+        self.follow(&mut worker, VIEW);
         self.worker = Some(worker);
     }
 
@@ -156,12 +177,9 @@ impl AppCheck {
             .take()
             .ok_or_else(|| Error::App("the check shows no UI to press".into()))?;
         self.presses += 1;
-        let actions = self.copy.actions;
         let result = worker.view_event(VIEW, handler, value, self);
         self.render(result);
-        if self.copy.actions != actions {
-            self.refresh(&mut worker);
-        }
+        self.follow(&mut worker, VIEW);
         self.worker = Some(worker);
         self.exercise();
         self.review();
@@ -179,7 +197,10 @@ impl AppCheck {
                 }
                 found.notes
             }
-            Err(_) => Vec::new(),
+            Err(error) => {
+                self.fault(error.message());
+                Vec::new()
+            }
         };
         self.worker = Some(worker);
     }
@@ -264,17 +285,25 @@ impl AppCheck {
         }
     }
 
-    fn refresh(&mut self, worker: &mut AppWorker) {
-        for (slot, (name, args)) in self.copy.watched.clone() {
-            let pushed = match self.copy.query(&name, args) {
-                Ok(value) => worker.view_push(VIEW, slot, value, self),
-                Err(error) => {
-                    self.fault(error.message());
-                    worker.view_fail(VIEW, slot, error.message(), self)
-                }
-            };
-            self.render(pushed);
+    fn follow(&mut self, worker: &mut AppWorker, view: u64) {
+        for _ in 0..MAX_LAYOUTS {
+            if self.refreshed == self.copy.actions {
+                return;
+            }
+            self.refreshed = self.copy.actions;
+            for (slot, (name, args)) in self.copy.watched.clone() {
+                let pushed = match self.copy.query(&name, args) {
+                    Ok(value) => worker.view_push(view, slot, value, self),
+                    Err(error) => {
+                        self.fault(error.message());
+                        worker.view_fail(view, slot, error.message(), self)
+                    }
+                };
+                self.render(pushed);
+            }
+            self.lay_out(worker, view);
         }
+        self.fault("the App runs an action again after every change of its data; run it from an event, or give useEffect its dependencies");
     }
 }
 

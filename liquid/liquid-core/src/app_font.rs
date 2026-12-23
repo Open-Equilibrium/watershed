@@ -28,8 +28,10 @@ impl AppRuntime {
         if files.len() > MAX_APP_FONTS {
             return Err(too_many());
         }
+        let mut seen = BTreeSet::new();
         let texts: Vec<&String> = files
             .iter()
+            .filter(|name| seen.insert(*name))
             .filter_map(|name| app.files.get(name))
             .collect();
         let mut hasher = Sha256::new();
@@ -42,10 +44,14 @@ impl AppRuntime {
             .map(|byte| format!("{byte:02x}"))
             .collect();
         let mut fonts = Vec::new();
+        let mut size = Size::default();
         if !held.contains(&key) {
             for text in texts {
                 match self.font(text) {
-                    Ok(font) => fonts.push(font.bytes),
+                    Ok(font) => {
+                        size.add(font.bytes.len())?;
+                        fonts.push(font.bytes);
+                    }
                     Err(error) if error.kind() == AppErrorKind::Build => {}
                     Err(error) => return Err(error),
                 }
@@ -77,7 +83,8 @@ impl AppRuntime {
                 Some((file, place, text))
             })
             .collect();
-        let mut size = 0;
+        let mut size = Size::default();
+        let mut fits = Ok(());
         for side in faces.chunks(MAX_FONT_CHECKS) {
             let checked: Vec<_> = thread::scope(|scope| {
                 let started = side
@@ -89,7 +96,7 @@ impl AppRuntime {
             for ((file, place, _), checked) in side.iter().zip(checked) {
                 match checked {
                     Ok(Ok(font)) => {
-                        size += font.bytes.len();
+                        fits = size.add(font.bytes.len());
                         let notes = font.dropped.iter().map(|dropped| dropped.hint());
                         let notes = notes.map(|hint| format!("{place}: {file}: {hint}"));
                         report.notes.extend(notes);
@@ -101,10 +108,8 @@ impl AppRuntime {
                 }
             }
         }
-        if size > MAX_APP_FONT_BYTES {
-            report.errors.push(format!(
-                "the App's fonts take {size} bytes, over the limit of {MAX_APP_FONT_BYTES}; use fewer fonts or fonts with fewer characters"
-            ));
+        if let Err(error) = fits {
+            report.errors.push(error.message().to_owned());
         }
         report
     }
@@ -116,6 +121,25 @@ pub(crate) struct FontReport {
     pub(crate) notes: Vec<String>,
 }
 
+#[derive(Default)]
+struct Size(usize);
+
+impl Size {
+    fn add(&mut self, bytes: usize) -> Result<(), AppError> {
+        self.0 += bytes;
+        if self.0 <= MAX_APP_FONT_BYTES {
+            return Ok(());
+        }
+        Err(AppError::new(
+            AppErrorKind::Limit,
+            format!(
+                "the App's fonts take {} bytes, over the limit of {MAX_APP_FONT_BYTES}; use fewer fonts or fonts with fewer characters",
+                self.0
+            ),
+        ))
+    }
+}
+
 fn too_many() -> AppError {
     AppError::new(
         AppErrorKind::Limit,
@@ -123,4 +147,18 @@ fn too_many() -> AppError {
             "an App has at most {MAX_APP_FONTS} @font-face rules; use fewer weights and styles"
         ),
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{MAX_APP_FONT_BYTES, Size};
+
+    #[test]
+    fn the_fonts_of_an_app_share_one_limit() {
+        let mut size = Size::default();
+        assert!(size.add(MAX_APP_FONT_BYTES).is_ok());
+        let over = size.add(1).unwrap_err();
+        assert!(over.message().contains("use fewer fonts"), "{over}");
+        assert!(size.add(0).is_err());
+    }
 }

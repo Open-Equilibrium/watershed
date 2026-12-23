@@ -1,4 +1,5 @@
 use std::collections::{BTreeMap, HashMap};
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use automerge::ROOT;
 use automerge::transaction::Transactable;
@@ -16,6 +17,8 @@ pub const MAX_CHECK_SESSIONS: usize = 8;
 
 type Key = (String, BlockId);
 
+static TURNS: AtomicU64 = AtomicU64::new(1);
+
 struct Held {
     turn: u64,
     session: Option<AppCheck>,
@@ -24,7 +27,6 @@ struct Held {
 #[derive(Default)]
 pub(crate) struct Checks {
     held: HashMap<Key, Held>,
-    turns: u64,
 }
 
 pub(crate) fn no_check() -> Failure {
@@ -48,13 +50,13 @@ impl Checks {
             };
             self.held.remove(&oldest);
         }
-        self.turns += 1;
+        let turn = TURNS.fetch_add(1, Ordering::Relaxed);
         let held = Held {
-            turn: self.turns,
+            turn,
             session: None,
         };
         self.held.insert(key.clone(), held);
-        self.turns
+        turn
     }
 
     pub(crate) fn ready(&self, key: &Key) -> Result<&AppCheck, Failure> {
@@ -95,7 +97,7 @@ pub struct CheckDone {
 impl CheckRun {
     pub fn run(self) -> CheckDone {
         let (session, pressed) = match self.work {
-            Work::Open(copy) => (copy.open().map(AppCheck::open), Ok(())),
+            Work::Open(copy) => (AppCheck::open(*copy), Ok(())),
             Work::Press(mut session, handler, value) => {
                 let pressed = session.press(handler, value);
                 (Ok(*session), pressed)
@@ -198,5 +200,19 @@ impl<S: Store> Workspace<S> {
             documents.push((document, bytes));
         }
         Ok(documents)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Checks, Key};
+    use crate::BlockId;
+
+    #[test]
+    fn a_check_of_a_workspace_opened_before_never_ends_one_of_the_workspace_opened_since() {
+        let key: Key = ("thread".into(), BlockId::stored("app"));
+        let mut turns = [Checks::default(), Checks::default()].map(|mut checks| checks.begin(&key));
+        turns.sort_unstable();
+        assert!(turns[0] < turns[1]);
     }
 }

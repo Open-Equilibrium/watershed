@@ -26,6 +26,7 @@ fn refusal(error: Error) -> AppError {
     AppError::new(AppErrorKind::Run, error_text(error))
 }
 
+#[derive(Clone)]
 pub(crate) struct CopySource {
     pub(crate) documents: Vec<(Document, Vec<u8>)>,
     pub(crate) runtime: AppRuntime,
