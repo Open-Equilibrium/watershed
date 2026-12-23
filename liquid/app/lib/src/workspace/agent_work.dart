@@ -13,15 +13,16 @@ class AgentWork(final WorkspaceState _state) {
 
   final _subscriptions = <StreamSubscription<BridgeChange>>[];
   final _appWatch = <String, StreamSubscription<BridgeChange>>{};
+  final _tableWatch = <String, StreamSubscription<BridgeChange>>{};
   bool _closed = false;
 
   Future<void> start() {
     _subscriptions
       ..add(_watch(const BridgeResource(kind: .workspace), _readGrants))
-      ..add(_watch(const BridgeResource(kind: .proposals), _readProposals));
+      ..add(_watch(const BridgeResource(kind: .proposals), readProposals));
     return Future.wait([
       _readGrants().catchError(_state.readFailed),
-      _readProposals().catchError(_state.readFailed),
+      readProposals().catchError(_state.readFailed),
       _state.readApps().catchError(_state.readFailed),
     ]);
   }
@@ -61,9 +62,26 @@ class AgentWork(final WorkspaceState _state) {
     if (!_closed) grants.value = answer.agentGrants;
   }
 
-  Future<void> _readProposals() async {
+  Future<void> readProposals() async {
     final answer = await _state.read(query(.proposals));
-    if (!_closed) proposals.value = answer.proposals;
+    if (_closed) return;
+    proposals.value = answer.proposals;
+    final tables = {
+      for (final proposal in answer.proposals)
+        for (final field in proposal.loss?.fields ?? const <BridgeFieldLoss>[])
+          field.table,
+    };
+    _tableWatch.removeWhere((table, watched) {
+      if (tables.contains(table)) return false;
+      unawaited(watched.cancel());
+      return true;
+    });
+    for (final table in tables) {
+      _tableWatch[table] ??= _watch(
+        BridgeResource(kind: .table, block: table),
+        readProposals,
+      );
+    }
   }
 
   Future<void> _readDraft(BridgeAppEntry app) async {
@@ -85,11 +103,16 @@ class AgentWork(final WorkspaceState _state) {
 
   void dispose() {
     _closed = true;
-    for (final subscription in [..._subscriptions, ..._appWatch.values]) {
+    for (final subscription in [
+      ..._subscriptions,
+      ..._appWatch.values,
+      ..._tableWatch.values,
+    ]) {
       unawaited(subscription.cancel());
     }
     _subscriptions.clear();
     _appWatch.clear();
+    _tableWatch.clear();
     grants.dispose();
     proposals.dispose();
     drafts.dispose();

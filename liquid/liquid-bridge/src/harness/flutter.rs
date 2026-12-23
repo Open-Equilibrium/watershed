@@ -7,7 +7,7 @@ use std::time::Duration;
 use flutter_rust_bridge::for_generated::{DartAbi, rust_auto_opaque_encode};
 
 use liquid_channel::{Failure, Request};
-use liquid_core::{AgentProfileId, AppRuntime, Created, Error, LIQUID_AI};
+use liquid_core::{AgentProfileId, AppRuntime, Created, Error, LIQUID_AI, Origin};
 use liquid_storage::Sqlite;
 use serde_json::{Map, Value, json};
 
@@ -147,9 +147,19 @@ fn agent(
         .workspace
         .agent_actor(host, &request.thread, Some(profile), &mut changed);
     inner.notify(&changed);
-    let (answer, changed) = inner
-        .workspace
-        .cli(actor?, &request.command, request.args)?;
+    let actor = actor?;
+    let (answer, changed) = if request.command == "apply" {
+        let mutation = serde_json::from_value(request.args)
+            .map_err(|error| Failure::new("wrong_args", error.to_string()))?;
+        let applied = inner.workspace.apply(liquid_core::Request {
+            actor,
+            origin: Origin::Cli,
+            mutation,
+        })?;
+        (Value::Null, applied.changed)
+    } else {
+        inner.workspace.cli(actor, &request.command, request.args)?
+    };
     inner.notify(&changed);
     inner.release_unfollowed();
     Ok(answer)

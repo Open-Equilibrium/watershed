@@ -18,6 +18,7 @@ import 'core_library.dart';
 const canManage = '00000000000000000000000000000001';
 const canEdit = '00000000000000000000000000000002';
 const canView = '00000000000000000000000000000003';
+const canSuggest = '00000000000000000000000000000004';
 
 const _appUi = """
 import { Text } from "liquid:app";

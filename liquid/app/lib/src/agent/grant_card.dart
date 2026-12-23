@@ -4,7 +4,7 @@ import '../controls.dart';
 import '../format.dart';
 import '../owned_subtree.dart';
 import '../rust/api/workspace.dart';
-import '../workspace/roles.dart' show agentRoleOf;
+import '../workspace/roles.dart' show agentRoleOf, roleSays;
 import 'agent_card_frame.dart';
 import 'agent_cards.dart';
 import 'session_card_rows.dart';
@@ -82,8 +82,10 @@ class _GrantCardState() extends State<GrantCard> {
                 value: workspace.roleName(role),
                 options: [
                   for (final known in workspace.roles.value)
-                    (known.id, known.setup.name),
+                    if (widget.grant.offered.contains(known.id))
+                      (known.id, known.setup.name),
                 ],
+                describe: (id) => roleSays(workspace, id),
                 onSelect: (id) => setState(() => _role = id),
               ),
               CardChoice<String?>(
