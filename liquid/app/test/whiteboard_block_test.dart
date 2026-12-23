@@ -2,15 +2,18 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/drawing.dart';
+import 'package:liquid/src/rust/api/media.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/whiteboard/board.dart';
 import 'package:liquid/src/whiteboard/board_controller.dart';
+import 'package:liquid/src/whiteboard/drawn_images.dart';
 import 'package:liquid/src/whiteboard/ink_geometry.dart';
 import 'package:liquid/src/whiteboard/ink_text.dart';
 
@@ -218,6 +221,69 @@ void main() {
       expect(stored().single.media, pasted.media);
     },
   );
+
+  testWidgets('pictures are held as sharp as they are shown, and only near '
+      'what is in view', (tester) async {
+    final photo = await tester.runAsync(() async {
+      final recorder = ui.PictureRecorder();
+      Canvas(recorder).drawColor(const Color(0xFF336699), .src);
+      final image = await recorder.endRecording().toImage(1600, 1200);
+      return image.toByteData(format: .png);
+    });
+    final elements = [
+      for (var at = 0; at < 20; at++)
+        newElement(
+          .image,
+          frame: .fromLTWH(40, 40 + at * 1000, 200, 150),
+          color: InkName.text,
+          width: 1,
+          media: BridgeMedia(
+            name: '$at.png',
+            mediaType: 'image/png',
+            attachment: 'photo $at',
+            size: 1,
+          ),
+        ),
+    ];
+    await kit.show(
+      tester,
+      [WhiteboardPart(elements)],
+      before: () => kit.fake.attachments.addAll({
+        for (final element in elements)
+          element.media!.attachment: photo!.buffer.asUint8List(),
+      }),
+    );
+    await focus(tester);
+    final board = kit.boardOf(tester);
+    int bytes(int width) => width * width * 3 ~/ 4 * 4;
+    Future<void> holds(int expected) async {
+      for (
+        var wait = 0;
+        board.pictures.bytes != expected && wait < 300;
+        wait++
+      ) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 10)),
+        );
+        await tester.pump();
+      }
+      expect(board.pictures.bytes, expected);
+    }
+
+    final width = pictureWidth(200 * tester.view.devicePixelRatio);
+    final sharp = math.min(1600, width * 4);
+    await holds(bytes(width));
+    board.zoomBy(4, .zero);
+    await holds(bytes(sharp));
+    for (var at = 1; at < 20; at++) {
+      board.origin = Offset(0, at * 1000);
+      board.zoomTo(4, .zero);
+      await tester.pump();
+      expect(kit.fake.attachmentReads.last, 'photo $at');
+      await holds(math.min(at + 1, DrawnImages.kept) * bytes(sharp));
+    }
+    expect(kit.fake.attachmentReads, hasLength(21));
+  });
 
   testWidgets('the eraser can take only the highlighter\'s marks', (
     tester,

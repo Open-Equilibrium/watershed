@@ -90,6 +90,7 @@ mod start;
 mod table_index;
 mod table_reads;
 mod template;
+mod tidy;
 mod wander;
 
 #[derive(Default)]
@@ -150,6 +151,25 @@ impl Store for Flaky {
     fn migrate(&mut self, writes: &[crate::Write]) -> Result<(), Error> {
         self.write()?;
         self.inner.migrate(writes)
+    }
+
+    fn replace(
+        &mut self,
+        document: &Document,
+        chunks: &[Vec<u8>],
+        snapshot: Vec<u8>,
+    ) -> Result<bool, Error> {
+        self.write()?;
+        self.inner.replace(document, chunks, snapshot)
+    }
+
+    fn loose(&mut self) -> Result<Vec<Document>, Error> {
+        self.inner.loose()
+    }
+
+    fn tidy(&mut self) -> Result<bool, Error> {
+        self.write()?;
+        self.inner.tidy()
     }
 
     fn history(&mut self, before: Option<&ActionId>, limit: usize) -> Result<Vec<Action>, Error> {

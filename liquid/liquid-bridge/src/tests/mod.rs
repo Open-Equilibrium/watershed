@@ -39,5 +39,6 @@ mod t3;
 mod templates;
 #[cfg(feature = "test-harness")]
 mod test_entry;
+mod tidy;
 mod values;
 mod workspace;

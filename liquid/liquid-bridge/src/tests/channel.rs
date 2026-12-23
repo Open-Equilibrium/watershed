@@ -251,6 +251,14 @@ fn closing_the_channel_ends_its_accept_thread_even_when_the_socket_path_is_gone(
     let mut served = Served::new("teardown");
     std::fs::remove_file(&served.path).unwrap();
     let inner = Arc::clone(&served.workspace.inner);
+    let tidying = {
+        let mut inner = crate::state::locked(&inner);
+        inner.tidy = None;
+        std::mem::take(&mut inner.threads)
+    };
+    for thread in tidying {
+        thread.join().unwrap();
+    }
     served.workspace.channel = None;
     assert_eq!(Arc::weak_count(&inner), 0);
 }
