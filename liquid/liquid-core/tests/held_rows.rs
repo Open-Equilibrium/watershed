@@ -436,23 +436,41 @@ fn a_row_the_model_cannot_check_waits_for_a_person_and_blocks_no_other() {
 #[test]
 fn letting_a_row_through_reports_only_the_fields_it_really_writes() {
     let mut d = Desk::new();
-    let setup = |field: &FieldId, d: &Desk| {
+    let setup = |field: &FieldId, message: &str, d: &Desk| {
         Box::new(AutomationSetup {
             name: "Watch".into(),
             trigger: Some(Trigger::FieldChanged(d.table.clone(), field.clone())),
             conditions: Vec::new(),
-            steps: vec![notify().into()],
+            steps: vec![
+                Notify {
+                    message: message.into(),
+                }
+                .into(),
+            ],
             outside: false,
         })
     };
-    for field in [d.amount.clone(), d.name.clone()] {
-        let setup = setup(&field, &d);
+    for (field, message) in [(d.amount.clone(), "Amount"), (d.name.clone(), "Name")] {
+        let setup = setup(&field, message, &d);
         created(&mut d.w, CreateAutomation { setup });
     }
     let received = d.receive();
     set_cell(&mut d.w, &d.table, &received, &d.amount, Number(3.));
     let applied = d.put(&received, OutsideState::LetThrough).unwrap();
     assert_eq!(applied.ran.len(), 1);
+    assert_eq!(applied.ran[0].notices, ["Name"]);
+}
+
+#[test]
+fn a_row_from_outside_that_gives_a_field_twice_is_refused() {
+    let mut d = Desk::new();
+    let twice = [
+        (d.name.clone(), Text("Harmless".into())),
+        (d.name.clone(), Text(SECRET.into())),
+    ];
+    let refused = d.w.receive_row(&d.table, &twice);
+    assert!(matches!(refused, Err(Error::Refused(_))));
+    assert!(d.w.held_rows(&owner(), &d.table).unwrap().is_empty());
 }
 
 #[test]

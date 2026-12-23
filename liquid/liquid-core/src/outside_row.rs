@@ -1,3 +1,5 @@
+use std::collections::HashSet;
+
 use serde::{Deserialize, Serialize};
 
 use crate::assign::known;
@@ -47,6 +49,11 @@ pub struct HeldRow {
     pub readable: bool,
 }
 
+pub(crate) fn names_each_once(cells: &[(FieldId, Cell)]) -> bool {
+    let mut seen = HashSet::new();
+    cells.iter().all(|(field, _)| seen.insert(field))
+}
+
 fn unreadable() -> Error {
     Error::Refused("this row needs a newer version of Liquid".into())
 }
@@ -71,6 +78,9 @@ impl<S: Store> Workspace<S> {
         table: &BlockId,
         cells: &[(FieldId, Cell)],
     ) -> Result<RowId, Error> {
+        if !names_each_once(cells) {
+            return Err(Error::Refused("it gives a field more than once".into()));
+        }
         for (field, value) in cells {
             self.check_value(table, field, value)?;
             if matches!(value, Cell::Links(_)) {
@@ -168,7 +178,9 @@ impl<S: Store> Workspace<S> {
                 found.extend(unchecked.map(|row| (table.clone(), row.id.clone())));
             }
         }
-        self.failed_checks.retain(|place, _| found.contains(place));
+        let unchecked: HashSet<_> = found.iter().collect();
+        self.failed_checks
+            .retain(|place, _| unchecked.contains(place));
         found.sort_by_key(|place| self.failed_checks.get(place).copied().unwrap_or_default());
         Ok(found)
     }

@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 use crate::ai_mark::{AiMark, MARK, MarkState, NOT_SORTED, choices, mark_key, not_sorted_key};
 use crate::model::{self, BLOCKS, KIND, NAME, SORT, WRITTEN};
 use crate::numbering::{self, GIVEN, NUMBER, PREFIX};
-use crate::outside_row::{Outside, OutsideState};
+use crate::outside_row::{Outside, OutsideState, names_each_once};
 use crate::shown_id::{self, MAX_NUMBER, NumberedId};
 use crate::template::{Kept, Names};
 use crate::values::{self, Held, Shape};
@@ -2120,7 +2120,8 @@ fn not_sorted(row: &model::Entry) -> Vec<(String, String)> {
 }
 
 fn held_cells(stored: &str) -> Option<Vec<(FieldId, Cell)>> {
-    serde_json::from_str(stored).ok()
+    let cells: Vec<_> = serde_json::from_str(stored).ok()?;
+    names_each_once(&cells).then_some(cells)
 }
 
 fn outside_state(row: &model::Entry) -> Option<OutsideState> {
