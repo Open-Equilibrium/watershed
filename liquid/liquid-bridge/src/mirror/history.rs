@@ -1,3 +1,5 @@
+use std::ops::Range;
+
 use liquid_core::{
     ActionId, Actor, BlockId, Entry, EntryQuery, ObjectChange, Origin, Pending, Permission,
     ProposedChanges, ReviewMarks, ReviewState, Role, RoleId, RowVersion, SkippedStep, Version,
@@ -5,6 +7,7 @@ use liquid_core::{
 };
 
 use super::{Mirror, mirrors};
+use crate::api::files::BridgeTextSpan;
 use crate::api::history::{
     BridgeActor, BridgeActorKind, BridgeEntry, BridgeEntryQuery, BridgeObjectChange, BridgeOrigin,
     BridgePending, BridgeProposedChanges, BridgeReviewMark, BridgeReviewMarkKind,
@@ -14,7 +17,14 @@ use crate::api::workspace::BridgeResource;
 use crate::given::given;
 
 mirrors! {
-    (change: ObjectChange) -> BridgeObjectChange { kind, name, before, after }
+    (change: ObjectChange) -> BridgeObjectChange {
+        values_before: spans(change.values_before),
+        values_after: spans(change.values_after),
+        kind,
+        name,
+        before,
+        after,
+    }
     (proposed: ProposedChanges) -> BridgeProposedChanges {
         follows: proposed.follows.iter().map(BridgeResource::of).collect(),
         changes,
@@ -47,6 +57,15 @@ mirrors! {
             .collect(),
         created,
     }
+}
+
+fn spans(values: Vec<Range<usize>>) -> Vec<BridgeTextSpan> {
+    let unit = |at| i64::try_from(at).unwrap_or(i64::MAX);
+    let spans = values.into_iter().map(|at| BridgeTextSpan {
+        start: unit(at.start),
+        end: unit(at.end),
+    });
+    spans.collect()
 }
 
 fn mark(kind: BridgeReviewMarkKind, action: ActionId, block: BlockId) -> BridgeReviewMark {

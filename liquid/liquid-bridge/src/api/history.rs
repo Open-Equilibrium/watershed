@@ -2,6 +2,7 @@ use flutter_rust_bridge::frb;
 
 use liquid_core::{ActionId, Error, PageId, Purge, Workspace};
 
+use super::files::BridgeTextSpan;
 use super::replica::LiquidWorkspace;
 use super::workspace::BridgeResource;
 use crate::given::{each_given, given};
@@ -55,6 +56,8 @@ pub struct BridgeObjectChange {
     pub name: String,
     pub before: Option<String>,
     pub after: Option<String>,
+    pub values_before: Vec<BridgeTextSpan>,
+    pub values_after: Vec<BridgeTextSpan>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
