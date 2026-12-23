@@ -35,7 +35,7 @@ fn described(source: &Database, target: &Database, fields: &[(FieldId, FieldMove
 impl<S: Store> Workspace<S> {
     fn row_to_move(&mut self, call: &Call, given: &str) -> Result<RowAt, Failure> {
         let page = self
-            .row_page_id(call, given)?
+            .page_of_row(call, given)?
             .ok_or_else(|| missing("row"))?;
         self.row_of(&page)?.ok_or_else(|| missing("row"))
     }
@@ -106,8 +106,8 @@ impl<S: Store> Workspace<S> {
                 return Err(usage(format!("{} is not carried by a move.", field.name)));
             }
         }
-        let apart = call.is_set("without-history");
-        if call.is_set("dry-run") {
+        let apart = call.is_set("without-history")?;
+        if call.is_set("dry-run")? {
             return Ok(json!({
                 "from": source.name,
                 "to": target.name,

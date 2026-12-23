@@ -107,6 +107,9 @@ impl LiquidWorkspace {
 
 impl Inner {
     pub(crate) fn notify(&mut self, changed: &[Changed]) {
+        if let Some(waker) = self.tidy.as_ref().filter(|_| !changed.is_empty()) {
+            let _ = waker.send(());
+        }
         for change in changed {
             self.subscriptions.notify(BridgeResource::of(change));
             if let Changed::Comments(_, Some(table)) = change {
@@ -223,11 +226,13 @@ impl Inner {
     pub(crate) fn release_unfollowed(&mut self) {
         let subscriptions = &self.subscriptions;
         let views = &self.views;
-        self.workspace.retain_loaded(|document| match document {
+        let app = |block: &BlockId| subscriptions.follows_app(block) || views.contains_key(block);
+        self.workspace.rest_unkept(|document| match document {
             Document::Page(page) | Document::Comments(page) => subscriptions.follows(page),
             Document::Table(table) => subscriptions.follows_table(table),
-            Document::App(block) => subscriptions.follows_app(block) || views.contains_key(block),
+            Document::App(block) => app(block),
             _ => true,
         });
+        self.workspace.retain_apps(app);
     }
 }

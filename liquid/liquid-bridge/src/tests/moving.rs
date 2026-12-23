@@ -67,6 +67,7 @@ fn a_row_moves_with_what_was_offered_and_links_tell_where_it_is() {
         page: false,
         shown_id: None,
         table: None,
+        moved: None,
     };
     let linked = BridgeCell {
         links: vec![linked],
@@ -79,7 +80,7 @@ fn a_row_moves_with_what_was_offered_and_links_tell_where_it_is() {
     let rows = space.find(query!(Rows, block = &epics)).rows;
     let shown = rows[0].cells.iter().find(|cell| cell.field == link);
     let shown = &shown.unwrap().value.links[0];
-    assert_eq!(shown.table.as_ref(), Some(&desk.requests));
+    assert_eq!(shown.moved.as_ref(), Some(&desk.requests));
     assert!(
         space
             .stays_behind(desk.requests.clone())

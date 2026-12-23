@@ -314,7 +314,7 @@ void main() {
       threadOf('fix', title: 'Fix the export', running: true),
     ];
     await kit.showDesk(tester);
-    kit.core.answers['proposed_workers'] = [workerOf('fix')];
+    kit.core.answers['proposed_workers'] = [workerIn('fix')];
     final offer = await kit.workspace.workspace.moveOffer(
       from: kit.tickets,
       rows: [kit.id('t1')],
@@ -326,7 +326,7 @@ void main() {
       fields: offer.fields,
       linking: offer.linking,
       comments: offer.comments,
-      workers: [workerOf('fix')],
+      workers: [workerIn('fix')],
     );
     await kit.openMove(tester, 't1');
     const works =

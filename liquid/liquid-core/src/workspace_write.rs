@@ -231,9 +231,9 @@ impl<S: Store> Workspace<S> {
                 page,
                 view,
                 at,
+                delete,
                 text,
-                id,
-            } => self.write_paste_markdown(page, view, *at, text, id.as_ref()),
+            } => self.write_paste_markdown(page, view, (*at, *delete), text),
             Mutation::SetCodeLanguage {
                 page,
                 block,
@@ -481,12 +481,8 @@ impl<S: Store> Workspace<S> {
                 block,
                 row,
                 place,
-                group,
-                from,
-            } => {
-                let group = group.as_ref().map(|group| (group, from.as_ref()));
-                self.write_move_view_row(page, view, (block, row), place, group)
-            }
+                ..
+            } => self.write_move_view_row(page, view, (block, row), place, mutation.regrouped()),
             Mutation::DeleteTable { block } => self.write_delete_table(block),
             Mutation::RenameDatabase { block, name } => self.write_table_field(block, NAME, name),
             Mutation::SetTableIcon { block, icon } => {
@@ -611,20 +607,27 @@ impl<S: Store> Workspace<S> {
                 place,
                 cells,
             } => {
-                let (doc, index) = self.table_index(block)?;
-                let row = database::add_row(doc, index, block, place.as_ref())?;
-                let mut written = table_changed(block, Some(Created::Row(row.clone())));
-                for (field, value) in cells {
-                    written.absorb(self.write_set_cell(block, &row, field, value)?);
-                }
-                Ok(written)
+                let row = self.write_row(block, place.as_ref(), cells)?;
+                Ok(table_changed(block, Some(Created::Row(row))))
+            }
+            Mutation::AddRows { block, rows } => {
+                let made: Vec<_> = rows
+                    .iter()
+                    .map(|cells| self.write_row(block, crate::Place::Last, cells))
+                    .collect::<Result<_, _>>()?;
+                Ok(table_changed(block, Some(Created::Rows(made))))
             }
             Mutation::SetCells { block, row, cells } => {
-                let mut written = table_changed(block, None);
-                for (field, value) in cells {
-                    written.absorb(self.write_set_cell(block, row, field, value)?);
+                self.write_cells(block, row, cells)?;
+                Ok(table_changed(block, None))
+            }
+            Mutation::SetRows { block, sets } => {
+                for (rows, cells) in sets {
+                    for row in rows {
+                        self.write_cells(block, row, cells)?;
+                    }
                 }
-                Ok(written)
+                Ok(table_changed(block, None))
             }
             Mutation::ChangeValues {
                 block,
@@ -647,14 +650,10 @@ impl<S: Store> Workspace<S> {
                 Ok(written)
             }
             Mutation::MoveRow {
-                block,
-                row,
-                place,
-                group,
-                from,
+                block, row, place, ..
             } => {
-                if let Some((field, value)) = group {
-                    self.write_drag(block, row, field, from.as_ref(), value)?;
+                for (field, from, to) in mutation.regrouped() {
+                    self.write_drag(block, row, field, from, to)?;
                 }
                 let (doc, index) = self.table_index(block)?;
                 database::move_row(doc, index, block, row, place.as_ref())?;
@@ -668,14 +667,9 @@ impl<S: Store> Workspace<S> {
                 apart,
             } => self.write_move_rows((from, rows), to, fields, *apart),
             Mutation::RemoveRow { block, row } => {
-                let page = self.row_page(block, row)?;
-                let (doc, index) = self.table_index(block)?;
-                database::remove_row(doc, index, block, row)?;
-                let mut written = table_changed(block, None);
-                self.leave_row_page(&page, &mut written)?;
-                written.index.extend(self.uncommented(&page)?);
-                Ok(written)
+                self.write_remove_rows(block, std::slice::from_ref(row))
             }
+            Mutation::RemoveRows { block, rows } => self.write_remove_rows(block, rows),
             Mutation::SetCell {
                 block,
                 row,
@@ -723,7 +717,7 @@ impl<S: Store> Workspace<S> {
                 view,
                 tab,
                 group,
-            } => self.write_tab(page, view, tab, |setup| setup.group.clone_from(group)),
+            } => self.write_tab(page, view, tab, |setup| setup.set_group(group.as_ref())),
             Mutation::SetTabCards {
                 page,
                 view,
@@ -781,6 +775,28 @@ impl<S: Store> Workspace<S> {
                 tab,
                 folded,
             } => self.write_tab(page, view, tab, |setup| setup.folded.clone_from(folded)),
+            Mutation::SetTabSubGroup {
+                page,
+                view,
+                tab,
+                group,
+            } => self.write_tab(page, view, tab, |setup| setup.sub_group.clone_from(group)),
+            Mutation::SetTabSubFolded {
+                page,
+                view,
+                tab,
+                folded,
+            } => self.write_tab(page, view, tab, |setup| setup.sub_folded.clone_from(folded)),
+            Mutation::SetTabLimit {
+                page,
+                view,
+                tab,
+                field,
+                value,
+                rows,
+            } => self.write_tab(page, view, tab, |setup| {
+                setup.set_limit(field, value, *rows)
+            }),
             Mutation::MoveTab {
                 page,
                 view,

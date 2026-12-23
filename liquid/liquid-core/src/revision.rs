@@ -32,7 +32,7 @@ pub(crate) struct Known<'a> {
 }
 
 impl<'a> Known<'a> {
-    fn of(actions: &'a HashMap<ActionId, Action>) -> Self {
+    pub(crate) fn of(actions: &'a HashMap<ActionId, Action>) -> Self {
         Self {
             actions: Some(actions),
             older: HashMap::new(),
@@ -55,22 +55,33 @@ pub(crate) type Parts = HashMap<Document, Part>;
 #[derive(Default)]
 pub(crate) struct Listed {
     ids: HashSet<(crate::Found, String)>,
-    pages: HashSet<PageId>,
+    pages: HashMap<PageId, Option<BlockId>>,
 }
 
 impl Listed {
-    fn page(&mut self, page: PageId) {
+    fn page(&mut self, page: PageId, table: Option<&BlockId>) {
         self.ids.insert((crate::Found::Page, page.to_string()));
-        self.pages.insert(page);
+        self.pages.insert(page, table.cloned());
+    }
+
+    fn without<'a>(&'a self, other: &'a Self) -> impl Iterator<Item = &'a PageId> {
+        let pages = self.pages.keys();
+        pages.filter(|page| !other.pages.contains_key(*page))
+    }
+
+    fn holds_anew(&self, page: &PageId, before: &Self) -> bool {
+        let written = (crate::Found::Page, page.to_string());
+        let stays = before.ids.contains(&written) && before.pages.get(page) == self.pages.get(page);
+        self.ids.contains(&written) && !stays
     }
 
     fn row(&mut self, table: &BlockId, row: &Indexed) {
         let key = row_key(table, &row.id);
         self.ids.insert((crate::Found::Row, key));
         if row.written {
-            self.page(row.page_in(table));
+            self.page(row.page_in(table), Some(table));
         } else {
-            self.pages.insert(row.page_in(table));
+            self.pages.insert(row.page_in(table), Some(table.clone()));
         }
     }
 }
@@ -133,6 +144,11 @@ pub struct Version {
 pub(crate) struct RowPage {
     pub(crate) places: Vec<RowAt>,
     pub(crate) text: Vec<Document>,
+}
+
+enum Own<'a> {
+    Row(RowPage),
+    Title(&'a PageId, Vec<Document>),
 }
 
 fn typing(action: &Action) -> Option<&BlockId> {
@@ -203,8 +219,8 @@ pub(crate) fn quoted(name: &str) -> String {
 fn purged_title(kind: &str) -> &'static str {
     match kind {
         "EditText" | "AddSection" | "EditSection" | "BreakSection" | "JoinSection" => "Edited text",
-        "SetCell" | "SetCells" | "ChangeValues" | "AddRow" | "RemoveRow" | "MoveRow"
-        | "AddViewRow" | "MoveViewRow" => "Changed rows",
+        "SetCell" | "SetCells" | "SetRows" | "ChangeValues" | "AddRow" | "AddRows"
+        | "RemoveRow" | "RemoveRows" | "MoveRow" | "AddViewRow" | "MoveViewRow" => "Changed rows",
         "AddSource"
         | "RenameSource"
         | "RemoveSource"
@@ -229,22 +245,29 @@ impl<S: Store> Workspace<S> {
     pub fn entries(&mut self, query: &EntryQuery) -> Result<Entries, Error> {
         let (documents, own) = match &query.page {
             Some(page) => {
-                let (mut documents, mut own) = self.page_history(page)?;
+                let (mut documents, row) = self.page_history(page)?;
                 let comments = Document::Comments(page.clone());
-                if let Some(own) = &mut own {
-                    own.text.push(comments.clone());
-                }
-                documents.push(comments);
+                documents.push(comments.clone());
+                let own = match row {
+                    Some(mut row) => {
+                        row.text.push(comments);
+                        Some(Own::Row(row))
+                    }
+                    None => match self.area_of(page) {
+                        Ok(area) => {
+                            let content = documents.clone();
+                            documents.push(Document::Area(area));
+                            Some(Own::Title(page, content))
+                        }
+                        Err(Error::NotFound) => None,
+                        Err(error) => return Err(error),
+                    },
+                };
                 (Some(documents), own)
             }
             None => (None, None),
         };
-        let pending: HashSet<ActionId> = self
-            .store
-            .reviews()?
-            .into_iter()
-            .map(|action| action.id)
-            .collect();
+        let pending: HashSet<ActionId> = self.store.review_ids()?.into_iter().collect();
         let mut listed: Vec<Action> = Vec::new();
         let mut before = query.before.clone();
         let mut starts = 0;
@@ -277,7 +300,12 @@ impl<S: Store> Workspace<S> {
                         .as_ref()
                         .is_none_or(|block| self.touches_block(&action, block))
                     && match &own {
-                        Some(own) => self.concerns_row_page(&action, own)?,
+                        Some(Own::Row(own)) => self.concerns_row_page(&action, own)?,
+                        Some(Own::Title(page, content)) => {
+                            let written =
+                                |(document, _): &(Document, _)| content.contains(document);
+                            action.changes.iter().any(written) || self.retitles(&action, page)?
+                        }
                         None => true,
                     };
                 if !shown {
@@ -292,15 +320,11 @@ impl<S: Store> Workspace<S> {
                 break;
             }
         }
-        let oldest: Vec<ActionId> = listed
-            .last()
-            .map(|action| action.id.clone())
-            .into_iter()
-            .collect();
-        let recent = self.reaching(&oldest)?;
-        let undone = undone(&recent);
-        let reverters = reverters(&recent);
-        let known: HashMap<ActionId, Action> = recent
+        let ids: Vec<ActionId> = listed.iter().map(|action| action.id.clone()).collect();
+        let targeting = self.store.targeting(&ids)?;
+        let undone = undone(&targeting);
+        let reverters = reverters(&targeting);
+        let known: HashMap<ActionId, Action> = targeting
             .into_iter()
             .chain(listed.iter().cloned())
             .map(|action| (action.id.clone(), action))
@@ -446,6 +470,7 @@ impl<S: Store> Workspace<S> {
             return Ok(None);
         };
         let mut undoes: HashMap<Document, HashSet<(automerge::ObjId, String)>> = HashMap::new();
+        let mut turned: HashSet<automerge::ObjId> = HashSet::new();
         for (document, hash) in recent
             .iter()
             .filter(|action| ids.contains(&action.id))
@@ -455,6 +480,8 @@ impl<S: Store> Workspace<S> {
                 continue;
             };
             let keys = crate::patch::touched(&patches);
+            let deletes = keys.iter().filter(|(_, key)| key == DELETED);
+            turned.extend(deletes.map(|(entry, _)| entry.clone()));
             let holders = patches.iter().flat_map(|patch| &patch.path);
             let holders = holders.map(|(holder, _)| (holder.clone(), DELETED.to_owned()));
             let undoes = undoes.entry(document.clone()).or_default();
@@ -473,9 +500,11 @@ impl<S: Store> Workspace<S> {
                 let Some(patches) = self.patches_of(document, hash)? else {
                     continue;
                 };
-                if crate::patch::touched(&patches)
-                    .iter()
-                    .any(|key| keys.contains(key))
+                let mut holders = patches.iter().flat_map(|patch| &patch.path);
+                if holders.any(|(holder, _)| turned.contains(holder))
+                    || crate::patch::touched(&patches)
+                        .iter()
+                        .any(|key| keys.contains(key))
                 {
                     let titles = self.page_titles()?;
                     let known: HashMap<ActionId, Action> = recent
@@ -762,6 +791,9 @@ impl<S: Store> Workspace<S> {
                 | Mutation::SetTabFilter { page: on, .. }
                 | Mutation::SetTabTotal { page: on, .. }
                 | Mutation::SetTabFolded { page: on, .. }
+                | Mutation::SetTabSubGroup { page: on, .. }
+                | Mutation::SetTabSubFolded { page: on, .. }
+                | Mutation::SetTabLimit { page: on, .. }
                 | Mutation::MoveTab { page: on, .. }
                 | Mutation::RemoveTab { page: on, .. }
                 | Mutation::RenameView { page: on, .. }
@@ -831,6 +863,16 @@ impl<S: Store> Workspace<S> {
                 }
                 Mutation::RemoveRow { block, .. } => {
                     format!("Deleted a row of {}", table(self, block))
+                }
+                Mutation::AddRows { block, rows } => {
+                    format!("Added {} rows to {}", rows.len(), table(self, block))
+                }
+                Mutation::SetRows { block, sets } => {
+                    let rows: usize = sets.iter().map(|(rows, _)| rows.len()).sum();
+                    format!("Changed {rows} rows of {}", table(self, block))
+                }
+                Mutation::RemoveRows { block, rows } => {
+                    format!("Deleted {} rows of {}", rows.len(), table(self, block))
                 }
                 Mutation::MoveRows {
                     from,
@@ -1033,19 +1075,15 @@ impl<S: Store> Workspace<S> {
         }
         match &action.operation {
             Operation::Mutation(mutation) => {
-                let is_own = |table: &BlockId, row: &RowId| {
+                if let Some((table, rows)) = mutation.rows() {
                     let mut places = own.places.iter();
-                    places.any(|(known, place)| known == table && place == row)
-                };
-                if let Some((table, row)) = mutation.row() {
-                    return Ok(is_own(table, row));
-                }
-                if let Mutation::MoveRows { from, rows, .. } = mutation {
-                    return Ok(rows.iter().any(|row| is_own(from, row)));
+                    return Ok(places.any(|(known, row)| known == table && rows.contains(&row)));
                 }
                 if matches!(
                     mutation,
-                    Mutation::AddRow { .. } | Mutation::AddViewRow { .. }
+                    Mutation::AddRow { .. }
+                        | Mutation::AddRows { .. }
+                        | Mutation::AddViewRow { .. }
                 ) {
                     return self.any_place(own, |w, table, row| w.adds_row(action, table, row));
                 }
@@ -1122,11 +1160,7 @@ impl<S: Store> Workspace<S> {
     }
 
     pub(crate) fn actions(&mut self, ids: &[ActionId]) -> Result<Vec<Action>, Error> {
-        let recent = self.reaching(ids)?;
-        let mut found: Vec<Action> = recent
-            .into_iter()
-            .filter(|action| ids.contains(&action.id))
-            .collect();
+        let mut found = self.store.actions(ids)?;
         if found.len() != ids.len() {
             return Err(Error::NotFound);
         }
@@ -1268,7 +1302,7 @@ impl<S: Store> Workspace<S> {
                 Document::Area(area) => {
                     for page in self.pages(area)? {
                         if holds(part, page.id.as_str()) {
-                            held.page(page.id);
+                            held.page(page.id, None);
                         }
                     }
                     let sources = crate::source::live_ids(self.doc(document)?);
@@ -1344,15 +1378,15 @@ impl<S: Store> Workspace<S> {
                 index.extend(self.unindexed_page(&PageId::stored(id))?);
             }
         }
-        for (found, id) in after.ids.difference(&before.ids) {
-            if *found == crate::Found::Page {
-                index.extend(self.page_text(&PageId::stored(id))?);
+        for page in after.pages.keys() {
+            if after.holds_anew(page, &before) {
+                index.extend(self.page_text(page)?);
             }
         }
-        for page in before.pages.difference(&after.pages) {
+        for page in before.without(&after) {
             index.extend(self.uncommented(page)?);
         }
-        for page in after.pages.difference(&before.pages) {
+        for page in after.without(&before) {
             index.extend(self.comment_writes(page, None)?);
         }
         changed.dedup();
@@ -1367,8 +1401,9 @@ impl<S: Store> Workspace<S> {
     ) -> Result<Vec<IndexWrite>, Error> {
         let mut index = self.row_writes(table, Some(rows))?;
         if named {
+            let changed = rows.iter().cloned().collect();
             for linker in self.link_dependents(table)? {
-                let linking = self.linking_rows(&linker, table, Some(rows))?;
+                let linking = self.linking_rows(&linker, table, Some(&changed))?;
                 index.extend(self.row_writes(&linker, Some(&linking))?);
             }
         }

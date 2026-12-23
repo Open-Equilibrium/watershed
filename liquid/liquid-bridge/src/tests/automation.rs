@@ -68,6 +68,7 @@ fn an_automation_saved_as_read_keeps_its_linked_rows() {
             page: false,
             shown_id: None,
             table: None,
+            moved: None,
         }],
         ..cell(BridgeCellKind::Links)
     };

@@ -4,18 +4,19 @@ import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/rust/api/github.dart';
 import 'package:liquid/src/rust/api/handoff.dart';
 import 'package:liquid/src/rust/api/source.dart';
-import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/theme/theme.dart';
 import 'package:liquid/src/workspace/repository_source_actions.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 
 import 'fake_backend.dart';
-import 'fake_workspace.dart';
 import 'focus_kit.dart';
 import 'repository_kit.dart';
 
-const _open = OpenPage.repository(repositoryArea, 'source-1', .pullRequests);
+const _brandRepository = BridgeSourceRepository(
+  owner: 'studio-north',
+  name: 'brand',
+);
 
 const _brand = BridgeGitHubRepository(
   nameWithOwner: 'studio-north/brand',
@@ -25,14 +26,14 @@ const _brand = BridgeGitHubRepository(
 );
 
 void main() {
-  late FakeWorkspace fake;
+  late CoreRepository core;
   late WorkspaceState workspace;
   late FakeAgentHost host;
   late SessionState session;
 
   setUp(() {
-    fake = repositoryWorkspace();
-    workspace = WorkspaceState(fake);
+    core = CoreRepository();
+    workspace = WorkspaceState(core.bridge);
     host = FakeAgentHost()
       ..lookups['studio-north/brand'] = const BridgeGitHubRepositoryLookup(
         repository: _brand,
@@ -67,7 +68,7 @@ void main() {
         context,
         sessions: session,
         workspace: workspace,
-        open: _open,
+        open: core.page(),
       );
     });
     await tester.enterText(find.byType(TextField), 'studio-north/brand');
@@ -80,12 +81,7 @@ void main() {
       'Source at it', (tester) async {
     await chooseBrand(tester);
 
-    expect(fake.repositoryChanges, [
-      (
-        'source-1',
-        const BridgeSourceRepository(owner: 'studio-north', name: 'brand'),
-      ),
-    ]);
+    expect(core.sourcesOf(core.area).single.repository, _brandRepository);
   });
 
   testWidgets('Change repository… looks the repository up through the '
@@ -98,10 +94,10 @@ void main() {
         repository: _brand,
       );
     await session.addHost('ws://build.local:3774', build);
-    fake.readThroughs[repositorySource] = 'env-build';
+    await core.bridge.setReadThrough(sourceId: core.source, host: 'env-build');
     await chooseBrand(tester);
 
-    expect(fake.repositoryChanges, hasLength(1));
+    expect(core.sourcesOf(core.area).single.repository, _brandRepository);
   });
 
   testWidgets('Change repository… reads through a host with a checkout of '
@@ -119,34 +115,20 @@ void main() {
           ),
         ],
     );
-    fake.readThroughs[repositorySource] = host.environment;
+    await core.bridge.setReadThrough(
+      sourceId: core.source,
+      host: host.environment,
+    );
     await chooseBrand(tester);
 
-    expect(fake.repositoryChanges, hasLength(1));
-    expect(fake.readThroughs[repositorySource], 'env-build');
+    expect(core.sourcesOf(core.area).single.repository, _brandRepository);
+    expect(core.readThroughOf(core.source), 'env-build');
   });
 
   testWidgets('Change repository… to a repository another Source shows is '
       'Already added and cannot be chosen', (tester) async {
-    workspace.areas.value = const [
-      BridgeArea(id: repositoryArea, name: 'Library'),
-    ];
-    (workspace.sources(
-      repositoryArea,
-    ) as ValueNotifier<List<BridgeSource>>).value = [
-      watershedSource,
-      const BridgeSource(
-        id: 'source-2',
-        name: 'brand',
-        kind: .repository,
-        repository: BridgeSourceRepository(
-          owner: 'studio-north',
-          name: 'brand',
-        ),
-        protected: false,
-        gone: false,
-      ),
-    ];
+    core.addRepository(core.area, _brandRepository);
+    await workspace.start(show: false);
     await chooseBrand(tester, submit: false);
 
     expectOne(find.text('Already added'));
@@ -155,15 +137,14 @@ void main() {
   });
 
   test('a refused Change keeps the open list of the Source working', () async {
-    fake.refuseRepositoryChange = 'Already added';
-    final list = workspace.repositoryLists.of('source-1/pullRequests/open');
-    await workspace.changeRepository(
-      'source-1',
-      const BridgeSourceRepository(owner: 'studio-north', name: 'brand'),
+    core.addRepository(core.area, _brandRepository);
+    final list = workspace.repositoryLists.of(
+      '${core.source}/pullRequests/open',
     );
+    await workspace.changeRepository(core.source, _brandRepository);
     expect(
       identical(
-        workspace.repositoryLists.of('source-1/pullRequests/open'),
+        workspace.repositoryLists.of('${core.source}/pullRequests/open'),
         list,
       ),
       isTrue,
@@ -173,12 +154,14 @@ void main() {
 
   test('changing Read through drops the Source’s cached lists so the next '
       'read binds to the new host', () async {
-    final before = workspace.repositoryLists.of('source-1/pullRequests/open');
-    await workspace.setReadThrough('source-1', 'other-host');
-    expect(fake.readThroughs['source-1'], 'other-host');
+    final before = workspace.repositoryLists.of(
+      '${core.source}/pullRequests/open',
+    );
+    await workspace.setReadThrough(core.source, 'other-host');
+    expect(core.readThroughOf(core.source), 'other-host');
     expect(
       identical(
-        workspace.repositoryLists.of('source-1/pullRequests/open'),
+        workspace.repositoryLists.of('${core.source}/pullRequests/open'),
         before,
       ),
       isFalse,
@@ -187,28 +170,27 @@ void main() {
 
   testWidgets('Remove Source… names the rows and View tabs that go, removes '
       'only the link and drops the Source’s cached rows', (tester) async {
-    (workspace.sources(
-      repositoryArea,
-    ) as ValueNotifier<List<BridgeSource>>).value = [
-      watershedSource,
-    ];
-    final before = workspace.repositoryLists.of('source-1/pulls/open');
+    await workspace.start(show: false);
+    final before = workspace.repositoryLists.of('${core.source}/pulls/open');
     Future<void> ask() => mount(tester, (context) async {
-      await removeRepositorySource(context, workspace, _open);
+      await removeRepositorySource(context, workspace, core.page());
     });
 
     await ask();
     await tap(tester, find.text('Cancel'));
-    expect(fake.sourceList[repositoryArea], isNot(isEmpty));
+    expect(core.sourcesOf(core.area), isNot(isEmpty));
 
     await ask();
     expectOne(find.textContaining('View tabs'));
     expectOne(find.textContaining('Nothing on GitHub changes'));
     await tap(tester, find.text('Remove Source'));
 
-    expect(fake.sourceList[repositoryArea], isEmpty);
+    expect(core.sourcesOf(core.area), isEmpty);
     expect(
-      identical(workspace.repositoryLists.of('source-1/pulls/open'), before),
+      identical(
+        workspace.repositoryLists.of('${core.source}/pulls/open'),
+        before,
+      ),
       isFalse,
     );
   });

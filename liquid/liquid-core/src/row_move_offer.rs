@@ -276,8 +276,9 @@ impl<S: Store> Workspace<S> {
             comments += self.commented()?.on(&page).len();
         }
         let mut linking = 0;
+        let leaving = rows.iter().cloned().collect();
         for linker in self.link_dependents(from)? {
-            linking += self.linking_rows(&linker, from, Some(rows))?.len();
+            linking += self.linking_rows(&linker, from, Some(&leaving))?.len();
         }
         let areas = [self.live_table_area(from)?, self.live_table_area(to)?];
         let named = self.areas()?;

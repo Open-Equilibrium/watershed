@@ -551,17 +551,18 @@ jobs:
       - *setup-done
       - *pub-get
 
-      - name: Test the Liquid app
+      # The Linux shards run the full suite.
+      - name: Run the platform-dependent Liquid app tests
         if: needs.scope.outputs.flutter == 'true' || github.event_name == 'push'
-        run: node scripts/gate.mjs --ci flutter
+        run: node scripts/gate.mjs --ci flutter-platform
 
       - name: Check the Liquid key helper
         if: needs.scope.outputs.macos_app == 'true' || github.event_name == 'push'
         run: sh liquid/app/macos/LiquidKey/test.sh
 
-      - name: Install the pinned Office viewer
+      - name: Install the pinned viewers
         if: needs.scope.outputs.macos_app == 'true' || github.event_name == 'push'
-        run: node scripts/install-office-viewer.mjs
+        run: node scripts/install-viewers.mjs
 
       # Also generates the Flutter configuration that the RunnerTests step below needs.
       - name: Build the Liquid macOS app

@@ -546,8 +546,16 @@ extension _TableBlockGrid on _TableBlockState {
                       ),
                     );
                   }
-                  if (at?.group case final index? when grouped != null) {
-                    final group = lines!.groups[index];
+                  if (at?.head case final head? when grouped != null) {
+                    final sub = head.sub;
+                    final group = sub?.group ?? head.group;
+                    final onto = (
+                      group: head.group.value,
+                      sub: sub?.group.value,
+                    );
+                    final shut = sub == null
+                        ? folds(_tab.folded, group.value)
+                        : folds(_tab.subFolded, group.value);
                     return ListenableBuilder(
                       listenable: _sideways,
                       builder: (context, _) => Padding(
@@ -556,28 +564,27 @@ extension _TableBlockGrid on _TableBlockState {
                         ),
                         child: DragTarget<String>(
                           onWillAcceptWithDetails: (offered) =>
-                              _groupRefusal(offered.data, group.value) == null,
-                          onAcceptWithDetails: (dropped) => unawaited(
-                            _groupDropped(dropped.data, group.value),
-                          ),
+                              _groupRefusal(offered.data, onto) == null,
+                          onAcceptWithDetails: (dropped) =>
+                              unawaited(_groupDropped(dropped.data, onto)),
                           builder: (context, _, refused) => GroupHeader(
                             note: switch (refused.firstOrNull) {
-                              final String row => _groupRefusal(
-                                row,
-                                group.value,
-                              ),
+                              final String row => _groupRefusal(row, onto),
                               _ => null,
                             },
                             label: GroupLabel(
-                              field: grouped,
+                              field: sub == null ? grouped : _splitting!,
                               value: group.value,
                               days: days,
                               numbers: numbers,
                               unit: groupUnitOf(_tab),
                             ),
-                            count: group.count,
-                            folded: folds(_tab, group.value),
-                            onToggle: () => _toggleFold(group.value),
+                            count: head.count,
+                            nested: sub != null,
+                            folded: shut,
+                            onToggle: () => sub == null
+                                ? _toggleFold(group.value)
+                                : _toggleSubFold(group.value),
                             numbers: numbers,
                           ),
                         ),

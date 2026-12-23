@@ -10,7 +10,7 @@ import 'media.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
 
 class BridgeCell {
   final BridgeCellKind kind;
@@ -297,6 +297,30 @@ class BridgeGroup {
           totals == other.totals;
 }
 
+class BridgeGroupLimit {
+  final String field;
+  final BridgeCell value;
+  final PlatformInt64 rows;
+
+  const BridgeGroupLimit({
+    required this.field,
+    required this.value,
+    required this.rows,
+  });
+
+  @override
+  int get hashCode => field.hashCode ^ value.hashCode ^ rows.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeGroupLimit &&
+          runtimeType == other.runtimeType &&
+          field == other.field &&
+          value == other.value &&
+          rows == other.rows;
+}
+
 enum BridgeGroupUnit { day, week, month }
 
 enum BridgeLayout { table, board, calendar }
@@ -307,6 +331,7 @@ class BridgeLinkedRow {
   final bool page;
   final String? shownId;
   final String? table;
+  final String? moved;
 
   const BridgeLinkedRow({
     required this.id,
@@ -314,6 +339,7 @@ class BridgeLinkedRow {
     this.page = false,
     this.shownId,
     this.table,
+    this.moved,
   });
 
   @override
@@ -322,7 +348,8 @@ class BridgeLinkedRow {
       name.hashCode ^
       page.hashCode ^
       shownId.hashCode ^
-      table.hashCode;
+      table.hashCode ^
+      moved.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -333,7 +360,8 @@ class BridgeLinkedRow {
           name == other.name &&
           page == other.page &&
           shownId == other.shownId &&
-          table == other.table;
+          table == other.table &&
+          moved == other.moved;
 }
 
 enum BridgeMatch {
@@ -408,6 +436,26 @@ class BridgeOption {
           color == other.color;
 }
 
+class BridgeRegroup {
+  final String field;
+  final BridgeCell value;
+  final BridgeCell? from;
+
+  const BridgeRegroup({required this.field, required this.value, this.from});
+
+  @override
+  int get hashCode => field.hashCode ^ value.hashCode ^ from.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeRegroup &&
+          runtimeType == other.runtimeType &&
+          field == other.field &&
+          value == other.value &&
+          from == other.from;
+}
+
 class BridgeRow {
   final String id;
   final List<BridgeFieldCell> cells;
@@ -465,6 +513,76 @@ class BridgeSort {
           descending == other.descending;
 }
 
+class BridgeSubCell {
+  final PlatformInt64 at;
+  final PlatformInt64 count;
+  final List<BridgeRow> rows;
+
+  const BridgeSubCell({
+    required this.at,
+    required this.count,
+    required this.rows,
+  });
+
+  @override
+  int get hashCode => at.hashCode ^ count.hashCode ^ rows.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeSubCell &&
+          runtimeType == other.runtimeType &&
+          at == other.at &&
+          count == other.count &&
+          rows == other.rows;
+}
+
+class BridgeSubGroup {
+  final BridgeGroup group;
+  final List<BridgeSubCell> cells;
+
+  const BridgeSubGroup({required this.group, required this.cells});
+
+  @override
+  int get hashCode => group.hashCode ^ cells.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeSubGroup &&
+          runtimeType == other.runtimeType &&
+          group == other.group &&
+          cells == other.cells;
+}
+
+class BridgeSubGrouping {
+  final String field;
+  final List<BridgeCell> folded;
+  final List<BridgeCell> hidden;
+  final PlatformInt64 most;
+
+  const BridgeSubGrouping({
+    required this.field,
+    required this.folded,
+    required this.hidden,
+    required this.most,
+  });
+
+  @override
+  int get hashCode =>
+      field.hashCode ^ folded.hashCode ^ hidden.hashCode ^ most.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeSubGrouping &&
+          runtimeType == other.runtimeType &&
+          field == other.field &&
+          folded == other.folded &&
+          hidden == other.hidden &&
+          most == other.most;
+}
+
 class BridgeTab {
   final String id;
   final String name;
@@ -478,6 +596,9 @@ class BridgeTab {
   final List<BridgeFilter> filters;
   final List<BridgeCell> folded;
   final List<BridgeFieldTotal> totals;
+  final String? subGroup;
+  final List<BridgeCell> subFolded;
+  final List<BridgeGroupLimit> limits;
 
   const BridgeTab({
     required this.id,
@@ -492,6 +613,9 @@ class BridgeTab {
     required this.filters,
     required this.folded,
     required this.totals,
+    this.subGroup,
+    this.subFolded = const [],
+    this.limits = const [],
   });
 
   @override
@@ -507,7 +631,10 @@ class BridgeTab {
       sorts.hashCode ^
       filters.hashCode ^
       folded.hashCode ^
-      totals.hashCode;
+      totals.hashCode ^
+      subGroup.hashCode ^
+      subFolded.hashCode ^
+      limits.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -525,7 +652,10 @@ class BridgeTab {
           sorts == other.sorts &&
           filters == other.filters &&
           folded == other.folded &&
-          totals == other.totals;
+          totals == other.totals &&
+          subGroup == other.subGroup &&
+          subFolded == other.subFolded &&
+          limits == other.limits;
 }
 
 enum BridgeTotal { sum, average, count, min, max, empty, filled, formula }

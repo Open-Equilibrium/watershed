@@ -314,6 +314,14 @@ pub(crate) fn create(doc: &mut AutoCommit, block: &BlockId) -> Result<(), Error>
     Ok(())
 }
 
+pub(crate) fn begin(doc: &mut AutoCommit, entry: &ObjId) -> Result<bool, Error> {
+    let lacks = model::child(doc, entry, ELEMENTS).is_none();
+    if lacks {
+        doc.put_object(entry, ELEMENTS, ObjType::Map)?;
+    }
+    Ok(lacks)
+}
+
 fn holder(doc: &AutoCommit, block: &BlockId) -> Result<(ObjId, bool), Error> {
     if let Some(entry) = model::of_kind(doc, block.as_str(), BlockKind::Whiteboard) {
         return Ok((entry, false));
@@ -322,12 +330,9 @@ fn holder(doc: &AutoCommit, block: &BlockId) -> Result<(ObjId, bool), Error> {
     Ok((entry, true))
 }
 
-fn elements_for_writing(doc: &mut AutoCommit, block: &BlockId) -> Result<(ObjId, ObjId), Error> {
+fn elements_for_writing(doc: &AutoCommit, block: &BlockId) -> Result<(ObjId, ObjId), Error> {
     let (entry, _) = holder(doc, block)?;
-    let elements = match model::child(doc, &entry, ELEMENTS) {
-        Some(elements) => elements,
-        None => doc.put_object(&entry, ELEMENTS, ObjType::Map)?,
-    };
+    let elements = model::child(doc, &entry, ELEMENTS).ok_or(Error::NotFound)?;
     Ok((entry, elements))
 }
 

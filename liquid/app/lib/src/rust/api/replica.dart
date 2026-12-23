@@ -23,6 +23,7 @@ import 'moving.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
+import 'reader.dart';
 import 'role.dart';
 import 'section.dart';
 import 'session.dart';
@@ -334,6 +335,10 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
     String? role,
   });
 
+  BridgeReader pagesReader({required String area});
+
+  BridgeReader pendingReader();
+
   Future<List<BridgeRan>> press({
     required String table,
     required String row,
@@ -363,7 +368,7 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
 
   Future<String?> readThrough({required String sourceId});
 
-  Future<bool> redo();
+  Future<BridgeLeft?> redo();
 
   Future<bool> refuseStart({required String start, required String reason});
 
@@ -380,7 +385,7 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
 
   Future<void> renameSource({required String sourceId, required String name});
 
-  Future<void> restore({required String page, required String to});
+  Future<BridgeLeft?> restore({required String page, required String to});
 
   Future<void> restoreFields({required String page, required String to});
 
@@ -416,6 +421,8 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
     required String attachment,
     required String path,
   });
+
+  BridgeReader sectionReader({required String page, required String block});
 
   Future<void> sendAppEvent({
     required PlatformInt64 view,
@@ -484,7 +491,7 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
 
   Future<List<BridgePending>> toReview();
 
-  Future<bool> undo();
+  Future<BridgeLeft?> undo();
 
   Future<bool> unsendStart({required String start, required String thread});
 

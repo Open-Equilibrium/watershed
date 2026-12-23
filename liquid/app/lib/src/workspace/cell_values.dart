@@ -2,6 +2,7 @@ import 'package:intl/intl.dart';
 
 import '../rust/api/database.dart';
 import '../rust/api/media.dart';
+import 'lookup.dart';
 
 const emptyValue = BridgeCell(
   links: [],
@@ -30,6 +31,30 @@ List<String> heldValues(BridgeCell? cell) => switch (cell?.kind) {
   _ => const [],
 };
 
+String? heldName(BridgeField field, BridgeCell? held, String id) =>
+    field.options.byId(id)?.name ??
+    held?.links.where((link) => link.id == id).firstOrNull?.name;
+
+String groupKey(BridgeCell value) => [
+  value.kind.name,
+  ?value.text,
+  if (value.kind == .number) value.number,
+  if (value.checked) value.checked,
+  for (final link in value.links) link.id,
+].join(' ');
+
+bool sameGroup(BridgeCell a, BridgeCell b) => groupKey(a) == groupKey(b);
+
+BridgeCell unnamed(BridgeCell value) => value.links.isEmpty
+    ? value
+    : _cell(
+        .links,
+        links: [
+          for (final link in value.links)
+            BridgeLinkedRow(id: link.id, name: ''),
+        ],
+      );
+
 BridgeCell toggledValue(BridgeField field, BridgeCell? value, String option) {
   final held = heldValues(value);
   return optionsValue([
@@ -57,8 +82,9 @@ BridgeCell _cell(
   bool checked = false,
   List<BridgeMedia> files = const [],
   List<String> options = const [],
+  List<BridgeLinkedRow> links = const [],
 }) => BridgeCell(
-  links: const [],
+  links: links,
   options: options,
   kind: kind,
   text: text,

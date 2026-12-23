@@ -530,6 +530,7 @@ impl<S: Store> Workspace<S> {
         }
         let mut after: Option<ViewId> = None;
         self.write_lines(page, &mut after, &mut lines, written)?;
+        written.touched.push(Document::Page(page.clone()));
         for file in files {
             let made = self.write_add_media_block(
                 page,
@@ -611,6 +612,17 @@ impl<S: Store> Workspace<S> {
             index.reread(doc, &table, &rows)?;
             written.touched.push(Document::Table(table.clone()));
             written.changed.push(Changed::Table(table));
+        }
+        for row in &made {
+            let page = self.row_page(to, row)?;
+            if self
+                .table_index(to)?
+                .1
+                .at(row)
+                .is_some_and(|row| row.written)
+            {
+                written.index.extend(self.page_text(&page)?);
+            }
         }
         self.relink_table(to)?;
         written.touched.push(Document::Workspace);

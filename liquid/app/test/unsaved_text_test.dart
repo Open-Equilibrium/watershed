@@ -85,7 +85,7 @@ void main() {
       stored: () => titleOf(0),
     ),
     'a Chart title': (
-      parts: const [ChartPart(BridgeChartSetup(kind: .bar, value: .count), [])],
+      parts: const [ChartPart(BridgeChartSetup(kind: .bar, value: .count))],
       open: nothing,
       field: titleIn(ChartBlock),
       stored: () => titleOf(0),

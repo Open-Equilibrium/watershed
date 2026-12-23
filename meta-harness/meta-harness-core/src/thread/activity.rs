@@ -4,6 +4,7 @@ use serde_json::{Value, json};
 
 use super::Thread;
 use super::notices::{self, Around, CompactFirst, PromptSuggestion, ThreadFailure};
+use super::record::withdrawn;
 use super::setup::WorktreeSetup;
 use super::tool_use::unwrapped;
 use crate::event::ItemId;
@@ -164,8 +165,7 @@ fn latest_run(projection: &Projection) -> Option<&Value> {
     let mut busy_until = None;
     for run in runs {
         let completed = millis(&run["completedAt"]);
-        let withdrawn = run["status"] == "cancelled" && run["startedAt"].is_null();
-        let outlived = withdrawn && completed.is_some() && busy_until >= completed;
+        let outlived = withdrawn(run) && completed.is_some() && busy_until >= completed;
         if !live(run) && !outlived {
             latest = Some(run);
         }

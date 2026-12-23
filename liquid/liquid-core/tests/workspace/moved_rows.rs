@@ -263,9 +263,56 @@ fn links_to_a_moved_row_show_where_it_is_now() {
     let shown = &rows[0].links[0].1;
     assert_eq!(shown.len(), 1);
     assert_eq!(shown[0].name, "Commas break the export");
-    assert_eq!(shown[0].table.as_ref(), Some(&s.requests));
+    assert_eq!(shown[0].moved.as_ref(), Some(&s.requests));
     let hits = s.w.search("Commas break", Found::Row, 10).unwrap();
     assert_eq!(hits.len(), 2);
+}
+
+#[test]
+fn a_link_to_a_moved_row_still_groups_and_counts_as_a_value() {
+    let mut s = support();
+    let (epics, _) = table(&mut s.w, &s.page, "Epics");
+    let link = linking(&mut s.w, &epics, "Ticket", &s.tickets);
+    let stays = named(&mut s.w, &s.tickets, "Import breaks");
+    let goes = named(&mut s.w, &s.tickets, "CSV export breaks");
+    for ticket in [&goes, &stays] {
+        let epic = named(&mut s.w, &epics, "Import and export");
+        let linked = Cell::Links(vec![ticket.clone()]);
+        set_cell(&mut s.w, &epics, &epic, &link, linked);
+    }
+    named(&mut s.w, &epics, "Billing");
+    let shown = |w: &mut Workspace| {
+        let groups = w.groups(&epics, &all(), &link).unwrap().groups;
+        let groups: Vec<_> = groups
+            .iter()
+            .map(|group| {
+                let name = group.linked.as_ref().map(|linked| linked.name.clone());
+                (name.unwrap_or_default(), group.count)
+            })
+            .collect();
+        let mut filled = all();
+        filled.filters.push(liquid_core::Filter {
+            field: link.clone(),
+            matches: liquid_core::Match::NotEmpty,
+        });
+        (groups, w.rows(&epics, &filled).unwrap().count)
+    };
+    let names = ["", "Import breaks", "CSV export breaks"];
+    let groups: Vec<_> = names.map(|name| (name.to_owned(), 1)).into();
+    assert_eq!(shown(&mut s.w), (groups.clone(), 2));
+
+    let moved = move_rows(&mut s.w, &s.tickets, &[goes], &s.requests, Vec::new());
+    assert_eq!(shown(&mut s.w), (groups.clone(), 2));
+
+    let gone = Mutation::RemoveRows {
+        block: s.requests.clone(),
+        rows: moved,
+    };
+    apply(&mut s.w, gone).unwrap();
+    assert_eq!(
+        shown(&mut s.w),
+        (vec![(String::new(), 2), groups[1].clone()], 1)
+    );
 }
 
 #[test]
@@ -1004,7 +1051,7 @@ fn a_link_to_a_moved_row_stays_when_another_is_taken_out_or_only_one_may_stay() 
 
     let rows = s.w.rows(&epics, &all()).unwrap().rows;
     assert_eq!(rows[0].links[0].1[0].id, first);
-    assert_eq!(rows[0].links[0].1[0].table, Some(s.requests));
+    assert_eq!(rows[0].links[0].1[0].moved, Some(s.requests));
 }
 
 #[test]

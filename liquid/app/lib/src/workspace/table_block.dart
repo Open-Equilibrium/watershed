@@ -285,21 +285,31 @@ class _TableBlockState()
 
   void _forgetRow() => _pendingRow = null;
 
+  String? _broughtRow;
+
   void _findPendingRow() {
     final row = _pendingRow;
-    final count = _rows.count;
-    if (row == null || count == null) return;
-    for (var at = 0; at < count; at++) {
-      final shown = _rows.at(at);
-      if (shown == null) return;
-      if (rowKey(shown) == row) {
-        _pendingRow = null;
-        _cells.select(at, 0);
-        _cells.cellsFocus.requestFocus();
-        return;
-      }
+    if (row == null || _rows.count == null) return;
+    if (_rows.indexWhere((shown) => rowKey(shown) == row) case final at?) {
+      _pendingRow = null;
+      _cells.select(at, 0);
+      _cells.cellsFocus.requestFocus();
+    } else if (_broughtRow != row) {
+      _broughtRow = row;
+      unawaited(_bringRow(row));
     }
-    _pendingRow = null;
+  }
+
+  Future<void> _bringRow(String row) async {
+    int? at;
+    try {
+      at = await _rows.find((shown) => rowKey(shown) == row);
+      if (at != null) await _rows.load(at);
+    } on Object catch (error) {
+      _report(error);
+    }
+    if (_broughtRow == row) _broughtRow = null;
+    if (at == null && _pendingRow == row) _pendingRow = null;
   }
 
   void _lookUpRow() {
@@ -545,9 +555,14 @@ class _TableBlockState()
                     data: data!,
                     tab: _tab,
                     group: _groupOf(database),
+                    subGroup: _subGroupOf(database),
                     search: _search.isEmpty ? null : _search,
                     revision: _revision,
                     onAddGroup: () => unawaited(_addGroupField()),
+                    onHide: _toggleFold,
+                    onFold: _toggleSubFold,
+                    onLimit: (group, rows) =>
+                        _setLimit(_groupOf(database)!.id, group, rows),
                     inputs: _state.pendingPlacementsDropped,
                     height: _fixedHeight,
                   )

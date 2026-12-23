@@ -7,7 +7,7 @@ description: For Liquid Tables: fields, formulas, Views, rows.
 
 Use `"{{LIQ}}"` (quote the path: it contains spaces) for Tables. Run `"{{LIQ}}" help tables` before you write rows.
 
-- Change rows with `"{{LIQ}}" row add|set|rm`; read them with `"{{LIQ}}" table rows`, following its cursor; `"{{LIQ}}" view rows` reads a View, also one over several Tables.
+- Change rows with `"{{LIQ}}" row add|set|rm`; read them with `"{{LIQ}}" table rows`, following its cursor; `"{{LIQ}}" view rows` reads a View, also one over several Tables. Name the fields you need with `--field`, and change many rows with one command.
 - A row with a `page` has a Page of its own: read its fields and text with `"{{LIQ}}" page read <page>`.
 - In a Table with an ID field, `APP-142` names its row wherever a row or its Page is asked for, and `--where ID=APP-142` finds it. New rows get their number by themselves; nobody writes it.
 - Take a row into another Table with `"{{LIQ}}" row move`, never by adding it there and removing it here: it keeps its ID, Page, comments and links. The person decides on it; `--dry-run` shows where each field goes.

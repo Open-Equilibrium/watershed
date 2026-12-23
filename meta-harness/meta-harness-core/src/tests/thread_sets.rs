@@ -1,5 +1,6 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use serde_json::{Value, json};
 use tokio_tungstenite::tungstenite::Message;
@@ -8,7 +9,7 @@ use super::config::command_server;
 use super::fake_t3::{Fake, chunk, fail, ok};
 use super::thread::{follow_answering, projection};
 use super::{Dir, until};
-use crate::config::{Homes, Managed};
+use crate::config::{Catalog, Homes, Managed};
 use crate::service::config::Tools;
 use crate::service::sets::ThreadSets;
 use crate::service::tools::inherited;
@@ -270,18 +271,11 @@ fn north() -> Follows {
 }
 
 fn apply(store: &Store, sets: &Sets) {
-    let next = managed(sets);
-    let mut either = crate::config::tools::load(&store.db()).unwrap();
-    either.servers.extend(next.servers.clone());
-    either.skills.extend(next.skills.clone());
-    either.relayed.extend(next.relayed.clone());
-    store.hold(&either).unwrap();
+    let (north, blocks) = (north(), Blocks::default());
+    let (written, placed) = (|_: &Blocks| Ok(()), |_: &Catalog| managed(sets));
     store
-        .apply(&north(), &Blocks::default(), Some(sets), [&[], &[]], |_| {
-            Ok(())
-        })
+        .apply_placed(&north, &blocks, Some(sets), [&[], &[]], written, placed)
         .unwrap();
-    store.hold(&next).unwrap();
 }
 
 fn opened() -> (Dir, Store) {
@@ -1518,8 +1512,10 @@ async fn a_switch_during_which_the_host_moved_is_refused_and_lifts_no_limit() {
     mail("north", ToolChoice::ReadOnly).apply(&store, &[]);
     choose(&store, Some("s1"), &[]);
     let moving = Arc::clone(&store);
-    let answer = move |_: &str, _: &Value, id: &str| {
-        mail("south", ToolChoice::All).apply(&moving, &[]);
+    let answer = move |tag: &str, _: &Value, id: &str| {
+        if tag == COMMAND {
+            mail("south", ToolChoice::All).apply(&moving, &[]);
+        }
         vec![ok(id, json!({}))]
     };
     let (_fake, thread) = follow_answering(projection(json!({})), 1, answer).await;
@@ -1731,6 +1727,49 @@ async fn a_snapshot_of_only_repository_identities_keeps_the_threads_known() {
         wiki.count() == 2
     })
     .await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_set_brings_its_new_servers_along_before_t3_has_taken_them() {
+    let own = json!({"enabled": false, "transport": {"type": "http", "url": "https://own"}});
+    let settings = json!({"settings": {"mcpServers": {"own": own}}});
+    let reads = AtomicUsize::default();
+    let docs = json!({"mcpServers": {"docs": true}});
+    let fake = Fake::start(move |tag, _, id| match tag {
+        SHELL => vec![chunk(
+            id,
+            vec![listed(vec![row("idle", docs.clone(), Value::Null)])],
+        )],
+        "server.getConfig" if reads.fetch_add(1, Ordering::SeqCst) > 0 => Vec::new(),
+        "server.getConfig" => vec![ok(id, settings.clone())],
+        _ => vec![ok(id, json!({}))],
+    })
+    .await;
+    let (dir, store) = opened();
+    apply(&store, &sets(None, &[("everyday", &[], &["docs"])]));
+    thread_sets::set(&store.db(), "idle", Some(&to("everyday"))).unwrap();
+    let mut blocks = Blocks::default();
+    for server in ["mail", "own", "wiki"] {
+        crate::config::apply(&mut blocks, command_server(server, "mcp", &[]));
+    }
+    let mut next = sets(None, &[("everyday", &[], &["mail", "own", "wiki"])]);
+    next.sets[0].tools = [("mail".to_owned(), ToolChoice::ReadOnly)].into();
+    let (client, homes) = (fake.client().await, Homes::under(&dir.join("meta")));
+    let (tools, threads, north) = (Tools::default(), ThreadSets::default(), north());
+    let applying = tools.apply(&store, &homes, &client, |placed| {
+        let written = |_: &Blocks| Ok(());
+        store.apply_placed(&north, &blocks, Some(&next), [&[], &[]], written, placed)
+    });
+    let between = async {
+        fake.received("server.getConfig", 2).await;
+        threads.settle(&client, &store).await.unwrap();
+    };
+    tokio::select! {
+        _ = applying => panic!("T3 has not answered yet"),
+        () = between => {}
+    }
+    let given = json!({"mail": true, "mail#read-only": true, "wiki": true});
+    assert_eq!(pushed(&fake), [("idle".to_owned(), given)]);
 }
 
 #[tokio::test(flavor = "multi_thread")]

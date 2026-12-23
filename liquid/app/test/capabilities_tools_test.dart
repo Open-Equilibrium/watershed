@@ -8,7 +8,7 @@ import 'package:liquid/src/rust/api/capability_sets.dart';
 import 'package:liquid/src/rust/api/thread_tools.dart';
 
 import 'capabilities_connected_kit.dart';
-import 'capabilities_workspace_fake.dart';
+import 'capabilities_kit.dart';
 import 'focus_kit.dart' show expectNone, expectOne;
 
 BridgeServerTool _tool(String name, String description, {bool reads = true}) =>
@@ -61,15 +61,23 @@ void main() {
         if (!online) kit.links.up.clear();
       },
     );
-    await kit.api.seedSets();
-    await kit.api.capabilitiesSwitchInSet(
-      setId: kit.api.setNamed('Hiring'),
-      item: kit.api.idOf('github.json'),
-      enabled: true,
-    );
-    await kit.connected.state.load();
+    kit.core
+      ..seedSets()
+      ..switchOn('github.json', set: 'Hiring');
     await settle(tester);
     await _tap(tester, inSidebar('Hiring'));
+  }
+
+  (BridgeToolMode, List<String>)? chosen() {
+    final choice = kit.core.setNamed('Hiring').tools.singleOrNull;
+    if (choice == null) return null;
+    return (
+      choice.mode,
+      [
+        for (final tool in choice.tools)
+          if (tool.enabled) tool.name,
+      ],
+    );
   }
 
   testWidgets('a server that is on opens to its tools, and one switch under '
@@ -89,21 +97,20 @@ void main() {
     ], everyElement(isTrue));
 
     await _tap(tester, find.text('Read only'));
-    expect(kit.api.calls.last, 'tools readOnly [] in Hiring');
+    expect(chosen()?.$1, BridgeToolMode.readOnly);
+    expect(chosen()?.$2, []);
     expect(_opener('read only · 2 of 3 tools'), findsOneWidget);
     expect(_on(tester, 'issue_write'), isFalse);
 
     await _tap(tester, _switchOf('issue_write'));
-    expect(
-      kit.api.calls.last,
-      'tools selected [issue_read, issue_write, list_issues] in Hiring',
-    );
+    expect(chosen()?.$1, BridgeToolMode.selected);
+    expect(chosen()?.$2, ['issue_read', 'issue_write', 'list_issues']);
     expect(_opener('3 of 3 tools'), findsOneWidget);
     await _tap(tester, _switchOf('list_issues'));
     expect(_opener('2 of 3 tools'), findsOneWidget);
 
     await _tap(tester, find.text('All tools'));
-    expect(kit.api.calls.last, 'tools all [] in Hiring');
+    expect(chosen(), isNull);
     expect(_opener('all tools'), findsOneWidget);
     semantics.dispose();
   });
@@ -189,7 +196,8 @@ void main() {
     expectOne(find.textContaining('No agent host is connected.'));
     expectNone(find.textContaining('Look up'));
     await _tap(tester, find.text('Read only'));
-    expect(kit.api.calls.last, 'tools readOnly [] in Hiring');
+    expect(chosen()?.$1, BridgeToolMode.readOnly);
+    expect(chosen()?.$2, []);
     expectOne(find.text('read only'));
   });
 
@@ -221,7 +229,7 @@ void main() {
       ),
     );
     await _tap(tester, find.text('All tools'));
-    expect(kit.api.calls.last, 'tools all [] in Hiring');
+    expect(chosen(), isNull);
     expectNone(find.textContaining('Until you choose'));
   });
 
@@ -256,7 +264,8 @@ void main() {
     await tester.tap(_switchOf('issue_read'));
     await tester.tap(_switchOf('issue_write'));
     await settle(tester);
-    expect(kit.api.calls.last, 'tools selected [list_issues] in Hiring');
+    expect(chosen()?.$1, BridgeToolMode.selected);
+    expect(chosen()?.$2, ['list_issues']);
     expectOne(find.text('1 of 3 tools'));
 
     await _tap(tester, _switchOf('github'));

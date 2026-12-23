@@ -1,4 +1,4 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
 use automerge::transaction::Transactable;
 use automerge::{AutoCommit, ROOT};
@@ -8,6 +8,7 @@ use crate::database::Rest;
 use crate::model::{
     self, AREA, BLOCK, BLOCKS, ICON, KIND, NAME, PAGE, SORT, TABLE, TABLES, TEMPLATE, VIEWS,
 };
+use crate::root_map;
 use crate::store::Store;
 use crate::template::{Names, TablePart};
 use crate::workspace::{Workspace, Written};
@@ -258,8 +259,7 @@ impl<S: Store> Workspace<S> {
             }
         }
         for (table, name) in blocks {
-            let mut doc = model::document(&self.device);
-            model::create_maps(&mut doc, &[BLOCKS, VIEWS])?;
+            let mut doc = root_map::document(root_map::TABLE, &self.device);
             let kept = Some(&[][..]);
             let same = Names::default();
             database::copy(self.page_doc(page)?, &table, &mut doc, &table, kept, &same)?;
@@ -267,9 +267,6 @@ impl<S: Store> Workspace<S> {
                 model::insert(&mut doc, VIEWS, view, &[(PAGE, page.as_str())])?;
             }
             let workspace = self.doc(&Document::Workspace)?;
-            if model::child(workspace, &ROOT, TABLES).is_none() {
-                model::create_maps(workspace, &[TABLES])?;
-            }
             let sort = model::sort_at(&model::sorted(workspace, TABLES), Place::Last)?;
             model::insert(
                 workspace,
@@ -294,8 +291,7 @@ impl<S: Store> Workspace<S> {
         id: Option<&BlockId>,
     ) -> Result<TablePart, Error> {
         let id = self.fresh_id(id, Document::Table, BlockId::new)?;
-        let mut doc = model::document(&self.device);
-        model::create_maps(&mut doc, &[BLOCKS, VIEWS])?;
+        let mut doc = root_map::document(root_map::TABLE, &self.device);
         database::create(&mut doc, &id)?;
         Ok(TablePart {
             id,
@@ -333,9 +329,6 @@ impl<S: Store> Workspace<S> {
             pages: _,
         } = part;
         let workspace = self.doc(&Document::Workspace)?;
-        if model::child(workspace, &ROOT, TABLES).is_none() {
-            model::create_maps(workspace, &[TABLES])?;
-        }
         let sort = model::sort_at(&model::sorted(workspace, TABLES), Place::Last)?;
         let mut fields = vec![
             (NAME, name.as_str()),
@@ -595,73 +588,6 @@ impl<S: Store> Workspace<S> {
         Ok(found)
     }
 
-    fn linking(
-        &mut self,
-        table: &BlockId,
-        field: &database::Field,
-    ) -> Result<(Option<&database::Index>, Option<&database::Index>), Error> {
-        let mut target = field.link.as_ref();
-        if let Some(linked) = target {
-            if self.database(linked)?.is_some() {
-                self.table_index(linked)?;
-            } else {
-                target = None;
-            }
-        }
-        self.table_index(table)?;
-        let target = target.and_then(|target| self.held_index(target));
-        Ok((self.held_index(table), target))
-    }
-
-    pub(crate) fn asks_for_gone_links<'a>(
-        &mut self,
-        table: &BlockId,
-        database: &database::Database,
-        filters: impl IntoIterator<Item = &'a crate::Filter>,
-    ) -> Result<bool, Error> {
-        for filter in filters {
-            if !crate::database_query::asks_for_links(database, filter) {
-                continue;
-            }
-            let field = database.field(&filter.field)?;
-            let (Some(own), target) = self.linking(table, field)? else {
-                continue;
-            };
-            let gone = |id| target.is_none_or(|target| !target.positions.contains_key(id));
-            let mut cells = own
-                .entries()
-                .filter_map(|(_, cells)| cells.get(field.id.as_str()));
-            if cells.any(|cell| matches!(cell, Cell::Links(linked) if linked.iter().all(gone))) {
-                return Ok(true);
-            }
-        }
-        Ok(false)
-    }
-
-    pub(crate) fn live_links(
-        &mut self,
-        table: &BlockId,
-        field: &database::Field,
-    ) -> Result<Option<HashSet<String>>, Error> {
-        if field.kind != FieldKind::Link {
-            return Ok(None);
-        }
-        let mut live = HashSet::new();
-        let (Some(own), Some(target)) = self.linking(table, field)? else {
-            return Ok(Some(live));
-        };
-        for (_, cells) in own.entries() {
-            if let Some(Cell::Links(linked)) = cells.get(field.id.as_str()) {
-                let known = linked.iter();
-                let known = known.filter(|id| {
-                    target.positions.contains_key(*id) || target.moved.contains_key(*id)
-                });
-                live.extend(known.map(|id| id.to_string()));
-            }
-        }
-        Ok(Some(live))
-    }
-
     pub(crate) fn write_set_several(
         &mut self,
         block: &BlockId,
@@ -712,6 +638,46 @@ impl<S: Store> Workspace<S> {
         };
         database::set_several(doc, index, block, field, several, &live, &left)?;
         Ok(table_changed(block, rest.map(Created::Field)))
+    }
+
+    pub(crate) fn write_row(
+        &mut self,
+        block: &BlockId,
+        place: Place<&RowId>,
+        cells: &[(FieldId, Cell)],
+    ) -> Result<RowId, Error> {
+        let (doc, index) = self.table_index(block)?;
+        let row = database::add_row(doc, index, block, place)?;
+        self.write_cells(block, &row, cells)?;
+        Ok(row)
+    }
+
+    pub(crate) fn write_cells(
+        &mut self,
+        block: &BlockId,
+        row: &RowId,
+        cells: &[(FieldId, Cell)],
+    ) -> Result<(), Error> {
+        for (field, value) in cells {
+            self.write_set_cell(block, row, field, value)?;
+        }
+        Ok(())
+    }
+
+    pub(crate) fn write_remove_rows(
+        &mut self,
+        block: &BlockId,
+        rows: &[RowId],
+    ) -> Result<Written, Error> {
+        let mut written = table_changed(block, None);
+        for row in rows {
+            let page = self.row_page(block, row)?;
+            let (doc, index) = self.table_index(block)?;
+            database::remove_row(doc, index, block, row)?;
+            self.leave_row_page(&page, &mut written)?;
+            written.index.extend(self.uncommented(&page)?);
+        }
+        Ok(written)
     }
 
     pub(crate) fn write_set_cell(

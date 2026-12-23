@@ -26,9 +26,9 @@ fn shown(comment: &Comment) -> Value {
 
 impl<S: Store> Workspace<S> {
     fn commented_page(&mut self, call: &Call) -> Result<PageId, Failure> {
-        match (call.text("page"), call.text("row")) {
+        match (call.text("page")?, call.text("row")?) {
             (Some(page), None) => self.any_page_id(call, page),
-            (None, Some(row)) => self.row_page_id(call, row)?.ok_or_else(|| missing("row")),
+            (None, Some(row)) => self.page_of_row(call, row)?.ok_or_else(|| missing("row")),
             _ => Err(usage("Name one of --page and --row.")),
         }
     }
@@ -49,17 +49,18 @@ impl<S: Store> Workspace<S> {
     pub(crate) fn comments_listed(&mut self, call: &Call) -> Answer {
         let page = self.commented_page(call)?;
         let holds = format!("A page holds at most {COMMENTS_MAX} comments.");
-        let limit = call.limit("comment list", holds, COMMENTS_MAX, COMMENTS_DEFAULT)?;
-        if limit == 0 {
-            return Err(usage("comment list --limit takes at least 1 comment."));
-        }
-        let start = call.cursor("comment list")?;
+        let window = call.window("comment list", holds, COMMENTS_MAX, COMMENTS_DEFAULT)?;
         let mut comments = self.comments(&page)?;
-        if call.is_set("open") {
+        if call.is_set("open")? {
             comments.retain(|comment| !comment.resolved);
         }
-        let listed: Vec<Value> = comments.iter().skip(start).take(limit).map(shown).collect();
-        let next = start + listed.len();
+        let listed: Vec<Value> = comments
+            .iter()
+            .skip(window.start)
+            .take(window.limit)
+            .map(shown)
+            .collect();
+        let next = window.start + listed.len();
         Ok(json!({
             "page": page.to_string(),
             "comments": listed,

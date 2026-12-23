@@ -29,6 +29,7 @@ mod cli;
 mod cli_comment;
 mod cli_move;
 mod cli_page;
+mod cli_search;
 mod cli_table;
 mod cli_view;
 mod clock;
@@ -41,16 +42,20 @@ mod copies;
 mod database;
 mod database_query;
 mod drawing;
+mod entry_map;
 mod formula;
+mod grouping;
 mod history;
 mod id;
 mod inverse;
 mod inverse_sequence;
+mod inverse_staying;
 mod joined;
 mod joined_query;
 mod link_index;
 mod liquid_template;
 mod markdown;
+mod markdown_growing;
 mod mcp_value;
 mod mention;
 mod model;
@@ -70,6 +75,7 @@ mod revision_hidden;
 mod revision_restore;
 mod revision_undo;
 mod role;
+mod root_map;
 mod row_json;
 mod row_move;
 mod row_move_offer;
@@ -97,6 +103,7 @@ mod template_preview;
 mod template_read;
 mod template_write;
 mod text_diff;
+mod tidy;
 mod total;
 mod values;
 mod workspace;
@@ -112,6 +119,7 @@ pub use workspace_commit::MAX_PAGE_BYTES;
 mod workspace_index;
 mod workspace_joined;
 mod workspace_joining;
+mod workspace_linked;
 mod workspace_markdown;
 mod workspace_page;
 mod workspace_page_tree;
@@ -155,6 +163,7 @@ pub use capability_transfer::CapabilityExport;
 pub use chart::{
     Chart, ChartKind, ChartPoint, ChartSetup, ChartSource, ChartValue, MAX_CHART_POINTS,
 };
+pub use cli_search::PageSearch;
 pub use comment::{Comment, MAX_COMMENT, MAX_COMMENTS};
 pub use conversation::{
     Conversation, ConversationThread, MAX_CONVERSATION_HEIGHT, MAX_CONVERSATION_TEXT,
@@ -164,9 +173,7 @@ pub use database::{
     Conversion, Database, Field, LinkedRow, MAX_FIELDS, MAX_FILES, MAX_OPTIONS, NumberFormat,
     NumberStyle, Row, SelectOption, Surplus,
 };
-pub use database_query::{
-    Filter, Group, GroupUnit, Groups, MAX_FILTER_TEXT, Match, RowQuery, Rows, Sort,
-};
+pub use database_query::{Filter, GroupUnit, MAX_FILTER_TEXT, Match, RowQuery, Rows, Sort};
 pub use drawing::{
     Anchor, Binding, Content, Drawing, DrawingStyle, Element, ElementChange, Frame, InkColor,
     MAX_BOARD_POINTS, MAX_DOC_PAGES, MAX_DRAWING_ELEMENTS, MAX_DRAWING_POINTS, MAX_ELEMENT_TEXT,
@@ -176,6 +183,7 @@ pub use formula::{
     Failure, Formula, MAX_FORMULA, MAX_NESTING, MAX_TEXT, Operand, Reference, Resolve, Syntax,
     Value,
 };
+pub use grouping::{Group, Groups, SubCell, SubGroup, SubGrouping, SubGroups};
 pub use history::{Action, CopiedRun, Document, Operation, Permission, Purge, RevertKind};
 pub use id::{
     ActionId, AgentProfileId, AreaId, AutomationId, BlockId, CliId, CommentId, ElementId, FieldId,
@@ -186,19 +194,20 @@ pub use joined::{
     ColumnMember, Joined, JoinedColumn, JoinedTable, JoinedTables, MAX_VIEW_TABLES, ValueMember,
     ViewRow,
 };
-pub use joined_query::{JoinedGroup, JoinedGroups, JoinedRow, JoinedRows};
+pub use joined_query::{JoinedRow, JoinedRows};
 pub use markdown::{
     Item as MarkdownItem, Line as MarkdownLine, chat_blocks, chat_task_markers,
     copy as markdown_of, images as markdown_images, parse as parse_markdown,
     paste as pasted_markdown,
 };
+pub use markdown_growing::{GrowingMarkdown, MarkdownPatch};
 pub use mention::{MAX_MENTIONS, Mentioned};
 pub use model::{
     Area, BlockKind, Code, GRID_COLUMNS, MAX_TILE_ROWS, PageEntry, TableEntry, Tile, View,
 };
 pub use mutation::{
     Actor, Applied, Cell, Changed, Created, Error, FieldKind, Left, Limit, Mutation, Origin, Place,
-    Request, TextStyle, ValueChange,
+    Regroup, Request, TextStyle, ValueChange,
 };
 pub use numbering::IdOffer;
 pub use private_text::{MAX_PRIVATE_TEXT, PrivateText, PrivateTextStore};
@@ -206,6 +215,7 @@ pub use proposal::{FromTemplate, Proposal, Under};
 pub use repository_link::{GithubView, github_view};
 pub use review::{
     CodeReview, Pending, ReviewMarks, ReviewState, by_agent, reverting, reviewable, settled,
+    targets,
 };
 pub use revision::{Entry, EntryQuery, SAVE_POINT_GAP_MS, TYPING_PAUSE_MS, Version};
 pub use revision_changes::{ObjectChange, VersionMarks};
@@ -219,7 +229,8 @@ pub use row_move_offer::{Landing, MoveOffer, OfferedField, OfferedTitle, StaysBe
 pub use row_move_undo::{MoveBack, MovedSince, Since};
 pub use row_page::RowPlace;
 pub use search::{
-    Found, Hit, INDEX_VERSION, IndexEntry, IndexWrite, block_of, is_chunk_of, search_words,
+    Found, Hit, INDEX_VERSION, IndexEntry, IndexMatch, IndexWrite, block_of, is_chunk_of,
+    search_words,
 };
 pub use section::{Paragraph, Run, SectionEdit, TextMark};
 pub use shown_id::{MAX_PREFIX, NumberedId};
@@ -233,10 +244,12 @@ pub use source_tab::{SourceFilter, SourceList, SourceTab, SourceTabSetup};
 pub use start::{AssignedRow, Order, Start, StartFor, StartState};
 pub use step_condition::{AutomationStep, PlannedStep, TestPlan};
 pub use store::{
-    Commit, KeptKind, MAX_ARMED, MAX_KEPT_ROWS, MemoryStore, Store, Write, check_kept,
+    Commit, KeptKind, LOOSE_CHUNKS, MAX_ARMED, MAX_KEPT_ROWS, MAX_LOOSE_BYTES, MemoryStore, Store,
+    Write, check_kept,
 };
-pub use tab::{Layout, MAX_TABS, Tab, TabSetup};
+pub use tab::{GroupLimit, Layout, MAX_TABS, Tab, TabSetup};
 pub use template::{Copied, CopiedPart};
+pub use tidy::{LooseDocument, PackedDocument};
 pub use total::{FieldTotal, Total};
 pub use workspace::{MAX_DEVICE_KEY, MAX_DEVICE_VALUE, MAX_DEVICE_VALUES, Workspace};
 pub use workspace_markdown::{

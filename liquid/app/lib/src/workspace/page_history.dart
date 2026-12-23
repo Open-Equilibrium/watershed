@@ -170,14 +170,14 @@ class _PageHistoryDialogState() extends State<PageHistoryDialog> {
     try {
       final fields = await _restoresFields(version);
       if (fields == null) return;
-      await _state.edited(
-        fields
-            ? _state.workspace.restoreFields(
-                page: widget.page,
-                to: version.after,
-              )
-            : _state.workspace.restore(page: widget.page, to: version.after),
-      );
+      final (page, to) = (widget.page, version.after);
+      if (fields) {
+        await _state.edited(_state.workspace.restoreFields(page: page, to: to));
+      } else {
+        _state.tellLeft(
+          await _state.edited(_state.workspace.restore(page: page, to: to)),
+        );
+      }
     } on Object catch (error) {
       _state.report('Liquid did not restore this version: $error');
       return;

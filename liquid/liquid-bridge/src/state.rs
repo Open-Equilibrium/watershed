@@ -16,6 +16,7 @@ use crate::message::message;
 use crate::opening::SessionLock;
 use crate::replica_store::Replica;
 use crate::subscriptions::Subscriptions;
+use crate::tidy::Waker;
 
 pub(crate) const STOPPED: &str =
     "the Workspace stopped after an internal error; quit and reopen Liquid";
@@ -29,6 +30,7 @@ pub(crate) struct Inner {
     pub(crate) views: HashMap<BlockId, ViewThread>,
     pub(crate) threads: Vec<JoinHandle<()>>,
     pub(crate) view_owner: HashMap<i64, BlockId>,
+    pub(crate) tidy: Option<Waker>,
     _lock: Option<SessionLock>,
 }
 
@@ -41,6 +43,7 @@ impl Inner {
             views: HashMap::new(),
             threads: Vec::new(),
             view_owner: HashMap::new(),
+            tidy: None,
             _lock: lock,
         }
     }
@@ -184,10 +187,10 @@ impl LiquidWorkspace {
     pub(crate) fn change_maybe(
         &self,
         change: impl FnOnce(&mut Workspace<Replica>, &Actor) -> Result<Option<Applied>, Error>,
-    ) -> Result<bool, String> {
+    ) -> Result<Option<Applied>, String> {
         match self.change(|workspace, actor| change(workspace, actor)?.ok_or(Error::NoChange)) {
-            Ok(_) => Ok(true),
-            Err(Error::NoChange) => Ok(false),
+            Ok(applied) => Ok(Some(applied)),
+            Err(Error::NoChange) => Ok(None),
             Err(error) => Err(message(error)),
         }
     }
@@ -249,7 +252,11 @@ impl Drop for LiquidWorkspace {
             return;
         }
         self.channel = None;
-        let views = locked(&self.inner).take_views();
+        let views = {
+            let mut inner = locked(&self.inner);
+            inner.tidy = None;
+            inner.take_views()
+        };
         for view in &views {
             let _ = view.sender.send(ViewMsg::Shutdown);
         }

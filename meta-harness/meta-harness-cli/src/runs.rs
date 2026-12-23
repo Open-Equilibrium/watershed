@@ -394,7 +394,7 @@ mod tests {
                 "sequence": 1, "transcript": [], "requests": [], "handoff": null, "tools": null,
                 "turns": [{
                     "number": 1, "status": status, "prompt": "Hi", "started_ms": null,
-                    "ended_ms": null, "files": [], "added": 0, "removed": 0, "checkpoint": false,
+                    "ended_ms": null, "files": 0, "added": 0, "removed": 0, "checkpoint": false,
                 }],
             }))
             .unwrap()

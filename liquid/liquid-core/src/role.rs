@@ -9,11 +9,11 @@ use crate::source::SOURCES;
 use crate::store::Store;
 use crate::workspace::Written;
 use crate::{
-    AreaId, BlockId, Changed, Document, Error, PageId, Permission, Place, RoleId, SourceId,
-    Workspace,
+    AreaId, BlockId, Changed, Document, Error, PageEntry, PageId, Permission, Place, RoleId,
+    SourceId, Workspace,
 };
 
-const ROLES: &str = "roles";
+pub(crate) const ROLES: &str = "roles";
 const GRANTS: &str = "grants";
 const SENSITIVE: &str = "sensitive";
 pub(crate) const PROTECTED: &str = "protected";
@@ -267,7 +267,7 @@ pub(crate) fn read(doc: &AutoCommit) -> Vec<Role> {
 }
 
 fn put(doc: &mut AutoCommit, role: &RoleId, setup: &RoleSetup) -> Result<(), Error> {
-    let map = model::ensure_map(doc, ROLES)?;
+    let map = model::top(doc, ROLES)?;
     let grants = serde_json::to_string(&setup.grants).map_err(|_| Error::WrongKind)?;
     let sensitive = serde_json::to_string(&setup.sensitive).map_err(|_| Error::WrongKind)?;
     let entry = match model::live_in(doc, &map, role.as_str()) {
@@ -339,6 +339,17 @@ fn inherited(role: &Role, area: &AreaId) -> Allows {
         .fold(Allows::default(), |all, grant| all.with(grant.allows))
 }
 
+fn within(role: &Role, area: &AreaId, protected: bool, target: &Target) -> Allows {
+    let mut allows = inherited(role, area);
+    if protected {
+        allows = Allows {
+            read: allows.read,
+            ..Allows::default()
+        };
+    }
+    allows.with(direct(role, target).unwrap_or_default())
+}
+
 impl<S: Store> Workspace<S> {
     pub fn roles(&mut self) -> Result<Vec<Role>, Error> {
         Ok(read(self.doc(&Document::Workspace)?))
@@ -391,14 +402,35 @@ impl<S: Store> Workspace<S> {
                 (area, protected_in(doc, SOURCES, source.as_str()))
             }
         };
-        let mut allows = inherited(&role, &area);
-        if protected {
-            allows = Allows {
-                read: allows.read,
-                ..Allows::default()
-            };
-        }
-        Ok(allows.with(direct(&role, &scope.target()).unwrap_or_default()))
+        Ok(within(&role, &area, protected, &scope.target()))
+    }
+
+    pub(crate) fn reads_pages(
+        &mut self,
+        permission: &Permission,
+        area: &AreaId,
+    ) -> Result<impl Fn(&PageEntry) -> bool + use<S>, Error> {
+        let (given, only) = match permission {
+            Permission::Owner => (Vec::new(), None),
+            Permission::Role(role) => (vec![role], None),
+            Permission::Agent {
+                role,
+                grant_role,
+                area,
+            } => (vec![role, grant_role], area.as_ref()),
+        };
+        let roles = given
+            .into_iter()
+            .map(|role| self.role(role))
+            .collect::<Result<Vec<Role>, Error>>()?;
+        let here = only.is_none_or(|only| only == area);
+        let area = area.clone();
+        Ok(move |page: &PageEntry| {
+            here && roles.iter().all(|role| {
+                let target = Target::Page(page.id.clone());
+                manages(role) || within(role, &area, page.protected, &target).read
+            })
+        })
     }
 
     pub(crate) fn app_allows(
@@ -544,7 +576,7 @@ impl<S: Store> Workspace<S> {
         }
         self.role(role)?;
         let doc = self.doc(&Document::Workspace)?;
-        let map = model::ensure_map(doc, ROLES)?;
+        let map = model::top(doc, ROLES)?;
         let entry = model::live_in(doc, &map, role.as_str()).ok_or(Error::NotFound)?;
         model::mark_deleted(doc, &entry)?;
         Ok(written())

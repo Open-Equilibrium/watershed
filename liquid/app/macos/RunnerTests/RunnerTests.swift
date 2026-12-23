@@ -45,7 +45,8 @@ class RunnerTests: XCTestCase {
         let said = "\(message.body)"
         guard said.hasPrefix("part:") else { return told.append(said) }
         let part = String(said.dropFirst(5))
-        let file = assets.appendingPathComponent(part.hasPrefix("previews/") ? part : "office/\(part)")
+        let file = assets.appendingPathComponent(
+          part.hasPrefix("previews/") ? part : "office/\(part)")
         let content = (try? Data(contentsOf: file))?.base64EncodedString() ?? ""
         message.webView?.evaluateJavaScript("engine.part('\(part)', '\(content)'); 0")
       }
@@ -64,7 +65,8 @@ class RunnerTests: XCTestCase {
         contentsOf: page.assets.appendingPathComponent("previews/\($0).js"), encoding: .utf8)
     }.joined(separator: "\n")
     let sources = office ? "blob: 'wasm-unsafe-eval'" : ""
-    let policy = "script-src 'nonce-n' \(sources); " + (office ? "worker-src blob:" : "media-src blob:")
+    let policy =
+      "script-src 'nonce-n' \(sources); " + (office ? "worker-src blob:" : "media-src blob:")
     let configuration = WKWebViewConfiguration()
     configuration.websiteDataStore = .nonPersistent()
     configuration.userContentController.add(page, name: "told")
@@ -207,10 +209,11 @@ class RunnerTests: XCTestCase {
       engine.show(1, null);
       report(`${(await next()).title} ${performance.now() - from < 5000}`);
       """#)
-    XCTAssertEqual(told, ["ring", "rgb(1, 2, 3) 33px true", "fan true", "about:srcdoc", "about:srcdoc"])
+    XCTAssertEqual(
+      told, ["ring", "rgb(1, 2, 3) 33px true", "fan true", "about:srcdoc", "about:srcdoc"])
   }
 
-  func testTheOfficeViewerOpensAWordFileAndReachesNoNetwork() throws {
+  private func listening(_ check: (UInt16) throws -> [String]) throws -> ([String], Int) {
     let listener = try NWListener(using: .tcp, on: .any)
     var reached = 0
     listener.newConnectionHandler = { connection in
@@ -220,54 +223,102 @@ class RunnerTests: XCTestCase {
     listener.start(queue: .main)
     defer { listener.cancel() }
     spin(until: { listener.port.map { $0.rawValue != 0 } ?? false })
-    let port = try XCTUnwrap(listener.port).rawValue
-    let told = try sealedPage(
+    let told = try check(XCTUnwrap(listener.port).rawValue)
+    return (told, reached)
+  }
+
+  func testADiagramIsDrawnWithoutLinksImagesMarkupOrNetwork() throws {
+    let (told, reached) = try listening { port in
+      try sealedPage(
+        ["unpack", "pele", "mermaid"],
+        "const away = 'http://127.0.0.1:\(port)/';\n"
+          + #"""
+          const engine = startDiagrams({}, tell);
+          const colors = { bg: '#ffffff', fg: '#000000' };
+          const drawn = async (source) => {
+            engine.draw({ source, colors, room: 600, density: 2, font: 'serif', mono: 'monospace', large: false });
+            const { type, image, width } = await next();
+            if (!image) return report(type);
+            const picture = await createImageBitmap(new Blob([fromBase64(image)]));
+            const canvas = document.createElement('canvas');
+            [canvas.width, canvas.height] = [picture.width, picture.height];
+            const context = canvas.getContext('2d');
+            context.drawImage(picture, 0, 0);
+            const { data } = context.getImageData(0, 0, picture.width, picture.height);
+            let dark = 0;
+            for (let at = 0; at < data.length; at += 4) dark += data[at + 3] > 128 && data[at + 1] < 128;
+            report(`${type} ${picture.width === Math.round(width * 2)} ${dark > 100}`);
+          };
+          await drawn('flowchart LR\n A --> B');
+          await drawn(`flowchart LR\n A["<img src='${away}a.png'>"] --> B\n click A "${away}c"\n ` +
+            `style A fill:red\n C@{ img: "${away}b.png" }`);
+          await drawn('no diagram');
+          const root = cleanDiagram(`<svg xmlns="http://www.w3.org/2000/svg" onload="fetch('${away}')">` +
+            `<style>@import '${away}e'</style><script>fetch('${away}')<\/script><image href="${away}f"/>` +
+            `<a href="${away}g"><text>go</text></a><foreignObject><img xmlns="http://www.w3.org/1999/xhtml" ` +
+            `src="${away}h"/></foreignObject><rect href="${away}i" fill="url(${away}j)" x="1"/></svg>`);
+          report(new XMLSerializer().serializeToString(root));
+          """#)
+    }
+    XCTAssertEqual(
+      told,
       [
-        "unpack", "crypt", "xml", "external_url", "workbook", "word_parts", "office_lock",
-        "office_archive", "office",
-      ], office: true,
-      "const port = \(port);\n"
-        + #"""
-      const types = 'http://schemas.openxmlformats.org/package/2006/';
-      const office = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/';
-      const main = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml';
-      const bytes = zipped([
-        ['[Content_Types].xml', `<Types xmlns="${types}content-types"><Default Extension="rels" ` +
-          'ContentType="application/vnd.openxmlformats-package.relationships+xml"/>' +
-          `<Default Extension="xml" ContentType="${main}"/></Types>`],
-        ['_rels/.rels', `<Relationships xmlns="${types}relationships"><Relationship Id="r" ` +
-          `Type="${office}officeDocument" Target="word/document.xml"/></Relationships>`],
-        ['word/document.xml', '<w:document xmlns:w="http://schemas.openxmlformats.org/' +
-          'wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>Text</w:t></w:r></w:p></w:body>' +
-          '</w:document>'],
-      ]);
-      const look = { dark: false };
-      self.engine = startOffice({ bytes, kind: 'docx', name: 'a.docx', look }, (message) =>
-        message.type === 'part' ? report(`part:${message.path}`) : tell(message));
-      report((await next()).type);
-      const shown = await next();
-      report(`${shown.type} ${shown.count ?? shown.code} ${shown.more}`);
-      const reach = async (port) => {
-        const away = `127.0.0.1:${port}/`;
-        const opened = new Promise((resolve) => {
-          try {
-            const socket = new WebSocket(`ws://${away}`);
-            socket.onopen = () => resolve('yes');
-            socket.onerror = () => resolve('no');
-          } catch {
-            resolve('no');
-          }
-        });
-        const fetched = await fetch(`http://${away}`).then(() => 'yes', () => 'no');
-        const imported = await import(`http://${away}a.js`).then(() => 'yes', () => 'no');
-        return [fetched, imported, await opened, typeof webkit].join(' ');
-      };
-      report(await reach(port));
-      const script = `(${reach})(${port}).then((line) => postMessage(line))`;
-      const url = URL.createObjectURL(new Blob([script], { type: 'text/javascript' }));
-      const worker = new Worker(url, { type: 'module' });
-      report(await new Promise((resolve) => (worker.onmessage = ({ data }) => resolve(data))));
-      """#)
+        "drawn true true", "drawn true true", "failed",
+        #"<svg xmlns="http://www.w3.org/2000/svg"><rect x="1"/></svg>"#,
+      ])
+    XCTAssertEqual(reached, 0)
+  }
+
+  func testTheOfficeViewerOpensAWordFileAndReachesNoNetwork() throws {
+    let (told, reached) = try listening { port in
+      try sealedPage(
+        [
+          "unpack", "crypt", "xml", "external_url", "workbook", "word_parts", "office_lock",
+          "office_archive", "office",
+        ], office: true,
+        "const port = \(port);\n"
+          + #"""
+          const types = 'http://schemas.openxmlformats.org/package/2006/';
+          const office = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/';
+          const main = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml';
+          const bytes = zipped([
+            ['[Content_Types].xml', `<Types xmlns="${types}content-types"><Default Extension="rels" ` +
+              'ContentType="application/vnd.openxmlformats-package.relationships+xml"/>' +
+              `<Default Extension="xml" ContentType="${main}"/></Types>`],
+            ['_rels/.rels', `<Relationships xmlns="${types}relationships"><Relationship Id="r" ` +
+              `Type="${office}officeDocument" Target="word/document.xml"/></Relationships>`],
+            ['word/document.xml', '<w:document xmlns:w="http://schemas.openxmlformats.org/' +
+              'wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>Text</w:t></w:r></w:p></w:body>' +
+              '</w:document>'],
+          ]);
+          const look = { dark: false };
+          self.engine = startOffice({ bytes, kind: 'docx', name: 'a.docx', look }, (message) =>
+            message.type === 'part' ? report(`part:${message.path}`) : tell(message));
+          report((await next()).type);
+          const shown = await next();
+          report(`${shown.type} ${shown.count ?? shown.code} ${shown.more}`);
+          const reach = async (port) => {
+            const away = `127.0.0.1:${port}/`;
+            const opened = new Promise((resolve) => {
+              try {
+                const socket = new WebSocket(`ws://${away}`);
+                socket.onopen = () => resolve('yes');
+                socket.onerror = () => resolve('no');
+              } catch {
+                resolve('no');
+              }
+            });
+            const fetched = await fetch(`http://${away}`).then(() => 'yes', () => 'no');
+            const imported = await import(`http://${away}a.js`).then(() => 'yes', () => 'no');
+            return [fetched, imported, await opened, typeof webkit].join(' ');
+          };
+          report(await reach(port));
+          const script = `(${reach})(${port}).then((line) => postMessage(line))`;
+          const url = URL.createObjectURL(new Blob([script], { type: 'text/javascript' }));
+          const worker = new Worker(url, { type: 'module' });
+          report(await new Promise((resolve) => (worker.onmessage = ({ data }) => resolve(data))));
+          """#)
+    }
     XCTAssertEqual(
       told, ["prepared", "pages 1 false", "no no no object", "no no no undefined"])
     XCTAssertEqual(reached, 0)
@@ -456,7 +507,8 @@ class RunnerTests: XCTestCase {
       const around = {};
       say(Object.assign(around, { around }));
       """#)
-    XCTAssertEqual(told, [#"{"type":"short"}"#, #"{"type":"oversized"}"#, #"{"type":"oversized"}"#])
+    XCTAssertEqual(
+      told, [#"{"type":"short"}"#, #"{"type":"oversized"}"#, #"{"type":"oversized"}"#])
   }
 
   func testALinkWaitsUntilLiquidListensAndLaterOnesArriveAtOnce() throws {

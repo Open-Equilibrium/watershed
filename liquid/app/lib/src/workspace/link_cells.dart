@@ -66,7 +66,7 @@ class const LinkChips({
               ),
             ),
           ),
-          if ((link.table, moved) case (final table?, final moved?))
+          if ((link.moved, moved) case (final table?, final moved?))
             Tooltip(
               message:
                   'New links are picked from ${moved.from} only. Sums over '

@@ -9,7 +9,7 @@ use crate::workspace::{Loaded, Workspace, Written};
 use crate::{
     AreaId, BlockId, BlockKind, Cell, Changed, Created, Document, Error, FieldKind, Layout, Media,
     Mutation, PageEntry, PageId, Permission, Place, RowId, SourceId, SourceList, SourceTabId,
-    TextMark, View, ViewId, comment, conversation, section,
+    TextMark, View, ViewId, comment, conversation,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -220,6 +220,7 @@ struct Node {
 
 fn tree(files: &[MarkdownFile]) -> BTreeMap<String, Node> {
     let mut nodes = BTreeMap::new();
+    let mut counts: HashMap<String, usize> = HashMap::new();
     for (index, file) in files.iter().enumerate() {
         let key = key(&file.path);
         let mut parts: Vec<&str> = key.split('/').collect();
@@ -236,12 +237,12 @@ fn tree(files: &[MarkdownFile]) -> BTreeMap<String, Node> {
             });
         }
         let mut free = key.clone();
-        let mut count = 1;
+        let count = counts.entry(key.clone()).or_insert(1);
         while nodes
             .get(&free)
             .is_some_and(|node: &Node| node.file.is_some())
         {
-            count += 1;
+            *count += 1;
             free = format!("{key} {count}");
         }
         let node = nodes.entry(free).or_insert_with(|| Node {
@@ -337,70 +338,6 @@ impl<S: Store> Workspace<S> {
         Ok(import.written)
     }
 
-    pub(crate) fn write_paste_markdown(
-        &mut self,
-        page: &PageId,
-        view: &ViewId,
-        at: usize,
-        text: &str,
-        id: Option<&ViewId>,
-    ) -> Result<Written, Error> {
-        let mut import = Import {
-            written: Written::views(page),
-            pages: HashMap::new(),
-            images: HashMap::new(),
-        };
-        let (after, tail) = if at == 0 {
-            let order = self.page(page)?.1;
-            let shown = order.view(view).ok_or(Error::NotFound)?;
-            let tail = Created::Block {
-                block: shown.block.clone(),
-                view: view.clone(),
-            };
-            (order.above(view).map(|above| above.id.clone()), tail)
-        } else {
-            let block = self
-                .page(page)?
-                .1
-                .view(view)
-                .ok_or(Error::NotFound)?
-                .block
-                .clone();
-            let doc = self.page_doc(page)?;
-            let text = crate::model::section_object(doc, block.as_str()).ok_or(Error::NotFound)?;
-            if !section::is_marker(doc, &text, at) {
-                return Err(Error::OutOfRange);
-            }
-            self.step(
-                &Mutation::EditSection {
-                    page: page.clone(),
-                    block,
-                    edits: vec![crate::SectionEdit::Split {
-                        at,
-                        style: crate::TextStyle::Paragraph,
-                    }],
-                },
-                &mut import.written,
-            )?;
-            let tail = self
-                .step(
-                    &Mutation::BreakSection {
-                        page: page.clone(),
-                        view: view.clone(),
-                        at,
-                        id: id.cloned(),
-                    },
-                    &mut import.written,
-                )?
-                .ok_or(Error::NotFound)?;
-            (Some(view.clone()), tail)
-        };
-        self.fill_page(page, "", after, markdown::paste(text, false), &mut import)?;
-        let mut written = import.written;
-        written.created = Some(tail);
-        Ok(written)
-    }
-
     fn fill_page(
         &mut self,
         page: &PageId,
@@ -443,20 +380,10 @@ impl<S: Store> Workspace<S> {
                     self.write_lines(page, &mut after, &mut lines, &mut import.written)?;
                     continue;
                 }
-                Item::Code { language, text } => {
+                Item::Code { language, text, .. } => {
                     self.write_lines(page, &mut after, &mut lines, &mut import.written)?;
                     let (block, view) =
-                        self.text_block(page, after.as_ref(), BlockKind::Code, &text)?;
-                    if !language.is_empty() {
-                        self.step(
-                            &Mutation::SetCodeLanguage {
-                                page: page.clone(),
-                                block: block.clone(),
-                                language,
-                            },
-                            &mut import.written,
-                        )?;
-                    }
+                        self.text_block(page, after.as_ref(), Some(&language), &text)?;
                     import
                         .written
                         .changed
@@ -466,8 +393,7 @@ impl<S: Store> Workspace<S> {
                 }
                 Item::Math(text) => {
                     self.write_lines(page, &mut after, &mut lines, &mut import.written)?;
-                    let (block, view) =
-                        self.text_block(page, after.as_ref(), BlockKind::Math, &text)?;
+                    let (block, view) = self.text_block(page, after.as_ref(), None, &text)?;
                     import
                         .written
                         .changed
@@ -506,22 +432,10 @@ impl<S: Store> Workspace<S> {
         if lines.is_empty() {
             return Ok(());
         }
-        let (block, view) = self.created(
-            &Mutation::AddSection {
-                id: None,
-                page: page.clone(),
-                after: after.clone(),
-                text: String::new(),
-            },
-            written,
-        )?;
-        written
-            .changed
-            .push(Changed::Block(page.clone(), block.clone()));
+        let (block, view) = self.lines_section(page, after.as_ref(), &std::mem::take(lines))?;
+        written.changed.push(Changed::Block(page.clone(), block));
         *after = Some(view);
-        let doc = self.page_doc(page)?;
-        let text = crate::model::section_object(doc, block.as_str()).ok_or(Error::NotFound)?;
-        section::write_lines(doc, &text, &std::mem::take(lines))
+        Ok(())
     }
 
     fn created(
@@ -898,6 +812,7 @@ impl<S: Store> Workspace<S> {
                     items.push(Item::Code {
                         language: code.language,
                         text: code.text,
+                        closed: true,
                     });
                 }
             }
@@ -986,7 +901,7 @@ impl<S: Store> Workspace<S> {
             sorts: Vec::new(),
             filters: Vec::new(),
             unit: crate::GroupUnit::default(),
-            within: None,
+            within: Vec::new(),
             start: 0,
             limit: usize::MAX,
             search: None,
@@ -1030,7 +945,7 @@ impl<S: Store> Workspace<S> {
             sorts: Vec::new(),
             filters: Vec::new(),
             unit: crate::GroupUnit::default(),
-            within: None,
+            within: Vec::new(),
             start: 0,
             limit: usize::MAX,
             search: None,

@@ -12,7 +12,7 @@ use crate::workspace::{Loaded, Workspace, Written};
 use crate::workspace_index::removed;
 use crate::{
     Actor, BlockId, Changed, CommentId, Created, Document, Error, Found, IndexEntry, IndexWrite,
-    Mutation, PageId, TextStyle, database,
+    Mutation, PageId, TextStyle, database, root_map,
 };
 
 pub const MAX_COMMENT: usize = 10_000;
@@ -40,11 +40,9 @@ pub struct Comment {
 }
 
 pub(crate) fn begin(device: &ActorId, page: &PageId) -> Result<Loaded, Error> {
-    Loaded::begin(
-        device,
-        crate::id::digest(&format!("{COMMENTS}/{page}")),
-        |doc| model::create_maps(doc, &[COMMENTS]),
-    )
+    let seed = root_map::seed(&format!("{COMMENTS}/{page}"));
+    let doc = root_map::begin(seed, &[], root_map::COMMENTS)?;
+    Ok(Loaded::new(model::written_by(device, doc)?, 0))
 }
 
 fn flag(doc: &AutoCommit, entry: &ObjId, key: &str) -> bool {
@@ -313,6 +311,7 @@ impl<S: Store> Workspace<S> {
                     id: id.clone(),
                     entry: Some(IndexEntry {
                         page: Some(page.clone()),
+                        table: None,
                         text: comment.text,
                     }),
                 });

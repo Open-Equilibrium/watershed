@@ -4,7 +4,7 @@ use meta_harness_core::{
     GitActionRequest, IssueRef, PullRequestAction, PullRequestAt, from_visible,
 };
 
-use crate::api::events::BridgeFileChange;
+use crate::api::events::{BridgeDiffFiles, BridgeDiffSource, BridgeFileChange, BridgeFilePatch};
 use crate::api::session::{RUNTIME, run};
 use crate::convert;
 use crate::frb_generated::StreamSink;
@@ -891,59 +891,40 @@ impl GitCheckout {
         Ok(())
     }
 
-    pub fn uncommitted_changes(
+    pub fn diff_files(
         &self,
+        source: BridgeDiffSource,
         hide_whitespace: bool,
-    ) -> Result<Vec<BridgeFileChange>, String> {
-        let diff = run(self.git.uncommitted_diff(hide_whitespace))?;
-        Ok(changed_files(&diff))
+    ) -> Result<BridgeDiffFiles, String> {
+        let listed = run(self
+            .git
+            .diff_files(&convert::diff_source(source.clone())?, hide_whitespace))?;
+        Ok(BridgeDiffFiles {
+            files: listed.files.into_iter().map(convert::file_change).collect(),
+            source: BridgeDiffSource {
+                merge_base: listed.merge_base,
+                ..source
+            },
+            incomplete: listed.incomplete,
+        })
     }
 
-    pub fn uncommitted_patch(&self, path: String, hide_whitespace: bool) -> Result<String, String> {
-        let diff = run(self.git.uncommitted_diff(hide_whitespace))?;
-        Ok(file_patch(&diff, &path))
-    }
-
-    pub fn branch_files(
+    pub fn file_patch(
         &self,
+        source: BridgeDiffSource,
+        file: BridgeFileChange,
         hide_whitespace: bool,
-        base_ref: Option<String>,
-    ) -> Result<Vec<BridgeFileChange>, String> {
-        let diff = run(self.git.branch_diff(hide_whitespace, base_ref.as_deref()))?;
-        Ok(changed_files(&diff))
-    }
-
-    pub fn branch_patch(
-        &self,
-        path: String,
-        hide_whitespace: bool,
-        base_ref: Option<String>,
-    ) -> Result<String, String> {
-        let diff = run(self.git.branch_diff(hide_whitespace, base_ref.as_deref()))?;
-        Ok(file_patch(&diff, &path))
+    ) -> Result<BridgeFilePatch, String> {
+        run(self.git.file_patch(
+            &convert::diff_source(source)?,
+            &convert::asked_file(file),
+            hide_whitespace,
+        ))
+        .map(convert::file_patch)
     }
 
     pub fn branch_commits(&self, base_ref: Option<String>) -> Result<BridgeBranchCommits, String> {
         run(self.git.branch_commits(base_ref.as_deref())).map(Mirror::mirror)
-    }
-
-    pub fn commit_files(
-        &self,
-        commit: String,
-        hide_whitespace: bool,
-    ) -> Result<Vec<BridgeFileChange>, String> {
-        let diff = run(self.git.commit_diff(hide_whitespace, &commit))?;
-        Ok(changed_files(&diff))
-    }
-
-    pub fn commit_patch(
-        &self,
-        commit: String,
-        path: String,
-        hide_whitespace: bool,
-    ) -> Result<String, String> {
-        let diff = run(self.git.commit_diff(hide_whitespace, &commit))?;
-        Ok(file_patch(&diff, &path))
     }
 
     pub fn pull_requests(
@@ -1279,21 +1260,6 @@ impl GitCheckout {
     ) -> Result<(), String> {
         run(self.git.publish(&provider, &repository, public))
     }
-}
-
-fn changed_files(diff: &str) -> Vec<BridgeFileChange> {
-    convert::diff_files(diff)
-        .into_iter()
-        .map(|(file, _)| file)
-        .collect()
-}
-
-fn file_patch(diff: &str, path: &str) -> String {
-    convert::diff_files(diff)
-        .into_iter()
-        .find(|(file, _)| file.path == path)
-        .map(|(_, patch)| patch)
-        .unwrap_or_default()
 }
 
 fn unsigned(value: i64, fallback: u64) -> u64 {

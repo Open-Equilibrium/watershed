@@ -28,13 +28,20 @@ impl Line {
 pub enum Item {
     Line(Line),
     Break,
-    Code { language: String, text: String },
+    Code {
+        language: String,
+        text: String,
+        closed: bool,
+    },
     Math(String),
     Table(Vec<Vec<String>>),
-    Image { path: String, alt: String },
+    Image {
+        path: String,
+        alt: String,
+    },
 }
 
-fn options() -> Options {
+pub(crate) fn options() -> Options {
     Options::ENABLE_TABLES
         | Options::ENABLE_TASKLISTS
         | Options::ENABLE_STRIKETHROUGH
@@ -50,7 +57,7 @@ fn local(url: &str) -> bool {
         && !url.starts_with("data:")
 }
 
-fn front_matter(text: &str) -> Option<usize> {
+pub(crate) fn front_matter(text: &str) -> Option<usize> {
     let rest = text.strip_prefix("---\n")?;
     let mut at = 4;
     for line in rest.split_inclusive('\n') {
@@ -77,13 +84,13 @@ pub fn images(text: &str) -> Vec<String> {
 }
 
 #[derive(Default)]
-struct Reader {
+pub(crate) struct Reader {
     pasted: bool,
     literal: bool,
     chat: bool,
     marked: bool,
     skipping: usize,
-    items: Vec<Item>,
+    pub(crate) items: Vec<Item>,
     line: Option<Line>,
     marks: Vec<TextMark>,
     lists: Vec<Option<u64>>,
@@ -92,11 +99,32 @@ struct Reader {
     table: Option<Vec<Vec<String>>>,
     cell: Option<String>,
     code: Option<(String, String)>,
+    code_end: Option<usize>,
     image: Option<(String, String, std::ops::Range<usize>)>,
     tasks: Vec<usize>,
 }
 
 impl Reader {
+    pub(crate) fn chat() -> Self {
+        Self {
+            pasted: true,
+            chat: true,
+            ..Self::default()
+        }
+    }
+
+    pub(crate) fn take(&mut self, body: &str, event: Event, range: std::ops::Range<usize>) {
+        if self.skipping > 0 {
+            match event {
+                Event::Start(_) => self.skipping += 1,
+                Event::End(_) => self.skipping -= 1,
+                _ => {}
+            }
+            return;
+        }
+        read(self, body, event, range);
+    }
+
     fn style(&self) -> TextStyle {
         if let Some(style) = self.item_style {
             return style;
@@ -122,7 +150,7 @@ impl Reader {
         }
     }
 
-    fn close(&mut self) {
+    pub(crate) fn close(&mut self) {
         if let Some(mut line) = self.line.take() {
             if self.chat && listed(line.style) {
                 if self.marked {
@@ -168,7 +196,7 @@ impl Reader {
         }
     }
 
-    fn raw(&mut self, source: &str) {
+    pub(crate) fn raw(&mut self, source: &str) {
         self.close();
         let mut line = raw_lines(source);
         line.style = self.style();
@@ -202,12 +230,7 @@ pub fn paste(text: &str, ours: bool) -> Vec<Item> {
 }
 
 pub fn chat_blocks(text: &str) -> Vec<Item> {
-    let reader = Reader {
-        pasted: true,
-        chat: true,
-        ..Reader::default()
-    };
-    blocks(text, reader).collect()
+    blocks(text, Reader::chat()).collect()
 }
 
 fn blocks(text: &str, reader: Reader) -> impl Iterator<Item = Item> {
@@ -256,18 +279,10 @@ fn read_all(text: &str, mut reader: Reader) -> Reader {
     };
     let body = &text[start..];
     for (event, range) in Parser::new_ext(body, options()).into_offset_iter() {
-        if reader.skipping > 0 {
-            match event {
-                Event::Start(_) => reader.skipping += 1,
-                Event::End(_) => reader.skipping -= 1,
-                _ => {}
-            }
-            continue;
-        }
-        if let Event::TaskListMarker(_) = event {
+        if reader.skipping == 0 && matches!(event, Event::TaskListMarker(_)) {
             reader.tasks.push(start + range.start);
         }
-        read(&mut reader, body, event, range);
+        reader.take(body, event, range);
     }
     reader.close();
     reader
@@ -285,10 +300,11 @@ fn level(level: HeadingLevel) -> Option<u8> {
 fn read(reader: &mut Reader, body: &str, event: Event, range: std::ops::Range<usize>) {
     match event {
         Event::Start(tag) => start(reader, body, tag, range),
-        Event::End(tag) => end(reader, tag),
+        Event::End(tag) => end(reader, body, tag, range),
         Event::Text(text) => {
             if let Some((_, code)) = &mut reader.code {
                 code.push_str(&text);
+                reader.code_end = reader.code_end.map(|_| range.end);
             } else if reader.literal {
                 let start = match range.start.checked_sub(1) {
                     Some(before) if body.as_bytes()[before] == b'\\' => before,
@@ -381,6 +397,10 @@ fn start(reader: &mut Reader, body: &str, tag: Tag, range: std::ops::Range<usize
         }
         Tag::CodeBlock(kind) => {
             reader.close();
+            reader.code_end = match kind {
+                CodeBlockKind::Fenced(_) => Some(first_line_end(body, &range)),
+                CodeBlockKind::Indented => None,
+            };
             let language = match kind {
                 CodeBlockKind::Fenced(info) => {
                     info.split_whitespace().next().unwrap_or("").to_string()
@@ -429,7 +449,13 @@ fn start(reader: &mut Reader, body: &str, tag: Tag, range: std::ops::Range<usize
     }
 }
 
-fn end(reader: &mut Reader, tag: TagEnd) {
+fn first_line_end(body: &str, range: &std::ops::Range<usize>) -> usize {
+    body[range.clone()]
+        .find('\n')
+        .map_or(range.end, |at| range.start + at)
+}
+
+fn end(reader: &mut Reader, body: &str, tag: TagEnd, range: std::ops::Range<usize>) {
     match tag {
         TagEnd::Paragraph | TagEnd::Heading(_) => reader.close(),
         TagEnd::BlockQuote(_) => {
@@ -441,7 +467,14 @@ fn end(reader: &mut Reader, tag: TagEnd) {
                 if text.ends_with('\n') {
                     text.pop();
                 }
-                reader.items.push(Item::Code { language, text });
+                let closed = reader
+                    .code_end
+                    .is_none_or(|from| body[from..range.end].contains(['`', '~']));
+                reader.items.push(Item::Code {
+                    language,
+                    text,
+                    closed,
+                });
             }
         }
         TagEnd::List(_) => {
@@ -743,7 +776,7 @@ pub fn write(title: Option<&str>, items: &[Item], link: &dyn Fn(&str) -> String)
                 continue;
             }
             Item::Break => "---".to_string(),
-            Item::Code { language, text } => {
+            Item::Code { language, text, .. } => {
                 let longest = text.split(|ch| ch != '`').map(str::len).max().unwrap_or(0);
                 let fence = "`".repeat(longest.max(2) + 1);
                 format!("{fence}{language}\n{text}\n{fence}")

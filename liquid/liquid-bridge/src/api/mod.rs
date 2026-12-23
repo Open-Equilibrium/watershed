@@ -32,6 +32,7 @@ pub mod moving;
 pub mod private_text;
 pub mod project_settings;
 pub mod provider_setup;
+pub mod reader;
 pub(crate) mod record;
 pub mod replica;
 pub mod role;

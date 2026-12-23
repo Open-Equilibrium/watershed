@@ -104,6 +104,8 @@ impl<S: Store> Workspace<S> {
         } else {
             None
         };
+        self.leased += 1;
+        self.app_leases.insert(block.clone(), self.leased);
         Ok(QueryLease {
             block: block.clone(),
             query: query.to_owned(),
@@ -115,7 +117,7 @@ impl<S: Store> Workspace<S> {
             cached,
             declaration: None,
             reads: Vec::new(),
-            epoch: self.host_epoch,
+            number: self.leased,
         })
     }
 
@@ -154,8 +156,8 @@ impl<S: Store> Workspace<S> {
         worker: Option<AppWorker>,
         outcome: Result<Value, AppError>,
     ) -> Result<QueryRun, Error> {
-        if let (Some(worker), Some(declaration)) = (worker, lease.declaration.take())
-            && lease.epoch == self.host_epoch
+        if self.app_leases.get(&lease.block) == Some(&lease.number)
+            && let (Some(worker), Some(declaration)) = (worker, lease.declaration.take())
             && crate::app::app_live(&self.docs, &lease.block)
         {
             self.app_hosts.insert(
@@ -365,7 +367,7 @@ pub struct QueryLease {
     cached: Option<Hosted>,
     declaration: Option<Declaration>,
     reads: Vec<BlockId>,
-    epoch: u64,
+    number: u64,
 }
 
 impl QueryLease {
@@ -600,7 +602,9 @@ impl<'a, S: Store> Access<'a, S> {
         let database = self.database(table)?;
         let row = RowId::stored(text_of(request, "id")?);
         self.workspace.table_doc(table)?;
-        let shown = self.workspace.calculated_row(table, &row)?;
+        let mut shown = self.workspace.calculated_row(table, &row)?;
+        self.workspace
+            .withhold_links(self.permission, [&mut shown])?;
         let hidden = self.hidden(table, &database)?;
         Ok(json!({"rows": [row_json_of(&database, &shown, &hidden)]}))
     }
@@ -627,13 +631,15 @@ impl<'a, S: Store> Access<'a, S> {
             sorts,
             filters,
             unit: GroupUnit::default(),
-            within: None,
+            within: Vec::new(),
             start: start as usize,
             limit,
             search: None,
             totals: Vec::new(),
         };
-        let page = self.workspace.rows(table, &query)?;
+        let mut page = self.workspace.rows(table, &query)?;
+        self.workspace
+            .withhold_links(self.permission, &mut page.rows)?;
         let rows: Vec<Value> = page
             .rows
             .iter()

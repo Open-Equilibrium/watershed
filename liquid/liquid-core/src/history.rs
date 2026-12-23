@@ -129,6 +129,21 @@ impl Document {
             Self::Comments(page) => format!("comments/{page}"),
         }
     }
+
+    pub fn parse(key: &str) -> Option<Self> {
+        let Some((kind, id)) = key.split_once('/') else {
+            return (key == "workspace").then_some(Self::Workspace);
+        };
+        match kind {
+            "area" => AreaId::parse(id).map(Self::Area),
+            "page" => PageId::parse(id).map(Self::Page),
+            "table" => BlockId::parse(id).map(Self::Table),
+            "app" => BlockId::parse(id).map(Self::App),
+            "source" => SourceId::parse(id).map(Self::Source),
+            "code" => BlockId::parse(id).map(Self::Code),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

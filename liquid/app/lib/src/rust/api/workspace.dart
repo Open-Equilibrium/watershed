@@ -89,6 +89,7 @@ class BridgeAnswer {
   final BridgeRowPage? rowPage;
   final BridgeRowPage? earlierPage;
   final List<BridgeGroup> groups;
+  final List<BridgeSubGroup> subs;
   final List<BridgeHit> hits;
   final List<BridgeTable> tables;
   final List<BridgeShown> shown;
@@ -130,6 +131,7 @@ class BridgeAnswer {
     this.rowPage,
     this.earlierPage,
     required this.groups,
+    this.subs = const [],
     required this.hits,
     required this.tables,
     required this.shown,
@@ -173,6 +175,7 @@ class BridgeAnswer {
       rowPage.hashCode ^
       earlierPage.hashCode ^
       groups.hashCode ^
+      subs.hashCode ^
       hits.hashCode ^
       tables.hashCode ^
       shown.hashCode ^
@@ -218,6 +221,7 @@ class BridgeAnswer {
           rowPage == other.rowPage &&
           earlierPage == other.earlierPage &&
           groups == other.groups &&
+          subs == other.subs &&
           hits == other.hits &&
           tables == other.tables &&
           shown == other.shown &&
@@ -483,6 +487,7 @@ class BridgeApplied {
   final String? page;
   final String? block;
   final String? view;
+  final PlatformInt64? at;
   final String? field;
   final String? row;
   final List<String> rows;
@@ -501,6 +506,7 @@ class BridgeApplied {
     this.page,
     this.block,
     this.view,
+    this.at,
     this.field,
     this.row,
     required this.rows,
@@ -521,6 +527,7 @@ class BridgeApplied {
       page.hashCode ^
       block.hashCode ^
       view.hashCode ^
+      at.hashCode ^
       field.hashCode ^
       row.hashCode ^
       rows.hashCode ^
@@ -543,6 +550,7 @@ class BridgeApplied {
           page == other.page &&
           block == other.block &&
           view == other.view &&
+          at == other.at &&
           field == other.field &&
           row == other.row &&
           rows == other.rows &&
@@ -795,6 +803,8 @@ class BridgeMutation {
   final String? afterTable;
   final List<BridgeFieldCell> cells;
   final String? prefix;
+  final BridgeRegroup? sub;
+  final PlatformInt64? limit;
   final String? comment;
   final List<String> rows;
   final List<BridgeFieldMove> moves;
@@ -862,6 +872,8 @@ class BridgeMutation {
     this.afterTable,
     required this.cells,
     this.prefix,
+    this.sub,
+    this.limit,
     this.comment,
     this.rows = const [],
     this.moves = const [],
@@ -931,6 +943,8 @@ class BridgeMutation {
       afterTable.hashCode ^
       cells.hashCode ^
       prefix.hashCode ^
+      sub.hashCode ^
+      limit.hashCode ^
       comment.hashCode ^
       rows.hashCode ^
       moves.hashCode;
@@ -1002,6 +1016,8 @@ class BridgeMutation {
           afterTable == other.afterTable &&
           cells == other.cells &&
           prefix == other.prefix &&
+          sub == other.sub &&
+          limit == other.limit &&
           comment == other.comment &&
           rows == other.rows &&
           moves == other.moves;
@@ -1036,6 +1052,9 @@ enum BridgeMutationKind {
   setTabFilter,
   setTabTotal,
   setTabFolded,
+  setTabSubGroup,
+  setTabSubFolded,
+  setTabLimit,
   moveTab,
   removeTab,
   turnIntoCode,
@@ -1251,7 +1270,7 @@ class BridgeQuery {
   final String? field;
   final List<BridgeSort> sorts;
   final List<BridgeFilter> filters;
-  final BridgeFilter? within;
+  final List<BridgeFilter> within;
   final BridgeGroupUnit? groupUnit;
   final String? row;
   final String? search;
@@ -1260,6 +1279,7 @@ class BridgeQuery {
   final List<String> tables;
   final BridgeFieldKind? fieldKind;
   final bool several;
+  final BridgeSubGrouping? sub;
 
   const BridgeQuery({
     required this.kind,
@@ -1271,7 +1291,7 @@ class BridgeQuery {
     this.field,
     required this.sorts,
     required this.filters,
-    this.within,
+    this.within = const [],
     this.groupUnit,
     this.row,
     this.search,
@@ -1280,6 +1300,7 @@ class BridgeQuery {
     this.tables = const [],
     this.fieldKind,
     this.several = false,
+    this.sub,
   });
 
   @override
@@ -1301,7 +1322,8 @@ class BridgeQuery {
       view.hashCode ^
       tables.hashCode ^
       fieldKind.hashCode ^
-      several.hashCode;
+      several.hashCode ^
+      sub.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -1325,7 +1347,8 @@ class BridgeQuery {
           view == other.view &&
           tables == other.tables &&
           fieldKind == other.fieldKind &&
-          several == other.several;
+          several == other.several &&
+          sub == other.sub;
 }
 
 enum BridgeQueryKind {
@@ -1362,6 +1385,7 @@ enum BridgeQueryKind {
   proposals,
   agentRoles,
   agentGrants,
+  appDraft,
   idAtEnd,
   idOffer,
   comments,

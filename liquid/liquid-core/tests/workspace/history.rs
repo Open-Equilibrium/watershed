@@ -2,9 +2,9 @@ use std::slice::from_ref;
 
 use liquid_core::{
     ActionId, Actor, AgentProfileId, AreaId, BlockId, Cell, Changed, Created, Document, EntryQuery,
-    Error, FieldId, FieldKind, Grant, MemoryStore, Mutation, Operation, Origin, PageId, PersonId,
-    Place, Purge, Request, RevertKind, ReviewState, RowId, SectionEdit, SourceId, SourceKind,
-    Target, Template, TextStyle,
+    Error, FieldId, FieldKind, Grant, MemoryStore, Mutation, NumberFormat, NumberStyle, Operation,
+    Origin, PageId, PersonId, Place, Purge, Request, RevertKind, ReviewState, RowId, SectionEdit,
+    SourceId, SourceKind, Target, Template, TextStyle,
 };
 use serde_json::json;
 
@@ -936,6 +936,79 @@ fn last_change(workspace: &mut Workspace) -> (Option<String>, Option<String>) {
 }
 
 #[test]
+fn a_changed_field_reads_with_its_format_formula_and_linked_table() {
+    let mut budget = Budget::new();
+    let table = budget.table.clone();
+    let amount = field(&mut budget.workspace, &table, "Price", FieldKind::Number);
+    let format =
+        |style: NumberStyle, decimals: Option<u8>, thousands: bool| Mutation::SetFieldFormat {
+            block: table.clone(),
+            field: amount.clone(),
+            format: NumberFormat {
+                style,
+                decimals,
+                thousands,
+            },
+        };
+    let euro = NumberStyle::Currency("EUR".into());
+    apply(&mut budget.workspace, format(euro.clone(), None, true)).unwrap();
+    assert_eq!(
+        last_change(&mut budget.workspace),
+        (
+            Some("Price (Number)".into()),
+            Some("Price (Number: EUR)".into())
+        )
+    );
+    apply(&mut budget.workspace, format(euro, Some(1), false)).unwrap();
+    assert_eq!(
+        last_change(&mut budget.workspace).1.as_deref(),
+        Some("Price (Number: EUR, 1 decimal, no thousands separator)")
+    );
+    apply(
+        &mut budget.workspace,
+        format(NumberStyle::Percent, Some(2), true),
+    )
+    .unwrap();
+    assert_eq!(
+        last_change(&mut budget.workspace).1.as_deref(),
+        Some("Price (Number: Percent, 2 decimals)")
+    );
+
+    let page = budget.page.clone();
+    let (projects, _) = super::table(&mut budget.workspace, &page, "Projects");
+    let rate = field(&mut budget.workspace, &projects, "Rate", FieldKind::Number);
+    let project = field(&mut budget.workspace, &table, "Project", FieldKind::Link);
+    let link = Mutation::SetFieldLink {
+        block: table.clone(),
+        field: project.clone(),
+        table: Some(projects),
+    };
+    apply(&mut budget.workspace, link).unwrap();
+    assert_eq!(
+        last_change(&mut budget.workspace),
+        (
+            Some("Project (Link)".into()),
+            Some("Project (Link: Projects)".into())
+        )
+    );
+
+    let total = field(&mut budget.workspace, &table, "Total", FieldKind::Formula);
+    let formula = Mutation::SetFieldFormula {
+        block: table.clone(),
+        field: total,
+        formula: format!("{{{amount}}} * SUM({{{project}}}.{{{rate}}})"),
+    };
+    apply(&mut budget.workspace, formula).unwrap();
+    assert_eq!(
+        last_change(&mut budget.workspace),
+        (
+            Some("Total (Formula)".into()),
+            Some("Total (Formula: {Price} * SUM({Project}.{Rate}))".into())
+        )
+    );
+}
+
+#[test]
 fn a_changed_field_reads_with_its_kind_and_options() {
     let mut budget = Budget::new();
     let table = budget.table.clone();
@@ -982,7 +1055,7 @@ fn an_agent_does_not_learn_the_title_of_a_linked_row_its_role_hides() {
     let table = json!({"table": tickets.to_string()});
     let rows = read("table rows", table.clone()).unwrap();
     let row = &rows["rows"][0]["id"];
-    let set = json!({"table": tickets.to_string(), "row": row, "set": ["Name=Fix it"]});
+    let set = json!({"table": tickets.to_string(), "rows": [row], "set": ["Name=Fix it"]});
     read("row set", set).unwrap();
     let own = read("history", json!({"mine": true})).unwrap();
     assert_eq!(own.as_array().unwrap().len(), 1);
@@ -1028,6 +1101,48 @@ fn a_changed_link_reads_as_the_titles_of_the_rows_it_points_to() {
             Some("Fix login, Launch, Untitled".into())
         )
     );
+}
+
+#[test]
+fn a_page_counts_its_renames_as_edits_and_no_other_pages() {
+    let mut budget = Budget::new();
+    let area = budget.workspace.areas().unwrap()[0].id.clone();
+    let other = crate::common::page(&mut budget.workspace, &area, "Trips");
+    let rename = |page: &PageId, title: &str| Mutation::RenamePage {
+        page: page.clone(),
+        title: title.into(),
+    };
+    let page = budget.page.clone();
+    let scribe = budget.agent();
+    let costs = budget.act(&scribe, rename(&page, "Costs")).action;
+    apply(&mut budget.workspace, rename(&other, "Travel")).unwrap();
+    let bills = apply(&mut budget.workspace, rename(&page, "Bills")).unwrap();
+    let undo = budget.workspace.undo(&owner()).unwrap().unwrap();
+    let nested = Mutation::MovePage {
+        page: page.clone(),
+        parent: Some(other),
+        place: Place::Last,
+    };
+    apply(&mut budget.workspace, nested).unwrap();
+
+    let query = |limit| EntryQuery {
+        page: Some(page.clone()),
+        actor: None,
+        origin: None,
+        before: None,
+        block: None,
+        agents: false,
+        to_review: false,
+        limit,
+    };
+    let latest = budget.workspace.entries(&query(3)).unwrap().entries;
+    let shown: Vec<_> = latest.into_iter().map(|entry| entry.actions).collect();
+    assert_eq!(
+        shown,
+        [vec![undo.action], vec![bills.action], vec![costs.clone()]]
+    );
+    let versions = budget.workspace.versions(&page).unwrap();
+    assert!(versions.iter().all(|version| version.after != costs));
 }
 
 #[test]

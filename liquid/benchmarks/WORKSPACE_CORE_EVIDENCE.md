@@ -77,6 +77,9 @@ Before the workload used Sections and held off App Nap, on 2026-11-23 at `0d373b
 | … its Board, first 100 of each group | median 1.02 / 1.77 ms | median 1.16 / 1.51 ms | median 0.70 / 1.51 ms |
 | … changing one label, and the Board after that | median 290 / 343 µs, 0.94 / 1.45 ms | median 250 / 304 µs, 0.71 / 1.21 ms | median 243 / 352 µs, 0.68 / 1.46 ms |
 | … peak memory footprint of that process | 199.5 MB | 196.4 MB | 200.4 MB |
+| … that Board after a changed label (2026-12-23, `9925d70c9`; load average 28–32 for these two rows, so compare only within them) | median 1.30 / 1.98 ms | median 1.27 / 1.95 ms | median 1.65 / 1.69 ms |
+| … a Board of 4 stages split by the 12 labels, 10 cards per cell, after a changed label | median 1.72 / 1.92 ms | median 1.64 / 2.30 ms | median 1.71 / 2.00 ms |
+| A filter by empty cells of a Select / Link field over 10,000 rows (2026-12-23, `122034ace`; load average 15–17) | median 294 / 304 µs | median 319 / 317 µs | median 249 / 297 µs |
 | A View over several Tables, one run (2026-12-22, `aa697948c`), medians for one Table / ten equal / one large and nine small: a changed cell and the window of 100 | 1.57 / 0.84 / 0.74 ms | — | — |
 | … and its Board | 8.6 / 1.5 / 0.9 ms | — | — |
 | … and the window, sorted | 76 / 3.0 / 1.0 ms | — | — |

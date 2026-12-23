@@ -68,6 +68,7 @@ fn a_row_names_its_page_and_shows_that_it_is_written() {
             page: false,
             shown_id: None,
             table: None,
+            moved: None,
         }],
         ..cell(BridgeCellKind::Links)
     };

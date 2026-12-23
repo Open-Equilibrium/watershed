@@ -130,13 +130,16 @@ pub(crate) fn copy(
                 match item.value.into_value() {
                     Value::Object(_) if tombstone(source, &child) => {}
                     Value::Object(kind) => {
-                        let made = target.put_object(to, key.as_str(), kind)?;
+                        let made = match model::child(target, to, &key) {
+                            Some(made) => made,
+                            None => target.put_object(to, key.as_str(), kind)?,
+                        };
                         copy(source, &child, target, &made, names)?;
                     }
                     Value::Scalar(scalar) => {
                         let value = renamed(&scalar, names);
                         if let Some(value) = numbering::copied(source, from, &key, value) {
-                            target.put(to, key.as_str(), value)?;
+                            target.put(to, crate::tab::copied(key, names), value)?;
                         }
                     }
                 }

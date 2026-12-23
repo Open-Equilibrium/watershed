@@ -1,51 +1,19 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
-import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/chart.dart';
-import 'package:liquid/src/rust/api/markdown.dart';
-import 'package:liquid/src/rust/api/section.dart';
-import 'package:liquid/src/rust/api/source.dart';
-import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/workspace/pdf_pages.dart';
-import 'package:liquid/src/workspace/section/section_editor.dart';
 import 'package:liquid/src/workspace/source_page.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 import 'package:liquid/src/agent/sidebar.dart';
 
+import 'core_kit.dart';
 import 'focus_kit.dart';
-import 'page_kit.dart';
-
-BridgeSourceFile csv(List<List<String>> rows) => BridgeSourceFile(
-  read: .read,
-  name: 'bank-export.csv',
-  path: '/Users/benni/Documents/bank-export.csv',
-  size: .from(180),
-  shown: .table,
-  columns: const [
-    BridgeColumn(id: 'date', name: 'Date', number: false),
-    BridgeColumn(id: 'amount', name: 'Amount', number: true),
-  ],
-  rows: rows,
-);
-
-BridgeSourceFile text(String name, String content) => BridgeSourceFile(
-  read: .read,
-  name: name,
-  path: '/Users/benni/docs/$name',
-  size: .from(content.length),
-  shown: .text,
-  columns: const [],
-  rows: const [],
-  text: content,
-);
-
-BridgeFileEntry entry(String name, {bool folder = false}) =>
-    BridgeFileEntry(name: name, folder: folder, size: .from(2048));
 
 Future<ui.Image> pixel(WidgetTester tester) async => (await tester.runAsync(() {
   final drawn = Completer<ui.Image>();
@@ -58,17 +26,6 @@ Future<ui.Image> pixel(WidgetTester tester) async => (await tester.runAsync(() {
   );
   return drawn.future;
 }))!;
-
-BridgeSourceFile pdfFile(String path, Uint8List bytes) => BridgeSourceFile(
-  read: .read,
-  name: path.split('/').last,
-  path: path,
-  size: .from(bytes.length),
-  shown: .pdf,
-  columns: const [],
-  rows: const [],
-  bytes: bytes,
-);
 
 Finder inSidebar(String text) => inside(find.byType(Sidebar), find.text(text));
 
@@ -90,8 +47,21 @@ Future<void> addFrom(WidgetTester tester, String key) async {
 void main() {
   late StreamController<void> changed;
 
-  final kit = PageKit();
+  final kit = CoreKit();
   final watched = <String>[];
+
+  String area() => kit.core.areas.single.id;
+
+  String choose(String name) {
+    final path = kit.core.path(name);
+    SourcePlatform.pick = ({bool multiple = false}) async => [path];
+    return path;
+  }
+
+  String write(String name, String text) {
+    kit.core.file(name, utf8.encode(text));
+    return choose(name);
+  }
 
   setUp(() {
     changed = StreamController<void>.broadcast();
@@ -109,13 +79,8 @@ void main() {
 
   testWidgets('a CSV Source added from the area’s + opens as a table, '
       'follows its file and feeds a Chart on a Page', (tester) async {
-    const path = '/Users/benni/Documents/bank-export.csv';
-    SourcePlatform.pick = ({bool multiple = false}) async => [path];
-    SourcePlatform.pick = ({bool multiple = false}) async => [path];
     await kit.show(tester, const [TextPart('October')]);
-    kit.fake.sourceFiles[(path, '')] = csv([
-      ['2026-11-01', '-84.20'],
-    ]);
+    write('bank-export.csv', 'Date,Amount\n2026-11-01,-84.20\n');
     await addFrom(tester, 'add file source');
     await tester.tap(inSidebar('bank-export.csv'));
     await settle(tester);
@@ -128,11 +93,10 @@ void main() {
       contains('1 row'),
     );
 
-    final source = kit.fake.sourceList.values.single.single.id;
-    kit.fake.sourceFiles[(source, '')] = csv([
-      ['2026-11-01', '-84.20'],
-      ['2026-11-02', '-950.00'],
-    ]);
+    write(
+      'bank-export.csv',
+      'Date,Amount\n2026-11-01,-84.20\n2026-11-02,-950.00\n',
+    );
     changed.add(null);
     await tester.pump(const Duration(milliseconds: 300));
     await settle(tester);
@@ -142,12 +106,14 @@ void main() {
     await settle(tester);
     await tester.tap(find.byKey(ValueKey('use in ${kit.page}')));
     await settle(tester);
-    final setChart = kit.fake.applied.lastWhere(
-      (mutation) => mutation.kind == .setChart,
-    );
+    final setChart = kit.applied(.setChart).last;
+    final source = kit.core.sourcesOf(area()).single.id;
+    final columns = kit.core
+        .now((bridge) => bridge.sourceFile(sourceId: source, inside: ''))
+        .columns;
     expect(
       (setChart.page, setChart.chart?.source, setChart.chart?.group),
-      (kit.page, source, 'date'),
+      (kit.page, source, columns.first.id),
     );
     expect(setChart.chart?.value, BridgeChartValue.sum);
     expect(kit.workspace.open.value?.page, kit.page);
@@ -155,26 +121,16 @@ void main() {
 
   testWidgets('a folder Source unfolds in the Explorer, and its files open in '
       'the same view with the breadcrumb leading back', (tester) async {
-    const path = '/Users/benni/docs';
-    SourcePlatform.pick = ({bool multiple = false}) async => [path];
     await kit.show(tester, const [TextPart('October')]);
-    kit.fake.sourceFolders[(path, '')] = [
-      entry('drafts', folder: true),
-      entry('packing-list.md'),
-    ];
-    kit.fake.sourceFolders[(path, 'drafts')] = [entry('idea.md')];
-    kit.fake.sourceFiles[(path, 'packing-list.md')] = text(
-      'packing-list.md',
-      '# Packing list',
-    );
-    kit.fake.sourceFiles[(path, 'drafts/idea.md')] = text('idea.md', 'Later');
-    kit.fake.sourcesDelay = const Duration(milliseconds: 300);
+    write('docs/drafts/idea.md', 'Later');
+    write('docs/packing-list.md', '# Packing list\n```sh\nzip bag\n```');
+    choose('docs');
+    final reading = kit.core.holds['sources'] = Completer<void>();
     await addFrom(tester, 'add file source');
-    await tester.pump(const Duration(milliseconds: 400));
+    kit.core.holds.clear();
+    reading.complete();
     await settle(tester);
     await tester.tap(inSidebar('docs'));
-    await settle(tester);
-    await tester.pump(const Duration(milliseconds: 400));
     await settle(tester);
     expectOne(inSource(find.byKey(const Key('source listing'))));
 
@@ -183,41 +139,8 @@ void main() {
     expectOne(inSidebar('packing-list.md'));
     expectOne(inSidebar('drafts'));
 
-    final read = <(String, bool)>[];
-    BridgePasted line(String text, BridgeTextStyle style) => BridgePasted(
-      kind: .paragraph,
-      paragraph: BridgeParagraph(
-        indent: 0,
-        id: '',
-        style: style,
-        runs: [BridgeRun(text: text, marks: const [])],
-      ),
-      language: '',
-      text: '',
-    );
-    SectionMarkdown.read = (text, ours) {
-      read.add((text, ours));
-      if (!text.startsWith('# ')) {
-        return [line(text, .paragraph)];
-      }
-      return [
-        line(text.substring(2), .heading1),
-        BridgePasted(
-          kind: .code,
-          paragraph: BridgeParagraph(
-            indent: 0,
-            id: '',
-            style: .paragraph,
-            runs: const [],
-          ),
-          language: 'sh',
-          text: 'zip bag',
-        ),
-      ];
-    };
     await tester.tap(inSidebar('packing-list.md'));
     await settle(tester);
-    expect(read, [('# Packing list', true)], reason: 'read as Markdown');
     expectNone(inSource(find.text('# Packing list')));
     expectOne(inSource(find.text('Packing list', findRichText: true)));
     expectOne(inSource(find.text('zip bag', findRichText: true)));
@@ -236,10 +159,9 @@ void main() {
 
   testWidgets('an unfolded folder Source lists the files that appear while it '
       'stays open', (tester) async {
-    const path = '/Users/benni/docs';
-    SourcePlatform.pick = ({bool multiple = false}) async => [path];
     await kit.show(tester, const [TextPart('October')]);
-    kit.fake.sourceFolders[(path, '')] = [entry('packing-list.md')];
+    write('docs/packing-list.md', '');
+    final path = choose('docs');
     await addFrom(tester, 'add file source');
     await tester.tap(inSidebar('docs'));
     await settle(tester);
@@ -248,11 +170,7 @@ void main() {
     expectOne(inSidebar('packing-list.md'));
     expectNone(inSidebar('receipt.md'));
 
-    final source = kit.fake.sourceList.values.single.single.id;
-    kit.fake.sourceFolders[(source, '')] = [
-      entry('packing-list.md'),
-      entry('receipt.md'),
-    ];
+    write('docs/receipt.md', '');
     changed.add(null);
     await tester.pump(const Duration(milliseconds: 300));
     await settle(tester);
@@ -262,43 +180,30 @@ void main() {
 
   testWidgets('a missing file offers to choose another or to remove the '
       'Source, and any other file opens in its default app', (tester) async {
-    const path = '/Users/benni/Documents/gone.csv';
-    SourcePlatform.pick = ({bool multiple = false}) async => [path];
-    SourcePlatform.pick = ({bool multiple = false}) async => [path];
     final opened = <List<String>>[];
     SourceOpener.run = (program, arguments) async {
       opened.add(arguments);
       return ProcessResult(0, 0, '', '');
     };
     await kit.show(tester, const [TextPart('October')]);
+    final gone = write('gone.csv', 'Date\n');
     await addFrom(tester, 'add file source');
+    File(gone).deleteSync();
     await tester.tap(inSidebar('gone.csv'));
     await settle(tester);
     expectOne(find.byKey(const Key('source missing')));
 
-    final source = kit.fake.sourceList.values.single.single.id;
-    const moved = '/Users/benni/Documents/schema.sql';
-    SourcePlatform.pick = ({bool multiple = false}) async => [moved];
-    SourcePlatform.pick = ({bool multiple = false}) async => [moved];
-    kit.fake.sourceFiles[(source, '')] = BridgeSourceFile(
-      read: .read,
-      name: 'schema.sql',
-      path: moved,
-      size: .from(12),
-      shown: .other,
-      columns: const [],
-      rows: const [],
-    );
+    final moved = write('schema.sql', 'select 1;');
     await tester.tap(find.text('Choose file…'));
     await settle(tester);
-    expect(kit.fake.located.single, (source, moved));
+    expect(kit.core.called('locate_source').single['path'], moved);
     expect(watched.last, moved);
     await tester.tap(find.text('Open in default app'));
     await settle(tester);
     expect(opened.last, [moved]);
 
     for (final answer in ['Cancel', 'Remove Source']) {
-      expect(kit.fake.sourceList.values.single, isNot(isEmpty));
+      expect(kit.core.sourcesOf(area()), isNot(isEmpty));
       await tester.tap(find.byKey(const Key('source actions')));
       await settle(tester);
       await tester.tap(find.text('Remove Source…'));
@@ -306,34 +211,37 @@ void main() {
       await tester.tap(find.text(answer).last);
       await settle(tester);
     }
-    expect(kit.fake.sourceList.values.single, isEmpty);
+    expect(kit.core.sourcesOf(area()), isEmpty);
     expectNone(inSidebar('gone.csv'));
   });
 
   testWidgets('a Source deleted for good keeps its place under its Page and in '
       'its Chart, says so and can only be removed', (tester) async {
-    const source = 'bank';
     const says = 'This Source was deleted for good';
     await kit.show(tester, const [
-      ChartPart(
-        BridgeChartSetup(kind: .bar, source: source, value: .count),
-        [],
-      ),
+      ChartPart(BridgeChartSetup(kind: .bar, value: .count)),
     ]);
-    kit.fake.sourceList[kit.fake.areas.single.id] = [
-      const BridgeSource(
-        id: source,
-        name: '',
-        kind: .file,
-        protected: false,
-        gone: true,
+    final source = kit.core.addSource('bank.csv', utf8.encode('Amount\n1\n'));
+    kit.core.now(
+      (bridge) => bridge.moveSource(sourceId: source, parent: kit.page),
+    );
+    kit.change(
+      mutation(
+        .setChart,
+        page: kit.page,
+        block: kit.blockAt(0),
+        chart: BridgeChartSetup(kind: .bar, source: source, value: .count),
       ),
-    ];
-    await kit.fake.moveSource(sourceId: source, parent: kit.page);
+    );
+    await kit.workspace.apply(mutation(.deletePage, page: kit.page));
+    kit.core.now((bridge) => bridge.purge(source: source));
+    await kit.workspace.undo();
+    await settle(tester);
+    kit.workspace.open.value = OpenPage(area(), kit.page);
     await settle(tester);
     expectOne(find.text(says));
     expectNone(inSidebar(says));
-    expect(kit.workspace.sources(kit.fake.areas.single.id).value, isEmpty);
+    expect(kit.workspace.sources(area()).value, isEmpty);
     await tester.tap(find.byKey(const Key('disclosure')).first);
     await settle(tester);
     await tester.tap(inSidebar(says));
@@ -344,16 +252,13 @@ void main() {
     await settle(tester);
     await tester.tap(find.text('Remove Source'));
     await settle(tester);
-    expect(kit.fake.sourceList.values.single, isEmpty);
+    expect(kit.core.sourcesOf(area()), isEmpty);
     expectNone(find.text(says));
   });
 
   testWidgets('a long PDF renders only the pages near the view', (
     tester,
   ) async {
-    const path = '/Users/benni/Documents/long.pdf';
-    SourcePlatform.pick = ({bool multiple = false}) async => [path];
-    SourcePlatform.pick = ({bool multiple = false}) async => [path];
     await kit.show(tester, const [TextPart('October')]);
     final image = await pixel(tester);
     final rendered = <int>[];
@@ -362,10 +267,7 @@ void main() {
           rendered.add(index);
           return image.clone();
         }, () async {});
-    kit.fake.sourceFiles[(path, '')] = pdfFile(
-      path,
-      .fromList('%PDF-1.4 long'.codeUnits),
-    );
+    write('long.pdf', '%PDF-1.4 long');
     await addFrom(tester, 'add file source');
     await tester.tap(inSidebar('long.pdf'));
     await settle(tester);

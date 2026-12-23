@@ -1,13 +1,13 @@
 use std::collections::{HashMap, HashSet};
 
 use automerge::legacy::{Key, ObjectId, OpId, OpType};
-use automerge::transaction::Transactable;
 use automerge::{ActorId, AutoCommit, ROOT};
 
 use crate::database::{Index, Indexed};
 use crate::model::{self, BLOCKS, TABLE, TABLES, VIEWS, WRITTEN};
 use crate::numbering;
 use crate::revision::{Part, Parts};
+use crate::root_map;
 use crate::row_move::{self, RowAt};
 use crate::store::Store;
 use crate::workspace::{Loaded, Workspace, Written};
@@ -22,7 +22,7 @@ const CLOSED: &str = "This is the earlier Page of a row that was moved to anothe
 pub(crate) const FIXED: &str = "This Page belongs to a row: it is named by the row's first field and moves, is protected and is deleted with it.";
 
 fn digest(table: &BlockId, row: &RowId) -> [u8; 16] {
-    crate::id::digest(&format!("row-page/{table}/{row}"))
+    root_map::seed(&format!("row-page/{table}/{row}"))
 }
 
 pub(crate) fn id_of(table: &BlockId, row: &RowId) -> PageId {
@@ -34,11 +34,9 @@ pub(crate) fn id_of(table: &BlockId, row: &RowId) -> PageId {
 }
 
 fn begin(device: &ActorId, table: &BlockId, row: &RowId) -> Result<Loaded, Error> {
-    Loaded::begin(device, digest(table, row), |doc| {
-        doc.put(ROOT, TABLE, table.as_str())?;
-        doc.put(ROOT, ROW, row.as_str())?;
-        model::create_maps(doc, &[BLOCKS, VIEWS])
-    })
+    let fields = [(TABLE, table.as_str()), (ROW, row.as_str())];
+    let doc = root_map::begin(digest(table, row), &fields, &[BLOCKS, VIEWS])?;
+    Ok(Loaded::new(model::written_by(device, doc)?, 0))
 }
 
 fn ever_added(doc: &mut AutoCommit) -> HashSet<RowId> {
@@ -83,7 +81,7 @@ pub(crate) fn page_of(doc: &AutoCommit, table: &BlockId, row: &RowId) -> PageId 
     kept.unwrap_or_else(|| id_of(table, row))
 }
 
-fn holder(doc: &AutoCommit, page: &PageId) -> Option<(BlockId, RowId)> {
+pub(crate) fn holder(doc: &AutoCommit, page: &PageId) -> Option<(BlockId, RowId)> {
     let table = BlockId::stored(&model::string(doc, &ROOT, TABLE)?);
     let row = RowId::stored(&model::string(doc, &ROOT, ROW)?);
     (id_of(&table, &row) == *page).then_some((table, row))

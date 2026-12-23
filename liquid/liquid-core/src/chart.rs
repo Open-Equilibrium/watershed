@@ -12,7 +12,7 @@ use crate::store::Store;
 use crate::workspace::Written;
 use crate::{
     BlockId, BlockKind, Cell, Changed, Document, Error, Failure, FieldId, FieldKind, Formula,
-    LineStyle, PageId, RowQuery, SourceId, SourceTable, Used, Value, Workspace,
+    LineStyle, PageId, SourceId, SourceTable, Used, Value, Workspace,
 };
 
 pub(crate) const SETUP: &str = "chart";
@@ -386,19 +386,16 @@ fn table_points<S: Store>(
     setup: &ChartSetup,
     uses: &mut Vec<Used>,
 ) -> Result<Vec<ChartPoint>, Error> {
-    let all = RowQuery {
-        sorts: Vec::new(),
-        filters: Vec::new(),
-        unit: crate::GroupUnit::default(),
-        within: None,
-        start: 0,
-        limit: usize::MAX,
-        search: None,
-        totals: Vec::new(),
-    };
-    let read = workspace.rows(table, &all)?;
-    uses.extend(read.uses);
-    let rows = read.rows;
+    let read: Vec<FieldId> = match &setup.value {
+        ChartValue::Count => None,
+        ChartValue::Sum(field) | ChartValue::Average(field) => Some(field),
+    }
+    .into_iter()
+    .chain(&setup.group)
+    .cloned()
+    .collect();
+    let (rows, used) = workspace.columns(table, &read)?;
+    uses.extend(used);
     let group = setup
         .group
         .as_ref()
