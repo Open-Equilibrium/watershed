@@ -230,9 +230,14 @@ class LastViewDialog extends StatelessWidget {
 }
 
 class DependentsList extends StatelessWidget {
-  const DependentsList(this.dependents, {super.key});
+  const DependentsList(
+    this.dependents, {
+    super.key,
+    this.deleting = 'the Table',
+  });
 
   final List<BridgeDependent> dependents;
+  final String deleting;
 
   @override
   Widget build(BuildContext context) => Column(
@@ -241,7 +246,7 @@ class DependentsList extends StatelessWidget {
       Padding(
         padding: const EdgeInsets.only(top: WsMetrics.space3),
         child: Text(
-          'Deleting the Table also removes or changes:',
+          'Deleting $deleting also removes or changes:',
           style: DangerDialog.text(context),
         ),
       ),

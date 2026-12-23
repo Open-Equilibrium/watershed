@@ -145,6 +145,7 @@ void main() {
           template: odd == 14 ? 'p' : null,
           area: odd == 15 ? 'a' : null,
           parent: odd == 16 ? 'p' : null,
+          row: odd == 17,
         ),
       ],
     );
@@ -169,7 +170,7 @@ void main() {
       ],
     );
     expect(sameContent(tab(), tab(10)), isTrue);
-    for (final (make, parts) in [(setup, 17), (tab, 10)]) {
+    for (final (make, parts) in [(setup, 18), (tab, 10)]) {
       expect(sameContent(make(), make()), isTrue);
       for (var odd = 0; odd < parts; odd++) {
         expect(sameContent(make(), make(odd)), isFalse, reason: '$make $odd');

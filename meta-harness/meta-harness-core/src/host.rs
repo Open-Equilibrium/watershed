@@ -894,7 +894,7 @@ impl Permissions {
         .find(|permissions| permissions.mode() == mode)
     }
 
-    pub(crate) fn mode(self) -> &'static str {
+    pub fn mode(self) -> &'static str {
         match self {
             Self::Supervised => "approval-required",
             Self::AutoAcceptEdits => "auto-accept-edits",

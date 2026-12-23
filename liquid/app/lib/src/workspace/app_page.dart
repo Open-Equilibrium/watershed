@@ -14,6 +14,7 @@ import '../theme/tokens.g.dart';
 import 'app_draft.dart';
 import 'app_kit.dart';
 import 'app_view.dart';
+import 'lookup.dart';
 import 'workspace_state.dart';
 
 enum _Part { app, code, versions }
@@ -70,12 +71,10 @@ class _AppPageState extends State<AppPage> {
   }
 
   (String, String) _places() {
-    for (final area in widget.state.areas.value) {
-      for (final page in widget.state.pages(area.id).value) {
-        if (page.id == widget.page) return (area.name, page.title);
-      }
-    }
-    return ('', '');
+    final area = widget.state.areas.value.byId(
+      widget.state.areaOfPage(widget.page),
+    );
+    return (area?.name ?? '', widget.state.titleOf(widget.page));
   }
 
   @override

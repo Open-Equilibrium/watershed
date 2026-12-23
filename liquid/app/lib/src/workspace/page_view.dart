@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 
+import '../after_build.dart';
 import '../controls.dart';
 import '../menu.dart';
 import '../rust/api/history.dart' show BridgeVersionMarks;
@@ -21,7 +22,9 @@ import 'code_block.dart';
 import 'markdown_export.dart';
 import 'math_block.dart';
 import 'explorer.dart';
+import 'lookup.dart';
 import 'page_delete.dart';
+import 'row_delete.dart';
 import 'media_block.dart';
 import 'agent_review.dart';
 import 'arrange_bar.dart';
@@ -42,6 +45,12 @@ import 'paste.dart' show writeClipboard;
 import 'section/section_links.dart' show pageLink;
 import 'workspace_state.dart';
 
+typedef RowOnPage = ({
+  bool written,
+  Widget Function(BuildContext context, VoidCallback intoText) fields,
+  Widget? Function(BuildContext context, PageViews views) start,
+});
+
 class WorkspacePage extends StatefulWidget {
   const WorkspacePage({
     super.key,
@@ -55,11 +64,13 @@ class WorkspacePage extends StatefulWidget {
     this.meta,
     this.rename,
     this.conversation,
+    this.row,
   });
 
   final Widget? header;
   final Widget? meta;
   final Future<void> Function(String title)? rename;
+  final RowOnPage? row;
 
   final Widget Function(PageViews views, BridgeView view)? conversation;
 
@@ -77,7 +88,8 @@ class WorkspacePage extends StatefulWidget {
 
 class _WorkspacePageState extends State<WorkspacePage> {
   late final _title = StoredName(
-    _page?.title ?? '',
+    _stored,
+    live: widget.row == null,
     rename: (title) =>
         widget.rename?.call(title) ??
         widget.state.rename(widget.open.page, title),
@@ -86,7 +98,7 @@ class _WorkspacePageState extends State<WorkspacePage> {
       try {
         await widget.state.readPages(widget.open.area);
       } on Object catch (_) {}
-      return mounted ? _page?.title ?? '' : null;
+      return mounted ? _stored : null;
     },
     quitting: () => widget.state.quitting,
     replaced: () {
@@ -119,16 +131,25 @@ class _WorkspacePageState extends State<WorkspacePage> {
   ValueListenable<List<BridgePage>> get _tree =>
       widget.state.pages(widget.open.area);
 
-  BridgePage? get _page =>
-      _tree.value.where((page) => page.id == widget.open.page).firstOrNull;
+  String get _stored =>
+      _tree.value.byId(widget.open.page)?.title ??
+      widget.state.rowPages[widget.open.page]?.title ??
+      '';
 
   @override
   void initState() {
     super.initState();
     _tree.addListener(_titleChanged);
+    widget.state.rowPages.addListener(_titleChanged);
+    if (widget.row != null) {
+      _titleFocus.addListener(() {
+        if (!_titleFocus.hasFocus) _title.write();
+      });
+    }
     _views.ready.addListener(_readied);
     _views.caret.addListener(_seek);
     _views.addListener(() => _reveal(load: false));
+    _views.addListener(_enterText);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) widget.state.currentPage.value = _views;
     });
@@ -136,6 +157,7 @@ class _WorkspacePageState extends State<WorkspacePage> {
     if (widget.open.fresh) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
+        if (widget.row != null) return _enterText();
         _titleFocus.requestFocus();
         final title = _title.controller;
         title.selection = TextSelection(
@@ -153,6 +175,7 @@ class _WorkspacePageState extends State<WorkspacePage> {
     }
     widget.state.finishing.remove(_title.typed);
     _tree.removeListener(_titleChanged);
+    widget.state.rowPages.removeListener(_titleChanged);
     _title.dispose();
     _titleFocus.dispose();
     _views.caret.removeListener(_seek);
@@ -292,13 +315,26 @@ class _WorkspacePageState extends State<WorkspacePage> {
   }
 
   void _titleChanged() {
-    final title = _page?.title ?? '';
-    if (_titleFocus.hasFocus && _title.composing) return;
+    final title = _stored;
+    if (_titleFocus.hasFocus &&
+        (_title.composing || widget.row != null && _title.unwritten)) {
+      return;
+    }
     if (_title.controller.text != title) _title.show(title);
   }
 
   void _readied() {
-    if (mounted) setState(() {});
+    if (!mounted) return;
+    setState(() {});
+    _enterText();
+  }
+
+  late var _entering = widget.row != null && widget.open.fresh;
+
+  void _enterText() {
+    if (!_entering || _views.count == null || !_views.ready.value) return;
+    _entering = false;
+    afterBuild(_intoText);
   }
 
   KeyEventResult _titleKey(KeyEvent event) {
@@ -315,6 +351,11 @@ class _WorkspacePageState extends State<WorkspacePage> {
         event.logicalKey == LogicalKeyboardKey.enter) {
       return KeyEventResult.handled;
     }
+    _intoText();
+    return KeyEventResult.handled;
+  }
+
+  void _intoText() {
     if (_views.textFrom(0, 1) case final first?) {
       _views.moveCaret(Caret(first.id, 0));
     } else if ((_views.count ?? 0) == 0) {
@@ -322,7 +363,6 @@ class _WorkspacePageState extends State<WorkspacePage> {
     } else {
       _views.caretAfter(-1, sectionFirst: true);
     }
-    return KeyEventResult.handled;
   }
 
   void _tailTapped() {
@@ -571,6 +611,15 @@ class _WorkspacePageState extends State<WorkspacePage> {
       listenable: widget.state.pages(widget.open.area),
       builder: (context, _) {
         final icon = widget.state.iconOf(widget.open.page);
+        if (widget.row != null) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const SizedBox(height: WsMetrics.sizeButton),
+              title,
+            ],
+          );
+        }
         if (icon.isEmpty) {
           return Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -631,7 +680,9 @@ class _WorkspacePageState extends State<WorkspacePage> {
       views: _views,
       view: null,
       index: 0,
-      placeholder: 'Type to write.',
+      placeholder: widget.row == null
+          ? 'Type to write.'
+          : 'Type to write, or / for Blocks.',
       onCreated: (view) {
         _views.adoptKey(view, _firstLine);
         _firstAdopted = true;
@@ -714,6 +765,7 @@ class _WorkspacePageState extends State<WorkspacePage> {
                         controller: _title.controller,
                         focusNode: _titleFocus,
                         maxLines: null,
+                        readOnly: widget.row != null && widget.rename == null,
                         keyboardType: TextInputType.text,
                         inputFormatters: [
                           FilteringTextInputFormatter.deny(
@@ -730,12 +782,14 @@ class _WorkspacePageState extends State<WorkspacePage> {
                     ),
                     if (widget.meta case final meta?)
                       meta
-                    else if (!widget.version)
+                    else if (!widget.version && (widget.row?.written ?? true))
                       PageEdited(
                         views: _views,
                         area: widget.open.area,
+                        table: widget.open.rowOf,
                         agents: widget.agents,
                       ),
+                    ?widget.row?.fields(context, _intoText),
                   ],
                 ),
               ),
@@ -754,7 +808,13 @@ class _WorkspacePageState extends State<WorkspacePage> {
                   SliverToBoxAdapter(
                     key: const ValueKey('first line'),
                     child: _column(
-                      BlankLineInk(views: _views, child: firstLine),
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          BlankLineInk(views: _views, child: firstLine),
+                          ?widget.row?.start(context, _views),
+                        ],
+                      ),
                     ),
                   ),
                 if (_views.arranged || _views.arranging.value)
@@ -933,7 +993,12 @@ class _Breadcrumb extends StatelessWidget {
           height: WsMetrics.lhCompact / WsMetrics.fsCompact,
         ),
         child: ListenableBuilder(
-          listenable: Listenable.merge([state.areas, state.pages(open.area)]),
+          listenable: Listenable.merge([
+            state.areas,
+            state.tables,
+            state.pages(open.area),
+            state.rowPages,
+          ]),
           builder: (context, _) {
             final area = state.areas.value
                 .where((area) => area.id == open.area)
@@ -943,7 +1008,9 @@ class _Breadcrumb extends StatelessWidget {
                 .value
                 .where((page) => page.id == open.page)
                 .firstOrNull;
-            final title = shown?.title;
+            final title = shown?.title ?? state.rowPages[open.page]?.title;
+            final table = state.tables.value.byId(open.rowOf);
+            final ofRow = open.rowOf != null;
             final template = shown?.template ?? false;
             return Row(
               children: [
@@ -954,6 +1021,18 @@ class _Breadcrumb extends StatelessWidget {
                   ),
                   child: Text('›', style: TextStyle(color: ws.textMuted)),
                 ),
+                if (table != null) ...[
+                  _TableCrumb(
+                    table: table,
+                    onOpen: () => state.openTable(table.id, row: open.row),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: WsMetrics.space2,
+                    ),
+                    child: Text('›', style: TextStyle(color: ws.textMuted)),
+                  ),
+                ],
                 PageIcon(state.iconOf(open.page), size: WsMetrics.iconSm),
                 const SizedBox(width: WsMetrics.space2),
                 Expanded(
@@ -1000,16 +1079,17 @@ class _Breadcrumb extends StatelessWidget {
                   icon: LucideIcons.ellipsis,
                   onSelected: (run) => run(),
                   entries: (choose) => [
-                    MenuRow(
-                      key: const Key('duplicate page'),
-                      icon: LucideIcons.copy,
-                      label: 'Duplicate',
-                      onTap: () => choose(
-                        () => unawaited(
-                          state.duplicatePage(open.page, template: template),
+                    if (!ofRow)
+                      MenuRow(
+                        key: const Key('duplicate page'),
+                        icon: LucideIcons.copy,
+                        label: 'Duplicate',
+                        onTap: () => choose(
+                          () => unawaited(
+                            state.duplicatePage(open.page, template: template),
+                          ),
                         ),
                       ),
-                    ),
                     if (!template)
                       MenuRow(
                         key: const Key('save as template'),
@@ -1039,36 +1119,60 @@ class _Breadcrumb extends StatelessWidget {
                         () => exportMarkdown(context, state, open.page),
                       ),
                     ),
-                    MenuRow.custom(
-                      key: const Key('protect page'),
-                      leading: Icon(LucideIcons.lock, size: WsMetrics.iconSm),
-                      checked: pageProtected(state, open.page),
-                      onTap: () => choose(
-                        () => unawaited(
-                          setProtection(
-                            state,
-                            page: open.page,
-                            on: !pageProtected(state, open.page),
+                    if (!ofRow)
+                      MenuRow.custom(
+                        key: const Key('protect page'),
+                        leading: Icon(LucideIcons.lock, size: WsMetrics.iconSm),
+                        checked: pageProtected(state, open.page),
+                        onTap: () => choose(
+                          () => unawaited(
+                            setProtection(
+                              state,
+                              page: open.page,
+                              on: !pageProtected(state, open.page),
+                            ),
+                          ),
+                        ),
+                        child: const Tooltip(
+                          message: 'Area grants give only Read; only grants naming it give more',
+                          child: Text('Protected'),
+                        ),
+                      ),
+                    const MenuDivider(),
+                    if (ofRow)
+                      MenuRow(
+                        key: const Key('delete row'),
+                        icon: LucideIcons.trash,
+                        label: 'Delete row',
+                        danger: true,
+                        onTap: () => choose(
+                          () => unawaited(
+                            deleteRowWithPage(
+                              context,
+                              state,
+                              open.rowOf!,
+                              open.row!,
+                            ),
+                          ),
+                        ),
+                      )
+                    else
+                      MenuRow(
+                        key: const Key('delete page'),
+                        icon: LucideIcons.trash,
+                        label: 'Delete',
+                        danger: true,
+                        onTap: () => choose(
+                          () => unawaited(
+                            deletePageAsked(
+                              context,
+                              state,
+                              open.area,
+                              open.page,
+                            ),
                           ),
                         ),
                       ),
-                      child: const Tooltip(
-                        message: 'Area grants give only Read; only grants naming it give more',
-                        child: Text('Protected'),
-                      ),
-                    ),
-                    const MenuDivider(),
-                    MenuRow(
-                      key: const Key('delete page'),
-                      icon: LucideIcons.trash,
-                      label: 'Delete',
-                      danger: true,
-                      onTap: () => choose(
-                        () => unawaited(
-                          deletePageAsked(context, state, open.area, open.page),
-                        ),
-                      ),
-                    ),
                   ],
                 ),
                 LiquidIconButton(
@@ -1108,6 +1212,49 @@ class _Breadcrumb extends StatelessWidget {
               ],
             );
           },
+        ),
+      ),
+    );
+  }
+}
+
+class _TableCrumb extends StatelessWidget {
+  const _TableCrumb({required this.table, required this.onOpen});
+
+  final BridgeTable table;
+  final VoidCallback onOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    final ws = context.ws;
+    return Semantics(
+      link: true,
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        child: GestureDetector(
+          key: const Key('row page table'),
+          behavior: HitTestBehavior.opaque,
+          onTap: onOpen,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              PageIcon(
+                table.icon,
+                fallback: LucideIcons.table,
+                size: WsMetrics.iconSm,
+              ),
+              const SizedBox(width: WsMetrics.space2),
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 200),
+                child: Text(
+                  titled(table.name),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(color: ws.textMuted),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );

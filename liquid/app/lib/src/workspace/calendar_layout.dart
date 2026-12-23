@@ -11,6 +11,7 @@ import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'cell_values.dart';
 import 'card_layout.dart';
+import 'row_page_mark.dart';
 import 'table_data.dart';
 import 'table_cells.dart';
 import 'table_groups.dart';
@@ -112,6 +113,7 @@ class _CalendarLayoutState extends CardLayoutState<CalendarLayout> {
     BridgeQuery within(BridgeFilter range, int limit) => query(
       BridgeQueryKind.rows,
       block: data.block,
+      page: data.onPage,
       limit: limit,
       sorts: tab.sorts,
       filters: tab.filters,
@@ -182,10 +184,10 @@ class _CalendarLayoutState extends CardLayoutState<CalendarLayout> {
     ].where((text) => text.isNotEmpty).join(' · ');
   }
 
-  Widget _chip(BridgeRow row, {double? width}) {
+  Widget _chip(BridgeRow row, {bool listed = false}) {
     final ws = context.ws;
+    final text = _chipText(row);
     Widget face({bool lifted = false}) => Container(
-      width: width,
       height: 20,
       margin: const EdgeInsets.only(top: 2),
       padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space2),
@@ -196,29 +198,38 @@ class _CalendarLayoutState extends CardLayoutState<CalendarLayout> {
         borderRadius: BorderRadius.circular(WsMetrics.radius),
         boxShadow: lifted ? ws.shadow : null,
       ),
-      child: Text(
-        _chipText(row),
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: smallStyle(ws.text),
+      child: Row(
+        children: [
+          if (row.page) ...[
+            const ExcludeSemantics(child: RowPageMark(size: 12)),
+            const SizedBox(width: WsMetrics.space1),
+          ],
+          Expanded(
+            child: Text(
+              text,
+              semanticsLabel: spokenTitle(row, text),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: smallStyle(ws.text),
+            ),
+          ),
+        ],
       ),
     );
     return Draggable<BridgeRow>(
       data: row,
       feedback: Material(
         color: Colors.transparent,
-        child: SizedBox(width: width ?? 140, child: face(lifted: true)),
+        child: SizedBox(width: 140, child: face(lifted: true)),
       ),
       childWhenDragging: Opacity(opacity: 0.4, child: face()),
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: () {
-          setState(() {
-            _listed = null;
-            openRow = row.id;
-          });
+          _listed = null;
+          showRow(row.id);
         },
-        child: face(),
+        child: focusable(row, face(), listed: listed),
       ),
     );
   }
@@ -239,7 +250,7 @@ class _CalendarLayoutState extends CardLayoutState<CalendarLayout> {
         keys: false,
         entries: [
           MenuHeading(title),
-          for (final row in rows) MenuWidget(_chip(row)),
+          for (final row in rows) MenuWidget(_chip(row, listed: true)),
         ],
       ),
       child: child,

@@ -6,7 +6,7 @@ use liquid_core::{
     RevertKind, ReviewState, RowId, SourceId, SourceKind, Template,
 };
 
-use super::{entries, texts};
+use super::entries;
 use crate::common::*;
 
 struct Budget {

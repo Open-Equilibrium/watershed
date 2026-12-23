@@ -124,7 +124,12 @@ const List<ShortcutGroup> leftGroups = [
   (
     'Table',
     null,
-    [ShortcutEntry(Command.insertRowBelow), ShortcutEntry(Command.deleteRow)],
+    [
+      ShortcutEntry(Command.openRow),
+      ShortcutEntry(Command.openRowInNewTab),
+      ShortcutEntry(Command.insertRowBelow),
+      ShortcutEntry(Command.deleteRow),
+    ],
   ),
 ];
 

@@ -1,11 +1,13 @@
 use std::collections::{HashMap, HashSet};
 
+use automerge::legacy::Key;
+
 use crate::store::Store;
 use crate::workspace::Workspace;
 use crate::workspace_index::{page_entry, table_entry, unindexed};
 use crate::{
     Action, ActionId, Actor, BlockId, BlockKind, Changed, Document, Error, IndexWrite, Mutation,
-    Operation, Origin, PageId, Permission, Purge, RevertKind, SourceId,
+    Operation, Origin, PageId, Permission, Purge, RevertKind, RowId, SourceId,
 };
 
 pub const TYPING_PAUSE_MS: i64 = 3_000;
@@ -57,6 +59,12 @@ pub struct Version {
     pub at: i64,
     pub actor: Actor,
     pub save_point: bool,
+}
+
+pub(crate) struct RowPage {
+    pub(crate) table: BlockId,
+    pub(crate) row: RowId,
+    text: Vec<Document>,
 }
 
 fn typing(action: &Action) -> Option<&BlockId> {
@@ -141,9 +149,12 @@ fn purged_title(kind: &str) -> &'static str {
 
 impl<S: Store> Workspace<S> {
     pub fn entries(&mut self, query: &EntryQuery) -> Result<Entries, Error> {
-        let documents = match &query.page {
-            Some(page) => Some(self.page_documents(page)?),
-            None => None,
+        let (documents, own) = match &query.page {
+            Some(page) => {
+                let (documents, own) = self.page_history(page)?;
+                (Some(documents), own)
+            }
+            None => (None, None),
         };
         let pending: HashSet<ActionId> = self
             .store
@@ -181,7 +192,11 @@ impl<S: Store> Workspace<S> {
                     && query
                         .block
                         .as_ref()
-                        .is_none_or(|block| self.touches_block(&action, block));
+                        .is_none_or(|block| self.touches_block(&action, block))
+                    && match &own {
+                        Some(own) => self.concerns_row_page(&action, own)?,
+                        None => true,
+                    };
                 if !shown {
                     continue;
                 }
@@ -355,7 +370,20 @@ impl<S: Store> Workspace<S> {
         titles: &HashMap<PageId, String>,
         known: &HashMap<ActionId, Action>,
     ) -> String {
-        let page = |page: &PageId| quoted(titles.get(page).map_or("", String::as_str));
+        let own = match operation {
+            Operation::Mutation(mutation) => mutation.page(),
+            Operation::Restore { page, .. }
+            | Operation::Purge {
+                target: Purge::Page(page),
+            } => Some(page),
+            _ => None,
+        }
+        .filter(|page| !titles.contains_key(*page))
+        .and_then(|page| self.row_page_title(page).ok().flatten());
+        let page = |page: &PageId| match titles.get(page) {
+            Some(title) => quoted(title),
+            None => quoted(own.as_deref().unwrap_or_default()),
+        };
         let table = |this: &mut Self, table: &BlockId| match this.any_table_name(table) {
             Some(name) => quoted(&name),
             None => "a deleted Table".into(),
@@ -749,6 +777,70 @@ impl<S: Store> Workspace<S> {
         Ok(documents)
     }
 
+    pub(crate) fn page_history(
+        &mut self,
+        page: &PageId,
+    ) -> Result<(Vec<Document>, Option<RowPage>), Error> {
+        let mut documents = self.page_documents(page)?;
+        let own = match self.row_of(page)? {
+            Some((table, row)) if !documents.contains(&Document::Table(table.clone())) => {
+                let text = documents.clone();
+                documents.push(Document::Table(table.clone()));
+                Some(RowPage { table, row, text })
+            }
+            _ => None,
+        };
+        Ok((documents, own))
+    }
+
+    pub(crate) fn concerns_row_page(
+        &mut self,
+        action: &Action,
+        own: &RowPage,
+    ) -> Result<bool, Error> {
+        if action
+            .changes
+            .iter()
+            .any(|(document, _)| own.text.contains(document))
+        {
+            return Ok(true);
+        }
+        match &action.operation {
+            Operation::Mutation(mutation) => {
+                if let Some((table, row)) = mutation.row() {
+                    return Ok(*table == own.table && *row == own.row);
+                }
+                if matches!(mutation, Mutation::AddRow { .. }) {
+                    return self.adds_row(action, &own.table, &own.row);
+                }
+                let every_row = matches!(
+                    mutation,
+                    Mutation::SetFieldKind { .. } | Mutation::RemoveOption { .. }
+                );
+                Ok(every_row && self.touches_row(action, &own.table, &own.row)?)
+            }
+            Operation::Run { .. }
+            | Operation::App { .. }
+            | Operation::Revert { .. }
+            | Operation::Restore { .. } => self.touches_row(action, &own.table, &own.row),
+            _ => Ok(false),
+        }
+    }
+
+    fn adds_row(&mut self, action: &Action, table: &BlockId, row: &RowId) -> Result<bool, Error> {
+        let doc = self.doc(&Document::Table(table.clone()))?;
+        Ok(action.changes.iter().any(|(document, hash)| {
+            matches!(document, Document::Table(changed) if changed == table)
+                && doc.get_change_by_hash(hash).is_some_and(|change| {
+                    change
+                        .decode()
+                        .operations
+                        .iter()
+                        .any(|op| matches!(&op.key, Key::Map(key) if key == row.as_str()))
+                })
+        }))
+    }
+
     pub(crate) fn readable_after(&mut self, actions: &[ActionId]) -> Result<(), Error> {
         if self.store.unreadable_after(actions)? {
             return Err(Error::Storage(
@@ -859,8 +951,11 @@ impl<S: Store> Workspace<S> {
             changed.push(Changed::Capabilities);
         }
         let after = self.indexed(documents)?;
-        for (found, id) in &before {
-            if after.contains(&(*found, id.clone())) {
+        let shown: HashSet<&(crate::Found, String)> = after.iter().collect();
+        let known: HashSet<&(crate::Found, String)> = before.iter().collect();
+        for entry in &before {
+            let (found, id) = entry;
+            if shown.contains(entry) {
                 continue;
             }
             index.extend(unindexed(&mut self.store, *found, id)?);
@@ -868,8 +963,9 @@ impl<S: Store> Workspace<S> {
                 index.extend(self.unindexed_page(&PageId::stored(id))?);
             }
         }
-        for (found, id) in &after {
-            if *found == crate::Found::Page && !before.contains(&(*found, id.clone())) {
+        for entry in &after {
+            let (found, id) = entry;
+            if *found == crate::Found::Page && !known.contains(entry) {
                 index.extend(self.page_text(&PageId::stored(id))?);
             }
         }

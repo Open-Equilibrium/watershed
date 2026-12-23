@@ -65,6 +65,8 @@ pub enum Step {
         area: AreaId,
         parent: Option<PageId>,
         title: Option<FieldId>,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        row: bool,
     },
     Notify {
         message: String,
@@ -106,6 +108,8 @@ pub struct LastRun {
     pub notified: usize,
     #[serde(default)]
     pub pages: usize,
+    #[serde(default)]
+    pub kept: usize,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -182,12 +186,15 @@ impl AutomationSetup {
                     });
                     used |= cells.len() != before;
                 }
-                Step::CreatePage { title, .. } => {
+                Step::CreatePage {
+                    title, row: false, ..
+                } => {
                     if removing_field && title.as_ref() == Some(field) {
                         *title = None;
                         used = true;
                     }
                 }
+                Step::CreatePage { row: true, .. } => {}
                 Step::Notify { message } => {
                     used |= removing_field && tokens(message).any(|token| token == field.as_str());
                 }
@@ -334,7 +341,7 @@ impl<S: Store> Workspace<S> {
             }
         }
         for condition in &setup.conditions {
-            if matches!(condition.matches, Match::Between(..)) {
+            if matches!(condition.matches, Match::Between(..) | Match::ThisRow) {
                 return Err(Error::WrongKind);
             }
             if kind(self, table, &condition.field)? == FieldKind::Formula {
@@ -375,9 +382,17 @@ impl<S: Store> Workspace<S> {
                 }
                 Step::CreatePage {
                     template,
+                    row: true,
+                    ..
+                } => {
+                    self.area_of(template)?;
+                }
+                Step::CreatePage {
+                    template,
                     area,
                     parent,
                     title,
+                    row: false,
                 } => {
                     self.area_of(template)?;
                     if !self.areas()?.iter().any(|known| known.id == *area) {
@@ -519,8 +534,17 @@ impl<S: Store> Workspace<S> {
                 Step::AddRow { table: to, .. } => {
                     needs.push((Apply, to.clone()));
                 }
-                Step::CreatePage { template, area, .. } => {
-                    self.require_area(automation, area, Apply)?;
+                Step::CreatePage {
+                    template,
+                    area,
+                    row,
+                    ..
+                } => {
+                    if *row {
+                        needs.push((Apply, table.clone()));
+                    } else {
+                        self.require_area(automation, area, Apply)?;
+                    }
                     let from = self.area_of(template)?;
                     self.require_area(automation, &from, Read)?;
                     for shown in self.views(template, 0, usize::MAX)? {
@@ -848,9 +872,24 @@ impl<S: Store> Workspace<S> {
                 }
                 Step::CreatePage {
                     template,
+                    row: true,
+                    ..
+                } => {
+                    let Some((made, written)) = self.fill_row_page(&table, row, template)? else {
+                        last.kept += 1;
+                        continue;
+                    };
+                    writes.extend(self.index_writes(&made, &written, None)?);
+                    last.pages += 1;
+                    touched.extend(written.touched);
+                    changed.extend(written.changed);
+                }
+                Step::CreatePage {
+                    template,
                     area,
                     parent,
                     title,
+                    row: false,
                 } => {
                     let title =
                         title

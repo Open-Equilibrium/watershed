@@ -151,6 +151,7 @@ class CellView extends StatelessWidget {
     required this.days,
     this.uploading = const [],
     this.format,
+    this.onLink,
   });
 
   final BridgeCell? cell;
@@ -162,6 +163,7 @@ class CellView extends StatelessWidget {
   final DateFormat days;
   final List<PendingUpload> uploading;
   final BridgeNumberFormat? format;
+  final ValueChanged<String>? onLink;
 
   @override
   Widget build(BuildContext context) {
@@ -175,7 +177,7 @@ class CellView extends StatelessWidget {
       ),
       null || BridgeCellKind.empty => const SizedBox.shrink(),
       BridgeCellKind.text => cellText(cell!.text ?? ''),
-      BridgeCellKind.links => LinkChips(links: cell!.links),
+      BridgeCellKind.links => LinkChips(links: cell!.links, onOpen: onLink),
       BridgeCellKind.number => cellText(
         fieldNumberText(format, numbers, cell!.number),
         style: const TextStyle(fontFeatures: [FontFeature.tabularFigures()]),

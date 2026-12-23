@@ -320,14 +320,12 @@ fn history_page(
             return Err(failed("an unindexed action is unreadable"));
         }
     }
-    let marks = vec!["?"; documents.len()].join(", ");
-    let sql = format!(
-        "SELECT record FROM actions WHERE seq IN (SELECT seq FROM action_documents
-                        WHERE seq < ? AND document IN ({marks})) ORDER BY seq DESC"
-    );
-    let values = std::iter::once(rusqlite::types::Value::Integer(end))
-        .chain(documents.iter().map(|doc| doc.key().into()));
-    actions(db, &sql, params_from_iter(values), limit, strict)
+    let keys: Vec<String> = documents.iter().map(Document::key).collect();
+    let keys = serde_json::to_string(&keys).map_err(failed)?;
+    let sql = "SELECT record FROM actions WHERE seq IN (SELECT seq FROM action_documents
+                        WHERE seq < ?1 AND document IN (SELECT value FROM json_each(?2)))
+                        ORDER BY seq DESC";
+    actions(db, sql, params![end, keys], limit, strict)
 }
 
 fn index_documents(db: &Connection, seq: i64, action: &Action) -> Result<(), Error> {
