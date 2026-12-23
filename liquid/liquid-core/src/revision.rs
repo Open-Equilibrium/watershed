@@ -2,7 +2,7 @@ use std::collections::{HashMap, HashSet};
 
 use automerge::legacy::Key;
 
-use crate::ai_mark::{MARK, NOT_SORTED};
+use crate::ai_mark::beside_cell;
 use crate::database::{CELLS, ROWS};
 use crate::model::{self, BLOCK, BLOCKS, PAGES, SORT, TABLES, TEXT, VIEWS, WRITTEN};
 use crate::row_page::id_of;
@@ -1180,7 +1180,7 @@ impl<S: Store> Workspace<S> {
                     .iter()
                     .any(|path| match path.get(4).map(String::as_str) {
                         Some(SORT | WRITTEN) => false,
-                        Some(key) if key.starts_with(MARK) || key.starts_with(NOT_SORTED) => false,
+                        Some(key) if beside_cell(key).is_some() => false,
                         Some(key) if crate::numbering::is_number(key) => false,
                         Some(CELLS) => path.get(5).is_none_or(|key| {
                             first.as_ref().map(FieldId::as_str) == Some(field_of(key))

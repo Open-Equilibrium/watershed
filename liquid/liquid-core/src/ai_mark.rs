@@ -4,6 +4,7 @@ use crate::{AutomationId, Cell, FieldId, OptionId};
 
 pub(crate) const MARK: &str = "ai.";
 pub(crate) const NOT_SORTED: &str = "not_sorted.";
+const BESIDE_CELLS: [&str; 2] = [MARK, NOT_SORTED];
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Choice {
@@ -73,10 +74,25 @@ impl AiMark {
     }
 }
 
+pub(crate) fn beside_cell(key: &str) -> Option<&str> {
+    BESIDE_CELLS
+        .iter()
+        .find_map(|beside| key.strip_prefix(beside))
+}
+
 pub(crate) fn mark_key(field: &FieldId) -> String {
     format!("{MARK}{field}")
 }
 
-pub(crate) fn not_sorted_key(field: &FieldId) -> String {
-    format!("{NOT_SORTED}{field}")
+pub(crate) fn not_sorted_key(field: &str, choice: &str) -> String {
+    format!("{NOT_SORTED}{field}/{choice}")
+}
+
+pub(crate) fn choices(cell: &Cell) -> Vec<&str> {
+    match cell {
+        Cell::Checkbox(true) => vec!["true"],
+        Cell::Checkbox(false) => vec!["false"],
+        Cell::Select(_) | Cell::Options(_) => crate::values::ids(cell),
+        _ => Vec::new(),
+    }
 }

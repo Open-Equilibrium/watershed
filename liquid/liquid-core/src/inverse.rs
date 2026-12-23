@@ -4,13 +4,12 @@ use automerge::legacy::{Key, ObjectId, OpId, OpType};
 use automerge::transaction::Transactable;
 use automerge::{AutoCommit, Change, ChangeHash, ObjId, Prop, ROOT, ReadDoc};
 
+use crate::ai_mark::beside_cell;
 use crate::copies::{Copies, Heads, Held, Made, Open, Units, alike, fields, pair_copies, places};
 use crate::inverse_sequence::{Aligned, Rewrite, put};
 use crate::patch::{self, object};
 use crate::{BlockId, CopiedRun, Document, Error, FieldId, database, model, section_value, values};
 use crate::{app_draft, entry_map, root_map};
-
-const MARK: &str = "ai.";
 
 type Settled<T> = Result<Result<T, Open>, Error>;
 
@@ -268,7 +267,7 @@ type Left = BTreeMap<Cell, bool>;
 fn cell(path: &[Step], key: &str) -> Option<Cell> {
     let (field, row) = match path {
         [row @ .., Step::Key(cells)] if row.len() == 4 && cells == database::CELLS => (key, row),
-        row => (key.strip_prefix(MARK)?, row),
+        row => (beside_cell(key)?, row),
     };
     let [
         Step::Key(blocks),
@@ -282,31 +281,39 @@ fn cell(path: &[Step], key: &str) -> Option<Cell> {
     (blocks == model::BLOCKS && rows == database::ROWS).then(|| (row.clone(), field.to_owned()))
 }
 
-fn kept_together(doc: &AutoCommit, path: &[Step], field: &str, heads: [Heads; 3]) -> Vec<String> {
+fn keys_of(doc: &AutoCommit, map: Option<&ObjId>, heads: Heads) -> Vec<String> {
+    match (map, heads) {
+        (None, _) => Vec::new(),
+        (Some(map), Some(heads)) => doc.keys_at(map, heads).collect(),
+        (Some(map), None) => doc.keys(map).collect(),
+    }
+}
+
+fn kept_together(
+    doc: &AutoCommit,
+    path: &[Step],
+    field: &str,
+    heads: [Heads; 3],
+) -> [Vec<String>; 2] {
     let name = values::field_of(field);
     let one_value = match path {
         [_, Step::Key(table), ..] => {
             database::holds(doc, &BlockId::stored(table), &FieldId::stored(name))
-                .is_ok_and(|(kind, several)| values::holds_values(kind) && !several)
+                .is_ok_and(|(_, several)| !several)
         }
         _ => false,
     };
-    if !one_value {
-        return vec![field.to_owned()];
-    }
-    let mut keys = BTreeSet::new();
+    let of_cell = |key: &str| key == field || (one_value && values::field_of(key) == name);
+    let mut together = [BTreeSet::from([field.to_owned()]), BTreeSet::new()];
     for heads in heads {
         let row = by_keys(doc, path, heads);
-        let Some(cells) = row.and_then(|row| by_key(doc, &row, database::CELLS, heads)) else {
-            continue;
-        };
-        let all = match heads {
-            Some(heads) => doc.keys_at(&cells, heads),
-            None => doc.keys(&cells),
-        };
-        keys.extend(all.filter(|key| values::field_of(key) == name));
+        let cells = (row.as_ref()).and_then(|row| by_key(doc, row, database::CELLS, heads));
+        let cells = keys_of(doc, cells.as_ref(), heads).into_iter();
+        together[0].extend(cells.filter(|key| of_cell(key)));
+        let beside = keys_of(doc, row.as_ref(), heads).into_iter();
+        together[1].extend(beside.filter(|key| beside_cell(key).is_some_and(of_cell)));
     }
-    keys.into_iter().collect()
+    together.map(|keys| keys.into_iter().collect())
 }
 
 fn changed_since(
@@ -341,14 +348,16 @@ fn changed_since(
                 let deleted = row.and_then(|row| held(doc, &row, model::DELETED, heads));
                 deleted == Some(Held::Scalar(false.into()))
             };
-            let together = kept_together(doc, path, &field, [Some(before), Some(after), None]);
-            let mark = format!("{MARK}{field}");
+            let [together, beside] =
+                kept_together(doc, path, &field, [Some(before), Some(after), None]);
             let parts = |heads| -> Vec<Option<Held>> {
                 let row = by_keys(doc, path, heads);
                 let cells = (row.as_ref()).and_then(|row| by_key(doc, row, database::CELLS, heads));
                 let cell = |key: &String| held(doc, cells.as_ref()?, key, heads);
-                let mark = row.as_ref().and_then(|row| held(doc, row, &mark, heads));
-                together.iter().map(cell).chain([mark]).collect()
+                let mark = |key: &String| held(doc, row.as_ref()?, key, heads);
+                (together.iter().map(cell))
+                    .chain(beside.iter().map(mark))
+                    .collect()
             };
             let (then, there) = (lives(Some(before)), lives(None));
             let gone = then && lives(Some(after)) && !there;
@@ -365,8 +374,14 @@ fn changed_since(
                 }
             }
             if changed && !back {
-                let keys = together.into_iter().chain([field]);
-                left.extend(keys.map(|key| ((row.clone(), key), then || there)));
+                let marked = beside.iter().filter_map(|key| beside_cell(key));
+                let marked: Vec<String> = marked.map(str::to_owned).collect();
+                left.extend(
+                    together
+                        .into_iter()
+                        .chain(marked)
+                        .map(|key| ((row.clone(), key), then || there)),
+                );
             }
         }
     }

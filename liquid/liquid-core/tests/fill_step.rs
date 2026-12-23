@@ -685,6 +685,55 @@ fn reverting_a_run_keeps_and_counts_the_values_a_person_changed_since() {
 }
 
 #[test]
+fn a_revert_never_changes_whose_value_a_field_holds() {
+    let (agent, person) = (true, false);
+    let (high, low) = (true, false);
+    let cases = [
+        (
+            vec![(agent, low), (agent, high), (person, low)],
+            1,
+            (person, low),
+        ),
+        (vec![(agent, high), (person, high)], 0, (person, high)),
+        (vec![(agent, high), (agent, low)], 0, (agent, low)),
+        (
+            vec![(person, low), (agent, high), (agent, low)],
+            1,
+            (agent, low),
+        ),
+        (vec![(person, high), (agent, low)], 1, (person, high)),
+        (vec![(agent, high), (person, low)], 1, (agent, high)),
+    ];
+    for (steps, reverted, (writer, value)) in cases {
+        let mut d = Desk::new();
+        let scribe = scribe(&mut d.w, Template::CanManage);
+        let Step::Fill(fill) = d.fill(&[&d.priority]) else {
+            panic!("the step")
+        };
+        let (is_high, is_low) = (d.high.clone(), d.low.clone());
+        let option = |high| Select(if high { &is_high } else { &is_low }.clone());
+        let mut actions = Vec::new();
+        for (by_agent, value) in &steps {
+            let request = liquid_core::Request {
+                actor: if *by_agent { scribe.clone() } else { owner() },
+                origin: liquid_core::Origin::Cli,
+                mutation: SetCell {
+                    block: d.table.clone(),
+                    row: d.row.clone(),
+                    field: d.priority.clone(),
+                    value: option(*value),
+                },
+            };
+            actions.push(d.w.apply(request).unwrap().action);
+        }
+        drop(d.w.revert(&owner(), &[actions[reverted].clone()]));
+        assert_eq!(d.cell(&d.priority.clone()), option(value), "{steps:?}");
+        let sorted = d.w.trial_ask(&d.table, &d.row, &fill).unwrap().is_some();
+        assert_eq!(sorted, writer == person, "{steps:?}");
+    }
+}
+
+#[test]
 fn undoing_a_choice_brings_no_waiting_mark_back() {
     let mut d = Desk::filling(|_| Vec::new());
     d.add("Slow list");
@@ -1280,6 +1329,60 @@ fn a_persons_value_wins_over_an_answer_from_another_computer() {
         d.w = Workspace::open(store).unwrap();
         assert_eq!(d.cell(&d.priority.clone()), Select(d.low.clone()));
         assert_eq!(d.mark(), None);
+    }
+}
+
+#[test]
+fn a_persons_value_settles_a_field_an_agent_set_at_once_on_another_computer() {
+    for (agent_high, person_high, settled) in [
+        (false, true, true),
+        (true, false, false),
+        (true, true, false),
+    ] {
+        let mut d = Desk::filling(|d| vec![d.if_high(notify("Now"))]);
+        d.add("Hm");
+        d.answers(&[&[55, 45]]);
+        let agent = scribe(&mut d.w, Template::CanManage);
+        let (high, low) = (d.high.clone(), d.low.clone());
+        let option = |is_high| Select(if is_high { &high } else { &low }.clone());
+        let store = d.w.into_store();
+        let mut other = Workspace::open(store.clone()).unwrap();
+        set_cell(
+            &mut other,
+            &d.table,
+            &d.row,
+            &d.priority,
+            option(person_high),
+        );
+        d.w = Workspace::open(store).unwrap();
+        let request = liquid_core::Request {
+            actor: agent,
+            origin: liquid_core::Origin::Cli,
+            mutation: SetCell {
+                block: d.table.clone(),
+                row: d.row.clone(),
+                field: d.priority.clone(),
+                value: option(agent_high),
+            },
+        };
+        d.w.apply(request).unwrap();
+        let mut store = d.w.into_store();
+        let mut both = table_doc(&mut store, &d.table);
+        both.merge(&mut table_doc(&mut other.into_store(), &d.table))
+            .unwrap();
+        let write = Write::Replace {
+            document: Document::Table(d.table.clone()),
+            snapshot: both.save(),
+        };
+        store.migrate(&[write]).unwrap();
+        d.w = Workspace::open(store).unwrap();
+        d.w.set_computer(MAC);
+        d.w.next_work(true).unwrap();
+        assert_eq!(d.cell(&d.priority.clone()), Select(high.clone()));
+        let open = d.w.open_rows().unwrap();
+        assert_eq!(open.is_empty(), settled, "{agent_high} {person_high}");
+        d.choose(&high);
+        assert!(d.w.open_rows().unwrap().is_empty());
     }
 }
 

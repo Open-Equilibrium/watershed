@@ -8,7 +8,7 @@ use automerge::{
 };
 use serde::{Deserialize, Serialize};
 
-use crate::ai_mark::{AiMark, MARK, MarkState, NOT_SORTED, mark_key, not_sorted_key};
+use crate::ai_mark::{AiMark, MARK, MarkState, NOT_SORTED, choices, mark_key, not_sorted_key};
 use crate::model::{self, BLOCKS, KIND, NAME, SORT, WRITTEN};
 use crate::numbering::{self, GIVEN, NUMBER, PREFIX};
 use crate::outside_row::{Outside, OutsideState};
@@ -236,7 +236,7 @@ pub(crate) struct Indexed {
     pub(crate) cells: HashMap<String, Cell>,
     pub(crate) marks: HashMap<String, AiMark>,
     pub(crate) outside: Option<OutsideState>,
-    pub(crate) not_sorted: HashSet<String>,
+    pub(crate) not_sorted: Vec<(String, String)>,
     pub(crate) written: bool,
     pub(crate) number: Option<u64>,
 }
@@ -414,7 +414,7 @@ impl Index {
             cells: HashMap::new(),
             marks: HashMap::new(),
             outside: None,
-            not_sorted: HashSet::new(),
+            not_sorted: Vec::new(),
             written: false,
             number,
         };
@@ -649,8 +649,12 @@ impl Indexed {
 
     pub(crate) fn chosen_by_person(&self, field: &FieldId) -> Option<&Cell> {
         let field = field.as_str();
-        let own = !self.marks.contains_key(field) && !self.not_sorted.contains(field);
-        self.cells.get(field).filter(|_| own)
+        let cell = self.cells.get(field)?;
+        let choices = choices(cell);
+        let written =
+            |(of, choice): &(String, String)| of == field && choices.contains(&choice.as_str());
+        let own = !self.marks.contains_key(field) && !self.not_sorted.iter().any(written);
+        own.then_some(cell)
     }
 
     fn shares_id(&self) -> bool {
@@ -1689,15 +1693,14 @@ fn note_writer(
     let known = &mut index.rows[at];
     let field = field_id.as_str();
     drop_key(doc, entry, &mark_key(field_id))?;
-    let chosen = matches!(
-        stored,
-        Cell::Select(_) | Cell::Options(_) | Cell::Checkbox(_)
-    );
-    if !by_person && chosen {
-        doc.put(entry, not_sorted_key(field_id), "1")?;
-        known.not_sorted.insert(field.to_owned());
-    } else if known.not_sorted.remove(field) {
-        drop_key(doc, entry, &not_sorted_key(field_id))?;
+    for (_, choice) in known.not_sorted.extract_if(.., |(of, _)| of == field) {
+        drop_key(doc, entry, &not_sorted_key(field, &choice))?;
+    }
+    if !by_person {
+        for choice in choices(stored) {
+            doc.put(entry, not_sorted_key(field, choice), "1")?;
+            known.not_sorted.push((field.to_owned(), choice.to_owned()));
+        }
     }
     Ok(())
 }
@@ -1982,8 +1985,8 @@ pub(crate) fn copy(
         for (field, mark) in marks.iter().filter(|(_, mark)| !mark.open()) {
             put_mark(to, &entry, &FieldId::stored(field), mark)?;
         }
-        for (field, stored) in row.under(NOT_SORTED) {
-            to.put(&entry, not_sorted_key(&FieldId::stored(field)), stored)?;
+        for (field, choice) in not_sorted(&row) {
+            to.put(&entry, not_sorted_key(&field, &choice), "1")?;
         }
         if let Some(outside) = row.get(OUTSIDE) {
             to.put(&entry, OUTSIDE, outside)?;
@@ -2109,9 +2112,11 @@ fn fields_entry(doc: &AutoCommit, entry: &ObjId, field: &str) -> Option<ObjId> {
     model::child(doc, &model::child(doc, entry, FIELDS)?, field)
 }
 
-fn not_sorted(row: &model::Entry) -> HashSet<String> {
-    let fields = row.under(NOT_SORTED);
-    fields.map(|(field, _)| field.to_owned()).collect()
+fn not_sorted(row: &model::Entry) -> Vec<(String, String)> {
+    row.under(NOT_SORTED)
+        .filter_map(|(key, _)| key.split_once('/'))
+        .map(|(field, choice)| (field.to_owned(), choice.to_owned()))
+        .collect()
 }
 
 fn held_cells(stored: &str) -> Option<Vec<(FieldId, Cell)>> {
