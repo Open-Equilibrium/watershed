@@ -6,6 +6,10 @@ import 'package:flutter_test/flutter_test.dart';
 
 typedef _State = ({TextEditingValue value, Completer<void> heard});
 
+final _systems = Expando<MacInput>();
+
+MacInput macOf(WidgetTester tester) => _systems[tester] ??= MacInput(tester);
+
 class MacInput(final WidgetTester tester) {
   this {
     tester.testTextInput.log.forEach(_take);

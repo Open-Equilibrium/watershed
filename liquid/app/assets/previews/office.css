@@ -1,0 +1,29 @@
+html, body { height: 100%; margin: 0; background: var(--card); }
+body { display: flex; }
+.sheet { position: relative; display: flex; flex: 1; min-width: 0; min-height: 0; }
+.grid { position: relative; color-scheme: light; background: #fff; flex: 1; min-width: 0; overflow: auto; outline: none; user-select: none; -webkit-user-select: none; }
+.grid:focus-visible { box-shadow: inset 0 0 0 2px #217346; }
+.space { position: absolute; top: 0; left: 0; pointer-events: none; }
+.pinned { position: sticky; top: 0; left: 0; width: 0; height: 0; }
+.pinned > * { position: absolute; touch-action: none; }
+.pinned > canvas { display: block; top: 0; left: 0; touch-action: auto; }
+.column-heads { top: 0; left: 44px; height: 20px; }
+.row-heads { top: 20px; left: 0; width: 44px; }
+.spoken { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.notice { position: absolute; right: 12px; bottom: 12px; left: 12px; padding: 8px; border: 1px solid #d4d4d4; border-radius: 8px; background: #fff; color: #171717; font: 12px system-ui, sans-serif; }
+.notice:empty { display: none; }
+.pages { position: relative; flex: 1; min-width: 0; overflow: auto; outline: none; background: var(--surface); }
+.pages:focus-visible { box-shadow: inset 0 0 0 2px var(--text); }
+.page-list { display: flex; flex-direction: column; align-items: center; gap: 16px; padding: 24px 0; }
+.page-row { display: flex; flex-direction: column; flex-shrink: 0; gap: 12px; }
+.page { position: relative; flex-shrink: 0; box-shadow: 0 2px 6px rgb(0 0 0 / 18%); }
+.page > canvas { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
+.cover { position: absolute; inset: 0; pointer-events: none; }
+.faded { position: absolute; inset: 0; background: rgb(255 255 255 / 50%); }
+.undrawn { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; margin: 0; padding: 16px; background: var(--card); color: var(--text); font: 12px system-ui, sans-serif; }
+.slide-notes { color: var(--text); font: 12px/1.5 system-ui, sans-serif; }
+.slide-notes p { margin: 0 0 4px; white-space: pre-wrap; overflow-wrap: break-word; }
+.text-layer { position: absolute; inset: 0; overflow: hidden; container-type: inline-size; pointer-events: auto; font-size: 0; white-space: pre; color: transparent; -webkit-user-select: text; user-select: text; }
+.text-layer ::selection { background: rgb(33 115 70 / 30%); color: transparent; }
+.written { position: absolute; transform-origin: 0 0; cursor: text; }
+.written[role=link] { cursor: pointer; }

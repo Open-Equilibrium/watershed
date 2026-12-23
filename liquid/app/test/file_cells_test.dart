@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -10,7 +11,7 @@ import 'package:liquid/src/workspace/media_block.dart';
 import 'package:liquid/src/workspace/paste.dart';
 
 import 'focus_kit.dart';
-import 'page_kit.dart';
+import 'core_kit.dart';
 
 const fields = [
   BridgeField(id: 'name', name: 'Name', kind: .text, options: [], formula: ''),
@@ -26,7 +27,7 @@ const fields = [
 const bookingTable = TablePart([], fields: fields);
 
 void main() {
-  final kit = PageKit(statusBar: true);
+  final kit = CoreKit(statusBar: true);
   final picked = <MediaSource>[];
   String? saveTo;
 
@@ -35,20 +36,20 @@ void main() {
     saveTo = null;
     MediaPlatform.pickFiles = () async => [...picked];
     MediaPlatform.saveLocation = (_) async => saveTo;
-    MediaPlatform.fileSize = (path) async => kit.fake.files[path]!.length;
+    MediaPlatform.fileSize = (path) async => File(path).lengthSync();
   });
 
-  void putFile(String path, int size) => kit.fake.files[path] = Uint8List(size);
+  String putFile(String name, int size) => kit.core.file(name, Uint8List(size));
 
-  void pick(String path, int size) {
-    putFile(path, size);
-    picked.add(.file(path.split('/').last, path, size));
-  }
+  void pick(String name, int size) =>
+      picked.add(.file(name, putFile(name, size), size));
 
-  Future<BridgeMedia> stored(String name, int size) async => BridgeMedia(
+  BridgeMedia stored(String name, int size) => BridgeMedia(
     name: name,
     mediaType: mediaTypeOf(name),
-    attachment: await kit.fake.addBytes(bytes: Uint8List(size)),
+    attachment: kit.core.now(
+      (bridge) => bridge.addBytes(bytes: Uint8List(size)),
+    ),
     size: size,
   );
 
@@ -76,31 +77,31 @@ void main() {
 
   Future<void> bookings(
     WidgetTester tester,
-    Future<List<BridgeMedia>> Function() files,
+    List<BridgeMedia> Function() files,
   ) async {
-    await kit.show(tester, [bookingTable], before: () {});
-    final held = await tester.runAsync(files) ?? const [];
-    kit.fake.putRows(kit.page, kit.fake.rows.keys.single, [
-      row('r1', 'Hotel', held),
+    await kit.show(tester, [bookingTable]);
+    kit.addRows(kit.core.tables.single.id, [
+      row('r1', 'Hotel', files()),
       row('r2', 'Train to Porto', const []),
     ]);
     await tester.pumpAndSettle();
   }
 
-  Future<void> paste(WidgetTester tester, String name) async {
-    readClipboard = () async => Pasted(files: ['/Users/me/$name']);
+  Future<void> paste(WidgetTester tester, String path) async {
+    readClipboard = () async => Pasted(files: [path]);
     await tester.sendKeyDownEvent(.metaLeft);
     await tester.sendKeyEvent(.keyV);
     await tester.sendKeyUpEvent(.metaLeft);
     await tester.pump();
   }
 
-  Finder fileCell(String row) =>
-      kit.inTable(find.byKey(ValueKey('cell $row files')));
+  Finder fileCell(String row) => kit.inTable(
+    find.byKey(ValueKey('cell ${kit.id(row)} ${kit.id('files')}')),
+  );
 
   String lastWrite() {
     final set = kit.applied(.setCell).last;
-    return '${set.row}: ${[for (final file in set.cell!.files) file.name].join(', ')}';
+    return '${kit.nameOf(set.row)}: ${[for (final file in set.cell!.files) file.name].join(', ')}';
   }
 
   testWidgets('⏎ opens a cell\'s files: Save as…, Remove and Add files…', (
@@ -108,24 +109,21 @@ void main() {
   ) async {
     await bookings(
       tester,
-      () async => [
-        await stored('Hotel booking.eml', 48000),
-        await stored('Invoice.pdf', 120000),
-      ],
+      () => [stored('Hotel booking.eml', 48000), stored('Invoice.pdf', 120000)],
     );
     await tap(tester, fileCell('r1'));
     await key(tester, .enter);
     expectOne(find.text('2 files'));
     expectOne(find.text('Hotel booking.eml · 48 KB'));
 
-    saveTo = '/Users/me/Desktop/booking.eml';
+    final copy = saveTo = kit.core.file('booking.eml');
     await tap(
       tester,
       find.byKey(const ValueKey('file save Hotel booking.eml')),
     );
-    expect(kit.fake.saved['/Users/me/Desktop/booking.eml'], hasLength(48000));
+    expect(File(copy).lengthSync(), 48000);
 
-    pick('/Users/me/CP ticket.pdf', 5);
+    pick('CP ticket.pdf', 5);
     await tap(tester, find.byKey(const Key('add files')));
     expect(
       lastWrite(),
@@ -142,9 +140,8 @@ void main() {
   testWidgets('files dropped on a file cell go into it, not onto the Page', (
     tester,
   ) async {
-    await bookings(tester, () async => const []);
-    const path = '/Users/me/CP ticket.pdf';
-    putFile(path, 3);
+    await bookings(tester, () => const []);
+    final path = putFile('CP ticket.pdf', 3);
     Future<void> native(String method, Object arguments) async {
       await tester.binding.defaultBinaryMessenger.handlePlatformMessage(
         'desktop_drop',
@@ -164,31 +161,32 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(lastWrite(), 'r2: CP ticket.pdf');
-    expect(
-      kit.fake.views[kit.page]!.where((view) => view.kind == .media),
-      isEmpty,
-    );
+    expect(kit.views.where((view) => view.kind == .media), isEmpty);
   });
 
   testWidgets(
     'a queued add goes to the row it was made in, wherever it moved',
     (tester) async {
-      await bookings(tester, () async => const []);
-      putFile('/Users/me/A.pdf', 3);
-      putFile('/Users/me/B.pdf', 3);
-      kit.fake.uploadGate = Completer<void>();
+      await bookings(tester, () => const []);
+      final gate = kit.core.uploadGate = Completer<void>();
       await tap(tester, fileCell('r1'));
-      await paste(tester, 'A.pdf');
-      await paste(tester, 'B.pdf');
-      final block = kit.fake.rows.keys.single;
-      kit.fake.putRows(kit.page, block, [
-        row('r0', 'Flight', const []),
-        ...kit.fake.rows[block]!,
-      ]);
+      await paste(tester, putFile('A.pdf', 3));
+      await paste(tester, putFile('B.pdf', 3));
+      final block = kit.core.tables.single.id;
+      kit.change(
+        mutation(
+          .moveRow,
+          block: block,
+          row: kit.id('r1'),
+          after: kit.id('r2'),
+        ),
+      );
       await tester.pump();
-      kit.fake.uploadGate!.complete();
+      gate.complete();
       await tester.pumpAndSettle();
-      final rows = {for (final set in kit.applied(.setCell)) set.row};
+      final rows = {
+        for (final set in kit.applied(.setCell)) kit.nameOf(set.row),
+      };
       expect(rows, {'r1'});
       expect(lastWrite(), 'r1: A.pdf, B.pdf');
     },

@@ -12,8 +12,6 @@ import '../../theme/theme.dart';
 import '../../theme/tokens.g.dart';
 import '../paste.dart' show writeClipboard;
 
-typedef LinkRun = ({int para, int start, int end, String url});
-
 const pageLink = 'liquid://page/';
 
 ({String page, String? block})? liquidReference(String url) {

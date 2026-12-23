@@ -10,13 +10,13 @@ import 'workspace_state.dart';
 class const AssignNotice({
   super.key,
   required final WorkspaceState state,
-  required final String table,
+  required final List<String> tables,
 }) extends StatelessWidget {
   bool _waits(BridgeWorkspaceAutomation automation) =>
       !automation.on_ &&
       automation.last == null &&
       automation.attention == null &&
-      automation.setup.trigger?.table == table &&
+      tables.contains(automation.setup.trigger?.table) &&
       assignsRows(automation.setup);
 
   @override

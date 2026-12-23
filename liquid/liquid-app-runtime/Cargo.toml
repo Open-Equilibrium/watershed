@@ -34,6 +34,7 @@ worker = [
     "dep:oxc_syntax",
     "dep:oxc_transformer",
     "dep:rquickjs",
+    "dep:rusqlite",
     "dep:rustix",
 ]
 # Lets a test build run App code unconfined; the shipped worker refuses this token.
@@ -50,9 +51,11 @@ oxc_span = { workspace = true, optional = true }
 oxc_syntax = { workspace = true, optional = true }
 oxc_transformer = { workspace = true, optional = true }
 rquickjs = { workspace = true, optional = true }
+rusqlite = { workspace = true, features = ["bundled", "functions", "hooks", "limits", "serialize"], optional = true }
 rustix = { workspace = true, features = ["time"], optional = true }
 serde.workspace = true
 serde_json.workspace = true
 
 [dev-dependencies]
 liquid-app-runtime = { path = ".", features = ["worker", "unconfined-for-tests"] }
+rusqlite = { workspace = true, features = ["bundled"] }

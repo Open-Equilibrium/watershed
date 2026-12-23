@@ -5,7 +5,7 @@ import 'package:liquid/src/session/thread_folders.dart';
 
 import 'fake_backend.dart';
 import 'focus_kit.dart';
-import 'page_kit.dart';
+import 'core_kit.dart';
 
 class _Folders() extends ThreadFolders {
   this : super('/threads');
@@ -18,7 +18,7 @@ void main() {
   testWidgets('leaving the agent shell withdraws Ask Tide from the Workspace', (
     tester,
   ) async {
-    final kit = PageKit(statusBar: true);
+    final kit = CoreKit(statusBar: true);
     await kit.show(tester, const [TextPart('Hello')]);
     expect(kit.workspace.askLiquid, isNotNull);
     expect(kit.workspace.askTide, isNotNull);
@@ -29,7 +29,7 @@ void main() {
 
   testWidgets('a fix request starts a Tide thread without a project and '
       'sends it at once', (tester) async {
-    final kit = PageKit();
+    final kit = CoreKit();
     final host = FakeAgentHost();
     final session = SessionState(host, folders: _Folders());
     await session.loadStart();

@@ -7,18 +7,16 @@ import 'package:liquid/src/rust/api/database.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/workspace/cell_pickers.dart';
 import 'package:liquid/src/workspace/table_cells.dart';
-import 'package:liquid/src/workspace/workspace_state.dart';
 
 import 'focus_kit.dart';
-import 'page_kit.dart';
+import 'core_kit.dart';
 
 void main() {
-  final kit = PageKit();
+  final kit = CoreKit();
 
   final rows = expenseRows;
 
-  BridgeView view() =>
-      kit.fake.views[kit.page]!.firstWhere((view) => view.kind == .database);
+  BridgeView view() => kit.views.firstWhere((view) => view.kind == .database);
 
   Future<void> layout(
     BridgeLayout layout,
@@ -56,11 +54,15 @@ void main() {
     await layout(.board, tester, rows);
     expectOne(inside(card('Groceries'), find.text('84.2')));
     await tap(tester, find.byKey(const Key('table fields')));
-    await tap(tester, find.byKey(const Key('card field amount')));
-    expect(view().tabs.first.cards, ['date', 'paid']);
+    await tap(tester, find.byKey(Key('card field ${kit.id('amount')}')));
+    expect(view().tabs.first.cards?.map(kit.nameOf), ['date', 'paid']);
     expectNone(inside(card('Groceries'), find.text('84.2')));
-    await tap(tester, find.byKey(const Key('card field amount')));
-    expect(view().tabs.first.cards, ['date', 'amount', 'paid']);
+    await tap(tester, find.byKey(Key('card field ${kit.id('amount')}')));
+    expect(view().tabs.first.cards?.map(kit.nameOf), [
+      'date',
+      'amount',
+      'paid',
+    ]);
     await tap(
       tester,
       inside(
@@ -70,6 +72,103 @@ void main() {
     );
     expect(view().tabs.first.cards, isNull);
   });
+
+  for (final shown in [
+    BridgeLayout.table,
+    BridgeLayout.board,
+    BridgeLayout.calendar,
+  ]) {
+    testWidgets('a grouped ${shown.name} follows the Tables its formulas '
+        'use', (tester) async {
+      final today = DateTime.now().toIso8601String().substring(0, 10);
+      final row = expenseRow('r1', 'Groceries', today, 'food', 84.2, true);
+      if (shown == BridgeLayout.table) {
+        await kit.show(tester, [
+          TablePart([row]),
+        ]);
+      } else {
+        await layout(shown, tester, [row]);
+      }
+      final table = view();
+      final rates = kit
+          .change(
+            mutation(
+              .createTable,
+              area: kit.core.areas.first.id,
+              text: 'Rates',
+            ),
+          )
+          .block!;
+      final rate = kit
+          .change(
+            mutation(
+              .addField,
+              block: rates,
+              last: true,
+              text: 'Rate',
+              fieldKind: .number,
+            ),
+          )
+          .field!;
+      final converted = kit
+          .change(
+            mutation(
+              .addField,
+              block: table.block,
+              last: true,
+              text: 'Converted',
+              fieldKind: .formula,
+            ),
+          )
+          .field!;
+      kit.change(
+        mutation(
+          .setFieldFormula,
+          block: table.block,
+          field: converted,
+          text: '{${kit.id('amount')}} * SUM({$rates.$rate})',
+        ),
+      );
+      if (shown != BridgeLayout.calendar) {
+        kit.change(
+          mutation(
+            .setTabGroup,
+            page: kit.page,
+            view: table.id,
+            tab: table.tabs.first.id,
+            field: kit.id('category'),
+          ),
+        );
+      }
+      if (shown == BridgeLayout.table) {
+        kit.change(
+          mutation(
+            .setTabTotal,
+            page: kit.page,
+            view: table.id,
+            tab: table.tabs.first.id,
+            field: converted,
+            total: .sum,
+          ),
+        );
+      }
+      await tester.pumpAndSettle();
+      if (shown == BridgeLayout.table) {
+        await tap(tester, find.byKey(const Key('fold group')).first);
+      }
+      int reads() => kit.core.asked
+          .where(
+            (query) => shown == BridgeLayout.calendar
+                ? query.within?.matches == .between
+                : query.kind == .groups,
+          )
+          .length;
+      final before = reads();
+      kit.change(mutation(.addRow, block: rates, last: true));
+      await tester.pumpAndSettle();
+      expect(reads(), before + 1);
+    });
+  }
 
   testWidgets('dragging a card to another column sets its '
       'value', (tester) async {
@@ -81,7 +180,10 @@ void main() {
     );
     await tester.pumpAndSettle();
     final set = cellsSet().single;
-    expect((set.row, set.field, set.cell?.text), ('r1', 'category', 'home'));
+    expect(
+      (kit.nameOf(set.row), kit.nameOf(set.field), kit.nameOf(set.cell?.text)),
+      ('r1', 'category', 'home'),
+    );
   });
 
   testWidgets('a card dropped above another in its column moves its '
@@ -96,7 +198,10 @@ void main() {
     );
     await tester.pumpAndSettle();
     final moved = kit.applied(.moveRow).single;
-    expect((moved.row, moved.after, moved.last), ('r3', null, false));
+    expect(
+      (kit.nameOf(moved.row), kit.nameOf(moved.after), moved.last),
+      ('r3', null, false),
+    );
     expect(cellsSet(), isEmpty);
   });
 
@@ -116,7 +221,7 @@ void main() {
     await key(tester, .escape);
     final set = kit.applied(.setFirstCell).single;
     expect(
-      (set.row, set.field, set.fieldKind),
+      (kit.nameOf(set.row), kit.nameOf(set.field), set.fieldKind),
       ('r1', 'note', BridgeFieldKind.number),
     );
     expect(set.cell?.number, 12);
@@ -127,9 +232,9 @@ void main() {
     await layout(.board, tester, rows);
     await tap(tester, card('Electricity'));
     final popover = find.byKey(const Key('row popover'));
-    await tap(tester, find.byKey(const Key('pick category')));
+    await tap(tester, find.byKey(Key('pick ${kit.id('category')}')));
     await tap(tester, find.text('Food').last);
-    await tap(tester, find.byKey(const Key('pick date')));
+    await tap(tester, find.byKey(Key('pick ${kit.id('date')}')));
     await tester.enterText(
       inside(find.byType(DatePicker), find.byType(TextField)),
       '2026-11-15',
@@ -154,11 +259,11 @@ void main() {
       [
         for (final set in cellsSet())
           (
-            set.field,
+            kit.nameOf(set.field),
             switch (set.cell?.kind) {
               .checkbox => set.cell!.checked,
               .number => set.cell!.number,
-              _ => set.cell?.text,
+              _ => kit.nameOf(set.cell?.text),
             },
           ),
       ],
@@ -174,7 +279,7 @@ void main() {
     await tap(tester, card('Rent'));
     await tap(tester, find.byKey(const Key('row popover actions')));
     await tap(tester, find.text('Delete row'));
-    expect(kit.applied(.removeRow).single.row, 'r3');
+    expect(kit.nameOf(kit.applied(.removeRow).single.row), 'r3');
   });
 
   testWidgets('a Board without a Select field offers to add '
@@ -213,7 +318,7 @@ void main() {
         page: kit.page,
         view: view().id,
         tab: view().tabs.first.id,
-        cardFields: const ['amount'],
+        cardFields: [kit.id('amount')],
       ),
     );
     await tester.pumpAndSettle();
@@ -232,7 +337,10 @@ void main() {
     );
     await tester.pumpAndSettle();
     final set = kit.applied(.setCell).single;
-    expect((set.row, set.field, set.cell?.text), ('r1', 'date', day(0, 18)));
+    expect(
+      (kit.nameOf(set.row), kit.nameOf(set.field), kit.nameOf(set.cell?.text)),
+      ('r1', 'date', day(0, 18)),
+    );
   });
 
   for (final board in [true, false]) {
@@ -254,13 +362,13 @@ void main() {
             addTearDown(mouse.removePointer);
             await tester.pumpAndSettle();
           }
-          final fake = kit.fake;
+          final core = kit.core;
           if (wait == 'write') {
-            fake.gate = Completer<void>();
-            fake.gatedKinds = {.addRow};
+            core.gate = Completer<void>();
+            core.gatedKinds = {.addRow};
           } else if (wait == 'read') {
-            fake.deferred = [];
-            fake.deferredKinds = {board ? .groups : .rows};
+            core.deferred = [];
+            core.deferredKinds = {board ? .groups : .rows};
           }
           await tap(
             tester,
@@ -269,18 +377,18 @@ void main() {
                 : find.byKey(Key('add on $date')),
           );
           if (interrupted) kit.workspace.dropPendingPlacements();
-          fake.gate?.complete();
-          fake.deferredKinds = {};
-          for (final read in fake.deferred ?? <Completer<void>>[]) {
+          core.gate?.complete();
+          core.deferredKinds = {};
+          for (final read in core.deferred ?? <Completer<void>>[]) {
             read.complete();
           }
           await tester.pumpAndSettle();
           expect(kit.applied(.addRow).single.last, isTrue);
           final set = cellsSet().single;
-          expect(set.row, fake.rows[view().block]!.last.id);
+          expect(kit.nameOf(set.row), core.rowsOf(view().block).last.id);
           expect((
-            set.field,
-            set.cell?.text,
+            kit.nameOf(set.field),
+            kit.nameOf(set.cell?.text),
           ), board ? ('category', 'food') : ('date', date));
           final popup = find.byKey(const Key('row popover'));
           expect(popup, interrupted ? findsNothing : findsOneWidget);
@@ -325,7 +433,14 @@ void main() {
     await tap(tester, find.text('No date · 1'));
     await tap(tester, textIn(dayList, 'Row 3'));
     expectOne(find.byKey(const Key('row popover')));
-    kit.fake.putRows(kit.page, kit.fake.rows.keys.single, [namedRow(3)]);
+    kit.change(
+      mutation(
+        .renameField,
+        block: kit.core.tables.single.id,
+        field: kit.id('amount'),
+        text: 'Cost',
+      ),
+    );
     await tester.pumpAndSettle();
     expectOne(find.byKey(const Key('row popover')));
   });
@@ -350,31 +465,35 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    kit.fake.gate = Completer();
+    kit.core.gate = Completer();
     await type('120');
     await type(held);
     await tap(tester, paid);
     await tap(tester, paid);
-    kit.fake.gate!.complete();
-    kit.fake.gate = null;
+    kit.core.gate!.complete();
+    kit.core.gate = null;
     await tester.pumpAndSettle();
     expect(tester.widget<TextField>(amount).controller!.text, held);
     expect(
-      cellsSet().where((set) => set.field == 'amount').last.cell!.number,
+      cellsSet()
+          .where((set) => kit.nameOf(set.field) == 'amount')
+          .last
+          .cell!
+          .number,
       double.parse(held),
     );
     expect(tester.widget<CellView>(paid).cell?.checked ?? false, checked);
     expect(cellsSet().last.cell!.checked, checked);
 
-    kit.fake.gate = Completer();
+    kit.core.gate = Completer();
     await type('');
     await type(held);
-    kit.fake.gate!.complete();
-    kit.fake.gate = null;
+    kit.core.gate!.complete();
+    kit.core.gate = null;
     await tester.pumpAndSettle();
     expect(cellsSet().last.cell!.number, double.parse(held));
 
-    kit.fake.refuseNext = 1;
+    kit.core.refuseNext = 1;
     await type('120');
     expect(tester.widget<TextField>(amount).controller!.text, held);
     await type('120');

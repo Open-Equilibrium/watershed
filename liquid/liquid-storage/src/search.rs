@@ -55,6 +55,7 @@ pub(super) fn search(
                 id,
                 page: page.as_deref().and_then(PageId::parse),
                 text,
+                shown_id: None,
             });
         }
     }

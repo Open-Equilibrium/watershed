@@ -7,9 +7,12 @@ import '../after_build.dart';
 import '../controls.dart';
 import '../menu.dart';
 import '../rust/api/database.dart';
+import '../rust/api/workspace.dart';
 import '../shortcuts/keymap.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'follow.dart';
+import 'joined_data.dart';
 import 'row_popover.dart';
 import 'table_data.dart';
 import 'table_groups.dart';
@@ -27,6 +30,11 @@ abstract class const CardLayout({
 
 abstract class CardLayoutState<T extends CardLayout>() extends State<T> {
   String? openRow;
+
+  JoinedData? get joined => switch (widget.data) {
+    final JoinedData joined => joined,
+    _ => null,
+  };
   String? _added;
   Object? _adding;
   final _popover = Object();
@@ -34,13 +42,24 @@ abstract class CardLayoutState<T extends CardLayout>() extends State<T> {
   late List<BridgeField> cardFields = _cardFields;
 
   List<BridgeField> get _cardFields =>
-      cardFieldsOf(widget.tab, widget.data.database.fields, widget.field?.id);
+      cardFieldsOf(widget.tab, widget.data.cardable, widget.field?.id);
 
   @override
   void didUpdateWidget(T oldWidget) {
     super.didUpdateWidget(oldWidget);
     cardFields = _cardFields;
   }
+
+  late final _followed = FollowedSources(
+    widget.data.views.state.workspace,
+    changed: () => unawaited(load()),
+    failed: widget.data.views.state.readFailed,
+  );
+
+  Future<void> load();
+
+  void follow(Iterable<BridgeAnswer> answers) =>
+      _followed.sync([for (final answer in answers) ...answer.follows]);
 
   @override
   void initState() {
@@ -51,6 +70,7 @@ abstract class CardLayoutState<T extends CardLayout>() extends State<T> {
   @override
   void dispose() {
     widget.inputs.removeListener(_forget);
+    _followed.dispose();
     for (final card in _cards.values) {
       card.dispose();
     }
@@ -118,12 +138,12 @@ abstract class CardLayoutState<T extends CardLayout>() extends State<T> {
   KeyEventResult _cardKey(BridgeRow row, KeyEvent event) {
     if (event is! KeyDownEvent) return .ignored;
     if (Keymap.of(context).pressed(event, .openRowInNewTab)) {
-      unawaited(widget.data.openRow(row.id));
+      unawaited(widget.data.open(row));
       return .handled;
     }
     if (event.logicalKey == .enter &&
         !HardwareKeyboard.instance.isMetaPressed) {
-      showRow(row.id);
+      showRow(rowKey(row));
       return .handled;
     }
     return .ignored;
@@ -135,7 +155,7 @@ abstract class CardLayoutState<T extends CardLayout>() extends State<T> {
       focusNode: listed
           ? null
           : _cards.putIfAbsent(
-              row.id,
+              rowKey(row),
               () => FocusNode(debugLabel: 'Card ${row.id}'),
             ),
       onKeyEvent: (_, event) => _cardKey(row, event),
@@ -163,10 +183,13 @@ abstract class CardLayoutState<T extends CardLayout>() extends State<T> {
 
   Widget withPopover(BridgeRow open, Widget child, {Key? key}) {
     return AnchoredMenu(
-      key: key ?? ValueKey('open ${open.id}'),
+      key: key ?? ValueKey('open ${rowKey(open)}'),
       beside: RowPopover.width,
       group: _popover,
-      height: RowPopover.heightFor(widget.data.database.fields.length),
+      height: RowPopover.heightFor(
+        widget.data.of(open).database.fields.length,
+        named: joined != null,
+      ),
       onTapOutside: (_) => setState(() => openRow = null),
       menu: (_) => RowPopover(
         data: widget.data,

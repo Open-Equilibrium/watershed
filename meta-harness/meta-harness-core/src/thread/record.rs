@@ -7,8 +7,8 @@ use super::timeline_event::chat_event;
 use super::tool_use::{tool_use, unwrapped};
 use super::{Turn, TurnFile, TurnStatus};
 use crate::event::{
-    Attached, ItemDetail, ItemKind, ItemStatus, MediaSize, RequestId, StepStatus, TaskStep, TurnId,
-    Usage,
+    Attached, ItemDetail, ItemKind, ItemStatus, McpSignIn, MediaSize, RequestId, StepStatus,
+    TaskStep, TurnId, Usage,
 };
 use crate::git::count;
 use crate::t3::{Projection, millis, prompt_of};
@@ -166,9 +166,13 @@ pub(super) fn turn_of(projection: &Projection, record: &Value) -> TurnId {
 }
 
 pub(super) fn text_of(item: &Value) -> Cow<'_, str> {
-    let sign_in = &item["mcpSignIn"];
-    if let (Some(server), true) = (sign_in["server"].as_str(), sign_in["requested"] == true) {
-        return Cow::Owned(format!("{server} needs a sign-in in T3 Code"));
+    if let Some(sign_in) = mcp_sign_in(item) {
+        let why = if sign_in.requested {
+            "to finish setting it up"
+        } else {
+            "for the agent to use it"
+        };
+        return Cow::Owned(format!("Sign in to {} {why}.", sign_in.server));
     }
     let text = ["text", "markdown", "output", "aggregatedOutput", "message"]
         .iter()
@@ -179,6 +183,18 @@ pub(super) fn text_of(item: &Value) -> Cow<'_, str> {
         crate::agents::spoken(text).unwrap_or_default()
     } else {
         text
+    })
+}
+
+pub(super) fn mcp_sign_in(item: &Value) -> Option<McpSignIn> {
+    let sign_in = &item["mcpSignIn"];
+    if !item["providerThreadId"].is_string() {
+        return None;
+    }
+    Some(McpSignIn {
+        server: sign_in["server"].as_str()?.to_owned(),
+        requested: sign_in["requested"] == true,
+        at_ms: millis(&item["updatedAt"]),
     })
 }
 
@@ -444,6 +460,7 @@ pub(crate) fn describe(item: &Value) -> Option<(ItemKind, ItemDetail)> {
             ItemKind::SystemNotice,
             ItemDetail::Notice {
                 warning: item["level"] != "info",
+                sign_in: mcp_sign_in(item),
             },
         ),
         "approval_request" => (

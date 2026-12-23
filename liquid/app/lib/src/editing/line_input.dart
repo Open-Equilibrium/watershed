@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import 'lines.dart';
+import 'text_change.dart';
 
 typedef _Part = ({TextEditingValue value, int from, TextSelection chosen});
 typedef _Edit = ({int start, int end, String inserted});
@@ -493,30 +494,4 @@ class LineInput({
     _connection = null;
     closed();
   }
-}
-
-TextChange changeBetween(String before, String now, int caret) {
-  final shorter = min(before.length, now.length);
-  var end = 0;
-  final most = caret >= 0 ? min(shorter, now.length - caret) : shorter;
-  while (end < most &&
-      before.codeUnitAt(before.length - 1 - end) ==
-          now.codeUnitAt(now.length - 1 - end)) {
-    end++;
-  }
-  var start = 0;
-  while (start < shorter - end &&
-      before.codeUnitAt(start) == now.codeUnitAt(start)) {
-    start++;
-  }
-  while (end < shorter - start &&
-      before.codeUnitAt(before.length - 1 - end) ==
-          now.codeUnitAt(now.length - 1 - end)) {
-    end++;
-  }
-  return (
-    start: start,
-    removed: before.substring(start, before.length - end),
-    inserted: now.substring(start, now.length - end),
-  );
 }

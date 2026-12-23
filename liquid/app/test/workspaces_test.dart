@@ -5,11 +5,11 @@ import 'package:liquid/src/settings_file.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 import 'package:liquid/src/workspace/workspaces.dart';
 
-import 'fake_workspace.dart';
+import 'core_workspace.dart';
 
 void main() {
   late Directory dir;
-  late Map<String, FakeWorkspace> opened;
+  late Map<String, CoreWorkspace> opened;
   final loaded = <Workspaces>[];
 
   setUp(() async {
@@ -27,9 +27,9 @@ void main() {
   SettingsFile file() => SettingsFile(File('${dir.path}/workspaces.json'));
 
   Future<WorkspaceOpened> open(String path) async {
-    final fake = opened.putIfAbsent(path.split('/').last, FakeWorkspace.new);
-    fake.isDisposed = false;
-    final state = WorkspaceState(fake);
+    final core = opened.putIfAbsent(path.split('/').last, CoreWorkspace.new);
+    if (core.bridge.isDisposed) core.reopen();
+    final state = WorkspaceState(core.bridge);
     state.open.value = await state.start();
     return (state: state, problem: null, missing: null);
   }
@@ -46,8 +46,8 @@ void main() {
     await workspaces.current!.setWorkspaceIcon('🏡');
     await pumpEventQueue();
     await workspaces.switchTo(0);
-    expect(workspaces.current?.workspace, opened['Workspace']);
-    expect(opened[workspaces.entries[1].dir]!.isDisposed, isTrue);
+    expect(workspaces.current?.workspace, opened['Workspace']!.bridge);
+    expect(opened[workspaces.entries[1].dir]!.bridge.isDisposed, isTrue);
     expect(workspaces.entries[1].icon, '🏡');
     await workspaces.switchTo(1);
     await workspaces.saved;

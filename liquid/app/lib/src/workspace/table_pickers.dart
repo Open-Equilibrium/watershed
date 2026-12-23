@@ -23,7 +23,7 @@ Future<TableChoice?> pickTable(
   WorkspaceState state,
   BridgeLayout layout,
 ) async {
-  final choice = await pickTableChoice(context, state, newTable: true);
+  final choice = await pickTableChoice(context, state);
   if (choice == null || !context.mounted) return null;
   final table = choice.item;
   if (table == null) {
@@ -63,30 +63,17 @@ Future<TableChoice?> pickTable(
   return (table: table, tabs: offered);
 }
 
-Future<BridgeTable?> pickSourceTable(
-  BuildContext context,
-  WorkspaceState state,
-  String current,
-) async => (await pickTableChoice(
-  context,
-  state,
-  newTable: false,
-  current: current,
-))?.item;
-
 Future<Choice<BridgeTable>?> pickTableChoice(
   BuildContext context,
-  WorkspaceState state, {
-  required bool newTable,
-  String? current,
-}) => chooseOne<BridgeTable>(
+  WorkspaceState state,
+) => chooseOne<BridgeTable>(
   context,
   dialogKey: const Key('table picker'),
   searchKey: const Key('table search'),
   search: 'Search Tables',
   none: 'No Tables yet',
   items: state.tables.value,
-  withNew: newTable,
+  withNew: true,
   label: (table) => table == null ? 'New Table' : titled(table.name),
   icon: (table) => table == null
       ? Icon(
@@ -101,7 +88,6 @@ Future<Choice<BridgeTable>?> pickTableChoice(
           color: context.ws.textFaint,
         ),
   rowKey: (table) => Key(table == null ? 'new table' : 'table ${table.id}'),
-  current: current == null ? null : (table) => table?.id == current,
 );
 
 class const _AddView({

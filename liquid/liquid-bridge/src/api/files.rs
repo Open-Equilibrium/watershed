@@ -168,6 +168,12 @@ pub struct BridgeFileAsset {
     pub bytes: Vec<u8>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeFilePart {
+    pub size: i64,
+    pub bytes: Vec<u8>,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct BridgeTextSpan {
     pub start: i64,

@@ -3,7 +3,7 @@ import 'dart:io';
 import '../rust/api/files.dart';
 import '../session/backend.dart';
 import '../session/session_state.dart';
-import 'session_menus.dart' show systemOpen;
+import '../system_open.dart';
 
 const _editorLabels = {
   'cursor': 'Cursor',
