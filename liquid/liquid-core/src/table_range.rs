@@ -2,7 +2,7 @@ use std::collections::{HashMap, HashSet};
 
 use serde::{Deserialize, Serialize};
 
-use crate::clipboard_cells::{Clipboard, MAX_PASTED_CELLS, MAX_PASTED_ROWS, limit};
+use crate::clipboard_cells::{Clipboard, one_change};
 use crate::store::Store;
 use crate::typed_text::serial;
 use crate::{
@@ -93,12 +93,7 @@ impl CellRange {
 
     pub(crate) fn check(&self) -> Result<(), Error> {
         let width = self.width();
-        if self.rows.len() > MAX_PASTED_ROWS {
-            return Err(limit("rows", MAX_PASTED_ROWS));
-        }
-        if self.rows.len() * width > MAX_PASTED_CELLS {
-            return Err(limit("cells", MAX_PASTED_CELLS));
-        }
+        one_change(self.rows.len(), width)?;
         let known = |row: &RangeRow| row.table < self.tables.len();
         let even = self.tables.iter().all(|it| it.fields.len() == width);
         if width == 0 || !even || !self.rows.iter().all(known) {

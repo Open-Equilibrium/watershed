@@ -51,11 +51,14 @@ impl Plan {
         workspace: &mut Workspace<S>,
     ) -> Result<Vec<Question>, Error> {
         let mut found: BTreeMap<(usize, u8, String), Misses> = BTreeMap::new();
-        let mut miss = |column, (order, name): (u8, Option<&str>), text: &str, problem: Misfit| {
+        let mut miss = |column,
+                        (order, name): (u8, Option<&str>),
+                        text: &str,
+                        problem: &dyn Fn() -> Misfit| {
             let key = (column, order, name.unwrap_or_default().to_owned());
             let misses = found.entry(key).or_insert_with(|| Misses {
                 column,
-                problem,
+                problem: problem(),
                 name: name.map(str::to_owned),
                 texts: Vec::new(),
                 count: 0,
@@ -77,7 +80,7 @@ impl Plan {
                         _ => 6,
                     };
                     let text = placed.text.trim();
-                    miss(placed.column, (order, None), text, problem.clone());
+                    miss(placed.column, (order, None), text, &|| problem.clone());
                 }
                 Fit::Rows(linked) => {
                     let link = self.columns[placed.column].field.link.as_ref();
@@ -85,19 +88,24 @@ impl Plan {
                         continue;
                     };
                     for linked in linked {
-                        let table = names.table.clone();
+                        let table = || names.table.clone();
                         match linked {
                             Linked::Row(_) => {}
                             Linked::Missing(name) => {
-                                let may_add = names.title.is_some();
-                                let problem = Misfit::Missing { table, may_add };
-                                miss(placed.column, (7, None), name, problem);
+                                miss(placed.column, (7, None), name, &|| Misfit::Missing {
+                                    table: table(),
+                                    may_add: names.title.is_some(),
+                                });
                             }
                             Linked::Several(name) => {
-                                let rows = names.find(name).iter();
-                                let rows = rows.map(|row| (row.clone(), String::new())).collect();
-                                let problem = Misfit::Several { table, rows };
-                                miss(placed.column, (8, Some(name)), name, problem);
+                                let rows = || {
+                                    let rows = names.find(name).iter();
+                                    rows.map(|row| (row.clone(), String::new())).collect()
+                                };
+                                miss(placed.column, (8, Some(name)), name, &|| Misfit::Several {
+                                    table: table(),
+                                    rows: rows(),
+                                });
                             }
                         }
                     }

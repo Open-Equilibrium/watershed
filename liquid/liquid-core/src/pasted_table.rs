@@ -1,11 +1,11 @@
 use std::collections::HashMap;
 
-use crate::clipboard_cells::{MAX_PASTED_CELLS, copied, limit};
+use crate::clipboard_cells::{copied, limit, one_change};
 use crate::database::MAX_FIELDS;
-use crate::paste_fit::{Column, Fit, Linked, Orders};
+use crate::paste_fit::{Column, Fit, Linked, Names, Orders};
 use crate::store::Store;
 use crate::table_paste::{FIRST_FIELD, field_change, looks_like_names, new_field, numbered_name};
-use crate::table_range::unique_name;
+use crate::table_range::{OwnColumn, unique_name};
 use crate::workspace::Written;
 use crate::{
     Actor, Applied, BlockId, Cell, Clipboard, Created, Error, FieldId, FieldKind, Given, Mutation,
@@ -43,9 +43,7 @@ impl<S: Store> Workspace<S> {
         if width > MAX_FIELDS {
             return Err(limit("fields", MAX_FIELDS));
         }
-        if rows.len() * width > MAX_PASTED_CELLS {
-            return Err(limit("cells", MAX_PASTED_CELLS));
-        }
+        one_change(rows.len(), width)?;
         let mut change = TableChange::of(BlockId::new()?);
         let mut taken: Vec<String> = Vec::new();
         let mut made: Vec<RowChange> = Vec::with_capacity(rows.len());
@@ -71,26 +69,22 @@ impl<S: Store> Workspace<S> {
             let known: Vec<&str> = taken.iter().map(String::as_str).collect();
             let name = unique_name(&known, given);
             taken.push(name.clone());
-            let field = new_field(name, found)?;
-            if let Some(target) = field.link.clone().filter(|it| !links.contains_key(it)) {
-                let names = self.linked_names(&target)?;
-                links.insert(target, names);
+            let mut whole = None;
+            for found in [found, FieldKind::Text.into()] {
+                let field = new_field(name.clone(), found)?;
+                if let Some(target) = field.link.clone().filter(|it| !links.contains_key(it)) {
+                    let names = self.linked_names(&target)?;
+                    links.insert(target, names);
+                }
+                let mut column = Column::of(0, field, at > 0);
+                let place = (&mut column, &links);
+                if let Some(values) = self.whole_column(place, &cells, own, region)? {
+                    whole = Some((column, values));
+                    break;
+                }
             }
-            let orders = Orders::of(&cells.iter().collect::<Vec<_>>(), region);
-            let mut column = Column::of(0, field, at > 0);
-            for (row, given) in made.iter_mut().zip(&cells) {
-                let value = match self.fit((&mut column, &links), given, own, &orders, region)? {
-                    Fit::Cell(cell) => cell,
-                    Fit::Rows(linked) => {
-                        let found = linked.iter().filter_map(|linked| match linked {
-                            Linked::Row(row) => Some(row.as_str()),
-                            Linked::Missing(_) | Linked::Several(_) => None,
-                        });
-                        let found: Vec<&str> = found.collect();
-                        values::holding(FieldKind::Link, true, &found)
-                    }
-                    Fit::Not(_) => Cell::Empty,
-                };
+            let (mut column, values) = whole.ok_or(Error::WrongKind)?;
+            for (row, value) in made.iter_mut().zip(values) {
                 if !matches!(value, Cell::Empty | Cell::Checkbox(false)) {
                     row.cells.push((column.field.id.clone(), value));
                 }
@@ -112,6 +106,36 @@ impl<S: Store> Workspace<S> {
             },
         })?;
         Ok(MadeTable { applied, rows })
+    }
+
+    fn whole_column(
+        &mut self,
+        (column, links): (&mut Column, &HashMap<BlockId, Names>),
+        cells: &[Given],
+        own: Option<&OwnColumn>,
+        region: &Region,
+    ) -> Result<Option<Vec<Cell>>, Error> {
+        let orders = Orders::of(&cells.iter().collect::<Vec<_>>(), region);
+        let mut values = Vec::with_capacity(cells.len());
+        for given in cells {
+            let value = match self.fit((&mut *column, links), given, own, &orders, region)? {
+                Fit::Cell(cell) => Some(cell),
+                Fit::Rows(linked) => {
+                    let found = linked.iter().map(|linked| match linked {
+                        Linked::Row(row) => Some(row.as_str()),
+                        Linked::Missing(_) | Linked::Several(_) => None,
+                    });
+                    let found: Option<Vec<&str>> = found.collect();
+                    found.map(|found| values::holding(FieldKind::Link, true, &found))
+                }
+                Fit::Not(_) => None,
+            };
+            let Some(value) = value else {
+                return Ok(None);
+            };
+            values.push(value);
+        }
+        Ok(Some(values))
     }
 
     pub(crate) fn write_paste_table(

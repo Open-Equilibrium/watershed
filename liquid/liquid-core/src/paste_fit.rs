@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use crate::store::Store;
 use crate::table_range::{OwnColumn, file_fits, writable};
@@ -36,13 +36,16 @@ impl Column {
         }
     }
 
-    pub(crate) fn option(&mut self, name: &str) -> Result<Option<OptionId>, Error> {
+    fn has_room(&self, names: &[String]) -> bool {
+        let keys = names.iter().map(|name| name.to_lowercase());
+        let fresh: HashSet<String> = keys.filter(|key| !self.known.contains_key(key)).collect();
+        self.field.options.len() + self.options.len() + fresh.len() <= MAX_OPTIONS
+    }
+
+    fn option(&mut self, name: &str) -> Result<OptionId, Error> {
         let key = name.to_lowercase();
         if let Some(known) = self.known.get(&key) {
-            return Ok(Some(known.clone()));
-        }
-        if self.field.options.len() + self.options.len() >= MAX_OPTIONS {
-            return Ok(None);
+            return Ok(known.clone());
         }
         let option = OptionId::new()?;
         self.options.push(NewOption {
@@ -53,7 +56,7 @@ impl Column {
         });
         self.color = (self.color + 1) % 10;
         self.known.insert(key, option.clone());
-        Ok(Some(option))
+        Ok(option)
     }
 }
 
@@ -218,12 +221,14 @@ impl<S: Store> Workspace<S> {
                 if names.len() > values::MAX_VALUES {
                     return Ok(Fit::Not(Misfit::TooManyValues));
                 }
+                if !column.has_room(&names) {
+                    return Ok(Fit::Not(Misfit::TooManyOptions));
+                }
                 let mut held = Vec::with_capacity(names.len());
                 for name in names {
-                    match column.option(&name)? {
-                        Some(option) if held.contains(&option) => {}
-                        Some(option) => held.push(option),
-                        None => return Ok(Fit::Not(Misfit::TooManyOptions)),
+                    let option = column.option(&name)?;
+                    if !held.contains(&option) {
+                        held.push(option);
                     }
                 }
                 let held: Vec<&str> = held.iter().map(OptionId::as_str).collect();
@@ -248,7 +253,11 @@ impl<S: Store> Workspace<S> {
                 });
                 Fit::Rows(found.collect())
             }
-            _ => Fit::Cell(Cell::Empty),
+            FieldKind::File
+            | FieldKind::Formula
+            | FieldKind::Button
+            | FieldKind::Agent
+            | FieldKind::Id => Fit::Not(Misfit::NoFile),
         })
     }
 

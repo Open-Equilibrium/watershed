@@ -5,8 +5,8 @@ mod common;
 use common::*;
 use liquid_core::{
     Answers, AreaId, BlockId, Cell, CellRange, Clipboard, Created, Error, FieldId, FieldKind,
-    Misfit, Mutation, NumberFormat, NumberStyle, Paste, PasteAnswer, PasteReport, PasteTarget,
-    Pasted, Question, RangeRow, RangeTable, Region, RowId,
+    Limit, MAX_PASTED_ROWS, Misfit, Mutation, NumberFormat, NumberStyle, Paste, PasteAnswer,
+    PasteReport, PasteTarget, Pasted, Question, RangeRow, RangeTable, Region, RowId,
 };
 
 struct Sheet {
@@ -431,6 +431,13 @@ fn a_link_finds_rows_by_name_or_id_and_asks_about_missing_and_double_names() {
     let report = s.written(s.target(0, 0), "a\tAster, CUS-3\n");
     assert_eq!(report.changed, 1);
     assert_eq!(s.texts(), [["a", "Aster + Miller"]]);
+    let linked = |s: &mut Sheet| -> Vec<Option<Cell>> {
+        let shown = s.w.rows(&s.table, &all()).unwrap().rows;
+        let field = &s.fields[1];
+        shown.iter().map(|row| row.cell(field).cloned()).collect()
+    };
+    let first = Cell::Links(vec![rows[0].clone(), rows[2].clone()]);
+    assert_eq!(linked(&mut s), [Some(first.clone())]);
 
     let text = "a\tFjord\nb\tMiller\nc\tFjord, Aster, Lund\n";
     let (_, questions) = s.asked(s.target(0, 0), text);
@@ -465,8 +472,11 @@ fn a_link_finds_rows_by_name_or_id_and_asks_about_missing_and_double_names() {
             ["c", "Fjord + Aster + Lund"]
         ]
     );
+    let chosen = Cell::Links(vec![rows[1].clone()]);
+    assert_eq!(linked(&mut s)[1], Some(chosen));
     assert_eq!(texts_of(&mut s.w, &customers).len(), 5);
     s.w.undo(&owner()).unwrap().unwrap();
+    assert_eq!(linked(&mut s), [Some(first)]);
     assert_eq!(texts_of(&mut s.w, &customers).len(), 3);
     assert_eq!(s.texts(), [["a", "Aster + Miller"]]);
     let answers = vec![PasteAnswer::Empty, PasteAnswer::Empty];
@@ -507,6 +517,20 @@ fn options_over_the_limit_are_asked_about() {
     let (_, questions) = s.asked(s.target(0, 1), &texts.join("\n"));
     assert_eq!(questions[0].problem, Misfit::TooManyOptions);
     assert_eq!(questions[0].count, 1);
+
+    let several = Mutation::SetFieldSeveral {
+        block: s.table.clone(),
+        field: s.fields[1].clone(),
+        several: true,
+        rest: None,
+    };
+    apply(&mut s.w, several).unwrap();
+    let mut texts = texts[..liquid_core::MAX_OPTIONS - 1].to_vec();
+    texts.push("one, two".into());
+    texts.push("three".into());
+    let (_, questions) = s.asked(s.target(0, 1), &texts.join("\n"));
+    assert_eq!((questions.len(), questions[0].count), (1, 1));
+    assert_eq!(questions[0].examples, ["one, two"]);
 }
 
 #[test]
@@ -901,4 +925,150 @@ fn cells_pasted_into_a_page_make_a_table_there_in_one_step() {
     let names = s.names().into_iter().map(|(name, _)| name);
     assert_eq!(names.collect::<Vec<_>>(), ["Name", "Column 2"]);
     assert_eq!(s.texts(), [["a", "b"], ["c", "d"]]);
+}
+
+#[test]
+fn text_never_takes_the_files_of_a_cell_away() {
+    let mut s = sheet(
+        &[("Receipt", FieldKind::File), ("Amount", FieldKind::Number)],
+        1,
+    );
+    let files = Cell::Files(vec![file(&mut s.w, "tax.txt")]);
+    s.set(0, 1, files.clone());
+    let held = |s: &mut Sheet| {
+        let row = s.w.rows(&s.table, &all()).unwrap().rows.remove(0);
+        row.cell(&s.fields[1]).cloned()
+    };
+    let text = "Aster\tnone\t5\n";
+    for (answer, columns) in [(PasteAnswer::Empty, 3), (PasteAnswer::AsText, 4)] {
+        let (_, questions) = s.asked(s.target(0, 0), text);
+        assert_eq!(questions.len(), 1);
+        assert_eq!(questions[0].field, "Receipt");
+        assert_eq!(questions[0].problem, Misfit::NoFile);
+        assert_eq!(questions[0].as_text.as_deref(), Some("Receipt (text)"));
+        s.answered(s.target(0, 0), text, vec![answer]);
+        assert_eq!(held(&mut s).as_ref(), Some(&files));
+        let texts = s.texts();
+        assert_eq!((texts[0].len(), texts[0][2].as_str()), (columns, "5"));
+        assert!(texts[0].get(3).is_none_or(|text| text == "none"));
+        s.w.undo(&owner()).unwrap().unwrap();
+    }
+    s.written(s.target(0, 0), "Aster\ttax.txt\t5\n");
+    assert_eq!(held(&mut s).as_ref(), Some(&files));
+}
+
+#[test]
+fn a_column_that_does_not_fit_its_own_kind_arrives_in_a_page_as_text() {
+    let mut s = sheet(
+        &[("Amount", FieldKind::Number), ("Customer", FieldKind::Link)],
+        2,
+    );
+    let (customers, name, rows) = s.customers(&["Aster", "Birch"]);
+    s.link(2, &customers);
+    s.set(0, 1, Cell::Number(5.0));
+    s.set(0, 2, Cell::Links(vec![rows[0].clone()]));
+    let mut range = s.target(0, 1).range;
+    range.rows.truncate(1);
+    range.tables.push(RangeTable {
+        table: customers.clone(),
+        fields: vec![Some(name.clone()), Some(name)],
+    });
+    range.rows.push(RangeRow {
+        table: 1,
+        row: rows[1].clone(),
+    });
+    let clipboard = s.w.copy_cells(&range, None, &region()).unwrap();
+    let gone = Mutation::RemoveRow {
+        block: customers,
+        row: rows[0].clone(),
+    };
+    apply(&mut s.w, gone).unwrap();
+    let area = s.area.clone();
+    let page = page(&mut s.w, &area, "Notes");
+    let (ui, place) = (liquid_core::Origin::Ui, (&page, None));
+    let made =
+        s.w.paste_table(owner(), ui, place, "Table", &clipboard, &region());
+    let Some(Created::Block { block, .. }) = made.unwrap().applied.created else {
+        panic!("a Table")
+    };
+    s.table = block;
+    let kinds = s.names().into_iter().map(|(_, kind)| kind);
+    assert_eq!(kinds.collect::<Vec<_>>(), [FieldKind::Text; 2]);
+    assert_eq!(s.texts(), [["5", "Aster"], ["Birch", "Birch"]]);
+}
+
+#[test]
+fn one_value_over_more_rows_than_the_limit_is_refused() {
+    let mut s = sheet(&[], 1);
+    s.written(s.target(0, 0), &"a\n".repeat(MAX_PASTED_ROWS));
+    row(&mut s.w, &s.table);
+    let rows = s.w.rows(&s.table, &all()).unwrap().rows;
+    s.rows = rows.into_iter().map(|row| row.id).collect();
+    let paste = |height| Paste {
+        clipboard: copied("b"),
+        target: PasteTarget {
+            height,
+            ..s.target(0, 0)
+        },
+        region: region(),
+        answers: None,
+    };
+    let pastes = [MAX_PASTED_ROWS + 1, MAX_PASTED_ROWS].map(paste);
+    let ui = liquid_core::Origin::Ui;
+    let refused = s.w.paste_cells(owner(), ui, &pastes[0]);
+    let limit = Limit {
+        name: "rows",
+        value: MAX_PASTED_ROWS,
+    };
+    assert_eq!(refused, Err(Error::Limit(limit)));
+    s.w.paste_cells(owner(), liquid_core::Origin::Ui, &pastes[1])
+        .unwrap();
+}
+
+#[test]
+fn missing_rows_are_added_first_when_their_table_comes_later_in_the_view() {
+    let mut s = sheet(&[("Customer", FieldKind::Link)], 1);
+    let (customers, name, rows) = s.customers(&["Aster"]);
+    s.link(1, &customers);
+    let mut target = PasteTarget {
+        grows: false,
+        ..s.target(0, 1)
+    };
+    target.range.tables.push(RangeTable {
+        table: customers.clone(),
+        fields: vec![Some(name)],
+    });
+    target.range.rows.push(RangeRow {
+        table: 1,
+        row: rows[0].clone(),
+    });
+    s.answered(target, "Fjord\nBirch\n", vec![PasteAnswer::AddRows]);
+    assert_eq!(s.texts(), [["", "Fjord"]]);
+    assert_eq!(texts_of(&mut s.w, &customers), [["Birch"], ["Fjord"]]);
+}
+
+#[test]
+fn the_only_field_of_an_empty_table_can_become_a_link_or_hold_files() {
+    for kind in [FieldKind::Link, FieldKind::File] {
+        let mut s = sheet(&[("Of", kind)], 1);
+        let (customers, _, rows) = s.customers(&["Aster"]);
+        let cell = match kind {
+            FieldKind::File => Cell::Files(vec![file(&mut s.w, "tax.txt")]),
+            _ => {
+                s.link(1, &customers);
+                Cell::Links(vec![rows[0].clone()])
+            }
+        };
+        s.set(0, 1, cell.clone());
+        let range = s.target(0, 1).range;
+        let clipboard = s.w.copy_cells(&range, None, &region()).unwrap();
+        let area = s.area.clone();
+        s.table = table_in_area(&mut s.w, &area, "Other");
+        let field = s.w.database(&s.table).unwrap().unwrap().fields.remove(0);
+        (s.fields, s.rows) = (vec![field.id], Vec::new());
+        s.paste(s.target(0, 0), clipboard, None);
+        assert_eq!(s.names(), [("Name".to_owned(), kind)]);
+        let row = s.w.rows(&s.table, &all()).unwrap().rows.remove(0);
+        assert_eq!(row.cell(&s.fields[0]), Some(&cell));
+    }
 }

@@ -1,11 +1,13 @@
-use crate::clipboard_cells::{Copied, MAX_PASTED_CELLS, MAX_PASTED_ROWS, limit};
+use std::collections::HashSet;
+
+use crate::clipboard_cells::{Copied, one_change};
 use crate::database::valid_date;
 use crate::database_query::{civil, civil_from_days, days_from_civil};
 use crate::store::Store;
 use crate::table_range::{OwnColumn, Shown, told, writable};
 use crate::{
     Actor, Answers, Cell, CellRange, Error, Field, FieldId, FieldKind, Given, Origin, PasteTarget,
-    Pasted, RangeRow, Region, Workspace,
+    Pasted, RangeRow, RangeTable, Region, Workspace,
 };
 
 pub const MAX_FILL_SHOWN: usize = 500;
@@ -159,7 +161,7 @@ impl Series {
                 from,
                 step,
                 decimals,
-            } => match rounded(from + step * place as f64, *decimals) {
+            } => match rounded(step.mul_add(place as f64, *from), *decimals) {
                 number if number.is_finite() => Cell::Number(number),
                 _ => Cell::Empty,
             },
@@ -186,15 +188,15 @@ impl Source {
 }
 
 impl Fill {
+    fn distinct(&self) -> Vec<&RangeRow> {
+        let mut seen = HashSet::new();
+        self.onto.iter().filter(|row| seen.insert(*row)).collect()
+    }
+
     fn count(&self) -> Result<usize, Error> {
         self.from.check()?;
-        let count = self.onto.len().saturating_add(self.added);
-        if count > MAX_PASTED_ROWS {
-            return Err(limit("rows", MAX_PASTED_ROWS));
-        }
-        if count * self.from.width() > MAX_PASTED_CELLS {
-            return Err(limit("cells", MAX_PASTED_CELLS));
-        }
+        let count = self.distinct().len().saturating_add(self.added);
+        one_change(count, self.from.width())?;
         let new_above = self.up && self.added > 0;
         if self.from.rows.is_empty() || new_above {
             return Err(Error::OutOfRange);
@@ -233,12 +235,13 @@ impl<S: Store> Workspace<S> {
             columns: sources.iter().map(|it| it.column.clone()).collect(),
             named: Some(false),
         };
+        let onto: Vec<RangeRow> = fill.distinct().into_iter().cloned().collect();
         let target = PasteTarget {
+            height: onto.len().max(1),
             range: CellRange {
                 tables: fill.from.tables.clone(),
-                rows: fill.onto.clone(),
+                rows: onto,
             },
-            height: fill.onto.len().max(1),
             width: fill.from.width(),
             grows: fill.added > 0,
             fill: fill.values.clone(),
@@ -263,18 +266,30 @@ impl<S: Store> Workspace<S> {
         let sources = self.fill_sources(fill, region)?;
         let first = fill.place(0);
         let step = if fill.up { -1 } else { 1 };
+        let mut writes: Vec<Vec<bool>> = Vec::with_capacity(fill.from.tables.len());
+        for RangeTable { table, fields } in &fill.from.tables {
+            let database = self.database(table)?.ok_or(Error::NotFound)?;
+            let write = |id: &Option<FieldId>| {
+                let field = id.as_ref().and_then(|id| database.field(id).ok());
+                field.is_some_and(|field| writable(field.kind))
+            };
+            writes.push(fields.iter().map(write).collect());
+        }
+        let onto = fill.distinct();
         let row = |at: usize| {
             let place = first + step * at as i64;
-            let shown = sources.iter().map(|source| {
+            let writes = writes.get(onto.get(at).map_or(0, |row| row.table))?;
+            let shown = sources.iter().zip(writes).map(|(source, write)| {
                 let given = source.given(place, fill.repeat);
-                writable(source.column.kind).then(|| FilledCell {
+                write.then(|| FilledCell {
                     text: given.text,
                     cell: given.own.unwrap_or(Cell::Empty),
                 })
             });
-            shown.collect()
+            Some(shown.collect())
         };
-        Ok((start..end).map(row).collect())
+        let shown: Option<Vec<_>> = (start..end).map(row).collect();
+        shown.ok_or(Error::OutOfRange)
     }
 
     fn fill_sources(&mut self, fill: &Fill, region: &Region) -> Result<Vec<Source>, Error> {

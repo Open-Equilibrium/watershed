@@ -1,7 +1,7 @@
 use std::collections::hash_map::Entry;
 use std::collections::{BTreeMap, HashMap, HashSet};
 
-use crate::clipboard_cells::{Copied, MAX_PASTED_CELLS, copied, limit};
+use crate::clipboard_cells::{Copied, copied, one_change};
 use crate::database::MAX_FIELDS;
 use crate::paste_fit::{Column, Fit, Linked, Orders};
 use crate::paste_questions::{Placed, Plan};
@@ -98,6 +98,7 @@ pub enum Misfit {
     TooManyOptions,
     TooManyValues,
     NoTable,
+    NoFile,
     Missing {
         table: String,
         may_add: bool,
@@ -301,9 +302,7 @@ impl<S: Store> Workspace<S> {
             true => (reach(selected, height), reach(target.width, width)),
             false => (height, width),
         };
-        if down * across > MAX_PASTED_CELLS {
-            return Err(limit("cells", MAX_PASTED_CELLS));
-        }
+        one_change(down, across)?;
         let source: Vec<Vec<&Given>> = (0..width)
             .map(|at| rows.iter().map(|row| &row[at]).collect())
             .collect();
@@ -403,6 +402,13 @@ impl<S: Store> Workspace<S> {
                 let orders = &orders[at % width];
                 let place = (&mut plan.columns[column], &plan.links);
                 let fit = self.fit(place, given, own, orders, region)?;
+                if let (Fit::Not(Misfit::NoFile), Some(target)) = (&fit, &plan.targets[row]) {
+                    let field = &plan.columns[column].field;
+                    let held = shown[target.table].rows[&target.row].cell(&field.id);
+                    if held.is_some_and(|held| held.text(field) == given.text.trim()) {
+                        continue;
+                    }
+                }
                 plan.placed.push(Placed {
                     column,
                     row,
@@ -462,6 +468,7 @@ impl<S: Store> Workspace<S> {
         let mut empty: HashSet<(usize, Misfit)> = HashSet::new();
         let mut chosen: HashMap<(usize, String), Option<RowId>> = HashMap::new();
         let mut others: BTreeMap<BlockId, Vec<RowChange>> = BTreeMap::new();
+        let mut made: HashMap<(BlockId, String), RowId> = HashMap::new();
         for ((miss, question), answer) in misses.iter().zip(questions).zip(answers) {
             let column = &columns[miss.column];
             match (answer, &miss.problem) {
@@ -491,13 +498,11 @@ impl<S: Store> Workspace<S> {
                     let title = links.get(&table).and_then(|names| names.title.clone());
                     let title = title.ok_or(Error::NotFound)?;
                     for name in &miss.texts {
-                        let rows = others.entry(table.clone()).or_default();
-                        let made = |row: &&RowChange| matches!(&row.cells[0].1, Cell::Text(known) if known == name);
-                        let row = match rows.iter().find(made) {
-                            Some(row) => row.row.clone(),
-                            None => {
-                                let row = RowId::new()?;
-                                rows.push(RowChange {
+                        let row = match made.entry((table.clone(), name.clone())) {
+                            Entry::Occupied(made) => made.get().clone(),
+                            Entry::Vacant(new) => {
+                                let row = new.insert(RowId::new()?).clone();
+                                others.entry(table.clone()).or_default().push(RowChange {
                                     row: row.clone(),
                                     added: true,
                                     cells: vec![(title.clone(), Cell::Text(name.clone()))],
@@ -541,9 +546,13 @@ impl<S: Store> Workspace<S> {
                     values::holding(FieldKind::Link, true, &found)
                 }
                 Fit::Not(problem) => {
+                    let stays = problem == Misfit::NoFile;
                     if !empty.contains(&(at, problem)) {
                         let field = texts.get(&at).ok_or(Error::OutOfRange)?;
                         cells[row].push((field.clone(), Cell::Text(text)));
+                    }
+                    if stays {
+                        continue;
                     }
                     Cell::Empty
                 }
@@ -585,15 +594,11 @@ impl<S: Store> Workspace<S> {
         for (table, rows) in others {
             let name = links.get(&table).map(|names| names.table.clone());
             report.linked.push((name.unwrap_or_default(), rows.len()));
-            match changes.iter_mut().find(|change| change.table == table) {
-                Some(change) => {
-                    change.rows.splice(0..0, rows);
-                }
-                None => before.push(TableChange {
-                    rows,
-                    ..TableChange::of(table)
-                }),
-            }
+            one_change(rows.len(), 1)?;
+            before.push(TableChange {
+                rows,
+                ..TableChange::of(table)
+            });
         }
         changes.retain(|it| !(it.fields.is_empty() && it.options.is_empty() && it.rows.is_empty()));
         before.append(&mut changes);

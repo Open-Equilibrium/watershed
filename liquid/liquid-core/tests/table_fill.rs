@@ -187,17 +187,20 @@ fn days_and_numbers_in_even_steps_go_on_and_all_else_repeats() {
     for (kind, given, wanted, continues) in cases {
         let mut s = sheet(kind, &given, wanted.len());
         let fill = s.down(given.len());
+        let before = s.cells();
         let shown = s.w.fill_shown(&fill, &region(), 0, 500).unwrap();
         let shown = shown.into_iter().map(|mut row| row.remove(0).unwrap().cell);
         assert_eq!(shown.collect::<Vec<_>>(), wanted);
         let (went_on, report) = s.fill(&fill);
         assert_eq!(went_on, continues, "{given:?}");
         assert_eq!(report.rows, wanted.len());
-        assert_eq!(s.cells(), [given.clone(), wanted].concat());
-        if report.applied.is_some() {
-            s.w.undo(&owner()).unwrap();
-            assert_eq!(s.cells()[..given.len()], given);
+        assert_eq!(s.cells(), [given.clone(), wanted.clone()].concat());
+        let changes = wanted.iter().any(|cell| *cell != Cell::Empty);
+        assert_eq!(report.applied.is_some(), changes);
+        if changes {
+            s.w.undo(&owner()).unwrap().unwrap();
         }
+        assert_eq!(s.cells(), before);
     }
 }
 
@@ -311,4 +314,52 @@ fn the_ids_of_a_view_are_those_of_its_rows() {
         assert!(!ids.is_empty());
         assert_eq!(s.w.row_ids(&s.table, &query).unwrap(), ids);
     }
+}
+
+#[test]
+fn a_row_named_twice_is_filled_once_and_adds_no_other() {
+    let mut s = sheet(FieldKind::Number, &numbers(&[1.0, 2.0]), 1);
+    let fill = Fill {
+        onto: vec![s.row(2), s.row(2)],
+        added: 1,
+        ..s.down(2)
+    };
+    let shown = s.w.fill_shown(&fill, &region(), 0, 500).unwrap();
+    assert_eq!(shown.len(), 2);
+    let (_, report) = s.fill(&fill);
+    assert_eq!((report.changed, report.added), (1, 1));
+    assert_eq!(s.cells(), numbers(&[1.0, 2.0, 3.0, 4.0]));
+}
+
+#[test]
+fn the_coming_values_show_only_where_they_will_be_written() {
+    let mut s = sheet(FieldKind::Number, &numbers(&[1.0]), 0);
+    let area = area(&mut s.w, "Sales");
+    let other = table_in_area(&mut s.w, &area, "Offers");
+    let twice = field(&mut s.w, &other, "Twice", FieldKind::Formula);
+    let there = row(&mut s.w, &other);
+    let mut fill = s.down(1);
+    fill.from.tables[0].fields.push(Some(s.field.clone()));
+    fill.from.tables.push(RangeTable {
+        table: other,
+        fields: vec![Some(twice), None],
+    });
+    fill.onto = vec![RangeRow {
+        table: 1,
+        row: there,
+    }];
+    let shown = s.w.fill_shown(&fill, &region(), 0, 500).unwrap();
+    assert_eq!(shown, [[None, None]]);
+}
+
+#[test]
+fn a_far_step_reaches_a_number_that_still_fits() {
+    let given = numbers(&[-1.5e308, -0.5e308]);
+    let mut s = sheet(FieldKind::Number, &given, 1);
+    let fill = s.down(2);
+    s.fill(&fill);
+    let Cell::Number(third) = s.cells()[2] else {
+        panic!("a number")
+    };
+    assert!((third - 0.5e308).abs() < 1e294, "{third}");
 }
