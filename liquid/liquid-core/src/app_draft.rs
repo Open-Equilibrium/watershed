@@ -228,16 +228,6 @@ fn first_draft(doc: &AutoCommit) -> Option<(String, ObjId)> {
     })
 }
 
-pub(crate) fn drafts(doc: &AutoCommit) -> Vec<ObjId> {
-    let mut drafts: Vec<ObjId> = model::child(doc, &ROOT, DRAFT).into_iter().collect();
-    if let Some(held) = model::child(doc, &ROOT, DRAFTS) {
-        let entries = doc.map_range(&held, ..);
-        let entries = entries.filter(|item| matches!(item.value, ValueRef::Object(_)));
-        drafts.extend(entries.map(|item| item.id()));
-    }
-    drafts
-}
-
 pub(crate) fn begun_since(doc: &AutoCommit, then: &[ChangeHash]) -> bool {
     model::child(doc, &ROOT, DRAFTS).is_some_and(|drafts| {
         doc.keys(&drafts)
@@ -408,6 +398,7 @@ impl<S: Store> Workspace<S> {
     ) -> Result<Written, Error> {
         self.check_stored(path, asset)?;
         self.change_draft_files(page, block, path, |files| {
+            files.texts.remove(path);
             files.assets.insert(path.to_owned(), asset.clone());
         })
     }
@@ -422,7 +413,6 @@ impl<S: Store> Workspace<S> {
         if path.is_empty() {
             return Err(Error::App("a file needs a name".into()));
         }
-        self.settle_app_files(block)?;
         let doc = self.editing(page, block)?;
         let draft = draft_of(doc)?;
         let mut files = read_files(doc, &draft)?;
@@ -439,7 +429,7 @@ impl<S: Store> Workspace<S> {
         path: &str,
     ) -> Result<Written, Error> {
         let doc = self.editing(page, block)?;
-        let draft = draft_to_change(doc)?.ok_or(Error::NoChange)?;
+        let draft = draft_of(doc)?;
         let mut files = read_files(doc, &draft)?;
         if files.texts.remove(path).is_none() && files.assets.remove(path).is_none() {
             return Err(Error::NoChange);
@@ -651,8 +641,7 @@ impl<S: Store> Workspace<S> {
             return Err(Error::Purged);
         }
         let then = doc.fork_at(&target)?;
-        let mut files = read_files(&then, &ROOT)?;
-        self.adopt_embedded(&mut files)?;
+        let files = read_files(&then, &ROOT)?;
         Ok((
             action,
             model::string(&then, &ROOT, ENTRY).unwrap_or_default(),

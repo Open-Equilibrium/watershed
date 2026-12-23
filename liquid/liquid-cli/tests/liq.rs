@@ -512,7 +512,8 @@ fn a_picture_of_an_app_goes_in_and_comes_out_as_a_file() {
         denied["error"].as_str().unwrap().contains("Role"),
         "{denied}"
     );
-    ok("app read Shop --save img/hero.png=back.png");
+    ok("app read Shop --save img/hero.png=seen.png");
+    assert_eq!(fs::read(home.0.join("seen.png")).unwrap(), picture);
 }
 
 #[test]

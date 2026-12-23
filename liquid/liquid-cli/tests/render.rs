@@ -10,7 +10,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use liquid_bridge::api::session::AgentHost;
 use liquid_bridge::harness::{Host, key};
 use liquid_core::{AgentProfileId, Mutation, Template};
-use serde_json::Value;
+use serde_json::{Value, json};
 
 const VIEW: &str = r#"
 import { useAction, useQuery, useState } from "liquid:app";
@@ -219,6 +219,52 @@ impl Home {
         bytes
     }
 
+    fn sips(&self, format: &str, from: &str, to: &str) {
+        let mut sips = self.command("/usr/bin/sips");
+        sips.args(["-s", "format", format, from, "--out", to]);
+        done(&sips.output().unwrap());
+    }
+
+    fn red(&self, name: &str) {
+        let mut bitmap = b"BM".to_vec();
+        for word in [
+            54 + 8 * 24_u32,
+            0,
+            54,
+            40,
+            8,
+            8,
+            1 | (24 << 16),
+            0,
+            8 * 24,
+            0,
+            0,
+            0,
+            0,
+        ] {
+            bitmap.extend(word.to_le_bytes());
+        }
+        bitmap.extend([0, 0, 255].repeat(64));
+        fs::write(self.0.join("red.bmp"), bitmap).unwrap();
+        self.sips("png", "red.bmp", name);
+    }
+
+    fn pixels(&self, name: &str) -> (u32, u32, impl Fn(u32, u32) -> [u8; 3]) {
+        self.sips("bmp", name, "seen.bmp");
+        let bytes = fs::read(self.0.join("seen.bmp")).unwrap();
+        let word = |at: usize| i32::from_le_bytes(bytes[at..at + 4].try_into().unwrap());
+        let (start, wide, high) = (word(10) as usize, word(18) as u32, word(22));
+        let deep = usize::from(bytes[28] / 8);
+        let line = (wide as usize * deep).next_multiple_of(4);
+        let tall = high.unsigned_abs();
+        let dot = move |x: u32, y: u32| {
+            let y = if high > 0 { tall - 1 - y } else { y };
+            let at = start + y as usize * line + x as usize * deep;
+            [bytes[at + 2], bytes[at + 1], bytes[at]]
+        };
+        (wide, tall, dot)
+    }
+
     fn open(&self, app: &Path) -> Running {
         let liquid = self.start(
             self.command(app.join("Contents/MacOS/Liquid")),
@@ -335,17 +381,24 @@ fn a_running_liquid_draws_drafts_in_a_second_process_that_never_outlives_it() {
         .unwrap();
     assert_eq!(home.picture("again.png"), closed, "a step changed the data");
 
-    home.call(&["app", "draft", "write", draft, "own.png", "--file", "a.png"])
-        .unwrap();
-    let backed = format!("{LOOK} main {{ background: url(./own.png) }}");
+    home.red("red.png");
+    home.call(&[
+        "app", "draft", "write", draft, "own.png", "--file", "red.png",
+    ])
+    .unwrap();
+    let backed =
+        format!("{LOOK} main {{ position: relative; height: 300px; background: url(./own.png) }}");
     home.write(draft, "styles.css", &backed);
-    home.call(&["app", "render", draft, "own.png", "--width", "340"])
+    let own = home
+        .call(&["app", "render", draft, "own.png", "--width", "340"])
         .unwrap();
-    assert_ne!(
-        home.picture("own.png"),
-        closed,
-        "the App's picture is missing"
+    let (wide, high, dot) = home.pixels("own.png");
+    assert_eq!(
+        (json!(wide), json!(high)),
+        (own["width"].clone(), own["height"].clone())
     );
+    let [red, green, blue] = dot(wide / 2, high - 80);
+    assert!(red > 220 && green < 60 && blue < 60, "{red} {green} {blue}");
 
     let missing = ["app", "render", draft, "a.png", "--do", "click:Nothing"];
     let missing = home.call(&missing).unwrap_err();

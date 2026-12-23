@@ -123,11 +123,14 @@ fn size(bytes: &[u8]) -> Option<(u32, u32)> {
         let long = |at: usize| Some(little(at)? | (u32::from(*bytes.get(at + 2)?) << 16));
         return match bytes.get(12..16)? {
             b"VP8X" => Some((long(24)? + 1, long(27)? + 1)),
-            b"VP8L" => {
+            b"VP8L" if *bytes.get(20)? == 0x2f => {
                 let bits = little(21)? | (little(23)? << 16);
                 Some(((bits & 0x3fff) + 1, ((bits >> 14) & 0x3fff) + 1))
             }
-            _ => Some((little(26)? & 0x3fff, little(28)? & 0x3fff)),
+            b"VP8 " if bytes.get(23..26)? == b"\x9d\x01\x2a" => {
+                Some((little(26)? & 0x3fff, little(28)? & 0x3fff))
+            }
+            _ => None,
         };
     }
     if !bytes.starts_with(b"\xff\xd8") {
@@ -135,17 +138,24 @@ fn size(bytes: &[u8]) -> Option<(u32, u32)> {
     }
     let mut at = 2;
     loop {
+        if *bytes.get(at)? != 0xff {
+            return None;
+        }
+        while *bytes.get(at + 1)? == 0xff {
+            at += 1;
+        }
         let marker = *bytes.get(at + 1)?;
         if (0xc0..=0xcf).contains(&marker) && !matches!(marker, 0xc4 | 0xc8 | 0xcc) {
             return Some((big(at + 7)?, big(at + 5)?));
         }
-        at += 2 + big(at + 2)? as usize;
+        let length = big(at + 2).filter(|length| *length >= 2)?;
+        at += 2 + length as usize;
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{Asset, inspect, is_asset};
+    use super::{Asset, Measures, inspect, is_asset};
     use crate::{Confinement, MAX_PICTURE_BYTES};
     use std::path::Path;
 
@@ -166,6 +176,10 @@ mod tests {
         let picture = |width, height| Ok(Asset::Picture { width, height });
         let gif = b"GIF89a\x03\0\x02\0";
         let jpeg = b"\xff\xd8\xff\xe0\0\x04ab\xff\xc0\0\x0b\x08\0\x05\0\x07";
+        let filled = b"\xff\xd8\xff\xff\xe0\0\x04ab\xff\xff\xff\xc0\0\x0b\x08\0\x05\0\x07";
+        let lossy = b"RIFF\0\0\0\0WEBPVP8 \0\0\0\0\0\0\0\x9d\x01\x2a\x06\0\x04\0";
+        let mut lossless = b"RIFF\0\0\0\0WEBPVP8L\0\0\0\0\x2f".to_vec();
+        lossless.extend((8_u32 | (6 << 14)).to_le_bytes());
         let mut webp = b"RIFF\0\0\0\0WEBPVP8X".to_vec();
         webp.extend([0; 8]);
         webp.extend([9, 0, 0, 4, 0, 0]);
@@ -173,6 +187,15 @@ mod tests {
         assert_eq!(seen("a.GIF", gif), picture(3, 2));
         assert_eq!(seen("a.jpeg", jpeg), picture(7, 5));
         assert_eq!(seen("a.webp", &webp), picture(10, 5));
+        assert_eq!(seen("a.jpg", filled), picture(7, 5));
+        assert_eq!(seen("a.webp", lossy), picture(6, 4));
+        assert_eq!(seen("a.webp", &lossless), picture(9, 7));
+        let other = |bytes: &[u8], from: &[u8], to: &[u8]| {
+            let at = bytes.windows(from.len()).position(|part| part == from);
+            let mut bytes = bytes.to_vec();
+            bytes[at.unwrap()..][..to.len()].copy_from_slice(to);
+            bytes
+        };
         let mut large = png(2, 2);
         large.resize(MAX_PICTURE_BYTES + 1, 0);
         for (bytes, part) in [
@@ -183,10 +206,26 @@ mod tests {
             (b"not a png".to_vec(), "not a readable"),
             (b"<svg></svg>".to_vec(), "not a readable"),
             (b"\xff\xd8\xff\xe0\0\0".to_vec(), "not a readable"),
+            (other(jpeg, b"\0\x04ab", b"\0\0\xff\xc0"), "not a readable"),
+            (other(lossy, b"VP8 ", b"JUNK"), "not a readable"),
+            (other(lossy, b"\x9d\x01", b"\0\0"), "not a readable"),
+            (other(&lossless, b"\x2f", b"\0"), "not a readable"),
             (large, "bytes for one picture"),
         ] {
             let refused = seen("a.png", &bytes).unwrap_err();
             assert!(refused.contains(part), "{refused}");
+        }
+    }
+
+    #[test]
+    fn measures_are_read_only_as_finite_numbers() {
+        let told = |zero: &str| {
+            let rest = r#""ex":0.5,"cap":0.7,"wide":1,"ascent":0.8,"descent":0.2,"gap":0,"underline":0.05,"axes":[null,null,null]"#;
+            serde_json::from_str::<Measures>(&format!("{{\"zero\":{zero},{rest}}}"))
+        };
+        assert!(told("0.6").is_ok());
+        for wrong in ["1e999", "null", "NaN"] {
+            assert!(told(wrong).is_err(), "{wrong}");
         }
     }
 

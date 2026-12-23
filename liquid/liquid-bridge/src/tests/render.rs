@@ -15,10 +15,11 @@ read -r options; read -r first; read -r second; read -r tree
 echo 'flutter: a word of the engine'
 echo '[2,null]'
 read -r after || exit 1
-case "$options$first$second$tree after $after" in
-  *'"width":340'*'"file"'*'"YSxi"'*'"file"'*'"Yw=="'*Add*' after '*'"kind":"tree"'*) said=right;;
-  *) said=wrong;;
-esac
+said=right
+case "$options" in *'"width":340'*) ;; *) said=options;; esac
+case "$first$second" in *'"file"'*'"YSxi"'*'"file"'*'"Yw=="'*) ;; *) said=files;; esac
+case "$tree" in *'"kind":"tree"'*Add*) ;; *) said=tree;; esac
+case "$after" in *'"kind":"tree"'*) ;; *) said=after;; esac
 printf '{"picture":"cG5n","notes":["%s"]}\n' "$said"
 exec sleep 30
 "#;

@@ -1,3 +1,5 @@
+use std::collections::HashSet;
+
 use automerge::transaction::Transactable;
 use automerge::{AutoCommit, ObjId, ROOT};
 use liquid_channel::MAX_CHANGE_BYTES;
@@ -6,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use crate::agent::{scope_of, sensitive_kind};
 use crate::clock::now_ms;
 use crate::model;
-use crate::references::references;
+use crate::references::{attachments, references};
 use crate::revision::{Known, quoted};
 use crate::role::Scope;
 use crate::store::Store;
@@ -152,17 +154,6 @@ fn words(value: &serde_json::Value, found: &mut Vec<String>) {
         serde_json::Value::Array(items) => items.iter().for_each(|item| words(item, found)),
         serde_json::Value::Object(fields) => {
             fields.values().for_each(|field| words(field, found));
-        }
-        _ => {}
-    }
-}
-
-pub(crate) fn attached(value: &serde_json::Value, found: &mut Vec<AttachmentId>) {
-    match value {
-        serde_json::Value::String(text) => found.extend(AttachmentId::parse(text)),
-        serde_json::Value::Array(items) => items.iter().for_each(|item| attached(item, found)),
-        serde_json::Value::Object(fields) => {
-            fields.values().for_each(|field| attached(field, found));
         }
         _ => {}
     }
@@ -411,8 +402,8 @@ impl<S: Store> Workspace<S> {
             })
             .map(|listed| {
                 let steps = listed.get(MUTATION).unwrap_or_default();
-                if let Ok(steps) = serde_json::from_str(steps) {
-                    attached(&steps, &mut files);
+                if let Ok(steps) = serde_json::from_str::<Vec<Staged>>(steps) {
+                    files.extend(attachments(&steps));
                 }
                 listed.id
             })
@@ -499,6 +490,8 @@ impl<S: Store> Workspace<S> {
             self.authorize(approver, by, &step.mutation)
                 .map_err(|error| gone(error, &missing(&stored.steps)))?;
         }
+        let files = attachments(&stored.steps).into_iter().collect();
+        let forgotten = self.forgotten(files, &HashSet::new(), Some(&stored.id))?;
         let written = self.unpropose(&stored.id)?;
         let id = ActionId::new()?;
         let action = Action {
@@ -517,14 +510,8 @@ impl<S: Store> Workspace<S> {
             approver: Some(approver.clone()),
             quiet: false,
         };
+        self.pending.extend(forgotten);
         self.record(action, &written.touched, Vec::new(), Vec::new())?;
-        let mut named = Vec::new();
-        if let Ok(steps) = serde_json::to_value(&stored.steps) {
-            attached(&steps, &mut named);
-        }
-        if !named.is_empty() {
-            self.forget_unused(named).ok();
-        }
         Ok(Applied {
             action: id,
             created: None,

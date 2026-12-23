@@ -326,7 +326,6 @@ pub(crate) fn read_connections(doc: &AutoCommit, app: &ObjId) -> BTreeMap<String
 impl<S: Store> Workspace<S> {
     pub fn app(&mut self, page: &PageId, block: &BlockId) -> Result<AppBlock, Error> {
         self.app_on(page, block)?;
-        self.settle_app_files(block)?;
         let doc = self.app_doc(block)?;
         Ok(AppBlock {
             entry: model::string(doc, &ROOT, ENTRY).unwrap_or_default(),

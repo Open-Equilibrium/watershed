@@ -225,6 +225,10 @@ pub fn link(
         }
         modules.insert(name.clone(), build(name, source)?);
     }
+    if let Some(name) = app.assets.keys().find(|name| !is_asset(name)) {
+        let message = format!("{name}: only a picture or font is kept as a file");
+        return Err(build_error(message));
+    }
     let assets = app.assets.keys();
     modules.extend(assets.map(|name| (name.clone(), Rc::new(named(name)))));
     for (name, built) in &modules {

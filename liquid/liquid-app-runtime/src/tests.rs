@@ -418,6 +418,12 @@ export default () => <main><img src={logo} /><img src=\"./gone.png\" /></main>;"
     assert!(text(shown(ui, logo)[1].clone()).contains("no image file ./gone.png"));
     let outside = json!({"../logo.png": {"picture": {"width": 4, "height": 3}}});
     assert!(text(shown(ui, outside)[0].clone()).contains("relative paths"));
+    let module = json!({"ui.tsx": {"picture": {"width": 4, "height": 3}}});
+    let module = text(shown(ui, module)[0].clone());
+    assert!(
+        module.contains("ui.tsx: only a picture or font"),
+        "{module}"
+    );
     let mut told = load("app.ts", &[("app.ts", BARE), ("logo.png", "iVBORw0KGgo=")]);
     told["assets"] = json!({});
     let refused = exchange(&[told]).remove(0);

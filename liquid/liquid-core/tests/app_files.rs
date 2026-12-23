@@ -2,12 +2,15 @@
 
 mod common;
 
+use automerge::transaction::Transactable;
+use automerge::{AutoCommit, ObjType, ROOT, ReadDoc};
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use common::*;
 use liquid_core::{
-    Actor, Allows, AppAsset, BlockId, ChangeKind, Error, Grant, Mutation, PART, PageId, Permission,
-    Purge, Sensitive, Target, Template, ViewId,
+    Actor, Allows, AppAsset, AppFiles, BlockId, ChangeKind, Document, Error, Grant, Mutation,
+    Origin, PART, PageId, Permission, Purge, Request, Sensitive, Store, Target, Template, ViewId,
+    Write,
 };
 use serde_json::{Value, json};
 
@@ -58,13 +61,40 @@ impl Shop {
         .unwrap();
     }
 
+    fn files(&mut self) -> AppFiles {
+        self.w.app(&self.page, &self.app).unwrap().files
+    }
+
     fn held(&mut self, path: &str) -> Option<AppAsset> {
-        let app = self.w.app(&self.page, &self.app).unwrap();
-        app.files.assets.get(path).cloned()
+        self.files().assets.get(path).cloned()
     }
 
     fn stored(&mut self, asset: &AppAsset) -> bool {
-        self.w.asset_bytes(asset).is_ok()
+        let size = self.w.attachment_size(&asset.attachment).unwrap();
+        size.is_some_and(|size| self.w.asset_bytes(asset).unwrap().len() as u64 == size)
+    }
+
+    fn with_old_text(self, path: &str) -> Self {
+        let document = Document::App(self.app.clone());
+        let mut store = self.w.into_store();
+        let mut doc = AutoCommit::load(&store.chunks(&document).unwrap().concat()).unwrap();
+        let (_, files) = doc.get(ROOT, "files").unwrap().unwrap();
+        let file = doc.put_object(&files, path, ObjType::Text).unwrap();
+        doc.splice_text(&file, 0, 0, "iVBORw0KGgo=").unwrap();
+        let snapshot = doc.save();
+        let old = Write::Replace { document, snapshot };
+        store.migrate(&[old]).unwrap();
+        let mut w = Workspace::open(store).unwrap();
+        run_apps(&mut w);
+        Self { w, ..self }
+    }
+
+    fn remove(&mut self, path: &str) -> Result<liquid_core::Applied, Error> {
+        self.change(Mutation::RemoveAppDraftFile {
+            page: self.page.clone(),
+            block: self.app.clone(),
+            path: path.into(),
+        })
     }
 
     fn copied(&mut self) -> (BlockId, ViewId) {
@@ -133,11 +163,16 @@ fn a_file_of_an_undone_copy_is_there_when_a_redo_brings_the_copy_back() {
     let logo = asset(&mut shop.w, "logo.png", &png(4, 3, b"logo"));
     shop.put("logo.png", &logo).unwrap();
     shop.applied(2);
-    shop.copied();
-    shop.w.undo(&owner()).unwrap().unwrap();
+    let (copy, _) = shop.copied();
+    let undone = shop.w.undo(&owner()).unwrap().unwrap().action;
     let (app, view) = (shop.app.clone(), shop.view.clone());
     shop.removed_for_good(&app, &view);
     assert!(shop.stored(&logo), "a redo shows the copy again");
+    shop.w.revert(&owner(), &[undone]).unwrap();
+    let copy = shop.w.app(&shop.page, &copy).unwrap();
+    assert_eq!(copy.files.assets["logo.png"], logo);
+    let bytes = shop.w.asset_bytes(&logo).unwrap();
+    assert_eq!(bytes, png(4, 3, b"logo"));
 }
 
 #[test]
@@ -168,12 +203,7 @@ fn versions_undo_and_the_comparison_name_the_picture_of_their_time() {
     assert_eq!(shop.held("logo.png"), Some(second));
     shop.w.undo(&owner()).unwrap().unwrap();
     assert_eq!(shop.held("logo.png"), Some(first.clone()));
-    shop.change(Mutation::RemoveAppDraftFile {
-        page: shop.page.clone(),
-        block: shop.app.clone(),
-        path: "logo.png".into(),
-    })
-    .unwrap();
+    shop.remove("logo.png").unwrap();
     shop.applied(3);
     assert_eq!(shop.held("logo.png"), None);
     shop.change(Mutation::RestoreAppVersion {
@@ -184,6 +214,27 @@ fn versions_undo_and_the_comparison_name_the_picture_of_their_time() {
     })
     .unwrap();
     assert_eq!(shop.held("logo.png"), Some(first));
+}
+
+#[test]
+fn a_picture_left_as_text_can_be_removed_or_replaced_without_a_draft() {
+    let path = "logo.png";
+    let mut shop = Shop::new().with_old_text(path);
+    assert_eq!(shop.remove("gone.png").unwrap_err(), Error::NoChange);
+    let agent = scribe(&mut shop.w, Template::CanManage);
+    let args = json!({"app": shop.app.to_string(), "path": path});
+    shop.w.cli(agent, "app draft rm", args).unwrap();
+    shop.applied(2);
+    assert!(!shop.files().texts.contains_key(path));
+
+    let mut shop = Shop::new().with_old_text(path);
+    let agent = scribe(&mut shop.w, Template::CanManage);
+    let app = shop.app.to_string();
+    sent(&mut shop, &agent, &app, &png(4, 3, b"logo")).unwrap();
+    shop.applied(2);
+    let files = shop.files();
+    assert!(!files.texts.contains_key(path));
+    assert_eq!(files.assets[path].dots(), Some((4, 3)));
 }
 
 #[test]
@@ -321,6 +372,30 @@ fn a_file_that_no_draft_takes_is_forgotten() {
         }
         assert_eq!(known(&mut shop, &bytes), approved);
     }
+    let mut upload = shop.w.begin_upload(&owner(), 5).unwrap();
+    shop.w.upload(&mut upload, b"mine!").unwrap();
+    let unplaced = shop.w.finish_upload(upload).unwrap().id;
+    let Target::Area(area) = place.clone() else {
+        panic!("an Area")
+    };
+    let named = Request {
+        actor: scribe.clone(),
+        origin: Origin::Cli,
+        mutation: Mutation::CreatePage {
+            table: None,
+            id: None,
+            area,
+            parent: None,
+            title: unplaced.to_string(),
+        },
+    };
+    shop.w.apply(named).unwrap();
+    let proposal = shop.w.proposals().unwrap()[0].id.clone();
+    shop.w
+        .deny(&owner(), &Permission::Owner, &proposal)
+        .unwrap();
+    assert!(shop.w.attachment_size(&unplaced).unwrap().is_some());
+
     let waiting = png(4, 3, b"waiting");
     sent(&mut shop, &scribe, &app, &waiting).unwrap();
     let (app, view) = (shop.app.clone(), shop.view.clone());

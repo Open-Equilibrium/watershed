@@ -4,6 +4,7 @@ use automerge::legacy::{Key, ObjectId, OpId, OpType};
 use automerge::transaction::{CommitOptions, Transactable};
 use automerge::{AutoCommit, ObjId, ROOT, ScalarValue};
 
+use crate::app_files::stored_asset;
 use crate::model::{self, APPS, AREAS, NAME, PAGES, TABLES};
 use crate::root_map;
 use crate::source::SOURCES;
@@ -12,7 +13,8 @@ use crate::workspace::{Recorded, header};
 use crate::workspace_index::removed as removed_index;
 use crate::{
     Action, ActionId, Actor, Applied, AreaId, AttachmentId, BlockId, Changed, Document, Error,
-    Found, Mutation, Operation, Origin, PageId, Permission, Purge, SourceId, Workspace, patch,
+    Found, Mutation, Operation, Origin, PageId, Permission, ProposalId, Purge, SourceId, Workspace,
+    patch,
 };
 
 const PAGE: usize = 1_000;
@@ -108,6 +110,7 @@ fn attachments(
         for op in change.decode().operations {
             if let OpType::Put(ScalarValue::Str(text)) = op.action
                 && let Some(id) = AttachmentId::parse(&text)
+                    .or_else(|| stored_asset(&text).map(|asset| asset.attachment))
                 && wanted.is_none_or(|wanted| wanted.contains(&id))
             {
                 found.insert(id);
@@ -191,7 +194,7 @@ impl<S: Store> Workspace<S> {
     }
 
     pub fn forget_unused(&mut self, attachments: Vec<AttachmentId>) -> Result<(), Error> {
-        for write in self.forgotten(attachments.into_iter().collect(), &HashSet::new())? {
+        for write in self.forgotten(attachments.into_iter().collect(), &HashSet::new(), None)? {
             if let Write::Forget { attachment } = write {
                 self.store.forget(&attachment)?;
             }
@@ -199,10 +202,11 @@ impl<S: Store> Workspace<S> {
         Ok(())
     }
 
-    fn forgotten(
+    pub(crate) fn forgotten(
         &mut self,
         candidates: HashSet<AttachmentId>,
         gone: &HashSet<Document>,
+        denied: Option<&ProposalId>,
     ) -> Result<Vec<Write>, Error> {
         let mut unused = candidates;
         if unused.is_empty() {
@@ -211,6 +215,7 @@ impl<S: Store> Workspace<S> {
         let pending: Vec<String> = self
             .proposals()?
             .iter()
+            .filter(|proposal| Some(&proposal.id) != denied)
             .filter_map(|proposal| serde_json::to_string(&proposal.steps).ok())
             .collect();
         unused.retain(|attachment| {
@@ -557,7 +562,7 @@ impl<S: Store> Workspace<S> {
         }
         let reviewed = redact.iter().any(|action| crate::by_agent(&action.actor));
         recorded.redact = redact;
-        let forgotten = self.forgotten(candidates, &doomed)?;
+        let forgotten = self.forgotten(candidates, &doomed, None)?;
         recorded.writes.extend(forgotten);
         let mut changed = Vec::new();
         if reviewed {

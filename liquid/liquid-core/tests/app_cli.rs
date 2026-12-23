@@ -289,18 +289,17 @@ export default () => {
     let app = s.app.to_string();
     let render = s.w.app_render(&s.actor, &app).unwrap();
     let lines = ["[1,null]", r#"{"picture":"png"}"#, "[1,null]"];
+    let mut lines = lines.map(|line| Ok(line.into())).into_iter();
     let mut said = Vec::new();
     let answer = render
         .open(no_assets())
         .unwrap()
-        .serve(
-            lines.map(|line| Ok(line.into())).into_iter(),
-            |kind, text| {
-                said.push((kind.to_owned(), text.to_owned()));
-                Ok(())
-            },
-        )
+        .serve(&mut lines, |kind, text| {
+            said.push((kind.to_owned(), text.to_owned()));
+            Ok(())
+        })
         .unwrap();
+    assert_eq!(lines.count(), 1, "nothing after the picture is read");
     assert_eq!(answer.unwrap()["picture"], "png");
     let kinds: Vec<&str> = said.iter().map(|(kind, _)| kind.as_str()).collect();
     assert_eq!(kinds[0], "tree", "{said:?}");

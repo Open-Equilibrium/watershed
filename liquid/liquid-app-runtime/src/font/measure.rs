@@ -37,7 +37,8 @@ pub fn measured(sfnt: &[u8]) -> Option<Measures> {
             .get_glyf(glyph('x')?, &font.glyf().ok()?);
         Some(shape.ok()??.y_max())
     };
-    let ex = drawn().or(written).filter(|high| *high > 0);
+    let above = |high: &i16| *high > 0;
+    let ex = drawn().filter(above).or(written.filter(above));
     let line = font.post().ok().map(|post| post.underline_thickness());
     let lines = font.hhea().ok()?;
     let [up, down, gap] = [lines.ascender(), lines.descender(), lines.line_gap()]

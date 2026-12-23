@@ -1,24 +1,20 @@
 use std::collections::BTreeMap;
 
 use automerge::transaction::Transactable;
-use automerge::{AutoCommit, ObjId, ObjType, ROOT, ReadDoc, ScalarValue, Value, ValueRef};
-use base64::Engine;
-use base64::engine::general_purpose::STANDARD;
+use automerge::{AutoCommit, ObjId, ObjType, ReadDoc, ValueRef};
 use liquid_app_runtime::{AppSource, Asset, is_asset};
 use serde::{Deserialize, Serialize};
 
-use crate::app_draft;
 use crate::attachment::PART;
-use crate::model::{self, ATTACHMENT, SIZE};
-use crate::store::{Store, Write};
+use crate::model;
+use crate::store::Store;
 use crate::workspace::Workspace;
-use crate::{AppRuntime, AttachmentId, BlockId, Document, Error, Limit};
+use crate::{AppRuntime, AttachmentId, Error, Limit};
 
 pub use liquid_channel::{MAX_APP_ASSET_BYTES, MAX_APP_ASSETS, MAX_APP_BYTES};
 
 pub(crate) const FILES: &str = "files";
 pub(crate) const ASSETS: &str = "assets";
-const FACTS: &str = "facts";
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
 pub struct AppFiles {
@@ -126,20 +122,12 @@ fn keep_only<T>(
     Ok(())
 }
 
-fn asset(doc: &AutoCommit, assets: &ObjId, path: &str) -> Option<AppAsset> {
-    let entry = model::child(doc, assets, path)?;
-    let size = match doc.get(&entry, SIZE).ok()?? {
-        (Value::Scalar(size), _) => match size.as_ref() {
-            ScalarValue::Uint(size) => *size,
-            _ => return None,
-        },
-        _ => return None,
-    };
-    Some(AppAsset {
-        attachment: AttachmentId::parse(&model::string(doc, &entry, ATTACHMENT)?)?,
-        size,
-        facts: serde_json::from_str(&model::string(doc, &entry, FACTS)?).ok()?,
-    })
+pub(crate) fn stored_asset(text: &str) -> Option<AppAsset> {
+    if !text.starts_with('{') {
+        return None;
+    }
+    let asset: AppAsset = serde_json::from_str(text).ok()?;
+    AttachmentId::parse(asset.attachment.as_str()).map(|_| asset)
 }
 
 pub(crate) fn put_files(
@@ -161,14 +149,10 @@ pub(crate) fn put_files(
     let assets = map(doc, parent, ASSETS)?;
     keep_only(doc, &assets, &files.assets)?;
     for (path, wanted) in &files.assets {
-        if asset(doc, &assets, path).as_ref() == Some(wanted) {
-            continue;
+        let wanted = serde_json::to_string(wanted).map_err(|_| Error::WrongKind)?;
+        if model::string(doc, &assets, path).as_ref() != Some(&wanted) {
+            doc.put(&assets, path.as_str(), wanted)?;
         }
-        let facts = serde_json::to_string(&wanted.facts).map_err(|_| Error::WrongKind)?;
-        let entry = doc.put_object(&assets, path.as_str(), ObjType::Map)?;
-        doc.put(&entry, ATTACHMENT, wanted.attachment.as_str())?;
-        doc.put(&entry, SIZE, wanted.size)?;
-        doc.put(&entry, FACTS, facts)?;
     }
     Ok(())
 }
@@ -186,7 +170,8 @@ pub(crate) fn read_files(doc: &AutoCommit, parent: &ObjId) -> Result<AppFiles, E
     }
     if let Some(assets) = model::child(doc, parent, ASSETS) {
         for item in doc.map_range(&assets, ..) {
-            if let Some(asset) = asset(doc, &assets, &item.key) {
+            let text = model::string(doc, &assets, &item.key);
+            if let Some(asset) = text.and_then(|text| stored_asset(&text)) {
                 files.assets.insert(item.key.to_string(), asset);
             }
         }
@@ -229,50 +214,6 @@ impl<S: Store> Workspace<S> {
         })
     }
 
-    pub(crate) fn adopt_embedded(&mut self, files: &mut AppFiles) -> Result<bool, Error> {
-        let embedded = files.texts.keys().filter(|name| is_asset(name));
-        let embedded: Vec<String> = embedded.cloned().collect();
-        let mut adopted = false;
-        for name in embedded {
-            let text: String = files.texts[&name].split_ascii_whitespace().collect();
-            let Ok(bytes) = STANDARD.decode(text) else {
-                continue;
-            };
-            if let Ok(facts) = self.app_runtime()?.inspect(&name, &bytes) {
-                let asset = self.keep_asset(facts, &bytes)?;
-                files.texts.remove(&name);
-                files.assets.insert(name, asset);
-                adopted = true;
-            }
-        }
-        Ok(adopted)
-    }
-
-    pub(crate) fn settle_app_files(&mut self, app: &BlockId) -> Result<(), Error> {
-        let document = Document::App(app.clone());
-        let doc = self.app_doc(app)?;
-        let mut held = vec![(ROOT, read_files(doc, &ROOT)?)];
-        let mut adopted = false;
-        for draft in app_draft::drafts(doc) {
-            adopted |= model::child(doc, &draft, ASSETS).is_none();
-            let files = read_files(doc, &draft)?;
-            held.push((draft, files));
-        }
-        for (_, files) in &mut held {
-            adopted |= self.adopt_embedded(files)?;
-        }
-        if !adopted {
-            return Ok(());
-        }
-        let doc = self.app_doc(app)?;
-        for (parent, files) in &held {
-            put_files(doc, parent, files)?;
-        }
-        let snapshot = doc.save();
-        self.docs.remove(&document);
-        self.store.migrate(&[Write::Replace { document, snapshot }])
-    }
-
     pub(crate) fn check_stored(&mut self, path: &str, asset: &AppAsset) -> Result<(), Error> {
         let named = match asset.facts {
             Asset::Picture { .. } => liquid_app_runtime::is_picture(path),
@@ -295,20 +236,10 @@ impl<S: Store> Workspace<S> {
 mod tests {
     use std::collections::BTreeMap;
 
-    use automerge::transaction::Transactable;
-    use automerge::{AutoCommit, ObjType, ROOT};
-    use base64::{Engine, engine::general_purpose::STANDARD};
-    use liquid_app_runtime::{Asset, Confinement};
+    use liquid_app_runtime::Asset;
 
-    use super::{
-        ASSETS, AppAsset, AppFiles, MAX_APP_ASSET_BYTES, MAX_APP_ASSETS, MAX_APP_BYTES, put_files,
-        read_files,
-    };
-    use crate::app_draft::{DRAFT, DRAFTS, drafts};
-    use crate::store::{Store, Write};
-    use crate::{
-        AppRuntime, AttachmentId, BlockId, Document, Error, MemoryStore, PersonId, Workspace, model,
-    };
+    use super::{AppAsset, AppFiles, MAX_APP_ASSET_BYTES, MAX_APP_ASSETS, MAX_APP_BYTES};
+    use crate::{AttachmentId, Error};
 
     fn texts(files: &[(&str, &str)]) -> AppFiles {
         let files = files.iter().map(|(path, text)| (*path, *text));
@@ -318,62 +249,6 @@ mod tests {
                 .collect(),
             assets: BTreeMap::new(),
         }
-    }
-
-    #[test]
-    fn an_app_with_pictures_in_its_text_keeps_them_as_files_from_then_on() {
-        let mut workspace =
-            Workspace::create(PersonId::new("person"), MemoryStore::default()).unwrap();
-        workspace.set_app_runtime(AppRuntime {
-            program: "/nowhere".into(),
-            confinement: Confinement::Seatbelt,
-        });
-        let sizes = [40_u32.to_be_bytes(), 30_u32.to_be_bytes()].concat();
-        let picture = [b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR", &sizes[..]].concat();
-        let encoded = STANDARD.encode(&picture);
-        let (first, second) = encoded.split_at(20);
-        let wrapped = format!("{first}\n{second}\n");
-        let old = [("app.ts", "code"), ("a.png", &*wrapped), ("b.png", "%")];
-
-        let app = BlockId::stored("app");
-        let mut doc = AutoCommit::new();
-        put_files(&mut doc, &ROOT, &texts(&old)).unwrap();
-        let draft = doc.put_object(ROOT, DRAFT, ObjType::Map).unwrap();
-        put_files(&mut doc, &draft, &texts(&old[..2])).unwrap();
-        let begun = doc.put_object(ROOT, DRAFTS, ObjType::Map).unwrap();
-        for (name, files) in [("one", &old[..2]), ("two", &old[..1])] {
-            let draft = doc.put_object(&begun, name, ObjType::Map).unwrap();
-            put_files(&mut doc, &draft, &texts(files)).unwrap();
-            doc.delete(&draft, ASSETS).unwrap();
-        }
-        let document = Document::App(app.clone());
-        let snapshot = doc.save();
-        let old = Write::Replace { document, snapshot };
-        workspace.store.migrate(&[old]).unwrap();
-
-        workspace.settle_app_files(&app).unwrap();
-        let heads = workspace.app_doc(&app).unwrap().get_heads();
-        workspace.docs.clear();
-        workspace.settle_app_files(&app).unwrap();
-        let doc = workspace.app_doc(&app).unwrap();
-        assert_eq!(doc.get_heads(), heads);
-        let held = read_files(doc, &ROOT).unwrap();
-        let drafts = drafts(doc).into_iter().map(|draft| {
-            assert!(model::child(doc, &draft, ASSETS).is_some());
-            read_files(doc, &draft).unwrap()
-        });
-        let [drafted, one, two] = drafts.collect::<Vec<_>>().try_into().unwrap();
-        assert_eq!(
-            held.texts,
-            texts(&[("app.ts", "code"), ("b.png", "%")]).texts
-        );
-        assert_eq!(drafted.texts, texts(&[("app.ts", "code")]).texts);
-        assert_eq!(held.assets, drafted.assets);
-        assert_eq!(one, drafted);
-        assert_eq!(two, texts(&[("app.ts", "code")]));
-        let asset = &held.assets["a.png"];
-        assert_eq!(asset.dots(), Some((40, 30)));
-        assert_eq!(workspace.asset_bytes(asset).unwrap(), picture);
     }
 
     #[test]

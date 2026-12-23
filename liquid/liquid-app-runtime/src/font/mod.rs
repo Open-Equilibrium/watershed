@@ -29,7 +29,7 @@ fn rebuilt(bytes: &[u8]) -> Outcome<(Verdict, Vec<u8>)> {
             "it takes over {MAX_FONT_REBUILT_BYTES} bytes once rebuilt; use a font with fewer characters"
         ));
     }
-    let measures = measure::measured(&unpacked);
+    let measures = measure::measured(&font);
     Ok((Verdict::Rebuilt { dropped, measures }, font))
 }
 

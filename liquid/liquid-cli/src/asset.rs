@@ -53,16 +53,20 @@ pub(super) fn save(socket: &Path, request: &Request, file: &Path) -> Result<Resp
         let told = response.result.as_mut().and_then(Value::as_object_mut);
         let told = told.ok_or_else(|| failed("Liquid sent no file."))?;
         let sent = told.remove("bytes");
-        let sent = sent.as_ref().and_then(Value::as_str).unwrap_or_default();
+        let sent = sent.as_ref().and_then(Value::as_str);
+        let size = told.get("size").and_then(Value::as_u64);
+        let (Some(sent), Some(size)) = (sent, size) else {
+            return Err(failed("Liquid sent no file."));
+        };
         let sent = STANDARD.decode(sent).map_err(failed)?;
-        let size = told.get("size").and_then(Value::as_u64).unwrap_or(0);
         if *first.get_or_insert_with(|| told.clone()) != *told {
             return Err(failed("The file changed while it was read. Try again."));
         }
         let most = MAX_PICTURE_BYTES.max(MAX_FONT_BYTES) as u64;
+        let empty = sent.is_empty();
         bytes.extend(sent);
         let held = bytes.len() as u64;
-        if size > most || held > size || (held < size && held <= part) {
+        if empty || size > most || held > size {
             return Err(failed("Liquid sent a file that does not fit its size."));
         }
         if held == size {
@@ -72,4 +76,72 @@ pub(super) fn save(socket: &Path, request: &Request, file: &Path) -> Result<Resp
         }
     }
     Err(failed("Liquid sent no file."))
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fs;
+    use std::io::{BufRead, BufReader, Write};
+    use std::os::unix::net::UnixListener;
+
+    use liquid_channel::Request;
+    use serde_json::{Value, json};
+
+    use super::save;
+
+    fn saved(name: &str, parts: Vec<Value>) -> (bool, usize, Vec<u8>) {
+        let folder = std::env::temp_dir().join(format!("liq-{name}-{}", std::process::id()));
+        fs::create_dir(&folder).expect("a new folder");
+        let (socket, file) = (folder.join("s"), folder.join("a.png"));
+        fs::write(&file, "old").expect("a file");
+        let listener = UnixListener::bind(&socket).expect("a socket");
+        let peer = std::thread::spawn(move || {
+            let mut asked = 0;
+            for part in parts {
+                let (mut stream, _) = listener.accept().expect("a request");
+                let mut line = String::new();
+                let read = BufReader::new(&stream).read_line(&mut line);
+                if read.expect("a line") == 0 {
+                    break;
+                }
+                asked += 1;
+                writeln!(stream, "{}", json!({"ok": true, "result": part})).expect("sent");
+            }
+            asked
+        });
+        let request = Request {
+            thread: "t".into(),
+            command: "app read".into(),
+            args: json!({}),
+        };
+        let kept = save(&socket, &request, &file).is_ok();
+        while !peer.is_finished() {
+            drop(std::os::unix::net::UnixStream::connect(&socket));
+        }
+        let bytes = fs::read(&file).expect("the file");
+        fs::remove_dir_all(&folder).expect("removed");
+        (kept, peer.join().expect("an end"), bytes)
+    }
+
+    #[test]
+    fn a_file_is_replaced_only_once_all_of_it_came() {
+        let part = |bytes: &str| json!({"id": "a", "size": 4, "bytes": bytes});
+        let whole = saved("whole", vec![part("cG4="), part("Zy4=")]);
+        assert_eq!(whole, (true, 2, b"png.".to_vec()));
+        for (name, wrong) in [
+            ("nothing", vec![json!({})]),
+            ("no-bytes", vec![json!({"id": "a", "size": 0})]),
+            ("no-size", vec![json!({"id": "a", "bytes": ""})]),
+            ("text-size", vec![json!({"size": "0", "bytes": ""})]),
+            ("none", vec![json!({"id": "a", "size": 0, "bytes": ""})]),
+            ("more", vec![part("cG5nLi4=")]),
+        ] {
+            assert_eq!(saved(name, wrong), (false, 1, b"old".to_vec()), "{name}");
+        }
+        let empty = saved(
+            "empty",
+            vec![part("cG5n"), part(""), part(""), part("Lg==")],
+        );
+        assert_eq!(empty, (false, 2, b"old".to_vec()));
+    }
 }
