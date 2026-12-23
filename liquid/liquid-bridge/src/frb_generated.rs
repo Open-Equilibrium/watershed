@@ -20986,6 +20986,7 @@ fn wire__crate__api__replica__LiquidWorkspace_template_automations_impl(
             let api_that = <RustOpaqueMoi<
                 flutter_rust_bridge::for_generated::RustAutoOpaqueInner<LiquidWorkspace>,
             >>::sse_decode(&mut deserializer);
+            let api_page = <String>::sse_decode(&mut deserializer);
             let api_copied = <crate::api::templates::BridgeCopied>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
@@ -21006,6 +21007,7 @@ fn wire__crate__api__replica__LiquidWorkspace_template_automations_impl(
                     let api_that_guard = api_that_guard.unwrap();
                     let output_ok = crate::api::replica::LiquidWorkspace::template_automations(
                         &*api_that_guard,
+                        api_page,
                         api_copied,
                     )?;
                     std::result::Result::Ok(output_ok)
@@ -30006,6 +30008,7 @@ impl SseDecode for crate::api::templates::BridgeTemplateChoice {
         let mut var_app = <bool>::sse_decode(deserializer);
         let mut var_rows = <i64>::sse_decode(deserializer);
         let mut var_own = <bool>::sse_decode(deserializer);
+        let mut var_always = <bool>::sse_decode(deserializer);
         let mut var_elsewhere = <i64>::sse_decode(deserializer);
         let mut var_under = <Option<String>>::sse_decode(deserializer);
         return crate::api::templates::BridgeTemplateChoice {
@@ -30015,6 +30018,7 @@ impl SseDecode for crate::api::templates::BridgeTemplateChoice {
             app: var_app,
             rows: var_rows,
             own: var_own,
+            always: var_always,
             elsewhere: var_elsewhere,
             under: var_under,
         };
@@ -48295,6 +48299,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::templates::BridgeTemplateChoi
             self.app.into_into_dart().into_dart(),
             self.rows.into_into_dart().into_dart(),
             self.own.into_into_dart().into_dart(),
+            self.always.into_into_dart().into_dart(),
             self.elsewhere.into_into_dart().into_dart(),
             self.under.into_into_dart().into_dart(),
         ]
@@ -56072,6 +56077,7 @@ impl SseEncode for crate::api::templates::BridgeTemplateChoice {
         <bool>::sse_encode(self.app, serializer);
         <i64>::sse_encode(self.rows, serializer);
         <bool>::sse_encode(self.own, serializer);
+        <bool>::sse_encode(self.always, serializer);
         <i64>::sse_encode(self.elsewhere, serializer);
         <Option<String>>::sse_encode(self.under, serializer);
     }

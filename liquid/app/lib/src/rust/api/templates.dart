@@ -165,6 +165,7 @@ class BridgeTemplateChoice {
   final bool app;
   final PlatformInt64 rows;
   final bool own;
+  final bool always;
   final PlatformInt64 elsewhere;
   final String? under;
 
@@ -175,6 +176,7 @@ class BridgeTemplateChoice {
     required this.app,
     required this.rows,
     required this.own,
+    required this.always,
     required this.elsewhere,
     this.under,
   });
@@ -187,6 +189,7 @@ class BridgeTemplateChoice {
       app.hashCode ^
       rows.hashCode ^
       own.hashCode ^
+      always.hashCode ^
       elsewhere.hashCode ^
       under.hashCode;
 
@@ -201,6 +204,7 @@ class BridgeTemplateChoice {
           app == other.app &&
           rows == other.rows &&
           own == other.own &&
+          always == other.always &&
           elsewhere == other.elsewhere &&
           under == other.under;
 }

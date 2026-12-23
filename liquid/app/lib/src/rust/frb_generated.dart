@@ -2242,6 +2242,7 @@ abstract class RustLibApi extends BaseApi {
   Future<List<BridgeTemplateAutomation>>
   crateApiReplicaLiquidWorkspaceTemplateAutomations({
     required LiquidWorkspace that,
+    required String page,
     required BridgeCopied copied,
   });
 
@@ -17813,6 +17814,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   Future<List<BridgeTemplateAutomation>>
   crateApiReplicaLiquidWorkspaceTemplateAutomations({
     required LiquidWorkspace that,
+    required String page,
     required BridgeCopied copied,
   }) {
     return handler.executeNormal(
@@ -17823,6 +17825,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             that,
             serializer,
           );
+          sse_encode_String(page, serializer);
           sse_encode_box_autoadd_bridge_copied(copied, serializer);
           pdeCallFfi(
             generalizedFrbRustBinding,
@@ -17836,7 +17839,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeErrorData: sse_decode_String,
         ),
         constMeta: kCrateApiReplicaLiquidWorkspaceTemplateAutomationsConstMeta,
-        argValues: [that, copied],
+        argValues: [that, page, copied],
         apiImpl: this,
       ),
     );
@@ -17846,7 +17849,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   get kCrateApiReplicaLiquidWorkspaceTemplateAutomationsConstMeta =>
       const TaskConstMeta(
         debugName: "LiquidWorkspace_template_automations",
-        argNames: ["that", "copied"],
+        argNames: ["that", "page", "copied"],
       );
 
   @override
@@ -25407,8 +25410,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   BridgeTemplateChoice dco_decode_bridge_template_choice(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 8)
-      throw Exception('unexpected arr length: expect 8 but see ${arr.length}');
+    if (arr.length != 9)
+      throw Exception('unexpected arr length: expect 9 but see ${arr.length}');
     return BridgeTemplateChoice(
       id: dco_decode_String(arr[0]),
       name: dco_decode_String(arr[1]),
@@ -25416,8 +25419,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       app: dco_decode_bool(arr[3]),
       rows: dco_decode_i_64(arr[4]),
       own: dco_decode_bool(arr[5]),
-      elsewhere: dco_decode_i_64(arr[6]),
-      under: dco_decode_opt_String(arr[7]),
+      always: dco_decode_bool(arr[6]),
+      elsewhere: dco_decode_i_64(arr[7]),
+      under: dco_decode_opt_String(arr[8]),
     );
   }
 
@@ -36766,6 +36770,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_app = sse_decode_bool(deserializer);
     var var_rows = sse_decode_i_64(deserializer);
     var var_own = sse_decode_bool(deserializer);
+    var var_always = sse_decode_bool(deserializer);
     var var_elsewhere = sse_decode_i_64(deserializer);
     var var_under = sse_decode_opt_String(deserializer);
     return BridgeTemplateChoice(
@@ -36775,6 +36780,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       app: var_app,
       rows: var_rows,
       own: var_own,
+      always: var_always,
       elsewhere: var_elsewhere,
       under: var_under,
     );
@@ -49229,6 +49235,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_bool(self.app, serializer);
     sse_encode_i_64(self.rows, serializer);
     sse_encode_bool(self.own, serializer);
+    sse_encode_bool(self.always, serializer);
     sse_encode_i_64(self.elsewhere, serializer);
     sse_encode_opt_String(self.under, serializer);
   }
@@ -57169,9 +57176,11 @@ class LiquidWorkspaceImpl extends RustOpaque implements LiquidWorkspace {
   );
 
   Future<List<BridgeTemplateAutomation>> templateAutomations({
+    required String page,
     required BridgeCopied copied,
   }) => RustLib.instance.api.crateApiReplicaLiquidWorkspaceTemplateAutomations(
     that: this,
+    page: page,
     copied: copied,
   );
 

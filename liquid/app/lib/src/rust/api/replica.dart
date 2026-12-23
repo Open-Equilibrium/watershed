@@ -427,6 +427,7 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
   });
 
   Future<List<BridgeTemplateAutomation>> templateAutomations({
+    required String page,
     required BridgeCopied copied,
   });
 
