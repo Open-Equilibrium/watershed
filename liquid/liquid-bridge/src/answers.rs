@@ -1,14 +1,15 @@
 use std::path::Path;
 
 use liquid_core::{
-    AreaId, BlockId, Error, FieldId, Found, GroupUnit, Hit, PageId, Permission, RowId, RowPlace,
-    RowQuery, ViewId, Workspace,
+    AreaId, BlockId, Error, FieldId, Found, GrantState, GroupUnit, Hit, PageId, Permission, RowId,
+    RowPlace, RowQuery, ViewId, Workspace,
 };
 
 use crate::api::joined::{BridgeConversion, BridgeJoinedTable, BridgeJoinedTables};
 use crate::api::role::BridgeRoleAllows;
 use crate::api::workspace::{
-    BridgeAnswer, BridgeFound, BridgeHit, BridgeQuery, BridgeQueryKind as Kind, BridgeShown,
+    BridgeAgentGrant, BridgeAnswer, BridgeFound, BridgeHit, BridgeQuery, BridgeQueryKind as Kind,
+    BridgeShown,
 };
 use crate::given::{each_given, given, window};
 use crate::message::message;
@@ -342,7 +343,9 @@ impl<'a> Asked<'a> {
             Kind::Proposals => {
                 for proposal in workspace.proposals()? {
                     let under = workspace.proposed_under(&proposal)?;
+                    let loss = workspace.proposed_loss(&proposal)?;
                     let mut shown: crate::api::workspace::BridgeProposal = proposal.mirror();
+                    shown.loss = loss.mirror();
                     if let Some(under) = under {
                         (shown.under, shown.joins) = (Some(under.title), under.template);
                     }
@@ -350,15 +353,20 @@ impl<'a> Asked<'a> {
                 }
             }
             Kind::AgentGrants => {
-                let mut grants = workspace.agent_grants()?;
-                for grant in &mut grants {
+                for mut grant in workspace.agent_grants()? {
                     if let Some(profile) = registry
                         .and_then(|folder| threads::profile_on(folder, &grant.host, &grant.thread))
                     {
                         grant.profile = profile;
                     }
+                    let offered = match grant.state {
+                        GrantState::Requested => workspace.roles_within(&grant.profile)?,
+                        _ => Vec::new(),
+                    };
+                    let mut shown: BridgeAgentGrant = grant.mirror();
+                    shown.offered = offered.mirror();
+                    answer.agent_grants.push(shown);
                 }
-                answer.agent_grants = grants.mirror();
             }
             Kind::AgentRoles => answer.agent_roles = workspace.agent_roles()?.mirror(),
             Kind::Formulas => {

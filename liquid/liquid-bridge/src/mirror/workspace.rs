@@ -1,7 +1,8 @@
 use liquid_core::{
     Actor, AgentGrant, AgentProfileId, AppAction, AppConnection, AppDraft, AppEntry, AppSummary,
-    AppVersion, Applied, Area, BlockKind, ChangeKind, Created, Dependent, DraftChange, GrantState,
-    IdOffer, PageEntry, Proposal, RoleId, RowPlace, TableEntry, TextStyle, Tile, View,
+    AppVersion, Applied, Area, BlockKind, ChangeKind, Created, Dependent, DraftChange, FieldLoss,
+    GrantState, IdOffer, Loss, Lost, PageEntry, Proposal, RoleId, RowPlace, TableEntry, TextStyle,
+    Tile, View,
 };
 
 use super::{Mirror, mirrors, same_fields, same_kinds};
@@ -10,8 +11,9 @@ use crate::api::workspace::{
     BridgeAgentGrant, BridgeApp, BridgeAppAction, BridgeAppChange, BridgeAppChangeKind,
     BridgeAppConnection, BridgeAppDraft, BridgeAppEntry, BridgeAppFile, BridgeAppVersion,
     BridgeAppView, BridgeAppViewKind, BridgeApplied, BridgeArea, BridgeBlockKind, BridgeDependent,
-    BridgeDependentKind, BridgeDraftConnection, BridgeGrantState, BridgeIdOffer, BridgePage,
-    BridgeProposal, BridgeRowPage, BridgeTable, BridgeTextStyle, BridgeTile, BridgeView,
+    BridgeDependentKind, BridgeDraftConnection, BridgeFieldLoss, BridgeGrantState, BridgeIdOffer,
+    BridgeLoss, BridgeLost, BridgePage, BridgeProposal, BridgeRowPage, BridgeTable,
+    BridgeTextStyle, BridgeTile, BridgeView,
 };
 use crate::subscriptions::ViewOutcome;
 
@@ -48,6 +50,7 @@ mirrors! {
         id, block, title, kind, tabs, tile,
     }
     (grant: AgentGrant) -> BridgeAgentGrant {
+        offered: Vec::new(),
         host, thread, profile, role, area, expires, state,
     }
     (role: (AgentProfileId, RoleId)) -> BridgeAgentRole {
@@ -70,8 +73,12 @@ mirrors! {
         area: proposal.template().map(|from| from.area.to_string()),
         under: None,
         joins: None,
+        loss: None,
         id, actor, at, description,
     }
+    (loss: Loss) -> BridgeLoss { mark, fields }
+    (field: FieldLoss) -> BridgeFieldLoss { table, name, kind, links, rows, shown }
+    (lost: Lost) -> BridgeLost { title, from, to }
     (offer: IdOffer) -> BridgeIdOffer { prefix, numbered, column, from_column, new_numbers }
     (place: RowPlace) -> BridgeRowPage { page, area, table, row, title, written }
     (app: AppEntry) -> BridgeAppEntry { id, page, name }

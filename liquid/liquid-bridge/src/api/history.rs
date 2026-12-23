@@ -3,6 +3,7 @@ use flutter_rust_bridge::frb;
 use liquid_core::{ActionId, Error, PageId, Purge, Workspace};
 
 use super::replica::LiquidWorkspace;
+use super::workspace::BridgeResource;
 use crate::given::{each_given, given};
 use crate::message::message;
 use crate::mirror::Mirror;
@@ -54,6 +55,12 @@ pub struct BridgeObjectChange {
     pub name: String,
     pub before: Option<String>,
     pub after: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeProposedChanges {
+    pub changes: Vec<BridgeObjectChange>,
+    pub follows: Vec<BridgeResource>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -214,6 +221,12 @@ impl LiquidWorkspace {
     pub fn entry_changes(&self, actions: Vec<String>) -> Result<Vec<BridgeObjectChange>, String> {
         let actions = each_given(&actions, "action")?;
         self.ask(|workspace| workspace.changes(&actions))
+            .map(Mirror::mirror)
+    }
+
+    pub fn proposed_changes(&self, proposal: String) -> Result<BridgeProposedChanges, String> {
+        let proposal = given(&proposal, "proposal")?;
+        self.ask(|workspace| workspace.proposed_changes(&proposal))
             .map(Mirror::mirror)
     }
 

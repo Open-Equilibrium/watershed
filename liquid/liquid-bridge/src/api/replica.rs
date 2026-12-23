@@ -2,7 +2,8 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use liquid_core::{
-    AgentProfileId, AppCall, Applied, BlockId, Mutation, Origin, PageId, Permission, ProposalId,
+    AgentProfileId, AppCall, Applied, BlockId, Error, Mutation, Origin, PageId, Permission,
+    ProposalId,
 };
 use serde_json::{Value, json};
 
@@ -95,11 +96,20 @@ impl LiquidWorkspace {
         inner.settle(ran).map(Mirror::mirror).map_err(message)
     }
 
-    pub fn approve(&self, proposal: String) -> Result<String, String> {
+    pub fn approve(
+        &self,
+        proposal: String,
+        told: Option<String>,
+    ) -> Result<Option<String>, String> {
         let proposal: ProposalId = given(&proposal, "proposal")?;
-        self.change(|workspace, owner| workspace.approve(owner, &Permission::Owner, &proposal))
-            .map(acted)
-            .map_err(message)
+        let told = told.as_deref();
+        match self.change(|workspace, owner| {
+            workspace.approve_told(owner, &Permission::Owner, &proposal, told)
+        }) {
+            Ok(applied) => Ok(Some(acted(applied))),
+            Err(Error::Loses) => Ok(None),
+            Err(error) => Err(message(error)),
+        }
     }
 
     pub fn deny(&self, proposal: String) -> Result<String, String> {

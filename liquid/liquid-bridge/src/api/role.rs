@@ -45,6 +45,7 @@ pub enum BridgeTemplate {
     CanManage,
     CanEdit,
     CanView,
+    CanSuggest,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
