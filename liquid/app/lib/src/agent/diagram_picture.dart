@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../browser/keep_download.dart';
@@ -24,28 +25,47 @@ class const DiagramPicture({
 
 class _DiagramPictureState() extends State<DiagramPicture> {
   double? _room;
+  double? _next;
   Timer? _resizing;
+  ValueListenable<Diagram?>? _asked;
+  ValueListenable<Diagram?>? _large;
   DrawnDiagram? _last;
-  var _opening = false;
+  String? _refusal;
 
   @override
   void didUpdateWidget(DiagramPicture old) {
     super.didUpdateWidget(old);
-    if (widget.source != old.source) _last = null;
+    if (widget.source == old.source) return;
+    _large?.removeListener(_enlarged);
+    _asked = _last = _large = _refusal = null;
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _asked = null;
   }
 
   @override
   void dispose() {
     _resizing?.cancel();
+    _large?.removeListener(_enlarged);
     super.dispose();
   }
 
   double _roomFor(double width) {
-    final room = _room;
-    if (room == width || (room != null && _last == null)) return room!;
+    final room = _room ??= width;
+    if (width == (_next ?? room)) return room;
     _resizing?.cancel();
-    if (room == null) return _room = width;
-    _resizing = Timer(_settle, () => setState(() => _room = width));
+    _next = width == room ? null : width;
+    if (_next != null) {
+      _resizing = Timer(_settle, () {
+        setState(() {
+          _room = width;
+          _next = _asked = null;
+        });
+      });
+    }
     return room;
   }
 
@@ -79,35 +99,43 @@ class _DiagramPictureState() extends State<DiagramPicture> {
     );
   }
 
-  Future<void> _expand(DiagramWish wish) async {
-    if (_opening) return;
-    _opening = true;
-    final large = DiagramPage.shared.draw(wish.enlarged());
-    if (large.value == null) {
-      final drawn = Completer<void>();
-      large.addListener(drawn.complete);
-      await drawn.future;
-      large.removeListener(drawn.complete);
-    }
-    _opening = false;
-    final diagram = large.value;
-    if (!mounted || diagram is! DrawnDiagram) return;
-    final picture = BoundedPicture(diagram.image);
-    await showImageViewer(
-      context,
-      images: () => [
-        (
-          name: 'Mermaid diagram',
-          picture: picture,
-          onDraw: null,
-          onDownload: () =>
-              unawaited(saveToDownloads('Mermaid diagram.png', diagram.image)),
-        ),
-      ],
+  void _expand() {
+    if (_large != null) return;
+    setState(() => _refusal = null);
+    final large = _large = DiagramPage.shared.draw(
+      _wish(context, _room!).enlarged(),
     );
+    large.addListener(_enlarged);
+    if (large.value != null) _enlarged();
   }
 
-  Widget _picture(DrawnDiagram diagram, DiagramWish wish, double room) {
+  void _enlarged() {
+    final diagram = _large!.value!;
+    _large!.removeListener(_enlarged);
+    _large = null;
+    switch (diagram) {
+      case UndrawnDiagram(:final message):
+        setState(() => _refusal = message);
+      case DrawnDiagram(:final image):
+        final picture = BoundedPicture(image);
+        unawaited(
+          showImageViewer(
+            context,
+            images: () => [
+              (
+                name: 'Mermaid diagram',
+                picture: picture,
+                onDraw: null,
+                onDownload: () =>
+                    unawaited(saveToDownloads('Mermaid diagram.png', image)),
+              ),
+            ],
+          ),
+        );
+    }
+  }
+
+  Widget _picture(DrawnDiagram diagram, double room) {
     final width = diagram.fixed || diagram.width < room ? diagram.width : room;
     final shape = RoundedRectangleBorder(
       borderRadius: .circular(WsMetrics.radius),
@@ -115,7 +143,7 @@ class _DiagramPictureState() extends State<DiagramPicture> {
     final picture = ChromeButton(
       label: 'Expand diagram',
       cursor: SystemMouseCursors.zoomIn,
-      onPressed: () => unawaited(_expand(wish)),
+      onPressed: _expand,
       builder: (context, _, focused) => FocusRing(
         shown: focused,
         shape: shape,
@@ -146,28 +174,35 @@ class _DiagramPictureState() extends State<DiagramPicture> {
         ),
       ),
     );
-    return width > room
+    final shown = width > room
         ? SingleChildScrollView(scrollDirection: .horizontal, child: picture)
         : Center(heightFactor: 1, child: picture);
+    final refusal = _refusal;
+    if (refusal == null) return shown;
+    return Column(
+      crossAxisAlignment: .stretch,
+      spacing: WsMetrics.space3,
+      children: [shown, _said(refusal)],
+    );
   }
 
-  Widget _refused(UndrawnDiagram refused, DiagramWish wish) => Column(
+  Widget _said(String message) => Text(
+    'Unable to render diagram: $message',
+    style: smallStyle(context.ws.danger),
+  );
+
+  Widget _refused(UndrawnDiagram refused) => Column(
     crossAxisAlignment: .stretch,
     spacing: WsMetrics.space3,
     children: [
       Row(
         spacing: WsMetrics.space2,
         children: [
-          Expanded(
-            child: Text(
-              'Unable to render diagram: ${refused.message}',
-              style: smallStyle(context.ws.danger),
-            ),
-          ),
+          Expanded(child: _said(refused.message)),
           if (refused.again)
             GhostButton(
               label: 'Retry',
-              onPressed: () => setState(() => DiagramPage.shared.forget(wish)),
+              onPressed: () => setState(() => _asked = null),
             ),
         ],
       ),
@@ -178,17 +213,15 @@ class _DiagramPictureState() extends State<DiagramPicture> {
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, box) {
-      final wish = _wish(context, _roomFor(box.maxWidth));
+      final room = _roomFor(box.maxWidth);
       return ValueListenableBuilder(
-        valueListenable: DiagramPage.shared.draw(wish),
+        valueListenable: _asked ??= DiagramPage.shared.draw(
+          _wish(this.context, room),
+        ),
         builder: (context, diagram, _) => switch (diagram ?? _last) {
           null => widget.code,
-          final DrawnDiagram drawn => _picture(
-            _last = drawn,
-            wish,
-            box.maxWidth,
-          ),
-          final UndrawnDiagram refused => _refused(refused, wish),
+          final DrawnDiagram drawn => _picture(_last = drawn, box.maxWidth),
+          final UndrawnDiagram refused => _refused(refused),
         },
       );
     },

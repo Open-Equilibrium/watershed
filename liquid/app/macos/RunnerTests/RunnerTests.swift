@@ -234,7 +234,14 @@ class RunnerTests: XCTestCase {
             const { type, image, width } = await next();
             if (!image) return report(type);
             const picture = await createImageBitmap(new Blob([fromBase64(image)]));
-            report(`${type} ${picture.width === Math.round(width * 2)}`);
+            const canvas = document.createElement('canvas');
+            [canvas.width, canvas.height] = [picture.width, picture.height];
+            const context = canvas.getContext('2d');
+            context.drawImage(picture, 0, 0);
+            const { data } = context.getImageData(0, 0, picture.width, picture.height);
+            let dark = 0;
+            for (let at = 0; at < data.length; at += 4) dark += data[at + 3] > 128 && data[at + 1] < 128;
+            report(`${type} ${picture.width === Math.round(width * 2)} ${dark > 100}`);
           };
           await drawn('flowchart LR\n A --> B');
           await drawn(`flowchart LR\n A["<img src='${away}a.png'>"] --> B\n click A "${away}c"\n ` +
@@ -250,7 +257,7 @@ class RunnerTests: XCTestCase {
     XCTAssertEqual(
       told,
       [
-        "drawn true", "drawn true", "failed",
+        "drawn true true", "drawn true true", "failed",
         #"<svg xmlns="http://www.w3.org/2000/svg"><rect x="1"/></svg>"#,
       ])
     XCTAssertEqual(reached, 0)

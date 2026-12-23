@@ -104,6 +104,15 @@ void main() {
     expect(pages.single.calls, hasLength(1));
   });
 
+  testDiagrams('a fence that never closed stays code in a finished message', (
+    tester,
+  ) async {
+    await show(tester, '${_fenced(_flow)}\n\n```mermaid\n${_flow}2');
+    await say(tester, pages.single, _drawn());
+    expect(pages.single.asked, hasLength(1));
+    expectOne(find.textContaining('needle]2', findRichText: true));
+  });
+
   testDiagrams('copying gives the source and a click enlarges the diagram on '
       'the thread background', (tester) async {
     final write = writeClipboard;
@@ -207,6 +216,82 @@ void main() {
     },
   );
 
+  testDiagrams('a diagram that failed for now is asked for anew where it is '
+      'shown again', (tester) async {
+    await show(tester, _fenced(_flow));
+    pages.single.gone('');
+    await tester.pumpAndSettle();
+    await show(tester, _fenced(_flow));
+    await say(tester, pages.last, _drawn());
+    expect(pages, hasLength(2));
+    expectOne(_diagram);
+  });
+
+  testDiagrams('a picture without a size is a failure', (tester) async {
+    await show(tester, _fenced(_flow));
+    await say(tester, pages.single, _drawn(width: 0));
+    expectOne(find.textContaining('Unable to render diagram: '));
+    expectOne(_code);
+  });
+
+  testDiagrams('a diagram nobody waits for any more is not drawn', (
+    tester,
+  ) async {
+    await show(tester, '${_fenced('${_flow}1')}\n\n${_fenced('${_flow}2')}');
+    await show(tester, _fenced('${_flow}3'));
+    final page = pages.single;
+    await say(tester, page, _drawn());
+    await say(tester, page, _drawn());
+    expect(
+      [for (final wish in page.asked) wish['source']],
+      ['${_flow}1', '${_flow}3'],
+    );
+    expectOne(_diagram);
+  });
+
+  testDiagrams('a width that changes before the first drawing is ready is the '
+      'one that is shown', (tester) async {
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.binding.setSurfaceSize(const Size(900, 600));
+    final session = FakeSession()..files['plan.mmd'] = _flow;
+    await openFile(tester, session, 'plan.mmd');
+    final page = pages.single;
+    final wide = page.asked.single['room']! as double;
+    for (final width in [700.0, 600.0]) {
+      await tester.binding.setSurfaceSize(Size(width, 600));
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    await tester.pump(const Duration(milliseconds: 200));
+    await say(tester, page, _drawn(width: wide, natural: 2000));
+    expect(page.asked, hasLength(2));
+    final narrow = page.asked.last['room']! as double;
+    expect(narrow, wide - 300);
+    await say(tester, page, _drawn(width: narrow, natural: 2000));
+    expect(tester.getSize(_diagram).width, narrow);
+    expect(page.asked, hasLength(2));
+  });
+
+  testDiagrams('an enlargement that fails says so and is asked for again on the '
+      'next click', (tester) async {
+    await show(tester, _fenced(_flow));
+    await say(tester, pages.single, _drawn());
+    await tester.tap(_diagram);
+    await tester.pump();
+    pages.single.gone('');
+    await tester.pumpAndSettle();
+    expectOne(find.textContaining('Unable to render diagram: '));
+    expectOne(_diagram);
+    expectNone(find.byType(ImageViewer));
+
+    await tester.tap(_diagram);
+    await tester.pump();
+    expectNone(find.textContaining('Unable to render diagram: '));
+    expect(pages.last.asked.single, containsPair('large', true));
+    await say(tester, pages.last, _drawn());
+    expectOne(find.byType(ImageViewer));
+    expect(pages, hasLength(2));
+  });
+
   testDiagrams('text selected across a diagram holds its source', (
     tester,
   ) async {
@@ -289,6 +374,74 @@ void main() {
     await say(tester, pages.single, _drawn());
     expectOne(_diagram);
   });
+
+  final long = 'x' * 100;
+  for (final (what, count, size, tex) in [
+    ('too many', 65, 16.0, 'x'),
+    ('one too large', 1, 3000.0, 'x'),
+    ('too large together', 60, 250.0, 'x + y'),
+    ('one of too many parts', 1, 16.0, r'\newcommand{\a}{' '$long}${r'\a' * 60}'),
+    ('one nested too deep', 1, 16.0, '${r'\sqrt{' * 60}x${'}' * 60}'),
+    ('one too long', 1, 16.0, long * 11),
+  ]) {
+    testDiagrams('formulas that are $what are not drawn', (tester) async {
+      await show(tester, _fenced(_flow));
+      pages.single.tell({
+        'type': 'formulas',
+        'wanted': [
+          for (var n = 0; n < count; n++)
+            {'key': '$n', 'tex': tex, 'size': size},
+        ],
+      });
+      final refused = find.textContaining('Its formulas are too large to show.');
+      await tester.runAsync(() async {
+        for (var wait = 0; wait < 100 && refused.evaluate().isEmpty; wait++) {
+          await Future<void>.delayed(const Duration(milliseconds: 50));
+          await tester.pump();
+        }
+      });
+      expectOne(refused);
+      expect(pages.single.asked, hasLength(1));
+      expectOne(_code);
+    });
+  }
+
+  testDiagrams('formulas have no longer than the page to be drawn', (
+    tester,
+  ) async {
+    await show(tester, _fenced(_flow));
+    await tester.pump(const Duration(seconds: 6));
+    pages.single.tell({
+      'type': 'formulas',
+      'wanted': [
+        {'key': 'x', 'tex': 'x', 'size': 16},
+      ],
+    });
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pump();
+    expectOne(find.textContaining('took too long to draw'));
+    expect(pages.single.closed, isTrue);
+  });
+
+  for (final (lines, asked) in [(500000, 0), (49000, 1)]) {
+    testDiagrams('a .mmd file with $lines blank lines is read at once', (
+      tester,
+    ) async {
+      final session = FakeSession()
+        ..files['plan.mmd'] = '$_flow${'\n' * lines}';
+      final watch = Stopwatch()..start();
+      await openFile(tester, session, 'plan.mmd');
+      for (var build = 0; build < 20; build++) {
+        tester.element(find.byType(DiagramFile)).markNeedsBuild();
+        await tester.pump();
+      }
+      expect(watch.elapsed, lessThan(const Duration(seconds: 5)));
+      expect(pages, hasLength(asked));
+      for (final page in pages) {
+        await say(tester, page, _drawn());
+      }
+    });
+  }
 
   testDiagrams('a .mmd file shows its diagram or its source', (tester) async {
     final session = FakeSession()..files['plan.mmd'] = _flow;
