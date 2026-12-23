@@ -86,12 +86,11 @@ impl ThreadSets {
         thread: &str,
         tried: Option<&Binding>,
         earlier: Option<Binding>,
-    ) -> Result<bool, String> {
-        let never_ran = match (project.is_listed(thread).await, earlier) {
+    ) -> Result<(), String> {
+        match (project.is_listed(thread).await, earlier) {
             (Ok(false), _) => {
                 instruction_sources::forget(&store.db(), thread)?;
                 thread_sets::forget(&store.db(), thread)?;
-                true
             }
             (Ok(true), Some(earlier)) => {
                 let unused = project.open(thread).await?.unused();
@@ -100,16 +99,14 @@ impl ThreadSets {
                 if unused && thread_sets::bound(&db, thread)?.as_ref() == tried {
                     thread_sets::set(&db, thread, Some(&earlier))?;
                 }
-                unused
             }
-            (Ok(true), None) => project.open(thread).await?.unused(),
+            (Ok(true), None) => {}
             (Err(_), _) => {
                 self.threads.lock().await.removed.insert(thread.to_owned());
-                false
             }
-        };
+        }
         self.wake();
-        Ok(never_ran)
+        Ok(())
     }
 
     pub(crate) async fn follow(
@@ -466,7 +463,7 @@ pub(super) async fn placed<'a>(
     let exists = left.is_some()
         || device.is_some()
             && requested.is_some()
-            && crate::host::thread_exists(&project.client, &id).await?;
+            && crate::host::thread_known(&project.client, &id).await?;
     starting.tie(device, exists)?;
     Ok((starting, id, left))
 }
@@ -493,11 +490,14 @@ async fn launched(
     device: Option<Pairing>,
 ) -> Result<(String, Option<Thread>), String> {
     let (mut starting, id, left) = placed(shared, project, start.thread.as_deref(), device).await?;
-    let (error, never_ran) = match launch(shared, project, &id, left, start).await {
+    let error = match launch(shared, project, &id, left, start).await {
         Ok(thread) => return Ok((id, thread)),
-        Err(failed) => failed,
+        Err(error) => error,
     };
-    if never_ran && let Err(kept) = starting.undo() {
+    if !crate::remote::answer_lost(&error)
+        && crate::host::thread_known(&project.client, &id).await == Ok(false)
+        && let Err(kept) = starting.undo()
+    {
         eprintln!("meta: thread {id} stays with its device after a failed start: {kept}");
     }
     Err(error)
@@ -509,21 +509,19 @@ async fn launch(
     id: &str,
     left: Option<Thread>,
     mut start: StartThread,
-) -> Result<Option<Thread>, (String, bool)> {
-    let unsent = |error| (error, true);
-    let earlier = earlier(shared, id, left.as_ref()).await.map_err(unsent)?;
+) -> Result<Option<Thread>, String> {
+    let earlier = earlier(shared, id, left.as_ref()).await?;
     let changes = std::mem::take(&mut start.changes);
     let turned = changes.servers.clone();
     let bound = shared.store.rebind(id, |offered, earlier| {
         Ok(offered.switched(earlier, &start.set, changes, &turned))
     });
     shared.thread_sets.wake();
-    let binding = bound.map_err(unsent)?;
-    let tools = tools(shared, id).map_err(unsent)?;
+    let binding = bound?;
+    let tools = tools(shared, id)?;
     if let Err(error) = project.launch(id, left, start, &tools).await {
-        let never_ran = unlaunched(shared, project, id, binding.as_ref(), earlier).await;
-        let never_ran = never_ran && !crate::remote::answer_lost(&error);
-        return Err((error, never_ran));
+        unlaunched(shared, project, id, binding.as_ref(), earlier).await;
+        return Err(error);
     }
     Ok(match project.open_started(id).await {
         Ok(thread) => {
@@ -623,13 +621,12 @@ pub(super) async fn unlaunched(
     thread: &str,
     tried: Option<&Binding>,
     earlier: Option<Binding>,
-) -> bool {
+) {
     let sets = &shared.thread_sets;
     let restored = sets.unlaunched(&shared.store, project, thread, tried, earlier);
-    restored.await.unwrap_or_else(|error| {
+    if let Err(error) = restored.await {
         eprintln!("meta: thread {thread} keeps the set of a launch that failed: {error}");
-        false
-    })
+    }
 }
 
 pub(super) async fn counted(shared: &Shared) -> Result<BTreeMap<String, u64>, String> {

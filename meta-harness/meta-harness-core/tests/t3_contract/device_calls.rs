@@ -279,8 +279,10 @@ async fn a_thread_made_from_a_device_s_thread_reaches_that_device_or_nothing() {
     laptop.hears_nothing().await;
 }
 
-fn at_host(home: &Path) -> rusqlite::Connection {
-    rusqlite::Connection::open(home.join("meta-harness.sqlite")).unwrap()
+fn link_leads_to(dir: &Path, address: &str) {
+    let store = rusqlite::Connection::open(dir.join("a/meta-harness.sqlite")).unwrap();
+    let changed = store.execute("UPDATE host_link SET address = ?1", [address]);
+    assert_eq!(changed, Ok(1));
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -293,18 +295,12 @@ async fn an_arrived_thread_reaches_the_workspace_there_only_once_its_source_said
     let tied = begin(&phone.device, &repo_a, true).await;
     let plain = begin(&phone.device, &repo_a, false).await;
     let project = link.a.1.project(&repo_a).await.unwrap();
-    let point_at = |address: &str| {
-        let changed = at_host(&dir.path().join("a"))
-            .execute("UPDATE host_link SET address = ?1", [address])
-            .unwrap();
-        assert_eq!(changed, 1);
-    };
-    point_at("ws://127.0.0.1:1");
     let mut moved = Vec::new();
     for thread in [&tied, &plain] {
         let thread = project.open(thread).await.unwrap();
         wait(&thread, completed(1)).await;
         moved.push(super::handoff::depart(&link, &thread).await);
+        link_leads_to(dir.path(), "ws://127.0.0.1:1");
     }
     for _ in 0..5 {
         for (what, thread) in [("tied", &moved[0]), ("plain", &moved[1])] {
@@ -313,7 +309,7 @@ async fn an_arrived_thread_reaches_the_workspace_there_only_once_its_source_said
         }
         tokio::time::sleep(Duration::from_millis(300)).await;
     }
-    point_at(&link.url_b);
+    link_leads_to(dir.path(), &link.url_b);
     settle("the source says which thread is free", async || {
         (refused(&link.b.1, &moved[1]).await == DeviceCallRefusal::NotPassed).then_some(())
     })
@@ -327,14 +323,15 @@ async fn an_arrived_thread_reaches_the_workspace_there_only_once_its_source_said
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_device_gets_no_thread_it_did_not_start_and_a_failed_start_leaves_no_tie() {
+async fn a_failed_start_of_a_device_keeps_its_thread_for_that_device_alone() {
     let dir = tempdir::Dir::new();
     let (home, repo) = (dir.path().join("a"), dir.path().join("repo"));
     seed_repo(&repo);
     let (_service, local) = start_service(&home).await;
     apply_sets(&local, "w1", vec![set_of("everyday", &["alpha"])]).await;
     let url = format!("ws://127.0.0.1:{}", remote_on_free(&local).await);
-    let (phone, _) = paired(&local, &url, "phone").await;
+    let (mut phone, _) = paired(&local, &url, "phone").await;
+    let (laptop, _) = paired(&local, &url, "laptop").await;
     let too_long = "x".repeat(200_000);
     let started = async |host: &remote::Host, id: &str, text: &str, device_calls: bool| {
         let begun = StartThread {
@@ -348,27 +345,68 @@ async fn a_device_gets_no_thread_it_did_not_start_and_a_failed_start_leaves_no_t
     };
 
     let own = "thread-0123456789abcdef01234567";
-    assert!(started(&local, own, &too_long, false).await.is_err());
+    let failed = started(&local, own, &too_long, false).await;
+    assert!(failed.is_err());
     let taken = started(&phone.device, own, "Go", true).await;
     assert!(taken.is_err(), "a thread of the host's own is tied");
     assert_eq!(refused(&local, own).await, DeviceCallRefusal::NotPassed);
 
-    for (id, waited) in [
-        ("thread-1123456789abcdef01234567", true),
-        ("thread-2123456789abcdef01234567", false),
-    ] {
-        let failing = started(&phone.device, id, &too_long, true);
-        if waited {
-            assert!(failing.await.is_err());
-        } else {
-            let (gone, _) = paired(&local, &url, "gone").await;
-            let failing = started(&gone.device, id, &too_long, true);
-            let _ = tokio::time::timeout(Duration::from_millis(30), failing).await;
-        }
-        settle("the failed start leaves no tie", async || {
-            started(&local, id, "Go", false).await.ok()
-        })
-        .await;
-        assert_eq!(refused(&local, id).await, DeviceCallRefusal::NotPassed);
+    let id = "thread-1123456789abcdef01234567";
+    let failed = started(&phone.device, id, &too_long, true).await;
+    assert!(failed.is_err());
+    let project = local.project(&repo).await.unwrap();
+    let listed = project.threads().await.unwrap();
+    assert!(listed.iter().any(|thread| thread.id == id), "T3 has it");
+    drop(phone.called(&local, id).await);
+    for (host, device_calls) in [(&local, false), (&laptop.device, true)] {
+        let taken = started(host, id, "Go", device_calls).await;
+        assert!(taken.is_err(), "another start takes the thread");
     }
+    let again = started(&phone.device, id, "Go", true).await;
+    again.unwrap();
+    drop(phone.called(&local, id).await);
+
+    let id = "thread-2123456789abcdef01234567";
+    let (gone, _) = paired(&local, &url, "gone").await;
+    let ties = home.join("device-threads.json");
+    let tied = async {
+        while json_file(&ties)["threads"].get(id).is_none() {
+            tokio::time::sleep(Duration::from_millis(1)).await;
+        }
+    };
+    tokio::select! {
+        _ = started(&gone.device, id, &too_long, true) => {}
+        () = tied => {}
+    }
+    drop(gone);
+    settle("the start of a device that left ends", async || {
+        let listed = project.threads().await.unwrap();
+        listed.iter().any(|thread| thread.id == id).then_some(())
+    })
+    .await;
+    settle("its thread stays with that device", async || {
+        (refused(&local, id).await == DeviceCallRefusal::Away).then_some(())
+    })
+    .await;
+
+    let id = "thread-3123456789abcdef01234567";
+    let thread = meta_harness_core::ThreadReference {
+        environment: "elsewhere".to_owned(),
+        thread: own.to_owned(),
+        title: "Go".to_owned(),
+    };
+    let too_many = StartThread {
+        thread: Some(id.to_owned()),
+        device_calls: true,
+        outgoing: meta_harness_core::Outgoing {
+            threads: vec![thread; 1000],
+            ..Default::default()
+        },
+        ..start("Go", Workspace::Checkout, Permissions::FullAccess)
+    };
+    let phones = phone.device.project(&repo).await.unwrap();
+    assert!(phones.start(too_many).await.is_err());
+    let here = started(&local, id, "Go", false).await;
+    here.expect("T3 never had the thread, so no tie is left");
+    assert_eq!(refused(&local, id).await, DeviceCallRefusal::NotPassed);
 }
