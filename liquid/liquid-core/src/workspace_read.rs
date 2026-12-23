@@ -41,9 +41,14 @@ fn fill_groups(
     Ok(())
 }
 
-fn also(uses: Vec<Used>, more: Vec<Used>) -> Vec<Used> {
+fn also(uses: Vec<Used>, more: impl IntoIterator<Item = Used>) -> Vec<Used> {
     let all: BTreeSet<Used> = uses.into_iter().chain(more).collect();
     all.into_iter().collect()
+}
+
+fn linked(grouped: &[&Field]) -> impl Iterator<Item = Used> {
+    let targets = grouped.iter().filter_map(|field| field.link.clone());
+    targets.map(Used::Table)
 }
 
 impl<S: Store> Workspace<S> {
@@ -365,7 +370,10 @@ impl<S: Store> Workspace<S> {
                 (groups, uses)
             };
         self.name_groups(&grouped, groups.iter_mut())?;
-        Ok(Groups { groups, uses })
+        Ok(Groups {
+            groups,
+            uses: also(uses, linked(&grouped)),
+        })
     }
 
     pub fn sub_groups(
@@ -399,6 +407,7 @@ impl<S: Store> Workspace<S> {
             found.filled(rows, uses)
         };
         self.name_groups(&grouped, found.named())?;
+        found.uses = also(found.uses, linked(&grouped));
         Ok(found)
     }
 

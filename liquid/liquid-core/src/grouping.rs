@@ -99,21 +99,22 @@ impl<'a> Places<'a> {
             _ => return Err(Error::WrongKind),
         };
         let options = field.options.iter().map(|option| option.id.to_string());
-        let mut places = Self {
+        Ok(Self {
             kind: field.kind,
             unit,
             values,
             known: options.zip(1..).collect(),
             empty: empty.unwrap_or(field.kind != FieldKind::Link),
             linked,
-        };
-        if places.empty && field.kind == FieldKind::Link {
-            let rows: Vec<&RowId> = places.linked.iter().flat_map(|rows| rows.keys()).collect();
-            for row in rows {
-                places.place(row.as_str(), || Cell::Links(vec![row.clone()]));
+        })
+    }
+
+    fn place_empty(&mut self) {
+        if self.empty && self.kind == FieldKind::Link {
+            for row in self.linked.clone().into_iter().flat_map(HashMap::keys) {
+                self.place(row.as_str(), || Cell::Links(vec![row.clone()]));
             }
         }
-        Ok(places)
     }
 
     fn hold(&mut self, cell: Option<&Cell>, held: &mut Vec<usize>) {
@@ -207,8 +208,7 @@ impl<'a, T> Tallies<'a, T> {
 
     fn add(&mut self, cell: Option<&Cell>) {
         self.places.hold(cell, &mut self.held);
-        let new = self.places.values.iter().skip(self.groups.len());
-        self.groups.extend(new.cloned().map(Group::new));
+        self.begin_groups();
         for (nth, &at) in self.held.iter().enumerate() {
             let group = &mut self.groups[at];
             group.count += 1;
@@ -217,7 +217,14 @@ impl<'a, T> Tallies<'a, T> {
         }
     }
 
-    fn order(&self) -> Vec<usize> {
+    fn begin_groups(&mut self) {
+        let new = self.places.values.iter().skip(self.groups.len());
+        self.groups.extend(new.cloned().map(Group::new));
+    }
+
+    fn finish(&mut self) -> Vec<usize> {
+        self.places.place_empty();
+        self.begin_groups();
         let mut order = self.places.order();
         order.retain(|&at| {
             let group = &self.groups[at];
@@ -249,7 +256,7 @@ pub(crate) fn groups<'c, T: Copy>(
             }
         }
     }
-    let order = tallies.order();
+    let order = tallies.finish();
     arranged(tallies.groups, &order)
 }
 
@@ -280,8 +287,8 @@ pub(crate) fn sub_groups<'c, T: Copy>(
             }
         }
     }
-    let across = groups.order();
-    let mut down = subs.order();
+    let across = groups.finish();
+    let mut down = subs.finish();
     if down
         .first()
         .is_some_and(|&at| subs.groups[at].value == Cell::Empty)
@@ -291,6 +298,10 @@ pub(crate) fn sub_groups<'c, T: Copy>(
     let left = down.len().saturating_sub(asked.most);
     down.truncate(asked.most);
     let groups = arranged(groups.groups, &across);
+    let hidden = groups
+        .iter()
+        .map(|group| asked.hidden.contains(&group.value));
+    let hidden: Vec<bool> = hidden.collect();
     let mut cells = arranged(cells, &down).into_iter();
     let subs = arranged(subs.groups, &down).into_iter();
     let subs = subs.map(|sub| {
@@ -298,7 +309,7 @@ pub(crate) fn sub_groups<'c, T: Copy>(
         let mut held = cells.next().unwrap_or_default();
         let cells = across.iter().enumerate().filter_map(|(at, &from)| {
             let (count, mut rows) = std::mem::take(held.get_mut(from)?);
-            if folded || asked.hidden.contains(&groups[at].value) {
+            if folded || hidden[at] {
                 rows.clear();
             }
             (count > 0).then_some(SubCell { at, count, rows })

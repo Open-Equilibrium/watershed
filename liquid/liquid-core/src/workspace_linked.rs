@@ -4,8 +4,9 @@ use std::sync::Arc;
 use crate::database::{Field, Index, Unlinked};
 use crate::database_query::{Gone, GroupUnit};
 use crate::grouping::{Group, Places, Positions};
+use crate::model::{self, TABLES};
 use crate::store::Store;
-use crate::{BlockId, Cell, Error, FieldKind, RowId, Workspace};
+use crate::{BlockId, Cell, Document, Error, FieldKind, RowId, Workspace};
 
 impl<S: Store> Workspace<S> {
     fn linking(
@@ -44,7 +45,12 @@ impl<S: Store> Workspace<S> {
         &self,
         targets: impl IntoIterator<Item = &'t BlockId>,
     ) -> Vec<Positions<'_>> {
-        let indexes = targets.into_iter().filter_map(|t| self.held_index(t));
+        let workspace = self.docs.get(&Document::Workspace);
+        let lives = |target: &BlockId| {
+            workspace.is_some_and(|held| model::live(&held.doc, TABLES, target.as_str()).is_some())
+        };
+        let targets = targets.into_iter().filter(|target| lives(target));
+        let indexes = targets.filter_map(|target| self.held_index(target));
         indexes.map(|index| &index.positions).collect()
     }
 

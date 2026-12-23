@@ -132,6 +132,7 @@ impl<S: Store> Workspace<S> {
         }
         let (rows, mut uses) = self.picked(plan, &windows)?;
         uses.extend(read.into_iter().chain(summed));
+        uses.extend(linked(plan, &[field]));
         uses.sort();
         uses.dedup();
         let mut rows = rows.into_iter();
@@ -167,7 +168,7 @@ impl<S: Store> Workspace<S> {
         let found = grouping::sub_groups(places, query.limit, sub, held.grouped());
         let read = held.uses.clone();
         let (rows, mut uses) = self.picked(&plan, &found.picks())?;
-        uses.extend(read);
+        uses.extend(read.into_iter().chain(linked(&plan, &[field, &sub.field])));
         uses.sort();
         uses.dedup();
         let mut found = found.filled(rows, uses);
@@ -563,6 +564,11 @@ impl<S: Store> Workspace<S> {
             .databases
             .get(table)
     }
+}
+
+fn linked<'a>(plan: &'a Plan, columns: &'a [&FieldId]) -> impl Iterator<Item = Used> + 'a {
+    let targets = columns.iter().flat_map(|column| plan.linked(column));
+    targets.cloned().map(Used::Table)
 }
 
 fn same_order(a: Option<&Arc<joined::Joined>>, b: Option<&Arc<joined::Joined>>) -> bool {
