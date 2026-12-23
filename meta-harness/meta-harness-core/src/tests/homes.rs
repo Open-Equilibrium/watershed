@@ -277,16 +277,21 @@ fn an_edit_writes_only_the_skill_it_changes_and_mends_what_was_changed_by_hand()
     let first = homes.codex.join("skills/first");
     put(first.join("notes/a.md"), "by hand");
     put(homes.claude.join("skills/first/extra.md"), "by hand");
+    let left = homes.claude.join("skills/second/scripts/old");
+    std::fs::create_dir_all(&left).unwrap();
     std::fs::remove_dir_all(homes.claude.join("skills/third")).unwrap();
     write(&homes, &wanted, &dir);
     assert_eq!(read(&first.join("notes/a.md")), "a");
     assert!(first.join("agents/openai.yaml").exists());
     assert!(!homes.claude.join("skills/first/extra.md").exists());
+    assert!(!left.exists(), "a folder the skill does not name goes");
     assert_eq!(read(&homes.claude.join("skills/third/notes/a.md")), "a");
 
     wanted.skills.remove("third");
     assert_eq!(rewritten(&wanted).len(), 2);
-    assert!(!homes.claude.join("skills/third").exists());
+    for home in [&homes.claude, &homes.codex] {
+        assert!(!home.join("skills/third").exists());
+    }
 }
 
 #[cfg(target_os = "linux")]
