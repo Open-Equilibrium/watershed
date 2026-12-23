@@ -34,6 +34,7 @@ class FakePrivateText([Map<String, List<int>>? files])
 
   @override
   Future<void> write({required String name, required List<int> text}) async {
+    await gates['write']?.future;
     _refuse('write');
     files[name] = text;
     _refuse('sync');

@@ -19,10 +19,8 @@ void main() {
 
   Finder inBar(String text) => inside(bar(), find.text(text));
 
-  String composerText(WidgetTester tester) => tester
-      .widget<TextField>(find.byKey(const Key('composer')))
-      .controller!
-      .text;
+  String composerText(WidgetTester tester) =>
+      textIn(tester, find.byKey(const Key('composer'))).controller.text;
 
   Future<(PageKit, SessionState, FakeAgentHost)> show(
     WidgetTester tester, {
@@ -139,10 +137,7 @@ void main() {
 
       expectNone(bar());
       expect(
-        tester
-            .widget<TextField>(find.byKey(const Key('composer')))
-            .focusNode!
-            .hasFocus,
+        textIn(tester, find.byKey(const Key('composer'))).focus.hasFocus,
         isTrue,
       );
     },

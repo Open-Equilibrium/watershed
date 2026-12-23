@@ -779,10 +779,10 @@ void main() {
       kit.core.resumeReads();
       await tester.pumpAndSettle();
       expect(
-        tester
-            .widget<TextField>(find.byKey(const Key('code')))
-            .focusNode!
-            .hasFocus,
+        linesIn(
+          tester,
+          find.byKey(const Key('code')),
+        ).widget.focusNode.hasFocus,
         isFalse,
       );
     },

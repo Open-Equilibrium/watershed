@@ -745,13 +745,14 @@ impl<S: Store> Workspace<S> {
                 self.write_move_to_folder(item, folder.as_ref())
             }
             Mutation::SkipVersion { server, version } => self.write_skip_version(server, version),
+            Mutation::StartCapabilities => self.write_start_capabilities(),
             Mutation::TakeOver {
+                host,
                 instructions,
                 skills,
                 mcp_servers,
                 sets,
-                ..
-            } => self.write_take_over(instructions, skills, mcp_servers, sets),
+            } => self.write_take_over(host, (instructions, skills, mcp_servers), sets),
         }
     }
 

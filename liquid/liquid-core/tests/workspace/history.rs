@@ -3,7 +3,8 @@ use std::slice::from_ref;
 use liquid_core::{
     ActionId, Actor, AgentProfileId, AreaId, BlockId, Cell, Changed, Created, EntryQuery, Error,
     FieldId, FieldKind, Grant, Mutation, Operation, Origin, PageId, PersonId, Place, Purge,
-    Request, RevertKind, ReviewState, RowId, SourceId, SourceKind, Target, Template,
+    Request, RevertKind, ReviewState, RowId, SectionEdit, SourceId, SourceKind, Target, Template,
+    TextStyle,
 };
 use serde_json::json;
 
@@ -650,8 +651,30 @@ fn a_page_among_pages_that_contain_each_other_is_deleted_for_good_only_once_move
 }
 
 #[test]
+fn reverting_a_paragraph_that_is_gone_leaves_a_later_one_in_its_place() {
+    let mut budget = Budget::new();
+    budget.typed(0, "Rent");
+    let end = 5;
+    let (page, block) = (budget.page.clone(), budget.text.clone());
+    let split = |style| Mutation::EditSection {
+        page: page.clone(),
+        block: block.clone(),
+        edits: vec![SectionEdit::Split { at: end, style }],
+    };
+    let first = apply(&mut budget.workspace, split(TextStyle::Paragraph)).unwrap();
+    let gone = splice(&page, &block, end, 1, "");
+    apply(&mut budget.workspace, gone).unwrap();
+    apply(&mut budget.workspace, split(TextStyle::Heading(1))).unwrap();
+    let before = budget.workspace.section(&page, &block).unwrap();
+    assert_eq!(budget.text(), "Rent\n");
+    let reverted = budget.workspace.revert(&owner(), from_ref(&first.action));
+    let after = budget.workspace.section(&page, &block).unwrap();
+    assert_eq!(after, before, "{reverted:?}");
+}
+
+#[test]
 fn reverting_a_style_change_takes_back_only_that_style() {
-    use liquid_core::{SectionEdit, TextMark};
+    use liquid_core::TextMark;
     let (mut workspace, _, page) = private_page("Trip");
     let (block, _) = section(&mut workspace, &page, None, "Pack shirts");
     let edit = |edit| Mutation::EditSection {

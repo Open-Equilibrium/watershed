@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/editing/line_field.dart';
 import 'package:liquid/src/rust/api/chart.dart';
 import 'package:liquid/src/workspace/calculation_block.dart';
 import 'package:liquid/src/workspace/chart_block.dart';
@@ -116,7 +117,12 @@ void main() {
   };
 
   String shown(WidgetTester tester, Finder field) =>
-      tester.widget<TextField>(field).controller!.text;
+      find
+          .descendant(of: field, matching: find.byType(LineField))
+          .evaluate()
+          .isEmpty
+      ? tester.widget<TextField>(field).controller!.text
+      : codeIn(tester, field).text;
 
   Future<void> composeText(WidgetTester tester, String text, int from) async {
     tester.testTextInput.updateEditingValue(
@@ -266,8 +272,7 @@ void main() {
   }
 
   Future<void> typeCode(WidgetTester tester, String text) async {
-    await tester.enterText(code, text);
-    await tester.pump();
+    await enterCode(tester, code, text);
   }
 
   String shownCode(WidgetTester tester) => shown(tester, code);
