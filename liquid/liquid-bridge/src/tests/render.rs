@@ -38,7 +38,7 @@ fn drawn_by(
         let owner = inner.owner();
         inner.workspace.app_render(&owner, app)?
     };
-    let options = json!({"width": 340});
+    let options = json!({"width": 340, "do": ["x".repeat(100_000)]});
     render.give(vec![b"a,b".to_vec(), b"c".to_vec()]);
     let drawn = picture(render, &options, program, wait, &AtomicBool::new(stop));
     if let Ok(process) = std::fs::read_to_string(&id) {
@@ -63,9 +63,11 @@ fn a_picture_comes_from_a_second_process_that_is_ended_with_its_answer_or_its_ti
         json!({"picture": "cG5n", "notes": ["right"], "on": "the draft's copy, no real data"})
     );
 
-    let refusing = r#"read -r options; echo '{"error":"No element is called “Go”."}'"#;
-    let refused = drawn_by(&workspace, &app, refusing, long, false).unwrap_err();
-    assert_eq!(refused.error, "No element is called “Go”.");
+    for start in ["read -r options", "exec 0<&-"] {
+        let refusing = format!(r#"{start}; echo '{{"error":"No element is called “Go”."}}'"#);
+        let refused = drawn_by(&workspace, &app, &refusing, long, false).unwrap_err();
+        assert_eq!(refused.error, "No element is called “Go”.");
+    }
 
     let gone = drawn_by(&workspace, &app, "exit 1", long, false).unwrap_err();
     assert_eq!(gone.code, "failed");

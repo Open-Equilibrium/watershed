@@ -178,15 +178,18 @@ fn talk(
     mut asks: ChildStdin,
     answers: ChildStdout,
 ) -> Result<Option<Value>, Failure> {
-    writeln!(asks, "{options}").map_err(failed)?;
+    let mut say = |text: &Value| match writeln!(asks, "{text}").and_then(|()| asks.flush()) {
+        Err(error) if error.kind() == io::ErrorKind::BrokenPipe => Ok(()),
+        said => said,
+    };
+    say(options).map_err(failed)?;
     let spoken = |line: &io::Result<String>| {
         line.as_ref()
             .map_or(true, |line| line.starts_with(['[', '{']))
     };
     let lines = Lines(BufReader::new(answers)).filter(spoken);
     open.serve(lines, |kind, text| {
-        writeln!(asks, "{}", json!({"kind": kind, "text": text}))?;
-        asks.flush()
+        say(&json!({"kind": kind, "text": text}))
     })
 }
 
