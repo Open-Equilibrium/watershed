@@ -1574,3 +1574,49 @@ fn an_automation_whose_condition_no_longer_fits_reports_it_and_does_not_run() {
     assert_eq!(ran[0].outcome, Err(Error::WrongKind));
     assert_eq!(t.cells(&note), [Empty]);
 }
+
+#[test]
+fn a_link_cell_whose_rows_are_all_gone_counts_as_empty_until_one_returns() {
+    let mut t = tickets(&[&[0], &[0], &[]]);
+    let (table, page) = (t.table.clone(), t.page.clone());
+    let labels = t.labels.clone();
+    let home = area(&mut t.w, "Epics");
+    let epics = table_in_area(&mut t.w, &home, "Epics");
+    let [login, export] = [(); 2].map(|()| row(&mut t.w, &epics));
+    t.labels = linked(&mut t, "Epic", &epics);
+    let rows = t.rows.clone();
+    t.set(&rows[0], Links(vec![login.clone(), export])).unwrap();
+    t.set(&rows[1], Links(vec![login.clone()])).unwrap();
+    let view = t.w.views(&page, 0, 9).unwrap();
+    let view = view.iter().find(|view| view.block == table).unwrap();
+    let view = view.id.clone();
+    let agrees = |t: &mut Tickets, empty: &[usize]| {
+        let left: Vec<usize> = (0..3).filter(|at| !empty.contains(at)).collect();
+        for (matches, wanted) in [(Match::Empty, empty), (Match::NotEmpty, &left)] {
+            assert_eq!(t.found(matches.clone()), wanted, "{matches:?}");
+            let mut query = all();
+            query.filters = vec![Filter {
+                field: t.labels.clone(),
+                matches,
+            }];
+            let shown = t.w.joined_rows(&Permission::Owner, &page, &view, &query);
+            let shown = shown.unwrap().rows.into_iter().map(|row| row.row.id);
+            let wanted: Vec<RowId> = wanted.iter().map(|&at| t.rows[at].clone()).collect();
+            assert_eq!(shown.collect::<Vec<_>>(), wanted);
+            let groups = t.w.groups(&table, &query, &labels).unwrap().groups;
+            let counted: usize = groups.iter().map(|group| group.count).sum();
+            assert_eq!(counted, wanted.len());
+        }
+        let asked = json!({"table": table.as_str(), "where": ["Epic=[]"]});
+        assert_eq!(t.liq("table rows", asked).unwrap()["count"], empty.len());
+    };
+    agrees(&mut t, &[2]);
+    let gone = Mutation::RemoveRow {
+        block: epics,
+        row: login,
+    };
+    let gone = apply(&mut t.w, gone).unwrap().action;
+    agrees(&mut t, &[1, 2]);
+    t.w.revert(&owner(), &[gone]).unwrap();
+    agrees(&mut t, &[2]);
+}

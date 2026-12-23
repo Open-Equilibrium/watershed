@@ -540,7 +540,9 @@ pub(crate) fn matching<R: QueryRow>(
         .filters
         .iter()
         .chain(&query.within)
-        .filter(|filter| applies(&filter.field))
+        .filter(|filter| {
+            applies(&filter.field) || (R::COMPUTED && asks_for_links(database, filter))
+        })
         .collect();
     let sorts: Vec<_> = query
         .sorts
@@ -756,6 +758,13 @@ pub(crate) fn is_formula(database: &Database, field: &FieldId) -> bool {
         .fields
         .iter()
         .any(|known| known.id == *field && known.kind == FieldKind::Formula)
+}
+
+pub(crate) fn asks_for_links(database: &Database, filter: &Filter) -> bool {
+    matches!(filter.matches, Match::Empty | Match::NotEmpty)
+        && database
+            .field(&filter.field)
+            .is_ok_and(|field| field.kind == FieldKind::Link)
 }
 
 pub(crate) fn on_this_row(query: &RowQuery) -> bool {
