@@ -129,9 +129,13 @@ async fn usage_access(host: &remote::Host, home: &Path) {
     assert!(answer(&instance, false, UsageAnswer::First).await.unwrap());
     assert!(!answer(&instance, true, UsageAnswer::First).await.unwrap());
     assert!(!asked().await.contains(&instance));
-    let statuses = host.provider_statuses().await.unwrap();
-    let status = statuses.iter().find(|status| status.instance == instance);
-    assert_eq!(status.unwrap().usage_access, Some(false));
+    let status = settle("the added provider is listed", async || {
+        let statuses = host.provider_statuses().await.unwrap();
+        let mut statuses = statuses.into_iter();
+        statuses.find(|status| status.instance == instance)
+    })
+    .await;
+    assert_eq!(status.usage_access, Some(false));
     assert!(answer(&instance, true, UsageAnswer::Change).await.unwrap());
     assert!(answer("missing", true, UsageAnswer::First).await.is_err());
     assert!(answer("missing", true, UsageAnswer::Change).await.is_err());

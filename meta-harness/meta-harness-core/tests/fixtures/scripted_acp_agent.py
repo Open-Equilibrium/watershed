@@ -5,7 +5,6 @@ import re
 import subprocess
 import sys
 import threading
-import time
 import urllib.request
 
 sessions = {}
@@ -136,7 +135,9 @@ def prompt(mid, sid, script):
     elif script.startswith("paragraphs "):
         for number in range(1, int(script[len("paragraphs "):]) + 1):
             say(sid, f"Paragraph {number} 👋\n\n")
-            time.sleep(0.5)
+            seen = os.path.join(sessions[sid], ".git", f"seen-{number}")
+            while not os.path.exists(seen) and not cancelled[sid].wait(0.02):
+                pass
     elif script == "plan":
         for status in ("in_progress", "completed"):
             update(sid, {"sessionUpdate": "plan", "entries": [

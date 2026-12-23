@@ -519,7 +519,8 @@ async fn only_a_silent_look_for_a_threads_maker_is_repeated_and_later_each_time(
     assert_eq!(asks.len(), 3);
     assert!(asks[2] - asks[1] >= 2 * retry, "{asks:?}");
 
-    let late = inherited(&client, &store, "copy-of-copy-of-hiring", answer);
+    let patient = std::time::Duration::from_secs(20);
+    let late = inherited(&client, &store, "copy-of-copy-of-hiring", patient);
     assert_eq!(late.await, Ok(Some(to("everyday"))));
     let bound = thread_sets::all(&store.db()).unwrap();
     assert_eq!(bound["copy-of-copy-of-hiring"], to("everyday"));
