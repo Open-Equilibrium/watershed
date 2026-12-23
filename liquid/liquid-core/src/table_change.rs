@@ -1,11 +1,13 @@
 use serde::{Deserialize, Serialize};
 
 use crate::cell_writer::CellWriter;
+use crate::database_query::search_rows;
 use crate::store::Store;
 use crate::workspace::{Workspace, Written};
 use crate::workspace_table::table_changed;
 use crate::{
-    BlockId, Cell, Error, FieldId, FieldKind, NumberFormat, OptionId, RowId, Used, chart, database,
+    BlockId, Cell, Document, Error, FieldId, FieldKind, NumberFormat, OptionId, RowId, Used, chart,
+    database, values,
 };
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -112,6 +114,27 @@ impl<S: Store> Workspace<S> {
         chart::read_by(self, &reader, formula, table_changed(table, None))
     }
 
+    fn keep_shown_text(&mut self, table: &BlockId, field: &FieldId) -> Result<(), Error> {
+        let database = self.database(table)?.ok_or(Error::NotFound)?;
+        let live: Vec<&FieldId> = database.fields.iter().map(|field| &field.id).collect();
+        let (_, index) = self.table_index(table)?;
+        let mut rows = search_rows(index, &live, None);
+        self.fill_rows(table, &mut rows)?;
+        let texts = rows.into_iter().filter_map(|row| {
+            let linked = row.links.iter().find(|(id, _)| id == field);
+            let text = match linked {
+                Some((_, linked)) => {
+                    values::join_names(linked.iter().map(|linked| linked.name.as_str()))
+                }
+                None => row.computed(field)?.to_string(),
+            };
+            (!text.is_empty()).then_some((row.id, text))
+        });
+        let texts = texts.collect();
+        let (doc, index) = self.table_index(table)?;
+        database::turn_into_text(doc, index, table, field, texts)
+    }
+
     pub(crate) fn write_change_tables(&mut self, tables: &[TableChange]) -> Result<Written, Error> {
         let mut written = Written::default();
         for change in tables {
@@ -125,8 +148,22 @@ impl<S: Store> Workspace<S> {
         self.table_index(table)?;
         let mut written = table_changed(table, None);
         for field in &change.fields {
+            let mut linked = false;
+            if !field.added {
+                let doc = self.table_doc(table)?;
+                linked = database::link_target(doc, table, &field.field)?.is_some();
+                let from = database::field_kind(doc, table, &field.field)?;
+                let shows = matches!(from, FieldKind::Link | FieldKind::Formula);
+                if shows && database::convertible(field.kind) {
+                    self.keep_shown_text(table, &field.field)?;
+                }
+            }
             let (doc, index) = self.table_index(table)?;
             database::change_field(doc, index, table, field)?;
+            if linked && field.link.is_none() {
+                self.relink_table(table)?;
+                written.absorb(table_changed(table, None).also(vec![Document::Workspace]));
+            }
             if field.kind == FieldKind::Formula {
                 written.absorb(self.write_set_formula(table, &field.field, &field.formula)?);
             }

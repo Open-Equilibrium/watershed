@@ -2,6 +2,7 @@ use crate::paste_fit::{Orders, other_currency};
 use crate::store::Store;
 use crate::table_paste::numbered_name;
 use crate::table_range::unique_name;
+use crate::values::holds_values;
 use crate::{
     Actor, Applied, BlockId, Cell, Error, Field, FieldChange, FieldId, FieldKind, FoundKind, Given,
     Mutation, NumberFormat, Origin, Region, Request, RowChange, RowId, TableChange, Workspace,
@@ -75,10 +76,16 @@ fn in_word(letter: char) -> bool {
     letter.is_alphanumeric() || letter == '_'
 }
 
+const SIGNS: &str = "+-*/^&=<>(),;.%!|";
+
+fn is_name(name: &str) -> bool {
+    !name.starts_with(|first| SIGNS.contains(first)) && name.contains(char::is_alphabetic)
+}
+
 fn with_fields(formula: &str, fields: &[Field], own: &FieldId) -> String {
     let named = |field: &&Field| {
         let name = field.name.trim();
-        field.id != *own && name.parse::<f64>().is_err() && !name.is_empty()
+        field.id != *own && name.parse::<f64>().is_err() && is_name(name)
     };
     let mut fields: Vec<&Field> = fields.iter().filter(named).collect();
     fields.sort_by_key(|field| std::cmp::Reverse(field.name.trim().chars().count()));
@@ -164,16 +171,26 @@ impl<S: Store> Workspace<S> {
         if !field.found {
             return Err(Error::WrongKind);
         }
-        let format = field.format.clone();
-        let mut change = change_of(
-            field,
-            FoundKind {
-                format,
-                ..kind.into()
+        let same = kind == field.kind;
+        let several = match (holds_values(kind), holds_values(field.kind)) {
+            (true, true) => field.several,
+            (true, false) => kind == FieldKind::Link,
+            _ => false,
+        };
+        let change = FieldChange {
+            kind,
+            several,
+            added: false,
+            found: false,
+            field: field.id.clone(),
+            name: field.name.clone(),
+            format: field.format.clone(),
+            link: field.link.clone().filter(|_| same),
+            formula: match same {
+                true => field.formula.clone(),
+                false => String::new(),
             },
-            String::new(),
-        );
-        change.found = false;
+        };
         let change = TableChange {
             fields: vec![change],
             ..TableChange::of(table.clone())
@@ -191,31 +208,30 @@ impl<S: Store> Workspace<S> {
         let TypedCell { table, row, .. } = typed;
         let database = self.database(table)?.ok_or(Error::NotFound)?;
         let field = database.field(&typed.field)?;
-        if !field.found {
+        if !field.found || field.kind == FieldKind::File {
             return Err(Error::WrongKind);
         }
         let (_, index) = self.table_index(table)?;
         let known = index.positions.get(row).ok_or(Error::NotFound)?;
-        let others: Vec<(RowId, Cell)> = index
-            .rows
-            .iter()
-            .enumerate()
-            .filter(|(at, _)| at != known)
-            .filter_map(|(_, other)| {
+        let others = || {
+            let others = index.rows.iter().enumerate();
+            let others = others.filter(|(at, _)| at != known);
+            others.filter_map(|(_, other)| {
                 let cell = other.cells.get(field.id.as_str())?;
-                (*cell != Cell::Empty).then(|| (other.id.clone(), cell.clone()))
+                (*cell != Cell::Empty).then_some((&other.id, cell))
             })
-            .collect();
+        };
+        let alone = others().next().is_none();
         let given = Given::text(typed.text.clone());
         let text = given.filled();
         let (change, cell) = match (text, typed.text.trim_start().strip_prefix('=')) {
             (None, _) => (None, Cell::Empty),
-            (Some(_), Some(formula)) if others.is_empty() => {
+            (Some(_), Some(formula)) if alone => {
                 let formula = with_fields(formula, &database.fields, &field.id);
                 let change = change_of(field, FieldKind::Formula.into(), formula);
                 (Some(change), Cell::Empty)
             }
-            (Some(_), _) if others.is_empty() => {
+            (Some(_), _) if alone => {
                 let found = find_kind(std::slice::from_ref(&given), region, &[]);
                 let cell = read_as(&given, &found, region);
                 let same = found.kind == field.kind && found.format == field.format;
@@ -239,13 +255,14 @@ impl<S: Store> Workspace<S> {
                 }
             }
         };
-        let first = text.is_some() && others.is_empty();
+        let first = text.is_some() && alone;
         let turned = change.as_ref().map(|it| (it.kind, it.format.clone()));
         let to_text = change.as_ref().is_some_and(|it| it.kind == FieldKind::Text);
-        let kept = others.into_iter().filter_map(|(row, cell)| match cell {
-            Cell::Number(number) if to_text => {
-                let text = region.written(number, &field.format);
-                Some((row, Cell::Text(text)))
+        let numbers = others().filter(|_| to_text);
+        let kept = numbers.filter_map(|(row, cell)| match cell {
+            Cell::Number(number) => {
+                let text = region.written(*number, &field.format);
+                Some((row.clone(), Cell::Text(text)))
             }
             _ => None,
         });

@@ -687,10 +687,11 @@ pub(crate) fn change_field(
         }
     } else {
         let to = (change.kind, change.several);
-        if holds(doc, block, id)? != to {
-            match holds_text {
+        let held = holds(doc, block, id)?;
+        if held != to {
+            match holds_text && convertible(held.0) || held.0 == change.kind {
                 true => set_kind(doc, index, block, id, to)?,
-                false => replace_kind(doc, index, block, id, change.kind)?,
+                false => replace_kind(doc, index, block, id, to)?,
             }
         }
         rename_field(doc, block, id, &change.name)?;
@@ -723,11 +724,20 @@ fn replace_kind(
     index: &mut Index,
     block: &BlockId,
     id: &FieldId,
-    to: FieldKind,
+    (to, several): (FieldKind, bool),
 ) -> Result<(), Error> {
-    let (field_entry, kind) = field(doc, block, id)?;
-    if !convertible(kind) || doc.get(&field_entry, FOUND)?.is_none() {
+    let (field_entry, _) = field(doc, block, id)?;
+    let holds = |row: &Indexed| row.cells.contains_key(id.as_str());
+    if doc.get(&field_entry, FOUND)?.is_none() && index.rows.iter().any(holds) {
         return Err(Error::WrongKind);
+    }
+    for own in [LINK, FORMULA] {
+        if doc.get(&field_entry, own)?.is_some() {
+            doc.delete(&field_entry, own)?;
+        }
+    }
+    if values::holds_values(to) {
+        doc.put(&field_entry, SEVERAL, several)?;
     }
     let rows = map(doc, &entry(doc, block)?, ROWS)?;
     index.stamp = stamp();
@@ -739,6 +749,24 @@ fn replace_kind(
         }
     }
     Ok(doc.put(&field_entry, KIND, kind_name(to))?)
+}
+
+pub(crate) fn turn_into_text(
+    doc: &mut AutoCommit,
+    index: &mut Index,
+    block: &BlockId,
+    id: &FieldId,
+    texts: Vec<(RowId, String)>,
+) -> Result<(), Error> {
+    replace_kind(doc, index, block, id, (FieldKind::Text, false))?;
+    let rows = map(doc, &entry(doc, block)?, ROWS)?;
+    for (row, text) in texts {
+        let entry = model::child(doc, &rows, row.as_str()).ok_or(Error::NotFound)?;
+        let text = Cell::Text(text);
+        put_plain(doc, &map(doc, &entry, CELLS)?, id.as_str(), &text)?;
+        index.set(&row, id, &text);
+    }
+    Ok(())
 }
 
 pub(crate) fn mark_from_app(
@@ -841,7 +869,7 @@ pub(crate) fn set_format(
 
 const SHOWN_KEPT: usize = 3;
 
-fn convertible(kind: FieldKind) -> bool {
+pub(crate) fn convertible(kind: FieldKind) -> bool {
     matches!(
         kind,
         FieldKind::Text
