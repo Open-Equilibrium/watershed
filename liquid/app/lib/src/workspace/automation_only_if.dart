@@ -11,6 +11,7 @@ BridgeStep _onlyIf(BridgeStep step, List<BridgeFilter> onlyIf) => BridgeStep(
   area: step.area,
   parent: step.parent,
   assign: step.assign,
+  fill: step.fill,
   onlyIf: onlyIf,
 );
 

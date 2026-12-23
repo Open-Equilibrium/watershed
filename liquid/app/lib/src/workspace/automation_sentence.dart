@@ -41,7 +41,8 @@ extension _SentenceEditing on _AutomationEditorState {
         steps: moved
             ? [
                 for (final step in now.steps)
-                  if (step.kind != BridgeStepKind.set_)
+                  if (step.kind != BridgeStepKind.set_ &&
+                      step.kind != BridgeStepKind.fill)
                     BridgeStep(
                       assign: _moved(step.assign, fields),
                       kind: step.kind,
@@ -88,11 +89,13 @@ extension _SentenceEditing on _AutomationEditorState {
     BridgeTrigger? trigger,
     List<BridgeFilter>? conditions,
     List<BridgeStep>? steps,
+    bool? outside,
   }) => BridgeAutomationSetup(
     name: name ?? now.name,
     trigger: trigger ?? now.trigger,
     conditions: conditions ?? now.conditions,
     steps: steps ?? now.steps,
+    outside: outside ?? now.outside,
   );
 
   _Edit<BridgeFilter> _editCondition(int index) {
@@ -542,6 +545,8 @@ extension _SentenceEditing on _AutomationEditorState {
             ],
           ),
         ]);
+      case BridgeStepKind.fill:
+        return _fillLines(index, step.fill!, line);
       case BridgeStepKind.assign:
         return _assign(index, step, line);
       case BridgeStepKind.notify:
