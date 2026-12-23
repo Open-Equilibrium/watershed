@@ -111,6 +111,7 @@ pub struct Version {
     pub save_point: bool,
 }
 
+#[derive(Clone)]
 pub(crate) struct RowPage {
     pub(crate) table: BlockId,
     pub(crate) row: RowId,

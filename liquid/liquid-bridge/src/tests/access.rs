@@ -394,7 +394,7 @@ fn history_reverts_undoes_previews_restores_and_deletes_for_good() {
     assert_eq!(space.text(block), ["Five days"]);
     let marks = space.version_marks(page.clone(), typed.clone()).unwrap();
     assert_eq!(marks.changing.len(), 1);
-    let versions = space.versions(page.clone()).unwrap();
+    let versions = space.versions(page);
     let preview = space.preview(page.clone(), versions[0].after.clone());
     let preview = preview.unwrap();
     assert_eq!(

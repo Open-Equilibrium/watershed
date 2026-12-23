@@ -237,6 +237,13 @@ fn call(stream: &UnixStream, state: &Weak<Mutex<Inner>>, folder: &Path) -> Resul
         let mut out = stream;
         return workspace.import_for(actor, &request.args, &mut reader, &mut out);
     }
+    if request.command == "chart read" {
+        let read = workspace.drawn(|inner| {
+            let asked = inner.workspace.asked_chart(&actor, &request.args);
+            asked.map(Some)
+        });
+        return Ok(read?.map_or(Value::Null, |(named, chart)| named.answer(&chart)));
+    }
     let mut inner = state_of(&workspace.inner).map_err(|error| Failure::new("stopped", error))?;
     if request.command == "pages"
         && let Some(search) = inner.workspace.page_search(&actor, &request.args)?

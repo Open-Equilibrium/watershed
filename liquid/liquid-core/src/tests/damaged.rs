@@ -441,6 +441,7 @@ fn a_chart_of_a_source_that_cannot_be_reached_stays_out_of_the_way() {
                 source: Some(ChartSource::Source(source.clone())),
                 group: None,
                 value: ChartValue::Count,
+                ..ChartSetup::default()
             },
         };
         let drawn = apply(&mut w, set).unwrap().action;

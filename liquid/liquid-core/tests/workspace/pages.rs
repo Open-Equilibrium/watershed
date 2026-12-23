@@ -126,8 +126,8 @@ fn a_section_value_follows_the_table_a_chart_draws() {
     let setup = ChartSetup {
         kind: ChartKind::Bar,
         source: Some(ChartSource::Table(expenses.clone())),
-        group: None,
         value: ChartValue::Sum(amount.clone()),
+        ..Default::default()
     };
     apply(
         &mut workspace,
@@ -318,8 +318,8 @@ fn a_table_outlives_its_last_view_and_its_deletion_takes_its_views_and_dependent
     let setup = ChartSetup {
         kind: ChartKind::Bar,
         source: Some(ChartSource::Table(expenses.clone())),
-        group: None,
         value: ChartValue::Count,
+        ..Default::default()
     };
     let set_chart = Mutation::SetChart {
         page: instruction,

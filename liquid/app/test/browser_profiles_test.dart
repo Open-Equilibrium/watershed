@@ -27,7 +27,9 @@ void main() {
     here = true;
     messenger.setMockMethodCallHandler(channel, (call) async {
       final args = call.arguments as Map<Object?, Object?>?;
-      calls.add((call.method, args?['profile'] as String?));
+      if (call.method != 'sites') {
+        calls.add((call.method, args?['profile'] as String?));
+      }
       if (refused.contains(call.method)) throw PlatformException(code: 'used');
       return call.method == 'hasProfiles' ? here : null;
     });
@@ -96,6 +98,65 @@ void main() {
     expect(gone, [_work, _home]);
   });
 
+  test('a website allowed in a profile is saved with it, one of Incognito is '
+      'not, and WebKit is told of every change', () async {
+    final told = <String, Object?>{};
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method != 'sites') return null;
+      final args = call.arguments as Map<Object?, Object?>;
+      told['${args['profile']}'] = (args['name'], args['hosts']);
+      return null;
+    });
+    final settings = ChatSettingsController(
+      const ChatSettings(
+        browser: BrowserDefaults(
+          profiles: BrowserProfiles(own: [BrowserProfile(_work, 'Work')]),
+        ),
+      ),
+    );
+    final listening = settings.keepBrowserPermissions();
+    addTearDown(listening.cancel);
+    for (final (profile, host) in [
+      (_work, 'huts.example'),
+      (_work, 'forum.example'),
+      (_work, 'huts.example'),
+      ('incognito', 'shop.example'),
+      (_home, 'gone.example'),
+    ]) {
+      BrowserProfileData.allow((profile: profile, host: host));
+    }
+    final profiles = settings.value.browser.profiles;
+    expect(profiles.plainOf(_work), ['huts.example', 'forum.example']);
+    expect(profiles.plainOf('default'), isEmpty);
+    expect(profiles.plainOf('incognito'), ['shop.example']);
+    expect(profiles.plainOf(_home), isEmpty);
+    await pumpEventQueue();
+    expect(told['incognito'].toString(), '(null, [shop.example])');
+    expect(told[_work].toString(), '(Work, [huts.example, forum.example])');
+
+    final read = BrowserProfiles.fromJson(profiles.toJson());
+    expect(read.plainOf(_work), ['huts.example', 'forum.example']);
+    expect(read.plainOf('incognito'), isEmpty);
+    expect(profiles.without(_work).plainOf(_work), isEmpty);
+    settings.changeBrowserProfiles(
+      (profiles) => profiles.withoutPlain('incognito', 'shop.example'),
+    );
+    await pumpEventQueue();
+    expect(told['incognito'].toString(), '(null, [])');
+    settings.changeBrowserProfiles((profiles) => profiles.without(_work));
+    await pumpEventQueue();
+    expect(told[_work].toString(), '(null, [])');
+  });
+
+  test('a profile keeps its last 500 allowed websites', () {
+    var profiles = const BrowserProfiles();
+    for (var number = 0; number < 510; number++) {
+      profiles = profiles.withPlain('default', '$number.example');
+    }
+    expect(profiles.plainOf('default'), hasLength(500));
+    expect(profiles.plainOf('default').first, '10.example');
+  });
+
   Future<ChatSettingsController> show(WidgetTester tester) async {
     final settings = ChatSettingsController(
       const ChatSettings(
@@ -111,6 +172,27 @@ void main() {
     );
     return settings;
   }
+
+  testWidgets('Settings lists the websites a profile loads unencrypted and '
+      'takes one back', (tester) async {
+    final settings = await show(tester);
+    settings.changeBrowserProfiles(
+      (profiles) => profiles
+          .withPlain(_work, 'huts.example')
+          .withPlain(_work, 'forum.example'),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Work options'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Unencrypted websites'));
+    await tester.pumpAndSettle();
+    expectOne(find.text('Unencrypted websites in “Work”'));
+    await tester.tap(find.byTooltip('Remove huts.example'));
+    await tester.pumpAndSettle();
+    expectNone(find.text('huts.example'));
+    expectOne(find.text('forum.example'));
+    expect(settings.value.browser.profiles.plainOf(_work), ['forum.example']);
+  });
 
   testWidgets('Settings adds, renames, chooses, clears and removes a profile', (
     tester,

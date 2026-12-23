@@ -19,9 +19,10 @@ use crate::stream::attach_results;
 use crate::threads;
 
 use super::automation::BridgeRan;
+use super::chart::BridgeZoneOffset;
 use super::workspace::{
     BridgeAnswer, BridgeAppView, BridgeApplied, BridgeChange, BridgeMutation, BridgeMutationKind,
-    BridgeQuery, BridgeResource,
+    BridgeQuery, BridgeQueryKind, BridgeResource,
 };
 
 #[flutter_rust_bridge::frb(opaque)]
@@ -151,8 +152,17 @@ impl LiquidWorkspace {
         self.ask(|workspace| workspace.remember(&key, value.as_deref()))
     }
 
+    pub fn set_zone(&self, offsets: Vec<BridgeZoneOffset>) -> Result<(), String> {
+        self.hold_zone(&offsets)
+    }
+
     pub fn query(&self, query: BridgeQuery) -> Result<BridgeAnswer, String> {
         let asked = Asked::new(&query)?;
+        match query.kind {
+            BridgeQueryKind::Chart => return asked.chart(self),
+            BridgeQueryKind::ChartMoves => return asked.chart_moves(self),
+            _ => {}
+        }
         let mut inner = self.state()?;
         let answer = asked.answer(&mut inner.workspace, self.registry.as_deref());
         inner.release_unfollowed();

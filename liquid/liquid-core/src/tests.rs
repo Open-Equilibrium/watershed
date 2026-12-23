@@ -85,6 +85,7 @@ mod commands;
 mod damaged;
 mod growing_markdown;
 mod history_entries;
+mod past;
 mod review_marks;
 mod root_map;
 mod search;
@@ -213,6 +214,19 @@ impl Store for Flaky {
             return Err(Error::Storage("disk full".into()));
         }
         let read = self.inner.history_of(documents, before, limit)?;
+        self.actions_read += read.len();
+        Ok(read)
+    }
+
+    fn newest_of(
+        &mut self,
+        documents: &[Document],
+        before: &ActionId,
+    ) -> Result<Vec<(Document, Action)>, Error> {
+        if self.history_failing {
+            return Err(Error::Storage("disk full".into()));
+        }
+        let read = self.inner.newest_of(documents, before)?;
         self.actions_read += read.len();
         Ok(read)
     }

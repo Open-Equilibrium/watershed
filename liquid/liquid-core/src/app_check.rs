@@ -304,7 +304,7 @@ impl<S: Store> Workspace<S> {
             let bytes = self.doc(&document)?.save();
             documents.push((document, bytes));
         }
-        let mut fork = Workspace::open(MemoryStore::holding(documents))?;
+        let mut fork = Workspace::open_unsearched(MemoryStore::holding(documents))?;
         fork.set_app_runtime(self.app_runtime()?);
         Ok(fork)
     }

@@ -120,10 +120,7 @@ impl<S: Store> Workspace<S> {
         if self.store.index_version()? >= INDEX_VERSION {
             return Ok(());
         }
-        self.migrate_sources()?;
-        let mut complete = self.migrate_values()?;
-        complete &= self.migrate_links()?;
-        complete &= self.migrate_sets().is_ok();
+        let mut complete = self.migrate_content()?;
         for area in self.all_areas()? {
             let sources: Vec<IndexWrite> = self
                 .sources(&area.id)?
@@ -170,6 +167,14 @@ impl<S: Store> Workspace<S> {
             Err(_) => complete = false,
         }
         self.store.index(&tables, complete.then_some(INDEX_VERSION))
+    }
+
+    pub(crate) fn migrate_content(&mut self) -> Result<bool, Error> {
+        self.migrate_sources()?;
+        let mut complete = self.migrate_values()?;
+        complete &= self.migrate_links()?;
+        complete &= self.migrate_sets().is_ok();
+        Ok(complete)
     }
 
     fn stale_text(&mut self) -> Result<Vec<IndexWrite>, Error> {

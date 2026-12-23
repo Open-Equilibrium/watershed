@@ -2089,6 +2089,12 @@ impl Model {
             return;
         };
         let versions = self.w.versions(&page).unwrap();
+        let mut walk = self.w.walk_versions(&page).unwrap();
+        let mut stepped = Vec::new();
+        while !walk.ended() {
+            stepped.extend(self.w.next_versions(&mut walk, 3).unwrap());
+        }
+        assert_eq!(stepped, versions, "the versions of {page} in steps");
         for version in &versions {
             self.w.version_marks(&page, &version.after).unwrap();
         }

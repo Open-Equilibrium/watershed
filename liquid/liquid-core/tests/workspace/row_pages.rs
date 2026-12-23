@@ -654,8 +654,8 @@ fn a_chart_on_a_row_page_depends_on_the_table_it_reads() {
             setup: ChartSetup {
                 kind: ChartKind::Bar,
                 source: Some(ChartSource::Table(table.clone())),
-                group: None,
                 value: ChartValue::Count,
+                ..Default::default()
             },
         };
         apply(&mut t.w, set).unwrap();

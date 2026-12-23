@@ -547,7 +547,8 @@ impl<S: Store> Workspace<S> {
 
     pub fn version_marks(&mut self, page: &PageId, to: &ActionId) -> Result<VersionMarks, Error> {
         let action = self.target(to)?;
-        let documents = self.page_documents_at(page, &action)?;
+        let past = self.page_then(page, &action)?;
+        let documents = self.page_documents_at(page, past.as_ref())?;
         let heads: std::collections::HashMap<Document, Vec<ChangeHash>> =
             self.heads_at(&documents, &action)?.into_iter().collect();
         let mut marks = VersionMarks::default();
@@ -562,10 +563,9 @@ impl<S: Store> Workspace<S> {
             {
                 continue;
             }
-            match &document {
-                Document::Page(_) => {
+            match (&document, &past) {
+                (Document::Page(_), Some(past)) => {
                     let untitled = &mut |_: Named| String::new();
-                    let past = doc.fork_at(then)?;
                     let live = |doc: &AutoCommit| -> Vec<String> {
                         model::child(doc, &ROOT, BLOCKS)
                             .map(|blocks| {
@@ -576,20 +576,22 @@ impl<S: Store> Workspace<S> {
                             })
                             .unwrap_or_default()
                     };
-                    let (was, now) = (live(&past), live(doc));
+                    let (was, now) = (live(past), live(doc));
+                    let known: HashSet<&String> = was.iter().collect();
+                    let kept: HashSet<&String> = now.iter().collect();
                     for block in &was {
                         let target = Target::Block(block.clone());
-                        if !now.contains(block) {
+                        if !kept.contains(block) {
                             marks.returning.push(BlockId::stored(block));
-                        } else if summary(&past, &target, untitled)
+                        } else if summary(past, &target, untitled)
                             != summary(doc, &target, untitled)
                         {
                             marks.changing.push(BlockId::stored(block));
                         }
                     }
-                    marks.leaving += now.iter().filter(|block| !was.contains(block)).count();
+                    marks.leaving += now.iter().filter(|block| !known.contains(block)).count();
                 }
-                Document::Table(table) => {
+                (Document::Table(table), _) => {
                     let mut current = crate::root_map::heads(doc);
                     let mut past = then.clone();
                     current.sort();
