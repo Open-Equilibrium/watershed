@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/editing/line_text.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/workspace/code_block.dart';
 import 'package:liquid/src/workspace/paste.dart';
@@ -11,7 +12,6 @@ void main() {
   final kit = PageKit();
 
   final code = inside(find.byType(CodeBlock), find.byKey(const Key('code')));
-  TextField codeField(WidgetTester tester) => tester.widget<TextField>(code);
 
   List<BridgeBlockKind> kinds() => [
     for (final view in kit.fake.views[kit.page]!) view.kind,
@@ -32,7 +32,7 @@ void main() {
   Future<void> caretInCode(WidgetTester tester, int offset) async {
     await tester.tap(code);
     await tester.pump();
-    codeField(tester).controller!.selection = .collapsed(offset: offset);
+    codeIn(tester, code).selection = .collapsed(offset: offset);
     await tester.pump();
   }
 
@@ -45,7 +45,7 @@ void main() {
     await input(tester, valueOf('if (total) {\n  return 0;\n  }', 28));
     expect(codeOf(0), 'if (total) {\n  return 0;\n  }');
 
-    codeField(tester).controller!.selection = const TextSelection(
+    codeIn(tester, code).selection = const TextSelection(
       baseOffset: 16,
       extentOffset: 28,
     );
@@ -57,29 +57,38 @@ void main() {
     await key(tester, .tab);
     await tester.sendKeyUpEvent(.shiftLeft);
     expect(codeOf(0), 'if (total) {\nreturn 0;\n}');
-    expect(codeField(tester).focusNode!.hasFocus, isTrue, reason: 'no move');
+    expect(
+      linesIn(tester, code).widget.focusNode.hasFocus,
+      isTrue,
+      reason: 'no move',
+    );
   });
 
   testWidgets('a caret move keeps the colored code, and new text or another '
       'language colors it again', (tester) async {
-    await kit.show(tester, [const CodePart('let x = 1;')]);
+    await kit.show(tester, [const CodePart('let x = 1;\nlet y = 2;')]);
     await caretInCode(tester, 0);
-    TextSpan colored() =>
-        codeField(tester).controller!
-            .buildTextSpan(context: tester.element(code), withComposing: false);
-    final plain = colored();
+    LineText line(int at) => tester
+        .widgetList<LineText>(inside(code, find.byType(LineText)))
+        .toList()[at];
+    final first = line(0);
     await caretInCode(tester, 4);
-    expect(colored(), same(plain));
+    expect(line(0), same(first));
+    final field = linesIn(tester, code);
+    final laidOut = field.linesLaidOut;
 
-    await input(tester, valueOf('let xy = 1;', 6));
-    final typed = colored();
-    expect(typed.toPlainText(), 'let xy = 1;');
-    expect(typed.children, hasLength(1));
+    await input(tester, valueOf('let xy = 1;\nlet y = 2;', 6));
+    expect(line(0).map.text, 'let xy = 1;');
+    expect(line(0).map.span(const TextStyle()).children, hasLength(1));
+    expect(field.linesLaidOut, laidOut + 1, reason: 'only the line typed in');
 
     await tap(tester, find.text('Plain text'));
     await typeInto(tester, find.byKey(const Key('language search')), 'rust');
     await key(tester, .enter);
-    expect(colored().children!.length, greaterThan(1));
+    for (final at in [0, 1]) {
+      final shown = line(at).map.span(const TextStyle()).children!;
+      expect(shown.length, greaterThan(1));
+    }
   });
 
   testWidgets('the language picker filters and sets it', (tester) async {
@@ -191,7 +200,7 @@ void main() {
         expect(page.pixels, before, reason: 'frame $frame');
       }
 
-      expect(codeField(tester).focusNode!.hasFocus, isTrue);
+      expect(linesIn(tester, code).widget.focusNode.hasFocus, isTrue);
     },
   );
 
@@ -201,5 +210,23 @@ void main() {
       CodePart([for (var line = 0; line < 60; line++) 'line $line'].join('\n')),
     ]);
     await kit.expectCaretInViewAtBothEnds(tester, code, .code);
+  });
+
+  testWidgets('a key in a long Code Block lays out a bounded number of lines', (
+    tester,
+  ) async {
+    await kit.show(tester, [
+      CodePart(
+        [for (var line = 0; line < 5000; line++) 'let v$line = $line;']
+            .join('\n'),
+      ),
+    ]);
+    await tester.tap(code);
+    await tester.pumpAndSettle();
+    expect(linesIn(tester, code).linesLaidOut, lessThan(200));
+    for (final line in [3, 4990]) {
+      expect(await linesLaidOutByKey(tester, code, line, 'a'), lessThan(4));
+      expect(await linesLaidOutByKey(tester, code, line, '/*'), lessThan(80));
+    }
   });
 }

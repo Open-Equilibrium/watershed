@@ -16,11 +16,10 @@ import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'editor_links.dart';
 import 'file_breadcrumbs.dart';
+import 'file_mentions.dart';
 
 @immutable
 class const FileMention(final String text);
-
-String fileMention(String path) => '@$path';
 
 String withMention(String typed, String mention) {
   final boundary = typed.isEmpty || typed.endsWith(' ') || typed.endsWith('\n')

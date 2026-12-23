@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 
 import '../controls.dart';
 import '../owned_subtree.dart';
+import '../pasted_keys/key_pastes.dart';
 import '../session/assistant_citation.dart';
 
 void askCitationComment(
@@ -62,21 +63,25 @@ class _CitationCommentDialogState() extends State<_CitationCommentDialog> {
               ),
             ],
             children: [
-              TextField(
-                key: const Key('citation-comment'),
-                controller: _text,
-                autofocus: true,
-                minLines: 2,
-                maxLines: 6,
-                inputFormatters: [
-                  LengthLimitingTextInputFormatter(
-                    assistantCitationMaxCommentLength,
+              WithoutKeys(
+                builder: (keys) => TextField(
+                  key: const Key('citation-comment'),
+                  controller: _text,
+                  autofocus: true,
+                  minLines: 2,
+                  maxLines: 6,
+                  contextMenuBuilder: keys.menu,
+                  inputFormatters: [
+                    keys,
+                    LengthLimitingTextInputFormatter(
+                      assistantCitationMaxCommentLength,
+                    ),
+                  ],
+                  decoration: InputDecoration(
+                    isDense: true,
+                    hintText: 'Add an optional comment...',
+                    errorText: tooLong ? _tooLongReason : null,
                   ),
-                ],
-                decoration: InputDecoration(
-                  isDense: true,
-                  hintText: 'Add an optional comment...',
-                  errorText: tooLong ? _tooLongReason : null,
                 ),
               ),
             ],

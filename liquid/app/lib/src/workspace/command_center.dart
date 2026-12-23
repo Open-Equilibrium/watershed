@@ -5,33 +5,34 @@ import 'package:flutter/material.dart';
 import '../after_build.dart';
 import '../controls.dart';
 import '../menu.dart';
+import '../pasted_keys/key_pastes.dart';
 import '../rust/api/section.dart';
+import '../rust/api/source.dart';
 import '../rust/api/workspace.dart';
-import '../theme/icons.dart';
-import '../theme/theme.dart';
-import '../theme/tumbled.dart';
-import '../theme/tokens.g.dart';
 import '../session/session_state.dart';
 import '../session/thread_search.dart';
 import '../shortcuts/keymap.dart';
+import '../theme/icons.dart';
+import '../theme/theme.dart';
+import '../theme/tokens.g.dart';
+import '../theme/tumbled.dart';
+import 'app_picker.dart';
 import 'block_insert.dart';
 import 'lookup.dart';
 import 'markdown_export.dart';
 import 'media_block.dart';
+import 'page_icon.dart';
 import 'page_views.dart';
 import 'repository_add_dialog.dart';
 import 'repository_reads.dart';
 import 'repository_rows.dart';
 import 'repository_search.dart';
+import 'section/section_links.dart' show pageLink;
 import 'slash_commands.dart';
-import 'app_picker.dart';
+import 'source_kind.dart' show sourceIcon;
 import 'table_pickers.dart';
 import 'template_dialog.dart';
 import 'template_picker.dart';
-import '../rust/api/source.dart';
-import 'page_icon.dart';
-import 'source_kind.dart' show sourceIcon;
-import 'section/section_links.dart' show pageLink;
 import 'workspace_state.dart';
 
 const _width = 560.0;
@@ -882,13 +883,17 @@ class _CommandCenterState() extends State<CommandCenter> {
                               bottom: BorderSide(color: ws.glassRim),
                             ),
                           ),
-                          child: TextField(
-                            controller: _text,
-                            focusNode: _focus,
-                            style: _query.copyWith(color: ws.text),
-                            decoration: .collapsed(
-                              hintText: null,
-                              hint: _placeholder(context),
+                          child: WithoutKeys(
+                            builder: (keys) => TextField(
+                              controller: _text,
+                              focusNode: _focus,
+                              style: _query.copyWith(color: ws.text),
+                              decoration: .collapsed(
+                                hintText: null,
+                                hint: _placeholder(context),
+                              ),
+                              inputFormatters: [keys],
+                              contextMenuBuilder: keys.menu,
                             ),
                           ),
                         ),
