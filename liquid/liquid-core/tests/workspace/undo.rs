@@ -1054,7 +1054,7 @@ fn any_steps_in_a_section_go_back_and_forth_exactly() {
 
 #[test]
 fn any_steps_over_two_sections_go_back_and_forth_exactly() {
-    for seed in seeds(1..13) {
+    for seed in seeds(1..13).chain([1_316]) {
         walked(seed, 40, true);
     }
 }

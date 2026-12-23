@@ -3,7 +3,7 @@ use std::collections::{HashMap, HashSet};
 use automerge::transaction::Transactable;
 use automerge::{AutoCommit, Change, ChangeHash};
 
-use crate::copies::Copies;
+use crate::copies::{Copies, Open};
 use crate::inverse::{self, Taken};
 use crate::revision::{Part, Parts, batch_after, revertable, together};
 use crate::store::Store;
@@ -12,6 +12,9 @@ use crate::{
     Action, ActionId, Actor, Applied, BlockId, Document, Error, Left, Mutation, Operation, Origin,
     PageId, Permission, RevertKind, section,
 };
+
+type TakenIn = (Vec<Document>, Taken);
+type OpenIn = (Document, Open);
 
 #[derive(Default)]
 struct Past {
@@ -230,14 +233,16 @@ impl<S: Store> Workspace<S> {
         past: &mut Past,
         documents: &[Document],
         parts: &Parts,
-    ) -> Result<(Vec<Document>, Taken), Error> {
+    ) -> Result<TakenIn, Error> {
         loop {
             past.follow();
-            if let Some(taken) = self.taken_back(actions, &past.copies, documents, parts)? {
-                return Ok(taken);
+            match self.taken_back(actions, &past.copies, documents, parts)? {
+                Ok(taken) => return Ok(taken),
+                Err((document, open)) => {
+                    self.rollback();
+                    self.read_until(past, &document, open)?;
+                }
             }
-            self.rollback();
-            self.read_on(past)?;
         }
     }
 
@@ -247,7 +252,7 @@ impl<S: Store> Workspace<S> {
         copies: &HashMap<Document, Copies>,
         documents: &[Document],
         parts: &Parts,
-    ) -> Result<Option<(Vec<Document>, Taken)>, Error> {
+    ) -> Result<Result<TakenIn, OpenIn>, Error> {
         let tables: Vec<BlockId> = self.tables()?.into_iter().map(|table| table.id).collect();
         let none = Copies::none();
         let mut touched = documents.to_vec();
@@ -257,8 +262,9 @@ impl<S: Store> Workspace<S> {
             let doc = self.doc(document)?;
             let changes = loaded_changes(doc, &oldest_first(actions.iter(), document))?;
             let copies = copies.get(document).unwrap_or(&none);
-            let Some(taken) = inverse::take_back(doc, document, &changes, copies)? else {
-                return Ok(None);
+            let taken = match inverse::take_back(doc, document, &changes, copies)? {
+                Ok(taken) => taken,
+                Err(open) => return Ok(Err((document.clone(), open))),
             };
             all.copied.extend(taken.copied);
             all.changed |= taken.changed;
@@ -288,7 +294,7 @@ impl<S: Store> Workspace<S> {
             }
         }
         if self.written(&touched) {
-            Ok(Some((touched, all)))
+            Ok(Ok((touched, all)))
         } else {
             Err(all.unwritten())
         }
@@ -334,6 +340,23 @@ impl<S: Store> Workspace<S> {
         past.ended = page.is_empty();
         past.actions.extend(page);
         Ok(())
+    }
+
+    fn read_until(
+        &mut self,
+        past: &mut Past,
+        document: &Document,
+        mut open: Open,
+    ) -> Result<(), Error> {
+        loop {
+            self.read_on(past)?;
+            past.follow();
+            let doc = self.doc(document)?;
+            let copies = past.copies.get(document);
+            if copies.is_none_or(|copies| open.settled(doc, copies)) {
+                return Ok(());
+            }
+        }
     }
 
     fn reach(&mut self, past: &mut Past, ids: &[ActionId]) -> Result<(), Error> {

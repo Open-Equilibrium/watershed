@@ -4,7 +4,7 @@ use automerge::marks::{ExpandMark, Mark};
 use automerge::transaction::Transactable;
 use automerge::{AutoCommit, ChangeHash, ObjId, ObjType, ReadDoc, ScalarValue, ValueRef};
 
-use crate::copies::{Copies, Held, Made, Units, Was, fields, was};
+use crate::copies::{Copies, Held, Made, Open, Units, Was, fields, was};
 use crate::{Error, section};
 
 fn by_name(marks: &[Mark]) -> BTreeMap<&str, Vec<&Mark>> {
@@ -48,7 +48,7 @@ fn already(marks: &[&Mark], paint: &Paint) -> bool {
 
 pub(crate) struct Aligned {
     pub(crate) here: Option<ObjId>,
-    pub(crate) known: bool,
+    pub(crate) open: Option<Open>,
     before: Units,
     after: Units,
     now: Units,
@@ -76,11 +76,11 @@ impl Aligned {
     pub(crate) fn new(
         doc: &AutoCommit,
         (before, after): (Units, Units),
-        (kept, paired): (Vec<Option<usize>>, bool),
+        (kept, unpaired): (Vec<Option<usize>>, Option<Open>),
         (here, now): (Option<ObjId>, Units),
         copies: &Copies,
     ) -> Self {
-        let (was, known) = was(
+        let (was, open) = was(
             doc,
             (&before.items, &after.items),
             &kept,
@@ -98,7 +98,7 @@ impl Aligned {
         };
         Self {
             here,
-            known: known && paired,
+            open: unpaired.or(open),
             kept,
             before_now: shown(before.items.len(), &|was| was.before),
             after_now: shown(after.items.len(), &|was| was.after),

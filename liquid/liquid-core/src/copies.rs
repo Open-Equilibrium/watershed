@@ -185,11 +185,20 @@ impl Copies {
         self.whole = true;
     }
 
-    fn knows(&self, doc: &AutoCommit, id: &ObjId) -> bool {
-        self.whole
-            || doc
-                .hash_for_opid(id)
-                .is_none_or(|made| self.read.contains(&made))
+    fn has_read(&self, change: &ChangeHash) -> bool {
+        self.whole || self.read.contains(change)
+    }
+
+    fn unread(&self, doc: &AutoCommit, ids: impl Iterator<Item = ObjId>) -> Unread {
+        let mut unread = Unread::new();
+        for id in ids.filter(|_| !self.whole) {
+            let origin = self.origin(&id);
+            let made = doc.hash_for_opid(&origin);
+            if let Some(made) = made.filter(|made| !self.has_read(made)) {
+                unread.entry(made).or_default().push(origin);
+            }
+        }
+        unread
     }
 
     pub(crate) fn follow(&mut self, run: &Copied) {
@@ -224,8 +233,45 @@ impl Copies {
         self.line(id.clone()).last().unwrap_or_else(|| id.clone())
     }
 
-    pub(crate) fn same(&self, one: &ObjId, other: &ObjId) -> bool {
-        one == other || self.origin(one) == self.origin(other)
+    pub(crate) fn same(&self, doc: &AutoCommit, one: &ObjId, other: &ObjId) -> Result<bool, Open> {
+        if one == other || self.origin(one) == self.origin(other) {
+            return Ok(true);
+        }
+        let [one, other] = [one, other].map(|id| std::iter::once(id.clone()));
+        Open::of(doc, self, one, other).map_or(Ok(false), Err)
+    }
+}
+
+type Unread = HashMap<ChangeHash, Vec<ObjId>>;
+
+pub(crate) struct Open([Unread; 2]);
+
+impl Open {
+    fn of(
+        doc: &AutoCommit,
+        copies: &Copies,
+        ones: impl Iterator<Item = ObjId>,
+        others: impl Iterator<Item = ObjId>,
+    ) -> Option<Self> {
+        let ones = copies.unread(doc, ones);
+        if ones.is_empty() {
+            return None;
+        }
+        let others = copies.unread(doc, others);
+        (!others.is_empty()).then_some(Self([ones, others]))
+    }
+
+    pub(crate) fn settled(&mut self, doc: &AutoCommit, copies: &Copies) -> bool {
+        self.0.iter_mut().any(|side| {
+            let read: Vec<ObjId> = side
+                .extract_if(|made, _| copies.has_read(made))
+                .flat_map(|(_, ids)| ids)
+                .collect();
+            for (made, ids) in copies.unread(doc, read.into_iter()) {
+                side.entry(made).or_default().extend(ids);
+            }
+            side.is_empty()
+        })
     }
 }
 
@@ -297,10 +343,9 @@ pub(crate) fn pair_copies(
     (after, since): (&[Unit], &[ChangeHash]),
     kept: &mut [Option<usize>],
     copies: &Copies,
-) -> Result<bool, Error> {
-    let mut known = true;
+) -> Result<Option<Open>, Error> {
     if copies.made.is_empty() {
-        return Ok(known);
+        return Ok(None);
     }
     let mut made = 0;
     let mut first = 0;
@@ -315,12 +360,15 @@ pub(crate) fn pair_copies(
         if made < until {
             let origins = (made..until).map(|at| (copies.origin(&after[at].id), at));
             let origins: HashMap<ObjId, usize> = origins.collect();
-            let mut brought = (made..until).filter(|at| copies.from(&after[*at].id).is_some());
-            known = known
-                && (brought.all(|at| copies.knows(doc, &copies.origin(&after[at].id)))
-                    || before[first..end]
-                        .iter()
-                        .all(|unit| copies.knows(doc, &unit.id)));
+            let ids = |units: &[Unit]| -> Vec<ObjId> {
+                units.iter().map(|unit| unit.id.clone()).collect()
+            };
+            let brought = ids(&after[made..until]).into_iter();
+            let brought = brought.filter(|id| copies.from(id).is_some());
+            let lost = ids(&before[first..end]).into_iter();
+            if let Some(open) = Open::of(doc, copies, brought, lost) {
+                return Ok(Some(open));
+            }
             for at in first..end {
                 let Some(&twin) = origins.get(&copies.origin(&before[at].id)) else {
                     continue;
@@ -334,7 +382,7 @@ pub(crate) fn pair_copies(
         }
         first = end;
     }
-    Ok(known)
+    Ok(None)
 }
 
 pub(crate) fn was(
@@ -343,8 +391,8 @@ pub(crate) fn was(
     kept: &[Option<usize>],
     now: &[Unit],
     copies: &Copies,
-) -> (Vec<Was>, bool) {
-    let (mut was, known) = matched(doc, (before, after), now, copies);
+) -> (Vec<Was>, Option<Open>) {
+    let (mut was, open) = matched(doc, (before, after), now, copies);
     let mut came = vec![None; after.len()];
     for (at, kept) in kept.iter().enumerate() {
         if let Some(kept) = kept {
@@ -356,7 +404,7 @@ pub(crate) fn was(
         was.before = before.or_else(|| came[after?]);
         was.after = after.or_else(|| kept[before?]);
     }
-    (was, known)
+    (was, open)
 }
 
 fn matched(
@@ -364,7 +412,7 @@ fn matched(
     (before, after): (&[Unit], &[Unit]),
     now: &[Unit],
     copies: &Copies,
-) -> (Vec<Was>, bool) {
+) -> (Vec<Was>, Option<Open>) {
     let found = places(now, before).into_iter().zip(places(now, after));
     let mut was: Vec<Was> = found.map(|(before, after)| Was { before, after }).collect();
     let copied: Vec<(usize, ObjId)> = (0..now.len())
@@ -372,7 +420,7 @@ fn matched(
         .filter_map(|at| Some((at, copies.from(&now[at].id)?)))
         .collect();
     if copied.is_empty() {
-        return (was, true);
+        return (was, None);
     }
     let absent = |units: &[Unit], shown: &dyn Fn(&Was) -> Option<usize>| {
         let mut absent = vec![true; units.len()];
@@ -404,7 +452,7 @@ fn matched(
         }
     }
     if others.is_empty() {
-        return (was, true);
+        return (was, None);
     }
     let origins = |ids: &HashMap<ObjId, usize>| -> HashMap<ObjId, ObjId> {
         let mut ids: Vec<(&ObjId, &usize)> = ids.iter().collect();
@@ -415,15 +463,15 @@ fn matched(
         origins.collect()
     };
     let (from_before, from_after) = (origins(&befores), origins(&afters));
-    let mut known = true;
-    let found = || befores.keys().chain(afters.keys());
+    let placed = others.iter().map(|(_, id)| id.clone());
+    let found = befores.keys().chain(afters.keys()).cloned();
+    let open = Open::of(doc, copies, placed, found);
     for (place, id) in others {
         let origin = copies.origin(&id);
-        known = known && (copies.knows(doc, &origin) || found().all(|id| copies.knows(doc, id)));
         let twin = from_after.get(&origin).or_else(|| from_before.get(&origin));
         if let Some(twin) = twin {
             was[place] = at(twin);
         }
     }
-    (was, known)
+    (was, open)
 }
