@@ -151,8 +151,8 @@ fn agent(workspace: &LiquidWorkspace, request: Request) -> Result<Value, Failure
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn liquid_test_pass(millis: u64) {
-    liquid_core::passed::add(millis);
+pub extern "C" fn liquid_test_passed(millis: u64) {
+    liquid_core::passed::set(millis);
 }
 
 fn app_runtime() -> Result<AppRuntime, Error> {

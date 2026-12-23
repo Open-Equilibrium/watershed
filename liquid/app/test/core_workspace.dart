@@ -16,6 +16,7 @@ const canView = '00000000000000000000000000000003';
 
 class CoreWorkspace() implements CoreCalls {
   this {
+    CoreLibrary.instance.startClock();
     open();
   }
 

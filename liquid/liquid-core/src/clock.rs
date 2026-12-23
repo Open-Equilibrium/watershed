@@ -20,8 +20,8 @@ pub mod passed {
 
     static MILLIS: AtomicU64 = AtomicU64::new(0);
 
-    pub fn add(millis: u64) {
-        MILLIS.fetch_add(millis, Ordering::Relaxed);
+    pub fn set(millis: u64) {
+        MILLIS.store(millis, Ordering::Relaxed);
     }
 
     pub(crate) fn total() -> Duration {

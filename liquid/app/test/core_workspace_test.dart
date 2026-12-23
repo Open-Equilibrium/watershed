@@ -116,12 +116,21 @@ void main() {
     expect(core.entries().first.actor.kind, BridgeActorKind.agent);
   });
 
-  test('time passes for the core when a test says so', () {
-    int at() => core.entries().first.at;
-    core.now((bridge) => bridge.apply(mutation: section('Now')));
-    final now = at();
-    core.pass(const Duration(hours: 1));
-    core.now((bridge) => bridge.apply(mutation: section('Later')));
-    expect(at() - now, greaterThanOrEqualTo(3600000));
+  test('time passes for the core when a test says so, and for it alone', () {
+    const hour = Duration(hours: 1);
+    Duration ahead(CoreWorkspace core) {
+      core.now(
+        (bridge) => bridge.apply(mutation: mutation(.createArea, text: 'Home')),
+      );
+      final at = DateTime.fromMillisecondsSinceEpoch(core.entries().first.at);
+      return at.difference(DateTime.now());
+    }
+
+    core.pass(hour);
+    core.reopen();
+    expect(ahead(core), greaterThan(hour ~/ 2));
+    final next = CoreWorkspace();
+    addTearDown(next.dispose);
+    expect(ahead(next), lessThan(hour ~/ 2));
   });
 }

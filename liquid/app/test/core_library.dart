@@ -52,8 +52,8 @@ external int _open(
 )
 external void _ask(int port, Pointer<Uint8> asked, int length);
 
-@Native<Void Function(Uint64)>(symbol: 'liquid_test_pass', assetId: _asset)
-external void _pass(int millis);
+@Native<Void Function(Uint64)>(symbol: 'liquid_test_passed', assetId: _asset)
+external void _setPassed(int millis);
 
 Uint8List? _receive(int port, [Duration patience = .zero]) {
   final parcel = _take(port, patience.inMilliseconds);
@@ -135,7 +135,11 @@ class CoreLibrary._() {
     return answer['answer'];
   }
 
-  void pass(Duration time) => _pass(time.inMilliseconds);
+  Duration _passed = .zero;
+
+  void pass(Duration time) => _setPassed((_passed += time).inMilliseconds);
+
+  void startClock() => pass(-_passed);
 
   T now<T>(Future<T> Function() ask) {
     final before = _direct;
