@@ -111,8 +111,12 @@ impl<'a> Call<'a> {
         most: usize,
         default: usize,
     ) -> Result<usize, Failure> {
-        let given = self.args.get("limit").and_then(Value::as_u64);
-        let limit = given.map_or(default, |limit| limit as usize);
+        let whole = |limit: &Value| {
+            let unknown = || usage(format!("{command} --limit takes a whole number."));
+            let whole = limit.as_u64().ok_or_else(unknown)?;
+            Ok::<_, Failure>(usize::try_from(whole).unwrap_or(usize::MAX))
+        };
+        let limit = self.given("limit").map_or(Ok(default), whole)?;
         if limit > most {
             return Err(Failure::limit("limit", holds, most, Some(command)));
         }
@@ -120,10 +124,14 @@ impl<'a> Call<'a> {
     }
 
     pub(crate) fn cursor(&self, command: &str) -> Result<usize, Failure> {
-        self.text("cursor").map_or(Ok(0), |cursor| {
-            let unknown = |_| usage(format!("The cursor is not one from {command}."));
-            cursor.parse().map_err(unknown)
+        self.given("cursor").map_or(Ok(0), |cursor| {
+            let cursor = cursor.as_str().and_then(|cursor| cursor.parse().ok());
+            cursor.ok_or_else(|| usage(format!("The cursor is not one from {command}.")))
         })
+    }
+
+    fn given(&self, key: &str) -> Option<&'a Value> {
+        self.args.get(key).filter(|value| !value.is_null())
     }
 }
 

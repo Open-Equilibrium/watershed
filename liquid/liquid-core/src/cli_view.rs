@@ -173,11 +173,7 @@ impl<S: Store> Workspace<S> {
         if limit == 0 {
             return Err(usage("view rows --limit takes at least 1 row."));
         }
-        let start = call.text("cursor").map_or(Ok(0), |cursor| {
-            cursor
-                .parse::<usize>()
-                .map_err(|_| usage("The cursor is not one from view rows."))
-        })?;
+        let start = call.cursor("view rows")?;
         let (page, view) = self.view_named(call)?;
         let plan = self.joined_plan(call.permission, &page, &view)?;
         let setup = self.tab_setup(call, &page, &view)?;
