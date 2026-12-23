@@ -421,6 +421,34 @@ fn check_quotes(told: &str) {
 }
 
 #[test]
+fn names_and_values_in_the_text_of_a_step_go_through_the_same_quotes() {
+    let mut named = Named::new();
+    let field = named.field.clone();
+    named.rename(&ToldName::Field(named.table.clone(), field.clone()));
+    let condition = |matches| Filter {
+        field: field.clone(),
+        matches,
+    };
+    let secret = "“Secret\" under \"Team”";
+    let conditions = [
+        (Match::Contains(SECRET.into()), format!("contains {secret}")),
+        (Match::Is(Cell::Text(SECRET.into())), format!("is {secret}")),
+        (Match::Contains(String::new()), "contains “”".into()),
+    ];
+    for (matches, said) in conditions {
+        let name = ToldName::Condition(named.table.clone(), vec![condition(matches)]);
+        let told = named.told(&Permission::Owner, &name);
+        assert_eq!(told, format!("only if {secret} {said}"));
+    }
+    let database = named.w.database(&named.table).unwrap().unwrap();
+    let task = crate::assign::named(&format!("Fix {{{field}}}."), &database);
+    assert_eq!(task, format!("Fix the field {secret}."));
+    let change = crate::skipped_step::StepKind::Change(field);
+    let step = named.w.step_text(&database.fields, &change).unwrap();
+    assert_eq!(step, format!("change {secret}"));
+}
+
+#[test]
 fn every_kind_of_name_is_told_only_while_its_reader_could_read_it() {
     let mut told = 0;
     loop {

@@ -1,10 +1,11 @@
 use serde::{Deserialize, Serialize};
 
-use crate::assign::plain;
+use crate::assign::on_one_line;
 use crate::automation::{Run, tokens};
 use crate::calculation::value_of;
 use crate::skipped_step::{SkipReason, StepKind};
 use crate::store::Store;
+use crate::told_name;
 use crate::{
     Automation, AutomationId, AutomationSetup, BlockId, Cell, CellInput, Error, Field, FieldId,
     Filter, Match, Part, Row, RowId, Step, Value, Workspace, database_query, shown_id,
@@ -91,25 +92,33 @@ pub(crate) fn known<'a>(fields: &'a [Field], field: &FieldId) -> Option<&'a Fiel
     fields.iter().find(|known| known.id == *field)
 }
 
-pub(crate) fn quoted(text: &str) -> String {
+fn short(text: &str) -> String {
     let more = match text.chars().count() > LONGEST_VALUE {
         true => "…",
         false => "",
     };
-    format!("“{}{more}”", plain(text))
+    on_one_line(text, LONGEST_VALUE) + more
+}
+
+pub(crate) fn quoted(name: &str) -> String {
+    told_name::quoted(&short(name))
+}
+
+fn value(text: &str) -> String {
+    told_name::quoted_value(&short(text))
 }
 
 pub(crate) fn condition_text(fields: &[Field], condition: &Filter) -> String {
     let Some(field) = known(fields, &condition.field) else {
         return "a deleted field is met".into();
     };
-    let shown = |value: &Cell| match value {
+    let shown = |cell: &Cell| match cell {
         Cell::Number(number) if !field.prefix.is_empty() => {
-            quoted(&shown_id::written(&field.prefix, *number as u64))
+            value(&shown_id::written(&field.prefix, *number as u64))
         }
         Cell::Links(rows) if rows.len() == 1 => "the chosen row".into(),
         Cell::Links(rows) => format!("the {} chosen rows", rows.len()),
-        _ => quoted(&value_of(Some(value), field).to_string()),
+        _ => value(&value_of(Some(cell), field).to_string()),
     };
     let checked = |yes: bool| if yes { "is checked" } else { "is not checked" }.to_owned();
     let dated = |value: &Cell| matches!(value, Cell::Date(_));
@@ -124,12 +133,12 @@ pub(crate) fn condition_text(fields: &[Field], condition: &Filter) -> String {
         Match::AnyOf(values) => format!("contains any of {}", shown(values)),
         Match::AllOf(values) => format!("contains all of {}", shown(values)),
         Match::NoneOf(values) => format!("contains none of {}", shown(values)),
-        Match::Contains(text) => format!("contains {}", quoted(text)),
+        Match::Contains(text) => format!("contains {}", value(text)),
         Match::Above(value) if dated(value) => format!("is after {}", shown(value)),
         Match::Below(value) if dated(value) => format!("is before {}", shown(value)),
         Match::Above(value) => format!("is more than {}", shown(value)),
         Match::Below(value) => format!("is less than {}", shown(value)),
-        Match::Between(from, to) => format!("is between {} and {}", quoted(from), quoted(to)),
+        Match::Between(from, to) => format!("is between {} and {}", value(from), value(to)),
     };
     format!("{} {said}", quoted(&field.name))
 }

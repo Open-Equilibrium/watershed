@@ -381,7 +381,7 @@ impl<S: Store> Workspace<S> {
                     SkipReason::FormulaError(_) => "was skipped:",
                 };
                 let reason = reason.text(&fields);
-                return Err(Error::Refused(format!("“{what}” {does} {reason}")));
+                return Err(Error::Refused(format!("{} {does} {reason}", quoted(&what))));
             }
             let title = this.title_for(&automation.role, table, row)?;
             Ok((title, this.assign_message(automation, table, row, id)?))
@@ -392,7 +392,8 @@ impl<S: Store> Workspace<S> {
         match self.permitted(automation, &kept.table) {
             Ok(()) => Ok(None),
             Err(Error::Denied { capability, table }) => Ok(Some(format!(
-                "its Role no longer allows {capability} on “{table}”"
+                "its Role no longer allows {capability} on {}",
+                quoted(&table)
             ))),
             Err(Error::NotFound) => Ok(Some(
                 "its Role, or something it uses, was deleted".to_owned(),

@@ -39,21 +39,28 @@ impl ToldName {
 }
 
 pub(crate) fn quoted(name: &str) -> String {
-    let shown: String = name
-        .chars()
-        .filter_map(|letter| match letter {
-            '“' | '”' | '„' | '‟' => Some('"'),
-            '\n' | '\r' | '\t' | '\u{2028}' | '\u{2029}' => Some(' '),
-            letter if letter.is_control() || turns(letter) => None,
-            letter => Some(letter),
-        })
-        .collect();
+    let shown = unposed(name);
     let shown = if shown.trim().is_empty() {
         "Untitled"
     } else {
         &shown
     };
     format!("“{shown}”")
+}
+
+pub(crate) fn quoted_value(value: &str) -> String {
+    format!("“{}”", unposed(value))
+}
+
+fn unposed(text: &str) -> String {
+    text.chars()
+        .filter_map(|letter| match letter {
+            '“' | '”' | '„' | '‟' => Some('"'),
+            '\n' | '\r' | '\t' | '\u{2028}' | '\u{2029}' => Some(' '),
+            letter if letter.is_control() || turns(letter) => None,
+            letter => Some(letter),
+        })
+        .collect()
 }
 
 fn turns(letter: char) -> bool {

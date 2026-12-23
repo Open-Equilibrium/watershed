@@ -190,10 +190,6 @@ pub(crate) fn on_one_line(text: &str, most: usize) -> String {
     kept.chars().take(most).collect()
 }
 
-pub(crate) fn plain(name: &str) -> String {
-    on_one_line(&name.replace(['“', '”', '"', '„', '‟'], ""), MAX_FIELD_NAME)
-}
-
 impl Worker {
     pub(crate) fn label(&self) -> &str {
         self.agent.as_ref().map_or("Thread", |agent| &agent.name)
@@ -414,10 +410,11 @@ pub(crate) fn agent_name<'a>(taken: impl Iterator<Item = &'a str>) -> String {
     name
 }
 
-fn named(task: &str, database: &Database) -> String {
+pub(crate) fn named(task: &str, database: &Database) -> String {
     fill(task, |id| {
         let known = database.fields.iter().find(|field| field.id.as_str() == id);
-        let name = known.map_or_else(String::new, |field| plain(&field.name));
-        format!("the field “{name}”")
+        let name = known.map_or("", |field| &field.name);
+        let name = told_name::quoted(&on_one_line(name, MAX_FIELD_NAME));
+        format!("the field {name}")
     })
 }
