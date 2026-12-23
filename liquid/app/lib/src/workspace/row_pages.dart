@@ -34,7 +34,9 @@ class RowPages(
 
   BridgeRowPage? known(String table, String row) {
     for (final place in _known.values) {
-      if (place.table == table && place.row == row) return place;
+      if (place.table == table && place.row == row && place.movedTo == null) {
+        return place;
+      }
     }
     return null;
   }

@@ -15,6 +15,7 @@ import 'cell_values.dart';
 import 'field_panel.dart' show fieldKindIcon;
 import 'link_menu.dart';
 import 'lookup.dart';
+import 'moved_rows.dart' show movedLinks;
 import 'table_cells.dart';
 import 'table_data.dart';
 import 'workspace_state.dart';
@@ -242,6 +243,7 @@ class _RowFieldsState() extends State<RowFields> {
                 ),
                 null => null,
               },
+              moved: movedLinks(_data.views.state, field),
             ),
     );
   }

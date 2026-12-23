@@ -12,6 +12,7 @@ import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'agent_review.dart';
+import 'automations.dart' show tableName;
 import 'block_insert.dart';
 import 'cell_values.dart';
 import 'follow.dart';
@@ -52,6 +53,7 @@ class _RowPageState() extends State<RowPage> {
   StreamSubscription<BridgeChange>? _followed;
   BridgeDatabase? _database;
   BridgeRow? _row;
+  BridgeRowPage? _earlier;
   var _gone = false;
   int _reads = 0;
 
@@ -67,6 +69,7 @@ class _RowPageState() extends State<RowPage> {
       _state.workspace,
       BridgeResource(kind: .table, block: _table),
     ).listen((_) => unawaited(_read()), onError: _state.readFailed);
+    if (!widget.version) unawaited(_readEarlier());
   }
 
   @override
@@ -80,6 +83,15 @@ class _RowPageState() extends State<RowPage> {
 
   void _changed() {
     if (mounted) setState(() {});
+  }
+
+  Future<void> _readEarlier() async {
+    try {
+      final answer = await _state.read(query(.rowPage, page: widget.open.page));
+      if (mounted) setState(() => _earlier = answer.earlierPage);
+    } on Object catch (error) {
+      _state.readFailed(error);
+    }
   }
 
   Future<void> _read() async {
@@ -147,6 +159,18 @@ class _RowPageState() extends State<RowPage> {
               onPast: intoText,
             ),
           ),
+        if (_earlier case final earlier?)
+          Align(
+            alignment: .centerStart,
+            child: GhostButton(
+              key: const Key('earlier page'),
+              icon: LucideIcons.history,
+              label:
+                  'Earlier comments and versions in '
+                  '${titled(_state.areas.value.byId(earlier.area)?.name)}',
+              onPressed: () => _state.openRowPage(earlier),
+            ),
+          ),
         const SectionDivider(key: Key('row page rule')),
       ],
     );
@@ -182,8 +206,54 @@ class _RowPageState() extends State<RowPage> {
     );
   }
 
+  Widget _closed(BridgeRowPage place, String table) => WorkspacePage(
+    key: ValueKey('closed ${place.page}'),
+    state: _state,
+    open: widget.open,
+    version: true,
+    closed: true,
+    agents: widget.agents,
+    conversation: widget.conversation,
+    header: Padding(
+      padding: const .symmetric(horizontal: WsMetrics.space7),
+      child: WarningNotice(
+        'This row moved to ${tableName(_state, table)}. Its text, comments '
+        'and versions until then stay readable here.',
+        info: true,
+        actions: [
+          Row(
+            spacing: WsMetrics.space2,
+            children: [
+              GhostButton(
+                label: 'Open the row',
+                focusable: true,
+                onPressed: () =>
+                    unawaited(_state.openRow(place.table, place.row)),
+              ),
+              GhostButton(
+                label: 'Page history',
+                focusable: true,
+                onPressed: () => _state.pageHistory.value = place.page,
+              ),
+            ],
+          ),
+        ],
+      ),
+    ),
+    row: (
+      written: true,
+      titled: (_, title) => title,
+      fields: (_, _) => const SectionDivider(key: Key('row page rule')),
+      start: (_, _) => null,
+    ),
+  );
+
   @override
   Widget build(BuildContext context) {
+    if (_state.rowPages[widget.open.page] case final place?
+        when !widget.version) {
+      if (place.movedTo case final table?) return _closed(place, table);
+    }
     if (_gone) {
       return const Padding(
         padding: .all(WsMetrics.space7),

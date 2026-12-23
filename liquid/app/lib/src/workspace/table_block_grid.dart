@@ -320,6 +320,7 @@ extension _TableBlockGrid on _TableBlockState {
         final table? => (row) => unawaited(_state.openRow(table, row)),
         null => null,
       },
+      moved: movedLinks(_state, field),
     );
 
     Widget line({

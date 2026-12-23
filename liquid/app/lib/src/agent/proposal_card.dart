@@ -1,9 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../controls.dart';
 import '../owned_subtree.dart';
 import '../rust/api/workspace.dart';
 import '../session/session_state.dart';
+import '../workspace/moved_rows.dart' show tellWork;
 import 'agent_card_frame.dart';
 import 'agent_cards.dart';
 
@@ -44,6 +47,12 @@ class const ProposalCard({
       );
       if (allow != true || !context.mounted) return;
     }
-    await cards.approve(thread, proposal);
+    await cards.approve(
+      thread,
+      proposal,
+      busy: (agents, work) {
+        if (context.mounted) unawaited(tellWork(context, agents, work));
+      },
+    );
   }
 }

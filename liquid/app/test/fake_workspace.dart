@@ -458,7 +458,12 @@ class FakeWorkspace() implements LiquidWorkspace {
           state: .ready,
         ),
     ]);
-    return const BridgeApplied(action: 'mention', elements: [], ran: []);
+    return const BridgeApplied(
+      action: 'mention',
+      rows: [],
+      elements: [],
+      ran: [],
+    );
   }
 
   @override
@@ -497,6 +502,13 @@ class FakeWorkspace() implements LiquidWorkspace {
   final grantRevoked = <String>[];
   var proposals = <BridgeProposal>[];
   final approved = <String>[];
+  var workersProposed = const <BridgeWorker>[];
+
+  @override
+  Future<List<BridgeWorker>> proposedWorkers({
+    required String proposal,
+  }) async => workersProposed;
+
   final proposalDenied = <String>[];
 
   void _settleProposal(String id) {
@@ -799,6 +811,7 @@ class FakeWorkspace() implements LiquidWorkspace {
   }) => BridgeApplied(
     comment: comment,
     action: _id(),
+    rows: const [],
     area: area,
     page: page,
     block: block,

@@ -7,6 +7,7 @@ import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'formula_text.dart';
+import 'moved_rows.dart' show MovedLinks;
 import 'row_page_mark.dart';
 
 List<Suggestion> linkedSuggestions(BridgeDatabase database) => [
@@ -22,6 +23,7 @@ class const LinkChips({
   super.key,
   required final List<BridgeLinkedRow> links,
   final ValueChanged<String>? onOpen,
+  final MovedLinks? moved,
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
@@ -30,7 +32,7 @@ class const LinkChips({
       spacing: WsMetrics.space1,
       runSpacing: WsMetrics.space1,
       children: [
-        for (final link in links)
+        for (final link in links) ...[
           _opened(
             link,
             Container(
@@ -64,6 +66,17 @@ class const LinkChips({
               ),
             ),
           ),
+          if ((link.table, moved) case (final table?, final moved?))
+            Tooltip(
+              message:
+                  'New links are picked from ${moved.from} only. Sums over '
+                  'this field count ${moved.from} rows.',
+              child: Text(
+                'now in ${moved.named(table)}',
+                style: smallStyle(ws.textMuted),
+              ),
+            ),
+        ],
       ],
     );
   }

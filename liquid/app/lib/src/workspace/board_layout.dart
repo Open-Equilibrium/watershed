@@ -13,6 +13,7 @@ import 'cell_values.dart';
 import 'card_layout.dart';
 import 'comments.dart' show CommentCount;
 import 'joined_data.dart';
+import 'moved_rows.dart' show movedLinks;
 import 'new_row_entry.dart';
 import 'row_page_mark.dart';
 import 'table_data.dart';
@@ -285,6 +286,7 @@ class _BoardLayoutState() extends CardLayoutState<BoardLayout> {
                     options: options,
                     numbers: data.numbers,
                     days: days,
+                    moved: movedLinks(data.views.state, field),
                   ),
                 ),
               ),

@@ -32,6 +32,8 @@ import 'formula_text.dart';
 import 'joined_data.dart';
 import 'joined_dialogs.dart';
 import 'joined_menus.dart';
+import 'move_rows.dart';
+import 'moved_rows.dart' show movedLinks;
 import 'new_row_entry.dart';
 import 'link_cells.dart';
 import 'lookup.dart';
@@ -382,6 +384,7 @@ class _TableBlockState()
       null => null,
     },
     insert: _insertRow,
+    move: _moveRow,
     remove: _removeRow,
     open: _openRow,
   )..addListener(_menusChanged);

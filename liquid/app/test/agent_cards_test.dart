@@ -5,6 +5,7 @@ import 'package:liquid/src/menu.dart';
 import 'package:liquid/src/rust/api/agents.dart';
 import 'package:liquid/src/rust/api/history.dart';
 import 'package:liquid/src/rust/api/role.dart';
+import 'package:liquid/src/rust/api/session.dart' show BridgeThreadSummary;
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/workspace/markdown_view.dart';
@@ -13,6 +14,7 @@ import 'fake_backend.dart';
 import 'fake_workspace.dart';
 import 'focus_kit.dart';
 import 'page_kit.dart';
+import 'row_agents_kit.dart' show workerOf;
 
 const _lisbon = BridgeArea(id: 'area-lisbon', name: 'Lisbon');
 
@@ -102,9 +104,11 @@ Future<_Chat> _chat(
   List<BridgeProposal> proposals = const [],
   Map<String, BridgeApp> drafts = const {},
   List<BridgeAgent> agents = const [],
+  List<BridgeThreadSummary> threads = const [],
   bool persistent = true,
 }) async {
   final host = FakeAgentHost(session: FakeSession(id: 'thread-scribe'))
+    ..threadList = threads
     ..agentList = [
       if (persistent) agentOf('scribe', thread: 'thread-scribe'),
       ...agents,
@@ -249,6 +253,31 @@ void main() {
       expect(chat.kit.fake.approved, ['proposal-1']);
       expectNone(find.text('scribe proposes a change'));
       expectOne(find.text('Allowed · Delete the Page “Lisbon”'));
+    },
+  );
+
+  testWidgets(
+    'a proposed move is not approved while a thread works on its row',
+    (tester) async {
+      final chat = await _chat(
+        tester,
+        proposals: [
+          _proposal('proposal-1', 'thread-scribe', 'Move APP-1 to Requests'),
+        ],
+        threads: [threadOf('fix', title: 'Fix the export', running: true)],
+      );
+      chat.kit.fake.workersProposed = [workerOf('fix', host: _here)];
+      await tester.pumpAndSettle();
+
+      await tap(tester, find.text('Allow'));
+      expectOne(find.textContaining('The thread “Fix the export” on This Mac'));
+      expectOne(find.widgetWithText(PrimaryButton, 'Open thread'));
+      expect(chat.kit.fake.approved, isEmpty);
+      await tap(tester, find.text('Close'));
+
+      chat.kit.fake.workersProposed = const [];
+      await tap(tester, find.text('Allow'));
+      expect(chat.kit.fake.approved, ['proposal-1']);
     },
   );
 

@@ -68,7 +68,8 @@ void main() {
 
     state.readFailed('disk I/O error');
     final sent = <(NoticeLevel, String)>[];
-    state.notify = (level, text, {undo, open}) => sent.add((level, text));
+    state.notify = (level, text, {undo, open, openLabel}) =>
+        sent.add((level, text));
     core.refuse = 'the replica is read-only';
     await expectLater(state.rename(page, 'B'), throwsA(isA<String>()));
     expect(sent.single, (
@@ -107,7 +108,8 @@ void main() {
       final (core, state, page) = await startedPage();
       await state.readPages(state.areas.value.single.id);
       final sent = <(NoticeLevel, String)>[];
-      state.notify = (level, text, {undo, open}) => sent.add((level, text));
+      state.notify = (level, text, {undo, open, openLabel}) =>
+          sent.add((level, text));
       core.refuseKinds = {.duplicatePage, .createPageFrom};
       await state.duplicatePage(page);
       await state.newPageFrom(state.areas.value.single.id, page);
@@ -133,7 +135,8 @@ void main() {
         layout: null,
       );
       final sent = <(NoticeLevel, String)>[];
-      state.notify = (level, text, {undo, open}) => sent.add((level, text));
+      state.notify = (level, text, {undo, open, openLabel}) =>
+          sent.add((level, text));
       expect(problem, isNull);
       expect(sent, [
         (NoticeLevel.error, 'Liquid could not link liq: the folder is a file'),

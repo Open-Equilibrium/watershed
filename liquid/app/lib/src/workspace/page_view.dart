@@ -26,6 +26,7 @@ import 'explorer.dart';
 import 'lookup.dart';
 import 'page_delete.dart';
 import 'row_delete.dart';
+import 'row_menu.dart' show moveToRow;
 import 'media_block.dart';
 import 'agent_review.dart';
 import 'arrange_bar.dart';
@@ -40,6 +41,7 @@ import 'table_block.dart';
 import 'section_block.dart';
 import 'wheel_latch.dart';
 import 'whiteboard_block.dart';
+import 'move_rows.dart';
 import 'page_edited.dart';
 import 'page_icon.dart';
 import 'paste.dart' show writeClipboard;
@@ -58,6 +60,7 @@ class const WorkspacePage({
   required final WorkspaceState state,
   required final OpenPage open,
   final bool version = false,
+  final bool closed = false,
   final BridgeVersionMarks? marks,
   final Map<String, int> shownElsewhere = const {},
   final List<HostAgent> agents = const [],
@@ -99,9 +102,9 @@ class _WorkspacePageState() extends State<WorkspacePage> {
       ? null
       : (PageReview(widget.state, widget.open.page, widget.agents)
           ..addListener(() => _reveal()));
-  late final _comments = widget.version
+  late final _comments = widget.version && !widget.closed
       ? null
-      : PageComments(widget.state, widget.open.page);
+      : PageComments(widget.state, widget.open.page, closed: widget.closed);
   String? _revealed;
 
   final _scroll = ScrollController();
@@ -726,7 +729,9 @@ class _WorkspacePageState() extends State<WorkspacePage> {
     final page = Column(
       crossAxisAlignment: .stretch,
       children: [
-        if (!widget.version)
+        if (widget.closed)
+          ?widget.header
+        else if (!widget.version)
           ValueListenableBuilder(
             valueListenable: _views.arranging,
             builder: (context, arranging, _) => arranging
@@ -756,7 +761,10 @@ class _WorkspacePageState() extends State<WorkspacePage> {
               Positioned.fill(
                 child: WheelPage(
                   scroll: _scroll,
-                  child: _content(ws, firstLine),
+                  child: ExcludeFocus(
+                    excluding: widget.closed,
+                    child: _content(ws, firstLine),
+                  ),
                 ),
               ),
               if (_review case final review?)
@@ -837,64 +845,68 @@ class _WorkspacePageState() extends State<WorkspacePage> {
               WsMetrics.reviewMargin,
               WsMetrics.space8,
             ),
-            sliver: SliverMainAxisGroup(
-              slivers: [
-                if (_views.count == 0)
-                  SliverToBoxAdapter(
-                    key: const ValueKey('first line'),
-                    child: _column(
-                      Column(
-                        crossAxisAlignment: .stretch,
-                        children: [
-                          BlankLineInk(views: _views, child: firstLine),
-                          ?widget.row?.start(context, _views),
-                        ],
+            sliver: SliverIgnorePointer(
+              ignoring: widget.closed,
+              sliver: SliverMainAxisGroup(
+                slivers: [
+                  if (_views.count == 0 && !widget.closed)
+                    SliverToBoxAdapter(
+                      key: const ValueKey('first line'),
+                      child: _column(
+                        Column(
+                          crossAxisAlignment: .stretch,
+                          children: [
+                            BlankLineInk(views: _views, child: firstLine),
+                            ?widget.row?.start(context, _views),
+                          ],
+                        ),
                       ),
                     ),
-                  ),
-                if (_views.arranged || _views.arranging.value)
-                  ArrangedPage(
-                    key: const ValueKey('arranged'),
-                    views: _views,
-                    block: _block,
-                  )
-                else
-                  SliverList.builder(
-                    key: const ValueKey('Blocks'),
-                    itemCount: _views.count ?? 0,
-                    findChildIndexCallback: (key) =>
-                        _views.indexOf((key as ValueKey<String>).value),
-                    itemBuilder: (context, index) {
-                      final view = _views.at(index);
-                      if (view == null) {
-                        return const SizedBox(height: WsMetrics.lhProse);
-                      }
-                      return _Floor(
-                        key: ValueKey(view.id),
-                        floor: _views.floorOf(view.id) ?? 0,
-                        onHeight: (height) => _views.measured(view.id, height),
-                        onAttach: (box) => _views.placed(view.id, box),
-                        onDetach: (box) => _views.unplaced(view.id, box),
-                        child: ValueListenableBuilder(
-                          valueListenable: _views.blockRange,
-                          builder: (context, _, child) => ColoredBox(
-                            color: _views.inRange(view.id)
-                                ? ws.selected
-                                : Colors.transparent,
-                            child: child,
+                  if (_views.arranged || _views.arranging.value)
+                    ArrangedPage(
+                      key: const ValueKey('arranged'),
+                      views: _views,
+                      block: _block,
+                    )
+                  else
+                    SliverList.builder(
+                      key: const ValueKey('Blocks'),
+                      itemCount: _views.count ?? 0,
+                      findChildIndexCallback: (key) =>
+                          _views.indexOf((key as ValueKey<String>).value),
+                      itemBuilder: (context, index) {
+                        final view = _views.at(index);
+                        if (view == null) {
+                          return const SizedBox(height: WsMetrics.lhProse);
+                        }
+                        return _Floor(
+                          key: ValueKey(view.id),
+                          floor: _views.floorOf(view.id) ?? 0,
+                          onHeight: (height) =>
+                              _views.measured(view.id, height),
+                          onAttach: (box) => _views.placed(view.id, box),
+                          onDetach: (box) => _views.unplaced(view.id, box),
+                          child: ValueListenableBuilder(
+                            valueListenable: _views.blockRange,
+                            builder: (context, _, child) => ColoredBox(
+                              color: _views.inRange(view.id)
+                                  ? ws.selected
+                                  : Colors.transparent,
+                              child: child,
+                            ),
+                            child: _block(
+                              view,
+                              index,
+                              wide: false,
+                              flow: true,
+                              keyed: false,
+                            ),
                           ),
-                          child: _block(
-                            view,
-                            index,
-                            wide: false,
-                            flow: true,
-                            keyed: false,
-                          ),
-                        ),
-                      );
-                    },
-                  ),
-              ],
+                        );
+                      },
+                    ),
+                ],
+              ),
             ),
           ),
           if (_comments case final comments?) ...[
@@ -902,7 +914,9 @@ class _WorkspacePageState() extends State<WorkspacePage> {
               child: GestureDetector(
                 key: const Key('page end'),
                 behavior: .opaque,
-                onTap: _views.arranging.value ? null : _tailTapped,
+                onTap: _views.arranging.value || widget.closed
+                    ? null
+                    : _tailTapped,
                 child: const SizedBox(height: _beforeComments),
               ),
             ),
@@ -923,7 +937,9 @@ class _WorkspacePageState() extends State<WorkspacePage> {
               child: GestureDetector(
                 key: const Key('page-tail'),
                 behavior: .opaque,
-                onTap: _views.arranging.value ? null : _tailTapped,
+                onTap: _views.arranging.value || widget.closed
+                    ? null
+                    : _tailTapped,
                 child: SizedBox(
                   width: .infinity,
                   height: math.max(
@@ -1201,7 +1217,16 @@ class const _Breadcrumb({
                             ),
                           ),
                         const MenuDivider(),
-                        if (ofRow)
+                        if (ofRow) ...[
+                          moveToRow(
+                            () => choose(
+                              () => unawaited(
+                                moveRows(context, state, open.rowOf!, [
+                                  open.row!,
+                                ]),
+                              ),
+                            ),
+                          ),
                           MenuRow(
                             key: const Key('delete row'),
                             icon: LucideIcons.trash,
@@ -1217,8 +1242,8 @@ class const _Breadcrumb({
                                 ),
                               ),
                             ),
-                          )
-                        else
+                          ),
+                        ] else
                           MenuRow(
                             key: const Key('delete page'),
                             icon: LucideIcons.trash,

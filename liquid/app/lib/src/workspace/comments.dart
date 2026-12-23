@@ -23,8 +23,11 @@ const _avatar = 28.0;
 const _answerIndent = 36.0;
 const _loadedAtOnce = 500;
 
-class PageComments(final WorkspaceState state, final String page)
-    extends ChangeNotifier {
+class PageComments(
+  final WorkspaceState state,
+  final String page, {
+  final bool closed = false,
+}) extends ChangeNotifier {
   this {
     _changes = follow(
       state.workspace,
@@ -242,6 +245,9 @@ class const CommentsSliver({
     listenable: comments,
     builder: (context, _) {
       final shown = comments.shown;
+      if (comments.closed && comments.open + comments.resolved == 0) {
+        return const SliverToBoxAdapter();
+      }
       return SliverMainAxisGroup(
         slivers: [
           SliverToBoxAdapter(
@@ -300,19 +306,20 @@ class const CommentsSliver({
               );
             },
           ),
-          SliverToBoxAdapter(
-            child: column(
-              CommentBox(
-                key: const Key('write comment'),
-                state: comments.state,
-                draft: 'page ${comments.page}',
-                hint: 'Write a comment…',
-                send: 'Comment',
-                focusNode: comments.writing,
-                onSend: comments.add,
+          if (!comments.closed)
+            SliverToBoxAdapter(
+              child: column(
+                CommentBox(
+                  key: const Key('write comment'),
+                  state: comments.state,
+                  draft: 'page ${comments.page}',
+                  hint: 'Write a comment…',
+                  send: 'Comment',
+                  focusNode: comments.writing,
+                  onSend: comments.add,
+                ),
               ),
             ),
-          ),
         ],
       );
     },
@@ -477,19 +484,20 @@ class _CommentViewState() extends State<_CommentView> {
                               ),
                             ],
                           ),
-                          PositionedDirectional(
-                            end: 0,
-                            child: Opacity(
-                              opacity: _hovered || _focused || _menuOpen
-                                  ? 1
-                                  : 0,
-                              alwaysIncludeSemantics: true,
-                              child: DecoratedBox(
-                                decoration: roundedBox(ws.surface),
-                                child: _actions(context),
+                          if (!comments.closed)
+                            PositionedDirectional(
+                              end: 0,
+                              child: Opacity(
+                                opacity: _hovered || _focused || _menuOpen
+                                    ? 1
+                                    : 0,
+                                alwaysIncludeSemantics: true,
+                                child: DecoratedBox(
+                                  decoration: roundedBox(ws.surface),
+                                  child: _actions(context),
+                                ),
                               ),
                             ),
-                          ),
                         ],
                       ),
                     ),
