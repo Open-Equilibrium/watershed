@@ -32124,6 +32124,7 @@ impl SseDecode for crate::api::workspace::BridgeProposal {
         let mut var_thread = <Option<String>>::sse_decode(deserializer);
         let mut var_sensitive =
             <Option<crate::api::role::BridgeSensitive>>::sse_decode(deserializer);
+        let mut var_moves = <bool>::sse_decode(deserializer);
         let mut var_at = <i64>::sse_decode(deserializer);
         let mut var_description = <String>::sse_decode(deserializer);
         let mut var_template = <Option<String>>::sse_decode(deserializer);
@@ -32137,6 +32138,7 @@ impl SseDecode for crate::api::workspace::BridgeProposal {
             host: var_host,
             thread: var_thread,
             sensitive: var_sensitive,
+            moves: var_moves,
             at: var_at,
             description: var_description,
             template: var_template,
@@ -53010,6 +53012,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::workspace::BridgeProposal {
             self.host.into_into_dart().into_dart(),
             self.thread.into_into_dart().into_dart(),
             self.sensitive.into_into_dart().into_dart(),
+            self.moves.into_into_dart().into_dart(),
             self.at.into_into_dart().into_dart(),
             self.description.into_into_dart().into_dart(),
             self.template.into_into_dart().into_dart(),
@@ -64088,6 +64091,7 @@ impl SseEncode for crate::api::workspace::BridgeProposal {
         <Option<String>>::sse_encode(self.host, serializer);
         <Option<String>>::sse_encode(self.thread, serializer);
         <Option<crate::api::role::BridgeSensitive>>::sse_encode(self.sensitive, serializer);
+        <bool>::sse_encode(self.moves, serializer);
         <i64>::sse_encode(self.at, serializer);
         <String>::sse_encode(self.description, serializer);
         <Option<String>>::sse_encode(self.template, serializer);

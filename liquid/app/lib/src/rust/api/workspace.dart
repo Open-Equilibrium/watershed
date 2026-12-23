@@ -1203,6 +1203,7 @@ class BridgeProposal {
   final String? host;
   final String? thread;
   final BridgeSensitive? sensitive;
+  final bool moves;
   final PlatformInt64 at;
   final String description;
   final String? template;
@@ -1217,6 +1218,7 @@ class BridgeProposal {
     this.host,
     this.thread,
     this.sensitive,
+    required this.moves,
     required this.at,
     required this.description,
     this.template,
@@ -1233,6 +1235,7 @@ class BridgeProposal {
       host.hashCode ^
       thread.hashCode ^
       sensitive.hashCode ^
+      moves.hashCode ^
       at.hashCode ^
       description.hashCode ^
       template.hashCode ^
@@ -1251,6 +1254,7 @@ class BridgeProposal {
           host == other.host &&
           thread == other.thread &&
           sensitive == other.sensitive &&
+          moves == other.moves &&
           at == other.at &&
           description == other.description &&
           template == other.template &&

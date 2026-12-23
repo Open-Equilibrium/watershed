@@ -347,6 +347,7 @@ void main() {
 
       Future<void> allow() async {
         await tap(tester, find.text('Allow'));
+        expectOne(find.text('Allow this move?'));
         await tap(tester, find.widgetWithText(DangerButton, 'Allow'));
       }
 

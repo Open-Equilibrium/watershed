@@ -65,6 +65,10 @@ mirrors! {
             .iter()
             .find_map(|step| liquid_core::sensitive_kind(&step.mutation))
             .mirror(),
+        moves: proposal
+            .steps
+            .iter()
+            .all(|step| matches!(step.mutation, liquid_core::Mutation::MoveRows { .. })),
         template: proposal.template().map(|from| from.template.to_string()),
         title: proposal.template().and_then(|from| from.title.map(str::to_owned)),
         area: proposal.template().map(|from| from.area.to_string()),

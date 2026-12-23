@@ -27706,21 +27706,22 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   BridgeProposal dco_decode_bridge_proposal(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 12)
-      throw Exception('unexpected arr length: expect 12 but see ${arr.length}');
+    if (arr.length != 13)
+      throw Exception('unexpected arr length: expect 13 but see ${arr.length}');
     return BridgeProposal(
       id: dco_decode_String(arr[0]),
       actor: dco_decode_bridge_actor(arr[1]),
       host: dco_decode_opt_String(arr[2]),
       thread: dco_decode_opt_String(arr[3]),
       sensitive: dco_decode_opt_box_autoadd_bridge_sensitive(arr[4]),
-      at: dco_decode_i_64(arr[5]),
-      description: dco_decode_String(arr[6]),
-      template: dco_decode_opt_String(arr[7]),
-      title: dco_decode_opt_String(arr[8]),
-      area: dco_decode_opt_String(arr[9]),
-      under: dco_decode_opt_String(arr[10]),
-      joins: dco_decode_opt_String(arr[11]),
+      moves: dco_decode_bool(arr[5]),
+      at: dco_decode_i_64(arr[6]),
+      description: dco_decode_String(arr[7]),
+      template: dco_decode_opt_String(arr[8]),
+      title: dco_decode_opt_String(arr[9]),
+      area: dco_decode_opt_String(arr[10]),
+      under: dco_decode_opt_String(arr[11]),
+      joins: dco_decode_opt_String(arr[12]),
     );
   }
 
@@ -41142,6 +41143,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_sensitive = sse_decode_opt_box_autoadd_bridge_sensitive(
       deserializer,
     );
+    var var_moves = sse_decode_bool(deserializer);
     var var_at = sse_decode_i_64(deserializer);
     var var_description = sse_decode_String(deserializer);
     var var_template = sse_decode_opt_String(deserializer);
@@ -41155,6 +41157,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       host: var_host,
       thread: var_thread,
       sensitive: var_sensitive,
+      moves: var_moves,
       at: var_at,
       description: var_description,
       template: var_template,
@@ -56964,6 +56967,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_opt_String(self.host, serializer);
     sse_encode_opt_String(self.thread, serializer);
     sse_encode_opt_box_autoadd_bridge_sensitive(self.sensitive, serializer);
+    sse_encode_bool(self.moves, serializer);
     sse_encode_i_64(self.at, serializer);
     sse_encode_String(self.description, serializer);
     sse_encode_opt_String(self.template, serializer);

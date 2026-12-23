@@ -375,6 +375,7 @@ pub struct BridgeProposal {
     pub host: Option<String>,
     pub thread: Option<String>,
     pub sensitive: Option<BridgeSensitive>,
+    pub moves: bool,
     pub at: i64,
     pub description: String,
     pub template: Option<String>,

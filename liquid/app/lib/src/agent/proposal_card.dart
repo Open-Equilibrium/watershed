@@ -86,7 +86,9 @@ class _ProposalCardState() extends State<ProposalCard> {
       final allow = await showOwnedDialog<bool>(
         context: context,
         builder: (context) => DangerDialog(
-          title: kind == .deletion
+          title: proposal.moves
+              ? 'Allow this move?'
+              : kind == .deletion
               ? 'Allow this deletion?'
               : 'Allow this permission change?',
           action: 'Allow',
