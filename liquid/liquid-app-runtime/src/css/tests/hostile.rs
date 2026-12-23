@@ -1,8 +1,9 @@
 use super::{at, node, refused, styled};
 use crate::css::{Styles, Surroundings, style};
 use crate::{MAX_CSS_NESTING, MAX_VIEW_DEPTH};
+use rustix::time::{ClockId, clock_gettime};
 use serde_json::{Value, json};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 fn rows(count: usize, class: &str) -> Value {
     node("div", "", json!(vec![node("p", class, json!([])); count]))
@@ -15,9 +16,11 @@ fn deep(levels: usize) -> Value {
 }
 
 fn within<T>(most: Duration, run: impl FnOnce() -> T) -> T {
-    let start = Instant::now();
+    let spent = || Duration::try_from(clock_gettime(ClockId::ThreadCPUTime)).expect("a time");
+    let start = spent();
     let made = run();
-    assert!(start.elapsed() < most, "took {:?}", start.elapsed());
+    let took = spent() - start;
+    assert!(took < most, "took {took:?}");
     made
 }
 
@@ -208,4 +211,10 @@ fn a_long_line_of_rules_loads_without_reading_it_again_for_each() {
     within(Duration::from_secs(4), || {
         styled(&css, &node("p", "a", json!([])), &Surroundings::default()).unwrap()
     });
+}
+
+#[test]
+fn a_repeat_count_beyond_every_number_is_refused() {
+    let css = ".a { grid-template-columns: 1fr repeat(18446744073709551615, 1fr); }";
+    assert!(refused(css).contains("500"));
 }

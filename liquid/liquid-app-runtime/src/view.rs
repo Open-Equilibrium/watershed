@@ -221,7 +221,12 @@ impl View {
             };
             if ask.get(1).is_some_and(|what| what == "draw") {
                 self.canvas.theme(self.around.dark);
-                match self.canvas.check(&mut ask[4], &self.look) {
+                let sized = ask.len() == 5 && ask[2].is_number() && ask[3].is_number();
+                let drawn = match sized {
+                    true => self.canvas.check(&mut ask[4], &self.look),
+                    false => Err(run("a <canvas> has a width and a height in whole pixels")),
+                };
+                match drawn {
                     Ok(weight) => self.asks.draw(ask, weight)?,
                     Err(error) => {
                         self.survive(Err(error))?;
@@ -472,6 +477,9 @@ impl View {
 
     fn drawn(&mut self, message: &Value) -> Result<Value, AppError> {
         let mut info = message["frame"].clone();
+        if !info.is_object() {
+            return Err(run("a frame names its canvas and its size"));
+        }
         info["dark"] = json!(self.around.dark);
         info["reduced"] = json!(self.around.reduced);
         let asked = json!([message["canvas"], info]);
@@ -504,7 +512,7 @@ impl View {
         let then = sent["then"].as_array().into_iter().flatten().cloned();
         let (mut tree, mut refused, mut any) = (None, false, false);
         for mut step in std::iter::once(first).chain(then) {
-            if refused && step["default"] == true {
+            if refused && step["default"] == true || !step.is_object() {
                 break;
             }
             let target = step["target"].as_u64().and_then(|target| {

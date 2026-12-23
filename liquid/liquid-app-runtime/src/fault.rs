@@ -84,11 +84,12 @@ impl Faults {
         let mut hasher = DefaultHasher::new();
         promise.hash(&mut hasher);
         let promise = hasher.finish();
-        let mut rejected = self.rejected.borrow_mut();
-        match handled {
-            true => rejected.retain(|(held, _)| *held != promise),
-            false => rejected.push((promise, self.describe(ctx, reason))),
+        if handled {
+            let mut rejected = self.rejected.borrow_mut();
+            return rejected.retain(|(held, _)| *held != promise);
         }
+        let told = self.describe(ctx, reason);
+        self.rejected.borrow_mut().push((promise, told));
     }
 
     pub fn rejection(&self) -> Option<AppError> {

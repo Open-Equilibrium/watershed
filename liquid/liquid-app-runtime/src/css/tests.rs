@@ -112,15 +112,15 @@ fn anything_unsupported_names_its_line_the_value_and_an_alternative() {
         "a.css:1:6|ruby|inline-table|.a { display: ruby; }",
         "a.css:1:1|@import|import|@import \"b.css\";",
         "a.css:1:1|@scope|@scope|@scope (.a) { p { top: 0 } }",
-        "a.css:1:8|--nope|not defined|       .a { color: var(--nope); }",
+        "a.css:1:13|--nope|not defined|       .a { color: var(--nope); }",
         "a.css:1:6|internet|App's own files|.a { background: url(https://example.com/x.png); }",
         "a.css:1:6|internet|App's own files|.a { background-image: url(data:image/png;base64,AAAA); }",
-        "a.css:1:14|internet|App's own files|@font-face { font-family: x; src: url(//example.com/x.ttf); }",
+        "a.css:1:30|internet|App's own files|@font-face { font-family: x; src: url(//example.com/x.ttf); }",
         "a.css:1:14|content|background-image|.a::before { content: url(./x.png); }",
         "a.css:1:6|@keyframes|named spin|.a { animation: spin 1s; }",
-        "a.css:1:16|cannot change zoom|scale|@keyframes x { to { zoom: 2 } } .a { animation: x 1s; }",
-        "a.css:1:16|cannot change color-scheme|background|@keyframes x { to { color-scheme: dark } } .a { animation: x 1s; }",
-        "a.css:1:16|cannot change --turn|rotate|@keyframes x { to { --turn: 1deg } } .a { animation: x 1s; }",
+        "a.css:1:21|cannot change zoom|scale|@keyframes x { to { zoom: 2 } } .a { animation: x 1s; }",
+        "a.css:1:21|cannot change color-scheme|background|@keyframes x { to { color-scheme: dark } } .a { animation: x 1s; }",
+        "a.css:1:21|cannot change --turn|rotate|@keyframes x { to { --turn: 1deg } } .a { animation: x 1s; }",
         "a.css:1:6|blur|200|.a { filter: blur(5000px); }",
         "a.css:1:6|grid|500|.a { grid-template-columns: repeat(100000, 1fr); }",
         "a.css:1:6|border-spacing|negative|.a { border-spacing: -1px; }",
@@ -141,10 +141,7 @@ fn anything_unsupported_names_its_line_the_value_and_an_alternative() {
                 "{case}\n{seen}"
             );
         }
-        assert!(
-            seen.contains(parts[0].rsplit_once(':').unwrap().0),
-            "{case}\n{seen}"
-        );
+        assert!(seen.contains(&format!("{}:", parts[0])), "{case}\n{seen}");
     }
 }
 

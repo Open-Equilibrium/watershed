@@ -296,7 +296,7 @@ fn template(value: &[Token], context: &Context) -> Outcome<Json> {
                 match trimmed(&args[..comma]) {
                     [Token::Number(times)] if times.fract() == 0.0 && *times >= 1.0 => {
                         let times = *times as usize;
-                        count += times.saturating_mul(tracks.len());
+                        count = times.saturating_mul(tracks.len()).saturating_add(count);
                         within(count)?;
                         list.push(json!({"repeat": times, "tracks": tracks, "lines": lines}));
                     }

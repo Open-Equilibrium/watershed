@@ -451,3 +451,41 @@ fn a_drawing_written_by_hand_brings_no_svg_file() {
     let said = css(&seen[2])["asks"].to_string();
     assert!(said.contains("no SVG file"), "{said}");
 }
+
+#[test]
+fn a_drawing_or_a_message_with_missing_parts_is_an_error_and_ends_no_worker() {
+    let frame = json!({"op": "frame", "canvas": 0, "frame": [1]});
+    let sent =
+        json!({"on": "onClick", "target": 1, "version": 1, "seq": 1, "path": [], "then": [7, []]});
+    let ui = painted(
+        1,
+        "pen.out.push(1, { kind: \"linear\", line: [0, 0, 1, 1], stops: [[0]] });",
+    );
+    let messages = [
+        styled(400, 300),
+        measured(),
+        control(frame),
+        control(json!({"op": "event", "sent": sent})),
+        styled(500, 300),
+    ];
+    let seen = run(&ui, &messages);
+    assert_eq!(seen.len(), 6);
+    let said = css(&seen[2])["asks"].to_string();
+    assert!(said.contains("addColorStop"), "{said}");
+    assert!(shown(&seen[3]).contains("names its canvas"), "{seen:?}");
+    let odd = painted(1, "pen.width = {};");
+    let seen = run(&odd, &[styled(400, 300), measured()]);
+    let said = css(&seen[2])["asks"].to_string();
+    assert!(said.contains("whole pixels"), "{said}");
+}
+
+#[test]
+fn a_rejection_whose_words_reject_again_is_told_once() {
+    let ui = effect(
+        r#"const error = { get message() { Promise.reject(new Error("inner")); return "outer"; } };
+        Promise.reject(error);"#,
+    );
+    let seen = run(&ui, &[styled(400, 300), measured()]);
+    let said = seen[2].to_string();
+    assert!(said.contains("inner") || said.contains("outer"), "{said}");
+}

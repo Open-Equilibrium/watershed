@@ -146,3 +146,16 @@ fn a_draft_is_checked_in_the_colours_of_liquid() {
     }
     assert_eq!(notes.len(), 2, "{notes:?}");
 }
+
+#[test]
+fn a_file_of_many_elements_on_one_line_is_reviewed_in_time() {
+    let ui = format!(
+        "export default () => <main>{{false && <>{}<video /></>}}</main>;",
+        format!("<b>{}</b>", "<i/>".repeat(500)).repeat(40)
+    );
+    let start = std::time::Instant::now();
+    let (errors, _) = reviewed(&ui, "");
+    assert!(errors[0].starts_with("ui.tsx:1:80"), "{errors:?}");
+    let took = start.elapsed();
+    assert!(took < std::time::Duration::from_secs(30), "{took:?}");
+}

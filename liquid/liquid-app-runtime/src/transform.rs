@@ -300,7 +300,7 @@ pub(crate) fn error_at(path: &str, source: &str, offset: usize, message: &str) -
     build_error(format!("{}: {message}", place(path, source, offset)))
 }
 
-pub(crate) fn place(path: &str, source: &str, offset: usize) -> String {
+fn place(path: &str, source: &str, offset: usize) -> String {
     let prefix = source.get(..offset).unwrap_or(source);
     let line = prefix.matches('\n').count() + 1;
     let last = prefix.rsplit('\n').next().unwrap_or(prefix);
@@ -309,9 +309,10 @@ pub(crate) fn place(path: &str, source: &str, offset: usize) -> String {
 }
 
 fn unused_name(scoping: &Scoping, name: &str) -> String {
+    let known: BTreeSet<&str> = scoping.symbol_names().collect();
     let mut candidate = name.to_owned();
     let mut taken = 0;
-    while scoping.symbol_names().any(|known| known == candidate) {
+    while known.contains(candidate.as_str()) {
         taken += 1;
         candidate = format!("__liquid_{name}_{taken}");
     }

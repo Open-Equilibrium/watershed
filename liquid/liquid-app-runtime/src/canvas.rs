@@ -135,8 +135,11 @@ impl Canvas {
             )));
         }
         for stop in stops {
-            numbers(&[stop[0].clone()])?;
-            self.colour(&mut stop[1])?;
+            let Some([at, colour]) = stop.as_array_mut().map(Vec::as_mut_slice) else {
+                return Err(run("addColorStop() takes a place from 0 to 1 and a colour"));
+            };
+            numbers(std::slice::from_ref(at))?;
+            self.colour(colour)?;
         }
         Ok(())
     }

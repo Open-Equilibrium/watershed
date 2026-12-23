@@ -1,4 +1,4 @@
-use crate::transform::place;
+use crate::css::places::Places;
 use oxc_allocator::Allocator;
 use oxc_ast::{
     AstKind,
@@ -39,6 +39,7 @@ fn read(path: &str, source: &str, found: &mut Vec<Written>) {
         .with_build_nodes(true)
         .build(&parsed.program)
         .semantic;
+    let places = Places::new(path, source);
     for node in semantic.nodes().iter() {
         let AstKind::JSXOpeningElement(element) = node.kind() else {
             continue;
@@ -63,7 +64,7 @@ fn read(path: &str, source: &str, found: &mut Vec<Written>) {
             }
         }
         found.push(Written {
-            place: place(path, source, element.span.start as usize),
+            place: places.of(element.span.start as usize),
             tag: tag.name.to_string(),
             known,
             named,

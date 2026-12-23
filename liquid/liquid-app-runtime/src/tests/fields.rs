@@ -51,7 +51,11 @@ fn acts(ui: &str, steps: &[(&str, &str, Value)]) -> Vec<Value> {
         let asks = css(&seen[at])["asks"].to_string();
         assert!(!asks.contains("\"failed\""), "{asks}");
         if tree(&seen[at])["id"].is_null() {
-            seen[at]["value"] = tree(&seen[at - 1]).clone();
+            let mut kept = tree(&seen[at - 1]).clone();
+            for (name, value) in css(&seen[at]).as_object().into_iter().flatten() {
+                kept["css"][name] = value.clone();
+            }
+            seen[at]["value"] = kept;
         }
     }
     seen
@@ -192,7 +196,7 @@ export default function View() {
   const fields = [];
   const look = () => say(fields.map((field, at) => {
     field.value = CASES[at][2];
-    return `${field.value} | ${field.validationMessage} ${field.validity.valid === field.checkValidity()}`;
+    return `${field.value} | ${field.validationMessage} ${field.validity.valid} ${field.checkValidity()}`;
   }).join("\n"));
   return <main>
     <button id="look" onClick={look} />
@@ -217,7 +221,8 @@ fn typed_fields_clean_and_check_their_values_as_chromium_does() {
     let seen = says(&ui, &[("onClick", "look", json!({}))]);
     let expected: Vec<String> = rows
         .iter()
-        .map(|row| format!("{} | {} true", row[3], row[4]))
+        .map(|row| (row, row[4].is_empty()))
+        .map(|(row, valid)| format!("{} | {} {valid} {valid}", row[3], row[4]))
         .collect();
     assert_eq!(seen[1].lines().collect::<Vec<_>>(), expected);
 }
