@@ -28807,8 +28807,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   BridgeReverted dco_decode_bridge_reverted(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 6)
-      throw Exception('unexpected arr length: expect 6 but see ${arr.length}');
+    if (arr.length != 7)
+      throw Exception('unexpected arr length: expect 7 but see ${arr.length}');
     return BridgeReverted(
       action: dco_decode_opt_String(arr[0]),
       conflict: dco_decode_bool(arr[1]),
@@ -28816,6 +28816,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       laterAction: dco_decode_opt_String(arr[3]),
       laterTitle: dco_decode_opt_String(arr[4]),
       page: dco_decode_opt_String(arr[5]),
+      left: dco_decode_i_64(arr[6]),
     );
   }
 
@@ -42268,6 +42269,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_laterAction = sse_decode_opt_String(deserializer);
     var var_laterTitle = sse_decode_opt_String(deserializer);
     var var_page = sse_decode_opt_String(deserializer);
+    var var_left = sse_decode_i_64(deserializer);
     return BridgeReverted(
       action: var_action,
       conflict: var_conflict,
@@ -42275,6 +42277,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       laterAction: var_laterAction,
       laterTitle: var_laterTitle,
       page: var_page,
+      left: var_left,
     );
   }
 
@@ -57510,6 +57513,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_opt_String(self.laterAction, serializer);
     sse_encode_opt_String(self.laterTitle, serializer);
     sse_encode_opt_String(self.page, serializer);
+    sse_encode_i_64(self.left, serializer);
   }
 
   @protected
