@@ -129,11 +129,11 @@ extension ThreadEvents on ThreadSession {
       unawaited(tools.read());
       unawaited(readHandoff());
       unawaited(_readTitle());
+      _readOwed();
       return;
     }
     if (event.kind == .fellBehind || event.kind == .rolledBack) {
       if (event.snapshot case final snapshot?) {
-        _reloads++;
         _startOver(snapshot);
       } else {
         unawaited(_reload());
@@ -216,23 +216,32 @@ extension ThreadEvents on ThreadSession {
     };
   }
 
-  Future<void> _readTurnEnd() async {
-    final session = _session;
-    if (session == null) return;
-    unawaited(_state.loadStart());
-    await Future.wait([
-      _fill('the repositories', session.repositories, repositories),
-      _readTitle(),
-      readUsage(),
-      if (diff.changed.watched) readChanges(),
-    ]);
+  void _readOwed() {
+    unawaited(_reload.again());
+    unawaited(_turnEndRead.again());
+    unawaited(_usageRead.again());
+    if (statistics.watched) unawaited(_statisticsRead.again());
+    if (_changesOwed) _refreshChanges();
   }
 
-  Future<void> _readTitle() async {
+  Future<bool> _readTurnEnd() async {
     final session = _session;
-    if (session == null) return;
+    if (session == null) return true;
+    unawaited(_state.loadStart());
+    unawaited(readUsage());
+    _refreshChanges();
+    final read = await Future.wait([
+      _fill('the repositories', session.repositories, repositories),
+      _readTitle(),
+    ]);
+    return !read.contains(false);
+  }
+
+  Future<bool> _readTitle() async {
+    final session = _session;
+    if (session == null) return true;
     final titleRead = ++_titleReads;
-    await _read('the title', session.title, (title) {
+    return _read('the title', session.title, (title) {
       if (titleRead == _titleReads) sessionTitle.value = title;
     });
   }
@@ -250,28 +259,27 @@ extension ThreadEvents on ThreadSession {
 
   void _startOver(BridgeSnapshot snapshot) {
     final held = _held ?? const <BridgeEvent>[];
+    _reload.settle();
     _restore(snapshot);
     _replay(held, snapshot.sequence);
-    unawaited(_readTitle());
+    unawaited(_turnEndRead());
     unawaited(_state.agents.load());
-    _refreshChanges();
-    unawaited(readUsage());
   }
 
-  Future<void> _reload() async {
+  Future<bool> _readSnapshot() async {
     final session = _session;
-    if (session == null) return;
-    final reload = ++_reloads;
+    if (session == null) return true;
     _held ??= [];
     try {
       final snapshot = await session.snapshot();
-      if (_left || reload != _reloads) return;
-      _startOver(snapshot);
+      if (!_left && _reload.awaited) _startOver(snapshot);
+      return true;
     } on Object catch (error) {
-      if (!_left && reload == _reloads) {
+      if (!_left && _reload.awaited) {
         _replay(_held ?? const [], _sequence);
         _state.notify(.warning, 'Could not reload the Chat: $error');
       }
+      return false;
     }
   }
 }

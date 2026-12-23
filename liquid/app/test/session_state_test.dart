@@ -540,6 +540,29 @@ void main() {
       expect(delayed.snapshots, 1, reason: 'only the first gap asked for one');
     });
 
+    test('whose reads a lost connection cut off are read again once the stream '
+        'goes on, and only then', () async {
+      session.turnList = [turnOf(1)];
+      await open();
+      await emit(replyStarted(1));
+      session
+        ..failures['snapshot'] = StateError('the connection was lost')
+        ..failures['repositories'] = StateError('the connection was lost');
+      await emit(event(.turnCompleted, 2, turn: 1));
+      await emit(event(.rolledBack, 3));
+      expect(state.thread.items.value.map((row) => row.id), contains(1));
+      final reads = {...session.reads};
+      await emit(event(.agentChanged, 0));
+      expect(state.thread.items.value, isEmpty);
+      expect(
+        session.reads['repositories'],
+        greaterThan(reads['repositories']!),
+      );
+      final settled = {...session.reads};
+      await emit(event(.agentChanged, 0));
+      expect(session.reads['repositories'], settled['repositories']);
+    });
+
     test('missed in a stream gap are read after it: a rename and the pending '
         'requests', () async {
       session

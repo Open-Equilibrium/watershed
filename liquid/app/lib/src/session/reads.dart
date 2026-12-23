@@ -1,11 +1,19 @@
 import 'package:flutter/foundation.dart';
 
-class OneAtATime(final Future<void> Function() _read) {
+class OwedRead(final Future<bool> Function() _read, {var bool _owed = false}) {
   Future<void>? _running;
   var _again = false;
 
+  bool get awaited => _owed && !_again;
+
+  void owe() => _owed = true;
+
+  void settle() => _owed = false;
+
+  Future<void> again() => _owed ? call() : Future.value();
+
   Future<void> call() {
-    _again = true;
+    _owed = _again = true;
     return _running ??= _run();
   }
 
@@ -13,7 +21,7 @@ class OneAtATime(final Future<void> Function() _read) {
     try {
       while (_again) {
         _again = false;
-        await _read();
+        if (await _read() && !_again) _owed = false;
       }
     } finally {
       _running = null;

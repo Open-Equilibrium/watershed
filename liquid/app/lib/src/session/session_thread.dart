@@ -50,7 +50,7 @@ class ThreadSession._(
   late final statistics = WatchedValue<BridgeStatistics?>(
     null,
     onWatched: () {
-      if (_statisticsStale) unawaited(_statisticsRead());
+      unawaited(_statisticsRead.again());
     },
   );
   final statisticsProblem = ValueNotifier<({String title, String text})?>(null);
@@ -108,12 +108,12 @@ class ThreadSession._(
   int _applied = 0;
   int _confirmed = 0;
   bool _confirming = false;
-  bool _statisticsStale = true;
-  late final _statisticsRead = OneAtATime(_readStatistics);
-  late final _usageRead = OneAtATime(_readUsage);
-  late final _turnEndRead = OneAtATime(_readTurnEnd);
+  bool _changesOwed = false;
+  late final _statisticsRead = OwedRead(_readStatistics, owed: true);
+  late final _usageRead = OwedRead(_readUsage);
+  late final _turnEndRead = OwedRead(_readTurnEnd);
+  late final _reload = OwedRead(_readSnapshot);
   int _titleReads = 0;
-  int _reloads = 0;
 
   SessionBackend? get session => _session;
 
@@ -317,13 +317,13 @@ class ThreadSession._(
     if (!_left) _state.notify(.warning, text);
   }
 
-  Future<void> _fill<T>(
+  Future<bool> _fill<T>(
     String what,
     Future<T> Function() read,
     ValueNotifier<T> into,
   ) => _read(what, read, (value) => into.value = value);
 
-  Future<void> _read<T>(
+  Future<bool> _read<T>(
     String what,
     Future<T> Function() read,
     void Function(T value) set,
@@ -331,8 +331,10 @@ class ThreadSession._(
     try {
       final value = await read();
       if (!_left) set(value);
+      return true;
     } on Object catch (error) {
       _warn('Could not read $what: $error');
+      return false;
     }
   }
 

@@ -32,7 +32,7 @@ extension ThreadPanels on ThreadSession {
     bool isLatest() => !_left && diffRequest == diff.requests;
     final session = _session;
     if (session == null && !draft) return;
-    diff.reading.value = true;
+    diff.reading.value = _changesOwed = true;
     try {
       final scope = diff.scope.value;
       final hideWhitespace = diff.hideWhitespace.value;
@@ -53,6 +53,7 @@ extension ThreadPanels on ThreadSession {
         diff.sections.value = const [];
         diff.incomplete.value = listed.incomplete;
         diff.changed.value = listed.files;
+        _changesOwed = false;
         return;
       }
       diff.shownRepository = null;
@@ -67,6 +68,7 @@ extension ThreadPanels on ThreadSession {
         diff.sections.value = const [];
         diff.incomplete.value = false;
         diff.changed.value = const [];
+        _changesOwed = false;
         return;
       }
       final read = await session.turnDiff(
@@ -81,6 +83,7 @@ extension ThreadPanels on ThreadSession {
       diff.sections.value = read.sections;
       diff.incomplete.value = read.incomplete;
       diff.showSections();
+      _changesOwed = false;
     } on Object catch (error) {
       if (!isLatest()) return;
       diff.changesProblem.value = (
@@ -177,32 +180,36 @@ extension ThreadPanels on ThreadSession {
   }
 
   Future<void> readUsage() {
-    _statisticsStale = true;
+    _statisticsRead.owe();
     if (statistics.watched) unawaited(_statisticsRead());
     return _usageRead();
   }
 
-  Future<void> _readUsage() async {
+  Future<bool> _readUsage() async {
     final session = _session;
-    if (session == null) return;
-    await _fill('the context window', session.context, contextWindow);
-    await _fill('the usage limits', session.usageLimits, limits);
+    if (session == null) return true;
+    final read = [
+      await _fill('the context window', session.context, contextWindow),
+      await _fill('the usage limits', session.usageLimits, limits),
+    ];
+    return !read.contains(false);
   }
 
-  Future<void> _readStatistics() async {
+  Future<bool> _readStatistics() async {
     final session = _session;
-    if (session == null) return;
-    _statisticsStale = false;
+    if (session == null) return true;
     try {
       final read = await session.statistics();
-      if (_left) return;
+      if (_left) return true;
       statistics.value = read;
       statisticsProblem.value = null;
+      return true;
     } on Object catch (error) {
-      if (_left) return;
+      if (_left) return true;
       final text = 'Could not read the statistics: $error';
       statisticsProblem.value = (title: 'No statistics shown', text: text);
       _state.notify(.warning, text);
+      return false;
     }
   }
 }
