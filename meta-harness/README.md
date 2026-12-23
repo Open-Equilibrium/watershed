@@ -26,7 +26,7 @@ t3="$(node scripts/install-t3.mjs "$PWD/target/t3")" &&
   META_HARNESS_T3="$t3" cargo run -p meta-harness-cli -- serve
 ```
 
-Use [isolated tests](../TESTING.md#development-toolchain) with `-p meta-harness-core --test t3_contract` for the scripted ACP contract. Build release binaries separately with `cargo build --release --locked -p meta-harness-cli` to avoid linking Liquid's SQLCipher and OpenSSL. [Packaging](../scripts/package-meta-harness.mjs) takes that binary and the installed T3 folder.
+Use [isolated tests](../TESTING.md#development-toolchain) with `-p meta-harness-core --test t3_contract` for the scripted ACP contract. Build release binaries separately with `cargo build --release --locked -p meta-harness-cli -p liquid-cli` to avoid linking Liquid's SQLCipher and OpenSSL. [Packaging](../scripts/package-meta-harness.mjs) takes `meta`, `liq` and the installed T3 folder.
 
 ## Without Liquid
 

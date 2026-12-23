@@ -12,6 +12,7 @@ mod command_output;
 mod composer;
 mod config;
 mod details;
+mod device_threads;
 mod diff;
 mod followed;
 mod git;

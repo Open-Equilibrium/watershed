@@ -49,6 +49,7 @@ pub fn liq_link() -> Result<PathBuf, String> {
     Ok(liq_link_in(Path::new(&home)))
 }
 
+#[cfg(unix)]
 pub fn point_liq_link(link: &Path, bundled: &Path) -> Result<(), String> {
     if std::fs::read_link(link).is_ok_and(|target| target == bundled) {
         return Ok(());
