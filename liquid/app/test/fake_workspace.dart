@@ -26,7 +26,6 @@ import 'package:liquid/src/rust/api/section.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 
 part 'fake_workspace_blocks.dart';
-part 'fake_workspace_comments.dart';
 part 'fake_workspace_joined.dart';
 part 'fake_workspace_pages.dart';
 part 'fake_workspace_queries.dart';
@@ -408,60 +407,6 @@ class FakeWorkspace() implements LiquidWorkspace {
   }
 
   @override
-  Future<bool> acceptMention({required String start}) async {
-    startCalls.add('accept $start');
-    final known = _startOf(start);
-    if (known?.state != .sending) return false;
-    startList.remove(known);
-    final BridgeStartComment(:page, :comment) = known!.comment!;
-    final on = comments[page]!;
-    final at = on.indexWhere((kept) => kept.id == comment);
-    on[at] = _with(
-      on[at],
-      asked: [
-        ...on[at].asked,
-        BridgeWorker(
-          host: known.to.host,
-          hostName: known.to.hostName,
-          thread: known.thread!,
-          agent: known.to.agent,
-          assignment: known.id,
-        ),
-      ],
-    );
-    _startsChanged();
-    announce(BridgeResource(kind: .comments, page: page));
-    return true;
-  }
-
-  @override
-  Future<BridgeApplied> mention({
-    required String page,
-    required String text,
-    String? answers,
-    required List<BridgeMentioned> agents,
-  }) async {
-    final id = _id();
-    comment(page, text, author: person, id: id, answers: answers);
-    ask([
-      for (final BridgeMentioned(:host, :hostName, :agent) in agents)
-        BridgeStart(
-          id: 'ask ${agent.id} $id',
-          comment: BridgeStartComment(page: page, comment: id),
-          title: 'Page',
-          to: BridgeAssign(
-            host: host,
-            hostName: hostName,
-            agent: agent,
-            task: '',
-          ),
-          state: .ready,
-        ),
-    ]);
-    return const BridgeApplied(action: 'mention', elements: [], ran: []);
-  }
-
-  @override
   Future<BridgeTestMessage> testMessage({required String automation}) async =>
       testMessageValue;
 
@@ -696,26 +641,6 @@ class FakeWorkspace() implements LiquidWorkspace {
   Future<List<BridgeVersion>> versions({required String page}) async =>
       versionsOf[page] ?? const [];
 
-  final comments = <String, List<BridgeComment>>{};
-
-  void comment(
-    String page,
-    String text, {
-    required BridgeActor author,
-    String? id,
-    String? answers,
-    String? host,
-    String? thread,
-  }) => _comment(
-    page,
-    text,
-    author: author,
-    id: id ?? _id(),
-    answers: answers,
-    host: host,
-    thread: thread,
-  );
-
   String rowPageOf(String row) => 'page of $row';
 
   bool rowWritten(String row) => views[rowPageOf(row)]?.isNotEmpty ?? false;
@@ -795,9 +720,7 @@ class FakeWorkspace() implements LiquidWorkspace {
     String? line,
     String? automation,
     String? role,
-    String? comment,
   }) => BridgeApplied(
-    comment: comment,
     action: _id(),
     area: area,
     page: page,
@@ -827,7 +750,6 @@ class FakeWorkspace() implements LiquidWorkspace {
     final result =
         _joinedMutation(mutation) ??
         _rolesMutation(mutation) ??
-        _commentsMutation(mutation) ??
         _pagesMutation(mutation) ??
         _textMutation(mutation) ??
         _tablesMutation(mutation) ??

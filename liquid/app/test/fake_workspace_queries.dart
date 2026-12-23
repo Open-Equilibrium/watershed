@@ -283,7 +283,9 @@ extension _FakeQueries on FakeWorkspace {
       .proposals => answer(proposals: [...proposals]),
       .agentRoles => answer(agentRoles: [...agentRoles]),
       .agentGrants => answer(agentGrants: [...agentGrants]),
-      .comments => answer(comments: _commentsOn(query)),
+      .comments => answer(
+        comments: const BridgeComments(open: 0, resolved: 0, comments: []),
+      ),
       .app => answer(app: appSummaries[query.block]),
       .allows => answer(
         allows: [
@@ -462,17 +464,6 @@ extension _FakeQueries on FakeWorkspace {
                 page: page,
                 text: file.name,
               ),
-      for (final MapEntry(key: page, value: all) in comments.entries)
-        for (final comment in all)
-          if (found(comment.text))
-            BridgeHit(
-              found: .comment,
-              id: comment.id,
-              page: page,
-              rowPage: _rowPlaceOf(page),
-              text: comment.text,
-              author: comment.author,
-            ),
     ];
   }
 
@@ -554,7 +545,7 @@ extension _FakeQueries on FakeWorkspace {
     ],
     computed: row.computed,
     page: rowWritten(row.id),
-    comments: _openOn(rowPageOf(row.id)),
+    comments: 0,
   );
 
   List<BridgeGroup> _groups(BridgeQuery query) {

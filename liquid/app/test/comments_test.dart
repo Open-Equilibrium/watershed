@@ -2,13 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/links/thread_link.dart';
-import 'package:liquid/src/rust/api/history.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 
-import 'fake_workspace.dart' show person;
-import 'row_pages_kit.dart';
-
-const _tide = BridgeActor(kind: .agent, id: 'tide');
+import 'comments_kit.dart';
 
 final _write = find.byKey(const Key('write comment'));
 
@@ -40,15 +36,15 @@ void main() {
   testWidgets(
     'a comment on a row shows on its Page, in the header and on its card',
     (tester) async {
-      final kit = TicketKit();
+      final kit = CommentKit();
       await kit.showTickets(tester);
-      await kit.openRow(tester, kit.tickets, 't1');
+      await kit.openRow(tester, 't1');
       expect(find.text('Comments'), findsOneWidget);
       expect(find.byKey(const Key('comments in header')), findsNothing);
 
       await _say(tester, _write, 'Which separator?');
       final page = kit.pageOf('t1');
-      final asked = kit.fake.comments[page]!.single;
+      final asked = kit.commentsOn(page).single;
       expect(asked.text, 'Which separator?');
       expect(find.text('Which separator?'), findsOneWidget);
       expect(
@@ -56,16 +52,9 @@ void main() {
         isEmpty,
       );
       expect(_shown(tester, 'comments in header'), '1');
-      expect(kit.fake.rowWritten('t1'), isFalse);
+      expect(kit.core.rowsOf(kit.tickets).first.page, isFalse);
 
-      kit.fake.comment(
-        page,
-        'Comma, as in the last export.',
-        author: _tide,
-        answers: asked.id,
-        host: 'host-1',
-        thread: 'thread-1',
-      );
+      kit.byAgent(page, 'Comma, as in the last export.', answers: asked.id);
       await tester.pumpAndSettle();
       expect(_shown(tester, 'open comments'), '2');
 
@@ -78,16 +67,15 @@ void main() {
   testWidgets(
     'an answer stands below its comment and goes with it when resolved',
     (tester) async {
-      final kit = TicketKit();
+      final kit = CommentKit();
       await kit.showTickets(tester);
       final page = kit.pageOf('t1');
-      kit.fake
-        ..comment(page, 'First', author: person, id: 'c1')
-        ..comment(page, 'Second', author: person, id: 'c2');
-      await kit.openRow(tester, kit.tickets, 't1');
-      await tester.tap(find.byKey(const ValueKey('answer comment c1')));
+      final first = kit.comment(page, 'First');
+      kit.comment(page, 'Second');
+      await kit.openRow(tester, 't1');
+      await tester.tap(find.byKey(ValueKey('answer comment $first')));
       await tester.pumpAndSettle();
-      final box = find.byKey(const ValueKey('answer c1'));
+      final box = find.byKey(ValueKey('answer $first'));
       expect(
         tester.getTopLeft(box).dy,
         lessThan(tester.getTopLeft(find.text('Second')).dy),
@@ -98,7 +86,7 @@ void main() {
       expect(answer.dy, lessThan(tester.getTopLeft(find.text('Second')).dy));
       expect(answer.dx, greaterThan(tester.getTopLeft(find.text('First')).dx));
 
-      await tester.tap(find.byKey(const ValueKey('resolve comment c1')));
+      await tester.tap(find.byKey(ValueKey('resolve comment $first')));
       await tester.pumpAndSettle();
       expect(find.text('First'), findsNothing);
       expect(find.text('Answer to the first'), findsNothing);
@@ -107,7 +95,7 @@ void main() {
       await tester.tap(find.text('1 resolved'));
       await tester.pumpAndSettle();
       expect(find.text('Answer to the first'), findsOneWidget);
-      await tester.tap(find.byKey(const ValueKey('resolve comment c1')));
+      await tester.tap(find.byKey(ValueKey('resolve comment $first')));
       await tester.pumpAndSettle();
       expect(_shown(tester, 'open comments'), '3');
       expect(find.textContaining('resolved'), findsNothing);
@@ -117,9 +105,9 @@ void main() {
   testWidgets('a narrow header keeps its buttons and shortens the names', (
     tester,
   ) async {
-    final kit = TicketKit();
+    final kit = CommentKit();
     await kit.showTickets(tester);
-    await kit.openRow(tester, kit.tickets, 't1');
+    await kit.openRow(tester, 't1');
     final header = find.byKey(const Key('page-header'));
     final arrange = find.descendant(of: header, matching: find.text('Arrange'));
     expect(arrange, findsOneWidget);
@@ -134,18 +122,12 @@ void main() {
   });
 
   testWidgets('a narrow Page shows who answered in full', (tester) async {
-    final kit = TicketKit();
+    final kit = CommentKit();
     await kit.showTickets(tester);
     final page = kit.pageOf('t1');
-    kit.fake
-      ..comment(page, 'Which separator?', author: person, id: 'c1')
-      ..comment(
-        page,
-        'A semicolon.',
-        author: const BridgeActor(kind: .agent, id: 'gone'),
-        answers: 'c1',
-      );
-    await kit.openRow(tester, kit.tickets, 't1');
+    final asked = kit.comment(page, 'Which separator?');
+    kit.byAgent(page, 'A semicolon.', answers: asked, profile: 'gone');
+    await kit.openRow(tester, 't1');
     await tester.binding.setSurfaceSize(const Size(860, 900));
     await tester.pumpAndSettle();
     final name = tester.renderObject<RenderParagraph>(find.text('An agent'));
@@ -155,15 +137,14 @@ void main() {
   testWidgets('only an own comment can be edited, every one can be deleted', (
     tester,
   ) async {
-    final kit = TicketKit();
+    final kit = CommentKit();
     await kit.showTickets(tester);
     final page = kit.pageOf('t1');
-    kit.fake
-      ..comment(page, 'Mine', author: person, id: 'c1')
-      ..comment(page, 'Theirs', author: _tide, id: 'c2');
-    await kit.openRow(tester, kit.tickets, 't1');
-    await _choose(tester, 'c1', 'edit comment');
-    final box = find.byKey(const ValueKey('edit c1'));
+    final mine = kit.comment(page, 'Mine');
+    final theirs = kit.byAgent(page, 'Theirs');
+    await kit.openRow(tester, 't1');
+    await _choose(tester, mine, 'edit comment');
+    final box = find.byKey(ValueKey('edit $mine'));
     await tester.enterText(_inBox(box), 'Mine, now better');
     await tester.sendKeyDownEvent(.meta);
     await tester.sendKeyEvent(.enter);
@@ -172,7 +153,7 @@ void main() {
     expect(find.text('Mine, now better'), findsOneWidget);
     expect(find.textContaining('edited'), findsOneWidget);
 
-    await tester.tap(find.byKey(const ValueKey('comment menu c2')));
+    await tester.tap(find.byKey(ValueKey('comment menu $theirs')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('edit comment')), findsNothing);
     await tester.tap(find.byKey(const Key('delete comment')));
@@ -181,13 +162,13 @@ void main() {
   });
 
   testWidgets('an unsent comment waits on its Page', (tester) async {
-    final kit = TicketKit();
+    final kit = CommentKit();
     await kit.showTickets(tester);
-    await kit.openRow(tester, kit.tickets, 't1');
+    await kit.openRow(tester, 't1');
     await tester.enterText(_inBox(_write), 'Half a thought');
-    await kit.openRow(tester, kit.tickets, 't2');
+    await kit.openRow(tester, 't2');
     expect(tester.widget<TextField>(_inBox(_write)).controller!.text, isEmpty);
-    await kit.openRow(tester, kit.tickets, 't1');
+    await kit.openRow(tester, 't1');
     expect(find.text('Half a thought'), findsOneWidget);
   });
 
@@ -196,19 +177,12 @@ void main() {
     void listen() => asked.add(askedLink.value);
     askedLink.addListener(listen);
     addTearDown(() => askedLink.removeListener(listen));
-    final kit = TicketKit();
+    final kit = CommentKit();
     await kit.showTickets(tester);
-    kit.fake
-      ..comment(kit.pageOf('t1'), 'Mine', author: person, id: 'c1')
-      ..comment(
-        kit.pageOf('t1'),
-        'Done',
-        author: _tide,
-        id: 'c2',
-        host: 'host-1',
-        thread: 'thread-1',
-      );
-    await kit.openRow(tester, kit.tickets, 't1');
+    kit
+      ..comment(kit.pageOf('t1'), 'Mine')
+      ..byAgent(kit.pageOf('t1'), 'Done', host: 'host-1');
+    await kit.openRow(tester, 't1');
     await tester.tap(find.text('Open thread'));
     expect(parseThreadLink(asked.first!), (
       environment: 'host-1',
@@ -220,25 +194,25 @@ void main() {
   testWidgets('a found comment opens its Page there, a resolved one too', (
     tester,
   ) async {
-    final kit = TicketKit();
+    final kit = CommentKit();
     await kit.showTickets(tester);
     final page = kit.pageOf('t1');
-    for (var at = 0; at < 40; at++) {
-      kit.fake.comment(page, 'Comment $at', author: person, id: 'c$at');
-    }
+    final comments = [
+      for (var at = 0; at < 40; at++) kit.comment(page, 'Comment $at'),
+    ];
     await kit.workspace.apply(
-      mutation(.resolveComment, page: page, comment: 'c30', on: true),
+      mutation(.resolveComment, page: page, comment: comments[30], on: true),
     );
     await kit.workspace.openPageById(page);
-    kit.workspace.commentReveal.value = (page: page, comment: 'c30');
+    kit.workspace.commentReveal.value = (page: page, comment: comments[30]);
     await tester.pumpAndSettle();
     expect(find.text('Comment 30').hitTestable(), findsOneWidget);
   });
 
   testWidgets('the header leads to the place to write', (tester) async {
-    final kit = TicketKit();
+    final kit = CommentKit();
     await kit.showTickets(tester);
-    await kit.openRow(tester, kit.tickets, 't1');
+    await kit.openRow(tester, 't1');
     await tester.tap(find.byTooltip('Go to the comments'));
     await tester.pumpAndSettle();
     expect(
