@@ -600,6 +600,8 @@ class RightPanels extends ChangeNotifier implements SideChats {
       appearance:
           BrowserAppearance.values.asNameMap()[server?.colorScheme] ??
           BrowserAppearance.system,
+      profile: chatSettings.value.browser.profiles.start,
+      reach: null,
       muted: false,
     ));
     _browsers.pageOf(page).allowRelay(url);
