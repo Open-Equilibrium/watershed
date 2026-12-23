@@ -51,6 +51,9 @@ fn row_json(database: &Database, row: &Row, hidden: &[FieldId]) -> Value {
     if !withheld.is_empty() {
         listed["hidden"] = json!(withheld);
     }
+    if row.outside.is_some_and(crate::OutsideState::withheld) {
+        listed["heldBack"] = json!(true);
+    }
     listed
 }
 

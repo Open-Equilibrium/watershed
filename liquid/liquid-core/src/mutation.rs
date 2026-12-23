@@ -757,6 +757,11 @@ pub enum Mutation {
         kind: FieldKind,
         value: Cell,
     },
+    SetOutsideRow {
+        block: BlockId,
+        row: RowId,
+        state: crate::OutsideState,
+    },
     CreateAutomation {
         setup: Box<AutomationSetup>,
     },

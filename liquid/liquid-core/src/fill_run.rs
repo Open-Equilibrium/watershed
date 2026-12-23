@@ -37,6 +37,14 @@ pub struct Waiting {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
+pub struct OpenRow {
+    pub automation: AutomationId,
+    pub table: BlockId,
+    pub row: RowId,
+    pub needs: Vec<FieldId>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Asking {
     Ask(Ask),
     Ran(Box<Ran>),
@@ -260,7 +268,7 @@ impl<S: Store> Workspace<S> {
         let Some(fill) = fill_at(&automation, paused.next) else {
             return Ok(Some(AskState::Over));
         };
-        if !self.row_exists(paused.place())? {
+        if !self.row_exists(paused.place())? || self.withheld(&paused.table, &paused.row)? {
             return Ok(Some(AskState::Over));
         }
         let open = self.empty_fields(&paused.table, &paused.row, fill)?;
@@ -299,6 +307,28 @@ impl<S: Store> Workspace<S> {
             });
         }
         found.sort_by_key(|waiting| waiting.at);
+        Ok(found)
+    }
+
+    pub fn open_rows(&mut self) -> Result<Vec<OpenRow>, Error> {
+        let mut found = Vec::new();
+        for paused in self.paused_under(PAUSED)? {
+            let marks = known(self.table_index(&paused.table))?
+                .and_then(|(_, index)| index.marks(&paused.row));
+            let mut needs = paused.needs;
+            needs.retain(|field| {
+                let mark = marks.and_then(|marks| marks.get(field.as_str()));
+                mark.is_some_and(|mark| mark.state == MarkState::Unsure)
+            });
+            if !needs.is_empty() {
+                found.push(OpenRow {
+                    automation: paused.automation,
+                    table: paused.table,
+                    row: paused.row,
+                    needs,
+                });
+            }
+        }
         Ok(found)
     }
 

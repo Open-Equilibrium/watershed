@@ -111,6 +111,12 @@ impl<S: Store> Workspace<S> {
             self.rollback();
             return Err(error);
         }
+        if matches!(mutation, Mutation::SetOutsideRow { .. })
+            && !(matches!(actor, Actor::Person(_)) && approver.is_none())
+        {
+            return Err(Error::NotAllowed);
+        }
+        let released = self.releasing(&mutation)?;
         let arming = self.arming(&actor, approver.as_ref(), &mutation)?;
         let id = ActionId::new()?;
         let leaving = self.leaving(&mutation);
@@ -144,7 +150,8 @@ impl<S: Store> Workspace<S> {
             self.rollback();
             return Err(error);
         }
-        let fired = trigger(&mutation, written.created.as_ref());
+        let mut fired = trigger(&mutation, written.created.as_ref());
+        fired.extend(released);
         let unchanged = written.new.is_empty()
             && written.touched.iter().all(|document| {
                 self.docs

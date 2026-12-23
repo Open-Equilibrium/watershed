@@ -17,7 +17,7 @@ use crate::workspace::Written;
 use crate::{
     Action, ActionId, Actor, AreaId, AutomationId, AutomationStep, BlockId, Broken, Cell, Changed,
     Document, Error, FieldId, FieldKind, Filter, Match, Mutation, Operation, OptionId, Origin,
-    PageId, Permission, Place, RowId, Skipped, StepKind, Workspace, database,
+    OutsideState, PageId, Permission, Place, RowId, Skipped, StepKind, Workspace, database,
 };
 
 const AUTOMATIONS: &str = "automations";
@@ -83,6 +83,8 @@ pub struct AutomationSetup {
     pub trigger: Option<Trigger>,
     pub conditions: Vec<Filter>,
     pub steps: Vec<AutomationStep>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub outside: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -602,7 +604,12 @@ impl<S: Store> Workspace<S> {
         Ok(setup)
     }
 
-    fn check_value(&mut self, table: &BlockId, field: &FieldId, value: &Cell) -> Result<(), Error> {
+    pub(crate) fn check_value(
+        &mut self,
+        table: &BlockId,
+        field: &FieldId,
+        value: &Cell,
+    ) -> Result<(), Error> {
         if let Cell::Text(text) | Cell::Date(text) = value
             && text.chars().count() > MAX_AUTOMATION_TEXT
         {
@@ -1025,7 +1032,7 @@ impl<S: Store> Workspace<S> {
             return Ok(false);
         };
         let (_, index) = self.database_index(trigger.table())?;
-        if index.cells(row).is_none() {
+        if index.cells(row).is_none() || index.outside(row).is_some_and(OutsideState::withheld) {
             return Ok(false);
         }
         if setup.conditions.is_empty() {
@@ -1051,6 +1058,7 @@ impl<S: Store> Workspace<S> {
         }
         let (_, index) = self.database_index(table)?;
         index.cells(row).ok_or(Error::NotFound)?;
+        self.refuse_withheld(table, row)?;
         let trigger = Trigger::Clicked(table.clone(), field.clone());
         Ok(self.run_triggered(&trigger, row, None))
     }
@@ -1087,7 +1095,9 @@ impl<S: Store> Workspace<S> {
         let table = trigger.ok_or(Error::NotFound)?.table().clone();
         self.table_doc(&table)?;
         let (_, index) = self.database_index(&table)?;
-        let row = index.rows.last().ok_or(Error::NotFound)?.id.clone();
+        let open = |row: &&database::Indexed| !row.outside.is_some_and(OutsideState::withheld);
+        let row = index.rows.iter().rev().find(open);
+        let row = row.ok_or(Error::NotFound)?.id.clone();
         Ok((table, row))
     }
 
@@ -1133,6 +1143,7 @@ impl<S: Store> Workspace<S> {
     ) -> Result<Ran, Error> {
         let trigger = automation.setup.trigger.as_ref();
         let table = trigger.ok_or(Error::NotFound)?.table().clone();
+        self.refuse_withheld(&table, row)?;
         self.permitted(automation, &table)?;
         let mut run = Run::new(automation, table.clone(), row, given, course);
         let until = course.until.unwrap_or(automation.setup.steps.len());

@@ -124,6 +124,7 @@ impl Desk {
             trigger: Some(Trigger::RowAdded(self.table.clone())),
             conditions: Vec::new(),
             steps,
+            outside: false,
         }
     }
 
@@ -429,9 +430,15 @@ fn a_step_that_needs_an_open_field_waits_until_a_person_fills_it() {
     assert_eq!(d.cell(&d.points.clone()), Number(8.));
     assert_eq!(d.mark().unwrap().state, MarkState::Unsure);
     assert!(d.w.asks().unwrap().is_empty());
+    let open = d.w.open_rows().unwrap().remove(0);
+    assert_eq!(
+        (&open.row, &open.needs[..]),
+        (&d.row, &[d.priority.clone()][..])
+    );
 
     let applied = d.choose(&d.high.clone());
     assert_eq!(applied.ran[0].notices, ["A customer is waiting"]);
+    assert!(d.w.open_rows().unwrap().is_empty());
     assert!(d.choose(&d.low.clone()).ran.is_empty());
     assert_eq!(d.entries()[1].title, "AI was not sure about “Priority”");
 }

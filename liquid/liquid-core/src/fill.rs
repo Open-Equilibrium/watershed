@@ -8,8 +8,8 @@ use crate::skipped_step::field_names;
 use crate::step_condition::known;
 use crate::store::Store;
 use crate::{
-    ActionId, Automation, AutomationSetup, BlockId, Cell, Error, Field, FieldId, FieldKind, Row,
-    RowId, Step, Workspace, database,
+    ActionId, Automation, AutomationSetup, BlockId, Cell, Error, Field, FieldId, FieldKind,
+    OutsideState, Row, RowId, Step, Workspace, database,
 };
 
 pub const MAX_LIKE: u8 = 10;
@@ -278,6 +278,9 @@ impl<S: Store> Workspace<S> {
     ) -> Result<Vec<(RowId, Vec<usize>)>, Error> {
         let (_, index) = self.database_index(table)?;
         let answers = |row: &database::Indexed| {
+            if row.outside.is_some_and(OutsideState::withheld) {
+                return None;
+            }
             let of = |(field, choices): &(FieldId, Vec<Choice>)| {
                 if row.marks.contains_key(field.as_str()) {
                     return None;

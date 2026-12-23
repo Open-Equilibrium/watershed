@@ -96,6 +96,7 @@ impl Desk {
             trigger: Some(Trigger::Clicked(self.table.clone(), self.button.clone())),
             conditions: Vec::new(),
             steps,
+            outside: false,
         }
     }
 
@@ -624,6 +625,7 @@ fn an_agent_cannot_put_a_field_it_may_not_read_into_a_condition() {
         trigger: Some(Trigger::RowAdded(d.table.clone())),
         conditions: Vec::new(),
         steps: vec![only_if(notify("Yes"), &d.points, NotEmpty)],
+        outside: false,
     };
     by_agent(setup.clone()).unwrap();
     let mut in_step = setup.clone();

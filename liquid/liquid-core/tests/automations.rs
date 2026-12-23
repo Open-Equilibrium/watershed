@@ -35,6 +35,7 @@ fn rule(trigger: Trigger, conditions: Vec<Filter>, steps: Vec<Step>) -> Automati
         trigger: Some(trigger),
         conditions,
         steps: steps.into_iter().map(Into::into).collect(),
+        outside: false,
     }
 }
 fn create(w: &mut Workspace, setup: AutomationSetup) -> Result<AutomationId, Error> {

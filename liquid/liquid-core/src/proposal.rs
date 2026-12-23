@@ -242,7 +242,12 @@ impl<S: Store> Workspace<S> {
                 && let Some(assign) = setup.assigns()
             {
                 let when = self.assign_condition(setup)?;
-                summary = format!("{summary}; it {}{when}", self.assign_summary(assign)?);
+                let outside = match setup.outside {
+                    true => ", also rows from outside without asking",
+                    false => "",
+                };
+                let assigned = self.assign_summary(assign)?;
+                summary = format!("{summary}; it {assigned}{when}{outside}");
             }
             if let Mutation::CreateAutomation { setup } | Mutation::SetAutomation { setup, .. } =
                 &step.mutation

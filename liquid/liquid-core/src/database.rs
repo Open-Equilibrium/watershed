@@ -6,12 +6,15 @@ use serde::{Deserialize, Serialize};
 
 use crate::ai_mark::{AiMark, MARK, MarkState, mark_key};
 use crate::model::{self, BLOCKS, KIND, NAME, SORT};
+use crate::outside_row::{Outside, OutsideState};
 use crate::{BlockId, Cell, Error, FieldId, FieldKind, OptionId, Place, RowId};
 
 const DATABASE: &str = "database";
 const FIELDS: &str = "fields";
 const ROWS: &str = "rows";
 const CELLS: &str = "cells";
+const OUTSIDE: &str = "outside";
+const HELD: &str = "held";
 pub(crate) const OPTIONS: &str = "options";
 const COLOR: &str = "color";
 const FORMULA: &str = "formula";
@@ -82,6 +85,7 @@ pub struct Row {
     pub computed: Vec<(FieldId, crate::Value)>,
     pub links: Vec<(FieldId, Vec<(RowId, String)>)>,
     pub marks: Vec<(FieldId, AiMark)>,
+    pub outside: Option<OutsideState>,
 }
 
 impl Row {
@@ -121,6 +125,7 @@ pub(crate) struct Indexed {
     pub(crate) id: RowId,
     pub(crate) cells: HashMap<String, Cell>,
     pub(crate) marks: HashMap<String, AiMark>,
+    pub(crate) outside: Option<OutsideState>,
 }
 
 impl Index {
@@ -140,6 +145,7 @@ impl Index {
                 Indexed {
                     sort: row.sort().unwrap_or_default().to_string(),
                     id: RowId::stored(&row.id),
+                    outside: outside_state(&row),
                     cells,
                     marks,
                 }
@@ -165,8 +171,18 @@ impl Index {
         Some(&self.rows[*self.positions.get(row)?].marks)
     }
 
+    pub(crate) fn outside(&self, row: &RowId) -> Option<OutsideState> {
+        self.rows[*self.positions.get(row)?].outside
+    }
+
     pub(crate) fn row_ids(&self) -> Vec<RowId> {
         self.rows.iter().map(|row| row.id.clone()).collect()
+    }
+
+    fn place_outside(&mut self, row: &RowId, state: OutsideState) {
+        if let Some(&at) = self.positions.get(row) {
+            self.rows[at].outside = Some(state);
+        }
     }
 
     fn reposition(&mut self, from: usize) {
@@ -190,6 +206,7 @@ impl Index {
                 id,
                 cells: HashMap::new(),
                 marks: HashMap::new(),
+                outside: None,
             },
         );
         self.reposition(index);
@@ -967,6 +984,9 @@ pub(crate) fn copy(
     }
     let source_rows = map(from, &source, ROWS)?;
     for row in model::sorted_in(from, &source_rows) {
+        if row.get(HELD).is_some() {
+            continue;
+        }
         let sort = row.get(SORT).unwrap_or_default();
         let entry = model::insert_in(to, &rows, &row.id, &[(SORT, sort)])?;
         let cells_map = to.put_object(&entry, CELLS, ObjType::Map)?;
@@ -1035,6 +1055,60 @@ pub(crate) fn read(doc: &AutoCommit, block: &BlockId) -> Result<Option<Database>
 
 fn fields_entry(doc: &AutoCommit, entry: &ObjId, field: &str) -> Option<ObjId> {
     model::child(doc, &model::child(doc, entry, FIELDS)?, field)
+}
+
+fn outside_state(row: &model::Entry) -> Option<OutsideState> {
+    let stored = row.get(OUTSIDE);
+    let read = stored.and_then(|stored| serde_json::from_str::<Outside>(stored).ok());
+    match (row.get(HELD).is_some(), read.map(|outside| outside.state)) {
+        (true, Some(OutsideState::Unchecked)) => Some(OutsideState::Unchecked),
+        (true, _) => Some(OutsideState::Held),
+        (false, Some(OutsideState::Passed)) => Some(OutsideState::Passed),
+        (false, _) => stored.map(|_| OutsideState::LetThrough),
+    }
+}
+
+type Held = (Option<Outside>, Option<Vec<(FieldId, Cell)>>);
+
+pub(crate) fn held(doc: &AutoCommit, block: &BlockId, row_id: &RowId) -> Result<Held, Error> {
+    let entry = row(doc, block, row_id)?;
+    let stored = |key| model::string(doc, &entry, key);
+    let outside = stored(OUTSIDE).and_then(|stored| serde_json::from_str(&stored).ok());
+    let cells = stored(HELD).and_then(|stored| serde_json::from_str(&stored).ok());
+    Ok((outside, cells))
+}
+
+pub(crate) fn hold(
+    doc: &mut AutoCommit,
+    index: &mut Index,
+    block: &BlockId,
+    row_id: &RowId,
+    cells: &[(FieldId, Cell)],
+) -> Result<(), Error> {
+    let entry = row(doc, block, row_id)?;
+    let stored = serde_json::to_string(cells).map_err(|_| Error::WrongKind)?;
+    doc.put(&entry, HELD, stored)?;
+    index.place_outside(row_id, OutsideState::Unchecked);
+    Ok(())
+}
+
+pub(crate) fn release(doc: &mut AutoCommit, block: &BlockId, row_id: &RowId) -> Result<(), Error> {
+    let entry = row(doc, block, row_id)?;
+    Ok(doc.delete(&entry, HELD)?)
+}
+
+pub(crate) fn set_outside(
+    doc: &mut AutoCommit,
+    index: &mut Index,
+    block: &BlockId,
+    row_id: &RowId,
+    outside: &Outside,
+) -> Result<(), Error> {
+    let entry = row(doc, block, row_id)?;
+    let stored = serde_json::to_string(outside).map_err(|_| Error::WrongKind)?;
+    doc.put(&entry, OUTSIDE, stored)?;
+    index.place_outside(row_id, outside.state);
+    Ok(())
 }
 
 fn marks(

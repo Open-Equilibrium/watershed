@@ -47,6 +47,7 @@ mod mcp_value;
 mod model;
 mod mutation;
 mod order;
+mod outside_row;
 mod patch;
 mod private_text;
 mod proposal;
@@ -141,7 +142,7 @@ pub use drawing::{
     MAX_ELEMENTS, MAX_POINTS, Pen, Shape,
 };
 pub use fill::{Fill, Filled, MAX_LIKE, Unsure};
-pub use fill_run::{AskState, Asking, MAX_FILLED_AT_ONCE, Waiting};
+pub use fill_run::{AskState, Asking, MAX_FILLED_AT_ONCE, OpenRow, Waiting};
 pub use fill_trial::{MAX_TRIED, MIN_TRIED, Trial, TrialCount};
 pub use formula::{
     Failure, Formula, MAX_FORMULA, MAX_NESTING, MAX_TEXT, Operand, Reference, Resolve, Syntax,
@@ -168,6 +169,7 @@ pub use mutation::{
     Actor, Applied, Cell, Changed, Created, Error, FieldKind, Limit, Mutation, Origin, Place,
     Request, TextStyle,
 };
+pub use outside_row::{HeldRow, OutsideState};
 pub use private_text::{MAX_PRIVATE_TEXT, PrivateText, PrivateTextStore};
 pub use proposal::Proposal;
 pub use repository_link::{GithubView, github_view};

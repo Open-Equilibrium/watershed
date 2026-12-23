@@ -492,6 +492,7 @@ fn shown(live: &[&FieldId], row: &Indexed) -> Row {
         cells,
         computed: Vec::new(),
         links: Vec::new(),
+        outside: row.outside,
         marks: live
             .iter()
             .filter_map(|field| Some(((*field).clone(), row.marks.get(field.as_str())?.clone())))

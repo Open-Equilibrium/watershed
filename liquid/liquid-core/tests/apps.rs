@@ -769,6 +769,7 @@ fn an_app_action_starts_an_automation_only_for_a_person() {
             }
             .into(),
         ],
+        outside: false,
     };
     let setup = Box::new(setup);
     apply(&mut w, Mutation::CreateAutomation { setup }).unwrap();

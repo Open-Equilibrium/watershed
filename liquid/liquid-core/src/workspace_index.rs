@@ -479,7 +479,10 @@ impl<S: Store> Workspace<S> {
                 _,
             ) => cells.push((block.clone(), row.clone(), field.clone())),
             (Mutation::MoveRow { .. }, _) => {}
-            (Mutation::RemoveRow { block, row }, _) => {
+            (
+                Mutation::RemoveRow { block, row } | Mutation::SetOutsideRow { block, row, .. },
+                _,
+            ) => {
                 rows.push((block.clone(), row.clone()));
                 named.push((block.clone(), Some(row.clone())));
             }

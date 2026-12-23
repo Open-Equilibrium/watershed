@@ -670,6 +670,14 @@ impl<S: Store> Workspace<S> {
                 Mutation::SetCells { block, .. } => {
                     format!("Changed cells of {}", table(self, block))
                 }
+                Mutation::SetOutsideRow { block, state, .. } => {
+                    let what = match state {
+                        crate::OutsideState::Passed => "Checked a row from outside in",
+                        crate::OutsideState::LetThrough => "Let a held back row through in",
+                        _ => "Held back a row from outside in",
+                    };
+                    format!("{what} {}", table(self, block))
+                }
                 Mutation::CreateAutomation { setup } => {
                     format!("Created the Automation {}", quoted(&setup.name))
                 }

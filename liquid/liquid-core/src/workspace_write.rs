@@ -516,6 +516,7 @@ impl<S: Store> Workspace<S> {
                 database::move_row(doc, index, block, row, place.as_ref())?;
                 Ok(table_changed(block, None))
             }
+            Mutation::SetOutsideRow { block, row, state } => self.write_outside(block, row, *state),
             Mutation::RemoveRow { block, row } => {
                 let (doc, index) = self.table_index(block)?;
                 database::remove_row(doc, index, block, row)?;

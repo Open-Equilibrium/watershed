@@ -7,9 +7,9 @@ use crate::role::Scope;
 use crate::store::Store;
 use crate::workspace::{Loaded, Workspace, Written};
 use crate::{
-    AreaId, BlockId, BlockKind, Cell, Changed, Created, Document, Error, FieldKind, Layout, Media,
-    Mutation, PageId, Permission, Place, SourceId, SourceList, SourceTabId, TextMark, View, ViewId,
-    conversation, section,
+    Actor, AreaId, BlockId, BlockKind, Cell, Changed, Created, Document, Error, FieldKind, Layout,
+    Media, Mutation, PageId, Permission, Place, SourceId, SourceList, SourceTabId, TextMark, View,
+    ViewId, conversation, section,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -22,6 +22,18 @@ pub struct LeftOut {
 pub struct Export {
     pub files: Vec<MarkdownFile>,
     pub left_out: Vec<LeftOut>,
+}
+
+#[derive(Clone, Copy)]
+struct Reader<'a> {
+    by: &'a Permission,
+    held: bool,
+}
+
+impl<'a> From<&'a Permission> for Reader<'a> {
+    fn from(by: &'a Permission) -> Self {
+        Self { by, held: false }
+    }
 }
 
 fn file_name(title: &str) -> String {
@@ -583,12 +595,25 @@ impl<S: Store> Workspace<S> {
     }
 
     pub fn export_markdown(&mut self, page: &PageId, subpages: bool) -> Result<Export, Error> {
-        self.export_markdown_as(&Permission::Owner, page, subpages)
+        let reader = Reader {
+            by: &Permission::Owner,
+            held: true,
+        };
+        self.export_for(reader, page, subpages)
     }
 
     pub fn export_markdown_as(
         &mut self,
         by: &Permission,
+        page: &PageId,
+        subpages: bool,
+    ) -> Result<Export, Error> {
+        self.export_for(by.into(), page, subpages)
+    }
+
+    fn export_for(
+        &mut self,
+        reader: Reader,
         page: &PageId,
         subpages: bool,
     ) -> Result<Export, Error> {
@@ -635,7 +660,7 @@ impl<S: Store> Workspace<S> {
             left_out: Vec::new(),
         };
         for (id, title, path) in &paths {
-            let items = self.page_items(id, by, &mut export.left_out)?;
+            let items = self.items_for(id, reader, &mut export.left_out)?;
             let link = |url: &str| -> String {
                 let Some(target) = url.strip_prefix(PAGE_LINK) else {
                     return url.to_string();
@@ -675,8 +700,12 @@ impl<S: Store> Workspace<S> {
         if from > to {
             return Err(Error::OutOfRange);
         }
-        let items =
-            self.views_items(page, &views[from..=to], &Permission::Owner, &mut Vec::new())?;
+        let items = self.views_items(
+            page,
+            &views[from..=to],
+            (&Permission::Owner).into(),
+            &mut Vec::new(),
+        )?;
         Ok(markdown::write(None, &items, &|url| url.to_string()))
     }
 
@@ -686,15 +715,24 @@ impl<S: Store> Workspace<S> {
         by: &Permission,
         left_out: &mut Vec<LeftOut>,
     ) -> Result<Vec<Item>, Error> {
+        self.items_for(page, by.into(), left_out)
+    }
+
+    fn items_for(
+        &mut self,
+        page: &PageId,
+        reader: Reader,
+        left_out: &mut Vec<LeftOut>,
+    ) -> Result<Vec<Item>, Error> {
         let views = self.views(page, 0, usize::MAX)?;
-        self.views_items(page, &views, by, left_out)
+        self.views_items(page, &views, reader, left_out)
     }
 
     fn views_items(
         &mut self,
         page: &PageId,
         views: &[View],
-        by: &Permission,
+        reader: Reader,
         left_out: &mut Vec<LeftOut>,
     ) -> Result<Vec<Item>, Error> {
         let mut items = Vec::new();
@@ -703,7 +741,7 @@ impl<S: Store> Workspace<S> {
             if view.kind == BlockKind::Section && previous == Some(BlockKind::Section) {
                 items.push(Item::Break);
             }
-            items.extend(self.view_items(page, view, by, left_out)?);
+            items.extend(self.view_items(page, view, reader, left_out)?);
             previous = Some(view.kind.clone());
         }
         Ok(items)
@@ -713,7 +751,7 @@ impl<S: Store> Workspace<S> {
         &mut self,
         page: &PageId,
         view: &View,
-        by: &Permission,
+        reader: Reader,
         left_out: &mut Vec<LeftOut>,
     ) -> Result<Vec<Item>, Error> {
         let mut items = Vec::new();
@@ -746,10 +784,10 @@ impl<S: Store> Workspace<S> {
             }
             BlockKind::Database => {
                 if self
-                    .permission_allows(by, &Scope::Table(view.block.clone()))?
+                    .permission_allows(reader.by, &Scope::Table(view.block.clone()))?
                     .read
                 {
-                    items.push(Item::Table(self.table_rows(&view.block, by)?));
+                    items.push(Item::Table(self.table_rows(&view.block, reader)?));
                 } else {
                     left_out.push(LeftOut {
                         kind: BlockKind::Database,
@@ -781,7 +819,7 @@ impl<S: Store> Workspace<S> {
             .find(|view| &view.block == block)
             .ok_or(Error::NotFound)?;
         let mut left_out = Vec::new();
-        let items = self.view_items(page, &shown, &Permission::Owner, &mut left_out)?;
+        let items = self.view_items(page, &shown, (&Permission::Owner).into(), &mut left_out)?;
         if items.is_empty() {
             return Ok(left_out
                 .into_iter()
@@ -792,10 +830,10 @@ impl<S: Store> Workspace<S> {
         Ok(markdown::write(None, &items, &|url: &str| url.to_string()))
     }
 
-    fn table_rows(&mut self, table: &BlockId, by: &Permission) -> Result<Vec<Vec<String>>, Error> {
+    fn table_rows(&mut self, table: &BlockId, reader: Reader) -> Result<Vec<Vec<String>>, Error> {
         let database = self.database(table)?;
         let hidden = match &database {
-            Some(database) => self.hidden_fields(by, table, database, &[])?,
+            Some(database) => self.hidden_fields(reader.by, table, database, &[])?,
             None => Vec::new(),
         };
         let fields = database.map(|database| database.fields).unwrap_or_default();
@@ -810,7 +848,17 @@ impl<S: Store> Workspace<S> {
             totals: Vec::new(),
         };
         let mut rows = vec![fields.iter().map(|field| field.name.clone()).collect()];
-        for row in self.rows(table, &query)?.rows {
+        let held = match reader.held {
+            true => self.held_rows(&Actor::Person(self.owner().clone()), table)?,
+            false => Vec::new(),
+        };
+        for mut row in self.rows(table, &query)?.rows {
+            let kept = held.iter().find(|held| held.row == row.id);
+            for (field, cell) in kept.into_iter().flat_map(|held| &held.cells) {
+                if row.cell(field).is_none() {
+                    row.cells.push((field.clone(), cell.clone()));
+                }
+            }
             rows.push(
                 fields
                     .iter()
@@ -843,6 +891,12 @@ impl<S: Store> Workspace<S> {
                     })
                     .collect(),
             );
+            let first = rows
+                .last_mut()
+                .and_then(|row: &mut Vec<String>| row.first_mut());
+            if let (Some(_), Some(first)) = (kept, first) {
+                first.push_str(" (held back)");
+            }
         }
         Ok(rows)
     }

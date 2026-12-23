@@ -76,6 +76,7 @@ impl Shop {
                 }
                 .into(),
             ],
+            outside: false,
         };
         let setup = Box::new(setup);
         let Created::Automation(automation) = created(&mut w, Mutation::CreateAutomation { setup })

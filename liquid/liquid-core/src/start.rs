@@ -5,8 +5,8 @@ use crate::automation::{Assigned, Course, Given, Told, encode};
 use crate::skipped_step::{SkipReason, StepKind};
 use crate::store::{Store, Write};
 use crate::{
-    ActionId, AgentProfileId, Assign, Assignee, Automation, AutomationId, BlockId, Broken, Cell,
-    Changed, Document, Error, Permission, Ran, RoleId, RowId, Worker, Workspace,
+    ActionId, Actor, AgentProfileId, Assign, Assignee, Automation, AutomationId, BlockId, Broken,
+    Cell, Changed, Document, Error, Permission, Ran, RoleId, RowId, Worker, Workspace,
 };
 
 const STARTS: &str = "start ";
@@ -34,6 +34,7 @@ pub struct Start {
     pub to: Assign,
     pub thread: Option<String>,
     pub state: StartState,
+    pub outside: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -71,6 +72,8 @@ struct Kept {
     run: Option<ActionId>,
     #[serde(default)]
     from: usize,
+    #[serde(default)]
+    outside: bool,
     state: StartState,
 }
 
@@ -178,6 +181,7 @@ impl<S: Store> Workspace<S> {
                 to: kept.to,
                 thread: kept.thread,
                 state: kept.state,
+                outside: kept.outside,
             });
         }
         Ok(found)
@@ -226,6 +230,7 @@ impl<S: Store> Workspace<S> {
             cause: course.cause.clone(),
             run: course.run.clone(),
             from: course.from,
+            outside: self.outside(table, row)?.is_some() && !automation.setup.outside,
             state: StartState::Asked,
         };
         kept.write()
@@ -243,12 +248,23 @@ impl<S: Store> Workspace<S> {
             }
             if declined.contains(&kept.id) {
                 writes.push(kept.given_up()?);
-            } else if confirmed.contains(&kept.id) {
+            } else if confirmed.contains(&kept.id) && !kept.outside {
                 kept.state = StartState::Ready;
                 writes.push(kept.write()?);
             }
         }
         self.store.migrate(&writes)
+    }
+
+    pub fn start_outside(&mut self, actor: &Actor, id: &str) -> Result<bool, Error> {
+        self.permit(actor)?;
+        self.advance(id, |kept| {
+            let waits = kept.outside && kept.state == StartState::Asked;
+            if waits {
+                kept.state = StartState::Ready;
+            }
+            waits
+        })
     }
 
     pub fn start_order(&mut self, id: &str) -> Result<Option<Order>, Error> {
@@ -290,6 +306,9 @@ impl<S: Store> Workspace<S> {
     }
 
     fn unfit(&mut self, automation: &Automation, kept: &Kept) -> Result<Option<String>, Error> {
+        if self.withheld(&kept.table, &kept.row)? {
+            return Ok(Some("its row is held back".into()));
+        }
         if let Some(broken) = known(self.broken(automation))?.flatten() {
             return Ok(Some(self.broken_text(&broken)?));
         }

@@ -77,6 +77,7 @@ pub(crate) fn scope_of(mutation: &Mutation) -> Option<Scope> {
         | Mutation::SetCell { block: table, .. }
         | Mutation::SetCells { block: table, .. }
         | Mutation::SetFirstCell { block: table, .. }
+        | Mutation::SetOutsideRow { block: table, .. }
         | Mutation::ProtectTable { table, .. }
         | Mutation::UnprotectTable { table } => Scope::Table(table.clone()),
         Mutation::AddAppView { page, .. }
@@ -563,6 +564,9 @@ impl<S: Store> Workspace<S> {
             self.check_derived_reads(permission, mutation)?;
             return Ok(gate);
         };
+        if matches!(mutation, Mutation::SetOutsideRow { .. }) {
+            return Err(Error::NotAllowed);
+        }
         let allows = self.permission_allows(permission, &scope)?;
         if !allows.apply && !allows.propose {
             return Err(Error::Denied {
