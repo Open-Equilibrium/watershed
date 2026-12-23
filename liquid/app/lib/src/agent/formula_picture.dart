@@ -20,7 +20,7 @@ class FormulaPictures() {
     if (_formulas-- == 0) throw const FormulasTooLarge();
     final Latex formula;
     try {
-      formula = Latex.read(tex);
+      formula = .read(tex);
     } on LatexProblem catch (problem) {
       if (problem.tooLarge) throw const FormulasTooLarge();
       return null;
