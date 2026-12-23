@@ -509,29 +509,42 @@ impl<S: Store> Workspace<S> {
         let own = self.row_of(page)?.map(|(table, _)| Document::Table(table));
         documents.extend(self.page_documents_at(page, to)?);
         documents.extend(own.filter(|own| !documents.contains(own)));
-        let targets: HashMap<Document, Vec<ChangeHash>> =
-            self.heads_at(&documents, to)?.into_iter().collect();
         let deleted = self.deleted_tables()?;
-        let mut saved = Vec::new();
-        for document in documents {
-            let Ok(doc) = self.doc(&document) else {
-                continue;
-            };
-            let bytes = match targets.get(&document) {
-                Some(heads) if model::has_all(doc, heads) => {
-                    let mut then = doc.fork_at(heads)?;
-                    if let Document::Page(_) = document {
+        let mut saved: Vec<(Document, Vec<u8>)> = Vec::new();
+        while !documents.is_empty() {
+            let targets: HashMap<Document, Vec<ChangeHash>> =
+                self.heads_at(&documents, to)?.into_iter().collect();
+            let mut linked = Vec::new();
+            for document in documents {
+                let Ok(doc) = self.doc(&document) else {
+                    continue;
+                };
+                let mut then = match targets.get(&document) {
+                    Some(heads) if model::has_all(doc, heads) => doc.fork_at(heads)?,
+                    Some(_) if matches!(document, Document::Page(_)) => return Err(Error::Purged),
+                    _ => doc.fork(),
+                };
+                match &document {
+                    Document::Page(_) => {
                         let at = then.get_heads();
                         for view in deleted_views(&then, &at, &deleted) {
                             model::mark_deleted(&mut then, &view)?;
                         }
                     }
-                    then.save()
+                    Document::Table(table) => {
+                        let targets = database::link_targets(&then, table);
+                        linked.extend(targets.into_iter().flatten());
+                    }
+                    _ => {}
                 }
-                Some(_) if matches!(document, Document::Page(_)) => return Err(Error::Purged),
-                _ => doc.save(),
-            };
-            saved.push((document, bytes));
+                saved.push((document, then.save()));
+            }
+            documents = Vec::new();
+            for table in linked.into_iter().map(Document::Table) {
+                if !documents.contains(&table) && saved.iter().all(|(known, _)| *known != table) {
+                    documents.push(table);
+                }
+            }
         }
         Ok(saved)
     }

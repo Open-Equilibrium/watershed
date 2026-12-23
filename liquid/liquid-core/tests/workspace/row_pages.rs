@@ -351,6 +351,35 @@ fn the_history_of_a_row_page_lists_the_row_and_its_text() {
     );
 }
 
+#[test]
+fn an_earlier_version_still_shows_the_rows_its_tables_link_to() {
+    let mut t = tickets();
+    let epics = table_in_area(&mut t.w, &t.area.clone(), "Epics");
+    let title = t.w.database(&epics).unwrap().unwrap().fields[0].id.clone();
+    let exports = row(&mut t.w, &epics);
+    let named = Cell::Text("Reliable exports".into());
+    set_cell(&mut t.w, &epics, &exports, &title, named);
+    let epic = field(&mut t.w, &t.table, "Epic", FieldKind::Link);
+    let to = Mutation::SetFieldLink {
+        block: t.table.clone(),
+        field: epic.clone(),
+        table: Some(epics.clone()),
+    };
+    apply(&mut t.w, to).unwrap();
+    let link = Cell::Links(vec![exports.clone()]);
+    set_cell(&mut t.w, &t.table, &t.row, &epic, link);
+    let then = entries(&mut t.w)[0].actions[0].clone();
+    let renamed = Cell::Text("Exports".into());
+    set_cell(&mut t.w, &epics, &exports, &title, renamed);
+    let page = t.w.row_page(&t.table, &t.row).unwrap();
+    for page in [page, t.board] {
+        let mut old = t.w.preview(&page, &then).unwrap();
+        let shown = old.rows(&t.table, &all()).unwrap().rows[0].links.clone();
+        let earlier = (exports.clone(), "Reliable exports".to_owned());
+        assert_eq!(shown, [(epic.clone(), vec![earlier])]);
+    }
+}
+
 fn texts_of(w: &mut Workspace, page: &PageId) -> Vec<String> {
     texts(w, page).concat()
 }
