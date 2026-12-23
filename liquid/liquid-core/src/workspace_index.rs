@@ -108,6 +108,8 @@ impl<S: Store> Workspace<S> {
         }
         self.migrate_sources()?;
         let mut complete = self.migrate_values()?;
+        complete &= self.migrate_links()?;
+        complete &= self.migrate_sets().is_ok();
         for area in self.all_areas()? {
             let sources: Vec<IndexWrite> = self
                 .sources(&area.id)?

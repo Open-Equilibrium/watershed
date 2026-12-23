@@ -272,12 +272,7 @@ impl<S: Store> Workspace<S> {
         let owner = model::string(this.doc(&Document::Workspace)?, &ROOT, OWNER)
             .ok_or_else(|| Error::Document("the Workspace document names no owner".into()))?;
         this.owner = PersonId::new(owner);
-        this.scanning(|w| {
-            w.migrate_links().ok();
-            w.migrate_sets().ok();
-            w.ensure_index()
-        })
-        .ok();
+        this.scanning(Self::ensure_index).ok();
         this.drop_hostless_agent_grants().ok();
         this.deny_hostless_proposals().ok();
         Ok(this)
@@ -491,12 +486,6 @@ impl<S: Store> Workspace<S> {
         let loaded = self.docs.get_mut(document).expect("loaded above");
         loaded.used = self.uses;
         Ok(&mut loaded.doc)
-    }
-
-    pub(crate) fn lacks(&mut self, document: &Document, map: &str) -> Result<bool, Error> {
-        self.doc(document)?;
-        let loaded = &self.docs[document];
-        Ok(loaded.chunks > 0 && loaded.added.contains(&map))
     }
 
     pub(crate) fn permit(&self, actor: &Actor) -> Result<Permission, Error> {

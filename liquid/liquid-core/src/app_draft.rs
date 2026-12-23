@@ -2,6 +2,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use automerge::transaction::Transactable;
 use automerge::{AutoCommit, ChangeHash, ObjId, ObjType, ROOT, ReadDoc, ValueRef};
+use sha2::{Digest, Sha256};
 
 use crate::Limit;
 use crate::app::{
@@ -22,6 +23,8 @@ pub use liquid_channel::MAX_SUMMARY_BYTES;
 pub(crate) const DRAFTS: &str = "drafts";
 pub(crate) const DRAFT: &str = "draft";
 const CHECK: &str = "check";
+const CHECKED: &str = "checked";
+const REMOVED: &str = "";
 const AUTHOR: &str = "author";
 const THREAD: &str = "thread";
 pub(crate) const VERSIONS: &str = "versions";
@@ -169,22 +172,24 @@ fn connection_changes(
 }
 
 pub(crate) fn draft_bindings(doc: &AutoCommit, draft: &ObjId) -> BTreeMap<String, BlockId> {
-    if model::child(doc, draft, CONNECTIONS).is_some() {
-        read_connections(doc, draft)
-    } else {
-        read_connections(doc, &ROOT)
+    let mut bindings = read_connections(doc, &ROOT);
+    let own = read_connections(doc, draft);
+    if model::child(doc, &ROOT, DRAFT).as_ref() == Some(draft) {
+        let snapshot = model::child(doc, draft, CONNECTIONS).is_some();
+        return if snapshot { own } else { bindings };
     }
+    for (alias, table) in own {
+        if table.as_str() == REMOVED {
+            bindings.remove(&alias);
+        } else {
+            bindings.insert(alias, table);
+        }
+    }
+    bindings
 }
 
-pub(crate) fn mirror_connection(
-    doc: &mut AutoCommit,
-    alias: &str,
-    table: Option<&BlockId>,
-) -> Result<(), Error> {
-    let Some(draft) = draft_to_change(doc)? else {
-        return Ok(());
-    };
-    bind(doc, &draft, alias, table)
+fn own_choice(table: Option<BlockId>) -> BlockId {
+    table.unwrap_or_else(|| BlockId::stored(REMOVED))
 }
 
 fn bind(
@@ -193,41 +198,36 @@ fn bind(
     alias: &str,
     table: Option<&BlockId>,
 ) -> Result<(), Error> {
-    let mut bindings = draft_bindings(doc, draft);
-    match table {
-        Some(table) => drop(bindings.insert(alias.to_owned(), table.clone())),
-        None => drop(bindings.remove(alias)),
+    let mut own = read_connections(doc, draft);
+    if read_connections(doc, &ROOT).get(alias) == table {
+        own.remove(alias);
+    } else {
+        own.insert(alias.to_owned(), own_choice(table.cloned()));
     }
-    put_connections(doc, draft, &bindings)?;
-    clear_check(doc, draft)
+    put_connections(doc, draft, &own)
 }
 
-fn follow_connections(
+pub(crate) fn connect(
     doc: &mut AutoCommit,
-    after: &BTreeMap<String, BlockId>,
+    connections: &BTreeMap<String, BlockId>,
 ) -> Result<(), Error> {
-    let Some(draft) = draft_to_change(doc)? else {
-        return Ok(());
-    };
-    let before = read_connections(doc, &ROOT);
-    let mut bindings = draft_bindings(doc, &draft);
-    for (alias, table) in connection_changes(&before, after) {
-        if bindings.get(&alias) != before.get(&alias) {
-            continue;
-        }
-        match table {
-            Some(table) => drop(bindings.insert(alias, table)),
-            None => drop(bindings.remove(&alias)),
-        }
-    }
-    put_connections(doc, &draft, &bindings)
+    move_old_draft(doc)?;
+    put_connections(doc, &ROOT, connections)
 }
 
-fn clear_check(doc: &mut AutoCommit, draft: &ObjId) -> Result<(), Error> {
-    if model::string(doc, draft, CHECK).is_some() {
-        doc.delete(draft, CHECK)?;
+fn content(doc: &AutoCommit, draft: &ObjId) -> Result<String, Error> {
+    let content = (draft_source(doc, draft)?, draft_bindings(doc, draft));
+    let text = serde_json::to_vec(&content).map_err(|error| Error::Document(error.to_string()))?;
+    let hash = Sha256::digest(text);
+    Ok(hash.iter().map(|byte| format!("{byte:02x}")).collect())
+}
+
+fn check_of(doc: &AutoCommit, draft: &ObjId) -> Result<Option<String>, Error> {
+    let checked = model::string(doc, draft, CHECKED);
+    if checked.is_none() || checked != Some(content(doc, draft)?) {
+        return Ok(None);
     }
-    Ok(())
+    Ok(model::string(doc, draft, CHECK))
 }
 
 fn first_draft(doc: &AutoCommit) -> Option<(String, ObjId)> {
@@ -251,15 +251,23 @@ pub(crate) fn draft(doc: &AutoCommit) -> Option<ObjId> {
 }
 
 fn draft_to_change(doc: &mut AutoCommit) -> Result<Option<ObjId>, Error> {
-    if let Some((_, draft)) = first_draft(doc) {
-        return Ok(Some(draft));
+    match first_draft(doc) {
+        Some((_, draft)) => Ok(Some(draft)),
+        None => move_old_draft(doc),
     }
+}
+
+fn move_old_draft(doc: &mut AutoCommit) -> Result<Option<ObjId>, Error> {
     let Some(held) = model::child(doc, &ROOT, DRAFT) else {
         return Ok(None);
     };
+    let live = read_connections(doc, &ROOT);
+    let changes = connection_changes(&live, &draft_bindings(doc, &held)).into_iter();
+    let own = changes.map(|(alias, table)| (alias, own_choice(table)));
     let source = doc.clone();
     let draft = start_draft(doc)?;
     patch::copy(&source, &held, doc, &draft, &Names::default())?;
+    put_connections(doc, &draft, &own.collect())?;
     doc.delete(ROOT, DRAFT)?;
     Ok(Some(draft))
 }
@@ -267,8 +275,7 @@ fn draft_to_change(doc: &mut AutoCommit) -> Result<Option<ObjId>, Error> {
 fn start_draft(doc: &mut AutoCommit) -> Result<ObjId, Error> {
     let drafts = model::top(doc, DRAFTS)?;
     let draft = doc.put_object(&drafts, id::fresh()?, ObjType::Map)?;
-    let applied = read_connections(doc, &ROOT);
-    put_connections(doc, &draft, &applied)?;
+    doc.put_object(&draft, CONNECTIONS, ObjType::Map)?;
     Ok(draft)
 }
 
@@ -355,7 +362,7 @@ impl<S: Store> Workspace<S> {
             changes: changes(&current, &files),
             files,
             summary: model::string(doc, &draft, SUMMARY),
-            check: model::string(doc, &draft, CHECK),
+            check: check_of(doc, &draft)?,
             author: model::string(doc, &draft, AUTHOR)
                 .and_then(|text| serde_json::from_str(&text).ok()),
             thread: model::string(doc, &draft, THREAD).filter(|thread| !thread.is_empty()),
@@ -400,7 +407,6 @@ impl<S: Store> Workspace<S> {
         files.insert(path.to_owned(), text.to_owned());
         check_size(&files)?;
         put_files(doc, &draft, &files)?;
-        clear_check(doc, &draft)?;
         Ok(Written::app(block))
     }
 
@@ -417,7 +423,6 @@ impl<S: Store> Workspace<S> {
             return Err(Error::NoChange);
         }
         put_files(doc, &draft, &files)?;
-        clear_check(doc, &draft)?;
         Ok(Written::app(block))
     }
 
@@ -506,6 +511,10 @@ impl<S: Store> Workspace<S> {
         existing_draft(doc, if key == CHECK { "check" } else { "summarize" })?;
         let draft = draft_of(doc)?;
         doc.put(&draft, key, summary)?;
+        if key == CHECK {
+            let content = content(doc, &draft)?;
+            doc.put(&draft, CHECKED, content)?;
+        }
         Ok(Written::app(block))
     }
 
@@ -544,7 +553,7 @@ impl<S: Store> Workspace<S> {
             u32::try_from(self.app_versions(block)?.len() + 1).map_err(|_| Error::TooMany)?;
         let doc = self.app_doc(block)?;
         let draft = existing_draft(doc, "apply")?;
-        if model::string(doc, &draft, CHECK).is_none() {
+        if check_of(doc, &draft)?.is_none() {
             return Err(Error::NoCheck);
         }
         let (entry, files) = draft_source(doc, &draft)?;
@@ -585,8 +594,7 @@ impl<S: Store> Workspace<S> {
         let doc = self.app_doc(block)?;
         doc.put(ROOT, ENTRY, entry.as_str())?;
         put_files(doc, &ROOT, &files)?;
-        follow_connections(doc, &connections)?;
-        put_connections(doc, &ROOT, &connections)?;
+        connect(doc, &connections)?;
         doc.put(ROOT, IN_USE, action.to_string())?;
         let mut written = Written::app(block);
         let template = self.app_template(block)?;
@@ -672,8 +680,8 @@ impl<S: Store> Workspace<S> {
                 };
                 let bindings = draft_bindings(doc, &draft);
                 put_files(doc, &ROOT, &files)?;
-                put_connections(doc, &ROOT, &bindings)?;
                 end_draft(doc)?;
+                connect(doc, &bindings)?;
                 self.record_version(block, action, &summary)
             }
             Mutation::SetAppDraftFile { page, block, .. }

@@ -3,8 +3,8 @@ use automerge::{AutoCommit, ROOT, ReadDoc};
 
 use crate::{
     Action, ActionId, Actor, AgentProfileId, Applied, AreaId, AttachmentId, BlockId, BlockKind,
-    Commit, Created, Document, Error, FieldKind, Found, Layout, MemoryStore, Mutation, Origin,
-    PageId, Permission, PersonId, Place, Purge, Request, Store, ViewId, Workspace,
+    Commit, Created, Document, Error, FieldId, FieldKind, Found, Layout, MemoryStore, Mutation,
+    Origin, PageId, Permission, PersonId, Place, Purge, Request, Store, ViewId, Workspace,
 };
 use crate::{Allows, Grant, MAX_GRANTS, RoleId, RoleSetup, Sensitive, Target, Template};
 
@@ -1145,73 +1145,112 @@ fn a_replica_in_the_old_source_layout_moves_each_source_into_its_own_document_on
     assert_eq!(store.index_version().unwrap(), crate::INDEX_VERSION);
 }
 
-#[test]
-fn a_workspace_from_before_the_link_list_gets_it_when_migrated() {
-    let mut workspace = Workspace::create(PersonId::new("benni"), MemoryStore::default()).unwrap();
-    let (area, _) = new_page(&mut workspace);
-    let Created::Table(places) = created(
-        &mut workspace,
-        Mutation::CreateTable {
-            id: None,
-            area: area.clone(),
-            name: "Places".into(),
-        },
-    ) else {
+fn new_table<S: Store>(workspace: &mut Workspace<S>, area: &AreaId, name: &str) -> BlockId {
+    let create = Mutation::CreateTable {
+        id: None,
+        area: area.clone(),
+        name: name.into(),
+    };
+    let Created::Table(table) = created(workspace, create) else {
         panic!("a Table")
     };
-    let Created::Table(trips) = created(
-        &mut workspace,
-        Mutation::CreateTable {
-            id: None,
-            area,
-            name: "Trips".into(),
-        },
-    ) else {
-        panic!("a Table")
+    table
+}
+
+fn linked_table<S: Store>(
+    workspace: &mut Workspace<S>,
+    area: &AreaId,
+    name: &str,
+    target: &BlockId,
+) -> (BlockId, FieldId) {
+    let table = new_table(workspace, area, name);
+    let add = Mutation::AddField {
+        block: table.clone(),
+        place: Place::Last,
+        name: "Place".into(),
+        kind: FieldKind::Link,
     };
-    let Created::Field(link) = created(
-        &mut workspace,
-        Mutation::AddField {
-            block: trips.clone(),
-            place: Place::Last,
-            name: "Place".into(),
-            kind: FieldKind::Link,
-        },
-    ) else {
+    let Created::Field(field) = created(workspace, add) else {
         panic!("a Field")
     };
-    apply(
-        &mut workspace,
-        Mutation::SetFieldLink {
-            block: trips.clone(),
-            field: link,
-            table: Some(places.clone()),
-        },
-    )
-    .unwrap();
-    assert_eq!(
-        workspace.link_dependents(&places).unwrap(),
-        vec![trips.clone()]
-    );
+    let link = Mutation::SetFieldLink {
+        block: table.clone(),
+        field: field.clone(),
+        table: Some(target.clone()),
+    };
+    apply(workspace, link).unwrap();
+    (table, field)
+}
 
-    let mut store = workspace.into_store();
+fn with_links_from_before(mut store: MemoryStore, target: &BlockId) -> MemoryStore {
     let bytes = store.chunks(&Document::Workspace).unwrap().concat();
     let old = before::from_before(&bytes, &["links"]);
     let mut doc = crate::model::load(&old, &automerge::ActorId::random()).unwrap();
     let linkers = doc
         .put_object(ROOT, "linkers", automerge::ObjType::Map)
         .unwrap();
-    doc.put_object(&linkers, places.as_str(), automerge::ObjType::Map)
+    doc.put_object(&linkers, target.as_str(), automerge::ObjType::Map)
         .unwrap();
     let write = crate::Write::Replace {
         document: Document::Workspace,
         snapshot: doc.save(),
     };
     store.migrate(&[write]).unwrap();
+    store.index(&[], Some(0)).unwrap();
+    store
+}
+
+#[test]
+fn a_workspace_from_before_the_link_list_gets_it_when_migrated() {
+    let mut workspace = Workspace::create(PersonId::new("benni"), MemoryStore::default()).unwrap();
+    let (area, _) = new_page(&mut workspace);
+    let places = new_table(&mut workspace, &area, "Places");
+    let (trips, _) = linked_table(&mut workspace, &area, "Trips", &places);
+    assert_eq!(
+        workspace.link_dependents(&places).unwrap(),
+        vec![trips.clone()]
+    );
+
+    let store = with_links_from_before(workspace.into_store(), &places);
     let mut workspace = Workspace::open(store).unwrap();
     assert_eq!(workspace.link_dependents(&places).unwrap(), [trips]);
     let doc = workspace.doc(&Document::Workspace).unwrap();
     assert!(doc.get(ROOT, "linkers").unwrap().is_none());
+}
+
+#[test]
+fn an_unfinished_link_list_is_finished_by_a_later_open() {
+    let mut workspace = Workspace::create(PersonId::new("benni"), MemoryStore::default()).unwrap();
+    let (area, _) = new_page(&mut workspace);
+    let places = new_table(&mut workspace, &area, "Places");
+    let (trips, _) = linked_table(&mut workspace, &area, "Trips", &places);
+    let (notes, _) = linked_table(&mut workspace, &area, "Notes", &places);
+    let store = Flaky {
+        inner: with_links_from_before(workspace.into_store(), &places),
+        unreadable: Some(Document::Table(notes.clone())),
+        ..Flaky::default()
+    };
+    let mut workspace = Workspace::open(store).unwrap();
+    assert_eq!(
+        workspace.link_dependents(&places).unwrap(),
+        std::slice::from_ref(&trips)
+    );
+    let role = Mutation::CreateRole {
+        setup: RoleSetup {
+            name: "Reviewer".into(),
+            grants: Vec::new(),
+            sensitive: Vec::new(),
+        },
+    };
+    apply(&mut workspace, role).unwrap();
+    let mut store = workspace.into_store();
+    store.unreadable = None;
+    let mut workspace = Workspace::open(store).unwrap();
+    let mut linked = workspace.link_dependents(&places).unwrap();
+    linked.sort_by(|a, b| a.as_str().cmp(b.as_str()));
+    let mut both = vec![trips, notes];
+    both.sort_by(|a, b| a.as_str().cmp(b.as_str()));
+    assert_eq!(linked, both);
 }
 
 fn legacy_heading_and_paragraph() -> (MemoryStore, PageId) {

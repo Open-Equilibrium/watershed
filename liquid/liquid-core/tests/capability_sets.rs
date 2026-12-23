@@ -210,7 +210,9 @@ fn from_before_sets(mut w: Workspace) -> (MemoryStore, Document) {
     let mut store = w.into_store();
     let bytes = store.chunks(&area).unwrap().concat();
     let mut doc = AutoCommit::load(&before::from_before(&bytes, &["sets"])).unwrap();
-    (with_area(store, &area, &mut doc), area)
+    let mut store = with_area(store, &area, &mut doc);
+    store.index(&[], Some(0)).unwrap();
+    (store, area)
 }
 
 fn names<const N: usize>(names: [&str; N]) -> BTreeSet<String> {
@@ -723,6 +725,24 @@ fn a_workspace_from_before_sets_keeps_every_entry_on_through_one_default_set() {
         assert_eq!(only_set(&mut both), everyday);
         assert_eq!(tree(&mut both).default_set, Some(everyday.id.clone()));
     }
+}
+
+#[test]
+fn a_set_added_after_an_unfinished_migration_does_not_end_it() {
+    let mut w = capabilities();
+    let review = skill(&mut w, "review");
+    let (mut old, _) = from_before_sets(w);
+    old.index(&[], Some(liquid_core::INDEX_VERSION)).unwrap();
+    let mut w = Workspace::open(old).unwrap();
+    set(&mut w, "Hiring");
+    let mut store = w.into_store();
+    store.index(&[], Some(0)).unwrap();
+
+    let mut w = Workspace::open(store).unwrap();
+    let mut sets = tree(&mut w).sets;
+    sets.sort_by(|a, b| a.name.cmp(&b.name));
+    let held: Vec<_> = sets.iter().map(|set| (&*set.name, &set.skills)).collect();
+    assert_eq!(held, [("Everyday", &vec![review]), ("Hiring", &vec![])]);
 }
 
 #[test]
