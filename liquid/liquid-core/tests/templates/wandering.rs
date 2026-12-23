@@ -1,0 +1,947 @@
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+
+use super::rows::links;
+use super::*;
+use liquid_core::{
+    Actor, AgentProfileId, AutomationSetup, Origin, Request, Step, Template as Role,
+};
+
+fn known<T: serde::de::DeserializeOwned>(id: &str) -> T {
+    serde_json::from_value(id.into()).unwrap()
+}
+
+type Ids = BTreeSet<String>;
+type Copies = BTreeMap<String, String>;
+
+struct Random(u64);
+
+impl Random {
+    fn below(&mut self, end: usize) -> usize {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 7;
+        self.0 ^= self.0 << 17;
+        (self.0 % end as u64) as usize
+    }
+
+    fn of<T: Clone>(&mut self, among: &[T]) -> Option<T> {
+        (!among.is_empty()).then(|| among[self.below(among.len())].clone())
+    }
+
+    fn some<T: Clone>(&mut self, among: &[T]) -> Vec<T> {
+        let mut kept = among.to_vec();
+        kept.retain(|_| self.below(3) > 0);
+        kept
+    }
+}
+
+#[derive(Clone, Debug)]
+struct Sheet {
+    title: String,
+    name: String,
+    area: AreaId,
+    parent: Option<String>,
+    template: bool,
+    shows: Vec<String>,
+    links: Vec<String>,
+}
+
+#[derive(Clone, Debug)]
+struct Kept {
+    name: String,
+    area: AreaId,
+    template: Option<String>,
+    row_pages: Vec<String>,
+    makes: Vec<(String, AreaId, Option<String>)>,
+}
+
+#[derive(Clone, Default)]
+struct State {
+    pages: BTreeMap<String, Sheet>,
+    tables: BTreeMap<String, Kept>,
+}
+
+impl State {
+    fn read(w: &mut Workspace) -> Self {
+        let mut state = Self::default();
+        let sheet = |w: &mut Workspace, page: &PageId| {
+            let views = w.views(page, 0, usize::MAX).unwrap().into_iter();
+            let shown = views.filter(|view| view.kind == BlockKind::Database);
+            let shows = shown.map(|view| view.block.to_string()).collect();
+            (shows, links(w, page))
+        };
+        for area in w.areas().unwrap() {
+            for entry in w.pages(&area.id).unwrap() {
+                let (shows, links) = sheet(w, &entry.id);
+                let known = Sheet {
+                    name: entry.title.clone(),
+                    title: entry.title,
+                    area: area.id.clone(),
+                    parent: entry.parent.map(|parent| parent.to_string()),
+                    template: entry.template,
+                    shows,
+                    links,
+                };
+                state.pages.insert(entry.id.to_string(), known);
+            }
+        }
+        for table in w.every_table().unwrap() {
+            let mut kept = Kept {
+                name: table.name.clone(),
+                area: table.area.clone(),
+                template: table.template.map(|own| own.to_string()),
+                row_pages: Vec::new(),
+                makes: Vec::new(),
+            };
+            for row in w.rows(&table.id, &all()).unwrap().rows {
+                let page = w.row_page(&table.id, &row.id).unwrap();
+                let (shows, links) = sheet(w, &page);
+                let known = Sheet {
+                    title: String::new(),
+                    name: format!("row of {}", table.name),
+                    area: table.area.clone(),
+                    parent: None,
+                    template: false,
+                    shows,
+                    links,
+                };
+                state.pages.insert(page.to_string(), known);
+                kept.row_pages.push(page.to_string());
+            }
+            state.tables.insert(table.id.to_string(), kept);
+        }
+        for automation in w.automations().unwrap() {
+            let Some(Trigger::RowAdded(table)) = automation.setup.trigger else {
+                continue;
+            };
+            let table = state.tables.get_mut(table.as_str()).unwrap();
+            for step in automation.setup.steps {
+                if let Step::CreatePage {
+                    template,
+                    area,
+                    parent,
+                    ..
+                } = step.act
+                {
+                    let parent = parent.map(|parent| parent.to_string());
+                    table.makes.push((template.to_string(), area, parent));
+                }
+            }
+        }
+        state
+    }
+
+    fn named<'a>(&self, ids: impl Iterator<Item = &'a String>) -> Vec<BlockId> {
+        let mut ids: Vec<&String> = ids.collect();
+        ids.sort_by_key(|id| &self.tables[*id].name);
+        ids.into_iter().map(|id| known(id)).collect()
+    }
+
+    fn path(&self, id: &str) -> Vec<&str> {
+        let mut path = Vec::new();
+        let mut at = Some(id);
+        while let Some(id) = at {
+            let (name, above) = match self.tables.get(id) {
+                Some(table) => (&table.name, &table.template),
+                None => (&self.pages[id].title, &self.pages[id].parent),
+            };
+            path.push(name.as_str());
+            at = above.as_deref();
+        }
+        path
+    }
+
+    fn row_table(&self, page: &str) -> Option<&String> {
+        let holds = |table: &Kept| table.row_pages.iter().any(|own| own == page);
+        let mut tables = self.tables.iter();
+        tables.find(|(_, table)| holds(table)).map(|(id, _)| id)
+    }
+
+    fn template_of(&self, page: &str) -> Option<String> {
+        if let Some(table) = self.tables.get(page) {
+            return table.template.clone();
+        }
+        if let Some(table) = self.row_table(page) {
+            return self.tables[table].template.clone();
+        }
+        let mut at = Some(page.to_owned());
+        while let Some(page) = at.take() {
+            let known = self.pages.get(&page)?;
+            if known.template {
+                return Some(page);
+            }
+            at.clone_from(&known.parent);
+        }
+        None
+    }
+
+    fn around(&self, page: &str) -> Vec<String> {
+        let mut found = Vec::new();
+        let mut at = self.template_of(page);
+        while let Some(own) = at {
+            let parent = self.pages[&own].parent.clone();
+            at = parent.and_then(|parent| self.template_of(&parent));
+            found.push(own);
+        }
+        found
+    }
+
+    fn below(&self, root: &str) -> Vec<String> {
+        let mut found = vec![root.to_owned()];
+        let mut at = 0;
+        while at < found.len() {
+            let parent = Some(found[at].clone());
+            let below = self.pages.iter().filter(|(_, page)| page.parent == parent);
+            found.extend(below.map(|(id, _)| id.clone()));
+            at += 1;
+        }
+        found
+    }
+
+    fn whole(&self, template: &str) -> Ids {
+        let mut whole: Ids = self.below(template).into_iter().collect();
+        for (id, table) in &self.tables {
+            if table
+                .template
+                .as_ref()
+                .is_some_and(|own| whole.contains(own))
+            {
+                whole.insert(id.clone());
+                whole.extend(table.row_pages.iter().cloned());
+            }
+        }
+        whole
+    }
+
+    fn own(&self, template: &str) -> Ids {
+        let mut own = self.whole(template);
+        own.retain(|id| match self.tables.get(id) {
+            Some(table) => table.template.as_deref() == Some(template),
+            None => self.template_of(id).as_deref() == Some(template),
+        });
+        own
+    }
+
+    fn shown_too(&self, base: &mut Ids, mut next: Vec<String>, around: &[String]) {
+        while let Some(id) = next.pop() {
+            let Some(table) = self.tables.get(&id) else {
+                continue;
+            };
+            let own = table.template.as_ref();
+            if own.is_some_and(|own| !around.contains(own)) && base.insert(id) {
+                for page in &table.row_pages {
+                    base.insert(page.clone());
+                    next.extend(self.pages[page].shows.iter().cloned());
+                }
+            }
+        }
+    }
+
+    fn refers(&self, within: &Ids) -> Ids {
+        let mut refers = Ids::new();
+        for id in within {
+            if let Some(page) = self.pages.get(id) {
+                refers.extend(page.shows.iter().chain(&page.links).cloned());
+            }
+            if let Some(table) = self.tables.get(id) {
+                refers.extend(
+                    table
+                        .makes
+                        .iter()
+                        .filter_map(|(_, _, parent)| parent.clone()),
+                );
+            }
+        }
+        refers.retain(|id| !within.contains(id));
+        refers
+    }
+
+    fn uses(&self, within: &Ids) -> Vec<String> {
+        let tables = within.iter().filter_map(|id| self.tables.get(id));
+        let makes = tables.flat_map(|table| &table.makes);
+        makes.map(|(template, ..)| template.clone()).collect()
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Makes {
+    Page,
+    Template,
+    Same,
+}
+
+struct Copy {
+    root: String,
+    fills: Option<String>,
+    base: Ids,
+    makes: Makes,
+    within: Option<String>,
+    area: AreaId,
+}
+
+struct Expected {
+    originals: Copies,
+    far: Ids,
+    brought: Ids,
+    wholes: Vec<Ids>,
+    again: Option<String>,
+}
+
+fn model(state: &State, copy: &mut Copy, origins: &HashMap<String, Copies>) -> Expected {
+    loop {
+        let expected = brought(state, copy, origins);
+        let Some(fills) = &copy.fills else {
+            return expected;
+        };
+        let around = state.around(fills);
+        let mut along = copy.base.clone();
+        along.extend(expected.wholes.iter().flatten().cloned());
+        let mut missing = state.refers(&along);
+        missing.retain(|id| {
+            let mut wholes = expected.wholes.iter();
+            wholes.any(|whole| state.refers(whole).contains(id))
+        });
+        let before = copy.base.len();
+        state.shown_too(&mut copy.base, missing.into_iter().collect(), &around);
+        if copy.base.len() == before {
+            return expected;
+        }
+    }
+}
+
+fn brought(state: &State, copy: &Copy, origins: &HashMap<String, Copies>) -> Expected {
+    let own = state.template_of(&copy.root);
+    let around = state.around(&copy.root);
+    let mut originals = own.as_ref().and_then(|own| origins.get(own)).cloned();
+    let originals = originals.get_or_insert_default();
+    let inside = match &own {
+        Some(own) if copy.fills.is_none() => state.whole(own),
+        _ => copy.base.clone(),
+    };
+    originals.retain(|_, known| inside.contains(known));
+    let far = |id: &str| match (&own, state.template_of(id)) {
+        (Some(own), Some(by)) => !state.around(&by).contains(own) && !around.contains(&by),
+        _ => true,
+    };
+    let meant = |id: &str, far: bool| match originals.get(id) {
+        Some(known) if far && state.pages.get(known).is_some_and(|page| page.template) => {
+            known.clone()
+        }
+        _ => id.to_owned(),
+    };
+    let moved = |id: &str| copy.makes != Makes::Page && copy.base.contains(id);
+    let mut used: Vec<String> = Vec::new();
+    for id in &copy.base {
+        if let Some(table) = state.tables.get(id) {
+            let far = table.template.is_none();
+            used.extend(
+                table
+                    .makes
+                    .iter()
+                    .map(|(template, ..)| meant(template, far)),
+            );
+        }
+    }
+    if copy.makes == Makes::Page && copy.fills.is_none() {
+        let own = own.iter().filter(|own| **own == copy.root);
+        let below = own.flat_map(|own| state.below(own));
+        used.extend(below.filter(|page| *page != copy.root && state.pages[page].template));
+    }
+    let mut all = Ids::new();
+    while let Some(template) = used.pop() {
+        if !moved(&template) && all.insert(template.clone()) {
+            let whole = state.whole(&template);
+            let uses = state.uses(&whole).into_iter();
+            let uses = uses.filter(|used| !whole.contains(used));
+            used.extend(uses.map(|used| meant(&used, far(&template))));
+        }
+    }
+    let mut copied = copy.base.clone();
+    if copy.makes == Makes::Same {
+        copied.retain(|id| state.tables.contains_key(id) || state.row_table(id).is_some());
+    }
+    let mut taken = Ids::new();
+    loop {
+        let before = taken.len();
+        for template in &all {
+            let far = far(template);
+            let whole = state.whole(template);
+            let refers = state.refers(&whole);
+            let own = |id: &String| {
+                let own = originals.get(id).filter(|_| far);
+                own.is_some_and(|own| copied.contains(own) || moved(own))
+            };
+            let hit = |id: &String| copied.contains(id) || own(id);
+            let makes = |used: &String| {
+                let known = meant(used, far);
+                taken.contains(&known)
+                    || moved(&known) && (copy.makes == Makes::Template || known != *used)
+            };
+            let uses = state.uses(&whole);
+            let mut uses = uses.iter().filter(|used| !whole.contains(*used));
+            if refers.iter().any(hit) || uses.any(makes) {
+                taken.insert(template.clone());
+                copied.extend(whole);
+            }
+        }
+        if taken.len() == before {
+            break;
+        }
+    }
+    let again = around.iter().rev().find(|id| taken.contains(*id)).cloned();
+    taken.retain(|id| !around.contains(id));
+    let mut tops = taken.clone();
+    tops.retain(|id| {
+        let mut others = taken.iter().filter(|other| *other != id);
+        !others.any(|other| state.whole(other).contains(id))
+    });
+    let ids = state.pages.keys().chain(state.tables.keys());
+    let ids = ids.filter(|id| far(id));
+    let wholes = tops.iter().map(|id| state.whole(id)).collect();
+    Expected {
+        far: ids.cloned().collect(),
+        originals: originals.clone(),
+        brought: tops,
+        wholes,
+        again,
+    }
+}
+
+struct Walk {
+    w: Workspace,
+    areas: Vec<AreaId>,
+    agent: Actor,
+    random: Random,
+    names: usize,
+    origins: HashMap<String, Copies>,
+}
+
+fn source<'a>(named: &'a str, sources: &'a BTreeMap<String, String>) -> Option<&'a String> {
+    sources.get(named.split(' ').next()?)
+}
+
+impl Walk {
+    fn new(seed: u64) -> Self {
+        let mut w = workspace();
+        let areas: Vec<AreaId> = ["Here", "There", "Secret"]
+            .iter()
+            .map(|name| area(&mut w, name))
+            .collect();
+        allow_grant(&mut w, "t", Role::CanEdit, Some(areas[0].clone()), None);
+        let profile = AgentProfileId::new("scribe");
+        let agent = w
+            .agent_actor("desk", "t", Some(&profile), &mut vec![])
+            .unwrap();
+        Self {
+            w,
+            areas,
+            agent,
+            random: Random(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1),
+            names: 0,
+            origins: HashMap::new(),
+        }
+    }
+
+    fn name(&mut self, kind: &str) -> String {
+        self.names += 1;
+        format!("{kind}{}", self.names)
+    }
+
+    fn any_page(&mut self, state: &State, keep: impl Fn(&str, &Sheet) -> bool) -> Option<PageId> {
+        let pages = state.pages.iter().filter(|(id, page)| keep(id, page));
+        let mut pages: Vec<(&Sheet, PageId)> = pages.map(|(id, page)| (page, known(id))).collect();
+        pages.sort_by_key(|(page, _)| &page.name);
+        let pages: Vec<PageId> = pages.into_iter().map(|(_, id)| id).collect();
+        self.random.of(&pages)
+    }
+
+    fn edit(&mut self) {
+        let state = State::read(&mut self.w);
+        let tables = state.named(state.tables.keys());
+        match self.random.below(8) {
+            0 | 1 => {
+                let parent = self.any_page(&state, |_, page| !page.title.is_empty());
+                let parent = parent.filter(|_| self.random.below(2) == 0);
+                let area = match &parent {
+                    Some(parent) => state.pages[parent.as_str()].area.clone(),
+                    None => self.random.of(&self.areas.clone()).unwrap(),
+                };
+                let create = CreatePage {
+                    table: None,
+                    id: None,
+                    area,
+                    parent,
+                    title: self.name("p"),
+                };
+                let page = page_of(created(&mut self.w, create));
+                if self.random.below(3) > 0 {
+                    let name = self.name("t");
+                    let (own, _) = table(&mut self.w, &page, &name);
+                    common::row(&mut self.w, &own);
+                }
+            }
+            2 | 3 => {
+                let to = self.any_page(&state, |_, _| true);
+                if let (Some(to), Some(table)) = (to, self.random.of(&tables)) {
+                    let show = AddTableView {
+                        page: to,
+                        after: None,
+                        table,
+                        title: String::new(),
+                        tabs: Vec::new(),
+                    };
+                    let _ = apply(&mut self.w, show);
+                }
+            }
+            4 => {
+                let from = self.any_page(&state, |_, _| true);
+                let to = self.any_page(&state, |_, page| !page.title.is_empty());
+                if let (Some(from), Some(to)) = (from, to) {
+                    link_to(&mut self.w, &from, &to);
+                }
+            }
+            _ => self.automate(&state),
+        }
+    }
+
+    fn automate(&mut self, state: &State) {
+        let bare = state
+            .tables
+            .iter()
+            .filter(|(_, table)| table.makes.is_empty());
+        let bare = state.named(bare.map(|(id, _)| id));
+        let Some(table) = self.random.of(&bare) else {
+            return;
+        };
+        let around = match &state.tables[table.as_str()].template {
+            Some(own) => state.around(own),
+            None => Vec::new(),
+        };
+        let usable = |page: &Sheet| match &page.parent {
+            Some(parent) => (state.template_of(parent)).is_some_and(|own| around.contains(&own)),
+            None => true,
+        };
+        let mut steps = Vec::new();
+        for _ in 0..=self.random.below(2) {
+            let template = self.any_page(state, |_, page| page.template && usable(page));
+            let Some(template) = template else { return };
+            let parent = self.any_page(state, |_, page| !page.title.is_empty());
+            let parent = parent.filter(|_| self.random.below(3) == 0);
+            let area = match &parent {
+                Some(parent) => state.pages[parent.as_str()].area.clone(),
+                None => self.random.of(&self.areas.clone()).unwrap(),
+            };
+            let step = Step::CreatePage {
+                row: false,
+                title: None,
+                template,
+                area,
+                parent,
+            };
+            steps.push(step.into());
+        }
+        let setup = Box::new(AutomationSetup {
+            name: "Begin".into(),
+            trigger: Some(Trigger::RowAdded(table)),
+            conditions: Vec::new(),
+            steps,
+        });
+        apply(&mut self.w, CreateAutomation { setup }).unwrap();
+    }
+
+    fn chosen(&mut self, state: &State, pages: &Ids) -> Vec<BlockId> {
+        let shown = pages.iter().flat_map(|page| &state.pages[page].shows);
+        let shown: Ids = shown
+            .filter(|id| state.tables[*id].template.is_none())
+            .cloned()
+            .collect();
+        let shown = state.named(shown.iter());
+        self.random.some(&shown)
+    }
+
+    fn starting(&mut self, state: &State) -> Option<(Mutation, Copy)> {
+        let to = self.any_page(state, |_, page| {
+            page.title.is_empty() && page.shows.is_empty() && page.links.is_empty()
+        })?;
+        let fills = to.to_string();
+        let around = state.around(&fills);
+        let source = self.any_page(state, |_, page| {
+            let above = page
+                .parent
+                .as_ref()
+                .and_then(|parent| state.template_of(parent));
+            page.template && above.is_none_or(|above| around.contains(&above))
+        })?;
+        let root = source.to_string();
+        let mut base = Ids::from([root.clone()]);
+        let shows = state.pages[&root].shows.iter().cloned();
+        state.shown_too(&mut base, shows.collect(), &around);
+        let copy = Copy {
+            within: around.first().cloned(),
+            area: state.pages[&fills].area.clone(),
+            fills: Some(fills),
+            root,
+            base,
+            makes: Makes::Page,
+        };
+        let start = InsertTemplate {
+            page: to,
+            after: None,
+            template: source,
+        };
+        Some((start, copy))
+    }
+
+    fn copying(&mut self, state: &State) -> Option<(Mutation, Copy)> {
+        let kind = self.random.below(6);
+        if kind == 5 {
+            return self.starting(state);
+        }
+        let listed = |_: &str, page: &Sheet| page.template && page.parent.is_none();
+        let plain =
+            |id: &str, page: &Sheet| !page.title.is_empty() && state.template_of(id).is_none();
+        let source = match kind {
+            0 | 1 => self.any_page(state, plain)?,
+            _ => self.any_page(state, listed)?,
+        };
+        let root = source.to_string();
+        let area = state.pages[&root].area.clone();
+        let mut base: Ids = state.below(&root).into_iter().collect();
+        let chosen = match kind {
+            0 | 1 | 3 => self.chosen(state, &base),
+            _ => Vec::new(),
+        };
+        let add = |base: &mut Ids| {
+            for table in &chosen {
+                base.insert(table.to_string());
+                base.extend(state.tables[table.as_str()].row_pages.iter().cloned());
+            }
+        };
+        let with: Vec<_> = chosen.iter().map(|table| (table, true)).collect();
+        let with = copied(&with, true);
+        let (mutation, makes, area) = match kind {
+            0 | 1 => {
+                add(&mut base);
+                let template = self.random.below(4) > 0;
+                let makes = match template {
+                    true => Makes::Template,
+                    false => Makes::Page,
+                };
+                let duplicate = DuplicatePage {
+                    id: None,
+                    page: source,
+                    template,
+                    with,
+                };
+                (duplicate, makes, area)
+            }
+            2 => {
+                base = state.whole(&root);
+                let duplicate = DuplicatePage {
+                    id: None,
+                    page: source,
+                    template: true,
+                    with: Copied::default(),
+                };
+                (duplicate, Makes::Template, area)
+            }
+            3 => {
+                if chosen.is_empty() {
+                    return None;
+                }
+                base = state.whole(&root);
+                add(&mut base);
+                let later = SetTemplateTables { page: source, with };
+                (later, Makes::Same, area)
+            }
+            _ => {
+                base = state.own(&root);
+                let area = self.random.of(&self.areas.clone())?;
+                let create = CreatePageFrom {
+                    title: None,
+                    id: None,
+                    area: area.clone(),
+                    parent: None,
+                    template: source,
+                };
+                (create, Makes::Page, area)
+            }
+        };
+        let copy = Copy {
+            within: (makes == Makes::Same).then(|| root.clone()),
+            fills: None,
+            root,
+            base,
+            makes,
+            area,
+        };
+        Some((mutation, copy))
+    }
+
+    fn copy(&mut self) {
+        let state = State::read(&mut self.w);
+        let Some((mutation, mut copy)) = self.copying(&state) else {
+            return;
+        };
+        let request = Request {
+            actor: self.agent.clone(),
+            origin: Origin::Ui,
+            mutation: mutation.clone(),
+        };
+        let waiting = self.w.proposals().unwrap().len();
+        let secret = |area: &AreaId| *area != self.areas[0];
+        let said = self.w.apply(request);
+        let mut after = State::read(&mut self.w);
+        let by_agent = said.is_ok() && self.w.proposals().unwrap().len() == waiting;
+        if said.is_ok() {
+            let expected = model(&state, &mut copy, &self.origins);
+            let mut read = copy.base.clone();
+            for template in &expected.brought {
+                read.extend(state.whole(template));
+            }
+            for id in read.clone() {
+                if let Some(page) = state.pages.get(&id) {
+                    read.extend(page.shows.iter().chain(&page.links).cloned());
+                }
+            }
+            for id in &read {
+                let known = state.pages.get(id).map(|page| &page.area);
+                let known = known.or_else(|| state.tables.get(id).map(|table| &table.area));
+                assert!(!known.is_some_and(secret), "an agent copied {id}");
+            }
+        }
+        let root = match by_agent {
+            true => said.unwrap().created,
+            false => {
+                let made = match apply(&mut self.w, mutation) {
+                    Err(Error::NoChange) => return,
+                    made => made.unwrap().created,
+                };
+                after = State::read(&mut self.w);
+                made
+            }
+        };
+        let root = match (&copy.fills, copy.makes) {
+            (Some(fills), _) => fills.clone(),
+            (None, Makes::Same) => copy.root.clone(),
+            _ => page_of(root.unwrap()).to_string(),
+        };
+        let expected = model(&state, &mut copy, &self.origins);
+        let copies = check(&state, &after, &copy, &root, &expected);
+        if copy.makes != Makes::Page {
+            self.keep_origins(&state, &copy, root, &copies);
+        }
+        self.rename(&state, &after);
+    }
+
+    fn keep_origins(&mut self, state: &State, copy: &Copy, root: String, copies: &Copies) {
+        let own = state.template_of(&copy.root);
+        let held = own
+            .and_then(|own| self.origins.get(&own))
+            .cloned()
+            .unwrap_or_default();
+        let first = |source: &String| {
+            let mut held = held.iter();
+            held.find(|(_, known)| *known == source)
+                .map(|(first, _)| first)
+        };
+        let (later, now): (Vec<_>, Vec<_>) = copies
+            .iter()
+            .partition(|(source, _)| first(source).is_some());
+        let mut kept = Copies::new();
+        for (source, made) in later.into_iter().chain(now) {
+            let first = first(source).unwrap_or(source);
+            if first != made {
+                kept.insert(first.clone(), made.clone());
+            }
+        }
+        self.origins.insert(root, kept);
+    }
+
+    fn rename(&mut self, before: &State, after: &State) {
+        let pages = after
+            .pages
+            .iter()
+            .filter(|(_, page)| !page.title.is_empty());
+        let pages = pages.map(|(id, _)| id);
+        let pages = pages.filter(|id| !before.pages.contains_key(*id));
+        let mut pages: Vec<&String> = pages.collect();
+        pages.sort_by_key(|id| after.path(id));
+        for id in pages {
+            let rename = RenamePage {
+                page: known(id),
+                title: self.name("p"),
+            };
+            apply(&mut self.w, rename).unwrap();
+        }
+        let tables = after.tables.keys();
+        let tables = tables.filter(|id| !before.tables.contains_key(*id));
+        let mut tables: Vec<&String> = tables.collect();
+        tables.sort_by_key(|id| after.path(id));
+        for id in tables {
+            let rename = RenameDatabase {
+                block: known(id),
+                name: self.name("t"),
+            };
+            apply(&mut self.w, rename).unwrap();
+        }
+    }
+}
+
+fn check(before: &State, after: &State, copy: &Copy, root: &str, expected: &Expected) -> Copies {
+    let page = |page: (&String, &Sheet)| (page.1.title.clone(), page.0.clone());
+    let table = |table: (&String, &Kept)| (table.1.name.clone(), table.0.clone());
+    let mut names: BTreeMap<String, String> = before.pages.iter().map(page).collect();
+    names.extend(before.tables.iter().map(table));
+    let mut main = Copies::new();
+    let mut again = Copies::new();
+    if copy.makes == Makes::Same {
+        let same = before.below(root).into_iter();
+        main.extend(same.map(|page| (page.clone(), page)));
+    } else {
+        main.insert(copy.root.clone(), root.to_owned());
+    }
+    let top = |page: &str| {
+        let around = after.around(page).into_iter();
+        let mut new = around.filter(|own| !before.pages.contains_key(own));
+        new.next_back()
+    };
+    let mut tops = Ids::new();
+    let mut put = |id: &String, from: &String, own: Option<String>| {
+        let second = own.as_ref().filter(|own| *own != root).is_some_and(|own| {
+            let from = source(&after.pages[own].title, &names);
+            from == expected.again.as_ref() && from.is_some()
+        });
+        let copies = match second {
+            true => &mut again,
+            false => &mut main,
+        };
+        let twice = copies.insert(from.clone(), id.clone());
+        assert_eq!(twice, None, "{from} is there twice");
+    };
+    for (id, page) in &after.pages {
+        if before.pages.contains_key(id) || id == root || page.title.is_empty() {
+            continue;
+        }
+        let from = source(&page.title, &names).expect("a copy of a Page");
+        put(id, from, top(id));
+        let parent = page.parent.as_deref();
+        let nested = parent.is_some_and(|parent| {
+            !before.pages.contains_key(parent) && (parent != root || copy.makes == Makes::Page)
+        });
+        if page.template && !nested {
+            tops.insert(from.clone());
+            let owner = (copy.makes == Makes::Template).then_some(root);
+            assert_eq!(
+                parent,
+                owner.or(copy.within.as_deref()),
+                "beside the result"
+            );
+        }
+    }
+    for (id, table) in &after.tables {
+        if before.tables.contains_key(id) {
+            continue;
+        }
+        let from = source(&table.name, &names).expect("a copy of a Table");
+        let own = table.template.as_deref().and_then(top);
+        put(id, from, own.clone());
+        for (page, from) in table.row_pages.iter().zip(&before.tables[from].row_pages) {
+            put(page, from, own.clone());
+        }
+    }
+    let nested = |id: &&String| copy.base.contains(*id);
+    let brought: Ids = tops
+        .iter()
+        .filter(|id| !nested(id) || copy.makes == Makes::Page)
+        .cloned()
+        .collect();
+    let mut wanted = expected.brought.clone();
+    wanted.extend(expected.again.clone());
+    assert_eq!(brought, wanted, "the templates that come along");
+    for id in &copy.base {
+        assert!(main.contains_key(id), "{id} is missing");
+    }
+    for (copies, others) in [(&main, &again), (&again, &main)] {
+        for (from, made) in copies {
+            let far = expected.far.contains(from);
+            let copy_of = |id: &String| {
+                let meant = expected.originals.get(id).filter(|_| far).unwrap_or(id);
+                let known = copies.get(id).or_else(|| others.get(id));
+                let known = known.or_else(|| copies.get(meant));
+                known.or_else(|| others.get(meant)).cloned()
+            };
+            let new = |id: &String| copy_of(id).unwrap_or_else(|| id.clone());
+            if let Some(page) = after.pages.get(made) {
+                let source = &before.pages[from];
+                let shows: Vec<_> = source.shows.iter().map(&new).collect();
+                assert_eq!(page.shows, shows, "what {from} shows");
+                let links: Vec<_> = source.links.iter().map(&new).collect();
+                assert_eq!(page.links, links, "what {from} links to");
+                let ordinary = !source.template && made != root && !source.title.is_empty();
+                if ordinary {
+                    assert_eq!(page.parent, source.parent.as_ref().map(new), "above {from}");
+                }
+                continue;
+            }
+            let table = &before.tables[from];
+            let home = match &table.template {
+                Some(own) => &before.pages[own].area,
+                None => &before.pages[&copy.root].area,
+            };
+            let mut makes = Vec::new();
+            for (template, area, parent) in &table.makes {
+                let mut wholes = expected.wholes.iter();
+                let own = wholes.any(|ids| ids.contains(from) && ids.contains(template));
+                let meant = expected.originals.get(template).filter(|_| far && !own);
+                let meant = meant.filter(|own| before.pages.get(*own).is_some_and(|p| p.template));
+                let meant = meant.unwrap_or(template);
+                let made = match *meant == copy.root && copy.makes == Makes::Page {
+                    true => again.get(meant),
+                    false => copies.get(meant).or_else(|| others.get(meant)),
+                };
+                let parent = parent.as_ref().and_then(copy_of);
+                let area = match parent.is_some() || area == home {
+                    true => copy.area.clone(),
+                    false => area.clone(),
+                };
+                makes.push((made.unwrap_or(meant).clone(), area, parent));
+            }
+            assert_eq!(after.tables[made].makes, makes, "what {from} makes");
+        }
+    }
+    for table in after.tables.values() {
+        for (template, area, parent) in &table.makes {
+            assert!(after.pages[template].template, "{template} is a template");
+            let above = parent.as_ref().map(|parent| &after.pages[parent].area);
+            assert!(above.is_none_or(|above| above == area), "beside its parent");
+        }
+    }
+    main
+}
+
+fn walked(seed: u64) {
+    let mut walk = Walk::new(seed);
+    for _ in 0..60 {
+        if State::read(&mut walk.w).pages.len() > 90 {
+            return;
+        }
+        match walk.random.below(3) {
+            0 => walk.copy(),
+            _ => walk.edit(),
+        }
+    }
+}
+
+#[test]
+fn whatever_is_copied_leads_to_no_original() {
+    let seeds = std::env::var("TEMPLATE_SEEDS")
+        .ok()
+        .and_then(|seeds| seeds.parse().ok());
+    let mut faults = Vec::new();
+    for seed in 1..=seeds.unwrap_or(10) {
+        if std::panic::catch_unwind(|| walked(seed)).is_err() {
+            faults.push(seed);
+        }
+    }
+    assert_eq!(faults, Vec::<u64>::new());
+}

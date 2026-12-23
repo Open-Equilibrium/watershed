@@ -13,6 +13,7 @@ mod leaving;
 mod liq;
 mod own_tables;
 mod rows;
+mod wandering;
 
 use common::*;
 use liquid_core::{
