@@ -191,6 +191,21 @@ void main() {
     await app.tap(app.parts('b', '-webkit-search-cancel-button').first);
     expect(app.value('b'), '');
   });
+  testWidgets('a range with step="any" takes values between', (tester) async {
+    final app = await apps.open(
+      tester,
+      '<div><input className="a" type="range" min={0} max={1} step="any" defaultValue={0} />'
+      '<input className="b" type="range" min={0} max={4} step={0} defaultValue={0} /></div>',
+    );
+    Future<double> pressed(String name) async {
+      final rect = app.rect(app.box(name));
+      await app.tapAt(rect.centerLeft + Offset(rect.width * 0.3, 0));
+      return double.parse('${app.value(name)}');
+    }
+
+    expect(await pressed('a'), closeTo(0.3, 0.05));
+    expect(await pressed('b'), 1);
+  });
   testWidgets('a pull ends with its press when the field is gone', (
     tester,
   ) async {

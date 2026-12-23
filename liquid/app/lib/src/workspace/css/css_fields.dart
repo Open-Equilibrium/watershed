@@ -482,7 +482,9 @@ class const _Range({required final Box box, required final CssInput input})
   Widget build(BuildContext context) {
     final least = number(box.props['min']);
     final most = number(box.props['max'], 100);
-    final step = number(box.props['step'], 1);
+    final free = box.props['step'] == 'any';
+    final given = number(box.props['step'], 1);
+    final step = given > 0 ? given : 1;
     String text(double value) =>
         value == value.roundToDouble() ? '${value.round()}' : '$value';
     return SliderTheme(
@@ -510,7 +512,7 @@ class const _Range({required final Box box, required final CssInput input})
               box.props['value'],
               least,
             ).clamp(least, most > least ? most : least + 1),
-            divisions: step > 0 && (most - least) / step < 1000
+            divisions: !free && (most - least) / step < 1000
                 ? ((most - least) / step).round().clamp(1, 1000)
                 : null,
             semanticFormatterCallback: text,
