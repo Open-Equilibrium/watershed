@@ -418,6 +418,7 @@ impl<S: Store> Workspace<S> {
             return Ok(None);
         };
         let mut undoes: HashMap<Document, HashSet<(automerge::ObjId, String)>> = HashMap::new();
+        let mut turned: HashSet<automerge::ObjId> = HashSet::new();
         for (document, hash) in recent
             .iter()
             .filter(|action| ids.contains(&action.id))
@@ -427,6 +428,8 @@ impl<S: Store> Workspace<S> {
                 continue;
             };
             let keys = crate::patch::touched(&patches);
+            let deletes = keys.iter().filter(|(_, key)| key == DELETED);
+            turned.extend(deletes.map(|(entry, _)| entry.clone()));
             let holders = patches.iter().flat_map(|patch| &patch.path);
             let holders = holders.map(|(holder, _)| (holder.clone(), DELETED.to_owned()));
             let undoes = undoes.entry(document.clone()).or_default();
@@ -445,9 +448,11 @@ impl<S: Store> Workspace<S> {
                 let Some(patches) = self.patches_of(document, hash)? else {
                     continue;
                 };
-                if crate::patch::touched(&patches)
-                    .iter()
-                    .any(|key| keys.contains(key))
+                let mut holders = patches.iter().flat_map(|patch| &patch.path);
+                if holders.any(|(holder, _)| turned.contains(holder))
+                    || crate::patch::touched(&patches)
+                        .iter()
+                        .any(|key| keys.contains(key))
                 {
                     let titles = self.page_titles()?;
                     let known: HashMap<ActionId, Action> = recent

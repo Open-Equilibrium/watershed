@@ -340,3 +340,21 @@ fn the_lines_that_others_typed_in_a_new_section_stay_apart() {
     beside.undone();
     assert_eq!(beside.text(&block), ["?", "!"]);
 }
+
+#[test]
+fn a_refused_revert_names_what_others_wrote_into_a_section_it_would_hide() {
+    let mut beside = Beside::new();
+    let step = beside.section(None, "");
+    let (block, view) = block_of(created(&mut beside.workspace, step));
+    let page = beside.page.clone();
+    let remove = Mutation::RemoveView { page, view };
+    let removed = apply(&mut beside.workspace, remove).unwrap().action;
+    let back = beside.workspace.revert(&owner(), &[removed]).unwrap();
+    let back = [back.action];
+    beside.typed_by_agent(&block, 1, "Rome");
+    let typed = beside.workspace.history(None, 1).unwrap().remove(0).id;
+    let refused = beside.workspace.revert(&owner(), &back);
+    assert_eq!(refused, Err(Error::Conflict));
+    let later = beside.workspace.later_change(&back).unwrap();
+    assert_eq!(later.map(|(id, _)| id), Some(typed));
+}
