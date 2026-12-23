@@ -12,10 +12,14 @@ import 'workspace_state.dart';
 String _nameOf(BridgeWork work) =>
     'the ${switch (work.what) {
       .field => 'field',
+      .kind => 'kind of the field',
       .option => 'option',
       .row => 'row',
       .table => 'Table',
       .block => 'Block',
+      .view => 'View',
+      .tab => 'tab',
+      .app => 'App',
       .page => 'Page',
     }}${work.name.isEmpty ? '' : ' “${work.name}”'}';
 
@@ -30,6 +34,10 @@ String workText(WorkspaceState state, BridgeWork work, String by) {
       'They leave the Table with the field.',
     ),
     .field => ('worked on it', 'That leaves the Table with the field.'),
+    .kind => (
+      work.values > 0 ? 'filled in $values' : 'worked on it',
+      'The field keeps only what fits its earlier kind.',
+    ),
     .option when work.values > 0 => (
       'chose it in ${work.values == 1 ? '1 row' : '${work.values} rows'}',
       'Those values go empty.',
@@ -38,9 +46,13 @@ String workText(WorkspaceState state, BridgeWork work, String by) {
     .row => ('worked on it', 'That leaves the Table with the row.'),
     .table => ('worked on it', 'That goes with the Table.'),
     .block => ('worked on it', 'That leaves the Page with the Block.'),
+    .view => ('worked on it', 'That leaves the Page with the View.'),
+    .tab => ('worked on it', 'That leaves the View with the tab.'),
+    .app => ('worked on it', 'That leaves the Page with the App.'),
     .page => ('worked on it', 'That goes with the Page.'),
   };
-  return '$people $did since $by added it. $goes';
+  final done = work.what == .kind ? 'changed' : 'added';
+  return '$people $did since $by $done it. $goes';
 }
 
 class const _RevertOfWork({
@@ -53,7 +65,7 @@ class const _RevertOfWork({
 }
 
 class _RevertOfWorkState() extends State<_RevertOfWork> {
-  var _work = const <BridgeWork>[];
+  BridgeWorkTaken? _taken;
 
   @override
   void initState() {
@@ -62,19 +74,38 @@ class _RevertOfWorkState() extends State<_RevertOfWork> {
   }
 
   Future<void> _read() async {
-    final work = await widget.state.workRevertedWith(widget.actions);
+    final read = await widget.state.workRevertedWith(widget.actions);
     if (!mounted) return;
-    if (work == null || work.isEmpty) {
-      Navigator.of(context).pop(work != null);
+    switch (read) {
+      case null:
+        Navigator.of(context).pop();
+      case (taken: null):
+        unawaited(_revert());
+      case (:final taken?):
+        setState(() => _taken = taken);
+    }
+  }
+
+  Future<void> _revert() async {
+    final told = _taken?.mark;
+    setState(() => _taken = null);
+    final reverted = await widget.state.revertChanges(
+      widget.actions,
+      told: told,
+    );
+    if (!mounted) return;
+    if (reverted?.work case final taken?) {
+      setState(() => _taken = taken);
     } else {
-      setState(() => _work = work);
+      Navigator.of(context).pop(reverted);
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    if (_work.isEmpty) return const SizedBox.shrink();
-    final [first, ...rest] = _work;
+    final shown = _taken?.work ?? const <BridgeWork>[];
+    if (shown.isEmpty) return const SizedBox.shrink();
+    final [first, ...rest] = shown;
     final text = DangerDialog.text(context);
     String told(BridgeWork work) => workText(widget.state, work, widget.by);
     return Stack(
@@ -82,19 +113,24 @@ class _RevertOfWorkState() extends State<_RevertOfWork> {
         Positioned.fill(
           child: IgnorePointer(child: ColoredBox(color: context.ws.scrim)),
         ),
-        DangerDialog(
+        ActionDialog(
           title: rest.isEmpty
               ? 'Revert ${_nameOf(first)}?'
-              : 'Revert ${_work.length} things people worked on?',
-          action: 'Revert',
+              : 'Revert ${shown.length} things people worked on?',
+          actions: [
+            DangerButton(
+              label: 'Revert',
+              onPressed: () => unawaited(_revert()),
+            ),
+          ],
           children: [
-            for (final work in _work.take(5))
+            for (final work in shown.take(5))
               Text(
                 rest.isEmpty ? told(work) : '${_nameOf(work)}: ${told(work)}',
                 style: text,
               ),
-            if (_work.length > 5)
-              Text('and ${_work.length - 5} more', style: text),
+            if (shown.length > 5)
+              Text('and ${shown.length - 5} more', style: text),
             Text('Undo brings it back.', style: text),
           ],
         ),
@@ -108,12 +144,9 @@ Future<BridgeReverted?> revertAsking(
   WorkspaceState state,
   List<String> actions, {
   required String by,
-}) async {
-  final agreed = await showDialog<bool>(
-    context: context,
-    barrierColor: Colors.transparent,
-    useSafeArea: false,
-    builder: (_) => _RevertOfWork(state: state, actions: actions, by: by),
-  );
-  return agreed ?? false ? await state.revertChanges(actions) : null;
-}
+}) => showDialog<BridgeReverted>(
+  context: context,
+  barrierColor: Colors.transparent,
+  useSafeArea: false,
+  builder: (_) => _RevertOfWork(state: state, actions: actions, by: by),
+);

@@ -194,9 +194,6 @@ class _HistoryDialogState() extends State<HistoryDialog> {
         state: _state,
         entry: entry,
         changes: changes,
-        work: entry.actor.kind == .agent
-            ? _state.workRevertedWith(entry.actions)
-            : null,
         by: agentName(_state, entry.actor, widget.agents),
         onDone: () {
           if (mounted) unawaited(_read(fresh: true));
@@ -761,7 +758,6 @@ class const _RevertDialog({
   required final WorkspaceState state,
   required final BridgeEntry entry,
   required final List<BridgeObjectChange> changes,
-  required final Future<List<BridgeWork>?>? work,
   required final String by,
   required final VoidCallback onDone,
 }) extends StatefulWidget {
@@ -771,7 +767,9 @@ class const _RevertDialog({
 
 class _RevertDialogState() extends State<_RevertDialog> {
   Future<BridgeReverted?>? _reverting;
-  late List<BridgeWork>? _work = widget.work == null ? const [] : null;
+  late ({BridgeWorkTaken? taken})? _read = widget.entry.actor.kind == .agent
+      ? null
+      : (taken: null);
 
   @override
   void initState() {
@@ -780,19 +778,20 @@ class _RevertDialogState() extends State<_RevertDialog> {
   }
 
   Future<void> _readWork() async {
-    if (_work != null) return;
-    final work = await widget.work;
+    if (_read != null) return;
+    final read = await widget.state.workRevertedWith(widget.entry.actions);
     if (!mounted) return;
-    if (work == null) {
+    if (read == null) {
       Navigator.of(context).pop();
     } else {
-      setState(() => _work = work);
+      setState(() => _read = read);
     }
   }
 
   void _revert() {
     final reverting = widget.state.revertChanges(
       widget.entry.actions,
+      told: _read?.taken?.mark,
       explain: false,
     );
     setState(() {
@@ -800,6 +799,14 @@ class _RevertDialogState() extends State<_RevertDialog> {
     });
     unawaited(
       reverting.then((reverted) {
+        if (reverted?.work case final taken?) {
+          if (!mounted) return;
+          setState(() {
+            _read = (taken: taken);
+            _reverting = null;
+          });
+          return;
+        }
         if (reverted != null && !reverted.conflict) widget.onDone();
         if (!mounted) {
           if (reverted case final refused? when refused.conflict) {
@@ -824,7 +831,8 @@ class _RevertDialogState() extends State<_RevertDialog> {
         actions: [
           PrimaryButton(
             label: 'Revert',
-            onPressed: _work == null ? null : _revert,
+            onPressed: _read == null ? null : _revert,
+            disabledReason: 'Still checking what people worked on.',
           ),
         ],
         children: [
@@ -832,7 +840,7 @@ class _RevertDialogState() extends State<_RevertDialog> {
             changeRow(context, change, back: true),
           if (changes.length > 8)
             Text('and ${changes.length - 8} more changes'),
-          for (final work in _work ?? const <BridgeWork>[])
+          for (final work in _read?.taken?.work ?? const <BridgeWork>[])
             Text(
               workText(widget.state, work, widget.by),
               style: DangerDialog.text(context),

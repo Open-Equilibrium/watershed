@@ -531,10 +531,12 @@ class WorkspaceState(
     }
   }
 
-  Future<List<BridgeWork>?> workRevertedWith(List<String> actions) async {
+  Future<({BridgeWorkTaken? taken})?> workRevertedWith(
+    List<String> actions,
+  ) async {
     await settled;
     try {
-      return await workspace.workRevertedWith(actions: actions);
+      return (taken: await workspace.workRevertedWith(actions: actions));
     } on Object catch (error) {
       report('Liquid did not revert this: $error');
       return null;
@@ -543,17 +545,19 @@ class WorkspaceState(
 
   Future<BridgeReverted?> revertChanges(
     List<String> actions, {
+    String? told,
     bool explain = true,
-  }) => track(_revertChanges(actions, explain));
+  }) => track(_revertChanges(actions, told, explain));
 
   Future<BridgeReverted?> _revertChanges(
     List<String> actions,
+    String? told,
     bool explain,
   ) async {
     await settled;
     final BridgeReverted reverted;
     try {
-      reverted = await edited(workspace.revert(actions: actions));
+      reverted = await edited(workspace.revert(actions: actions, told: told));
     } on Object catch (error) {
       report('Liquid did not revert this: $error');
       return null;
@@ -562,7 +566,7 @@ class WorkspaceState(
       report('Its content was deleted for good, so it cannot be reverted.');
     } else if (reverted.conflict && explain) {
       reportConflict(reverted);
-    } else if (!reverted.conflict) {
+    } else if (!reverted.conflict && reverted.work == null) {
       rowAgents?.reverted(actions);
     }
     return reverted;
