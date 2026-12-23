@@ -19,12 +19,11 @@ const _chipIcon = 13.0;
 IconData _iconOf(BridgeMedia file) =>
     file.mediaType.startsWith('image/') ? LucideIcons.image : LucideIcons.file;
 
-class FileChips extends StatelessWidget {
-  const FileChips(this.files, {super.key, this.uploading = const []});
-
-  final List<BridgeMedia> files;
-  final List<PendingUpload> uploading;
-
+class const FileChips(
+  final List<BridgeMedia> files, {
+  super.key,
+  final List<PendingUpload> uploading = const [],
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
@@ -36,15 +35,15 @@ class FileChips extends StatelessWidget {
       PendingUpload? upload,
     }) => Flexible(
       child: Padding(
-        padding: const EdgeInsets.only(right: _chipGap),
+        padding: const .only(right: _chipGap),
         child: Container(
           key: ValueKey('$key $name'),
           constraints: const BoxConstraints(maxWidth: 150),
           height: 22,
-          padding: const EdgeInsets.symmetric(horizontal: _chipPadding),
+          padding: const .symmetric(horizontal: _chipPadding),
           decoration: roundedBox(ws.subtle, border: ws.border),
           child: Row(
-            mainAxisSize: MainAxisSize.min,
+            mainAxisSize: .min,
             children: [
               if (icon != null) ...[
                 Icon(icon, size: _chipIcon, color: ws.textMuted),
@@ -54,7 +53,7 @@ class FileChips extends StatelessWidget {
                 child: Text(
                   name,
                   maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+                  overflow: .ellipsis,
                   style: style,
                 ),
               ),
@@ -73,7 +72,7 @@ class FileChips extends StatelessWidget {
         double widthOf(BridgeMedia file) {
           final painter = TextPainter(
             text: TextSpan(text: file.name, style: style),
-            textDirection: TextDirection.ltr,
+            textDirection: .ltr,
             maxLines: 1,
           )..layout(maxWidth: 150);
           final width = painter.width;
@@ -111,26 +110,16 @@ class FileChips extends StatelessWidget {
   }
 }
 
-class FilesPicker extends StatefulWidget {
-  const FilesPicker({
-    super.key,
-    required this.files,
-    required this.onSave,
-    required this.onRemove,
-    required this.onAdd,
-    required this.onClose,
-    required this.onTab,
-    this.onKeys,
-  });
-
-  final List<BridgeMedia> files;
-  final ValueChanged<BridgeMedia> onSave;
-  final ValueChanged<int> onRemove;
-  final VoidCallback onAdd;
-  final VoidCallback onClose;
-  final ValueChanged<bool> onTab;
-  final void Function(KeyEventResult Function(KeyEvent event)? keys)? onKeys;
-
+class const FilesPicker({
+  super.key,
+  required final List<BridgeMedia> files,
+  required final ValueChanged<BridgeMedia> onSave,
+  required final ValueChanged<int> onRemove,
+  required final VoidCallback onAdd,
+  required final VoidCallback onClose,
+  required final ValueChanged<bool> onTab,
+  final void Function(KeyEventResult Function(KeyEvent event)? keys)? onKeys,
+}) extends StatefulWidget {
   static const _labelHeight = 26.0;
   static const _width = 300.0;
 
@@ -143,7 +132,7 @@ class FilesPicker extends StatefulWidget {
   State<FilesPicker> createState() => _FilesPickerState();
 }
 
-class _FilesPickerState extends State<FilesPicker> {
+class _FilesPickerState() extends State<FilesPicker> {
   late final _focus = FocusNode(debugLabel: 'Files picker', onKeyEvent: _key);
   var _chosen = 0;
 
@@ -190,17 +179,16 @@ class _FilesPickerState extends State<FilesPicker> {
   );
 
   KeyEventResult _key(FocusNode _, KeyEvent event) {
-    if (event is KeyUpEvent) return KeyEventResult.ignored;
+    if (event is KeyUpEvent) return .ignored;
     switch (event.logicalKey) {
-      case LogicalKeyboardKey.backspace || LogicalKeyboardKey.delete
-          when _chosen < widget.files.length:
+      case .backspace || .delete when _chosen < widget.files.length:
         if (event is! KeyRepeatEvent) widget.onRemove(_chosen);
-      case LogicalKeyboardKey.tab:
+      case .tab:
         widget.onTab(HardwareKeyboard.instance.isShiftPressed);
       default:
         return _keys.key(event);
     }
-    return KeyEventResult.handled;
+    return .handled;
   }
 
   @override
@@ -218,10 +206,10 @@ class _FilesPickerState extends State<FilesPicker> {
       child: FloatingPanel(
         key: const Key('files picker'),
         width: FilesPicker._width,
-        padding: const EdgeInsets.all(WsMetrics.space1),
+        padding: const .all(WsMetrics.space1),
         child: _keys.menu(
           (index, take) => index < files.length
-              ? MenuRow.custom(
+              ? .custom(
                   onTap: take,
                   child: Row(
                     spacing: WsMetrics.space2,
@@ -235,7 +223,7 @@ class _FilesPickerState extends State<FilesPicker> {
                         child: Text(
                           '${files[index].name} · ${sizeLabel(files[index].size)}',
                           maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
+                          overflow: .ellipsis,
                           style: uiStyle(ws.text),
                         ),
                       ),
@@ -243,7 +231,7 @@ class _FilesPickerState extends State<FilesPicker> {
                   ),
                   trailing: index == _chosen
                       ? Row(
-                          mainAxisSize: MainAxisSize.min,
+                          mainAxisSize: .min,
                           children: [
                             LiquidIconButton(
                               key: ValueKey('file save ${files[index].name}'),

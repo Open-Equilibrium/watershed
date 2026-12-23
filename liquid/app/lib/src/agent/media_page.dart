@@ -115,23 +115,17 @@ final _sample = [
         'The quick brown fox jumps over the lazy dog.</p>',
 ].join();
 
-class MediaPage extends StatefulWidget {
-  const MediaPage({
-    super.key,
-    required this.name,
-    required this.type,
-    required this.bytes,
-  });
-
-  final String name;
-  final String type;
-  final Uint8List bytes;
-
+class const MediaPage({
+  super.key,
+  required final String name,
+  required final String type,
+  required final Uint8List bytes,
+}) extends StatefulWidget {
   @override
   State<MediaPage> createState() => _MediaPageState();
 }
 
-class _MediaPageState extends State<MediaPage> {
+class _MediaPageState() extends State<MediaPage> {
   var _failed = false;
   String? _document;
 
@@ -145,7 +139,7 @@ class _MediaPageState extends State<MediaPage> {
       widget.bytes,
       background: cssHex(ws.surface),
       text: cssHex(ws.text),
-      dark: Theme.of(context).brightness == Brightness.dark,
+      dark: Theme.of(context).brightness == .dark,
     );
   }
 
@@ -165,7 +159,7 @@ class _MediaPageState extends State<MediaPage> {
     if (_refusal case final refusal?) {
       return Center(
         child: Padding(
-          padding: const EdgeInsets.all(WsMetrics.space4),
+          padding: const .all(WsMetrics.space4),
           child: Text(refusal, style: TextStyle(color: context.ws.textMuted)),
         ),
       );

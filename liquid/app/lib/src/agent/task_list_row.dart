@@ -6,16 +6,13 @@ import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 
-class TaskListRow extends StatefulWidget {
-  const TaskListRow({super.key, required this.item});
-
-  final ItemView item;
-
+class const TaskListRow({super.key, required final ItemView item})
+    extends StatefulWidget {
   @override
   State<TaskListRow> createState() => _TaskListRowState();
 }
 
-class _TaskListRowState extends State<TaskListRow> {
+class _TaskListRowState() extends State<TaskListRow> {
   var _open = false;
 
   @override
@@ -25,19 +22,17 @@ class _TaskListRowState extends State<TaskListRow> {
       valueListenable: widget.item.steps,
       builder: (context, steps, _) => Container(
         decoration: roundedBox(ws.subtle),
-        padding: EdgeInsets.only(bottom: _open ? WsMetrics.space2 : 0),
+        padding: .only(bottom: _open ? WsMetrics.space2 : 0),
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+          crossAxisAlignment: .stretch,
           children: [
             GestureDetector(
-              behavior: HitTestBehavior.opaque,
+              behavior: .opaque,
               onTap: () => setState(() => _open = !_open),
               child: SizedBox(
                 height: 32,
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: WsMetrics.space4,
-                  ),
+                  padding: const .symmetric(horizontal: WsMetrics.space4),
                   child: Row(
                     children: [
                       Icon(LucideIcons.listTodo, size: 14, color: ws.textFaint),
@@ -46,7 +41,7 @@ class _TaskListRowState extends State<TaskListRow> {
                         child: Text(
                           taskSummary(steps),
                           maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
+                          overflow: .ellipsis,
                           style: compactStyle(ws.textMuted),
                         ),
                       ),
@@ -69,28 +64,21 @@ class _TaskListRowState extends State<TaskListRow> {
   }
 }
 
-class _StepRow extends StatelessWidget {
-  const _StepRow({required this.step});
-
-  final BridgeTaskStep step;
-
+class const _StepRow({required final BridgeTaskStep step})
+    extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
     final (icon, color, word) = switch (step.status) {
-      BridgeStepStatus.completed => (
-        LucideIcons.check,
-        ws.success,
-        'Completed',
-      ),
-      BridgeStepStatus.running => (LucideIcons.loader, ws.accent, 'Running'),
-      BridgeStepStatus.pending => (LucideIcons.circle, ws.textFaint, 'Pending'),
+      .completed => (LucideIcons.check, ws.success, 'Completed'),
+      .running => (LucideIcons.loader, ws.accent, 'Running'),
+      .pending => (LucideIcons.circle, ws.textFaint, 'Pending'),
     };
     final small = smallStyle(ws.textFaint);
     return Container(
       height: 28,
-      margin: const EdgeInsets.symmetric(horizontal: WsMetrics.space1),
-      padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space3),
+      margin: const .symmetric(horizontal: WsMetrics.space1),
+      padding: const .symmetric(horizontal: WsMetrics.space3),
       child: Row(
         children: [
           Icon(icon, size: 14, color: color),
@@ -99,7 +87,7 @@ class _StepRow extends StatelessWidget {
             child: Text(
               step.text,
               maxLines: 1,
-              overflow: TextOverflow.ellipsis,
+              overflow: .ellipsis,
               style: compactStyle(ws.text),
             ),
           ),
@@ -112,16 +100,10 @@ class _StepRow extends StatelessWidget {
 }
 
 String taskSummary(List<BridgeTaskStep> steps) {
-  final done = steps
-      .where((step) => step.status == BridgeStepStatus.completed)
-      .length;
+  final done = steps.where((step) => step.status == .completed).length;
   final current =
-      steps
-          .where((step) => step.status == BridgeStepStatus.running)
-          .firstOrNull ??
-      steps
-          .where((step) => step.status == BridgeStepStatus.pending)
-          .firstOrNull;
+      steps.where((step) => step.status == .running).firstOrNull ??
+      steps.where((step) => step.status == .pending).firstOrNull;
   final head = 'Tasks $done/${steps.length}';
   return current == null ? head : '$head · ${current.text}';
 }

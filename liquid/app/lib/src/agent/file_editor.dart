@@ -29,44 +29,27 @@ typedef OpenEditor = ({VoidCallback flush, ValueGetter<String> text});
 const _gutter = 44.0;
 const _cursor = 2.0;
 
-class FileEditor extends StatefulWidget {
-  const FileEditor({
-    super.key,
-    required this.path,
-    required this.text,
-    this.edit,
-    required this.line,
-    required this.opens,
-    required this.write,
-    required this.unsaved,
-    required this.register,
-    required this.unregister,
-    required this.find,
-    required this.wrap,
-    this.readOnly = false,
-    this.comments,
-  });
-
-  final FileFind find;
-  final bool wrap;
-  final bool readOnly;
-  final ValueNotifier<List<BridgeReviewComment>>? comments;
-
-  final String path;
-  final String text;
-  final FileEdit? edit;
-  final int? line;
-  final int opens;
-  final Future<FileWrite> Function(String text, String baseline) write;
-  final ValueNotifier<bool> unsaved;
-  final ValueChanged<OpenEditor> register;
-  final ValueChanged<OpenEditor> unregister;
-
+class const FileEditor({
+  super.key,
+  required final String path,
+  required final String text,
+  final FileEdit? edit,
+  required final int? line,
+  required final int opens,
+  required final Future<FileWrite> Function(String text, String baseline) write,
+  required final ValueNotifier<bool> unsaved,
+  required final ValueChanged<OpenEditor> register,
+  required final ValueChanged<OpenEditor> unregister,
+  required final FileFind find,
+  required final bool wrap,
+  final bool readOnly = false,
+  final ValueNotifier<List<BridgeReviewComment>>? comments,
+}) extends StatefulWidget {
   @override
   State<FileEditor> createState() => _FileEditorState();
 }
 
-class _FileEditorState extends State<FileEditor> {
+class _FileEditorState() extends State<FileEditor> {
   late final _text = _FileText(
     TextEditingValue(text: widget.edit?.text ?? widget.text),
     () => languageOf(widget.path),
@@ -318,7 +301,7 @@ class _FileEditorState extends State<FileEditor> {
     var under = 0;
     for (var band = 1; band <= _gaps.length; band++) {
       final box = _boxOf(band);
-      if (box != null && box.localToGlobal(Offset.zero).dy <= at.dy) {
+      if (box != null && box.localToGlobal(.zero).dy <= at.dy) {
         under = band;
       }
     }
@@ -416,14 +399,12 @@ class _FileEditorState extends State<FileEditor> {
       ...comments.value,
       fileReviewComment(widget.path, _text.text, range, text),
     ];
-    _text.selection = TextSelection.collapsed(
-      offset: _text.selection.extentOffset,
-    );
+    _text.selection = .collapsed(offset: _text.selection.extentOffset);
     setState(() => _commenting = null);
   }
 
   Widget _overText(BuildContext context) => ListenableBuilder(
-    listenable: Listenable.merge([_text, _vertical, _pointer]),
+    listenable: .merge([_text, _vertical, _pointer]),
     builder: (context, _) {
       final range = _selected;
       if (range == null ||
@@ -454,13 +435,13 @@ class _FileEditorState extends State<FileEditor> {
       onFocusChange: (within) => setState(() => _within = within),
       onKeyEvent: (_, event) {
         if (event is! KeyDownEvent ||
-            event.logicalKey != LogicalKeyboardKey.escape ||
+            event.logicalKey != .escape ||
             _selected == null ||
             _dismissed == _text.selection) {
-          return KeyEventResult.ignored;
+          return .ignored;
         }
         setState(() => _dismissed = _text.selection);
-        return KeyEventResult.handled;
+        return .handled;
       },
       child: Stack(
         children: [
@@ -506,12 +487,12 @@ class _FileEditorState extends State<FileEditor> {
       child: SingleChildScrollView(
         controller: _vertical,
         child: ListenableBuilder(
-          listenable: Listenable.merge([_text, widget.comments]),
+          listenable: .merge([_text, widget.comments]),
           builder: (context, _) {
             final gaps = _gaps;
             final focused = _bands.indexWhere((band) => band.focus.hasFocus);
             return Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+              crossAxisAlignment: .stretch,
               children: [
                 for (var band = 0; band <= gaps.length; band++) ...[
                   _lineBand(context, band, gaps, focused, style),
@@ -549,8 +530,8 @@ class _FileEditorState extends State<FileEditor> {
         maxLines: null,
         cursorWidth: _cursor,
         style: style,
-        strutStyle: StrutStyle.fromTextStyle(style, forceStrutHeight: true),
-        decoration: const InputDecoration.collapsed(hintText: ''),
+        strutStyle: .fromTextStyle(style, forceStrutHeight: true),
+        decoration: const .collapsed(hintText: ''),
       ),
     );
     return LineBand(
@@ -561,13 +542,13 @@ class _FileEditorState extends State<FileEditor> {
       child: ExcludeSemantics(
         excluding: !current,
         child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: .start,
           children: [
             SizedBox(
               width: _gutter,
               child: Text(
                 _shown.numbers,
-                textAlign: TextAlign.right,
+                textAlign: .right,
                 style: style.copyWith(color: context.ws.textFaint),
               ),
             ),
@@ -578,7 +559,7 @@ class _FileEditorState extends State<FileEditor> {
                   : LayoutBuilder(
                       builder: (context, box) => SingleChildScrollView(
                         controller: band.sideways,
-                        scrollDirection: Axis.horizontal,
+                        scrollDirection: .horizontal,
                         child: ConstrainedBox(
                           constraints: BoxConstraints(minWidth: box.maxWidth),
                           child: IntrinsicWidth(child: field),
@@ -598,14 +579,14 @@ class _FileEditorState extends State<FileEditor> {
     }
     return Padding(
       key: _gapKeys[index],
-      padding: const EdgeInsets.fromLTRB(
+      padding: const .fromLTRB(
         _gutter + WsMetrics.space3,
         WsMetrics.space1,
         WsMetrics.space3,
         WsMetrics.space1,
       ),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+        crossAxisAlignment: .stretch,
         spacing: WsMetrics.space1,
         children: [
           for (final comment in gap.comments)
@@ -638,10 +619,12 @@ class _FileEditorState extends State<FileEditor> {
   }
 }
 
-class _FileText extends CodeText {
-  _FileText(super.value, super.language, this.across) : super.fromValue();
-
-  final TextEditingValue Function(TextEditingValue next) across;
+class _FileText(
+  super.value,
+  super.language,
+  final TextEditingValue Function(TextEditingValue next) across,
+) extends CodeText {
+  this : super.fromValue();
 
   ({List<TextRange> ranges, int active}) found = (ranges: const [], active: -1);
   Color? mark;

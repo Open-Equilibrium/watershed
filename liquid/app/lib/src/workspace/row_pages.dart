@@ -9,13 +9,14 @@ import 'workspace_state.dart';
 
 typedef RowOf = ({String table, String row});
 
-class RowPages extends ChangeNotifier {
-  RowPages(this._state, {required this.found}) {
+class RowPages(
+  final WorkspaceState _state, {
+  required final ValueChanged<BridgeRowPage> found,
+}) extends ChangeNotifier {
+  this {
     _state.tables.addListener(_tablesChanged);
   }
 
-  final WorkspaceState _state;
-  final ValueChanged<BridgeRowPage> found;
   final _known = <String, BridgeRowPage>{};
   final _gone = <String>{};
   final _followed = <String, StreamSubscription<BridgeChange>>{};
@@ -29,12 +30,7 @@ class RowPages extends ChangeNotifier {
 
   Future<BridgeRowPage?> find(String page) async =>
       _known[page] ??
-      _learn(
-        page,
-        await _workspace.query(
-          query: query(BridgeQueryKind.rowPage, page: page),
-        ),
-      );
+      _learn(page, await _workspace.query(query: query(.rowPage, page: page)));
 
   BridgeRowPage? known(String table, String row) {
     for (final place in _known.values) {
@@ -48,7 +44,7 @@ class RowPages extends ChangeNotifier {
 
   Future<BridgeRowPage?> read(String table, String row, {String? page}) async {
     final answer = await _workspace.query(
-      query: query(BridgeQueryKind.rowPage, block: table, row: row),
+      query: query(.rowPage, block: table, row: row),
     );
     final own = answer.rowPage?.page ?? known(table, row)?.page ?? page;
     if (answer.rowPage == null && own != null) _gone.add(own);
@@ -77,13 +73,7 @@ class RowPages extends ChangeNotifier {
     _known[place.page] = place;
     _gone.remove(place.page);
     _followed[place.table] ??=
-        follow(
-              _workspace,
-              BridgeResource(
-                kind: BridgeResourceKind.table,
-                block: place.table,
-              ),
-            )
+        follow(_workspace, BridgeResource(kind: .table, block: place.table))
             .skip(1)
             .listen(
               (_) => unawaited(_reread(place.table)),
@@ -107,7 +97,7 @@ class RowPages extends ChangeNotifier {
     try {
       for (final page in pages) {
         final answer = await _workspace.query(
-          query: query(BridgeQueryKind.rowPage, page: page),
+          query: query(.rowPage, page: page),
         );
         if (_disposed) return;
         _learn(page, answer);

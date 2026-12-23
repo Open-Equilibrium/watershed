@@ -10,25 +10,20 @@ List<E> changed<E>(List<E> now, int of, int at, E Function(E? now)? change) =>
         ...now.skip(at + 1),
       ];
 
-class SetupQueue {
-  SetupQueue(this.seen);
-
-  Object? seen;
+class SetupQueue(var Object? seen) {
   Object? shown;
   Future<void> done = Future.value();
   int waiting = 0;
   int refusals = 0;
 }
 
-class PendingSetup<T> {
-  PendingSetup(this._state, this._id, this._accepted, this._seen, [this._read]);
-
-  final WorkspaceState _state;
-  final String _id;
-  final T _accepted;
-  final Object? _seen;
-  final Future<T> Function()? _read;
-
+class PendingSetup<T>(
+  final WorkspaceState _state,
+  final String _id,
+  final T _accepted,
+  final Object? _seen, [
+  final Future<T> Function()? _read,
+]) {
   T get value {
     final queue = _state.setups[_id];
     if (queue == null) return _accepted;

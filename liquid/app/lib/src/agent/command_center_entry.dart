@@ -5,17 +5,16 @@ import '../shortcuts/keymap.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 
-class CommandCenterEntry extends StatelessWidget {
-  const CommandCenterEntry({super.key, required this.onPressed});
-
-  final VoidCallback onPressed;
-
+class const CommandCenterEntry({
+  super.key,
+  required final VoidCallback onPressed,
+}) extends StatelessWidget {
   static const label = 'Search, run or ask';
 
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
-    final shortcut = Keymap.of(context).label(Command.commandCenter);
+    final shortcut = Keymap.of(context).label(.commandCenter);
     final text = compactStyle(ws.textMuted);
     return ChromeButton(
       key: const Key('command center entry'),
@@ -25,7 +24,7 @@ class CommandCenterEntry extends StatelessWidget {
       builder: (context, hovered, focused) => FocusRing(
         shown: focused,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(WsMetrics.radius),
+          borderRadius: .circular(WsMetrics.radius),
         ),
         child: Container(
           width: WsMetrics.widthCommandEntry,
@@ -39,7 +38,7 @@ class CommandCenterEntry extends StatelessWidget {
                 child: Text(
                   label,
                   maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+                  overflow: .ellipsis,
                   style: text.copyWith(
                     height: WsMetrics.lhCompact / WsMetrics.fsCompact,
                   ),
@@ -49,7 +48,7 @@ class CommandCenterEntry extends StatelessWidget {
                 shortcut,
                 style: text.copyWith(
                   fontSize: WsMetrics.fsSmall,
-                  fontFeatures: const [FontFeature.tabularFigures()],
+                  fontFeatures: const [.tabularFigures()],
                 ),
               ),
             ],

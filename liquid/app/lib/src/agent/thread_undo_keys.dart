@@ -9,29 +9,20 @@ import 'terminal_panel.dart';
 
 const _undoTime = Duration(seconds: 5);
 
-class ThreadUndoKeys extends StatefulWidget {
-  const ThreadUndoKeys({
-    super.key,
-    required this.undo,
-    required this.paged,
-    required this.edits,
-    required this.child,
-  });
-
-  final ThreadUndo undo;
-  final bool Function() paged;
-  final Listenable? edits;
-  final Widget child;
-
+class const ThreadUndoKeys({
+  super.key,
+  required final ThreadUndo undo,
+  required final bool Function() paged,
+  required final Listenable? edits,
+  required final Widget child,
+}) extends StatefulWidget {
   @override
   State<ThreadUndoKeys> createState() => _ThreadUndoKeysState();
 }
 
-class _UndoThreadIntent extends Intent {
-  const _UndoThreadIntent();
-}
+class const _UndoThreadIntent() extends Intent;
 
-class _ThreadUndoKeysState extends State<ThreadUndoKeys> with Listening {
+class _ThreadUndoKeysState() extends State<ThreadUndoKeys> with Listening {
   Timer? _expiry;
 
   @override
@@ -69,8 +60,7 @@ class _ThreadUndoKeysState extends State<ThreadUndoKeys> with Listening {
     final key = event.logicalKey;
     if (event is KeyDownEvent &&
         !_modifiers.contains(key) &&
-        !(key == LogicalKeyboardKey.keyZ &&
-            HardwareKeyboard.instance.isMetaPressed)) {
+        !(key == .keyZ && HardwareKeyboard.instance.isMetaPressed)) {
       widget.undo.ownsKey = false;
     }
     return false;
@@ -88,9 +78,7 @@ class _ThreadUndoKeysState extends State<ThreadUndoKeys> with Listening {
 
   @override
   Widget build(BuildContext context) => Shortcuts(
-    shortcuts: const {
-      SingleActivator(LogicalKeyboardKey.keyZ, meta: true): _UndoThreadIntent(),
-    },
+    shortcuts: const {SingleActivator(.keyZ, meta: true): _UndoThreadIntent()},
     child: Actions(
       actions: {_UndoThreadIntent: _UndoThread(widget.undo, _takes)},
       child: widget.child,
@@ -98,12 +86,8 @@ class _ThreadUndoKeysState extends State<ThreadUndoKeys> with Listening {
   );
 }
 
-class _UndoThread extends Action<_UndoThreadIntent> {
-  _UndoThread(this._undo, this._takes);
-
-  final ThreadUndo _undo;
-  final bool Function() _takes;
-
+class _UndoThread(final ThreadUndo _undo, final bool Function() _takes)
+    extends Action<_UndoThreadIntent> {
   @override
   bool isEnabled(_UndoThreadIntent intent) => _takes();
 

@@ -12,13 +12,11 @@ typedef PressureHide = ({
 });
 
 @immutable
-class SidebarSettings {
-  const SidebarSettings({
-    this.projects = const [],
-    this.hiddenHosts = const [],
-    this.hiddenPressure = const [],
-  });
-
+class const SidebarSettings({
+  final List<ProjectPlace> projects = const [],
+  final List<String?> hiddenHosts = const [],
+  final List<PressureHide> hiddenPressure = const [],
+}) {
   factory SidebarSettings.fromJson(Map<String, Object?> json) =>
       SidebarSettings(
         projects: [
@@ -52,10 +50,6 @@ class SidebarSettings {
                 ),
         ],
       );
-
-  final List<ProjectPlace> projects;
-  final List<String?> hiddenHosts;
-  final List<PressureHide> hiddenPressure;
 
   bool shows(ProjectPlace place) =>
       !hiddenHosts.contains(place.address) &&
@@ -97,20 +91,21 @@ List<String> _texts(Object? json) => [
       if (text is String) text,
 ];
 
-class SidebarSettingsController extends SavedSettings<SidebarSettings> {
-  SidebarSettingsController([
-    SidebarSettings value = const SidebarSettings(),
-    SettingsFile? file,
-  ]) : super(
-         value,
-         file == null ? null : (sidebar) => file.save(sidebar.toJson()),
-         'the sidebar',
-       );
+class SidebarSettingsController([
+  SidebarSettings value = const SidebarSettings(),
+  SettingsFile? file,
+]) extends SavedSettings<SidebarSettings> {
+  this
+    : super(
+        value,
+        file == null ? null : (sidebar) => file.save(sidebar.toJson()),
+        'the sidebar',
+      );
 
   static Future<SidebarSettingsController> load(SettingsFile file) async {
     final json = await file.load();
     return SidebarSettingsController(
-      json == null ? const SidebarSettings() : SidebarSettings.fromJson(json),
+      json == null ? const SidebarSettings() : .fromJson(json),
       file,
     );
   }

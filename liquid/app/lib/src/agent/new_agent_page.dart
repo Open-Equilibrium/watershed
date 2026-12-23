@@ -16,20 +16,17 @@ const agentStarters = [
   'Keep the docs current.',
 ];
 
-class NewAgentPage extends StatelessWidget {
-  const NewAgentPage({super.key, required this.state});
-
-  final SessionState state;
-
+class const NewAgentPage({super.key, required final SessionState state})
+    extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
     return Column(
       children: [
         Padding(
-          padding: const EdgeInsets.all(WsMetrics.space2),
+          padding: const .all(WsMetrics.space2),
           child: Align(
-            alignment: Alignment.centerLeft,
+            alignment: .centerLeft,
             child: LiquidIconButton(
               key: const Key('new agent back'),
               icon: LucideIcons.arrowLeft,
@@ -42,12 +39,12 @@ class NewAgentPage extends StatelessWidget {
         Expanded(
           child: Center(
             child: Column(
-              mainAxisSize: MainAxisSize.min,
+              mainAxisSize: .min,
               spacing: WsMetrics.space4,
               children: [
                 Text(
                   'What should this agent do?',
-                  textAlign: TextAlign.center,
+                  textAlign: .center,
                   style: Theme.of(context).textTheme.titleLarge
                       ?.copyWith(fontWeight: WsMetrics.fwSemibold),
                 ),
@@ -55,11 +52,11 @@ class NewAgentPage extends StatelessWidget {
                   'Write its job. It names itself, saves its instructions and '
                   'sets its own routines; you change all of it later by '
                   'writing to it or in its card.',
-                  textAlign: TextAlign.center,
+                  textAlign: .center,
                   style: TextStyle(color: ws.textMuted),
                 ),
                 Wrap(
-                  alignment: WrapAlignment.center,
+                  alignment: .center,
                   spacing: WsMetrics.space2,
                   runSpacing: WsMetrics.space2,
                   children: [

@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/capabilities/server_config.dart';
 import 'package:liquid/src/capabilities/server_editor.dart';
@@ -75,7 +74,7 @@ void main() {
 
   Future<void> type(WidgetTester tester, String line) async {
     await tester.enterText(_target, line);
-    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.testTextInput.receiveAction(.done);
     await settle(tester);
   }
 
@@ -108,7 +107,7 @@ void main() {
     await tester.enterText(_target, 'npx -y @acme/github@1.4.2 --read');
     await settle(tester);
     expect(saved(), _pinned);
-    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.testTextInput.receiveAction(.done);
     await settle(tester);
     expect(
       saved(),
@@ -152,7 +151,7 @@ void main() {
     expectOne(
       find.textContaining('meta config mcp set-env github GITHUB_TOKEN'),
     );
-    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.sendKeyEvent(.escape);
     await settle(tester);
     expectNone(find.text('Change GITHUB_TOKEN'));
   });

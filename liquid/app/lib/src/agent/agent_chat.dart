@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 
 import '../format.dart';
 import '../rust/api/agents.dart';
-import '../rust/api/events.dart';
 import '../session/agents_state.dart';
 import '../session/session_state.dart';
 import '../theme/icons.dart';
@@ -15,17 +14,11 @@ import 'agents_section.dart';
 import 'card_automations.dart';
 
 @immutable
-class AgentExtras {
-  const AgentExtras({
-    this.divider = const {},
-    this.lastOfTurn = const {},
-    this.mentionsAfter = const {},
-  });
-
-  final Set<int> divider;
-  final Set<int> lastOfTurn;
-  final Map<int, List<BridgeMention>> mentionsAfter;
-}
+class const AgentExtras({
+  final Set<int> divider = const {},
+  final Set<int> lastOfTurn = const {},
+  final Map<int, List<BridgeMention>> mentionsAfter = const {},
+});
 
 AgentExtras agentExtras(SessionState state, List<ItemView> items) {
   final started = {
@@ -44,7 +37,7 @@ AgentExtras agentExtras(SessionState state, List<ItemView> items) {
     final first = items.indexed
         .where(
           (entry) =>
-              entry.$2.kind == BridgeItemKind.userMessage &&
+              entry.$2.kind == .userMessage &&
               (started[entry.$2.turn] ?? 0) > visited,
         )
         .firstOrNull;
@@ -67,18 +60,17 @@ AgentExtras agentExtras(SessionState state, List<ItemView> items) {
   );
 }
 
-class ChatDivider extends StatelessWidget {
-  const ChatDivider({super.key, required this.label, this.icon});
-
-  final String label;
-  final IconData? icon;
-
+class const ChatDivider({
+  super.key,
+  required final String label,
+  final IconData? icon,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
     final line = Expanded(child: Divider(color: ws.border, height: 1));
     return Padding(
-      padding: const EdgeInsets.only(bottom: WsMetrics.space4),
+      padding: const .only(bottom: WsMetrics.space4),
       child: Row(
         spacing: WsMetrics.space3,
         children: [
@@ -93,12 +85,11 @@ class ChatDivider extends StatelessWidget {
   }
 }
 
-class RoutineHeading extends StatelessWidget {
-  const RoutineHeading({super.key, required this.state, required this.item});
-
-  final SessionState state;
-  final ItemView item;
-
+class const RoutineHeading({
+  super.key,
+  required final SessionState state,
+  required final ItemView item,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
@@ -114,9 +105,9 @@ class RoutineHeading extends StatelessWidget {
         ?.startedMs;
     final when = started == null ? '' : ' · ${_when(started)}';
     return Padding(
-      padding: const EdgeInsets.only(bottom: WsMetrics.space2),
+      padding: const .only(bottom: WsMetrics.space2),
       child: Row(
-        mainAxisAlignment: MainAxisAlignment.end,
+        mainAxisAlignment: .end,
         spacing: WsMetrics.space2,
         children: [
           Icon(LucideIcons.calendarClock, size: 12, color: ws.textFaint),
@@ -133,18 +124,17 @@ String _when(int ms) {
   return '${days[at.weekday - 1]} ${formatClock(at)}';
 }
 
-class OpeningLine extends StatelessWidget {
-  const OpeningLine({super.key, required this.state, required this.item});
-
-  final SessionState state;
-  final ItemView item;
-
+class const OpeningLine({
+  super.key,
+  required final SessionState state,
+  required final ItemView item,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
     final name = state.agents.open.value?.name ?? 'an agent';
     return Text(
-      item.opening == BridgeOpening.handoff
+      item.opening == .handoff
           ? 'Continued from the earlier thread, with $name’s memory'
           : 'Started as $name',
       style: smallStyle(ws.textFaint),
@@ -152,12 +142,11 @@ class OpeningLine extends StatelessWidget {
   }
 }
 
-class AgentTurnLines extends StatelessWidget {
-  const AgentTurnLines({super.key, required this.state, required this.turn});
-
-  final SessionState state;
-  final int turn;
-
+class const AgentTurnLines({
+  super.key,
+  required final SessionState state,
+  required final int turn,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ValueListenableBuilder(
     valueListenable: state.agents.changes,
@@ -170,7 +159,7 @@ class AgentTurnLines extends StatelessWidget {
       ];
       if (hosted == null || shown.isEmpty) return const SizedBox.shrink();
       return Padding(
-        padding: const EdgeInsets.only(top: WsMetrics.space3),
+        padding: const .only(top: WsMetrics.space3),
         child: Column(
           spacing: WsMetrics.space1,
           children: [
@@ -183,17 +172,11 @@ class AgentTurnLines extends StatelessWidget {
   );
 }
 
-class _ChangeLine extends StatelessWidget {
-  const _ChangeLine({
-    required this.state,
-    required this.hosted,
-    required this.change,
-  });
-
-  final SessionState state;
-  final HostAgent hosted;
-  final BridgeAgentChange change;
-
+class const _ChangeLine({
+  required final SessionState state,
+  required final HostAgent hosted,
+  required final BridgeAgentChange change,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
@@ -204,26 +187,26 @@ class _ChangeLine extends StatelessWidget {
         ? what
         : '$what: ${routine.title} · ${scheduleLabel(routine.schedule)}';
     final (icon, text) = switch (change.kind) {
-      BridgeAgentChangeKind.name => (
+      .name => (
         LucideIcons.pencil,
         change.before == null
             ? 'Named itself ${change.after}'
             : 'Renamed itself ${change.after}',
       ),
-      BridgeAgentChangeKind.instructions => (
+      .instructions => (
         LucideIcons.file,
         'Instructions saved · '
             '${'\n'.allMatches((change.after ?? '').trimRight()).length + 1} lines',
       ),
-      BridgeAgentChangeKind.routineAdded => (
+      .routineAdded => (
         LucideIcons.calendarClock,
         routineText('Routine added'),
       ),
-      BridgeAgentChangeKind.routineRemoved => (
+      .routineRemoved => (
         LucideIcons.calendarClock,
         routineText('Routine removed'),
       ),
-      BridgeAgentChangeKind.routineChanged => (
+      .routineChanged => (
         LucideIcons.calendarClock,
         routineText('Routine changed'),
       ),
@@ -237,18 +220,18 @@ class _ChangeLine extends StatelessWidget {
     final waiting = change.held && !change.undone;
     final live =
         !change.held &&
-        change.kind == BridgeAgentChangeKind.routineAdded &&
+        change.kind == .routineAdded &&
         routine != null &&
         thread.automations.value.any((task) => task.id == routine.id);
     return Container(
-      padding: const EdgeInsets.symmetric(
+      padding: const .symmetric(
         horizontal: WsMetrics.space4,
         vertical: WsMetrics.space2,
       ),
       decoration: BoxDecoration(
         color: ws.subtle,
-        borderRadius: BorderRadius.circular(WsMetrics.radius),
-        border: waiting ? Border.all(color: ws.warning) : null,
+        borderRadius: .circular(WsMetrics.radius),
+        border: waiting ? .all(color: ws.warning) : null,
       ),
       child: Row(
         spacing: WsMetrics.space3,
@@ -262,7 +245,7 @@ class _ChangeLine extends StatelessWidget {
             child: Text(
               waiting ? 'Waiting for you · $text' : text,
               maxLines: 1,
-              overflow: TextOverflow.ellipsis,
+              overflow: .ellipsis,
               style: compactStyle(ws.text),
             ),
           ),
@@ -275,12 +258,12 @@ class _ChangeLine extends StatelessWidget {
               style: smallStyle(ws.textFaint),
             )
           else ...[
-            if (change.kind == BridgeAgentChangeKind.name)
+            if (change.kind == .name)
               action(
                 'Rename',
                 () => unawaited(showRenameAgent(context, agents, hosted)),
               ),
-            if (change.kind == BridgeAgentChangeKind.instructions)
+            if (change.kind == .instructions)
               action(
                 'Open',
                 () => showEditInstructions(context, agents, hosted),
@@ -290,8 +273,7 @@ class _ChangeLine extends StatelessWidget {
                 'Run now',
                 () => unawaited(thread.runAutomation(routine.id)),
               ),
-            if (change.kind != BridgeAgentChangeKind.name ||
-                change.before != null)
+            if (change.kind != .name || change.before != null)
               action('Undo', () => unawaited(agents.undo(hosted, change))),
           ],
         ],
@@ -300,12 +282,11 @@ class _ChangeLine extends StatelessWidget {
   }
 }
 
-class MentionBlock extends StatelessWidget {
-  const MentionBlock({super.key, required this.state, required this.mention});
-
-  final SessionState state;
-  final BridgeMention mention;
-
+class const MentionBlock({
+  super.key,
+  required final SessionState state,
+  required final BridgeMention mention,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: state.agents.list,
@@ -321,15 +302,15 @@ class MentionBlock extends StatelessWidget {
     );
     final title = hosted?.title ?? mention.title;
     return Padding(
-      padding: const EdgeInsets.only(top: WsMetrics.space4),
+      padding: const .only(top: WsMetrics.space4),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+        crossAxisAlignment: .stretch,
         spacing: WsMetrics.space3,
         children: [
           Align(
-            alignment: Alignment.centerRight,
+            alignment: .centerRight,
             child: Container(
-              padding: const EdgeInsets.symmetric(
+              padding: const .symmetric(
                 horizontal: WsMetrics.space5,
                 vertical: WsMetrics.space4,
               ),

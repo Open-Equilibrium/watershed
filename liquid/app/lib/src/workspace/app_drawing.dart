@@ -11,12 +11,11 @@ const _shapeKinds = {'Rect', 'Circle', 'Line', 'Path', 'Label'};
 
 double _number(Object? value) => value is num ? value.toDouble() : 0;
 
-class AppDrawing extends StatelessWidget {
-  const AppDrawing({super.key, required this.node, required this.send});
-
-  final Map<String, Object?> node;
-  final AppSend send;
-
+class const AppDrawing({
+  super.key,
+  required final Map<String, Object?> node,
+  required final AppSend send,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
@@ -44,7 +43,7 @@ class AppDrawing extends StatelessWidget {
               ),
               Positioned.fill(
                 child: GestureDetector(
-                  behavior: HitTestBehavior.opaque,
+                  behavior: .opaque,
                   onTapUp: (details) {
                     final point = details.localPosition / scale;
                     for (final shape in shapes.reversed) {
@@ -82,17 +81,15 @@ class AppDrawing extends StatelessWidget {
   }
 }
 
-class _Press extends StatefulWidget {
-  const _Press({required this.label, required this.onPress});
-
-  final String? label;
-  final VoidCallback onPress;
-
+class const _Press({
+  required final String? label,
+  required final VoidCallback onPress,
+}) extends StatefulWidget {
   @override
   State<_Press> createState() => _PressState();
 }
 
-class _PressState extends State<_Press> {
+class _PressState() extends State<_Press> {
   var _focused = false;
 
   @override
@@ -118,7 +115,7 @@ class _PressState extends State<_Press> {
                 ? DecoratedBox(
                     key: const Key('shape focus'),
                     decoration: BoxDecoration(
-                      border: Border.all(
+                      border: .all(
                         color: ws.focus,
                         width: WsMetrics.focusWidth,
                       ),
@@ -133,12 +130,7 @@ class _PressState extends State<_Press> {
   }
 }
 
-class _Shape {
-  const _Shape(this.kind, this.props);
-
-  final String kind;
-  final Map<String, Object?> props;
-
+class const _Shape(final String kind, final Map<String, Object?> props) {
   int? get press => handlerOf(props, 'onPress');
 
   String? get label => props['label'] as String?;
@@ -164,31 +156,23 @@ class _Shape {
         color: colour(ws, ws.text),
       ),
     ),
-    textDirection: TextDirection.ltr,
+    textDirection: .ltr,
   )..layout();
 
   List<(List<Offset>, bool)> get subpaths =>
       _subpaths(props['d'] as String? ?? '');
 
   Rect bounds(WsPalette ws) => switch (kind) {
-    'Rect' => Rect.fromLTWH(
+    'Rect' => .fromLTWH(
       number('x'),
       number('y'),
       number('width'),
       number('height'),
     ),
-    'Circle' => Rect.fromCircle(center: point('cx', 'cy'), radius: number('r')),
-    'Line' => Rect.fromPoints(
-      point('x1', 'y1'),
-      point('x2', 'y2'),
-    ).inflate(_slop),
+    'Circle' => .fromCircle(center: point('cx', 'cy'), radius: number('r')),
+    'Line' => .fromPoints(point('x1', 'y1'), point('x2', 'y2')).inflate(_slop),
     'Path' => _pathBounds(subpaths),
-    _ => Rect.fromLTWH(
-      number('x'),
-      number('y'),
-      text(ws).width,
-      text(ws).height,
-    ),
+    _ => .fromLTWH(number('x'), number('y'), text(ws).width, text(ws).height),
   };
 
   bool hits(Offset point, WsPalette ws) => switch (kind) {
@@ -209,7 +193,7 @@ const _slop = WsMetrics.space2;
 
 Rect _pathBounds(List<(List<Offset>, bool)> subpaths) {
   final points = [for (final (points, _) in subpaths) ...points];
-  if (points.isEmpty) return Rect.zero;
+  if (points.isEmpty) return .zero;
   var left = points.first.dx;
   var top = points.first.dy;
   var right = left;
@@ -220,7 +204,7 @@ Rect _pathBounds(List<(List<Offset>, bool)> subpaths) {
     right = math.max(right, point.dx);
     bottom = math.max(bottom, point.dy);
   }
-  return Rect.fromLTRB(left, top, right, bottom).inflate(_slop);
+  return .fromLTRB(left, top, right, bottom).inflate(_slop);
 }
 
 bool _polylineHits(Offset point, List<Offset> points, bool closed) {
@@ -294,13 +278,11 @@ ui.Path _polyline(List<Offset> points, double scale, bool closed) {
   return path;
 }
 
-class _DrawingPainter extends CustomPainter {
-  _DrawingPainter(this.shapes, this.ws, this.scale);
-
-  final List<_Shape> shapes;
-  final WsPalette ws;
-  final double scale;
-
+class _DrawingPainter(
+  final List<_Shape> shapes,
+  final WsPalette ws,
+  final double scale,
+) extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     for (final shape in shapes) {
@@ -315,7 +297,7 @@ class _DrawingPainter extends CustomPainter {
           ? null
           : (Paint()
               ..color = stroke
-              ..style = PaintingStyle.stroke
+              ..style = .stroke
               ..strokeWidth = WsMetrics.focusWidth);
       switch (shape.kind) {
         case 'Rect':

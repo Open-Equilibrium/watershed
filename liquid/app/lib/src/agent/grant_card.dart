@@ -9,20 +9,15 @@ import 'agent_card_frame.dart';
 import 'agent_cards.dart';
 import 'session_card_rows.dart';
 
-enum GrantDuration {
+enum GrantDuration(final String label) {
   thread('While this thread runs'),
   hour('For 1 hour'),
   tomorrow('Until tomorrow');
 
-  const GrantDuration(this.label);
-
-  final String label;
-
   int? until(DateTime now) => switch (this) {
-    GrantDuration.thread => null,
-    GrantDuration.hour =>
-      now.add(const Duration(hours: 1)).millisecondsSinceEpoch,
-    GrantDuration.tomorrow => DateTime(
+    .thread => null,
+    .hour => now.add(const Duration(hours: 1)).millisecondsSinceEpoch,
+    .tomorrow => DateTime(
       now.year,
       now.month,
       now.day + 1,
@@ -30,31 +25,25 @@ enum GrantDuration {
   };
 }
 
-class GrantCard extends StatefulWidget {
-  const GrantCard({
-    super.key,
-    required this.cards,
-    required this.grant,
-    required this.name,
-  });
-
-  final AgentCards cards;
-  final BridgeAgentGrant grant;
-  final String name;
-
+class const GrantCard({
+  super.key,
+  required final AgentCards cards,
+  required final BridgeAgentGrant grant,
+  required final String name,
+}) extends StatefulWidget {
   @override
   State<GrantCard> createState() => _GrantCardState();
 }
 
-class _GrantCardState extends State<GrantCard> {
+class _GrantCardState() extends State<GrantCard> {
   String? _role;
   String? _area;
-  GrantDuration _duration = GrantDuration.thread;
+  GrantDuration _duration = .thread;
 
   @override
   Widget build(BuildContext context) => switch (widget.grant.state) {
-    BridgeGrantState.requested => _asking(),
-    BridgeGrantState.allowed => _allowed(context),
+    .requested => _asking(),
+    .allowed => _allowed(context),
     _ => const CardLine('Denied'),
   };
 
@@ -80,7 +69,7 @@ class _GrantCardState extends State<GrantCard> {
       ],
       children: [
         ListenableBuilder(
-          listenable: Listenable.merge([
+          listenable: .merge([
             workspace.roles,
             workspace.agentRoles,
             workspace.areas,

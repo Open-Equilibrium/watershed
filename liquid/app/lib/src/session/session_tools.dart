@@ -10,18 +10,13 @@ typedef _HostSets = ({
   String? workspace,
 });
 
-BridgeSetChoice choiceOfSet(String? id) => id == null
-    ? noSet
-    : BridgeSetChoice(kind: BridgeSetChoiceKind.oneSet, id: id);
+BridgeSetChoice choiceOfSet(String? id) =>
+    id == null ? noSet : BridgeSetChoice(kind: .oneSet, id: id);
 
 BridgeHostSet? setNamed(BridgeHostSets sets, String? id) =>
     sets.sets.where((set) => set.id == id).firstOrNull;
 
-class ThreadTools extends ChangeNotifier {
-  ThreadTools(this._thread);
-
-  final ThreadSession _thread;
-
+class ThreadTools(final ThreadSession _thread) extends ChangeNotifier {
   _HostSets? _found;
   int _reads = 0;
   List<Object?> _told = const [];
@@ -54,8 +49,7 @@ class ThreadTools extends ChangeNotifier {
   List<BridgeInstructionSource> get instructions =>
       sets == null ? const [] : _instructions;
 
-  bool get adjustable =>
-      !_forAgent && shown?.kind != BridgeThreadSetKind.custom;
+  bool get adjustable => !_forAgent && shown?.kind != .custom;
 
   bool get closed =>
       _thread.starting.value || _thread.status.value != RunStatus.idle;
@@ -74,7 +68,7 @@ class ThreadTools extends ChangeNotifier {
     if (_tide) return (choice: noSet, changes: noToolChanges);
     if (_wanted == null &&
         _reported == null &&
-        _picked.choice.kind == BridgeSetChoiceKind.defaultSet) {
+        _picked.choice.kind == .defaultSet) {
       return _picked;
     }
     return switch (shown ?? _reported) {
@@ -89,14 +83,10 @@ class ThreadTools extends ChangeNotifier {
   BridgeThreadTools _resolve(BridgeHostSets sets, ToolsPick pick) {
     final set = setNamed(
       sets,
-      pick.choice.kind == BridgeSetChoiceKind.defaultSet
-          ? sets.defaultSet
-          : pick.choice.id,
+      pick.choice.kind == .defaultSet ? sets.defaultSet : pick.choice.id,
     );
     return BridgeThreadTools(
-      kind: set == null
-          ? BridgeThreadSetKind.noSet
-          : BridgeThreadSetKind.oneSet,
+      kind: set == null ? .noSet : .oneSet,
       setId: set?.id,
       changes: _forAgent ? noToolChanges : _ownOf(set, pick.changes),
       pending: false,
@@ -137,10 +127,7 @@ class ThreadTools extends ChangeNotifier {
       _changed();
     } on Object catch (error) {
       if (_thread._left || reading != _reads) return;
-      _state.notify(
-        NoticeLevel.warning,
-        'Could not read the capability sets: $error',
-      );
+      _state.notify(.warning, 'Could not read the capability sets: $error');
     }
   }
 

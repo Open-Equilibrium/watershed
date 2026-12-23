@@ -20,17 +20,15 @@ Future<void> showAppConnections(
   builder: (_) => _AppConnectionsDialog(state: state, app: app),
 );
 
-class _AppConnectionsDialog extends StatefulWidget {
-  const _AppConnectionsDialog({required this.state, required this.app});
-
-  final WorkspaceState state;
-  final BridgeAppEntry app;
-
+class const _AppConnectionsDialog({
+  required final WorkspaceState state,
+  required final BridgeAppEntry app,
+}) extends StatefulWidget {
   @override
   State<_AppConnectionsDialog> createState() => _AppConnectionsDialogState();
 }
 
-class _AppConnectionsDialogState extends State<_AppConnectionsDialog> {
+class _AppConnectionsDialogState() extends State<_AppConnectionsDialog> {
   late Future<BridgeApp> _summary = widget.state.appSummary(widget.app);
 
   void _write(BridgeMutation change) => unawaited(
@@ -91,16 +89,13 @@ class _AppConnectionsDialogState extends State<_AppConnectionsDialog> {
                       tables: widget.state.tables.value,
                       onBind: (table) => _write(
                         _change(
-                          BridgeMutationKind.bindAppConnection,
+                          .bindAppConnection,
                           connection.alias,
                           table: table,
                         ),
                       ),
                       onUnbind: () => _write(
-                        _change(
-                          BridgeMutationKind.unbindAppConnection,
-                          connection.alias,
-                        ),
+                        _change(.unbindAppConnection, connection.alias),
                       ),
                     ),
                 ],
@@ -113,19 +108,12 @@ class _AppConnectionsDialogState extends State<_AppConnectionsDialog> {
   }
 }
 
-class _ConnectionRow extends StatelessWidget {
-  const _ConnectionRow({
-    required this.connection,
-    required this.tables,
-    required this.onBind,
-    required this.onUnbind,
-  });
-
-  final BridgeAppConnection connection;
-  final List<BridgeTable> tables;
-  final ValueChanged<String> onBind;
-  final VoidCallback onUnbind;
-
+class const _ConnectionRow({
+  required final BridgeAppConnection connection,
+  required final List<BridgeTable> tables,
+  required final ValueChanged<String> onBind,
+  required final VoidCallback onUnbind,
+}) extends StatelessWidget {
   String _name(BridgeTable table) => table.name.isEmpty ? untitled : table.name;
 
   @override
@@ -136,16 +124,12 @@ class _ConnectionRow extends StatelessWidget {
         ? null
         : tables.where((table) => table.id == bound).firstOrNull;
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: WsMetrics.space1),
+      padding: const .symmetric(vertical: WsMetrics.space1),
       child: Row(
         children: [
           SizedBox(
             width: WsMetrics.widthConnection,
-            child: Text(
-              connection.alias,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
+            child: Text(connection.alias, maxLines: 1, overflow: .ellipsis),
           ),
           Expanded(
             child: MenuButton<String>(
@@ -168,7 +152,7 @@ class _ConnectionRow extends StatelessWidget {
                     ? 'a deleted Table'
                     : _name(current),
                 maxLines: 1,
-                overflow: TextOverflow.ellipsis,
+                overflow: .ellipsis,
                 style: TextStyle(color: bound == null ? ws.textFaint : ws.text),
               ),
             ),

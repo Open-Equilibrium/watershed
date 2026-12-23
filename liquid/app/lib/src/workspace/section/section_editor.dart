@@ -45,7 +45,7 @@ typedef Selection = ({Pos base, Pos extent});
 typedef Composing = ({int para, int at, String text});
 typedef _Anchor = ({String from, int fromAt, String to, int toAt, String text});
 
-abstract final class SectionMarkdown {
+abstract final class SectionMarkdown() {
   static String Function(List<BridgeParagraph> paragraphs) write = (
     paragraphs,
   ) => markdownOf(paragraphs: paragraphs);
@@ -60,49 +60,31 @@ abstract final class SectionMarkdown {
   static List<BridgePasted> pasted(String text) => read(text, text == copied);
 }
 
-class SectionEditor extends StatefulWidget {
-  const SectionEditor({
-    super.key,
-    required this.model,
-    this.focusNode,
-    this.onLeave,
-    this.onJoinAbove,
-    this.onBreak,
-    this.onSlash,
-    this.onTurnInto,
-    this.onKey,
-    this.onLink,
-    this.onFormula,
-    this.onValue,
-    this.onReport,
-    this.onExtend,
-    this.onDragOut,
-    this.onMove,
-    this.placeholder,
-  });
-
-  final SectionModel model;
-  final FocusNode? focusNode;
-  final void Function()? onMove;
-  final void Function(int by, double? x)? onLeave;
-  final bool Function()? onJoinAbove;
-  final void Function(int para)? onBreak;
-  final void Function(int para)? onSlash;
-  final void Function(int para, BridgeBlockKind kind)? onTurnInto;
-  final KeyEventResult Function(KeyEvent event)? onKey;
-  final void Function(String url)? onLink;
-  final void Function(Pos at, Rect rect)? onFormula;
-  final void Function(ValueRun run, Rect rect)? onValue;
-  final void Function(String problem)? onReport;
-  final void Function(int by)? onExtend;
-  final bool Function(Offset global)? onDragOut;
-  final String? placeholder;
-
+class const SectionEditor({
+  super.key,
+  required final SectionModel model,
+  final FocusNode? focusNode,
+  final void Function(int by, double? x)? onLeave,
+  final bool Function()? onJoinAbove,
+  final void Function(int para)? onBreak,
+  final void Function(int para)? onSlash,
+  final void Function(int para, BridgeBlockKind kind)? onTurnInto,
+  final KeyEventResult Function(KeyEvent event)? onKey,
+  final void Function(String url)? onLink,
+  final void Function(Pos at, Rect rect)? onFormula,
+  final void Function(ValueRun run, Rect rect)? onValue,
+  final void Function(String problem)? onReport,
+  final void Function(int by)? onExtend,
+  final bool Function(Offset global)? onDragOut,
+  final void Function()? onMove,
+  final String? placeholder,
+}) extends StatefulWidget {
   @override
   State<SectionEditor> createState() => SectionEditorState();
 }
 
-class SectionEditorState extends State<SectionEditor>
+class SectionEditorState()
+    extends State<SectionEditor>
     with TextInputClient
     implements DeltaTextInputClient {
   SectionModel get model => widget.model;
@@ -117,7 +99,7 @@ class SectionEditorState extends State<SectionEditor>
   Composing? composing;
   final views = <int, ParagraphViewState>{};
   TextInputConnection? _connection;
-  TextEditingValue _ime = TextEditingValue.empty;
+  TextEditingValue _ime = .empty;
   double? _goalX;
   final hovered = ValueNotifier<(LinkRun, Rect)?>(null);
   final _card = OverlayPortalController();
@@ -211,7 +193,7 @@ class SectionEditorState extends State<SectionEditor>
     if (box == null || !box.attached) return null;
     final viewport = RenderAbstractViewport.maybeOf(box) as RenderBox?;
     if (viewport == null || !viewport.attached) return null;
-    final top = box.localToGlobal(Offset.zero, ancestor: viewport).dy;
+    final top = box.localToGlobal(.zero, ancestor: viewport).dy;
     final from = -top - _margin;
     final to = viewport.size.height - top + _margin;
     final shown = <int>{};
@@ -244,7 +226,7 @@ class SectionEditorState extends State<SectionEditor>
     final shown = at + composed.text.length;
     _ime = TextEditingValue(
       text: text.replaceRange(at, at, composed.text),
-      selection: TextSelection.collapsed(offset: shown),
+      selection: .collapsed(offset: shown),
       composing: TextRange(start: at, end: shown),
     );
     _connection?.setEditingState(_ime);
@@ -257,8 +239,8 @@ class SectionEditorState extends State<SectionEditor>
         this,
         const TextInputConfiguration(
           enableDeltaModel: true,
-          inputType: TextInputType.multiline,
-          inputAction: TextInputAction.newline,
+          inputType: .multiline,
+          inputAction: .newline,
           enableSuggestions: false,
           autocorrect: false,
         ),
@@ -325,7 +307,7 @@ class SectionEditorState extends State<SectionEditor>
     final after = para.marksAt(offset);
     return {
       for (final entry in before.entries)
-        if (entry.key != BridgeMarkKind.value &&
+        if (entry.key != .value &&
             (growing.contains(entry.key)
                 ? (inside.value || after.containsKey(entry.key))
                 : after[entry.key] == entry.value))
@@ -359,7 +341,7 @@ class SectionEditorState extends State<SectionEditor>
     final c = caret;
     final para = model.paras[c.para];
     final before = para.text.substring(0, c.offset);
-    if (para.style == BridgeTextStyle.paragraph && c.offset == before.length) {
+    if (para.style == .paragraph && c.offset == before.length) {
       final style = shortcuts[before];
       if (style != null) {
         model.delete((para: c.para, offset: 0), c);
@@ -373,7 +355,7 @@ class SectionEditorState extends State<SectionEditor>
       return;
     }
     final turn = widget.onTurnInto;
-    if (turn != null && para.style == BridgeTextStyle.paragraph) {
+    if (turn != null && para.style == .paragraph) {
       final kind = before == codeShortcut
           ? BridgeBlockKind.code
           : before == mathShortcut && para.text == mathShortcut
@@ -424,8 +406,8 @@ class SectionEditorState extends State<SectionEditor>
     if (para.text == sectionBreak && at.para > 0 && widget.onBreak != null) {
       return widget.onBreak!(at.para);
     }
-    if (para.text.isEmpty && para.style != BridgeTextStyle.paragraph) {
-      model.restyle(at.para, BridgeTextStyle.paragraph);
+    if (para.text.isEmpty && para.style != .paragraph) {
+      model.restyle(at.para, .paragraph);
       return select(at);
     }
     select(model.split(at));
@@ -452,8 +434,8 @@ class SectionEditorState extends State<SectionEditor>
       return select(model.delete((para: c.para, offset: from), c));
     }
     if (c.para == 0 && (widget.onJoinAbove?.call() ?? false)) return;
-    if (para.style != BridgeTextStyle.paragraph) {
-      model.restyle(c.para, BridgeTextStyle.paragraph);
+    if (para.style != .paragraph) {
+      model.restyle(c.para, .paragraph);
       return select(c);
     }
     if (c.para == 0) return;
@@ -534,7 +516,7 @@ class SectionEditorState extends State<SectionEditor>
   }
 
   void pasteLink(String url, {String? title}) {
-    final mark = BridgeMark(kind: BridgeMarkKind.link, url: url);
+    final mark = BridgeMark(kind: .link, url: url);
     if (!collapsed) {
       final (a, b) = ordered;
       model.mark(a, b, mark, on: true);
@@ -544,16 +526,16 @@ class SectionEditorState extends State<SectionEditor>
         ? linkHost(url)
         : title.trim().replaceAll('\n', ' ');
     final at = caret;
-    model.insert(at, text, {...typingMarks(), BridgeMarkKind.link: mark});
+    model.insert(at, text, {...typingMarks(), .link: mark});
     select((para: at.para, offset: at.offset + text.length));
   }
 
   void setLink(LinkRun run, LinkChoice choice) {
     final a = (para: run.para, offset: run.start);
     final b = (para: run.para, offset: run.end);
-    final old = BridgeMark(kind: BridgeMarkKind.link, url: run.url);
+    final old = BridgeMark(kind: .link, url: run.url);
     if (choice.url.isEmpty) return model.mark(a, b, old, on: false);
-    final mark = BridgeMark(kind: BridgeMarkKind.link, url: choice.url);
+    final mark = BridgeMark(kind: .link, url: choice.url);
     final para = model.paras[run.para];
     final title = choice.title.replaceAll('\n', ' ');
     if (title.isEmpty || title == para.text.substring(run.start, run.end)) {
@@ -716,37 +698,29 @@ class SectionEditorState extends State<SectionEditor>
     final lines = <(BridgeTextStyle, int, List<BridgeRun>)>[
       for (final item in items)
         ...switch (item.kind) {
-          BridgePastedKind.paragraph => [
+          .paragraph => [
             (item.paragraph.style, item.paragraph.indent, item.paragraph.runs),
           ],
-          BridgePastedKind.table => [
+          .table => [
             for (final row in item.text.split('\n'))
               (
-                BridgeTextStyle.paragraph,
+                .paragraph,
                 0,
                 [BridgeRun(text: row.replaceAll('\t', ' | '), marks: [])],
               ),
           ],
-          BridgePastedKind.code => [
+          .code => [
             for (final line in [
               '```${item.language}',
               ...item.text.split('\n'),
               '```',
             ])
-              (
-                BridgeTextStyle.paragraph,
-                0,
-                [BridgeRun(text: line, marks: [])],
-              ),
+              (.paragraph, 0, [BridgeRun(text: line, marks: [])]),
           ],
-          BridgePastedKind.image => const [],
-          BridgePastedKind.math => [
+          .image => const [],
+          .math => [
             for (final line in [r'$$', ...item.text.split('\n'), r'$$'])
-              (
-                BridgeTextStyle.paragraph,
-                0,
-                [BridgeRun(text: line, marks: [])],
-              ),
+              (.paragraph, 0, [BridgeRun(text: line, marks: [])]),
           ],
         },
     ];
@@ -872,11 +846,8 @@ class SectionEditorState extends State<SectionEditor>
   }
 
   void toggleFold(int index) {
-    final folded = model.paras[index].style == BridgeTextStyle.folded;
-    model.restyle(
-      index,
-      folded ? BridgeTextStyle.toggle : BridgeTextStyle.folded,
-    );
+    final folded = model.paras[index].style == .folded;
+    model.restyle(index, folded ? .toggle : .folded);
     if (model.folded()[caret.para]) {
       select((para: index, offset: model.paras[index].text.length));
     }
@@ -889,7 +860,7 @@ class SectionEditorState extends State<SectionEditor>
     final rendered = view.toRendered(caret.offset, inside.value);
     final position = TextPosition(offset: rendered);
     final line = paragraph.getFullHeightForCaret(position);
-    final rect = paragraph.getOffsetForCaret(position, Rect.zero);
+    final rect = paragraph.getOffsetForCaret(position, .zero);
     _goalX ??= rect.dx;
     final y = rect.dy + line / 2 + by * line;
     Pos? target;
@@ -942,9 +913,9 @@ class SectionEditorState extends State<SectionEditor>
   }
 
   KeyEventResult _onKey(FocusNode node, KeyEvent event) {
-    if (event is KeyUpEvent || composing != null) return KeyEventResult.ignored;
-    if (widget.onKey?.call(event) == KeyEventResult.handled) {
-      return KeyEventResult.handled;
+    if (event is KeyUpEvent || composing != null) return .ignored;
+    if (widget.onKey?.call(event) == .handled) {
+      return .handled;
     }
     final keys = HardwareKeyboard.instance;
     final meta = keys.isMetaPressed || keys.isControlPressed;
@@ -952,56 +923,56 @@ class SectionEditorState extends State<SectionEditor>
     final key = event.logicalKey;
     if (meta && !keys.isAltPressed) {
       switch (key) {
-        case LogicalKeyboardKey.keyA when !shift:
+        case .keyA when !shift:
           selectAll();
-        case LogicalKeyboardKey.keyB when !shift:
-          toggle(BridgeMarkKind.bold);
-        case LogicalKeyboardKey.keyI:
-          toggle(BridgeMarkKind.italic);
-        case LogicalKeyboardKey.keyE when !shift:
-          toggle(BridgeMarkKind.code);
-        case LogicalKeyboardKey.keyK when !shift:
+        case .keyB when !shift:
+          toggle(.bold);
+        case .keyI:
+          toggle(.italic);
+        case .keyE when !shift:
+          toggle(.code);
+        case .keyK when !shift:
           final (a, b) = ordered;
           final linked =
               linkAt(caret) != null ||
               (caret.offset > 0 &&
                   linkAt((para: caret.para, offset: caret.offset - 1)) != null);
-          if (compare(a, b) == 0 && !linked) return KeyEventResult.ignored;
+          if (compare(a, b) == 0 && !linked) return .ignored;
           editLink();
-        case LogicalKeyboardKey.backslash:
+        case .backslash:
           clearMarks();
-        case LogicalKeyboardKey.keyC:
+        case .keyC:
           _copy();
-        case LogicalKeyboardKey.keyX when !shift:
+        case .keyX when !shift:
           _copy(cut: true);
-        case LogicalKeyboardKey.keyV:
+        case .keyV:
           _pastePlain();
         default:
-          return KeyEventResult.ignored;
+          return .ignored;
       }
-      return KeyEventResult.handled;
+      return .handled;
     }
     switch (key) {
-      case LogicalKeyboardKey.arrowLeft:
+      case .arrowLeft:
         move(-1, extend: shift);
-      case LogicalKeyboardKey.arrowRight:
+      case .arrowRight:
         move(1, extend: shift);
-      case LogicalKeyboardKey.arrowUp:
+      case .arrowUp:
         moveLine(-1, extend: shift);
-      case LogicalKeyboardKey.arrowDown:
+      case .arrowDown:
         moveLine(1, extend: shift);
-      case LogicalKeyboardKey.backspace:
+      case .backspace:
         backspace();
-      case LogicalKeyboardKey.delete:
+      case .delete:
         deleteForward();
-      case LogicalKeyboardKey.enter || LogicalKeyboardKey.numpadEnter:
+      case .enter || .numpadEnter:
         enter(soft: shift);
-      case LogicalKeyboardKey.tab:
-        if (!indentLines(shift ? -1 : 1)) return KeyEventResult.ignored;
+      case .tab:
+        if (!indentLines(shift ? -1 : 1)) return .ignored;
       default:
-        return KeyEventResult.ignored;
+        return .ignored;
     }
-    return KeyEventResult.handled;
+    return .handled;
   }
 
   (Pos, bool)? hit(Offset global) {
@@ -1086,9 +1057,9 @@ class SectionEditorState extends State<SectionEditor>
   Rect _caretRect(Pos at) {
     final view = views[at.para];
     final paragraph = view?.renderParagraph;
-    if (view == null || paragraph == null) return Rect.zero;
+    if (view == null || paragraph == null) return .zero;
     final local = view.caretRect(view.toRendered(at.offset, false));
-    return Rect.fromPoints(
+    return .fromPoints(
       paragraph.localToGlobal(local.topLeft),
       paragraph.localToGlobal(local.bottomRight),
     );
@@ -1108,7 +1079,7 @@ class SectionEditorState extends State<SectionEditor>
     final rect = boxes
         .map((box) => box.toRect())
         .reduce((a, b) => a.expandToInclude(b));
-    return Rect.fromPoints(
+    return .fromPoints(
       paragraph.localToGlobal(rect.topLeft),
       paragraph.localToGlobal(rect.bottomRight),
     );
@@ -1268,7 +1239,7 @@ class SectionEditorState extends State<SectionEditor>
 
   @override
   void performAction(TextInputAction action) {
-    if (action == TextInputAction.newline) enter();
+    if (action == .newline) enter();
   }
 
   @override
@@ -1331,7 +1302,7 @@ class SectionEditorState extends State<SectionEditor>
       focusNode: focus,
       onKeyEvent: _onKey,
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+        crossAxisAlignment: .stretch,
         children: [
           for (var index = 0; index < model.paras.length; index++)
             if (hidden[index])

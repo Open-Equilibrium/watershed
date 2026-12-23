@@ -32,7 +32,7 @@ void main() {
     Future<Color> surface({required bool highContrast}) async {
       await tester.pumpWidget(
         MaterialApp(
-          theme: liquidTheme(Brightness.light),
+          theme: liquidTheme(.light),
           home: MediaQuery(
             data: MediaQueryData(highContrast: highContrast),
             child: const Center(
@@ -74,7 +74,7 @@ void main() {
       await watchAccessibility();
       await tester.pumpWidget(
         MaterialApp(
-          theme: liquidTheme(Brightness.light),
+          theme: liquidTheme(.light),
           home: const Center(
             child: Glass(child: SizedBox(width: 120, height: 40)),
           ),
@@ -121,10 +121,10 @@ void main() {
       await watchAccessibility();
       await tester.pumpWidget(
         MaterialApp(
-          theme: liquidTheme(Brightness.light),
+          theme: liquidTheme(.light),
           home: const Center(
             child: Column(
-              mainAxisSize: MainAxisSize.min,
+              mainAxisSize: .min,
               children: [
                 Glass(child: SizedBox(width: 120, height: 40)),
                 SoftStart(child: SizedBox(width: 120, height: 40)),
@@ -186,7 +186,7 @@ void main() {
     await tester.tap(find.byTooltip('Page history'));
     await tester.pumpAndSettle();
     expect(glassIn('page history'), findsOneWidget);
-    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.sendKeyEvent(.escape);
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Settings'));
     await tester.pumpAndSettle();

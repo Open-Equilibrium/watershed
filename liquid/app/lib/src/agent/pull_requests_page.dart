@@ -20,7 +20,7 @@ import 'pull_request_order.dart';
 import 'pull_request_summary_row.dart';
 import 'pull_request_tab.dart';
 
-enum _Filter {
+enum _Filter(final List<(String, String)> options, final String initial) {
   state([
     ('all', 'All'),
     ('open', 'Open'),
@@ -42,30 +42,20 @@ enum _Filter {
     ('all', 'All'),
     ('passing', 'Passing'),
     ('failing', 'Failing'),
-  ], 'all');
-
-  const _Filter(this.options, this.initial);
-  final List<(String, String)> options;
-  final String initial;
+  ], 'all'),
 }
 
-class PullRequestsPage extends StatefulWidget {
-  const PullRequestsPage({
-    super.key,
-    required this.state,
-    required this.onClose,
-    this.diffSettings,
-  });
-
-  final SessionState state;
-  final VoidCallback onClose;
-  final DiffSettingsController? diffSettings;
-
+class const PullRequestsPage({
+  super.key,
+  required final SessionState state,
+  required final VoidCallback onClose,
+  final DiffSettingsController? diffSettings,
+}) extends StatefulWidget {
   @override
   State<PullRequestsPage> createState() => _PullRequestsPageState();
 }
 
-class _PullRequestsPageState extends GitListState<PullRequestsPage> {
+class _PullRequestsPageState() extends GitListState<PullRequestsPage> {
   final _filters = <_Filter, String>{};
   final _sizes = PullRequestSizes();
   var _sort = PullRequestSort.ready;
@@ -134,7 +124,7 @@ class _PullRequestsPageState extends GitListState<PullRequestsPage> {
     final project = summary.project ?? scope.project;
     if (project == null) {
       widget.state.notify(
-        NoticeLevel.error,
+        .error,
         'T3 no longer knows the project of pull request #${summary.number}.',
       );
       return;
@@ -240,7 +230,7 @@ class _PullRequestsPageState extends GitListState<PullRequestsPage> {
     final pulls = listed.pullRequests;
     final unfiltered = _query.isEmpty && _filters.isEmpty;
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      crossAxisAlignment: .stretch,
       children: [
         for (final problem in listed.problems) GitProblem(problem),
         Expanded(
@@ -274,7 +264,7 @@ class _PullRequestsPageState extends GitListState<PullRequestsPage> {
       for (final MapEntry(key: group, value: held) in groups.entries) ...[
         if (groups.length > 1)
           Padding(
-            padding: const EdgeInsets.fromLTRB(
+            padding: const .fromLTRB(
               WsMetrics.space4,
               WsMetrics.space3,
               WsMetrics.space4,
@@ -305,8 +295,7 @@ class _PullRequestsPageState extends GitListState<PullRequestsPage> {
       FutureBuilder<BridgePullRequestDetail?>(
         future: _detail,
         builder: (context, snapshot) {
-          if (snapshot.connectionState == ConnectionState.done &&
-              snapshot.data == null) {
+          if (snapshot.connectionState == .done && snapshot.data == null) {
             return const PageNotice('Could not read this pull request.');
           }
           final project = _openProject!;

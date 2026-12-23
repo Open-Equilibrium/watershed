@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/gestures.dart' show kDoubleTapTimeout;
 
-class DoubleTap {
+class DoubleTap() {
   Timer? _again;
   Object? _last;
 

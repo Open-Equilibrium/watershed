@@ -27,8 +27,7 @@ void main(List<String> args) async {
         'CARGO_TARGET_DIR': input.packageRoot
             .resolve('../../target')
             .toFilePath(),
-        if (mode == FlutterRustBridgeBuildMode.debug)
-          'CARGO_PROFILE_DEV_DEBUG': '0',
+        if (mode == .debug) 'CARGO_PROFILE_DEV_DEBUG': '0',
       },
     ).run(input: input, output: output, logger: buildLog(stdout));
     output.dependencies.addAll([
@@ -54,11 +53,9 @@ FlutterRustBridgeBuildMode bridgeMode(
     'macos' => !path.contains('/Contents/Developer/'),
     _ => false,
   };
-  return forTests
-      ? FlutterRustBridgeBuildMode.debug
-      : FlutterRustBridgeBuildMode.release;
+  return forTests ? .debug : .release;
 }
 
-Logger buildLog(StringSink sink) => Logger.detached('liquid_bridge')
-  ..level = Level.INFO
+Logger buildLog(StringSink sink) => .detached('liquid_bridge')
+  ..level = .INFO
   ..onRecord.listen(sink.writeln);

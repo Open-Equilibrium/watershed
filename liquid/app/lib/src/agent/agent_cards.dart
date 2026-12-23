@@ -18,19 +18,15 @@ typedef ProposalDecision = ({
   bool allowed,
 });
 
-class AgentCards {
-  AgentCards({
-    required this.state,
-    required this.workspace,
-    required this.showsThread,
-  }) {
+class AgentCards({
+  required final SessionState state,
+  required final WorkspaceState workspace,
+  required final bool Function() showsThread,
+}) {
+  this {
     _seen = _pending().keys.toSet();
     _work.addListener(_announce);
   }
-
-  final SessionState state;
-  final WorkspaceState workspace;
-  final bool Function() showsThread;
 
   final decided = ValueNotifier<Map<String, ProposalDecision>>(const {});
 
@@ -58,7 +54,7 @@ class AgentCards {
     if (thread != null) ...[
       for (final grant in workspace.agentWork.grants.value)
         if (_keyOf(grant.host, grant.thread) == thread &&
-            grant.state != BridgeGrantState.revoked)
+            grant.state != .revoked)
           GrantCard(
             key: ValueKey('grant ${grant.thread}'),
             cards: this,
@@ -127,7 +123,7 @@ class AgentCards {
 
   Map<String, (ThreadKey, String)> _pending() => {
     for (final grant in workspace.agentWork.grants.value)
-      if (grant.state == BridgeGrantState.requested)
+      if (grant.state == .requested)
         if (_keyOf(grant.host, grant.thread) case final thread?)
           'grant ${grant.host} ${grant.thread}': (
             thread,
@@ -179,7 +175,7 @@ class AgentCards {
   void _notify(ThreadKey thread, String text) {
     final hosted = _hostedOf(thread);
     state.notify(
-      NoticeLevel.info,
+      .info,
       text,
       open: () {
         final listed = _listed(thread);
@@ -267,10 +263,7 @@ class AgentCards {
         ),
       };
     } on Object catch (error) {
-      state.notify(
-        NoticeLevel.error,
-        'Could not $what, and nothing changed: $error',
-      );
+      state.notify(.error, 'Could not $what, and nothing changed: $error');
     }
   }
 
@@ -278,10 +271,7 @@ class AgentCards {
     try {
       await change();
     } on Object catch (error) {
-      state.notify(
-        NoticeLevel.error,
-        'Could not $what, and nothing changed: $error',
-      );
+      state.notify(.error, 'Could not $what, and nothing changed: $error');
     }
   }
 }

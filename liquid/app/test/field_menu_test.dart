@@ -1,9 +1,6 @@
-import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/database.dart';
-import 'package:liquid/src/rust/api/workspace.dart';
 
 import 'focus_kit.dart';
 import 'page_kit.dart';
@@ -31,8 +28,7 @@ void main() {
   }
 
   List<(String?, String?)> renamed() => [
-    for (final rename in kit.applied(BridgeMutationKind.renameField))
-      (rename.field, rename.text),
+    for (final rename in kit.applied(.renameField)) (rename.field, rename.text),
   ];
 
   testWidgets('an option is renamed and recoloured from the column menu', (
@@ -46,11 +42,11 @@ void main() {
       inMenu(find.byKey(const Key('option name'))),
       'House',
     );
-    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.testTextInput.receiveAction(.done);
     await tester.pumpAndSettle();
     await tap(tester, inMenu(find.byKey(const Key('option color 3'))));
     expectOne(inside(find.byKey(const Key('option home')), find.text('House')));
-    final written = kit.applied(BridgeMutationKind.setOption).last;
+    final written = kit.applied(.setOption).last;
     expect(
       (written.field, written.option, written.text, written.color),
       ('category', 'home', 'House', 3),
@@ -71,13 +67,13 @@ void main() {
 
       await ask();
       await tap(tester, find.text('Cancel'));
-      expect(kit.applied(BridgeMutationKind.removeOption), isEmpty);
+      expect(kit.applied(.removeOption), isEmpty);
       if (menu.evaluate().isNotEmpty) {
-        await key(tester, LogicalKeyboardKey.escape);
+        await key(tester, .escape);
       }
       await ask();
-      await key(tester, LogicalKeyboardKey.enter);
-      final removed = kit.applied(BridgeMutationKind.removeOption).single;
+      await key(tester, .enter);
+      final removed = kit.applied(.removeOption).single;
       expect((removed.field, removed.option), ('category', 'home'));
       expectNone(find.byKey(const Key('option home')));
     },
@@ -88,7 +84,7 @@ void main() {
     await open(tester, 'Name');
     await tap(tester, inMenu(find.byKey(const Key('field kind'))));
     await tap(tester, inMenu(find.byKey(const Key('kind number'))));
-    final change = kit.applied(BridgeMutationKind.setFieldKind).last;
+    final change = kit.applied(.setFieldKind).last;
     expect((change.field, change.fieldKind), ('name', BridgeFieldKind.number));
   });
 
@@ -100,7 +96,7 @@ void main() {
     await tap(tester, inMenu(find.byKey(const Key('format decimals'))));
     await tap(tester, inMenu(find.byKey(const Key('format decimals'))));
     await tap(tester, inMenu(find.byKey(const Key('format thousands'))));
-    final format = kit.applied(BridgeMutationKind.setFieldFormat).last.format!;
+    final format = kit.applied(.setFieldFormat).last.format!;
     expect(
       (format.style, format.decimals, format.thousands),
       (BridgeNumberStyle.percent, 1, false),
@@ -115,12 +111,12 @@ void main() {
     expectOne(find.text('Delete the field “Category”?'));
     expectOne(find.text('Its values in all 2 rows go with it.'));
     await tap(tester, find.text('Cancel'));
-    expect(kit.applied(BridgeMutationKind.removeField), isEmpty);
+    expect(kit.applied(.removeField), isEmpty);
     await open(tester, 'Category');
     await tap(tester, inMenu(find.text('Delete field…')));
-    await key(tester, LogicalKeyboardKey.enter);
+    await key(tester, .enter);
     expectNone(dialog);
-    final removed = kit.applied(BridgeMutationKind.removeField).single;
+    final removed = kit.applied(.removeField).single;
     expect(removed.field, 'category');
     expectNone(header('Category'));
   });
@@ -128,14 +124,14 @@ void main() {
   testWidgets('⏎ renames, even with the pointer on Delete', (tester) async {
     await kit.show(tester, [TablePart(expenses)]);
     await open(tester, 'Category');
-    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    final mouse = await tester.createGesture(kind: .mouse);
     await mouse.addPointer(
       location: tester.getCenter(inMenu(find.text('Delete field…'))),
     );
     addTearDown(mouse.removePointer);
     await tester.pumpAndSettle();
     await type(tester, 'Kind');
-    await key(tester, LogicalKeyboardKey.enter);
+    await key(tester, .enter);
     expectNone(dialog);
     expect(renamed(), [('category', 'Kind')]);
   });
