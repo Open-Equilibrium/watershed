@@ -602,7 +602,11 @@ final class BrowserTests: XCTestCase {
 
   private func silent() throws -> (server: NWListener, url: String) {
     let server = try NWListener(using: .tcp, on: .any)
-    server.newConnectionHandler = { $0.start(queue: .main) }
+    var held: [NWConnection] = []
+    server.newConnectionHandler = {
+      held.append($0)
+      $0.start(queue: .main)
+    }
     server.start(queue: .main)
     spin("the server listens", until: { server.port?.rawValue ?? 0 != 0 })
     return (server, "http://127.0.0.1:\(try XCTUnwrap(server.port).rawValue)/")
