@@ -12,7 +12,8 @@ const _escape = LogicalKeyboardKey.escape;
 const _css =
     '.page { height: 500px; } .a { width: 100px; height: 60px; padding: 0; }';
 const _page =
-    '<div className="page"><button className="out">x</button>'
+    '<div className="page"><button className="out" '
+    'onClick={() => modal.current.showModal()}>x</button>'
     '<div className="over"><dialog className="a" ref={modal}>'
     '<input className="one" type="text" /><button className="two">x</button>'
     '</dialog></div><button className="low">x</button></div>';
@@ -38,6 +39,9 @@ void main() {
     final app = await apps.open(tester, _page, css: _css);
     final input = app.page.input;
     bool focused(String name) => input.focusOf(app.box(name)).hasFocus;
+    expect(input.scene.modal, isNotNull);
+    expect(focused('one'), isFalse);
+    await app.tapAt(app.rect(app.box('one')).topLeft + const Offset(5, 5));
     expect(focused('one'), isTrue);
     await app.keys([_tab]);
     expect(focused('two'), isTrue);
@@ -55,6 +59,8 @@ void main() {
     await app.keys([_escape]);
     expect(input.scene.modal, isNull);
     expect(input.focusable(app.box('out')), isTrue);
+    await app.press('out');
+    expect(focused('one'), isTrue);
   });
 
   testWidgets('screen readers hear only an open modal dialog', (tester) async {

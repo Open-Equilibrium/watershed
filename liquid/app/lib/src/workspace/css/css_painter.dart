@@ -29,10 +29,9 @@ final class ScenePainter(final ContentPainter content) {
   late Box _root;
 
   void paint(PaintingContext context, Offset offset, Box root) {
-    ink.renew();
     _root = root;
     final grouped = root.layers.any((layer) => layer.style.blend != null);
-    _group(context, offset, root, grouped);
+    ink.paint(context, (context, _) => _group(context, offset, root, grouped));
   }
 
   void _group(PaintingContext context, Offset at, Box box, bool grouped) {
@@ -225,6 +224,10 @@ final class ScenePainter(final ContentPainter content) {
       });
     }
     final canvas = context.canvas;
+    void Function() content = () => _content(context, at, box);
+    if (filters.any((raw) => (raw! as List).first == 'drop-shadow')) {
+      content = ink.kept(canvas, content);
+    }
     for (final raw in filters) {
       if (raw case ['drop-shadow', num x, num y, num blur, final colour]) {
         canvas
@@ -238,7 +241,7 @@ final class ScenePainter(final ContentPainter content) {
               colourOf(colour) ?? const Color(0x00000000),
               .srcIn,
             ),
-          () => _content(context, at, box),
+          content,
         );
         canvas.restore();
       }
@@ -247,17 +250,13 @@ final class ScenePainter(final ContentPainter content) {
       canvas.saveLayer(null, Paint()..colorFilter = colour);
     }
     if (filter == null) {
-      _content(context, at, box);
+      content();
       for (final _ in colours ?? const <ColorFilter>[]) {
         canvas.restore();
       }
       return;
     }
-    space.layer(
-      canvas,
-      Paint()..imageFilter = filter,
-      () => _content(context, at, box),
-    );
+    space.layer(canvas, Paint()..imageFilter = filter, content);
   }
 
   void _tinted(
@@ -300,13 +299,15 @@ final class ScenePainter(final ContentPainter content) {
       if (_fits(held, box)) return held!;
       return box.record = recordOf(box, content, placeOf(_root, box));
     }
-    final records = box.columns!.records;
+    final columns = box.columns!;
     if (box.record == null) {
       box.record = (self: const [], flow: const [], space: null);
-      records.clear();
+      columns.forget();
     }
+    final records = columns.records;
     final held = records[slice!.column];
     if (_fits(held, box)) return held!;
+    release(held);
     return records[slice.column] = recordOf(
       box,
       content,
@@ -412,13 +413,16 @@ final class ScenePainter(final ContentPainter content) {
   ) {
     paintRules(context.canvas, ink, at, strip);
     final outside = _inColumn;
-    for (var column = 0; column < columns.used; column++) {
-      _inColumn = Slice(strip, column);
-      columns.moved = columns.offset(column);
-      _content(context, at + columns.moved, strip);
+    try {
+      for (var column = 0; column < columns.used; column++) {
+        _inColumn = Slice(strip, column);
+        columns.moved = columns.offset(column);
+        _content(context, at + columns.moved, strip);
+      }
+    } finally {
+      columns.moved = .zero;
+      _inColumn = outside;
     }
-    columns.moved = .zero;
-    _inColumn = outside;
   }
 
   void _live(PaintingContext context, Offset at, Live entry) {

@@ -59,9 +59,10 @@ Map<String, String> _blocks(String path) => {
     block.split(RegExp(r'[ \n]')).first: block,
 };
 
-List<Case> casesOf(String topic) => [
-  for (final block in _blocks('$folder/cases/$topic.txt').values)
-    Case(topic, block),
+List<Case> casesOf(String topic) => casesIn('$folder/cases/$topic.txt', topic);
+
+List<Case> casesIn(String path, String topic) => [
+  for (final block in _blocks(path).values) Case(topic, block),
 ];
 
 Map<String, List<Snapshot>> expectedOf(String topic) => {

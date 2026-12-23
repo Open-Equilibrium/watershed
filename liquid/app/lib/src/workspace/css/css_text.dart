@@ -14,6 +14,21 @@ import 'css_space.dart';
 import 'css_style.dart';
 import 'css_value.dart';
 
+final class _Fragments(final List<BoxPart> parts) {
+  this {
+    for (final part in parts) {
+      _before[part] = _wide;
+      _wide += part.rect.width;
+    }
+  }
+
+  final _before = Map<BoxPart, double>.identity();
+  var _wide = 0.0;
+
+  ({List<BoxPart> parts, double before, double wide}) at(BoxPart part) =>
+      (parts: parts, before: _before[part]!, wide: _wide);
+}
+
 typedef _Rule = ({Box box, bool inline, List<String> lines});
 
 final class TextInk(final TextShaper shaper) {
@@ -31,14 +46,17 @@ final class TextInk(final TextShaper shaper) {
     final base = _outside(text.parent!);
     final open = Map<Box, BoxPart>.identity();
     final fragments = _fragments(text);
-    for (final part in lines.parts) {
+    late final inked = _rowsOf(text, (box) => box.style.clipsText);
+    for (final (index, part) in lines.parts.indexed) {
       if (part is BoxPart) open[pieces[part.piece].host] = part;
       if (!_within(text, part, owner)) continue;
       switch (part) {
         case BoxPart():
           final box = pieces[part.piece].host;
           if (!box.style.visible) continue;
-          if (box.style.clipsText) _inked(canvas, at, text, box, part);
+          if (inked[box] case final all?) {
+            _inked(canvas, at, text, box, part, all, index);
+          }
           if (fragments[box] case final all?) {
             _decor(canvas, at, text, box, part, all);
           }
@@ -76,9 +94,9 @@ final class TextInk(final TextShaper shaper) {
 
   void outlines(Canvas canvas, Offset at, Box text, Box owner) {
     final pieces = text.pieces!;
-    for (final MapEntry(key: box, value: parts) in _fragments(text).entries) {
+    for (final MapEntry(key: box, value: row) in _fragments(text).entries) {
       if (!identical(box.owner, owner)) continue;
-      for (final part in parts) {
+      for (final part in row.parts) {
         assert(identical(pieces[part.piece].host, box), 'a part of its box');
         paintOutline(canvas, ink, _snapped(at, text, part.place), box);
       }
@@ -88,17 +106,24 @@ final class TextInk(final TextShaper shaper) {
   Rect _snapped(Offset at, Box text, Rect rect) =>
       snapped(rect.shift(at), seatOf(text) - at);
 
-  Map<Box, List<BoxPart>> _fragments(Box text) {
-    final made = Map<Box, List<BoxPart>>.identity();
+  Map<Box, _Fragments> _fragments(Box text) =>
+      _rowsOf(text, (box) => paintsOf(box.style) > 0, turned: true);
+
+  static Map<Box, _Fragments> _rowsOf(
+    Box text,
+    bool Function(Box box) wanted, {
+    bool turned = false,
+  }) {
+    final found = Map<Box, List<BoxPart>>.identity();
     for (final part in text.lines!.parts) {
       if (part is! BoxPart) continue;
       final box = text.pieces![part.piece].host;
-      if (paintsOf(box.style) > 0) made.putIfAbsent(box, () => []).add(part);
+      if (wanted(box)) found.putIfAbsent(box, () => []).add(part);
     }
-    for (final MapEntry(key: box, value: parts) in made.entries) {
-      if (box.style.rtl) made[box] = _backwards(parts);
-    }
-    return made;
+    return Map.identity()..addAll({
+      for (final MapEntry(key: box, value: parts) in found.entries)
+        box: _Fragments(turned && box.style.rtl ? _backwards(parts) : parts),
+    });
   }
 
   static List<BoxPart> _backwards(List<BoxPart> parts) {
@@ -121,9 +146,9 @@ final class TextInk(final TextShaper shaper) {
     Box text,
     Box box,
     BoxPart part,
-    List<BoxPart> all,
+    _Fragments all,
   ) {
-    if (all.length == 1) {
+    if (all.parts.length == 1) {
       paintDecor(canvas, ink, _snapped(at, text, part.place), box);
       return;
     }
@@ -136,13 +161,10 @@ final class TextInk(final TextShaper shaper) {
     Canvas canvas,
     Offset at,
     BoxPart part,
-    List<BoxPart> all,
+    _Fragments row,
     void Function(Rect whole) paint,
   ) {
-    final before = all
-        .takeWhile((other) => !identical(other, part))
-        .fold(0.0, (sum, other) => sum + other.rect.width);
-    final wide = all.fold(0.0, (sum, other) => sum + other.rect.width);
+    final (parts: all, :before, :wide) = row.at(part);
     final rect = part.place.shift(at);
     const far = 1e4;
     if (part.stood != null) {
@@ -174,26 +196,36 @@ final class TextInk(final TextShaper shaper) {
     canvas.restore();
   }
 
-  void _inked(Canvas canvas, Offset at, Box text, Box box, BoxPart part) {
-    canvas.saveLayer(null, Paint());
-    stencil(canvas, at, text, within: box);
-    canvas.saveLayer(null, Paint()..blendMode = .srcIn);
-    final all = [
-      for (final other in text.lines!.parts)
-        if (other is BoxPart && identical(text.pieces![other.piece].host, box))
-          other,
-    ];
+  void _inked(
+    Canvas canvas,
+    Offset at,
+    Box text,
+    Box box,
+    BoxPart part,
+    _Fragments all,
+    int index,
+  ) {
+    final seen = part.place.shift(at).inflate(1);
+    canvas
+      ..save()
+      ..clipRect(seen)
+      ..saveLayer(seen, Paint());
+    stencil(canvas, at, text, within: box, line: index);
+    canvas.saveLayer(seen, Paint()..blendMode = .srcIn);
     _sliced(canvas, at, part, all, (whole) {
       paintBackground(canvas, whole, box.style.shape(whole), box, ink);
     });
     canvas
       ..restore()
+      ..restore()
       ..restore();
   }
 
-  void stencil(Canvas canvas, Offset at, Box text, {Box? within}) {
+  void stencil(Canvas canvas, Offset at, Box text, {Box? within, int? line}) {
     final pieces = text.pieces!;
-    for (final part in text.lines?.parts ?? const <Part>[]) {
+    final lines = text.lines;
+    if (lines == null) return;
+    for (final part in line == null ? lines.parts : lines.beside(line)) {
       if (part is! TextPart) continue;
       final host = part.ellipsis ? text.parent! : pieces[part.piece].host;
       if (!host.style.visible || within != null && !host.within(within)) {

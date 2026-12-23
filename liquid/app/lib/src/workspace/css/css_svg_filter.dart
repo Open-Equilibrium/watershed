@@ -42,14 +42,15 @@ final class _SvgFilter(
   final _named = <String, _Result>{};
   _Result? _last;
 
+  late final _drawn = ink.kept(canvas, source);
   late final _Result _graphic = (
-    draw: () => _layer(Paint(), source),
+    draw: () => _layer(Paint(), _drawn),
     linear: false,
   );
   late final _Result _alpha = (
     draw: () => _layer(
       Paint()..colorFilter = const .mode(Color(0xff000000), .srcIn),
-      source,
+      _drawn,
     ),
     linear: null,
   );
@@ -62,13 +63,13 @@ final class _SvgFilter(
       final made = _step(step, area, linear);
       if (made == null) continue;
       final result = (
-        draw: () {
+        draw: ink.kept(canvas, () {
           canvas
             ..save()
             ..clipRect(area);
           made();
           canvas.restore();
-        },
+        }),
         linear: linear,
       );
       _last = result;

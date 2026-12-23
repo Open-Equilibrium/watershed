@@ -2,11 +2,11 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
-import 'package:flutter/painting.dart';
-import 'package:vector_math/vector_math_64.dart' show Matrix4;
+import 'package:flutter/rendering.dart';
 
 import 'css_fonts.dart';
 import 'css_limits.dart';
+import 'css_metered.dart';
 import 'css_upright.dart';
 
 typedef ImageSource = ui.Image? Function(String name);
@@ -56,10 +56,74 @@ final class AppInk({
   var _marks = maxMarks;
   var _glows = maxGlows;
   var _filterLayers = maxFilterLayers;
+  var _repeats = maxRepeatWork;
+
+  final _work = Work();
+  final _passing = <ui.Picture>[];
 
   static bool _always(String name) => true;
 
+  void spend(int cost) => _work.spend(cost);
+
+  bool affords(num cost) => cost < _work.left / 2;
+
+  void paint(PaintingContext context, PaintingContextCallback draw) {
+    renew();
+    final metered = MeteredContext(context, _work);
+    metered.bounded(() => draw(metered, .zero));
+    _passed();
+  }
+
+  void _passed() {
+    for (final picture in _passing) {
+      picture.dispose();
+    }
+    _passing.clear();
+  }
+
+  void onto(Canvas canvas, void Function(Canvas canvas) draw) {
+    final metered = MeteredCanvas(canvas, _work);
+    metered.bounded(() => draw(metered));
+  }
+
+  ui.Picture record(void Function(Canvas canvas) draw) => _work.record(draw);
+
+  T ahead<T>(T Function() draw) => _work.ahead(draw);
+
+  Recording recording() => Recording(_work);
+
+  ui.Image tile(int width, int height, void Function(Canvas canvas) draw) {
+    final picture = record(draw);
+    _work.left -= Work.of(picture);
+    final image = picture.toImageSync(width, height);
+    picture.dispose();
+    return image;
+  }
+
+  void Function() kept(Canvas canvas, void Function() draw) {
+    if (canvas is! MeteredCanvas) return draw;
+    void Function()? held;
+    return () {
+      if (held == null && _repeats > 0) {
+        final before = _work.left;
+        draw();
+        _repeats -= before - _work.left;
+        return;
+      }
+      final drawn = held ??= _replayed(canvas, draw);
+      drawn();
+    };
+  }
+
+  void Function() _replayed(MeteredCanvas canvas, void Function() draw) {
+    final picture = canvas.kept(draw);
+    _passing.add(picture);
+    return () => canvas.drawPicture(picture);
+  }
+
   void renew() {
+    _repeats = maxRepeatWork;
+    _work.left = maxWork;
     _dashes = maxDashes;
     _tilePixels = maxTilePixels;
     _marks = maxMarks;
@@ -89,9 +153,12 @@ final class AppInk({
     final (outer, space) = (under, _space);
     under = place;
     _space = null;
-    paint();
-    under = outer;
-    _space = space;
+    try {
+      paint();
+    } finally {
+      under = outer;
+      _space = space;
+    }
   }
 
   Upright? leave() {
@@ -147,8 +214,11 @@ final class AppInk({
       maxTileSide / tile.longestSide,
       math.sqrt(_tilePixels / (tile.width * tile.height)),
     );
-    final scale = math.min(wanted, most);
-    _tilePixels -= tile.width * tile.height * scale * scale;
+    final scale = math.min(wanted, math.max(most, 1 / tile.longestSide));
+    _tilePixels = math.max(
+      0,
+      _tilePixels - tile.width * tile.height * scale * scale,
+    );
     return scale;
   }
 }

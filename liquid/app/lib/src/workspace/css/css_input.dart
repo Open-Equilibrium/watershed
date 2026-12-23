@@ -62,7 +62,8 @@ final class CssInput({
   Box? _picked;
   int? _pointer;
   var _keyboard = true;
-  var _used = false;
+  var _held = false;
+  DateTime? _touchedAt;
   VoidCallback? _move;
   var _moving = false;
   MouseCursor cursor = .defer;
@@ -76,7 +77,10 @@ final class CssInput({
 
   Box now(Box box) => _boxes[box.token] ?? box;
 
-  bool get used => _used;
+  bool get used =>
+      _held ||
+      _nodes.values.any((node) => node.hasPrimaryFocus) ||
+      _touchedAt != null && DateTime.now().difference(_touchedAt!) < pressLife;
 
   FocusNode focusOf(Box box) => _nodes.putIfAbsent(
     box.token,
@@ -139,14 +143,18 @@ final class CssInput({
   void _refocused() {
     final now = FocusManager.instance.primaryFocus;
     if (now == null || now is FocusScopeNode) return;
-    _used = _nodes.containsValue(now);
+    _held = _nodes.containsValue(now);
+    if (!_held) _touchedAt = null;
   }
 
   bool owns(PointerEvent event) => event.pointer == _pointer;
 
   void _touched(PointerEvent event) {
     if (event is! PointerDownEvent) return;
-    _used = owns(event);
+    if (!owns(event)) {
+      _held = false;
+      _touchedAt = null;
+    }
     _keyboard = false;
   }
 
@@ -245,7 +253,7 @@ final class CssInput({
   void down(PointerDownEvent event) {
     if (touch.pans(event)) return;
     _pointer = event.pointer;
-    _used = true;
+    _touchedAt = .now();
     if (event.buttons != kPrimaryButton) return;
     _keyboard = false;
     final hit = scene.hit(event.localPosition);
@@ -335,10 +343,17 @@ final class CssInput({
 
   void up(PointerUpEvent event) {
     if (touch.pans(event)) return touch.end(event);
-    final pressed = _pressed;
-    if (pressed == null) return;
-    final at = event.localPosition;
     inner.stop();
+    final pressed = _pressed;
+    if (pressed == null) {
+      _captured = null;
+      if (event.kind == .touch) {
+        hover(event, left: true);
+        touch.stop();
+      }
+      return;
+    }
+    final at = event.localPosition;
     _emit('onPointerUp', _under(at), event, 0);
     _pressed = null;
     _captured = null;
@@ -454,8 +469,8 @@ final class CssInput({
           box.handler('onClick') != null ||
           box.handler('onKeyDown') != null);
 
-  void focus(Box box, {bool always = false}) {
-    if ((_used || always) && focusable(box)) focusOf(box).requestFocus();
+  void focus(Box box) {
+    if (used && focusable(box)) focusOf(box).requestFocus();
   }
 
   void blur(Box box) => _nodes[box.token]?.unfocus();

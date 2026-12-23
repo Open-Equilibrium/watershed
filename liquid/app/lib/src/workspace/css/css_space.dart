@@ -1,11 +1,13 @@
 import 'dart:math' as math;
 import 'dart:ui';
 
+import 'package:flutter/foundation.dart' show mergeSort;
 import 'package:flutter/painting.dart' show MatrixUtils;
 import 'package:vector_math/vector_math_64.dart' show Matrix4, Vector3, Vector4;
 
 import 'css_box.dart';
 import 'css_ink.dart';
+import 'css_limits.dart';
 import 'css_value.dart';
 
 Matrix4? _own(Box box) {
@@ -121,6 +123,9 @@ final class Plane(
 
   late final _seen = [for (final point in _points) point.xyz / point.w];
 
+  double get depth =>
+      _seen.fold(0.0, (sum, point) => sum + point.z) / _seen.length;
+
   Vector3 get _normal {
     final normal = (_seen[1] - _seen[0]).cross(_seen[2] - _seen[0]);
     if (normal.length2 < 1e-9) return Vector3(0, 0, 1);
@@ -163,16 +168,28 @@ List<Plane> planesOf(Box root) {
   }
 
   visit(root);
-  return _ordered(found);
+  final room = _Room(math.max(maxPlanes - found.length, 0));
+  if (_ordered(found, room) case final ordered when room.left) return ordered;
+  final deep = [for (final plane in found) (plane, plane.depth)];
+  mergeSort(deep, compare: (a, b) => a.$2.compareTo(b.$2));
+  return [for (final (plane, _) in deep) plane];
 }
 
-List<Plane> _ordered(List<Plane> all) {
-  if (all.length < 2) return all;
+final class _Room(var int _cuts) {
+  var _steps = maxPlaneSteps;
+
+  bool get left => _cuts >= 0 && _steps >= 0;
+}
+
+List<Plane> _ordered(List<Plane> all, _Room room) {
+  if (all.length < 2 || !room.left) return all;
   final first = all.first;
   final normal = first._normal;
   final level = normal.dot(first._seen.first);
   final (behind, within, before) = (<Plane>[], [first], <Plane>[]);
   for (final plane in all.skip(1)) {
+    room._steps--;
+    if (!room.left) return all;
     final far = [
       for (final point in plane._seen)
         switch (normal.dot(point) - level) {
@@ -182,6 +199,7 @@ List<Plane> _ordered(List<Plane> all) {
     ];
     final (front, back) = (far.any((by) => by > 0), far.any((by) => by < 0));
     if (front && back) {
+      room._cuts--;
       if (plane._half(far, front: true) case final half?) before.add(half);
       if (plane._half(far, front: false) case final half?) behind.add(half);
     } else {
@@ -193,5 +211,5 @@ List<Plane> _ordered(List<Plane> all) {
           .add(plane);
     }
   }
-  return [..._ordered(behind), ...within, ..._ordered(before)];
+  return [..._ordered(behind, room), ...within, ..._ordered(before, room)];
 }

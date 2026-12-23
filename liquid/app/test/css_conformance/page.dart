@@ -251,6 +251,12 @@ final class CasePage(
         await rest();
       }
     }
+    if (_state.scene.modal case final modal?) {
+      final first = modal.all.skip(1).where(input.focusable).firstOrNull;
+      input.focusOf(first ?? modal).requestFocus();
+      await tester.pump();
+      await rest();
+    }
     if (options['focus'] case final selector?) {
       await tester.sendKeyEvent(.shiftLeft);
       input.focusOf(pick(selector)).requestFocus();

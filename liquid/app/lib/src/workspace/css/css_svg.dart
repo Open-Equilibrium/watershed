@@ -39,6 +39,11 @@ final class SvgPainter(
   AppInk get ink => shaper.ink;
 
   void paint(Canvas canvas, Rect rect, {bool clipped = true, RRect? shape}) {
+    _solid = false;
+    _context = null;
+    _drawing.clear();
+    effects.rest();
+    _servers.rest();
     canvas.save();
     if (shape != null) {
       canvas.clipRRect(shape);
@@ -127,10 +132,13 @@ final class SvgPainter(
     if (box.clips) canvas.clipRect(inner.port);
     canvas.transform(inner.matrix.storage);
     view = inner.view;
-    for (final child in box.children) {
-      _shape(canvas, child);
+    try {
+      for (final child in box.children) {
+        _shape(canvas, child);
+      }
+    } finally {
+      view = outer;
     }
-    view = outer;
     canvas.restore();
   }
 

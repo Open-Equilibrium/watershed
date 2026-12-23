@@ -4,7 +4,6 @@ import 'package:flutter/painting.dart';
 
 import 'css_gradient.dart';
 import 'css_ink.dart';
-import 'css_limits.dart';
 import 'css_style.dart';
 import 'css_value.dart';
 
@@ -171,9 +170,9 @@ bool paintBorderImage(Canvas canvas, AppInk ink, CssStyle style, Rect rect) {
         _ => scaled(0, 2),
       };
       final tile = Size(source.width * flat, source.height * tall);
-      final dense =
-          (target.width / tile.width + 2) * (target.height / tile.height + 2) >
-          maxBorderTiles;
+      final dense = !ink.affords(
+        (target.width / tile.width + 2) * (target.height / tile.height + 2),
+      );
       final h = _tiles(
         column == 1 && !dense ? across : null,
         target.width,

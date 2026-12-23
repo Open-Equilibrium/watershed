@@ -38,7 +38,8 @@ final class CssAssets(
     return held;
   }
 
-  bool settled(String name) => image(name) != null || _settled.contains(name);
+  bool settled(String name) =>
+      name.endsWith('.svg') || image(name) != null || _settled.contains(name);
 
   bool get loading => _open > 0;
   var _open = 0;

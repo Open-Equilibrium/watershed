@@ -133,7 +133,15 @@ final class Box(
   bool heavy = false;
   late Box owner;
   List<Box> layers = [];
-  Record? record;
+  Record? _record;
+
+  Record? get record => _record;
+
+  set record(Record? next) {
+    if (!identical(next, _record)) release(_record);
+    _record = next;
+  }
+
   int number = 1;
   bool contains = false;
   CssStyle? markerStyle;

@@ -1,6 +1,14 @@
 import 'css_value.dart';
 
-const maxBorderTiles = 65536;
+const maxWork = 200000;
+const maxRepeatWork = maxWork ~/ 5;
+const maxFillWork = 600;
+const workPixels = 1500;
+const maxPlanes = 256;
+const maxPlaneSteps = 20000;
+const maxLiveClips = 64;
+const maxSavedStates = 1024;
+const maxWaitingDraws = 64;
 const maxDrawnPixels = 1048576;
 const maxNodes = 2000;
 const maxParts = maxNodes * 3;

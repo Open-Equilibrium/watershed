@@ -47,6 +47,11 @@ final class ColumnStrip(
 
   final records = <int, Record>{};
 
+  void forget() {
+    records.values.forEach(release);
+    records.clear();
+  }
+
   (int, int) span(Box strip, Box box) {
     final held = unsplit(strip, box, height) ?? box;
     final style = held.style;

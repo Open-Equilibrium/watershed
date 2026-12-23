@@ -5,6 +5,7 @@ import 'package:vector_math/vector_math_64.dart' show Matrix4;
 
 import 'css_border.dart';
 import 'css_box.dart';
+import 'css_metered.dart';
 import 'css_path.dart';
 import 'css_reach.dart';
 import 'css_style.dart';
@@ -165,6 +166,8 @@ ShapePath shapeOf(Box box, Size view) {
 ShapePath _shapeOf(Box box, Size view) {
   final reach = box.tag == 'path' ? Reach() : null;
   final path = _pathOf(box, view, reach);
+  final written = '${box.style.map['d'] ?? box.props['d'] ?? ''}'.length;
+  Work.weigh(path, (written + '${box.props['points'] ?? ''}'.length) ~/ 32);
   return (
     view: view,
     moved: box.moved,

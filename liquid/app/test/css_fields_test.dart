@@ -191,6 +191,24 @@ void main() {
     await app.tap(app.parts('b', '-webkit-search-cancel-button').first);
     expect(app.value('b'), '');
   });
+  testWidgets('a pull ends with its press when the field is gone', (
+    tester,
+  ) async {
+    final app = await apps.open(
+      tester,
+      '<div><p className="b" onPointerEnter={() => say(said + "y")}>x{said}</p>'
+      '{!said && <textarea className="a" onPointerDown={() => say("x")} />}'
+      '</div>',
+    );
+    final corner = app.rect(app.box('a')).bottomRight - const Offset(4, 4);
+    final mouse = await tester.startGesture(corner, kind: .mouse);
+    await app.rest();
+    expect(app.text('b'), 'xx');
+    await mouse.up();
+    await mouse.moveTo(app.rect(app.box('b')).center);
+    await app.rest();
+    expect(app.text('b'), 'xxy');
+  });
   testWidgets('a list takes one or many', variant: mac, (tester) async {
     const options =
         '<option className="NAMEa" value="a">A</option><option className="NAMEb" value="b">B</option><option className="NAMEc" value="c" disabled={true}>C</option><option className="NAMEd" value="d">D</option>';

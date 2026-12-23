@@ -270,32 +270,30 @@ void _layer(
     pattern = image;
   } else {
     final scale = ink.tileScale(step);
-    final recorder = ui.PictureRecorder();
     final whole = Offset.zero & (tile * scale);
-    final drawn = Canvas(recorder);
-    if (image != null) {
-      drawn.drawImageRect(
-        image,
-        _wholeOf(image),
-        whole,
-        Paint()..filterQuality = sampling,
-      );
-    } else if (drawing != null) {
-      drawing.paint(drawn, whole, zoom * scale);
-    } else {
-      drawn
-        ..scale(scale)
-        ..drawRect(
-          Offset.zero & tile,
-          Paint()..shader = gradient(layer, Offset.zero & tile),
-        );
-    }
-    final picture = recorder.endRecording();
-    pattern = picture.toImageSync(
+    pattern = ink.tile(
       math.max(1, (step.width * scale).round()),
       math.max(1, (step.height * scale).round()),
+      (drawn) {
+        if (image != null) {
+          drawn.drawImageRect(
+            image,
+            _wholeOf(image),
+            whole,
+            Paint()..filterQuality = sampling,
+          );
+        } else if (drawing != null) {
+          drawing.paint(drawn, whole, zoom * scale);
+        } else {
+          drawn
+            ..scale(scale)
+            ..drawRect(
+              Offset.zero & tile,
+              Paint()..shader = gradient(layer, Offset.zero & tile),
+            );
+        }
+      },
     );
-    picture.dispose();
   }
   final matrix = Matrix4.translationValues(start.dx, start.dy, 0)
     ..scaleByDouble(
@@ -311,6 +309,7 @@ void _layer(
     matrix.storage,
     filterQuality: sampling,
   );
+  if (!identical(pattern, image)) pattern.dispose();
   canvas.drawRRect(area, paint);
 }
 

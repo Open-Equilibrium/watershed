@@ -6,6 +6,7 @@ import 'package:flutter/widgets.dart';
 import 'css_fonts.dart';
 import 'css_halves.dart';
 import 'css_ink.dart';
+import 'css_metered.dart';
 import 'css_limits.dart';
 import 'css_standing.dart';
 import 'css_style.dart';
@@ -165,8 +166,11 @@ final class TextShaper(final AppInk ink) {
         ..addText(text)
         ..pop();
     }
-    return builder.build()
+    final made = builder.build()
       ..layout(const ui.ParagraphConstraints(width: .infinity));
+    final letters = spans.fold(0, (sum, span) => sum + span.$1.length);
+    Work.weigh(made, letters ~/ 16);
+    return made;
   }
 
   Metrics _measured(TextStyle font, [String sample = ' ']) =>

@@ -150,40 +150,47 @@ final class CssKit(final WidgetTester tester) {
   void arrive(String text) =>
       workspace.views.add(BridgeAppView(kind: .tree, text: text));
 
-  Future<void> place(Brightness brightness) => tester.pumpWidget(
-    MaterialApp(
-      theme: liquidTheme(brightness),
-      home: Scaffold(
-        body: RepaintBoundary(
-          key: const Key('page'),
-          child: Align(
-            alignment: .topLeft,
-            child: SizedBox(
-              width: 200,
-              child: Column(
-                children: [
-                  const SizedBox(
-                    key: Key('header'),
-                    height: 40,
+  Future<void> place(Brightness brightness, {bool shown = true}) =>
+      tester.pumpWidget(
+        MaterialApp(
+          theme: liquidTheme(brightness),
+          home: Visibility.maintain(
+            visible: shown,
+            child: Scaffold(
+              body: RepaintBoundary(
+                key: const Key('page'),
+                child: Align(
+                  alignment: .topLeft,
+                  child: SizedBox(
                     width: 200,
-                    child: ColoredBox(color: Color(0xff00ff00)),
+                    child: Column(
+                      children: [
+                        const SizedBox(
+                          key: Key('header'),
+                          height: 40,
+                          width: 200,
+                          child: ColoredBox(color: Color(0xff00ff00)),
+                        ),
+                        ListenableBuilder(
+                          listenable: app,
+                          builder: (_, _) => switch (app.error) {
+                            final error? => Text(
+                              error,
+                              key: const Key('refused'),
+                            ),
+                            null => CssView(app: app),
+                          },
+                        ),
+                        const SizedBox(height: 40),
+                      ],
+                    ),
                   ),
-                  ListenableBuilder(
-                    listenable: app,
-                    builder: (_, _) => switch (app.error) {
-                      final error? => Text(error, key: const Key('refused')),
-                      null => CssView(app: app),
-                    },
-                  ),
-                  const SizedBox(height: 40),
-                ],
+                ),
               ),
             ),
           ),
         ),
-      ),
-    ),
-  );
+      );
 
   Future<void> show(
     Map<String, Object?> tree,

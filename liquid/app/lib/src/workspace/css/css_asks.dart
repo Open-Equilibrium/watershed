@@ -102,7 +102,7 @@ final class CssAsks({
           scrolls.revealPage(place, block, smooth: smooth);
         }
       case ('focus', _):
-        input.focus(box, always: rest.firstOrNull == true);
+        input.focus(box);
       case ('select', [final int from, final int to]):
         input.texts[box.token]?.select(from, to);
       case ('picker', _):

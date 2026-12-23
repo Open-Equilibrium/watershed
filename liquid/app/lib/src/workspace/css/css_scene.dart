@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:math' as math;
+import 'dart:ui' show Picture;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
@@ -69,7 +70,10 @@ final class Scene(final AppInk ink) extends ChangeNotifier {
           in ((css['pictures'] as Json?) ?? const {}).entries)
         name: _drawings[jsonEncode(picture)] ??= _drawingOf(picture! as Json),
     };
-    if (old != null) adopt(old, next, now);
+    if (old != null) {
+      adopt(old, next, now);
+      _release(old, next);
+    }
     root = next;
     movers = [];
     canvases = [];
@@ -93,6 +97,36 @@ final class Scene(final AppInk ink) extends ChangeNotifier {
       relayout = true;
     }
     notifyListeners();
+  }
+
+  static void _release(Box gone, [Box? next]) {
+    final kept = Set<Object>.identity();
+    for (final box in next?.all ?? const <Box>[]) {
+      kept.addAll([?box.bitmap, ?box.drawing?.$1]);
+    }
+    for (final box in gone.all) {
+      box
+        ..record = null
+        ..columns?.forget();
+      final (bitmap, drawing) = (box.bitmap, box.drawing?.$1);
+      if (!kept.contains(bitmap)) bitmap?.dispose();
+      if (!kept.contains(drawing)) drawing?.dispose();
+    }
+  }
+
+  void redraw(Box canvas, (Picture, bool) drawing) {
+    canvas.drawing?.$1.dispose();
+    canvas
+      ..drawing = drawing
+      ..owner.record = null;
+    painted();
+  }
+
+  @override
+  void dispose() {
+    if (root case final root?) _release(root);
+    root = null;
+    super.dispose();
   }
 
   Drawing _drawingOf(Json picture) {

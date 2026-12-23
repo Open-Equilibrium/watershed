@@ -490,6 +490,44 @@ void main() {
     expect(fired(), hasLength(before));
   });
 
+  testWidgets('an App behind another area stands still until it is back', (
+    tester,
+  ) async {
+    final kit = CssKit(tester);
+    await kit.show(
+      el('html', 0, 0, [
+        el('canvas', 1, 0, [], {
+          'draw': {'canvas': 0},
+        }),
+      ]),
+      const [
+        {..._block, 'height': 50},
+      ],
+      state: {
+        'animate': true,
+        'timers': [
+          [3, 100],
+        ],
+      },
+    );
+    kit.draw(const []);
+    Future<int> heard() async {
+      final before = kit.workspace.sent.length;
+      for (var turn = 0; turn < 5; turn++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      return kit.workspace.sent.length - before;
+    }
+
+    expect(await heard(), greaterThan(0));
+    await kit.place(.light, shown: false);
+    await tester.pump();
+    expect(await heard(), 0);
+    await kit.place(.light);
+    expect(await heard(), greaterThan(0));
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('a canvas is drawn again when the theme changes', (tester) async {
     final kit = CssKit(tester);
     final tree = el('html', 0, 0, [

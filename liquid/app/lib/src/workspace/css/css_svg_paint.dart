@@ -15,6 +15,8 @@ typedef DrawShape = void Function(Canvas canvas, Box shape);
 final class SvgServers(final AppInk ink, final DrawShape draw) {
   final _open = <Box>{};
 
+  void rest() => _open.clear();
+
   ui.Shader? shader(Box server, Rect bounds, Rect view, double density) =>
       switch (server.tag) {
         'pattern' => _pattern(server, bounds, view, density),
@@ -86,27 +88,25 @@ final class SvgServers(final AppInk ink, final DrawShape draw) {
   ui.Shader? _pattern(Box box, Rect bounds, Rect view, double density) {
     final tile = unitRect(box, 'patternUnits', bounds, view, .zero);
     if (tile.isEmpty || !tile.isFinite) return null;
-    if (!ink.spendMarks(box.all.length) || !_open.add(box)) return null;
+    if (!ink.spendMarks(box.all.length) || _open.contains(box)) return null;
     final scale = ink.tileScale(tile.size, density);
     final width = math.max(1, (tile.width * scale).ceil());
     final height = math.max(1, (tile.height * scale).ceil());
-    final recorder = ui.PictureRecorder();
-    final canvas = Canvas(recorder)
-      ..scale(width / tile.width, height / tile.height);
     final inside = Offset.zero & tile.size;
-    if (box.clips) canvas.clipRect(inside);
-    if (viewBoxOf(box) != null) {
-      canvas.transform(svgMatrix(box, inside).storage);
-    } else if (box.props['patternContentUnits'] == 'objectBoundingBox') {
-      canvas.scale(bounds.width, bounds.height);
-    }
-    for (final child in box.children) {
-      draw(canvas, child);
-    }
+    _open.add(box);
+    final image = ink.tile(width, height, (canvas) {
+      canvas.scale(width / tile.width, height / tile.height);
+      if (box.clips) canvas.clipRect(inside);
+      if (viewBoxOf(box) != null) {
+        canvas.transform(svgMatrix(box, inside).storage);
+      } else if (box.props['patternContentUnits'] == 'objectBoundingBox') {
+        canvas.scale(bounds.width, bounds.height);
+      }
+      for (final child in box.children) {
+        draw(canvas, child);
+      }
+    });
     _open.remove(box);
-    final picture = recorder.endRecording();
-    final image = picture.toImageSync(width, height);
-    picture.dispose();
     final matrix = Matrix4.identity();
     if (box.props['patternTransform'] case final String extra) {
       matrix.multiply(attributeMatrix(extra));
@@ -114,12 +114,14 @@ final class SvgServers(final AppInk ink, final DrawShape draw) {
     matrix
       ..translateByDouble(tile.left, tile.top, 0, 1)
       ..scaleByDouble(tile.width / width, tile.height / height, 1, 1);
-    return ui.ImageShader(
+    final shader = ui.ImageShader(
       image,
       .repeated,
       .repeated,
       matrix.storage,
       filterQuality: .low,
     );
+    image.dispose();
+    return shader;
   }
 }

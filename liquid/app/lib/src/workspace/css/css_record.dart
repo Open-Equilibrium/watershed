@@ -7,6 +7,7 @@ import 'css_border.dart';
 import 'css_box.dart';
 import 'css_kinds.dart';
 import 'css_content.dart';
+import 'css_metered.dart';
 import 'css_upright.dart';
 
 typedef BoxClip = (Box, Offset);
@@ -24,6 +25,13 @@ final class Live(
 }) extends Entry;
 
 typedef Record = ({List<Entry> self, List<Entry> flow, Upright? space});
+
+void release(Record? record) {
+  if (record == null) return;
+  for (final entry in record.self.followedBy(record.flow)) {
+    if (entry case Drawn(:final picture)) picture.dispose();
+  }
+}
 
 enum Part() {
   none,
@@ -53,9 +61,15 @@ Record recordOf(
   Slice? slice,
 ]) {
   final ink = content.ink..under = place;
-  final self = _Recorder(content, box, slice).._back(.zero, box);
-  final flow = _Recorder(content, box, slice).._whole(.zero, box);
-  return (self: self._ended(), flow: flow._ended(), space: ink.leave());
+  return ink.ahead(() {
+    final self = _Recorder(content, box, slice);
+    final flow = _Recorder(content, box, slice);
+    return (
+      self: self._made(() => self._back(.zero, box)),
+      flow: flow._made(() => flow._whole(.zero, box)),
+      space: ink.leave(),
+    );
+  });
 }
 
 final class _Recorder(
@@ -66,12 +80,11 @@ final class _Recorder(
   final _entries = <Entry>[];
   final _clips = <BoxClip>[];
   final _outlined = <(Box, Offset, List<BoxClip>)>[];
-  ui.PictureRecorder? _open;
-  Canvas? _canvas;
+  Recording? _open;
 
   Canvas get _surface {
-    if (_canvas case final canvas?) return canvas;
-    final canvas = _canvas = Canvas(_open = ui.PictureRecorder());
+    if (_open case final open?) return open.canvas;
+    final canvas = (_open = _content.ink.recording()).canvas;
     for (final (box, at) in _clips) {
       canvas
         ..save()
@@ -82,7 +95,7 @@ final class _Recorder(
 
   void _push(Box box, Offset at) {
     _clips.add((box, at));
-    _canvas
+    _open?.canvas
       ?..save()
       ..clipRRect(clipShape(box, at));
   }
@@ -104,18 +117,22 @@ final class _Recorder(
 
   void _pop() {
     _clips.removeLast();
-    _canvas?.restore();
+    _open?.canvas.restore();
   }
 
   void _cut() {
     if (_open case final open?) {
-      _entries.add(Drawn(open.endRecording()));
+      _entries.add(Drawn(open.end()));
       _open = null;
-      _canvas = null;
     }
   }
 
-  List<Entry> _ended() {
+  List<Entry> _made(void Function() draw) {
+    try {
+      draw();
+    } on Spent {
+      _clips.clear();
+    }
     _cut();
     return _entries;
   }

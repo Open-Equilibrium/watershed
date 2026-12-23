@@ -2,6 +2,7 @@ import 'dart:ui';
 
 import 'css_canvas.dart';
 import 'css_ink.dart';
+import 'css_limits.dart';
 
 final class CanvasBitmap() {
   final _waiting = <List<Object?>>[];
@@ -19,7 +20,8 @@ final class CanvasBitmap() {
 
   bool flush(AppInk ink) {
     var drawn = false;
-    while (_waiting.isNotEmpty && _ready(_waiting.first, ink)) {
+    while (_waiting.isNotEmpty &&
+        (_waiting.length > maxWaitingDraws || _ready(_waiting.first, ink))) {
       _drawn(_waiting.removeAt(0), ink);
       drawn = true;
     }
@@ -39,12 +41,21 @@ final class CanvasBitmap() {
     final recorder = PictureRecorder();
     final canvas = Canvas(recorder, Offset.zero & _size);
     if (image case final held?) canvas.drawImage(held, .zero, Paint());
-    (_replay ??= Replay(ink)).run(commands.sublist(from), canvas, ink);
+    ink
+      ..renew()
+      ..onto(canvas, (canvas) {
+        (_replay ??= Replay(ink)).run(commands.sublist(from), canvas, ink);
+      });
     final picture = recorder.endRecording();
     final next = picture.toImageSync(_size.width.toInt(), _size.height.toInt());
     picture.dispose();
     image?.dispose();
     image = next;
+  }
+
+  void dispose() {
+    clear();
+    _waiting.clear();
   }
 
   void clear() {

@@ -22,6 +22,16 @@ final class SvgEffects(
 ) {
   final _open = <Box>{};
 
+  void rest() => _open.clear();
+
+  void _opened(Box box, VoidCallback paint) {
+    try {
+      paint();
+    } finally {
+      _open.remove(box);
+    }
+  }
+
   static bool on(Box box) =>
       box.style.clip.isNotEmpty ||
       box.style.masked ||
@@ -77,20 +87,21 @@ final class SvgEffects(
     final target = shapeNamed(box, clipNamed(box), 'clipPath')!;
     if (!ink.spendMarks(target.all.length)) return source();
     if (!_open.add(target)) return source();
-    void shape() => _within(canvas, space, (_) {
-      final plain = (bounds: space.bounds, view: space.view, place: null);
-      clip(canvas, target, plain, () {
-        if (shapeMatrix(target, space.view) case final matrix?) {
-          canvas.transform(matrix.storage);
-        }
-        canvas.transform(
-          shareMatrix(target, 'clipPathUnits', space.bounds).storage,
-        );
-        for (final child in target.children) {
-          solid(canvas, child);
-        }
+    void shape() => _opened(target, () {
+      _within(canvas, space, (_) {
+        final plain = (bounds: space.bounds, view: space.view, place: null);
+        clip(canvas, target, plain, () {
+          if (shapeMatrix(target, space.view) case final matrix?) {
+            canvas.transform(matrix.storage);
+          }
+          canvas.transform(
+            shareMatrix(target, 'clipPathUnits', space.bounds).storage,
+          );
+          for (final child in target.children) {
+            solid(canvas, child);
+          }
+        });
       });
-      _open.remove(target);
     });
     cutBy(canvas, shape, source);
   }
@@ -148,21 +159,22 @@ final class SvgEffects(
       'luminance' => false,
       _ => target.style.str('mask-type') == 'alpha',
     };
-    _within(canvas, space, (_) {
-      canvas.clipRect(region);
-      brightened(canvas, alpha: alpha, () {
-        final plain = (bounds: space.bounds, view: space.view, place: null);
-        dress(canvas, target, plain, () {
-          canvas.transform(
-            shareMatrix(target, 'maskContentUnits', space.bounds).storage,
-          );
-          for (final child in target.children) {
-            draw(canvas, child);
-          }
+    _opened(target, () {
+      _within(canvas, space, (_) {
+        canvas.clipRect(region);
+        brightened(canvas, alpha: alpha, () {
+          final plain = (bounds: space.bounds, view: space.view, place: null);
+          dress(canvas, target, plain, () {
+            canvas.transform(
+              shareMatrix(target, 'maskContentUnits', space.bounds).storage,
+            );
+            for (final child in target.children) {
+              draw(canvas, child);
+            }
+          });
         });
       });
     });
-    _open.remove(target);
   }
 
   void filter(
@@ -180,14 +192,16 @@ final class SvgEffects(
       case ['url', final id]:
         final graph = shapeNamed(box, id, 'filter');
         if (graph == null || !_open.add(graph)) return before();
-        _within(canvas, space, (outside) {
-          final area = (bounds: space.bounds, view: space.view);
-          paintFiltered(canvas, ink, graph, area, outside(before));
+        _opened(graph, () {
+          _within(canvas, space, (outside) {
+            final area = (bounds: space.bounds, view: space.view);
+            paintFiltered(canvas, ink, graph, area, outside(before));
+          });
         });
-        _open.remove(graph);
       case ['drop-shadow', num x, num y, num blur, final colour]:
         if (!ink.spendLayer()) return before();
         final turned = ink.upright(canvas.getTransform());
+        final drawn = ink.kept(canvas, before);
         canvas
           ..save()
           ..translate(x.toDouble(), y.toDouble());
@@ -199,10 +213,10 @@ final class SvgEffects(
               colourOf(colour) ?? const Color(0x00000000),
               .srcIn,
             ),
-          before,
+          drawn,
         );
         canvas.restore();
-        before();
+        drawn();
       case final part:
         final turned = ink.upright(canvas.getTransform());
         final made = imageFilter([part], turned);

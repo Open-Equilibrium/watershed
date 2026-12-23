@@ -95,6 +95,20 @@ final class InlineLines(
 ]) {
   int get flowing => parts.length - floats.length;
 
+  Iterable<Part> beside(int index) {
+    var (low, high) = (0, rows.length);
+    while (high - low > 1) {
+      final middle = (low + high) >> 1;
+      if (rows[middle].part <= index) {
+        low = middle;
+      } else {
+        high = middle;
+      }
+    }
+    final end = high < rows.length ? rows[high].part : parts.length;
+    return parts.getRange(rows[low].part, end);
+  }
+
   double reach(double room, {required bool back}) => back
       ? parts.fold(room, (far, part) => math.max(far, room - part.rect.left))
       : width;

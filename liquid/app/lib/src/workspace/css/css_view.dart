@@ -105,7 +105,9 @@ class CssViewState()
   var _turn = 0;
   int _asked = 0;
   var _shown = false;
-  var _visible = true;
+  var _inView = true;
+  var _surfaced = true;
+  bool get _visible => _surfaced && _inView;
   final _pendingFrames = <int>{};
   final _drawnAt = <int, double>{};
   ScrollPosition? _page;
@@ -164,6 +166,8 @@ class CssViewState()
       },
     };
     scene.still = media.disableAnimations;
+    _surfaced = Visibility.of(context);
+    _showing();
     if (_width > 0) _restyle();
   }
 
@@ -245,7 +249,6 @@ class CssViewState()
     }
     _accept(css);
     _look();
-    _pump();
     if (mounted) setState(() {});
   }
 
@@ -390,10 +393,15 @@ class CssViewState()
         scene.from = view.top * scene.scale;
       }
     }
-    _visible = visible;
-    _timers.paused = !visible;
-    _run();
+    _inView = visible;
+    _showing();
     _settle();
+  }
+
+  void _showing() {
+    _timers.paused = !_visible;
+    _run();
+    if (_visible) _pump();
   }
 
   bool get _looping => _state['animate'] == true;
@@ -439,7 +447,7 @@ class CssViewState()
   }
 
   void _pump() {
-    if (_framing || _pendingFrames.isEmpty) return;
+    if (_framing || !_visible || _pendingFrames.isEmpty) return;
     if (scene.relayout) {
       SchedulerBinding.instance.addPostFrameCallback((_) {
         if (mounted) _pump();
@@ -478,12 +486,13 @@ class CssViewState()
         .where((box) => box.canvas == frame['canvas'])
         .firstOrNull;
     if (box != null) {
-      box.drawing = replay(
-        frame['draw']! as List<Object?>,
-        AppInk(fonts: scene.ink.fonts, images: _assets.image),
+      scene.redraw(
+        box,
+        replay(
+          frame['draw']! as List<Object?>,
+          AppInk(fonts: scene.ink.fonts, images: _assets.image),
+        ),
       );
-      box.owner.record = null;
-      scene.painted();
     }
     if (_pendingFrames.isNotEmpty) _pump();
   }

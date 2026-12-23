@@ -1,0 +1,126 @@
+=== shadows-of-shadows
+.s { filter: drop-shadow(0 0 0 red); }
+---
+<div className="page">{Array.from({ length: 8 }).reduce((inner) => <div className="s">{inner}</div>, <p>x</p>)}</div>
+
+=== many-shadows-of-shadows
+.s { filter: drop-shadow(1px 0 0 red) drop-shadow(0 1px 0 red) drop-shadow(1px 1px 0 red) drop-shadow(0 2px 0 red); }
+---
+<div className="page">{Array.from({ length: 7 }).reduce((inner) => <div className="s">{inner}</div>, <p>x</p>)}</div>
+
+=== merges-of-merges
+rect { filter: url(#f); }
+---
+<svg width="100" height="50"><filter id="f"><feFlood floodColor="red" />{Array.from({ length: 23 }, (_, i) => <feMerge key={i}><feMergeNode /><feMergeNode /><feMergeNode /></feMerge>)}</filter><rect width="50" height="50" /></svg>
+
+=== blurred-merges
+rect { filter: url(#f); }
+---
+<svg width="100" height="50"><filter id="f">{Array.from({ length: 12 }, (_, i) => [<feGaussianBlur key={`b${i}`} stdDeviation="1" />, <feMerge key={i}><feMergeNode /><feMergeNode in="SourceGraphic" /><feMergeNode /></feMerge>])}</filter><rect width="50" height="50" /></svg>
+
+=== clips-again-and-again
+---
+<div className="page"><canvas width="100" height="50" /></div>
+---
+---
+const c = canvas.getContext("2d");
+c.beginPath(); c.arc(50, 25, 40, 0, 6);
+for (let i = 0; i < 9000; i++) c.clip();
+for (let i = 0; i < 9000; i++) c.setTransform(1, 0, 0, 1, i % 2, 0);
+c.fillRect(0, 0, 100, 50);
+
+=== a-long-path-filled-often
+---
+<div className="page"><canvas width="100" height="50" /></div>
+---
+---
+const c = canvas.getContext("2d");
+c.beginPath();
+for (let i = 0; i < 9900; i++) c.lineTo(i % 100, i % 47);
+for (let i = 0; i < 9900; i++) c.fill();
+
+=== a-long-path-turned-often
+---
+<div className="page"><canvas width="100" height="50" /></div>
+---
+---
+const c = canvas.getContext("2d");
+c.beginPath();
+for (let i = 0; i < 9900; i++) { c.rotate(0.01); c.lineTo(i % 100, i % 47); }
+c.fill();
+
+=== planes-that-cross
+.s { position: relative; height: 200px; transform-style: preserve-3d; }
+.s > i { position: absolute; left: 20px; top: 20px; width: 100px; height: 100px; background: #0a02; }
+---
+<div className="page"><div className="s">{Array.from({ length: 400 }, (_, i) => <i key={i} style={{ transform: `translate3d(${i % 17}px, ${i % 13}px, ${i % 11}px) rotate3d(${i % 7}, ${i % 5}, ${1 + i % 3}, ${i * 7}deg)` }} />)}</div></div>
+
+=== planes-in-a-row
+.s { position: relative; height: 200px; transform-style: preserve-3d; }
+.s > i { position: absolute; width: 100px; height: 100px; background: #0a02; }
+---
+<div className="page"><div className="s">{Array.from({ length: 1200 }, (_, i) => <i key={i} style={{ transform: `translateZ(${i / 100}px)` }} />)}</div></div>
+
+=== a-gradient-through-many-lines
+.s { width: 1px; }
+.s span { color: transparent; background: linear-gradient(red, blue); background-clip: text; }
+---
+<div className="page"><div className="s"><span>{"a ".repeat(20000)}</span></div></div>
+
+=== a-background-behind-many-lines
+.s { width: 1px; }
+.s span { background: #0a02; }
+---
+<div className="page"><div className="s"><span>{"a ".repeat(40000)}</span></div></div>
+
+=== frames-of-tiny-tiles
+.s { width: 300px; height: 200px; border: 90px solid; border-image: linear-gradient(red, blue) 1% / 1px repeat; }
+---
+<div className="page">{Array.from({ length: 400 }, (_, i) => <div key={i} className="s" />)}</div>
+
+=== patterns-in-patterns
+---
+<svg width="100" height="50"><defs>{Array.from({ length: 14 }, (_, i) => <pattern key={i} id={`p${i}`} width="4" height="4" patternUnits="userSpaceOnUse">{[0, 1, 2, 3].map((j) => <rect key={j} x={j} width="1" height="4" fill={i ? `url(#p${i - 1})` : "red"} />)}</pattern>)}</defs><rect width="100" height="50" fill="url(#p13)" /></svg>
+
+=== masks-in-masks
+---
+<svg width="100" height="50"><defs>{Array.from({ length: 12 }, (_, i) => <mask key={i} id={`m${i}`}>{[0, 1, 2, 3].map((j) => <rect key={j} x={j} width="50" height="40" fill="white" mask={i ? `url(#m${i - 1})` : undefined} />)}</mask>)}</defs><rect width="100" height="50" mask="url(#m11)" /></svg>
+
+=== marks-on-marks
+---
+<svg width="100" height="50"><defs>{Array.from({ length: 8 }, (_, i) => <marker key={i} id={`m${i}`} markerWidth="4" markerHeight="4"><polyline points={"0,0 1,1 ".repeat(20)} stroke="red" markerMid={i ? `url(#m${i - 1})` : undefined} /></marker>)}</defs><polyline points={"0,0 9,9 ".repeat(20)} stroke="red" markerMid="url(#m7)" /></svg>
+
+=== shadows-in-columns
+.page { columns: 40px; height: 100px; }
+.s { filter: drop-shadow(1px 0 0 red) drop-shadow(0 1px 0 red); }
+---
+<div className="page">{Array.from({ length: 8 }).reduce((inner) => <div className="s">{inner}</div>, <p>{"word ".repeat(400)}</p>)}</div>
+
+=== shadows-on-many-lines
+.s { width: 1px; text-shadow: 0 0 1px red, 0 0 2px red, 0 0 3px red, 0 0 4px red, 0 0 5px red, 0 0 6px red, 0 0 7px red, 0 0 8px red; }
+---
+<div className="page"><p className="s">{"a ".repeat(20000)}</p></div>
+
+=== merges-in-groups
+g, rect { filter: url(#f); }
+---
+<svg width="100" height="50"><filter id="f"><feMerge><feMergeNode /><feMergeNode /><feMergeNode /></feMerge><feMerge><feMergeNode /><feMergeNode /><feMergeNode /></feMerge></filter>{Array.from({ length: 8 }).reduce((inner) => <g>{inner}</g>, <rect width="50" height="50" />)}</svg>
+
+=== patterns-in-masks-in-marks
+---
+<svg width="100" height="50"><defs>{Array.from({ length: 5 }, (_, i) => [<pattern key={`p${i}`} id={`p${i}`} width="4" height="4" patternUnits="userSpaceOnUse">{[0, 1, 2, 3].map((j) => <rect key={j} x={j} width="1" height="4" fill="red" mask={i ? `url(#m${i - 1})` : undefined} />)}</pattern>, <marker key={`k${i}`} id={`k${i}`} markerWidth="4" markerHeight="4"><rect width="4" height="4" fill={`url(#p${i})`} /></marker>, <mask key={`m${i}`} id={`m${i}`}><polyline points={"0,0 40,40 ".repeat(6)} stroke="white" markerMid={`url(#k${i})`} /></mask>])}</defs><rect width="100" height="50" mask="url(#m4)" /></svg>
+
+=== saves-and-clips-without-end
+---
+<div className="page"><canvas width="100" height="50" /></div>
+---
+---
+const c = canvas.getContext("2d");
+for (let i = 0; i < 3400; i++) { c.save(); c.beginPath(); c.arc(50, 25, 40, 0, 6); c.clip(); c.rotate(0.001); }
+for (let i = 0; i < 1000; i++) c.fillRect(0, 0, 100, 50);
+
+=== veils-over-veils
+.page { position: relative; height: 1000px; }
+.w { position: absolute; inset: 0; opacity: 0.5; }
+---
+<div className="page">{Array.from({ length: 900 }, (_, i) => <i key={i} className="w">a</i>)}</div>

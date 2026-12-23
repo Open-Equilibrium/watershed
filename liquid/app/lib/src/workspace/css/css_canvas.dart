@@ -8,6 +8,7 @@ import 'css_filter.dart';
 import 'css_fonts.dart';
 import 'css_ink.dart';
 import 'css_limits.dart';
+import 'css_metered.dart';
 import 'css_pixels.dart';
 import 'css_shape.dart';
 import 'css_sharp.dart';
@@ -15,9 +16,9 @@ import 'css_style.dart';
 import 'css_value.dart';
 
 (ui.Picture, bool) replay(List<Object?> commands, AppInk ink) {
-  final recorder = ui.PictureRecorder();
-  final isolated = Replay(ink).run(commands, Canvas(recorder), ink);
-  return (recorder.endRecording(), isolated);
+  final made = Replay(ink);
+  final picture = ink.record((canvas) => made.run(commands, canvas, ink));
+  return (picture, made.isolated);
 }
 
 const resetCommand = 50;
@@ -91,11 +92,13 @@ final class Replay(var AppInk _ink) {
   var _empty = true;
   var _at = 0;
   var _inked = false;
-  var _isolated = false;
+  var isolated = false;
+  var _length = 0;
+  var _joins = false;
 
   TextShaper? _shaper;
 
-  bool run(List<Object?> commands, Canvas canvas, AppInk ink) {
+  void run(List<Object?> commands, Canvas canvas, AppInk ink) {
     if (!identical(ink, _ink)) _shaper = null;
     _list = commands;
     _canvas = canvas;
@@ -105,7 +108,6 @@ final class Replay(var AppInk _ink) {
     _placed();
     _run();
     _canvas.restoreToCount(1);
-    return _isolated;
   }
 
   void _placed() {
@@ -127,6 +129,7 @@ final class Replay(var AppInk _ink) {
       _empty = false;
       return _path;
     }
+    _ink.spend(_length ~/ 8);
     final back = _state.matrix.clone();
     if (back.invert() == 0) return Path();
     _path = _path.transform((back..multiply(_base)).storage);
@@ -146,9 +149,31 @@ final class Replay(var AppInk _ink) {
     return paint;
   }
 
+  void _outlined(Paint source, Path path) {
+    _ink.spend(_length ~/ 8);
+    _drawn(source, (paint) => _canvas.drawPath(path, paint));
+  }
+
+  void _clip(Path path) {
+    _ink.spend(_length ~/ 8);
+    _canvas.clipPath(path);
+    final placed = path.transform(_state.matrix.storage);
+    final clips = _state.clips;
+    if (clips.length < maxLiveClips) {
+      _state.clips = [...clips, placed];
+      Work.weigh(placed, _length ~/ 8);
+      return;
+    }
+    final area = clips.last.getBounds().intersect(placed.getBounds());
+    _state.clips = [
+      ...clips.take(maxLiveClips - 1),
+      Path()..addRect(area.isEmpty ? .zero : area),
+    ];
+  }
+
   void _drawn(Paint source, void Function(Paint paint) draw) {
     _inked = true;
-    _isolated |= _state.blend != .srcOver;
+    isolated |= _state.blend != .srcOver;
     if (_state.blur > 0 && _state.shadow.a > 0) {
       draw(
         .from(source)
@@ -208,7 +233,7 @@ final class Replay(var AppInk _ink) {
     final line = dashes.isEmpty
         ? path
         : _ink.dashed(path, dashes, 0, grainOf(_canvas));
-    _drawn(_state.stroke, (paint) => _canvas.drawPath(line, paint));
+    _outlined(_state.stroke, line);
   }
 
   TextStyle _lettered(TextStyle style, Paint paint) => TextStyle(
@@ -228,6 +253,7 @@ final class Replay(var AppInk _ink) {
 
   void _text(bool filled) {
     final words = '${_list[_at++]}';
+    _ink.spend(20 + words.length ~/ 4);
     final (x, y) = (_next(), _next());
     final source = filled ? _state.fill : _state.stroke;
     final spans = _state.font.spans(words, _ink.fonts).toList();
@@ -293,8 +319,11 @@ final class Replay(var AppInk _ink) {
     final matrix = Matrix4.translationValues(x, y, 0)..rotateZ(turn);
     final placed = part.transform(matrix.storage);
     final path = _drawing();
-    if (path.getBounds().isEmpty &&
-        !path.computeMetrics().iterator.moveNext()) {
+    _joins =
+        _joins ||
+        !path.getBounds().isEmpty ||
+        path.computeMetrics().iterator.moveNext();
+    if (!_joins) {
       path.addPath(placed, .zero);
     } else {
       path.extendWithPath(placed, .zero);
@@ -302,13 +331,16 @@ final class Replay(var AppInk _ink) {
   }
 
   void _put(ui.Image image, Offset at) {
-    _inked = _isolated = true;
+    _inked = isolated = true;
     _canvas
       ..restoreToCount(2)
       ..drawImage(image, at, Paint()..blendMode = .src);
     image.dispose();
     _placed();
   }
+
+  static bool _outlines(int code) =>
+      code >= 28 && code <= 32 || code >= 42 && code <= 44;
 
   static PathFillType _winding(double rule) => rule == 1 ? .evenOdd : .nonZero;
 
@@ -320,6 +352,8 @@ final class Replay(var AppInk _ink) {
         throw const AppRefused('A canvas draws too much.');
       }
       final code = _list[_at++]! as int;
+      _ink.spend(1);
+      if (_outlines(code)) _length++;
       switch (code) {
         case 1:
           _colour(_state.fill, _list[_at++]);
@@ -362,12 +396,15 @@ final class Replay(var AppInk _ink) {
         case 20:
           _path = Path();
           _empty = true;
+          _length = 0;
+          _joins = false;
         case 21:
           _drawing().close();
         case 22:
           _stroked(_drawing());
         case 23:
           _stack.add(_state);
+          if (_stack.length > maxSavedStates) _stack.removeAt(0);
           _state = _state.copy();
         case 24:
           if (_stack.isNotEmpty) {
@@ -384,7 +421,7 @@ final class Replay(var AppInk _ink) {
         case 27:
           final rect = Rect.fromLTWH(_next(), _next(), _next(), _next());
           if (_inked) {
-            _isolated = true;
+            isolated = true;
             _canvas.drawRect(rect, Paint()..blendMode = .clear);
           }
         case 28:
@@ -412,14 +449,10 @@ final class Replay(var AppInk _ink) {
           _turned(.diagonal3Values(_next(), _next(), 1));
         case 40:
           final path = _drawing()..fillType = _winding(_next());
-          _drawn(_state.fill, (paint) => _canvas.drawPath(path, paint));
+          _outlined(_state.fill, path);
         case 41:
           final path = _drawing()..fillType = .nonZero;
-          _canvas.clipPath(path);
-          _state.clips = [
-            ..._state.clips,
-            path.transform(_state.matrix.storage),
-          ];
+          _clip(path);
         case 42:
           final (x, y, r) = (_next(), _next(), _next());
           _arc(x, y, r, r, 0);
