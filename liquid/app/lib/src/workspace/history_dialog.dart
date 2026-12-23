@@ -59,10 +59,19 @@ String agentName(
   WorkspaceState state,
   BridgeActor actor,
   List<HostAgent> agents,
-) => actor.id == state.builtInAgent
-    ? 'Tide'
-    : agents.where((hosted) => hosted.agent.id == actor.id).firstOrNull?.name ??
-          'An agent';
+) {
+  final name = actor.id == state.builtInAgent
+      ? 'Tide'
+      : agents
+                .where((hosted) => hosted.agent.id == actor.id)
+                .firstOrNull
+                ?.name ??
+            'An agent';
+  final host = actor.host;
+  if (host == null) return name;
+  final gone = state.agentWork.hostsLinkedBefore.value.contains(host.id);
+  return '$name on ${host.name}${gone ? ' (no longer linked)' : ''}';
+}
 
 String byLine(WorkspaceState state, BridgeEntry entry, List<HostAgent> agents) {
   final by = actorName(state, entry.actor, agents);
@@ -114,12 +123,16 @@ class _HistoryDialogState() extends State<HistoryDialog> {
   @override
   void initState() {
     super.initState();
+    _state.agentWork.hostsLinkedBefore.addListener(_linksChanged);
     unawaited(_read(fresh: true));
     afterBuild(_root.requestFocus);
   }
 
+  void _linksChanged() => setState(() {});
+
   @override
   void dispose() {
+    _state.agentWork.hostsLinkedBefore.removeListener(_linksChanged);
     _root.dispose();
     super.dispose();
   }
@@ -404,6 +417,7 @@ class _HistoryDialogState() extends State<HistoryDialog> {
   Widget _list(BuildContext context) {
     final ws = context.ws;
     final now = DateTime.now();
+    final gone = _state.agentWork.hostsLinkedBefore.value;
     final rows = <Widget>[];
     String? day;
     for (final entry in _entries) {
@@ -432,6 +446,10 @@ class _HistoryDialogState() extends State<HistoryDialog> {
             if (entry.quiet) 'started no Automation',
             if (entry.skipped.isNotEmpty) skippedSteps(entry.skipped.length),
           ].join(' · '),
+          hostId: switch (entry.actor.host) {
+            final host? when gone.contains(host.id) => host.id,
+            _ => null,
+          },
           review: _review(entry),
           onTap: () => _choose(entry),
         ),
@@ -604,6 +622,7 @@ class const _EntryRow({
   required final BridgeEntry entry,
   required final bool chosen,
   required final String by,
+  required final String? hostId,
   required final String? review,
   required final VoidCallback onTap,
 }) extends StatelessWidget {
@@ -611,6 +630,12 @@ class const _EntryRow({
   Widget build(BuildContext context) {
     final ws = context.ws;
     final faint = smallStyle(ws.textFaint);
+    final by = Text(
+      '${this.by} · ${originName(entry.origin)}',
+      maxLines: 1,
+      overflow: .ellipsis,
+      style: faint,
+    );
     return InkWell(
       onTap: onTap,
       child: Container(
@@ -647,12 +672,9 @@ class const _EntryRow({
                     spacing: WsMetrics.space2,
                     children: [
                       Flexible(
-                        child: Text(
-                          '$by · ${originName(entry.origin)}',
-                          maxLines: 1,
-                          overflow: .ellipsis,
-                          style: faint,
-                        ),
+                        child: hostId == null
+                            ? by
+                            : Tooltip(message: 'Host ID: $hostId', child: by),
                       ),
                       if (entry.undone) Text('Undone', style: faint),
                       if (review case final review?)

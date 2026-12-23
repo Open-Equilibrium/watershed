@@ -19,10 +19,12 @@ import 'package:liquid/src/rust/api/github.dart';
 import 'package:liquid/src/rust/api/github_accounts.dart';
 import 'package:liquid/src/rust/api/handoff.dart';
 import 'package:liquid/src/rust/api/host_notices.dart';
+import 'package:liquid/src/rust/api/hosts.dart';
 import 'package:liquid/src/rust/api/linked_thread.dart';
 import 'package:liquid/src/rust/api/markdown.dart';
 import 'package:liquid/src/rust/api/project_settings.dart';
 import 'package:liquid/src/rust/api/provider_setup.dart';
+import 'package:liquid/src/rust/api/replica.dart';
 import 'package:liquid/src/rust/api/section.dart';
 import 'package:liquid/src/rust/api/scheduled_tasks.dart';
 import 'package:liquid/src/rust/api/session.dart';
@@ -164,6 +166,17 @@ class FakeAgentHost({FakeSession? session, FakeGit? git})
   Map<String, String> threadRoots = {};
   final startRoots = <String>[];
   final startThreads = <String>[];
+  final callingThreads = <String>[];
+  BridgeHostAccess access = .ready;
+  void Function()? answered;
+
+  @override
+  Future<BridgeHostAccess> answerTo(LiquidWorkspace workspace) async {
+    await hook('answer');
+    answered?.call();
+    return access;
+  }
+
   final startReviewComments = <BridgeReviewComment>[];
   final startPreviewAnnotations = <BridgePreviewAnnotation>[];
   Object? cloneError;
@@ -212,10 +225,12 @@ class FakeAgentHost({FakeSession? session, FakeGit? git})
     List<BridgeThreadReference> threads = const [],
     BridgeSetChoice choice = defaultSet,
     BridgeToolChanges changes = noToolChanges,
+    bool passesCalls = false,
   }) async {
     startRoots.add(root);
     startTools.add((choice, changes));
     startThreads.add(thread);
+    if (passesCalls) callingThreads.add(thread);
     calls.add(
       'start $text ${model.model} base=$base worktree=$worktree ${permissions.name}${builtIn ? ' built-in' : ''}${_attached(attachments)}${branch == null ? '' : ' branch=$branch'}${title == null ? '' : ' title=$title'}',
     );

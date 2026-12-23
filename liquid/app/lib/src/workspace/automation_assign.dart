@@ -130,6 +130,8 @@ extension _AssignEditing on _AutomationEditorState {
         if (assign.thread case final thread?) ...[
           _settings(index, assign, thread, set),
           _access(index, assign, thread, set),
+          if (_hostSees(assign, thread) case final seen?)
+            WarningNotice(seen.text, info: !seen.warns),
         ],
         _Line(keyword: 'to do', children: [_task(index, assign, set)]),
         if (_warning(assign) case final warning?)
@@ -299,6 +301,23 @@ extension _AssignEditing on _AutomationEditorState {
     );
   }
 
+  ({String text, bool warns})? _hostSees(
+    BridgeAssign assign,
+    BridgeNewThread thread,
+  ) {
+    if (thread.role == null || !(_agents?.onLinkedHost(assign.host) ?? false)) {
+      return null;
+    }
+    final area = thread.area == null
+        ? null
+        : titled(_state.areas.value.byId(thread.area)?.name ?? '');
+    final role = _state.roles.value
+        .where((role) => role.id == thread.role)
+        .firstOrNull
+        ?.setup;
+    return hostSees(_hostNamed(assign), role, area);
+  }
+
   Widget _access(
     int index,
     BridgeAssign assign,
@@ -307,19 +326,14 @@ extension _AssignEditing on _AutomationEditorState {
   ) {
     final muted = compactStyle(context.ws.textMuted);
     final host = _hostFor(assign);
-    if (host != null && !host.local && thread.role == null) {
-      return _Line(
-        keyword: 'and',
-        children: [
-          Text(
-            'no Workspace access. Only threads on this computer reach the '
-            'Workspace.',
-            style: muted,
-          ),
-        ],
-      );
-    }
+    final linked = host != null && !host.local;
+    final without = linked
+        ? withoutCalls(host.name, _agents!.accessOn(host.environment))
+        : null;
     final area = _state.areas.value.byId(thread.area);
+    final first = thread.role == null
+        ? _state.tables.value.byId(_table)?.area
+        : thread.area;
     return _Line(
       keyword: 'and',
       children: [
@@ -339,12 +353,13 @@ extension _AssignEditing on _AutomationEditorState {
               thread.role == null && !thread.askAccess,
               () => _setThread(set, access: (null, null)),
             ),
-            for (final role in _state.roles.value)
-              (
-                role.setup.name,
-                role.id == thread.role,
-                () => _setThread(set, access: (role.id, thread.area)),
-              ),
+            if (without == null)
+              for (final role in _state.roles.value)
+                (
+                  role.setup.name,
+                  role.id == thread.role,
+                  () => _setThread(set, access: (role.id, first)),
+                ),
           ],
         ),
         if (thread.role != null) ...[
@@ -368,8 +383,18 @@ extension _AssignEditing on _AutomationEditorState {
               ),
             ],
           ),
-          Text('until the thread is archived', style: muted),
         ],
+        if (without ??
+                switch (thread) {
+                  _ when thread.role != null =>
+                    'until the thread is archived'
+                        '${linked ? ', 7 days at most' : ''}',
+                  _ when linked =>
+                    'The agent sees only the row in its message.',
+                  _ => null,
+                }
+            case final note?)
+          Text(note, style: muted),
       ],
     );
   }

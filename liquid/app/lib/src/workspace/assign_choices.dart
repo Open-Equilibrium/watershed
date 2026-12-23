@@ -2,6 +2,8 @@ import 'dart:async';
 
 import '../rust/api/agents.dart';
 import '../rust/api/automation.dart';
+import '../rust/api/hosts.dart';
+import '../rust/api/role.dart';
 import '../rust/api/session.dart';
 import '../session/agents_state.dart';
 import '../session/model_favorites.dart';
@@ -36,6 +38,41 @@ const HostChoices noChoices = (
   favorites: [],
   model: null,
 );
+
+bool _onlyReads(BridgeRoleSetup role) => role.grants.every(
+  (grant) =>
+      !grant.allows.propose &&
+      !grant.allows.apply &&
+      !grant.allows.approve &&
+      !grant.allows.manage,
+);
+
+({String text, bool warns}) hostSees(
+  String host,
+  BridgeRoleSetup? role,
+  String? area,
+) {
+  final reads = role != null && _onlyReads(role);
+  final can = '$host and everyone who controls it can';
+  final where = area ?? 'your whole Workspace';
+  return reads && area != null
+      ? (text: '$can see what this agent reads in $area.', warns: false)
+      : (
+          text:
+              '$can read ${reads ? '' : 'and change '}$where while this '
+              'access lasts.',
+          warns: true,
+        );
+}
+
+String? withoutCalls(String host, BridgeHostAccess? access) => switch (access) {
+  .ready => null,
+  .noLiq => 'Update Meta-Harness on $host to give its agents access.',
+  .refused =>
+    '$host uses the identity of another agent host, so its agents get no '
+        'access.',
+  null => 'Liquid has not reached $host yet.',
+};
 
 BridgeAssign assignNewThread(
   AssignHost? host,

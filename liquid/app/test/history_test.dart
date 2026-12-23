@@ -12,7 +12,9 @@ import 'package:liquid/src/workspace/section/section_model.dart';
 
 import 'automations_test.dart' show addAutomation;
 import 'core_kit.dart';
+import 'core_workspace.dart' show canEdit;
 import 'focus_kit.dart';
+import 'row_agents_kit.dart';
 
 Finder inHistory(Finder finder) =>
     inside(find.byKey(const Key('history')), finder);
@@ -196,6 +198,34 @@ void main() {
       expectOne(inHistory(find.text('Tide for you, approved by you · App')));
     },
   );
+
+  testWidgets('an agent on a linked host is named with its host, also after '
+      'the host was unlinked', (tester) async {
+    final kit = CoreKit();
+    await kit.show(tester, const [TablePart([], fields: assigningFields)]);
+    final core = kit.core..link(desk);
+    AssigningTable(core, kit.blockAt(0))
+      ..automate(assignOf(hostName: 'Build server', role: canEdit))
+      ..accept('r1', 'thread-1');
+    core.agent('row add', {'table': 'Expenses'}, over: 'link of $desk');
+    await tap(tester, find.byKey(const Key('sidebar history')));
+    expectOne(inHistory(find.text('An agent on Build server for you · CLI')));
+
+    core.unlink(desk);
+    await tester.pumpAndSettle();
+    final by = inHistory(
+      find.text('An agent on Build server (no longer linked) for you · CLI'),
+    );
+    expectOne(by);
+    expectOne(
+      find.ancestor(
+        of: by,
+        matching: find.byWidgetPredicate(
+          (widget) => widget is Tooltip && widget.message == 'Host ID: $desk',
+        ),
+      ),
+    );
+  });
 
   testWidgets('a change that would have started an Automation says that it '
       'started none', (tester) async {

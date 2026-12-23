@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 
 import '../agent/thread_word.dart';
 import '../rust/api/automation.dart';
+import '../rust/api/hosts.dart';
 import '../rust/api/session.dart';
 import '../rust/api/thread.dart';
 import '../session/backend.dart';
@@ -82,6 +83,10 @@ typedef _Run = ({(String, String) place, BridgeWorker worker, String title});
 
 typedef _AgentTurns = ({Object seen, List<BridgeTurn> turns});
 
+class _Asked(final HostBackend host, final Future<BridgeHostAccess> answer) {
+  BridgeHostAccess? access;
+}
+
 const _halted = {BridgeThreadState.completed, BridgeThreadState.failed};
 
 bool _occupied(BridgeThreadSummary thread) =>
@@ -92,6 +97,9 @@ class RowAgents(final WorkspaceState _workspace, final SessionState _session)
   this {
     _workspace.starts.addListener(_startsChanged);
     _signals.addListener(_sessionChanged);
+    _addresses = _session.hostAddresses.toSet();
+    unawaited(_unlinkForgotten());
+    _askHosts();
     _startsChanged();
   }
 
@@ -120,6 +128,8 @@ class RowAgents(final WorkspaceState _workspace, final SessionState _session)
   final _followed = <(String, String), _Followed>{};
   final _turns = <(String, String), _AgentTurns>{};
   final _reading = <(String, String)>{};
+  final _asked = <String, _Asked>{};
+  Set<String?> _addresses = const {};
   Timer? _collect;
   Timer? _later;
   bool _disposed = false;
@@ -129,6 +139,57 @@ class RowAgents(final WorkspaceState _workspace, final SessionState _session)
   List<BridgeStart> get _starts => _workspace.starts.value;
 
   bool connected(String host) => _session.hostIn(host) != null;
+
+  bool onLinkedHost(String host) => _session.hostAddresses.any(
+    (address) => address != null && _session.lastAnsweredAt(address, host),
+  );
+
+  BridgeHostAccess? accessOn(String host) =>
+      switch (_session.hostIn(host)?.address) {
+        final address? => _asked[address]?.access,
+        null => .ready,
+      };
+
+  Future<BridgeHostAccess> _ask(String address, HostBackend host) {
+    final known = _asked[address];
+    if (known != null && identical(known.host, host)) return known.answer;
+    final asked = _Asked(host, host.answerTo(_workspace.workspace));
+    _asked[address] = asked;
+    return asked.answer.then(
+      (access) {
+        asked.access = access;
+        if (!_disposed) notifyListeners();
+        return access;
+      },
+      onError: (Object error, StackTrace stack) {
+        if (identical(_asked[address], asked)) _asked.remove(address);
+        _tryLater();
+        return Future<BridgeHostAccess>.error(error, stack);
+      },
+    );
+  }
+
+  void _askHosts() {
+    for (final address in _addresses) {
+      if (address == null) continue;
+      if (_session.hostOf(address) case final host?) {
+        _ask(address, host).ignore();
+      } else {
+        _asked.remove(address);
+      }
+    }
+  }
+
+  Future<void> _unlinkForgotten() async {
+    try {
+      await _workspace.workspace.unlinkForgottenHosts();
+    } on Object catch (error) {
+      if (_disposed) return;
+      _workspace.report(
+        'Liquid could not end the access of a forgotten agent host: $error',
+      );
+    }
+  }
 
   @override
   void dispose() {
@@ -143,6 +204,10 @@ class RowAgents(final WorkspaceState _workspace, final SessionState _session)
 
   void _sessionChanged() {
     if (_disposed) return;
+    final before = _addresses;
+    _addresses = _session.hostAddresses.toSet();
+    if (!_addresses.containsAll(before)) unawaited(_unlinkForgotten());
+    _askHosts();
     _tell();
     notifyListeners();
     _advance();
@@ -257,6 +322,7 @@ class RowAgents(final WorkspaceState _workspace, final SessionState _session)
     if (_disposed) return;
     _later?.cancel();
     _later = Timer(again, () {
+      _askHosts();
       _confirm();
       _advance();
     });
@@ -267,6 +333,7 @@ class RowAgents(final WorkspaceState _workspace, final SessionState _session)
     final at = _session.hostIn(asked.to.host);
     if (at == null) return;
     try {
+      if (at.address case final address?) await _ask(address, at.host);
       final start = (await _workspace.workspace.starts())
           .where((known) => known.id == asked.id)
           .firstOrNull;
@@ -475,10 +542,11 @@ class RowAgents(final WorkspaceState _workspace, final SessionState _session)
         .where((entry) => entry.thread.id == id && entry.root == wanted.root)
         .firstOrNull;
     final earlier = known(previous?.thread);
-    if (earlier != null && !earlier.thread.archived) {
+    final busy = earlier != null && _occupied(earlier.thread);
+    if (earlier != null && !earlier.thread.archived && (busy || !order.fresh)) {
       return (
         thread: earlier.thread.id,
-        busy: _occupied(earlier.thread),
+        busy: busy,
         before: earlier.thread.updatedMs,
         send: (message) => _goOn(host, earlier, wanted, message),
       );
@@ -492,7 +560,7 @@ class RowAgents(final WorkspaceState _workspace, final SessionState _session)
       thread: thread,
       busy: false,
       before: null,
-      send: (message) => _startNew(host, thread, order.title, wanted, message),
+      send: (message) => _startNew(host, thread, order, wanted, message),
     );
   }
 
@@ -514,7 +582,7 @@ class RowAgents(final WorkspaceState _workspace, final SessionState _session)
   Future<void> _startNew(
     HostBackend host,
     String thread,
-    String title,
+    BridgeOrder order,
     BridgeNewThread wanted,
     String message,
   ) async {
@@ -531,9 +599,10 @@ class RowAgents(final WorkspaceState _workspace, final SessionState _session)
       message,
       standIn?.choice ?? wanted.model,
       thread: thread,
-      title: title.isEmpty ? null : title,
+      title: order.title.isEmpty ? null : order.title,
       base: base,
       permissions: wanted.permissions,
+      passesCalls: order.calls,
     );
     started.close();
   }

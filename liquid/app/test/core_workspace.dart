@@ -150,11 +150,21 @@ class CoreWorkspace() implements CoreCalls {
     String thread = 'thread-1',
     String host = 'desk',
     String? profile,
+    String? over,
   }) => CoreLibrary.instance.ask(bridge, {
     'host': host,
     'profile': ?profile,
+    'over': ?over,
     'agent': {'thread': thread, 'command': command, 'args': args},
   });
+
+  void link(String host, {String? liq = '/usr/local/bin/liq'}) =>
+      CoreLibrary.instance.ask(bridge, {
+        'links': {'host': host, 'over': 'link of $host', 'liq': ?liq},
+      });
+
+  void unlink(String host) =>
+      CoreLibrary.instance.ask(bridge, {'unlinks': 'link of $host'});
 
   String? remembered(String key) =>
       now((bridge) => bridge.remembered(key: key));
@@ -280,8 +290,14 @@ class CoreWorkspace() implements CoreCalls {
     _ when _over => Completer<T>().future,
     'LiquidWorkspace_apply' => _apply(args['mutation'], run),
     'LiquidWorkspace_query' => _query(args['query'], run),
+    'LiquidWorkspace_unlink_forgotten_hosts' => _unlinksNone(),
     _ => _call(name.replaceFirst('LiquidWorkspace_', ''), args, run),
   };
+
+  Future<T> _unlinksNone<T>() async {
+    calls.add((name: 'unlink_forgotten_hosts', args: const {}));
+    return null as T;
+  }
 
   Future<T> _call<T>(
     String name,

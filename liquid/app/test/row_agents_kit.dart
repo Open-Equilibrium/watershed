@@ -46,6 +46,17 @@ BridgeAssign assignOf({
   task: task,
 );
 
+const assigningFields = [
+  BridgeField(id: 'name', name: 'Name', kind: .text, options: [], formula: ''),
+  BridgeField(
+    id: 'assign',
+    name: 'Assign',
+    kind: .button,
+    options: [],
+    formula: '',
+  ),
+];
+
 class AssigningTable(final CoreWorkspace core, final String table) {
   final rows = <String, String>{};
   late String automation;
