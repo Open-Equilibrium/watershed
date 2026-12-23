@@ -21,10 +21,12 @@ import 'media.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
+import 'reader.dart';
 import 'role.dart';
 import 'section.dart';
 import 'session.dart';
 import 'source.dart';
+import 'templates.dart';
 import 'thread_tools.dart';
 import 'workspace.dart';
 
@@ -316,6 +318,10 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
     String? role,
   });
 
+  BridgeReader pagesReader({required String area});
+
+  BridgeReader pendingReader();
+
   Future<List<BridgeRan>> press({
     required String table,
     required String row,
@@ -397,6 +403,8 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
     required String path,
   });
 
+  BridgeReader sectionReader({required String page, required String block});
+
   Future<void> sendAppEvent({
     required PlatformInt64 view,
     required PlatformInt64 handlerId,
@@ -441,9 +449,22 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
     required String query,
   });
 
+  Future<List<BridgeTemplateAutomation>> templateAutomations({
+    required String page,
+    required BridgeCopied copied,
+  });
+
+  Future<BridgeTemplateChoices> templateChoices({required String page});
+
+  Future<BridgeTemplatePreview> templatePreview({required String template});
+
+  Future<List<BridgeTemplateEntry>> templates();
+
   Future<BridgeRan> test({required String automation});
 
   Future<BridgeTestMessage> testMessage({required String automation});
+
+  Future<BridgeTestPlan> testPlan({required String automation});
 
   Future<BridgeRan> testWithoutAgent({required String automation});
 

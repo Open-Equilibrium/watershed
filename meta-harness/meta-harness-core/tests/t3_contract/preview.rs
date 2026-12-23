@@ -33,8 +33,10 @@ async fn get_at(address: (&str, u16)) -> String {
     String::from_utf8_lossy(&answer).into_owned()
 }
 
-pub(super) async fn relay(local: &remote::Host) {
-    let (_dir, repo, _) = fixture();
+#[tokio::test(flavor = "multi_thread")]
+async fn a_paired_device_opens_a_dev_server_of_the_host() {
+    let (_dir, repo, home) = fixture();
+    let (_, local) = &start_service(&home).await;
     let port = remote_on_free(local).await;
     let url = format!("ws://127.0.0.1:{port}");
     let code = local

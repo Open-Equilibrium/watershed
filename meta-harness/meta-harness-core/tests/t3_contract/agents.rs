@@ -1,16 +1,34 @@
 use super::*;
 
-async fn change_at(host: &remote::Host, key: &str, index: usize) -> AgentChange {
-    settle("the agent's change is noticed", async || {
-        host.agent_changes(key).await.unwrap().get(index).cloned()
-    })
-    .await
+async fn change_at(
+    host: &remote::Host,
+    thread: &remote::Thread,
+    key: &str,
+    index: usize,
+) -> AgentChange {
+    let noticed = tokio::time::timeout(Duration::from_secs(60), async {
+        loop {
+            if let Some(change) = host.agent_changes(key).await.unwrap().get(index) {
+                return change.clone();
+            }
+            tokio::time::sleep(Duration::from_millis(200)).await;
+        }
+    });
+    if let Ok(change) = noticed.await {
+        return change;
+    }
+    let wait = Duration::from_secs(5);
+    let changes = tokio::time::timeout(wait, host.agent_changes(key)).await;
+    let turns = tokio::time::timeout(wait, thread.turns()).await;
+    panic!("change {index} is not noticed within a minute: {changes:?}, {turns:?}")
 }
 
-pub(super) async fn rollover(service: Service, host: &remote::Host, home: &Path) {
-    let (_dir, repo, _) = fixture();
+#[tokio::test(flavor = "multi_thread")]
+async fn a_full_agent_goes_on_in_a_fresh_thread_and_a_restart_keeps_it_there() {
+    let (_dir, repo, home) = fixture();
+    let (service, host) = start_service(&home).await;
     let created = host.agent_create(news_bot(&repo)).await.unwrap();
-    rename(host, "Avalon").await.unwrap();
+    rename(&host, "Avalon").await.unwrap();
     let project = host.project(&repo).await.unwrap();
     let first = project.open(&created.thread).await.unwrap();
     wait(&first, completed(1)).await;
@@ -72,7 +90,8 @@ pub(super) async fn rollover(service: Service, host: &remote::Host, home: &Path)
     assert!(first.automations().await.unwrap().current().is_empty());
 
     service.stop().await;
-    let (service, host) = start_service(home).await;
+    drop(host);
+    let (service, host) = start_service(&home).await;
     assert_eq!(host.agents().await.unwrap()[0].thread, moved.thread);
     host.agent_remove("news-bot").await.unwrap();
     assert!(host.agents().await.unwrap().is_empty());
@@ -83,8 +102,10 @@ pub(super) async fn rollover(service: Service, host: &remote::Host, home: &Path)
     service.stop().await;
 }
 
-pub(super) async fn chat(host: &remote::Host) {
-    let (_dir, repo, _) = fixture();
+#[tokio::test(flavor = "multi_thread")]
+async fn an_agent_names_itself_and_its_own_changes_can_be_undone_or_wait() {
+    let (_dir, repo, home) = fixture();
+    let (_, host) = &start_service(&home).await;
     let created = host
         .agent_create(NewAgent {
             name: None,
@@ -144,7 +165,7 @@ pub(super) async fn chat(host: &remote::Host) {
 
     thread.run_automation_now(&routine.id).await.unwrap();
     wait(&thread, completed(2)).await;
-    let held = change_at(host, &key, 2).await;
+    let held = change_at(host, &thread, &key, 2).await;
     assert_eq!(held.kind, AgentChangeKind::Instructions);
     assert!(held.held, "a change from a routine waits for approval");
     assert_eq!(
@@ -176,7 +197,7 @@ pub(super) async fn chat(host: &remote::Host) {
     )
     .await;
     thread.stop().await.unwrap();
-    let aborted = change_at(host, &key, 3).await;
+    let aborted = change_at(host, &thread, &key, 3).await;
     assert!(aborted.held, "a routine run that was stopped is held too");
     assert_eq!(
         host.agent_instructions(&key).await.unwrap(),
@@ -276,8 +297,10 @@ async fn held_rename(host: &remote::Host, thread: &remote::Thread) {
     assert_eq!(host.agents().await.unwrap()[0].title, "news-desk");
 }
 
-pub(super) async fn changes(host: &remote::Host) {
-    let (_dir, repo, _) = fixture();
+#[tokio::test(flavor = "multi_thread")]
+async fn an_agent_changes_by_hand_and_by_its_routines_without_losing_an_edit() {
+    let (_dir, repo, home) = fixture();
+    let (_, host) = &start_service(&home).await;
     let mut invalid = news_bot(&repo);
     invalid.model.instance = "no-such-instance".into();
     assert!(host.agent_create(invalid.clone()).await.is_err());
@@ -386,7 +409,7 @@ async fn edited_during_a_routine_run(host: &remote::Host, thread: &remote::Threa
     );
 
     thread.stop().await.unwrap();
-    let held = change_at(host, "news-bot", before).await;
+    let held = change_at(host, thread, "news-bot", before).await;
     assert_eq!(held.kind, AgentChangeKind::RoutineChanged);
     assert!(held.held, "the agent's own change still waits for approval");
     let kept = live().await;
@@ -478,7 +501,7 @@ async fn tasks(host: &remote::Host, thread: &remote::Thread) {
     let gone = host.change_task(&added.id, TaskChange::RunNow).await;
     assert_eq!(gone.unwrap_err(), "This scheduled task no longer exists.");
     tell(thread, "reinstruct").await;
-    change_at(host, "news-bot", before + 1).await;
+    change_at(host, thread, "news-bot", before + 1).await;
     let changes = host.agent_changes("news-bot").await.unwrap();
     let kinds: Vec<_> = changes[before..].iter().map(|change| change.kind).collect();
     assert_eq!(

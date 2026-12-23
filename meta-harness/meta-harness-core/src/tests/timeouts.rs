@@ -47,21 +47,27 @@ async fn a_peer_that_goes_silent_after_connecting_fails_its_calls() {
 async fn a_probe_ends_a_dead_connection_soon_and_leaves_a_live_one() {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let url = format!("ws://{}", listener.local_addr().unwrap());
+    let (answered, ponged) = tokio::sync::oneshot::channel();
     tokio::spawn(async move {
         let (socket, _) = listener.accept().await.unwrap();
         let mut socket = tokio_tungstenite::accept_async(socket).await.unwrap();
-        for _ in ["ping", "call"] {
-            if socket.next().await.unwrap().unwrap().is_text() {
-                let answer = json!({"id": 1, "error": "no"}).to_string();
-                socket.send(Message::Text(answer.into())).await.unwrap();
-            }
-            socket.flush().await.unwrap();
-        }
+        assert!(socket.next().await.unwrap().unwrap().is_ping());
+        let behind = Message::Ping("behind the pong".into());
+        socket.send(behind).await.unwrap();
+        while !socket.next().await.unwrap().unwrap().is_pong() {}
+        answered.send(()).unwrap();
+        while !socket.next().await.unwrap().unwrap().is_text() {}
+        let answer = json!({"id": 1, "error": "no"}).to_string();
+        socket.send(Message::Text(answer.into())).await.unwrap();
         std::future::pending::<()>().await;
     });
     let host = Host::connect_to(&url, "token", "test").await.unwrap();
     host.probe().await;
-    let answer = super::within("an answer after the pong", host.status()).await;
+    super::within("the pong to arrive", ponged).await.unwrap();
+    tokio::time::pause();
+    tokio::time::sleep(Duration::from_secs(20)).await;
+    tokio::time::resume();
+    let answer = super::within("an answer without other traffic", host.status()).await;
     assert_eq!(answer.unwrap_err(), "no");
     tokio::time::pause();
     let twenty = Duration::from_secs(20);

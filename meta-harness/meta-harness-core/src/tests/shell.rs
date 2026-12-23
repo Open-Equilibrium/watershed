@@ -271,10 +271,7 @@ async fn a_watch_of_threads_ends_when_t3_is_gone_for_good() {
     within("the first news", changes.changed()).await;
     fake.close();
     let ended = async { while changes.changed().await.is_some() {} };
-    let four_refusals = super::WAIT * 2;
-    tokio::time::timeout(four_refusals, ended)
-        .await
-        .expect("the watch ends");
+    within("the end of the watch", ended).await;
 }
 
 #[tokio::test(flavor = "multi_thread")]

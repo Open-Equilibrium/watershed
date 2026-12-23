@@ -74,12 +74,24 @@ impl Shell {
     }
 }
 
+async fn apart<T: Send + 'static>(
+    work: impl Future<Output = T> + Send + 'static,
+) -> Result<T, String> {
+    let done = tokio::spawn(work).await;
+    done.map_err(|error| format!("The list of threads could not be read: {error}"))
+}
+
 impl Client {
     pub(crate) async fn shell(&self) -> Result<Arc<Value>, String> {
         Ok(self.shell_as_told().await?.1)
     }
 
     async fn shell_as_told(&self) -> Result<(Seen, Arc<Value>), String> {
+        let client = self.clone();
+        apart(async move { client.newest_shell().await }).await?
+    }
+
+    async fn newest_shell(&self) -> Result<(Seen, Arc<Value>), String> {
         let mut kept = self.shell.kept.lock().await;
         let writes = self.shell.writes.load(Ordering::SeqCst);
         let current = kept
@@ -103,13 +115,17 @@ impl Client {
     }
 
     async fn ended(&self, seen: &Seen) -> bool {
-        if self.shell.told.borrow().ended < seen.number {
+        let number = seen.number;
+        if self.shell.told.borrow().ended < number {
             return false;
         }
-        let kept = self.shell.kept.lock().await;
-        !kept
-            .as_ref()
-            .is_some_and(|kept| kept.number != seen.number && self.streams(&kept.stream))
+        let client = self.clone();
+        let replaced = apart(async move {
+            let kept = client.shell.kept.lock().await;
+            kept.as_ref()
+                .is_some_and(|kept| kept.number != number && client.streams(&kept.stream))
+        });
+        !replaced.await.unwrap_or_default()
     }
 
     pub(crate) async fn follow_shell(&self, mut changed: impl FnMut(&Value)) {
@@ -253,7 +269,7 @@ mod tests {
     async fn a_stream_that_ends_before_its_news_are_told_is_asked_for_again() {
         let asked = AtomicU64::new(0);
         let fake = Fake::start(move |tag, _, id| match tag {
-            SHELL if asked.fetch_add(1, Ordering::SeqCst) == 1 => {
+            SHELL if asked.fetch_add(1, Ordering::SeqCst) == 0 => {
                 vec![news(id), ok(id, json!({}))]
             }
             SHELL => vec![news(id)],
@@ -261,42 +277,28 @@ mod tests {
         })
         .await;
         let client = fake.client().await;
-        client.shell().await.unwrap();
-        let compared = client
-            .shell
-            .kept
-            .lock()
-            .await
-            .as_ref()
-            .map(|kept| kept.latest.clone());
-        let (holds, held) = std::sync::mpsc::channel();
+        let mut told = client.shell.told.subscribe();
         let (release, released) = std::sync::mpsc::channel::<()>();
-        std::thread::spawn(move || {
-            let compared = compared.unwrap();
-            let _compared = lock(&compared);
-            holds.send(()).unwrap();
-            let _ = released.recv_timeout(WAIT);
-        });
-        held.recv_timeout(WAIT).unwrap();
-        client.shell.write().done();
         let follower = client.clone();
         let (runtime, (ends, ended)) = (
             tokio::runtime::Handle::current(),
             tokio::sync::oneshot::channel(),
         );
         std::thread::spawn(move || {
-            runtime.block_on(follower.follow_shell(|_| {}));
+            runtime.block_on(follower.follow_shell(|_| {
+                let _ = released.recv_timeout(WAIT);
+            }));
             let _ = ends.send(());
         });
-        let mut told = client.shell.told.subscribe();
-        within("the end of the second stream", async {
-            told.wait_for(|news| news.ended == 2).await.map(drop)
+        within("the end of the first stream", async {
+            told.wait_for(|news| news.ended == 1).await.map(drop)
         })
         .await
         .unwrap();
-        assert_eq!(fake.payloads(SHELL).len(), 2);
+        assert_eq!(fake.payloads(SHELL).len(), 1);
         release.send(()).unwrap();
-        fake.received(SHELL, 3).await;
+        fake.received(SHELL, 2).await;
+        drop(release);
         client.close();
         within("the end of the follower", ended).await.unwrap();
     }
@@ -330,6 +332,26 @@ mod tests {
         fake.answer(ok(&fake.request_id(SHELL), json!({})));
         ended(2).await;
         assert!(client.ended(&new).await);
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_follower_left_alone_while_it_reads_holds_nobody_up() {
+        let asked = AtomicU64::new(0);
+        let fake = Fake::start(move |_, _, id| {
+            let first = asked.fetch_add(1, Ordering::SeqCst) == 0;
+            first.then(|| news(id)).into_iter().collect()
+        })
+        .await;
+        let client = fake.client().await;
+        client.shell().await.unwrap();
+        client.shell.write().done();
+        let mut follower = std::pin::pin!(client.follow_shell(|_| {}));
+        tokio::select! {
+            () = &mut follower => panic!("the follower goes on"),
+            () = fake.received(SHELL, 2) => {}
+        }
+        fake.answer(news(&fake.request_id(SHELL)));
+        within("the list of threads", client.shell()).await.unwrap();
     }
 
     #[tokio::test]

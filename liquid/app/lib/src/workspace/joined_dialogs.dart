@@ -142,7 +142,10 @@ class _TablesDialogState() extends State<_TablesDialog> {
     final typed = _search.text.trim().toLowerCase();
     final areas = _state.areas.value;
     final found = [
-      for (final table in _state.tables.value)
+      for (final table in _state.templates.offered(
+        _state.tables.value,
+        page: widget.page,
+      ))
         if (titled(table.name).toLowerCase().contains(typed)) table,
     ];
     final offers = <_Offer>[];

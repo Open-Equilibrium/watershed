@@ -219,13 +219,21 @@ fn holds(folder: &Path, files: &BTreeMap<String, String>) -> bool {
             let Ok(path) = entry.map(|entry| entry.path()) else {
                 return false;
             };
+            let parts = path.strip_prefix(folder).unwrap_or(&path).iter();
+            let name: Option<Vec<&str>> = parts.map(|part| part.to_str()).collect();
+            let name = name.map(|name| name.join("/"));
             if path.is_dir() {
+                let named = |name: String| {
+                    let within = name + "/";
+                    files.keys().any(|file| file.starts_with(&within))
+                };
+                if !name.is_some_and(named) {
+                    return false;
+                }
                 folders.push(path);
                 continue;
             }
-            let parts = path.strip_prefix(folder).unwrap_or(&path).iter();
-            let name: Option<Vec<&str>> = parts.map(|part| part.to_str()).collect();
-            let wanted = name.and_then(|name| files.get(&name.join("/")));
+            let wanted = name.and_then(|name| files.get(&name));
             if !wanted.is_some_and(|text| holds_text(&path, text)) {
                 return false;
             }

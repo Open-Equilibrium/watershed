@@ -13,53 +13,6 @@ import 'agent_dialogs.dart';
 import 'agents_section.dart';
 import 'card_automations.dart';
 
-@immutable
-class const AgentExtras({
-  final Set<int> divider = const {},
-  final Set<int> lastOfTurn = const {},
-  final Map<int, List<BridgeMention>> mentionsAfter = const {},
-});
-
-AgentExtras agentExtras(SessionState state, List<ItemView> items) {
-  final started = {
-    for (final turn in state.thread.turns.value) turn.number: turn.startedMs,
-  };
-  final lastOfTurn = <int>{};
-  for (var index = 0; index < items.length; index++) {
-    final item = items[index];
-    if (index == items.length - 1 || items[index + 1].turn != item.turn) {
-      lastOfTurn.add(item.id);
-    }
-  }
-  final divider = <int>{};
-  final visited = state.thread.lastVisit.value;
-  if (state.agents.open.value != null && visited != null) {
-    final first = items.indexed
-        .where(
-          (entry) =>
-              entry.$2.kind == .userMessage &&
-              (started[entry.$2.turn] ?? 0) > visited,
-        )
-        .firstOrNull;
-    if (first != null && first.$1 > 0) divider.add(first.$2.id);
-  }
-  final mentionsAfter = <int, List<BridgeMention>>{};
-  for (final mention in state.agents.mentions.value) {
-    ItemView? anchor;
-    for (final item in items) {
-      final at = started[item.turn];
-      if (at == null || at <= mention.createdMs) anchor = item;
-    }
-    final key = anchor?.id ?? (items.isEmpty ? 0 : items.first.id);
-    (mentionsAfter[key] ??= []).add(mention);
-  }
-  return AgentExtras(
-    divider: divider,
-    lastOfTurn: lastOfTurn,
-    mentionsAfter: mentionsAfter,
-  );
-}
-
 class const ChatDivider({
   super.key,
   required final String label,

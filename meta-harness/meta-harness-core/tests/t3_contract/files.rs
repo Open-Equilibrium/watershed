@@ -1,7 +1,9 @@
 use super::*;
 
-pub(super) async fn checkout_and_terminal(host: &remote::Host, home: &Path) {
-    let (_dir, repo, _) = fixture();
+#[tokio::test(flavor = "multi_thread")]
+async fn a_threads_files_and_terminals_are_those_of_its_checkout() {
+    let (_dir, repo, home) = fixture();
+    let (_, host) = &start_service(&home).await;
     let pixel = include_bytes!("../fixtures/pixel.png");
     std::fs::write(repo.join("pixel.png"), pixel).unwrap();
     git(&repo, &["add", "pixel.png"]);
@@ -105,5 +107,5 @@ pub(super) async fn checkout_and_terminal(host: &remote::Host, home: &Path) {
     );
     super::terminal::check(&thread).await;
     super::terminal::command_output(&thread).await;
-    super::terminal::page(&thread, home).await;
+    super::terminal::page(&thread, &home).await;
 }

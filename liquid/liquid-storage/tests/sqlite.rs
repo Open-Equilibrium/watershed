@@ -3,9 +3,9 @@ mod common;
 
 use common::{KEY, Replica, apply, create, edit, owner, page, section};
 use liquid_core::{
-    AgentProfileId, AttachmentId, BlockId, Created, Document, Error, Found, KeptKind,
-    MAX_KEPT_ROWS, MemoryStore, Mutation, Operation, Origin, PageId, Purge, Request, SourceId,
-    Store, Template, Write,
+    ActionId, Actor, AgentProfileId, AttachmentId, BlockId, Created, Document, EntryQuery, Error,
+    Found, KeptKind, MAX_KEPT_ROWS, MemoryStore, Mutation, Operation, Origin, PageId, Purge,
+    Request, ReviewState, SourceId, Store, Template, Write,
 };
 use liquid_storage::Sqlite;
 use rusqlite::Connection;
@@ -394,10 +394,7 @@ fn upgrade_skips_unknown_actions_but_destructive_operations_refuse() {
     );
 }
 
-#[test]
-fn pending_reviews_survive_reopen_and_migration() {
-    let mut db = create(&path());
-    let p = page(&mut db);
+fn scribe(db: &mut Replica) -> Actor {
     let thread = "thread-scribe";
     let profile = AgentProfileId::new("scribe");
     let grant = Mutation::AllowAgentGrant {
@@ -408,10 +405,16 @@ fn pending_reviews_survive_reopen_and_migration() {
         area: None,
         expires: None,
     };
-    apply(&mut db, grant);
-    let actor = db
-        .agent_actor("desk", thread, Some(&profile), &mut Vec::new())
-        .unwrap();
+    apply(db, grant);
+    db.agent_actor("desk", thread, Some(&profile), &mut Vec::new())
+        .unwrap()
+}
+
+#[test]
+fn pending_reviews_survive_reopen_and_migration() {
+    let mut db = create(&path());
+    let p = page(&mut db);
+    let actor = scribe(&mut db);
     let [kept, left, reverted, restored] = ["A", "B", "C", "D"].map(|text| {
         let block = section(&mut db, &p);
         db.apply(Request {
@@ -438,6 +441,50 @@ fn pending_reviews_survive_reopen_and_migration() {
         assert_eq!(pending.len(), 2);
         assert_eq!(pending[0].action, restored);
         assert_eq!(pending[1].action, left);
+    }
+}
+
+#[test]
+fn the_history_tells_what_was_undone_and_kept_after_a_reopen_and_an_upgrade() {
+    let mut db = create(&path());
+    let p = page(&mut db);
+    let b = section(&mut db, &p);
+    let [first, second] = ["A", "B"].map(|text| apply(&mut db, edit(&p, &b, 1, 0, text)).action);
+    db.revert(&owner(), std::slice::from_ref(&second)).unwrap();
+    db.revert(&owner(), std::slice::from_ref(&first)).unwrap();
+    db.undo(&owner()).unwrap().unwrap();
+    let scribe = scribe(&mut db);
+    let edited = Request {
+        actor: scribe,
+        origin: Origin::Cli,
+        mutation: edit(&p, &b, 1, 0, "C"),
+    };
+    let edited = db.apply(edited).unwrap().action;
+    db.keep(&owner(), std::slice::from_ref(&edited)).unwrap();
+    let query = EntryQuery {
+        page: Some(p),
+        actor: None,
+        origin: None,
+        before: None,
+        block: None,
+        agents: false,
+        to_review: false,
+        limit: 100,
+    };
+    let told = db.entries(&query).unwrap();
+    let entry = |id: &ActionId| {
+        let entry = told.entries.iter().find(|entry| entry.actions.contains(id));
+        entry.unwrap()
+    };
+    assert_eq!([&first, &second].map(|id| entry(id).undone), [false, true]);
+    assert_eq!(entry(&edited).review, Some(ReviewState::Kept(owner())));
+    drop(db);
+    let spaced = "UPDATE actions SET record = replace(replace(record,
+                      '\"Revert\":', '\"Revert\" :'), '\"Keep\":', '\"Keep\" :');";
+    let before = "DROP TABLE action_targets; PRAGMA user_version=5";
+    for upgrade in ["", before, &format!("{spaced} {before}")] {
+        keyed().execute_batch(upgrade).unwrap();
+        assert_eq!(reopen().entries(&query).unwrap(), told, "{upgrade}");
     }
 }
 
@@ -513,4 +560,43 @@ fn the_history_of_more_documents_than_a_statement_takes_is_read() {
     let gone = (0..40_000).map(|at| PageId::parse(&format!("{at:032x}")).unwrap());
     let documents: Vec<Document> = gone.chain([p]).map(Document::Page).collect();
     assert_eq!(sql.history_of(&documents, None, 10).unwrap().len(), 2);
+}
+
+#[test]
+fn first_entries_of_two_encrypted_replicas_both_stay() {
+    let start = fs::read("tests/fixtures/workspace-before-root-maps.automerge").unwrap();
+    let mut both = Vec::new();
+    for name in ["Reviewer", "Writer"] {
+        let path = path().with_extension(name);
+        let mut store = Sqlite::open(&path, &KEY).unwrap();
+        let held = Write::Replace {
+            document: Document::Workspace,
+            snapshot: start.clone(),
+        };
+        store.migrate(&[held]).unwrap();
+        let mut device = Replica::open(store).unwrap();
+        let setup = liquid_core::RoleSetup {
+            name: name.into(),
+            grants: Vec::new(),
+            sensitive: Vec::new(),
+        };
+        let actor = liquid_core::Actor::Person(device.owner().clone());
+        let request = Request {
+            actor,
+            origin: Origin::Ui,
+            mutation: Mutation::CreateRole { setup },
+        };
+        device.apply(request).unwrap();
+        drop(device);
+        let mut store = Sqlite::open(&path, &KEY).unwrap();
+        both.extend(store.chunks(&Document::Workspace).unwrap().concat());
+    }
+    let merged = MemoryStore::holding(vec![(Document::Workspace, both)]);
+    let mut merged = liquid_core::Workspace::open(merged).unwrap();
+    let names: Vec<String> = (merged.roles().unwrap().into_iter())
+        .map(|role| role.setup.name)
+        .collect();
+    for name in ["Reviewer", "Writer"] {
+        assert!(names.iter().any(|known| known == name), "{names:?}");
+    }
 }

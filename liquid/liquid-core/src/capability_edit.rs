@@ -9,8 +9,9 @@ use crate::capability_rules::{
     check_description, check_host_name, check_instruction, check_mcp_server, check_path,
     check_skill, check_text, is_page_path, refused,
 };
-use crate::capability_set::{SETS, leave_sets};
+use crate::capability_set::leave_sets;
 use crate::model::{self, AREAS, KIND, NAME, PAGES, PARENT, TEXT};
+use crate::root_map;
 use crate::store::Store;
 use crate::workspace::{Workspace, Written};
 use crate::{
@@ -69,9 +70,6 @@ impl<S: Store> Workspace<S> {
             return Err(refused("This Workspace already has its Capabilities."));
         }
         let mut written = self.write_create_area("Capabilities", id)?;
-        for (_, area) in &mut written.new {
-            model::create_maps(area, &[SETS.map])?;
-        }
         let Some(Created::Area(area)) = &written.created else {
             return Err(Error::NotFound);
         };
@@ -200,13 +198,13 @@ impl<S: Store> Workspace<S> {
         check_text(text)?;
         let id = self.fresh_id(id, Document::Code, BlockId::new)?;
         let doc = self.doc(&Document::Area(area.clone()))?;
-        let map = model::ensure_map(doc, CODES)?;
+        let map = model::top(doc, CODES)?;
         let held = model::sorted_in(doc, &map);
         let entry = model::insert_at(doc, &map, &held, Place::Last, id.as_str(), &[])?;
         if let Some(parent) = parent {
             doc.put(&entry, PARENT, parent.as_str())?;
         }
-        let mut content = model::document(&self.device);
+        let mut content = root_map::document(root_map::CODE, &self.device);
         content.put(ROOT, NAME, name)?;
         let body = content.put_object(ROOT, TEXT, ObjType::Text)?;
         content.splice_text(&body, 0, 0, text)?;

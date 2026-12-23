@@ -146,11 +146,13 @@ impl<S: Store> Workspace<S> {
         block: &BlockId,
         edits: &[SectionEdit],
     ) -> Result<Written, Error> {
+        let template = self.template_of(page)?;
         let mut shown = Vec::with_capacity(edits.len());
         for edit in edits {
             shown.push(match edit {
                 SectionEdit::Value { formula, .. } => {
                     calculation::check_formula(formula)?;
+                    self.formula_stays_in_template(formula, template.as_ref())?;
                     Some(section_value::shown(
                         calculation::evaluate(self, formula).to_string(),
                     ))
