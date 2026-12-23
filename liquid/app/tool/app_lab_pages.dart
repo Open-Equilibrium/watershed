@@ -62,6 +62,11 @@ Future<_Json> _judged(_Json job) async {
     _ => (await _read('${job['got']}'), null),
   };
   final drew = watch.elapsedMilliseconds;
+  for (final (:page, strips: _, :colours) in [want, got]) {
+    if (page.elements.isEmpty || page.elements.length != colours.length) {
+      throw StateError('The record of the page is incomplete');
+    }
+  }
   final stats = <_Json>[];
   final spots = <_Json>[];
   final read = File('${job['want']}.drawings.json');
@@ -114,6 +119,14 @@ Future<_Json> _judged(_Json job) async {
       spots.add({'kind': 'paint', 'where': _numbers(box), 'by': by, 'size': 0});
     }
     if (job['stats'] == true) stats.add(judge.stats.toJson());
+  }
+  if (uncompared(want.strips, got.strips) case final left?) {
+    spots.add({
+      'kind': 'size',
+      'where': [for (final value in _numbers(left)) value / _ratio],
+      'by': 0,
+      'size': 0,
+    });
   }
   final gaps = _gaps(want.page, got.page);
   final off = gaps.isNotEmpty || spots.isNotEmpty;

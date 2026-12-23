@@ -10,6 +10,7 @@ const offInk = 0.06;
 const offPlace = 0.3;
 const fewest = 6;
 
+const _rounded = 2;
 const _plain = 1;
 const _steady = 6;
 const _rough = 6;
@@ -37,6 +38,22 @@ final class Bitmap(final int width, final int height, final Uint8List bytes) {
     }
     return Bitmap(w, h, made);
   }
+}
+
+Rect? uncompared(List<Bitmap> want, List<Bitmap> got) {
+  if (want.isEmpty || got.isEmpty) throw StateError('A picture is missing');
+  int high(List<Bitmap> strips) =>
+      strips.fold(0, (sum, strip) => sum + strip.height);
+  final (a, b) = (high(want), high(got));
+  final (left, right) = (want.first.width, got.first.width);
+  final (wide, tall) = (math.max(left, right), math.max(a, b));
+  if ((a - b).abs() > _rounded) {
+    return .fromLTRB(0, math.min(a, b) + 0.0, wide + 0.0, tall + 0.0);
+  }
+  if ((left - right).abs() > _rounded) {
+    return .fromLTRB(math.min(left, right) + 0.0, 0, wide + 0.0, tall + 0.0);
+  }
+  return null;
 }
 
 final class PixelStats() {

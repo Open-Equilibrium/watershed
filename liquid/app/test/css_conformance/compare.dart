@@ -34,8 +34,11 @@ Iterable<String> _compared(Snapshot wanted, Snapshot drawn) sync* {
           '${got.lines.map(show).join(', ')}';
     }
   }
-  if (wanted.paint case final paint? when paint.isNotEmpty) {
-    yield* _colours(paint, drawn.paint!);
+  if (wanted.paint case final paint?) {
+    yield* switch (drawn.paint) {
+      final got? => _colours(paint, got),
+      null => ['nothing was painted'],
+    };
   }
 }
 
@@ -51,20 +54,22 @@ bool near(Rect? a, Rect? b) {
 
 Iterable<String> _colours(List<List<int?>> want, List<List<int?>> got) sync* {
   var (missed, worst, first) = (0, 0, '');
-  for (final (y, row) in got.indexed) {
+  for (var y = 0; y < math.max(want.length, got.length); y++) {
     final wanted = want.elementAtOrNull(y) ?? const [];
-    for (final (x, colour) in row.indexed) {
+    final row = got.elementAtOrNull(y) ?? const [];
+    for (var x = 0; x < math.max(wanted.length, row.length); x++) {
       final expected = x < wanted.length ? wanted[x] : _white;
+      final colour = x < row.length ? row[x]! : _white;
       if (expected == null) continue;
       final gap = [
         for (final shift in const [16, 8, 0])
-          (((expected >> shift) & 255) - ((colour! >> shift) & 255)).abs(),
+          (((expected >> shift) & 255) - ((colour >> shift) & 255)).abs(),
       ].reduce(math.max);
       if (gap <= _colour) continue;
       missed++;
       if (gap <= worst) continue;
       worst = gap;
-      first = 'column $x row $y: ${_hex(expected)} → ${_hex(colour!)}';
+      first = 'column $x row $y: ${_hex(expected)} → ${_hex(colour)}';
     }
   }
   if (missed > 0) yield '$missed points painted differently, $first';

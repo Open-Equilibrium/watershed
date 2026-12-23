@@ -3,6 +3,8 @@ import 'dart:ui';
 
 import 'package:flutter_test/flutter_test.dart';
 
+import 'css_conformance/cases.dart';
+import 'css_conformance/compare.dart';
 import 'css_conformance/pixels.dart';
 
 const _line = Rect.fromLTWH(10, 10, 60, 20);
@@ -117,7 +119,53 @@ Set<String> _found(Bitmap want, Bitmap got) => {
     spot.kind,
 };
 
+Bitmap _blank(int width, int height) =>
+    Bitmap(width, height, Uint8List(width * height * 4));
+
+Snapshot _painted(List<List<int?>>? paint) =>
+    (head: '400', elements: const [], paint: paint);
+
 void main() {
+  test('a picture that is missing or cut short never passes', () {
+    final page = [_blank(20, 40), _blank(20, 10)];
+    expect(uncompared(page, page), isNull);
+    expect(uncompared(page, [_blank(20, 40), _blank(20, 12)]), isNull);
+    expect(
+      uncompared(page, [_blank(20, 40)]),
+      const Rect.fromLTWH(0, 40, 20, 10),
+    );
+    expect(
+      uncompared(page, [_blank(14, 40), _blank(14, 10)]),
+      const Rect.fromLTWH(14, 0, 6, 50),
+    );
+    expect(() => uncompared(const [], page), throwsStateError);
+    expect(() => uncompared(page, const []), throwsStateError);
+  });
+
+  test('a painted case compares every point of both sides', () {
+    List<String> found(List<List<int?>>? want, List<List<int?>>? got) =>
+        differences([_painted(want)], [_painted(got)]);
+    const black = [
+      [0, 0],
+    ];
+    expect(found(black, black), isEmpty);
+    expect(found(const [], black), hasLength(1));
+    expect(found(black, const []), hasLength(1));
+    expect(
+      found(black, const [
+        [0],
+      ]),
+      hasLength(1),
+    );
+    expect(found(black, null), hasLength(1));
+    expect(
+      found(const [
+        [0xffffff],
+      ], const []),
+      isEmpty,
+    );
+  });
+
   final faults = {
     'bolder text': _with(stem: 3.4),
     'text 1 px to the right': _with(text: const Offset(1, 0)),
