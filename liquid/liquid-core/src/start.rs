@@ -2,14 +2,12 @@ use serde::{Deserialize, Serialize};
 
 use crate::assign::{MAX_NAME, agent_field, fingerprint, known, on_one_line};
 use crate::automation::{Assigned, encode};
-use crate::store::{Store, Write};
+use crate::store::{KeptKind, Store, Write};
 use crate::{
     ActionId, AgentProfileId, Assign, Assignee, Automation, AutomationId, BlockId, Cell, Changed,
     Document, Error, Permission, Ran, RoleId, RowId, Worker, Workspace,
 };
 
-const STARTS: &str = "start ";
-const ASSIGNED: &str = "assigned ";
 const THREAD: &str = "thread row ";
 const MAX_REASON: usize = 500;
 
@@ -70,22 +68,17 @@ struct Kept {
 }
 
 impl Kept {
-    fn key(&self) -> String {
-        place(STARTS, &self.table, &self.row)
-    }
-
     fn write(&self) -> Result<Write, Error> {
-        Ok(Write::Remember {
-            key: self.key(),
-            value: Some(encode(self)?),
-        })
+        Ok(self.keep(KeptKind::Start, Some(encode(self)?)))
     }
 
     fn removal(&self) -> Write {
-        Write::Remember {
-            key: self.key(),
-            value: None,
-        }
+        self.keep(KeptKind::Start, None)
+    }
+
+    fn keep(&self, kind: KeptKind, value: Option<String>) -> Write {
+        let id = place(&self.table, &self.row);
+        Write::Keep { kind, id, value }
     }
 
     fn given_up(mut self) -> Result<Write, Error> {
@@ -107,10 +100,7 @@ impl Kept {
             title: String::new(),
         };
         Ok(vec![
-            Write::Remember {
-                key: place(ASSIGNED, &self.table, &self.row),
-                value: Some(encode(worker)?),
-            },
+            self.keep(KeptKind::Assigned, Some(encode(worker)?)),
             Write::Remember {
                 key: thread_key(&worker.host, &worker.thread),
                 value: Some(encode(&row)?),
@@ -120,8 +110,8 @@ impl Kept {
     }
 }
 
-fn place(prefix: &str, table: &BlockId, row: &RowId) -> String {
-    format!("{prefix}{table} {row}")
+fn place(table: &BlockId, row: &RowId) -> String {
+    format!("{table} {row}")
 }
 
 fn thread_key(host: &str, thread: &str) -> String {
@@ -137,7 +127,7 @@ fn interrupted(error: &Error) -> bool {
 
 impl<S: Store> Workspace<S> {
     fn kept_starts(&mut self) -> Result<Vec<Kept>, Error> {
-        let stored = self.store.remembered_under(STARTS)?;
+        let stored = self.store.kept_under(KeptKind::Start, "")?;
         Ok(stored
             .iter()
             .filter_map(|(_, stored)| serde_json::from_str(stored).ok())
@@ -311,7 +301,9 @@ impl<S: Store> Workspace<S> {
                 return Ok(Some(*worker));
             }
         }
-        let stored = self.remembered(&place(ASSIGNED, &kept.table, &kept.row))?;
+        let stored = self
+            .store
+            .kept(KeptKind::Assigned, &place(&kept.table, &kept.row))?;
         Ok(stored.and_then(|stored| serde_json::from_str(&stored).ok()))
     }
 
@@ -484,23 +476,21 @@ impl<S: Store> Workspace<S> {
         };
         let gone = |row: &str| !rows.iter().any(|kept| kept.as_str() == row);
         let mut forgotten = Vec::new();
-        for prefix in [STARTS, ASSIGNED] {
-            let prefix = format!("{prefix}{table} ");
-            for (key, _) in self.store.remembered_under(&prefix)? {
-                if gone(&key[prefix.len()..]) {
-                    forgotten.push(key);
+        let prefix = format!("{table} ");
+        for kind in [KeptKind::Start, KeptKind::Assigned] {
+            for (id, _) in self.store.kept_under(kind, &prefix)? {
+                if gone(&id[prefix.len()..]) {
+                    let value = None;
+                    forgotten.push(Write::Keep { kind, id, value });
                 }
             }
         }
         for (key, stored) in self.store.remembered_under(THREAD)? {
             let row = serde_json::from_str::<AssignedRow>(&stored).ok();
             if row.is_some_and(|row| row.table == *table && gone(row.row.as_str())) {
-                forgotten.push(key);
+                forgotten.push(Write::Remember { key, value: None });
             }
         }
-        Ok(forgotten
-            .into_iter()
-            .map(|key| Write::Remember { key, value: None })
-            .collect())
+        Ok(forgotten)
     }
 }

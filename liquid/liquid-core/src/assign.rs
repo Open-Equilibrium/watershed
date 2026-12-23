@@ -6,13 +6,11 @@ use visible_text::hides_in_name;
 use crate::Capability::Read;
 use crate::automation::{encode, field_text, fill};
 use crate::database::Database;
-use crate::store::{Store, Write};
+use crate::store::{KeptKind, Store, Write};
 use crate::{
     Actor, AreaId, Automation, AutomationId, AutomationSetup, BlockId, Error, FieldId, FieldKind,
     Mutation, Permission, RoleId, Row, RowId, Step, Workspace,
 };
-
-const ARMED: &str = "armed ";
 
 pub const MAX_TASK: usize = 4_000;
 pub(crate) const MAX_NAME: usize = 200;
@@ -212,8 +210,8 @@ impl<S: Store> Workspace<S> {
         if automation.setup.assigns().is_none() {
             return Ok(true);
         }
-        let key = format!("{ARMED}{}", automation.id);
-        Ok(self.remembered(&key)?.as_deref() == Some(&fingerprint(automation)?))
+        let print = self.store.kept(KeptKind::Armed, automation.id.as_str())?;
+        Ok(print.as_deref() == Some(&fingerprint(automation)?))
     }
 
     fn assigned_by(&mut self, automation: &AutomationId) -> Result<bool, Error> {
@@ -254,16 +252,17 @@ impl<S: Store> Workspace<S> {
     }
 
     pub(crate) fn arm(&mut self, automation: &AutomationId, on: bool) -> Result<(), Error> {
-        let key = format!("{ARMED}{automation}");
+        let (kind, id) = (KeptKind::Armed, automation.to_string());
         let stored = self.automation(automation)?;
         let print = match on && stored.setup.assigns().is_some() {
             true => Some(fingerprint(&stored)?),
             false => None,
         };
-        if print.is_none() && self.remembered(&key)?.is_none() {
+        if print.is_none() && self.store.kept(kind, &id)?.is_none() {
             return Ok(());
         }
-        self.pending.push(Write::Remember { key, value: print });
+        let value = print;
+        self.pending.push(Write::Keep { kind, id, value });
         Ok(())
     }
 

@@ -131,7 +131,12 @@ impl Shop {
     }
 
     fn armed(&mut self) -> bool {
-        let armed = self.w.store.inner.remembered_under("armed ").unwrap();
+        let armed = self
+            .w
+            .store
+            .inner
+            .kept_under(crate::KeptKind::Armed, "")
+            .unwrap();
         armed.len() == 1
     }
 
