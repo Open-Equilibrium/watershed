@@ -6,6 +6,7 @@ Write TSX and CSS as for a web page. Liquid draws them itself, with the look of 
 
 - `app.ts` holds the data, `ui.tsx` exports the view as default. Import from `liquid:app` only, never from `react`. Start from the files `app new` makes.
 - An action's arguments are never optional: pass each one it declares, with `""` or `-1` for none.
+- To add or change many rows, run one action once: it takes all or none, and one Undo takes them back. Pass a list as JSON in a `text()` argument. `list()` returns 100 rows unless you set `limit`, at most 500.
 - Import every stylesheet (`import "./styles.css"`) and picture (`import photo from "./photo.png"`). In CSS write `url("./paper.png")`.
 - Write a picture or font from its file: `liq app draft write <app> photo.png --file photo.png`. SVG and code are text, at most 256 KB per write. `liq app read <app> --save photo.png=copy.png` saves one from the App.
 - System fonts exist only on some computers: add the font file, or name a fallback.

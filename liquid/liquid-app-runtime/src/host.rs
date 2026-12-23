@@ -4,6 +4,7 @@ use crate::{
     error::{limit, run, worker},
     protocol::{Request, Response, frame, read_frame},
     sandbox::{self, Confinement},
+    usage::Usage,
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -194,12 +195,12 @@ impl AppWorker {
             self.reload(deadline)?;
         }
         let is_call = matches!(request, Request::Call { .. });
-        let mut refused = None;
+        let (mut refused, mut usage) = (None, Usage::default());
         let mut reply = self.exchange(&request, deadline)?;
         loop {
             reply = match reply {
                 Response::Ask { request } => {
-                    let answer = match host.request(&request) {
+                    let answer = match usage.answer(&request, host) {
                         Ok(value) => Request::Answer { value },
                         Err(error) => {
                             if is_call {

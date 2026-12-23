@@ -1,7 +1,8 @@
 use liquid_app_runtime::AppErrorKind::{Build, Limit, Run, Worker};
 use liquid_app_runtime::{
-    AppError, AppErrorKind, AppWorker, Confinement, Host, MAX_WORKER_REQUEST_BYTES,
-    WALL_CLOCK_LIMIT_MS,
+    AppError, AppErrorKind, AppWorker, Confinement, Host, MAX_READ_BYTES_PER_CALL,
+    MAX_READ_ROWS_PER_CALL, MAX_WORKER_REQUEST_BYTES, MAX_WRITE_BYTES_PER_CALL,
+    MAX_WRITES_PER_CALL, WALL_CLOCK_LIMIT_MS,
 };
 use rustix::process::{Pid, Signal, kill_process, test_kill_process};
 use serde_json::{Value, json};
@@ -15,6 +16,20 @@ const APP: &str = r#"import { app, query } from "liquid:app";
 import { add } from "./math";
 export function total(xs: number[] = [4, 5]): number { return xs.reduce((sum: number, x: number) => add(sum, x), 0); }
 export default app({ queries: { guarded: query((db) => { try { db.table("Tasks").list(); } catch (error) {} return 1; }) } });
+"#;
+
+const GREEDY: &str = r#"import { app, query, action, table, text } from "liquid:app";
+const items = table("Items", { name: text() });
+export default app({
+  tables: { items },
+  queries: {
+    spree: query((db) => { for (let i = 0; i < 3; i++) { try { db.table(items).list({ limit: 500 }); } catch (error) {} } return 1; }),
+  },
+  actions: {
+    fill: action({ description: "Add many" }, (db) => { for (let i = 0; i < 501; i++) { try { db.table(items).insert({ name: "x" }); } catch (error) {} } }),
+    stuff: action({ description: "Add big" }, (db) => { for (let i = 0; i < 3; i++) { try { db.table(items).insert({ name: "x".repeat(530000) }); } catch (error) {} } }),
+  },
+});
 "#;
 
 const MATH: &str = "export function add(a: number, b: number): number { return a + b; }";
@@ -165,6 +180,117 @@ fn a_worker_cannot_override_a_host_refusal_or_outrun_the_wall_clock_with_queued_
     };
     let outcome = worker.call_with("add", &[], &mut Answers(slow));
     fails(outcome, &WALL_CLOCK_LIMIT_MS.to_string(), Limit);
+    assert_eq!(worker.pid(), None);
+}
+
+fn greedy_answers() -> [(&'static str, &'static str, Value, usize, String); 4] {
+    let over = |what: &str| format!("App {what} in one call");
+    let id = json!({"id": "r"});
+    [
+        (
+            "actions.fill",
+            r#"{"op":"insert"}"#,
+            id.clone(),
+            MAX_WRITES_PER_CALL,
+            over(&format!("writes more than {MAX_WRITES_PER_CALL} rows")),
+        ),
+        (
+            "actions.stuff",
+            r#"{"op":"insert","values":{"name":"BIG"}}"#,
+            id,
+            1,
+            over(&format!(
+                "writes more than {MAX_WRITE_BYTES_PER_CALL} bytes"
+            )),
+        ),
+        (
+            "queries.spree",
+            r#"{"op":"list"}"#,
+            json!({"rows": vec![json!({"id": "r"}); 3_000]}),
+            2,
+            over(&format!("reads more than {MAX_READ_ROWS_PER_CALL} rows")),
+        ),
+        (
+            "queries.spree",
+            r#"{"op":"list"}"#,
+            json!({"rows": ["x".repeat(2_100_000)]}),
+            2,
+            over(&format!("reads more than {MAX_READ_BYTES_PER_CALL} bytes")),
+        ),
+    ]
+}
+
+#[test]
+fn the_host_counts_what_a_call_reads_and_writes_even_when_the_app_catches_the_limit() {
+    let mut worker = loaded();
+    let app = files(&[("app.ts", GREEDY)]);
+    worker.load("app.ts", app).expect("the App loads");
+    for (export, _, given, most, message) in greedy_answers() {
+        let mut asked = 0;
+        let mut host = Answers(|| {
+            asked += 1;
+            Ok(given.clone())
+        });
+        let outcome = worker.call_with(export, &[], &mut host);
+        fails(outcome, &message, Limit);
+        assert_eq!(asked, most, "{message}");
+    }
+}
+
+#[test]
+fn a_worker_that_ignores_the_limits_of_a_call_reaches_no_row_beyond_them() {
+    for (_, request, given, most, message) in greedy_answers() {
+        let request = request.replace("BIG", &"x".repeat(530_000));
+        let ask = format!(r#"{{"status":"ask","request":{request}}}"#);
+        let mut call = vec![ask.as_str(); most + 3];
+        call.push(VALUE);
+        let replies = [&[LOADED][..], &call, &call].concat();
+        let Peer(worker, _) = &mut peer("greedy", &replies);
+        worker.load("app.ts", files(&[("app.ts", MATH)])).unwrap();
+        let mut asked = 0;
+        let mut host = Answers(|| {
+            asked += 1;
+            Ok(given.clone())
+        });
+        fails(worker.call_with("add", &[], &mut host), &message, Limit);
+        assert_eq!(worker.open_view(1, &mut host).unwrap(), json!(1));
+        assert_eq!(asked, most * 2, "{message}");
+    }
+}
+
+#[test]
+fn a_view_worker_that_ignores_the_limit_on_actions_starts_64_in_each_answer() {
+    let ask = r#"{"status":"ask","request":{"op":"action","name":"add"}}"#;
+    let answered = [&[ask; 70][..], &[VALUE]].concat();
+    let replies = [&[LOADED][..], &answered, &answered].concat();
+    let Peer(worker, _) = &mut peer("eager", &replies);
+    worker.load("app.ts", files(&[("app.ts", MATH)])).unwrap();
+    let mut started = 0;
+    let mut host = Answers(|| {
+        started += 1;
+        Ok(Value::Null)
+    });
+    assert_eq!(worker.open_view(1, &mut host).unwrap(), json!(1));
+    let again = worker.view_event(1, 1, Value::Null, &mut host);
+    assert_eq!((again.unwrap(), started), (json!(1), 128));
+}
+
+#[test]
+fn an_answer_nested_without_end_stops_the_worker_and_never_reaches_the_drawing() {
+    let nested = |levels: usize| {
+        let (open, close) = ("[".repeat(levels), "]".repeat(levels));
+        format!(r#"{{"status":"value","value":{open}{close}}}"#)
+    };
+    let (shallow, deep) = (nested(100), nested(100_000));
+    let Peer(worker, _) = &mut peer("deep", &[LOADED, &shallow, &deep]);
+    worker.load("app.ts", files(&[("app.ts", MATH)])).unwrap();
+    let mut null = answer(Value::Null);
+    assert!(worker.open_view(1, &mut null).is_ok());
+    fails(
+        worker.view_event(1, 1, Value::Null, &mut null),
+        "unexpected response",
+        Worker,
+    );
     assert_eq!(worker.pid(), None);
 }
 

@@ -8,7 +8,7 @@ Observational evidence for the [agent-surface slice](../../PLAN.md), kept under 
 - Rust 1.99.0, release builds; Flutter 3.47.9 `flutter test` (debug JIT).
 - Token streaming observed on 2026-11-12 at commit `aabc5b4c`, through pi, and on 2026-11-16 at commit `cdb7ab01`, through the pinned T3 Code 0.1.9; one run each.
 - Thread scrolling observed on 2026-12-21 at commit `32d0b7743` and on 2026-12-22 at commit `1f8b5f172` in the macOS app (1050 × 640 window), one profile and one debug run each, while other builds loaded the machine (load average about 30, then 11 to 20); on 2026-12-22 the display was off.
-- Composer typing observed on 2026-12-23 at commit `224361dc8` in the macOS app, one profile run, while other builds loaded the machine (load average about 21).
+- Composer typing and thread scrolling observed on 2026-12-23 at commit `4265f761b` in the macOS app, one profile run each, and in the same session on `main` at `3626cb718`, while other builds loaded the machine (load average 9 to 18).
 
 ## Workloads
 
@@ -22,27 +22,36 @@ Observational evidence for the [agent-surface slice](../../PLAN.md), kept under 
 
 Token streaming through T3 (`cdb7ab01`): every sample preserved the 20,000 chunks as one 320,000-byte text event, eleven events in all, one of them the turn change a new prompt now announces, with p50 328.981 ms, p95 393.972 ms and max 433.130 ms; peak memory footprint 7.0 MB. The maximum resident set size, 1.05 GB, includes the T3 server the workload starts and stops. T3 joined the path, so the workload changed: the pi record at `aabc5b4c` (p50 13.672 ms, six events, peak memory footprint 8.3 MB) is kept for comparison, not as like-for-like.
 
-Thread scrolling (`1f8b5f172`), while a turn streams: in the profile build a wheel event's frame was built after a median 14.4 ms, p95 16.1 ms and max 18.7 ms; frames waited a median 0.55 ms after their vsync, p95 0.60 ms, and built in a median 0.13 ms, p95 1.83 ms, max 3.80 ms over 923 frames. The debug build: event to frame median 14.0 ms, p95 24.3 ms and max 46.7 ms; build median 0.38 ms, p95 10.47 ms, max 44.61 ms over 946 frames. No event moved a visible row beyond the wheel's distance.
+Thread scrolling (`4265f761b`), while a turn streams, profile build: a wheel event's frame was built after a median 13.8 ms, p95 16.1 ms and max 18.1 ms; frames built in a median 0.13 ms, p95 1.98 ms, max 4.72 ms, and rasterized in a median 0.77 ms, p95 1.02 ms, over 915 frames. `main` (`3626cb718`) in the same session: event to frame 14.0, 16.0 and 18.8 ms; build 0.09, 1.58 and 3.12 ms; raster 0.58 and 0.81 ms. No event moved a visible row beyond the wheel's distance.
+
+Thread scrolling (`1f8b5f172`), while a turn streams, debug build: event to frame median 14.0 ms, p95 24.3 ms and max 46.7 ms; build median 0.38 ms, p95 10.47 ms, max 44.61 ms over 946 frames. No event moved a visible row beyond the wheel's distance.
 
 The workload changed because some runs had shown a p95 of 145 to 195 ms while streaming. The cause was App Nap: with the display off, macOS lowered the app's priority from 54 to 4 some 30 to 75 s after its start, and from then on each frame waited about 180 ms or more between its vsync and its build, while building and rasterizing stayed as fast as before. Repeating the phases in one run with App Nap allowed slowed them at any load, 7 to 39; with App Nap held off, 26 phases in three runs at a load of 20 to 41 all kept a p95 of 15.2 to 17.8 ms. A window in view is not napped.
 
 Thread scrolling (`32d0b7743`), before the workload held off App Nap, while a turn streams: profile event to frame median 15.0 ms, p95 16.7 ms, max 19.3 ms; debug median 14.5 ms, p95 25.4 ms, max 54.7 ms.
 
-Composer typing (`224361dc8`): in the rich text composer a keystroke was applied in a median 0.93 ms, p95 1.55 ms and max 2.70 ms, and frames built in at most 3.69 ms (p95 1.91 ms). In the plain one: median 0.94 ms, p95 2.40 ms, max 6.31 ms, and frames built in at most 28.49 ms (p95 11.05 ms), as it lays out the whole prompt.
+Composer typing (`4265f761b`): in the rich text composer a keystroke was applied in a median 0.72 ms, p95 0.79 ms and max 1.01 ms, and frames built in at most 2.18 ms (p95 1.07 ms). In the plain one: median 0.68 ms, p95 0.75 ms, max 1.94 ms, and frames built in at most 9.36 ms (p95 6.99 ms), as it lays out the whole prompt. `main` (`3626cb718`) in the same session: rich 0.73, 0.83 and 1.29 ms.
 
 ### Raw output
 
-Composer typing at `224361dc8`, profile:
+Composer typing at `4265f761b`, profile:
 
 ```json
-{"lines":2000,"keystrokes":300,"rich":{"edit_ms":{"p50":0.93,"p95":1.548,"max":2.703},"build_ms":{"p50":0.126,"p95":1.913,"max":3.692},"vsync_to_build_ms":{"p50":0.206,"p95":0.725,"max":126.659},"raster_ms":{"p50":0.461,"p95":0.652,"max":2.912}},"plain":{"edit_ms":{"p50":0.938,"p95":2.396,"max":6.305},"build_ms":{"p50":0.153,"p95":11.053,"max":28.485},"vsync_to_build_ms":{"p50":0.125,"p95":0.667,"max":17.721},"raster_ms":{"p50":0.51,"p95":0.997,"max":5.189}}}
+{"lines":2000,"keystrokes":300,"rich":{"edit_ms":{"p50":0.718,"p95":0.793,"max":1.006},"build_ms":{"p50":0.08,"p95":1.072,"max":2.179},"vsync_to_build_ms":{"p50":0.08,"p95":0.588,"max":2.336},"raster_ms":{"p50":0.334,"p95":0.391,"max":1.653}},"plain":{"edit_ms":{"p50":0.675,"p95":0.752,"max":1.935},"build_ms":{"p50":0.093,"p95":6.99,"max":9.362},"vsync_to_build_ms":{"p50":0.133,"p95":0.585,"max":3.837},"raster_ms":{"p50":0.342,"p95":0.7,"max":1.49}}}
 ```
 
-Thread scrolling at `1f8b5f172`, profile then debug, each without and with a streaming turn:
+Thread scrolling at `4265f761b`, then `main` at `3626cb718`, profile, each without and with a streaming turn:
 
 ```json
-{"turns":150,"items":1250,"html_renders":50,"wheel_events":400,"wheel_delta_px":60.0,"stream_events":0,"farthest_px":12030.0,"event_to_frame_built_ms":{"p50":14.53,"p95":15.973,"max":36.31},"vsync_to_build_ms":{"p50":0.544,"p95":0.597,"max":139.915},"build_ms":{"p50":0.115,"p95":0.718,"max":1.601},"raster_ms":{"p50":0.694,"p95":1.093,"max":2.649},"row_drift_px":{"p50":0.0,"p95":0.0,"max":0.0,"moved_events":0},"frames":913}
-{"turns":150,"items":1250,"html_renders":50,"wheel_events":400,"wheel_delta_px":60.0,"stream_events":266,"farthest_px":15084.0,"event_to_frame_built_ms":{"p50":14.404,"p95":16.113,"max":18.686},"vsync_to_build_ms":{"p50":0.554,"p95":0.595,"max":48.332},"build_ms":{"p50":0.131,"p95":1.83,"max":3.8},"raster_ms":{"p50":0.738,"p95":1.029,"max":4.637},"row_drift_px":{"p50":0.0,"p95":0.0,"max":0.0,"moved_events":0},"frames":923}
+{"turns":150,"items":1250,"html_renders":50,"wheel_events":400,"wheel_delta_px":60.0,"stream_events":0,"farthest_px":12030.0,"event_to_frame_built_ms":{"p50":13.907,"p95":15.686,"max":16.762},"vsync_to_build_ms":{"p50":0.071,"p95":0.576,"max":15.889},"build_ms":{"p50":0.117,"p95":0.786,"max":3.739},"raster_ms":{"p50":0.751,"p95":1.007,"max":4.446},"row_drift_px":{"p50":0.0,"p95":0.0,"max":0.0,"moved_events":0},"frames":917}
+{"turns":150,"items":1250,"html_renders":50,"wheel_events":400,"wheel_delta_px":60.0,"stream_events":266,"farthest_px":15088.0,"event_to_frame_built_ms":{"p50":13.75,"p95":16.062,"max":18.129},"vsync_to_build_ms":{"p50":0.073,"p95":0.577,"max":11.654},"build_ms":{"p50":0.128,"p95":1.978,"max":4.72},"raster_ms":{"p50":0.769,"p95":1.015,"max":5.816},"row_drift_px":{"p50":0.0,"p95":0.0,"max":0.0,"moved_events":0},"frames":915}
+{"turns":150,"items":1250,"html_renders":50,"wheel_events":400,"wheel_delta_px":60.0,"stream_events":0,"farthest_px":12030.0,"event_to_frame_built_ms":{"p50":14.044,"p95":15.787,"max":17.558},"vsync_to_build_ms":{"p50":0.044,"p95":0.546,"max":9.278},"build_ms":{"p50":0.088,"p95":0.646,"max":1.73},"raster_ms":{"p50":0.577,"p95":0.908,"max":2.36},"row_drift_px":{"p50":0.0,"p95":0.0,"max":0.0,"moved_events":0},"frames":920}
+{"turns":150,"items":1250,"html_renders":50,"wheel_events":400,"wheel_delta_px":60.0,"stream_events":266,"farthest_px":14514.0,"event_to_frame_built_ms":{"p50":14.033,"p95":15.982,"max":18.825},"vsync_to_build_ms":{"p50":0.043,"p95":0.55,"max":2.975},"build_ms":{"p50":0.091,"p95":1.584,"max":3.122},"raster_ms":{"p50":0.582,"p95":0.809,"max":1.407},"row_drift_px":{"p50":0.0,"p95":0.0,"max":0.0,"moved_events":0},"frames":921}
+```
+
+Thread scrolling at `1f8b5f172`, debug, without and with a streaming turn:
+
+```json
 {"turns":150,"items":1250,"html_renders":50,"wheel_events":400,"wheel_delta_px":60.0,"stream_events":0,"farthest_px":12030.0,"event_to_frame_built_ms":{"p50":14.082,"p95":20.397,"max":37.011},"vsync_to_build_ms":{"p50":0.575,"p95":0.694,"max":260.593},"build_ms":{"p50":0.447,"p95":4.846,"max":20.816},"raster_ms":{"p50":0.861,"p95":1.164,"max":2.862},"row_drift_px":{"p50":0.0,"p95":0.0,"max":0.0,"moved_events":0},"frames":922}
 {"turns":150,"items":1250,"html_renders":50,"wheel_events":400,"wheel_delta_px":60.0,"stream_events":275,"farthest_px":12712.0,"event_to_frame_built_ms":{"p50":13.997,"p95":24.33,"max":46.689},"vsync_to_build_ms":{"p50":0.568,"p95":1.593,"max":31.607},"build_ms":{"p50":0.378,"p95":10.465,"max":44.606},"raster_ms":{"p50":0.842,"p95":1.082,"max":2.019},"row_drift_px":{"p50":0.0,"p95":0.0,"max":0.0,"moved_events":0},"frames":946}
 ```
