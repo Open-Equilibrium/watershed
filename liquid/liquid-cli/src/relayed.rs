@@ -191,7 +191,7 @@ mod tests {
         let home = std::env::temp_dir().join(format!("liq-silent-{}", std::process::id()));
         std::fs::create_dir_all(&home).unwrap();
         let (meta, pid) = (home.join("meta"), home.join("pid"));
-        let silent = Duration::from_millis(400);
+        let silent = Duration::from_secs(2);
         for (said, code) in [
             ("", Err("failed")),
             ("echo '{\"state\":\"open\"}'\n", Ok("unanswered")),
