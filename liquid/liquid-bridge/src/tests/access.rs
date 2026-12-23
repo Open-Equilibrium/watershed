@@ -3,7 +3,9 @@ use liquid_core::{AgentProfileId, Mutation, Place};
 use super::automation::{step, when};
 use super::space::{Space, all_of, every_entry, mutation, query};
 use crate::api::automation::{BridgeStep, BridgeStepKind, BridgeTriggerKind};
-use crate::api::history::{BridgeActor, BridgeActorKind, BridgeEntryQuery, BridgeReviewMarkKind};
+use crate::api::history::{
+    BridgeActor, BridgeActorKind, BridgeEntryQuery, BridgeLeft, BridgeReviewMarkKind,
+};
 use crate::api::role::{
     BridgeAgentRole, BridgeAllows, BridgeGrant, BridgeRoleSetup, BridgeSensitive, BridgeTargetKind,
     BridgeTemplate,
@@ -292,6 +294,47 @@ fn an_agent_thread_asks_and_the_person_allows_denies_or_revokes_it() {
 }
 
 #[test]
+fn undo_redo_and_revert_tell_what_others_added() {
+    let space = Space::new("undo-left");
+    let shared = || {
+        let made = space.make(mutation!(AddSection, page = &space.page, text = "Plans"));
+        let section = made.block.unwrap();
+        space.as_scribe(Mutation::EditSection {
+            page: space.page_id(),
+            block: liquid_core::BlockId::parse(&section).unwrap(),
+            edits: vec![liquid_core::SectionEdit::Splice {
+                at: 6,
+                delete: 0,
+                insert: " for Rome".into(),
+            }],
+        });
+        (section, made.action)
+    };
+    let (section, _) = shared();
+    let nothing = BridgeLeft {
+        cells: 0,
+        texts: 0,
+        blocks: 0,
+        hidden: 0,
+        views: 0,
+        app_views: 0,
+        purged: 0,
+    };
+    let stays = BridgeLeft {
+        blocks: 1,
+        ..nothing
+    };
+    assert_eq!(space.undo().unwrap(), Some(stays));
+    assert_eq!(space.text(&section), [" for Rome"]);
+    assert_eq!(space.redo().unwrap(), Some(nothing));
+    assert_eq!(space.text(&section), ["Plans for Rome"]);
+    let (section, action) = shared();
+    let reverted = space.revert(vec![action]).unwrap();
+    assert_eq!((reverted.left, reverted.conflict), (Some(stays), false));
+    assert_eq!(space.text(&section), [" for Rome"]);
+}
+
+#[test]
 fn an_agents_change_waits_for_review_marked_on_its_page_until_kept() {
     let space = Space::new("review");
     let added = space.as_scribe(Mutation::AddSection {
@@ -345,7 +388,7 @@ fn history_reverts_undoes_previews_restores_and_deletes_for_good() {
     assert!(entry.revertable);
     let changed = space.entry_changes(vec![typed.clone()]).unwrap();
     assert!(!changed.is_empty());
-    assert!(space.undo().unwrap() && space.redo().unwrap());
+    assert!(space.undo().unwrap().is_some() && space.redo().unwrap().is_some());
     let reverted = space.revert(vec![typed.clone()]).unwrap();
     assert!(!reverted.conflict && !reverted.purged);
     assert_eq!(space.text(block), ["Five days"]);
