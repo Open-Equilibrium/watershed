@@ -1,4 +1,6 @@
 use super::super::Styles;
+use super::super::sheet::supports;
+use super::super::tokens::Scanner;
 
 const CASES: &str = "../app/test/css_conformance";
 
@@ -32,10 +34,8 @@ fn a_declaration_is_kept_or_left_out_as_in_chromium() {
         let name = case.trim_start_matches("=== ").split_whitespace().next();
         let expected = block(&expected, name.unwrap());
         for line in case.lines() {
-            let Some((written, rule)) = line
-                .strip_prefix("@supports (")
-                .and_then(|line| line.split_once(") { .page > ."))
-            else {
+            let asked = line.strip_prefix("@supports ");
+            let Some((asked, rule)) = asked.and_then(|line| line.split_once(" { .page > .")) else {
                 continue;
             };
             let class = rule.split_whitespace().next().unwrap();
@@ -45,6 +45,14 @@ fn a_declaration_is_kept_or_left_out_as_in_chromium() {
                     && parts.nth(2) == Some("20")
             };
             let is_valid = expected.lines().any(is_drawn);
+            if asked.starts_with("selector") {
+                let tokens = Scanner::new(asked).until(&[]).unwrap();
+                if supports(&tokens).unwrap_or(false) != is_valid {
+                    wrong.push(asked.to_owned());
+                }
+                continue;
+            }
+            let written = &asked[1..asked.len() - 1];
             let css = format!(".a {{ {written} }}");
             match Styles::new(&[("a.css", &css)]) {
                 Err(error) => wrong.push(format!("refused: {error}")),

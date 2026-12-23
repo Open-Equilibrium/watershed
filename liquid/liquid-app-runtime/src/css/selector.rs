@@ -239,7 +239,7 @@ impl Selector {
         }
         let mut pending: Option<Combinator> = None;
         let mut index = 0;
-        let mut ended = false;
+        let (mut ended, mut started) = (false, false);
         while let Some(token) = tokens.get(index) {
             index += 1;
             let combinator = match token {
@@ -252,6 +252,9 @@ impl Selector {
             if let Some(found) = combinator {
                 pending = match pending {
                     Some(held) if found == Combinator::Descendant => Some(held),
+                    Some(held) if held != Combinator::Descendant => {
+                        return Err(format!("'{token}' cannot follow another combinator"));
+                    }
                     _ => Some(found),
                 };
                 continue;
@@ -277,9 +280,17 @@ impl Selector {
                 return Err(format!("nothing can follow a ::part, not {token}"));
             }
             if let Some(combinator) = pending.take() {
+                if !started && combinator != Combinator::Descendant {
+                    return Err("a selector cannot start with a combinator".into());
+                }
                 selector.parts.push((combinator, Vec::new()));
+                started = false;
             }
+            let first = !std::mem::replace(&mut started, true);
             let (test, weight) = match token {
+                Token::Delim('*') | Token::Ident(_) if !first && !tagged(tokens, index) => {
+                    return Err(format!("'{token}' must come first, as in {token}.name"));
+                }
                 Token::Delim('*' | '|') => continue,
                 Token::Delim('\0') => (Test::Anchor, 0),
                 Token::Delim('&') => match within {
@@ -290,7 +301,7 @@ impl Selector {
                     None => (Test::Root, 0),
                 },
                 Token::Ident(tag) => (Test::Tag(tag.to_ascii_lowercase()), 1),
-                Token::Hash(id) => (Test::Id(id.clone()), 10_000),
+                Token::Hash(id) if !id.is_empty() => (Test::Id(id.clone()), 10_000),
                 Token::Delim('.') => match tokens.get(index) {
                     Some(Token::Ident(class)) => {
                         index += 1;
@@ -326,7 +337,10 @@ impl Selector {
                 tests.push(test);
             }
         }
-        Ok(selector.settled())
+        match pending {
+            None | Some(Combinator::Descendant) => Ok(selector.settled()),
+            Some(_) => Err("a selector cannot end with a combinator".into()),
+        }
     }
 
     pub fn scroller(&self) -> Option<(Self, Option<&str>)> {
@@ -535,6 +549,18 @@ impl Test {
     }
 }
 
+fn has_has(tokens: &[Token]) -> bool {
+    tokens.iter().any(|token| match token {
+        Token::Function(name, inner) => name == "has" || has_has(inner),
+        _ => false,
+    })
+}
+
+fn tagged(tokens: &[Token], index: usize) -> bool {
+    let before = index.checked_sub(2).and_then(|at| tokens.get(at));
+    matches!(before, Some(Token::Delim('|' | '&' | '\0')))
+}
+
 fn holds_parent(tokens: &[Token]) -> bool {
     tokens.iter().any(|token| match token {
         Token::Delim('&') => true,
@@ -584,7 +610,12 @@ fn generated(token: &Token) -> Option<Generated> {
 
 fn attribute(tokens: &[Token]) -> Result<Test, String> {
     let mut words: Vec<&Token> = super::tokens::words(tokens);
+    let apart = |pair: &[Token]| pair == [Token::Space, Token::Delim('=')];
+    let halved = |three: &[Token]| matches!(three[0], Token::Delim(_)) && apart(&three[1..]);
     let bad = || "an attribute selector is [name] or [name=\"value\"]".to_owned();
+    if tokens.windows(3).any(halved) {
+        return Err(bad());
+    }
     if let Some(Token::Delim('|')) = words.first() {
         words.remove(0);
     } else if let [Token::Delim('*'), Token::Delim('|'), _, ..] = words.as_slice() {
@@ -593,44 +624,27 @@ fn attribute(tokens: &[Token]) -> Result<Test, String> {
     let Some(Token::Ident(name)) = words.first() else {
         return Err(bad());
     };
-    let folded = match words.last() {
-        Some(Token::Ident(flag)) if words.len() > 3 => match flag.as_str() {
-            "i" | "I" => true,
-            "s" | "S" => false,
-            _ => return Err(bad()),
-        },
-        _ => false,
-    };
-    let test = |how: char, wanted: &Token| {
-        let wanted = match wanted {
-            Token::Text(text) | Token::Ident(text) => text.clone(),
-            Token::Number(number) => number.to_string(),
-            _ => return Err(bad()),
-        };
-        let wanted = match folded {
-            true => wanted.to_ascii_lowercase(),
-            false => wanted,
-        };
-        Ok(Test::Attribute(name.clone(), how, wanted, folded))
-    };
-    match &words[1..] {
-        [] => Ok(Test::Attribute(name.clone(), ' ', String::new(), false)),
-        [Token::Delim('='), wanted] | [Token::Delim('='), wanted, Token::Ident(_)] => {
-            test('=', wanted)
-        }
+    let (how, rest) = match &words[1..] {
+        [] => return Ok(Test::Attribute(name.clone(), ' ', String::new(), false)),
+        [Token::Delim('='), rest @ ..] => ('=', rest),
         [
             Token::Delim(how @ ('^' | '$' | '*' | '~' | '|')),
             Token::Delim('='),
-            wanted,
-        ]
-        | [
-            Token::Delim(how @ ('^' | '$' | '*' | '~' | '|')),
-            Token::Delim('='),
-            wanted,
-            Token::Ident(_),
-        ] => test(*how, wanted),
-        _ => Err(bad()),
-    }
+            rest @ ..,
+        ] => (*how, rest),
+        _ => return Err(bad()),
+    };
+    let (wanted, folded) = match rest {
+        [wanted] => (*wanted, false),
+        [wanted, Token::Ident(flag)] if flag.eq_ignore_ascii_case("i") => (*wanted, true),
+        _ => return Err(bad()),
+    };
+    let wanted = match wanted {
+        Token::Text(text) | Token::Ident(text) if folded => text.to_ascii_lowercase(),
+        Token::Text(text) | Token::Ident(text) => text.clone(),
+        _ => return Err(bad()),
+    };
+    Ok(Test::Attribute(name.clone(), how, wanted, folded))
 }
 
 const NEVER: &str = "target autofill -webkit-autofill fullscreen -webkit-full-screen playing paused muted seeking buffering stalled volume-locked picture-in-picture host current past future popover-open window-inactive active-view-transition target-current target-before target-after interest-source interest-target xr-overlay corner-present";
@@ -684,6 +698,9 @@ fn pseudo_class(token: &Token, within: Option<&Selectors>) -> Result<(Test, u32)
                 let mut test = nth(step, first, name.contains("last"), name.ends_with("type"));
                 let mut weight = 100;
                 if let (Some(word), Test::Nth { of, .. }) = (word, &mut test) {
+                    if name.ends_with("type") {
+                        return Err(format!(":{name}() takes no 'of'"));
+                    }
                     *of = Selector::list_within(trimmed(&args[word + 1..]), within)?;
                     weight = of.weight.saturating_add(weight);
                 }
@@ -695,6 +712,9 @@ fn pseudo_class(token: &Token, within: Option<&Selectors>) -> Result<(Test, u32)
                 return Ok((Test::Any(inner, name != "not"), weight));
             }
             "has" => {
+                if trimmed(args).is_empty() || has_has(args) {
+                    return Err(":has() takes selectors without another :has()".into());
+                }
                 let inner = Selector::relative(trimmed(args), within)?;
                 let weight = inner.weight;
                 return Ok((Test::Has(inner), weight));

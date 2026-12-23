@@ -608,3 +608,20 @@ div.page 0 0 200 52
   b 3 39 0 0
  p 0 46 200 6
   b 3 49 0 0
+=== unquoted-attribute-values ac858d88
+# 400
+div.page 0 0 400 30
+ div 0 0 10 5
+ div 0 5 10 5
+ div 0 10 10 5
+ div 0 15 10 5
+ div 0 20 10 5
+ div 0 25 10 5
+# 400 2x
+div.page 0 0 400 30
+ div 0 0 10 5
+ div 0 5 10 5
+ div 0 10 10 5
+ div 0 15 10 5
+ div 0 20 10 5
+ div 0 25 10 5

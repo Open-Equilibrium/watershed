@@ -334,3 +334,13 @@ i { display: block; width: 20px; height: 10px; background: #cccccc; }
 .page { width: 200px; font: 10px Ahem; } p { margin: 0 0 4px; } p:empty { height: 9px; } p:not(:empty) { padding: 3px; }
 ---
 <div className="page"><p>{""}</p><p>{""}{""}</p><p> </p><p>{""}<b /></p><p><b /></p></div>
+
+=== unquoted-attribute-values
+.page > div { width: 10px; height: 5px; }
+[data-a^=ab] { width: 20px; }
+[data-b|=en] { width: 30px; }
+[data-c~=two] { width: 40px; }
+[data-d$=YZ i] { width: 50px; }
+[data-e*=i] { width: 60px; }
+---
+<div className="page"><div data-a="abc" /><div data-b="en-GB" /><div data-c="one two" /><div data-d="xyz" /><div data-e="lid" /><div data-e="LID" /></div>

@@ -566,7 +566,7 @@ pub fn supports(tokens: &[Token]) -> Result<bool, String> {
                 _ => false,
             },
             Token::Function(name, inner) if name == "selector" => {
-                Selector::list(trimmed(inner), None).is_ok()
+                Selector::list(trimmed(inner), None).is_ok_and(|found| found.len() == 1)
             }
             Token::Function(name, inner) if name == "font-tech" || name == "font-format" => {
                 FORMATS.split(' ').any(|known| known == print(inner))
