@@ -36,6 +36,7 @@ mod tests;
 mod transform;
 #[cfg(feature = "worker")]
 mod tree;
+mod usage;
 #[cfg(feature = "worker")]
 mod view;
 #[cfg(feature = "worker")]
