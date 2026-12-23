@@ -109,7 +109,9 @@ fn change(doc: &mut AutoCommit, dice: &mut Dice) {
     }
 }
 
-fn entries(index: &Index) -> Vec<(String, Vec<(String, Cell)>, bool)> {
+type Told = (String, Vec<(String, Cell)>, bool);
+
+fn entries(index: &Index) -> Vec<Told> {
     let rows: Vec<RowId> = index.entries().map(|(row, _)| row.clone()).collect();
     let written = |row: &RowId| index.named(std::slice::from_ref(row))[0].written;
     index
