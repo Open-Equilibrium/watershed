@@ -2,6 +2,7 @@
 
 mod common;
 
+use automerge::AutoCommit;
 use common::*;
 use liquid_core::{
     Access, AgentProfileId, AreaId, Assign, Assignee, Attention, AutomationId, AutomationSetup,
@@ -792,6 +793,83 @@ fn what_is_off_on_this_device_stays_off_without_its_agent() {
     assert_eq!(t.cell(&t.status.clone()), Empty);
     t.switch(true);
     assert_eq!(t.press().len(), 1);
+}
+
+#[test]
+fn a_change_that_names_no_agent_field_keeps_the_one_of_the_table() {
+    let mut t = Tickets::on();
+    let field = t.agent_field();
+    let mut setup = t.setup();
+    setup.name = "Hand it over".into();
+    assert_eq!(setup.assigns().unwrap().field, None);
+    t.change(setup);
+    let stored = t.stored();
+    assert_eq!(
+        (stored.on, stored.setup.name),
+        (true, "Hand it over".into())
+    );
+    t.accepted("t1");
+    assert_eq!(t.agent_field(), field);
+    assert_eq!(t.worker().unwrap().thread, "t1");
+}
+
+fn merged_table(mine: &mut MemoryStore, theirs: &mut MemoryStore, table: &Document) -> Vec<u8> {
+    let load =
+        |store: &mut MemoryStore| AutoCommit::load(&store.chunks(table).unwrap().concat()).unwrap();
+    let mut doc = load(mine);
+    doc.merge(&mut load(theirs)).unwrap();
+    doc.save()
+}
+
+#[test]
+fn the_agent_field_that_counts_is_the_same_on_two_devices_that_each_added_one() {
+    let mut t = Tickets::new();
+    let field = t.agent_field();
+    let (automation, plain) = (t.automation.clone(), t.stored().setup);
+    apply(&mut t.w, RemoveAutomation { automation }).unwrap();
+    let remove = RemoveField {
+        block: t.table.clone(),
+        field,
+    };
+    apply(&mut t.w, remove).unwrap();
+    let store = t.w.into_store();
+    let mut devices = [(); 2].map(|()| {
+        let mut w = Workspace::open(store.clone()).unwrap();
+        let setup = Box::new(plain.clone());
+        let Created::Automation(automation) = created(&mut w, CreateAutomation { setup }) else {
+            panic!("an Automation")
+        };
+        let on = SetAutomationOn {
+            automation: automation.clone(),
+            on: true,
+        };
+        apply(&mut w, on).unwrap();
+        w.into_store()
+    });
+    let table = Document::Table(t.table.clone());
+    let [one, other] = &mut devices;
+    let snapshot = merged_table(one, other, &table);
+    let fields = devices.map(|mut device| {
+        let snapshot = snapshot.clone();
+        let document = table.clone();
+        device
+            .migrate(&[Write::Replace { document, snapshot }])
+            .unwrap();
+        let mut w = Workspace::open(device).unwrap();
+        w.press(&owner(), &t.table, &t.row, &t.button).unwrap();
+        let start = w.starts().unwrap().remove(0).id;
+        w.confirm_starts(std::slice::from_ref(&start), &[]).unwrap();
+        w.send_start(&start, "t1").unwrap();
+        let ran = w.accept_start(&start, None).unwrap().unwrap();
+        assert!(ran.outcome.unwrap().is_some());
+        let row = w.rows(&t.table, &all()).unwrap().rows.remove(0);
+        let mut fields = w.database(&t.table).unwrap().unwrap().fields;
+        fields.retain(|field| field.kind == Kind::Agent);
+        assert_eq!(fields.len(), 2);
+        let mut filled = fields.into_iter().map(|field| field.id);
+        filled.position(|field| row.cell(&field).is_some())
+    });
+    assert_eq!(fields, [Some(0), Some(0)]);
 }
 
 #[test]

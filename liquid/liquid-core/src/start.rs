@@ -258,7 +258,7 @@ impl<S: Store> Workspace<S> {
             }
             Some(automation) => match known(self.meets(&automation.setup, &kept.row))? {
                 Some(true) => self.denial(automation, &kept)?,
-                Some(false) if kept.test && self.row_cells(&kept)?.is_some() => {
+                Some(false) if kept.test && self.has_row(&kept)? => {
                     self.denial(automation, &kept)?
                 }
                 _ => Some("the row no longer meets the conditions".to_owned()),
@@ -287,18 +287,26 @@ impl<S: Store> Workspace<S> {
         }
     }
 
-    fn row_cells(&mut self, kept: &Kept) -> Result<Option<Vec<Cell>>, Error> {
+    fn has_row(&mut self, kept: &Kept) -> Result<bool, Error> {
         let index = known(self.database_index(&kept.table))?;
-        Ok(index
-            .and_then(|(_, index)| index.cells(&kept.row))
-            .map(|cells| cells.values().cloned().collect()))
+        Ok(index.is_some_and(|(_, index)| index.cells(&kept.row).is_some()))
     }
 
     fn worker_of(&mut self, kept: &Kept) -> Result<Option<Worker>, Error> {
-        let cells = self.row_cells(kept)?.unwrap_or_default();
-        for cell in cells {
-            if let Cell::Agent(worker) = cell {
-                return Ok(Some(*worker));
+        if let Some(database) = known(self.database(&kept.table))?.flatten()
+            && let Some((_, index)) = known(self.database_index(&kept.table))?
+            && let Some(cells) = index.cells(&kept.row)
+        {
+            let mut held = database
+                .fields
+                .iter()
+                .map(|field| cells.get(field.id.as_str()));
+            let worker = held.find_map(|cell| match cell {
+                Some(Cell::Agent(worker)) => Some(worker.as_ref().clone()),
+                _ => None,
+            });
+            if worker.is_some() {
+                return Ok(worker);
             }
         }
         let stored = self

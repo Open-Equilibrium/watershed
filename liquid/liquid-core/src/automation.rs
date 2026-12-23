@@ -1116,9 +1116,10 @@ impl<S: Store> Workspace<S> {
                     let Some(Assigned { grant, worker }) = assigned else {
                         continue;
                     };
-                    let field = assign.field.as_ref().ok_or(Error::NotFound)?;
+                    let database = self.database(&table)?.ok_or(Error::NotFound)?;
+                    let field = crate::assign::agent_field(&database).ok_or(Error::NotFound)?;
                     let (doc, index) = self.database_index(&table)?;
-                    database::set_worker(doc, index, &table, row, field, worker)?;
+                    database::set_worker(doc, index, &table, row, &field, worker)?;
                     touched.push(Document::Table(table.clone()));
                     changed.push(Changed::Table(table.clone()));
                     if let (Some(profile), Some(access)) = (grant, assign.access()) {
