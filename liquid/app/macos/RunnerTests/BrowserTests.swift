@@ -40,8 +40,8 @@ final class LocalPages {
 
   deinit { listener.cancel() }
 
-  func url(_ path: String, host: String = "localhost") -> URL {
-    URL(string: "http://\(host):\(port)\(path)")!
+  func url(_ path: String) -> URL {
+    URL(string: "http://localhost:\(port)\(path)")!
   }
 }
 
@@ -1382,7 +1382,6 @@ final class BrowserTests: XCTestCase {
 
   func testALongHostKeepsItsEndInTheWindowTitle() throws {
     let long = "accounts.bank.example.\(String(repeating: "a", count: 60)).evil.dev"
-    let pages = try LocalPages { _ in ("text/html", "") }
     let short = popupTitle("http://\(long):81/signin", width: 200)
     XCTAssertTrue(short.hasPrefix("http://…"), short)
     XCTAssertTrue(short.hasSuffix("a.evil.dev:81"), short)
@@ -1398,9 +1397,12 @@ final class BrowserTests: XCTestCase {
     let window = BrowserPopupWindow(
       view, opener: 1, size: NSSize(width: 260, height: 200), over: nil) {}
     defer { window.window.close() }
-    load(pages.url("/", host: "\(String(repeating: "a", count: 50)).localhost"), in: view)
+    let url = try XCTUnwrap(URL(string: "http://\(long):81/"))
+    view.loadSimulatedRequest(URLRequest(url: url), responseHTML: "")
+    spin("the page loads", until: { !view.isLoading && view.url == url })
     window.heard(.status(BrowserStatus(url: view.address, title: nil, loading: false, back: false, forward: false)))
     XCTAssertTrue(window.window.title.hasPrefix("http://…"), window.window.title)
+    XCTAssertTrue(window.window.title.hasSuffix("a.evil.dev:81"), window.window.title)
     window.window.setContentSize(NSSize(width: 1000, height: 300))
     XCTAssertFalse(window.window.title.contains("…"), window.window.title)
   }
