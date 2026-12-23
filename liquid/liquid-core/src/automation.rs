@@ -289,6 +289,21 @@ fn from_entry(listed: model::Entry) -> Option<Automation> {
     })
 }
 
+fn check_size(setup: &AutomationSetup) -> Result<(), Error> {
+    let long = |text: &str| text.chars().count() > MAX_AUTOMATION_TEXT;
+    let long_message = |step: &Step| matches!(step, Step::Notify { message } if long(message));
+    if long(&setup.name) {
+        return Err(Error::TooLong);
+    }
+    if setup.conditions.len() > MAX_CONDITIONS || setup.steps.len() > MAX_STEPS {
+        return Err(Error::TooMany);
+    }
+    if setup.steps.iter().any(long_message) {
+        return Err(Error::TooLong);
+    }
+    Ok(())
+}
+
 impl<S: Store> Workspace<S> {
     pub fn automations(&mut self) -> Result<Vec<Automation>, Error> {
         Ok(read(self.doc(&Document::Workspace)?))
@@ -305,13 +320,7 @@ impl<S: Store> Workspace<S> {
     }
 
     fn check(&mut self, setup: &AutomationSetup) -> Result<(), Error> {
-        let long = |text: &str| text.chars().count() > MAX_AUTOMATION_TEXT;
-        if long(&setup.name) {
-            return Err(Error::TooLong);
-        }
-        if setup.conditions.len() > MAX_CONDITIONS || setup.steps.len() > MAX_STEPS {
-            return Err(Error::TooMany);
-        }
+        check_size(setup)?;
         let Some(trigger) = &setup.trigger else {
             return match setup.conditions.is_empty() && setup.steps.is_empty() {
                 true => Ok(()),
@@ -410,9 +419,6 @@ impl<S: Store> Workspace<S> {
                     }
                 }
                 Step::Notify { message } => {
-                    if long(message) {
-                        return Err(Error::TooLong);
-                    }
                     for token in tokens(message) {
                         let field = FieldId::stored(token);
                         if kind(self, table, &field).map_err(|_| Error::NotFound)?
@@ -444,6 +450,7 @@ impl<S: Store> Workspace<S> {
     }
 
     fn settled(&mut self, setup: &AutomationSetup) -> Result<AutomationSetup, Error> {
+        check_size(setup)?;
         let mut setup = setup.clone();
         if let Some(trigger) = &setup.trigger
             && let Some(database) = self.database(trigger.table())?
