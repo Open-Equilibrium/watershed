@@ -7,6 +7,7 @@ use crate::capability_set::SETS;
 use crate::capability_transfer::{Items, Skills};
 use crate::model::{self, NAME};
 use crate::store::Store;
+use crate::told_name::{ToldName, literal};
 use crate::workspace::Workspace;
 use crate::{FolderItem, Mutation, ToolChoice};
 
@@ -48,14 +49,14 @@ fn take_over_title(
 }
 
 fn quoted(name: &str) -> String {
-    format!("“{name}”")
+    format!("“{}”", literal(name))
 }
 
 fn title(label: Option<(Kind, String)>, mutation: &Mutation) -> String {
     let labelled = |verb: &str| {
         label.as_ref().map_or_else(
             || format!("{verb} a capability"),
-            |(kind, name)| format!("{verb} the {} {}", kind.word(), quoted(name)),
+            |(kind, name)| format!("{verb} the {} {name}", kind.word()),
         )
     };
     match mutation {
@@ -73,7 +74,7 @@ fn title(label: Option<(Kind, String)>, mutation: &Mutation) -> String {
         },
         Mutation::DeleteCapability { .. } => labelled("Deleted"),
         Mutation::SetCodeText { .. } => match &label {
-            Some((_, name)) => format!("Edited {}", quoted(name)),
+            Some((_, name)) => format!("Edited {name}"),
             None => "Edited a file".into(),
         },
         Mutation::SetSkillDescription { .. } => labelled("Described"),
@@ -192,11 +193,12 @@ impl<S: Store> Workspace<S> {
 
     fn item_name(&mut self, item: &CapabilityRef) -> String {
         let label = self.shown_label(item);
-        quoted(&label.map(|(_, name)| name).unwrap_or_default())
+        label.map_or_else(|| quoted(""), |(_, name)| name)
     }
 
     fn shown_label(&mut self, item: &CapabilityRef) -> Option<(Kind, String)> {
-        self.capability_label(item).ok().flatten()
+        let (kind, _) = self.capability_label(item).ok().flatten()?;
+        Some((kind, ToldName::Capability(item.clone()).later()))
     }
 
     fn name_in(&mut self, named: &Named, id: &str) -> String {

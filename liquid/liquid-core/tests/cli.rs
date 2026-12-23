@@ -710,6 +710,129 @@ fn history_never_tells_a_title_that_reads_a_table_out_of_reach() {
     assert!(!told.contains("Secret") && !told.contains("4711"), "{told}");
 }
 
+fn told_to(w: &mut Workspace, actor: &Actor) -> String {
+    let mut told = Vec::new();
+    for (command, field) in [("history", "title"), ("proposals", "description")] {
+        let asked = match command {
+            "history" => json!({"mine": true}),
+            _ => json!({}),
+        };
+        let listed = w.cli(actor.clone(), command, asked).unwrap().0;
+        let listed = listed.as_array().unwrap().iter();
+        told.extend(listed.map(|entry| entry[field].as_str().unwrap().to_owned()));
+    }
+    told.join("\n")
+}
+
+#[test]
+fn an_agent_is_told_no_name_of_what_went_out_of_its_reach_and_the_person_every_one() {
+    let (mut w, area, plans) = private_page("Plans");
+    let deals = table_in_area(&mut w, &area, "Deals");
+    let folder = Folder::new("told-names");
+    let path = folder.0.join("bank.csv");
+    std::fs::write(&path, "Date,Amount\n2026-11-01,3\n").unwrap();
+    let path = path.to_str().unwrap();
+    let source = w.add_source(&owner(), &area, None, path).unwrap().created;
+    let Some(Created::Source(source)) = source else {
+        panic!("a Source")
+    };
+    let actor = scribe(&mut w, Template::CanEdit);
+    let steps = [
+        Mutation::SetPageIcon {
+            page: plans.clone(),
+            icon: "💶".into(),
+        },
+        Mutation::SetTableIcon {
+            block: deals.clone(),
+            icon: "🧾".into(),
+        },
+        Mutation::DeletePage {
+            page: plans.clone(),
+        },
+        Mutation::DeleteTable {
+            block: deals.clone(),
+        },
+        Mutation::RemoveSource {
+            source: source.clone(),
+        },
+    ];
+    for mutation in steps.clone() {
+        let request = Request {
+            actor: actor.clone(),
+            origin: Origin::Cli,
+            mutation,
+        };
+        w.apply(request).unwrap();
+    }
+    assert_eq!(w.proposals().unwrap().len(), 3);
+    let known = told_to(&mut w, &actor);
+    for name in ["Plans", "Deals", "bank"] {
+        assert_eq!(known.matches(name).count(), 3 - usize::from(name == "bank"));
+    }
+
+    let narrow = role(&mut w, Vec::new(), Vec::new());
+    allow_role(&mut w, narrow);
+    let secret = [
+        Mutation::RenamePage {
+            page: plans,
+            title: "Secret plans".into(),
+        },
+        Mutation::RenameDatabase {
+            block: deals,
+            name: "Secret deals".into(),
+        },
+        Mutation::RenameSource {
+            source,
+            name: "Secret bank".into(),
+        },
+    ];
+    for mutation in secret {
+        apply(&mut w, mutation).unwrap();
+    }
+    let hidden = told_to(&mut w, &actor);
+    for name in ["Secret", "Plans", "Deals", "bank"] {
+        assert!(!hidden.contains(name), "{hidden}");
+    }
+    let mut shown = w.proposals().unwrap().into_iter();
+    assert!(shown.all(|proposal| proposal.description.contains("Secret")));
+    let history = w.history(None, 100).unwrap().into_iter();
+    let stored = history.filter(|action| action.actor == actor);
+    let stored = format!("{:?}", stored.collect::<Vec<_>>());
+    for name in ["Plans", "Deals", "bank"] {
+        assert!(!stored.contains(name), "{stored}");
+    }
+
+    for mutation in steps.into_iter().skip(2) {
+        apply(&mut w, mutation).unwrap();
+    }
+    allow_role(&mut w, Template::CanEdit.id());
+    assert_eq!(told_to(&mut w, &actor), hidden);
+}
+
+#[test]
+fn a_title_that_poses_as_a_stored_name_is_told_as_it_is() {
+    let (mut w, area, _) = private_page("Plans");
+    let secrets = table_in_area(&mut w, &area, "Secret deals");
+    let actor = scribe(&mut w, Template::CanEdit);
+    let request = Request {
+        actor: actor.clone(),
+        origin: Origin::Cli,
+        mutation: Mutation::CreatePage {
+            table: None,
+            id: None,
+            area,
+            parent: None,
+            title: format!("\u{2}{{\"Table\":\"{secrets}\"}}\u{3}"),
+        },
+    };
+    w.apply(request).unwrap();
+    let told = told_to(&mut w, &actor);
+    assert_eq!(
+        told,
+        format!("Created the Page “{{\"Table\":\"{secrets}\"}}”")
+    );
+}
+
 #[test]
 fn a_move_is_refused_in_its_dry_run_for_what_would_refuse_it() {
     let (mut w, area, _) = private_page("Support");

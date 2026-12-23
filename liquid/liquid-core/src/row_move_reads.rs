@@ -67,12 +67,12 @@ impl<S: Store> Workspace<S> {
 
     pub(crate) fn told_page_title(
         &mut self,
-        reader: Option<&Permission>,
+        reader: &Permission,
         page: &PageId,
     ) -> Result<Option<String>, Error> {
-        let Some(reader) = reader.filter(|reader| !matches!(reader, Permission::Owner)) else {
+        if matches!(reader, Permission::Owner) {
             return self.row_page_title(page);
-        };
+        }
         for (table, row) in self.every_place(page)? {
             if self.shows_table(reader, &table)? {
                 return self.row_title(&table, &row).map(Some);

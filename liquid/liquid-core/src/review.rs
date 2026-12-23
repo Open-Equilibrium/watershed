@@ -295,7 +295,7 @@ impl<S: Store> Workspace<S> {
             }
             pending.push(Pending {
                 title: self.title(
-                    Some(&crate::Permission::Owner),
+                    &crate::Permission::Owner,
                     &action.operation,
                     &titles,
                     &mut known,

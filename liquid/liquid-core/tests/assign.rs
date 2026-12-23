@@ -790,6 +790,13 @@ fn only_a_person_on_this_device_switches_it_on() {
     ] {
         assert!(described.contains(shown), "{described}");
     }
+    let narrow = role(&mut t.w, Vec::new(), Vec::new());
+    allow_role(&mut t.w, narrow);
+    let told = told_in_proposals(&mut t.w, &scribe);
+    assert!(
+        told.ends_with("Workspace access as a Role in an Area"),
+        "{told}"
+    );
     let all = liquid_core::Permission::Owner;
     t.w.approve(&owner(), &all, &held).unwrap();
     assert!(!t.stored().on, "approving is not switching on");

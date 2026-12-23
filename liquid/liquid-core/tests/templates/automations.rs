@@ -421,6 +421,11 @@ fn an_agent_proposes_a_template_that_brings_automations() {
         "{}",
         proposal.description
     );
+    let narrow = role(&mut r.b.w, Vec::new(), Vec::new());
+    allow_role(&mut r.b.w, narrow);
+    let told = told_in_proposals(&mut r.b.w, &scribe);
+    assert_eq!(told, "Created a Page from “Untitled”");
+    allow_role(&mut r.b.w, Template::CanEdit.id());
     r.b.w
         .approve(&owner(), &Permission::Owner, &proposal.id)
         .unwrap();

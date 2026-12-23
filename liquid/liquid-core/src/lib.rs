@@ -105,6 +105,7 @@ mod template_read;
 mod template_write;
 mod text_diff;
 mod tidy;
+mod told_name;
 mod total;
 mod values;
 mod workspace;

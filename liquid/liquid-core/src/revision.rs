@@ -6,7 +6,9 @@ use crate::database::{CELLS, Indexed, ROWS};
 use crate::model::{self, BLOCK, BLOCKS, DELETED, PAGES, SORT, TABLES, TEXT, VIEWS, WRITTEN};
 use crate::revision_undo::{carrier, reverters};
 use crate::row_move::RowAt;
+use crate::row_move_offer::moved_fields;
 use crate::store::Store;
+use crate::told_name::{ToldName, literal};
 use crate::values::field_of;
 use crate::workspace::Workspace;
 use crate::workspace_index::{page_entry, row_key, table_entry, unindexed};
@@ -213,7 +215,8 @@ fn page_of(action: &Action) -> Option<PageId> {
 }
 
 pub(crate) fn quoted(name: &str) -> String {
-    format!("“{}”", if name.is_empty() { "Untitled" } else { name })
+    let name = if name.is_empty() { "Untitled" } else { name };
+    format!("“{}”", literal(name))
 }
 
 fn purged_title(kind: &str) -> &'static str {
@@ -415,7 +418,7 @@ impl<S: Store> Workspace<S> {
                 quiet: action.quiet,
                 origin: action.origin.clone(),
                 permission: action.permission.clone(),
-                title: self.title(Some(reader), &action.operation, &titles, &mut named),
+                title: self.title(reader, &action.operation, &titles, &mut named),
                 page: page_of(&action),
                 undone,
                 revertable,
@@ -520,7 +523,7 @@ impl<S: Store> Workspace<S> {
                         .map(|action| (action.id.clone(), action.clone()))
                         .collect();
                     let known = &mut Known::of(&known);
-                    let reader = Some(&Permission::Owner);
+                    let reader = &Permission::Owner;
                     let title = self.title(reader, &action.operation, &titles, known);
                     return Ok(Some((action.id.clone(), title)));
                 }
@@ -543,31 +546,18 @@ impl<S: Store> Workspace<S> {
 
     pub(crate) fn title(
         &mut self,
-        reader: Option<&Permission>,
+        reader: &Permission,
         operation: &Operation,
         titles: &HashMap<PageId, String>,
         known: &mut Known,
     ) -> String {
-        let own = match operation {
-            Operation::Mutation(mutation) => mutation.page(),
-            Operation::Restore { page, .. }
-            | Operation::Purge {
-                target: Purge::Page(page),
-            } => Some(page),
-            _ => None,
-        }
-        .filter(|page| !titles.contains_key(*page))
-        .and_then(|page| Some((page, self.told_page_title(reader, page).ok()??)));
-        let page = |page: &PageId| {
-            let row = own.as_ref().filter(|(known, _)| *known == page);
-            let title = titles.get(page).or(row.map(|(_, title)| title)).cloned();
-            let shipped = || crate::liquid_template::title_of(page).unwrap_or_default();
-            quoted(&title.unwrap_or_else(shipped))
-        };
-        let table = |this: &mut Self, table: &BlockId| match this.any_table_name(table) {
-            Some(name) => quoted(&name),
-            None => "a deleted Table".into(),
-        };
+        let title = self.nameless_title(operation, known);
+        self.told(reader, &title, titles)
+    }
+
+    pub(crate) fn nameless_title(&mut self, operation: &Operation, known: &mut Known) -> String {
+        let page = |page: &PageId| ToldName::Page(page.clone()).later();
+        let table = |table: &BlockId| ToldName::Table(table.clone()).later();
         match operation {
             Operation::Proposed { description, .. } => format!("Proposed: {description}"),
             Operation::Denied { description, .. } => format!("Denied: {description}"),
@@ -585,7 +575,7 @@ impl<S: Store> Workspace<S> {
             Operation::Purge {
                 target: Purge::Table(target),
             } => match self.table_name(target).ok().flatten() {
-                Some(name) => format!("Deleted the earlier versions of {}", quoted(&name)),
+                Some(_) => format!("Deleted the earlier versions of {}", table(target)),
                 None => "Deleted a Table for good".into(),
             },
             Operation::Purge {
@@ -603,16 +593,8 @@ impl<S: Store> Workspace<S> {
                 stopped,
                 ..
             } => {
-                let name = self
-                    .automations()
-                    .ok()
-                    .and_then(|all| all.into_iter().find(|kept| kept.id == *automation))
-                    .map(|kept| kept.setup.name);
-                format!(
-                    "{} {}",
-                    if stopped.is_some() { "Stopped" } else { "Ran" },
-                    name.map_or("an Automation".into(), |name| quoted(&name))
-                )
+                let ran = if stopped.is_some() { "Stopped" } else { "Ran" };
+                format!("{ran} {}", ToldName::Automation(automation.clone()).later())
             }
             Operation::Revert { reverted, kind, .. } => {
                 let mut title = String::new();
@@ -638,7 +620,7 @@ impl<S: Store> Workspace<S> {
                     }
                     match first {
                         Some(Operation::Revert { reverted, kind, .. }) => next = (reverted, kind),
-                        Some(first) => return title + &self.title(reader, &first, titles, known),
+                        Some(first) => return title + &self.nameless_title(&first, known),
                         None => break,
                     }
                 }
@@ -687,20 +669,13 @@ impl<S: Store> Workspace<S> {
                         Some(title) => format!("the Page {}", quoted(title)),
                         None => "a Page".into(),
                     };
-                    let under = parent.as_ref().map(|parent| match titles.get(parent) {
-                        Some(title) => format!(" under {}", quoted(title)),
-                        None => String::new(),
-                    });
-                    format!(
-                        "Created {made} from {}{}",
-                        page(template),
-                        under.unwrap_or_default()
-                    )
+                    let under = parent.as_ref().map(|on| format!(" under {}", page(on)));
+                    let under = under.unwrap_or_default();
+                    format!("Created {made} from {}{under}", page(template))
                 }
-                Mutation::DeletePage { page: on } => match self.any_page(on) {
-                    Some((_, name)) => format!("Deleted the Page {}", quoted(&name)),
-                    None => "Deleted a Page".into(),
-                },
+                Mutation::DeletePage { page } => {
+                    format!("Deleted {}", ToldName::ThePage(page.clone()).later())
+                }
                 Mutation::MovePage { page: on, .. } => format!("Moved the Page {}", page(on)),
                 Mutation::InsertTemplate {
                     page: on, template, ..
@@ -717,22 +692,19 @@ impl<S: Store> Workspace<S> {
                 Mutation::RenamePage { title, .. } => {
                     format!("Renamed a Page to {}", quoted(title))
                 }
-                Mutation::SetPageIcon { page, .. } => match titles.get(page) {
-                    Some(title) => format!("Changed the icon of {}", quoted(title)),
-                    None => "Changed a Page's icon".into(),
-                },
+                Mutation::SetPageIcon { page: on, .. } => {
+                    format!("Changed the icon of {}", page(on))
+                }
                 Mutation::AddSource { name, .. } => format!("Added the Source {}", quoted(name)),
                 Mutation::RenameSource { name, .. } => {
                     format!("Renamed a Source to {}", quoted(name))
                 }
-                Mutation::RemoveSource { source } => match self.any_source_name(source) {
-                    Some(name) => format!("Removed the Source {}", quoted(&name)),
-                    None => "Removed a Source".into(),
-                },
-                Mutation::MoveSource { source, .. } => match self.any_source_name(source) {
-                    Some(name) => format!("Moved the Source {}", quoted(&name)),
-                    None => "Moved a Source".into(),
-                },
+                Mutation::RemoveSource { source } => {
+                    format!("Removed {}", ToldName::TheSource(source.clone()).later())
+                }
+                Mutation::MoveSource { source, .. } => {
+                    format!("Moved {}", ToldName::TheSource(source.clone()).later())
+                }
                 Mutation::AddRepositories { repositories, .. } => match repositories.as_slice() {
                     [repository] => format!(
                         "Added the GitHub repository {}",
@@ -819,14 +791,14 @@ impl<S: Store> Workspace<S> {
                     format!("Created the Table {}", quoted(name))
                 }
                 Mutation::DuplicateTable { table: from, .. } => {
-                    format!("Duplicated the Table {}", table(self, from))
+                    format!("Duplicated the Table {}", table(from))
                 }
                 Mutation::AddTableView {
                     table: shown,
                     page: on,
                     ..
                 } => {
-                    format!("Added a View of {} to {}", table(self, shown), page(on))
+                    format!("Added a View of {} to {}", table(shown), page(on))
                 }
                 Mutation::SetViewTable {
                     page: on,
@@ -836,20 +808,20 @@ impl<S: Store> Workspace<S> {
                     format!(
                         "Changed the Table of a View on {} to {}",
                         page(on),
-                        table(self, to)
+                        table(to)
                     )
                 }
                 Mutation::SetViewTables { page: on, .. } => {
                     format!("Changed the Tables of a View on {}", page(on))
                 }
                 Mutation::DeleteTable { block } => {
-                    format!("Deleted the Table {}", table(self, block))
+                    format!("Deleted the Table {}", table(block))
                 }
                 Mutation::RenameDatabase { name, .. } => {
                     format!("Renamed a Table to {}", quoted(name))
                 }
                 Mutation::SetTableIcon { block, .. } => {
-                    format!("Changed the icon of {}", table(self, block))
+                    format!("Changed the icon of {}", table(block))
                 }
                 Mutation::AddField { block, .. }
                 | Mutation::AddIdField { block, .. }
@@ -864,26 +836,26 @@ impl<S: Store> Workspace<S> {
                 | Mutation::SetFieldKind { block, .. }
                 | Mutation::SetFieldSeveral { block, .. }
                 | Mutation::SetFieldFormat { block, .. } => {
-                    format!("Changed the fields of {}", table(self, block))
+                    format!("Changed the fields of {}", table(block))
                 }
                 Mutation::AddColumn { page: on, .. } => {
                     format!("Added a field to a View on {}", page(on))
                 }
                 Mutation::AddRow { block, .. } | Mutation::AddViewRow { block, .. } => {
-                    format!("Added a row to {}", table(self, block))
+                    format!("Added a row to {}", table(block))
                 }
                 Mutation::RemoveRow { block, .. } => {
-                    format!("Deleted a row of {}", table(self, block))
+                    format!("Deleted a row of {}", table(block))
                 }
                 Mutation::AddRows { block, rows } => {
-                    format!("Added {} rows to {}", rows.len(), table(self, block))
+                    format!("Added {} rows to {}", rows.len(), table(block))
                 }
                 Mutation::SetRows { block, sets } => {
                     let rows: usize = sets.iter().map(|(rows, _)| rows.len()).sum();
-                    format!("Changed {rows} rows of {}", table(self, block))
+                    format!("Changed {rows} rows of {}", table(block))
                 }
                 Mutation::RemoveRows { block, rows } => {
-                    format!("Deleted {} rows of {}", rows.len(), table(self, block))
+                    format!("Deleted {} rows of {}", rows.len(), table(block))
                 }
                 Mutation::MoveRows {
                     from,
@@ -892,20 +864,23 @@ impl<S: Store> Workspace<S> {
                     fields,
                     apart,
                 } => {
-                    let what = self.moved_name(reader, from, rows);
+                    let what = match rows.as_slice() {
+                        [row] => ToldName::Row(from.clone(), row.clone()).later(),
+                        rows => format!("{} rows", rows.len()),
+                    };
                     let apart = self.goes_apart(from, to, *apart).unwrap_or(*apart);
-                    let how = self.moved_fields(reader, from, fields, apart);
-                    let (from, to) = (table(self, from), table(self, to));
+                    let how = moved_fields(from, fields, apart);
+                    let (from, to) = (table(from), table(to));
                     format!("Moved {what} from {from} to {to}{how}")
                 }
                 Mutation::MoveRow { block, .. } | Mutation::MoveViewRow { block, .. } => {
-                    format!("Moved a row of {}", table(self, block))
+                    format!("Moved a row of {}", table(block))
                 }
                 Mutation::SetCell { block, .. } | Mutation::SetFirstCell { block, .. } => {
-                    format!("Changed a cell of {}", table(self, block))
+                    format!("Changed a cell of {}", table(block))
                 }
                 Mutation::SetCells { block, .. } | Mutation::ChangeValues { block, .. } => {
-                    format!("Changed cells of {}", table(self, block))
+                    format!("Changed cells of {}", table(block))
                 }
                 Mutation::CreateAutomation { setup } => {
                     format!("Created the Automation {}", quoted(&setup.name))
@@ -944,10 +919,10 @@ impl<S: Store> Workspace<S> {
                 Mutation::ProtectTable {
                     table: protected, ..
                 } => {
-                    format!("Protected {}", table(self, protected))
+                    format!("Protected {}", table(protected))
                 }
                 Mutation::UnprotectTable { table: protected } => {
-                    format!("Stopped protecting {}", table(self, protected))
+                    format!("Stopped protecting {}", table(protected))
                 }
                 Mutation::SetAgentRole { .. } => "Changed an agent's Role".into(),
                 Mutation::ProtectPage {

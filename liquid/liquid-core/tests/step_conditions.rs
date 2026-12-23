@@ -970,7 +970,7 @@ fn a_changed_condition_ends_the_consent_to_start_agents() {
     let is_low = d.is(&d.low);
     let setup = d.setup(vec![only_if(d.assign(), &d.priority, is_low)]);
     let request = Request {
-        actor: scribe,
+        actor: scribe.clone(),
         origin: Origin::Cli,
         mutation: CreateAutomation {
             setup: Box::new(setup),
@@ -982,6 +982,10 @@ fn a_changed_condition_ends_the_consent_to_start_agents() {
         described.contains("only if “Priority” is “Low”"),
         "{described}"
     );
+    let narrow = role(&mut d.w, Vec::new(), Vec::new());
+    allow_role(&mut d.w, narrow);
+    let told = told_in_proposals(&mut d.w, &scribe);
+    assert!(told.ends_with(", only under a condition"), "{told}");
 }
 
 #[test]

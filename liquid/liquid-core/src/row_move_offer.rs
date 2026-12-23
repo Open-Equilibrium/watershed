@@ -4,6 +4,7 @@ use crate::database::Database;
 use crate::joined::{self, Joined, Member, plain};
 use crate::row_move::{self, carried, fits, leaves_nothing};
 use crate::store::Store;
+use crate::told_name::ToldName;
 use crate::workspace::Workspace;
 use crate::{
     BlockId, Cell, Document, Error, Field, FieldId, FieldKind, FieldMove, OptionId, Permission,
@@ -357,7 +358,7 @@ impl<S: Store> Workspace<S> {
                 .map(|area| area.name.clone())
         });
         Ok(MoveOffer {
-            name: self.moved_name(Some(&Permission::Owner), from, rows),
+            name: self.moved_name(from, rows)?,
             title,
             fields,
             linking,
@@ -413,31 +414,34 @@ impl<S: Store> Workspace<S> {
         Ok(shown)
     }
 
-    pub(crate) fn moved_name(
-        &mut self,
-        reader: Option<&Permission>,
-        table: &BlockId,
-        rows: &[RowId],
-    ) -> String {
+    fn moved_name(&mut self, table: &BlockId, rows: &[RowId]) -> Result<String, Error> {
         let [row] = rows else {
-            return format!("{} rows", rows.len());
+            return Ok(format!("{} rows", rows.len()));
         };
-        let name = reader.and_then(|reader| {
-            let (table, row) = self.living(table, row).ok()?;
-            if !self.shows_table(reader, &table).ok()? {
-                return None;
+        let name = self.told_row(&Permission::Owner, table, row)?;
+        Ok(name.unwrap_or_else(|| "a row".to_owned()))
+    }
+
+    pub(crate) fn told_row(
+        &mut self,
+        reader: &Permission,
+        table: &BlockId,
+        row: &RowId,
+    ) -> Result<Option<String>, Error> {
+        let (table, row) = self.living(table, row)?;
+        if !self.shows_table(reader, &table)? {
+            return Ok(None);
+        }
+        let database = self.database(&table)?.ok_or(Error::NotFound)?;
+        let (_, index) = self.table_index(&table)?;
+        let shown = index.at(&row).ok_or(Error::NotFound)?.shown_id(&database);
+        Ok(match shown {
+            Some(id) => Some(id.to_string()),
+            None => {
+                let title = self.told_title(reader, &table, &row)?;
+                title.map(|title| format!("“{title}”"))
             }
-            let database = self.database(&table).ok()??;
-            let (_, index) = self.table_index(&table).ok()?;
-            match index.at(&row)?.shown_id(&database) {
-                Some(id) => Some(id.to_string()),
-                None => {
-                    let title = self.told_title(reader, &table, &row).ok()??;
-                    Some(format!("“{title}”"))
-                }
-            }
-        });
-        name.unwrap_or_else(|| "a row".to_owned())
+        })
     }
 
     pub(crate) fn matching_summary(
@@ -450,10 +454,13 @@ impl<S: Store> Workspace<S> {
         let target = self.database(to)?.ok_or(Error::NotFound)?;
         let mut parts = Vec::new();
         for (field, how) in fields {
-            let name = &source.field(field)?.name;
+            source.field(field)?;
+            let name = ToldName::Field(from.clone(), field.clone()).later();
             match how {
                 FieldMove::Into { field, .. } => {
-                    parts.push(format!("{name} → {}", target.field(field)?.name));
+                    target.field(field)?;
+                    let into = ToldName::Field(to.clone(), field.clone()).later();
+                    parts.push(format!("{name} → {into}"));
                 }
                 FieldMove::Add => parts.push(format!("{name} → a new field")),
                 FieldMove::Page => parts.push(format!("{name} → the Page")),
@@ -465,45 +472,35 @@ impl<S: Store> Workspace<S> {
             false => format!(" ({})", parts.join(", ")),
         })
     }
+}
 
-    pub(crate) fn moved_fields(
-        &mut self,
-        reader: Option<&Permission>,
-        from: &BlockId,
-        fields: &[(FieldId, FieldMove)],
-        apart: bool,
-    ) -> String {
-        let shows =
-            reader.is_none_or(|reader| self.shows_table(reader, from).is_ok_and(|shows| shows));
-        let source = self.database(from).ok().flatten().filter(|_| shows);
-        let count =
-            |found: fn(&FieldMove) -> bool| fields.iter().filter(|(_, how)| found(how)).count();
-        let matched = count(|how| matches!(how, FieldMove::Into { .. } | FieldMove::Add));
-        let written = count(|how| *how == FieldMove::Page);
-        let left: Vec<&str> = fields
-            .iter()
-            .filter(|(_, how)| *how == FieldMove::LeaveOut)
-            .filter_map(|(id, _)| Some(source.as_ref()?.field(id).ok()?.name.as_str()))
-            .collect();
-        let mut parts = Vec::new();
-        match matched {
-            0 => {}
-            1 => parts.push("1 field matched".to_owned()),
-            many => parts.push(format!("{many} fields matched")),
-        }
-        if written > 0 {
-            parts.push(format!("{written} written into the Page"));
-        }
-        if !left.is_empty() {
-            parts.push(format!("left out: {}", left.join(", ")));
-        }
-        if apart {
-            parts.push("without comments and earlier versions".to_owned());
-        }
-        match parts.is_empty() {
-            true => String::new(),
-            false => format!(" — {}", parts.join(", ")),
-        }
+pub(crate) fn moved_fields(from: &BlockId, fields: &[(FieldId, FieldMove)], apart: bool) -> String {
+    let count = |found: fn(&FieldMove) -> bool| fields.iter().filter(|(_, how)| found(how)).count();
+    let matched = count(|how| matches!(how, FieldMove::Into { .. } | FieldMove::Add));
+    let written = count(|how| *how == FieldMove::Page);
+    let left: Vec<String> = fields
+        .iter()
+        .filter(|(_, how)| *how == FieldMove::LeaveOut)
+        .map(|(field, _)| ToldName::Field(from.clone(), field.clone()).later())
+        .collect();
+    let mut parts = Vec::new();
+    match matched {
+        0 => {}
+        1 => parts.push("1 field matched".to_owned()),
+        many => parts.push(format!("{many} fields matched")),
+    }
+    if written > 0 {
+        parts.push(format!("{written} written into the Page"));
+    }
+    if !left.is_empty() {
+        parts.push(format!("left out: {}", left.join(", ")));
+    }
+    if apart {
+        parts.push("without comments and earlier versions".to_owned());
+    }
+    match parts.is_empty() {
+        true => String::new(),
+        false => format!(" — {}", parts.join(", ")),
     }
 }
 

@@ -7,6 +7,7 @@ use crate::Capability::Read;
 use crate::automation::{encode, field_text, fill};
 use crate::database::Database;
 use crate::store::{KeptKind, Store, Write};
+use crate::told_name::{ToldName, literal};
 use crate::{
     Actor, AreaId, Automation, AutomationId, AutomationSetup, BlockId, Error, FieldId, FieldKind,
     Mutation, Permission, RoleId, Row, RowId, Step, Workspace,
@@ -361,37 +362,33 @@ impl<S: Store> Workspace<S> {
         text.push_str(named(&assign.task, &database).trim());
         Ok(text)
     }
+}
 
-    pub(crate) fn assign_summary(&mut self, assign: &Assign) -> Result<String, Error> {
-        let host = &assign.host_name;
-        Ok(match &assign.to {
-            Assignee::Agent(agent) => format!("assigns rows to {} on {host}", agent.name),
-            Assignee::Thread(thread) => {
-                let access = match &thread.access {
-                    None => "no Workspace access".to_owned(),
-                    Some(access) => {
-                        let role = self.role(&access.role)?.setup.name;
-                        let whole = "the whole Workspace".to_owned();
-                        let area = match &access.area {
-                            None => whole,
-                            Some(area) => {
-                                let areas = self.areas()?;
-                                let known = areas.into_iter().find(|known| known.id == *area);
-                                format!("“{}”", known.map_or_else(String::new, |area| area.name))
-                            }
-                        };
-                        format!("Workspace access as “{role}” in {area}")
-                    }
-                };
-                format!(
-                    "assigns rows to a new thread in {} on {host} with {}, permissions {}, {access}",
-                    thread.project,
-                    thread.model.model,
-                    thread.permissions.label(),
-                )
-            }
-        })
-    }
+pub(crate) fn assign_summary(assign: &Assign) -> String {
+    let host = literal(&assign.host_name);
+    let thread = match &assign.to {
+        Assignee::Agent(agent) => {
+            return format!("assigns rows to {} on {host}", literal(&agent.name));
+        }
+        Assignee::Thread(thread) => thread,
+    };
+    let access = match &thread.access {
+        None => "no Workspace access".to_owned(),
+        Some(Access { role, area }) => {
+            let area = area.as_ref().map_or_else(
+                || "the whole Workspace".to_owned(),
+                |area| ToldName::Area(area.clone()).later(),
+            );
+            let role = ToldName::Role(role.clone()).later();
+            format!("Workspace access as {role} in {area}")
+        }
+    };
+    format!(
+        "assigns rows to a new thread in {} on {host} with {}, permissions {}, {access}",
+        literal(&thread.project),
+        literal(&thread.model.model),
+        thread.permissions.label(),
+    )
 }
 
 pub(crate) fn agent_field(database: &Database) -> Option<FieldId> {

@@ -326,6 +326,14 @@ pub fn allow_role(w: &mut Workspace, role: RoleId) {
     apply(w, grant).unwrap();
 }
 
+pub fn told_in_proposals(w: &mut Workspace, actor: &Actor) -> String {
+    let listed = w
+        .cli(actor.clone(), "proposals", serde_json::json!({}))
+        .unwrap()
+        .0;
+    listed[0]["description"].as_str().unwrap().to_owned()
+}
+
 pub fn allow_grant(
     w: &mut Workspace,
     thread: &str,

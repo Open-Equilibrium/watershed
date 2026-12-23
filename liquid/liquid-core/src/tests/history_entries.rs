@@ -88,7 +88,7 @@ fn computed(
         told.push((
             vec![id.clone()],
             w.title(
-                Some(&crate::Permission::Owner),
+                &crate::Permission::Owner,
                 &action.operation,
                 &titles,
                 &mut Known::of(&known),

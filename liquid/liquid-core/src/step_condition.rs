@@ -134,7 +134,7 @@ pub(crate) fn condition_text(fields: &[Field], condition: &Filter) -> String {
     format!("{} {said}", quoted(&field.name))
 }
 
-fn only_if_text(fields: &[Field], conditions: &[Filter]) -> String {
+pub(crate) fn only_if_text(fields: &[Field], conditions: &[Filter]) -> String {
     let said: Vec<_> = conditions
         .iter()
         .map(|condition| condition_text(fields, condition))
@@ -195,20 +195,6 @@ impl<S: Store> Workspace<S> {
                 Ok(this.unmet(&table, row, &step.only_if)?.is_none())
             }),
         }
-    }
-
-    pub(crate) fn assign_condition(&mut self, setup: &AutomationSetup) -> Result<String, Error> {
-        let (Some(trigger), Some((_, step))) = (&setup.trigger, setup.assign_step()) else {
-            return Ok(String::new());
-        };
-        if step.only_if.is_empty() {
-            return Ok(String::new());
-        }
-        let database = self.database(trigger.table())?.ok_or(Error::NotFound)?;
-        Ok(format!(
-            ", {}",
-            only_if_text(&database.fields, &step.only_if)
-        ))
     }
 
     pub fn test_plan(&mut self, automation: &AutomationId) -> Result<TestPlan, Error> {

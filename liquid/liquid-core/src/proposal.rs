@@ -4,18 +4,20 @@ use liquid_channel::MAX_CHANGE_BYTES;
 use serde::{Deserialize, Serialize};
 
 use crate::agent::{scope_of, sensitive_kind};
+use crate::assign::assign_summary;
 use crate::clock::now_ms;
 use crate::model;
 use crate::references::references;
-use crate::revision::{Known, quoted};
+use crate::revision::Known;
 use crate::role::Scope;
 use crate::store::Store;
+use crate::told_name::{ToldName, literal};
 use crate::workspace::Written;
 use crate::workspace_commit::Turn;
 use crate::{
-    Action, ActionId, Actor, Applied, AreaId, BlockId, Capability, Changed, Created, Document,
-    Error, Limit, Mutation, Operation, Origin, PageId, Permission, Place, ProposalId, RowId,
-    Sensitive, Worker, Workspace,
+    Action, ActionId, Actor, Applied, AreaId, AutomationSetup, BlockId, Capability, Changed,
+    Created, Document, Error, Limit, Mutation, Operation, Origin, PageId, Permission, Place,
+    ProposalId, RowId, Sensitive, Worker, Workspace,
 };
 
 pub(crate) const PROPOSALS: &str = "proposals";
@@ -209,6 +211,20 @@ fn hostless(actor: &Actor) -> bool {
     }
 }
 
+fn assigning(setup: &AutomationSetup) -> String {
+    let Some(assign) = setup.assigns() else {
+        return String::new();
+    };
+    let when = match (&setup.trigger, setup.assign_step()) {
+        (Some(trigger), Some((_, step))) if !step.only_if.is_empty() => {
+            let condition = ToldName::Condition(trigger.table().clone(), step.only_if.clone());
+            format!(", {}", condition.later())
+        }
+        _ => String::new(),
+    };
+    format!("; it {}{when}", assign_summary(assign))
+}
+
 impl<S: Store> Workspace<S> {
     pub fn proposals(&mut self) -> Result<Vec<Proposal>, Error> {
         self.proposals_for(&Permission::Owner)
@@ -216,21 +232,10 @@ impl<S: Store> Workspace<S> {
 
     pub(crate) fn proposals_for(&mut self, reader: &Permission) -> Result<Vec<Proposal>, Error> {
         let mut proposals = self.stored_proposals()?;
-        for proposal in &mut proposals {
-            let mut moves = false;
-            let mut shown = true;
-            for step in &proposal.steps {
-                if let Mutation::MoveRows { from, to, .. } = &step.mutation {
-                    moves = true;
-                    shown &= self.shows_table(reader, from)? && self.shows_table(reader, to)?;
-                }
-            }
-            if moves
-                && shown
-                && let Ok(told) =
-                    self.described(Some(reader), &proposal.steps, proposal.run.as_ref())
-            {
-                proposal.description = told;
+        if !proposals.is_empty() {
+            let titles = self.page_titles()?;
+            for proposal in &mut proposals {
+                proposal.description = self.told(reader, &proposal.description, &titles);
             }
         }
         Ok(proposals)
@@ -313,67 +318,54 @@ impl<S: Store> Workspace<S> {
 
     fn described(
         &mut self,
-        reader: Option<&Permission>,
         steps: &[Staged],
         run: Option<&(BlockId, String)>,
     ) -> Result<String, Error> {
-        let titles = self.page_titles()?;
-        let summary: Vec<String> = steps
-            .iter()
-            .map(|step| {
-                self.title(
-                    reader,
-                    &Operation::Mutation(step.mutation.clone()),
-                    &titles,
-                    &mut Known::default(),
-                )
-            })
-            .collect();
+        let mut summary = Vec::new();
+        for step in steps {
+            let operation = Operation::Mutation(step.mutation.clone());
+            summary.push(self.nameless_title(&operation, &mut Known::default()));
+        }
         let mut summary = summary.join("; ");
         for step in steps {
-            if let Mutation::CreateAutomation { setup } | Mutation::SetAutomation { setup, .. } =
-                &step.mutation
-                && let Some(assign) = setup.assigns()
-            {
-                let when = self.assign_condition(setup)?;
-                summary = format!("{summary}; it {}{when}", self.assign_summary(assign)?);
-            }
-            if let Mutation::CreatePageFrom {
-                template,
-                parent: Some(page),
-                ..
-            }
-            | Mutation::InsertTemplate { template, page, .. } = &step.mutation
-                && let Some(joined) = self.under(page)?.template
-            {
-                summary = format!(
-                    "{summary}; it becomes part of the template {}{}",
-                    quoted(&joined),
-                    self.template_summary(template)?
-                );
-            } else if let Mutation::CreatePageFrom { template, .. }
-            | Mutation::InsertTemplate { template, .. } = &step.mutation
-            {
-                summary = format!("{summary}{}", self.template_summary(template)?);
-            }
-            if let Mutation::MoveRows {
-                from, to, fields, ..
-            } = &step.mutation
-            {
-                summary.push_str(&self.matching_summary(from, to, fields)?);
+            match &step.mutation {
+                Mutation::CreateAutomation { setup } | Mutation::SetAutomation { setup, .. } => {
+                    summary.push_str(&assigning(setup));
+                }
+                Mutation::CreatePageFrom {
+                    template, parent, ..
+                } => {
+                    summary.push_str(&self.made_from(template, parent.as_ref())?);
+                }
+                Mutation::InsertTemplate { template, page, .. } => {
+                    summary.push_str(&self.made_from(template, Some(page))?);
+                }
+                Mutation::MoveRows {
+                    from, to, fields, ..
+                } => summary.push_str(&self.matching_summary(from, to, fields)?),
+                _ => {}
             }
         }
         Ok(match run {
             Some((app, action)) => {
-                let name = self
-                    .apps()?
-                    .into_iter()
-                    .find(|entry| entry.id == *app)
-                    .map_or_else(String::new, |entry| entry.name);
-                format!("Run {action} of {name}: {summary}")
+                let app = ToldName::App(app.clone()).later();
+                format!("Run {} of {app}: {summary}", literal(action))
             }
             None => summary,
         })
+    }
+
+    fn made_from(&mut self, template: &PageId, within: Option<&PageId>) -> Result<String, Error> {
+        let joined = match within {
+            Some(page) => self.template_of(page)?,
+            None => None,
+        };
+        let joined = joined.map(|joined| {
+            let joined = ToldName::Page(joined).later();
+            format!("; it becomes part of the template {joined}")
+        });
+        let made = ToldName::MadeFrom(template.clone()).later();
+        Ok(joined.unwrap_or_default() + &made)
     }
 
     pub(crate) fn propose_staged(
@@ -392,7 +384,7 @@ impl<S: Store> Workspace<S> {
         }) {
             return Err(Error::NotAllowed);
         }
-        let description = self.described(None, &steps, run.as_ref())?;
+        let description = self.described(&steps, run.as_ref())?;
         let proposal = Proposal {
             id: ProposalId::new()?,
             actor: actor.clone(),
