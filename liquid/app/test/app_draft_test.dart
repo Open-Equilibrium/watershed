@@ -113,10 +113,6 @@ void main() {
     await _openDraft(tester, connects: true);
 
     await tap(tester, find.text('Review changes'));
-    await tester.runAsync(
-      () => Future<void>.delayed(const Duration(milliseconds: 200)),
-    );
-    await tester.pumpAndSettle();
 
     expect(find.byKey(const Key('review connection workouts')), findsOneWidget);
     expect(

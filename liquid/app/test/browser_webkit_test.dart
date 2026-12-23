@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/browser/browser_engine.dart';
+import 'package:liquid/src/browser/browser_profiles.dart';
 import 'package:liquid/src/browser/browser_webkit.dart';
 
 void main() {
@@ -103,6 +104,34 @@ void main() {
       expect(told.last.$1.failure, isNull);
     },
   );
+
+  test('the question about an unencrypted website brings its words, and the '
+      'answer goes back', () async {
+    engine.requests.listen((request) {
+      if (request is! BrowserDialog) return;
+      expect(request.kind, BrowserDialogKind.unencrypted);
+      expect(request.title, 'huts.example is not encrypted');
+      expect(request.action, 'Load anyway');
+      expect(request.url, Uri.parse('http://huts.example/in'));
+      request.answer(accept: true);
+    });
+    final answer = await native('dialog', {
+      'kind': 'unencrypted',
+      'host': 'huts.example',
+      'text': 'Others can read it.',
+      'filled': '',
+      'again': false,
+      'silence': false,
+      'focused': true,
+      'title': 'huts.example is not encrypted',
+      'action': 'Load anyway',
+      'url': 'http://huts.example/in',
+    });
+    expect((answer! as Map<Object?, Object?>)['accept'], isTrue);
+    final allowed = BrowserProfileData.allowed.first;
+    await native('allowed', {'profile': 'default', 'host': 'huts.example'});
+    expect(await allowed, (profile: 'default', host: 'huts.example'));
+  });
 
   test('a load that was only stopped is no failure', () async {
     await status(

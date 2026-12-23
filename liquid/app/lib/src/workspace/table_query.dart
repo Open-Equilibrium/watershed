@@ -93,6 +93,8 @@ String? filterLabel(
     .contains => '$name contains ${value?.text ?? ''}',
     .thisRow => '$name is this row',
     .between => '$name from ${value?.text ?? ''} to ${filter.until}',
+    .isNot when value?.kind == .select =>
+      '$name is not ${field.options.byId(value!.text)?.name ?? 'a removed option'}',
     .isNot || .above || .below => null,
     .is_ => switch (value?.kind) {
       .number when field.kind == .id =>
@@ -104,7 +106,7 @@ String? filterLabel(
         null => '$name is ${value.text}',
       },
       .select =>
-        '$name is ${field.options.where((option) => option.id == value!.text).firstOrNull?.name ?? 'a removed option'}',
+        '$name is ${field.options.byId(value!.text)?.name ?? 'a removed option'}',
       _ => '$name is ${value?.text ?? ''}',
     },
   };
@@ -424,6 +426,7 @@ class _FilterEditorState() extends State<FilterEditor> {
       .empty,
       .notEmpty,
     ],
+    .select => const [.is_, .isNot, .empty, .notEmpty],
     .link when widget.offersThisRow(field) || _shownThisRow(field) => const [
       .thisRow,
       .is_,
@@ -567,7 +570,8 @@ class _FilterEditorState() extends State<FilterEditor> {
   }
 
   BridgeFilter? _built() {
-    final needsValue = _several || _match == .is_ || _match == .contains;
+    final needsValue =
+        _several || _match == .is_ || _match == .isNot || _match == .contains;
     final value = _types ? _parsed() : _value;
     if (needsValue && (value == null || value.kind == .empty)) {
       return null;
@@ -685,7 +689,7 @@ class _FilterEditorState() extends State<FilterEditor> {
           ),
       ]);
     }
-    if (_match != .is_) return const SizedBox.shrink();
+    if (_match != .is_ && _match != .isNot) return const SizedBox.shrink();
     final choices = _field.kind == .checkbox
         ? [
             for (final (checked, label) in const [

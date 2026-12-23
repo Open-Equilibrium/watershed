@@ -428,6 +428,8 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
 
   Future<void> setReadThrough({required String sourceId, String? host});
 
+  Future<void> setZone({required List<BridgeZoneOffset> offsets});
+
   Future<BridgeSourceFile> sourceFile({
     required String sourceId,
     required String inside,
@@ -499,5 +501,5 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
     required String to,
   });
 
-  Future<List<BridgeVersion>> versions({required String page});
+  BridgeReader versionsReader({required String page});
 }

@@ -2,7 +2,7 @@ use flutter_rust_bridge::frb;
 
 use super::automation::{BridgeAutomationSetup, BridgeRan, BridgeWorkspaceAutomation};
 use super::calculation::{BridgeLine, BridgeLineSetup};
-use super::chart::{BridgeChart, BridgeChartSetup};
+use super::chart::{BridgeChart, BridgeChartMoves, BridgeChartSetup};
 use super::conversation::{BridgeConversation, BridgeConversationThread};
 use super::database::{
     BridgeCell, BridgeComputed, BridgeDatabase, BridgeFieldCell, BridgeFieldKind, BridgeFieldTotal,
@@ -292,6 +292,7 @@ pub enum BridgeQueryKind {
     AppDraft,
     IdAtEnd,
     IdOffer,
+    ChartMoves,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -333,6 +334,7 @@ pub struct BridgeQuery {
     pub field_kind: Option<BridgeFieldKind>,
     #[frb(default = false)]
     pub several: bool,
+    pub step: Option<String>,
     pub sub: Option<BridgeSubGrouping>,
 }
 
@@ -612,6 +614,9 @@ pub struct BridgeAnswer {
     pub chart: Option<BridgeChart>,
     pub conversation: Option<BridgeConversation>,
     pub follows: Vec<BridgeResource>,
+    #[frb(default = "const []")]
+    pub drawn_from: Vec<BridgeChange>,
+    pub moves: Option<BridgeChartMoves>,
     pub automations: Vec<BridgeWorkspaceAutomation>,
     pub roles: Vec<BridgeRole>,
     pub allows: Vec<BridgeRoleAllows>,

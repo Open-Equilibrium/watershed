@@ -13,6 +13,7 @@ import 'package:liquid/src/workspace/css/css_svg_place.dart';
 import 'package:liquid/src/workspace/css/css_view.dart';
 
 import 'css_kit.dart';
+import 'focus_kit.dart';
 
 const _block = {'display': 'block', 'height': 50};
 const _glass = {
@@ -287,12 +288,11 @@ void main() {
       ],
     );
     final images = kit.state.scene.ink.images;
-    for (var tries = 0; tries < 50 && images('small.png') == null; tries++) {
-      await tester.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 20)),
-      );
-    }
-    await tester.pump();
+    await answer(
+      tester,
+      'The end of every decoding',
+      () => images('small.png') != null && !kit.state.loading,
+    );
     expect(images('small.png')?.width, 8);
     expect(images('turned.png')?.width, 8);
     expect(images('bomb.png'), isNull);

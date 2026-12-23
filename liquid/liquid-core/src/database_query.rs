@@ -5,6 +5,7 @@ use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 
+use crate::chart_axis::{date_of, day_of};
 use crate::database::{self, Database, Index, Indexed, Row, valid_date};
 use crate::grouping::{self, Group, Places, SubGrouping, SubGroups};
 use crate::shown_id;
@@ -40,21 +41,11 @@ pub enum GroupUnit {
 
 impl GroupUnit {
     pub(crate) fn start(self, date: &str) -> String {
-        let (year, month, day) = civil(date);
-        match self {
-            Self::Day => date.to_string(),
-            Self::Month => format!("{year:04}-{month:02}-01"),
-            Self::Week => {
-                let days = days_from_civil(year, month, day);
-                let monday = days - (days + 3).rem_euclid(7);
-                let (year, month, day) = civil_from_days(monday);
-                format!("{year:04}-{month:02}-{day:02}")
-            }
-        }
+        date_of(self.first_day(day_of(date)))
     }
 }
 
-fn civil(date: &str) -> (i64, i64, i64) {
+pub(crate) fn civil(date: &str) -> (i64, i64, i64) {
     let mut parts = date.split('-').map(|part| part.parse::<i64>().unwrap_or(0));
     (
         parts.next().unwrap_or(0),
@@ -63,7 +54,7 @@ fn civil(date: &str) -> (i64, i64, i64) {
     )
 }
 
-fn days_from_civil(year: i64, month: i64, day: i64) -> i64 {
+pub(crate) fn days_from_civil(year: i64, month: i64, day: i64) -> i64 {
     let year = if month <= 2 { year - 1 } else { year };
     let era = year.div_euclid(400);
     let of_era = year - era * 400;
@@ -72,7 +63,7 @@ fn days_from_civil(year: i64, month: i64, day: i64) -> i64 {
     era * 146_097 + of_era_days - 719_468
 }
 
-fn civil_from_days(days: i64) -> (i64, i64, i64) {
+pub(crate) fn civil_from_days(days: i64) -> (i64, i64, i64) {
     let days = days + 719_468;
     let era = days.div_euclid(146_097);
     let of_era = days - era * 146_097;

@@ -213,7 +213,7 @@ class _ServerBrowserTabState() extends State<ServerBrowserTab> {
                     onError: widget.onError,
                     search: widget.defaults.searchTemplate,
                     onKeyEvent: _leaveAddress,
-                    navigate: (url) {
+                    navigate: (url, {required guessed}) {
                       _view.send({'type': 'navigate', 'url': url.toString()});
                       _pageFocus.requestFocus();
                     },

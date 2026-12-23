@@ -640,7 +640,7 @@ impl<S: Store> Workspace<S> {
         if !crate::model::has_all(doc, &target) {
             return Err(Error::Purged);
         }
-        let then = doc.fork_at(&target)?;
+        let then = crate::model::as_of(doc, &target)?;
         let files = read_files(&then, &ROOT)?;
         Ok((
             action,

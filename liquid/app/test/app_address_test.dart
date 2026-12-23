@@ -150,7 +150,6 @@ void main() {
   ) async {
     var kit = await shown(tester);
     await tester.tapAt(link(tester));
-    await tester.runAsync(() => Future<void>.delayed(.zero));
     pressLife = .zero;
     addTearDown(() => pressLife = const Duration(seconds: 5));
     await answered(kit);

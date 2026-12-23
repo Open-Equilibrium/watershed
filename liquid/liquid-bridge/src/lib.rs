@@ -7,6 +7,7 @@ mod app_asset;
 mod app_query;
 mod app_view;
 mod channel;
+mod charts;
 mod convert;
 mod following;
 #[allow(clippy::unwrap_used)]

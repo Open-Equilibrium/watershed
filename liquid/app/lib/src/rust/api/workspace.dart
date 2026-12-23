@@ -96,6 +96,8 @@ class BridgeAnswer {
   final BridgeChart? chart;
   final BridgeConversation? conversation;
   final List<BridgeResource> follows;
+  final List<BridgeChange> drawnFrom;
+  final BridgeChartMoves? moves;
   final List<BridgeWorkspaceAutomation> automations;
   final List<BridgeRole> roles;
   final List<BridgeRoleAllows> allows;
@@ -136,6 +138,8 @@ class BridgeAnswer {
     this.chart,
     this.conversation,
     required this.follows,
+    this.drawnFrom = const [],
+    this.moves,
     required this.automations,
     required this.roles,
     required this.allows,
@@ -178,6 +182,8 @@ class BridgeAnswer {
       chart.hashCode ^
       conversation.hashCode ^
       follows.hashCode ^
+      drawnFrom.hashCode ^
+      moves.hashCode ^
       automations.hashCode ^
       roles.hashCode ^
       allows.hashCode ^
@@ -222,6 +228,8 @@ class BridgeAnswer {
           chart == other.chart &&
           conversation == other.conversation &&
           follows == other.follows &&
+          drawnFrom == other.drawnFrom &&
+          moves == other.moves &&
           automations == other.automations &&
           roles == other.roles &&
           allows == other.allows &&
@@ -1282,6 +1290,7 @@ class BridgeQuery {
   final List<String> tables;
   final BridgeFieldKind? fieldKind;
   final bool several;
+  final String? step;
   final BridgeSubGrouping? sub;
 
   const BridgeQuery({
@@ -1303,6 +1312,7 @@ class BridgeQuery {
     this.tables = const [],
     this.fieldKind,
     this.several = false,
+    this.step,
     this.sub,
   });
 
@@ -1326,6 +1336,7 @@ class BridgeQuery {
       tables.hashCode ^
       fieldKind.hashCode ^
       several.hashCode ^
+      step.hashCode ^
       sub.hashCode;
 
   @override
@@ -1351,6 +1362,7 @@ class BridgeQuery {
           tables == other.tables &&
           fieldKind == other.fieldKind &&
           several == other.several &&
+          step == other.step &&
           sub == other.sub;
 }
 
@@ -1391,6 +1403,7 @@ enum BridgeQueryKind {
   appDraft,
   idAtEnd,
   idOffer,
+  chartMoves,
 }
 
 class BridgeResource {

@@ -6,9 +6,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/browser_address_text.dart';
 import 'package:liquid/src/agent/browser_annotation_box.dart';
 import 'package:liquid/src/agent/browser_tab.dart';
+import 'package:liquid/src/browser/browser_defaults.dart';
 import 'package:liquid/src/browser/browser_engine.dart';
+import 'package:liquid/src/browser/browser_failure.dart';
 import 'package:liquid/src/browser/browser_history.dart';
 import 'package:liquid/src/browser/browser_pick.dart';
+import 'package:liquid/src/browser/browser_profiles.dart';
 import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/rust/api/details.dart';
 import 'package:liquid/src/theme/icons.dart';
@@ -26,6 +29,7 @@ void main() {
   late List<Uri> opened;
   late List<BrowserPickSubmitted> annotated;
   late List<String> notes;
+  final askedAgain = <String>[];
   late BrowserHistory history;
   late List<String> attached;
   late List<(int, Uri)> captured;
@@ -55,6 +59,10 @@ void main() {
     },
     onAttach: attached.add,
     onFloat: () => floats++,
+    defaults: BrowserDefaults(
+      profiles: const BrowserProfiles().withPlain('default', 'huts.example'),
+    ),
+    onAskAgain: askedAgain.add,
   );
 
   Future<void> showTab(
@@ -150,6 +158,96 @@ void main() {
     if (device) await choose(tester, 'Show device toolbar');
     if (annotate) await tap(tester, find.byKey(const Key('browser annotate')));
   }
+
+  testWidgets('an address without a scheme may fall back to HTTP, also after a '
+      'failure, and a near one goes there at once', (tester) async {
+    await show(tester);
+    await typeAddress(tester, 'huts.example');
+    expect(engine.loads.last, Uri.parse('https://huts.example'));
+    expect(engine.guesses.last, isTrue);
+    engine.navigated(
+      BrowserStatus(
+        wished: engine.loads.last,
+        failure: const BrowserFailure('ERR_INTERNET_DISCONNECTED', 'offline'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tap(tester, find.text('Reload'));
+    expect(engine.loads, hasLength(2));
+    expect(engine.guesses.last, isTrue);
+    await typeAddress(tester, 'https://huts.example');
+    expect(engine.guesses.last, isFalse);
+    engine.failed(engine.loads.last, code: -1004);
+    await tester.pumpAndSettle();
+    await tap(tester, find.text('Reload'));
+    expect(engine.loads, hasLength(4));
+    expect(engine.guesses.last, isFalse);
+    await typeAddress(tester, '192.168.1.20:8123/home');
+    expect(engine.loads.last, Uri.parse('http://192.168.1.20:8123/home'));
+    expect(engine.guesses.last, isFalse);
+    await typeAddress(tester, '192.168.1.20:443');
+    expect(engine.loads.last, Uri.parse('https://192.168.1.20'));
+    expect(engine.guesses.last, isFalse);
+  });
+
+  testWidgets('Open in system browser opens what the tab shows, or what an '
+      'open question is about', (tester) async {
+    await show(tester);
+    engine.navigated(BrowserStatus(url: Uri.parse('https://a.example/')));
+    await tester.pumpAndSettle();
+    final button = find.byTooltip('Open in system browser');
+    await tap(tester, button);
+    engine.ask(
+      BrowserDialog(
+        kind: .unencrypted,
+        host: 'huts.example',
+        text: 'Others can read it.',
+        title: 'huts.example is not encrypted',
+        action: 'Load anyway',
+        url: Uri.parse('http://huts.example/in'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tap(tester, button);
+    await tap(tester, find.text('Cancel'));
+    await tap(tester, button);
+    expect(
+      [for (final url in opened) '$url'],
+      ['https://a.example/', 'http://huts.example/in', 'https://a.example/'],
+    );
+  });
+
+  testWidgets('the address field says Not secure for HTTP outside this '
+      'computer', (tester) async {
+    await show(tester);
+    for (final (address, marked) in [
+      ('http://huts.example/', true),
+      ('http://192.168.1.20/', true),
+      ('https://huts.example/', false),
+      ('http://localhost:5173/', false),
+    ]) {
+      engine.navigated(BrowserStatus(url: Uri.parse(address)));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Not secure'),
+        marked ? findsOneWidget : findsNothing,
+        reason: address,
+      );
+    }
+  });
+
+  testWidgets('the menu takes the permission of the shown website back', (
+    tester,
+  ) async {
+    await show(tester);
+    engine.navigated(BrowserStatus(url: Uri.parse('http://www.huts.example/')));
+    await openMenu(tester);
+    expectNone(find.textContaining('Ask again for'));
+    await key(tester, .escape);
+    engine.navigated(BrowserStatus(url: Uri.parse('http://huts.example/')));
+    await choose(tester, 'Ask again for huts.example');
+    expect(askedAgain, ['huts.example']);
+  });
 
   testWidgets('the … menu hard reloads an open page past the cache, and clears '
       'cookies and the cache without reloading', (tester) async {

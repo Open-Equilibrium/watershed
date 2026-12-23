@@ -5,10 +5,10 @@ mod common;
 use common::*;
 use liquid_core::{
     Actor, AgentProfileId, Allows, Applied, AreaId, AutomationSetup, AutomationStep, BlockId,
-    Capability, Cell, ChartSource, ChartValue, Created, Error, FieldId, FieldKind, Filter, Grant,
-    LIQUID_AI, LineSetup, LineStyle, Match, Mutation, OTHER_AGENTS, Operation, Origin, PAGE_LINK,
-    PageId, Permission, Place, Proposal, ProposalId, Purge, Request, RoleSetup, SectionEdit,
-    Sensitive, Shown, Step, Target, Template, TextMark, Trigger,
+    Capability, Cell, ChartSetup, ChartSource, ChartValue, Created, Error, FieldId, FieldKind,
+    Filter, Grant, LIQUID_AI, LineSetup, LineStyle, Match, Mutation, OTHER_AGENTS, Operation,
+    Origin, PAGE_LINK, PageId, Permission, Place, Proposal, ProposalId, Purge, Request, RoleSetup,
+    SectionEdit, Sensitive, Shown, Step, Target, Template, TextMark, Trigger,
 };
 use serde_json::json;
 
@@ -608,6 +608,18 @@ fn derived_fields_hide_every_unreadable_reference_from_writes_reads_sorts_and_fi
             ChartValue::Count,
         ),
         formula(&t, &probe, format!("{{{other}.{remote}.{remote_line}}}")),
+        Mutation::SetChart {
+            page: page.clone(),
+            block: direct.clone(),
+            setup: ChartSetup {
+                source: Some(ChartSource::Table(t.clone())),
+                filters: vec![Filter {
+                    field: related.clone(),
+                    matches: Match::NotEmpty,
+                }],
+                ..Default::default()
+            },
+        },
     ];
     office.assign(vec![office.local(EDIT)]);
     let actor = scribe(&mut office.w, Template::CanManage);
@@ -1013,4 +1025,98 @@ fn every_change_of_a_row_page_needs_the_rights_of_its_table() {
     let on_page = json!({"page": page, "name": "Habits"});
     let refused = w.cli(scribe, "app new", on_page).unwrap_err();
     assert_eq!(refused.code, "app");
+}
+
+#[test]
+fn a_chart_is_read_whole_or_not_at_all() {
+    let mut office = Office::new();
+    let (page, expenses) = (office.page.clone(), office.expenses.clone());
+    let archive = area(&mut office.w, "Archive");
+    let w = &mut office.w;
+    let secret = table_in_area(w, &archive, "Secret");
+    let cost = field(w, &expenses, "Cost", FieldKind::Number);
+    let payroll = field(w, &expenses, "Payroll", FieldKind::Link);
+    let link = Mutation::SetFieldLink {
+        block: expenses.clone(),
+        field: payroll.clone(),
+        table: Some(secret.clone()),
+    };
+    apply(w, link).unwrap();
+    let expense = row(w, &expenses);
+    set_cell(w, &expenses, &expense, &cost, Cell::Number(42.0));
+    let hidden = row(w, &secret);
+    set_cell(w, &expenses, &expense, &payroll, Cell::Links(vec![hidden]));
+    let total = ChartSetup {
+        source: Some(ChartSource::Table(expenses)),
+        value: ChartValue::Sum(cost),
+        ..Default::default()
+    };
+    let paid = vec![Filter {
+        field: payroll,
+        matches: Match::NotEmpty,
+    }];
+    let over_time = ChartSetup {
+        over_time: true,
+        ..total.clone()
+    };
+    let setups = [
+        (total.clone(), true),
+        (over_time.clone(), true),
+        (
+            ChartSetup {
+                filters: paid.clone(),
+                ..total
+            },
+            false,
+        ),
+        (
+            ChartSetup {
+                filters: paid,
+                ..over_time
+            },
+            false,
+        ),
+        (
+            ChartSetup {
+                source: Some(ChartSource::Table(secret)),
+                over_time: true,
+                ..Default::default()
+            },
+            false,
+        ),
+    ];
+    let setups = setups.map(|(setup, open)| {
+        let block = chart_block(w, &page);
+        let set = Mutation::SetChart {
+            page: page.clone(),
+            block: block.clone(),
+            setup,
+        };
+        apply(w, set).unwrap();
+        (
+            json!({"page": page.to_string(), "chart": block.to_string()}),
+            open,
+        )
+    });
+    office.assign(vec![office.local(READ)]);
+    let actor = scribe(&mut office.w, Template::CanView);
+    let read = |w: &mut Workspace, actor: &Actor, asked: &serde_json::Value| {
+        w.cli(actor.clone(), "chart read", asked.clone())
+            .map(|(answer, _)| answer)
+    };
+    for (asked, open) in &setups {
+        let full = read(&mut office.w, &owner(), asked).unwrap();
+        assert_eq!(full["points"].as_array().unwrap().len(), 1, "{full}");
+        match read(&mut office.w, &actor, asked) {
+            Ok(answer) => assert!(*open && answer == full, "{answer}"),
+            Err(failure) => {
+                assert!(!open, "{asked}");
+                assert_eq!(failure.code, "denied");
+                assert_eq!(
+                    failure.error,
+                    "The agent's Role does not allow Read on that item."
+                );
+            }
+        }
+    }
 }

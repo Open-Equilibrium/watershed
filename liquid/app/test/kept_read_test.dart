@@ -33,6 +33,7 @@ void main() {
     pages: [for (final id in pages) _page(id)],
     paragraphs: const [],
     pending: const [],
+    versions: const [],
   );
 
   test('parts change the kept list in place, a long one in several', () async {

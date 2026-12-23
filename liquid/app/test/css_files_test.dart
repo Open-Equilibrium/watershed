@@ -14,6 +14,7 @@ import 'package:liquid/src/workspace/css/css_view.dart';
 
 import 'css_conformance/live.dart';
 import 'css_kit.dart';
+import 'focus_kit.dart';
 
 const _block = {'display': 'block', 'font-size': 10, 'line-height': 1};
 
@@ -75,22 +76,16 @@ final class _Field(final WidgetTester tester) {
   }
 
   Future<void> ask({bool many = false, String accept = ''}) async {
+    final (opened, got) = (dialog.asked.length, given.length);
     kit.tell({
       'asks': [
         [++_ask, 7, 'choose', many, accept],
       ],
     });
-    await settle();
-  }
-
-  Future<void> settle() async {
-    for (var turn = 0; turn < 8; turn++) {
-      await tester.pump();
-      await tester.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 5)),
-      );
-    }
     await tester.pump();
+    await tester.pump();
+    if (dialog.asked.length == opened || dialog.held != null) return;
+    await answer(tester, 'The chosen files', () => given.length > got);
   }
 
   Future<void> choose(List<String> paths, {bool many = false}) async {
@@ -103,11 +98,15 @@ final class _Field(final WidgetTester tester) {
     for (final event in kit.events('onFiles')) event['files'],
   ];
 
-  Future<Map<String, Object?>?> read(List<int> wanted) async {
+  Future<Map<String, Object?>> read(List<int> wanted) async {
     final before = kit.asked('read').length;
     kit.tell({'read': wanted});
-    await settle();
-    return kit.asked('read').skip(before).firstOrNull;
+    await answer(
+      tester,
+      'The part of the file',
+      () => kit.asked('read').length > before,
+    );
+    return kit.asked('read')[before];
   }
 }
 
@@ -233,23 +232,27 @@ void main() {
     final id = _idOf(field.given.single);
     expect(field.kit.asked('read'), isEmpty);
     final first = await field.read([1, id, 0]);
-    expect(base64Decode(first!['data']! as String), bytes.take(filePart));
+    expect(base64Decode(first['data']! as String), bytes.take(filePart));
     expect(first['read'], [1, id, 0]);
     expect(first['more'], isTrue);
-    expect(await field.read([1, id, 0]), isNull);
+    field.kit.tell({
+      'read': [1, id, 0],
+    });
     final last = await field.read([1, id, filePart]);
-    expect(base64Decode(last!['data']! as String), bytes.skip(filePart));
+    expect(last['read'], [1, id, filePart]);
+    expect(base64Decode(last['data']! as String), bytes.skip(filePart));
     expect(last['more'], isFalse);
     for (final wanted in [
       [2, id + 1, 0],
       [3, id, filePart + 6],
     ]) {
       final refused = await field.read(wanted);
-      expect(refused!['read'], wanted);
+      expect(refused['read'], wanted);
       expect(refused.containsKey('data'), isFalse);
     }
     File(path).writeAsBytesSync([1]);
-    expect((await field.read([4, id, 0]))!.containsKey('data'), isFalse);
+    expect((await field.read([4, id, 0])).containsKey('data'), isFalse);
+    expect(field.kit.asked('read'), hasLength(5));
   });
 
   testWidgets('a reopened or closed App has lost its files', (tester) async {
@@ -281,16 +284,19 @@ void main() {
     );
     await tester.pump();
     final gone = await field.read([1, id, 0]);
-    expect(gone!.containsKey('data'), isFalse);
+    expect(gone.containsKey('data'), isFalse);
 
-    field.dialog.held = Completer();
+    field.dialog
+      ..chosen = []
+      ..held = Completer();
     await field.press(0);
     await field.ask();
     expect(field.dialog.asked, hasLength(2));
     final sent = field.kit.workspace.sent.length;
     await tester.pumpWidget(const SizedBox());
     field.dialog.held!.complete();
-    await field.settle();
+    await tester.pump();
+    expect(CssFiles.asking, isFalse);
     expect(field.kit.workspace.sent, hasLength(sent));
   });
 
