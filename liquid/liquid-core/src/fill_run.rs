@@ -243,10 +243,14 @@ impl<S: Store> Workspace<S> {
                 Some(row) if rows.len() == 1 => format!("{table} {row} "),
                 _ => format!("{table} "),
             };
-            for mut run in self.waiting_runs(&prefix)? {
-                if !rows.contains(&run.row) {
+            for known in self.waiting_runs(&prefix)? {
+                if !rows.contains(&known.row) {
                     continue;
                 }
+                let now = self.run_on(&known.automation, known.place())?;
+                let Some(mut run) = now else {
+                    continue;
+                };
                 if run.tries_again() {
                     self.store.migrate(&[run.write()?])?;
                 }
@@ -355,7 +359,7 @@ impl<S: Store> Workspace<S> {
             let only_if = &automation.setup.steps[at].only_if;
             if !open.is_empty()
                 && !busy.contains(&row)
-                && !self.waits_elsewhere(&automation.id, (&table, &row), &open)?
+                && !self.waits_on_another_computer(&automation.id, (&table, &row), &open)?
                 && self.meets(&automation.setup, &row)?
                 && self.unmet(&table, &row, only_if)?.is_none()
             {
@@ -365,7 +369,7 @@ impl<S: Store> Workspace<S> {
         Ok(found)
     }
 
-    fn waits_elsewhere(
+    fn waits_on_another_computer(
         &mut self,
         automation: &AutomationId,
         (table, row): (&BlockId, &RowId),

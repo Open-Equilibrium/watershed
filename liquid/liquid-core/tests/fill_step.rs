@@ -228,6 +228,27 @@ impl Desk {
         self.w.entries(&everything(100)).unwrap().entries
     }
 
+    fn assign(&self) -> Step {
+        Step::Assign(Box::new(Assign {
+            host: "desk".into(),
+            host_name: MAC.into(),
+            to: Assignee::Thread(Box::new(NewThread {
+                root: "/code/acme-api".into(),
+                project: "acme-api".into(),
+                model: ModelPick {
+                    instance: "claude".into(),
+                    model: "opus".into(),
+                    options: Vec::new(),
+                    toggles: Vec::new(),
+                },
+                permissions: ThreadPermissions::Supervised,
+                access: None,
+            })),
+            task: format!("Fix it. Priority: {{{}}}", self.priority),
+            field: None,
+        }))
+    }
+
     fn if_high(&self, act: Step) -> AutomationStep {
         AutomationStep {
             act,
@@ -705,6 +726,34 @@ fn the_empty_rows_can_be_filled_once_without_switching_the_automation_on() {
 }
 
 #[test]
+fn a_field_two_automations_wait_to_fill_is_filled_once() {
+    let mut d = Desk::new();
+    let step = d.fill(&[&d.priority]);
+    let mut asked = Vec::new();
+    for _ in 0..2 {
+        d.automation = None;
+        d.save(vec![step.clone().into()]).unwrap();
+        let automation = d.automation.clone().unwrap();
+        assert_eq!(d.w.fill_empty_rows(&owner(), &automation).unwrap().0, 1);
+    }
+    for waiting in d.w.asks().unwrap() {
+        match d.w.ask(&waiting.id).unwrap() {
+            Asking::Ask(question, _) => asked.push((waiting.id, question)),
+            other => panic!("a question, not {other:?}"),
+        }
+    }
+    let [(first, one), (second, two)] = &asked[..] else {
+        panic!("two questions")
+    };
+    d.w.answer(first, *one, &[answer(&[90, 10])]).unwrap();
+    let late = d.w.answer(second, *two, &[answer(&[5, 95])]).unwrap();
+    assert_eq!(late, None);
+    ran(d.w.ask(second).unwrap()).outcome.unwrap();
+    assert_eq!(d.cell(&d.priority.clone()), Select(d.high.clone()));
+    assert!(d.w.asks().unwrap().is_empty());
+}
+
+#[test]
 fn stopping_a_run_leaves_the_other_rows_as_they_were() {
     let mut d = Desk::new();
     let step = d.fill(&[&d.priority]);
@@ -790,6 +839,31 @@ fn a_waiting_row_rests_while_the_automation_is_off_and_ends_when_it_is_deleted()
     assert_eq!(over.state, AskState::Due);
     d.w.ask(&over.id).unwrap();
     assert_eq!(d.mark(), None);
+    assert!(d.w.asks().unwrap().is_empty());
+}
+
+#[test]
+fn a_reverted_run_whose_record_was_left_behind_asks_nothing() {
+    let mut d = Desk::filling(|_| Vec::new());
+    d.add("Slow list");
+    let (waiting, _, _) = d.next();
+    let mut store = d.w.into_store();
+    let (id, value) = store.kept_under(KeptKind::Run, "").unwrap().remove(0);
+    d.w = Workspace::open(store).unwrap();
+    let actions = d.entries().remove(0).actions;
+    d.w.revert(&owner(), &actions).unwrap();
+    let mut store = d.w.into_store();
+    let left = Write::Keep {
+        kind: KeptKind::Run,
+        id,
+        value: Some(value),
+    };
+    store.migrate(&[left]).unwrap();
+    d.w = Workspace::open(store).unwrap();
+    d.set(&d.name.clone(), Text("Slow list again".into()));
+    if let Asking::Ask(..) = d.w.ask(&waiting).unwrap() {
+        panic!("nothing is asked")
+    }
     assert!(d.w.asks().unwrap().is_empty());
 }
 
@@ -946,28 +1020,42 @@ fn a_removed_field_leaves_the_step_or_takes_it_along() {
 }
 
 #[test]
+fn an_agent_starts_only_while_conditions_on_fields_ai_did_not_fill_hold() {
+    let mut d = Desk::new();
+    let steps = vec![d.fill(&[&d.priority]).into(), d.if_high(d.assign())];
+    let mut setup = d.setup(steps);
+    setup.conditions = [&d.priority, &d.points]
+        .map(|field| Filter {
+            field: field.clone(),
+            matches: Match::Empty,
+        })
+        .to_vec();
+    let setup = Box::new(setup);
+    let made = created(&mut d.w, CreateAutomation { setup });
+    let Created::Automation(automation) = made else {
+        panic!("an Automation")
+    };
+    d.automation = Some(automation);
+    d.on();
+    d.add("Nobody can sign in");
+    d.answers(&[&[95, 5]]).outcome.unwrap();
+    let start = d.w.starts().unwrap().remove(0).id;
+    d.w.confirm_starts(std::slice::from_ref(&start), &[])
+        .unwrap();
+    assert_eq!(d.w.start_order(&start).unwrap().unwrap().stale, None);
+    d.set(&d.points.clone(), Number(3.0));
+    let stale = d.w.start_order(&start).unwrap().unwrap().stale;
+    assert_eq!(
+        stale.as_deref(),
+        Some("the row no longer meets the conditions")
+    );
+}
+
+#[test]
 fn an_agent_starts_only_after_the_answer_and_only_when_it_says_so() {
     for (percents, starts) in [([95, 5], 1), ([5, 95], 0)] {
         let mut d = Desk::new();
-        let assign = Step::Assign(Box::new(Assign {
-            host: "desk".into(),
-            host_name: MAC.into(),
-            to: Assignee::Thread(Box::new(NewThread {
-                root: "/code/acme-api".into(),
-                project: "acme-api".into(),
-                model: ModelPick {
-                    instance: "claude".into(),
-                    model: "opus".into(),
-                    options: Vec::new(),
-                    toggles: Vec::new(),
-                },
-                permissions: ThreadPermissions::Supervised,
-                access: None,
-            })),
-            task: format!("Fix it. Priority: {{{}}}", d.priority),
-            field: None,
-        }));
-        let steps = vec![d.fill(&[&d.priority]).into(), d.if_high(assign)];
+        let steps = vec![d.fill(&[&d.priority]).into(), d.if_high(d.assign())];
         d.save(steps).unwrap();
         d.on();
         d.add("Nobody can sign in");
