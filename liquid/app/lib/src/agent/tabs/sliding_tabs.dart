@@ -11,6 +11,7 @@ import '../../controls.dart';
 import '../../theme/icons.dart';
 import '../../theme/theme.dart';
 import '../../theme/tokens.g.dart';
+import '../browser_address_text.dart';
 
 const _tabTop = WsMetrics.space2;
 const _closeSize = 20.0;
@@ -20,8 +21,10 @@ const _tabShape = RoundedRectangleBorder(
 
 typedef SlidingTab = ({
   String title,
+  bool address,
   bool preview,
   String? status,
+  ({bool muted, VoidCallback toggle})? sound,
   Widget Function(BuildContext context, bool selected) icon,
 });
 
@@ -376,66 +379,106 @@ class _TabState() extends State<_Tab> {
     );
   }
 
-  Widget _body(
-    WsPalette ws,
-    SlidingTab look, {
-    required bool closes,
-  }) => Padding(
-    padding: const .only(bottom: WsMetrics.space2),
-    child: FocusRing(
-      shown: _focused,
-      shape: _tabShape,
-      child: DecoratedBox(
-        decoration: ShapeDecoration(
-          shape: _tabShape,
-          color: widget.picked || widget.selected && !widget.joined
-              ? ws.selected
-              : _hovered && !widget.selected
-              ? ws.hover
-              : null,
-        ),
-        child: Padding(
-          padding: const EdgeInsetsDirectional.only(
-            start: WsMetrics.space4,
-            end: WsMetrics.space2,
+  Widget _body(WsPalette ws, SlidingTab look, {required bool closes}) {
+    final style = compactStyle(widget.selected ? ws.text : ws.textMuted)
+        .copyWith(fontStyle: look.preview ? .italic : null);
+    return Padding(
+      padding: const .only(bottom: WsMetrics.space2),
+      child: FocusRing(
+        shown: _focused,
+        shape: _tabShape,
+        child: DecoratedBox(
+          decoration: ShapeDecoration(
+            shape: _tabShape,
+            color: widget.picked || widget.selected && !widget.joined
+                ? ws.selected
+                : _hovered && !widget.selected
+                ? ws.hover
+                : null,
           ),
-          child: Stack(
-            alignment: .centerEnd,
-            children: [
-              ExcludeSemantics(
-                child: Row(
+          child: Padding(
+            padding: const EdgeInsetsDirectional.only(
+              start: WsMetrics.space4,
+              end: WsMetrics.space2,
+            ),
+            child: Stack(
+              alignment: .centerEnd,
+              children: [
+                Row(
                   children: [
-                    SizedBox(
-                      width: WsMetrics.iconMd,
-                      child: Center(child: look.icon(context, widget.selected)),
+                    ExcludeSemantics(
+                      child: SizedBox(
+                        width: WsMetrics.iconMd,
+                        child: Center(
+                          child: look.icon(context, widget.selected),
+                        ),
+                      ),
                     ),
-                    const SizedBox(width: WsMetrics.space3),
+                    if (look.sound case final sound?)
+                      _TabSound(title: look.title, sound: sound)
+                    else
+                      const SizedBox(width: WsMetrics.space3),
                     Expanded(
-                      child: Text(
-                        look.title,
-                        maxLines: 1,
-                        softWrap: false,
-                        overflow: .ellipsis,
-                        style: compactStyle(
-                          widget.selected ? ws.text : ws.textMuted,
-                        ).copyWith(fontStyle: look.preview ? .italic : null),
+                      child: ExcludeSemantics(
+                        child: look.address
+                            ? BrowserAddressText(look.title, style: style)
+                            : Text(
+                                look.title,
+                                maxLines: 1,
+                                softWrap: false,
+                                overflow: .ellipsis,
+                                style: style,
+                              ),
                       ),
                     ),
                     SizedBox(width: closes ? _closeSize : WsMetrics.space2),
                   ],
                 ),
-              ),
-              _CloseTab(
-                title: look.title,
-                shown: closes,
-                onPressed: widget.onClose,
-              ),
-            ],
+                _CloseTab(
+                  title: look.title,
+                  shown: closes,
+                  onPressed: widget.onClose,
+                ),
+              ],
+            ),
           ),
         ),
       ),
-    ),
-  );
+    );
+  }
+}
+
+class const _TabSound({
+  required final String title,
+  required final ({bool muted, VoidCallback toggle}) sound,
+}) extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    final (:muted, :toggle) = sound;
+    return Tooltip(
+      message: muted ? 'Unmute tab' : 'Mute tab',
+      excludeFromSemantics: true,
+      child: Semantics(
+        container: true,
+        button: true,
+        label: muted ? 'Unmute $title' : 'Mute $title',
+        onTap: toggle,
+        child: GestureDetector(
+          behavior: .opaque,
+          excludeFromSemantics: true,
+          onTap: toggle,
+          child: SizedBox.square(
+            dimension: _closeSize,
+            child: Icon(
+              muted ? LucideIcons.volumeOff : LucideIcons.volume2,
+              size: WsMetrics.iconSm,
+              color: context.ws.textFaint,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class const _CloseTab({

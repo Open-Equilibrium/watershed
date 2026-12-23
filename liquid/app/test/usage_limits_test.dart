@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/usage_limits.dart';
+import 'package:liquid/src/agent/usage_quotas.dart';
 import 'package:liquid/src/rust/api/details.dart';
 import 'package:liquid/src/rust/api/usage.dart';
 
@@ -228,5 +229,175 @@ void main() {
     expect(resetsIn(_now + 2 * _hour + 5 * 60000, _now), 'resets in 2h 5m');
     expect(resetsIn(_now + 49 * _hour, _now), 'resets in 2d 1h');
     expect(resetsIn(null, _now), isNull);
+  });
+
+  test('a login that a hub also pools is one account, its credit spent '
+      'through the hub', () {
+    final account = collect({
+      null: [
+        limitsOf(
+          email: 'a@b.c',
+          checkedAt: 2000,
+          windows: [window('five_hour', used: 40)],
+          credits: creditsOf(available: 1),
+        ),
+        limitsOf(
+          instance: 'one',
+          email: 'a@b.c',
+          checkedAt: 1000,
+          windows: [window('five_hour', used: 10)],
+          credits: creditsOf(available: 1, next: 'credit-1'),
+          source: hubOf(),
+        ),
+      ],
+    }).single;
+    expect(account.windows.single.usedPercent, 40);
+    expect(account.hosts, ['This Mac']);
+    expect(account.sourceLabel, isNull);
+    expect(
+      (account.redeem.source, account.redeem.instance, account.hubCredit),
+      ('team', 'one', 'credit-1'),
+    );
+    expect(account.choices(_now).single.action, 'Use reset');
+  });
+
+  test('an account only a hub knows names the hub, and offers no reset the '
+      'hub cannot spend', () {
+    final account = collect({
+      null: [
+        limitsOf(
+          instance: 'one',
+          name: 'a@b.c',
+          email: 'a@b.c',
+          windows: [window('five_hour')],
+          credits: creditsOf(available: 1),
+          source: hubOf(),
+        ),
+      ],
+    }).single;
+    expect(account.hosts, isEmpty);
+    expect(account.sourceLabel, 'Team hub');
+    expect(account.choices(_now), isEmpty);
+  });
+
+  test('a login in two workspaces of one address stays two accounts', () {
+    final accounts = collect({
+      null: [
+        for (final workspace in ['w1', 'w2'])
+          limitsOf(
+            instance: workspace,
+            email: 'a@b.c',
+            workspace: workspace,
+            windows: [window('five_hour')],
+            source: hubOf(account: workspace),
+          ),
+      ],
+    });
+    expect(accounts, hasLength(2));
+  });
+
+  test('a hub that does not answer says so once, by its own name', () {
+    final failed = limitsOf(
+      name: 'Team hub',
+      notice: 'The hub did not answer.',
+      source: hubOf(account: null, failed: true),
+    );
+    expect(
+      limitNotices([
+        (
+          host: null,
+          environment: null,
+          label: 'This Mac',
+          limits: [failed, failed],
+        ),
+      ]),
+      ['Team hub: The hub did not answer.'],
+    );
+  });
+
+  List<HostLimits> quotaHosts(String? endpoint) => [
+    for (final (at, host) in [null, 'server'].indexed)
+      (
+        host: host,
+        environment: 'env-$host',
+        label: host ?? 'This Mac',
+        limits: [
+          limitsOf(
+            name: 'Team',
+            checkedAt: at,
+            windows: [window('five_hour', used: 10.0 * at)],
+            source: quotaOf(endpoint: endpoint),
+          ),
+        ],
+      ),
+  ];
+
+  test('one quota address on two hosts is one source, read from the newest '
+      'check', () {
+    final source = quotaSources(quotaHosts('https://quota.example.com')).single;
+    expect(source.label, 'Quota page');
+    expect(source.accounts.single.limits.windows.single.usedPercent, 10);
+  });
+
+  test('a quota address local to its host is that host\'s own source', () {
+    expect(
+      quotaSources(quotaHosts('http://127.0.0.1:9000')).map((s) => s.label),
+      ['This Mac · Quota page', 'server · Quota page'],
+    );
+  });
+
+  group('a provider sent through a hub', () {
+    HostLimits through(List<BridgeProviderLimits> hub) => (
+      host: null,
+      environment: null,
+      label: 'This Mac',
+      limits: [
+        limitsOf(endpoint: 'https://hub.example.com', notice: 'No login.'),
+        limitsOf(
+          instance: 'direct',
+          email: 'direct@b.c',
+          windows: [window('five_hour')],
+        ),
+        ...hub,
+      ],
+    );
+    BridgeProviderLimits pooled(
+      String email, {
+      List<String>? models,
+      String driver = 'claudeAgent',
+    }) => limitsOf(
+      driver: driver,
+      instance: email,
+      email: email,
+      windows: [window('five_hour')],
+      source: hubOf(account: email, models: models),
+    );
+    List<String?> shown(HostLimits host, String? model) => [
+      for (final account in limitsReport(
+        host,
+        'claudeAgent',
+        instance: 'claude',
+        model: model,
+      ).accounts)
+        account.email,
+    ];
+
+    test('shows the accounts that serve its model', () {
+      final host = through([
+        pooled('opus@b.c', models: ['opus']),
+        pooled('sonnet@b.c', models: ['sonnet']),
+        pooled('grok@b.c', driver: 'grok', models: ['grok-5']),
+      ]);
+      expect(shown(host, 'opus[1m]'), ['opus@b.c']);
+      expect(shown(host, 'grok-5'), ['grok@b.c']);
+    });
+
+    test('shows the accounts of its driver when none lists the model', () {
+      final host = through([
+        pooled('a@b.c'),
+        pooled('grok@b.c', driver: 'grok'),
+      ]);
+      expect(shown(host, 'opus'), ['a@b.c']);
+    });
   });
 }

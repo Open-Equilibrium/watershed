@@ -18,6 +18,7 @@ class ThreadSession._(
 }) {
   this : permissions = ValueNotifier(_state.defaultPermissionsFor(null));
 
+  LinkedThread? linked;
   bool startAttempted = false;
   int _issuePicks = 0;
   final _retryingSetup = <int>{};
@@ -56,6 +57,7 @@ class ThreadSession._(
   final automations = ValueNotifier<List<BridgeAutomation>>(const []);
   final lineage = ValueNotifier<BridgeLineage?>(null);
   final limits = ValueNotifier<BridgeUsageLimits?>(null);
+  final sourceLimits = ValueNotifier<List<BridgeProviderLimits>?>(null);
   final hostName = ValueNotifier<String?>(null);
   final totals = ValueNotifier(const SessionTotals());
   final handoff = ValueNotifier<BridgeHandoff?>(null);
@@ -101,14 +103,16 @@ class ThreadSession._(
   final _requestsById = <String, BridgeRequest>{};
   List<BridgeEvent>? _held;
   int _sequence = 0;
-  int _applied = 0;
-  int _confirmed = 0;
-  bool _confirming = false;
+  late final _confirmations = Confirmations(
+    (applied) => _left ? null : _session?.confirmApplied(applied),
+  );
   int _turnReads = 0;
   int _titleReads = 0;
   int _reloads = 0;
 
   SessionBackend? get session => _session;
+
+  bool get readOnly => linked != null;
 
   HostThread? get listed =>
       _session == null ? null : _state.listedThread(key.thread, host);

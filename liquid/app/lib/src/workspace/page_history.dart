@@ -103,6 +103,7 @@ class _PageHistoryDialogState() extends State<PageHistoryDialog> {
             );
       final elsewhere = <String, int>{};
       for (final block in marks?.changing ?? const <String>[]) {
+        if (_state.tables.value.byId(block) == null) continue;
         final shown = await _state.read(
           query(.tableViews, block: block, limit: 50),
         );

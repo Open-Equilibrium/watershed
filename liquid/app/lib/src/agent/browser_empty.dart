@@ -8,11 +8,13 @@ import '../rust/api/details.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'browser_address_text.dart';
 import 'page_notice.dart';
 
 class const BrowserEmpty({
   super.key,
   required final BrowserHistory history,
+  required final String profile,
   required final ValueListenable<List<BridgeLocalServer>> servers,
   required final ValueChanged<Uri> onOpen,
 }) extends StatelessWidget {
@@ -20,7 +22,7 @@ class const BrowserEmpty({
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: .merge([history, servers]),
     builder: (context, _) {
-      final recent = history.recent;
+      final recent = history.recent(profile);
       final live = servers.value;
       if (recent.isEmpty && live.isEmpty) {
         return const TitledNotice(
@@ -51,15 +53,13 @@ class const BrowserEmpty({
                     rows: [
                       for (final visit in recent)
                         _Row(
-                          title: visit.title ?? _label(visit.url),
-                          description: [
-                            if (visit.title != null) _label(visit.url),
-                            formatAgo(visit.at.millisecondsSinceEpoch, now),
-                          ].join(' · '),
+                          title: visit.title,
+                          address: _label(visit.url),
+                          note: formatAgo(visit.at.millisecondsSinceEpoch, now),
                           onOpen: () => onOpen(visit.url),
                           removeTooltip:
                               'Remove ${_label(visit.url)} from history',
-                          onRemove: () => history.remove(visit.url),
+                          onRemove: () => history.remove(visit),
                         ),
                     ],
                   ),
@@ -74,7 +74,7 @@ class const BrowserEmpty({
                       for (final server in live)
                         _Row(
                           title: server.process ?? 'Listening',
-                          description: '${server.host}:${server.port}',
+                          address: '${server.host}:${server.port}',
                           onOpen: () => onOpen(Uri.parse(server.url)),
                         ),
                     ],
@@ -147,9 +147,10 @@ class const _Section({
 }
 
 class const _Row({
-  required final String title,
-  required final String description,
+  required final String? title,
+  required final String address,
   required final VoidCallback onOpen,
+  final String? note,
   final String? removeTooltip,
   final VoidCallback? onRemove,
 }) extends StatefulWidget {
@@ -164,6 +165,9 @@ class _RowState() extends State<_Row> {
   Widget build(BuildContext context) {
     final ws = context.ws;
     final onRemove = widget.onRemove;
+    final strong = TextStyle(color: ws.text, fontWeight: WsMetrics.fwMedium);
+    final weak = smallStyle(ws.textMuted);
+    final note = widget.note;
     return MouseRegion(
       onEnter: (_) => setState(() => _hovered = true),
       onExit: (_) => setState(() => _hovered = false),
@@ -192,21 +196,32 @@ class _RowState() extends State<_Row> {
                       child: Column(
                         crossAxisAlignment: .start,
                         children: [
-                          Text(
-                            widget.title,
-                            maxLines: 1,
-                            overflow: .ellipsis,
-                            style: TextStyle(
-                              color: ws.text,
-                              fontWeight: WsMetrics.fwMedium,
+                          if (widget.title case final title?)
+                            Text(
+                              title,
+                              maxLines: 1,
+                              overflow: .ellipsis,
+                              style: strong,
+                            )
+                          else
+                            BrowserAddressText(widget.address, style: strong),
+                          if (widget.title != null || note != null)
+                            Row(
+                              children: [
+                                if (widget.title != null)
+                                  Flexible(
+                                    child: BrowserAddressText(
+                                      widget.address,
+                                      style: weak,
+                                    ),
+                                  ),
+                                if (note != null)
+                                  Text(
+                                    widget.title == null ? note : ' · $note',
+                                    style: weak,
+                                  ),
+                              ],
                             ),
-                          ),
-                          Text(
-                            widget.description,
-                            maxLines: 1,
-                            overflow: .ellipsis,
-                            style: smallStyle(ws.textMuted),
-                          ),
                         ],
                       ),
                     ),

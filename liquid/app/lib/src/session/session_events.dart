@@ -1,5 +1,29 @@
 part of 'session_state.dart';
 
+class Confirmations(final Future<void>? Function(int applied) _confirm) {
+  var _applied = 0;
+  var _confirmed = 0;
+  var _confirming = false;
+
+  Future<void> add() async {
+    _applied++;
+    if (_confirming) return;
+    _confirming = true;
+    try {
+      while (_confirmed < _applied) {
+        final applied = _applied;
+        final told = _confirm(applied);
+        if (told == null) return;
+        await told;
+        _confirmed = applied;
+      }
+    } on Object catch (_) {
+    } finally {
+      _confirming = false;
+    }
+  }
+}
+
 extension ThreadEvents on ThreadSession {
   void _restore(BridgeSnapshot snapshot) {
     readingChat.value = false;
@@ -101,25 +125,7 @@ extension ThreadEvents on ThreadSession {
     try {
       _apply(event);
     } finally {
-      _applied++;
-      if (!_confirming) unawaited(_confirm());
-    }
-  }
-
-  Future<void> _confirm() async {
-    final session = _session;
-    if (session == null) return;
-    _confirming = true;
-    try {
-      while (!_left && _confirmed < _applied) {
-        final applied = _applied;
-        await session.confirmApplied(applied);
-        if (_left) return;
-        _confirmed = applied;
-      }
-    } on Object catch (_) {
-    } finally {
-      _confirming = false;
+      unawaited(_confirmations.add());
     }
   }
 
