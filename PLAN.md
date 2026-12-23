@@ -54,8 +54,6 @@ Keep Liquid useful offline without agents or a hosted service. Prove reversible 
 
 #### M3a — Local Workspace foundation
 
-Repeat the Section typing spike on a real Mac, including previously passing cases, Return after Space conversion, Shift-arrow selection, Up into an empty Paragraph and full caret height.
-
 **Done when** offline users can create and navigate Pages and Sources, act on a blank Page, edit, connect and reuse Blocks in synchronized Views, arrange responsively, assign Roles, run an Automation and recover deletion cascades through History.
 
 #### After M3a
