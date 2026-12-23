@@ -9,10 +9,10 @@ import 'package:liquid/src/workspace/section/section_editor.dart';
 import 'package:liquid/src/workspace/section/section_model.dart';
 import 'package:liquid/src/workspace/section/section_paragraph.dart';
 import 'package:liquid/src/workspace/section_block.dart';
-import 'package:liquid/src/workspace/workspace_state.dart';
 
-import 'focus_kit.dart';
 import 'core_kit.dart';
+import 'focus_kit.dart';
+import 'mac_input.dart';
 
 void main() {
   final kit = CoreKit(statusBar: true);
@@ -177,6 +177,25 @@ void main() {
     await tap(tester, find.text('Add link').last);
     final added = editorOf(tester, 0).model.paras[2];
     expect(added.marksAt(0)[BridgeMarkKind.link]?.url, 'https://plan.dev');
+  });
+
+  testWidgets('a composition cancelled on a blank Page adds no Section', (
+    tester,
+  ) async {
+    await kit.show(tester, const []);
+    await tester.tap(find.byType(SectionEditor));
+    await tester.pump();
+    final mac = macOf(tester)..hear();
+    await mac.compose('に');
+    await mac.compose('');
+    await mac.confirm();
+    await tester.pumpAndSettle();
+    expect(kit.core.viewsOf(kit.page), isEmpty);
+    mac.hear();
+    await mac.compose('に');
+    await mac.confirm();
+    await tester.pumpAndSettle();
+    expect(kit.core.viewsOf(kit.page), hasLength(1));
   });
 
   testWidgets('a change from elsewhere that arrives while typed text is being '
@@ -451,17 +470,10 @@ void main() {
     tester,
   ) async {
     await kit.show(tester, const [TextPart('Hello')]);
-    final view = tester.state<ParagraphViewState>(
-      find.byType(ParagraphView).first,
-    );
+    final field = fieldOf(tester, 0);
     final size = paragraphMetrics(.paragraph).$1;
-    final caret = view.caretRect(view.toRendered(5, false));
-    final glyph = view.renderParagraph!
-        .getBoxesForSelection(
-          const TextSelection(baseOffset: 4, extentOffset: 5),
-        )
-        .single
-        .toRect();
+    final caret = field.rectAt(5)!;
+    final glyph = field.rectOf(const TextRange(start: 4, end: 5))!;
     expect(caret.height, closeTo(size, 1));
     expect((caret.center.dy - glyph.center.dy).abs(), lessThanOrEqualTo(1));
   });
@@ -574,20 +586,11 @@ void main() {
     await tester.pump();
     final mouse = await tester.createGesture(kind: .mouse);
     await mouse.addPointer(location: .zero);
-    final view = tester.state<ParagraphViewState>(
-      find.byType(ParagraphView).first,
-    );
-    final box = view.renderParagraph!;
-    final rect = box
-        .getBoxesForSelection(
-          TextSelection(
-            baseOffset: view.toRendered(11, true),
-            extentOffset: view.toRendered(12, true),
-          ),
-        )
-        .first
-        .toRect();
-    await mouse.moveTo(box.localToGlobal(rect.center));
+    final linked = fieldOf(
+      tester,
+      0,
+    ).rectOf(const TextRange(start: 11, end: 12))!;
+    await mouse.moveTo(linked.center);
     await tester.pumpAndSettle();
     await tap(tester, find.text('Edit'));
     await tester.enterText(find.byKey(const Key('link address')), 'plan.dev/2');
@@ -634,16 +637,8 @@ void main() {
       ['Spent 3'],
     ]);
 
-    final paragraph = tester
-        .state<ParagraphViewState>(find.byType(ParagraphView).first)
-        .renderParagraph!;
-    final box = paragraph
-        .getBoxesForSelection(
-          const TextSelection(baseOffset: 6, extentOffset: 7),
-        )
-        .single;
-    final left = box.toRect().centerLeft + const Offset(2, 0);
-    await tester.tapAt(paragraph.localToGlobal(left));
+    final value = fieldOf(tester, 0).rectOf(const TextRange(start: 6, end: 7))!;
+    await tester.tapAt(value.centerLeft + const Offset(2, 0));
     await tester.pumpAndSettle();
     expectOne(find.byType(FormulaField));
     tester.testTextInput.updateEditingValue(
@@ -1034,7 +1029,7 @@ void main() {
     final editor = editorOf(tester, 0);
     editor.select((para: 0, offset: 1));
     editor.model.split((para: 0, offset: 1));
-    editor.moveLine(1);
+    await tester.sendKeyEvent(.arrowDown);
     kit.workspace.dropPendingPlacements();
     editor.select((para: 1, offset: 2));
     await tester.pumpAndSettle();

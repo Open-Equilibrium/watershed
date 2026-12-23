@@ -3,7 +3,7 @@ import 'dart:math';
 import 'package:flutter/widgets.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:liquid/src/editing/line_input.dart';
+import 'package:liquid/src/editing/text_change.dart';
 
 import 'focus_kit.dart';
 import 'line_kit.dart';

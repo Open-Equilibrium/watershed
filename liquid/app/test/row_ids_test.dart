@@ -6,6 +6,7 @@ import 'package:liquid/src/rust/api/workspace.dart';
 
 import 'fake_workspace.dart';
 import 'focus_kit.dart';
+import 'mac_input.dart';
 import 'page_kit.dart';
 import 'row_pages_kit.dart';
 
@@ -293,6 +294,28 @@ void _inTexts() {
     await place(tester, 0, (para: 0, offset: 7));
     return kit;
   }
+
+  testWidgets(
+    'an ID an input method composes is offered once it is confirmed',
+    (tester) async {
+      await show(tester);
+      await typeIn(tester, ' ');
+      final mac = macOf(tester)..hear();
+      await mac.compose('app-2');
+      await tester.pumpAndSettle();
+      expectNone(offer);
+      await mac.confirm();
+      await tester.pumpAndSettle();
+      expectOne(inside(offer, find.text('APP-2  Quotes are lost')));
+      final word = editorOf(tester, 0).caretRect((para: 0, offset: 8))!;
+      expect(tester.getTopLeft(offer).dx, word.left);
+      await key(tester, .enter);
+      expect(
+        editorOf(tester, 0).model.paras.single.text,
+        'We wait APP-2 Quotes are lost',
+      );
+    },
+  );
 
   testWidgets('an ID typed in a text becomes a link to its row', (
     tester,

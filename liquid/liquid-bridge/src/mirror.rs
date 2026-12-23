@@ -13,6 +13,7 @@ mod joined;
 mod linked_thread;
 pub(crate) mod markdown;
 mod mutation;
+mod provider_setup;
 mod resource;
 mod role;
 mod section;

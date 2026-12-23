@@ -11,8 +11,8 @@ use crate::model::{self, BLOCKS, KIND};
 use crate::store::Store;
 use crate::workspace::Written;
 use crate::{
-    BlockId, BlockKind, Cell, Document, Error, Failure, FieldId, FieldKind, Formula, LineStyle,
-    PageId, RowQuery, SourceId, SourceTable, Used, Value, Workspace,
+    BlockId, BlockKind, Cell, Changed, Document, Error, Failure, FieldId, FieldKind, Formula,
+    LineStyle, PageId, RowQuery, SourceId, SourceTable, Used, Value, Workspace,
 };
 
 const SETUP: &str = "chart";
@@ -277,15 +277,30 @@ pub(crate) fn readers<S: Store>(
     workspace: &mut Workspace<S>,
     reader: &Used,
     formulas: &[String],
-) -> Result<Vec<Document>, Error> {
+) -> Result<(Vec<Document>, Vec<Changed>), Error> {
     let mut touched = Vec::new();
+    let mut changed = Vec::new();
     for (page, chart) in formulas
         .iter()
         .flat_map(|formula| chart_references(formula))
     {
-        touched.extend(link_reader(workspace, reader, &page, &chart, true)?);
+        if let Some(document) = link_reader(workspace, reader, &page, &chart, true)? {
+            touched.push(document);
+            changed.push(Changed::Block(page, chart));
+        }
     }
-    Ok(touched)
+    Ok((touched, changed))
+}
+
+pub(crate) fn read_by<S: Store>(
+    workspace: &mut Workspace<S>,
+    reader: &Used,
+    formula: &String,
+    mut written: Written,
+) -> Result<Written, Error> {
+    let (touched, changed) = readers(workspace, reader, std::slice::from_ref(formula))?;
+    written.changed.extend(changed);
+    Ok(written.also(touched))
 }
 
 pub(crate) fn link_reader<S: Store>(

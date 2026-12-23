@@ -229,7 +229,7 @@ pub(crate) fn take_back(
             Inverse::of(doc, (document, gone), run, heads, copies, &mut left)?
         } else {
             let mut copies = copies.clone();
-            taken.copied.iter().for_each(|run| copies.follow(run));
+            taken.copied.iter().for_each(|run| copies.follow_newer(run));
             Inverse::of(doc, (document, gone), run, heads, &copies, &mut left)?
         };
         let inverse = match inverse {

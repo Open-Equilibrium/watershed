@@ -3,13 +3,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/database.dart';
 
 import 'focus_kit.dart';
-import 'page_kit.dart';
+import 'core_kit.dart';
 
 void main() {
-  final kit = PageKit();
+  final kit = CoreKit();
   final menu = find.byKey(const Key('total menu'));
-  final dateTotal = find.byKey(const ValueKey('total date'));
-  final amountTotal = find.byKey(const ValueKey('total amount'));
+  Finder totalOf(String field) =>
+      find.byKey(ValueKey('total ${kit.id(field)}'));
   Finder inMenu(Finder finder) => inside(menu, finder);
 
   Future<void> type(WidgetTester tester, String text) async {
@@ -28,19 +28,19 @@ void main() {
     await kit.show(tester, [TablePart(expenses)]);
     expectOne(kit.inTable(find.text('2 rows')));
 
-    await tap(tester, dateTotal);
+    await tap(tester, totalOf('date'));
     expectOne(inMenu(find.text('Count')));
     expect(inMenu(find.text('Sum')), findsNothing, reason: 'a date has no sum');
-    await tap(tester, dateTotal);
+    await tap(tester, totalOf('date'));
 
-    await tap(tester, amountTotal);
+    await tap(tester, totalOf('amount'));
     await tap(tester, inMenu(find.text('Sum')));
     final set = kit.applied(.setTabTotal).single;
-    expect((set.field, set.total), ('amount', BridgeTotal.sum));
+    expect((kit.nameOf(set.field), set.total), ('amount', BridgeTotal.sum));
     expectNone(kit.inTable(find.text('Sum ')));
     expectOne(kit.inTable(find.textContaining('180.2')));
 
-    await tap(tester, amountTotal);
+    await tap(tester, totalOf('amount'));
     await tap(tester, inMenu(find.text('None')));
     expect(kit.applied(.setTabTotal).last.total, isNull);
     expectNone(kit.inTable(find.textContaining('180.2')));
@@ -50,13 +50,12 @@ void main() {
     'a footer cell takes a formula over its column, which the View counts',
     (tester) async {
       await kit.show(tester, [TablePart(expenses)]);
-      const formula = 'SUM({amount}) / COUNT({amount})';
-      kit.fake.computed[formula] = '180.2';
-      await tap(tester, amountTotal);
+      final amount = '{${kit.id('amount')}}';
+      await tap(tester, totalOf('amount'));
       await tap(tester, inMenu(find.text('Formula')));
       String typed() => (tester.widget<EditableText>(
         inside(
-          find.byKey(const ValueKey('footer formula amount')),
+          find.byKey(ValueKey('footer formula ${kit.id('amount')}')),
           find.byType(EditableText),
         ),
       )).controller.text;
@@ -69,10 +68,10 @@ void main() {
 
       final set = kit.applied(.setTabTotal).single;
       expect(
-        (set.field, set.total, set.text),
-        ('amount', BridgeTotal.formula, formula),
+        (kit.nameOf(set.field), set.total, set.text),
+        ('amount', BridgeTotal.formula, 'SUM($amount) / COUNT($amount)'),
       );
-      expectOne(kit.inTable(find.textContaining('Formula 180.2')));
+      expectOne(kit.inTable(find.textContaining('Formula 90.1')));
     },
   );
 }

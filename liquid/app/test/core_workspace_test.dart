@@ -13,7 +13,6 @@ void main() {
 
   setUp(() {
     core = CoreWorkspace();
-    addTearDown(core.dispose);
     final area = core.now(
       (bridge) => bridge.apply(mutation: mutation(.createArea, text: 'Home')),
     );
@@ -64,7 +63,6 @@ void main() {
 
   test('two Workspaces share nothing', () async {
     final other = CoreWorkspace();
-    addTearDown(other.dispose);
     await core.bridge.apply(mutation: section('One'));
     expect(other.areas, isEmpty);
   });
@@ -130,7 +128,6 @@ void main() {
     core.reopen();
     expect(ahead(core), greaterThan(hour ~/ 2));
     final next = CoreWorkspace();
-    addTearDown(next.dispose);
     expect(ahead(next), lessThan(hour ~/ 2));
   });
 }

@@ -14,8 +14,8 @@ use crate::source::SOURCES;
 use crate::store::Store;
 use crate::workspace::{Workspace, Written};
 use crate::{
-    Action, ActionId, Actor, Applied, BlockId, Changed, Database, Document, Error, Left, Mutation,
-    Operation, Origin, PageId, Permission, RevertKind, SourceId, Target, ViewId, section,
+    Action, ActionId, Actor, Applied, BlockId, Changed, Copied, Database, Document, Error, Left,
+    Mutation, Operation, Origin, PageId, Permission, RevertKind, SourceId, Target, ViewId, section,
 };
 
 type TakenIn = (Vec<Document>, Taken);
@@ -31,6 +31,7 @@ struct Past {
     passed: Vec<ActionId>,
     followed: usize,
     copies: HashMap<Document, Copies>,
+    stands: Vec<Copied>,
 }
 
 impl Past {
@@ -66,6 +67,14 @@ impl Past {
         if self.ended {
             self.copies.values_mut().for_each(Copies::end);
         }
+    }
+
+    fn stand(&mut self, stands: Vec<Copied>) {
+        for run in &stands {
+            let copies = self.copies.entry(run.document.clone()).or_default();
+            copies.follow_newer(run);
+        }
+        self.stands.extend(stands);
     }
 
     fn pass(&mut self) {
@@ -625,7 +634,15 @@ impl<S: Store> Workspace<S> {
         loop {
             past.follow();
             match self.taken_back(actions, &past.copies, documents, parts)? {
-                Ok(taken) => return Ok(taken),
+                Ok((touched, mut taken)) => {
+                    if !self.written(&touched) {
+                        let unwritten = taken.unwritten();
+                        past.stand(taken.copied);
+                        return Err(unwritten);
+                    }
+                    taken.copied.extend(past.stands.iter().cloned());
+                    return Ok((touched, taken));
+                }
                 Err((document, open)) => {
                     self.rollback();
                     self.read_until(past, &document, open)?;
@@ -682,11 +699,7 @@ impl<S: Store> Workspace<S> {
                 touched.push(Document::Workspace);
             }
         }
-        if self.written(&touched) {
-            Ok(Ok((touched, all)))
-        } else {
-            Err(all.unwritten())
-        }
+        Ok(Ok((touched, all)))
     }
 
     fn pending_in(&self, document: &Document) -> usize {
@@ -802,13 +815,27 @@ impl<S: Store> Workspace<S> {
                 return Ok(None);
             }
             match self.revert_actions(actor, &group, RevertKind::Undo, &mut past) {
-                Err(Error::NoChange) => {
-                    let passed = group.into_iter().map(|action| action.id);
-                    past.passed.extend(passed);
-                }
-                done => return done.map(Some),
+                Err(error) => self.pass(error, &group, &mut past)?,
+                Ok(applied) => return Ok(Some(applied)),
             }
         }
+    }
+
+    fn pass(&mut self, error: Error, group: &[Action], past: &mut Past) -> Result<(), Error> {
+        let ids = || group.iter().map(|action| action.id.clone());
+        let known = match error {
+            Error::NoChange => true,
+            Error::Conflict => ids().all(|id| self.told.contains(&id)),
+            _ => false,
+        };
+        if known {
+            past.passed.extend(ids());
+            return Ok(());
+        }
+        if error == Error::Conflict {
+            self.told.extend(ids());
+        }
+        Err(error)
     }
 
     fn newest_to_undo(&mut self, actor: &Actor, past: &mut Past) -> Result<Vec<Action>, Error> {
@@ -845,10 +872,10 @@ impl<S: Store> Workspace<S> {
         self.permit(actor)?;
         let mut past = Past::default();
         while let Some(undo) = self.newest_to_redo(actor, &mut past)? {
-            let id = undo.id.clone();
-            match self.revert_actions(actor, &[undo], RevertKind::Redo, &mut past) {
-                Err(Error::NoChange) => past.passed.push(id),
-                done => return done.map(Some),
+            let group = [undo];
+            match self.revert_actions(actor, &group, RevertKind::Redo, &mut past) {
+                Err(error) => self.pass(error, &group, &mut past)?,
+                Ok(applied) => return Ok(Some(applied)),
             }
         }
         Ok(None)

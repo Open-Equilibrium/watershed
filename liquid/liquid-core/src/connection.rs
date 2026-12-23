@@ -189,7 +189,12 @@ fn link<S: Store>(
                 reader,
                 page,
                 chart,
-            } => touched.extend(chart::link_reader(workspace, &reader, &page, &chart, on)?),
+            } => {
+                if let Some(document) = chart::link_reader(workspace, &reader, &page, &chart, on)? {
+                    touched.push(document);
+                    changed.push(Changed::Block(page, chart));
+                }
+            }
             Connection::View { holder, page, view } => {
                 if link_view(workspace, &holder, &page, &view, on)? {
                     changed.push(match &holder {
