@@ -152,6 +152,7 @@ pub(crate) struct ValueLink {
     pub(crate) at: Range<usize>,
     pub(crate) id: String,
     pub(crate) in_text: bool,
+    pub(crate) marks: Vec<TextMark>,
 }
 
 impl Reader {
@@ -176,6 +177,9 @@ impl Reader {
             if named.take(&event)
                 && let Some(Named { mut marks, url, .. }) = self.named.take()
             {
+                if let Some(link) = self.links.last_mut() {
+                    link.marks = marks[self.marks.len()..].to_vec();
+                }
                 marks.push(TextMark::Link(url));
                 let outside = std::mem::replace(&mut self.marks, marks);
                 self.push(VALUE, None);
@@ -192,6 +196,7 @@ impl Reader {
                 at: self.at.clone(),
                 id: id.to_owned(),
                 in_text,
+                marks: Vec::new(),
             });
             if in_text {
                 self.named = Some(Named {
@@ -720,6 +725,12 @@ const WRAPS: [(&TextMark, &str); 3] = [
     (&TextMark::Bold, "**"),
     (&TextMark::Italic, "*"),
 ];
+
+pub(crate) fn signs(marks: &[TextMark]) -> String {
+    let wraps = WRAPS.iter().chain([&(&TextMark::Code, "`")]);
+    let signs = wraps.filter(|(mark, _)| marks.contains(mark));
+    signs.map(|(_, sign)| *sign).collect()
+}
 
 fn dollars(text: &str) -> usize {
     text.bytes().filter(|byte| *byte == b'$').count()

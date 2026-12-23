@@ -1177,7 +1177,7 @@ fn edited_at_random(seed: u64) -> (usize, usize) {
 fn any_passages_change_only_their_own_text_and_go_back_exactly() {
     let (mut done, mut refused) = (0, 0);
     for seed in [
-        2, 11, 12, 26, 47, 49, 66, 117, 208, 243, 322, 374, 667, 789, 923, 1430, 1542, 1665,
+        2, 11, 12, 26, 47, 49, 66, 117, 208, 243, 322, 374, 485, 667, 789, 923, 1430, 1542, 1665,
     ] {
         let (more, less) = edited_at_random(seed);
         (done, refused) = (done + more, refused + less);

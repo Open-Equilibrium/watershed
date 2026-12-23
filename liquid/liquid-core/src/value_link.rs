@@ -6,7 +6,7 @@ use sha2::{Digest, Sha256};
 
 use crate::markdown::{self, Line, ValueLink};
 use crate::page_edit::refused;
-use crate::page_sheet::{Sheet, whole};
+use crate::page_sheet::{Given, Sheet, whole};
 use crate::section::{self, VALUE, ValueRun, shown_text};
 use crate::section_value::{EMPTY, MAX_VALUES};
 use crate::{BlockId, Error, Paragraph, TextMark, model};
@@ -148,6 +148,12 @@ fn ids_in(line: &Line) -> impl Iterator<Item = &str> {
     marks.filter_map(id_in)
 }
 
+pub(crate) struct Place {
+    pub(crate) at: Range<usize>,
+    pub(crate) shown: String,
+    pub(crate) signs: String,
+}
+
 #[derive(Default)]
 pub(crate) struct Values(HashMap<String, Vec<TextMark>>);
 
@@ -186,12 +192,16 @@ impl Values {
         runs.collect()
     }
 
-    pub(crate) fn places(&self, text: &str) -> Vec<(Range<usize>, String)> {
+    pub(crate) fn places(&self, text: &str) -> Vec<Place> {
         let links = markdown::value_links(text).into_iter();
         let links = links.filter(|link| link.in_text);
         let shown = links.filter_map(|link| {
             let marks = self.0.get(&link.id)?;
-            Some((link.at, shown_text(VALUE, marks)))
+            Some(Place {
+                at: link.at,
+                shown: shown_text(VALUE, marks),
+                signs: markdown::signs(&link.marks),
+            })
         });
         shown.collect()
     }
@@ -270,6 +280,14 @@ fn spelled<'a>(text: &'a str, part: &Range<usize>, links: &[ValueLink]) -> HashM
     found
 }
 
+fn standing_in(links: &[ValueLink], part: Range<usize>) -> impl Iterator<Item = (usize, &str)> {
+    let first = links.partition_point(|link| link.at.start < part.start);
+    let inside = links[first..].iter();
+    let inside = inside.take_while(move |link| link.at.start < part.end);
+    let inside = inside.filter(|link| link.in_text);
+    inside.map(move |link| (link.at.start - part.start, link.id.as_str()))
+}
+
 impl<'a> Links<'a> {
     fn of(sheet: &'a Sheet) -> Option<Self> {
         let links = |text: &str| match sheet.holds_lines() {
@@ -286,21 +304,24 @@ impl<'a> Links<'a> {
     fn freezes(&self, gone: impl Fn(&str) -> bool) -> bool {
         let read = self.sheet.read.as_deref().unwrap_or_default();
         let text = &self.sheet.text;
-        let freezes = |was: Range<usize>, now: Range<usize>| {
-            let was = spelled(read, &was, &self.was);
-            let mut now = spelled(text, &now, &self.now).into_iter();
+        let freezes = |part: &Given| {
+            let was = spelled(read, &part.was, &self.was);
+            let mut now = spelled(text, &part.now, &self.now).into_iter();
             now.any(|(id, count)| gone(id) && count > was.get(id).copied().unwrap_or(0))
+        };
+        let same = |was: Range<usize>, now: Range<usize>| {
+            standing_in(&self.was, was).eq(standing_in(&self.now, now))
         };
         let at = |links: &[ValueLink]| links.iter().map(|link| link.at.clone()).collect::<Vec<_>>();
         let mut end = (0, 0);
         for part in whole(&self.sheet.given, &at(&self.was), &at(&self.now)) {
-            let kept = (end.0..part.was.start, end.1..part.now.start);
-            end = (part.was.end, part.now.end);
-            if freezes(kept.0, kept.1) || freezes(part.was, part.now) {
+            let kept = same(end.0..part.was.start, end.1..part.now.start);
+            if !kept || freezes(&part) {
                 return true;
             }
+            end = (part.was.end, part.now.end);
         }
-        freezes(end.0..read.len(), end.1..text.len())
+        !same(end.0..read.len(), end.1..text.len())
     }
 }
 

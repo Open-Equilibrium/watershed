@@ -2,7 +2,7 @@ use std::ops::Range;
 
 use crate::page_sheet::{Sheet, whole};
 use crate::revision_changes::{CONTEXT, LIMIT, ObjectChange};
-use crate::value_link::Values;
+use crate::value_link::{Place, Values};
 
 type Told = Vec<(char, bool)>;
 
@@ -60,17 +60,17 @@ fn values_in(text: &Told) -> Vec<Range<usize>> {
     runs.filter(|(value, _)| *value).map(|(_, at)| at).collect()
 }
 
-type Places = Vec<(Range<usize>, String)>;
-
-fn shown_in(text: &str, part: Range<usize>, places: &Places) -> Told {
+fn shown_in(text: &str, part: Range<usize>, places: &[Place]) -> Told {
     let mut shown = Told::new();
     let mut at = part.start;
-    let first = places.partition_point(|(place, _)| place.start < part.start);
+    let first = places.partition_point(|place| place.at.start < part.start);
     let inside = places[first..].iter();
-    for (place, value) in inside.take_while(|(place, _)| place.end <= part.end) {
-        shown.extend(text[at..place.start].chars().map(|ch| (ch, false)));
-        shown.extend(value.chars().map(|ch| (ch, true)));
-        at = place.end;
+    for place in inside.take_while(|place| place.at.end <= part.end) {
+        let before = text[at..place.at.start].chars().chain(place.signs.chars());
+        shown.extend(before.map(|ch| (ch, false)));
+        shown.extend(place.shown.chars().map(|ch| (ch, true)));
+        shown.extend(place.signs.chars().rev().map(|ch| (ch, false)));
+        at = place.at.end;
     }
     shown.extend(text[at..part.end].chars().map(|ch| (ch, false)));
     shown
@@ -83,10 +83,15 @@ pub(crate) fn told(sheet: &Sheet, values: &Values) -> Vec<ObjectChange> {
     let read = sheet.read.as_deref().unwrap_or_default();
     let places = |text: &str| match sheet.holds_lines() {
         true => values.places(text),
-        false => Places::new(),
+        false => Vec::new(),
     };
     let (old, new) = (places(read), places(&sheet.text));
-    let at = |places: &Places| places.iter().map(|(at, _)| at.clone()).collect::<Vec<_>>();
+    let at = |places: &[Place]| {
+        places
+            .iter()
+            .map(|place| place.at.clone())
+            .collect::<Vec<_>>()
+    };
     let parts = whole(&sheet.given, &at(&old), &at(&new)).into_iter();
     let told = parts.map(|part| {
         let was = shown_in(read, part.was, &old);
