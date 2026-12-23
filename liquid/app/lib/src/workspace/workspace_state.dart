@@ -531,6 +531,16 @@ class WorkspaceState(
     }
   }
 
+  Future<List<BridgeWork>?> workRevertedWith(List<String> actions) async {
+    await settled;
+    try {
+      return await workspace.workRevertedWith(actions: actions);
+    } on Object catch (error) {
+      report('Liquid did not revert this: $error');
+      return null;
+    }
+  }
+
   Future<BridgeReverted?> revertChanges(
     List<String> actions, {
     bool explain = true,

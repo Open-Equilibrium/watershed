@@ -20,6 +20,7 @@ import 'lookup.dart';
 import 'page_icon.dart';
 import 'section/section_paragraph.dart' show markedStyle;
 import 'test_plan.dart' show skippedSteps;
+import 'revert_work.dart' show workText;
 import 'workspace_state.dart';
 import '../format.dart';
 
@@ -193,6 +194,10 @@ class _HistoryDialogState() extends State<HistoryDialog> {
         state: _state,
         entry: entry,
         changes: changes,
+        work: entry.actor.kind == .agent
+            ? _state.workRevertedWith(entry.actions)
+            : null,
+        by: agentName(_state, entry.actor, widget.agents),
         onDone: () {
           if (mounted) unawaited(_read(fresh: true));
         },
@@ -756,6 +761,8 @@ class const _RevertDialog({
   required final WorkspaceState state,
   required final BridgeEntry entry,
   required final List<BridgeObjectChange> changes,
+  required final Future<List<BridgeWork>?>? work,
+  required final String by,
   required final VoidCallback onDone,
 }) extends StatefulWidget {
   @override
@@ -764,6 +771,24 @@ class const _RevertDialog({
 
 class _RevertDialogState() extends State<_RevertDialog> {
   Future<BridgeReverted?>? _reverting;
+  late List<BridgeWork>? _work = widget.work == null ? const [] : null;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_readWork());
+  }
+
+  Future<void> _readWork() async {
+    if (_work != null) return;
+    final work = await widget.work;
+    if (!mounted) return;
+    if (work == null) {
+      Navigator.of(context).pop();
+    } else {
+      setState(() => _work = work);
+    }
+  }
 
   void _revert() {
     final reverting = widget.state.revertChanges(
@@ -796,12 +821,22 @@ class _RevertDialogState() extends State<_RevertDialog> {
       final changes = widget.changes;
       return ActionDialog(
         title: title,
-        actions: [PrimaryButton(label: 'Revert', onPressed: _revert)],
+        actions: [
+          PrimaryButton(
+            label: 'Revert',
+            onPressed: _work == null ? null : _revert,
+          ),
+        ],
         children: [
           for (final change in changes.take(8))
             changeRow(context, change, back: true),
           if (changes.length > 8)
             Text('and ${changes.length - 8} more changes'),
+          for (final work in _work ?? const <BridgeWork>[])
+            Text(
+              workText(widget.state, work, widget.by),
+              style: DangerDialog.text(context),
+            ),
           Text(
             'This adds a new Action that undoes it. The original stays in '
             'History.',
