@@ -136,7 +136,7 @@ class const UnknownAgent({
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: Listenable.merge([known, text]),
+    listenable: .merge([known, text]),
     builder: (context, _) {
       final name = known.neverReached ? mentionedName(text: text.text) : null;
       if (name == null) return const SizedBox.shrink();
