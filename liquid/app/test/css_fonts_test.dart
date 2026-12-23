@@ -13,6 +13,7 @@ import 'package:liquid/src/workspace/css/css_style.dart';
 import 'package:liquid/src/workspace/css/css_symbols.dart';
 
 import 'css_kit.dart';
+import 'focus_kit.dart';
 
 final _ahem = File('test/css_conformance/Ahem.ttf').readAsBytesSync();
 
@@ -46,12 +47,8 @@ extension on CssKit {
   String shown(int index) =>
       state.scene.ink.fonts.pick([_own(index), 'Next'], 0x20).families.first;
 
-  Future<void> settle() async {
-    await tester.runAsync(
-      () => Future<void>.delayed(const Duration(milliseconds: 50)),
-    );
-    await tester.pump();
-  }
+  Future<void> settle() =>
+      answer(tester, 'The end of every font check', () => !state.loading);
 }
 
 void main() {
@@ -243,9 +240,7 @@ void main() {
             widths.add(width(fonts.pick([_own(0)], 0x20).families.first)),
       ).declare([_face('Hand', 'a.ttf')]);
     }
-    await tester.runAsync(
-      () => Future<void>.delayed(const Duration(milliseconds: 100)),
-    );
+    await answer(tester, 'The font of both views', () => widths.length >= 2);
     expect(widths, hasLength(2));
     expect(widths.toSet(), hasLength(1));
     expect(widths.first, isNot(width('none')));

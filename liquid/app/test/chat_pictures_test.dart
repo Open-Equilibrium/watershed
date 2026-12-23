@@ -40,12 +40,18 @@ BridgeAttachment _file(
 BridgeTranscriptItem _sent(String text, List<BridgeAttachment> files) =>
     chatItem(item(1, .userMessage, ended: true, files: files), 1, text);
 
-Future<void> _loaded(WidgetTester tester) async {
-  await tester.runAsync(
-    () => Future<void>.delayed(const Duration(milliseconds: 50)),
-  );
+Future<void> _shows(WidgetTester tester, Finder shown) async {
+  await answer(tester, '$shown', () => shown.evaluate().isNotEmpty);
   await tester.pumpAndSettle();
+  expectOne(shown);
 }
+
+Finder _drawnIn(Finder within) => find.descendant(
+  of: within,
+  matching: find.byWidgetPredicate(
+    (widget) => widget is RawImage && widget.image != null,
+  ),
+);
 
 void main() {
   setUp(() {
@@ -73,22 +79,20 @@ void main() {
         );
       },
     );
-    await _loaded(tester);
-    expectOne(find.text('Image unavailable · Go<U+202E>ne.png'));
+    await _shows(tester, find.text('Image unavailable · Go<U+202E>ne.png'));
     await tap(tester, find.bySemanticsLabel('Preview Shot.png'));
-    await _loaded(tester);
     final viewer = find.byType(ImageViewer);
     Finder inViewer(Finder finder) =>
         find.descendant(of: viewer, matching: finder);
     expectOne(inViewer(find.text('Shot.png (1/2)')));
-    expectOne(inViewer(find.byType(RawImage)));
+    await _shows(tester, _drawnIn(viewer));
     expectNone(inViewer(find.byTooltip('Draw on image')));
     await tap(tester, find.byTooltip('Download Shot.png'));
     expect(chat.session.calls, contains('save attachment shot'));
     await tap(tester, find.byTooltip('Next media'));
-    await _loaded(tester);
     expectOne(inViewer(find.text('Go<U+202E>ne.png (2/2)')));
-    expectOne(
+    await _shows(
+      tester,
       find.text('Image unavailable. The file may have been moved or deleted.'),
     );
     await tap(tester, find.byTooltip('Close image preview'));
@@ -189,7 +193,7 @@ void main() {
     );
     final plan = find.byType(PictureView).at(1);
     expect(tester.getSize(plan), const Size(480, 240));
-    await _loaded(tester);
+    await _shows(tester, _drawnIn(plan));
     expect(tester.getSize(plan), const Size(480, 240));
     expectOne(find.text('Image unavailable · Share'));
     expect(chat.session.calls.where((call) => call.startsWith('media')), [
@@ -197,7 +201,6 @@ void main() {
       'media out/next.png',
     ]);
     await tap(tester, find.bySemanticsLabel('Preview Plan'));
-    await _loaded(tester);
     expectOne(find.text('Plan (1/2)'));
     await tap(tester, find.byTooltip('Download Plan'));
     expect(chat.session.calls, contains('save media out/plan.png'));

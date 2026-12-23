@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -23,10 +24,12 @@ const _screen = 600.0;
 const _key = Key('page');
 const _patience = Duration(seconds: 30);
 
-Map<String, String> filesOf(Case item) {
+final _read = <String, Uint8List>{};
+
+AppFiles filesOf(Case item) {
   final whole = '${item.css}${item.view}';
   String text(String path) => File(path).readAsStringSync();
-  return {
+  final bytes = {
     for (final (name, path) in const [
       ('Ahem.ttf', '$folder/Ahem.ttf'),
       ('ahem-kern.ttf', '$folder/ahem-kern.ttf'),
@@ -37,7 +40,9 @@ Map<String, String> filesOf(Case item) {
       ('lucide.ttf', 'assets/fonts/lucide.ttf'),
     ])
       if (name == 'Ahem.ttf' || whole.contains(name))
-        name: base64Encode(File(path).readAsBytesSync()),
+        name: _read[path] ??= File(path).readAsBytesSync(),
+  };
+  final texts = {
     for (final name in const ['icon.svg', 'styled.svg', 'sized.svg'])
       if (whole.contains(name)) name: text('$folder/$name'),
     'app.ts':
@@ -61,6 +66,7 @@ Map<String, String> filesOf(Case item) {
         '${text('$folder/base.css')}\n${item.css}\n'
         '* { caret-color: transparent !important; }',
   };
+  return (texts: texts, bytes: bytes);
 }
 
 String _view(Case item) {
@@ -101,13 +107,17 @@ final class CasePage(
 
   CssInput get input => tester.widget<SceneView>(find.byType(SceneView)).input;
 
-  Future<void> open(Map<String, String> files) async {
-    _workspace.files.addAll(files);
+  Future<void> open(AppFiles files) async {
+    _workspace.pictures.addAll({
+      for (final MapEntry(key: name, value: bytes) in files.bytes.entries)
+        if (sizeOf(name, bytes) case (final width, final height))
+          name: .new(bytes: bytes, width: width, height: height),
+    });
     final fonts = await tester.runAsync(
       () => Future.wait([
-        for (final MapEntry(key: name, value: text) in files.entries)
+        for (final MapEntry(key: name, value: bytes) in files.bytes.entries)
           if (name.endsWith('.ttf'))
-            AppWorker.font(text).then((font) => MapEntry(name, font)),
+            AppWorker.font(bytes).then((font) => MapEntry(name, font.bytes)),
       ]),
     );
     final rebuilt = Map.fromEntries(fonts!);

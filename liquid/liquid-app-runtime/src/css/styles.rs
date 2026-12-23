@@ -1,4 +1,3 @@
-use super::assets;
 use super::cascade::Around;
 use super::faces::Faces;
 use super::font_face::Source;
@@ -7,8 +6,8 @@ use super::open::Defined;
 use super::selector::{Element, Generated, Key, Selector, Selectors};
 use super::sheet::{AGENT_PATH, Declaration, Gate, Ids, Rule, Sheet, is_wide, parse};
 use super::variables::is_personal;
-use crate::AppError;
 use crate::error::build;
+use crate::{AppError, AppSource, Asset};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::rc::Rc;
 
@@ -113,7 +112,7 @@ impl Styles {
         Ok(styles)
     }
 
-    pub fn learn(&mut self, files: &BTreeMap<String, String>) -> Result<(), AppError> {
+    pub fn learn(&mut self, app: &AppSource) -> Result<(), AppError> {
         for (index, font) in self.defined.fonts.iter_mut().enumerate() {
             for source in std::mem::take(&mut font.sources) {
                 match source {
@@ -123,23 +122,19 @@ impl Styles {
                     }
                     Source::File(name) => font.file = Some(name),
                 }
-                let held = font
-                    .file
-                    .as_ref()
-                    .is_none_or(|name| files.contains_key(name));
-                if held {
+                if font.file.as_ref().is_none_or(|name| app.has(name)) {
                     break;
                 }
             }
-            let text =
-                match &font.file {
-                    Some(name) => Some(files.get(name).ok_or_else(|| {
-                        build(format!("{}: the App has no file {name}", font.place))
-                    })?),
-                    None => None,
-                };
-            let bytes = text.and_then(|text| assets::decode(text));
-            self.faces.learn(index, font.clone(), bytes.as_deref());
+            if let Some(name) = font.file.as_ref().filter(|name| !app.has(name)) {
+                return Err(build(format!("{}: the App has no file {name}", font.place)));
+            }
+            let facts = font.file.as_ref().and_then(|name| app.assets.get(name));
+            let measures = match facts {
+                Some(Asset::Font(facts)) => facts.measures.as_ref(),
+                _ => None,
+            };
+            self.faces.learn(index, font.clone(), measures);
         }
         Ok(())
     }

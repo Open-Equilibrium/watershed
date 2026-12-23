@@ -1,14 +1,17 @@
 use liquid_app_runtime::{
     AUTHORING_GUIDE, BUILD_CACHE_BYTES, CPU_TIME_LIMIT_MS, MAX_ACTIONS_PER_CALL,
-    MAX_APP_FONT_BYTES, MAX_APP_FONTS, MAX_READ_BYTES_PER_CALL, MAX_READ_ROWS_PER_CALL,
-    MAX_VIEW_BYTES, MAX_VIEW_NODES, MAX_WORKER_REQUEST_BYTES, MAX_WORKER_RESPONSE_BYTES,
-    MAX_WRITE_BYTES_PER_CALL, MAX_WRITES_PER_CALL, MEMORY_LIMIT_BYTES, SDK_DECLARATIONS,
-    STACK_LIMIT_BYTES, WALL_CLOCK_LIMIT_MS,
+    MAX_APP_FONT_BYTES, MAX_APP_FONTS, MAX_FONT_BYTES, MAX_IMAGE_PIXELS, MAX_PICTURE_BYTES,
+    MAX_READ_BYTES_PER_CALL, MAX_READ_ROWS_PER_CALL, MAX_VIEW_BYTES, MAX_VIEW_NODES,
+    MAX_WORKER_REQUEST_BYTES, MAX_WORKER_RESPONSE_BYTES, MAX_WRITE_BYTES_PER_CALL,
+    MAX_WRITES_PER_CALL, MEMORY_LIMIT_BYTES, SDK_DECLARATIONS, STACK_LIMIT_BYTES,
+    WALL_CLOCK_LIMIT_MS,
 };
 
 use crate::MAX_REQUEST_BYTES;
 
 pub const MAX_APP_BYTES: usize = 1024 * 1024;
+pub const MAX_APP_ASSET_BYTES: usize = 50 * 1024 * 1024;
+pub const MAX_APP_ASSETS: usize = 500;
 pub const MAX_SUMMARY_BYTES: usize = 200;
 pub const MAX_FIELDS: usize = 500;
 pub const APP_PAGE_ROWS: usize = 100;
@@ -49,6 +52,7 @@ commands! {
     "page new" => " <title> [--template <template>] [--under <page>]",
         ["title"], ["template", "under"], [];
     "page import" => " <file-or-folder>... [--under <page>]", ["paths"], ["under"], [];
+    "chart read" => " <page> <chart>", ["page", "chart"], [], [];
     "templates" => "", [], [], [];
     "code read" => " <code>", ["code"], [], [];
     "code set" => " <code>", ["code"], [], [];
@@ -67,7 +71,7 @@ commands! {
     "history" => " [--mine] [--limit n]", [], ["limit"], ["mine"];
     "apps" => "", [], [], [];
     "app new" => " <page> <name>", ["page", "name"], [], [];
-    "app read" => " <app>", ["app"], [], [];
+    "app read" => " <app> [--save <path>=<file>]", ["app"], ["save"], [];
     "app draft write" => " <app> <path> [--file <file>]", ["app", "path"], ["file"], [];
     "app draft rm" => " <app> <path>", ["app", "path"], [], [];
     "app draft summary" => " <app> <one line>", ["app", "summary"], [], [];
@@ -124,12 +128,13 @@ A select or link field holds one value or several; table read tells which (\"sev
 --where Labels=Export finds the rows that have the value, also among others; a list finds those with any of its values.
 table read <table> returns its fields (name, kind, the prefix of an id, the option names of a select, the table a link leads to, and the formula text where there is one), the Views that show it, and its boards: for every Board its group, its subGroup and its groups with the rows each holds and its limit where a person set one. A limit is no lock: a group may hold more rows, so read it before you move a row there.
 A View can show the rows of several Tables. view rows <view> reads them as its tab does, also for a View of one Table: each row names its table and its cells by column. Change a row with row set in its own table. incomplete is true when the View has Tables you may not read: their rows, counts and names are left out.
+chart read <page> <chart> returns what a Chart shows, as points with a label and a value; page read lists the Charts of a Page. Labels are days (the first day of the step) when the Chart has a unit. over_time means each value is what the Table held at the end of that step, and a step without a point is not known; even is the line it is compared with. undated counts the rows without a date, and cut means that earlier steps are left out. denied means your Role may not read everything the Chart is made of.
 ";
 
 const WORKFLOW: &str = "\
 Build an App as a draft; a person reviews and applies it in Liquid. Agents never apply a draft.
 1. Make the App on a Page: liq app new <page> <name>. It starts as a small working App; replace its files.
-2. Write each file: liq app draft write <app> <path> --file <file>. Without --file, liq reads the text from stdin.
+2. Write each file: liq app draft write <app> <path> --file <file>. Without --file, liq reads the text from stdin. A picture (.png, .jpg, .gif, .webp) or font (.woff2, .woff, .ttf, .otf) always needs --file; liq app read <app> --save <path>=<file> saves one to your folder.
 3. An existing Table is reached through a connection the App declares (connection() in app.ts): liq app draft connect <app> <alias> <table> binds it in the draft; liq app draft disconnect <app> <alias> removes it. You must be able to read the Table. The check and the apply use the draft's bindings.
 4. liq app check <app>: builds the draft, runs it on a copy of the data and lists the UI with #ids. Never use liq app run while checking: it changes real data.
 5. Fix every error it reports, then press through the UI: liq app press <app> \"#<id>\" [--value v].
@@ -165,7 +170,7 @@ pub fn usage_line() -> String {
 
 fn topic_of(name: &str) -> &'static str {
     match name.split(' ').next() {
-        Some("table" | "tables" | "row" | "view") => "tables",
+        Some("table" | "tables" | "row" | "view" | "chart") => "tables",
         Some("app" | "apps") => "apps",
         _ => "workspace",
     }
@@ -213,7 +218,12 @@ pub fn app_limits_table() -> String {
         };
     }
     limits! {
-        MAX_APP_BYTES => "bytes of all files of one App",
+        MAX_APP_BYTES => "bytes of all text files of one App, SVG included",
+        MAX_APP_ASSETS => "pictures and fonts of one App",
+        MAX_APP_ASSET_BYTES => "bytes of all pictures and fonts of one App",
+        MAX_PICTURE_BYTES => "bytes of one picture",
+        MAX_IMAGE_PIXELS => "pixels of one picture",
+        MAX_FONT_BYTES => "bytes of one font",
         MAX_FIELDS => "fields of one App Table",
         MAX_SUMMARY_BYTES => "bytes of a draft summary",
         APP_PAGE_ROWS => "rows a list() returns when it sets no limit",

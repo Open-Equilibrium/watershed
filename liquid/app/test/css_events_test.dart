@@ -471,9 +471,6 @@ void main() {
         [4, 60, 1],
       ],
     });
-    await tester.runAsync(
-      () => Future<void>.delayed(const Duration(milliseconds: 1)),
-    );
     await tester.pump(const Duration(milliseconds: 70));
     kit.tell({
       'timers': [

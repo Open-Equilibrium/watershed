@@ -1,7 +1,7 @@
 import 'dart:async';
-import 'dart:convert';
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart' show setEquals;
 import 'package:flutter/services.dart';
 
 import '../../rust/api/workspace.dart' show BridgeAppFonts;
@@ -18,7 +18,6 @@ final class CssAssets(
   final _asked = <String>{};
   final _settled = <String>{};
   final _faces = <int, CssFace>{};
-  late final _files = _app.files();
   final _later = <Timer>[];
   var _declared = false;
   var _pixels = 0;
@@ -57,21 +56,17 @@ final class CssAssets(
     if (!_disposed) _changed(CssFonts({..._faces}));
   }
 
-  Future<String?> _text(String name) async {
-    final text = (await _files)[name];
-    return text is String ? text : null;
-  }
-
-  Uint8List _bytes(String text) =>
-      base64Decode(text.replaceAll(RegExp(r'\s'), ''));
-
   Future<void> _picture(String name) async {
-    final text = await _text(name);
-    if (text == null || _disposed) return;
-    final buffer = await ui.ImmutableBuffer.fromUint8List(_bytes(text));
+    final held = await _app.picture(name);
+    if (held == null || _disposed) return;
+    final buffer = await ui.ImmutableBuffer.fromUint8List(held.bytes);
     final file = await ui.ImageDescriptor.encoded(buffer);
     final pixels = file.width * file.height;
-    if (pixels <= maxImagePixels && _pixels + pixels <= maxImagesPixels) {
+    final sides = {file.width, file.height};
+    final told = setEquals(sides, {held.width, held.height});
+    if (told &&
+        pixels <= maxImagePixels &&
+        _pixels + pixels <= maxImagesPixels) {
       _pixels += pixels;
       final codec = await file.instantiateCodec();
       final image = (await codec.getNextFrame()).image;

@@ -28,6 +28,10 @@ serde.workspace = true
 serde_json.workspace = true
 visible-text.workspace = true
 
+[[example]]
+name = "past_observe"
+required-features = ["test-clock"]
+
 [dev-dependencies]
 liquid-app-runtime = { workspace = true, features = ["unconfined-for-tests"] }
 

@@ -212,12 +212,13 @@ class CoreLibrary._() {
   BridgeReader _reader(
     LiquidWorkspace workspace,
     BridgeReader reader, {
-    BridgeQuery? reads,
+    required String name,
+    Map<String, dynamic> args = const {},
   }) {
     _readers[reader] = (
       calls: _calls[workspace],
-      name: 'LiquidWorkspace_${reads == null ? 'to_review' : 'query'}',
-      args: {'query': ?reads},
+      name: 'LiquidWorkspace_$name',
+      args: args,
     );
     return reader;
   }
@@ -311,7 +312,8 @@ class _Api(
   }) => _core._reader(
     that,
     super.crateApiReplicaLiquidWorkspacePagesReader(that: that, area: area),
-    reads: requests.query(.pages, area: area),
+    name: 'query',
+    args: {'query': requests.query(.pages, area: area)},
   );
 
   @override
@@ -326,7 +328,8 @@ class _Api(
       page: page,
       block: block,
     ),
-    reads: requests.query(.section, page: page, block: block),
+    name: 'query',
+    args: {'query': requests.query(.section, page: page, block: block)},
   );
 
   @override
@@ -335,6 +338,18 @@ class _Api(
   }) => _core._reader(
     that,
     super.crateApiReplicaLiquidWorkspacePendingReader(that: that),
+    name: 'to_review',
+  );
+
+  @override
+  BridgeReader crateApiReplicaLiquidWorkspaceVersionsReader({
+    required LiquidWorkspace that,
+    required String page,
+  }) => _core._reader(
+    that,
+    super.crateApiReplicaLiquidWorkspaceVersionsReader(that: that, page: page),
+    name: 'versions',
+    args: {'page': page},
   );
 
   @override

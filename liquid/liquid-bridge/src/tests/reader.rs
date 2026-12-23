@@ -2,7 +2,8 @@ use liquid_core::Mutation;
 
 use super::space::{Space, mutation};
 use super::workspace::typed;
-use crate::api::reader::{BridgePart, BridgeReader, Kept};
+use crate::api::history::BridgeActorKind;
+use crate::api::reader::{BridgePart, BridgeReader, Kept, STEP};
 use crate::api::workspace::MAX_WINDOW;
 
 fn places(read: &BridgePart) -> (u32, u32, usize) {
@@ -95,6 +96,43 @@ fn a_reader_hands_over_only_the_new_reviews() {
     assert_eq!(follow(&space), (1, 0));
     space.keep(vec![waiting[1].action.clone()]).unwrap();
     assert_eq!(follow(&space), (1, 0));
+}
+
+#[test]
+fn a_reader_hands_over_the_versions_of_a_page_in_parts() {
+    let space = Space::new("reader-versions");
+    let write = || {
+        space.make(mutation!(AddSection, page = &space.page, text = "Plan"));
+    };
+    let write_as_scribe = || {
+        space.as_scribe(Mutation::AddSection {
+            id: None,
+            page: space.page_id(),
+            after: None,
+            text: "Porto".into(),
+        });
+    };
+    write_as_scribe();
+    for _ in 0..STEP {
+        write();
+    }
+    write_as_scribe();
+    let reader = space.versions_reader(space.page.clone()).unwrap();
+    let read = || {
+        let part = reader.read().unwrap();
+        let actors: Vec<_> = part.versions.iter().map(|at| at.actor.kind).collect();
+        (part.at, part.removed, actors, part.more)
+    };
+    use BridgeActorKind::{Agent, Person};
+    assert_eq!(read(), (0, 0, vec![Agent, Person], true));
+    write();
+    assert_eq!(read(), (2, 0, vec![Agent, Person], false));
+    assert_eq!(read(), (4, 0, vec![], false));
+
+    let again = space.versions_reader(space.page.clone()).unwrap();
+    let kinds = again.read().unwrap().versions;
+    let kinds: Vec<_> = kinds.iter().map(|at| at.actor.kind).collect();
+    assert_eq!(kinds, [Person, Agent, Person]);
 }
 
 #[test]

@@ -19,7 +19,7 @@ base class RenderLink(
   }
 
   final given = Queue<Uint8List>();
-  final _files = Completer<String>();
+  final _pictures = Queue<Completer<String>>();
   final _fonts = Queue<Completer<String>>();
   final _views = StreamController<BridgeAppView>();
   int _sent = 0;
@@ -28,7 +28,9 @@ base class RenderLink(
     final said = jsonDecode(line) as Map<String, Object?>;
     final text = said['text']! as String;
     if (said['kind'] == 'file') return given.add(base64Decode(text));
-    if (said['kind'] == 'files') return _files.complete(text);
+    if (said['kind'] == 'picture') {
+      return _pictures.removeFirst().complete(text);
+    }
     if (said['kind'] == 'fonts') return _fonts.removeFirst().complete(text);
     final kind = BridgeAppViewKind.values.byName(said['kind']! as String);
     _views.add(BridgeAppView(kind: kind, text: text));
@@ -36,11 +38,12 @@ base class RenderLink(
 
   void _ended() {
     const gone = 'Liquid closed the App.';
-    if (!_files.isCompleted) return _files.completeError(gone);
-    for (final fonts in _fonts) {
-      fonts.completeError(gone);
+    for (final waiting in [_fonts, _pictures]) {
+      for (final answer in waiting) {
+        answer.completeError(gone);
+      }
+      waiting.clear();
     }
-    _fonts.clear();
     _views.add(const BridgeAppView(kind: .crashed, text: gone));
   }
 
@@ -72,8 +75,25 @@ base class RenderLink(
   }
 
   @override
-  Future<String> appFiles({required String page, required String block}) =>
-      _files.future;
+  Future<BridgeAppPicture?> appPicture({
+    required String page,
+    required String block,
+    required String path,
+  }) async {
+    final answer = Completer<String>();
+    _pictures.add(answer);
+    final asked = {'op': 'picture', 'file': path};
+    _ask('[0,${jsonEncode(asked)}]');
+    return switch (jsonDecode(await answer.future)) {
+      {
+        'bytes': final String bytes,
+        'width': final int width,
+        'height': final int height,
+      } =>
+        .new(bytes: base64Decode(bytes), width: width, height: height),
+      _ => null,
+    };
+  }
 
   @override
   Future<BridgeAppFonts> appFonts({

@@ -4,10 +4,11 @@ use std::path::PathBuf;
 
 use liquid_app_runtime::Confinement;
 use liquid_core::{
-    Actor, AgentProfileId, Allows, AppRuntime, Applied, AreaId, BlockId, Cell, ChartSetup,
-    ChartSource, ChartValue, Created, Entry, EntryQuery, Error, FieldId, FieldKind, Grant,
-    GroupUnit, Layout, LineId, MemoryStore, Mutation, OptionId, Origin, PageId, PersonId, Place,
-    Request, RoleId, RoleSetup, RowId, RowQuery, SectionEdit, Sensitive, Store, Template, ViewId,
+    Actor, AgentProfileId, Allows, AppAsset, AppRuntime, Applied, AreaId, BlockId, Cell,
+    ChartSetup, ChartSource, ChartValue, Created, Entry, EntryQuery, Error, FieldId, FieldKind,
+    Grant, GroupUnit, Layout, LineId, MemoryStore, Mutation, OptionId, Origin, PageId, PersonId,
+    Place, Request, RoleId, RoleSetup, RowId, RowQuery, SectionEdit, Sensitive, Store, Template,
+    ViewId,
 };
 
 pub type Workspace = liquid_core::Workspace<MemoryStore>;
@@ -258,6 +259,16 @@ pub fn create_app(w: &mut Workspace, page: &PageId, source: &str) -> (BlockId, V
     )
 }
 
+pub fn png(width: u32, height: u32, more: &[u8]) -> Vec<u8> {
+    let sizes = [width.to_be_bytes(), height.to_be_bytes()].concat();
+    [b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR", &sizes[..], more].concat()
+}
+
+pub fn asset(w: &mut Workspace, path: &str, bytes: &[u8]) -> AppAsset {
+    let facts = w.app_runtime().unwrap().inspect(path, bytes).unwrap();
+    w.keep_asset(facts, bytes).unwrap()
+}
+
 pub struct Folder(pub PathBuf);
 
 impl Folder {
@@ -388,8 +399,8 @@ pub fn set_chart(
         setup: ChartSetup {
             kind: liquid_core::ChartKind::Bar,
             source: Some(source),
-            group: None,
             value,
+            ..Default::default()
         },
     }
 }

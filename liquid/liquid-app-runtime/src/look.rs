@@ -1,5 +1,5 @@
 use crate::{
-    AppError, MAX_CSS_EFFECTS, MAX_VIEW_DEPTH, MAX_VIEW_NODES,
+    AppError, AppSource, MAX_CSS_EFFECTS, MAX_VIEW_DEPTH, MAX_VIEW_NODES,
     css::{self, Moves, Styles, Surroundings, Work},
     error::{build, limit, run},
     transform::{Modules, stylesheets},
@@ -79,42 +79,35 @@ fn urls(tree: &Value) -> impl Iterator<Item = &str> {
 }
 
 impl Look {
-    pub fn new(
-        files: &BTreeMap<String, String>,
-        modules: &Modules,
-        entry: &str,
-    ) -> Result<Self, AppError> {
+    pub fn new(app: &AppSource, modules: &Modules, entry: &str) -> Result<Self, AppError> {
         let sheets = stylesheets(modules, entry)?;
         let sheets: Vec<(&str, &str)> = sheets
             .iter()
-            .filter_map(|name| Some((name.as_str(), files.get(name)?.as_str())))
+            .filter_map(|name| Some((name.as_str(), app.texts.get(name)?.as_str())))
             .collect();
         let mut styles = Styles::new(&sheets)?;
-        styles.learn(files)?;
+        styles.learn(app)?;
         for (url, place) in &styles.urls {
-            if !files.contains_key(url) {
+            if !app.has(url) {
                 return Err(build(format!("{place}: the App has no file {url}")));
             }
         }
-        let assets = files.iter().filter(|(name, _)| css::is_asset(name));
-        let (mut pictures, mut images) = (BTreeMap::new(), Vec::new());
+        let mut pictures = BTreeMap::new();
         let (plain, mut work) = (Styles::new(&[])?, Work::default());
-        for (name, text) in assets {
-            if name.ends_with(".svg") {
-                let (drawing, rules) =
-                    css::parse_svg(text).map_err(|message| build(format!("{name}: {message}")))?;
-                let own = match rules.trim() {
-                    "" => None,
-                    _ => Some(Styles::for_a_file(name, &rules)?),
-                };
-                if let Some(own) = &own {
-                    styles.notes.extend_from_slice(&own.notes);
-                }
-                let picture = Picture::new(own.as_ref().unwrap_or(&plain), &drawing, &mut work)?;
-                pictures.insert(name.clone(), picture);
+        for (name, text) in app.texts.iter().filter(|(name, _)| css::is_asset(name)) {
+            let (drawing, rules) =
+                css::parse_svg(text).map_err(|message| build(format!("{name}: {message}")))?;
+            let own = match rules.trim() {
+                "" => None,
+                _ => Some(Styles::for_a_file(name, &rules)?),
+            };
+            if let Some(own) = &own {
+                styles.notes.extend_from_slice(&own.notes);
             }
-            images.push(name.clone());
+            let picture = Picture::new(own.as_ref().unwrap_or(&plain), &drawing, &mut work)?;
+            pictures.insert(name.clone(), picture);
         }
+        let images = pictures.keys().chain(app.assets.keys()).cloned().collect();
         Ok(Self {
             styles,
             pictures,
@@ -257,9 +250,10 @@ mod tests {
     use super::{Look, MAX_VIEW_DEPTH};
     use crate::{MAX_CSS_EFFECTS, css::Surroundings, transform::Modules};
     use serde_json::{Value, json};
+    use std::collections::BTreeMap;
 
     fn look(svg: &str) -> Result<Look, String> {
-        let files = [("a.svg".to_owned(), svg.to_owned())].into();
+        let files = BTreeMap::from([("a.svg".to_owned(), svg.to_owned())]).into();
         let modules = Modules::from([("ui.tsx".to_owned(), Default::default())]);
         Look::new(&files, &modules, "ui.tsx").map_err(|error| error.message().to_owned())
     }
