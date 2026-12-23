@@ -144,6 +144,7 @@ pub struct BridgeRowVersion {
     pub fields: bool,
 }
 
+#[frb]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeReverted {
     pub action: Option<String>,
@@ -152,6 +153,8 @@ pub struct BridgeReverted {
     pub later_action: Option<String>,
     pub later_title: Option<String>,
     pub page: Option<String>,
+    #[frb(default = 0)]
+    pub left: i64,
 }
 
 impl LiquidWorkspace {
@@ -177,9 +180,13 @@ impl LiquidWorkspace {
             later_action: None,
             later_title: None,
             page: None,
+            left: 0,
         };
         match self.change(|workspace, owner| workspace.revert(owner, &actions)) {
-            Ok(applied) => answer.action = Some(applied.action.mirror()),
+            Ok(applied) => {
+                answer.left = applied.left.cells as i64;
+                answer.action = Some(applied.action.mirror());
+            }
             Err(Error::Conflict) => {
                 answer.conflict = true;
                 let page = self.ask(|workspace| workspace.page_holding(&actions))?;
