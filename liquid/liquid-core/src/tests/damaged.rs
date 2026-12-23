@@ -2,9 +2,9 @@ use std::slice::from_ref;
 
 use super::{Flaky, add_text, apply, created, new_page, new_table, row_query};
 use crate::{
-    Actor, AgentProfileId, Allows, AreaId, Cell, Created, Document, Error, FieldKind, Grant,
-    Mutation, Origin, PageId, PersonId, Place, Purge, Repository, Request, RoleSetup, SectionEdit,
-    SourceKind, Target, Template, Workspace,
+    Actor, AgentProfileId, Allows, AreaId, Cell, ChartKind, ChartSetup, ChartSource, ChartValue,
+    Created, Document, Error, FieldKind, Grant, Mutation, Origin, PageId, PersonId, Place, Purge,
+    Repository, Request, RoleSetup, SectionEdit, SourceKind, Target, Template, Workspace,
 };
 
 fn owner() -> Actor {
@@ -409,4 +409,72 @@ fn the_history_of_a_row_page_is_deleted_for_good_beside_an_area_that_cannot_be_r
     apply(&mut w, Mutation::DeleteTable { block: table }).unwrap();
     w.purge(&owner(), &Purge::Page(ropes)).unwrap();
     assert!(!told(&mut w, "Ropes"));
+}
+
+#[test]
+fn a_chart_of_a_source_that_cannot_be_reached_stays_out_of_the_way() {
+    let mut w = Workspace::create(PersonId::new("benni"), Flaky::default()).unwrap();
+    let (broken, lisbon) = new_page(&mut w);
+    let name = format!("liquid-core-damaged-{}.csv", std::process::id());
+    let file = std::env::temp_dir().join(name);
+    std::fs::write(&file, "City,Cost\nLisbon,900\n").unwrap();
+    let added = w.add_source(&owner(), &broken, None, file.to_str().unwrap());
+    let Some(Created::Source(source)) = added.unwrap().created else {
+        panic!("a Source")
+    };
+    let area = work(&mut w);
+    let plan = page_in(&mut w, &area, "Plan");
+    let [_, drawn] = [&lisbon, &plan].map(|page| {
+        let chart = Mutation::AddChartBlock {
+            id: None,
+            page: page.clone(),
+            after: None,
+        };
+        let Created::Block { block: chart, view } = created(&mut w, chart) else {
+            panic!("a chart")
+        };
+        let set = Mutation::SetChart {
+            page: page.clone(),
+            block: chart.clone(),
+            setup: ChartSetup {
+                kind: ChartKind::Bar,
+                source: Some(ChartSource::Source(source.clone())),
+                group: None,
+                value: ChartValue::Count,
+            },
+        };
+        let drawn = apply(&mut w, set).unwrap().action;
+        let (text, _) = add_text(&mut w, page, Some(view), "Boats");
+        let value = SectionEdit::Value {
+            at: 5,
+            formula: format!("SUM({{{page}.{chart}}})"),
+        };
+        let edit = Mutation::EditSection {
+            page: page.clone(),
+            block: text,
+            edits: vec![value],
+        };
+        apply(&mut w, edit).unwrap();
+        drawn
+    });
+    let values = |w: &mut Workspace<Flaky>| {
+        let texts = [&lisbon, &plan].map(|page| {
+            let view = &w.views(page, 0, usize::MAX).unwrap()[1];
+            w.section(page, &view.block).unwrap()
+        });
+        format!("{texts:?}")
+    };
+    let before = values(&mut w);
+    assert_eq!(before.matches("shown: \"1\"").count(), 2, "{before}");
+    new_table(&mut w, &area, "Costs");
+    let mut w = without(w, &broken);
+    w.undo(&owner()).unwrap().unwrap();
+    assert_eq!(w.tables().unwrap().len(), 0);
+    assert_eq!(values(&mut w), before);
+    w.redo(&owner()).unwrap().unwrap();
+    assert_eq!(w.tables().unwrap().len(), 1);
+    assert_eq!(values(&mut w), before);
+    w.restore(&owner(), &plan, &drawn).unwrap();
+    assert_eq!(w.views(&plan, 0, usize::MAX).unwrap().len(), 1);
+    std::fs::remove_file(file).unwrap();
 }

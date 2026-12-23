@@ -325,6 +325,7 @@ impl<S: Store> Workspace<S> {
         if held.is_err() && self.held(&Document::Source(source.clone()))?.is_none() {
             return Err(Error::NotFound);
         }
+        self.unread_source |= held.is_err();
         held?.ok_or(Error::NotFound)
     }
 
