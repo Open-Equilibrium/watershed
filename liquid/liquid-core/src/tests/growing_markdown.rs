@@ -13,7 +13,7 @@ impl Dice {
     }
 }
 
-const PIECES: [&str; 62] = [
+const PIECES: [&str; 87] = [
     "Plain text",
     "Some **bold** and `code`",
     "See [a] and [b][A] and ![c]",
@@ -23,6 +23,31 @@ const PIECES: [&str; 62] = [
     "[c]: picture.png\n",
     "[ẞ]: https://sharp.example\n",
     "[ss] [ß]",
+    "[a]: https://later.example\n",
+    "[a]: <https://angled.example>\n[b]: https://beside.example\n",
+    "[ẞ]: https://again.example\n",
+    "[SS]: https://double.example\n",
+    "[ı]: https://dotless.example\n",
+    "[i]: https://dotted.example\n",
+    "[İ]: https://capital.example\n",
+    "[i\u{307}]: https://combined.example\n",
+    "[\u{212a}]: https://kelvin.example\n",
+    "[Σ  Σ]: https://sigma.example\n",
+    "[a\\]]: https://escaped.example\n",
+    "[a|b]: https://piped.example\n",
+    "[ı] [i] [I]",
+    "[İ][] and [i\u{307}]",
+    "[text][k] [K]",
+    "[σ\nς]",
+    "[a\\]] [a|b]",
+    "| [a\\|b] | [a] |\n|---|---|\n| [i] | ![c] |\n",
+    "[![c]](https://b.example)",
+    "[![c][a]][b]",
+    "[![][b]][a]",
+    "[ ![](https://b.example/i.svg) ][b]",
+    "[one ![c] two][i]",
+    "- [![shot](shot.png)][a]",
+    "[b]: https://b.example/other.svg\n",
     "> [a]: https://quoted.example\n",
     "- [b]: https://listed.example\n",
     "\n",
@@ -123,6 +148,48 @@ fn a_growing_reply_shows_after_every_piece_what_a_whole_read_shows() {
             from = to;
         }
     }
+}
+
+fn grown(pieces: &[&str]) {
+    let mut growing = GrowingMarkdown::default();
+    let (mut shown, mut text) = (Vec::new(), String::new());
+    for piece in pieces {
+        text.push_str(piece);
+        apply(&mut shown, growing.add(piece));
+        assert_eq!(shown, chat_blocks(&text), "{text:?}");
+    }
+}
+
+#[test]
+fn every_link_goes_to_the_first_definition_of_its_label() {
+    grown(&[
+        "One\n\n[x]: https://x.example\n\n",
+        "Two\n\n[a]: https://a.example\n[x]: https://other-x.example\n\n",
+        "Three\n\n",
+        "[a]: https://other-a.example\n\nSee [x] and [a]",
+        " and [x][a]\n\nFour [a]",
+    ]);
+}
+
+#[test]
+fn labels_are_equal_where_a_whole_read_finds_them_equal() {
+    grown(&[
+        "[ı]: https://dotless.example\n\nOne\n\nTwo\n\n",
+        "[i] [I] [ı]\n\nThree\n\n",
+        "[İ] [\u{212a}] [ẞ]\n\nFour\n\n",
+        "[i\u{307}]: https://combined.example\n[k]: https://k.example\n",
+        "[ss]: https://ss.example\n\nFive",
+    ]);
+}
+
+#[test]
+fn a_late_definition_joins_the_parts_of_several_blocks() {
+    grown(&[
+        "[ ![](https://b.example/i.svg) ][b]\n\n",
+        "[ ![](https://b.example/i.svg) ][b]\n\nLast\n\n",
+        "[b]: https://b.example\n",
+        "\nMore",
+    ]);
 }
 
 #[test]

@@ -1,11 +1,9 @@
-use std::collections::{BTreeSet, HashMap};
-use std::ops::Range;
+use std::cell::RefCell;
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use pulldown_cmark::{BrokenLink, CowStr, Event, LinkType, Parser, Tag};
 
 use crate::markdown::{Item, Reader, options};
-
-const APART: &str = "\n\n<!-- -->\n\n";
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct MarkdownPatch {
@@ -19,9 +17,18 @@ struct Part {
     items: usize,
 }
 
-struct Definition {
-    to: String,
-    at: usize,
+#[derive(Default)]
+struct Label {
+    to: Option<String>,
+    parts: BTreeSet<usize>,
+}
+
+#[derive(Default)]
+struct Labels {
+    all: Vec<Label>,
+    numbers: HashMap<String, Option<usize>>,
+    numbered: String,
+    open: Vec<(usize, usize)>,
 }
 
 #[derive(Default)]
@@ -31,76 +38,139 @@ pub struct GrowingMarkdown {
     whole: bool,
     unread: usize,
     parts: Vec<Part>,
+    items: usize,
     cut: usize,
     tail: Vec<Item>,
-    closed: HashMap<String, Definition>,
-    open: HashMap<String, String>,
-    uses: HashMap<String, BTreeSet<usize>>,
+    labels: Labels,
     #[cfg(test)]
     pub(crate) parsed: usize,
+}
+
+struct Definition {
+    at: usize,
+    label: usize,
+    to: String,
 }
 
 #[derive(Default)]
 struct Parsed {
     items: Vec<Item>,
     blocks: Vec<(usize, usize)>,
-    labels: Vec<(usize, String)>,
-    definitions: Vec<(String, Definition)>,
+    named: Vec<(usize, usize)>,
 }
 
-fn folded(label: &str) -> String {
-    let words: Vec<&str> = label.split_whitespace().collect();
-    words.join(" ").to_lowercase().to_uppercase().to_lowercase()
+impl Labels {
+    fn number(&mut self, label: &str) -> Option<usize> {
+        if let Some(number) = self.numbers.get(label) {
+            return *number;
+        }
+        let (next, end) = (self.all.len(), self.numbered.len());
+        self.numbered.push_str(&format!("[{label}]: <{next}>\n\n"));
+        let number = Parser::new_ext(&self.numbered, options())
+            .reference_definitions()
+            .get(label)
+            .and_then(|first| first.dest.parse().ok());
+        if number == Some(next) {
+            self.all.push(Label::default());
+        } else {
+            self.numbered.truncate(end);
+        }
+        self.numbers.insert(label.to_string(), number);
+        number
+    }
+
+    fn define(&mut self, tail: Vec<Definition>) -> Vec<usize> {
+        let mut before = BTreeMap::new();
+        for (_, label) in std::mem::take(&mut self.open) {
+            before.insert(label, self.all[label].to.take());
+        }
+        for Definition { at, label, to } in tail {
+            let first = &mut self.all[label].to;
+            if first.is_none() {
+                *first = Some(to);
+                self.open.push((at, label));
+                before.entry(label).or_default();
+            }
+        }
+        before
+            .into_iter()
+            .filter(|(label, to)| self.all[*label].to != *to)
+            .map(|(label, _)| label)
+            .collect()
+    }
 }
 
-fn parse(lead: &str, body: &str, to: &dyn Fn(&str) -> Option<String>) -> Parsed {
-    let text = &format!("{lead}{body}");
+fn parse(
+    text: &str,
+    labels: &mut Labels,
+    define: impl FnOnce(&mut Labels, Vec<Definition>),
+) -> Parsed {
     let mut parsed = Parsed::default();
     let mut reader = Reader::chat();
-    let mut asked = Vec::new();
+    let mut missing = Vec::new();
+    let labels = RefCell::new(labels);
     let mut answer = |link: BrokenLink<'_>| {
-        let label = folded(&link.reference);
-        let found = to(&label);
-        asked.push((link.span.start, label));
-        found.map(|to| (CowStr::from(to), CowStr::from("")))
+        let mut labels = labels.borrow_mut();
+        let label = labels.number(&link.reference)?;
+        let known = labels.all[label].to.is_some();
+        missing.push((link.span.start, label));
+        known.then(|| (CowStr::from(""), CowStr::from("")))
     };
     let events = Parser::new_with_broken_link_callback(text, options(), Some(&mut answer))
         .into_offset_iter();
-    for (label, definition) in events.reference_definitions().iter() {
-        if let Some(at) = definition.span.start.checked_sub(lead.len()) {
-            let to = definition.dest.to_string();
-            let definition = Definition { to, at };
-            parsed.definitions.push((folded(label), definition));
-        }
-    }
+    let found = events.reference_definitions().iter();
+    let found = found
+        .filter_map(|(label, found)| {
+            Some(Definition {
+                at: found.span.start,
+                label: labels.borrow_mut().number(label)?,
+                to: found.dest.to_string(),
+            })
+        })
+        .collect();
+    define(&mut labels.borrow_mut(), found);
     let mut depth = 0;
-    for (event, range) in events {
-        let Some(at) = range.start.checked_sub(lead.len()) else {
-            continue;
-        };
+    for (mut event, range) in events {
         if let Event::End(_) = event {
             depth -= 1;
         } else if depth == 0 {
-            parsed.blocks.push((at, reader.items.len()));
+            parsed.blocks.push((range.start, reader.items.len()));
         }
-        if let Event::Start(tag) = &event {
+        if let Event::Start(_) = event {
             depth += 1;
-            if let Tag::Link { link_type, id, .. } | Tag::Image { link_type, id, .. } = tag
-                && matches!(
-                    link_type,
-                    LinkType::Reference | LinkType::Collapsed | LinkType::Shortcut
-                )
-            {
-                parsed.labels.push((at, folded(id)));
+        }
+        if let Event::Start(
+            Tag::Link {
+                link_type,
+                dest_url,
+                id,
+                ..
+            }
+            | Tag::Image {
+                link_type,
+                dest_url,
+                id,
+                ..
+            },
+        ) = &mut event
+            && !matches!(
+                link_type,
+                LinkType::Inline | LinkType::Autolink | LinkType::Email
+            )
+        {
+            let mut labels = labels.borrow_mut();
+            if let Some(label) = labels.number(id) {
+                parsed.named.push((range.start, label));
+                if let Some(to) = &labels.all[label].to {
+                    *dest_url = to.clone().into();
+                }
             }
         }
         reader.take(text, event, range);
         reader.items.pop_if(|item| *item == Item::Break);
     }
     reader.close();
-    let asked = asked.into_iter();
-    let asked = asked.filter_map(|(at, label)| Some((at.checked_sub(lead.len())?, label)));
-    parsed.labels.extend(asked);
+    parsed.named.extend(missing);
     parsed.items = reader.items;
     parsed
 }
@@ -119,46 +189,26 @@ impl GrowingMarkdown {
             self.text.pop();
         }
         self.text.push_str(&piece.replace("\r\n", "\n"));
-        let shown = self.items() + self.tail.len();
+        let shown = self.items + self.tail.len();
         let whole = self.whole;
         let body = self.body_start();
         if body != self.body || (body > 0 && !whole) {
             return self.restart(body, shown);
         }
-        let mut patches = Vec::new();
-        let closed = self.parts.len();
+        let (closed, start) = (self.parts.len(), self.items);
         let old = std::mem::take(&mut self.tail);
-        let start = self.items();
         let (items, changed) = self.read_tail();
-        let mut parts = BTreeSet::new();
-        for label in &changed {
-            parts.extend(self.uses.get(label).into_iter().flatten().copied());
-        }
-        let mut moved = 0;
-        for part in parts.into_iter().filter(|part| *part < closed) {
-            let before = self.parts[part].items;
-            let at = self.parts[..part].iter().map(|part| part.items).sum();
-            let items = self.read_part(part);
-            moved += items.len().wrapping_sub(before);
-            patches.push(MarkdownPatch {
-                at,
-                removed: before,
-                items,
-            });
-        }
+        let before = self.items;
+        let mut patches = self.read_again(&changed, closed);
         let same = old.iter().zip(&items).take_while(|(a, b)| a == b).count();
         if same < old.len().max(items.len()) {
             patches.push(MarkdownPatch {
-                at: start.wrapping_add(moved) + same,
+                at: start + self.items - before + same,
                 removed: old.len() - same,
                 items: items[same..].to_vec(),
             });
         }
         patches
-    }
-
-    fn items(&self) -> usize {
-        self.parts.iter().map(|part| part.items).sum()
     }
 
     fn body_start(&mut self) -> usize {
@@ -183,16 +233,16 @@ impl GrowingMarkdown {
     fn restart(&mut self, body: usize, shown: usize) -> Vec<MarkdownPatch> {
         self.body = body;
         self.cut = body;
+        self.items = 0;
         self.parts.clear();
         self.tail.clear();
-        self.closed.clear();
-        self.open.clear();
-        self.uses.clear();
+        self.labels = Labels::default();
         let mut all = Vec::new();
         if body > 0 {
             let mut reader = Reader::chat();
             reader.raw(&self.text[..body]);
             all = reader.items;
+            self.items = all.len();
             self.parts.push(Part {
                 at: 0,
                 items: all.len(),
@@ -206,76 +256,57 @@ impl GrowingMarkdown {
         }]
     }
 
-    fn end_of(&self, part: usize) -> usize {
-        self.parts.get(part + 1).map_or(self.cut, |next| next.at)
-    }
-
-    fn part_at(&self, at: usize) -> usize {
-        self.parts.partition_point(|part| part.at <= at) - 1
-    }
-
-    fn read(&mut self, range: Range<usize>) -> Parsed {
-        let body = &self.text[range.clone()];
-        let to = |label: &str| {
-            let open = (range.end <= self.cut).then_some(&self.open);
-            let closed = self.closed.get(label).map(|definition| &definition.to);
-            closed.or_else(|| open?.get(label)).cloned()
-        };
-        let mut parsed = parse("", body, &to);
-        let leads: BTreeSet<usize> = parsed
-            .definitions
+    fn read_again(&mut self, changed: &[usize], closed: usize) -> Vec<MarkdownPatch> {
+        let named = changed
             .iter()
-            .filter_map(|(label, own)| {
-                let first = self.closed.get(label)?;
-                (first.at < range.start && first.to != own.to).then(|| self.part_at(first.at))
-            })
-            .collect();
-        if !leads.is_empty() {
-            let leads = leads.into_iter();
-            let lead: String = leads
-                .map(|part| {
-                    let source = &self.text[self.parts[part].at..self.end_of(part)];
-                    format!("{source}{APART}")
-                })
-                .collect();
-            let first = parse(&lead, body, &to);
-            parsed.items = first.items;
-            parsed.blocks = first.blocks;
+            .flat_map(|label| &self.labels.all[*label].parts);
+        let parts: BTreeSet<usize> = named.copied().filter(|part| *part < closed).collect();
+        let mut patches = Vec::new();
+        let (mut at, mut next) = (0, 0);
+        for part in parts {
+            at += self.parts[next..part]
+                .iter()
+                .map(|part| part.items)
+                .sum::<usize>();
+            next = part + 1;
+            let from = self.parts[part].at;
+            let to = self.parts.get(next).map_or(self.cut, |next| next.at);
+            let parsed = parse(&self.text[from..to], &mut self.labels, |_, _| {});
+            #[cfg(test)]
+            {
+                self.parsed += to - from;
+            }
+            for (_, label) in parsed.named {
+                self.labels.all[label].parts.insert(part);
+            }
+            let shown = parsed.items.len();
+            let removed = std::mem::replace(&mut self.parts[part].items, shown);
+            self.items = self.items - removed + shown;
+            patches.push(MarkdownPatch {
+                at,
+                removed,
+                items: parsed.items,
+            });
+            at += shown;
         }
+        patches
+    }
+
+    fn read_tail(&mut self) -> (Vec<Item>, Vec<usize>) {
+        let from = self.cut;
+        let source = &self.text[from..];
+        let mut changed = Vec::new();
+        let parsed = parse(source, &mut self.labels, |labels, found| {
+            changed = labels.define(found);
+        });
         #[cfg(test)]
         {
-            self.parsed += range.len();
+            self.parsed += source.len();
         }
-        for (_, definition) in &mut parsed.definitions {
-            definition.at += range.start;
-        }
-        parsed
-    }
-
-    fn read_part(&mut self, part: usize) -> Vec<Item> {
-        let range = self.parts[part].at..self.end_of(part);
-        let parsed = self.read(range);
-        self.parts[part].items = parsed.items.len();
-        for (_, label) in parsed.labels {
-            self.uses.entry(label).or_default().insert(part);
-        }
-        parsed.items
-    }
-
-    fn read_tail(&mut self) -> (Vec<Item>, Vec<String>) {
-        let from = self.cut;
-        let parsed = self.read(from..self.text.len());
-        let source = &self.text[from..];
         let ends: Vec<(usize, usize)> = parsed
             .blocks
             .iter()
             .filter_map(|(at, items)| Some((line_of(source, *at)?, *items)))
-            .collect();
-        let known: Vec<(String, Option<String>)> = self
-            .open
-            .keys()
-            .chain(parsed.definitions.iter().map(|(label, _)| label))
-            .map(|label| (label.clone(), self.target(label)))
             .collect();
         let first = self.parts.len();
         let (mut at, mut items) = (0, 0);
@@ -287,31 +318,15 @@ impl GrowingMarkdown {
             (at, items) = (*end, *shown);
         }
         self.cut = from + at;
+        self.items += items;
         self.tail = parsed.items[items..].to_vec();
-        for (at, label) in parsed.labels {
+        self.labels.open.retain(|(place, _)| *place >= at);
+        for (at, label) in parsed.named {
             let part = first + ends.partition_point(|(end, _)| *end <= at);
             if part < self.parts.len() {
-                self.uses.entry(label).or_default().insert(part);
+                self.labels.all[label].parts.insert(part);
             }
         }
-        self.open.clear();
-        for (label, definition) in parsed.definitions {
-            if definition.at >= self.cut {
-                self.open.insert(label, definition.to);
-            } else {
-                self.closed.entry(label).or_insert(definition);
-            }
-        }
-        let changed = known
-            .into_iter()
-            .filter(|(label, before)| self.target(label) != *before)
-            .map(|(label, _)| label)
-            .collect();
         (parsed.items, changed)
-    }
-
-    fn target(&self, label: &str) -> Option<String> {
-        let closed = self.closed.get(label).map(|definition| &definition.to);
-        closed.or_else(|| self.open.get(label)).cloned()
     }
 }
