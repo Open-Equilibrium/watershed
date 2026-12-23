@@ -191,13 +191,13 @@ pub struct BridgeTypedCell {
     pub row: String,
     pub field: String,
     pub text: String,
-    pub fitting: Option<BridgeCell>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeTyped {
     pub applied: Option<BridgeApplied>,
     pub turned: Option<BridgeFieldKind>,
+    pub first: bool,
 }
 
 impl LiquidWorkspace {
@@ -371,7 +371,6 @@ impl LiquidWorkspace {
             row: given(&typed.row, "row")?,
             field: given(&typed.field, "field")?,
             text: typed.text,
-            fitting: typed.fitting.map(|cell| cell.to_core()).transpose()?,
         };
         let region = region.mirror();
         self.change_with(|workspace, owner| {
@@ -379,6 +378,7 @@ impl LiquidWorkspace {
             let shown = BridgeTyped {
                 applied: made.applied.clone().mirror(),
                 turned: made.turned.map(|(kind, _)| kind.mirror()),
+                first: made.first,
             };
             Ok((made.applied, shown))
         })

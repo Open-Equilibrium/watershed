@@ -49,19 +49,18 @@ impl Sheet {
         fields.find(|field| field.id == self.field).unwrap()
     }
 
-    fn typed(&mut self, row: usize, text: &str, fitting: Option<Cell>) -> Result<Typed, Error> {
+    fn typed(&mut self, row: usize, text: &str) -> Result<Typed, Error> {
         let typed = TypedCell {
             table: self.table.clone(),
             row: self.rows[row].clone(),
             field: self.field.clone(),
             text: text.into(),
-            fitting,
         };
         self.w.type_found(owner(), Origin::Ui, &typed, &region())
     }
 
     fn kind(&mut self, row: usize, text: &str) -> Option<FieldKind> {
-        let turned = self.typed(row, text, None).unwrap().turned;
+        let turned = self.typed(row, text).unwrap().turned;
         turned.map(|(kind, _)| kind)
     }
 
@@ -76,13 +75,15 @@ impl Sheet {
 #[test]
 fn the_first_value_gives_the_kind_and_one_that_does_not_fit_makes_it_text() {
     let mut s = sheet();
-    let turned = s.typed(0, "5%", None).unwrap().turned.unwrap();
+    let five = s.typed(0, "5%").unwrap();
+    assert!(five.first);
+    let turned = five.turned.unwrap();
     assert_eq!(turned.0, FieldKind::Number);
     assert_eq!(turned.1.style, NumberStyle::Percent);
     assert_eq!(s.cells()[0], Some(Cell::Number(0.05)));
 
-    let seven = s.typed(1, "7", Some(Cell::Number(0.07))).unwrap();
-    assert_eq!(seven.turned, None);
+    let seven = s.typed(1, "7%").unwrap();
+    assert_eq!((seven.turned, seven.first), (None, false));
     assert_eq!(s.kind(2, "none"), Some(FieldKind::Text));
     let text = |text: &str| Some(Cell::Text(text.into()));
     assert_eq!(s.cells(), [text("5%"), text("7%"), text("none")]);
@@ -112,10 +113,19 @@ fn a_lone_value_can_give_another_kind_until_there_is_a_second_one() {
 }
 
 #[test]
+fn a_number_of_another_currency_does_not_fit() {
+    let mut s = sheet();
+    s.typed(0, "$5").unwrap();
+    assert_eq!(s.kind(1, "7"), None);
+    assert_eq!(s.cells()[1], Some(Cell::Number(7.0)));
+    assert_eq!(s.kind(2, "€8"), Some(FieldKind::Text));
+}
+
+#[test]
 fn an_equals_sign_first_makes_a_formula_for_every_row() {
     let mut s = sheet();
-    s.typed(0, "7", None).unwrap();
-    assert!(s.typed(0, "= Amount * (", None).is_err());
+    s.typed(0, "7").unwrap();
+    assert!(s.typed(0, "= Amount * (").is_err());
     assert_eq!(s.kind(0, "= Amount * 2"), Some(FieldKind::Formula));
     assert_eq!(s.read().formula, "Amount * 2");
     let rows = s.w.rows(&s.table, &all()).unwrap().rows;
@@ -127,7 +137,7 @@ fn an_equals_sign_first_makes_a_formula_for_every_row() {
     s.w.undo(&owner()).unwrap();
     assert_eq!(s.cells()[0], Some(Cell::Number(7.0)));
 
-    s.typed(1, "8", Some(Cell::Number(8.0))).unwrap();
+    s.typed(1, "8").unwrap();
     assert_eq!(s.kind(0, "= Amount * 2"), Some(FieldKind::Text));
 }
 
@@ -148,12 +158,12 @@ fn a_chosen_kind_no_longer_turns() {
     ];
     for choose in chosen {
         let mut s = sheet();
-        s.typed(0, "5", None).unwrap();
+        s.typed(0, "5").unwrap();
         assert!(s.read().found);
         let choice = choose(s.table.clone(), s.field.clone());
         apply(&mut s.w, choice).unwrap();
         assert!(!s.read().found);
-        assert_eq!(s.typed(1, "none", None), Err(Error::WrongKind));
+        assert_eq!(s.typed(1, "none"), Err(Error::WrongKind));
         assert_eq!(s.cells()[0], Some(Cell::Number(5.0)));
     }
 }
@@ -169,7 +179,7 @@ fn a_person_may_choose_any_kind_and_then_it_stays() {
         FieldKind::Formula,
     ] {
         let mut s = sheet();
-        s.typed(0, "Aster", None).unwrap();
+        s.typed(0, "Aster").unwrap();
         let (table, field) = (s.table.clone(), s.field.clone());
         s.w.choose_found_kind(owner(), Origin::Ui, &table, &field, kind)
             .unwrap();

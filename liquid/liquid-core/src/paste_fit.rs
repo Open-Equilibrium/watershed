@@ -90,6 +90,10 @@ pub(crate) struct Orders {
     pub(crate) day: Order,
 }
 
+pub(crate) fn other_currency(read: &NumberStyle, held: &NumberStyle) -> bool {
+    matches!((read, held), (NumberStyle::Currency(one), NumberStyle::Currency(other)) if one != other)
+}
+
 pub(crate) fn most_fitting(orders: [Order; 2], fits: impl Fn(Order) -> usize) -> Order {
     let [own, other] = orders;
     if fits(other) > fits(own) { other } else { own }
@@ -192,12 +196,10 @@ impl<S: Store> Workspace<S> {
             FieldKind::Text => Fit::Cell(Cell::Text(given.text.clone())),
             FieldKind::Number => match region.number(given, orders.number) {
                 None => Fit::Not(Misfit::NoNumber),
-                Some(read) => match (&read.style, &field.format.style) {
-                    (NumberStyle::Currency(one), NumberStyle::Currency(other)) if one != other => {
-                        Fit::Not(Misfit::OtherCurrency)
-                    }
-                    _ => Fit::Cell(Cell::Number(read.number)),
-                },
+                Some(read) if other_currency(&read.style, &field.format.style) => {
+                    Fit::Not(Misfit::OtherCurrency)
+                }
+                Some(read) => Fit::Cell(Cell::Number(read.number)),
             },
             FieldKind::Date => match region.day(given, orders.day, true) {
                 Some(day) => Fit::Cell(Cell::Date(day)),

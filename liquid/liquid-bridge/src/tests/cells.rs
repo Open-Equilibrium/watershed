@@ -121,7 +121,6 @@ fn a_new_field_takes_its_kind_from_the_first_value() {
             row: rows[row].clone(),
             field: field.clone(),
             text: text.into(),
-            fitting: None,
         };
         space.type_found(typed, region()).unwrap().turned
     };

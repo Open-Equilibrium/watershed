@@ -1,4 +1,4 @@
-use crate::paste_fit::Orders;
+use crate::paste_fit::{Orders, other_currency};
 use crate::store::Store;
 use crate::table_paste::numbered_name;
 use crate::table_range::unique_name;
@@ -18,6 +18,7 @@ pub struct NewField {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Typed {
     pub turned: Option<(FieldKind, NumberFormat)>,
+    pub first: bool,
     pub applied: Option<Applied>,
 }
 
@@ -27,7 +28,6 @@ pub struct TypedCell {
     pub row: RowId,
     pub field: FieldId,
     pub text: String,
-    pub fitting: Option<Cell>,
 }
 
 fn change_of(field: &Field, found: FoundKind, formula: String) -> FieldChange {
@@ -44,21 +44,21 @@ fn change_of(field: &Field, found: FoundKind, formula: String) -> FieldChange {
     }
 }
 
-fn read_as(given: &Given, kind: FieldKind, region: &Region) -> Cell {
+fn read_as(given: &Given, found: &FoundKind, region: &Region) -> Option<Cell> {
     let orders = Orders::of(&[given], region);
-    let read = match kind {
-        FieldKind::Number => {
-            let read = region.number(given, orders.number);
-            read.map(|read| Cell::Number(read.number))
-        }
+    match found.kind {
+        FieldKind::Text => Some(Cell::Text(given.text.clone())),
+        FieldKind::Number => region
+            .number(given, orders.number)
+            .filter(|read| !other_currency(&read.style, &found.format.style))
+            .map(|read| Cell::Number(read.number)),
         FieldKind::Date => region.day(given, orders.day, true).map(Cell::Date),
         FieldKind::Checkbox => {
             let tick = given.filled().and_then(|text| region.tick(text));
             tick.map(|tick| Cell::Checkbox(tick.ticked()))
         }
         _ => None,
-    };
-    read.unwrap_or_else(|| Cell::Text(given.text.clone()))
+    }
 }
 
 impl<S: Store> Workspace<S> {
@@ -164,20 +164,29 @@ impl<S: Store> Workspace<S> {
             }
             (Some(_), _) if others.is_empty() => {
                 let found = find_kind(std::slice::from_ref(&given), region, &[]);
-                let cell = read_as(&given, found.kind, region);
+                let cell = read_as(&given, &found, region);
                 let same = found.kind == field.kind && found.format == field.format;
                 let change = (!same).then(|| change_of(field, found, String::new()));
-                (change, cell)
+                (
+                    change,
+                    cell.unwrap_or_else(|| Cell::Text(typed.text.clone())),
+                )
             }
-            (Some(_), _) => match &typed.fitting {
-                Some(cell) if *cell != Cell::Empty => (None, cell.clone()),
-                _ if field.kind == FieldKind::Text => (None, Cell::Text(typed.text.clone())),
-                _ => {
-                    let change = change_of(field, FieldKind::Text.into(), String::new());
-                    (Some(change), Cell::Text(typed.text.clone()))
+            (Some(_), _) => {
+                let held = FoundKind {
+                    format: field.format.clone(),
+                    ..field.kind.into()
+                };
+                match read_as(&given, &held, region) {
+                    Some(cell) => (None, cell),
+                    None => {
+                        let change = change_of(field, FieldKind::Text.into(), String::new());
+                        (Some(change), Cell::Text(typed.text.clone()))
+                    }
                 }
-            },
+            }
         };
+        let first = text.is_some() && others.is_empty();
         let turned = change.as_ref().map(|it| (it.kind, it.format.clone()));
         let to_text = change.as_ref().is_some_and(|it| it.kind == FieldKind::Text);
         let kept = others.into_iter().filter_map(|(row, cell)| match cell {
@@ -203,7 +212,11 @@ impl<S: Store> Workspace<S> {
             Err(Error::NoChange) => None,
             applied => Some(applied?),
         };
-        Ok(Typed { turned, applied })
+        Ok(Typed {
+            turned,
+            first,
+            applied,
+        })
     }
 
     pub(crate) fn change_tables(
