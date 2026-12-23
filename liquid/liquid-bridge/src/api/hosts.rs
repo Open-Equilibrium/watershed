@@ -1,9 +1,14 @@
 use std::process::Command;
+use std::sync::Arc;
 
+use liquid_core::Changed;
 use meta_harness_core::remote;
 
+use super::replica::LiquidWorkspace;
 use super::session::{AgentHost, run};
 use crate::keys::{DeviceTokens, Tokens, random_hex};
+use crate::message::message;
+use crate::state::locked;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgePairing {
@@ -15,6 +20,13 @@ pub struct BridgePairing {
 pub enum BridgeReach {
     Connected,
     Offline,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BridgeHostAccess {
+    Ready,
+    NoLiq,
+    Refused,
 }
 
 pub fn pair_agent_host(address: String, code: String) -> Result<BridgePairing, String> {
@@ -132,10 +144,68 @@ impl AgentHost {
 
     pub fn environment_id(&self) -> Result<String, String> {
         let id = run(self.host.environment_id())?;
-        if self.local {
-            crate::threads::set_host(id.clone());
+        match &self.linked {
+            Some(linked) => *locked(&linked.link.host) = Some(id.clone()),
+            None => crate::threads::set_host(id.clone()),
         }
         Ok(id)
+    }
+}
+
+impl LiquidWorkspace {
+    pub fn answer_host(&self, host: &AgentHost) -> Result<BridgeHostAccess, String> {
+        self.answer_host_with(&DeviceTokens {}, host)
+    }
+
+    pub(crate) fn answer_host_with(
+        &self,
+        tokens: &dyn Tokens,
+        host: &AgentHost,
+    ) -> Result<BridgeHostAccess, String> {
+        let Some(linked) = &host.linked else {
+            return Ok(BridgeHostAccess::Ready);
+        };
+        linked.stop();
+        self.unlink_forgotten_hosts_with(tokens)?;
+        let id = host.environment_id()?;
+        let liq = run(host.host.status())?.liq;
+        let mut inner = self.writable().map_err(message)?;
+        inner.know_this_computer().map_err(message)?;
+        let known = inner
+            .workspace
+            .link_host(&id, &linked.link.held, liq.as_deref())
+            .map_err(message)?;
+        if !known {
+            return Ok(BridgeHostAccess::Refused);
+        }
+        let state = Arc::downgrade(&self.inner);
+        linked.answer(host.host.clone(), state, self.open.subscribe());
+        inner.notify(&[Changed::Workspace]);
+        Ok(match liq {
+            Some(_) => BridgeHostAccess::Ready,
+            None => BridgeHostAccess::NoLiq,
+        })
+    }
+
+    pub fn unlink_forgotten_hosts(&self) -> Result<(), String> {
+        self.unlink_forgotten_hosts_with(&DeviceTokens {})
+    }
+
+    pub(crate) fn unlink_forgotten_hosts_with(&self, tokens: &dyn Tokens) -> Result<(), String> {
+        for held in self.ask(|workspace| workspace.held_links())? {
+            let token = tokens.read(&held.address)?;
+            if token.is_some_and(|token| liquid_core::link_of(&token) == held.link) {
+                continue;
+            }
+            let mut inner = self.writable().map_err(message)?;
+            inner.workspace.unlink_host(&held.link).map_err(message)?;
+            inner.notify(&[Changed::Workspace]);
+        }
+        Ok(())
+    }
+
+    pub fn hosts_linked_before(&self) -> Result<Vec<String>, String> {
+        self.ask(|workspace| workspace.hosts_linked_before())
     }
 }
 

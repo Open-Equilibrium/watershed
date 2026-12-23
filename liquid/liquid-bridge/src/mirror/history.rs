@@ -2,12 +2,13 @@ use liquid_core::{
     ActionId, Actor, BlockId, Entry, EntryQuery, ObjectChange, Origin, Pending, Permission,
     ReviewMarks, ReviewState, Role, RoleId, RowVersion, SkippedStep, Version, VersionMarks,
 };
+use meta_harness_core::visible_name;
 
 use super::{Mirror, mirrors};
 use crate::api::history::{
-    BridgeActor, BridgeActorKind, BridgeEntry, BridgeEntryQuery, BridgeObjectChange, BridgeOrigin,
-    BridgePending, BridgeReviewMark, BridgeReviewMarkKind, BridgeReviewMarks, BridgeRowVersion,
-    BridgeSkippedStep, BridgeVersion, BridgeVersionMarks,
+    BridgeActor, BridgeActorHost, BridgeActorKind, BridgeEntry, BridgeEntryQuery,
+    BridgeObjectChange, BridgeOrigin, BridgePending, BridgeReviewMark, BridgeReviewMarkKind,
+    BridgeReviewMarks, BridgeRowVersion, BridgeSkippedStep, BridgeVersion, BridgeVersionMarks,
 };
 use crate::given::given;
 
@@ -55,6 +56,7 @@ fn mark(kind: BridgeReviewMarkKind, action: ActionId, block: BlockId) -> BridgeR
 
 impl Mirror<BridgeActor> for Actor {
     fn mirror(self) -> BridgeActor {
+        let mut on = None;
         let (kind, id, person) = match self {
             Self::Person(person) => (BridgeActorKind::Person, person.mirror(), None),
             Self::Automation(automation) => {
@@ -63,15 +65,28 @@ impl Mirror<BridgeActor> for Actor {
             Self::Agent {
                 profile,
                 for_person,
+                host,
+                host_name,
                 ..
-            } => (
-                BridgeActorKind::Agent,
-                profile.mirror(),
-                Some(for_person.mirror()),
-            ),
+            } => {
+                on = (!host_name.is_empty()).then(|| BridgeActorHost {
+                    id: host,
+                    name: visible_name(&host_name),
+                });
+                (
+                    BridgeActorKind::Agent,
+                    profile.mirror(),
+                    Some(for_person.mirror()),
+                )
+            }
             Self::App { caller, .. } => return caller.mirror(),
         };
-        BridgeActor { kind, id, person }
+        BridgeActor {
+            kind,
+            id,
+            person,
+            host: on,
+        }
     }
 }
 

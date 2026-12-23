@@ -37,7 +37,7 @@ mirrors! {
     (worker: Worker) -> BridgeWorker {
         host, host_name, thread, agent, assignment: worker.message,
     }
-    (order: Order) -> BridgeOrder { title, message, previous, stale }
+    (order: Order) -> BridgeOrder { title, message, previous, calls, fresh, stale }
     (row: AssignedRow) -> BridgeAssignedRow { table, row, automation, at, title }
     (start: Start) -> BridgeStart {
         id,

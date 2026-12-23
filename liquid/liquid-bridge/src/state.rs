@@ -16,6 +16,7 @@ use crate::message::message;
 use crate::opening::SessionLock;
 use crate::replica_store::Replica;
 use crate::subscriptions::Subscriptions;
+use crate::threads;
 
 pub(crate) const STOPPED: &str =
     "the Workspace stopped after an internal error; quit and reopen Liquid";
@@ -55,6 +56,15 @@ impl Inner {
             permission: Permission::Owner,
             origin: Origin::Ui,
         }
+    }
+
+    pub(crate) fn know_this_computer(&mut self) -> Result<(), Error> {
+        if let Some(host) = threads::host()
+            && self.workspace.local_host(&host)?
+        {
+            self.notify(&[Changed::Workspace]);
+        }
+        Ok(())
     }
 
     pub(crate) fn settle<T: Settles>(&mut self, outcome: Result<T, Error>) -> Result<T, Error> {

@@ -106,6 +106,8 @@ pub struct BridgeOrder {
     pub title: String,
     pub message: String,
     pub previous: Option<BridgeWorker>,
+    pub calls: bool,
+    pub fresh: bool,
     pub stale: Option<String>,
 }
 
@@ -242,11 +244,16 @@ impl LiquidWorkspace {
     }
 
     pub fn start_order(&self, start: String) -> Result<Option<BridgeOrder>, String> {
-        self.ask(|workspace| workspace.start_order(&start))
-            .map(Mirror::mirror)
+        let mut inner = self.writable().map_err(message)?;
+        inner.know_this_computer().map_err(message)?;
+        let order = inner.workspace.start_order(&start);
+        order.map(Mirror::mirror).map_err(message)
     }
 
     pub fn send_start(&self, start: String, thread: String) -> Result<bool, String> {
+        let mut inner = self.writable().map_err(message)?;
+        inner.know_this_computer().map_err(message)?;
+        drop(inner);
         self.change_start(|workspace| workspace.send_start(&start, &thread))
     }
 
@@ -298,6 +305,9 @@ impl LiquidWorkspace {
 
     pub fn test_message(&self, automation: String) -> Result<BridgeTestMessage, String> {
         let automation = given(&automation, "automation")?;
+        if !self.read_only {
+            self.state()?.know_this_computer().map_err(message)?;
+        }
         let (title, message) = self.ask(|workspace| workspace.test_message(&automation))?;
         Ok(BridgeTestMessage { title, message })
     }

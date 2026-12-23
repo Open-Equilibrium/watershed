@@ -16,7 +16,7 @@ use crate::api::workspace::{
 use crate::subscriptions::ViewOutcome;
 
 same_kinds! {
-    BridgeGrantState = GrantState { Requested, Allowed, Denied, Revoked }
+    BridgeGrantState = GrantState { Requested, Allowed, Denied, Revoked, Unlinked }
     BridgeAppChangeKind = ChangeKind { Added, Changed, Removed }
 }
 
@@ -48,7 +48,8 @@ mirrors! {
         id, block, title, kind, tabs, tile,
     }
     (grant: AgentGrant) -> BridgeAgentGrant {
-        host, thread, profile, role, area, expires, state,
+        linked: grant.link.is_some(),
+        host, host_name, thread, profile, role, area, expires, state,
     }
     (role: (AgentProfileId, RoleId)) -> BridgeAgentRole {
         agent: role.0.to_string(),

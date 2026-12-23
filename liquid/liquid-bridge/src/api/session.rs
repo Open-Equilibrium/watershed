@@ -37,7 +37,9 @@ use crate::api::usage::BridgeProviderLimits;
 use crate::convert;
 use crate::frb_generated::StreamSink;
 use crate::keys::{DeviceTokens, Tokens};
+use crate::linked::Linked;
 use crate::mirror::Mirror;
+use crate::state::locked;
 use crate::stream::{self, Missed, Opened, attach, attach_results, next_item, until_ended};
 use crate::threads;
 use liquid_core::LIQUID_AI;
@@ -494,7 +496,7 @@ type Opener =
 #[flutter_rust_bridge::frb(opaque)]
 pub struct AgentHost {
     pub(crate) host: Host,
-    pub(crate) local: bool,
+    pub(crate) linked: Option<Linked>,
     announcements: stream::Generation,
     thread_changes: stream::Generation,
     pub(crate) notices: stream::Generation,
@@ -512,7 +514,7 @@ impl AgentHost {
             .map_err(|error| format!("{error} Liquid looked in {} ({found}).", folder.display()))?;
         Ok(Self {
             host,
-            local: true,
+            linked: None,
             announcements: stream::Generation::default(),
             thread_changes: stream::Generation::default(),
             notices: stream::Generation::default(),
@@ -532,7 +534,7 @@ impl AgentHost {
         let host = run(Host::connect_to(address, &token, "liquid"))?;
         Ok(Self {
             host,
-            local: false,
+            linked: Some(Linked::new(address, &token)),
             announcements: stream::Generation::default(),
             thread_changes: stream::Generation::default(),
             notices: stream::Generation::default(),
@@ -810,18 +812,21 @@ impl AgentHost {
     pub fn threads(&self) -> Result<Vec<BridgeHostThread>, String> {
         let at = threads::now_ms();
         let listed = run(self.host.threads())?;
-        if self.local
-            && let Some(host) = threads::host()
-        {
-            threads::observe(threads::Listing {
-                at,
-                host,
-                live: listed
-                    .iter()
-                    .filter(|listed| !listed.thread.archived)
-                    .map(|listed| listed.thread.id.clone())
-                    .collect(),
-            });
+        let live = listed
+            .iter()
+            .filter(|listed| !listed.thread.archived)
+            .map(|listed| listed.thread.id.clone())
+            .collect();
+        let host = match &self.linked {
+            Some(linked) => locked(&linked.link.host).clone(),
+            None => threads::host(),
+        };
+        if let Some(host) = host {
+            let listing = threads::Listing { at, host, live };
+            match &self.linked {
+                Some(linked) => *locked(&linked.link.listed) = Some(listing),
+                None => threads::observe(listing),
+            }
         }
         Ok(listed
             .into_iter()
@@ -897,6 +902,7 @@ impl AgentProject {
         threads: Vec<BridgeThreadReference>,
         choice: BridgeSetChoice,
         changes: BridgeToolChanges,
+        passes_calls: bool,
     ) -> Result<AgentSession, String> {
         let thread = run(self.project.start(StartThread {
             text,
@@ -909,7 +915,7 @@ impl AgentProject {
             permissions: permissions_of(permissions),
             message_id: None,
             thread: Some(thread),
-            device_calls: false,
+            device_calls: passes_calls,
             title,
             set: choice.to_core()?,
             changes: changes.mirror(),
@@ -978,6 +984,7 @@ impl AgentProject {
             threads,
             BridgeSetChoice::no_set(),
             BridgeToolChanges::default(),
+            false,
         )
         .inspect_err(|_| {
             let _ = threads::forget_thread(folder, &thread);

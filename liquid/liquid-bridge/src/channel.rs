@@ -3,6 +3,7 @@ use std::os::unix::fs::PermissionsExt;
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::mpsc::{RecvTimeoutError, channel};
 use std::sync::{Arc, Mutex, Weak};
 use std::thread::JoinHandle;
 use std::time::Duration;
@@ -11,15 +12,17 @@ use liquid_channel::{
     CLIENT_WAIT, Failure, MAX_CLIENTS, MAX_REQUEST_BYTES, MAX_RESPONSE_BYTES, Request, Response,
     off_path,
 };
-use liquid_core::{Actor, Changed};
+use liquid_core::{Actor, Changed, no_access};
 use rustix::event::{PollFd, PollFlags, poll};
 use serde_json::Value;
 
 use crate::api::replica::LiquidWorkspace;
-use crate::state::{Inner, state_of};
+use crate::linked::Link;
+use crate::state::{Inner, locked, state_of};
 use crate::threads;
 
 const FAILED_WAIT: Duration = Duration::from_millis(20);
+pub(crate) const SIGN_OF_LIFE: Duration = Duration::from_secs(3);
 
 pub(crate) fn link_liq(link: &Path, bundled: &Path) -> Option<String> {
     liquid_channel::point_liq_link(link, bundled)
@@ -119,7 +122,7 @@ fn accept_loop(
                         MAX_CLIENTS,
                         None,
                     );
-                    let _ = answer(&stream, &Err(busy));
+                    let _ = answer(&mut &stream, &Err(busy));
                     continue;
                 }
                 let Ok(handle) = stream.try_clone() else {
@@ -149,15 +152,57 @@ fn accept_loop(
 fn serve(stream: &UnixStream, state: &Weak<Mutex<Inner>>, folder: &Path) {
     let _ = stream.set_nonblocking(false);
     let _ = stream.set_read_timeout(Some(CLIENT_WAIT));
-    let outcome = if owner_only(stream) {
-        call(stream, state, folder)
-    } else {
-        Err(Failure::new(
+    if !owner_only(stream) {
+        let forbidden = Failure::new(
             "forbidden",
             "Only the account that runs Liquid may use the channel.",
-        ))
-    };
-    let _ = answer(stream, &outcome);
+        );
+        let _ = answer(&mut &*stream, &Err(forbidden));
+        return;
+    }
+    let out = Mutex::new(stream);
+    answered(&out, SIGN_OF_LIFE, || {
+        call(
+            &mut BufReader::new(stream),
+            &out,
+            state,
+            &Caller::Here(folder),
+        )
+    });
+}
+
+pub(crate) fn answered<W: Write + Send>(
+    out: &Mutex<W>,
+    alive: Duration,
+    work: impl FnOnce() -> Result<Value, Failure>,
+) {
+    let outcome = std::thread::scope(|scope| {
+        let (working, done) = channel::<()>();
+        scope.spawn(move || {
+            while done.recv_timeout(alive) == Err(RecvTimeoutError::Timeout) {
+                let mut out = locked(out);
+                let _ = out.write_all(b" ").and_then(|()| out.flush());
+            }
+        });
+        let outcome = work();
+        drop(working);
+        outcome
+    });
+    let _ = answer(&mut *locked(out), &outcome);
+}
+
+struct Lines<'a, W>(&'a Mutex<W>, Vec<u8>);
+
+impl<W: Write> Write for Lines<'_, W> {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        self.1.write(bytes)
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        let mut out = locked(self.0);
+        out.write_all(&std::mem::take(&mut self.1))?;
+        out.flush()
+    }
 }
 
 fn owner_only(stream: &UnixStream) -> bool {
@@ -194,9 +239,65 @@ fn peer_uid(stream: &UnixStream) -> Option<u32> {
     (result == 0).then_some(uid)
 }
 
-fn call(stream: &UnixStream, state: &Weak<Mutex<Inner>>, folder: &Path) -> Result<Value, Failure> {
-    let mut reader = BufReader::new(stream);
-    let line = read_line(&mut reader)?;
+pub(crate) enum Caller<'a> {
+    Here(&'a Path),
+    Linked { link: &'a Link, thread: &'a str },
+}
+
+impl Caller<'_> {
+    fn actor(&self, inner: &mut Inner, thread: &str) -> Result<Actor, Failure> {
+        let (host, link, listed) = match self {
+            Self::Here(_) => {
+                let host = threads::host().ok_or_else(|| {
+                    Failure::new(
+                        "busy",
+                        "Liquid is still connecting to this computer's agent host. Try again.",
+                    )
+                })?;
+                (host, None, threads::listing())
+            }
+            Self::Linked { link, .. } => {
+                let host = locked(&link.host).clone().ok_or_else(no_access)?;
+                let listed = locked(&link.listed).clone();
+                (host, Some(link.held.link.as_str()), listed)
+            }
+        };
+        inner.know_this_computer()?;
+        if let Some(listed) = listed {
+            let ended =
+                inner
+                    .workspace
+                    .end_ended_agent_grants(listed.at, &listed.host, link, &listed.live);
+            if !matches!(&ended, Ok(done) if done.is_empty()) {
+                inner.notify(&[Changed::Workspace]);
+            }
+            ended?;
+        }
+        match self {
+            Self::Here(folder) => {
+                let profile = threads::profile_of(folder, thread);
+                let mut announced = Vec::new();
+                let actor =
+                    inner
+                        .workspace
+                        .agent_actor(&host, thread, profile.as_ref(), &mut announced);
+                inner.notify(&announced);
+                actor
+            }
+            Self::Linked { link, thread } => {
+                inner.workspace.linked_agent_actor(&link.held.link, thread)
+            }
+        }
+    }
+}
+
+pub(crate) fn call<W: Write>(
+    reader: &mut dyn BufRead,
+    out: &Mutex<W>,
+    state: &Weak<Mutex<Inner>>,
+    caller: &Caller<'_>,
+) -> Result<Value, Failure> {
+    let line = read_line(reader)?;
     let request: Request = serde_json::from_slice(&line).map_err(|error| {
         Failure::new(
             "bad_request",
@@ -207,40 +308,31 @@ fn call(stream: &UnixStream, state: &Weak<Mutex<Inner>>, folder: &Path) -> Resul
         .upgrade()
         .ok_or_else(|| Failure::new("closed", "The Workspace is closed."))?;
     let workspace = LiquidWorkspace::shared(shared);
-    let host = threads::host().ok_or_else(|| {
-        Failure::new(
-            "busy",
-            "Liquid is still connecting to this computer's agent host. Try again.",
-        )
-    })?;
-    let profile = threads::profile_of(folder, &request.thread);
-    let mut inner = state_of(&workspace.inner).map_err(|error| Failure::new("stopped", error))?;
-    if let Some(listed) = threads::listing() {
-        let ended = inner
-            .workspace
-            .end_ended_agent_grants(listed.at, &listed.host, &listed.live);
-        if !matches!(&ended, Ok(done) if done.is_empty()) {
-            inner.notify(&[Changed::Workspace]);
+    let stopped = |error| Failure::new("stopped", error);
+    let actor = caller.actor(
+        &mut *state_of(&workspace.inner).map_err(stopped)?,
+        &request.thread,
+    )?;
+    let outcome = if request.command == "page import" {
+        let mut out = Lines(out, Vec::new());
+        workspace.import_for(actor, &request.args, reader, &mut out)
+    } else {
+        let mut inner = state_of(&workspace.inner).map_err(stopped)?;
+        let done = inner.workspace.cli(actor, &request.command, request.args);
+        done.map(|(value, changed)| {
+            inner.notify(&changed);
+            inner.release_unfollowed();
+            value
+        })
+    };
+    match caller {
+        Caller::Linked { link, thread } if outcome.is_err() => {
+            let mut inner = state_of(&workspace.inner).map_err(stopped)?;
+            let known = inner.workspace.linked_agent_actor(&link.held.link, thread);
+            known.and(outcome)
         }
-        ended?;
+        _ => outcome,
     }
-    let mut announced = Vec::new();
-    let actor =
-        inner
-            .workspace
-            .agent_actor(&host, &request.thread, profile.as_ref(), &mut announced);
-    inner.notify(&announced);
-    let actor: Actor = actor?;
-    drop(inner);
-    if request.command == "page import" {
-        let mut out = stream;
-        return workspace.import_for(actor, &request.args, &mut reader, &mut out);
-    }
-    let mut inner = state_of(&workspace.inner).map_err(|error| Failure::new("stopped", error))?;
-    let (value, changed) = inner.workspace.cli(actor, &request.command, request.args)?;
-    inner.notify(&changed);
-    inner.release_unfollowed();
-    Ok(value)
 }
 
 pub(crate) fn read_line(reader: &mut dyn BufRead) -> Result<Vec<u8>, Failure> {
@@ -265,7 +357,7 @@ pub(crate) fn read_line(reader: &mut dyn BufRead) -> Result<Vec<u8>, Failure> {
     Ok(line)
 }
 
-pub(crate) fn answer(stream: &UnixStream, outcome: &Result<Value, Failure>) -> std::io::Result<()> {
+pub(crate) fn answer(out: &mut dyn Write, outcome: &Result<Value, Failure>) -> std::io::Result<()> {
     let response = Response::from(outcome.clone());
     let mut bytes = serde_json::to_vec(&response).unwrap_or_default();
     if bytes.len() + 1 > MAX_RESPONSE_BYTES {
@@ -278,7 +370,8 @@ pub(crate) fn answer(stream: &UnixStream, outcome: &Result<Value, Failure>) -> s
         .unwrap_or_default();
     }
     bytes.push(b'\n');
-    (&*stream).write_all(&bytes)
+    out.write_all(&bytes)?;
+    out.flush()
 }
 
 impl LiquidWorkspace {

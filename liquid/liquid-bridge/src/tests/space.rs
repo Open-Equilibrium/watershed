@@ -156,6 +156,7 @@ fn scribe(owner: PersonId) -> Actor {
         profile: AgentProfileId::new("scribe"),
         for_person: owner,
         host: "desk".into(),
+        host_name: String::new(),
         thread: "thread-scribe".into(),
     }
 }

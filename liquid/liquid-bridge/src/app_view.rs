@@ -21,7 +21,7 @@ pub(crate) enum ViewMsg {
         view: i64,
         page: PageId,
         block: BlockId,
-        call: AppCall,
+        call: Box<AppCall>,
         deliver: Delivery<ViewOutcome>,
     },
     Event {
@@ -127,7 +127,7 @@ impl Driver {
                     ViewState {
                         page,
                         block,
-                        call,
+                        call: *call,
                         latest: Latest::new(deliver),
                         watches: HashMap::new(),
                         received: HashMap::new(),

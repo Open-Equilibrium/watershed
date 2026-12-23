@@ -72,7 +72,7 @@ impl LiquidWorkspace {
                 view,
                 page,
                 block: block.clone(),
-                call,
+                call: Box::new(call),
                 deliver: Box::new(deliver),
             },
         )

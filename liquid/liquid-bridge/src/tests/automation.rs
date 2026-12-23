@@ -402,7 +402,7 @@ fn an_automation_problem_names_the_lost_table_template_or_option() {
     assert_eq!(option.option.as_deref(), Some("Done"));
 }
 
-fn new_thread(space: &Space) -> BridgeAssign {
+pub(super) fn new_thread(space: &Space) -> BridgeAssign {
     BridgeAssign {
         host: "studio".into(),
         host_name: "studio".into(),

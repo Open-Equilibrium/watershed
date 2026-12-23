@@ -181,6 +181,7 @@ fn an_agent_change_waits_as_a_proposal_until_a_person_decides() {
         kind: BridgeActorKind::Person,
         id: waiting.actor.person.unwrap(),
         person: None,
+        host: None,
     };
     assert_eq!(approved.approver.as_ref(), Some(&person));
     assert_eq!(denied.approver, Some(person));
@@ -244,6 +245,8 @@ fn an_agent_thread_asks_and_the_person_allows_denies_or_revokes_it() {
     let profile = AgentProfileId::new("scribe");
     let asked = |thread: &str| BridgeAgentGrant {
         host: "desk".into(),
+        host_name: String::new(),
+        linked: false,
         thread: thread.into(),
         profile: "scribe".into(),
         role: None,

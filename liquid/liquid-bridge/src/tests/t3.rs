@@ -36,21 +36,24 @@ pub(super) fn config(home: &Path, acp_agents: Vec<AcpAgent>) -> ServiceConfig {
     ServiceConfig {
         home: home.to_owned(),
         t3: t3.into(),
-        relay: "meta".into(),
+        relay: home.join("meta"),
         acp_agents,
     }
 }
 
-pub(super) fn start(home: &Path) -> (Service, AgentHost) {
+pub(super) fn scripted_agent() -> AcpAgent {
     let script = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../meta-harness/meta-harness-core/tests/fixtures/scripted_acp_agent.py");
-    let agent = AcpAgent {
+    AcpAgent {
         id: "scripted".into(),
         command: "/usr/bin/python3".into(),
         args: vec![script.to_string_lossy().into_owned()],
         models: vec!["scripted".into()],
-    };
-    let service = RUNTIME.block_on(Service::start(config(home, vec![agent])));
+    }
+}
+
+pub(super) fn start(home: &Path) -> (Service, AgentHost) {
+    let service = RUNTIME.block_on(Service::start(config(home, vec![scripted_agent()])));
     let service = service.expect("the service starts");
     let host = AgentHost::connect(Some(home.to_string_lossy().into_owned()));
     (service, host.expect("Liquid connects"))

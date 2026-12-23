@@ -222,6 +222,7 @@ impl LiquidWorkspace {
             liq_notice: None,
             registry: None,
             owns_threads: false,
+            open: tokio::sync::watch::channel(()).0,
         }
     }
 

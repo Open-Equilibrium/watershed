@@ -19,6 +19,13 @@ pub struct BridgeActor {
     pub kind: BridgeActorKind,
     pub id: String,
     pub person: Option<String>,
+    pub host: Option<BridgeActorHost>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeActorHost {
+    pub id: String,
+    pub name: String,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

@@ -118,7 +118,7 @@ fn requests_clients_and_answers_over_their_cap_are_refused_naming_it() {
     refused(served.send(b"{}"), "busy", MAX_CLIENTS);
     drop(idle);
     let (near, far) = UnixStream::pair().unwrap();
-    answer(&near, &Ok(json!("x".repeat(MAX_RESPONSE_BYTES)))).unwrap();
+    answer(&mut &near, &Ok(json!("x".repeat(MAX_RESPONSE_BYTES)))).unwrap();
     refused(read(far), "too_large", MAX_RESPONSE_BYTES);
 }
 
