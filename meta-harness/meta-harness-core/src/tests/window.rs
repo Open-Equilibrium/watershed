@@ -672,7 +672,7 @@ async fn what_is_above_the_window_can_still_be_used() {
         host.fake.payloads(output),
         [json!({"threadId": "thread-1", "itemId": "turn-item:provider:i1002"})]
     );
-    assert_eq!(thread.revert(2, true).await.unwrap(), "ask 2");
+    assert_eq!(thread.revert(2, false).await.unwrap(), "ask 2");
     let asked = host.fake.payloads("orchestration.dispatchCommand");
     assert_eq!(asked.last().unwrap()["checkpointId"], "after-1");
 }
