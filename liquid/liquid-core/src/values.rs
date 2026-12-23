@@ -163,6 +163,7 @@ fn rank_of(value: &Value<'_>) -> i64 {
     match value {
         Value::Scalar(value) => match value.as_ref() {
             ScalarValue::Int(rank) => *rank,
+            ScalarValue::Uint(rank) => *rank as i64,
             _ => 0,
         },
         Value::Object(_) => 0,
@@ -242,6 +243,32 @@ fn keyed(doc: &AutoCommit, cells: &ObjId, field: &str) -> Vec<(String, i64)> {
 pub(crate) fn clear(doc: &mut AutoCommit, cells: &ObjId, field: &str) -> Result<(), Error> {
     for (id, _) in keyed(doc, cells, field) {
         doc.delete(cells, format!("{field}/{id}"))?;
+    }
+    Ok(())
+}
+
+pub(crate) fn put_again(
+    doc: &mut AutoCommit,
+    cells: &ObjId,
+    field: &str,
+    added: &Cell,
+) -> Result<(), Error> {
+    let mut stored = keyed(doc, cells, field);
+    if let Some((Value::Object(ObjType::List), list)) = doc.get(cells, field)? {
+        stored.extend(listed(doc, &list).into_iter().map(|(at, id)| (id, at)));
+    }
+    let linked = matches!(added, Cell::Links(_));
+    for id in ids(added) {
+        let known = stored.iter().find(|(known, _)| known == id);
+        let rank = known.map_or(0, |(_, rank)| *rank);
+        let key = format!("{field}/{id}");
+        let held = doc.get(cells, &key)?;
+        let another = match held.as_ref().map(|(held, _)| held.to_scalar()) {
+            Some(Some(ScalarValue::Int(_))) => ScalarValue::Uint(rank as u64),
+            None if !linked => ScalarValue::Boolean(true),
+            _ => ScalarValue::Int(rank),
+        };
+        doc.put(cells, key, another)?;
     }
     Ok(())
 }

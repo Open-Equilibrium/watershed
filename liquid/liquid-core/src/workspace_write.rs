@@ -588,7 +588,12 @@ impl<S: Store> Workspace<S> {
                     written.absorb(self.write_set_cell(block, row, field, value)?);
                 }
                 for change in values {
-                    written.absorb(self.write_change_values(block, row, change)?);
+                    if self.holds_already(block, row, change)? {
+                        let doc = self.table_doc(block)?;
+                        database::add_again(doc, block, row, &change.field, &change.add)?;
+                    } else {
+                        written.absorb(self.write_change_values(block, row, change)?);
+                    }
                 }
                 Ok(written)
             }

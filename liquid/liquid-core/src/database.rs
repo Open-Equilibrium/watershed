@@ -1105,6 +1105,17 @@ pub(crate) fn set_cell(
     Ok(())
 }
 
+pub(crate) fn add_again(
+    doc: &mut AutoCommit,
+    block: &BlockId,
+    row_id: &RowId,
+    field_id: &FieldId,
+    added: &Cell,
+) -> Result<(), Error> {
+    let cells = map(doc, &row(doc, block, row_id)?, CELLS)?;
+    values::put_again(doc, &cells, field_id.as_str(), added)
+}
+
 pub(crate) fn set_first_cell(
     doc: &mut AutoCommit,
     index: &mut Index,

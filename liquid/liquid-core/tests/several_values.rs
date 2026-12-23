@@ -200,6 +200,17 @@ fn values_two_people_add_at_once_are_both_kept_and_one_removed_stays_removed() {
 }
 
 #[test]
+fn a_value_added_again_stays_when_another_device_removes_it_at_once() {
+    let t = tickets(&[&[0, 1]]);
+    let export = t.of(&[0]);
+    let (mut one, mut other) = t.apart();
+    one.change(0, export.clone(), Empty).unwrap();
+    other.change(0, Empty, export).unwrap();
+    let mut both = one.joined(other);
+    assert_eq!(both.held(), [both.of(&[0, 1])]);
+}
+
+#[test]
 fn linked_rows_two_people_add_at_once_are_both_kept_in_the_order_they_were_added() {
     let mut t = tickets(&[&[], &[], &[]]);
     let link = field(&mut t.w, &t.table.clone(), "Epic", FieldKind::Link);

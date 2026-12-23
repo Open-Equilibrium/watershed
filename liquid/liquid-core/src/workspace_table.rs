@@ -418,6 +418,25 @@ impl<S: Store> Workspace<S> {
         })
     }
 
+    pub(crate) fn holds_already(
+        &mut self,
+        block: &BlockId,
+        row: &RowId,
+        change: &ValueChange,
+    ) -> Result<bool, Error> {
+        let (doc, index) = self.table_index(block)?;
+        let (_, several) = database::holds(doc, block, &change.field)?;
+        let cells = index.cells(row).ok_or(Error::NotFound)?;
+        let held = cells.get(change.field.as_str()).map(values::ids);
+        let (held, add) = (held.unwrap_or_default(), values::ids(&change.add));
+        Ok(several
+            && !add.is_empty()
+            && add.iter().all(|id| held.contains(id))
+            && !values::ids(&change.remove)
+                .iter()
+                .any(|id| held.contains(id)))
+    }
+
     pub(crate) fn write_change_values(
         &mut self,
         block: &BlockId,
@@ -528,7 +547,7 @@ impl<S: Store> Workspace<S> {
             None => None,
         };
         database::set_several(doc, index, block, field, several, rest.as_ref(), &names)?;
-        Ok(table_changed(block, None))
+        Ok(table_changed(block, rest.map(Created::Field)))
     }
 
     pub(crate) fn write_set_cell(
