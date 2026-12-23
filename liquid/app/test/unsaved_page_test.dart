@@ -153,6 +153,13 @@ void main() {
     expect(notices, ['Added “bill.pdf”.']);
     expect(state.open.value!.source, fake.sourceList[area]!.first.id);
     expect(applied(), everyElement(BridgeMutationKind.createPage));
+
+    final page = start();
+    final adding = state.addSource(area, path: '/docs/list.pdf');
+    state.dropPendingPlacements();
+    await adding;
+    expect(notices.last, 'Added “list.pdf”.');
+    expect(state.open.value!.page, page);
   });
 }
 

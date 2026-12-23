@@ -10,7 +10,25 @@ class UnsavedPages(final WorkspaceState _state) {
 
   NewPagePlace? placeOf(String page) => _places[page];
 
-  bool shownIn(String area) => _places[_state.open.value?.page]?.area == area;
+  void Function(OpenPage added, String told) opening(
+    String area,
+    bool Function()? here,
+  ) {
+    final page = _state.open.value?.page;
+    final inputs = _state.pendingPlacementsDropped.value;
+    final shown =
+        here ??
+        () => _places[page]?.area == area && _state.open.value?.page == page;
+    return (added, told) {
+      void open() => _state.open.value = added;
+      final awaited = _state.pendingPlacementsDropped.value == inputs;
+      if (awaited && shown()) {
+        open();
+      } else {
+        _state.inform(told, open: open);
+      }
+    };
+  }
 
   void start(String area, {String? parent}) {
     final place = (area: area, parent: parent);

@@ -20,16 +20,7 @@ Future<void> saveAsTemplate(
   WorkspaceState state,
   String page,
 ) async {
-  final choices = await _choicesOf(state, page);
-  if (choices == null) return;
-  if (choices.parts.isEmpty) {
-    return state.templates.save(
-      page,
-      BridgeCopied(pages: choices.pages.isNotEmpty, parts: const []),
-    );
-  }
-  if (!context.mounted) return;
-  final copied = await _ask(context, state, page, choices, change: false);
+  final copied = await _ask(context, state, page, change: false);
   if (copied != null) await state.templates.save(page, copied);
 }
 
@@ -38,42 +29,73 @@ Future<void> changeTemplateTables(
   WorkspaceState state,
   String page,
 ) async {
-  final choices = await _choicesOf(state, page);
-  if (choices == null || !context.mounted) return;
-  final copied = await _ask(context, state, page, choices, change: true);
+  final copied = await _ask(context, state, page, change: true);
   if (copied != null) await state.templates.change(page, copied);
-}
-
-Future<BridgeTemplateChoices?> _choicesOf(
-  WorkspaceState state,
-  String page,
-) async {
-  await state.settled;
-  try {
-    return await state.workspace.templateChoices(page: page);
-  } on Object catch (error) {
-    state.report('Liquid could not read what this Page shows: $error');
-    return null;
-  }
 }
 
 Future<BridgeCopied?> _ask(
   BuildContext context,
   WorkspaceState state,
-  String page,
-  BridgeTemplateChoices choices, {
+  String page, {
   required bool change,
 }) => showDialog<BridgeCopied>(
   context: context,
-  barrierColor: context.ws.scrim,
-  builder: (_) => TemplateDialog(
-    state: state,
-    page: page,
-    title: titled(state.titleOf(page)),
-    choices: choices,
-    change: change,
-  ),
+  barrierColor: Colors.transparent,
+  builder: (_) => _TemplateQuestion(state, page, change: change),
 );
+
+class const _TemplateQuestion(
+  final WorkspaceState state,
+  final String page, {
+  required final bool change,
+}) extends StatefulWidget {
+  @override
+  State<_TemplateQuestion> createState() => _TemplateQuestionState();
+}
+
+class _TemplateQuestionState() extends State<_TemplateQuestion> {
+  BridgeTemplateChoices? _choices;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_read());
+  }
+
+  Future<void> _read() async {
+    final state = widget.state;
+    await state.settled;
+    try {
+      final read = await state.workspace.templateChoices(page: widget.page);
+      if (!mounted) return;
+      if (widget.change || read.parts.isNotEmpty) {
+        setState(() => _choices = read);
+      } else {
+        _close(BridgeCopied(pages: read.pages.isNotEmpty, parts: const []));
+      }
+    } on Object catch (error) {
+      state.report('Liquid could not read what this Page shows: $error');
+      if (mounted) _close();
+    }
+  }
+
+  void _close([BridgeCopied? copied]) => Navigator.of(context).pop(copied);
+
+  @override
+  Widget build(BuildContext context) => switch (_choices) {
+    null => const SizedBox.shrink(),
+    final choices => LargeDialog(
+      onClose: _close,
+      child: TemplateDialog(
+        state: widget.state,
+        page: widget.page,
+        title: titled(widget.state.titleOf(widget.page)),
+        choices: choices,
+        change: widget.change,
+      ),
+    ),
+  };
+}
 
 class const TemplateDialog({
   super.key,
