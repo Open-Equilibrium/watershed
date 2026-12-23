@@ -28,6 +28,7 @@ import 'kept_tabs.dart';
 import 'page_views.dart';
 import 'pending_setup.dart';
 import 'repository_rows.dart';
+import 'reread.dart';
 import 'row_agents.dart';
 import 'row_pages.dart';
 import 'unsaved_pages.dart';
@@ -44,6 +45,7 @@ typedef NoticeSink = void Function(
   String text, {
   VoidCallback? undo,
   VoidCallback? open,
+  String? openLabel,
 });
 
 typedef HistoryShown = ({String? block, String name, String? page});
@@ -415,30 +417,6 @@ abstract final class SourcePlatform() {
   };
 }
 
-class _Reread(final Future<void> Function() _read) {
-  Future<void>? _reading;
-  bool _again = false;
-
-  Future<void> call() {
-    if (_reading case final reading?) {
-      _again = true;
-      return reading;
-    }
-    return _reading = _loop();
-  }
-
-  Future<void> _loop() async {
-    try {
-      do {
-        _again = false;
-        await _read();
-      } while (_again);
-    } finally {
-      _reading = null;
-    }
-  }
-}
-
 class WorkspaceState(
   final LiquidWorkspace workspace, {
   final SettingsFile? layout,
@@ -589,6 +567,12 @@ class WorkspaceState(
 
   final edits = ValueNotifier<int>(0);
 
+  final selectedCells = ValueNotifier<String?>(null);
+
+  void showSelected(String? cells) {
+    if (!_disposed) selectedCells.value = cells;
+  }
+
   Future<T> edited<T>(Future<T> change) async {
     final done = await change;
     if (!_disposed) edits.value++;
@@ -599,12 +583,37 @@ class WorkspaceState(
 
   Future<void> redo() => track(_revise(() => edited(workspace.redo()), 'redo'));
 
+  static const _quietly = Duration(milliseconds: 500);
+
+  final working = ValueNotifier<String?>(null);
+  var revising = false;
+  var revised = 0;
+
   Future<void> _revise(Future<bool> Function() revise, String what) async {
-    await settled;
+    if (revising) return;
+    revising = true;
     try {
-      await revise();
+      await settled;
+      await slowly(what == 'undo' ? 'Undoing…' : 'Redoing…', revise);
     } on Object catch (error) {
       report('Liquid did not $what this: $error');
+    } finally {
+      revising = false;
+      revised++;
+    }
+  }
+
+  Future<T> slowly<T>(String text, Future<T> Function() work) async {
+    void show(String? text) {
+      if (!_disposed) working.value = text;
+    }
+
+    final slow = Timer(_quietly, () => show(text));
+    try {
+      return await work();
+    } finally {
+      slow.cancel();
+      show(null);
     }
   }
 
@@ -807,7 +816,7 @@ class WorkspaceState(
   final problem = ValueNotifier<String?>(null);
 
   final _trees = <String, ValueNotifier<List<BridgePage>>>{};
-  final _treeReads = <String, _Reread>{};
+  final _treeReads = <String, Reread>{};
   final _treeStale = <String>{};
   var _stamp = 0;
   final _touched = <String, int>{};
@@ -1214,6 +1223,7 @@ class WorkspaceState(
     String text, {
     VoidCallback? undo,
     VoidCallback? open,
+    String? openLabel,
   }) {
     if (_disposed) return;
     final sink = _sink;
@@ -1221,7 +1231,7 @@ class WorkspaceState(
       _queued.add((level, text));
       return;
     }
-    sink(level, text, undo: undo, open: open);
+    sink(level, text, undo: undo, open: open, openLabel: openLabel);
   }
 
   void report(String problem) => _notify(.error, problem);
@@ -1305,24 +1315,36 @@ class WorkspaceState(
     }
   }
 
+  Future<T> direct<T>(
+    Future<T> Function(LiquidWorkspace workspace) change,
+    BridgeApplied? Function(T done) applied,
+  ) {
+    final done = _applied.then((_) => edited(change(workspace))).then((done) {
+      ran(applied(done)?.ran ?? const []);
+      return done;
+    });
+    _applied = done.then<void>((_) {}, onError: (_) {});
+    return track(done);
+  }
+
   Future<OpenPage?> start({bool show = true}) async {
     await _loadLayout();
     await _loadRecent();
     await keptTabs.load();
     unawaited(seamLights.load());
     await agentWork.start();
-    final areas = _Reread(_readAreas);
+    final areas = Reread(_readAreas);
     _listen(const BridgeResource(kind: .areas), areas);
-    final tables = _Reread(_readTables);
+    final tables = Reread(_readTables);
     _listen(const BridgeResource(kind: .tables), tables);
-    _listen(const BridgeResource(kind: .apps), _Reread(readApps));
-    final automations = _Reread(_readAutomations);
+    _listen(const BridgeResource(kind: .apps), Reread(readApps));
+    final automations = Reread(_readAutomations);
     _listen(const BridgeResource(kind: .automations), automations);
-    _listen(const BridgeResource(kind: .starts), _Reread(_readStarts));
-    _listen(const BridgeResource(kind: .roles), _Reread(_readRoles));
-    _listen(const BridgeResource(kind: .workspace), _Reread(_readNamed));
-    _listen(const BridgeResource(kind: .reviews), _Reread(_readReviews));
-    _listen(const BridgeResource(kind: .templates), _Reread(templates.read));
+    _listen(const BridgeResource(kind: .starts), Reread(_readStarts));
+    _listen(const BridgeResource(kind: .roles), Reread(_readRoles));
+    _listen(const BridgeResource(kind: .workspace), Reread(_readNamed));
+    _listen(const BridgeResource(kind: .reviews), Reread(_readReviews));
+    _listen(const BridgeResource(kind: .templates), Reread(templates.read));
     final first = await workspace.query(query: query(.areas));
     if (first.count == 0) {
       final private = await apply(mutation(.createArea, text: 'Private'));
@@ -1541,8 +1563,12 @@ class WorkspaceState(
     return rowPages[page]?.title ?? '';
   }
 
-  void inform(String text, {VoidCallback? undo, VoidCallback? open}) =>
-      _notify(.info, text, undo: undo, open: open);
+  void inform(
+    String text, {
+    VoidCallback? undo,
+    VoidCallback? open,
+    String? openLabel,
+  }) => _notify(.info, text, undo: undo, open: open, openLabel: openLabel);
 
   String iconOf(String page) {
     for (final tree in _trees.values) {
@@ -1564,7 +1590,7 @@ class WorkspaceState(
     _listenPages(area);
   }
 
-  void _listen(BridgeResource resource, _Reread reread) {
+  void _listen(BridgeResource resource, Reread reread) {
     _followed.add(
       follow(
         workspace,
@@ -1573,7 +1599,7 @@ class WorkspaceState(
     );
   }
 
-  Future<void> _guarded(_Reread reread) async {
+  Future<void> _guarded(Reread reread) async {
     try {
       await reread();
     } on Object catch (error) {
@@ -1600,7 +1626,7 @@ class WorkspaceState(
   }
 
   void _listenPages(String area) {
-    final reread = _treeReads[area] = _Reread(() => _readPages(area));
+    final reread = _treeReads[area] = Reread(() => _readPages(area));
     _followed.add(
       follow(workspace, BridgeResource(kind: .pages, area: area)).listen((
         change,
@@ -1734,6 +1760,8 @@ class WorkspaceState(
     pageHistory.dispose();
     history.dispose();
     edits.dispose();
+    selectedCells.dispose();
+    working.dispose();
     reviews.dispose();
     named.dispose();
     folded.dispose();

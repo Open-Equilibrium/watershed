@@ -24,7 +24,7 @@ void main() {
     addTearDown(state.dispose);
     stored = start;
     told = [];
-    state.notify = (_, text, {undo, open}) => told.add(text);
+    state.notify = (_, text, {undo, open, openLabel}) => told.add(text);
   });
 
   PendingSetup<List<String>> pending(List<String> accepted, [Object? unread]) =>
