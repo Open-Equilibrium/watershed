@@ -694,7 +694,11 @@ fn a_thread_that_goes_on_under_a_step_without_access_loses_its_grant() {
 #[test]
 fn a_role_a_step_grants_stays_and_a_change_of_the_automation_leaves_running_threads_alone() {
     let mut t = Tickets::on();
-    let narrow = role(&mut t.w, vec![], vec![]);
+    let edit_here = Grant {
+        target: Target::Area(t.area.clone()),
+        allows: EDIT,
+    };
+    let narrow = role(&mut t.w, vec![edit_here], vec![]);
     let mut setup = t.setup();
     let Step::Assign(assign) = &mut setup.steps[0] else {
         panic!("the step")
@@ -713,6 +717,7 @@ fn a_role_a_step_grants_stays_and_a_change_of_the_automation_leaves_running_thre
     apply(&mut t.w, RemoveAutomation { automation }).unwrap();
     let grant = t.w.agent_grants().unwrap().remove(0);
     assert_eq!(grant.state, GrantState::Allowed);
+    assert!(t.agent_adds_a_row("t1"));
 
     apply(&mut t.w, RemoveRole { role: narrow }).unwrap();
     assert!(!t.agent_adds_a_row("t1"));
