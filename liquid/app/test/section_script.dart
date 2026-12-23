@@ -1,7 +1,7 @@
 import 'dart:math';
 
 import 'package:flutter/services.dart';
-import 'package:flutter/widgets.dart' show StringCharacters;
+import 'package:flutter/widgets.dart' show CharacterRange, StringCharacters;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/section.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
@@ -18,7 +18,9 @@ abstract class SectionStage() {
   void select(Spot base, Spot extent);
   void paste(String text);
   void toggleFold(int para);
+  void toggleDone(int para);
   void load(List<BridgeParagraph> paragraphs);
+  void quit();
 
   String get state {
     final (base, extent) = selection;
@@ -203,13 +205,127 @@ Step _outside(Random random) {
         case _ when para > 0:
           stored.apply(edit(.splice, start(para), start(para) + 1));
       }
-      stage.load(stored.paragraphs);
+    },
+  );
+}
+
+String _textOf(BridgeParagraph paragraph) =>
+    paragraph.runs.map((run) => run.text).join();
+
+bool _between(String text, int offset) =>
+    CharacterRange.at(text, offset).currentCharacters.isEmpty;
+
+Step _elsewhere(Random random) {
+  final steps = [for (var i = random.nextInt(3); i >= 0; i--) _outside(random)];
+  return (
+    name: steps.map((step) => step.name).join(' + '),
+    run: (tester, stage, mac) async {
+      Map<String, String> texts() => {
+        for (final paragraph in stage.stored.paragraphs)
+          paragraph.id: _textOf(paragraph),
+      };
+      final before = texts();
+      final shown = [...stage.shown];
+      final (_, (:para, :offset)) = stage.selection;
+      final BridgeParagraph(:id) = shown[para];
+      final text = _textOf(shown[para]);
+      for (final step in steps) {
+        await step.run(tester, stage, mac);
+      }
+      stage.load(stage.stored.paragraphs);
+      final after = texts();
+      final now = [...stage.shown];
+      final (_, extent) = stage.selection;
+      final into = now[extent.para].id;
+      if (after[id] case final kept?) {
+        final split = now.indexWhere((paragraph) => paragraph.id == id);
+        expect(
+          into == id || extent.para > split && !before.containsKey(into),
+          isTrue,
+          reason: 'the caret left $id for $into',
+        );
+        if (kept == before[id] && _between(text, offset)) {
+          expect((into, extent.offset), (id, offset));
+          expect(
+            _textOf(now[extent.para]),
+            startsWith(text.substring(0, offset)),
+          );
+        }
+      }
+    },
+  );
+}
+
+Step _click(Random random) {
+  final para = random.nextInt(1000);
+  final fold = random.nextBool();
+  return (
+    name: '${fold ? 'fold' : 'check'} $para',
+    run: (_, stage, _) async {
+      final marked = [
+        for (final (index, BridgeParagraph(:style)) in stage.shown.indexed)
+          if (fold
+              ? style == .toggle || style == .folded
+              : style == .todo || style == .done)
+            index,
+      ];
+      if (marked.isEmpty) return;
+      final at = marked[para % marked.length];
+      fold ? stage.toggleFold(at) : stage.toggleDone(at);
+      _expectStored(stage);
+    },
+  );
+}
+
+void _expectStored(SectionStage stage) =>
+    expect(written(stage.shown), written(stage.stored.paragraphs));
+
+const _quit = (name: 'quit', run: _quits);
+
+Future<void> _quits(WidgetTester _, SectionStage stage, MacInput _) async {
+  stage.quit();
+  _expectStored(stage);
+}
+
+Step _compose(Random random) {
+  final steps = _one(random, _composed);
+  final cancelled = random.nextInt(4) == 0;
+  final during = switch (random.nextInt(6)) {
+    0 || 1 => _elsewhere(random),
+    2 => _click(random),
+    3 => _quit,
+    _ => null,
+  };
+  return (
+    name: [
+      'compose ${steps.last}',
+      ?during?.name,
+      if (cancelled) 'cancel',
+    ].join(' '),
+    run: (tester, stage, mac) async {
+      final writes = stage.stored.writes;
+      final (base, extent) = stage.selection;
+      for (final (index, step) in steps.indexed) {
+        mac.hear();
+        await mac.compose(step);
+        await tester.pump();
+        if (index == 0 && during != null) {
+          await during.run(tester, stage, mac);
+          await tester.pump();
+        }
+      }
+      mac.hear();
+      if (cancelled) await mac.compose('');
+      await mac.confirm();
+      if (cancelled && base == extent && during == null) {
+        expect(stage.stored.writes, writes);
+      }
     },
   );
 }
 
 Step randomStep(Random random) {
-  switch (random.nextInt(12)) {
+  switch (random.nextInt(13)) {
     case 0 || 1:
       return _select(random);
     case 2 || 3 || 4:
@@ -233,38 +349,11 @@ Step randomStep(Random random) {
         run: (_, stage, _) async => stage.paste(text),
       );
     case 7:
-      final para = random.nextInt(1000);
-      return (
-        name: 'fold $para',
-        run: (_, stage, _) async {
-          final folds = [
-            for (final (index, BridgeParagraph(:style)) in stage.shown.indexed)
-              if (style == .toggle || style == .folded) index,
-          ];
-          if (folds.isNotEmpty) stage.toggleFold(folds[para % folds.length]);
-        },
-      );
-    case 8:
-      final steps = _one(random, _composed);
-      final during = random.nextInt(3) == 0 ? _outside(random) : null;
-      return (
-        name: 'compose ${steps.last}${during == null ? '' : ' ${during.name}'}',
-        run: (tester, stage, mac) async {
-          for (final (index, step) in steps.indexed) {
-            mac.hear();
-            await mac.compose(step);
-            await tester.pump();
-            if (index == 0 && during != null) {
-              await during.run(tester, stage, mac);
-              await tester.pump();
-            }
-          }
-          mac.hear();
-          await mac.confirm();
-        },
-      );
-    case 9:
-      return _outside(random);
+      return _click(random);
+    case 8 || 9:
+      return _compose(random);
+    case 10:
+      return _elsewhere(random);
     default:
       final text = _one(random, _typed);
       return (

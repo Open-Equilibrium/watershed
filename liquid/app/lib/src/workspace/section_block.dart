@@ -85,6 +85,7 @@ class SectionBlockState()
     _adopt(widget.view);
     model.addListener(_offer);
     model.addListener(_edited);
+    _state.finishing.add(model.settle);
     widget.views.caret.addListener(_takeCaret);
     widget.views.state.pendingPlacementsDropped.addListener(_forgetPending);
     widget.views.ready.addListener(_readied);
@@ -121,6 +122,7 @@ class SectionBlockState()
     _loads.dispose();
     model.removeListener(_offer);
     model.removeListener(_edited);
+    _state.finishing.remove(model.settle);
     _focus.dispose();
     super.dispose();
   }
@@ -181,6 +183,7 @@ class SectionBlockState()
   }
 
   void _then(_Write write) {
+    model.endComposition();
     _queue.add(write);
     unawaited(_pump());
   }
@@ -780,7 +783,7 @@ class SectionBlockState()
     final at = run == null ? shown.at : (para: run.para, offset: run.start);
     if (formula.isEmpty) {
       if (run != null) {
-        model.send([
+        model.write([
           edit(
             .splice,
             at: model.flat((para: run.para, offset: run.start)),
@@ -790,7 +793,7 @@ class SectionBlockState()
       }
       return;
     }
-    model.send([
+    model.write([
       if (run != null)
         edit(
           .splice,

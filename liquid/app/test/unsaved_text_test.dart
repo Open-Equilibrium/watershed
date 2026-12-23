@@ -9,6 +9,7 @@ import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/workspace/calculation_block.dart';
 import 'package:liquid/src/workspace/chart_block.dart';
 import 'package:liquid/src/workspace/math_block.dart';
+import 'package:liquid/src/workspace/section/section_editor.dart';
 import 'package:liquid/src/workspace/table_block.dart';
 import 'package:liquid/src/workspace/text_edit.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
@@ -54,6 +55,12 @@ void main() {
 
   final code = find.byKey(const Key('code'));
   final writings = <String, _Writing>{
+    'a Section': (
+      parts: const [TextPart('')],
+      open: nothing,
+      field: find.byType(SectionEditor),
+      stored: () => textOf(0).substring(1),
+    ),
     'a Code Block': (
       parts: const [CodePart('x')],
       open: nothing,
@@ -148,12 +155,18 @@ void main() {
       ? tester.widget<TextField>(field).controller!.text
       : codeIn(tester, field).text;
 
-  Future<void> composeText(WidgetTester tester, String text, int from) async {
+  Future<void> composeText(
+    WidgetTester tester,
+    String text,
+    int from, [
+    int? to,
+  ]) async {
+    final end = to ?? text.length;
     tester.testTextInput.updateEditingValue(
       TextEditingValue(
         text: text,
-        selection: .collapsed(offset: text.length),
-        composing: TextRange(start: from, end: text.length),
+        selection: .collapsed(offset: end),
+        composing: TextRange(start: from, end: end),
       ),
     );
     await tester.pump();
@@ -198,7 +211,7 @@ void main() {
         selection: .collapsed(offset: mine.length),
         composing: TextRange(start: 0, end: mine.length),
       );
-      final shown = joined(from, whole, theirs);
+      final shown = joined(from, whole, theirs).value;
       final reason = '$from: $mine and $theirs';
       expect(shown.text, both, reason: reason);
       expect(shown.selection.isValid, isTrue, reason: reason);
@@ -222,7 +235,7 @@ void main() {
           composing: TextRange(start: 0, end: mine.length),
         ),
         theirs,
-      );
+      ).value;
       expect(shown.text, both);
       for (final at in [
         shown.selection.baseOffset,
@@ -249,11 +262,76 @@ void main() {
           composing: TextRange(start: 0, end: 3),
         ),
         theirs,
-      );
+      ).value;
       expect(shown.text, text);
       expect(shown.composing.textInside(shown.text), composed);
       expect(shown.selection.baseOffset, text.indexOf('+1') + 2);
     }
+  });
+
+  test('edits made elsewhere in several lines leave the caret and the text '
+      'being composed in their own line', () {
+    (String, int) split(String marked) =>
+        (marked.replaceAll('|', ''), marked.indexOf('|'));
+    for (final (before, theirs, after) in [
+      ('aa\nb|b\ncc', 'aXa\nbb\ncYc', 'aXa\nb|b\ncYc'),
+      ('aa\nb|b\ncc', 'aXa\nbZb\ncYc', 'aXa\nb|Zb\ncYc'),
+      ('aa\n|bb\ncc', 'new\naa\nnew\nbb', 'new\naa\nnew\n|bb'),
+      ('aa|\nbb', 'aa\nnew\nbbY', 'aa|\nnew\nbbY'),
+      ('aa\nb|b\ncc', 'aa\ncc', 'aa\n|cc'),
+      ('aa\nb|b', 'aXa', 'aXa|'),
+      ('one\nabc|d', 'One\nab\ncd', 'One\nab\nc|d'),
+      ('one\nab\nc|d', 'One\nabcd', 'One\nabc|d'),
+      ('a|', '', '|'),
+    ]) {
+      final (from, caret) = split(before);
+      final (text, placed) = split(after);
+      expect(text, theirs);
+      final still = joined(
+        from,
+        TextEditingValue(
+          text: from,
+          selection: .collapsed(offset: caret),
+        ),
+        theirs,
+      ).value;
+      expect(still.text, theirs, reason: before);
+      expect(still.selection.baseOffset, placed, reason: before);
+      final composing = joined(
+        from,
+        TextEditingValue(
+          text: from.replaceRange(caret, caret, '日本'),
+          selection: .collapsed(offset: caret + 2),
+          composing: TextRange(start: caret, end: caret + 2),
+        ),
+        theirs,
+      ).value;
+      expect(composing.text, after.replaceAll('|', '日本'), reason: before);
+      expect(composing.composing.textInside(composing.text), '日本');
+      expect(composing.selection.baseOffset, placed + 2, reason: before);
+    }
+  });
+
+  testWidgets('edits elsewhere in two lines leave the caret of a Code Block '
+      'and what it composes in their line', (tester) async {
+    await kit.show(tester, const [CodePart('aa\nbb\ncc')]);
+    await tester.tap(code);
+    await tester.pump();
+    final field = codeIn(tester, code);
+    Future<void> elsewhere(String from, String to) async {
+      await kit.workspace.apply(textEdit(kit.page, kit.blockAt(0), from, to));
+      await tester.pumpAndSettle();
+    }
+
+    field.selection = const .collapsed(offset: 4);
+    await elsewhere('aa\nbb\ncc', 'aXa\nbb\ncYc');
+    expect(codeIn(tester, code).selection.baseOffset, 5);
+    await composeText(tester, 'aXa\nb日b\ncYc', 5, 6);
+    await elsewhere('aXa\nbb\ncYc', 'aXXa\nbb\ncYYc');
+    expect(codeIn(tester, code).text, 'aXXa\nb日b\ncYYc');
+    FocusManager.instance.primaryFocus!.unfocus();
+    await tester.pumpAndSettle();
+    expect(textOf(0), 'aXXa\nb日b\ncYYc');
   });
 
   for (final what in ['a Code Block', 'a Math Block']) {

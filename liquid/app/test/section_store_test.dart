@@ -13,7 +13,7 @@ import 'section_script.dart';
 
 class _Stage(List<BridgeParagraph> paragraphs) extends SectionStage {
   this : stored = StoredSection(paragraphs) {
-    model = SectionModel(paragraphs, send: stored.applyAll);
+    model = SectionModel(stored.paragraphs, send: stored.applyAll);
   }
 
   @override
@@ -45,7 +45,14 @@ class _Stage(List<BridgeParagraph> paragraphs) extends SectionStage {
   void toggleFold(int para) => editor.toggleFold(para);
 
   @override
+  void toggleDone(int para) =>
+      model.restyle(para, model.paras[para].style == .done ? .todo : .done);
+
+  @override
   void load(List<BridgeParagraph> paragraphs) => model.load(paragraphs);
+
+  @override
+  void quit() => model.settle();
 }
 
 void main() {
@@ -75,8 +82,14 @@ void main() {
       for (var step = 0; step < 14; step++) {
         final (:name, :run) = randomStep(random);
         done.add(name);
-        await run(tester, stage, mac);
+        final before = '${stage.state}\n${written(stage.stored.paragraphs)}';
+        try {
+          await run(tester, stage, mac);
+        } on TestFailure catch (failure) {
+          fail('$failure\nseed $seed: ${done.join(', ')}\n$before');
+        }
         await tester.pump();
+        if (random.nextBool()) stage.load(stage.stored.paragraphs);
         expect(
           written(stage.shown),
           written(stage.stored.paragraphs),

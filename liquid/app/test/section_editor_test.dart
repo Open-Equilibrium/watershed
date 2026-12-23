@@ -34,11 +34,18 @@ Widget sectionApp(Widget? body) => MaterialApp(
 
 class Section(List<BridgeParagraph> paragraphs) {
   this {
-    model = SectionModel(paragraphs, send: sent.addAll);
+    model = SectionModel(
+      paragraphs,
+      send: (edits) {
+        sends++;
+        sent.addAll(edits);
+      },
+    );
   }
 
   late final SectionModel model;
   final sent = <BridgeSectionEdit>[];
+  var sends = 0;
   final broken = <int>[];
   var joined = 0;
   final left = <int>[];
@@ -440,6 +447,65 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
     expect(tester.takeException(), isNull);
     await mouse.removePointer();
+  });
+
+  testWidgets('a click on a checkbox while text is composed stores that text '
+      'first and ends the composition', (tester) async {
+    final section = Section([paragraph('Plan'), paragraph('Do', style: .todo)]);
+    final editor = await section.pump(tester);
+    editor.select((para: 0, offset: 4));
+    final mac = macOf(tester)..hear();
+    await mac.compose('に');
+    await mac.compose('にほ');
+    await tester.pump();
+    expect(section.sent, isEmpty);
+    await tester.tapAt(
+      lineField(tester).rectOf(const TextRange(start: 7, end: 9))!.centerLeft -
+          const Offset(16, 0),
+    );
+    await tester.pump();
+    expect(section.model.paras[1].style, BridgeTextStyle.done);
+    expect(
+      [for (final edit in section.sent) (edit.kind, edit.at, edit.text)],
+      [
+        (BridgeSectionEditKind.insert, 5, 'にほ'),
+        (BridgeSectionEditKind.style, 7, ''),
+      ],
+    );
+    expect(section.model.field.value.composing.isValid, isFalse);
+    mac.hear();
+    expect(mac.composing, isFalse);
+    await mac.type('!');
+    expect(section.texts, ['Planにほ!', 'Do']);
+  });
+
+  testWidgets('text still composed is stored before a Block takes the place '
+      'of the Paragraphs below', (tester) async {
+    final section = Section([paragraph('Plan'), paragraph('Do')]);
+    final editor = await section.pump(tester);
+    editor.select((para: 0, offset: 4));
+    final mac = macOf(tester)..hear();
+    await mac.compose('に');
+    section.model.cut(1);
+    await tester.pump();
+    expect(section.texts, ['Planに']);
+    expect(section.sent.single.text, 'に');
+    expect(section.model.field.value.composing.isValid, isFalse);
+  });
+
+  testWidgets('a cancelled composition stores nothing', (tester) async {
+    final section = Section([paragraph('Plan')]);
+    final editor = await section.pump(tester);
+    editor.select((para: 0, offset: 4));
+    final mac = macOf(tester)..hear();
+    await mac.compose('に');
+    await mac.compose('');
+    await mac.confirm();
+    await tester.pump();
+    editor.focus.unfocus();
+    await tester.pump();
+    expect(section.texts, ['Plan']);
+    expect(section.sends, 0);
   });
 
   testWidgets('a right click offers Add link… and Clear formatting', (

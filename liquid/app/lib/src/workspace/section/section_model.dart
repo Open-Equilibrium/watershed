@@ -15,6 +15,8 @@ typedef ValueRun = ({int para, int start, int end, String formula});
 typedef LinkRun = ({int para, int start, int end, String url});
 typedef _Held = ({int at, String gone, int came, Marks marks});
 
+const _Held _nothing = (at: 0, gone: '', came: 0, marks: {});
+
 const softBreak = '\u2028';
 
 const growing = {
@@ -188,7 +190,7 @@ BridgeSectionEdit edit(
 
 class SectionModel(
   List<BridgeParagraph> paragraphs, {
-  required final void Function(List<BridgeSectionEdit> edits) send,
+  required void Function(List<BridgeSectionEdit> edits) send,
 }) extends ChangeNotifier {
   this {
     load(paragraphs);
@@ -197,22 +199,31 @@ class SectionModel(
   final field = TextEditingController.fromValue(
     const TextEditingValue(selection: .collapsed(offset: 0)),
   );
-  List<Para> paras = [];
+  final void Function(List<BridgeSectionEdit> edits) _send = send;
+  List<Para> paras = [Para()];
   _Held? _held;
   var _depth = 0;
   var _typing = false;
   var _quiet = false;
   var _writing = false;
   var _restyled = false;
+  var _ended = false;
   String? _seen;
   ({List<bool> hidden, List<int> numbers})? _outline;
 
   bool get writing => _writing;
   bool get holding => _held != null;
 
-  void _tell(BridgeSectionEdit edit) {
-    if (!_quiet) send([edit]);
+  void write(List<BridgeSectionEdit> edits) {
+    if (_quiet) return;
+    endComposition();
+    _send(edits);
   }
+
+  void endComposition() => change(() {
+    if (_held != null) _ended = true;
+    settle();
+  });
 
   T change<T>(T Function() edits) {
     _depth++;
@@ -222,6 +233,8 @@ class SectionModel(
       if (--_depth == 0) {
         if (!_typing) show();
         _seen = field.text;
+        if (_ended) _put(field.value.copyWith(composing: .empty));
+        _ended = false;
         if (_restyled) {
           _restyled = false;
           _outline = null;
@@ -236,7 +249,7 @@ class SectionModel(
 
   void show() {
     final text = _shown(paras);
-    if (text != field.text) _put(joined(field.text, field.value, text));
+    if (text != field.text) _put(joined(field.text, field.value, text).value);
   }
 
   void _put(TextEditingValue value) {
@@ -259,7 +272,8 @@ class SectionModel(
       for (final paragraph in paragraphs) Para.of(paragraph),
       if (paragraphs.isEmpty) Para(),
     ];
-    if (next.length == paras.length &&
+    if (_held == null &&
+        next.length == paras.length &&
         next.indexed.every((item) => item.$2.same(paras[item.$1]))) {
       for (final (index, para) in next.indexed) {
         paras[index].id = para.id;
@@ -267,27 +281,29 @@ class SectionModel(
       return;
     }
     final held = _held;
-    if (held == null) return change(() => _take(next));
-    final (:at, :gone, :came, :marks) = held;
-    final from = field.text.replaceRange(at, at + came, gone);
-    final theirs = _shown(next);
-    final value = joined(from, field.value, theirs);
-    final mine = changeBetween(
-      theirs,
-      value.text,
-      value.selection.extentOffset,
+    final (:at, :gone, :came, marks: _) = held ?? _nothing;
+    final ids = [for (final para in paras) para.id]
+      ..insertAll(this.at(at).para + 1, [
+        for (final _ in '\n'.allMatches(gone)) '',
+      ]);
+    final (:value, change: mine) = joined(
+      field.text.replaceRange(at, at + came, gone),
+      field.value,
+      _shown(next),
+      change: (
+        start: at,
+        removed: gone,
+        inserted: field.text.substring(at, at + came),
+      ),
+      ids: (ids, [for (final para in next) para.id]),
     );
     _held = null;
     change(() {
-      _take(next);
+      paras = next;
+      _restyled = true;
       _put(value);
-      typed(mine, marks, composing: true);
+      if (held != null) typed(mine, held.marks, composing: true);
     });
-  }
-
-  void _take(List<Para> next) {
-    paras = next;
-    _restyled = true;
   }
 
   void typed(TextChange change, Marks marks, {required bool composing}) {
@@ -337,8 +353,9 @@ class SectionModel(
     if (held == null) return;
     _held = null;
     final (:at, :gone, :came, :marks) = held;
+    if (gone.isEmpty && came == 0) return;
     final text = _seen!.substring(at, at + came).replaceAll(softBreak, '\n');
-    send([
+    _send([
       if (gone.isNotEmpty) edit(.splice, at: at + 1, end: at + 1 + gone.length),
       if (text.isNotEmpty)
         edit(.insert, at: at + 1, text: text, marks: marks.values),
@@ -402,7 +419,7 @@ class SectionModel(
       ..cut(at.offset)
       ..write(text, wanted.values)
       ..join(rest);
-    _tell(edit(.insert, at: flat(at), text: text, marks: wanted.values));
+    write([edit(.insert, at: flat(at), text: text, marks: wanted.values)]);
     return (para: at.para, offset: at.offset + text.length);
   });
 
@@ -418,7 +435,7 @@ class SectionModel(
       paras.removeRange(a.para + 1, b.para + 1);
       _restyled = true;
     }
-    _tell(gone);
+    write([gone]);
     return a;
   });
 
@@ -435,7 +452,7 @@ class SectionModel(
       para.cut(at.offset);
     }
     _restyled = true;
-    _tell(made);
+    write([made]);
     return (para: at.para + 1, offset: 0);
   });
 
@@ -445,7 +462,7 @@ class SectionModel(
       final made = edit(.append, at: length);
       paras.add(Para());
       _restyled = true;
-      _tell(made);
+      write([made]);
       return (para: last + 1, offset: 0);
     }
     final at = end(last);
@@ -453,6 +470,7 @@ class SectionModel(
   });
 
   void cut(int para) => change(() {
+    endComposition();
     if (para > 0) {
       paras.removeRange(para, paras.length);
     } else if (paras.length > 1) {
@@ -467,7 +485,7 @@ class SectionModel(
     final para = paras[index];
     if (para.indent == level) return;
     para.indent = level;
-    _tell(edit(.indent, at: marker(index), level: level));
+    write([edit(.indent, at: marker(index), level: level)]);
     _restyled = true;
   });
 
@@ -475,7 +493,7 @@ class SectionModel(
     final para = paras[index];
     if (para.style == style) return;
     para.style = style;
-    _tell(edit(.style, at: marker(index), style: style));
+    write([edit(.style, at: marker(index), style: style)]);
     _restyled = true;
   });
 
@@ -528,7 +546,7 @@ class SectionModel(
     BridgeSectionEditKind how,
     Set<BridgeMarkKind> kinds, [
     List<BridgeMark> marks = const [],
-  ]) {
+  ]) => change(() {
     final edits = <BridgeSectionEdit>[];
     for (final (index, from, to) in _parts(a, b)) {
       final para = paras[index];
@@ -542,7 +560,7 @@ class SectionModel(
       edits.add(edit(how, at: start, end: start + to - from, marks: marks));
     }
     if (edits.isEmpty) return;
-    send(edits);
-    notifyListeners();
-  }
+    write(edits);
+    _restyled = true;
+  });
 }

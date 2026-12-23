@@ -13,6 +13,7 @@ import 'package:liquid/src/workspace/workspace_state.dart';
 
 import 'fake_workspace.dart';
 import 'focus_kit.dart';
+import 'mac_input.dart';
 import 'page_kit.dart';
 
 void main() {
@@ -125,6 +126,25 @@ void main() {
     await tap(tester, find.text('Add link').last);
     final added = editorOf(tester, 0).model.paras[2];
     expect(added.marksAt(0)[BridgeMarkKind.link]?.url, 'https://plan.dev');
+  });
+
+  testWidgets('a composition cancelled on a blank Page adds no Section', (
+    tester,
+  ) async {
+    await kit.show(tester, const []);
+    await tester.tap(find.byType(SectionEditor));
+    await tester.pump();
+    final mac = macOf(tester)..hear();
+    await mac.compose('に');
+    await mac.compose('');
+    await mac.confirm();
+    await tester.pumpAndSettle();
+    expect(kit.fake.views[kit.page] ?? const [], isEmpty);
+    mac.hear();
+    await mac.compose('に');
+    await mac.confirm();
+    await tester.pumpAndSettle();
+    expect(kit.fake.views[kit.page], hasLength(1));
   });
 
   testWidgets('a change from elsewhere that arrives while typed text is being '

@@ -166,7 +166,7 @@ class SectionEditorState() extends State<SectionEditor> {
     if (_field case final field?) {
       field.select(selection, null);
     } else {
-      _text.selection = selection;
+      model.field.selection = selection;
     }
     _settle();
     widget.onMove?.call();
