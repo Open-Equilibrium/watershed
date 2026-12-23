@@ -244,15 +244,24 @@ class BridgeOfferedTitle {
   final String name;
   final String shown;
   final String into;
+  final String left;
+  final PlatformInt64 lost;
 
   const BridgeOfferedTitle({
     required this.name,
     required this.shown,
     required this.into,
+    required this.left,
+    required this.lost,
   });
 
   @override
-  int get hashCode => name.hashCode ^ shown.hashCode ^ into.hashCode;
+  int get hashCode =>
+      name.hashCode ^
+      shown.hashCode ^
+      into.hashCode ^
+      left.hashCode ^
+      lost.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -261,7 +270,9 @@ class BridgeOfferedTitle {
           runtimeType == other.runtimeType &&
           name == other.name &&
           shown == other.shown &&
-          into == other.into;
+          into == other.into &&
+          left == other.left &&
+          lost == other.lost;
 }
 
 enum BridgeSince { changed, pageChanged, deleted, movedOn, noWayBack }

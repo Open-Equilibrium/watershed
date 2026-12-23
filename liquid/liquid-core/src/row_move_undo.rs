@@ -45,6 +45,55 @@ struct Landing {
     apart: bool,
 }
 
+struct Chain {
+    reached: Vec<(RowAt, bool)>,
+    left: RowAt,
+}
+
+impl Chain {
+    fn stands(&self) -> &RowAt {
+        &self.reached[0].0
+    }
+}
+
+fn chained(found: impl Iterator<Item = Vec<Landing>>) -> Vec<Chain> {
+    let mut chains: Vec<Chain> = Vec::new();
+    let mut ending: HashMap<RowAt, usize> = HashMap::new();
+    for landings in found {
+        let mut own: HashMap<RowAt, usize> = HashMap::new();
+        for Landing {
+            stands,
+            left,
+            apart,
+        } in landings
+        {
+            if let Some(at) = own.get(&stands) {
+                if let Some((_, known)) = chains[*at].reached.last_mut() {
+                    *known |= apart;
+                }
+                continue;
+            }
+            let at = match ending.remove(&stands) {
+                Some(at) => {
+                    chains[at].reached.push((stands.clone(), apart));
+                    chains[at].left = left.clone();
+                    at
+                }
+                None => {
+                    chains.push(Chain {
+                        reached: vec![(stands.clone(), apart)],
+                        left: left.clone(),
+                    });
+                    chains.len() - 1
+                }
+            };
+            own.insert(stands, at);
+            ending.insert(left, at);
+        }
+    }
+    chains
+}
+
 fn went_to(doc: &AutoCommit, entry: &ObjId, row: &RowId, at: &[ChangeHash]) -> Option<Moved> {
     let (value, _) = doc.get_at(entry, moved_key(row), at).ok()??;
     serde_json::from_str(value.as_str()?).ok()
@@ -130,15 +179,12 @@ impl<S: Store> Workspace<S> {
         actions: &[Action],
         later: &[Action],
     ) -> Result<(), Error> {
-        let mut passed: HashSet<RowAt> = HashSet::new();
-        let mut landed: Vec<Landing> = Vec::new();
+        let mut found = Vec::new();
         for action in actions {
-            let found = self.landings(action)?;
-            let open = |landing: &&Landing| !passed.contains(&landing.stands);
-            landed.extend(found.iter().filter(open).cloned());
-            passed.extend(found.into_iter().map(|landing| landing.left));
+            found.push(self.landings(action)?);
         }
-        if landed.is_empty() {
+        let chains = chained(found.into_iter());
+        if chains.is_empty() {
             return Ok(());
         }
         let own: HashSet<&ActionId> = actions.iter().map(|action| &action.id).collect();
@@ -155,7 +201,8 @@ impl<S: Store> Workspace<S> {
         let standing = left_standing(later.iter().rev());
         let counts =
             |action: &&Action| standing.contains(&action.id) && !caused.contains(&action.id);
-        let rows: HashSet<&RowAt> = landed.iter().map(|landing| &landing.stands).collect();
+        let reached = chains.iter().flat_map(|chain| &chain.reached);
+        let rows: HashSet<&RowAt> = reached.map(|(at, _)| at).collect();
         let mut written: HashMap<RowAt, (FieldId, Actor)> = HashMap::new();
         for action in later.iter().filter(counts) {
             for (at, field) in self.cells_written(action, &rows)? {
@@ -170,41 +217,41 @@ impl<S: Store> Workspace<S> {
                 )
             })
         };
-        for Landing {
-            stands,
-            left,
-            apart,
-        } in &landed
-        {
+        for chain in &chains {
+            let stands = chain.stands();
             let Some(name) = self.table_name(&stands.0)? else {
                 continue;
             };
             let living = self.living(&stands.0, &stands.1)?;
             let there = living == *stands && self.table_index(&stands.0)?.1.at(&stands.1).is_some();
-            let (since, who) = if self.table_name(&left.0)?.is_none() && !returned(&left.0) {
+            let mut gone = false;
+            for (place, _) in &chain.reached[1..] {
+                gone |= self.table_name(&place.0)?.is_none() && !returned(&place.0);
+            }
+            gone |= self.table_name(&chain.left.0)?.is_none() && !returned(&chain.left.0);
+            let changed = chain.reached.iter().find_map(|(at, _)| {
+                let (field, who) = written.remove(at)?;
+                Some((at.0.clone(), field, who))
+            });
+            let (since, who) = if gone {
                 (Since::NoWayBack, None)
             } else if living != *stands {
                 let table = self.table_name(&living.0)?.unwrap_or_default();
                 (Since::MovedOn { table }, None)
             } else if !there {
                 (Since::Deleted, None)
-            } else if let Some((field, who)) = written.remove(stands) {
-                let database = self.database(&stands.0)?.ok_or(Error::NotFound)?;
-                let field = database.field(&field).map(|field| field.name.clone());
+            } else if let Some((table, field, who)) = changed {
+                let database = self.database(&table)?;
+                let field = database.and_then(|known| Some(known.field(&field).ok()?.name.clone()));
                 let field = field.unwrap_or_default();
                 (Since::Changed { field }, Some(who))
-            } else if let Some(action) = match apart {
-                true => self.page_changed(stands, later.iter().filter(counts))?,
-                false => None,
-            } {
+            } else if let Some(action) = self.page_changed(chain, later.iter().filter(counts))? {
                 (Since::PageChanged, Some(by(action).clone()))
             } else {
                 continue;
             };
             let back = match since {
-                Since::Changed { .. } | Since::PageChanged => {
-                    Some(self.way_back(&landed, stands, left)?)
-                }
+                Since::Changed { .. } | Since::PageChanged => self.way_back(&chains, chain)?,
                 _ => None,
             };
             return Err(Error::MovedSince(Box::new(MovedSince {
@@ -219,35 +266,46 @@ impl<S: Store> Workspace<S> {
 
     fn page_changed<'a>(
         &mut self,
-        (table, row): &RowAt,
+        chain: &Chain,
         mut later: impl Iterator<Item = &'a Action>,
     ) -> Result<Option<&'a Action>, Error> {
-        let page = self.row_page(table, row)?;
-        let own = [Document::Page(page.clone()), Document::Comments(page)];
+        let (table, row) = chain.stands();
+        let mut page = self.row_page(table, row)?;
+        let mut own = Vec::new();
+        for (at, (place, apart)) in chain.reached.iter().enumerate() {
+            if at > 0
+                && let Some(closed) = self.closed(place)?
+            {
+                page = closed;
+            }
+            if *apart {
+                own.push(Document::Page(page.clone()));
+                own.push(Document::Comments(page.clone()));
+            }
+        }
         Ok(later.find(|action| {
             let mut changes = action.changes.iter();
             changes.any(|(document, _)| own.contains(document))
         }))
     }
 
-    fn way_back(
-        &mut self,
-        landed: &[Landing],
-        stands: &RowAt,
-        left: &RowAt,
-    ) -> Result<MoveBack, Error> {
-        let (_, index) = self.table_index(&stands.0)?;
-        let mut rows: Vec<RowId> = landed
+    fn way_back(&mut self, chains: &[Chain], refused: &Chain) -> Result<Option<MoveBack>, Error> {
+        let (from, to) = (&refused.stands().0, &refused.left.0);
+        if from == to {
+            return Ok(None);
+        }
+        let (_, index) = self.table_index(from)?;
+        let mut rows: Vec<RowId> = chains
             .iter()
-            .filter(|landing| landing.stands.0 == stands.0 && landing.left.0 == left.0)
-            .map(|landing| landing.stands.1.clone())
+            .filter(|chain| chain.stands().0 == *from && chain.left.0 == *to)
+            .map(|chain| chain.stands().1.clone())
             .filter(|row| index.at(row).is_some())
             .collect();
         rows.sort();
-        Ok(MoveBack {
-            from: stands.0.clone(),
+        Ok(Some(MoveBack {
+            from: from.clone(),
             rows,
-            to: left.0.clone(),
-        })
+            to: to.clone(),
+        }))
     }
 }

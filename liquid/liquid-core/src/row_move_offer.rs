@@ -37,6 +37,8 @@ pub struct OfferedTitle {
     pub name: String,
     pub shown: String,
     pub into: String,
+    pub left: String,
+    pub lost: usize,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -136,14 +138,55 @@ fn chosen(source: &Database, target: &Database, offers: [Matching; 2]) -> Matchi
     matching
 }
 
+type Held = Vec<(Cell, String)>;
+
+fn landing(
+    (from, held): (&Field, &Held),
+    (into, options): (&Field, &[(OptionId, OptionId)]),
+) -> Landing {
+    let named = |cell: Option<Cell>, of: &Field, text: &str| match cell {
+        Some(Cell::Links(_)) => text.to_owned(),
+        cell => cell.map_or_else(String::new, |cell| cell.text(of)),
+    };
+    let lands = |(cell, text): &(Cell, String)| carried((from, cell, text), (into, options));
+    let first = held.first().map(|first| {
+        let carried = lands(first);
+        let left = named(carried.left, from, &first.1);
+        (named(carried.taken, into, &first.1), left)
+    });
+    let (shown, left) = first.unwrap_or_default();
+    Landing {
+        field: into.id.clone(),
+        name: into.name.clone(),
+        shown,
+        left,
+        lost: held
+            .iter()
+            .filter(|held| lands(held).left.is_some())
+            .count(),
+    }
+}
+
 impl<S: Store> Workspace<S> {
+    fn held_values(&mut self, field: &Field, rows: &[crate::Row]) -> Result<Held, Error> {
+        let mut held = Vec::new();
+        for row in rows {
+            if let Some(cell) = row.cell(&field.id).cloned() {
+                let parts = self.shown_parts(field, row, &cell)?;
+                let text: Vec<String> = parts.into_iter().map(|(text, _)| text).collect();
+                held.push((cell, text.join(", ")));
+            }
+        }
+        Ok(held)
+    }
+
     fn came_back(
         &mut self,
         from: &BlockId,
         rows: &[RowId],
         to: &BlockId,
     ) -> Result<Matching, Error> {
-        let mut stored = None;
+        let mut agreed: Option<Matching> = None;
         for row in rows {
             let doc = self.table_doc(from)?;
             let trail = row_move::kept(doc, from, row).map_or_else(Vec::new, |kept| kept.from);
@@ -152,9 +195,17 @@ impl<S: Store> Workspace<S> {
                 return Ok(Matching::new());
             };
             let doc = self.doc(&Document::Table(table.clone()))?;
-            stored = stored.or_else(|| row_move::moved(doc, &table, &there));
+            let moved = row_move::moved(doc, &table, &there);
+            let back = moved.map_or_else(Matching::new, |moved| reversed(moved.fields));
+            agreed = Some(match agreed {
+                Some(mut known) => {
+                    known.retain(|one| back.contains(one));
+                    known
+                }
+                None => back,
+            });
         }
-        Ok(stored.map_or_else(Matching::new, |moved| reversed(moved.fields)))
+        Ok(agreed.unwrap_or_default())
     }
 
     pub fn row_workers(
@@ -204,28 +255,40 @@ impl<S: Store> Workspace<S> {
         if rows.len() > MAX_MOVED_ROWS {
             return Err(Error::TooMany);
         }
+        row_move::each_once(rows)?;
         self.stay_in_template(from, to)?;
         let matching = self.move_matching(from, rows, to)?;
         let source = self.database(from)?.ok_or(Error::NotFound)?;
         let target = self.database(to)?.ok_or(Error::NotFound)?;
         let shown = self.stored_rows(from, rows)?;
         let named = |database: &Database| database.title().map(|title| title.name.clone());
+        let (left, lost) = match source.title() {
+            Some(first) if !leaves_nothing(first.kind) => {
+                let held = self.held_values(first, &shown)?;
+                match target.title().filter(|into| fits(first, into)) {
+                    Some(into) => {
+                        let landing = landing((first, &held), (into, &[]));
+                        (landing.left, landing.lost)
+                    }
+                    None => {
+                        let first = held.first().map(|(_, text)| text.clone());
+                        (first.unwrap_or_default(), held.len())
+                    }
+                }
+            }
+            _ => (String::new(), 0),
+        };
         let title = OfferedTitle {
             name: named(&source).unwrap_or_default(),
             shown: self.shown_title(&Permission::Owner, from, &rows[0])?,
             into: named(&target).unwrap_or_default(),
+            left,
+            lost,
         };
         let mut fields = Vec::new();
         for (id, how) in matching {
             let field = source.field(&id)?;
-            let mut held = Vec::new();
-            for row in &shown {
-                if let Some(cell) = row.cell(&id).cloned() {
-                    let parts = self.shown_parts(field, row, &cell)?;
-                    let text: Vec<String> = parts.into_iter().map(|(text, _)| text).collect();
-                    held.push((cell, text.join(", ")));
-                }
-            }
+            let held = self.held_values(field, &shown)?;
             let options = match &how {
                 FieldMove::Into { field, options } => Some((field, &options[..])),
                 _ => None,
@@ -235,28 +298,7 @@ impl<S: Store> Workspace<S> {
             let into = open.filter(|into| fits(field, into)).map(|into| {
                 let options = options.filter(|(known, _)| **known == into.id);
                 let options = options.map_or(&[][..], |(_, options)| options);
-                let lands =
-                    |(cell, text): &(Cell, String)| carried((field, cell, text), (into, options));
-                let named = |cell: Option<Cell>, of: &Field, text: &str| match cell {
-                    Some(Cell::Links(_)) => text.to_owned(),
-                    cell => cell.map_or_else(String::new, |cell| cell.text(of)),
-                };
-                let first = held.first().map(|first| {
-                    let carried = lands(first);
-                    let left = named(carried.left, field, &first.1);
-                    (named(carried.taken, into, &first.1), left)
-                });
-                let (shown, left) = first.unwrap_or_default();
-                Landing {
-                    field: into.id.clone(),
-                    name: into.name.clone(),
-                    shown,
-                    left,
-                    lost: held
-                        .iter()
-                        .filter(|held| lands(held).left.is_some())
-                        .count(),
-                }
+                landing((field, &held), (into, options))
             });
             fields.push(OfferedField {
                 field: id,

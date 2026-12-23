@@ -31524,10 +31524,14 @@ impl SseDecode for crate::api::moving::BridgeOfferedTitle {
         let mut var_name = <String>::sse_decode(deserializer);
         let mut var_shown = <String>::sse_decode(deserializer);
         let mut var_into = <String>::sse_decode(deserializer);
+        let mut var_left = <String>::sse_decode(deserializer);
+        let mut var_lost = <i64>::sse_decode(deserializer);
         return crate::api::moving::BridgeOfferedTitle {
             name: var_name,
             shown: var_shown,
             into: var_into,
+            left: var_left,
+            lost: var_lost,
         };
     }
 }
@@ -52140,6 +52144,8 @@ impl flutter_rust_bridge::IntoDart for crate::api::moving::BridgeOfferedTitle {
             self.name.into_into_dart().into_dart(),
             self.shown.into_into_dart().into_dart(),
             self.into.into_into_dart().into_dart(),
+            self.left.into_into_dart().into_dart(),
+            self.lost.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -63629,6 +63635,8 @@ impl SseEncode for crate::api::moving::BridgeOfferedTitle {
         <String>::sse_encode(self.name, serializer);
         <String>::sse_encode(self.shown, serializer);
         <String>::sse_encode(self.into, serializer);
+        <String>::sse_encode(self.left, serializer);
+        <i64>::sse_encode(self.lost, serializer);
     }
 }
 

@@ -11,6 +11,7 @@ mod joined_copies;
 mod markdown;
 mod mentions;
 mod moved_rows;
+mod moved_values;
 mod pages;
 mod purged_links;
 mod replaced;

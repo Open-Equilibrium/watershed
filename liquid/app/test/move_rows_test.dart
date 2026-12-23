@@ -173,6 +173,26 @@ void main() {
     });
   });
 
+  testWidgets('a name that has no place in the first field there says so', (
+    tester,
+  ) async {
+    final kit = _Desk();
+    await kit.showDesk(tester);
+    kit.change(
+      mutation(
+        .addField,
+        block: kit.requests,
+        text: 'Number',
+        fieldKind: .number,
+      ),
+    );
+    await kit.openMove(tester, 't1');
+    const left = '“CSV export breaks” has no place there: into the Page';
+    expectOne(_inDialog(find.text(left)));
+    await tap(tester, _inDialog(find.text('Move')));
+    expect(kit.values(kit.requests)['Number'], isNull);
+  });
+
   testWidgets('Undo that comes too late says what changed and moves back '
       'with that change', (tester) async {
     final kit = _Desk();

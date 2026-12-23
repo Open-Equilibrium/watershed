@@ -363,7 +363,7 @@ class _MoveDialogState() extends State<_MoveDialog> {
 
   Widget _matching(BuildContext context, BridgeMoveOffer offer) {
     final ws = context.ws;
-    final BridgeOfferedTitle(:name, :shown, :into) = offer.title;
+    final BridgeOfferedTitle(:name, :shown, :into, :left, :lost) = offer.title;
     Widget head(String text) => cellText(text, style: smallStyle(ws.textFaint));
     Widget value(String text, int filled) => cellText(
       filled > 1 ? '${titled(text)}, and ${filled - 1} more' : titled(text),
@@ -381,9 +381,16 @@ class _MoveDialogState() extends State<_MoveDialog> {
         _line(
           _name(LucideIcons.text, titled(name)),
           value(shown, widget.rows.length),
-          Padding(
-            padding: const .only(left: WsMetrics.space3),
-            child: cellText(titled(into), style: uiStyle(ws.text)),
+          Column(
+            crossAxisAlignment: .start,
+            mainAxisSize: .min,
+            children: [
+              Padding(
+                padding: const .only(left: WsMetrics.space3),
+                child: cellText(titled(into), style: uiStyle(ws.text)),
+              ),
+              if (lost > 0) _lost(context, left, lost),
+            ],
           ),
         ),
         for (final field in offer.fields)
@@ -396,6 +403,17 @@ class _MoveDialogState() extends State<_MoveDialog> {
       ],
     );
   }
+
+  Widget _lost(BuildContext context, String left, int rows) => Padding(
+    padding: const .only(left: WsMetrics.space3, bottom: WsMetrics.space2),
+    child: Text(
+      _several
+          ? '${plural(rows, 'row')} with a value that has no place there: '
+                'into the Page'
+          : '“$left” has no place there: into the Page',
+      style: smallStyle(context.ws.textMuted),
+    ),
+  );
 
   Widget _choice(BuildContext context, BridgeOfferedField field) {
     final ws = context.ws;
@@ -466,20 +484,7 @@ class _MoveDialogState() extends State<_MoveDialog> {
             ],
           ),
         ),
-        if (lost > 0)
-          Padding(
-            padding: const .only(
-              left: WsMetrics.space3,
-              bottom: WsMetrics.space2,
-            ),
-            child: Text(
-              _several
-                  ? '${plural(lost, 'row')} with a value that has no place there: '
-                        'into the Page'
-                  : '“$left” has no place there: into the Page',
-              style: smallStyle(ws.textMuted),
-            ),
-          ),
+        if (lost > 0) _lost(context, left, lost),
       ],
     );
   }

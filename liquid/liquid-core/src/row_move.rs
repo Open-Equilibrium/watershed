@@ -250,6 +250,14 @@ fn take_in(
     Ok(row)
 }
 
+pub(crate) fn each_once(rows: &[RowId]) -> Result<(), Error> {
+    let mut seen = HashSet::new();
+    match rows.iter().all(|row| seen.insert(row)) {
+        true => Ok(()),
+        false => Err(Error::NotFound),
+    }
+}
+
 pub(crate) struct Carried {
     pub(crate) taken: Option<Cell>,
     pub(crate) left: Option<Cell>,
@@ -298,7 +306,7 @@ pub(crate) fn carried(
                 }
             }
             let landed = values::distinct(landed.iter().map(String::as_str));
-            if landed.is_empty() || landed.len() > 1 && !to.several {
+            if landed.is_empty() || !has_room(to, landed.len()) {
                 return Carried::nothing(cell);
             }
             Carried {
@@ -308,12 +316,17 @@ pub(crate) fn carried(
             }
         }
         (_, FieldKind::Text) => Carried::whole(Cell::Text(shown.to_owned())),
-        (Cell::Links(linked), FieldKind::Link) if linked.len() > 1 && !to.several => {
+        (Cell::Links(linked), FieldKind::Link) if !has_room(to, linked.len()) => {
             Carried::nothing(cell)
         }
-        (cell, kind) if from.kind == kind => Carried::whole(cell.clone()),
+        (Cell::Agent(_), FieldKind::Agent) => Carried::whole(cell.clone()),
+        (cell, kind) if database::of_kind(kind, cell) => Carried::whole(cell.clone()),
         _ => Carried::nothing(cell),
     }
+}
+
+pub(crate) fn has_room(field: &Field, values: usize) -> bool {
+    values <= if field.several { values::MAX_VALUES } else { 1 }
 }
 
 fn composed(first: Matching, then: &[(FieldId, FieldMove)]) -> Matching {
@@ -347,7 +360,9 @@ fn composed(first: Matching, then: &[(FieldId, FieldMove)]) -> Matching {
 pub(crate) fn fits(from: &Field, to: &Field) -> bool {
     match to.kind {
         FieldKind::Text => !matches!(from.kind, FieldKind::Button | FieldKind::File),
-        FieldKind::Link => from.kind == FieldKind::Link && from.link == to.link,
+        FieldKind::Link => {
+            from.kind == FieldKind::Link && to.link.is_some() && from.link == to.link
+        }
         FieldKind::Id | FieldKind::Formula | FieldKind::Button => false,
         kind => from.kind == kind,
     }
@@ -583,6 +598,7 @@ impl<S: Store> Workspace<S> {
         if rows.len() > MAX_MOVED_ROWS {
             return Err(Error::TooMany);
         }
+        each_once(rows)?;
         self.stay_in_template(from, to)?;
         let source = self.database(from)?.ok_or(Error::NotFound)?;
         let target = self.database(to)?.ok_or(Error::NotFound)?;
@@ -601,10 +617,7 @@ impl<S: Store> Workspace<S> {
         };
         let mut made = Vec::new();
         let mut pointed = BTreeMap::new();
-        for (at, row) in rows.iter().enumerate() {
-            if rows[..at].contains(row) {
-                return Err(Error::NotFound);
-            }
+        for row in rows {
             made.push(self.move_row_over((from, row), &over, &mut pointed, &mut written)?);
         }
         for (table, rows) in pointed {
@@ -685,7 +698,10 @@ impl<S: Store> Workspace<S> {
             let title = source.title().is_some_and(|title| title.id == field.id);
             let how = fields.iter().find(|(known, _)| *known == field.id);
             let (into, keeps) = match how.map(|(_, how)| how) {
-                _ if title => (target.title().map(|title| (title.clone(), &[][..])), true),
+                _ if title => {
+                    let into = target.title().filter(|into| fits(field, into));
+                    (into.map(|into| (into.clone(), &[][..])), true)
+                }
                 Some(FieldMove::Into { field, options }) => {
                     (Some((target.field(field)?.clone(), &options[..])), true)
                 }

@@ -51,6 +51,8 @@ pub struct BridgeOfferedTitle {
     pub name: String,
     pub shown: String,
     pub into: String,
+    pub left: String,
+    pub lost: i64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

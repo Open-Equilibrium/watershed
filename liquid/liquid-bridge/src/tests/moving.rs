@@ -77,6 +77,12 @@ fn a_row_moves_with_what_was_offered_and_links_tell_where_it_is() {
 
     let moved = space.make(desk.moving()).rows;
     assert_eq!(moved.len(), 1);
+    let there = space.find(query!(Rows, block = &desk.requests)).rows;
+    let weight = there[0].cells.iter().find(|cell| cell.field == desk.weight);
+    assert_eq!(
+        (&there[0].id, &weight.unwrap().value),
+        (&moved[0], &number(5.0))
+    );
     let rows = space.find(query!(Rows, block = &epics)).rows;
     let shown = rows[0].cells.iter().find(|cell| cell.field == link);
     let shown = &shown.unwrap().value.links[0];

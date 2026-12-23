@@ -461,6 +461,7 @@ impl<S: Store> Workspace<S> {
         let missing = missing(&stored.steps);
         for step in &stored.steps {
             self.authorize(approver, by, &step.mutation)
+                .and_then(|()| self.check_still_named(&stored.actor, &step.mutation))
                 .map_err(|error| gone(error, &missing))?;
         }
         let prelude = self.unpropose(proposal)?;

@@ -8,15 +8,15 @@ use liquid_core::{
 
 use crate::common::*;
 
-struct Support {
-    w: Workspace,
-    area: AreaId,
-    page: PageId,
-    tickets: BlockId,
-    requests: BlockId,
+pub(crate) struct Support {
+    pub(crate) w: Workspace,
+    pub(crate) area: AreaId,
+    pub(crate) page: PageId,
+    pub(crate) tickets: BlockId,
+    pub(crate) requests: BlockId,
 }
 
-fn support() -> Support {
+pub(crate) fn support() -> Support {
     let (mut w, area, page) = private_page("Support");
     let (tickets, _) = table(&mut w, &page, "Tickets");
     let (requests, _) = table(&mut w, &page, "Requests");
@@ -29,12 +29,12 @@ fn support() -> Support {
     }
 }
 
-fn title(w: &mut Workspace, table: &BlockId) -> FieldId {
+pub(crate) fn title(w: &mut Workspace, table: &BlockId) -> FieldId {
     let database = w.database(table).unwrap().unwrap();
     database.title().unwrap().id.clone()
 }
 
-fn named(w: &mut Workspace, table: &BlockId, name: &str) -> RowId {
+pub(crate) fn named(w: &mut Workspace, table: &BlockId, name: &str) -> RowId {
     let title = title(w, table);
     let added = Mutation::AddRow {
         block: table.clone(),
@@ -47,7 +47,7 @@ fn named(w: &mut Workspace, table: &BlockId, name: &str) -> RowId {
     row
 }
 
-fn give_ids(w: &mut Workspace, table: &BlockId, prefix: &str) -> FieldId {
+pub(crate) fn give_ids(w: &mut Workspace, table: &BlockId, prefix: &str) -> FieldId {
     let ids = Mutation::AddIdField {
         block: table.clone(),
         place: Place::Last,
@@ -61,7 +61,7 @@ fn give_ids(w: &mut Workspace, table: &BlockId, prefix: &str) -> FieldId {
     field
 }
 
-fn linking(w: &mut Workspace, table: &BlockId, name: &str, to: &BlockId) -> FieldId {
+pub(crate) fn linking(w: &mut Workspace, table: &BlockId, name: &str, to: &BlockId) -> FieldId {
     let link = field(w, table, name, FieldKind::Link);
     let target = Mutation::SetFieldLink {
         block: table.clone(),
@@ -72,7 +72,7 @@ fn linking(w: &mut Workspace, table: &BlockId, name: &str, to: &BlockId) -> Fiel
     link
 }
 
-fn moving(
+pub(crate) fn moving(
     from: &BlockId,
     rows: &[RowId],
     to: &BlockId,
@@ -87,14 +87,14 @@ fn moving(
     }
 }
 
-fn into(field: &FieldId) -> FieldMove {
+pub(crate) fn into(field: &FieldId) -> FieldMove {
     FieldMove::Into {
         field: field.clone(),
         options: Vec::new(),
     }
 }
 
-fn move_rows(
+pub(crate) fn move_rows(
     w: &mut Workspace,
     from: &BlockId,
     rows: &[RowId],
@@ -107,7 +107,7 @@ fn move_rows(
     moved
 }
 
-fn titles(w: &mut Workspace, table: &BlockId) -> Vec<String> {
+pub(crate) fn titles(w: &mut Workspace, table: &BlockId) -> Vec<String> {
     let title = title(w, table);
     let rows = w.rows(table, &all()).unwrap().rows;
     rows.iter()
@@ -389,7 +389,7 @@ fn deleting_the_old_table_for_good_keeps_a_moved_row_whole() {
     assert_eq!(table, s.requests);
 }
 
-fn undone(w: &mut Workspace) {
+pub(crate) fn undone(w: &mut Workspace) {
     w.undo(&owner()).unwrap().unwrap();
 }
 
@@ -704,7 +704,7 @@ fn a_move_needs_the_rights_on_both_tables() {
     }
 }
 
-fn product() -> (Support, PageId, BlockId) {
+pub(crate) fn product() -> (Support, PageId, BlockId) {
     let mut s = support();
     let other = area(&mut s.w, "Product");
     let board = page(&mut s.w, &other, "Board");
@@ -712,7 +712,11 @@ fn product() -> (Support, PageId, BlockId) {
     (s, board, plans)
 }
 
-fn comment(w: &mut Workspace, page: &PageId, text: &str) -> Result<liquid_core::Applied, Error> {
+pub(crate) fn comment(
+    w: &mut Workspace,
+    page: &PageId,
+    text: &str,
+) -> Result<liquid_core::Applied, Error> {
     let said = Mutation::AddComment {
         page: page.clone(),
         text: text.into(),
@@ -722,7 +726,7 @@ fn comment(w: &mut Workspace, page: &PageId, text: &str) -> Result<liquid_core::
     apply(w, said)
 }
 
-fn move_apart(w: &mut Workspace, from: &BlockId, row: &RowId, to: &BlockId) -> RowId {
+pub(crate) fn move_apart(w: &mut Workspace, from: &BlockId, row: &RowId, to: &BlockId) -> RowId {
     let mut without = moving(from, std::slice::from_ref(row), to, Vec::new());
     if let Mutation::MoveRows { apart, .. } = &mut without {
         *apart = true;
@@ -969,7 +973,7 @@ fn rows_that_link_to_each_other_move_together_and_none_moves_twice() {
     assert_eq!(texts(&mut s.w, &page), [["Blocks: First"]]);
 }
 
-fn several(w: &mut Workspace, table: &BlockId, field: &FieldId, several: bool) {
+pub(crate) fn several(w: &mut Workspace, table: &BlockId, field: &FieldId, several: bool) {
     let holds = Mutation::SetFieldSeveral {
         block: table.clone(),
         field: field.clone(),

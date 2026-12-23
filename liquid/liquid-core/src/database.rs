@@ -1620,19 +1620,27 @@ pub(crate) fn check_cell(
         (FieldKind::Link, Cell::Links(_)) if model::string(doc, &field_entry, LINK).is_none() => {
             return Err(Error::WrongKind);
         }
-        (_, Cell::Empty)
-        | (FieldKind::File, Cell::Files(_))
-        | (FieldKind::Text, Cell::Text(_))
-        | (FieldKind::Checkbox, Cell::Checkbox(_)) => {}
-        (FieldKind::Number, Cell::Number(number)) if number.is_finite() => {}
-        (FieldKind::Date, Cell::Date(date)) if valid_date(date) => {}
-        (FieldKind::Select, Cell::Select(_) | Cell::Options(_))
-        | (FieldKind::Link, Cell::Links(_)) => {
+        (_, Cell::Empty) => {}
+        (kind, value) if !of_kind(kind, value) => return Err(Error::WrongKind),
+        (FieldKind::Select | FieldKind::Link, value) => {
             fitted(doc, &field_entry, kind, value, held)?;
         }
-        _ => return Err(Error::WrongKind),
+        _ => {}
     }
     Ok(kind)
+}
+
+pub(crate) fn of_kind(kind: FieldKind, value: &Cell) -> bool {
+    match (kind, value) {
+        (FieldKind::Number, Cell::Number(number)) => number.is_finite(),
+        (FieldKind::Date, Cell::Date(date)) => valid_date(date),
+        (FieldKind::File, Cell::Files(_))
+        | (FieldKind::Text, Cell::Text(_))
+        | (FieldKind::Checkbox, Cell::Checkbox(_))
+        | (FieldKind::Select, Cell::Select(_) | Cell::Options(_))
+        | (FieldKind::Link, Cell::Links(_)) => true,
+        _ => false,
+    }
 }
 
 pub(crate) fn set_cell(

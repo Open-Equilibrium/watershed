@@ -90,6 +90,8 @@ impl Mirror<BridgeMoveOffer> for MoveOffer {
                 name: self.title.name,
                 shown: self.title.shown,
                 into: self.title.into,
+                left: self.title.left,
+                lost: self.title.lost.mirror(),
             },
             fields: self.fields.mirror(),
             linking: self.linking.mirror(),

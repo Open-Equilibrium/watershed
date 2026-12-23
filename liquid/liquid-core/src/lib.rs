@@ -79,6 +79,7 @@ mod root_map;
 mod row_json;
 mod row_move;
 mod row_move_offer;
+mod row_move_reads;
 mod row_move_undo;
 mod row_page;
 mod search;

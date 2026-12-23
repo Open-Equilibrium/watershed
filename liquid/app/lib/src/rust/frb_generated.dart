@@ -27244,12 +27244,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   BridgeOfferedTitle dco_decode_bridge_offered_title(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 3)
-      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
+    if (arr.length != 5)
+      throw Exception('unexpected arr length: expect 5 but see ${arr.length}');
     return BridgeOfferedTitle(
       name: dco_decode_String(arr[0]),
       shown: dco_decode_String(arr[1]),
       into: dco_decode_String(arr[2]),
+      left: dco_decode_String(arr[3]),
+      lost: dco_decode_i_64(arr[4]),
     );
   }
 
@@ -40633,7 +40635,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_name = sse_decode_String(deserializer);
     var var_shown = sse_decode_String(deserializer);
     var var_into = sse_decode_String(deserializer);
-    return BridgeOfferedTitle(name: var_name, shown: var_shown, into: var_into);
+    var var_left = sse_decode_String(deserializer);
+    var var_lost = sse_decode_i_64(deserializer);
+    return BridgeOfferedTitle(
+      name: var_name,
+      shown: var_shown,
+      into: var_into,
+      left: var_left,
+      lost: var_lost,
+    );
   }
 
   @protected
@@ -56569,6 +56579,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_String(self.name, serializer);
     sse_encode_String(self.shown, serializer);
     sse_encode_String(self.into, serializer);
+    sse_encode_String(self.left, serializer);
+    sse_encode_i_64(self.lost, serializer);
   }
 
   @protected

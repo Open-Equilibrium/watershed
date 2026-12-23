@@ -1,3 +1,5 @@
+use std::collections::HashSet;
+
 use serde::{Deserialize, Serialize};
 
 use crate::assign::{MAX_NAME, agent_field, fingerprint, known, on_one_line};
@@ -656,6 +658,7 @@ impl<S: Store> Workspace<S> {
         rows: &[RowId],
         apart: bool,
     ) -> Result<(), Error> {
+        let moving: HashSet<&RowId> = rows.iter().collect();
         for kept in self.kept_starts()? {
             let waits = matches!(
                 kept.state,
@@ -670,7 +673,7 @@ impl<S: Store> Workspace<S> {
                 },
                 What::Comment { .. } => continue,
             };
-            if row.0 == *table && rows.contains(&row.1) {
+            if row.0 == *table && moving.contains(&row.1) {
                 let title = self.shown_title(&Permission::Owner, table, &row.1)?;
                 return Err(Error::Refused(format!(
                     "An agent is being {how} “{title}”. Move it once the agent has started, or cancel the start."
