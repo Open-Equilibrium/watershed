@@ -21,6 +21,7 @@ Observational evidence for `liquid-core`'s mutation pipeline, `liquid-storage`'s
 | Attachment | `/usr/bin/time -l target/release/examples/replica_observe --attachment` | A 256 MiB file added to a new encrypted replica in 1 MiB parts, each its own durable commit, with its SHA-256; then read back part by part (ADR-0305) | Reading the file from disk, bridge and UI |
 | Whiteboard | `/usr/bin/time -l target/release/examples/replica_observe --whiteboard` | 2,000 strokes of 150 points drawn on a Whiteboard in an encrypted replica, each its own edit and durable commit; the Page closed and the board read whole; then a second board filled to its cap of 1,000,000 points, 100 strokes of 10,000, and read whole (ADR-0306) | Outlining and drawing strokes, bridge and UI |
 | Typing in the app | `flutter drive --driver=test_driver/integration_test.dart --target=integration_test/typing_latency_test.dart -d macos --profile` in `liquid/app` | A new encrypted replica, shown by the app, once with a Page of 1,000 Sections, once with one Section of 5 Paragraphs and once with one of 5,000; 300 characters typed into the middle Paragraph of the first Section, one every 30 ms, each delivered as the change the system's text input reports; per keystroke the time the edit takes and the time until its frame is built, how long each frame waited between its vsync and its build, its build and its raster time; the run holds off App Nap and fails when that wait exceeds 50 ms at p95 | The keyboard and the system's text input before the app gets the text, and compositing and presenting the frame |
+| Typing in a file | `flutter drive --driver=test_driver/integration_test.dart --target=integration_test/file_typing_test.dart -d macos --profile` in `liquid/app` | The editor of the Files tab, 600 × 600 points, with a Dart file of 500, 5,000 and 50,000 lines, each with and without word wrap; 60 characters typed near its top, one every 30 ms after the frame before, 6 at 50,000 lines; per keystroke the time to take the text and the time to build its frame | The keyboard and the system's text input, Meta-Harness, saving, raster and presenting |
 
 ## Observations
 
@@ -31,6 +32,16 @@ Typing in the app before and after a Section became one line field, on 2026-12-2
 | 1,000 Sections of one Paragraph | 0.12 / 0.15 | 0.12 / 0.17 | 0.09 / 0.47 | 0.11 / 0.78 |
 | One Section of 5 Paragraphs | 0.13 / 0.17 | 0.13 / 0.19 | 0.09 / 0.55 | 0.10 / 0.70 |
 | One Section of 5,000 Paragraphs | 0.12 / 0.19 | 0.37 / 0.66 | 0.10 / 1.86 | 0.10 / 1.19 |
+
+Typing in a file, on 2026-12-22, one run each, profile build, load average 12 to 30; median and p95 to build a keystroke's frame, in ms, with one text field for the whole file (`21c151ca0`) and with the [line field](../../GLOSSARY.md#pages-and-navigation):
+
+| Lines | Before, not wrapped | After, not wrapped | Before, wrapped | After, wrapped |
+| --- | --- | --- | --- | --- |
+| 500 | 22.3 / 30.7 | 1.2 / 1.3 | 14.8 / 17.5 | 1.2 / 1.3 |
+| 5,000 | 462 / 564 | 1.3 / 1.6 | 285 / 297 | 1.2 / 1.3 |
+| 50,000 | 63,187 / 65,202 | 1.7 / 1.8 | 30,033 / 30,873 | 1.2 / 1.2 |
+
+Taking the text took a median 67.8 ms before and 1.5 ms after at 50,000 lines.
 
 Typing in the app, on 2026-12-22 at `1f8b5f172`, one run of 300 keystrokes, profile build, display off, load average about 15: a keystroke's frame was built after a median 2.1 ms, p99 18.2 ms and max 19.6 ms; frames waited a median 0.21 ms after their vsync, p95 0.65 ms; rasterizing took a median 0.41 ms, p99 0.62 ms and max 1.3 ms over 849 frames.
 

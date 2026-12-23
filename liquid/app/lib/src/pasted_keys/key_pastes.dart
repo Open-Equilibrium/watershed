@@ -18,9 +18,7 @@ class KeyFormatter({
   late final actions = <Type, Action<Intent>>{
     UndoTextIntent: _Restores<UndoTextIntent>(this),
     RedoTextIntent: _Restores<RedoTextIntent>(this),
-    PasteTextIntent: CallbackAction<PasteTextIntent>(
-      onInvoke: (intent) => _paste(_editor, intent.cause),
-    ),
+    PasteTextIntent: _Pastes(this),
   };
   var _plain = false;
   var _restoring = false;
@@ -50,10 +48,10 @@ class KeyFormatter({
       primaryFocus?.context?.findAncestorStateOfType<EditableTextState>();
 
   Future<void> _paste(
-    EditableTextState? editor,
+    EditableTextState editor,
     SelectionChangedCause cause,
   ) async {
-    if (editor == null || editor.widget.readOnly) return;
+    if (editor.widget.readOnly) return;
     final copied = await Clipboard.getData(Clipboard.kTextPlain);
     if (copied?.text == null || !editor.mounted) return;
     final kept = withoutKeys(copied!.text!);
@@ -136,6 +134,14 @@ class KeyFormatter({
             end: end + next.text.length - before.text.length,
           );
   }
+}
+
+class _Pastes(final KeyFormatter formatter) extends Action<PasteTextIntent> {
+  @override
+  Object? invoke(PasteTextIntent intent) => switch (KeyFormatter._editor) {
+    final editor? => formatter._paste(editor, intent.cause),
+    null => callingAction?.invoke(intent),
+  };
 }
 
 class _Restores<T extends Intent>(final KeyFormatter formatter)

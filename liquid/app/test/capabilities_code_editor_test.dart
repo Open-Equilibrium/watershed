@@ -47,8 +47,7 @@ const github =
 
 void main() {
   final code = find.byKey(const Key('capability code'));
-  TextEditingController controller(WidgetTester tester) =>
-      tester.widget<TextField>(code).controller!;
+  TextEditingController controller(WidgetTester tester) => codeIn(tester, code);
 
   late FakeDocuments documents;
   late List<String> checked;
@@ -154,16 +153,17 @@ void main() {
     final marker = find.bySemanticsLabel("Syntax error, line 6: expected ':'");
     expect(marker, findsOneWidget);
 
-    final spans = <TextSpan>[];
-    controller(tester)
-        .buildTextSpan(context: tester.element(code), withComposing: false)
-        .visitChildren((span) {
-          if (span is TextSpan && span.style?.decorationStyle == .wavy) {
-            spans.add(span);
-          }
-          return true;
-        });
-    expect([for (final span in spans) span.text], ['RESERVE']);
+    final marks = linesIn(tester, code).widget.marks;
+    expect(
+      [for (final mark in marks) (mark.range.textInside(script), mark.wave)],
+      [('RESERVE', true)],
+    );
+    final semantics = tester.ensureSemantics();
+    expect(
+      find.semantics.byHint("Line 6: expected ':'"),
+      isSemantics(isTextField: true, value: script),
+    );
+    semantics.dispose();
 
     await tester.tap(marker);
     await tester.pumpAndSettle();
