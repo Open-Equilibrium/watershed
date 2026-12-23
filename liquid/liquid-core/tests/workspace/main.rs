@@ -10,6 +10,7 @@ mod joined_copies;
 mod markdown;
 mod pages;
 mod purged_links;
+mod replaced;
 mod revert;
 mod row_ids;
 mod row_pages;

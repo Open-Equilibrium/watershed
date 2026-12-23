@@ -116,8 +116,17 @@ impl Walk {
         for row in self.workspace.rows(&self.table, &all()).unwrap().rows {
             slots.insert(row.id.to_string(), "there".into());
             for field in [&self.amount, &self.links] {
-                if let Some(cell) = row.cell(field) {
-                    slots.insert(format!("{} {field}", row.id), format!("{cell:?}"));
+                match row.cell(field) {
+                    Some(Cell::Links(links)) => {
+                        let links = links.iter().enumerate();
+                        slots.extend(links.map(|(at, link)| {
+                            (format!("{} {field} {link}", row.id), at.to_string())
+                        }));
+                    }
+                    Some(cell) => {
+                        slots.insert(format!("{} {field}", row.id), format!("{cell:?}"));
+                    }
+                    None => {}
                 }
             }
         }
@@ -421,7 +430,8 @@ impl Walk {
             match error {
                 Error::Conflict => {
                     let left = wanted.left.iter().any(|left| !left.is_empty());
-                    let left = left || !wanted.hidden.is_empty() || wanted.rewritten;
+                    let open = !wanted.hidden.is_empty() || !wanted.placed.is_empty();
+                    let left = left || open || wanted.rewritten;
                     let clash =
                         wanted.clash || wanted.gone || wanted.rewritten || left && wanted.nothing;
                     assert!(clash, "{told}: {all:#?}");
@@ -483,6 +493,7 @@ struct Wanted {
     passing: HashSet<char>,
     left: Vec<BTreeSet<String>>,
     hidden: BTreeSet<String>,
+    placed: BTreeSet<String>,
     clash: bool,
     gone: bool,
     nothing: bool,
@@ -502,6 +513,7 @@ impl Wanted {
             passing: HashSet::new(),
             left: vec![BTreeSet::new(); 6],
             hidden: BTreeSet::new(),
+            placed: BTreeSet::new(),
             clash: false,
             gone: false,
             nothing: false,
@@ -649,6 +661,15 @@ impl Wanted {
             if was == made {
                 continue;
             }
+            if key.split(' ').count() == 3 {
+                let there = [was, made, now.slots.get(key)].into_iter().flatten();
+                if there.collect::<BTreeSet<_>>().len() > 1 {
+                    self.placed.insert(key.clone());
+                }
+                if was.is_some() == made.is_some() {
+                    continue;
+                }
+            }
             if let Some((row, _)) = key.split_once(' ') {
                 if !after.slots.contains_key(row) || before.slots.contains_key(row) {
                     let row = now.slots.contains_key(row);
@@ -676,12 +697,14 @@ impl Wanted {
 
     fn hides(&self, key: &str) -> bool {
         let row = key.split_once(' ').map(|(row, _)| row);
-        row.is_some_and(|row| self.hidden.contains(row))
+        row.is_some_and(|row| self.hidden.contains(row)) || self.placed.contains(key)
     }
 
     fn leaves(&self, way: usize, left: usize) -> bool {
-        let known = self.left[way].iter().filter(|key| !self.hides(key)).count();
-        (known..=known + 2 * self.hidden.len()).contains(&left)
+        let known = self.left[way].iter().filter(|key| !self.hides(key));
+        let cells = known.map(|key| key.split(' ').take(2).collect::<Vec<_>>());
+        let known = cells.collect::<HashSet<_>>().len();
+        (known..=known + 2 * self.hidden.len() + self.placed.len()).contains(&left)
     }
 
     fn met(&self, now: &Held, held: &Held, texts: bool, told: &str) {
@@ -715,7 +738,11 @@ impl Wanted {
             let keys = shown.slots.keys().chain(held[document].slots.keys());
             for key in keys {
                 let value = shown.slots.get(key);
-                let met = ways.iter().any(|way| way.slots.get(key) == value);
+                let link = key.split(' ').count() == 3;
+                let met = ways.iter().map(|way| way.slots.get(key));
+                let mut met =
+                    met.map(|met| met == value || link && met.is_some() == value.is_some());
+                let met = met.any(|met| met);
                 assert!(met || self.hides(key), "{key} is {value:?}: {told}");
             }
         }
