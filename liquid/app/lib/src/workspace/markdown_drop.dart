@@ -50,10 +50,7 @@ class MarkdownDrop extends StatelessWidget {
     enable: enabled,
     onDragEntered: (_) => onOver(true),
     onDragExited: (_) => onOver(false),
-    onDragDone: (details) {
-      onOver(false);
-      _dropped(details);
-    },
+    onDragDone: _dropped,
     child: child,
   );
 }

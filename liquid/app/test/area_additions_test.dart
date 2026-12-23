@@ -265,11 +265,13 @@ void main() {
     expect(status(tester), startsWith('Only Markdown'));
     expect(kit.workspace.titleOf(kit.workspace.open.value!.page), 'Notes');
 
-    await over(tester, inSidebar('Trip'));
-    expect(tester.widget<AreaHeading>(heading).dropping, isTrue);
-    await native(tester, 'performOperation', [file('Plans.markdown')]);
-    expect(tester.widget<AreaHeading>(heading).dropping, isFalse);
-    expect(kit.fake.imported, hasLength(2));
+    for (final name in ['Plans.markdown', 'More.md']) {
+      await over(tester, inSidebar('Trip'));
+      expect(tester.widget<AreaHeading>(heading).dropping, isTrue);
+      await native(tester, 'performOperation', [file(name)]);
+      expect(tester.widget<AreaHeading>(heading).dropping, isFalse);
+    }
+    expect(kit.fake.imported, hasLength(3));
     expect(kit.workspace.titleOf(kit.workspace.open.value!.page), 'Notes');
   });
 
