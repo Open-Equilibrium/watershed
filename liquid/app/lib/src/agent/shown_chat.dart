@@ -1,14 +1,21 @@
 import 'package:flutter/foundation.dart';
 
 import '../rust/api/agents.dart';
-import '../rust/api/events.dart';
 import '../rust/api/thread.dart';
 import '../session/chat_log.dart';
 import '../session/session_state.dart';
 import 'chat_rows.dart';
 import 'chat_settings.dart';
 
-class ShownChat {
+class ShownChat._(
+  final List<ShownPart> parts, {
+  required final int? divider,
+  required final Map<int, List<BridgeMention>> mentionsAfter,
+  required final ToolCallVisibility _visibility,
+  required final Set<int> _limited,
+  required final List<BridgeTurn> _turns,
+  required final Map<int, BridgeTurn> _byNumber,
+}) {
   factory ShownChat.read(
     ShownChat? before, {
     required List<List<ItemView>> spans,
@@ -67,24 +74,6 @@ class ShownChat {
       byNumber: byNumber,
     );
   }
-
-  ShownChat._(
-    this.parts, {
-    required this.divider,
-    required this.mentionsAfter,
-    required this._visibility,
-    required this._limited,
-    required this._turns,
-    required this._byNumber,
-  });
-
-  final List<ShownPart> parts;
-  final int? divider;
-  final Map<int, List<BridgeMention>> mentionsAfter;
-  final ToolCallVisibility _visibility;
-  final Set<int> _limited;
-  final List<BridgeTurn> _turns;
-  final Map<int, BridgeTurn> _byNumber;
 
   late final items = Joined(parts.map((part) => part.contents.items));
   late final prompts = Joined(parts.map((part) => part.contents.prompts));
@@ -158,21 +147,24 @@ class ShownChat {
   }
 }
 
-class PartContents {
-  PartContents(this.span, ToolCallVisibility visibility, Set<int> limited)
+class PartContents(
+  final List<ItemView> span,
+  ToolCallVisibility visibility,
+  Set<int> limited,
+) {
+  this
     : items = [
         for (final item in shownItems(span, visibility))
-          if (item.kind != BridgeItemKind.approvalRequest &&
+          if (item.kind != .approvalRequest &&
               !limited.contains(item.id) &&
               !isWithdrawn(item))
             item,
       ];
 
-  final List<ItemView> span;
   final List<ItemView> items;
   late final prompts = [
     for (final item in items)
-      if (item.kind == BridgeItemKind.userMessage) item,
+      if (item.kind == .userMessage) item,
   ];
   late final compacting = items.any(isCompacting);
   late final ends = [
@@ -181,7 +173,17 @@ class PartContents {
   ];
 }
 
-class ShownPart {
+class ShownPart._(
+  final PartContents contents, {
+  required final List<List<ItemView>> rows,
+  required final Map<int, Fold> folds,
+  required final Set<int> lastOfTurn,
+  required final Map<int, ReplyPlace> replies,
+  required final List<BridgeTurn> _turns,
+  required final Set<int> _unfolded,
+  required final int? _divider,
+  required final Set<int> _mentioned,
+}) {
   factory ShownPart.read(
     ShownPart? before,
     PartContents contents, {
@@ -213,7 +215,7 @@ class ShownPart {
       lastOfTurn: lastOfTurn,
       replies: replyPlaces(contents.items, {
         for (final turn in turns)
-          if (turn.status == BridgeTurnStatus.running) turn.number,
+          if (turn.status == .running) turn.number,
       }),
       turns: turns,
       unfolded: unfolded,
@@ -221,26 +223,4 @@ class ShownPart {
       mentioned: mentioned,
     );
   }
-
-  ShownPart._(
-    this.contents, {
-    required this.rows,
-    required this.folds,
-    required this.lastOfTurn,
-    required this.replies,
-    required this._turns,
-    required this._unfolded,
-    required this._divider,
-    required this._mentioned,
-  });
-
-  final PartContents contents;
-  final List<List<ItemView>> rows;
-  final Map<int, Fold> folds;
-  final Set<int> lastOfTurn;
-  final Map<int, ReplyPlace> replies;
-  final List<BridgeTurn> _turns;
-  final Set<int> _unfolded;
-  final int? _divider;
-  final Set<int> _mentioned;
 }

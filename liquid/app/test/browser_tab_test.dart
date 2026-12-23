@@ -118,18 +118,18 @@ void main() {
     LogicalKeyboardKey key, {
     bool shift = false,
   }) async {
-    await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
-    if (shift) await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.sendKeyDownEvent(.metaLeft);
+    if (shift) await tester.sendKeyDownEvent(.shiftLeft);
     await tester.sendKeyEvent(key);
-    if (shift) await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
-    await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
+    if (shift) await tester.sendKeyUpEvent(.shiftLeft);
+    await tester.sendKeyUpEvent(.metaLeft);
     await tester.pumpAndSettle();
   }
 
   Future<void> typeAddress(WidgetTester tester, String text) async {
     await tap(tester, find.byKey(const Key('browser address')));
     await tester.enterText(find.byKey(const Key('browser address')), text);
-    await tester.testTextInput.receiveAction(TextInputAction.go);
+    await tester.testTextInput.receiveAction(.go);
     await tester.pumpAndSettle();
   }
 
@@ -154,7 +154,7 @@ void main() {
     await show(tester);
     await choose(tester, 'Hard reload');
     expect(engine.cacheClears, 0);
-    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.sendKeyEvent(.escape);
     await tester.pumpAndSettle();
     await typeAddress(tester, 'example.com');
     await choose(tester, 'Hard reload');
@@ -256,7 +256,7 @@ void main() {
     await show(tester);
     await typeAddress(tester, 'example.com/docs');
     await tap(tester, find.byKey(const Key('browser address')));
-    await sendCommand(tester, LogicalKeyboardKey.keyR);
+    await sendCommand(tester, .keyR);
     expect(engine.reloads, 1);
     engine.postFromPage('reload');
     await tester.pumpAndSettle();
@@ -327,11 +327,11 @@ void main() {
     await tester.pump();
     engine.postFromPage('find');
     await tester.pumpAndSettle();
-    await key(tester, LogicalKeyboardKey.escape);
+    await key(tester, .escape);
     expect(engine.focuses, 2);
     engine.postFromPage('address');
     await tester.pumpAndSettle();
-    await key(tester, LogicalKeyboardKey.escape);
+    await key(tester, .escape);
     expect(engine.focuses, 3);
   });
 
@@ -378,8 +378,8 @@ void main() {
       ),
     );
     history
-      ..visit(Uri.parse('https://example.com/docs'), 'Docs', DateTime.now())
-      ..visit(Uri.parse('https://example.com/'), null, DateTime.now());
+      ..visit(Uri.parse('https://example.com/docs'), 'Docs', .now())
+      ..visit(Uri.parse('https://example.com/'), null, .now());
     servers.value = const [
       BridgeLocalServer(
         host: 'localhost',
@@ -481,7 +481,7 @@ void main() {
     await tester.pumpAndSettle();
     expectOne(find.text('2 marked regions, 1 drawing'));
     await tester.pump(browserAnnotationArmDelay);
-    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.sendKeyEvent(.enter);
     await tester.pumpAndSettle();
     expect(annotated.single.annotation.regionCount, 2);
     expect(annotated.single.annotation.strokeCount, 1);
@@ -492,7 +492,7 @@ void main() {
     await openExample(tester);
     final annotate = find.byKey(const Key('browser annotate'));
     await tap(tester, annotate);
-    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.sendKeyEvent(.escape);
     await tester.pumpAndSettle();
     expect(engine.stopPicks, 1);
     expect(tester.widget<LiquidIconButton>(annotate).on, isFalse);
@@ -509,7 +509,7 @@ void main() {
       find.byKey(const Key('browser annotation comment')),
       'Not this.',
     );
-    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.sendKeyEvent(.escape);
     await tester.pumpAndSettle();
     expect(engine.stopPicks, 2);
     expect(annotated, isEmpty);
@@ -531,7 +531,7 @@ void main() {
       );
       expect(field.focusNode.hasFocus, isTrue);
       await tester.enterText(comment, 'Make this larger.');
-      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.sendKeyEvent(.enter);
       await tester.pumpAndSettle();
       expect(annotated.single.annotation.comment, 'Make this larger.');
       expect(annotated.single.send, isFalse);
@@ -540,7 +540,7 @@ void main() {
       engine.postPick(pickSelection());
       await tester.pumpAndSettle();
       await tester.enterText(comment, 'Make this larger.');
-      await sendCommand(tester, LogicalKeyboardKey.enter);
+      await sendCommand(tester, .enter);
       expect(annotated.last.send, isTrue);
     },
   );
@@ -555,12 +555,12 @@ void main() {
       find.byKey(const Key('browser annotation comment')),
       'First.',
     );
-    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.sendKeyEvent(.enter);
     await tester.tap(find.byKey(const Key('browser annotation attach')));
     expect(annotated, isEmpty);
 
     await tester.pump(browserAnnotationArmDelay);
-    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.sendKeyEvent(.enter);
     expect(annotated.single.annotation.comment, 'First.');
 
     await tap(tester, find.byKey(const Key('browser annotate')));
@@ -571,10 +571,10 @@ void main() {
       find.byKey(const Key('browser annotation comment')),
       'Second.',
     );
-    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.sendKeyEvent(.enter);
     expect(annotated, hasLength(1));
     await tester.pump(browserAnnotationArmDelay);
-    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.sendKeyEvent(.enter);
     expect(annotated.last.annotation.comment, 'Second.');
     expect(annotated.last.annotation.elements.single.tagName, 'p');
   });
@@ -690,7 +690,7 @@ void main() {
     await tester.pumpAndSettle();
     engine.snapshotGate = Completer();
     await tester.pump(browserAnnotationArmDelay);
-    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.sendKeyEvent(.enter);
     await tester.pump();
     expectOne(find.text('Capturing…'));
     expect(annotated, isEmpty);
@@ -762,7 +762,7 @@ void main() {
       url: Uri.parse('http://localhost:3000'),
       zoom: 1.0,
       viewport: null,
-      appearance: BrowserAppearance.system,
+      appearance: .system,
     ));
     await showTab(tester, revived, remote: true, relay: relay);
     final again = FakeSession();
@@ -859,7 +859,7 @@ void main() {
       url: Uri.parse('http://localhost:3000'),
       zoom: 1.0,
       viewport: null,
-      appearance: BrowserAppearance.system,
+      appearance: .system,
     ));
     await showTab(tester, revived, remote: true, relay: relay);
     await tap(tester, find.text('Open'));
@@ -909,7 +909,7 @@ void main() {
       url: Uri.parse('https://example.com'),
       zoom: 1.0,
       viewport: null,
-      appearance: BrowserAppearance.system,
+      appearance: .system,
     ));
     await showTab(tester, revived);
     expect(engine.loads, [Uri.parse('https://example.com')]);
@@ -1030,19 +1030,19 @@ void main() {
       await show(tester, beside: const TextField(key: Key('outside field')));
       await typeAddress(tester, 'example.com');
       await tap(tester, find.byKey(const Key('outside field')));
-      await sendCommand(tester, LogicalKeyboardKey.equal);
+      await sendCommand(tester, .equal);
       expect(engine.zooms, isEmpty);
 
       await tap(tester, find.byKey(const Key('browser address')));
-      await sendCommand(tester, LogicalKeyboardKey.equal);
+      await sendCommand(tester, .equal);
       expect(engine.zooms, [1.1]);
-      await sendCommand(tester, LogicalKeyboardKey.minus);
+      await sendCommand(tester, .minus);
       expect(engine.zooms, [1.1, 1.0]);
-      await sendCommand(tester, LogicalKeyboardKey.equal);
+      await sendCommand(tester, .equal);
       engine.finished(BrowserStatus(url: Uri.parse('https://example.com')));
       await tester.pumpAndSettle();
       expect(engine.zooms, [1.1, 1.0, 1.1, 1.1]);
-      await sendCommand(tester, LogicalKeyboardKey.digit0);
+      await sendCommand(tester, .digit0);
       expect(engine.zooms.last, 1.0);
     },
   );
@@ -1060,7 +1060,7 @@ void main() {
     expectNone(find.byKey(const Key('browser device toolbar')));
     await openMenu(tester);
     expect(zoomLabel(tester), '100%');
-    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.sendKeyEvent(.escape);
     await tester.pumpAndSettle();
 
     await showTab(tester, page);
@@ -1136,12 +1136,12 @@ void main() {
     engine.matchCount = 3;
     await openFind(tester);
     await findFor(tester, 'needle');
-    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.testTextInput.receiveAction(.done);
     await tester.pumpAndSettle();
     expectOne(find.text('2/3'));
-    await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
-    await tester.testTextInput.receiveAction(TextInputAction.done);
-    await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.sendKeyDownEvent(.shiftLeft);
+    await tester.testTextInput.receiveAction(.done);
+    await tester.sendKeyUpEvent(.shiftLeft);
     await tester.pumpAndSettle();
     expectOne(find.text('1/3'));
     engine.matchCount = 0;
@@ -1169,7 +1169,7 @@ void main() {
       engine.matchCount = 2;
       await openFind(tester);
       await findFor(tester, 'needle');
-      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.sendKeyEvent(.escape);
       await tester.pumpAndSettle();
       expectNone(find.byType(DocumentFind));
       expect(engine.clears, 1);
@@ -1192,14 +1192,14 @@ void main() {
       'focus is in the Browser', (tester) async {
     await show(tester, beside: const TextField(key: Key('outside field')));
     await tap(tester, find.byKey(const Key('browser address')));
-    await sendCommand(tester, LogicalKeyboardKey.keyF);
+    await sendCommand(tester, .keyF);
     expectNone(find.byType(DocumentFind));
     await typeAddress(tester, 'example.com');
     await tap(tester, find.byKey(const Key('outside field')));
-    await sendCommand(tester, LogicalKeyboardKey.keyF);
+    await sendCommand(tester, .keyF);
     expectNone(find.byType(DocumentFind));
     await tap(tester, find.byKey(const Key('browser address')));
-    await sendCommand(tester, LogicalKeyboardKey.keyF);
+    await sendCommand(tester, .keyF);
     expectOne(find.byType(DocumentFind));
   });
 
@@ -1229,14 +1229,14 @@ void main() {
     await openExample(tester);
     engine.matchCount = 2;
     await tap(tester, find.byKey(const Key('browser address')));
-    await sendCommand(tester, LogicalKeyboardKey.keyF);
+    await sendCommand(tester, .keyF);
     EditableText field() => tester.widget<EditableText>(
       find.descendant(of: findField(), matching: find.byType(EditableText)),
     );
     expect(field().focusNode.hasFocus, isTrue);
     await findFor(tester, 'needle');
     await tap(tester, find.byKey(const Key('browser address')));
-    await sendCommand(tester, LogicalKeyboardKey.keyF);
+    await sendCommand(tester, .keyF);
     expect(field().focusNode.hasFocus, isTrue);
     expect(
       field().controller.selection,
@@ -1440,13 +1440,13 @@ void main() {
     await tester.enterText(find.byKey(const Key('viewport width')), '800');
     await tap(tester, find.byKey(const Key('viewport height')));
     await tester.enterText(find.byKey(const Key('viewport height')), '600');
-    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.testTextInput.receiveAction(.done);
     await tester.pumpAndSettle();
     expect(pageSize(tester), const Size(800, 600));
 
     await tap(tester, find.byKey(const Key('viewport width')));
     await tester.enterText(find.byKey(const Key('viewport width')), '100');
-    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.testTextInput.receiveAction(.done);
     await tester.pumpAndSettle();
     expect(pageSize(tester), const Size(800, 600));
     expect(fieldText(tester, 'viewport width'), '800');
@@ -1462,7 +1462,7 @@ void main() {
   Future<void> typeField(WidgetTester tester, String key, String text) async {
     await tap(tester, find.byKey(Key(key)));
     await tester.enterText(find.byKey(Key(key)), text);
-    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.testTextInput.receiveAction(.done);
     await tester.pumpAndSettle();
   }
 
@@ -1558,13 +1558,13 @@ void main() {
       'pixels, or by 50 with Shift', (tester) async {
     await openExample(tester, device: true);
     await tabTo(tester, find.byKey(const Key('viewport resize east')));
-    await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+    await tester.sendKeyEvent(.arrowRight);
     await tester.pump();
     expect(fieldText(tester, 'viewport width'), '890');
     expectOne(find.text('890 × 514'));
-    await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
-    await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
-    await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.sendKeyDownEvent(.shiftLeft);
+    await tester.sendKeyEvent(.arrowLeft);
+    await tester.sendKeyUpEvent(.shiftLeft);
     await tester.pump();
     expect(fieldText(tester, 'viewport width'), '840');
     expectOne(find.text('840 × 514'));

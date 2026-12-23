@@ -7,27 +7,16 @@ import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'action_area.dart';
 
-class ThreadDrop extends StatelessWidget {
-  const ThreadDrop({
-    super.key,
-    required this.state,
-    required this.thread,
-    this.enabled = true,
-    required this.child,
-  });
-
-  final SessionState state;
-  final ThreadSession thread;
-  final bool enabled;
-  final Widget child;
-
+class const ThreadDrop({
+  super.key,
+  required final SessionState state,
+  required final ThreadSession thread,
+  final bool enabled = true,
+  required final Widget child,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: Listenable.merge([
-      thread.request,
-      thread.handoff,
-      state.agents.open,
-    ]),
+    listenable: .merge([thread.request, thread.handoff, state.agents.open]),
     builder: (context, child) => ChatDrop(
       enabled:
           enabled &&
@@ -42,23 +31,17 @@ class ThreadDrop extends StatelessWidget {
   );
 }
 
-class ChatDrop extends StatefulWidget {
-  const ChatDrop({
-    super.key,
-    required this.enabled,
-    required this.onPaths,
-    required this.child,
-  });
-
-  final bool enabled;
-  final ValueChanged<List<String>> onPaths;
-  final Widget child;
-
+class const ChatDrop({
+  super.key,
+  required final bool enabled,
+  required final ValueChanged<List<String>> onPaths,
+  required final Widget child,
+}) extends StatefulWidget {
   @override
   State<ChatDrop> createState() => _ChatDropState();
 }
 
-class _ChatDropState extends State<ChatDrop> {
+class _ChatDropState() extends State<ChatDrop> {
   var _over = false;
 
   void _hover(bool over) {
@@ -78,7 +61,7 @@ class _ChatDropState extends State<ChatDrop> {
       onDragDone: (details) =>
           widget.onPaths([for (final item in details.files) item.path]),
       child: Stack(
-        fit: StackFit.passthrough,
+        fit: .passthrough,
         children: [
           widget.child,
           if (_over && enabled)
@@ -89,15 +72,13 @@ class _ChatDropState extends State<ChatDrop> {
   }
 }
 
-class _DropOverlay extends StatelessWidget {
-  const _DropOverlay();
-
+class const _DropOverlay() extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
     return Container(
-      margin: const EdgeInsets.all(WsMetrics.space3),
-      alignment: Alignment.center,
+      margin: const .all(WsMetrics.space3),
+      alignment: .center,
       decoration: roundedBox(
         ws.accent.withValues(alpha: 0.035),
         border: ws.accent.withValues(alpha: 0.6),
@@ -106,17 +87,17 @@ class _DropOverlay extends StatelessWidget {
       child: Semantics(
         liveRegion: true,
         child: Container(
-          padding: const EdgeInsets.symmetric(
+          padding: const .symmetric(
             horizontal: WsMetrics.space5,
             vertical: WsMetrics.space3,
           ),
           decoration: BoxDecoration(
             color: ws.glassOpaque,
-            border: Border.all(color: ws.borderStrong),
-            borderRadius: BorderRadius.circular(WsMetrics.radiusRound),
+            border: .all(color: ws.borderStrong),
+            borderRadius: .circular(WsMetrics.radiusRound),
           ),
           child: Row(
-            mainAxisSize: MainAxisSize.min,
+            mainAxisSize: .min,
             spacing: WsMetrics.space3,
             children: [
               Icon(LucideIcons.paperclip, size: 16, color: ws.accent),

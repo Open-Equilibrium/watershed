@@ -51,16 +51,15 @@ const lookTexts = [
   separateFontsText,
 ];
 
-class LookRows extends StatelessWidget {
-  const LookRows({super.key, required this.look, required this.onChanged});
-
-  final Look look;
-  final ValueChanged<Look> onChanged;
-
+class const LookRows({
+  super.key,
+  required final Look look,
+  required final ValueChanged<Look> onChanged,
+}) extends StatelessWidget {
   SettingRow _font(SettingText text, LookFont font) {
     final pick = look.picked(font);
     final title = text.title;
-    return SettingRow.text(
+    return .text(
       text,
       reset: look.picks.containsKey(font)
           ? SettingResetIcon(
@@ -69,19 +68,19 @@ class LookRows extends StatelessWidget {
             )
           : null,
       control: Row(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: .min,
+        crossAxisAlignment: .start,
         spacing: WsMetrics.space2,
         children: [
           _FamilyField(
             key: Key('$title family'),
             value: pick.family,
-            hint: font == LookFont.prompt
+            hint: font == .prompt
                 ? look.interfaceFont.isEmpty
                       ? 'System default'
                       : look.interfaceFont
                 : 'System monospace',
-            monospace: font != LookFont.prompt,
+            monospace: font != .prompt,
             onChanged: (family) => onChanged(
               look.withPick(font, (family: family, size: pick.size)),
             ),
@@ -110,7 +109,7 @@ class LookRows extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
+    crossAxisAlignment: .stretch,
     children: [
       const SettingsSectionTitle('Interface'),
       SettingRow.text(
@@ -129,12 +128,12 @@ class LookRows extends StatelessWidget {
       ),
       SettingRow.text(
         chatWidthText,
-        reset: look.chatWidth == ChatWidth.comfortable
+        reset: look.chatWidth == .comfortable
             ? null
             : SettingResetIcon(
                 label: 'Reset chat width to default',
                 onPressed: () =>
-                    onChanged(look.copyWith(chatWidth: ChatWidth.comfortable)),
+                    onChanged(look.copyWith(chatWidth: .comfortable)),
               ),
         control: Segments(
           dense: true,
@@ -162,11 +161,11 @@ class LookRows extends StatelessWidget {
         ),
       ),
       if (look.separateFonts) ...[
-        _font(promptFontText, LookFont.prompt),
-        _font(codeFontText, LookFont.code),
-        _font(terminalFontText, LookFont.terminal),
+        _font(promptFontText, .prompt),
+        _font(codeFontText, .code),
+        _font(terminalFontText, .terminal),
       ] else
-        _font(monospaceFontText, LookFont.code),
+        _font(monospaceFontText, .code),
       switchSetting(
         separateFontsText,
         key: const Key('separate fonts'),
@@ -179,24 +178,22 @@ class LookRows extends StatelessWidget {
   );
 }
 
-class _Contrast extends StatefulWidget {
-  const _Contrast({required this.value, required this.onChanged});
-
-  final int value;
-  final ValueChanged<int> onChanged;
-
+class const _Contrast({
+  required final int value,
+  required final ValueChanged<int> onChanged,
+}) extends StatefulWidget {
   @override
   State<_Contrast> createState() => _ContrastState();
 }
 
-class _ContrastState extends State<_Contrast> {
+class _ContrastState() extends State<_Contrast> {
   int? _dragged;
 
   @override
   Widget build(BuildContext context) {
     final shown = _dragged ?? widget.value;
     return Row(
-      mainAxisSize: MainAxisSize.min,
+      mainAxisSize: .min,
       children: [
         Text('$shown%', style: smallStyle(context.ws.textMuted).tabular),
         SizedBox(
@@ -220,20 +217,13 @@ class _ContrastState extends State<_Contrast> {
   }
 }
 
-class _FamilyField extends StatelessWidget {
-  const _FamilyField({
-    super.key,
-    required this.value,
-    required this.hint,
-    required this.monospace,
-    required this.onChanged,
-  });
-
-  final String value;
-  final String hint;
-  final bool monospace;
-  final ValueChanged<String> onChanged;
-
+class const _FamilyField({
+  super.key,
+  required final String value,
+  required final String hint,
+  required final bool monospace,
+  required final ValueChanged<String> onChanged,
+}) extends StatelessWidget {
   String? _problem(String family) {
     if (family.isEmpty) return null;
     if (family.length > fontFamilyMax || !FontProbe.installed(family)) {
@@ -257,25 +247,21 @@ class _FamilyField extends StatelessWidget {
   );
 }
 
-class _Sample extends StatelessWidget {
-  const _Sample({required this.look, required this.font});
-
-  final Look look;
-  final LookFont font;
-
+class const _Sample({required final Look look, required final LookFont font})
+    extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final pick = look.used(font);
     final families = switch (font) {
-      LookFont.prompt => null,
-      LookFont.code => look.codeFonts,
-      LookFont.terminal => look.terminalFonts,
+      .prompt => null,
+      .code => look.codeFonts,
+      .terminal => look.terminalFonts,
     };
     return Text(
       switch (font) {
-        LookFont.prompt => 'Fix the login page on small screens',
-        LookFont.code => 'final total = prices.fold(0, add);',
-        LookFont.terminal => r'$ git status --short',
+        .prompt => 'Fix the login page on small screens',
+        .code => 'final total = prices.fold(0, add);',
+        .terminal => r'$ git status --short',
       },
       style: TextStyle(
         fontFamily:

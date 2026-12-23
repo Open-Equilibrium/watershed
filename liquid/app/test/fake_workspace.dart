@@ -60,7 +60,7 @@ BridgeRole _templateRole(
   template: template,
   setup: BridgeRoleSetup(
     name: name,
-    grants: [BridgeGrant(kind: BridgeTargetKind.workspace, allows: allows)],
+    grants: [BridgeGrant(kind: .workspace, allows: allows)],
     sensitive: BridgeSensitive.values,
   ),
 );
@@ -73,7 +73,7 @@ BridgeAllows _allowing({bool apply = false}) => BridgeAllows(
   manage: false,
 );
 
-class FakeWorkspace with WholeReaders implements LiquidWorkspace {
+class FakeWorkspace() with WholeReaders implements LiquidWorkspace {
   @override
   bool isDisposed = false;
 
@@ -145,12 +145,12 @@ class FakeWorkspace with WholeReaders implements LiquidWorkspace {
       style: setup.style,
       value: value,
       kind: value.isEmpty
-          ? BridgeValueKind.blank
+          ? .blank
           : value.startsWith('#')
-          ? BridgeValueKind.error
+          ? .error
           : double.tryParse(value) != null
-          ? BridgeValueKind.number
-          : BridgeValueKind.text,
+          ? .number
+          : .text,
       references: [
         for (final token in RegExp(r'\{[0-9a-f.]+\}').allMatches(formula))
           referenceNames[token[0]],
@@ -170,8 +170,7 @@ class FakeWorkspace with WholeReaders implements LiquidWorkspace {
   String? refuseQueries;
   BridgeQueryKind? refuseNextQuery;
   int? viewReadLimit;
-  int get viewReads =>
-      asked.where((query) => query.kind == BridgeQueryKind.views).length;
+  int get viewReads => asked.where((query) => query.kind == .views).length;
   List<Completer<void>>? deferred;
   Set<BridgeQueryKind> deferredKinds = BridgeQueryKind.values.toSet();
   final _followers = <int, (BridgeResource, StreamController<BridgeChange>)>{};
@@ -247,8 +246,7 @@ class FakeWorkspace with WholeReaders implements LiquidWorkspace {
     _startsChanged();
   }
 
-  void _startsChanged() =>
-      announce(const BridgeResource(kind: BridgeResourceKind.starts));
+  void _startsChanged() => announce(const BridgeResource(kind: .starts));
 
   BridgeStart? _startOf(String id) =>
       startList.where((start) => start.id == id).firstOrNull;
@@ -297,12 +295,10 @@ class FakeWorkspace with WholeReaders implements LiquidWorkspace {
       startCalls.add('drop $start');
       _startOf(start)?.thread == null
           ? _removeStart(start)
-          : _setStart(start, {
-              BridgeStartState.asked,
-            }, BridgeStartState.canceled);
+          : _setStart(start, {.asked}, .canceled);
     }
     for (final start in confirmed) {
-      _setStart(start, {BridgeStartState.asked}, BridgeStartState.ready);
+      _setStart(start, {.asked}, .ready);
     }
   }
 
@@ -326,12 +322,7 @@ class FakeWorkspace with WholeReaders implements LiquidWorkspace {
     required String thread,
   }) async {
     startCalls.add('send $start');
-    return _setStart(
-      start,
-      {BridgeStartState.ready, BridgeStartState.sending},
-      BridgeStartState.sending,
-      thread: thread,
-    );
+    return _setStart(start, {.ready, .sending}, .sending, thread: thread);
   }
 
   @override
@@ -340,28 +331,23 @@ class FakeWorkspace with WholeReaders implements LiquidWorkspace {
     required String reason,
   }) async {
     startCalls.add('refuse $start $reason');
-    return _setStart(
-      start,
-      {BridgeStartState.ready, BridgeStartState.sending},
-      BridgeStartState.refused,
-      refused: reason,
-    );
+    return _setStart(start, {.ready, .sending}, .refused, refused: reason);
   }
 
   @override
   Future<bool> retryStart({required String start}) async {
     startCalls.add('retry $start');
-    return _setStart(start, {BridgeStartState.refused}, BridgeStartState.ready);
+    return _setStart(start, {.refused}, .ready);
   }
 
   @override
   Future<bool> cancelStart({required String start}) async {
     startCalls.add('cancel $start');
     final known = _startOf(start);
-    if (known == null || known.state == BridgeStartState.canceled) return false;
+    if (known == null || known.state == .canceled) return false;
     return known.thread == null
         ? _removeStart(start)
-        : _setStart(start, {known.state}, BridgeStartState.canceled);
+        : _setStart(start, {known.state}, .canceled);
   }
 
   @override
@@ -383,7 +369,7 @@ class FakeWorkspace with WholeReaders implements LiquidWorkspace {
   Future<BridgeRan?> acceptStart({required String start}) async {
     startCalls.add('accept $start');
     final known = _startOf(start);
-    if (known?.state != BridgeStartState.sending) return null;
+    if (known?.state != .sending) return null;
     startList.remove(known);
     _startsChanged();
     return BridgeRan(
@@ -438,7 +424,7 @@ class FakeWorkspace with WholeReaders implements LiquidWorkspace {
       for (final proposal in proposals)
         if (proposal.id != id) proposal,
     ];
-    announce(const BridgeResource(kind: BridgeResourceKind.proposals));
+    announce(const BridgeResource(kind: .proposals));
   }
 
   @override
@@ -478,7 +464,7 @@ class FakeWorkspace with WholeReaders implements LiquidWorkspace {
         else
           grant,
     ];
-    announce(const BridgeResource(kind: BridgeResourceKind.workspace));
+    announce(const BridgeResource(kind: .workspace));
   }
 
   @override
@@ -496,14 +482,7 @@ class FakeWorkspace with WholeReaders implements LiquidWorkspace {
       area: area,
       expires: expires,
     ));
-    _setGrant(
-      host,
-      thread,
-      BridgeGrantState.allowed,
-      role: role,
-      area: area,
-      expires: expires,
-    );
+    _setGrant(host, thread, .allowed, role: role, area: area, expires: expires);
     return 'allowed';
   }
 
@@ -513,7 +492,7 @@ class FakeWorkspace with WholeReaders implements LiquidWorkspace {
     required String thread,
   }) async {
     grantDenied.add(thread);
-    _setGrant(host, thread, BridgeGrantState.denied);
+    _setGrant(host, thread, .denied);
     return 'denied';
   }
 
@@ -523,24 +502,14 @@ class FakeWorkspace with WholeReaders implements LiquidWorkspace {
     required String thread,
   }) async {
     grantRevoked.add(thread);
-    _setGrant(host, thread, BridgeGrantState.revoked);
+    _setGrant(host, thread, .revoked);
     return 'revoked';
   }
 
   final roles = <BridgeRole>[
-    _templateRole(
-      canManage,
-      'Can manage',
-      BridgeTemplate.canManage,
-      everything,
-    ),
-    _templateRole(
-      canEdit,
-      'Can edit',
-      BridgeTemplate.canEdit,
-      _allowing(apply: true),
-    ),
-    _templateRole(canView, 'Can view', BridgeTemplate.canView, _allowing()),
+    _templateRole(canManage, 'Can manage', .canManage, everything),
+    _templateRole(canEdit, 'Can edit', .canEdit, _allowing(apply: true)),
+    _templateRole(canView, 'Can view', .canView, _allowing()),
   ];
   final allowances = <String, Map<String, BridgeAllows>>{};
   final entries = <BridgeEntry>[];
@@ -562,9 +531,7 @@ class FakeWorkspace with WholeReaders implements LiquidWorkspace {
     final shown = entries
         .skip(start)
         .where((entry) => asked.page == null || entry.page == asked.page)
-        .where(
-          (entry) => !asked.agents || entry.actor.kind == BridgeActorKind.agent,
-        )
+        .where((entry) => !asked.agents || entry.actor.kind == .agent)
         .where((entry) => !asked.toReview || entry.toReview)
         .toList();
     return BridgeHistory(
@@ -578,7 +545,7 @@ class FakeWorkspace with WholeReaders implements LiquidWorkspace {
   final kept = <List<String>>[];
 
   @override
-  Future<List<BridgePending>> toReview() async => List.of(pending);
+  Future<List<BridgePending>> toReview() async => .of(pending);
 
   @override
   Future<BridgeReviewMarks> reviewMarks({required String page}) async =>
@@ -597,7 +564,7 @@ class FakeWorkspace with WholeReaders implements LiquidWorkspace {
         ],
       );
     }
-    _changed(const BridgeResource(kind: BridgeResourceKind.reviews));
+    _changed(const BridgeResource(kind: .reviews));
   }
 
   final reverted = <List<String>>[];
@@ -776,12 +743,12 @@ class FakeWorkspace with WholeReaders implements LiquidWorkspace {
 
   List<String> textsOf(String page) => [
     for (final view in views[page] ?? const <BridgeView>[])
-      if (view.kind == BridgeBlockKind.section) ...paragraphsOf(view.block),
+      if (view.kind == .section) ...paragraphsOf(view.block),
   ];
 
   List<List<String>> sectionsOf(String page) => [
     for (final view in views[page] ?? const <BridgeView>[])
-      if (view.kind == BridgeBlockKind.section) shownParagraphsOf(view.block),
+      if (view.kind == .section) shownParagraphsOf(view.block),
   ];
 
   String addSection(String page, String text, {String? after}) {
@@ -810,12 +777,12 @@ class FakeWorkspace with WholeReaders implements LiquidWorkspace {
   @override
   Future<BridgeAnswer> query({required BridgeQuery query}) async {
     asked.add(query);
-    if (query.kind == BridgeQueryKind.views &&
+    if (query.kind == .views &&
         viewReadLimit != null &&
         viewReads > viewReadLimit!) {
       throw 'View reads are capped';
     }
-    if (query.kind == BridgeQueryKind.agentGrants) await agentWorkGate?.future;
+    if (query.kind == .agentGrants) await agentWorkGate?.future;
     if (refuseQueries case final refused?) throw refused;
     if (refuseNextQuery == query.kind) {
       refuseNextQuery = null;
@@ -832,7 +799,7 @@ class FakeWorkspace with WholeReaders implements LiquidWorkspace {
 
   @override
   Future<String> addBytes({required List<int> bytes}) async =>
-      _attachment(Uint8List.fromList(bytes));
+      _attachment(.fromList(bytes));
 
   @override
   Stream<BridgeUpload> addFile({required String path}) async* {
@@ -858,11 +825,11 @@ class FakeWorkspace with WholeReaders implements LiquidWorkspace {
   final located = <(String, String)>[];
 
   static BridgeSourceFile missingFile = BridgeSourceFile(
-    read: BridgeRead.missing,
+    read: .missing,
     name: '',
     path: '',
-    size: BigInt.zero,
-    shown: BridgeFileView.other,
+    size: .zero,
+    shown: .other,
     columns: const [],
     rows: const [],
   );
@@ -875,13 +842,13 @@ class FakeWorkspace with WholeReaders implements LiquidWorkspace {
   }
 
   void _sourcesChanged(String area) =>
-      _changed(BridgeResource(kind: BridgeResourceKind.pages, area: area));
+      _changed(BridgeResource(kind: .pages, area: area));
 
-  Duration sourcesDelay = Duration.zero;
+  Duration sourcesDelay = .zero;
 
   @override
   Future<List<BridgeSource>> sources({required String area}) async {
-    if (sourcesDelay > Duration.zero) await Future<void>.delayed(sourcesDelay);
+    if (sourcesDelay > .zero) await Future<void>.delayed(sourcesDelay);
     return sourceList[area] ?? const [];
   }
 
@@ -1022,7 +989,7 @@ class FakeWorkspace with WholeReaders implements LiquidWorkspace {
       final title = path.split('/').last.replaceAll('.md', '');
       final applied = await apply(
         mutation: mutation(
-          BridgeMutationKind.createPage,
+          .createPage,
           area: area,
           parent: parent,
           text: title,
@@ -1045,7 +1012,7 @@ class FakeWorkspace with WholeReaders implements LiquidWorkspace {
     final to = shown.indexWhere((view) => view.id == last);
     return [
       for (final view in shown.sublist(from, to + 1))
-        if (view.kind == BridgeBlockKind.section) ...paragraphsOf(view.block),
+        if (view.kind == .section) ...paragraphsOf(view.block),
     ].join('\n\n');
   }
 
@@ -1068,7 +1035,7 @@ class FakeWorkspace with WholeReaders implements LiquidWorkspace {
       ],
       leftOut: [
         for (final view in views[page] ?? const <BridgeView>[])
-          if (view.kind == BridgeBlockKind.whiteboard)
+          if (view.kind == .whiteboard)
             BridgeLeftOut(kind: view.kind, name: view.title),
       ],
     );
@@ -1091,7 +1058,7 @@ class FakeWorkspace with WholeReaders implements LiquidWorkspace {
           id: ids[index],
           parent: parent,
           name: repository.name,
-          kind: BridgeSourceKind.repository,
+          kind: .repository,
           repository: repository,
           protected: false,
         ),
@@ -1123,7 +1090,7 @@ class FakeWorkspace with WholeReaders implements LiquidWorkspace {
         id: id,
         parent: parent,
         name: path.split('/').last,
-        kind: folder ? BridgeSourceKind.folder : BridgeSourceKind.file,
+        kind: folder ? .folder : .file,
         protected: false,
       ),
     ];
@@ -1213,8 +1180,8 @@ class FakeWorkspace with WholeReaders implements LiquidWorkspace {
     required String sourceId,
     required String inside,
   }) async => switch (sourceFolders[(sourceId, inside)]) {
-    final entries? => BridgeFolder(read: BridgeRead.read, entries: entries),
-    null => const BridgeFolder(read: BridgeRead.missing, entries: []),
+    final entries? => BridgeFolder(read: .read, entries: entries),
+    null => const BridgeFolder(read: .missing, entries: []),
   };
 
   @override
@@ -1244,7 +1211,7 @@ class FakeWorkspace with WholeReaders implements LiquidWorkspace {
   }) async {
     attachmentReads.add(attachment);
     final bytes = attachments[attachment] ?? (throw 'not found');
-    return Uint8List.sublistView(bytes, start, start + length);
+    return .sublistView(bytes, start, start + length);
   }
 
   @override
@@ -1289,8 +1256,7 @@ class FakeWorkspace with WholeReaders implements LiquidWorkspace {
     }
   }
 
-  BridgeResource _treeOf(BridgeResource resource) =>
-      resource.kind == BridgeResourceKind.pages
+  BridgeResource _treeOf(BridgeResource resource) => resource.kind == .pages
       ? BridgeResource(kind: resource.kind, area: resource.area)
       : resource;
 
@@ -1356,7 +1322,7 @@ class FakeWorkspace with WholeReaders implements LiquidWorkspace {
 }
 
 BridgeAppView appTree(Object tree) =>
-    BridgeAppView(kind: BridgeAppViewKind.tree, text: jsonEncode(tree));
+    BridgeAppView(kind: .tree, text: jsonEncode(tree));
 
 BridgeAppView appCrashed(String message) =>
-    BridgeAppView(kind: BridgeAppViewKind.crashed, text: message);
+    BridgeAppView(kind: .crashed, text: message);

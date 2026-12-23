@@ -24,6 +24,10 @@ Standard profile, helper exit or account switch restores Caps Lock. On failure L
 
 For shortcut diagnostics `LIQUID_KEY_LOG=1` logs [filtered key events](app/lib/src/shortcuts/key_log.dart) to stderr at native and Flutter delivery for the Liquid key or ⌘/⌃ without ⌥. Run [helper checks](app/macos/LiquidKey/test.sh) to compile and test it.
 
+## Dart syntax
+
+Write primary constructors with declaring parameters, and dot shorthands for values and named constructors where the context type is clear (`.center`). Unnamed constructors, static methods and `dart:async` types keep their name. The [lints](app/analysis_options.yaml) reject the older constructor form. No lint exists for shorthands.
+
 ## Bridge changes
 
 After editing [the API](liquid-bridge/src/api), run `flutter_rust_bridge_codegen generate` from `liquid/app`, then `cargo fmt --all`. Install via `cargo install --locked flutter_rust_bridge_codegen@<version>` matching flutter_rust_bridge in [pubspec](app/pubspec.yaml). Commit generated bindings without web support. Update the prebuilt version and SHA-256 in [CI](../.github/workflows/ci.yml) together so regeneration matches.

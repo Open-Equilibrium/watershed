@@ -26,9 +26,8 @@ final class StackRead {
   final bool checking;
   final bool failed;
 
-  StackRead again() => stack == null
-      ? const StackRead.checking()
-      : StackRead._(stack, checking: true);
+  StackRead again() =>
+      stack == null ? const .checking() : ._(stack, checking: true);
 
   const StackRead._(this.stack, {required this.checking}) : failed = false;
 
@@ -42,12 +41,7 @@ final class StackRead {
   }
 }
 
-final class StackScope {
-  StackScope(this.stack, this.number);
-
-  final BridgePullRequestStack stack;
-  final int number;
-
+final class StackScope(final BridgePullRequestStack stack, final int number) {
   late final int position =
       stack.layers.indexWhere((layer) => layer.number == number) + 1;
 
@@ -88,7 +82,12 @@ final class StackScope {
   );
 }
 
-enum _StackAction {
+enum _StackAction({
+  required final String name,
+  required final String button,
+  required final String done,
+  required final String failure,
+}) {
   merge(
     name: 'merge',
     button: 'Merge stack',
@@ -106,54 +105,31 @@ enum _StackAction {
     button: 'Rebase stack',
     done: 'Stack rebased',
     failure: 'Could not rebase the stack',
-  );
-
-  const _StackAction({
-    required this.name,
-    required this.button,
-    required this.done,
-    required this.failure,
-  });
-
-  final String name;
-  final String button;
-  final String done;
-  final String failure;
+  ),
 }
 
-class PullRequestStackMenu extends StatefulWidget {
-  const PullRequestStackMenu({
-    super.key,
-    required this.state,
-    required this.git,
-    required this.detail,
-    required this.read,
-    required this.head,
-    required this.refresh,
-    required this.onRetry,
-    required this.onOpenLayer,
-  });
-
-  final SessionState state;
-  final GitBackend git;
-  final BridgePullRequestDetail detail;
-  final StackRead read;
-  final String? head;
-  final Future<void> Function() refresh;
-  final VoidCallback onRetry;
-  final ValueChanged<int> onOpenLayer;
-
+class const PullRequestStackMenu({
+  super.key,
+  required final SessionState state,
+  required final GitBackend git,
+  required final BridgePullRequestDetail detail,
+  required final StackRead read,
+  required final String? head,
+  required final Future<void> Function() refresh,
+  required final VoidCallback onRetry,
+  required final ValueChanged<int> onOpenLayer,
+}) extends StatefulWidget {
   @override
   State<PullRequestStackMenu> createState() => _PullRequestStackMenuState();
 }
 
-class _PullRequestStackMenuState extends State<PullRequestStackMenu> {
+class _PullRequestStackMenuState() extends State<PullRequestStackMenu> {
   bool _busy = false;
 
   Future<void> _run(_StackAction action, StackScope scope) async {
     if (_busy) return;
     final PullRequestStackMenu(:state, :git, :detail, :refresh, :head) = widget;
-    final rebasing = action == _StackAction.rebase;
+    final rebasing = action == .rebase;
     final layers = rebasing ? scope.unmerged : scope.merging;
     final target = rebasing ? scope.stack.layers.last : scope.selected!;
     final method = mergeMethodPicks.of(detail);
@@ -166,9 +142,9 @@ class _PullRequestStackMenuState extends State<PullRequestStackMenu> {
       context: context,
       builder: (context) => ActionDialog(
         title: switch (action) {
-          _StackAction.merge => 'Merge $pulls?',
-          _StackAction.autoMerge => 'Auto-merge $pulls?',
-          _StackAction.rebase => 'Rebase $pulls?',
+          .merge => 'Merge $pulls?',
+          .autoMerge => 'Auto-merge $pulls?',
+          .rebase => 'Rebase $pulls?',
         },
         actions: [
           PrimaryButton(
@@ -178,13 +154,13 @@ class _PullRequestStackMenuState extends State<PullRequestStackMenu> {
         ],
         children: [
           Text(switch (action) {
-            _StackAction.merge =>
+            .merge =>
               '$through. $host checks their rules before merging or queueing '
                   'them and rebases the remaining stack after merging.',
-            _StackAction.autoMerge =>
+            .autoMerge =>
               '$through once every one of them meets the requirements on '
                   '$host. This may happen immediately.',
-            _StackAction.rebase =>
+            .rebase =>
               'Rebase the remote branches from bottom to top onto '
                   '${scope.stack.base}. This rewrites branch history and may '
                   'restart checks. If a layer fails, earlier updates remain.',
@@ -204,7 +180,7 @@ class _PullRequestStackMenuState extends State<PullRequestStackMenu> {
         expectedHeadSha: rebasing ? null : head ?? target.headSha,
         stack: scope.headsOf(layers),
       );
-      state.notify(NoticeLevel.info, action.done);
+      state.notify(.info, action.done);
     });
     if (mounted) setState(() => _busy = false);
     await refresh();
@@ -274,7 +250,7 @@ class _PullRequestStackMenuState extends State<PullRequestStackMenu> {
           : null,
     );
     return Row(
-      mainAxisSize: MainAxisSize.min,
+      mainAxisSize: .min,
       spacing: WsMetrics.space2,
       children: [
         MenuButton<VoidCallback>(
@@ -310,7 +286,7 @@ class _PullRequestStackMenuState extends State<PullRequestStackMenu> {
             if (merges || autoMerges || cancels || rebases) const MenuDivider(),
             if (merges)
               action(
-                _StackAction.merge,
+                .merge,
                 'Merge stack ($count)',
                 LucideIcons.gitMerge,
                 mergeable,
@@ -318,7 +294,7 @@ class _PullRequestStackMenuState extends State<PullRequestStackMenu> {
               ),
             if (autoMerges)
               action(
-                _StackAction.autoMerge,
+                .autoMerge,
                 'Auto-merge stack ($count)',
                 LucideIcons.clock,
                 mergeable,
@@ -332,7 +308,7 @@ class _PullRequestStackMenuState extends State<PullRequestStackMenu> {
               ),
             if (rebases)
               action(
-                _StackAction.rebase,
+                .rebase,
                 'Rebase stack',
                 LucideIcons.refreshCw,
                 scope.canRebase && fresh && !_busy,
@@ -341,7 +317,7 @@ class _PullRequestStackMenuState extends State<PullRequestStackMenu> {
             if ((merges || autoMerges) && scope.unready)
               MenuWidget(
                 Padding(
-                  padding: const EdgeInsets.all(WsMetrics.space2),
+                  padding: const .all(WsMetrics.space2),
                   child: Text(
                     'Every layer being merged must be open and ready for '
                     'review.',
@@ -360,12 +336,7 @@ class _PullRequestStackMenuState extends State<PullRequestStackMenu> {
               icon: leading ? LucideIcons.clock : LucideIcons.gitMerge,
               label: leading ? 'Auto-merge stack' : 'Merge stack',
               onPressed: mergeable
-                  ? () => unawaited(
-                      _run(
-                        leading ? _StackAction.autoMerge : _StackAction.merge,
-                        scope,
-                      ),
-                    )
+                  ? () => unawaited(_run(leading ? .autoMerge : .merge, scope))
                   : null,
               disabledReason: read.checking
                   ? 'Checking the stack with the host…'
@@ -380,11 +351,7 @@ class _PullRequestStackMenuState extends State<PullRequestStackMenu> {
   }
 }
 
-class _Layer extends StatelessWidget {
-  const _Layer(this.layer);
-
-  final BridgeStackLayer layer;
-
+class const _Layer(final BridgeStackLayer layer) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
@@ -398,7 +365,7 @@ class _Layer extends StatelessWidget {
           child: Text(
             title == null || title.isEmpty ? layer.head : title,
             maxLines: 1,
-            overflow: TextOverflow.ellipsis,
+            overflow: .ellipsis,
             style: uiStyle(ws.text),
           ),
         ),

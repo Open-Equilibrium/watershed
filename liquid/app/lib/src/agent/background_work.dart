@@ -15,10 +15,10 @@ const _stopRetry = Duration(seconds: 10);
 const _watch = 'pull-request-watch:';
 
 String _noun(BridgeBackgroundKind kind) => switch (kind) {
-  BridgeBackgroundKind.subagent => 'subagent',
-  BridgeBackgroundKind.command => 'command',
-  BridgeBackgroundKind.monitor => 'monitor',
-  BridgeBackgroundKind.task => 'background task',
+  .subagent => 'subagent',
+  .command => 'command',
+  .monitor => 'monitor',
+  .task => 'background task',
 };
 
 String _and(List<String> parts) => parts.length < 2
@@ -72,17 +72,16 @@ String? _detail(List<BridgeBackgroundTask> tasks) {
       : '${newest.label ?? _noun(newest.kind)}: ${newest.progress}';
 }
 
-class BackgroundWork extends StatefulWidget {
-  const BackgroundWork({super.key, required this.tasks, required this.onStop});
-
-  final List<BridgeBackgroundTask> tasks;
-  final Future<void> Function()? onStop;
-
+class const BackgroundWork({
+  super.key,
+  required final List<BridgeBackgroundTask> tasks,
+  required final Future<void> Function()? onStop,
+}) extends StatefulWidget {
   @override
   State<BackgroundWork> createState() => _BackgroundWorkState();
 }
 
-class _BackgroundWorkState extends State<BackgroundWork> {
+class _BackgroundWorkState() extends State<BackgroundWork> {
   Timer? _retry;
   var _asked = const <String>{};
 
@@ -120,7 +119,7 @@ class _BackgroundWorkState extends State<BackgroundWork> {
         if (!task.needsYou) task,
     ];
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      crossAxisAlignment: .stretch,
       spacing: WsMetrics.space2,
       children: [
         if (forYou.isNotEmpty)
@@ -132,8 +131,7 @@ class _BackgroundWorkState extends State<BackgroundWork> {
           ),
         if (others.isNotEmpty)
           NoticeBox(
-            icon:
-                others.any((task) => task.kind == BridgeBackgroundKind.subagent)
+            icon: others.any((task) => task.kind == .subagent)
                 ? LucideIcons.circleDashed
                 : LucideIcons.terminal,
             title: backgroundTitle(others),

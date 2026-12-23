@@ -13,15 +13,16 @@ import '../theme/tokens.g.dart';
 import 'history_dialog.dart' show agentName, whenOf;
 import 'workspace_state.dart';
 
-class PageReview extends ChangeNotifier {
-  PageReview(this.state, this.page, this.agents) {
+class PageReview(
+  final WorkspaceState state,
+  final String page,
+  var List<HostAgent> agents,
+) extends ChangeNotifier {
+  this {
     state.reviews.addListener(_changed);
     unawaited(_read());
   }
 
-  final WorkspaceState state;
-  final String page;
-  List<HostAgent> agents;
   BridgeReviewMarks marks = const BridgeReviewMarks(created: null, marks: []);
   String? _shown;
   int _at = 0;
@@ -99,18 +100,17 @@ class PageReview extends ChangeNotifier {
       )
       .firstOrNull;
 
-  BridgeReviewMark? block(String block) =>
-      _find(BridgeReviewMarkKind.block, block);
+  BridgeReviewMark? block(String block) => _find(.block, block);
 
   BridgeReviewMark? row(String table, String row) =>
-      _find(BridgeReviewMarkKind.row, table, row: row);
+      _find(.row, table, row: row);
 
   BridgeReviewMark? cell(String table, String row, String field) =>
-      _find(BridgeReviewMarkKind.cell, table, row: row, field: field);
+      _find(.cell, table, row: row, field: field);
 
   List<BridgeReviewMark> removed(String table) => [
     for (final mark in marks.marks)
-      if (mark.kind == BridgeReviewMarkKind.removed &&
+      if (mark.kind == .removed &&
           mark.block == table &&
           _pending(mark.action) != null)
         mark,
@@ -158,9 +158,7 @@ class PageReview extends ChangeNotifier {
       _anchorView == view &&
       switch (_anchor) {
         final mark? =>
-          mark.block == block &&
-              mark.kind != BridgeReviewMarkKind.row &&
-              mark.kind != BridgeReviewMarkKind.cell,
+          mark.block == block && mark.kind != .row && mark.kind != .cell,
         null => false,
       };
 
@@ -170,8 +168,7 @@ class PageReview extends ChangeNotifier {
         final mark? =>
           mark.block == table &&
               mark.row == row &&
-              (mark.kind == BridgeReviewMarkKind.row ||
-                  mark.kind == BridgeReviewMarkKind.cell),
+              (mark.kind == .row || mark.kind == .cell),
         null => false,
       };
 
@@ -195,22 +192,22 @@ class PageReview extends ChangeNotifier {
   }
 }
 
-class ReviewScope extends InheritedNotifier<PageReview> {
-  const ReviewScope({
-    super.key,
-    required PageReview review,
-    required super.child,
-  }) : super(notifier: review);
+class const ReviewScope({
+  super.key,
+  required PageReview review,
+  required super.child,
+}) extends InheritedNotifier<PageReview> {
+  this : super(notifier: review);
 
   static PageReview? of(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<ReviewScope>()?.notifier;
 }
 
-class ReviewView extends InheritedWidget {
-  const ReviewView({super.key, required this.view, required super.child});
-
-  final String view;
-
+class const ReviewView({
+  super.key,
+  required final String view,
+  required super.child,
+}) extends InheritedWidget {
   static String? of(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<ReviewView>()?.view;
 
@@ -240,19 +237,13 @@ Widget reviewedCell(
         color: ws.tideUnder,
         border: Border(bottom: BorderSide(color: ws.tide, width: 2)),
       ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 1),
-        child: child,
-      ),
+      child: Padding(padding: const .symmetric(horizontal: 1), child: child),
     ),
   );
 }
 
-class ReviewRemoved extends StatelessWidget {
-  const ReviewRemoved({super.key, required this.table});
-
-  final String table;
-
+class const ReviewRemoved({super.key, required final String table})
+    extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final review = ReviewScope.of(context);
@@ -262,14 +253,14 @@ class ReviewRemoved extends StatelessWidget {
     final by = {for (final mark in removed) review.byOf(mark.action)};
     final count = removed.length;
     return Align(
-      alignment: AlignmentDirectional.centerStart,
+      alignment: .centerStart,
       child: Tooltip(
         message: [for (final mark in removed) review.describe(mark, 'Removed')]
             .join('\n'),
         child: Container(
           key: ValueKey('review removed $table'),
-          margin: const EdgeInsets.only(top: WsMetrics.space2),
-          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+          margin: const .only(top: WsMetrics.space2),
+          padding: const .symmetric(horizontal: 7, vertical: 3),
           decoration: roundedBox(ws.recess, border: ws.border),
           child: Text(
             '$count ${count == 1 ? 'row' : 'rows'} removed by '
@@ -282,18 +273,12 @@ class ReviewRemoved extends StatelessWidget {
   }
 }
 
-class ReviewMarked extends StatelessWidget {
-  const ReviewMarked({
-    super.key,
-    required this.view,
-    required this.block,
-    required this.child,
-  });
-
-  final String view;
-  final String block;
-  final Widget child;
-
+class const ReviewMarked({
+  super.key,
+  required final String view,
+  required final String block,
+  required final Widget child,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final review = ReviewScope.of(context);
@@ -311,7 +296,7 @@ class ReviewMarked extends StatelessWidget {
             width: 20,
             child: Text(
               '$number',
-              textAlign: TextAlign.center,
+              textAlign: .center,
               style: TextStyle(
                 fontSize: WsMetrics.fsCompact,
                 height: WsMetrics.lhCompact / WsMetrics.fsCompact,
@@ -319,14 +304,14 @@ class ReviewMarked extends StatelessWidget {
                     ? WsMetrics.fwBold
                     : WsMetrics.fwSemibold,
                 color: ws.tide,
-                fontFeatures: const [FontFeature.tabularFigures()],
+                fontFeatures: const [.tabularFigures()],
               ),
             ),
           ),
       ],
     );
     return Stack(
-      clipBehavior: Clip.none,
+      clipBehavior: .none,
       children: [
         mark == null
             ? viewed
@@ -351,11 +336,8 @@ class ReviewMarked extends StatelessWidget {
 
 const double _numberGutter = 30;
 
-class ReviewBanner extends StatelessWidget {
-  const ReviewBanner({super.key, required this.review});
-
-  final PageReview review;
-
+class const ReviewBanner({super.key, required final PageReview review})
+    extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: review,
@@ -412,16 +394,13 @@ class ReviewBanner extends StatelessWidget {
   );
 }
 
-class ReviewTarget extends StatefulWidget {
-  const ReviewTarget({super.key, required this.review});
-
-  final PageReview review;
-
+class const ReviewTarget({super.key, required final PageReview review})
+    extends StatefulWidget {
   @override
   State<ReviewTarget> createState() => _ReviewTargetState();
 }
 
-class _ReviewTargetState extends State<ReviewTarget> {
+class _ReviewTargetState() extends State<ReviewTarget> {
   @override
   void initState() {
     super.initState();
@@ -461,17 +440,16 @@ Widget? reviewRowTarget(BuildContext context, String table, String row) {
   );
 }
 
-class ReviewLayer extends StatefulWidget {
-  const ReviewLayer({super.key, required this.review, required this.scroll});
-
-  final PageReview review;
-  final ScrollController scroll;
-
+class const ReviewLayer({
+  super.key,
+  required final PageReview review,
+  required final ScrollController scroll,
+}) extends StatefulWidget {
   @override
   State<ReviewLayer> createState() => _ReviewLayerState();
 }
 
-class _ReviewLayerState extends State<ReviewLayer> {
+class _ReviewLayerState() extends State<ReviewLayer> {
   var _atChange = false;
   var _checking = false;
 
@@ -514,7 +492,7 @@ class _ReviewLayerState extends State<ReviewLayer> {
         !own.hasSize) {
       return false;
     }
-    final at = own.globalToLocal(target.localToGlobal(Offset.zero)).dy;
+    final at = own.globalToLocal(target.localToGlobal(.zero)).dy;
     return at >= 0 && at <= own.size.height - _popupRoom;
   }
 
@@ -542,10 +520,7 @@ class _ReviewLayerState extends State<ReviewLayer> {
                 showWhenUnlinked: false,
                 targetAnchor: AlignmentDirectional.bottomEnd.resolve(direction),
                 followerAnchor: AlignmentDirectional.topEnd.resolve(direction),
-                offset: Offset(
-                  direction == TextDirection.ltr ? _overhang : -_overhang,
-                  0,
-                ),
+                offset: Offset(direction == .ltr ? _overhang : -_overhang, 0),
                 child: bar,
               ),
             ),
@@ -559,25 +534,17 @@ class _ReviewLayerState extends State<ReviewLayer> {
 const double _overhang = 10;
 const double _popupRoom = 48;
 
-class ReviewBar extends StatelessWidget {
-  const ReviewBar({
-    super.key,
-    required this.review,
-    this.keepFocus,
-    this.onPage = true,
-    this.keep,
-    this.revert,
-  });
-
-  final PageReview review;
-  final FocusNode? keepFocus;
-  final bool onPage;
-  final Future<void> Function(String action)? keep;
-  final Future<void> Function(String action)? revert;
-
+class const ReviewBar({
+  super.key,
+  required final PageReview review,
+  final FocusNode? keepFocus,
+  final bool onPage = true,
+  final Future<void> Function(String action)? keep,
+  final Future<void> Function(String action)? revert,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: Listenable.merge([review, review.state.reviews]),
+    listenable: .merge([review, review.state.reviews]),
     builder: (context, _) {
       final steps = review.steps;
       if (steps.isEmpty) return const SizedBox.shrink();
@@ -592,7 +559,7 @@ class ReviewBar extends StatelessWidget {
         what: shown.title,
         at: index + 1,
         count: count,
-        rim: GlassRim.tide,
+        rim: .tide,
         color: ws.tide,
         steps: [
           if (onPage) ...[
@@ -632,34 +599,20 @@ class ReviewBar extends StatelessWidget {
   );
 }
 
-class ReviewFrame extends StatelessWidget {
-  const ReviewFrame({
-    super.key,
-    required this.title,
-    required this.what,
-    required this.at,
-    required this.count,
-    required this.revert,
-    required this.keep,
-    this.rim = GlassRim.neutral,
-    this.color,
-    this.steps = const [],
-    this.keepFocus,
-    this.more,
-  });
-
-  final String title;
-  final String what;
-  final int at;
-  final int count;
-  final VoidCallback revert;
-  final VoidCallback keep;
-  final GlassRim rim;
-  final Color? color;
-  final List<Widget> steps;
-  final FocusNode? keepFocus;
-  final Widget? more;
-
+class const ReviewFrame({
+  super.key,
+  required final String title,
+  required final String what,
+  required final int at,
+  required final int count,
+  required final VoidCallback revert,
+  required final VoidCallback keep,
+  final GlassRim rim = .neutral,
+  final Color? color,
+  final List<Widget> steps = const [],
+  final FocusNode? keepFocus,
+  final Widget? more,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
@@ -670,7 +623,7 @@ class ReviewFrame extends StatelessWidget {
     return FloatingPanel(
       key: const Key('review bar'),
       rim: rim,
-      padding: const EdgeInsetsDirectional.fromSTEB(
+      padding: const .fromSTEB(
         WsMetrics.space4,
         WsMetrics.space2,
         WsMetrics.space2,
@@ -683,7 +636,7 @@ class ReviewFrame extends StatelessWidget {
           color: ws.textMuted,
         ),
         child: Row(
-          mainAxisSize: MainAxisSize.min,
+          mainAxisSize: .min,
           spacing: 2,
           children: [
             Text(
@@ -696,9 +649,7 @@ class ReviewFrame extends StatelessWidget {
             Tooltip(
               message: what,
               child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: WsMetrics.space2,
-                ),
+                padding: const .symmetric(horizontal: WsMetrics.space2),
                 child: Text.rich(
                   TextSpan(
                     children: [
@@ -712,9 +663,7 @@ class ReviewFrame extends StatelessWidget {
                       TextSpan(text: ' of $count'),
                     ],
                   ),
-                  style: const TextStyle(
-                    fontFeatures: [FontFeature.tabularFigures()],
-                  ),
+                  style: const TextStyle(fontFeatures: [.tabularFigures()]),
                 ),
               ),
             ),
@@ -740,12 +689,11 @@ class ReviewFrame extends StatelessWidget {
   }
 }
 
-class ReviewCount extends StatelessWidget {
-  const ReviewCount({super.key, required this.count, required this.label});
-
-  final int count;
-  final String label;
-
+class const ReviewCount({
+  super.key,
+  required final int count,
+  required final String label,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
@@ -755,11 +703,11 @@ class ReviewCount extends StatelessWidget {
         child: Container(
           constraints: const BoxConstraints(minWidth: 18),
           height: 18,
-          padding: const EdgeInsets.symmetric(horizontal: 5),
-          alignment: Alignment.center,
+          padding: const .symmetric(horizontal: 5),
+          alignment: .center,
           decoration: BoxDecoration(
             color: ws.accent,
-            borderRadius: BorderRadius.circular(9),
+            borderRadius: .circular(9),
           ),
           child: Text('$count', style: smallStyle(ws.onAccent)),
         ),

@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/tabs/tab_strip.dart';
@@ -8,7 +7,6 @@ import 'package:liquid/src/notifications/notification_settings.dart';
 import 'package:liquid/src/notifications/system_notifications.dart';
 import 'package:liquid/src/rust/api/conversation.dart';
 import 'package:liquid/src/rust/api/session.dart';
-import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/settings_page.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
@@ -18,7 +16,7 @@ import 'fake_backend.dart';
 import 'focus_kit.dart';
 import 'page_kit.dart';
 
-class _System implements SystemNotifications {
+class _System() implements SystemNotifications {
   final log = <String>[];
   Future<bool> Function() permission = () async => true;
   Object? refusal;
@@ -65,7 +63,7 @@ void main() {
       threadOf(
         id,
         title: title,
-        state: BridgeThreadState.completed,
+        state: .completed,
         visitedMs: visitedMs,
         signals: signalsOf(run: 'run-1', finishedMs: _nowMs),
       );
@@ -89,12 +87,8 @@ void main() {
   );
 
   void away(WidgetTester tester) {
-    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
-    addTearDown(
-      () => tester.binding.handleAppLifecycleStateChanged(
-        AppLifecycleState.resumed,
-      ),
-    );
+    tester.binding.handleAppLifecycleStateChanged(.inactive);
+    addTearDown(() => tester.binding.handleAppLifecycleStateChanged(.resumed));
   }
 
   Future<void> change(
@@ -107,7 +101,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 50));
   }
 
-  const alerts = NotificationSettings(mode: NotificationMode.notifications);
+  const alerts = NotificationSettings(mode: .notifications);
 
   testWidgets('a thread that ends, fails or asks while Liquid is in the '
       'background shows its title only and counts on the Dock', (tester) async {
@@ -138,7 +132,7 @@ void main() {
       system.log.clear();
     }
 
-    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    tester.binding.handleAppLifecycleStateChanged(.resumed);
     await tester.pump();
     expect(system.log, ['withdraw one two', 'badge 0']);
   });
@@ -168,7 +162,7 @@ void main() {
       'hidden threads, or when notifications are off', (tester) async {
     final bench = await show(
       tester,
-      const NotificationSettings(mode: NotificationMode.notificationsAndSound),
+      const NotificationSettings(mode: .notificationsAndSound),
     );
     await change(tester, bench, [
       done('one', 'Fix login'),
@@ -224,7 +218,7 @@ void main() {
       threadOf(
         'one',
         title: 'Fix login',
-        state: BridgeThreadState.failed,
+        state: .failed,
         signals: signalsOf(run: 'run-2'),
       ),
       threadOf('two', title: 'Write docs', running: true),
@@ -257,7 +251,7 @@ void main() {
     );
     await kit.workspace.apply(
       mutation(
-        BridgeMutationKind.addConversationBlock,
+        .addConversationBlock,
         page: kit.page,
         conversation: BridgeConversationThread(
           environment: host.environment,
@@ -279,7 +273,7 @@ void main() {
               ? threadOf(
                   known,
                   title: title,
-                  state: BridgeThreadState.failed,
+                  state: .failed,
                   signals: signalsOf(run: 'run-${++run}'),
                 )
               : threadOf(known, title: title, running: true),
@@ -304,8 +298,7 @@ void main() {
     );
     expect(
       find.byWidgetPredicate(
-        (widget) =>
-            widget is Semantics && widget.properties.role == SemanticsRole.tab,
+        (widget) => widget is Semantics && widget.properties.role == .tab,
       ),
       findsNWidgets(2),
     );
@@ -379,7 +372,7 @@ void main() {
     final bench = await show(
       tester,
       alerts,
-      threads: [failed('run-0', BridgeThreadState.waiting)],
+      threads: [failed('run-0', .waiting)],
     );
     away(tester);
     await change(tester, bench, [failed('run-0', null)]);
@@ -494,10 +487,7 @@ void main() {
 
   test('the choice is kept, and starts off', () {
     expect(const NotificationSettings().watches, isFalse);
-    const chosen = NotificationSettings(
-      mode: NotificationMode.sound,
-      inApp: true,
-    );
+    const chosen = NotificationSettings(mode: .sound, inApp: true);
     final read = NotificationSettings.fromJson(chosen.toJson());
     expect((read.mode, read.inApp), (chosen.mode, chosen.inApp));
   });

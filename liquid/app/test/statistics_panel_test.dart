@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/shell.dart';
 import 'package:liquid/src/rust/api/events.dart';
@@ -87,7 +86,7 @@ void main() {
     state.scrollChatTo.addListener(() => scrolls.add(state.scrollChatTo.value));
     await tester.pumpWidget(
       MaterialApp(
-        theme: liquidTheme(Brightness.light),
+        theme: liquidTheme(.light),
         home: AgentShell(state: state),
       ),
     );
@@ -125,7 +124,7 @@ void main() {
     Focus.of(tester.element(inPanel(find.text('Cover the limiter with tests'))))
         .requestFocus();
     await tester.pump();
-    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.sendKeyEvent(.enter);
     await tester.pumpAndSettle();
 
     expectNone(find.byKey(const Key('statistics-panel')));

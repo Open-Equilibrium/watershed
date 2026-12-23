@@ -2,7 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/markdown.dart';
 import 'package:liquid/src/workspace/markdown_view.dart';
 
-class WholeMarkdown extends Fake implements BridgeGrowingMarkdown {
+class WholeMarkdown() extends Fake implements BridgeGrowingMarkdown {
   var _text = '';
   var _shown = 0;
 
@@ -19,7 +19,7 @@ class WholeMarkdown extends Fake implements BridgeGrowingMarkdown {
   void dispose() {}
 }
 
-class ByParagraph extends Fake implements BridgeGrowingMarkdown {
+class ByParagraph() extends Fake implements BridgeGrowingMarkdown {
   var _tail = '';
   var _done = 0;
   var _open = 0;

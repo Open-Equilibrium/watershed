@@ -13,19 +13,12 @@ import 'session_menus.dart';
 import 'thread_menu.dart';
 import 'thread_word.dart';
 
-class ThreadsMenu {
-  const ThreadsMenu({
-    required this.context,
-    required this.state,
-    required this.selection,
-    required this.now,
-  });
-
-  final BuildContext context;
-  final SessionState state;
-  final ThreadSelection selection;
-  final DateTime now;
-
+class const ThreadsMenu({
+  required final BuildContext context,
+  required final SessionState state,
+  required final ThreadSelection selection,
+  required final DateTime now,
+}) {
   Future<void> _run(Future<List<HostThread>> failed) async =>
       selection.keep(await failed);
 
@@ -74,12 +67,9 @@ class ThreadsMenu {
     );
     return [
       if (pinned.isNotEmpty)
-        RowAction(
-          'Unpin (${pinned.length})',
-          () => _change(pinned, BridgeThreadChange.unpin),
-        ),
+        RowAction('Unpin (${pinned.length})', () => _change(pinned, .unpin)),
       if (snoozable)
-        RowAction.submenu(
+        .submenu(
           'Snooze (${threads.length})',
           snoozeActions(
             state,
@@ -90,21 +80,21 @@ class ThreadsMenu {
         ),
       RowAction(
         'Settle (${unsettled.length})',
-        () => _change(unsettled, BridgeThreadChange.settle),
+        () => _change(unsettled, .settle),
         enabled: unsettled.isNotEmpty,
         disabledReason: 'These threads are already settled.',
       ),
       if (read.isNotEmpty)
         RowAction(
           'Mark unread (${read.length})',
-          () => _change(read, BridgeThreadChange.markUnread),
+          () => _change(read, .markUnread),
         ),
       if (titled.isNotEmpty) ...[
         null,
         RowAction(
           'Regenerate ${titled.length == 1 ? 'title' : 'titles'} '
           '(${titled.length})',
-          () => _change(titled, BridgeThreadChange.regenerateTitle),
+          () => _change(titled, .regenerateTitle),
         ),
       ],
       null,

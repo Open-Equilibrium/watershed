@@ -14,32 +14,21 @@ import '../workspace/open_aside.dart';
 import 'session_menus.dart';
 import 'side_row.dart';
 
-class DraftRows extends StatelessWidget {
-  const DraftRows({
-    super.key,
-    required this.state,
-    required this.shown,
-    required this.onShow,
-    required this.onProjectSettings,
-  });
-
-  final SessionState state;
-  final bool shown;
-  final VoidCallback onShow;
-  final void Function(ProjectPlace project)? onProjectSettings;
-
+class const DraftRows({
+  super.key,
+  required final SessionState state,
+  required final bool shown,
+  required final VoidCallback onShow,
+  required final void Function(ProjectPlace project)? onProjectSettings,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: Listenable.merge([
-      state.composerDrafts,
-      state.sidebar,
-      state.open,
-    ]),
+    listenable: .merge([state.composerDrafts, state.sidebar, state.open]),
     builder: (context, _) {
       final drafts = state.unsentDrafts;
       if (drafts.isEmpty) return const SizedBox.shrink();
       return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+        crossAxisAlignment: .stretch,
         children: [
           for (final unsent in drafts)
             _DraftRow(
@@ -63,22 +52,14 @@ class DraftRows extends StatelessWidget {
   );
 }
 
-class _DraftRow extends StatelessWidget {
-  const _DraftRow({
-    super.key,
-    required this.state,
-    required this.unsent,
-    required this.selected,
-    required this.onShow,
-    required this.onProjectSettings,
-  });
-
-  final SessionState state;
-  final UnsentDraft unsent;
-  final bool selected;
-  final VoidCallback onShow;
-  final void Function(ProjectPlace project)? onProjectSettings;
-
+class const _DraftRow({
+  super.key,
+  required final SessionState state,
+  required final UnsentDraft unsent,
+  required final bool selected,
+  required final VoidCallback onShow,
+  required final void Function(ProjectPlace project)? onProjectSettings,
+}) extends StatelessWidget {
   void _copy(String text) =>
       unawaited(Clipboard.setData(ClipboardData(text: text)));
 
@@ -105,7 +86,7 @@ class _DraftRow extends StatelessWidget {
         openInNewTab(context, open),
         null,
         if (path != null)
-          RowAction.submenu('Copy', [
+          .submenu('Copy', [
             RowAction('Path', () => _copy(path)),
             if (branch != null) RowAction('Branch', () => _copy(branch)),
           ]),
@@ -138,12 +119,12 @@ class _DraftRow extends StatelessWidget {
               color: selected ? ws.hover : null,
               shape: sideRowShape,
             ),
-            padding: const EdgeInsets.symmetric(
+            padding: const .symmetric(
               horizontal: sideInset,
               vertical: WsMetrics.space2,
             ),
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+              crossAxisAlignment: .start,
               children: [
                 Row(
                   spacing: WsMetrics.space2,
@@ -157,14 +138,14 @@ class _DraftRow extends StatelessWidget {
                       child: Text(
                         root == null ? 'No project' : projectName(root),
                         maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
+                        overflow: .ellipsis,
                         style: smallStyle(ws.textFaint),
                       ),
                     ),
                     menu,
                   ],
                 ),
-                Text(preview, maxLines: 1, overflow: TextOverflow.ellipsis),
+                Text(preview, maxLines: 1, overflow: .ellipsis),
               ],
             ),
           ),

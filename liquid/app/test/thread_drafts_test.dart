@@ -82,15 +82,13 @@ void main() {
       await tap(tester, thread('news-bot'));
       await tap(tester, thread('Feeds'));
       expect(chat.draft.text, isEmpty);
-    }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+    }, variant: TargetPlatformVariant.only(.macOS));
 
     testWidgets('deleted for good takes its unsent text, failed upload and '
         'permission choice with it', (tester) async {
       final pickFiles = MediaPlatform.pickFiles;
       addTearDown(() => MediaPlatform.pickFiles = pickFiles);
-      MediaPlatform.pickFiles = () async => [
-        MediaSource.bytes('notes.txt', Uint8List(3)),
-      ];
+      MediaPlatform.pickFiles = () async => [.bytes('notes.txt', Uint8List(3))];
       final notes = find.text('notes.txt');
       for (final left in [true, false]) {
         final chat = await show(tester);
@@ -98,7 +96,7 @@ void main() {
         chat.host.failures['upload notes.txt'] = 'the host is busy';
         await chat.attachFiles();
         await chat.type(_feedsDraft);
-        await chat.state.thread.setPermissions(BridgePermissions.fullAccess);
+        await chat.state.thread.setPermissions(.fullAccess);
         if (left) await tap(tester, thread('Ops'));
         await chat.state.archive(listed, archived: true);
         await chat.open('thread-1');
@@ -150,7 +148,7 @@ void main() {
       final chat = await show(tester);
       await chat.type('Start fresh.');
       chat.session.failures['send'] = 'the host is busy';
-      await chat.press(LogicalKeyboardKey.enter, option: true);
+      await chat.press(.enter, option: true);
       expect(chat.state.open.value.thread, 'thread-1');
       expect(chat.draft.text, 'Start fresh.');
     });
@@ -290,12 +288,12 @@ void main() {
       ];
       chat.host.calls.clear();
       chat.host.openError = 'the host is busy';
-      await chat.press(LogicalKeyboardKey.digit2);
+      await chat.press(.digit2);
       expect(chat.state.thread.openFailed.value, isTrue);
       chat.host.openError = null;
-      await chat.press(LogicalKeyboardKey.digit2);
+      await chat.press(.digit2);
       expect(chat.state.thread.session?.id, last);
-      await chat.press(LogicalKeyboardKey.digit2);
+      await chat.press(.digit2);
       expect(opens(), ['open $last', 'open $last']);
     });
 
@@ -323,7 +321,7 @@ void main() {
       await chat.type(_job);
       await tap(tester, _newAgent);
       expect(chat.draft.text, _job);
-      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.sendKeyEvent(.escape);
       await tester.pumpAndSettle();
       expectNone(_question);
 
@@ -332,7 +330,7 @@ void main() {
       expectNone(_question);
       expect(chat.host.calls.last, 'open thread-1');
       expect(chat.draft.text, _feedsDraft);
-      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.sendKeyEvent(.enter);
       await tester.pumpAndSettle();
       expect(chat.actions, ['send $_feedsDraft']);
     });
@@ -346,7 +344,7 @@ void main() {
       await tester.tap(thread('Ops'));
       await tester.pump();
       expect(chat.draft.text, isEmpty);
-      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.sendKeyEvent(.enter);
       await tester.pump();
       opening.complete();
       await tester.pumpAndSettle();
@@ -438,7 +436,7 @@ void main() {
         }
         await tap(tester, _newAgent);
         await tap(tester, chat.composer);
-        await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+        await tester.sendKeyEvent(.enter);
         await tester.pumpAndSettle();
         expect(chat.host.agentStartThreads, [id, if (!recorded) id]);
         expect(chat.state.open.value.thread, id);

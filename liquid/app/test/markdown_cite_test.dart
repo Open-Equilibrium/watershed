@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/workspace/markdown_view.dart';
@@ -33,7 +32,7 @@ void main() {
     await tester.pump();
     tester
         .state<SelectableRegionState>(find.byType(SelectableRegion))
-        .selectAll(SelectionChangedCause.keyboard);
+        .selectAll(.keyboard);
     await tester.pumpAndSettle();
   }
 
@@ -53,20 +52,16 @@ void main() {
 
   testWidgets('Escape closes the Cite toolbar, and Tab then Enter cites the '
       'selection', (tester) async {
-    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
-    addTearDown(
-      () => tester.binding.handleAppLifecycleStateChanged(
-        AppLifecycleState.inactive,
-      ),
-    );
+    tester.binding.handleAppLifecycleStateChanged(.resumed);
+    addTearDown(() => tester.binding.handleAppLifecycleStateChanged(.inactive));
     await show(tester, 'Use the cache first.');
     await selectAll(tester);
-    await key(tester, LogicalKeyboardKey.escape);
+    await key(tester, .escape);
     expectNone(cite());
 
     await selectAll(tester);
-    await key(tester, LogicalKeyboardKey.tab);
-    await key(tester, LogicalKeyboardKey.enter);
+    await key(tester, .tab);
+    await key(tester, .enter);
     expect(cited, ['Use the cache first.']);
   });
 

@@ -1,5 +1,4 @@
 import '../agent/checkout_pull_request.dart' show StartPlace;
-import '../rust/api/git.dart';
 import '../rust/api/github.dart';
 import '../rust/api/session.dart';
 import '../rust/api/source.dart';
@@ -12,7 +11,7 @@ StartPlace placeOf(RepositoryCheckout checkout) => (
   root: checkout.root,
 );
 
-abstract interface class RepositoryReads {
+abstract interface class RepositoryReads() {
   String? get threadsEnvironment;
 
   bool connected(String? environment);
@@ -37,11 +36,8 @@ abstract interface class RepositoryReads {
   );
 }
 
-class SessionRepositoryReads implements RepositoryReads {
-  SessionRepositoryReads(this._session);
-
-  final SessionState _session;
-
+class SessionRepositoryReads(final SessionState _session)
+    implements RepositoryReads {
   @override
   String? get threadsEnvironment =>
       _session.environmentOf(_session.viewAddress);
@@ -84,9 +80,7 @@ class SessionRepositoryReads implements RepositoryReads {
   ) async {
     final host = _host(environment);
     if (host == null) {
-      return const BridgeGitHubRepositoryLookup(
-        reason: BridgeReadProblem.unreachable,
-      );
+      return const BridgeGitHubRepositoryLookup(reason: .unreachable);
     }
     try {
       return await _session.lookupRepositoryOf(
@@ -94,10 +88,7 @@ class SessionRepositoryReads implements RepositoryReads {
         '${repository.owner}/${repository.name}',
       );
     } on Object catch (error) {
-      return BridgeGitHubRepositoryLookup(
-        reason: BridgeReadProblem.other,
-        detail: '$error',
-      );
+      return BridgeGitHubRepositoryLookup(reason: .other, detail: '$error');
     }
   }
 
@@ -105,7 +96,7 @@ class SessionRepositoryReads implements RepositoryReads {
   Future<BridgeGitHubStatus> githubStatus(String? environment) async {
     final host = _host(environment);
     return host == null
-        ? const BridgeGitHubStatus(state: BridgeGitHubState.unknown)
+        ? const BridgeGitHubStatus(state: .unknown)
         : _session.githubStatusOf(host.address);
   }
 

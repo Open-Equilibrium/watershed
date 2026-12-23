@@ -75,8 +75,6 @@ TextEditingValue withTriggerReplaced(
       : trigger.end;
   return TextEditingValue(
     text: value.text.replaceRange(trigger.start, end, replacement),
-    selection: TextSelection.collapsed(
-      offset: trigger.start + replacement.length,
-    ),
+    selection: .collapsed(offset: trigger.start + replacement.length),
   );
 }

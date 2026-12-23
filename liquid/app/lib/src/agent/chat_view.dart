@@ -12,7 +12,6 @@ import '../found_text.dart';
 import '../listening.dart';
 import '../rust/api/events.dart';
 import '../rust/api/timeline.dart';
-import '../rust/api/thread.dart';
 import '../session/session_state.dart';
 import '../theme/glass.dart';
 import '../theme/icons.dart';
@@ -39,40 +38,22 @@ import 'start_page.dart';
 import 'thread_problems.dart';
 import 'worktree_setup.dart';
 
-class ChatView extends StatefulWidget {
-  const ChatView({
-    super.key,
-    required this.state,
-    this.input,
-    this.onOpenDiff,
-    this.onOpenTerminal,
-    this.cards,
-    this.finding,
-    this.chatSettings,
-    this.openCode,
-  });
-
-  final SessionState state;
-
-  final ValueChanged<String>? openCode;
-
-  final ChatSettingsController? chatSettings;
-
-  final ValueChanged<int>? onOpenDiff;
-
-  final ValueChanged<String>? onOpenTerminal;
-
-  final Widget? input;
-
-  final AgentCards? cards;
-
-  final ValueNotifier<bool>? finding;
-
+class const ChatView({
+  super.key,
+  required final SessionState state,
+  final Widget? input,
+  final ValueChanged<int>? onOpenDiff,
+  final ValueChanged<String>? onOpenTerminal,
+  final AgentCards? cards,
+  final ValueNotifier<bool>? finding,
+  final ChatSettingsController? chatSettings,
+  final ValueChanged<String>? openCode,
+}) extends StatefulWidget {
   @override
   State<ChatView> createState() => _ChatViewState();
 }
 
-class _ChatViewState extends State<ChatView> with Listening<ChatView> {
+class _ChatViewState() extends State<ChatView> with Listening<ChatView> {
   static const _revealJumps = 6;
 
   final _scroll = ScrollController();
@@ -149,7 +130,7 @@ class _ChatViewState extends State<ChatView> with Listening<ChatView> {
         .firstOrNull;
     if (message == null) {
       widget.state.notify(
-        NoticeLevel.warning,
+        .warning,
         'The message this link names is not in this thread.',
       );
       return;
@@ -292,9 +273,7 @@ class _ChatViewState extends State<ChatView> with Listening<ChatView> {
   void _openAtLastMessage(List<ItemView> items) {
     if (_opened || widget.state.thread.readingChat.value) return;
     _opened = true;
-    final last = items
-        .where((item) => item.kind == BridgeItemKind.userMessage)
-        .lastOrNull;
+    final last = items.where((item) => item.kind == .userMessage).lastOrNull;
     if (last == null ||
         !(widget.chatSettings?.value.openAtLastMessage ?? false)) {
       return;
@@ -345,7 +324,7 @@ class _ChatViewState extends State<ChatView> with Listening<ChatView> {
     final items = widget.state.thread.items.value;
     final prompts = [
       for (final item in items)
-        if (item.kind == BridgeItemKind.userMessage) item,
+        if (item.kind == .userMessage) item,
     ];
     final stepped = _stepped;
     if (stepped != null &&
@@ -423,7 +402,7 @@ class _ChatViewState extends State<ChatView> with Listening<ChatView> {
           ThreadProblems(key: ObjectKey(thread), state: state),
           Expanded(
             child: ListenableBuilder(
-              listenable: Listenable.merge([
+              listenable: .merge([
                 thread.items,
                 thread.readingChat,
                 thread.starting,
@@ -445,9 +424,7 @@ class _ChatViewState extends State<ChatView> with Listening<ChatView> {
                 final shown = _shown = ShownChat.read(
                   _shown,
                   spans: thread.items.value.parts,
-                  visibility:
-                      widget.chatSettings?.value.toolCalls ??
-                      ToolCallVisibility.showAll,
+                  visibility: widget.chatSettings?.value.toolCalls ?? .showAll,
                   limited: limited,
                   turns: thread.turns.value,
                   unfolded: _unfolded,
@@ -466,9 +443,9 @@ class _ChatViewState extends State<ChatView> with Listening<ChatView> {
                       : thread.session != null && thread.readingChat.value;
                   return loading
                       ? const Padding(
-                          padding: EdgeInsets.only(top: WsMetrics.space5),
+                          padding: .only(top: WsMetrics.space5),
                           child: Align(
-                            alignment: Alignment.topCenter,
+                            alignment: .topCenter,
                             child: LoadingRow(),
                           ),
                         )
@@ -476,7 +453,7 @@ class _ChatViewState extends State<ChatView> with Listening<ChatView> {
                 }
                 _openAtLastMessage(items);
                 final working = thread.turns.value
-                    .where((turn) => turn.status == BridgeTurnStatus.running)
+                    .where((turn) => turn.status == .running)
                     .lastOrNull;
                 final workingTurn = working?.number.toInt();
                 final setup = activity.setup;
@@ -514,7 +491,7 @@ class _ChatViewState extends State<ChatView> with Listening<ChatView> {
                     !agentsFolded &&
                     !waiting &&
                     !(live && (isWork(last) || isCompacting(last))) &&
-                    !(last.kind == BridgeItemKind.assistantMessage &&
+                    !(last.kind == .assistantMessage &&
                         last.turnEnd == null &&
                         last.outcome.value == null);
                 final showsWorking =
@@ -525,9 +502,7 @@ class _ChatViewState extends State<ChatView> with Listening<ChatView> {
                           workingTurn,
                         ));
                 final background =
-                    setup != null &&
-                        setup.handedOff &&
-                        setup.phase == BridgeSetupPhase.running
+                    setup != null && setup.handedOff && setup.phase == .running
                     ? setup
                     : null;
                 final prompts = shown.prompts;
@@ -614,7 +589,7 @@ class _ChatViewState extends State<ChatView> with Listening<ChatView> {
                   builder: (context, box) => Stack(
                     children: [
                       Align(
-                        alignment: Alignment.topCenter,
+                        alignment: .topCenter,
                         child: HeldList.builder(
                           controller: _scroll,
                           onMetrics: _scrolled,
@@ -626,7 +601,7 @@ class _ChatViewState extends State<ChatView> with Listening<ChatView> {
                                 ? null
                                 : offset + rows.length - 1 - at;
                           },
-                          padding: EdgeInsets.only(
+                          padding: .only(
                             left: WsMetrics.space4,
                             right: WsMetrics.space4,
                             top: WsMetrics.space5,
@@ -643,7 +618,7 @@ class _ChatViewState extends State<ChatView> with Listening<ChatView> {
                                 child: SizedBox(
                                   width: context.look.chatWidth.width,
                                   child: Padding(
-                                    padding: const EdgeInsets.only(
+                                    padding: const .only(
                                       bottom: WsMetrics.space4,
                                     ),
                                     child: above[index],
@@ -658,8 +633,7 @@ class _ChatViewState extends State<ChatView> with Listening<ChatView> {
                             final continuesSteer =
                                 before != null &&
                                 before.length == 1 &&
-                                before.first.kind ==
-                                    BridgeItemKind.userMessage &&
+                                before.first.kind == .userMessage &&
                                 before.first.steer.value != null &&
                                 item.steer.value != null;
                             final part = shown.parts[rows.partAt(at)];
@@ -672,13 +646,12 @@ class _ChatViewState extends State<ChatView> with Listening<ChatView> {
                               child: SizedBox(
                                 width: context.look.chatWidth.width,
                                 child: Padding(
-                                  padding: const EdgeInsets.only(
+                                  padding: const .only(
                                     bottom: WsMetrics.space4,
                                   ),
                                   child: RepaintBoundary(
                                     child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.stretch,
+                                      crossAxisAlignment: .stretch,
                                       children: [
                                         if (fold != null)
                                           TurnFold(
@@ -754,7 +727,7 @@ class _ChatViewState extends State<ChatView> with Listening<ChatView> {
                                           ],
                                           if (setupAfter == item.id)
                                             Padding(
-                                              padding: const EdgeInsets.only(
+                                              padding: const .only(
                                                 top: WsMetrics.space4,
                                               ),
                                               child: setupCard(setup!),
@@ -843,19 +816,15 @@ class _ChatViewState extends State<ChatView> with Listening<ChatView> {
 
 final _never = ValueNotifier(false);
 
-class _RowKey extends LabeledGlobalKey {
-  _RowKey(this.item) : super(null);
-
-  final ItemView item;
+class _RowKey(final ItemView item) extends LabeledGlobalKey {
+  this : super(null);
 }
 
-class _ScrollToEnd extends StatelessWidget {
-  const _ScrollToEnd({required this.state, required this.onPressed});
-
+class const _ScrollToEnd({
+  required final SessionState state,
+  required final VoidCallback onPressed,
+}) extends StatelessWidget {
   static const height = 28.0;
-
-  final SessionState state;
-  final VoidCallback onPressed;
 
   String? _waiting() {
     final thread = state.thread;
@@ -874,7 +843,7 @@ class _ScrollToEnd extends StatelessWidget {
     final ws = context.ws;
     final style = compactStyle(ws.text);
     return ListenableBuilder(
-      listenable: Listenable.merge([
+      listenable: .merge([
         state.thread.request,
         state.thread.secretRequest,
         state.thread.queued,
@@ -883,17 +852,15 @@ class _ScrollToEnd extends StatelessWidget {
         final waiting = _waiting();
         return Glass(
           child: Material(
-            type: MaterialType.transparency,
+            type: .transparency,
             child: InkWell(
               key: const Key('scroll to end'),
               onTap: onPressed,
               child: Container(
                 height: height,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: WsMetrics.space4,
-                ),
+                padding: const .symmetric(horizontal: WsMetrics.space4),
                 child: Row(
-                  mainAxisSize: MainAxisSize.min,
+                  mainAxisSize: .min,
                   spacing: WsMetrics.space2,
                   children: [
                     Icon(

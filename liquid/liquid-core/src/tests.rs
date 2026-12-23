@@ -92,6 +92,7 @@ struct Flaky {
     discarded: Vec<String>,
     written_index: Vec<crate::IndexWrite>,
     actions_read: usize,
+    actions_found: Vec<ActionId>,
     chunk_reads: usize,
 }
 
@@ -144,6 +145,7 @@ impl Store for Flaky {
     }
 
     fn action(&mut self, id: &ActionId) -> Result<Option<Action>, Error> {
+        self.actions_found.push(id.clone());
         self.inner.action(id)
     }
 
@@ -3713,6 +3715,54 @@ fn a_revert_is_named_after_the_change_it_reverted_however_old() {
         ]
     );
     assert_eq!(workspace.store.actions_read, 128);
+}
+
+#[test]
+fn a_long_chain_of_reverts_is_named_up_to_a_bound_and_each_action_read_once() {
+    let owner = Actor::Person(PersonId::new("benni"));
+    let mut workspace = Workspace::create(PersonId::new("benni"), Flaky::default()).unwrap();
+    let (_, page) = new_page(&mut workspace);
+    let (_, other) = new_page(&mut workspace);
+    let rename = |page: &PageId, title: String| Mutation::RenamePage {
+        page: page.clone(),
+        title,
+    };
+    let mut last = apply(&mut workspace, rename(&page, "Porto".into())).unwrap();
+    for _ in 0..40 {
+        last = workspace
+            .revert(&owner, std::slice::from_ref(&last.action))
+            .unwrap();
+    }
+    for number in 0..300 {
+        apply(&mut workspace, rename(&other, format!("Trip {number}"))).unwrap();
+    }
+    workspace
+        .revert(&owner, std::slice::from_ref(&last.action))
+        .unwrap();
+    workspace.undo(&owner).unwrap().unwrap();
+    let query = crate::EntryQuery {
+        page: None,
+        actor: None,
+        origin: None,
+        before: None,
+        block: None,
+        agents: false,
+        to_review: false,
+        limit: 2,
+    };
+    workspace.store.actions_found.clear();
+    let entries = workspace.entries(&query).unwrap().entries;
+    let titles: Vec<&str> = entries.iter().map(|entry| entry.title.as_str()).collect();
+    assert_eq!(
+        titles,
+        [
+            format!("Undo: {}a change", "Reverted: ".repeat(31)),
+            format!("{}a change", "Reverted: ".repeat(32)),
+        ]
+    );
+    let found = &workspace.store.actions_found;
+    let once: std::collections::HashSet<&ActionId> = found.iter().collect();
+    assert!(!found.is_empty() && found.len() == once.len() && found.len() <= 32);
 }
 
 #[test]

@@ -5,30 +5,22 @@ import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'confirm_danger.dart';
 
-class MissingWorkspace extends StatelessWidget {
-  const MissingWorkspace({
-    super.key,
-    required this.path,
-    required this.onChoose,
-    required this.onStartNew,
-  });
-
-  final String path;
-
-  final VoidCallback onChoose;
-
-  final VoidCallback onStartNew;
-
+class const MissingWorkspace({
+  super.key,
+  required final String path,
+  required final VoidCallback onChoose,
+  required final VoidCallback onStartNew,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
     return Center(
       child: SingleChildScrollView(
-        padding: const EdgeInsets.all(WsMetrics.space7),
+        padding: const .all(WsMetrics.space7),
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 460),
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+            crossAxisAlignment: .stretch,
             spacing: WsMetrics.space3,
             children: [
               const WarningNotice(

@@ -38,9 +38,7 @@ extension ThreadEvents on ThreadSession {
     turns.value = read;
     queued.value = [
       for (final turn in read)
-        if (turn.status == BridgeTurnStatus.queued &&
-            turn.queued?.source != BridgeQueuedSource.completion)
-          turn,
+        if (turn.status == .queued && turn.queued?.source != .completion) turn,
     ];
     _log.showTurns(read);
     items.value = _log.items;
@@ -63,9 +61,7 @@ extension ThreadEvents on ThreadSession {
     )) {
       requests.value = pending;
     }
-    final running = turns.value.any(
-      (t) => t.status == BridgeTurnStatus.running,
-    );
+    final running = turns.value.any((t) => t.status == .running);
     status.value = _requestsById.isNotEmpty
         ? RunStatus.waitingForYou
         : running
@@ -76,8 +72,8 @@ extension ThreadEvents on ThreadSession {
   void _receive(BridgeEvent event) {
     final held = _held;
     if (held != null &&
-        event.kind != BridgeEventKind.fellBehind &&
-        event.kind != BridgeEventKind.rolledBack) {
+        event.kind != .fellBehind &&
+        event.kind != .rolledBack) {
       held.add(event);
       return;
     }
@@ -107,29 +103,25 @@ extension ThreadEvents on ThreadSession {
   }
 
   void _apply(BridgeEvent event) {
-    if (event.kind == BridgeEventKind.agentChanged) {
+    if (event.kind == .agentChanged) {
       unawaited(_state.agents.agentChanged());
       unawaited(tools.read());
       unawaited(readHandoff());
       unawaited(_readTitle());
       return;
     }
-    if (event.kind == BridgeEventKind.fellBehind ||
-        event.kind == BridgeEventKind.rolledBack) {
+    if (event.kind == .fellBehind || event.kind == .rolledBack) {
       unawaited(_reload());
       return;
     }
     if (event.sequence <= _sequence && !_newerActivity(event)) return;
     switch (event.kind) {
-      case BridgeEventKind.turnStarted ||
-          BridgeEventKind.turnsChanged ||
-          BridgeEventKind.turnCompleted ||
-          BridgeEventKind.turnAborted:
-        unawaited(_readTurns(ended: event.kind != BridgeEventKind.turnStarted));
-        if (event.kind == BridgeEventKind.turnCompleted) {
+      case .turnStarted || .turnsChanged || .turnCompleted || .turnAborted:
+        unawaited(_readTurns(ended: event.kind != .turnStarted));
+        if (event.kind == .turnCompleted) {
           unawaited(_state.agents.turnEnded());
         }
-      case BridgeEventKind.itemStarted:
+      case .itemStarted:
         final view = _view(event.item!, event.turn ?? 0);
         final known = _byId.containsKey(view.id);
         _byId[view.id] = view;
@@ -139,20 +131,20 @@ extension ThreadEvents on ThreadSession {
           _log.add(view);
         }
         items.value = _log.items;
-      case BridgeEventKind.contentDelta:
+      case .contentDelta:
         final view = _byId[event.item!.id];
         if (view != null) view.text.value += event.text ?? '';
-      case BridgeEventKind.itemUpdated:
+      case .itemUpdated:
         final view = _byId[event.item!.id];
         if (view != null) {
           view.update(event.item!);
           _log.touch(view);
           items.value = _log.items;
         }
-      case BridgeEventKind.agentChanged || BridgeEventKind.threadsChanged:
+      case .agentChanged || .threadsChanged:
         return;
-      case BridgeEventKind.itemCompleted:
-        if (event.item!.kind == BridgeItemKind.dynamicToolCall) {
+      case .itemCompleted:
+        if (event.item!.kind == .dynamicToolCall) {
           unawaited(readAgentChanges());
         }
         final view = _byId[event.item!.id];
@@ -163,26 +155,26 @@ extension ThreadEvents on ThreadSession {
           _log.touch(view);
           items.value = _log.items;
         }
-      case BridgeEventKind.modelRequestCompleted:
+      case .modelRequestCompleted:
         totals.value = totals.value.add(event.usage!);
         unawaited(readStatistics());
-      case BridgeEventKind.activityChanged:
+      case .activityChanged:
         activity.value = event.activity ?? idleActivity;
-      case BridgeEventKind.threadChanged:
+      case .threadChanged:
         unawaited(readHandoff());
         unawaited(_readTitle());
-      case BridgeEventKind.requestOpened:
+      case .requestOpened:
         _requestsById[event.request!.id] = event.request!;
-      case BridgeEventKind.requestResolved:
+      case .requestResolved:
         _requestsById.remove(event.requestId);
-      case BridgeEventKind.fellBehind || BridgeEventKind.rolledBack:
+      case .fellBehind || .rolledBack:
         break;
     }
     _status();
   }
 
   bool _newerActivity(BridgeEvent event) =>
-      event.kind == BridgeEventKind.activityChanged &&
+      event.kind == .activityChanged &&
       (event.activity?.revision ?? 0) > activity.value.revision;
 
   Future<void> _readTurns({required bool ended}) async {
@@ -225,7 +217,7 @@ extension ThreadEvents on ThreadSession {
     for (final event in held) {
       if (event.sequence > after ||
           _newerActivity(event) ||
-          event.kind == BridgeEventKind.agentChanged) {
+          event.kind == .agentChanged) {
         _receive(event);
       }
     }
@@ -249,7 +241,7 @@ extension ThreadEvents on ThreadSession {
     } on Object catch (error) {
       if (!_left && reload == _reloads) {
         _replay(_held ?? const [], _sequence);
-        _state.notify(NoticeLevel.warning, 'Could not reload the Chat: $error');
+        _state.notify(.warning, 'Could not reload the Chat: $error');
       }
     }
   }

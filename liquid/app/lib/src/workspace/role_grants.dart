@@ -16,38 +16,32 @@ List<_Target> _targets(WorkspaceState state) {
   ]) => (
     kind: kind,
     id: id,
-    label: name.isEmpty && kind != BridgeTargetKind.area ? untitled : name,
+    label: name.isEmpty && kind != .area ? untitled : name,
     protected: protected,
   );
   final areas = state.areas.value;
   return [
-    target(BridgeTargetKind.workspace, null, 'All areas'),
-    for (final area in areas) target(BridgeTargetKind.area, area.id, area.name),
+    target(.workspace, null, 'All areas'),
+    for (final area in areas) target(.area, area.id, area.name),
     for (final area in areas)
       for (final page in state.pages(area.id).value)
-        target(BridgeTargetKind.page, page.id, page.title, page.protected),
+        target(.page, page.id, page.title, page.protected),
     for (final area in areas)
       for (final source in state.sources(area.id).value)
-        target(
-          BridgeTargetKind.source,
-          source.id,
-          source.name,
-          source.protected,
-        ),
+        target(.source, source.id, source.name, source.protected),
     for (final table in state.tables.value)
-      target(BridgeTargetKind.table, table.id, table.name, table.protected),
-    for (final app in state.apps.value)
-      target(BridgeTargetKind.app, app.id, app.name),
+      target(.table, table.id, table.name, table.protected),
+    for (final app in state.apps.value) target(.app, app.id, app.name),
   ];
 }
 
 String _missing(BridgeTargetKind kind) => switch (kind) {
-  BridgeTargetKind.workspace => 'All areas',
-  BridgeTargetKind.area => 'a deleted area',
-  BridgeTargetKind.page => 'a deleted Page',
-  BridgeTargetKind.source => 'a deleted Source',
-  BridgeTargetKind.table => 'a deleted Table',
-  BridgeTargetKind.app => 'a deleted App',
+  .workspace => 'All areas',
+  .area => 'a deleted area',
+  .page => 'a deleted Page',
+  .source => 'a deleted Source',
+  .table => 'a deleted Table',
+  .app => 'a deleted App',
 };
 
 Widget _addGrant(
@@ -56,18 +50,16 @@ Widget _addGrant(
   ValueChanged<List<BridgeGrant>> onChanged,
 ) {
   final ids = {for (final grant in grants) grant.id};
-  final all = grants.any((grant) => grant.kind == BridgeTargetKind.workspace);
+  final all = grants.any((grant) => grant.kind == .workspace);
   return Align(
-    alignment: Alignment.centerLeft,
+    alignment: .centerLeft,
     child: Token(
       name: 'add grant',
       label: 'Add an area, Page, Source, Table or App',
       add: true,
       choices: [
         for (final target in targets)
-          if (target.kind == BridgeTargetKind.workspace
-              ? !all
-              : !ids.contains(target.id))
+          if (target.kind == .workspace ? !all : !ids.contains(target.id))
             (
               target.label,
               false,
@@ -81,21 +73,13 @@ Widget _addGrant(
   );
 }
 
-class _Grid extends StatelessWidget {
-  const _Grid({
-    required this.grants,
-    required this.fixed,
-    required this.state,
-    required this.targets,
-    required this.onChanged,
-  });
-
-  final WorkspaceState state;
-  final Map<(BridgeTargetKind, String?), _Target> targets;
-  final List<BridgeGrant> grants;
-  final bool fixed;
-  final ValueChanged<List<BridgeGrant>> onChanged;
-
+class const _Grid({
+  required final List<BridgeGrant> grants,
+  required final bool fixed,
+  required final WorkspaceState state,
+  required final Map<(BridgeTargetKind, String?), _Target> targets,
+  required final ValueChanged<List<BridgeGrant>> onChanged,
+}) extends StatelessWidget {
   void _replace(int index, BridgeAllows allows, List<String>? actions) {
     final old = grants[index];
     onChanged(
@@ -110,7 +94,7 @@ class _Grid extends StatelessWidget {
   }
 
   Widget? _actions(int index, BridgeGrant grant) {
-    if (grant.kind != BridgeTargetKind.app || !grant.allows.apply) return null;
+    if (grant.kind != .app || !grant.allows.apply) return null;
     return _AppActions(
       state: state,
       app: state.apps.value.where((app) => app.id == grant.id).firstOrNull,
@@ -124,14 +108,11 @@ class _Grid extends StatelessWidget {
   Widget build(BuildContext context) {
     final ws = context.ws;
     _Target? lookup(BridgeGrant grant) =>
-        targets[(
-          grant.kind,
-          grant.kind == BridgeTargetKind.workspace ? null : grant.id,
-        )];
+        targets[(grant.kind, grant.kind == .workspace ? null : grant.id)];
     final head = smallStyle(ws.textFaint);
     Widget row(List<Widget> cells) => Container(
       height: WsMetrics.rowTable,
-      padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space3),
+      padding: const .symmetric(horizontal: WsMetrics.space3),
       decoration: ruledBox(ws),
       child: Row(
         children: [
@@ -144,11 +125,8 @@ class _Grid extends StatelessWidget {
     );
     Widget box(int index, BridgeGrant grant, String capability) {
       final app =
-          grant.kind == BridgeTargetKind.app &&
-          capability != 'Read' &&
-          capability != 'Apply';
-      final source =
-          grant.kind == BridgeTargetKind.source && capability != 'Read';
+          grant.kind == .app && capability != 'Read' && capability != 'Apply';
+      final source = grant.kind == .source && capability != 'Read';
       final check = Checkbox(
         key: Key('allow $capability $index'),
         value: allowed(grant.allows, capability),
@@ -168,13 +146,13 @@ class _Grid extends StatelessWidget {
     }
 
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      crossAxisAlignment: .stretch,
       children: [
         row([
           Text('Allowed on', style: head),
           for (final capability in capabilities)
             FittedBox(
-              fit: BoxFit.scaleDown,
+              fit: .scaleDown,
               child: Text(capability, style: head),
             ),
         ]),
@@ -184,9 +162,9 @@ class _Grid extends StatelessWidget {
               children: [
                 Icon(
                   switch (grant.kind) {
-                    BridgeTargetKind.table => LucideIcons.table,
-                    BridgeTargetKind.page => LucideIcons.fileText,
-                    BridgeTargetKind.app => LucideIcons.appWindow,
+                    .table => LucideIcons.table,
+                    .page => LucideIcons.fileText,
+                    .app => LucideIcons.appWindow,
                     _ => LucideIcons.folder,
                   },
                   size: 14,
@@ -197,7 +175,7 @@ class _Grid extends StatelessWidget {
                   child: Text(
                     lookup(grant)?.label ?? _missing(grant.kind),
                     maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
+                    overflow: .ellipsis,
                   ),
                 ),
                 if (lookup(grant)?.protected ?? false) ...[
@@ -223,21 +201,13 @@ class _Grid extends StatelessWidget {
   }
 }
 
-class _AppActions extends StatelessWidget {
-  const _AppActions({
-    required this.state,
-    required this.app,
-    required this.index,
-    required this.grant,
-    required this.onChanged,
-  });
-
-  final WorkspaceState state;
-  final BridgeAppEntry? app;
-  final int index;
-  final BridgeGrant grant;
-  final ValueChanged<List<String>?> onChanged;
-
+class const _AppActions({
+  required final WorkspaceState state,
+  required final BridgeAppEntry? app,
+  required final int index,
+  required final BridgeGrant grant,
+  required final ValueChanged<List<String>?> onChanged,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
@@ -250,7 +220,7 @@ class _AppActions extends StatelessWidget {
         final summary = snapshot.data;
         if (summary == null) {
           return Padding(
-            padding: const EdgeInsets.only(left: WsMetrics.space6),
+            padding: const .only(left: WsMetrics.space6),
             child: Text(
               snapshot.hasError
                   ? 'Liquid could not read the actions of this App.'
@@ -262,12 +232,12 @@ class _AppActions extends StatelessWidget {
         final names = [for (final action in summary.actions) action.name];
         final granted = grant.actions;
         return Padding(
-          padding: const EdgeInsets.only(
+          padding: const .only(
             left: WsMetrics.space6,
             bottom: WsMetrics.space2,
           ),
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+            crossAxisAlignment: .stretch,
             children: [
               Text('Actions', style: faint),
               if (names.isEmpty) Text('No actions yet', style: faint),
@@ -276,7 +246,7 @@ class _AppActions extends StatelessWidget {
                   children: [
                     Expanded(
                       child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
+                        crossAxisAlignment: .start,
                         children: [
                           Text(action.name),
                           Text(action.description, style: faint),

@@ -19,13 +19,11 @@ UpdateKey updateKey(String? address, BridgeProviderUpdate update) => (
 );
 
 bool updateEnded(BridgeProviderUpdate update) => switch (update.state) {
-  BridgeUpdateState.succeeded ||
-  BridgeUpdateState.failed ||
-  BridgeUpdateState.unchanged => true,
+  .succeeded || .failed || .unchanged => true,
   _ => false,
 };
 
-class HostNotices {
+class HostNotices() {
   final pressures = ValueNotifier<Map<String?, BridgeHostPressure>>(const {});
   final updates = ValueNotifier<HostUpdates>(const {});
   final providers = ValueNotifier<Map<String?, List<BridgeProviderLabel>>>(

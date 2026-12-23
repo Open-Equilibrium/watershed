@@ -37,16 +37,11 @@ List<String> threadProviderLines(SessionState state, HostThread listed) {
   ];
 }
 
-class ThreadProviderMarks extends StatelessWidget {
-  const ThreadProviderMarks({
-    super.key,
-    required this.state,
-    required this.listed,
-  });
-
-  final SessionState state;
-  final HostThread listed;
-
+class const ThreadProviderMarks({
+  super.key,
+  required final SessionState state,
+  required final HostThread listed,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final thread = listed.thread;
@@ -68,7 +63,7 @@ class ThreadProviderMarks extends StatelessWidget {
       ),
     );
     return Row(
-      mainAxisSize: MainAxisSize.min,
+      mainAxisSize: .min,
       spacing: WsMetrics.space1,
       children: [
         for (final label in earlier) mark(label, 0.35),

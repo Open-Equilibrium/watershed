@@ -1,11 +1,10 @@
 import 'dart:collection';
 
-import '../rust/api/events.dart';
 import '../rust/api/thread.dart';
 import 'chat_items.dart';
 
-class Joined<T> extends ListBase<T> {
-  Joined(Iterable<List<T>> parts) : parts = List.unmodifiable(parts) {
+class Joined<T>(Iterable<List<T>> parts) extends ListBase<T> {
+  this : parts = List.unmodifiable(parts) {
     var at = 0;
     for (final part in this.parts) {
       _starts.add(at);
@@ -55,11 +54,11 @@ class Joined<T> extends ListBase<T> {
   Iterator<T> get iterator => parts.expand((part) => part).iterator;
 }
 
-class ChatLog {
-  ChatLog([
-    Iterable<ItemView> views = const [],
-    List<BridgeTurn> turns = const [],
-  ]) {
+class ChatLog([
+  Iterable<ItemView> views = const [],
+  List<BridgeTurn> turns = const [],
+]) {
+  this {
     _keepEnds(turns);
     for (final view in views) {
       _append(view);
@@ -122,7 +121,7 @@ class ChatLog {
           if (_ends[view.turn] case final end?)
             ItemView(
               id: -end.number,
-              kind: BridgeItemKind.assistantMessage,
+              kind: .assistantMessage,
               turn: end.number,
               turnEnd: end,
             ),
@@ -131,7 +130,7 @@ class ChatLog {
   }
 }
 
-class _Span {
+class _Span() {
   final views = <ItemView>[];
   final turns = <int>{};
   List<ItemView> shown = const [];

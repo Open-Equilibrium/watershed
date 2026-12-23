@@ -23,23 +23,17 @@ String? tickTask(String source, int task, bool done) {
   return source.replaceRange(at, at + 1, done ? 'x' : ' ');
 }
 
-class FileMarkdown extends StatefulWidget {
-  const FileMarkdown({
-    super.key,
-    required this.text,
-    required this.find,
-    required this.onTask,
-  });
-
-  final String text;
-  final FileFind find;
-  final void Function(int task, bool done)? onTask;
-
+class const FileMarkdown({
+  super.key,
+  required final String text,
+  required final FileFind find,
+  required final void Function(int task, bool done)? onTask,
+}) extends StatefulWidget {
   @override
   State<FileMarkdown> createState() => _FileMarkdownState();
 }
 
-class _FileMarkdownState extends State<FileMarkdown> {
+class _FileMarkdownState() extends State<FileMarkdown> {
   final _place = FoundPlace();
   late var _steps = widget.find.steps;
 
@@ -78,7 +72,7 @@ class _FileMarkdownState extends State<FileMarkdown> {
 
   @override
   Widget build(BuildContext context) => SingleChildScrollView(
-    padding: const EdgeInsets.all(WsMetrics.space3),
+    padding: const .all(WsMetrics.space3),
     child: FoundText(
       pattern: widget.find.pattern,
       active: widget.find.active,

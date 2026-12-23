@@ -13,6 +13,8 @@ const LINK: &str = "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee";
 const TITLE: &str = "11111111111111111111111111111111";
 const LONG: &str = "ffffffffffffffffffffffffffffffff";
 const NUMBER_TEXT: &str = "0123456789abcdef0123456789abcdef";
+const LINE: &str = "22222222222222222222222222222222.33333333333333333333333333333333.44444444444444444444444444444444";
+const UNKNOWN: &str = "55555555555555555555555555555555";
 const TEXT_ROW: &str = "fedcba9876543210fedcba9876543210";
 
 struct Sheet(HashMap<String, Operand>);
@@ -34,6 +36,7 @@ impl Sheet {
             ),
             (LONG.into(), long),
             (NUMBER_TEXT.into(), Operand::Value(t("10"))),
+            (LINE.into(), Operand::Value(n(4.0))),
             (TEXT_ROW.into(), Operand::Range(vec![t("10")].into())),
         ]))
     }
@@ -60,6 +63,8 @@ fn expand(source: &str) -> String {
         ("$L", LEFT),
         ("$X", LONG),
         ("$N", NUMBER_TEXT),
+        ("$P", LINE),
+        ("$U", UNKNOWN),
         ("$R", TEXT_ROW),
         ("$K", LINK),
         ("$T", TITLE),
@@ -202,6 +207,7 @@ fn a_reduction_of_settled_columns_runs_once_for_the_same_values() {
         ("$L / SUM($A)", 0, 1),
         ("AVERAGE($A)", 1, 0),
         ("SUM($A, $N)", 1, 1),
+        ("SUM($A, $P)", 1, 1),
         ("SUM($A, \"10\")", 1, 0),
         ("SUM($A, 10)", 1, 0),
         ("COUNTIF($C, \"Food\")", 1, 0),
@@ -222,15 +228,19 @@ fn a_reduction_of_settled_columns_runs_once_for_the_same_values() {
             );
         }
     }
-    settled.results = None;
     for (source, scalars) in [
         ("SUM($A, $N)", 1),
         ("SUM($N, $L)", 2),
         ("COUNTIF($C, $L, $N)", 0),
+        ("SUMIF($C, $U, $L)", 1),
+        ("AVERAGEIF($C, $C, $L)", 0),
+        ("COUNTIF($L, $C)", 0),
     ] {
-        settled.scalars = 0;
-        let formula = Formula::parse(&expand(source)).unwrap();
-        assert_eq!(formula.evaluate(&mut settled).to_string(), shown(source));
-        assert_eq!(settled.scalars, scalars, "{source}");
+        for results in [None, Some(HashMap::new())] {
+            (settled.scalars, settled.results) = (0, results);
+            let formula = Formula::parse(&expand(source)).unwrap();
+            assert_eq!(formula.evaluate(&mut settled).to_string(), shown(source));
+            assert_eq!(settled.scalars, scalars, "{source}");
+        }
     }
 }

@@ -1,18 +1,14 @@
-import 'dart:ui' show PointMode;
-
 import 'package:flutter/material.dart';
 
 import 'icons.dart';
 import 'svg_path.dart';
 import 'theme.dart';
 
-class MachineIcon extends StatelessWidget {
-  const MachineIcon(this.kind, {super.key, required this.name});
-
-  final String kind;
-
-  final String name;
-
+class const MachineIcon(
+  final String kind, {
+  super.key,
+  required final String name,
+}) extends StatelessWidget {
   static const _size = 16.0;
 
   @override
@@ -34,50 +30,38 @@ class MachineIcon extends StatelessWidget {
   }
 }
 
-class _Drawn extends StatelessWidget {
-  const _Drawn(this.painter);
-
-  final CustomPainter painter;
-
+class const _Drawn(final CustomPainter painter) extends StatelessWidget {
   @override
   Widget build(BuildContext context) =>
-      CustomPaint(size: const Size.square(MachineIcon._size), painter: painter);
+      CustomPaint(size: const .square(MachineIcon._size), painter: painter);
 }
 
-class _MacPainter extends CustomPainter {
-  const _MacPainter({required this.studio, required this.color});
-
-  final bool studio;
-  final Color color;
-
+class const _MacPainter({
+  required final bool studio,
+  required final Color color,
+}) extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     canvas.scale(size.width / 24);
     final stroke = Paint()
       ..color = color
-      ..style = PaintingStyle.stroke
+      ..style = .stroke
       ..strokeWidth = 1.75
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round;
+      ..strokeCap = .round
+      ..strokeJoin = .round;
     if (studio) {
       canvas.drawRRect(
-        RRect.fromRectAndRadius(
-          const Rect.fromLTWH(3, 5, 18, 14),
-          const Radius.circular(2),
-        ),
+        .fromRectAndRadius(const .fromLTWH(3, 5, 18, 14), const .circular(2)),
         stroke,
       );
-      canvas.drawPoints(PointMode.points, const [
+      canvas.drawPoints(.points, const [
         Offset(7, 15),
         Offset(11, 15),
         Offset(15, 15),
       ], stroke);
     } else {
       canvas.drawRRect(
-        RRect.fromRectAndRadius(
-          const Rect.fromLTWH(3, 6, 18, 12),
-          const Radius.circular(2.5),
-        ),
+        .fromRectAndRadius(const .fromLTWH(3, 6, 18, 12), const .circular(2.5)),
         stroke,
       );
       canvas.drawCircle(const Offset(7.5, 12), 1, Paint()..color = color);
@@ -89,11 +73,7 @@ class _MacPainter extends CustomPainter {
       old.studio != studio || old.color != color;
 }
 
-class _LinuxPainter extends CustomPainter {
-  const _LinuxPainter(this.color);
-
-  final Color color;
-
+class const _LinuxPainter(final Color color) extends CustomPainter {
   static final Path _path = svgPath(_data);
 
   @override

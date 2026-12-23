@@ -22,10 +22,9 @@ BridgePart partOf({
   pending: pending,
 );
 
-class FakeReader extends Fake implements BridgeReader {
-  FakeReader(this._read);
-
-  final Future<BridgePart> Function(int given) _read;
+class FakeReader(final Future<BridgePart> Function(int given) _read)
+    extends Fake
+    implements BridgeReader {
   var _given = 0;
 
   @override
@@ -46,11 +45,7 @@ class FakeReader extends Fake implements BridgeReader {
 mixin WholeReaders implements LiquidWorkspace {
   @override
   BridgeReader pagesReader({required String area}) => FakeReader((given) async {
-    final asked = requests.query(
-      BridgeQueryKind.pages,
-      area: area,
-      limit: 1 << 30,
-    );
+    final asked = requests.query(.pages, area: area, limit: 1 << 30);
     final answer = await query(query: asked);
     return partOf(removed: given, pages: answer.pages);
   });
@@ -58,11 +53,7 @@ mixin WholeReaders implements LiquidWorkspace {
   @override
   BridgeReader sectionReader({required String page, required String block}) =>
       FakeReader((given) async {
-        final asked = requests.query(
-          BridgeQueryKind.section,
-          page: page,
-          block: block,
-        );
+        final asked = requests.query(.section, page: page, block: block);
         final answer = await query(query: asked);
         return partOf(removed: given, paragraphs: answer.section);
       });

@@ -140,7 +140,7 @@ void main() {
       await tabTo(tester, more);
       await key(tester, press);
       expectOne(find.text('Delete folder…'));
-      await key(tester, LogicalKeyboardKey.escape);
+      await key(tester, .escape);
       expectNone(find.text('Delete folder…'));
       expectOne(inSidebar('calendar'));
     }
@@ -230,7 +230,7 @@ void main() {
     kit.workspace.askTide = (request) async => asked.add(request);
     await _menu(tester, 'gh');
     expectNone(find.text('Make a skill with Tide', findRichText: true));
-    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.sendKeyEvent(.escape);
     await tester.pumpAndSettle();
 
     await _menu(tester, 'sync_invoices.sh');
@@ -253,7 +253,7 @@ void main() {
       'the ones called by name first', (tester) async {
     await kit.show(tester, arrange: catalog);
     Finder inBar(String text) => inCommandCenter(find.text(text));
-    await chord(tester, LogicalKeyboardKey.metaLeft, LogicalKeyboardKey.keyK);
+    await chord(tester, .metaLeft, .keyK);
     for (final word in ['command', 'Prompt']) {
       await searchCommandCenter(tester, word);
       final tops = [
@@ -289,7 +289,7 @@ void main() {
         );
       },
     );
-    await chord(tester, LogicalKeyboardKey.metaLeft, LogicalKeyboardKey.keyK);
+    await chord(tester, .metaLeft, .keyK);
     await searchCommandCenter(tester, 'prompt');
     final bar = find.byKey(const Key('command center'));
     final detail = tester.getRect(find.text(said));

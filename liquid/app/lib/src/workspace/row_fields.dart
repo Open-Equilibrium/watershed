@@ -6,7 +6,6 @@ import 'package:flutter/services.dart';
 import '../after_build.dart';
 import '../menu.dart';
 import '../rust/api/database.dart';
-import '../rust/api/workspace.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'agent_cell.dart';
@@ -19,29 +18,20 @@ import 'table_cells.dart';
 import 'table_data.dart';
 import 'workspace_state.dart';
 
-class RowFields extends StatefulWidget {
-  const RowFields({
-    super.key,
-    required this.data,
-    required this.row,
-    required this.fields,
-    required this.group,
-    this.onSubmitted,
-    this.onPast,
-  });
-
-  final TableData data;
-  final BridgeRow row;
-  final List<BridgeField> fields;
-  final Object group;
-  final VoidCallback? onSubmitted;
-  final VoidCallback? onPast;
-
+class const RowFields({
+  super.key,
+  required final TableData data,
+  required final BridgeRow row,
+  required final List<BridgeField> fields,
+  required final Object group,
+  final VoidCallback? onSubmitted,
+  final VoidCallback? onPast,
+}) extends StatefulWidget {
   @override
   State<RowFields> createState() => _RowFieldsState();
 }
 
-class _RowFieldsState extends State<RowFields> {
+class _RowFieldsState() extends State<RowFields> {
   final _picks = <String, OverlayPortalController>{};
   final _nodes = <String, FocusNode>{};
   final _pickText = TextEditingController();
@@ -81,7 +71,7 @@ class _RowFieldsState extends State<RowFields> {
     data
         .cell(row, field.id)
         .edit(
-          (_) => cell.kind == BridgeCellKind.empty ? null : cell,
+          (_) => cell.kind == .empty ? null : cell,
           (next) async => data.views.write(
             await data.typedCell(row.id, field, next ?? emptyValue),
             const [],
@@ -105,7 +95,7 @@ class _RowFieldsState extends State<RowFields> {
   void _typed(BridgeField field, String text) {
     final trimmed = text.trim();
     final held = _held(field);
-    if (field.kind == BridgeFieldKind.number) {
+    if (field.kind == .number) {
       final number = trimmed.isEmpty ? null : _data.numbers.tryParse(trimmed);
       if (trimmed.isNotEmpty && number == null) return;
       if (number == null) {
@@ -116,23 +106,20 @@ class _RowFieldsState extends State<RowFields> {
       return;
     }
     if (trimmed == (held?.text ?? '')) return;
-    _write(
-      field,
-      trimmed.isEmpty ? emptyValue : textValue(BridgeCellKind.text, trimmed),
-    );
+    _write(field, trimmed.isEmpty ? emptyValue : textValue(.text, trimmed));
   }
 
   Future<void> _create(BridgeField field, String name) async {
     try {
       final added = await _data.write(
         _data.change(
-          BridgeMutationKind.addOption,
+          .addOption,
           field: field.id,
           text: name,
           color: nextColor(field),
         ),
       );
-      _write(field, textValue(BridgeCellKind.select, added.option!));
+      _write(field, textValue(.select, added.option!));
     } on Object {
       return;
     }
@@ -149,7 +136,7 @@ class _RowFieldsState extends State<RowFields> {
   void _pick(BridgeField field) {
     _closePick();
     final held = _held(field);
-    final day = field.kind == BridgeFieldKind.date
+    final day = field.kind == .date
         ? DateTime.tryParse(held?.text ?? '')
         : null;
     _pickText.text = day == null ? '' : _data.dayFormat.format(day);
@@ -157,50 +144,42 @@ class _RowFieldsState extends State<RowFields> {
   }
 
   KeyEventResult _key(BridgeField field, KeyEvent event) {
-    if (event is KeyUpEvent || _picking) return KeyEventResult.ignored;
+    if (event is KeyUpEvent || _picking) return .ignored;
     final keys = HardwareKeyboard.instance;
     if (keys.isShiftPressed ||
         keys.isMetaPressed ||
         keys.isControlPressed ||
         keys.isAltPressed) {
-      return KeyEventResult.ignored;
+      return .ignored;
     }
     switch (event.logicalKey) {
-      case LogicalKeyboardKey.enter || LogicalKeyboardKey.numpadEnter
-          when event is KeyDownEvent:
-        return _activate(field)
-            ? KeyEventResult.handled
-            : KeyEventResult.ignored;
-      case LogicalKeyboardKey.arrowDown when widget.onPast != null:
+      case .enter || .numpadEnter when event is KeyDownEvent:
+        return _activate(field) ? .handled : .ignored;
+      case .arrowDown when widget.onPast != null:
         field.id == widget.fields.last.id
             ? widget.onPast!()
             : _nodeOf(field.id).nextFocus();
-      case LogicalKeyboardKey.arrowUp when widget.onPast != null:
+      case .arrowUp when widget.onPast != null:
         _nodeOf(field.id).previousFocus();
       default:
-        return KeyEventResult.ignored;
+        return .ignored;
     }
-    return KeyEventResult.handled;
+    return .handled;
   }
 
   bool _activate(BridgeField field) {
     switch (field.kind) {
-      case BridgeFieldKind.checkbox:
+      case .checkbox:
         _write(field, checkedValue(!(_held(field)?.checked ?? false)));
-      case BridgeFieldKind.date ||
-          BridgeFieldKind.select ||
-          BridgeFieldKind.link:
+      case .date || .select || .link:
         _pick(field);
-      case BridgeFieldKind.button:
+      case .button:
         final state = _data.views.state;
         if (heldByAgent(state, _data.block, widget.row, field)) return false;
         unawaited(state.press(_data.block, widget.row.id, field.id));
-      case BridgeFieldKind.agent:
+      case .agent:
         openRowAgent(_data.views.state, _data.block, widget.row);
-      case BridgeFieldKind.text ||
-          BridgeFieldKind.number ||
-          BridgeFieldKind.formula ||
-          BridgeFieldKind.file:
+      case .text || .number || .formula || .file:
         return false;
     }
     return true;
@@ -222,17 +201,15 @@ class _RowFieldsState extends State<RowFields> {
   void _pickDay(BridgeField field, DateTime? day) {
     _write(
       field,
-      day == null
-          ? emptyValue
-          : textValue(BridgeCellKind.date, storedDays.format(day)),
+      day == null ? emptyValue : textValue(.date, storedDays.format(day)),
     );
     _closePick();
   }
 
   Widget _shown(BridgeField field, BridgeCell? held) {
     final empty = switch (field.kind) {
-      BridgeFieldKind.checkbox || BridgeFieldKind.formula => false,
-      BridgeFieldKind.link => held == null || held.links.isEmpty,
+      .checkbox || .formula => false,
+      .link => held == null || held.links.isEmpty,
       _ => held == null,
     };
     return empty
@@ -266,9 +243,9 @@ class _RowFieldsState extends State<RowFields> {
     menu: (_) => menu(),
     child: GestureDetector(
       key: Key('pick ${field.id}'),
-      behavior: HitTestBehavior.opaque,
+      behavior: .opaque,
       onTap: () => _pick(field),
-      child: Align(alignment: Alignment.centerLeft, child: _shown(field, held)),
+      child: Align(alignment: .centerLeft, child: _shown(field, held)),
     ),
   );
 
@@ -277,7 +254,7 @@ class _RowFieldsState extends State<RowFields> {
     final text = _texts.putIfAbsent(
       field.id,
       () => TextEditingController(
-        text: field.kind == BridgeFieldKind.number
+        text: field.kind == .number
             ? (held == null ? '' : numberText(_data.numbers, held.number))
             : held?.text ?? '',
       ),
@@ -295,9 +272,9 @@ class _RowFieldsState extends State<RowFields> {
           _typed(field, typed);
           widget.onSubmitted?.call();
         },
-        textAlign: TextAlign.left,
+        textAlign: .left,
         style: compactStyle(ws.text),
-        decoration: InputDecoration.collapsed(
+        decoration: .collapsed(
           hintText: 'Empty',
           hintStyle: TextStyle(color: ws.textFaint),
         ),
@@ -306,20 +283,19 @@ class _RowFieldsState extends State<RowFields> {
   }
 
   Widget _value(BridgeField field) => switch (field.kind) {
-    BridgeFieldKind.text || BridgeFieldKind.number => _editor(field),
+    .text || .number => _editor(field),
     _ => _focusable(field, _editor(field)),
   };
 
   Widget _editor(BridgeField field) {
     final held = _held(field);
     final value = switch (field.kind) {
-      BridgeFieldKind.text ||
-      BridgeFieldKind.number => _typedValue(field, held),
-      BridgeFieldKind.checkbox => GestureDetector(
+      .text || .number => _typedValue(field, held),
+      .checkbox => GestureDetector(
         onTap: () => _write(field, checkedValue(!(held?.checked ?? false))),
         child: _shown(field, held),
       ),
-      BridgeFieldKind.date => _picked(
+      .date => _picked(
         field,
         held,
         height: DatePicker.height,
@@ -339,7 +315,7 @@ class _RowFieldsState extends State<RowFields> {
           onTab: (_) => _closePick(),
         ),
       ),
-      BridgeFieldKind.select => _picked(
+      .select => _picked(
         field,
         held,
         height: SelectPicker.heightFor(field.options.length),
@@ -347,7 +323,7 @@ class _RowFieldsState extends State<RowFields> {
           field: field,
           text: _pickText,
           onPick: (option) {
-            _write(field, textValue(BridgeCellKind.select, option.id));
+            _write(field, textValue(.select, option.id));
             _closePick();
           },
           onCreate: (name) {
@@ -358,7 +334,7 @@ class _RowFieldsState extends State<RowFields> {
           onTab: (_) => _closePick(),
         ),
       ),
-      BridgeFieldKind.link => _picked(
+      .link => _picked(
         field,
         held,
         height: 320,
@@ -370,13 +346,13 @@ class _RowFieldsState extends State<RowFields> {
           done: _closePick,
         ),
       ),
-      BridgeFieldKind.button => RowButton(
+      .button => RowButton(
         state: _data.views.state,
         table: _data.block,
         row: widget.row,
         field: field,
       ),
-      BridgeFieldKind.agent => AgentCell(
+      .agent => AgentCell(
         state: _data.views.state,
         table: _data.block,
         row: widget.row.id,
@@ -385,16 +361,16 @@ class _RowFieldsState extends State<RowFields> {
         onRemove: () => _write(field, emptyValue),
         empty: Text('Not assigned', style: compactStyle(context.ws.textFaint)),
       ),
-      BridgeFieldKind.formula || BridgeFieldKind.file => _shown(field, held),
+      .formula || .file => _shown(field, held),
     };
-    return Align(alignment: Alignment.centerLeft, child: value);
+    return Align(alignment: .centerLeft, child: value);
   }
 
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
     return Column(
-      mainAxisSize: MainAxisSize.min,
+      mainAxisSize: .min,
       children: [
         for (final field in widget.fields)
           SizedBox(
@@ -415,7 +391,7 @@ class _RowFieldsState extends State<RowFields> {
                         child: Text(
                           field.name,
                           maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
+                          overflow: .ellipsis,
                           style: compactStyle(ws.textMuted),
                         ),
                       ),

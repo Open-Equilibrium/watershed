@@ -16,7 +16,7 @@ void main() {
   final denied = PlatformException(code: 'approval', message: 'denied');
 
   setUp(() {
-    temp = Directory.systemTemp.createTempSync('shortcuts');
+    temp = .systemTemp.createTempSync('shortcuts');
     file = File('${temp.path}/settings/shortcuts.json');
     store = ShortcutStore(file);
   });
@@ -24,7 +24,7 @@ void main() {
 
   test('settings live in the platform app data folder', () {
     expect(
-      settingsDirectory({'HOME': '/Users/b'}, TargetPlatform.macOS),
+      settingsDirectory({'HOME': '/Users/b'}, .macOS),
       '/Users/b/Library/Application Support/Liquid',
     );
   });
@@ -35,36 +35,27 @@ void main() {
       ..gate = Completer();
     final shortcuts = await ShortcutController.load(store, host);
 
-    final first = shortcuts.change(ShortcutSettings.liquidKey());
+    final first = shortcuts.change(.liquidKey());
     final second = shortcuts.change(
-      ShortcutSettings.liquidKey().change(
-        Command.diff,
-        const Keys(LogicalKeyboardKey.keyE, liquid: true),
-      ),
+      .liquidKey().change(.diff, const Keys(.keyE, liquid: true)),
     );
     host.gate!.complete();
     await Future.wait([first, second]);
     expect(shortcuts.value.liquidKey, isFalse);
     expect((await store.load())!.liquidKey, isFalse);
     expect(
-      shortcuts.value.changed(Command.diff),
+      shortcuts.value.changed(.diff),
       isTrue,
       reason: 'the change itself stays',
     );
   });
 
   test('the Liquid key needs macOS 13 for its login item', () {
+    expect(liquidKeySupported(.macOS, 'Version 27.0 (Build 26A428)'), isTrue);
     expect(
-      liquidKeySupported(TargetPlatform.macOS, 'Version 27.0 (Build 26A428)'),
-      isTrue,
-    );
-    expect(
-      liquidKeySupported(
-        TargetPlatform.macOS,
-        'Version 12.7.6 (Build 21H1320)',
-      ),
+      liquidKeySupported(.macOS, 'Version 12.7.6 (Build 21H1320)'),
       isFalse,
     );
-    expect(liquidKeySupported(TargetPlatform.linux, '6.8.0'), isFalse);
+    expect(liquidKeySupported(.linux, '6.8.0'), isFalse);
   });
 }

@@ -1,30 +1,23 @@
 import 'dart:async';
 
-enum NotificationKind { input, completion }
-
-class ThreadObservation {
-  const ThreadObservation({
-    this.attention,
-    this.request,
-    this.failure,
-    this.finishedMs,
-    this.backgroundWake = false,
-  });
-
-  final String? attention;
-  final String? request;
-  final String? failure;
-  final int? finishedMs;
-  final bool backgroundWake;
+enum NotificationKind() {
+  input,
+  completion,
 }
+
+class const ThreadObservation({
+  final String? attention,
+  final String? request,
+  final String? failure,
+  final int? finishedMs,
+  final bool backgroundWake = false,
+});
 
 const backgroundWakePause = Duration(seconds: 5);
 
-class NotificationGate {
-  NotificationGate(this._notify);
-
-  final void Function(String thread, NotificationKind kind) _notify;
-
+class NotificationGate(
+  final void Function(String thread, NotificationKind kind) _notify,
+) {
   final _last = <String, ThreadObservation>{};
   final _handled = <String, int>{};
   final _failed = <String, String>{};
@@ -52,12 +45,12 @@ class NotificationGate {
     }
     final fresh = _attend(thread, prior, next);
     if (prior == null || archived) return;
-    if (fresh) return _notify(thread, NotificationKind.input);
+    if (fresh) return _notify(thread, .input);
     final at = next.finishedMs;
     if (at == null || at <= (_handled[thread] ?? -1)) return;
     if (next.backgroundWake) return _wait(thread, at);
     _handled[thread] = at;
-    _notify(thread, NotificationKind.completion);
+    _notify(thread, .completion);
   }
 
   bool _attend(
@@ -84,7 +77,7 @@ class NotificationGate {
     timer: Timer(backgroundWakePause, () {
       _waiting.remove(thread);
       _handled[thread] = at;
-      _notify(thread, NotificationKind.completion);
+      _notify(thread, .completion);
     }),
   );
 

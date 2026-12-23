@@ -1,10 +1,9 @@
 import '../rust/api/reader.dart';
 
-class KeptRead<T> {
-  KeptRead(this._reader, this._of);
-
-  final BridgeReader _reader;
-  final List<T> Function(BridgePart part) _of;
+class KeptRead<T>(
+  final BridgeReader _reader,
+  final List<T> Function(BridgePart part) _of,
+) {
   var _items = <T>[];
   Future<void> _last = Future.value();
 

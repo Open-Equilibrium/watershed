@@ -1,8 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/database.dart';
-import 'package:liquid/src/rust/api/workspace.dart';
 
 import 'focus_kit.dart';
 import 'page_kit.dart';
@@ -18,7 +16,7 @@ void main() {
     tester.testTextInput.updateEditingValue(
       TextEditingValue(
         text: text,
-        selection: TextSelection.collapsed(offset: text.length),
+        selection: .collapsed(offset: text.length),
       ),
     );
     await tester.pumpAndSettle();
@@ -37,14 +35,14 @@ void main() {
 
     await tap(tester, amountTotal);
     await tap(tester, inMenu(find.text('Sum')));
-    final set = kit.applied(BridgeMutationKind.setTabTotal).single;
+    final set = kit.applied(.setTabTotal).single;
     expect((set.field, set.total), ('amount', BridgeTotal.sum));
     expectNone(kit.inTable(find.text('Sum ')));
     expectOne(kit.inTable(find.textContaining('180.2')));
 
     await tap(tester, amountTotal);
     await tap(tester, inMenu(find.text('None')));
-    expect(kit.applied(BridgeMutationKind.setTabTotal).last.total, isNull);
+    expect(kit.applied(.setTabTotal).last.total, isNull);
     expectNone(kit.inTable(find.textContaining('180.2')));
   });
 
@@ -63,13 +61,13 @@ void main() {
         ),
       )).controller.text;
       await type(tester, '=SUM(Am');
-      await key(tester, LogicalKeyboardKey.tab);
+      await key(tester, .tab);
       await type(tester, '${typed()}) / COUNT(Am');
-      await key(tester, LogicalKeyboardKey.tab);
+      await key(tester, .tab);
       await type(tester, '${typed()})');
-      await key(tester, LogicalKeyboardKey.enter);
+      await key(tester, .enter);
 
-      final set = kit.applied(BridgeMutationKind.setTabTotal).single;
+      final set = kit.applied(.setTabTotal).single;
       expect(
         (set.field, set.total, set.text),
         ('amount', BridgeTotal.formula, formula),

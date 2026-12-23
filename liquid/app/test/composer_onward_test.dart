@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/chat_settings.dart';
 import 'package:liquid/src/rust/api/thread.dart';
@@ -25,7 +24,7 @@ void main() {
       final sent = chat.state.thread;
       final starting = chat.host.gates['start'] = Completer<void>();
       await chat.type('Run the build');
-      await chat.press(LogicalKeyboardKey.enter, option: option);
+      await chat.press(.enter, option: option);
       expect(starts(chat), hasLength(1));
       expect(chat.state.thread, isNot(same(sent)));
       expect(chat.state.thread.startRoot.value, acmeRoot);
@@ -47,7 +46,7 @@ void main() {
     final sent = chat.state.thread;
     chat.host.openError = 'the host is busy';
     await chat.type('Run the build');
-    await chat.press(LogicalKeyboardKey.enter);
+    await chat.press(.enter);
     expect(chat.draft.text, isEmpty);
     expectOne(find.text('Background task failed: the host is busy'));
     await tap(tester, find.text('Open draft'));
@@ -61,12 +60,12 @@ void main() {
     final first = chat.session;
     chat.host.session = FakeSession(id: 'thread-2');
     await chat.type('Run the build');
-    await chat.press(LogicalKeyboardKey.enter);
+    await chat.press(.enter);
     expect(ChatBench.actionsOf(first), ['send Run the build']);
     expect(chat.state.open.value.thread, 'thread-2');
 
     await chat.type('Add a test');
-    await chat.press(LogicalKeyboardKey.enter);
+    await chat.press(.enter);
     expect(chat.state.thread.draft, isTrue);
     expect(chat.state.thread.startRoot.value, acmeRoot);
   });
@@ -87,22 +86,22 @@ void main() {
     );
     chat.state.composerDrafts.replyTo(reply);
     await chat.type('Why?');
-    await chat.press(LogicalKeyboardKey.keyS);
+    await chat.press(.keyS);
     expect(chat.draft.text, isEmpty);
     expectNone(find.text('Replying to'));
-    await chat.press(LogicalKeyboardKey.keyS);
+    await chat.press(.keyS);
     expect(chat.draft.text, 'Why?');
     expectOne(find.text('Replying to'));
 
     first.sendError = 'offline';
-    await chat.press(LogicalKeyboardKey.enter);
+    await chat.press(.enter);
     expect(chat.state.open.value.thread, 'thread-1');
     expect(chat.draft.text, 'Why?');
     expectOne(find.text('Replying to'));
 
     first.sendError = null;
     chat.host.session = FakeSession(id: 'thread-2');
-    await chat.press(LogicalKeyboardKey.enter);
+    await chat.press(.enter);
     expect(
       ChatBench.actionsOf(first).last,
       'send ${assistantCitationLink(reply)} Why?',
@@ -128,7 +127,7 @@ void main() {
       ],
     );
     await chat.type('Run the build');
-    await chat.press(LogicalKeyboardKey.enter);
+    await chat.press(.enter);
     expect(chat.state.thread.draft, isTrue);
     expect(chat.state.thread.startRoot.value, acmeRoot);
   });
@@ -140,7 +139,7 @@ void main() {
     );
     final sending = chat.session.gates['send'] = Completer<void>();
     await chat.type('Run the build');
-    await chat.press(LogicalKeyboardKey.enter);
+    await chat.press(.enter);
     chat.host.threadList = [
       threadOf('thread-1'),
       threadOf('thread-2', placement: settled),
@@ -168,7 +167,7 @@ void main() {
         threads: [threadOf('thread-1'), threadOf('thread-2')],
       );
       await chat.type('Run the build');
-      await chat.press(LogicalKeyboardKey.enter, option: true);
+      await chat.press(.enter, option: true);
       expect(chat.actions, [sent]);
       expect(starts(chat), isEmpty);
       expect(chat.state.thread.draft, isTrue);
@@ -182,14 +181,14 @@ void main() {
       'opened while it sends', (tester) async {
     final chat = await showTwoThreads(tester);
     await tap(tester, chat.composer);
-    await chat.press(LogicalKeyboardKey.enter, option: true);
+    await chat.press(.enter, option: true);
     expect(chat.state.open.value.thread, 'thread-1');
     expect(chat.actions, isEmpty);
 
     final first = chat.session;
     final sending = first.gates['send'] = Completer<void>();
     await chat.type('Run the build');
-    await chat.press(LogicalKeyboardKey.enter, option: true);
+    await chat.press(.enter, option: true);
     expect(chat.state.open.value.thread, 'thread-1');
     await chat.open('thread-2');
     sending.complete();
@@ -203,13 +202,13 @@ void main() {
     final chat = await showTwoThreads(tester);
     chat.session.failures['send'] = 'the host is busy';
     await chat.type('Run the build');
-    await chat.press(LogicalKeyboardKey.enter);
+    await chat.press(.enter);
     expect(chat.state.open.value.thread, 'thread-1');
     expect(chat.draft.text, 'Run the build');
 
     chat.session.failures.clear();
     final sending = chat.session.gates['send'] = Completer<void>();
-    await chat.press(LogicalKeyboardKey.enter);
+    await chat.press(.enter);
     chat.state.newSession(start: (address: null, root: '/work/other'));
     sending.complete();
     await tester.pumpAndSettle();
@@ -220,9 +219,7 @@ void main() {
       'messages queue', (tester) async {
     final chat = await showChat(
       tester,
-      chat: ChatSettingsController(
-        const ChatSettings(followUp: FollowUp.queue),
-      ),
+      chat: ChatSettingsController(const ChatSettings(followUp: .queue)),
       transcript: [userMessage(1, 'Run the build')],
       turns: [
         runningTurn(1),
@@ -231,7 +228,7 @@ void main() {
       ],
     );
     await tap(tester, chat.composer);
-    await chat.press(LogicalKeyboardKey.enter);
+    await chat.press(.enter);
     expect(chat.actions, ['send now 2']);
   });
 }

@@ -14,9 +14,8 @@ import 'fake_backend.dart';
 
 final _looked = <int>{};
 
-class _Watched extends ItemView {
-  _Watched({required super.id, required super.kind, required super.turn});
-
+class _Watched({required super.id, required super.kind, required super.turn})
+    extends ItemView {
   @override
   BridgeItemKind get kind {
     _looked.add(turn);
@@ -28,7 +27,7 @@ ShownChat _read(
   ShownChat? before,
   ChatLog log,
   List<BridgeTurn> turns, {
-  ToolCallVisibility visibility = ToolCallVisibility.showAll,
+  ToolCallVisibility visibility = .showAll,
   Set<int> limited = const {},
   Set<int> unfolded = const {},
   List<BridgeMention> mentions = const [],
@@ -96,9 +95,7 @@ void main() {
       for (var turn = 1; turn <= 50; turn++)
         turnOf(
           turn,
-          status: turn == 50
-              ? BridgeTurnStatus.running
-              : BridgeTurnStatus.completed,
+          status: turn == 50 ? .running : .completed,
           startedMs: turn * 10,
           endedMs: turn * 10 + 5,
           checkpoint: turn < 50,
@@ -109,9 +106,7 @@ void main() {
         for (var index = 0; index < 40; index++)
           _Watched(
             id: turn.number * 100 + index,
-            kind: index == 0
-                ? BridgeItemKind.userMessage
-                : BridgeItemKind.commandExecution,
+            kind: index == 0 ? .userMessage : .commandExecution,
             turn: turn.number,
           ),
     ];
@@ -125,9 +120,7 @@ void main() {
     expect(_looked, {50});
 
     _looked.clear();
-    log.add(
-      _Watched(id: 9000, kind: BridgeItemKind.commandExecution, turn: 50),
-    );
+    log.add(_Watched(id: 9000, kind: .commandExecution, turn: 50));
     final added = _read(touched, log, turns);
     expect(_looked, {50});
     expect(added.items, hasLength(before.items.length + 1));
@@ -141,9 +134,7 @@ void main() {
 
   test('an unchanged turn keeps its row at the end', () {
     final turns = [turnOf(1, checkpoint: true, endedMs: 5)];
-    final log = ChatLog([
-      ItemView(id: 1, kind: BridgeItemKind.userMessage, turn: 1),
-    ], turns);
+    final log = ChatLog([ItemView(id: 1, kind: .userMessage, turn: 1)], turns);
     final end = log.items.last;
     expect(end.turnEnd, turns.single);
     log.showTurns([turnOf(1, checkpoint: true, endedMs: 5)]);
@@ -170,7 +161,7 @@ void _random(Random random, String reason) {
     endedMs: number * 10 + random.nextInt(9),
     checkpoint: random.nextBool(),
   );
-  var turns = [turn(1, BridgeTurnStatus.running)];
+  var turns = [turn(1, .running)];
   var visibility = ToolCallVisibility.showAll;
   var limited = <int>{};
   var mentions = <BridgeMention>[];
@@ -204,14 +195,12 @@ void _random(Random random, String reason) {
           files: const [],
           sizes: const [],
           steps: const [],
-          opening: BridgeOpening.none,
+          opening: .none,
           warning: false,
-          event: view.kind != BridgeItemKind.event
+          event: view.kind != .event
               ? null
               : BridgeChatEvent(
-                  kind: random.nextBool()
-                      ? BridgeChatEventKind.subagent
-                      : BridgeChatEventKind.compaction,
+                  kind: random.nextBool() ? .subagent : .compaction,
                   state:
                       BridgeChatEventState.values[random.nextInt(
                         BridgeChatEventState.values.length,
@@ -235,11 +224,9 @@ void _random(Random random, String reason) {
         ];
         turns.last = turn(
           turns.length,
-          random.nextBool()
-              ? BridgeTurnStatus.completed
-              : BridgeTurnStatus.aborted,
+          random.nextBool() ? .completed : .aborted,
         );
-        turns.add(turn(turns.length + 1, BridgeTurnStatus.running));
+        turns.add(turn(turns.length + 1, .running));
         log.showTurns(turns);
       case 9:
         final number = 1 + random.nextInt(turns.length);

@@ -116,6 +116,7 @@ def render(css):
         raise ValueError("light and dark themes must define the same tokens")
     lines = [
         "// Generated from docs/design/tokens.css by scripts/design_tokens.py. Do not edit.",
+        "// ignore_for_file: type=lint",
         "",
         "import 'package:flutter/animation.dart';",
         "import 'package:flutter/painting.dart';",

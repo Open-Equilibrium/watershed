@@ -17,25 +17,18 @@ const _maxColumn = 320.0;
 const _measuredRows = 20;
 const _rowHeight = 29.0;
 
-class FileTable extends StatefulWidget {
-  const FileTable({
-    super.key,
-    required this.name,
-    required this.text,
-    required this.delimiter,
-    required this.find,
-  });
-
-  final String name;
-  final String text;
-  final String delimiter;
-  final FileFind find;
-
+class const FileTable({
+  super.key,
+  required final String name,
+  required final String text,
+  required final String delimiter,
+  required final FileFind find,
+}) extends StatefulWidget {
   @override
   State<FileTable> createState() => _FileTableState();
 }
 
-class _FileTableState extends State<FileTable> {
+class _FileTableState() extends State<FileTable> {
   static final _number = NumberFormat.decimalPattern('en_US');
 
   final _across = ScrollController();
@@ -104,10 +97,10 @@ class _FileTableState extends State<FileTable> {
     String count(int count, String noun) =>
         '${_number.format(count)} $noun${count == 1 ? '' : 's'}';
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      crossAxisAlignment: .stretch,
       children: [
         Container(
-          padding: const EdgeInsets.symmetric(
+          padding: const .symmetric(
             horizontal: WsMetrics.space3,
             vertical: WsMetrics.space2,
           ),
@@ -120,7 +113,7 @@ class _FileTableState extends State<FileTable> {
         ),
         if (_read.columnsCut)
           Container(
-            padding: const EdgeInsets.symmetric(
+            padding: const .symmetric(
               horizontal: WsMetrics.space3,
               vertical: WsMetrics.space2,
             ),
@@ -151,7 +144,7 @@ class _FileTableState extends State<FileTable> {
             controller: _across,
             child: SingleChildScrollView(
               controller: _across,
-              scrollDirection: Axis.horizontal,
+              scrollDirection: .horizontal,
               child: SizedBox(
                 width: width,
                 child: ListenableBuilder(
@@ -162,7 +155,7 @@ class _FileTableState extends State<FileTable> {
                     final last = _columnAt(left + box.maxWidth) + 1;
                     Widget row(int index) => _row(ws, index, left, first, last);
                     return Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      crossAxisAlignment: .stretch,
                       children: [
                         row(0),
                         Expanded(
@@ -202,9 +195,9 @@ class _FileTableState extends State<FileTable> {
       child: Stack(
         children: [
           Padding(
-            padding: EdgeInsets.only(left: _numbers + _lefts[first]),
+            padding: .only(left: _numbers + _lefts[first]),
             child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
+              crossAxisAlignment: .start,
               children: [
                 for (
                   var column = first;
@@ -228,8 +221,8 @@ class _FileTableState extends State<FileTable> {
             width: _numbers,
             child: SelectionContainer.disabled(
               child: Container(
-                alignment: Alignment.topRight,
-                padding: const EdgeInsets.symmetric(
+                alignment: .topRight,
+                padding: const .symmetric(
                   horizontal: WsMetrics.space2,
                   vertical: _padding,
                 ),
@@ -266,15 +259,15 @@ class _FileTableState extends State<FileTable> {
           ? span
           : markedText(span, found.ranges, found.active, ws.warning),
       maxLines: header ? 1 : null,
-      overflow: header ? TextOverflow.ellipsis : null,
+      overflow: header ? .ellipsis : null,
       style: smallStyle(
         ws.text,
         header ? WsMetrics.fwMedium : null,
-      ).copyWith(fontFeatures: const [FontFeature.tabularFigures()]),
+      ).copyWith(fontFeatures: const [.tabularFigures()]),
     );
     return Container(
       width: width,
-      padding: const EdgeInsets.symmetric(
+      padding: const .symmetric(
         horizontal: WsMetrics.space3,
         vertical: _padding,
       ),
