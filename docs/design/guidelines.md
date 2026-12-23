@@ -35,7 +35,7 @@ Everything an agent or AI made or changed and a person has not yet settled carri
 
 - **Look:** a 1 px edge (`seam`) with a soft glow (`seam-glow`, `seam-blur`). The glowing edge says “comes from AI” and stays until Keep, Revert, Apply or Discard. Under Increase Contrast it is solid `tide` without glow.
 - **Light:** one light (`seam-light`, `tide` to `seam-tip`) runs around it once in `motion-seam` and says “new since you were last here”. It runs once per change, the first time this person sees it on this device: at once for a change made in view, else when its place is opened and the thing is really on screen. All new ones on screen run together; with reduced motion none runs.
-- **Place:** around the smallest whole thing that changed: a Block; a cell's value, its tag, or the empty cell; an added row; a row's card on a board or calendar; a field on a row's Page; the line naming removed rows; the banner of a created Page; an App's draft row, and its frame in the Chat (neutral once applied); a script's code. Marks on words, such as a changed line of code, stay inside the text.
+- **Place:** around the smallest whole thing that changed: a Block; a cell's value, its tag, or the empty cell; an added row; a row's card on a board or calendar; a field or the title on a row's Page, or all its fields when the row was added; the line naming removed rows; the banner of a created Page; an App's draft row, and its frame in the Chat (neutral once applied); a script's code. Marks on words, such as a changed line of code, stay inside the text.
 - **Code:** only the shared `LightSeam` widget draws it; a test fails when Tide's violet edges anything else.
 
 ## Patterns

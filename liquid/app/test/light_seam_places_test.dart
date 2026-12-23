@@ -45,6 +45,49 @@ Future<PageKit> _table(WidgetTester tester) async {
   return kit;
 }
 
+Future<TicketKit> _tickets(
+  WidgetTester tester, {
+  BridgeLayout layout = .table,
+}) async {
+  final kit = TicketKit();
+  await kit.showTickets(tester, written: {'t1': 'Steps'}, layout: layout);
+  final held = kit.fake.databases[kit.tickets]!;
+  kit.fake.databases[kit.tickets] = BridgeDatabase(
+    name: held.name,
+    fields: [
+      ...held.fields,
+      const BridgeField(
+        id: 'agent',
+        name: 'Agent',
+        kind: BridgeFieldKind.agent,
+        options: [],
+        formula: '',
+      ),
+    ],
+  );
+  kit.fake.announce(
+    BridgeResource(kind: BridgeResourceKind.table, block: kit.tickets),
+  );
+  await tester.pumpAndSettle();
+  return kit;
+}
+
+Future<TicketKit> _rowPage(
+  WidgetTester tester,
+  List<BridgeReviewMark> Function(TicketKit kit) marks,
+) async {
+  final kit = await _tickets(tester);
+  final page = kit.pageOf('t1');
+  kit.fake.pending.add(pendingOf(kit, 'a1', 'Changed', pages: [page]));
+  kit.fake.reviewMarksOf[page] = BridgeReviewMarks(
+    created: null,
+    marks: marks(kit),
+  );
+  await kit.openRow(tester, kit.tickets, 't1');
+  await announce(tester, kit);
+  return kit;
+}
+
 String _text(PageKit kit) => kit.fake.views[kit.page]![0].block;
 
 String _expenses(PageKit kit) => kit.fake.views[kit.page]![1].block;
@@ -150,18 +193,63 @@ void main() {
   testWidgets('a row’s Page shows the seam around the changed field', (
     tester,
   ) async {
-    final kit = TicketKit();
-    await kit.showTickets(tester, written: {'t1': 'Steps'});
-    final page = kit.pageOf('t1');
-    kit.fake.pending.add(pendingOf(kit, 'a1', 'Changed', pages: [page]));
-    kit.fake.reviewMarksOf[page] = BridgeReviewMarks(
-      created: null,
-      marks: [_mark(.cell, 'a1', kit.tickets, row: 't1', field: 'status')],
+    await _rowPage(
+      tester,
+      (kit) => [_mark(.cell, 'a1', kit.tickets, row: 't1', field: 'status')],
     );
-    await kit.openRow(tester, kit.tickets, 't1');
-    await announce(tester, kit);
     expect(seams, findsOneWidget);
     expect(seamOver(find.text('Open')), findsOneWidget);
+  });
+
+  testWidgets('a row’s Page shows the seam around its title and its Agent '
+      'field', (tester) async {
+    final kit = await _rowPage(
+      tester,
+      (kit) => [
+        _mark(.cell, 'a1', kit.tickets, row: 't1', field: 'title'),
+        _mark(.cell, 'a1', kit.tickets, row: 't1', field: 'agent'),
+      ],
+    );
+    expect(seams, findsNWidgets(2));
+    expect(seamOver(find.byKey(const Key('page-title'))), findsOneWidget);
+    expect(seamOver(find.text('Not assigned')), findsOneWidget);
+    expect(kit.titleShown(tester), 'CSV export breaks');
+  });
+
+  testWidgets('a row an agent added shows one seam around its fields', (
+    tester,
+  ) async {
+    await _rowPage(
+      tester,
+      (kit) => [_mark(.row, 'a1', kit.tickets, row: 't1')],
+    );
+    expect(seams, findsOneWidget);
+    final row = tester.getRect(find.byKey(const Key('review row t1')));
+    for (final field in ['Status', 'Not assigned']) {
+      expect(row.contains(tester.getCenter(find.text(field))), isTrue);
+    }
+  });
+
+  testWidgets('the open card shows the seam around its title and Agent field', (
+    tester,
+  ) async {
+    final kit = await _tickets(tester, layout: .board);
+    _change(kit, 'a1', [
+      _mark(.cell, 'a1', kit.tickets, row: 't1', field: 'title'),
+      _mark(.cell, 'a1', kit.tickets, row: 't1', field: 'agent'),
+    ]);
+    await announce(tester, kit);
+    await tester.tap(find.byKey(const Key('board card')).first);
+    await tester.pumpAndSettle();
+    final popover = find.byKey(const Key('row popover'));
+    final inside = find.descendant(of: popover, matching: seams);
+    expect(inside, findsNWidgets(2));
+    final title = find.descendant(
+      of: popover,
+      matching: find.widgetWithText(TextField, 'CSV export breaks'),
+    );
+    expect(find.ancestor(of: title, matching: seams), findsOneWidget);
+    expect(seamOver(find.text('Not assigned')), findsOneWidget);
   });
 
   testWidgets('a Page an agent created shows the seam around its banner', (

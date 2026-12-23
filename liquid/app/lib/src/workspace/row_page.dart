@@ -11,6 +11,7 @@ import '../session/agents_state.dart' show HostAgent;
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'agent_review.dart';
 import 'block_insert.dart';
 import 'cell_values.dart';
 import 'follow.dart';
@@ -224,6 +225,18 @@ class _RowPageState extends State<RowPage> {
       },
       row: (
         written: place.written,
+        titled: (context, title) => first == null
+            ? title
+            : reviewedCell(
+                context,
+                _table,
+                _rowId,
+                first.id,
+                title,
+                kind: first.kind,
+                value: null,
+                fills: true,
+              ),
         fields: (context, intoText) =>
             _fields(context, database, row, intoText),
         start: _start,

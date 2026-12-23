@@ -279,13 +279,15 @@ Widget reviewedCell(
   Widget child, {
   required BridgeFieldKind kind,
   required BridgeCell? value,
+  bool fills = false,
 }) {
   final review = ReviewScope.of(context);
   if (review == null) return child;
   final cell = review.cell(table, row, field);
   final mark = cell ?? review.row(table, row);
   if (mark == null) return child;
-  final empty = kind != .checkbox && (value == null || value.kind == .empty);
+  final empty =
+      !fills && kind != .checkbox && (value == null || value.kind == .empty);
   final tag = kind == .select && !empty;
   return Tooltip(
     key: ValueKey('review cell $row $field'),

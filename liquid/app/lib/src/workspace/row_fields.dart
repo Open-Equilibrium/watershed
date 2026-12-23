@@ -396,14 +396,21 @@ class _RowFieldsState extends State<RowFields> {
         row: widget.row,
         field: field,
       ),
-      BridgeFieldKind.agent => AgentCell(
-        state: _data.views.state,
-        table: _data.block,
-        row: widget.row.id,
-        title: rowTitle(widget.row, _data.database),
-        worker: workerOn(widget.row),
-        onRemove: () => _write(field, emptyValue),
-        empty: Text('Not assigned', style: compactStyle(context.ws.textFaint)),
+      BridgeFieldKind.agent => _reviewed(
+        field,
+        held,
+        AgentCell(
+          state: _data.views.state,
+          table: _data.block,
+          row: widget.row.id,
+          title: rowTitle(widget.row, _data.database),
+          worker: workerOn(widget.row),
+          onRemove: () => _write(field, emptyValue),
+          empty: Text(
+            'Not assigned',
+            style: compactStyle(context.ws.textFaint),
+          ),
+        ),
       ),
       BridgeFieldKind.formula || BridgeFieldKind.file => _shown(field, held),
     };
@@ -413,7 +420,7 @@ class _RowFieldsState extends State<RowFields> {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
-    return Column(
+    final fields = Column(
       mainAxisSize: MainAxisSize.min,
       children: [
         for (final field in widget.fields)
@@ -452,6 +459,19 @@ class _RowFieldsState extends State<RowFields> {
               ],
             ),
           ),
+      ],
+    );
+    final added = reviewedRow(context, _data.block, widget.row.id);
+    if (added == null) return fields;
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        fields,
+        Positioned.fill(
+          left: -WsMetrics.space2,
+          right: -WsMetrics.space2,
+          child: added,
+        ),
       ],
     );
   }
