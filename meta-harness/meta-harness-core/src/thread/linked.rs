@@ -11,11 +11,12 @@ use tokio::time::Instant;
 use super::record::{ended, turns};
 use super::requests::pending;
 use super::stream::{apply, item_id, restore, snapshot};
-use super::{BACKLOG, CommandOutputFrame, CommandOutputKind, Snapshot, State, Thread, ThreadEvent};
+use super::{CommandOutputFrame, CommandOutputKind, Snapshot, State, Thread, ThreadEvent};
 use super::{Projection, Turn};
+use crate::backlog::{self, MOST_BYTES, backlog};
 use crate::event::{AgentEvent, ItemId};
 use crate::t3::{Client, Failure, Subscription, size, unfinished};
-use crate::util::lock;
+use crate::util::{json_size, lock};
 
 const MOST_PAGES: usize = 16;
 const ITEM: &str = "turn-item.updated";
@@ -30,7 +31,7 @@ pub(crate) struct Limits {
 pub(crate) const LIMITS: Limits = Limits {
     retry: Duration::from_secs(15),
     items: 4_000,
-    bytes: 8 * 1024 * 1024,
+    bytes: MOST_BYTES,
 };
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
@@ -87,9 +88,11 @@ pub enum LinkedThreadFrame {
 pub(super) type LinkedThreads =
     Arc<Mutex<HashMap<(String, String), mpsc::WeakUnboundedSender<Ask>>>>;
 
+type Viewer = backlog::Sender<LinkedThreadFrame>;
+
 pub(super) enum Ask {
     Follow {
-        frames: mpsc::Sender<LinkedThreadFrame>,
+        frames: Viewer,
         through: Option<String>,
     },
     Earlier,
@@ -97,7 +100,7 @@ pub(super) enum Ask {
 }
 
 pub struct LinkedThreadFrames {
-    frames: mpsc::Receiver<LinkedThreadFrame>,
+    frames: backlog::Receiver<LinkedThreadFrame>,
     _asks: mpsc::UnboundedSender<Ask>,
 }
 
@@ -134,7 +137,7 @@ impl Thread {
         let mut read = lock(&self.linked);
         read.retain(|_, asks| asks.strong_count() > 0);
         let key = (environment.to_owned(), thread.to_owned());
-        let (frames, receiver) = mpsc::channel(BACKLOG);
+        let (frames, receiver) = backlog(limits.bytes);
         let mut follow = Ask::Follow { frames, through };
         if let Some(asks) = read.get(&key).and_then(mpsc::WeakUnboundedSender::upgrade) {
             match asks.send(follow) {
@@ -271,9 +274,9 @@ struct Reader {
     limits: Limits,
     link: Link,
     state: State,
-    changes: mpsc::Receiver<ThreadEvent>,
-    viewers: Vec<mpsc::Sender<LinkedThreadFrame>>,
-    joining: Vec<mpsc::Sender<LinkedThreadFrame>>,
+    changes: backlog::Receiver<ThreadEvent>,
+    viewers: Vec<Viewer>,
+    behind: Vec<Viewer>,
     told: (Option<EarlierTurns>, Option<LinkedThreadFailure>),
     failure: Option<LinkedThreadFailure>,
     wanted: Vec<String>,
@@ -294,7 +297,7 @@ impl Reader {
             records: state.projection.weight(),
             state,
             viewers: Vec::new(),
-            joining: Vec::new(),
+            behind: Vec::new(),
             told: (None, None),
             failure: None,
             wanted: Vec::new(),
@@ -337,7 +340,7 @@ impl Reader {
                 let new = through.filter(|id| !self.wanted.contains(id));
                 self.wanted.extend(new);
                 self.recover();
-                self.joining.push(frames);
+                self.behind.push(frames);
                 if !matches!(self.link, Link::Open(_)) {
                     self.open().await;
                 }
@@ -398,12 +401,26 @@ impl Reader {
             }
         };
         self.told = (Some(earlier), self.failure.clone());
-        self.viewers.retain(|viewer| sent(viewer, &frames));
-        if !self.joining.is_empty() {
-            let whole = self.whole();
-            let joining = self.joining.drain(..);
-            self.viewers
-                .extend(joining.filter(|viewer| sent(viewer, &whole)));
+        let frames: Vec<_> = frames
+            .into_iter()
+            .map(|frame| {
+                let bytes = json_size(&frame);
+                (frame, bytes)
+            })
+            .collect();
+        self.viewers.retain(|viewer| !viewer.is_closed());
+        let slow = self
+            .viewers
+            .extract_if(.., |viewer| !viewer.send_all(&frames));
+        self.behind.extend(slow);
+        if !self.behind.is_empty() {
+            let whole = self.whole().into_iter().map(|frame| (frame, 0));
+            let whole: Vec<_> = whole.collect();
+            for viewer in &self.behind {
+                viewer.clear();
+                viewer.send_all(&whole);
+            }
+            self.viewers.append(&mut self.behind);
         }
     }
 
@@ -519,7 +536,7 @@ impl Reader {
 
     fn changed(&mut self, mut moved: bool) -> News {
         let (mut frames, mut turned) = (Vec::new(), false);
-        while let Ok(change) = self.changes.try_recv() {
+        while let Some(change) = self.changes.try_recv() {
             match change.event {
                 AgentEvent::RolledBack => moved = true,
                 AgentEvent::TurnStarted { .. }
@@ -783,11 +800,6 @@ async fn answered(page: &mut Option<Loading>) -> Result<Value, String> {
     }
 }
 
-fn sent(viewer: &mpsc::Sender<LinkedThreadFrame>, frames: &[LinkedThreadFrame]) -> bool {
-    let mut frames = frames.iter().cloned();
-    !viewer.is_closed() && frames.all(|frame| viewer.try_send(frame).is_ok())
-}
-
 fn weight_of(updates: &Updates) -> (usize, usize) {
     let sizes = updates.iter().map(|(id, kept)| id.len() + kept.size);
     (updates.len(), sizes.sum())
@@ -797,8 +809,8 @@ fn lowest<'a>(items: impl Iterator<Item = &'a Value>) -> Option<u64> {
     items.filter_map(|item| item["ordinal"].as_u64()).min()
 }
 
-fn attended(state: &mut State) -> mpsc::Receiver<ThreadEvent> {
-    let (changes, receiver) = mpsc::channel(BACKLOG);
+fn attended(state: &mut State) -> backlog::Receiver<ThreadEvent> {
+    let (changes, receiver) = backlog(usize::MAX);
     state.subscribers = vec![changes];
     receiver
 }

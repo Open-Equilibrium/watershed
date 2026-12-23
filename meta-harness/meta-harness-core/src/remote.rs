@@ -13,7 +13,8 @@ use tokio_tungstenite::tungstenite::handshake::client::Request;
 use tokio_tungstenite::tungstenite::http::{HeaderValue, Response, StatusCode};
 
 use crate::api::{self, Call, Reply};
-use crate::util::{IDLE, TIMEOUT, lock};
+use crate::backlog::{self, MOST_BYTES, backlog};
+use crate::util::{IDLE, TIMEOUT, json_size, lock};
 
 pub(crate) mod account;
 macro_rules! calls {
@@ -38,8 +39,6 @@ impl LineageChanges {
         self.0.changed().await.is_some()
     }
 }
-
-const BACKLOG: usize = 4096;
 
 const LOST_CALL: &str =
     "Meta-Harness closed the connection before it answered; the call was not sent again";
@@ -130,7 +129,7 @@ enum Waiter {
     Call(oneshot::Sender<Result<Value, String>>),
     Stream {
         first: Option<oneshot::Sender<Result<Value, String>>>,
-        items: mpsc::Sender<Value>,
+        items: backlog::Sender<Value>,
         failed: oneshot::Sender<String>,
     },
 }
@@ -324,11 +323,7 @@ impl Host {
             stream,
             api::Stream::Preview { .. } | api::Stream::BrowserView { .. }
         );
-        let (items, receiver) = mpsc::channel(if credited {
-            api::PREVIEW_QUEUE
-        } else {
-            BACKLOG
-        });
+        let (items, receiver) = backlog(MOST_BYTES);
         let waiter = Waiter::Stream {
             first: Some(first),
             items,
@@ -492,7 +487,10 @@ fn deliver(
         }
         Reply::Item { id, item } => {
             let full = match waiters.get(&id) {
-                Some(Waiter::Stream { items, .. }) => items.try_send(item).is_err(),
+                Some(Waiter::Stream { items, .. }) => {
+                    let bytes = json_size(&item);
+                    !items.send(item, bytes)
+                }
                 _ => false,
             };
             if full {
@@ -524,7 +522,7 @@ impl Drop for WaiterGuard {
 }
 
 pub struct Stream<T> {
-    receiver: mpsc::Receiver<Value>,
+    receiver: backlog::Receiver<Value>,
     failure: oneshot::Receiver<String>,
     id: u64,
     link: Arc<Link>,

@@ -10,7 +10,7 @@ use futures_util::{SinkExt, StreamExt};
 use serde::Serialize;
 use serde_json::{Value, json};
 use tokio::net::{TcpListener, TcpStream};
-use tokio::sync::{Mutex, Semaphore, mpsc};
+use tokio::sync::{Mutex, OwnedSemaphorePermit, Semaphore, mpsc};
 use tokio::task::{AbortHandle, JoinHandle};
 use tokio_tungstenite::tungstenite::Message;
 use tokio_tungstenite::tungstenite::handshake::server::{ErrorResponse, Request, Response};
@@ -30,6 +30,7 @@ pub(crate) mod tools;
 use crate::api::{
     self, Call, Checkout, HostCall, HostsCall, ProjectCall, Reply, Stream, ThreadCall,
 };
+use crate::backlog::{self, MOST_BYTES};
 use crate::config::{Homes, provider_instances};
 use crate::hosts::{self, Access, Links};
 use crate::store::{Store, now_ms};
@@ -360,11 +361,11 @@ async fn converse(
     mut revocations: tokio::sync::broadcast::Receiver<String>,
 ) {
     let (mut sink, mut frames) = socket.split();
-    let (out, mut outgoing) = mpsc::channel::<Message>(OUTGOING);
+    let (out, mut outgoing) = Outgoing::new();
     let mut tasks = tokio::task::JoinSet::new();
     let stopped = stopping.clone();
     tasks.spawn(async move {
-        while let Some(message) = outgoing.recv().await {
+        while let Some((message, _room)) = outgoing.recv().await {
             if *stopped.borrow() || sink.send(message).await.is_err() {
                 break;
             }
@@ -387,7 +388,7 @@ async fn converse(
             if heard.elapsed() > IDLE {
                 break;
             }
-            let _ = out.try_send(Message::Ping(Vec::new().into()));
+            out.ping();
             continue;
         };
         let Some(Ok(frame)) = frame else { break };
@@ -462,6 +463,36 @@ async fn converse(
     tasks.abort_all();
 }
 
+type Unsent = (Message, OwnedSemaphorePermit);
+
+#[derive(Clone)]
+pub(crate) struct Outgoing {
+    messages: mpsc::Sender<Unsent>,
+    room: Arc<Semaphore>,
+}
+
+impl Outgoing {
+    pub(crate) fn new() -> (Self, mpsc::Receiver<Unsent>) {
+        let (messages, unsent) = mpsc::channel(OUTGOING);
+        let room = Arc::new(Semaphore::new(MOST_BYTES));
+        (Self { messages, room }, unsent)
+    }
+
+    async fn send(&self, message: Message) -> Result<(), ()> {
+        let bytes = message.len().min(MOST_BYTES) as u32;
+        let room = self.room.clone().acquire_many_owned(bytes).await;
+        let unsent = (message, room.map_err(|_| ())?);
+        self.messages.send(unsent).await.map_err(|_| ())
+    }
+
+    fn ping(&self) {
+        if let Ok(room) = self.room.clone().try_acquire_many_owned(0) {
+            let ping = Message::Ping(Vec::new().into());
+            let _ = self.messages.try_send((ping, room));
+        }
+    }
+}
+
 fn frame_of(reply: &Reply) -> Message {
     Message::Text(
         serde_json::to_string(reply)
@@ -471,7 +502,7 @@ fn frame_of(reply: &Reply) -> Message {
 }
 
 pub(crate) async fn answer(
-    out: &mpsc::Sender<Message>,
+    out: &Outgoing,
     id: u64,
     first: Value,
     items: impl futures_util::Stream<Item = Result<Value, String>>,
@@ -498,7 +529,7 @@ fn to(value: impl Serialize) -> Result<Value, String> {
 }
 
 pub(super) fn thread_items(
-    events: mpsc::Receiver<ThreadEvent>,
+    events: backlog::Receiver<ThreadEvent>,
     changed: tokio::sync::broadcast::Receiver<()>,
 ) -> impl futures_util::Stream<Item = Result<Value, String>> + Send {
     unfold((events, changed), |(mut events, mut changed)| async move {
@@ -987,7 +1018,7 @@ impl Session {
         &self,
         id: u64,
         stream: Stream,
-        out: &mpsc::Sender<Message>,
+        out: &Outgoing,
         credit: Arc<Credit>,
     ) -> Result<(), String> {
         if !self.caller.streams() {

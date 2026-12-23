@@ -379,7 +379,7 @@ fn keep_omitted(agent: &mut Value, before: &mut Value) {
 }
 
 pub(crate) fn size(value: &Value) -> usize {
-    value.to_string().len()
+    crate::util::json_size(value)
 }
 
 fn weigh(list: &[Value]) -> usize {

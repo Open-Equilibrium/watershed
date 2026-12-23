@@ -13,6 +13,7 @@ use super::setup::stopped_setup;
 use super::{ChatItem, Snapshot, State, ThreadActivity, ThreadEvent};
 use crate::event::{AgentEvent, ItemDetail, ItemId, RequestId, TurnId};
 use crate::t3::{Change, Projection};
+use crate::util::json_size;
 
 pub(super) fn item_id(items: &mut HashMap<String, ItemId>, forgotten: u64, id: &Value) -> ItemId {
     let next = ItemId(forgotten + items.len() as u64 + 1);
@@ -105,16 +106,22 @@ fn update_activity(state: &mut State) -> bool {
 }
 
 fn tell(state: &mut State, events: &[AgentEvent]) {
+    if state.subscribers.is_empty() {
+        return;
+    }
     let sequence = state.sequence;
+    let events = events.iter().cloned().map(|event| {
+        let told = ThreadEvent { sequence, event };
+        let bytes = json_size(&told);
+        (told, bytes)
+    });
+    let events: Vec<_> = events.collect();
     state.subscribers.retain(|subscriber| {
-        events.iter().all(|event| {
-            subscriber
-                .try_send(ThreadEvent {
-                    sequence,
-                    event: event.clone(),
-                })
-                .is_ok()
-        })
+        let keeps_up = subscriber.send_all(&events);
+        if !keeps_up {
+            subscriber.clear();
+        }
+        keeps_up
     });
 }
 

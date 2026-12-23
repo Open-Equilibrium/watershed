@@ -3,9 +3,10 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
 use serde_json::{Value, json};
-use tokio::sync::{mpsc, watch};
+use tokio::sync::watch;
 use tokio::task::JoinHandle;
 
+use crate::backlog::{self, MOST_BYTES, backlog};
 use crate::event::{
     AgentEvent, Attached, ItemDetail, ItemId, ItemKind, ItemStatus, PendingRequest, TurnId,
 };
@@ -64,8 +65,6 @@ mod preview;
 fn decode<T: serde::de::DeserializeOwned>(value: Value) -> Result<T, String> {
     serde_json::from_value(value).map_err(|e| format!("T3 sent a thread handoff unexpectedly: {e}"))
 }
-
-const BACKLOG: usize = 4096;
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
 pub struct ThreadEvent {
@@ -142,7 +141,7 @@ struct State {
     sequence: u64,
     items: HashMap<String, ItemId>,
     forgotten: u64,
-    subscribers: Vec<mpsc::Sender<ThreadEvent>>,
+    subscribers: Vec<backlog::Sender<ThreadEvent>>,
     ended: bool,
     metadata: u64,
     lineage: watch::Sender<()>,
@@ -309,8 +308,8 @@ impl Thread {
         self.thread_text("/linkOrigin/sessionId")
     }
 
-    pub fn subscribe(&self) -> (Snapshot, mpsc::Receiver<ThreadEvent>) {
-        let (sender, receiver) = mpsc::channel(BACKLOG);
+    pub fn subscribe(&self) -> (Snapshot, backlog::Receiver<ThreadEvent>) {
+        let (sender, receiver) = backlog(MOST_BYTES);
         let mut state = self.state();
         state
             .subscribers

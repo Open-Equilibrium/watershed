@@ -449,7 +449,8 @@ async fn reaches(fake: &Fake, frames: &mut LinkedThreadFrames, shown: &mut Shown
 #[tokio::test(flavor = "multi_thread")]
 async fn each_step_shows_its_newest_text_whether_a_page_a_kept_or_a_direct_update_told_it() {
     let (fake, _thread, mut frames, asked) = waiting().await;
-    let push = |sequence, kind: &str, record| fake.push(LINKED, vec![event(sequence, kind, record)]);
+    let push =
+        |sequence, kind: &str, record| fake.push(LINKED, vec![event(sequence, kind, record)]);
     let update = |sequence, id, ordinal, text: &str| {
         push(sequence, "turn-item.updated", settled(id, ordinal, text));
     };
@@ -461,7 +462,11 @@ async fn each_step_shows_its_newest_text_whether_a_page_a_kept_or_a_direct_updat
     push(501, "run.updated", run("earlier", 0, "running", "m"));
     update(502, "direct", 4, "direct");
     reaches(&fake, &mut frames, &mut Shown::default(), 503).await;
-    let rows = [("covered", 2, "in the page"), ("kept", 3, "old"), ("direct", 4, "old")];
+    let rows = [
+        ("covered", 2, "in the page"),
+        ("kept", 3, "old"),
+        ("direct", 4, "old"),
+    ];
     let rows = rows.map(|(id, ordinal, text)| row("local", settled(id, ordinal, text)));
     let mut read = page(rows.into(), None);
     read["snapshotSequence"] = json!(7);
@@ -477,7 +482,10 @@ async fn a_thread_is_read_on_however_many_steps_have_gone_by() {
         (tag == LINKED).then(|| vec![chunk(id, vec![window(5, vec![said("a", 1, "Hi")], None)])])
     })
     .await;
-    let few = Limits { items: 10, ..LIMITS };
+    let few = Limits {
+        items: 10,
+        ..LIMITS
+    };
     let frames = thread.linked_thread_within("studio", "there", None, few);
     let (mut frames, mut shown) = (frames.unwrap(), Shown::default());
     view(&mut frames).await;
@@ -661,6 +669,31 @@ async fn a_step_started_before_the_window_takes_its_place_in_every_view() {
     let shown = view(&mut frames).await;
     assert_eq!(texts(&shown), ["two", "three", "four"]);
     assert_eq!(view(&mut open(&thread, None)).await, shown);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_viewer_that_does_not_read_is_kept_little_for_and_then_shows_the_current_state() {
+    let (fake, thread) = parent(|tag, _, id| {
+        (tag == LINKED).then(|| vec![chunk(id, vec![window(5, vec![said("a", 1, "Hi")], None)])])
+    })
+    .await;
+    let (mut slow, mut quick) = (open(&thread, None), open(&thread, None));
+    view(&mut slow).await;
+    view(&mut quick).await;
+    let title = |at: u64| format!("{at}{}", "x".repeat(MIB));
+    for at in 6..26 {
+        let renamed = json!({"id": "there", "title": title(at)});
+        fake.push(LINKED, vec![event(at, "thread.updated", renamed)]);
+        told(&mut quick, LinkedThreadFrame::Title(title(at))).await;
+    }
+    let (mut shown, mut read) = (Shown::default(), 0);
+    while shown.title != title(25) {
+        let frame = next(&mut slow).await;
+        read += serde_json::to_vec(&frame).unwrap().len();
+        shown.take(frame);
+    }
+    assert!(read < 10 * MIB, "{read} bytes waited");
+    assert_eq!(shown.transcript.len(), 1);
 }
 
 #[tokio::test(flavor = "multi_thread")]

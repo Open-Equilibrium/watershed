@@ -1,10 +1,10 @@
 use crate::api::ThreadCall;
 use serde_json::{Value, json};
-use tokio::sync::mpsc;
 use tokio_tungstenite::tungstenite::Message;
 
 use super::fake_t3::{Fake, chunk, fail, ok};
 use super::within;
+use crate::backlog::Receiver;
 use crate::event::{AgentEvent, ItemDetail, ItemKind, ItemStatus, RequestId};
 use crate::thread::{Thread, ThreadEvent};
 use crate::{ModelChoice, Permissions};
@@ -74,7 +74,7 @@ pub(super) fn event(sequence: u64, kind: &str, payload: Value) -> Value {
 
 pub(super) async fn until_sequence(
     fake: &Fake,
-    events: &mut mpsc::Receiver<ThreadEvent>,
+    events: &mut Receiver<ThreadEvent>,
     sequence: u64,
 ) -> Vec<AgentEvent> {
     fake.push(
@@ -95,6 +95,29 @@ pub(super) async fn until_sequence(
         }
         seen.push(next.event);
     }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_viewer_that_does_not_read_is_cut_off_and_starts_again_from_the_current_state() {
+    let item = |text: &str| {
+        json!({"id": "a", "runId": "r", "type": "assistant_message",
+        "status": "running", "ordinal": 1, "text": text})
+    };
+    let (fake, thread) = follow(projection(json!({"turnItems": [item("")]})), 1).await;
+    let (_, mut slow) = thread.subscribe();
+    let (_, mut quick) = thread.subscribe();
+    let mut text = String::new();
+    for at in 1..=4 {
+        text += &"x".repeat(3 * 1024 * 1024);
+        fake.push(
+            SUBSCRIBE,
+            vec![event(2 * at, "turn-item.updated", item(&text))],
+        );
+        until_sequence(&fake, &mut quick, 2 * at + 1).await;
+    }
+    assert!(slow.recv().await.is_none(), "what waited is dropped");
+    let (now, _) = thread.subscribe();
+    assert_eq!(now.transcript[0].text.len(), text.len());
 }
 
 pub(super) fn command(fake: &Fake) -> Value {
