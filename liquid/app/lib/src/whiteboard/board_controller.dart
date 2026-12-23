@@ -4,6 +4,7 @@ import 'dart:ui';
 
 import 'package:flutter/foundation.dart';
 
+import '../media_type.dart';
 import '../rust/api/drawing.dart';
 import '../rust/api/media.dart';
 import '../rust/api/workspace.dart';
@@ -16,7 +17,7 @@ import 'board.dart';
 import 'board_binding.dart';
 import 'document_pages.dart';
 
-enum BoardTool {
+enum BoardTool() {
   lasso,
   pen,
   highlighter,
@@ -28,33 +29,39 @@ enum BoardTool {
   selectText,
 }
 
-enum ShapeKind { snap, rectangle, ellipse, line, arrow }
+enum ShapeKind() {
+  snap,
+  rectangle,
+  ellipse,
+  line,
+  arrow,
+}
 
-class BoardTools extends ChangeNotifier {
-  BoardTool _tool = BoardTool.pen;
+class BoardTools() extends ChangeNotifier {
+  BoardTool _tool = .pen;
   BoardTool get tool => _tool;
   set tool(BoardTool tool) => _set(() => _tool = tool);
 
-  BridgePen pen = BridgePen.fountain;
-  ShapeKind shape = ShapeKind.snap;
+  BridgePen pen = .fountain;
+  ShapeKind shape = .snap;
 
   bool wholeEraser = false;
 
   bool highlighterOnly = false;
 
   final colors = <BoardTool, String>{
-    BoardTool.pen: InkName.data3,
-    BoardTool.highlighter: InkName.yellow,
-    BoardTool.shape: InkName.data2,
-    BoardTool.text: InkName.text,
-    BoardTool.note: InkName.yellow,
+    .pen: InkName.data3,
+    .highlighter: InkName.yellow,
+    .shape: InkName.data2,
+    .text: InkName.text,
+    .note: InkName.yellow,
   };
   final widths = <BoardTool, int>{
-    BoardTool.pen: 1,
-    BoardTool.highlighter: 1,
-    BoardTool.shape: 1,
-    BoardTool.text: 1,
-    BoardTool.eraser: 1,
+    .pen: 1,
+    .highlighter: 1,
+    .shape: 1,
+    .text: 1,
+    .eraser: 1,
   };
 
   final customInks = <BoardTool, String>{};
@@ -99,13 +106,12 @@ class BoardTools extends ChangeNotifier {
 
 final boardTools = BoardTools();
 
-class BoardController extends ChangeNotifier {
-  BoardController(this.views, this.view) {
+class BoardController(final PageViews views, final BridgeView view)
+    extends ChangeNotifier {
+  this {
     _followed = BlockWatch(views, view.block, read, _report, settled: false);
   }
 
-  final PageViews views;
-  final BridgeView view;
   final cache = BoardCache();
 
   WorkspaceState get _state => views.state;
@@ -113,7 +119,7 @@ class BoardController extends ChangeNotifier {
   late final BlockWatch _followed;
 
   List<BridgeElement> elements = const [];
-  BridgeDrawingStyle style = BridgeDrawingStyle.handDrawn;
+  BridgeDrawingStyle style = .handDrawn;
   bool loaded = false;
   bool removed = false;
 
@@ -146,7 +152,7 @@ class BoardController extends ChangeNotifier {
   final _pictures = <String, Image>{};
   final _asked = <String>{};
 
-  bool get pictures => view.kind == BridgeBlockKind.whiteboard;
+  bool get pictures => view.kind == .whiteboard;
 
   Image? pictureOf(BridgeMedia media) => _pictures[media.attachment];
 
@@ -199,8 +205,8 @@ class BoardController extends ChangeNotifier {
       final shift = 24.0 * index;
       added.add(
         newElement(
-          BridgeElementKind.image,
-          frame: Rect.fromLTWH(
+          .image,
+          frame: .fromLTWH(
             at.dx + shift,
             at.dy + shift,
             size.width,
@@ -238,7 +244,7 @@ class BoardController extends ChangeNotifier {
     return Size(natural.width * scale, natural.height * scale);
   }
 
-  bool get handDrawn => style == BridgeDrawingStyle.handDrawn;
+  bool get handDrawn => style == .handDrawn;
 
   void _report(Object error) => _state.report('$error');
 
@@ -249,7 +255,7 @@ class BoardController extends ChangeNotifier {
       final (start, count) = paged ? window : (0, 1);
       final answer = await _state.read(
         query(
-          BridgeQueryKind.drawing,
+          .drawing,
           page: views.page,
           block: view.block,
           start: start,
@@ -345,7 +351,7 @@ class BoardController extends ChangeNotifier {
     try {
       await views.write(
         mutation(
-          BridgeMutationKind.editDrawing,
+          .editDrawing,
           page: views.page,
           block: view.block,
           drawing: BridgeDrawingEdit(
@@ -471,7 +477,7 @@ class BoardController extends ChangeNotifier {
     try {
       await views.write(
         mutation(
-          BridgeMutationKind.setDrawingStyle,
+          .setDrawingStyle,
           page: views.page,
           block: view.block,
           drawingStyle: next,
@@ -514,7 +520,7 @@ class BoardController extends ChangeNotifier {
   }
 
   void zoomTo(double value, Size view) =>
-      zoomBy(value / zoom, view.center(Offset.zero));
+      zoomBy(value / zoom, view.center(.zero));
 
   void fit(Size size) {
     if (elements.isEmpty || size.isEmpty) {
@@ -529,7 +535,7 @@ class BoardController extends ChangeNotifier {
       zoom = math
           .min(size.width / bounds.width, size.height / bounds.height)
           .clamp(minZoom, 1.0);
-      origin = bounds.center - size.center(Offset.zero) / zoom;
+      origin = bounds.center - size.center(.zero) / zoom;
     }
     notifyListeners();
   }

@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/draft_rows.dart';
 import 'package:liquid/src/session/session_state.dart';
@@ -45,9 +44,9 @@ void main() {
     await bench.type('Plan it all');
     expectOne(_row('Plan the release'));
 
-    await bench.press(LogicalKeyboardKey.digit1);
+    await bench.press(.digit1);
     expect(bench.draft.text, 'Build the page');
-    await bench.press(LogicalKeyboardKey.digit3);
+    await bench.press(.digit3);
     expect(bench.host.calls.last, 'open one');
     expectOne(_row('Plan it all'));
   });
@@ -57,12 +56,12 @@ void main() {
   ) async {
     final bench = await showDrafts(tester);
     await tap(tester, _row('Build the page'));
-    await bench.press(LogicalKeyboardKey.keyS);
+    await bench.press(.keyS);
     expect(bench.draft.text, isEmpty);
     expectNone(_row('Build the page'));
     expectOne(_row('Plan the release'));
 
-    await bench.press(LogicalKeyboardKey.keyS);
+    await bench.press(.keyS);
     expect(bench.draft.text, 'Build the page');
     await bench.open('one');
     expectOne(_row('Build the page'));

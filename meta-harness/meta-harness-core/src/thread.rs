@@ -14,11 +14,14 @@ use crate::t3::{Client, Projection, fresh_id};
 use crate::{Attachment, Outgoing};
 
 mod activity;
+mod browser_files;
+mod command_output;
 pub(crate) mod details;
 pub(crate) mod files;
 mod forward;
 pub(crate) mod lineage;
 mod notices;
+mod queue;
 pub(crate) mod record;
 pub(crate) mod repositories;
 mod requests;
@@ -30,6 +33,9 @@ mod timeline_event;
 mod tool_use;
 
 pub use activity::{BackgroundKind, BackgroundTask, LimitPause, RunPhase, ThreadActivity};
+pub(crate) use browser_files::Form;
+pub use browser_files::{BrowserDownload, BrowserFile, MAX_BROWSER_FILE_BYTES, MAX_BROWSER_FILES};
+pub use command_output::{CommandOutputFrame, CommandOutputKind};
 pub use details::{
     Automation, Delivery, FileShell, HostResources, LocalServer, Pace, RemoteOpenTarget, RunStatus,
     Schedule, ScheduleKind, UsageLimits, UsageWindow,
@@ -40,9 +46,10 @@ pub use notices::{CompactFirst, PromptSuggestion, ThreadFailure};
 pub use preview::{
     BrowserAdjust, BrowserViewItem, BrowserViewport, ServerBrowserTab, ServerBrowserTabState,
 };
+pub use queue::{QueuedMessage, QueuedSource};
 use record::{active, checkpoints, predecessor, run_id, turns};
 pub(crate) use record::{describe, duration, failed, usage_of};
-pub use repositories::{ProjectScript, Repository};
+pub use repositories::{ProjectScript, Repository, RepositoryDiff, TurnDiff};
 pub use setup::{SetupPhase, SetupScript, SetupStage, SetupStageKind, SetupStatus, WorktreeSetup};
 use stream::{apply, restore, snapshot};
 pub use subagents::{SubagentAsk, SubagentRow, SubagentState};
@@ -88,6 +95,12 @@ pub struct Turn {
     pub added: u32,
     pub removed: u32,
     pub checkpoint: bool,
+    #[serde(default)]
+    pub repositories_changed: bool,
+    #[serde(default)]
+    pub retryable: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub queued: Option<QueuedMessage>,
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
@@ -479,11 +492,15 @@ impl Thread {
         from: u64,
         to: u64,
         ignore_whitespace: bool,
-    ) -> Result<String, String> {
+    ) -> Result<TurnDiff, String> {
         let from = {
             let state = self.state();
             let projection = &state.projection;
-            predecessor(projection, &checkpoints(projection), from)
+            let mut ended = checkpoints(projection, &["ready"]);
+            if !ended.contains_key(&to) {
+                ended = checkpoints(projection, &["ready", "missing"]);
+            }
+            predecessor(projection, &ended, from)
         };
         let result = self
             .client
@@ -497,7 +514,7 @@ impl Thread {
                 }),
             )
             .await?;
-        Ok(result["diff"].as_str().unwrap_or_default().to_owned())
+        Ok(repositories::turn_diff(&result))
     }
 
     pub async fn revert(&self, turn: u64, restore_files: bool) -> Result<String, String> {
@@ -505,7 +522,7 @@ impl Thread {
             let state = self.state();
             let projection = &state.projection;
             let run = record::run_at(projection, turn)?;
-            let ready = checkpoints(projection);
+            let ready = checkpoints(projection, &["ready"]);
             let checkpoint = ready
                 .get(&predecessor(projection, &ready, turn))
                 .ok_or_else(|| format!("Turn {turn} has no checkpoint to revert to."))?;

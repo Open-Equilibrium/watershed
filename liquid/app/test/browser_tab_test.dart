@@ -118,18 +118,18 @@ void main() {
     LogicalKeyboardKey key, {
     bool shift = false,
   }) async {
-    await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
-    if (shift) await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.sendKeyDownEvent(.metaLeft);
+    if (shift) await tester.sendKeyDownEvent(.shiftLeft);
     await tester.sendKeyEvent(key);
-    if (shift) await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
-    await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
+    if (shift) await tester.sendKeyUpEvent(.shiftLeft);
+    await tester.sendKeyUpEvent(.metaLeft);
     await tester.pumpAndSettle();
   }
 
   Future<void> typeAddress(WidgetTester tester, String text) async {
     await tap(tester, find.byKey(const Key('browser address')));
     await tester.enterText(find.byKey(const Key('browser address')), text);
-    await tester.testTextInput.receiveAction(TextInputAction.go);
+    await tester.testTextInput.receiveAction(.go);
     await tester.pumpAndSettle();
   }
 
@@ -154,7 +154,7 @@ void main() {
     await show(tester);
     await choose(tester, 'Hard reload');
     expect(engine.cacheClears, 0);
-    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.sendKeyEvent(.escape);
     await tester.pumpAndSettle();
     await typeAddress(tester, 'example.com');
     await choose(tester, 'Hard reload');
@@ -256,7 +256,7 @@ void main() {
     await show(tester);
     await typeAddress(tester, 'example.com/docs');
     await tap(tester, find.byKey(const Key('browser address')));
-    await sendCommand(tester, LogicalKeyboardKey.keyR);
+    await sendCommand(tester, .keyR);
     expect(engine.reloads, 1);
     engine.postFromPage('reload');
     await tester.pumpAndSettle();
@@ -300,6 +300,74 @@ void main() {
     expectNone(find.text('This site can’t be reached'));
   });
 
+  testWidgets('a download no one asked for waits for Save, and at most three '
+      'wait', (tester) async {
+    await show(tester);
+    await typeAddress(tester, 'a.dev');
+    Uri file(int number) => Uri.parse('https://a.dev/$number.zip');
+    for (var number = 1; number <= 4; number++) {
+      engine.ask(BrowserOffer(file(number), '$number.zip'));
+    }
+    await tester.pumpAndSettle();
+    expectNone(find.text('The page wants to download 1.zip.'));
+    expect(find.text('Save'), findsNWidgets(3));
+    expect(engine.downloads, isEmpty);
+    await tap(tester, find.text('Dismiss').first);
+    await tap(tester, find.text('Save').first);
+    expect(engine.downloads, [file(3)]);
+    expect(find.text('Save'), findsOneWidget);
+  });
+
+  testWidgets('the keyboard goes to the page after an address, a find and '
+      'Escape', (tester) async {
+    await show(tester);
+    await typeAddress(tester, 'a.dev');
+    expect(engine.focuses, 1);
+    engine.navigated(BrowserStatus(url: Uri.parse('https://a.dev')));
+    await tester.pump();
+    engine.postFromPage('find');
+    await tester.pumpAndSettle();
+    await key(tester, .escape);
+    expect(engine.focuses, 2);
+    engine.postFromPage('address');
+    await tester.pumpAndSettle();
+    await key(tester, .escape);
+    expect(engine.focuses, 3);
+  });
+
+  testWidgets('a page that cannot be reached offers the agent host’s browser '
+      'where a thread has one', (tester) async {
+    var moves = 0;
+    final page = BrowserPage((report) => engine = FakeBrowserEngine(report));
+    addTearDown(page.dispose);
+    await pumpApp(
+      tester,
+      Scaffold(
+        body: BrowserTab(
+          page: page,
+          remote: false,
+          history: BrowserHistory(),
+          servers: ValueNotifier(const []),
+          onError: (_) {},
+          onInfo: (_) {},
+          onOpenInBrowser: (_) {},
+          onAnnotate: (_) {},
+          onMoveToServer: () => moves++,
+        ),
+      ),
+    );
+    engine.failed(Uri.parse('http://db.internal'), code: -1003);
+    await tester.pumpAndSettle();
+    await tap(tester, find.text('Details'));
+    expectOne(
+      find.text(
+        'Opening it in the agent host’s browser, which reaches its network',
+      ),
+    );
+    await tap(tester, find.text(openInServerBrowser));
+    expect(moves, 1);
+  });
+
   testWidgets('the empty Browser lists recently used pages and the thread\'s '
       'local servers, and opens or forgets one', (tester) async {
     await show(tester);
@@ -310,8 +378,8 @@ void main() {
       ),
     );
     history
-      ..visit(Uri.parse('https://example.com/docs'), 'Docs', DateTime.now())
-      ..visit(Uri.parse('https://example.com/'), null, DateTime.now());
+      ..visit(Uri.parse('https://example.com/docs'), 'Docs', .now())
+      ..visit(Uri.parse('https://example.com/'), null, .now());
     servers.value = const [
       BridgeLocalServer(
         host: 'localhost',
@@ -413,7 +481,7 @@ void main() {
     await tester.pumpAndSettle();
     expectOne(find.text('2 marked regions, 1 drawing'));
     await tester.pump(browserAnnotationArmDelay);
-    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.sendKeyEvent(.enter);
     await tester.pumpAndSettle();
     expect(annotated.single.annotation.regionCount, 2);
     expect(annotated.single.annotation.strokeCount, 1);
@@ -424,7 +492,7 @@ void main() {
     await openExample(tester);
     final annotate = find.byKey(const Key('browser annotate'));
     await tap(tester, annotate);
-    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.sendKeyEvent(.escape);
     await tester.pumpAndSettle();
     expect(engine.stopPicks, 1);
     expect(tester.widget<LiquidIconButton>(annotate).on, isFalse);
@@ -441,7 +509,7 @@ void main() {
       find.byKey(const Key('browser annotation comment')),
       'Not this.',
     );
-    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.sendKeyEvent(.escape);
     await tester.pumpAndSettle();
     expect(engine.stopPicks, 2);
     expect(annotated, isEmpty);
@@ -463,7 +531,7 @@ void main() {
       );
       expect(field.focusNode.hasFocus, isTrue);
       await tester.enterText(comment, 'Make this larger.');
-      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.sendKeyEvent(.enter);
       await tester.pumpAndSettle();
       expect(annotated.single.annotation.comment, 'Make this larger.');
       expect(annotated.single.send, isFalse);
@@ -472,7 +540,7 @@ void main() {
       engine.postPick(pickSelection());
       await tester.pumpAndSettle();
       await tester.enterText(comment, 'Make this larger.');
-      await sendCommand(tester, LogicalKeyboardKey.enter);
+      await sendCommand(tester, .enter);
       expect(annotated.last.send, isTrue);
     },
   );
@@ -487,12 +555,12 @@ void main() {
       find.byKey(const Key('browser annotation comment')),
       'First.',
     );
-    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.sendKeyEvent(.enter);
     await tester.tap(find.byKey(const Key('browser annotation attach')));
     expect(annotated, isEmpty);
 
     await tester.pump(browserAnnotationArmDelay);
-    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.sendKeyEvent(.enter);
     expect(annotated.single.annotation.comment, 'First.');
 
     await tap(tester, find.byKey(const Key('browser annotate')));
@@ -503,10 +571,10 @@ void main() {
       find.byKey(const Key('browser annotation comment')),
       'Second.',
     );
-    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.sendKeyEvent(.enter);
     expect(annotated, hasLength(1));
     await tester.pump(browserAnnotationArmDelay);
-    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.sendKeyEvent(.enter);
     expect(annotated.last.annotation.comment, 'Second.');
     expect(annotated.last.annotation.elements.single.tagName, 'p');
   });
@@ -622,7 +690,7 @@ void main() {
     await tester.pumpAndSettle();
     engine.snapshotGate = Completer();
     await tester.pump(browserAnnotationArmDelay);
-    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.sendKeyEvent(.enter);
     await tester.pump();
     expectOne(find.text('Capturing…'));
     expect(annotated, isEmpty);
@@ -683,25 +751,131 @@ void main() {
     expect(engine.loads, hasLength(4));
   });
 
-  testWidgets('a revived Browser page opens its loopback address through its '
-      'thread relay, and its own localhost is not reached first', (
+  testWidgets('a revived Browser page shows its loopback address and opens '
+      'its thread relay only on Open, before its own localhost is reached', (
     tester,
   ) async {
     await show(tester);
-    final opening = Completer<void>();
-    final relay = FakeSession()..gates['preview open'] = opening;
+    final relay = FakeSession();
     final revived = BrowserPage((report) => engine = FakeBrowserEngine(report));
     revived.restore((
       url: Uri.parse('http://localhost:3000'),
       zoom: 1.0,
       viewport: null,
-      appearance: BrowserAppearance.system,
+      appearance: .system,
     ));
     await showTab(tester, revived, remote: true, relay: relay);
+    final again = FakeSession();
+    await showTab(tester, revived, remote: true, relay: again);
+    engine.postFromPage('reload');
+    await tester.pumpAndSettle();
+    expect([...relay.calls, ...again.calls], isEmpty);
+    expect(engine.loads, isEmpty);
+    expect(
+      tester
+          .widget<TextField>(find.byKey(const Key('browser address')))
+          .controller!
+          .text,
+      'http://localhost:3000',
+    );
+    expectOne(find.textContaining('localhost:3000 runs on'));
+
+    final opening = again.gates['preview open'] = Completer<void>();
+    await tap(tester, find.text('Open'));
     expect(engine.loads, isEmpty);
     opening.complete();
     await tester.pumpAndSettle();
-    expect(relay.calls, ['preview open 3000']);
+    expect(again.calls, ['preview open 3000']);
+    expect(engine.loads, [Uri.parse('http://localhost:3000')]);
+    expectNone(find.text('Open'));
+  });
+
+  testWidgets('a page that moves itself to another port of the agent host '
+      'opens no relay on a reconnect or its own reload, and Refresh does', (
+    tester,
+  ) async {
+    await show(tester, remote: true, relay: FakeSession());
+    await typeAddress(tester, 'localhost:3000');
+    engine.navigated(
+      BrowserStatus(url: Uri.parse('http://localhost:9200/_shutdown')),
+    );
+    await tester.pumpAndSettle();
+    final relay = FakeSession();
+    await showTab(tester, page, remote: true, relay: relay);
+    engine.postFromPage('reload');
+    await tester.pumpAndSettle();
+    expect(relay.calls, isEmpty);
+    expect(engine.loads, [Uri.parse('http://localhost:3000')]);
+
+    await tap(tester, find.byKey(const Key('browser refresh')));
+    expect(relay.calls, ['preview open 9200']);
+    expect(engine.loads.last, Uri.parse('http://localhost:9200/_shutdown'));
+  });
+
+  testWidgets('a tab keeps its port until the person opens another address, '
+      'and a hard reload opens only the address it was pressed on', (
+    tester,
+  ) async {
+    await show(tester, remote: true, relay: FakeSession());
+    await typeAddress(tester, 'localhost:3000');
+    await typeAddress(tester, 'example.com');
+    engine.navigated(BrowserStatus(url: Uri.parse('http://localhost:3000')));
+    await tester.pumpAndSettle();
+    final relay = FakeSession();
+    await showTab(tester, page, remote: true, relay: relay);
+    expect(relay.calls, isEmpty);
+
+    await typeAddress(tester, 'example.com');
+    final clearing = engine.cacheGate = Completer<void>();
+    await choose(tester, 'Hard reload');
+    engine.navigated(BrowserStatus(url: Uri.parse('http://localhost:9200')));
+    clearing.complete();
+    await tester.pumpAndSettle();
+    expect(relay.calls, isEmpty);
+    await choose(tester, 'Hard reload');
+    expect(relay.calls, ['preview open 9200']);
+  });
+
+  testWidgets('a link to a port of a web page does not allow that port of the '
+      'agent host', (tester) async {
+    await show(tester, remote: true, relay: FakeSession());
+    page.openWhenShown(Uri.parse('https://a.dev:9200'), mayRelay: true);
+    await tester.pumpAndSettle();
+    engine.navigated(BrowserStatus(url: Uri.parse('http://localhost:9200')));
+    await tester.pumpAndSettle();
+    final relay = FakeSession();
+    await showTab(tester, page, remote: true, relay: relay);
+    expect(relay.calls, isEmpty);
+  });
+
+  testWidgets('a relay that does not open leaves Open to press again', (
+    tester,
+  ) async {
+    await show(tester);
+    final relay = FakeSession()
+      ..failures['preview open'] = 'Port 3000 is taken';
+    final revived = BrowserPage((report) => engine = FakeBrowserEngine(report));
+    revived.restore((
+      url: Uri.parse('http://localhost:3000'),
+      zoom: 1.0,
+      viewport: null,
+      appearance: .system,
+    ));
+    await showTab(tester, revived, remote: true, relay: relay);
+    await tap(tester, find.text('Open'));
+    expect(errors.single, contains('Port 3000 is taken'));
+    expect(engine.loads, isEmpty);
+    await tap(tester, find.text('Open'));
+    expect(engine.loads, [Uri.parse('http://localhost:3000')]);
+  });
+
+  testWidgets('a localhost page of this computer opens no relay when its tab '
+      'passes to an agent host', (tester) async {
+    await show(tester);
+    await typeAddress(tester, 'localhost:3000');
+    final relay = FakeSession();
+    await showTab(tester, page, remote: true, relay: relay);
+    expect(relay.calls, isEmpty);
     expect(engine.loads, [Uri.parse('http://localhost:3000')]);
   });
 
@@ -711,7 +885,7 @@ void main() {
     await show(tester, remote: true, relay: relay);
     final opening = Completer<void>();
     relay.gates['preview open'] = opening;
-    page.openWhenShown(Uri.parse('http://localhost:3000'));
+    page.openWhenShown(Uri.parse('http://localhost:3000'), mayRelay: true);
     await tester.pump();
     page.setViewport((
       width: 800,
@@ -735,7 +909,7 @@ void main() {
       url: Uri.parse('https://example.com'),
       zoom: 1.0,
       viewport: null,
-      appearance: BrowserAppearance.system,
+      appearance: .system,
     ));
     await showTab(tester, revived);
     expect(engine.loads, [Uri.parse('https://example.com')]);
@@ -856,19 +1030,19 @@ void main() {
       await show(tester, beside: const TextField(key: Key('outside field')));
       await typeAddress(tester, 'example.com');
       await tap(tester, find.byKey(const Key('outside field')));
-      await sendCommand(tester, LogicalKeyboardKey.equal);
+      await sendCommand(tester, .equal);
       expect(engine.zooms, isEmpty);
 
       await tap(tester, find.byKey(const Key('browser address')));
-      await sendCommand(tester, LogicalKeyboardKey.equal);
+      await sendCommand(tester, .equal);
       expect(engine.zooms, [1.1]);
-      await sendCommand(tester, LogicalKeyboardKey.minus);
+      await sendCommand(tester, .minus);
       expect(engine.zooms, [1.1, 1.0]);
-      await sendCommand(tester, LogicalKeyboardKey.equal);
+      await sendCommand(tester, .equal);
       engine.finished(BrowserStatus(url: Uri.parse('https://example.com')));
       await tester.pumpAndSettle();
       expect(engine.zooms, [1.1, 1.0, 1.1, 1.1]);
-      await sendCommand(tester, LogicalKeyboardKey.digit0);
+      await sendCommand(tester, .digit0);
       expect(engine.zooms.last, 1.0);
     },
   );
@@ -886,7 +1060,7 @@ void main() {
     expectNone(find.byKey(const Key('browser device toolbar')));
     await openMenu(tester);
     expect(zoomLabel(tester), '100%');
-    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.sendKeyEvent(.escape);
     await tester.pumpAndSettle();
 
     await showTab(tester, page);
@@ -962,12 +1136,12 @@ void main() {
     engine.matchCount = 3;
     await openFind(tester);
     await findFor(tester, 'needle');
-    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.testTextInput.receiveAction(.done);
     await tester.pumpAndSettle();
     expectOne(find.text('2/3'));
-    await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
-    await tester.testTextInput.receiveAction(TextInputAction.done);
-    await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.sendKeyDownEvent(.shiftLeft);
+    await tester.testTextInput.receiveAction(.done);
+    await tester.sendKeyUpEvent(.shiftLeft);
     await tester.pumpAndSettle();
     expectOne(find.text('1/3'));
     engine.matchCount = 0;
@@ -995,7 +1169,7 @@ void main() {
       engine.matchCount = 2;
       await openFind(tester);
       await findFor(tester, 'needle');
-      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.sendKeyEvent(.escape);
       await tester.pumpAndSettle();
       expectNone(find.byType(DocumentFind));
       expect(engine.clears, 1);
@@ -1018,14 +1192,14 @@ void main() {
       'focus is in the Browser', (tester) async {
     await show(tester, beside: const TextField(key: Key('outside field')));
     await tap(tester, find.byKey(const Key('browser address')));
-    await sendCommand(tester, LogicalKeyboardKey.keyF);
+    await sendCommand(tester, .keyF);
     expectNone(find.byType(DocumentFind));
     await typeAddress(tester, 'example.com');
     await tap(tester, find.byKey(const Key('outside field')));
-    await sendCommand(tester, LogicalKeyboardKey.keyF);
+    await sendCommand(tester, .keyF);
     expectNone(find.byType(DocumentFind));
     await tap(tester, find.byKey(const Key('browser address')));
-    await sendCommand(tester, LogicalKeyboardKey.keyF);
+    await sendCommand(tester, .keyF);
     expectOne(find.byType(DocumentFind));
   });
 
@@ -1055,14 +1229,14 @@ void main() {
     await openExample(tester);
     engine.matchCount = 2;
     await tap(tester, find.byKey(const Key('browser address')));
-    await sendCommand(tester, LogicalKeyboardKey.keyF);
+    await sendCommand(tester, .keyF);
     EditableText field() => tester.widget<EditableText>(
       find.descendant(of: findField(), matching: find.byType(EditableText)),
     );
     expect(field().focusNode.hasFocus, isTrue);
     await findFor(tester, 'needle');
     await tap(tester, find.byKey(const Key('browser address')));
-    await sendCommand(tester, LogicalKeyboardKey.keyF);
+    await sendCommand(tester, .keyF);
     expect(field().focusNode.hasFocus, isTrue);
     expect(
       field().controller.selection,
@@ -1266,13 +1440,13 @@ void main() {
     await tester.enterText(find.byKey(const Key('viewport width')), '800');
     await tap(tester, find.byKey(const Key('viewport height')));
     await tester.enterText(find.byKey(const Key('viewport height')), '600');
-    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.testTextInput.receiveAction(.done);
     await tester.pumpAndSettle();
     expect(pageSize(tester), const Size(800, 600));
 
     await tap(tester, find.byKey(const Key('viewport width')));
     await tester.enterText(find.byKey(const Key('viewport width')), '100');
-    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.testTextInput.receiveAction(.done);
     await tester.pumpAndSettle();
     expect(pageSize(tester), const Size(800, 600));
     expect(fieldText(tester, 'viewport width'), '800');
@@ -1288,7 +1462,7 @@ void main() {
   Future<void> typeField(WidgetTester tester, String key, String text) async {
     await tap(tester, find.byKey(Key(key)));
     await tester.enterText(find.byKey(Key(key)), text);
-    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.testTextInput.receiveAction(.done);
     await tester.pumpAndSettle();
   }
 
@@ -1384,13 +1558,13 @@ void main() {
       'pixels, or by 50 with Shift', (tester) async {
     await openExample(tester, device: true);
     await tabTo(tester, find.byKey(const Key('viewport resize east')));
-    await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+    await tester.sendKeyEvent(.arrowRight);
     await tester.pump();
     expect(fieldText(tester, 'viewport width'), '890');
     expectOne(find.text('890 × 514'));
-    await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
-    await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
-    await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.sendKeyDownEvent(.shiftLeft);
+    await tester.sendKeyEvent(.arrowLeft);
+    await tester.sendKeyUpEvent(.shiftLeft);
     await tester.pump();
     expect(fieldText(tester, 'viewport width'), '840');
     expectOne(find.text('840 × 514'));

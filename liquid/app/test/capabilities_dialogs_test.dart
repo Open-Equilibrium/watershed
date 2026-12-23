@@ -1,6 +1,5 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/capabilities/area_state.dart';
 import 'package:liquid/src/controls.dart';
@@ -168,7 +167,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text(problem), findsOneWidget);
       expect(tester.widget<PrimaryButton>(rename).onPressed, isNull);
-      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.sendKeyEvent(.escape);
       await tester.pumpAndSettle();
     }
     expect(kit.api.calls, isEmpty);
@@ -209,7 +208,7 @@ void main() {
       ),
       findsOneWidget,
     );
-    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.sendKeyEvent(.escape);
     await tester.pumpAndSettle();
     expect(kit.api.calls, isEmpty);
 

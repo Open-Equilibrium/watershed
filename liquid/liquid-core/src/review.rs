@@ -256,7 +256,7 @@ impl<S: Store> Workspace<S> {
                 };
                 let deps = change.deps().to_vec();
                 let before = code_text(&doc.fork_at(&deps)?);
-                let after = code_text(&doc.fork_at(&[*hash])?);
+                let after = code_text(&doc.fork_at([*hash])?);
                 found.push(CodeReview {
                     code: code.clone(),
                     action: action.id.clone(),

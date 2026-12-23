@@ -9,18 +9,12 @@ import '../theme/icons.dart';
 import '../theme/theme.dart';
 import 'notice_box.dart';
 
-class HandoffNotice extends StatelessWidget {
-  const HandoffNotice({
-    super.key,
-    required this.state,
-    required this.handoff,
-    required this.onRetry,
-  });
-
-  final SessionState state;
-  final BridgeHandoff handoff;
-  final VoidCallback onRetry;
-
+class const HandoffNotice({
+  super.key,
+  required final SessionState state,
+  required final BridgeHandoff handoff,
+  required final VoidCallback onRetry,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final machine = handoff.label;
@@ -30,25 +24,25 @@ class HandoffNotice extends StatelessWidget {
     String? actionLabel;
     VoidCallback? action;
     switch (handoff.state) {
-      case BridgeHandoffState.pending:
+      case .pending:
         title = 'Moving to $machine when this turn ends';
         description = 'Sending a message keeps it here instead.';
         actionLabel = 'Keep it here';
         action = () => unawaited(thread.cancelHandoff());
-      case BridgeHandoffState.departing:
+      case .departing:
         title = 'Moving to $machine…';
-      case BridgeHandoffState.departed:
+      case .departed:
         title = 'This thread continues on $machine';
         description = 'This copy is read-only.';
         actionLabel = 'Open on $machine';
         action = () => unawaited(state.openHandoffTarget(handoff));
-      case BridgeHandoffState.failed:
+      case .failed:
         title = 'Could not move to $machine';
         description = handoff.lastError;
         actionLabel = 'Try again';
         action = onRetry;
     }
-    final failed = handoff.state == BridgeHandoffState.failed;
+    final failed = handoff.state == .failed;
     return NoticeBox(
       icon: failed ? LucideIcons.triangleAlert : LucideIcons.monitor,
       iconColor: failed ? context.ws.danger : null,

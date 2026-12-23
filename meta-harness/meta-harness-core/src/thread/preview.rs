@@ -1,7 +1,7 @@
 use serde_json::{Value, json};
 use tokio::sync::watch;
 
-use super::Thread;
+use super::{BrowserDownload, Thread};
 use crate::t3::{Socket, Watch};
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
@@ -9,7 +9,12 @@ pub enum ServerBrowserTabState {
     Idle,
     Loading,
     Ready,
-    Failed { code: i64, description: String },
+    Failed {
+        code: i64,
+        description: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        download: Option<BrowserDownload>,
+    },
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq)]
@@ -27,6 +32,8 @@ pub struct ServerBrowserTab {
     pub viewport: Option<BrowserViewport>,
     pub color_scheme: Option<String>,
     pub zoom_factor: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub opener: Option<String>,
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
@@ -77,6 +84,13 @@ impl BrowserViewItem {
 
 const RELIST_RETRY: std::time::Duration = std::time::Duration::from_secs(1);
 
+fn failed_download(offered: &Value) -> Option<BrowserDownload> {
+    Some(BrowserDownload {
+        id: offered["id"].as_str()?.to_owned(),
+        name: offered["fileName"].as_str()?.to_owned(),
+    })
+}
+
 fn browser_tab(snapshot: &Value) -> Option<ServerBrowserTab> {
     if snapshot["runtime"].as_str() != Some("server") {
         return None;
@@ -92,6 +106,7 @@ fn browser_tab(snapshot: &Value) -> Option<ServerBrowserTab> {
                 .as_str()
                 .unwrap_or_default()
                 .to_owned(),
+            download: failed_download(&status["download"]),
         },
         _ => return None,
     };
@@ -116,6 +131,7 @@ fn browser_tab(snapshot: &Value) -> Option<ServerBrowserTab> {
         viewport: serde_json::from_value(snapshot["viewport"].clone()).ok(),
         color_scheme: text(&snapshot["colorScheme"]),
         zoom_factor: snapshot["zoomFactor"].as_f64(),
+        opener: text(&snapshot["openerTabId"]),
     })
 }
 
@@ -202,6 +218,25 @@ impl Thread {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_popup_names_its_opener_and_a_page_that_is_a_file_its_download() {
+        let list = json!({"sessions": [{"tabId": "t2", "runtime": "server", "openerTabId": "t1",
+            "navStatus": {"_tag": "LoadFailed", "url": "https://a.dev/a.zip", "title": "", "code": -3,
+                "description": "ERR_ABORTED", "download": {"id": "d1", "fileName": "a.zip"}}}]});
+        let [tab] = &browser_tabs(&list)[..] else {
+            panic!("a popup is a browser tab");
+        };
+        assert_eq!(tab.opener.as_deref(), Some("t1"));
+        let ServerBrowserTabState::Failed { download, .. } = &tab.state else {
+            panic!("the load failed");
+        };
+        let download = download.as_ref().unwrap();
+        assert_eq!(
+            (download.id.as_str(), download.name.as_str()),
+            ("d1", "a.zip")
+        );
+    }
 
     #[test]
     fn only_server_tabs_are_browser_tabs_with_t3s_page_state_and_agent() {

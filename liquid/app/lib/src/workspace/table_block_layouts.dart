@@ -2,7 +2,7 @@ part of 'table_block.dart';
 
 DateTime _thisMonth() => DateTime(DateTime.now().year, DateTime.now().month);
 
-DateTime _today() => DateUtils.dateOnly(DateTime.now());
+DateTime _today() => DateUtils.dateOnly(.now());
 
 extension _TableBlockLayouts on _TableBlockState {
   void _shiftMonth(int by) => _update(
@@ -16,8 +16,8 @@ extension _TableBlockLayouts on _TableBlockState {
       final joined = _joinedNow;
       _setDate(
         joined == null
-            ? (await _addFieldWrite('Date', BridgeFieldKind.date)).field
-            : await joined.addEverywhere('Date', BridgeFieldKind.date),
+            ? (await _addFieldWrite('Date', .date)).field
+            : await joined.addEverywhere('Date', .date),
       );
     } on Object {
       return;
@@ -32,16 +32,16 @@ extension _TableBlockLayouts on _TableBlockState {
       label: label,
       child: GestureDetector(
         key: key,
-        behavior: HitTestBehavior.opaque,
+        behavior: .opaque,
         onTap: () => _shiftMonth(by),
         child: Padding(
-          padding: const EdgeInsets.all(WsMetrics.space1),
+          padding: const .all(WsMetrics.space1),
           child: Icon(icon, size: 14, color: ws.textMuted),
         ),
       ),
     );
     return Row(
-      mainAxisSize: MainAxisSize.min,
+      mainAxisSize: .min,
       children: [
         Text(
           week
@@ -58,10 +58,10 @@ extension _TableBlockLayouts on _TableBlockState {
         ),
         GestureDetector(
           key: const Key('this month'),
-          behavior: HitTestBehavior.opaque,
+          behavior: .opaque,
           onTap: () => _update(() => _month = week ? _today() : _thisMonth()),
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space1),
+            padding: const .symmetric(horizontal: WsMetrics.space1),
             child: Text('Today', style: compactStyle(ws.textMuted)),
           ),
         ),
@@ -77,7 +77,7 @@ extension _TableBlockLayouts on _TableBlockState {
 
   Widget _spanControl() => GestureDetector(
     key: const Key('calendar span'),
-    behavior: HitTestBehavior.opaque,
+    behavior: .opaque,
     onTap: () => _setWeek(!_tab.week),
     child: Text(
       _tab.week ? 'Month' : 'Week',
@@ -100,15 +100,13 @@ extension _TableBlockLayouts on _TableBlockState {
     const values = ['Not started', 'In progress', 'Done'];
     try {
       if (_joinedNow case final joined?) {
-        return _setGroup(
-          await joined.addEverywhere('Status', BridgeFieldKind.select, values),
-        );
+        return _setGroup(await joined.addEverywhere('Status', .select, values));
       }
-      final added = await _addFieldWrite('Status', BridgeFieldKind.select);
+      final added = await _addFieldWrite('Status', .select);
       for (final (color, name) in values.indexed) {
         await _table.write(
           _table.change(
-            BridgeMutationKind.addOption,
+            .addOption,
             field: added.field,
             text: name,
             color: color,
@@ -128,21 +126,17 @@ extension _TableBlockLayouts on _TableBlockState {
                   field.id == _tab.group && groupable.contains(field.kind),
             )
             .firstOrNull ??
-        (_tab.layout == BridgeLayout.board
+        (_tab.layout == .board
             ? database.fields
                   .where(
-                    (field) =>
-                        field.kind == BridgeFieldKind.select &&
-                        field.id != tableColumn,
+                    (field) => field.kind == .select && field.id != tableColumn,
                   )
                   .firstOrNull
             : null);
   }
 
   BridgeField? _dateOf(BridgeDatabase database) {
-    final dates = database.fields.where(
-      (field) => field.kind == BridgeFieldKind.date,
-    );
+    final dates = database.fields.where((field) => field.kind == .date);
     return dates.byId(_tab.date) ?? dates.firstOrNull;
   }
 }

@@ -46,12 +46,7 @@ extension SessionActions on SessionState {
         final bytes?,
       )) {
         uploaded.add(
-          await host.uploadAttachment(
-            BridgeAttachmentKind.image,
-            name,
-            'image/png',
-            bytes,
-          ),
+          await host.uploadAttachment(.image, name, 'image/png', bytes),
         );
       }
     }
@@ -166,10 +161,10 @@ extension SessionActions on SessionState {
     List<HostThread> threads,
     BridgeThreadChange change,
   ) => _onEach(threads, switch (change) {
-    BridgeThreadChange.settle => 'settle',
-    BridgeThreadChange.unpin => 'unpin',
-    BridgeThreadChange.markUnread => 'mark unread',
-    BridgeThreadChange.regenerateTitle => 'regenerate the titles of',
+    .settle => 'settle',
+    .unpin => 'unpin',
+    .markUnread => 'mark unread',
+    .regenerateTitle => 'regenerate the titles of',
     _ => 'change',
   }, (listed) => _change(listed, change));
 
@@ -209,7 +204,7 @@ extension SessionActions on SessionState {
           '“${listed.thread.title}” on ${hostNameOf(listed.address)}: $error',
       ];
       notify(
-        NoticeLevel.error,
+        .error,
         'Failed to $what ${plural(failures.length, 'thread')}. '
         '${named.join('; ')}',
       );
@@ -227,16 +222,15 @@ extension SessionActions on SessionState {
       await loadStart();
     },
     switch (change) {
-      BridgeThreadChange.autoSettle ||
-      BridgeThreadChange.neverAutoSettle => 'update auto-settle',
-      BridgeThreadChange.turnIntoProject => 'turn the thread into a project',
+      .autoSettle || .neverAutoSettle => 'update auto-settle',
+      .turnIntoProject => 'turn the thread into a project',
       _ => 'change the thread',
     },
   );
 
   Future<void> turnIntoProject(HostThread listed) async {
-    if (!await changeThread(listed, BridgeThreadChange.turnIntoProject)) return;
-    notify(NoticeLevel.info, 'Project created: ${listed.thread.title}');
+    if (!await changeThread(listed, .turnIntoProject)) return;
+    notify(.info, 'Project created: ${listed.thread.title}');
     await _reopenMoved(listed);
   }
 
@@ -257,22 +251,18 @@ extension SessionActions on SessionState {
   }) async {
     await listed.host.changeThread(listed.root, listed.thread.id, change);
     threadUndo.outdate(_keyOn(listed.host, listed.thread.id), switch (change) {
-      BridgeThreadChange.settle || BridgeThreadChange.pin => const {
-        Undoable.settle,
-        Undoable.snooze,
-        Undoable.unpin,
-      },
-      BridgeThreadChange.unpin => const {Undoable.unpin},
-      BridgeThreadChange.unsettle => const {Undoable.settle},
-      BridgeThreadChange.unsnooze => const {Undoable.snooze},
+      .settle || .pin => const {.settle, .snooze, .unpin},
+      .unpin => const {.unpin},
+      .unsettle => const {.settle},
+      .unsnooze => const {.snooze},
       _ => const {},
     });
     if (undoable) {
       switch (change) {
-        case BridgeThreadChange.settle:
-          _offerUndo(listed, Undoable.settle, BridgeThreadUndo.settle);
-        case BridgeThreadChange.unpin:
-          _offerUndo(listed, Undoable.unpin, BridgeThreadUndo.unpin);
+        case .settle:
+          _offerUndo(listed, .settle, .settle);
+        case .unpin:
+          _offerUndo(listed, .unpin, .unpin);
         case _:
       }
     }
@@ -300,10 +290,8 @@ extension SessionActions on SessionState {
       listed.thread.id,
       untilMs: until.millisecondsSinceEpoch,
     );
-    threadUndo.outdate(_keyOn(listed.host, listed.thread.id), const {
-      Undoable.snooze,
-    });
-    _offerUndo(listed, Undoable.snooze, BridgeThreadUndo.snooze);
+    threadUndo.outdate(_keyOn(listed.host, listed.thread.id), const {.snooze});
+    _offerUndo(listed, .snooze, .snooze);
   }
 
   Future<bool> reorderThread(
@@ -344,10 +332,10 @@ extension SessionActions on SessionState {
     try {
       await host.moveThread(root, id, target);
     } on Object catch (error) {
-      notify(NoticeLevel.error, 'Could not change the workspace. $error');
+      notify(.error, 'Could not change the workspace. $error');
       return false;
     }
-    notify(NoticeLevel.info, 'Thread workspace updated');
+    notify(.info, 'Thread workspace updated');
     await loadStart();
     await _reopenMoved(listed);
     return true;
@@ -362,14 +350,13 @@ extension SessionActions on SessionState {
     try {
       stop = await liveHost(address, environment).forceStop(thread);
     } on Object catch (error) {
-      notify(NoticeLevel.error, 'Could not force stop the agent: $error');
+      notify(.error, 'Could not force stop the agent: $error');
       return;
     }
     final text = switch (stop.end) {
-      BridgeForceStopEnd.stopped => null,
-      BridgeForceStopEnd.shuttingDown =>
-        'Turn stopped; the agent is still shutting down',
-      BridgeForceStopEnd.shared =>
+      .stopped => null,
+      .shuttingDown => 'Turn stopped; the agent is still shutting down',
+      .shared =>
         'Turn stopped; the agent process kept running. It is shared with '
             '${switch (stop.sharedWith) {
               0 => 'other working threads. Stop those',
@@ -377,7 +364,7 @@ extension SessionActions on SessionState {
               final others => '$others working threads. Stop those',
             }} to free it.',
     };
-    if (text != null) notify(NoticeLevel.info, text);
+    if (text != null) notify(.info, text);
   }
 
   Future<bool> archive(HostThread listed, {required bool archived}) =>
@@ -387,10 +374,10 @@ extension SessionActions on SessionState {
             listed;
         final key = _keyOn(host, id);
         await host.archive(root, id, archived: archived);
-        threadUndo.outdate(key, const {Undoable.archive});
+        threadUndo.outdate(key, const {.archive});
         if (archived) {
           _moveKept(key, null);
-          threadUndo.offer(Undoable.archive, key, () async {
+          threadUndo.offer(.archive, key, () async {
             await host.archive(root, id, archived: false);
             await loadStart();
             return null;
@@ -414,7 +401,7 @@ extension SessionActions on SessionState {
     try {
       return await action();
     } on Object catch (error) {
-      notify(NoticeLevel.error, 'Could not $what: $error');
+      notify(.error, 'Could not $what: $error');
       return null;
     }
   }
@@ -482,14 +469,44 @@ extension ThreadActions on ThreadSession {
     await _state.act(session.cancelSetup, 'cancel the worktree setup');
   }
 
-  Future<void> openRelated(String id) async {
+  Future<void> retrySetup(int turn) async {
+    if (!_retryingSetup.add(turn)) return;
+    try {
+      await _state.act(() => _open.retrySetup(turn), 'retry the setup');
+    } finally {
+      _retryingSetup.remove(turn);
+    }
+  }
+
+  Stream<BridgeCommandOutput> commandOutput(int item) =>
+      _session?.commandOutput(item) ?? const Stream.empty();
+
+  Future<void> openRelated(String id, {SideThreadIntent? intent}) async {
     if (_refuses('open the related thread')) return;
-    final root = _state.listedThread(id, host)?.root ?? this.root;
+    final listed = _state.listedThread(id, host);
+    final sides = (_state.main ?? _state).sideChats;
+    final place = _placeOf(id, intent);
+    if (place == .panel && sides != null) {
+      if (_panelThread case final shown? when shown.thread != id) {
+        return sides.openSideChat(
+          shown,
+          id,
+          subagent: listed?.thread.signals.sideChatOf == null,
+        );
+      }
+    }
+    final root = listed?.root ?? this.root;
     if (root == null) {
-      _state.notify(NoticeLevel.error, '$openFailure: its folder is unknown.');
+      _state.notify(.error, '$openFailure: its folder is unknown.');
       return;
     }
-    await _state.openThread(id, host: host, address: address, root: root);
+    await _state.openThread(
+      id,
+      host: host,
+      address: address,
+      root: root,
+      inMain: place == .main,
+    );
   }
 
   Future<bool> send(
@@ -549,7 +566,7 @@ extension ThreadActions on ThreadSession {
             threads,
           );
           if (refusal != null) {
-            _state.notify(NoticeLevel.error, refusal);
+            _state.notify(.error, refusal);
             return false;
           }
         }
@@ -591,16 +608,17 @@ extension ThreadActions on ThreadSession {
           attachments,
           reviewComments,
           previewAnnotations,
+          threads,
         );
         if (refusal != null) {
-          _state.notify(NoticeLevel.error, refusal);
+          _state.notify(.error, refusal);
           return false;
         }
         return await _state.agents.start(this, text);
       }
       final chosen = model.value;
       if (chosen == null) {
-        _state.notify(NoticeLevel.error, 'No model is available.');
+        _state.notify(.error, 'No model is available.');
         return false;
       }
       if (models.value case final several?) {
@@ -610,6 +628,7 @@ extension ThreadActions on ThreadSession {
           attachments: attachments,
           reviewComments: reviewComments,
           previewAnnotations: previewAnnotations,
+          threads: threads,
         );
       }
       final project = startRoot.value != null;
@@ -667,6 +686,7 @@ extension ThreadActions on ThreadSession {
               ),
               reviewComments: reviewComments,
               previewAnnotations: previewAnnotations,
+              threads: threads,
               choice: tools.given.choice,
               changes: tools.given.changes,
             );
@@ -688,7 +708,7 @@ extension ThreadActions on ThreadSession {
         final attached = await attach(next);
         if (resumed && attached) {
           _state.notify(
-            NoticeLevel.info,
+            .info,
             'This thread was already started. Check it before you send again.',
           );
         }
@@ -699,7 +719,7 @@ extension ThreadActions on ThreadSession {
     } on Object catch (error) {
       unawaited(_state._discardShots(host, shots));
       _state.notify(
-        NoticeLevel.error,
+        .error,
         openFailed == null
             ? 'Could not send the message: $error'
             : 'Background task failed: $error',
@@ -728,7 +748,7 @@ extension ThreadActions on ThreadSession {
       defaultName = await defaultRef(git);
       detail = await git.issue(picked.reference);
     } on Object catch (error) {
-      _state.notify(NoticeLevel.error, 'Could not read the issue: $error');
+      _state.notify(.error, 'Could not read the issue: $error');
       return;
     }
     if (pick != _issuePicks || !_picking || startRoot.value != root) return;
@@ -838,7 +858,7 @@ extension ThreadActions on ThreadSession {
     String name,
   ) => _state.act(() async {
     final where = await save(_open);
-    _state.notify(NoticeLevel.info, 'Saved to $where');
+    _state.notify(.info, 'Saved to $where');
   }, 'save $name');
 
   Future<void> sendQueuedNow(BridgeTurn turn) => _state.act(
@@ -858,6 +878,11 @@ extension ThreadActions on ThreadSession {
   Future<void> cancelQueued(BridgeTurn turn) => _state.act(
     () => _open.cancelQueued(turn.number),
     'remove the queued message',
+  );
+
+  Future<void> moveQueued(BridgeTurn turn, BridgeTurn? before) => _state.act(
+    () => _open.moveQueued(turn.number, before?.number),
+    'move the queued message',
   );
 
   Future<bool> respond(BridgeRequest request, String decision) => _state.act(
@@ -907,7 +932,7 @@ extension ThreadActions on ThreadSession {
     final source = _session;
     if (source == null || root == null) {
       _state.notify(
-        NoticeLevel.error,
+        .error,
         'Failed to fork this response. The thread has no session or folder.',
       );
       return;
@@ -927,7 +952,7 @@ extension ThreadActions on ThreadSession {
     } on Object catch (error) {
       if (forked._left) return;
       forked.openFailed.value = true;
-      _state.notify(NoticeLevel.error, 'Failed to fork this response. $error');
+      _state.notify(.error, 'Failed to fork this response. $error');
       return;
     }
     if (!forked._left) await shown._load(forked);
@@ -1042,29 +1067,23 @@ extension ThreadActions on ThreadSession {
     return true;
   }
 
-  Future<void> toggleOpenPin() => _changeOpen(
-    (placement) =>
-        placement.pinned ? BridgeThreadChange.unpin : BridgeThreadChange.pin,
-  );
+  Future<void> toggleOpenPin() =>
+      _changeOpen((placement) => placement.pinned ? .unpin : .pin);
 
-  Future<void> toggleOpenSettle() => _changeOpen(
-    (placement) => placement.settled
-        ? BridgeThreadChange.unsettle
-        : BridgeThreadChange.settle,
-  );
+  Future<void> toggleOpenSettle() =>
+      _changeOpen((placement) => placement.settled ? .unsettle : .settle);
 
   Future<void> toggleOpenRead() async {
     final listed = this.listed;
     final session = this.session;
     if (listed == null || session == null) return;
     final thread = listed.thread;
-    if (thread.state == BridgeThreadState.completed ||
-        thread.state == BridgeThreadState.failed) {
+    if (thread.state == .completed || thread.state == .failed) {
       if (await _state.act(session.visit, 'mark the thread read')) {
         await _state.loadThreads();
       }
     } else if (thread.placement.completedRun && !thread.running) {
-      await _state.changeThread(listed, BridgeThreadChange.markUnread);
+      await _state.changeThread(listed, .markUnread);
     }
   }
 
@@ -1126,7 +1145,7 @@ extension ThreadActions on ThreadSession {
       return;
     }
     _state.notify(
-      NoticeLevel.info,
+      .info,
       'The agent session will restart. Your next message restarts the agent. '
       'This conversation is kept.',
     );

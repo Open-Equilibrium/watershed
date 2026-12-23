@@ -32,7 +32,7 @@ Widget diffWithTree({
               border: Border(left: BorderSide(color: context.ws.border)),
             ),
             child: ListView(
-              padding: const EdgeInsets.all(WsMetrics.space3),
+              padding: const .all(WsMetrics.space3),
               children: [
                 for (final row in fileTree(files()))
                   if (!hidden(row))
@@ -52,23 +52,14 @@ Widget diffWithTree({
   },
 );
 
-class FileTile extends StatelessWidget {
-  const FileTile({
-    super.key,
-    required this.row,
-    required this.selected,
-    required this.folded,
-    required this.onTap,
-    required this.onFold,
-  });
-
-  final FileRow row;
-  final bool selected;
-
-  final bool folded;
-  final ValueChanged<BridgeFileChange> onTap;
-  final ValueChanged<String> onFold;
-
+class const FileTile({
+  super.key,
+  required final FileRow row,
+  required final bool selected,
+  required final bool folded,
+  required final ValueChanged<BridgeFileChange> onTap,
+  required final ValueChanged<String> onFold,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
@@ -76,10 +67,10 @@ class FileTile extends StatelessWidget {
     Widget letter(String mark, Color color) =>
         Text(mark, style: smallStyle(color, WsMetrics.fwSemibold));
     final lead = switch (change?.status) {
-      BridgeChangeStatus.added => letter('A', ws.success),
-      BridgeChangeStatus.deleted => letter('D', ws.danger),
-      BridgeChangeStatus.modified => letter('M', ws.warning),
-      BridgeChangeStatus.renamed => letter('R', ws.accent),
+      .added => letter('A', ws.success),
+      .deleted => letter('D', ws.danger),
+      .modified => letter('M', ws.warning),
+      .renamed => letter('R', ws.accent),
       null => Icon(
         folded ? LucideIcons.chevronRight : LucideIcons.chevronDown,
         size: 14,
@@ -89,10 +80,10 @@ class FileTile extends StatelessWidget {
     return InkWell(
       canRequestFocus: false,
       onTap: change == null ? () => onFold(row.folder) : () => onTap(change),
-      borderRadius: BorderRadius.circular(WsMetrics.radius),
+      borderRadius: .circular(WsMetrics.radius),
       child: Container(
         height: WsMetrics.rowNav,
-        padding: EdgeInsets.only(
+        padding: .only(
           left: WsMetrics.space3 + row.depth * WsMetrics.space5,
           right: WsMetrics.space3,
         ),
@@ -108,7 +99,7 @@ class FileTile extends StatelessWidget {
             Expanded(
               child: Text(
                 row.name,
-                overflow: TextOverflow.ellipsis,
+                overflow: .ellipsis,
                 style: compactStyle(selected ? ws.text : ws.textMuted),
               ),
             ),

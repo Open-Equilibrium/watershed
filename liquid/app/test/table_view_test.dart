@@ -1,10 +1,8 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/database.dart';
-import 'package:liquid/src/rust/api/workspace.dart';
 
 import 'focus_kit.dart';
 import 'page_kit.dart';
@@ -21,7 +19,7 @@ void main() {
   Future<void> openPanel(WidgetTester tester) => tap(tester, addField);
 
   List<Completer<void>> holdDatabaseReads() {
-    kit.fake.deferredKinds = {BridgeQueryKind.database};
+    kit.fake.deferredKinds = {.database};
     return kit.fake.deferred = [];
   }
 
@@ -50,17 +48,17 @@ void main() {
       await tester.tap(section(1));
       await tester.pump();
       await place(tester, 1, (para: 0, offset: 0));
-      await key(tester, LogicalKeyboardKey.arrowUp);
+      await key(tester, .arrowUp);
       expect(editorOf(tester, 0).focus.hasFocus, isTrue);
       expect(editorOf(tester, 0).caret, (para: 0, offset: 5));
 
-      await key(tester, LogicalKeyboardKey.arrowRight);
+      await key(tester, .arrowRight);
       expect(editorOf(tester, 1).focus.hasFocus, isTrue);
       expect(editorOf(tester, 1).caret, (para: 0, offset: 0));
 
-      await key(tester, LogicalKeyboardKey.backspace);
+      await key(tester, .backspace);
       expect(kit.fake.textsOf(kit.page), ['Above', 'Below']);
-      expect(kit.applied(BridgeMutationKind.joinSection), isEmpty);
+      expect(kit.applied(.joinSection), isEmpty);
       expect(kit.workspace.problem.value, isNull);
       expect(editorOf(tester, 1).focus.hasFocus, isTrue);
     });
@@ -74,8 +72,8 @@ void main() {
       expectOne(kit.inTable(find.text('Expenses')));
       expectOne(kit.inTable(find.text('2 rows')));
       await openPanel(tester);
-      await key(tester, LogicalKeyboardKey.enter);
-      expect(kit.applied(BridgeMutationKind.addField).single.last, isTrue);
+      await key(tester, .enter);
+      expect(kit.applied(.addField).single.last, isTrue);
       expectOne(kit.inTable(find.text('Text')));
     },
   );
@@ -88,7 +86,7 @@ void main() {
       final reads = holdDatabaseReads();
       Future<void> add() async {
         await openPanel(tester);
-        await key(tester, LogicalKeyboardKey.enter);
+        await key(tester, .enter);
       }
 
       await add();

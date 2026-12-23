@@ -1,4 +1,3 @@
-import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -32,9 +31,7 @@ void main() {
   Future<TestGesture> hover(WidgetTester tester, Finder finder) async {
     var mouse = pointer;
     if (mouse == null) {
-      mouse = pointer = await tester.createGesture(
-        kind: PointerDeviceKind.mouse,
-      );
+      mouse = pointer = await tester.createGesture(kind: .mouse);
       await mouse.addPointer(location: tester.getCenter(finder));
       addTearDown(() async {
         await mouse!.removePointer();
@@ -68,18 +65,18 @@ void main() {
   }
 
   Future<void> chord(WidgetTester tester, LogicalKeyboardKey key) async {
-    await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
-    await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.sendKeyDownEvent(.metaLeft);
+    await tester.sendKeyDownEvent(.shiftLeft);
     await tester.sendKeyEvent(key);
-    await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
-    await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
+    await tester.sendKeyUpEvent(.shiftLeft);
+    await tester.sendKeyUpEvent(.metaLeft);
     await tester.pumpAndSettle();
   }
 
   Future<void> select(WidgetTester tester, BridgeView view) async {
     await reach(tester, view);
     await tap(tester, handle(view));
-    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.sendKeyEvent(.escape);
     await tester.pumpAndSettle();
   }
 
@@ -132,11 +129,11 @@ void main() {
     await section(tester);
     final [plan, days, code, ideas] = views();
     await select(tester, code);
-    await chord(tester, LogicalKeyboardKey.arrowDown);
+    await chord(tester, .arrowDown);
     expect(order(), [plan.id, days.id, ideas.id, code.id]);
-    await chord(tester, LogicalKeyboardKey.arrowUp);
+    await chord(tester, .arrowUp);
     expect(order(), [plan.id, days.id, code.id, ideas.id]);
-    await key(tester, LogicalKeyboardKey.backspace);
+    await key(tester, .backspace);
     expect(order(), [plan.id, days.id, ideas.id]);
   });
 }

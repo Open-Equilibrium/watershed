@@ -51,42 +51,25 @@ typedef RowOnPage = ({
   Widget? Function(BuildContext context, PageViews views) start,
 });
 
-class WorkspacePage extends StatefulWidget {
-  const WorkspacePage({
-    super.key,
-    required this.state,
-    required this.open,
-    this.version = false,
-    this.marks,
-    this.shownElsewhere = const {},
-    this.agents = const [],
-    this.header,
-    this.meta,
-    this.rename,
-    this.conversation,
-    this.row,
-  });
-
-  final Widget? header;
-  final Widget? meta;
-  final Future<void> Function(String title)? rename;
-  final RowOnPage? row;
-
-  final Widget Function(PageViews views, BridgeView view)? conversation;
-
-  final bool version;
-  final BridgeVersionMarks? marks;
-  final Map<String, int> shownElsewhere;
-  final List<HostAgent> agents;
-
-  final WorkspaceState state;
-  final OpenPage open;
-
+class const WorkspacePage({
+  super.key,
+  required final WorkspaceState state,
+  required final OpenPage open,
+  final bool version = false,
+  final BridgeVersionMarks? marks,
+  final Map<String, int> shownElsewhere = const {},
+  final List<HostAgent> agents = const [],
+  final Widget? header,
+  final Widget? meta,
+  final Future<void> Function(String title)? rename,
+  final Widget Function(PageViews views, BridgeView view)? conversation,
+  final RowOnPage? row,
+}) extends StatefulWidget {
   @override
   State<WorkspacePage> createState() => _WorkspacePageState();
 }
 
-class _WorkspacePageState extends State<WorkspacePage> {
+class _WorkspacePageState() extends State<WorkspacePage> {
   late final _title = StoredName(
     _stored,
     live: widget.row == null,
@@ -224,7 +207,7 @@ class _WorkspacePageState extends State<WorkspacePage> {
 
   bool _laidOut(BuildContext context) => switch (context.findRenderObject()) {
     RenderBox box when box.attached && box.hasSize =>
-      box.localToGlobal(Offset.zero).isFinite,
+      box.localToGlobal(.zero).isFinite,
     _ => false,
   };
 
@@ -236,12 +219,12 @@ class _WorkspacePageState extends State<WorkspacePage> {
       return false;
     }
     final shown = _shownRect(box, view);
-    final bounds = scroll.localToGlobal(Offset.zero) & scroll.size;
+    final bounds = scroll.localToGlobal(.zero) & scroll.size;
     return shown.top >= bounds.top && shown.bottom <= bounds.bottom;
   }
 
   Rect _shownRect(RenderBox box, String view) =>
-      _views.caretRectOf(view) ?? (box.localToGlobal(Offset.zero) & box.size);
+      _views.caretRectOf(view) ?? (box.localToGlobal(.zero) & box.size);
 
   void _showCaret(BuildContext context, String view) {
     final box = context.findRenderObject()! as RenderBox;
@@ -341,18 +324,16 @@ class _WorkspacePageState extends State<WorkspacePage> {
     if (event is KeyUpEvent ||
         !_title.controller.value.composing.isCollapsed ||
         !_plain) {
-      return KeyEventResult.ignored;
+      return .ignored;
     }
-    if (event.logicalKey != LogicalKeyboardKey.enter &&
-        event.logicalKey != LogicalKeyboardKey.arrowDown) {
-      return KeyEventResult.ignored;
+    if (event.logicalKey != .enter && event.logicalKey != .arrowDown) {
+      return .ignored;
     }
-    if ((_views.leaving || _views.adding) &&
-        event.logicalKey == LogicalKeyboardKey.enter) {
-      return KeyEventResult.handled;
+    if ((_views.leaving || _views.adding) && event.logicalKey == .enter) {
+      return .handled;
     }
     _intoText();
-    return KeyEventResult.handled;
+    return .handled;
   }
 
   void _intoText() {
@@ -381,11 +362,11 @@ class _WorkspacePageState extends State<WorkspacePage> {
   Widget _withFullBoard(Widget page) => ValueListenableBuilder(
     valueListenable: _views.fullBoard,
     builder: (context, board, _) => Listener(
-      behavior: HitTestBehavior.translucent,
+      behavior: .translucent,
       onPointerDown: (_) => _views.blockRange.value = null,
       child: Stack(
         children: [
-          Offstage(offstage: board != null, child: page),
+          Visibility(visible: board == null, maintainState: true, child: page),
           if (board != null)
             Positioned.fill(
               child: DrawingFullScreen(
@@ -402,7 +383,7 @@ class _WorkspacePageState extends State<WorkspacePage> {
   Widget _column(
     Widget child, {
     double maxWidth = readingWidth,
-    AlignmentGeometry alignment = Alignment.center,
+    AlignmentGeometry alignment = .center,
   }) => Align(
     alignment: alignment,
     child: ConstrainedBox(
@@ -413,7 +394,7 @@ class _WorkspacePageState extends State<WorkspacePage> {
 
   Widget Function(Widget) _frame({
     required bool wide,
-    AlignmentGeometry alignment = Alignment.center,
+    AlignmentGeometry alignment = .center,
   }) => wide
       ? (Widget child) => child
       : (Widget child) => _column(child, alignment: alignment);
@@ -424,12 +405,12 @@ class _WorkspacePageState extends State<WorkspacePage> {
     Widget block, {
     bool wide = false,
     bool flow = false,
-    AlignmentGeometry alignment = Alignment.center,
+    AlignmentGeometry alignment = .center,
   }) => _frame(wide: wide, alignment: alignment)(
     ValueListenableBuilder(
       valueListenable: _views.uploads,
       builder: (context, uploads, child) => Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+        crossAxisAlignment: .stretch,
         children: [
           for (final upload in uploads)
             if (index == 0 && upload.after == null)
@@ -475,13 +456,12 @@ class _WorkspacePageState extends State<WorkspacePage> {
     bool flow = false,
     bool keyed = true,
   }) {
-    if (view.kind == BridgeBlockKind.section) {
-      final divided =
-          index > 0 && _views.peek(index - 1)?.kind == BridgeBlockKind.section;
+    if (view.kind == .section) {
+      final divided = index > 0 && _views.peek(index - 1)?.kind == .section;
       return KeyedSubtree(
         key: keyed ? ValueKey(view.id) : null,
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+          crossAxisAlignment: .stretch,
           children: [
             if (divided) const SectionDivider(),
             _marked(
@@ -496,7 +476,7 @@ class _WorkspacePageState extends State<WorkspacePage> {
                   index: index,
                 ),
                 flow: flow,
-                alignment: wide ? Alignment.centerLeft : Alignment.center,
+                alignment: wide ? .centerLeft : .center,
               ),
             ),
           ],
@@ -511,44 +491,34 @@ class _WorkspacePageState extends State<WorkspacePage> {
           view,
           index,
           switch (view.kind) {
-            BridgeBlockKind.database => TableBlock(
+            .database => TableBlock(
               key: ValueKey(
                 view.tables.isEmpty ? view.block : view.tables.join(' '),
               ),
               views: _views,
               view: view,
             ),
-            BridgeBlockKind.code => CodeBlock(
+            .code => CodeBlock(
               key: _views.keyFor(view.id),
               views: _views,
               view: view,
               index: index,
             ),
-            BridgeBlockKind.media => MediaBlock(
+            .media => MediaBlock(
               views: _views,
               view: view,
               readsFiles: !widget.version,
             ),
-            BridgeBlockKind.whiteboard => WhiteboardBlock(
-              views: _views,
-              view: view,
-            ),
-            BridgeBlockKind.calculation => CalculationBlock(
-              views: _views,
-              view: view,
-            ),
-            BridgeBlockKind.chart => ChartBlock(views: _views, view: view),
-            BridgeBlockKind.math => MathBlock(
+            .whiteboard => WhiteboardBlock(views: _views, view: view),
+            .calculation => CalculationBlock(views: _views, view: view),
+            .chart => ChartBlock(views: _views, view: view),
+            .math => MathBlock(
               key: _views.keyFor(view.id),
               views: _views,
               view: view,
             ),
-            BridgeBlockKind.app => AppBlock(
-              views: _views,
-              view: view,
-              agents: widget.agents,
-            ),
-            BridgeBlockKind.conversation =>
+            .app => AppBlock(views: _views, view: view, agents: widget.agents),
+            .conversation =>
               (widget.version ? null : widget.conversation)?.call(
                     _views,
                     view,
@@ -582,7 +552,7 @@ class _WorkspacePageState extends State<WorkspacePage> {
     ].join(' · ');
     return Container(
       key: ValueKey('mark ${view.block}'),
-      padding: const EdgeInsets.only(left: WsMetrics.space2),
+      padding: const .only(left: WsMetrics.space2),
       decoration: BoxDecoration(
         border: Border(
           left: BorderSide(
@@ -592,7 +562,7 @@ class _WorkspacePageState extends State<WorkspacePage> {
         ),
       ),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+        crossAxisAlignment: .stretch,
         children: [
           Text(
             label,
@@ -615,7 +585,7 @@ class _WorkspacePageState extends State<WorkspacePage> {
         final icon = widget.state.iconOf(widget.open.page);
         if (widget.row != null) {
           return Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+            crossAxisAlignment: .stretch,
             children: [
               const SizedBox(height: WsMetrics.sizeButton),
               title,
@@ -624,14 +594,14 @@ class _WorkspacePageState extends State<WorkspacePage> {
         }
         if (icon.isEmpty) {
           return Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: .start,
             children: [
               SizedBox(
                 height: WsMetrics.sizeButton,
                 child: widget.version
                     ? null
                     : Align(
-                        alignment: AlignmentDirectional.centerStart,
+                        alignment: .centerStart,
                         child: PageIconButton(
                           state: widget.state,
                           page: widget.open.page,
@@ -646,10 +616,10 @@ class _WorkspacePageState extends State<WorkspacePage> {
           );
         }
         return Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: .start,
           children: [
             Padding(
-              padding: const EdgeInsets.only(right: WsMetrics.space2),
+              padding: const .only(right: WsMetrics.space2),
               child: widget.version
                   ? PageIcon(
                       icon,
@@ -691,7 +661,7 @@ class _WorkspacePageState extends State<WorkspacePage> {
       },
     );
     final page = Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      crossAxisAlignment: .stretch,
       children: [
         if (!widget.version)
           ValueListenableBuilder(
@@ -711,9 +681,7 @@ class _WorkspacePageState extends State<WorkspacePage> {
           builder: (context, problem, _) => problem == null
               ? const SizedBox.shrink()
               : Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: WsMetrics.space7,
-                  ),
+                  padding: const .symmetric(horizontal: WsMetrics.space7),
                   child: WarningNotice(problem, danger: true),
                 ),
         ),
@@ -741,12 +709,12 @@ class _WorkspacePageState extends State<WorkspacePage> {
 
   Widget _content(WsPalette ws, Widget firstLine) => _withFullBoard(
     ListenableBuilder(
-      listenable: Listenable.merge([_views, _views.ready, _views.arranging]),
+      listenable: .merge([_views, _views.ready, _views.arranging]),
       builder: (context, _) => CustomScrollView(
         controller: _scroll,
         slivers: [
           SliverPadding(
-            padding: const EdgeInsets.fromLTRB(
+            padding: const .fromLTRB(
               _contentStart,
               _titleTop,
               WsMetrics.reviewMargin,
@@ -758,7 +726,7 @@ class _WorkspacePageState extends State<WorkspacePage> {
                     ? arrangedWidth
                     : readingWidth,
                 Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  crossAxisAlignment: .stretch,
                   children: [
                     _titled(
                       context,
@@ -768,7 +736,7 @@ class _WorkspacePageState extends State<WorkspacePage> {
                         focusNode: _titleFocus,
                         maxLines: null,
                         readOnly: widget.row != null && widget.rename == null,
-                        keyboardType: TextInputType.text,
+                        keyboardType: .text,
                         inputFormatters: [
                           FilteringTextInputFormatter.deny(
                             RegExp(r'[\n\r]'),
@@ -776,7 +744,7 @@ class _WorkspacePageState extends State<WorkspacePage> {
                           ),
                         ],
                         style: Theme.of(context).textTheme.displaySmall,
-                        decoration: InputDecoration.collapsed(
+                        decoration: .collapsed(
                           hintText: untitled,
                           hintStyle: TextStyle(color: ws.textFaint),
                         ),
@@ -798,7 +766,7 @@ class _WorkspacePageState extends State<WorkspacePage> {
             ),
           ),
           SliverPadding(
-            padding: const EdgeInsets.fromLTRB(
+            padding: const .fromLTRB(
               _contentStart,
               0,
               WsMetrics.reviewMargin,
@@ -811,7 +779,7 @@ class _WorkspacePageState extends State<WorkspacePage> {
                     key: const ValueKey('first line'),
                     child: _column(
                       Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        crossAxisAlignment: .stretch,
                         children: [
                           BlankLineInk(views: _views, child: firstLine),
                           ?widget.row?.start(context, _views),
@@ -868,10 +836,10 @@ class _WorkspacePageState extends State<WorkspacePage> {
             builder: (context, constraints) => SliverToBoxAdapter(
               child: GestureDetector(
                 key: const Key('page-tail'),
-                behavior: HitTestBehavior.opaque,
+                behavior: .opaque,
                 onTap: _views.arranging.value ? null : _tailTapped,
                 child: SizedBox(
-                  width: double.infinity,
+                  width: .infinity,
                   height: math.max(
                     constraints.viewportMainAxisExtent -
                         constraints.precedingScrollExtent,
@@ -892,21 +860,14 @@ const double _titleTop = 6;
 const pageTitleTop = _titleTop + WsMetrics.sizeButton;
 const double _titleBottom = 14;
 
-class _Floor extends SingleChildRenderObjectWidget {
-  const _Floor({
-    super.key,
-    required this.floor,
-    required this.onHeight,
-    required this.onAttach,
-    required this.onDetach,
-    required super.child,
-  });
-
-  final double floor;
-  final ValueChanged<double> onHeight;
-  final ValueChanged<RenderBox> onAttach;
-  final ValueChanged<RenderBox> onDetach;
-
+class const _Floor({
+  super.key,
+  required final double floor,
+  required final ValueChanged<double> onHeight,
+  required final ValueChanged<RenderBox> onAttach,
+  required final ValueChanged<RenderBox> onDetach,
+  required super.child,
+}) extends SingleChildRenderObjectWidget {
   @override
   RenderObject createRenderObject(BuildContext context) =>
       _RenderFloor(floor, onHeight, onAttach, onDetach);
@@ -921,14 +882,12 @@ class _Floor extends SingleChildRenderObjectWidget {
   }
 }
 
-class _RenderFloor extends RenderProxyBox {
-  _RenderFloor(this._floor, this.onHeight, this.onAttach, this.onDetach);
-
-  double _floor;
-  ValueChanged<double> onHeight;
-  ValueChanged<RenderBox> onAttach;
-  ValueChanged<RenderBox> onDetach;
-
+class _RenderFloor(
+  var double _floor,
+  var ValueChanged<double> onHeight,
+  var ValueChanged<RenderBox> onAttach,
+  var ValueChanged<RenderBox> onDetach,
+) extends RenderProxyBox {
   @override
   void attach(PipelineOwner owner) {
     super.attach(owner);
@@ -967,17 +926,11 @@ class _RenderFloor extends RenderProxyBox {
   }
 }
 
-class _Breadcrumb extends StatelessWidget {
-  const _Breadcrumb({
-    required this.state,
-    required this.open,
-    required this.onArrange,
-  });
-
-  final WorkspaceState state;
-  final OpenPage open;
-  final VoidCallback onArrange;
-
+class const _Breadcrumb({
+  required final WorkspaceState state,
+  required final OpenPage open,
+  required final VoidCallback onArrange,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
@@ -988,14 +941,14 @@ class _Breadcrumb extends StatelessWidget {
         start: WsMetrics.space6,
         end: 10,
       ),
-      alignment: AlignmentDirectional.centerStart,
+      alignment: .centerStart,
       child: DefaultTextStyle.merge(
         style: const TextStyle(
           fontSize: WsMetrics.fsCompact,
           height: WsMetrics.lhCompact / WsMetrics.fsCompact,
         ),
         child: ListenableBuilder(
-          listenable: Listenable.merge([
+          listenable: .merge([
             state.areas,
             state.tables,
             state.pages(open.area),
@@ -1018,9 +971,7 @@ class _Breadcrumb extends StatelessWidget {
               children: [
                 Text(area?.name ?? '', style: TextStyle(color: ws.textMuted)),
                 Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: WsMetrics.space2,
-                  ),
+                  padding: const .symmetric(horizontal: WsMetrics.space2),
                   child: Text('›', style: TextStyle(color: ws.textMuted)),
                 ),
                 if (table != null) ...[
@@ -1029,9 +980,7 @@ class _Breadcrumb extends StatelessWidget {
                     onOpen: () => state.openTable(table.id, row: open.row),
                   ),
                   Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: WsMetrics.space2,
-                    ),
+                    padding: const .symmetric(horizontal: WsMetrics.space2),
                     child: Text('›', style: TextStyle(color: ws.textMuted)),
                   ),
                 ],
@@ -1041,7 +990,7 @@ class _Breadcrumb extends StatelessWidget {
                   child: Text(
                     title == null || title.isEmpty ? untitled : title,
                     maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
+                    overflow: .ellipsis,
                     style: TextStyle(
                       color: ws.text,
                       fontWeight: WsMetrics.fwMedium,
@@ -1050,13 +999,13 @@ class _Breadcrumb extends StatelessWidget {
                 ),
                 if (template) ...[
                   Container(
-                    padding: const EdgeInsets.symmetric(
+                    padding: const .symmetric(
                       horizontal: WsMetrics.space2,
                       vertical: 2,
                     ),
                     decoration: BoxDecoration(
                       color: ws.accentSubtle,
-                      borderRadius: BorderRadius.circular(WsMetrics.radius),
+                      borderRadius: .circular(WsMetrics.radius),
                     ),
                     child: Text(
                       'Template',
@@ -1184,15 +1133,15 @@ class _Breadcrumb extends StatelessWidget {
                 ),
                 InkWell(
                   key: const Key('arrange'),
-                  borderRadius: BorderRadius.circular(WsMetrics.radius),
+                  borderRadius: .circular(WsMetrics.radius),
                   onTap: onArrange,
                   child: Padding(
-                    padding: const EdgeInsets.symmetric(
+                    padding: const .symmetric(
                       horizontal: WsMetrics.space2,
                       vertical: WsMetrics.space1,
                     ),
                     child: Row(
-                      mainAxisSize: MainAxisSize.min,
+                      mainAxisSize: .min,
                       children: [
                         Icon(
                           LucideIcons.layoutGrid,
@@ -1220,12 +1169,10 @@ class _Breadcrumb extends StatelessWidget {
   }
 }
 
-class _TableCrumb extends StatelessWidget {
-  const _TableCrumb({required this.table, required this.onOpen});
-
-  final BridgeTable table;
-  final VoidCallback onOpen;
-
+class const _TableCrumb({
+  required final BridgeTable table,
+  required final VoidCallback onOpen,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
@@ -1235,10 +1182,10 @@ class _TableCrumb extends StatelessWidget {
         cursor: SystemMouseCursors.click,
         child: GestureDetector(
           key: const Key('row page table'),
-          behavior: HitTestBehavior.opaque,
+          behavior: .opaque,
           onTap: onOpen,
           child: Row(
-            mainAxisSize: MainAxisSize.min,
+            mainAxisSize: .min,
             children: [
               PageIcon(
                 table.icon,
@@ -1251,7 +1198,7 @@ class _TableCrumb extends StatelessWidget {
                 child: Text(
                   titled(table.name),
                   maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+                  overflow: .ellipsis,
                   style: TextStyle(color: ws.textMuted),
                 ),
               ),

@@ -25,26 +25,18 @@ String _plain(String name) => name.trim().toLowerCase();
 
 typedef _Clash = ({BridgeColumnMember member, BridgeField field});
 
-class _FieldsDialog extends StatefulWidget {
-  const _FieldsDialog({
-    required this.title,
-    required this.joined,
-    required this.data,
-    required this.column,
-    required this.values,
-  });
-
-  final String title;
-  final ValueListenable<BridgeJoinedTables?> joined;
-  final JoinedData Function() data;
-  final String? column;
-  final bool values;
-
+class const _FieldsDialog({
+  required final String title,
+  required final ValueListenable<BridgeJoinedTables?> joined,
+  required final JoinedData Function() data,
+  required final String? column,
+  required final bool values,
+}) extends StatefulWidget {
   @override
   State<_FieldsDialog> createState() => _FieldsDialogState();
 }
 
-class _FieldsDialogState extends State<_FieldsDialog> {
+class _FieldsDialogState() extends State<_FieldsDialog> {
   late String? _open = widget.column;
   late String? _values = widget.values ? widget.column : null;
   final _root = FocusNode(debugLabel: 'Fields of the View');
@@ -77,8 +69,8 @@ class _FieldsDialogState extends State<_FieldsDialog> {
           final data = widget.data();
           final column = joined.column(_values);
           return Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: .min,
+            crossAxisAlignment: .stretch,
             children: [
               DialogHeader(
                 title: column == null
@@ -114,7 +106,7 @@ class _FieldsDialogState extends State<_FieldsDialog> {
                     : _ValuesList(data: data, column: column),
               ),
               Padding(
-                padding: const EdgeInsets.fromLTRB(
+                padding: const .fromLTRB(
                   WsMetrics.space5,
                   WsMetrics.space3,
                   WsMetrics.space5,
@@ -142,19 +134,12 @@ class _FieldsDialogState extends State<_FieldsDialog> {
   );
 }
 
-class _FieldsList extends StatelessWidget {
-  const _FieldsList({
-    required this.data,
-    required this.open,
-    required this.onOpen,
-    required this.onValues,
-  });
-
-  final JoinedData data;
-  final String? open;
-  final ValueChanged<String> onOpen;
-  final ValueChanged<String> onValues;
-
+class const _FieldsList({
+  required final JoinedData data,
+  required final String? open,
+  required final ValueChanged<String> onOpen,
+  required final ValueChanged<String> onValues,
+}) extends StatelessWidget {
   bool _alike(BridgeJoinedColumn a, BridgeJoinedColumn b) {
     Set<String> names(BridgeJoinedColumn column) => {
       for (final member in column.members)
@@ -209,7 +194,7 @@ class _FieldsList extends StatelessWidget {
     ];
     return ListView(
       shrinkWrap: true,
-      padding: const EdgeInsets.symmetric(
+      padding: const .symmetric(
         horizontal: WsMetrics.space5,
         vertical: WsMetrics.space3,
       ),
@@ -218,7 +203,7 @@ class _FieldsList extends StatelessWidget {
           if (together(at, column)) row(at, column),
         if (alone.isNotEmpty) ...[
           Padding(
-            padding: const EdgeInsets.only(
+            padding: const .only(
               top: WsMetrics.space4,
               bottom: WsMetrics.space1,
             ),
@@ -234,26 +219,16 @@ class _FieldsList extends StatelessWidget {
   }
 }
 
-class _FieldRow extends StatelessWidget {
-  const _FieldRow({
-    super.key,
-    required this.data,
-    required this.column,
-    required this.title,
-    required this.clashes,
-    required this.open,
-    required this.onOpen,
-    required this.onValues,
-  });
-
-  final JoinedData data;
-  final BridgeJoinedColumn column;
-  final bool title;
-  final List<_Clash> clashes;
-  final bool open;
-  final VoidCallback onOpen;
-  final VoidCallback onValues;
-
+class const _FieldRow({
+  super.key,
+  required final JoinedData data,
+  required final BridgeJoinedColumn column,
+  required final bool title,
+  required final List<_Clash> clashes,
+  required final bool open,
+  required final VoidCallback onOpen,
+  required final VoidCallback onValues,
+}) extends StatelessWidget {
   BridgeField get _field => column.field;
 
   bool get _builtIn => _field.id == tableColumn;
@@ -314,7 +289,7 @@ class _FieldRow extends StatelessWidget {
     return DecoratedBox(
       decoration: ruledBox(ws),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+        crossAxisAlignment: .stretch,
         children: [
           SizedBox(
             height: _rowHeight,
@@ -346,12 +321,9 @@ class _FieldRow extends StatelessWidget {
                     ),
                   ),
                 ),
-                if (_field.kind == BridgeFieldKind.select &&
-                    column.members.length > 1)
+                if (_field.kind == .select && column.members.length > 1)
                   Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: WsMetrics.space3,
-                    ),
+                    padding: const .symmetric(horizontal: WsMetrics.space3),
                     child: _Link(
                       key: Key('values ${_field.id}'),
                       label: 'Values…',
@@ -367,7 +339,7 @@ class _FieldRow extends StatelessWidget {
                       ? null
                       : (on) => _write(
                           data.changeView(
-                            BridgeMutationKind.showColumn,
+                            .showColumn,
                             column: _field.id,
                             on: on,
                           ),
@@ -378,14 +350,14 @@ class _FieldRow extends StatelessWidget {
           ),
           if (open && _opens)
             Padding(
-              padding: const EdgeInsets.fromLTRB(
+              padding: const .fromLTRB(
                 24,
                 WsMetrics.space1,
                 0,
                 WsMetrics.space3,
               ),
               child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
+                crossAxisAlignment: .stretch,
                 spacing: WsMetrics.space2,
                 children: [
                   for (final table in data.joined.tables)
@@ -431,35 +403,26 @@ class _FieldRow extends StatelessWidget {
       _convertible.contains(_field.kind);
 }
 
-class _Link extends StatelessWidget {
-  const _Link({super.key, required this.label, required this.onTap});
-
-  final String label;
-  final VoidCallback onTap;
-
+class const _Link({
+  super.key,
+  required final String label,
+  required final VoidCallback onTap,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => InkWell(
     onTap: onTap,
-    borderRadius: BorderRadius.circular(WsMetrics.radius),
+    borderRadius: .circular(WsMetrics.radius),
     child: Text(label, style: compactStyle(context.ws.accent)),
   );
 }
 
-class _TableField extends StatelessWidget {
-  const _TableField({
-    required this.data,
-    required this.column,
-    required this.table,
-    required this.clash,
-    required this.onChange,
-  });
-
-  final JoinedData data;
-  final BridgeJoinedColumn column;
-  final BridgeJoinedTable table;
-  final _Clash? clash;
-  final ValueChanged<BridgeMutation> onChange;
-
+class const _TableField({
+  required final JoinedData data,
+  required final BridgeJoinedColumn column,
+  required final BridgeJoinedTable table,
+  required final _Clash? clash,
+  required final ValueChanged<BridgeMutation> onChange,
+}) extends StatelessWidget {
   List<BridgeField> _offered() {
     final title = table.fields.firstOrNull?.id;
     final fitting = {
@@ -475,12 +438,7 @@ class _TableField extends StatelessWidget {
   }
 
   void _join(String field, String? into) => onChange(
-    data.changeView(
-      BridgeMutationKind.joinField,
-      table: table.id,
-      field: field,
-      column: into,
-    ),
+    data.changeView(.joinField, table: table.id, field: field, column: into),
   );
 
   @override
@@ -557,15 +515,13 @@ class _TableField extends StatelessWidget {
                 child: Container(
                   height: 26,
                   constraints: const BoxConstraints(maxWidth: 260),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: WsMetrics.space3,
-                  ),
+                  padding: const .symmetric(horizontal: WsMetrics.space3),
                   decoration: roundedBox(
                     null,
                     border: open ? ws.focus : ws.borderStrong,
                   ),
                   child: Row(
-                    mainAxisSize: MainAxisSize.min,
+                    mainAxisSize: .min,
                     spacing: WsMetrics.space2,
                     children: [
                       if (native != null)
@@ -606,38 +562,30 @@ class _TableField extends StatelessWidget {
 }
 
 String _kindWords(BridgeFieldKind kind) => switch (kind) {
-  BridgeFieldKind.text => 'text',
-  BridgeFieldKind.number => 'a number',
-  BridgeFieldKind.select => 'a select field',
-  BridgeFieldKind.date => 'a date',
-  BridgeFieldKind.checkbox => 'a checkbox',
-  BridgeFieldKind.file => 'a file field',
-  BridgeFieldKind.formula => 'a formula',
-  BridgeFieldKind.button => 'a button',
-  BridgeFieldKind.link => 'a link',
+  .text => 'text',
+  .number => 'a number',
+  .select => 'a select field',
+  .date => 'a date',
+  .checkbox => 'a checkbox',
+  .file => 'a file field',
+  .formula => 'a formula',
+  .button => 'a button',
+  .link => 'a link',
 };
 
-class _ConversionBox extends StatefulWidget {
-  const _ConversionBox({
-    super.key,
-    required this.data,
-    required this.clash,
-    required this.to,
-    required this.several,
-    required this.onChange,
-  });
-
-  final JoinedData data;
-  final _Clash clash;
-  final BridgeFieldKind to;
-  final bool several;
-  final ValueChanged<BridgeMutation> onChange;
-
+class const _ConversionBox({
+  super.key,
+  required final JoinedData data,
+  required final _Clash clash,
+  required final BridgeFieldKind to,
+  required final bool several,
+  required final ValueChanged<BridgeMutation> onChange,
+}) extends StatefulWidget {
   @override
   State<_ConversionBox> createState() => _ConversionBoxState();
 }
 
-class _ConversionBoxState extends State<_ConversionBox> {
+class _ConversionBoxState() extends State<_ConversionBox> {
   BridgeConversion? _told;
 
   String get _table => widget.clash.member.table;
@@ -654,7 +602,7 @@ class _ConversionBoxState extends State<_ConversionBox> {
     try {
       final answer = await widget.data.read(
         query(
-          BridgeQueryKind.conversion,
+          .conversion,
           block: _table,
           field: _field.id,
           fieldKind: widget.to,
@@ -675,9 +623,9 @@ class _ConversionBoxState extends State<_ConversionBox> {
     final numbers = widget.data.numbers;
     final kept = told.values - told.fitting;
     final fits = switch (widget.to) {
-      BridgeFieldKind.number => 'numbers',
-      BridgeFieldKind.date => 'dates',
-      BridgeFieldKind.checkbox => 'yes or no',
+      .number => 'numbers',
+      .date => 'dates',
+      .checkbox => 'yes or no',
       _ => null,
     };
     final quoted = told.kept.map((text) => '“$text”').toList();
@@ -687,7 +635,7 @@ class _ConversionBoxState extends State<_ConversionBox> {
         : quoted.length < 2
         ? quoted.join()
         : '${quoted.take(quoted.length - 1).join(', ')} and ${quoted.last}';
-    final sums = widget.to == BridgeFieldKind.number
+    final sums = widget.to == .number
         ? ' and ${kept == 1 ? 'is' : 'are'} left out of sums'
         : '';
     return [
@@ -711,10 +659,10 @@ class _ConversionBoxState extends State<_ConversionBox> {
     final told = _told;
     final table = data.nameOf(_table);
     return Container(
-      padding: const EdgeInsets.all(WsMetrics.space4),
+      padding: const .all(WsMetrics.space4),
       decoration: roundedBox(null, border: ws.border),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: .start,
         spacing: WsMetrics.space2,
         children: [
           Text(
@@ -731,11 +679,7 @@ class _ConversionBoxState extends State<_ConversionBox> {
               SecondaryButton(
                 label: 'Keep apart',
                 onPressed: () => widget.onChange(
-                  data.changeView(
-                    BridgeMutationKind.joinField,
-                    table: _table,
-                    field: _field.id,
-                  ),
+                  data.changeView(.joinField, table: _table, field: _field.id),
                 ),
               ),
               SecondaryButton(
@@ -748,7 +692,7 @@ class _ConversionBoxState extends State<_ConversionBox> {
                         data
                             .table(_table)
                             .change(
-                              BridgeMutationKind.setFieldKind,
+                              .setFieldKind,
                               field: _field.id,
                               fieldKind: widget.to,
                               on: widget.several,

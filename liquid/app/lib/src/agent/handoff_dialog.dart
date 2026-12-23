@@ -52,31 +52,22 @@ Future<void> handoffSession(
       model: model,
       onStarted: (label) {
         if (dialogContext.mounted) Navigator.of(dialogContext).pop();
-        state.notify(NoticeLevel.info, 'Moving the thread to $label.');
+        state.notify(.info, 'Moving the thread to $label.');
       },
       onFailed: (label, message) {
         if (dialogContext.mounted) Navigator.of(dialogContext).pop();
-        state.notify(
-          NoticeLevel.error,
-          'Could not move the thread to $label: $message',
-        );
+        state.notify(.error, 'Could not move the thread to $label: $message');
       },
     ),
   );
 }
 
-class HandoffDialog extends StatelessWidget {
-  const HandoffDialog({
-    super.key,
-    required this.model,
-    required this.onStarted,
-    required this.onFailed,
-  });
-
-  final HandoffModel model;
-  final void Function(String label) onStarted;
-  final void Function(String label, String message) onFailed;
-
+class const HandoffDialog({
+  super.key,
+  required final HandoffModel model,
+  required final void Function(String label) onStarted,
+  required final void Function(String label, String message) onFailed,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: model,
@@ -123,11 +114,8 @@ class HandoffDialog extends StatelessWidget {
   }
 }
 
-class _Machines extends StatelessWidget {
-  const _Machines({required this.model});
-
-  final HandoffModel model;
-
+class const _Machines({required final HandoffModel model})
+    extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
@@ -147,7 +135,7 @@ class _Machines extends StatelessWidget {
     }
     final selected = model.selected;
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      crossAxisAlignment: .stretch,
       spacing: WsMetrics.space2,
       children: [
         for (final option in model.options)
@@ -170,30 +158,22 @@ class _Machines extends StatelessWidget {
   }
 }
 
-class _MachineRow extends StatelessWidget {
-  const _MachineRow({
-    required this.label,
-    required this.reason,
-    required this.selected,
-    required this.disabled,
-    required this.onTap,
-  });
-
-  final String label;
-  final String? reason;
-  final bool selected;
-  final bool disabled;
-  final VoidCallback onTap;
-
+class const _MachineRow({
+  required final String label,
+  required final String? reason,
+  required final bool selected,
+  required final bool disabled,
+  required final VoidCallback onTap,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
     return InkWell(
       onTap: disabled ? null : onTap,
       child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: WsMetrics.space2),
+        padding: const .symmetric(vertical: WsMetrics.space2),
         child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: .start,
           children: [
             Icon(
               selected ? LucideIcons.circleDot : LucideIcons.circle,
@@ -203,13 +183,13 @@ class _MachineRow extends StatelessWidget {
             const SizedBox(width: WsMetrics.space3),
             Expanded(
               child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+                crossAxisAlignment: .start,
                 children: [
                   Text(
                     label,
                     style: compactStyle(
                       disabled ? ws.textFaint : ws.text,
-                      FontWeight.w600,
+                      .w600,
                     ),
                   ),
                   if (reason case final reason?)
@@ -224,18 +204,16 @@ class _MachineRow extends StatelessWidget {
   }
 }
 
-class _Projects extends StatelessWidget {
-  const _Projects({required this.model, required this.selected});
-
-  final HandoffModel model;
-  final BridgeHandoffOption selected;
-
+class const _Projects({
+  required final HandoffModel model,
+  required final BridgeHandoffOption selected,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
     final choices = selected.projectChoices;
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      crossAxisAlignment: .stretch,
       spacing: WsMetrics.space2,
       children: [
         Text('Choose a project', style: smallStyle(ws.textMuted)),
@@ -243,7 +221,7 @@ class _Projects extends StatelessWidget {
           InkWell(
             onTap: () => model.pickProject(choice),
             child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: WsMetrics.space1),
+              padding: const .symmetric(vertical: WsMetrics.space1),
               child: Text(
                 '${choice.title} · ${choice.workspaceRoot}',
                 style: smallStyle(
@@ -257,17 +235,15 @@ class _Projects extends StatelessWidget {
   }
 }
 
-class _ConfigCheck extends StatefulWidget {
-  const _ConfigCheck({required this.model, required this.target});
-
-  final HandoffModel model;
-  final String target;
-
+class const _ConfigCheck({
+  required final HandoffModel model,
+  required final String target,
+}) extends StatefulWidget {
   @override
   State<_ConfigCheck> createState() => _ConfigCheckState();
 }
 
-class _ConfigCheckState extends State<_ConfigCheck> {
+class _ConfigCheckState() extends State<_ConfigCheck> {
   bool _shown = false;
 
   @override
@@ -289,7 +265,7 @@ class _ConfigCheckState extends State<_ConfigCheck> {
       );
     }
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      crossAxisAlignment: .stretch,
       spacing: WsMetrics.space2,
       children: [
         Text(
@@ -334,17 +310,15 @@ String describeDifferences(List<BridgeConfigChange> changes) {
   int count(BridgeConfigKind kind) =>
       changes.where((change) => change.kind == kind).length;
   return [
-    if (count(BridgeConfigKind.skill) > 0)
-      plural(count(BridgeConfigKind.skill), 'skill'),
-    if (count(BridgeConfigKind.mcpServer) > 0)
-      plural(count(BridgeConfigKind.mcpServer), 'MCP server'),
+    if (count(.skill) > 0) plural(count(.skill), 'skill'),
+    if (count(.mcpServer) > 0) plural(count(.mcpServer), 'MCP server'),
     for (final change in changes)
-      if (change.kind == BridgeConfigKind.instruction) change.name,
+      if (change.kind == .instruction) change.name,
   ].join(', ');
 }
 
 String _kindName(BridgeConfigKind kind) => switch (kind) {
-  BridgeConfigKind.instruction => 'instruction',
-  BridgeConfigKind.skill => 'skill',
-  BridgeConfigKind.mcpServer => 'MCP server',
+  .instruction => 'instruction',
+  .skill => 'skill',
+  .mcpServer => 'MCP server',
 };

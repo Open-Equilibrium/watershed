@@ -4,14 +4,11 @@ import 'package:flutter/foundation.dart';
 
 const windowItems = 100;
 
-class WindowedList<T, H> extends ChangeNotifier {
-  WindowedList(this._query, this._report, {this.kept});
-
-  final int? kept;
-
-  final Future<(int, H, List<T>)> Function(int start, int limit) _query;
-  final void Function(Object error) _report;
-
+class WindowedList<T, H>(
+  final Future<(int, H, List<T>)> Function(int start, int limit) _query,
+  final void Function(Object error) _report, {
+  final int? kept,
+}) extends ChangeNotifier {
   int? get count => _count;
   int? _count;
 

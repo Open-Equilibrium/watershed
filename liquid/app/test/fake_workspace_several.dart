@@ -61,7 +61,7 @@ extension _FakeSeveral on FakeWorkspace {
         BridgeField(
           id: rest,
           name: name,
-          kind: BridgeFieldKind.text,
+          kind: .text,
           options: const [],
           formula: '',
         ),
@@ -76,7 +76,7 @@ extension _FakeSeveral on FakeWorkspace {
           shown[at],
           rest,
           _cell(
-            BridgeCellKind.text,
+            .text,
             text: [
               for (final id in held.skip(1))
                 field.options.firstWhere((option) => option.id == id).name,
@@ -84,7 +84,7 @@ extension _FakeSeveral on FakeWorkspace {
           ),
         );
       }
-      if (field.kind != BridgeFieldKind.select) continue;
+      if (field.kind != .select) continue;
       shown[at] = _withCell(
         shown[at],
         field.id,
@@ -123,7 +123,7 @@ extension _FakeSeveral on FakeWorkspace {
 BridgeCell optionsCell(List<String> options) => options.isEmpty
     ? emptyCell
     : BridgeCell(
-        kind: BridgeCellKind.options,
+        kind: .options,
         number: 0,
         checked: false,
         files: const [],

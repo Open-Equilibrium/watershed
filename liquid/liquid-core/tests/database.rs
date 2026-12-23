@@ -139,12 +139,20 @@ fn a_conversion_past_the_option_limit_is_refused_before_it_is_made() {
     texts(&mut w, &t, &f, many);
     let told = w.conversion(&t, &f, Kind::Select, false).unwrap();
     assert_eq!((told.values, told.fitting), (500, 500));
+    texts(&mut w, &t, &f, ["value 7"].map(String::from));
+    let told = w.conversion(&t, &f, Kind::Select).unwrap();
+    assert_eq!((told.values, told.fitting), (501, 501));
     texts(&mut w, &t, &f, ["one more"].map(String::from));
+    let field = |w: &mut Workspace| w.database(&t).unwrap().unwrap().fields[1].clone();
+    let before = (field(&mut w), cells(&mut w, &t, &f, vec![]));
+    assert_eq!(before.0.kind, Kind::Text);
     assert_eq!(
         w.conversion(&t, &f, Kind::Select, false).unwrap_err(),
         Error::TooMany
     );
+    assert_eq!((field(&mut w), cells(&mut w, &t, &f, vec![])), before);
     assert_eq!(apply(&mut w, convert(Kind::Select)), Err(Error::TooMany));
+    assert_eq!((field(&mut w), cells(&mut w, &t, &f, vec![])), before);
 }
 
 #[test]

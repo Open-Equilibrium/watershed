@@ -6,18 +6,12 @@ import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'source_kind.dart';
 
-class SourceListing extends StatelessWidget {
-  const SourceListing({
-    super.key,
-    required this.entries,
-    required this.inside,
-    required this.onOpen,
-  });
-
-  final List<BridgeFileEntry> entries;
-  final String inside;
-  final ValueChanged<String> onOpen;
-
+class const SourceListing({
+  super.key,
+  required final List<BridgeFileEntry> entries,
+  required final String inside,
+  required final ValueChanged<String> onOpen,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
@@ -28,24 +22,24 @@ class SourceListing extends StatelessWidget {
       onTap: onTap,
       child: Container(
         height: WsMetrics.rowTable,
-        padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space3),
+        padding: const .symmetric(horizontal: WsMetrics.space3),
         decoration: ruledBox(ws),
         child: Row(children: cells),
       ),
     );
     return Container(
       key: const Key('source listing'),
-      clipBehavior: Clip.antiAlias,
+      clipBehavior: .antiAlias,
       decoration: roundedBox(null, border: ws.border),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+        crossAxisAlignment: .stretch,
         children: [
           row([
             Expanded(child: Text('Name', style: faint)),
             SizedBox(width: 110, child: Text('Kind', style: faint)),
             SizedBox(
               width: 90,
-              child: Text('Size', style: faint, textAlign: TextAlign.right),
+              child: Text('Size', style: faint, textAlign: .right),
             ),
             const SizedBox(width: WsMetrics.space4),
             SizedBox(width: 80, child: Text('Modified', style: faint)),
@@ -53,7 +47,7 @@ class SourceListing extends StatelessWidget {
           Expanded(
             child: entries.isEmpty
                 ? Padding(
-                    padding: const EdgeInsets.all(WsMetrics.space4),
+                    padding: const .all(WsMetrics.space4),
                     child: Text('This folder is empty.', style: faint),
                   )
                 : ListView.builder(
@@ -76,7 +70,7 @@ class SourceListing extends StatelessWidget {
                             child: Text(
                               entry.name,
                               maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
+                              overflow: .ellipsis,
                             ),
                           ),
                           SizedBox(
@@ -89,7 +83,7 @@ class SourceListing extends StatelessWidget {
                             width: 90,
                             child: Text(
                               entry.folder ? '—' : fileSize(entry.size.toInt()),
-                              textAlign: TextAlign.right,
+                              textAlign: .right,
                             ),
                           ),
                           const SizedBox(width: WsMetrics.space4),
@@ -99,7 +93,7 @@ class SourceListing extends StatelessWidget {
                               entry.modified == null
                                   ? ''
                                   : day.format(
-                                      DateTime.fromMillisecondsSinceEpoch(
+                                      .fromMillisecondsSinceEpoch(
                                         entry.modified!.toInt(),
                                       ),
                                     ),

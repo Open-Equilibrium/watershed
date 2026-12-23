@@ -242,9 +242,9 @@ void main() {
       for (final pull in sortPullRequests(pulls, sort, size: (_) => null))
         pull.number,
     ];
-    expect(by(PullRequestSort.newest), [3, 1, 2]);
-    expect(by(PullRequestSort.oldest), [1, 3, 2]);
-    expect(by(PullRequestSort.updated), [1, 2, 3]);
+    expect(by(.newest), [3, 1, 2]);
+    expect(by(.oldest), [1, 3, 2]);
+    expect(by(.updated), [1, 2, 3]);
   });
 
   testWidgets('a listed pull request never opens on another agent host at its '

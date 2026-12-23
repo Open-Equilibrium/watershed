@@ -2,7 +2,7 @@ part of 'fake_workspace.dart';
 
 const _tableColumn = '00000000000000000000000000000001';
 
-class _Joined {
+class _Joined() {
   final fields = <(String, String), String>{};
   final options = <(String, String), String>{};
   final names = <String, String>{};
@@ -24,7 +24,7 @@ extension JoinedFakes on FakeWorkspace {
 
 extension _FakeJoined on FakeWorkspace {
   BridgeApplied? _joinedMutation(BridgeMutation mutation) {
-    if (mutation.kind == BridgeMutationKind.setViewTables) {
+    if (mutation.kind == .setViewTables) {
       return _setViewTables(mutation);
     }
     final view = views[mutation.page]
@@ -40,7 +40,7 @@ extension _FakeJoined on FakeWorkspace {
       orElse: () => throw 'not found',
     );
     switch (mutation.kind) {
-      case BridgeMutationKind.joinField:
+      case .joinField:
         for (final column in told.columns) {
           for (final member in column.members) {
             joined.fields[(member.table, member.field)] = column.field.id;
@@ -55,7 +55,7 @@ extension _FakeJoined on FakeWorkspace {
               : column,
         );
         joined.fields[(mutation.block!, mutation.field!)] = to;
-      case BridgeMutationKind.joinValue:
+      case .joinValue:
         for (final column in told.columns) {
           for (final member in column.values) {
             joined.options[(member.table, member.option)] = member.value;
@@ -63,15 +63,15 @@ extension _FakeJoined on FakeWorkspace {
         }
         joined.options[(mutation.block!, mutation.option!)] =
             mutation.value ?? '${mutation.block}/${mutation.option}';
-      case BridgeMutationKind.nameColumn:
+      case .nameColumn:
         mutation.text!.isEmpty
             ? joined.names.remove(mutation.column)
             : joined.names[mutation.column!] = mutation.text!;
-      case BridgeMutationKind.showColumn:
+      case .showColumn:
         joined.shown[mutation.column!] = mutation.on_;
-      case BridgeMutationKind.orderValues:
+      case .orderValues:
         joined.values[mutation.column!] = mutation.values;
-      case BridgeMutationKind.addColumn:
+      case .addColumn:
         String? made;
         var column = mutation.column;
         for (final table in mutation.tables) {
@@ -93,7 +93,7 @@ extension _FakeJoined on FakeWorkspace {
         }
         _viewsChanged(mutation.page);
         return _done(field: made);
-      case BridgeMutationKind.addViewRow:
+      case .addViewRow:
         final order = _viewOrder(view);
         final row = _id();
         rows[mutation.block]!.add(
@@ -103,7 +103,7 @@ extension _FakeJoined on FakeWorkspace {
         _changed(_tableResource(mutation.block));
         _viewsChanged(mutation.page);
         return _done(row: row);
-      case BridgeMutationKind.moveViewRow:
+      case .moveViewRow:
         final order = _viewOrder(view);
         final held = rows[mutation.block]!;
         final at = held.indexWhere((row) => row.id == mutation.row);
@@ -263,7 +263,7 @@ extension _FakeJoined on FakeWorkspace {
         field: BridgeField(
           id: _tableColumn,
           name: 'Table',
-          kind: BridgeFieldKind.select,
+          kind: .select,
           options: [
             for (final (at, table) in tables.indexed)
               BridgeOption(id: table, name: databases[table]!.name, color: at),
@@ -453,9 +453,7 @@ extension _FakeJoined on FakeWorkspace {
     ];
     final kept = [
       for (final text in cells)
-        if (query.fieldKind == BridgeFieldKind.number &&
-            double.tryParse(text) == null)
-          text,
+        if (query.fieldKind == .number && double.tryParse(text) == null) text,
     ];
     return BridgeConversion(
       values: cells.length,

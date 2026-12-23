@@ -3,32 +3,25 @@ import 'package:flutter/material.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 
-class BrowserPill extends StatelessWidget {
-  const BrowserPill({
-    super.key,
-    required this.text,
-    required this.fontSize,
-    required this.radius,
-    this.tabular = false,
-  });
-
-  final String text;
-  final double fontSize;
-  final double radius;
-  final bool tabular;
-
+class const BrowserPill({
+  super.key,
+  required final String text,
+  required final double fontSize,
+  required final double radius,
+  final bool tabular = false,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
     return DecoratedBox(
       decoration: BoxDecoration(
         color: ws.surface,
-        borderRadius: BorderRadius.circular(radius),
-        border: Border.all(color: ws.border),
+        borderRadius: .circular(radius),
+        border: .all(color: ws.border),
         boxShadow: ws.shadow,
       ),
       child: Padding(
-        padding: const EdgeInsets.symmetric(
+        padding: const .symmetric(
           horizontal: WsMetrics.space3,
           vertical: WsMetrics.space1,
         ),
@@ -37,7 +30,7 @@ class BrowserPill extends StatelessWidget {
           style: TextStyle(
             fontSize: fontSize,
             fontWeight: WsMetrics.fwMedium,
-            fontFeatures: tabular ? const [FontFeature.tabularFigures()] : null,
+            fontFeatures: tabular ? const [.tabularFigures()] : null,
             color: ws.text,
           ),
         ),

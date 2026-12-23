@@ -1,10 +1,8 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/database.dart';
-import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/theme/icons.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 
@@ -21,8 +19,7 @@ void main() {
   Finder inPicker(Finder finder) => inside(picker, finder);
 
   List<(String, String?)> chosen() => [
-    for (final set in kit.applied(BridgeMutationKind.setCell))
-      (set.row!, set.cell!.text),
+    for (final set in kit.applied(.setCell)) (set.row!, set.cell!.text),
   ];
 
   List<BridgeRow> namedRows(int from, int to) => [
@@ -31,7 +28,7 @@ void main() {
 
   Future<void> open(WidgetTester tester, String row) async {
     await tap(tester, cellOf(row, 'category'));
-    await key(tester, LogicalKeyboardKey.enter);
+    await key(tester, .enter);
   }
 
   Future<void> showExpenses(
@@ -47,7 +44,7 @@ void main() {
     (tester) async {
       await showExpenses(tester);
       await open(tester, 'r1');
-      await key(tester, LogicalKeyboardKey.enter);
+      await key(tester, .enter);
       expectNone(picker);
       expect(chosen(), isEmpty);
       expect(kit.workspace.problem.value, isNull);
@@ -59,8 +56,8 @@ void main() {
     await open(tester, 'r1');
     await typeInto(tester, inPicker(find.byType(TextField)), 'Travel');
     expectOne(inPicker(find.text('Create')));
-    await key(tester, LogicalKeyboardKey.enter);
-    final added = kit.applied(BridgeMutationKind.addOption).single;
+    await key(tester, .enter);
+    final added = kit.applied(.addOption).single;
     expect((added.field, added.text, added.color), ('category', 'Travel', 7));
     final travel = kit
         .fake
@@ -76,8 +73,8 @@ void main() {
   testWidgets('keys typed before the options still filter', (tester) async {
     await showExpenses(tester);
     await tap(tester, cellOf('r1', 'category'));
-    await tester.sendKeyEvent(LogicalKeyboardKey.keyH);
-    await key(tester, LogicalKeyboardKey.keyO);
+    await tester.sendKeyEvent(.keyH);
+    await key(tester, .keyO);
     expect(
       tester
           .widget<TextField>(inPicker(find.byType(TextField)))
@@ -90,19 +87,19 @@ void main() {
   testWidgets('⇥ in the options keeps the value, selects next', (tester) async {
     await showExpenses(tester);
     await open(tester, 'r1');
-    await key(tester, LogicalKeyboardKey.tab);
+    await key(tester, .tab);
     expectNone(picker);
-    await key(tester, LogicalKeyboardKey.enter);
+    await key(tester, .enter);
     await tester.enterText(
       kit.inTable(
         inside(find.byKey(const Key('cell editor')), find.byType(TextField)),
       ),
       '12',
     );
-    await key(tester, LogicalKeyboardKey.enter);
+    await key(tester, .enter);
     expect(
       [
-        for (final set in kit.applied(BridgeMutationKind.setCell))
+        for (final set in kit.applied(.setCell))
           (set.row, set.field, set.cell!.number),
       ],
       [('r1', 'amount', 12.0)],
@@ -112,7 +109,7 @@ void main() {
   const host = BridgeField(
     id: 'host',
     name: 'Host',
-    kind: BridgeFieldKind.link,
+    kind: .link,
     options: [],
     formula: '',
     link: 'people',
@@ -139,7 +136,7 @@ void main() {
             BridgeField(
               id: 'name',
               name: 'Name',
-              kind: BridgeFieldKind.text,
+              kind: .text,
               options: [],
               formula: '',
             ),
@@ -152,7 +149,7 @@ void main() {
               cells: [
                 BridgeFieldCell(
                   field: 'name',
-                  value: cell(BridgeCellKind.text, text: name),
+                  value: cell(.text, text: name),
                 ),
               ],
               computed: const [],
@@ -178,7 +175,7 @@ void main() {
     await tap(tester, cellOf('r1', 'host'));
     await tap(tester, find.byKey(const ValueKey('link choice ana')));
 
-    final set = kit.applied(BridgeMutationKind.linkRow).single;
+    final set = kit.applied(.linkRow).single;
     expect((set.row, set.link, set.on_), ('r1', 'ana', true));
     expectOne(inside(cellOf('r1', 'host'), find.text('Ana')));
   });
@@ -206,11 +203,11 @@ void main() {
         final view = kit.fake.views[kit.page]!.single;
         await kit.workspace.apply(
           mutation(
-            BridgeMutationKind.setTabLayout,
+            .setTabLayout,
             page: kit.page,
             view: view.id,
             tab: view.tabs.first.id,
-            layout: BridgeLayout.board,
+            layout: .board,
           ),
         );
         await tester.pumpAndSettle();
@@ -260,7 +257,7 @@ void main() {
                   const BridgeFieldCell(
                     field: 'host',
                     value: BridgeCell(
-                      kind: BridgeCellKind.links,
+                      kind: .links,
                       number: 0,
                       checked: false,
                       files: [],

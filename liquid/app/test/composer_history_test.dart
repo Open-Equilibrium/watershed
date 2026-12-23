@@ -1,8 +1,6 @@
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/composer_attachments.dart';
 import 'package:liquid/src/agent/mention_menu.dart';
-import 'package:liquid/src/rust/api/events.dart';
 
 import 'chat_kit.dart';
 import 'fake_backend.dart';
@@ -11,10 +9,8 @@ import 'focus_kit.dart';
 void main() {
   setUp(readPlainMarkdown);
 
-  Future<void> up(WidgetTester tester) =>
-      key(tester, LogicalKeyboardKey.arrowUp);
-  Future<void> down(WidgetTester tester) =>
-      key(tester, LogicalKeyboardKey.arrowDown);
+  Future<void> up(WidgetTester tester) => key(tester, .arrowUp);
+  Future<void> down(WidgetTester tester) => key(tester, .arrowDown);
 
   Future<ChatBench> show(WidgetTester tester) async {
     final chat = await showChat(
@@ -24,7 +20,7 @@ void main() {
         userMessage(2, 'Same again\nand a second line'),
         userMessage(3, 'Same again\nand a second line'),
         chatItem(
-          item(41, BridgeItemKind.userMessage, ended: true, routine: 'nightly'),
+          item(41, .userMessage, ended: true, routine: 'nightly'),
           4,
           'From a routine',
         ),

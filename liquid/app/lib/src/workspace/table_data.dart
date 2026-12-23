@@ -1,6 +1,5 @@
 import 'package:intl/intl.dart';
 
-import '../rust/api/calculation.dart';
 import '../rust/api/database.dart';
 import '../rust/api/workspace.dart';
 import 'cell_values.dart';
@@ -9,12 +8,7 @@ import 'page_views.dart';
 import 'pending_setup.dart';
 import 'workspace_state.dart';
 
-class TableWriter {
-  const TableWriter(this.views, this.block);
-
-  final PageViews views;
-  final String block;
-
+class const TableWriter(final PageViews views, final String block) {
   String? get onPage => views.page.isEmpty ? null : views.page;
 
   BridgeMutation change(
@@ -54,9 +48,8 @@ class TableWriter {
   Future<BridgeApplied> write(BridgeMutation change) =>
       views.write(change, const []);
 
-  Future<void> setCell(String row, String field, BridgeCell cell) => write(
-    change(BridgeMutationKind.setCell, row: row, field: field, cell: cell),
-  );
+  Future<void> setCell(String row, String field, BridgeCell cell) =>
+      write(change(.setCell, row: row, field: field, cell: cell));
 
   Future<void> changeValues(
     String row,
@@ -65,7 +58,7 @@ class TableWriter {
     List<String> remove = const [],
   }) => write(
     change(
-      BridgeMutationKind.changeValues,
+      .changeValues,
       row: row,
       field: field,
       cell: optionsValue(add),
@@ -87,21 +80,15 @@ class TableWriter {
     final here = views.state.rowPages[views.page]?.row;
     if (here == null) return;
     for (final filter in filters) {
-      if (filter.matches != BridgeMatch.thisRow) continue;
+      if (filter.matches != .thisRow) continue;
       await write(
-        change(
-          BridgeMutationKind.linkRow,
-          row: row,
-          field: filter.field,
-          link: here,
-          on: true,
-        ),
+        change(.linkRow, row: row, field: filter.field, link: here, on: true),
       );
     }
   }
 
   Future<String?> addRow(Map<String, BridgeCell> cells) async {
-    final added = await write(change(BridgeMutationKind.addRow, last: true));
+    final added = await write(change(.addRow, last: true));
     for (final MapEntry(key: field, value: cell) in cells.entries) {
       await setCell(added.row!, field, cell);
     }
@@ -109,19 +96,13 @@ class TableWriter {
   }
 }
 
-class TableData extends TableWriter {
-  TableData(
-    super.views,
-    super.block, {
-    required this.database,
-    required this.numbers,
-    required this.days,
-  });
-
-  final BridgeDatabase database;
-  final NumberFormat numbers;
-  final String days;
-
+class TableData(
+  super.views,
+  super.block, {
+  required final BridgeDatabase database,
+  required final NumberFormat numbers,
+  required final String days,
+}) extends TableWriter {
   late final dayFormat = shownDays(days);
   late final options = {
     for (final field in database.fields)
@@ -158,8 +139,7 @@ class TableData extends TableWriter {
     BridgeCell group,
     BridgeCell? from,
   ) {
-    if (group.kind != BridgeCellKind.empty ||
-        !(fieldIn(row, column)?.several ?? false)) {
+    if (group.kind != .empty || !(fieldIn(row, column)?.several ?? false)) {
       return null;
     }
     final left = heldValues(groupIn(row, column))
@@ -204,8 +184,8 @@ class TableData extends TableWriter {
     BridgeCell cell,
   ) async {
     final typed =
-        field.kind == BridgeFieldKind.text &&
-            cell.kind == BridgeCellKind.text &&
+        field.kind == .text &&
+            cell.kind == .text &&
             (cell.text ?? '').isNotEmpty
         ? firstValueKind(cell.text!, numbers, days)
         : null;
@@ -213,17 +193,15 @@ class TableData extends TableWriter {
         ? null
         : await read(
             query(
-              BridgeQueryKind.rows,
+              .rows,
               block: block,
               limit: 0,
-              filters: [
-                BridgeFilter(field: field.id, matches: BridgeMatch.notEmpty),
-              ],
+              filters: [BridgeFilter(field: field.id, matches: .notEmpty)],
             ),
           );
     final first = filled?.count == 0;
     return change(
-      first ? BridgeMutationKind.setFirstCell : BridgeMutationKind.setCell,
+      first ? .setFirstCell : .setCell,
       row: row,
       field: field.id,
       fieldKind: first ? typed!.kind : null,
@@ -244,9 +222,9 @@ BridgeCell? cellOf(BridgeRow row, String field) {
       .where((value) => value.field == field)
       .firstOrNull;
   return switch (computed?.kind) {
-    null || BridgeValueKind.blank => null,
-    BridgeValueKind.number => numberValue(computed!.number),
-    _ => textValue(BridgeCellKind.text, computed!.value),
+    null || .blank => null,
+    .number => numberValue(computed!.number),
+    _ => textValue(.text, computed!.value),
   };
 }
 

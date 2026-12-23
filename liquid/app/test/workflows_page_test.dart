@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/workflows_page.dart';
 import 'package:liquid/src/rust/api/host_settings.dart';
@@ -190,9 +189,9 @@ void main() {
         find.byKey(const ValueKey('reason run-1 approve')),
         'Not ready',
       );
-      await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
-      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-      await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
+      await tester.sendKeyDownEvent(.metaLeft);
+      await tester.sendKeyEvent(.enter);
+      await tester.sendKeyUpEvent(.metaLeft);
       await tester.pumpAndSettle();
       expect(host.calls.last, 'answer run-1 approve no Not ready');
       expectOne(

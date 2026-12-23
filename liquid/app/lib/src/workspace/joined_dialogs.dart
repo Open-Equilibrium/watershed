@@ -38,7 +38,7 @@ Widget _framed({
   required VoidCallback onClose,
   required Widget child,
 }) => CallbackShortcuts(
-  bindings: {const SingleActivator(LogicalKeyboardKey.escape): onClose},
+  bindings: {const SingleActivator(.escape): onClose},
   child: Dialog(
     key: key,
     backgroundColor: Colors.transparent,
@@ -46,7 +46,7 @@ Widget _framed({
     child: FloatingPanel(
       width: width,
       constraints: const BoxConstraints(maxHeight: _dialogHeight),
-      child: Material(type: MaterialType.transparency, child: child),
+      child: Material(type: .transparency, child: child),
     ),
   ),
 );
@@ -63,26 +63,19 @@ Future<List<String>?> chooseTables(
   builder: (_) => _TablesDialog(state: state, page: page, view: view, now: now),
 );
 
-class _TablesDialog extends StatefulWidget {
-  const _TablesDialog({
-    required this.state,
-    required this.page,
-    required this.view,
-    required this.now,
-  });
-
-  final WorkspaceState state;
-  final String page;
-  final String view;
-  final List<String> now;
-
+class const _TablesDialog({
+  required final WorkspaceState state,
+  required final String page,
+  required final String view,
+  required final List<String> now,
+}) extends StatefulWidget {
   @override
   State<_TablesDialog> createState() => _TablesDialogState();
 }
 
 typedef _Offer = ({BridgeTable table, String? area});
 
-class _TablesDialogState extends State<_TablesDialog> {
+class _TablesDialogState() extends State<_TablesDialog> {
   final _search = TextEditingController();
   late final _focus = FocusNode(debugLabel: 'Search Tables', onKeyEvent: _key);
   late final _chosen = [
@@ -117,9 +110,7 @@ class _TablesDialogState extends State<_TablesDialog> {
     if (_counts.containsKey(table)) return;
     _counts[table] = null;
     try {
-      final answer = await _state.read(
-        query(BridgeQueryKind.rows, block: table, limit: 0),
-      );
+      final answer = await _state.read(query(.rows, block: table, limit: 0));
       if (mounted) setState(() => _counts[table] = answer.count);
     } on Object {
       return;
@@ -135,7 +126,7 @@ class _TablesDialogState extends State<_TablesDialog> {
     try {
       final answer = await _state.read(
         query(
-          BridgeQueryKind.joinedTables,
+          .joinedTables,
           page: widget.page,
           view: widget.view,
           tables: _chosen,
@@ -186,7 +177,7 @@ class _TablesDialogState extends State<_TablesDialog> {
 
   KeyEventResult _key(FocusNode _, KeyEvent event) {
     if (event is KeyUpEvent || !_search.value.composing.isCollapsed) {
-      return KeyEventResult.ignored;
+      return .ignored;
     }
     final offers = _offers();
     final pointed =
@@ -199,11 +190,11 @@ class _TablesDialogState extends State<_TablesDialog> {
           : (pointed + by) % offers.length,
     );
     switch (event.logicalKey) {
-      case LogicalKeyboardKey.arrowDown:
+      case .arrowDown:
         point(1);
-      case LogicalKeyboardKey.arrowUp:
+      case .arrowUp:
         point(-1);
-      case LogicalKeyboardKey.enter || LogicalKeyboardKey.numpadEnter:
+      case .enter || .numpadEnter:
         if (event is KeyRepeatEvent) break;
         if (pointed != null &&
             pointed < offers.length &&
@@ -213,9 +204,9 @@ class _TablesDialogState extends State<_TablesDialog> {
           _confirm?.call();
         }
       default:
-        return KeyEventResult.ignored;
+        return .ignored;
     }
-    return KeyEventResult.handled;
+    return .handled;
   }
 
   String _confirmLabel(NumberFormat numbers) {
@@ -234,12 +225,12 @@ class _TablesDialogState extends State<_TablesDialog> {
     final count = _counts[table.id];
     return Column(
       key: ValueKey(table.id),
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: .stretch,
+      mainAxisSize: .min,
       children: [
         if (offer.area case final area?)
           Padding(
-            padding: const EdgeInsets.fromLTRB(
+            padding: const .fromLTRB(
               WsMetrics.space3,
               WsMetrics.space3,
               WsMetrics.space3,
@@ -256,14 +247,12 @@ class _TablesDialogState extends State<_TablesDialog> {
             child: InkWell(
               key: Key('choose ${table.id}'),
               canRequestFocus: false,
-              borderRadius: BorderRadius.circular(WsMetrics.radius),
+              borderRadius: .circular(WsMetrics.radius),
               hoverColor: ws.glassHighlight,
               onTap: () => _toggle(table.id),
               child: Container(
                 height: WsMetrics.rowMenu,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: WsMetrics.space3,
-                ),
+                padding: const .symmetric(horizontal: WsMetrics.space3),
                 decoration: roundedBox(pointed ? ws.glassHighlight : null),
                 child: Row(
                   spacing: WsMetrics.space3,
@@ -307,10 +296,10 @@ class _TablesDialogState extends State<_TablesDialog> {
       width: _tablesWidth,
       onClose: () => Navigator.of(context).pop(),
       child: Padding(
-        padding: const EdgeInsets.all(WsMetrics.space4),
+        padding: const .all(WsMetrics.space4),
         child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: .min,
+          crossAxisAlignment: .stretch,
           spacing: WsMetrics.space2,
           children: [
             Text(
@@ -319,7 +308,7 @@ class _TablesDialogState extends State<_TablesDialog> {
             ),
             Container(
               height: 30,
-              padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space3),
+              padding: const .symmetric(horizontal: WsMetrics.space3),
               decoration: roundedBox(null, border: ws.borderStrong),
               child: Row(
                 spacing: WsMetrics.space2,
@@ -332,7 +321,7 @@ class _TablesDialogState extends State<_TablesDialog> {
                       focusNode: _focus,
                       onChanged: (_) => setState(() => _pointed = null),
                       style: compactStyle(ws.text),
-                      decoration: InputDecoration.collapsed(
+                      decoration: .collapsed(
                         hintText: 'Search Tables',
                         hintStyle: TextStyle(color: ws.textFaint),
                       ),
@@ -344,7 +333,7 @@ class _TablesDialogState extends State<_TablesDialog> {
             Flexible(
               child: offers.isEmpty
                   ? Padding(
-                      padding: const EdgeInsets.all(WsMetrics.space3),
+                      padding: const .all(WsMetrics.space3),
                       child: Text(
                         typed ? 'No results' : 'No Tables yet',
                         style: compactStyle(ws.textFaint),
@@ -378,7 +367,7 @@ class _TablesDialogState extends State<_TablesDialog> {
                             ],
                           ),
                           maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
+                          overflow: .ellipsis,
                           style: compactStyle(ws.textMuted),
                         ),
                 ),

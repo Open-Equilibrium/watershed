@@ -26,7 +26,7 @@ const pictureSide = 480.0;
 
 const handFont = 'Excalifont';
 
-abstract final class InkName {
+abstract final class InkName() {
   static const text = 'text';
   static const data1 = 'data-1';
   static const data2 = 'data-2';
@@ -94,7 +94,7 @@ double noteFontSize(String text, double width, double height, bool hand) {
         text: text,
         style: boardTextStyle(size, const Color(0xFF000000), hand),
       ),
-      textDirection: TextDirection.ltr,
+      textDirection: .ltr,
     )..layout(maxWidth: inner.width);
     final fits = measure.height <= inner.height;
     measure.dispose();
@@ -113,22 +113,20 @@ const highlightColors = [
 bool isHexInk(String text) => RegExp(r'^#[0-9a-f]{6}$').hasMatch(text);
 
 bool isHighlight(BridgeElement element) =>
-    element.kind == BridgeElementKind.stroke &&
-    element.pen == BridgePen.highlighter;
+    element.kind == .stroke && element.pen == .highlighter;
 
 const highlighterSizes = [12.0, 18.0, 26.0];
 
-double inkWidth(BridgePen pen, int width) => (pen == BridgePen.highlighter
-    ? highlighterSizes
-    : penSizes)[width.clamp(0, 2)];
+double inkWidth(BridgePen pen, int width) =>
+    (pen == .highlighter ? highlighterSizes : penSizes)[width.clamp(0, 2)];
 
 StrokeOptions penOptions(BridgePen pen, int width, {bool complete = true}) =>
     StrokeOptions(
       size: inkWidth(pen, width),
       thinning: switch (pen) {
-        BridgePen.ball || BridgePen.highlighter => 0,
-        BridgePen.fountain => 0.5,
-        BridgePen.brush => 0.8,
+        .ball || .highlighter => 0,
+        .fountain => 0.5,
+        .brush => 0.8,
       },
       smoothing: 0.5,
       streamline: 0.5,
@@ -178,11 +176,11 @@ Rect pointsBounds(List<InkPoint> points) {
     right = math.max(right, point.x);
     bottom = math.max(bottom, point.y);
   }
-  return Rect.fromLTRB(left, top, right, bottom);
+  return .fromLTRB(left, top, right, bottom);
 }
 
 Rect frameOf(BridgeElement element) =>
-    Rect.fromLTWH(element.x, element.y, element.w, element.h);
+    .fromLTWH(element.x, element.y, element.w, element.h);
 
 Offset turned(BridgeElement element, Offset local) {
   if (element.rotation == 0) return local;
@@ -219,13 +217,13 @@ Rect boundsOf(BridgeElement element) {
     );
   }
   return bounds.inflate(
-    element.kind == BridgeElementKind.stroke
+    element.kind == .stroke
         ? inkWidth(element.pen, element.width)
         : penSizes.last,
   );
 }
 
-class BoardCache {
+class BoardCache() {
   final _points = <String, List<InkPoint>>{};
   final _bounds = <String, Rect>{};
 
@@ -315,7 +313,7 @@ Path shapePath(BridgeElement element, bool hand) {
   final (w, h) = (element.w, element.h);
   final options = RoughOptions(seed: (element.seed - 1) % 0x7FFFFFFF + 1);
   switch (element.shape) {
-    case BridgeShape.rectangle:
+    case .rectangle:
       final box = Rect.fromLTWH(0, 0, w, h);
       return hand
           ? roughPolygon([
@@ -324,13 +322,11 @@ Path shapePath(BridgeElement element, bool hand) {
               box.bottomRight,
               box.bottomLeft,
             ], options)
-          : (Path()..addRRect(
-              RRect.fromRectAndRadius(box, const Radius.circular(4)),
-            ));
-    case BridgeShape.ellipse:
+          : (Path()..addRRect(.fromRectAndRadius(box, const .circular(4))));
+    case .ellipse:
       final box = Rect.fromLTWH(0, 0, w, h);
       return hand ? roughEllipse(box, options) : (Path()..addOval(box));
-    case BridgeShape.triangle:
+    case .triangle:
       final c = element.corners.length == 6
           ? element.corners
           : const [0.5, 0.0, 1.0, 1.0, 0.0, 1.0];
@@ -340,7 +336,7 @@ Path shapePath(BridgeElement element, bool hand) {
       return hand
           ? roughPolygon(points, options)
           : (Path()..addPolygon(points, true));
-    case BridgeShape.line:
+    case .line:
       final (start, end) = (Offset.zero, Offset(w, h));
       final path = hand
           ? roughLine(start, end, options)
@@ -350,14 +346,13 @@ Path shapePath(BridgeElement element, bool hand) {
       if (element.arrowhead && (end - start).distance > 0) {
         final angle = (end - start).direction;
         final length = math.min(16.0, (end - start).distance / 3);
-        Offset wing(double side) =>
-            end - Offset.fromDirection(angle + side, length);
+        Offset wing(double side) => end - .fromDirection(angle + side, length);
         final head = [wing(0.45), end, wing(-0.45)];
         path.addPath(
           hand
               ? roughPolyline(head, options)
               : (Path()..addPolygon(head, false)),
-          Offset.zero,
+          .zero,
         );
       }
       return path;
@@ -365,7 +360,7 @@ Path shapePath(BridgeElement element, bool hand) {
 }
 
 List<Offset> samplesOf(BridgeElement element, BoardCache cache) {
-  if (element.kind == BridgeElementKind.stroke) {
+  if (element.kind == .stroke) {
     final points = cache.points(element);
     final step = math.max(1, points.length ~/ 64);
     return [
@@ -406,7 +401,7 @@ Offset strokePoint(BridgeElement element, BoardCache cache, Offset drawn) {
 bool touches(BridgeElement element, BoardCache cache, Offset at, double slop) {
   if (!boundsOf(element).inflate(slop).contains(at)) return false;
   switch (element.kind) {
-    case BridgeElementKind.stroke:
+    case .stroke:
       final points = cache.points(element);
       final half = inkWidth(element.pen, element.width) / 2 + slop;
       for (var i = 0; i < points.length; i++) {
@@ -417,7 +412,7 @@ bool touches(BridgeElement element, BoardCache cache, Offset at, double slop) {
         if (distanceToSegment(at, a, b) <= half) return true;
       }
       return false;
-    case BridgeElementKind.shape when element.shape == BridgeShape.line:
+    case .shape when element.shape == .line:
       final local = unturned(element, at);
       return distanceToSegment(
             local,
@@ -425,10 +420,7 @@ bool touches(BridgeElement element, BoardCache cache, Offset at, double slop) {
             Offset(element.x + element.w, element.y + element.h),
           ) <=
           slop + shapeWidths[element.width.clamp(0, 2)];
-    case BridgeElementKind.shape ||
-        BridgeElementKind.text ||
-        BridgeElementKind.note ||
-        BridgeElementKind.image:
+    case .shape || .text || .note || .image:
       return frameOf(element).inflate(slop).contains(unturned(element, at));
   }
 }
@@ -441,7 +433,7 @@ List<BridgeElement> inkStrokes(
 }) => [
   for (final piece in splitInk(ink))
     newElement(
-      BridgeElementKind.stroke,
+      .stroke,
       frame: pointsBounds(piece),
       color: color,
       width: width,
@@ -455,9 +447,9 @@ BridgeElement newElement(
   required Rect frame,
   required String color,
   required int width,
-  BridgePen pen = BridgePen.ball,
+  BridgePen pen = .ball,
   Uint8List? points,
-  BridgeShape shape = BridgeShape.rectangle,
+  BridgeShape shape = .rectangle,
   bool arrowhead = false,
   List<double> corners = const [],
   String text = '',
@@ -480,7 +472,7 @@ BridgeElement newElement(
   shape: shape,
   seed: math.Random().nextInt(1 << 31),
   arrowhead: arrowhead,
-  corners: Float64List.fromList(corners),
+  corners: .fromList(corners),
   text: text,
   media: media,
   binding: binding,

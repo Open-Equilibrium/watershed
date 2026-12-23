@@ -4,11 +4,11 @@ import 'package:flutter/services.dart';
 
 import '../agent/session_menus.dart' show RowAction;
 
-class OpensAside extends InheritedWidget {
-  const OpensAside({super.key, required this.aside, required super.child});
-
-  final void Function(VoidCallback open) aside;
-
+class const OpensAside({
+  super.key,
+  required final void Function(VoidCallback open) aside,
+  required super.child,
+}) extends InheritedWidget {
   static void Function(VoidCallback open)? maybeOf(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<OpensAside>()?.aside;
 
@@ -21,13 +21,13 @@ RowAction openInNewTab(BuildContext context, VoidCallback open) {
   return RowAction('Open in new tab', aside == null ? open : () => aside(open));
 }
 
-class OpensRow extends StatelessWidget {
-  const OpensRow({super.key, required this.onOpen, required this.builder});
-
-  final VoidCallback onOpen;
-  final Widget Function(BuildContext context, VoidCallback onTap) builder;
-
-  static bool get _onMac => defaultTargetPlatform == TargetPlatform.macOS;
+class const OpensRow({
+  super.key,
+  required final VoidCallback onOpen,
+  required final Widget Function(BuildContext context, VoidCallback onTap)
+  builder,
+}) extends StatelessWidget {
+  static bool get _onMac => defaultTargetPlatform == .macOS;
 
   @override
   Widget build(BuildContext context) {
@@ -36,11 +36,7 @@ class OpensRow extends StatelessWidget {
     void beside() => aside(onOpen);
     return CallbackShortcuts(
       bindings: {
-        SingleActivator(
-          LogicalKeyboardKey.enter,
-          meta: _onMac,
-          control: !_onMac,
-        ): beside,
+        SingleActivator(.enter, meta: _onMac, control: !_onMac): beside,
       },
       child: GestureDetector(
         onTertiaryTapUp: (_) => beside(),

@@ -4,30 +4,23 @@ import '../menu.dart';
 import '../rust/api/database.dart';
 
 String totalName(BridgeTotal total) => switch (total) {
-  BridgeTotal.sum => 'Sum',
-  BridgeTotal.average => 'Average',
-  BridgeTotal.count => 'Count',
-  BridgeTotal.min => 'Min',
-  BridgeTotal.max => 'Max',
-  BridgeTotal.empty => 'Empty',
-  BridgeTotal.filled => 'Filled',
-  BridgeTotal.formula => 'Formula',
+  .sum => 'Sum',
+  .average => 'Average',
+  .count => 'Count',
+  .min => 'Min',
+  .max => 'Max',
+  .empty => 'Empty',
+  .filled => 'Filled',
+  .formula => 'Formula',
 };
 
-class TotalMenu extends StatelessWidget {
-  const TotalMenu({
-    super.key,
-    required this.numeric,
-    required this.chosen,
-    required this.onPick,
-    this.formula = true,
-  });
-
-  final bool numeric;
-  final bool formula;
-  final BridgeTotal? chosen;
-  final ValueChanged<BridgeTotal?> onPick;
-
+class const TotalMenu({
+  super.key,
+  required final bool numeric,
+  required final BridgeTotal? chosen,
+  required final ValueChanged<BridgeTotal?> onPick,
+  final bool formula = true,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final choices = <BridgeTotal?>[

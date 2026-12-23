@@ -3,31 +3,23 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../rust/api/database.dart';
-import '../rust/api/workspace.dart';
 import 'link_cells.dart';
 import 'pending_setup.dart';
 import 'table_data.dart';
 import 'workspace_state.dart';
 
-class LinkMenu extends StatefulWidget {
-  const LinkMenu({
-    super.key,
-    required this.data,
-    required this.field,
-    required this.row,
-    required this.done,
-  });
-
-  final TableData data;
-  final BridgeField field;
-  final BridgeRow row;
-  final VoidCallback done;
-
+class const LinkMenu({
+  super.key,
+  required final TableData data,
+  required final BridgeField field,
+  required final BridgeRow row,
+  required final VoidCallback done,
+}) extends StatefulWidget {
   @override
   State<LinkMenu> createState() => _LinkMenuState();
 }
 
-class _LinkMenuState extends State<LinkMenu> {
+class _LinkMenuState() extends State<LinkMenu> {
   late String? _table = widget.field.link;
   final _names = <String, String>{};
 
@@ -46,9 +38,7 @@ class _LinkMenuState extends State<LinkMenu> {
     final table = _table;
     final choices = table == null
         ? [
-            for (final known in (await widget.data.read(
-              query(BridgeQueryKind.tables),
-            )).tables)
+            for (final known in (await widget.data.read(query(.tables))).tables)
               (id: known.id, name: known.name),
           ]
         : await _rows(table);
@@ -59,11 +49,12 @@ class _LinkMenuState extends State<LinkMenu> {
   }
 
   Future<List<LinkChoice>> _rows(String table) async {
-    final first = (await widget.data.read(
-      query(BridgeQueryKind.database, block: table),
-    )).database?.fields.firstOrNull;
+    final first = (await widget.data.read(query(.database, block: table)))
+        .database
+        ?.fields
+        .firstOrNull;
     final rows = (await widget.data.read(
-      query(BridgeQueryKind.rows, block: table, limit: 200),
+      query(.rows, block: table, limit: 200),
     )).rows;
     return [
       for (final row in rows)
@@ -86,7 +77,7 @@ class _LinkMenuState extends State<LinkMenu> {
     widget.data
         .write(
           widget.data.change(
-            BridgeMutationKind.setFieldLink,
+            .setFieldLink,
             field: widget.field.id,
             link: table,
           ),
@@ -101,14 +92,14 @@ class _LinkMenuState extends State<LinkMenu> {
     final on = left.length == links.length;
     final others = widget.field.several ? left : const <BridgeLinkedRow>[];
     final change = data.change(
-      BridgeMutationKind.linkRow,
+      .linkRow,
       row: widget.row.id,
       field: widget.field.id,
       link: id,
       on: on,
     );
     final shown = BridgeCell(
-      kind: BridgeCellKind.links,
+      kind: .links,
       number: 0,
       checked: false,
       files: const [],

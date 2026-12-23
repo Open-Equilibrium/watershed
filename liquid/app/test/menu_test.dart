@@ -1,20 +1,17 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/menu.dart';
 import 'package:liquid/src/theme/tokens.g.dart';
 
 import 'focus_kit.dart';
 
-class _Thirty extends StatefulWidget {
-  const _Thirty();
-
+class const _Thirty() extends StatefulWidget {
   @override
   State<_Thirty> createState() => _ThirtyState();
 }
 
-class _ThirtyState extends State<_Thirty> {
+class _ThirtyState() extends State<_Thirty> {
   var _chosen = 0;
 
   @override
@@ -60,8 +57,8 @@ void main() {
         await tester.pumpAndSettle();
       }
 
-      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
-      await mouse.addPointer(location: Offset.zero);
+      final mouse = await tester.createGesture(kind: .mouse);
+      await mouse.addPointer(location: .zero);
       addTearDown(mouse.removePointer);
       await wheel(300);
       final scrolled = offset();
@@ -75,14 +72,14 @@ void main() {
       await tester.pumpAndSettle();
       expect(offset(), scrolledAgain);
 
-      await tester.sendKeyEvent(LogicalKeyboardKey.home);
+      await tester.sendKeyEvent(.home);
       await tester.pumpAndSettle();
       expect(offset(), 0);
-      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await tester.sendKeyEvent(.arrowDown);
       await tester.pumpAndSettle();
       expect(offset(), 0);
       for (var step = 0; step < 8; step++) {
-        await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+        await tester.sendKeyEvent(.arrowDown);
         await tester.pump();
       }
       await tester.pumpAndSettle();
@@ -118,17 +115,17 @@ void main() {
           ),
         ),
       );
-      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
-      await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+      await tester.sendKeyEvent(.arrowDown);
+      await tester.sendKeyEvent(.arrowRight);
       await tester.pumpAndSettle();
       expectOne(find.text('Path'));
-      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
-      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.sendKeyEvent(.arrowDown);
+      await tester.sendKeyEvent(.enter);
       expect(picked, ['branch']);
-      await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+      await tester.sendKeyEvent(.arrowLeft);
       await tester.pumpAndSettle();
       expectNone(find.text('Path'));
-      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.sendKeyEvent(.enter);
       await tester.pumpAndSettle();
       expectOne(find.text('Path'));
     },
@@ -146,7 +143,7 @@ void main() {
             builder: (context) => TextButton(
               onPressed: () => showContextMenu<String>(
                 context,
-                Offset.zero,
+                .zero,
                 (choose) => [
                   MenuRow(
                     key: const Key('copy'),
@@ -170,7 +167,7 @@ void main() {
         tester.widget<Divider>(find.byType(Divider)).color,
         light.glassRim,
       );
-      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await tester.sendKeyEvent(.arrowDown);
       await tester.pumpAndSettle();
       final row = tester.widget<Container>(copy).decoration! as BoxDecoration;
       expect(row.color, light.glassHighlight);

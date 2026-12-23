@@ -299,7 +299,7 @@ void _fillThread(SessionState state, ThreadSession thread, ComposerFill fill) {
   if (open) state.revealThread?.call();
   fillComposer(state, fill, into: open ? null : thread);
   state.notify(
-    NoticeLevel.info,
+    .info,
     !open
         ? 'Added to the composer of the thread you asked from'
         : thread.draft

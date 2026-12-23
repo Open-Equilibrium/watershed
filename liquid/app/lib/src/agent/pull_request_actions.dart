@@ -49,8 +49,8 @@ String? pullRequestPrimary(BridgePullRequestDetail detail) {
   return can('merge') ? 'merge' : null;
 }
 
-class MergeMethodPicks extends ValueNotifier<Map<String, String>> {
-  MergeMethodPicks() : super(const {});
+class MergeMethodPicks() extends ValueNotifier<Map<String, String>> {
+  this : super(const {});
 
   ChatSettingsController? kept;
 
@@ -163,7 +163,7 @@ Future<void> runPullRequestActionFor(
       updateMethod: updateMethod,
       expectedHeadSha: pinned ? shownHead ?? detail.headSha : null,
     );
-    state.notify(NoticeLevel.info, pullRequestActionDone(action, singular));
+    state.notify(.info, pullRequestActionDone(action, singular));
   });
   await refresh();
 }
@@ -186,41 +186,26 @@ String _repository(String url) {
   return segments.length >= 2 ? '${segments[0]}/${segments[1]}' : url;
 }
 
-class PullRequestMoreMenu extends StatefulWidget {
-  const PullRequestMoreMenu({
-    super.key,
-    required this.state,
-    required this.git,
-    this.project,
-    required this.detail,
-    this.head,
-    this.stacked = false,
-    required this.refresh,
-    this.onReload,
-    this.threads = const [],
-    this.timeline = const [],
-    this.guide,
-    this.onWriteGuide,
-  });
-
-  final SessionState state;
-  final GitBackend git;
-  final StartPlace? project;
-  final BridgePullRequestDetail detail;
-  final String? head;
-  final bool stacked;
-  final Future<void> Function() refresh;
-  final Future<void> Function()? onReload;
-  final List<BridgeReviewThread> threads;
-  final List<BridgeTimelineEvent> timeline;
-  final BridgeReviewGuide? guide;
-  final VoidCallback? onWriteGuide;
-
+class const PullRequestMoreMenu({
+  super.key,
+  required final SessionState state,
+  required final GitBackend git,
+  final StartPlace? project,
+  required final BridgePullRequestDetail detail,
+  final String? head,
+  final bool stacked = false,
+  required final Future<void> Function() refresh,
+  final Future<void> Function()? onReload,
+  final List<BridgeReviewThread> threads = const [],
+  final List<BridgeTimelineEvent> timeline = const [],
+  final BridgeReviewGuide? guide,
+  final VoidCallback? onWriteGuide,
+}) extends StatefulWidget {
   @override
   State<PullRequestMoreMenu> createState() => _PullRequestMoreMenuState();
 }
 
-class _PullRequestMoreMenuState extends State<PullRequestMoreMenu> {
+class _PullRequestMoreMenuState() extends State<PullRequestMoreMenu> {
   final _armed = ArmedAction();
   final _maintainers = ValueNotifier<({bool allowed, bool saving})?>(null);
 
@@ -395,7 +380,7 @@ class _PullRequestMoreMenuState extends State<PullRequestMoreMenu> {
       semanticsLabel: 'More ${terms.singular} actions',
       end: true,
       width: 240,
-      listenable: Listenable.merge([_armed, _maintainers]),
+      listenable: .merge([_armed, _maintainers]),
       onClose: _armed.release,
       onSelected: (run) => run(),
       entries: (choose) => [
@@ -566,20 +551,13 @@ class _PullRequestMoreMenuState extends State<PullRequestMoreMenu> {
   }
 }
 
-class PullRequestBehind extends StatelessWidget {
-  const PullRequestBehind({
-    super.key,
-    required this.state,
-    required this.git,
-    required this.detail,
-    required this.refresh,
-  });
-
-  final SessionState state;
-  final GitBackend git;
-  final BridgePullRequestDetail detail;
-  final Future<void> Function() refresh;
-
+class const PullRequestBehind({
+  super.key,
+  required final SessionState state,
+  required final GitBackend git,
+  required final BridgePullRequestDetail detail,
+  required final Future<void> Function() refresh,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
@@ -606,12 +584,12 @@ class PullRequestBehind extends StatelessWidget {
       entries: (choose) => [
         MenuWidget(
           Padding(
-            padding: const EdgeInsets.symmetric(
+            padding: const .symmetric(
               horizontal: WsMetrics.space3,
               vertical: WsMetrics.space2,
             ),
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+              crossAxisAlignment: .start,
               spacing: WsMetrics.space1,
               children: [
                 Text(
@@ -633,28 +611,17 @@ class PullRequestBehind extends StatelessWidget {
   }
 }
 
-class PullRequestPrimary extends StatelessWidget {
-  const PullRequestPrimary({
-    super.key,
-    required this.state,
-    required this.git,
-    required this.detail,
-    this.head,
-    required this.refresh,
-    this.onResolve,
-    this.stacked = false,
-    this.blocked,
-  });
-
-  final SessionState state;
-  final GitBackend git;
-  final BridgePullRequestDetail detail;
-  final String? head;
-  final Future<void> Function() refresh;
-  final Future<void> Function()? onResolve;
-  final bool stacked;
-  final String? blocked;
-
+class const PullRequestPrimary({
+  super.key,
+  required final SessionState state,
+  required final GitBackend git,
+  required final BridgePullRequestDetail detail,
+  final String? head,
+  required final Future<void> Function() refresh,
+  final Future<void> Function()? onResolve,
+  final bool stacked = false,
+  final String? blocked,
+}) extends StatelessWidget {
   ActionButton _action(
     String action, {
     required String label,
@@ -688,7 +655,7 @@ class PullRequestPrimary extends StatelessWidget {
       final primary = pullRequestPrimary(detail);
       final method = mergeMethodPicks.of(detail);
       return Row(
-        mainAxisSize: MainAxisSize.min,
+        mainAxisSize: .min,
         spacing: WsMetrics.space2,
         children: [
           if (detail.state == 'open' && detail.autoMerge == true)
@@ -728,11 +695,7 @@ class PullRequestPrimary extends StatelessWidget {
   );
 }
 
-class _AutoMergeBadge extends StatelessWidget {
-  const _AutoMergeBadge(this.label);
-
-  final String label;
-
+class const _AutoMergeBadge(final String label) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
@@ -741,13 +704,13 @@ class _AutoMergeBadge extends StatelessWidget {
           '$label: the host will merge this on its own once its requirements '
           'are met',
       child: Container(
-        padding: const EdgeInsets.symmetric(
+        padding: const .symmetric(
           horizontal: WsMetrics.space2,
           vertical: WsMetrics.space1,
         ),
         decoration: roundedBox(ws.accentSubtle),
         child: Row(
-          mainAxisSize: MainAxisSize.min,
+          mainAxisSize: .min,
           spacing: WsMetrics.space1,
           children: [
             Icon(LucideIcons.gitMerge, size: 14, color: ws.accent),

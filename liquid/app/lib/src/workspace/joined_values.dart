@@ -27,12 +27,10 @@ String _dropExample(JoinedData data, BridgeJoinedColumn column) {
   return 'Names and values in the Tables stay as they are.';
 }
 
-class _ValuesList extends StatelessWidget {
-  const _ValuesList({required this.data, required this.column});
-
-  final JoinedData data;
-  final BridgeJoinedColumn column;
-
+class const _ValuesList({
+  required final JoinedData data,
+  required final BridgeJoinedColumn column,
+}) extends StatelessWidget {
   void _write(BridgeMutation change) =>
       unawaited(data.write(change).then((_) {}, onError: (_) {}));
 
@@ -41,11 +39,7 @@ class _ValuesList extends StatelessWidget {
     final moved = values.removeAt(from);
     values.insert(to, moved);
     _write(
-      data.changeView(
-        BridgeMutationKind.orderValues,
-        column: column.field.id,
-        values: values,
-      ),
+      data.changeView(.orderValues, column: column.field.id, values: values),
     );
   }
 
@@ -60,7 +54,7 @@ class _ValuesList extends StatelessWidget {
     final table = data.nameOf(member.table);
     void show(String? under) => _write(
       data.changeView(
-        BridgeMutationKind.joinValue,
+        .joinValue,
         table: member.table,
         option: member.option,
         value: under,
@@ -104,13 +98,13 @@ class _ValuesList extends StatelessWidget {
             child: Container(
               height: 26,
               constraints: const BoxConstraints(maxWidth: 220),
-              padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space3),
+              padding: const .symmetric(horizontal: WsMetrics.space3),
               decoration: roundedBox(
                 null,
                 border: open ? ws.focus : ws.borderStrong,
               ),
               child: Row(
-                mainAxisSize: MainAxisSize.min,
+                mainAxisSize: .min,
                 spacing: WsMetrics.space2,
                 children: [
                   Flexible(
@@ -138,7 +132,7 @@ class _ValuesList extends StatelessWidget {
       data
           .table(table)
           .change(
-            BridgeMutationKind.addOption,
+            .addOption,
             field: field.id,
             text: value.name,
             color: value.color,
@@ -154,8 +148,7 @@ class _ValuesList extends StatelessWidget {
     final lacking = [
       for (final member in column.members)
         if (!has.contains(member.table) &&
-            data.nativeOf(member.table, column.field.id)?.kind ==
-                BridgeFieldKind.select)
+            data.nativeOf(member.table, column.field.id)?.kind == .select)
           member.table,
     ];
     if (lacking.isEmpty) return null;
@@ -163,7 +156,7 @@ class _ValuesList extends StatelessWidget {
         ? data.nameOf(lacking.single)
         : '${lacking.length} Tables';
     return Row(
-      mainAxisSize: MainAxisSize.min,
+      mainAxisSize: .min,
       spacing: WsMetrics.space2,
       children: [
         ConstrainedBox(
@@ -213,7 +206,7 @@ class _ValuesList extends StatelessWidget {
     return ReorderableListView.builder(
       shrinkWrap: true,
       buildDefaultDragHandles: false,
-      padding: const EdgeInsets.symmetric(
+      padding: const .symmetric(
         horizontal: WsMetrics.space5,
         vertical: WsMetrics.space3,
       ),
@@ -224,7 +217,7 @@ class _ValuesList extends StatelessWidget {
         return Container(
           key: ValueKey('value ${value.id}'),
           constraints: const BoxConstraints(minHeight: _valueHeight),
-          padding: const EdgeInsets.symmetric(vertical: WsMetrics.space2),
+          padding: const .symmetric(vertical: WsMetrics.space2),
           decoration: ruledBox(ws),
           child: Row(
             children: [
@@ -242,10 +235,7 @@ class _ValuesList extends StatelessWidget {
               const SizedBox(width: WsMetrics.space3),
               SizedBox(
                 width: 176,
-                child: Align(
-                  alignment: Alignment.centerLeft,
-                  child: OptionTag(value),
-                ),
+                child: Align(alignment: .centerLeft, child: OptionTag(value)),
               ),
               Expanded(
                 child: Wrap(

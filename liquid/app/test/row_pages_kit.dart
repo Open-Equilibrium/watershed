@@ -31,22 +31,22 @@ BridgeRow _row(String id, String title, {String? epic, String? due}) =>
       cells: [
         BridgeFieldCell(
           field: 'title',
-          value: cell(BridgeCellKind.text, text: title),
+          value: cell(.text, text: title),
         ),
         BridgeFieldCell(
           field: 'status',
-          value: cell(BridgeCellKind.select, text: 'open'),
+          value: cell(.select, text: 'open'),
         ),
         if (due != null)
           BridgeFieldCell(
             field: 'due',
-            value: cell(BridgeCellKind.date, text: due),
+            value: cell(.date, text: due),
           ),
         if (epic != null)
           BridgeFieldCell(
             field: 'epic',
             value: BridgeCell(
-              kind: BridgeCellKind.links,
+              kind: .links,
               number: 0,
               checked: false,
               files: const [],
@@ -57,8 +57,8 @@ BridgeRow _row(String id, String title, {String? epic, String? due}) =>
       computed: const [],
     );
 
-class TicketKit extends PageKit {
-  TicketKit() : super(statusBar: true);
+class TicketKit() extends PageKit {
+  this : super(statusBar: true);
 
   late String tickets;
   late String epics;
@@ -67,7 +67,7 @@ class TicketKit extends PageKit {
 
   Future<void> showTickets(
     WidgetTester tester, {
-    BridgeLayout layout = BridgeLayout.table,
+    BridgeLayout layout = .table,
     Map<String, String> written = const {},
   }) async {
     final due = DateTime.now().toIso8601String().substring(0, 10);
@@ -81,37 +81,27 @@ class TicketKit extends PageKit {
     tickets = blockAt(0);
     epics = blockAt(1);
     _name(tickets, 'Tickets', [
-      _field('title', 'Title', BridgeFieldKind.text),
-      _field(
-        'status',
-        'Status',
-        BridgeFieldKind.select,
-        options: const [_open, _done],
-      ),
-      _field('due', 'Due', BridgeFieldKind.date),
-      _field('epic', 'Epic', BridgeFieldKind.link, link: epics),
+      _field('title', 'Title', .text),
+      _field('status', 'Status', .select, options: const [_open, _done]),
+      _field('due', 'Due', .date),
+      _field('epic', 'Epic', .link, link: epics),
     ]);
     _name(epics, 'Epics', [
-      _field('title', 'Title', BridgeFieldKind.text),
-      _field(
-        'status',
-        'Status',
-        BridgeFieldKind.select,
-        options: const [_open, _done],
-      ),
+      _field('title', 'Title', .text),
+      _field('status', 'Status', .select, options: const [_open, _done]),
     ]);
     for (final MapEntry(key: row, value: text) in written.entries) {
       fake.addSection(pageOf(row), text);
     }
     fake
-      ..announce(BridgeResource(kind: BridgeResourceKind.table, block: tickets))
-      ..announce(BridgeResource(kind: BridgeResourceKind.table, block: epics))
-      ..announce(const BridgeResource(kind: BridgeResourceKind.tables));
-    if (layout != BridgeLayout.table) {
+      ..announce(BridgeResource(kind: .table, block: tickets))
+      ..announce(BridgeResource(kind: .table, block: epics))
+      ..announce(const BridgeResource(kind: .tables));
+    if (layout != .table) {
       final view = fake.views[page]!.first;
       await workspace.apply(
         mutation(
-          BridgeMutationKind.setTabLayout,
+          .setTabLayout,
           page: page,
           view: view.id,
           tab: view.tabs.first.id,

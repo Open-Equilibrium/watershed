@@ -1,9 +1,7 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/shell.dart';
 import 'package:liquid/src/diff/diff_model.dart';
-import 'package:liquid/src/rust/api/events.dart';
 import 'package:liquid/src/rust/api/session.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/theme/theme.dart';
@@ -30,7 +28,7 @@ void main() {
     await state.openThread('thread-1', root: acmeRoot);
     await tester.pumpWidget(
       MaterialApp(
-        theme: liquidTheme(Brightness.light),
+        theme: liquidTheme(.light),
         home: AgentShell(
           state: state,
           workspace: workspace,
@@ -44,7 +42,7 @@ void main() {
   Future<void> ask(WidgetTester tester, String id, String text) async {
     project.session.emit(
       event(
-        BridgeEventKind.requestOpened,
+        .requestOpened,
         ++sequence,
         request: questionsOf(id, [questionOf('name', text)]),
       ),
@@ -61,7 +59,7 @@ void main() {
       await show(tester);
       await ask(tester, 'q1', 'Your name');
       await read(tester);
-      await key(tester, LogicalKeyboardKey.escape);
+      await key(tester, .escape);
       expect(project.session.calls, ['dismiss q1']);
     },
   );

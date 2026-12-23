@@ -38,11 +38,8 @@ String keptNotice(int count) => count == 1
     : 'Liquid kept $count values out of the Workspace. '
           'Set them on each agent host.';
 
-class ValueChipFormatter extends TextInputFormatter {
-  ValueChipFormatter({required this.onKept});
-
-  final void Function(int count) onKept;
-
+class ValueChipFormatter({required final void Function(int count) onKept})
+    extends TextInputFormatter {
   @override
   TextEditingValue formatEditUpdate(
     TextEditingValue oldValue,
@@ -68,7 +65,7 @@ class ValueChipFormatter extends TextInputFormatter {
       if (valueSlots(chipped).any((slot) => slot.start == colon + 2)) {
         return TextEditingValue(
           text: chipped,
-          selection: TextSelection.collapsed(offset: colon + 3),
+          selection: .collapsed(offset: colon + 3),
         );
       }
     }
@@ -138,34 +135,23 @@ TextEditingValue? removeEntry(TextEditingValue value) {
   }
   return TextEditingValue(
     text: text.replaceRange(from, to, ''),
-    selection: TextSelection.collapsed(offset: from),
+    selection: .collapsed(offset: from),
   );
 }
 
-class HostValueKeys {
-  const HostValueKeys(this.host, this.values);
+class const HostValueKeys(
+  final String host,
+  final List<BridgeValueKeys> values,
+);
 
-  final String host;
-  final List<BridgeValueKeys> values;
-}
-
-class ChipStatus {
-  const ChipStatus({
-    required this.label,
-    required this.tooltip,
-    required this.semantics,
-    this.warning = false,
-    this.notSet = false,
-    this.unset = const [],
-  });
-
-  final String label;
-  final String tooltip;
-  final String semantics;
-  final bool warning;
-  final bool notSet;
-  final List<String> unset;
-
+class const ChipStatus({
+  required final String label,
+  required final String tooltip,
+  required final String semantics,
+  final bool warning = false,
+  final bool notSet = false,
+  final List<String> unset = const [],
+}) {
   bool get opens => notSet || unset.isNotEmpty;
 }
 
@@ -181,7 +167,7 @@ ChipStatus chipStatus(
     final has = host.values.any(
       (keys) =>
           keys.server == server &&
-          (section == ValueSection.env ? keys.env : keys.headers).contains(key),
+          (section == .env ? keys.env : keys.headers).contains(key),
     );
     (has ? set : unset).add(host.host);
   }
@@ -218,26 +204,20 @@ String _quoted(String word) =>
 
 String setCommand(String server, ValueSection section, String key) =>
     'meta config mcp '
-    '${section == ValueSection.env ? 'set-env' : 'set-header'} '
+    '${section == .env ? 'set-env' : 'set-header'} '
     '${_quoted(server)} ${_quoted(key)}';
 
-class ValueChip extends StatefulWidget {
-  const ValueChip({
-    super.key,
-    required this.status,
-    required this.server,
-    required this.slot,
-  });
-
-  final ChipStatus status;
-  final String server;
-  final ValueSlot slot;
-
+class const ValueChip({
+  super.key,
+  required final ChipStatus status,
+  required final String server,
+  required final ValueSlot slot,
+}) extends StatefulWidget {
   @override
   State<ValueChip> createState() => ValueChipState();
 }
 
-class ValueChipState extends State<ValueChip> {
+class ValueChipState() extends State<ValueChip> {
   final _popup = OverlayPortalController();
   final _tooltip = GlobalKey<TooltipState>();
   final _copy = FocusNode(debugLabel: 'Copy command');
@@ -275,14 +255,14 @@ class ValueChipState extends State<ValueChip> {
     final color = warning ? ws.warning : ws.textMuted;
     final chip = Container(
       height: 20,
-      margin: const EdgeInsets.symmetric(horizontal: 1),
-      padding: const EdgeInsets.symmetric(horizontal: 6),
+      margin: const .symmetric(horizontal: 1),
+      padding: const .symmetric(horizontal: 6),
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(WsMetrics.radius),
-        border: Border.all(color: warning ? ws.warningBorder : ws.border),
+        borderRadius: .circular(WsMetrics.radius),
+        border: .all(color: warning ? ws.warningBorder : ws.border),
       ),
       child: Row(
-        mainAxisSize: MainAxisSize.min,
+        mainAxisSize: .min,
         spacing: 4,
         children: [
           Icon(LucideIcons.server, size: 12, color: color),
@@ -315,7 +295,7 @@ class ValueChipState extends State<ValueChip> {
       controller: _popup,
       onTapOutside: (_) => _close(),
       menu: (context) => CallbackShortcuts(
-        bindings: {const SingleActivator(LogicalKeyboardKey.escape): _close},
+        bindings: {const SingleActivator(.escape): _close},
         child: NotSetPopup(
           keyName: widget.slot.key,
           lacking: notSet ? null : listed(unset),
@@ -345,22 +325,14 @@ class ValueChipState extends State<ValueChip> {
   }
 }
 
-class NotSetPopup extends StatelessWidget {
-  const NotSetPopup({
-    super.key,
-    required this.keyName,
-    required this.command,
-    this.lacking,
-    this.set = false,
-    this.copyFocus,
-  });
-
-  final String keyName;
-  final String command;
-  final String? lacking;
-  final bool set;
-  final FocusNode? copyFocus;
-
+class const NotSetPopup({
+  super.key,
+  required final String keyName,
+  required final String command,
+  final String? lacking,
+  final bool set = false,
+  final FocusNode? copyFocus,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
@@ -379,10 +351,10 @@ class NotSetPopup extends StatelessWidget {
       child: FloatingPanel(
         key: const Key('not set popup'),
         width: 440,
-        padding: const EdgeInsets.all(WsMetrics.space4),
+        padding: const .all(WsMetrics.space4),
         child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: .min,
+          crossAxisAlignment: .start,
           spacing: WsMetrics.space2,
           children: [
             Row(
@@ -406,8 +378,8 @@ class NotSetPopup extends StatelessWidget {
               ],
             ),
             Text(
-              'Run this on each agent host and type the value. '
-              'Liquid and the Workspace never see it.',
+              'Run this on each agent host in a terminal outside Liquid and type '
+              'the value. Liquid and the Workspace never see it.',
               style: TextStyle(
                 fontSize: WsMetrics.fsCompact,
                 color: ws.textMuted,
@@ -420,8 +392,8 @@ class NotSetPopup extends StatelessWidget {
               ),
               decoration: BoxDecoration(
                 color: ws.recess,
-                borderRadius: BorderRadius.circular(WsMetrics.radius),
-                border: Border.all(color: ws.border),
+                borderRadius: .circular(WsMetrics.radius),
+                border: .all(color: ws.border),
               ),
               child: Row(
                 children: [

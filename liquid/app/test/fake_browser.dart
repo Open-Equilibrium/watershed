@@ -7,10 +7,7 @@ import 'package:liquid/src/browser/browser_engine.dart';
 import 'package:liquid/src/browser/browser_failure.dart';
 import 'package:liquid/src/browser/browser_pick.dart';
 
-class FakeBrowserEngine implements BrowserEngine {
-  FakeBrowserEngine(this.report);
-
-  final BrowserReport report;
+class FakeBrowserEngine(final BrowserReport report) implements BrowserEngine {
   final loads = <Uri>[];
   final zooms = <double>[];
   final finds = <(String, BrowserFindStep)>[];
@@ -66,7 +63,7 @@ class FakeBrowserEngine implements BrowserEngine {
   Future<BrowserFind> find(String query, BrowserFindStep step) async {
     if (findError case final error?) throw error;
     finds.add((query, step));
-    if (step == BrowserFindStep.fresh) {
+    if (step == .fresh) {
       _at = 0;
     } else if (matchCount > 0) {
       _at = (_at + step.delta + matchCount) % matchCount;
@@ -107,8 +104,23 @@ class FakeBrowserEngine implements BrowserEngine {
     await snapshotGate?.future;
     if (snapshotError case final error?) throw error;
     snapshots++;
-    return Uint8List.fromList([137, 80, 78, 71]);
+    return .fromList([137, 80, 78, 71]);
   }
+
+  final _requests = StreamController<BrowserRequest>.broadcast();
+  final downloads = <Uri>[];
+  var focuses = 0;
+
+  @override
+  Stream<BrowserRequest> get requests => _requests.stream;
+
+  void ask(BrowserRequest request) => _requests.add(request);
+
+  @override
+  Future<void> download(Uri url) async => downloads.add(url);
+
+  @override
+  Future<void> focus() async => focuses++;
 
   final separates = <(bool, String?)>[];
   Object? separateError;

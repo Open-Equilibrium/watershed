@@ -11,37 +11,33 @@ import '../session/session_state.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'chat_settings.dart';
 import 'session_card_rows.dart';
+import 'side_thread_trigger.dart';
 
 bool showsLineage(BridgeLineage lineage) =>
     lineage.running > 0 ||
     lineage.canDisconnect ||
-    lineage.rows.any((row) => row.group != BridgeLineageGroup.sideChats);
+    lineage.rows.any((row) => row.group != .sideChats);
 
 bool showsSideChats(BridgeLineage lineage) =>
-    lineage.rows.any((row) => row.group == BridgeLineageGroup.sideChats);
+    lineage.rows.any((row) => row.group == .sideChats);
 
-class LineageSection extends StatelessWidget {
-  const LineageSection({
-    super.key,
-    required this.state,
-    required this.lineage,
-    required this.divided,
-  });
-
-  final SessionState state;
-  final BridgeLineage lineage;
-  final bool divided;
-
+class const LineageSection({
+  super.key,
+  required final SessionState state,
+  required final BridgeLineage lineage,
+  required final bool divided,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     List<BridgeLineageRow> rowsIn(BridgeLineageGroup group) => [
       for (final row in lineage.rows)
         if (row.group == group) row,
     ];
-    final related = rowsIn(BridgeLineageGroup.related);
-    final active = rowsIn(BridgeLineageGroup.active);
-    final previous = rowsIn(BridgeLineageGroup.previous);
+    final related = rowsIn(.related);
+    final active = rowsIn(.active);
+    final previous = rowsIn(.previous);
     final headed =
         lineage.running > 0 ||
         lineage.canDisconnect ||
@@ -66,23 +62,17 @@ class LineageSection extends StatelessWidget {
   }
 }
 
-class SideChatsSection extends StatelessWidget {
-  const SideChatsSection({
-    super.key,
-    required this.state,
-    required this.lineage,
-    required this.divided,
-  });
-
-  final SessionState state;
-  final BridgeLineage lineage;
-  final bool divided;
-
+class const SideChatsSection({
+  super.key,
+  required final SessionState state,
+  required final BridgeLineage lineage,
+  required final bool divided,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final chats = [
       for (final row in lineage.rows)
-        if (row.group == BridgeLineageGroup.sideChats) row,
+        if (row.group == .sideChats) row,
     ];
     final running = lineage.sideChatsRunning;
     return CardSection(
@@ -110,22 +100,16 @@ PagedRows _rows(
   ],
 );
 
-class _PreviousAgents extends StatefulWidget {
-  const _PreviousAgents({
-    required this.state,
-    required this.lineage,
-    required this.rows,
-  });
-
-  final SessionState state;
-  final BridgeLineage lineage;
-  final List<BridgeLineageRow> rows;
-
+class const _PreviousAgents({
+  required final SessionState state,
+  required final BridgeLineage lineage,
+  required final List<BridgeLineageRow> rows,
+}) extends StatefulWidget {
   @override
   State<_PreviousAgents> createState() => _PreviousAgentsState();
 }
 
-class _PreviousAgentsState extends State<_PreviousAgents> {
+class _PreviousAgentsState() extends State<_PreviousAgents> {
   bool _open = false;
 
   @override
@@ -137,18 +121,14 @@ class _PreviousAgentsState extends State<_PreviousAgents> {
     );
     final failed = widget.rows.where((row) => row.failed).length;
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      crossAxisAlignment: .stretch,
       children: [
         CardRow(
           onTap: () => setState(() => _open = !_open),
           children: [
             Icon(LucideIcons.bot, size: 16, color: ws.textFaint),
             const Flexible(
-              child: Text(
-                'Previous agents',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
+              child: Text('Previous agents', maxLines: 1, overflow: .ellipsis),
             ),
             if (failed > 0)
               Text('$failed failed', style: small.copyWith(color: ws.danger)),
@@ -173,17 +153,11 @@ class _PreviousAgentsState extends State<_PreviousAgents> {
   }
 }
 
-class _LineageRow extends StatelessWidget {
-  const _LineageRow({
-    required this.state,
-    required this.lineage,
-    required this.row,
-  });
-
-  final SessionState state;
-  final BridgeLineage lineage;
-  final BridgeLineageRow row;
-
+class const _LineageRow({
+  required final SessionState state,
+  required final BridgeLineage lineage,
+  required final BridgeLineageRow row,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
@@ -194,52 +168,52 @@ class _LineageRow extends StatelessWidget {
       fontWeight: WsMetrics.fwRegular,
     );
     final stop = row.stopSubagent;
+    final beside = row.relation == .subagent || row.relation == .sideChat;
+    void open([SideThreadIntent? intent]) =>
+        unawaited(thread.openRelated(row.threadId, intent: intent));
     return Tooltip(
-      message: '${row.title}\nOpen ${relation.toLowerCase()} in this chat',
-      child: CardRow(
-        onTap: () => unawaited(thread.openRelated(row.threadId)),
-        children: [
-          Icon(_relationIcon(row.relation), size: 16, color: ws.textFaint),
-          Flexible(
-            child: Text(
-              row.title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
+      message:
+          '${row.title}\nOpen ${relation.toLowerCase()}'
+          '${beside ? '' : ' in this chat'}',
+      child: SideThreadTrigger(
+        onOpen: beside ? open : null,
+        builder: (context, openBeside) => CardRow(
+          onTap: openBeside ?? open,
+          children: [
+            Icon(_relationIcon(row.relation), size: 16, color: ws.textFaint),
+            Flexible(child: Text(row.title, maxLines: 1, overflow: .ellipsis)),
+            Text(
+              _outcome(row),
+              style: row.failed
+                  ? small.copyWith(color: ws.danger)
+                  : small.copyWith(color: ws.textMuted),
             ),
-          ),
-          Text(
-            _outcome(row),
-            style: row.failed
-                ? small.copyWith(color: ws.danger)
-                : small.copyWith(color: ws.textMuted),
-          ),
-          if (row.mergeTarget)
-            LiquidIconButton(
-              icon: LucideIcons.gitMerge,
-              tooltip: _mergeTip(lineage),
-              semanticsLabel: _mergeLabel(lineage),
-              onPressed: lineage.canMerge
-                  ? () => unawaited(thread.mergeBack())
-                  : null,
-              disabledReason: _mergeTip(lineage),
-            ),
-          if (stop != null)
-            LiquidIconButton(
-              icon: LucideIcons.square,
-              tooltip: 'Stop subagent',
-              semanticsLabel: 'Stop subagent ${row.title}',
-              onPressed: () => unawaited(thread.stopSubagent(stop)),
-            ),
-        ],
+            if (row.mergeTarget)
+              LiquidIconButton(
+                icon: LucideIcons.gitMerge,
+                tooltip: _mergeTip(lineage),
+                semanticsLabel: _mergeLabel(lineage),
+                onPressed: lineage.canMerge
+                    ? () => unawaited(thread.mergeBack())
+                    : null,
+                disabledReason: _mergeTip(lineage),
+              ),
+            if (stop != null)
+              LiquidIconButton(
+                icon: LucideIcons.square,
+                tooltip: 'Stop subagent',
+                semanticsLabel: 'Stop subagent ${row.title}',
+                onPressed: () => unawaited(thread.stopSubagent(stop)),
+              ),
+          ],
+        ),
       ),
     );
   }
 
   static String _outcome(BridgeLineageRow row) {
     final started = row.startedMs;
-    if (row.failed ||
-        started == null ||
-        row.relation != BridgeLineageRelation.subagent) {
+    if (row.failed || started == null || row.relation != .subagent) {
       return row.statusLabel;
     }
     final ended = row.endedMs ?? DateTime.now().millisecondsSinceEpoch;
@@ -265,30 +239,25 @@ class _LineageRow extends StatelessWidget {
 
   static String _relationLabel(BridgeLineageRelation relation) =>
       switch (relation) {
-        BridgeLineageRelation.contextTransfer => 'Context transfer',
-        BridgeLineageRelation.subagent => 'Subagent',
-        BridgeLineageRelation.parentAgent => 'Parent agent',
-        BridgeLineageRelation.fork => 'Fork',
-        BridgeLineageRelation.parentThread => 'Parent thread',
-        BridgeLineageRelation.sideChat => 'Side chat',
+        .contextTransfer => 'Context transfer',
+        .subagent => 'Subagent',
+        .parentAgent => 'Parent agent',
+        .fork => 'Fork',
+        .parentThread => 'Parent thread',
+        .sideChat => 'Side chat',
       };
 
   static IconData _relationIcon(BridgeLineageRelation relation) =>
       switch (relation) {
-        BridgeLineageRelation.parentAgent ||
-        BridgeLineageRelation.parentThread => LucideIcons.cornerLeftUp,
-        BridgeLineageRelation.subagent => LucideIcons.bot,
-        BridgeLineageRelation.sideChat => LucideIcons.messagesSquare,
-        BridgeLineageRelation.contextTransfer ||
-        BridgeLineageRelation.fork => LucideIcons.gitFork,
+        .parentAgent || .parentThread => LucideIcons.cornerLeftUp,
+        .subagent => LucideIcons.bot,
+        .sideChat => LucideIcons.messagesSquare,
+        .contextTransfer || .fork => LucideIcons.gitFork,
       };
 }
 
-class _MoreMenu extends StatelessWidget {
-  const _MoreMenu({required this.state});
-
-  final SessionState state;
-
+class const _MoreMenu({required final SessionState state})
+    extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final thread = state.thread;

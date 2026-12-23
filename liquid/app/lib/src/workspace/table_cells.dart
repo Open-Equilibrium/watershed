@@ -26,7 +26,7 @@ String numberText(NumberFormat format, double number) {
   final decimals = digits.substring(point).replaceFirst(RegExp(r'0+$'), '');
   final zero = format.symbols.ZERO_DIGIT.codeUnitAt(0);
   String local(String digits) =>
-      String.fromCharCodes(digits.codeUnits.map((unit) => unit - 0x30 + zero));
+      .fromCharCodes(digits.codeUnits.map((unit) => unit - 0x30 + zero));
   final text = [
     if (integer.length <= 18)
       format.format(int.parse(integer))
@@ -45,16 +45,13 @@ String fieldNumberText(
   double number,
 ) {
   if (!number.isFinite) return numberText(numbers, number);
-  final style = format?.style ?? BridgeNumberStyle.plain;
-  final decimals =
-      format?.decimals ?? (style == BridgeNumberStyle.currency ? 2 : null);
-  final scaled = style == BridgeNumberStyle.percent ? number * 100 : number;
+  final style = format?.style ?? .plain;
+  final decimals = format?.decimals ?? (style == .currency ? 2 : null);
+  final scaled = style == .percent ? number * 100 : number;
   final rounded = decimals == null
       ? scaled
       : double.parse(scaled.toStringAsFixed(decimals));
-  final magnitude = style == BridgeNumberStyle.currency
-      ? rounded.abs()
-      : rounded;
+  final magnitude = style == .currency ? rounded.abs() : rounded;
   var text = numberText(numbers, magnitude);
   if (decimals != null) {
     final point = numbers.symbols.DECIMAL_SEP;
@@ -67,9 +64,9 @@ String fieldNumberText(
     text = text.replaceAll(numbers.symbols.GROUP_SEP, '');
   }
   return switch (style) {
-    BridgeNumberStyle.plain => text,
-    BridgeNumberStyle.percent => '$text%',
-    BridgeNumberStyle.currency =>
+    .plain => text,
+    .percent => '$text%',
+    .currency =>
       '${rounded < 0 ? '-' : ''}'
           '${NumberFormat.simpleCurrency(locale: numbers.locale, name: format!.currency).currencySymbol}$text',
   };
@@ -81,20 +78,20 @@ String cellPlainText(
   NumberFormat numbers,
   DateFormat days,
 ) => switch (cell.kind) {
-  BridgeCellKind.text => cell.text ?? '',
-  BridgeCellKind.number => fieldNumberText(field.format, numbers, cell.number),
-  BridgeCellKind.date => switch (DateTime.tryParse(cell.text ?? '')) {
+  .text => cell.text ?? '',
+  .number => fieldNumberText(field.format, numbers, cell.number),
+  .date => switch (DateTime.tryParse(cell.text ?? '')) {
     final day? => days.format(day),
     null => cell.text ?? '',
   },
-  BridgeCellKind.select =>
+  .select =>
     field.options.where((option) => option.id == cell.text).firstOrNull?.name ??
         '',
-  BridgeCellKind.options => [
+  .options => [
     for (final option in field.options)
       if (cell.options.contains(option.id)) option.name,
   ].join(', '),
-  BridgeCellKind.checkbox => cell.checked ? '✓' : '',
+  .checkbox => cell.checked ? '✓' : '',
   _ => '',
 };
 
@@ -110,26 +107,25 @@ String intlLocale(Locale locale, bool Function(String) exists) {
 }
 
 Widget cellText(String text, {TextStyle? style}) =>
-    Text(text, maxLines: 1, overflow: TextOverflow.ellipsis, style: style);
+    Text(text, maxLines: 1, overflow: .ellipsis, style: style);
 
-class CellButton extends StatelessWidget {
-  const CellButton({super.key, required this.label, required this.onPressed});
-
-  final String label;
-  final VoidCallback onPressed;
-
+class const CellButton({
+  super.key,
+  required final String label,
+  required final VoidCallback onPressed,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
     return InkWell(
-      borderRadius: BorderRadius.circular(WsMetrics.radius),
+      borderRadius: .circular(WsMetrics.radius),
       onTap: onPressed,
       child: Container(
         height: 22,
-        padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space2),
+        padding: const .symmetric(horizontal: WsMetrics.space2),
         decoration: roundedBox(null, border: ws.borderStrong),
         child: Row(
-          mainAxisSize: MainAxisSize.min,
+          mainAxisSize: .min,
           children: [
             Icon(LucideIcons.mousePointerClick, size: 12, color: ws.textMuted),
             const SizedBox(width: WsMetrics.space1),
@@ -146,73 +142,54 @@ class CellButton extends StatelessWidget {
   }
 }
 
-class CellView extends StatelessWidget {
-  const CellView({
-    super.key,
-    required this.cell,
-    required this.kind,
-    required this.options,
-    required this.numbers,
-    required this.days,
-    this.uploading = const [],
-    this.format,
-    this.onLink,
-    this.wrap = false,
-  });
-
-  final BridgeCell? cell;
-
-  final BridgeFieldKind kind;
-
-  final Map<String, BridgeOption> options;
-  final NumberFormat numbers;
-  final DateFormat days;
-  final List<PendingUpload> uploading;
-  final BridgeNumberFormat? format;
-  final ValueChanged<String>? onLink;
-  final bool wrap;
-
+class const CellView({
+  super.key,
+  required final BridgeCell? cell,
+  required final BridgeFieldKind kind,
+  required final Map<String, BridgeOption> options,
+  required final NumberFormat numbers,
+  required final DateFormat days,
+  final List<PendingUpload> uploading = const [],
+  final BridgeNumberFormat? format,
+  final ValueChanged<String>? onLink,
+  final bool wrap = false,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cell = this.cell;
     return switch (cell?.kind) {
-      null || BridgeCellKind.empty when kind == BridgeFieldKind.checkbox =>
-        const CellCheckbox(checked: false),
-      null || BridgeCellKind.empty when uploading.isNotEmpty => FileChips(
+      null ||
+      .empty when kind == .checkbox => const CellCheckbox(checked: false),
+      null || .empty when uploading.isNotEmpty => FileChips(
         const [],
         uploading: uploading,
       ),
-      null || BridgeCellKind.empty => const SizedBox.shrink(),
-      BridgeCellKind.text => cellText(cell!.text ?? ''),
-      BridgeCellKind.links => LinkChips(links: cell!.links, onOpen: onLink),
-      BridgeCellKind.number => cellText(
+      null || .empty => const SizedBox.shrink(),
+      .text => cellText(cell!.text ?? ''),
+      .links => LinkChips(links: cell!.links, onOpen: onLink),
+      .number => cellText(
         fieldNumberText(format, numbers, cell!.number),
-        style: const TextStyle(fontFeatures: [FontFeature.tabularFigures()]),
+        style: const TextStyle(fontFeatures: [.tabularFigures()]),
       ),
-      BridgeCellKind.select => switch (options[cell!.text]) {
+      .select => switch (options[cell!.text]) {
         final option? => OptionTag(option),
         null => const SizedBox.shrink(),
       },
-      BridgeCellKind.options => OptionTags([
+      .options => OptionTags([
         for (final id in heldValues(cell)) ?options[id],
       ], wrap: wrap),
-      BridgeCellKind.date => cellText(switch (DateTime.tryParse(
-        cell!.text ?? '',
-      )) {
+      .date => cellText(switch (DateTime.tryParse(cell!.text ?? '')) {
         final day? => days.format(day),
         null => cell.text ?? '',
       }),
-      BridgeCellKind.checkbox => CellCheckbox(checked: cell!.checked),
-      BridgeCellKind.files => FileChips(cell!.files, uploading: uploading),
+      .checkbox => CellCheckbox(checked: cell!.checked),
+      .files => FileChips(cell!.files, uploading: uploading),
     };
   }
 }
 
-class OptionTag extends StatelessWidget {
-  const OptionTag(this.option, {super.key});
-
-  final BridgeOption option;
-
+class const OptionTag(final BridgeOption option, {super.key})
+    extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
@@ -229,12 +206,12 @@ class OptionTag extends StatelessWidget {
       ws.tag9,
     ];
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space2),
+      padding: const .symmetric(horizontal: WsMetrics.space2),
       decoration: roundedBox(colors[option.color % colors.length]),
       child: Text(
         option.name,
         maxLines: 1,
-        overflow: TextOverflow.ellipsis,
+        overflow: .ellipsis,
         style: TextStyle(
           fontSize: WsMetrics.fsCompact,
           height: WsMetrics.lhCompact / WsMetrics.fsCompact,
@@ -245,12 +222,11 @@ class OptionTag extends StatelessWidget {
   }
 }
 
-class OptionTags extends StatelessWidget {
-  const OptionTags(this.options, {super.key, this.wrap = false});
-
-  final List<BridgeOption> options;
-  final bool wrap;
-
+class const OptionTags(
+  final List<BridgeOption> options, {
+  super.key,
+  final bool wrap = false,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tags = [for (final option in options) OptionTag(option)];
@@ -261,10 +237,10 @@ class OptionTags extends StatelessWidget {
             children: tags,
           )
         : SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
+            scrollDirection: .horizontal,
             physics: const NeverScrollableScrollPhysics(),
             child: Row(
-              mainAxisSize: MainAxisSize.min,
+              mainAxisSize: .min,
               spacing: WsMetrics.space1,
               children: tags,
             ),
@@ -272,11 +248,8 @@ class OptionTags extends StatelessWidget {
   }
 }
 
-class CellCheckbox extends StatelessWidget {
-  const CellCheckbox({super.key, required this.checked});
-
-  final bool checked;
-
+class const CellCheckbox({super.key, required final bool checked})
+    extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;

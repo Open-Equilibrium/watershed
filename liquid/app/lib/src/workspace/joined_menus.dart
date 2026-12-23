@@ -21,35 +21,23 @@ const addable = {
   BridgeFieldKind.file,
 };
 
-class JoinedColumnMenu extends StatefulWidget {
-  const JoinedColumnMenu({
-    super.key,
-    required this.field,
-    required this.name,
-    required this.fixed,
-    required this.named,
-    required this.onClose,
-    required this.onSort,
-    required this.onFields,
-    required this.onHide,
-    required this.onOwnName,
-  });
-
-  final BridgeField field;
-  final TextEditingController name;
-  final bool fixed;
-  final bool named;
-  final void Function({bool drop}) onClose;
-  final ValueChanged<bool> onSort;
-  final VoidCallback onFields;
-  final VoidCallback onHide;
-  final VoidCallback onOwnName;
-
+class const JoinedColumnMenu({
+  super.key,
+  required final BridgeField field,
+  required final TextEditingController name,
+  required final bool fixed,
+  required final bool named,
+  required final void Function({bool drop}) onClose,
+  required final ValueChanged<bool> onSort,
+  required final VoidCallback onFields,
+  required final VoidCallback onHide,
+  required final VoidCallback onOwnName,
+}) extends StatefulWidget {
   @override
   State<JoinedColumnMenu> createState() => _JoinedColumnMenuState();
 }
 
-class _JoinedColumnMenuState extends State<JoinedColumnMenu> {
+class _JoinedColumnMenuState() extends State<JoinedColumnMenu> {
   late final _focus = FocusNode(debugLabel: 'Column menu', onKeyEvent: _key);
 
   bool get _builtIn => widget.field.id == tableColumn;
@@ -68,17 +56,17 @@ class _JoinedColumnMenuState extends State<JoinedColumnMenu> {
 
   KeyEventResult _key(FocusNode _, KeyEvent event) {
     if (event is! KeyDownEvent || !widget.name.value.composing.isCollapsed) {
-      return KeyEventResult.ignored;
+      return .ignored;
     }
     switch (event.logicalKey) {
-      case LogicalKeyboardKey.enter || LogicalKeyboardKey.numpadEnter:
+      case .enter || .numpadEnter:
         widget.onClose();
-      case LogicalKeyboardKey.escape:
+      case .escape:
         widget.onClose(drop: true);
       default:
-        return KeyEventResult.ignored;
+        return .ignored;
     }
-    return KeyEventResult.handled;
+    return .handled;
   }
 
   @override
@@ -93,9 +81,9 @@ class _JoinedColumnMenuState extends State<JoinedColumnMenu> {
           MenuWidget(
             Container(
               height: WsMetrics.rowMenu,
-              margin: const EdgeInsets.all(WsMetrics.space1),
-              padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space3),
-              alignment: Alignment.centerLeft,
+              margin: const .all(WsMetrics.space1),
+              padding: const .symmetric(horizontal: WsMetrics.space3),
+              alignment: .centerLeft,
               decoration: roundedBox(
                 ws.card,
                 border: ws.focus,
@@ -106,13 +94,13 @@ class _JoinedColumnMenuState extends State<JoinedColumnMenu> {
                 focusNode: _focus,
                 selectAllOnFocus: false,
                 style: uiStyle(ws.text),
-                decoration: const InputDecoration.collapsed(hintText: null),
+                decoration: const .collapsed(hintText: null),
               ),
             ),
           ),
           MenuWidget(
             Padding(
-              padding: const EdgeInsets.fromLTRB(
+              padding: const .fromLTRB(
                 WsMetrics.space3,
                 0,
                 WsMetrics.space3,
@@ -160,23 +148,15 @@ class _JoinedColumnMenuState extends State<JoinedColumnMenu> {
   }
 }
 
-class MissingFieldMenu extends StatelessWidget {
-  const MissingFieldMenu({
-    super.key,
-    required this.data,
-    required this.table,
-    required this.column,
-    required this.onClose,
-    required this.onChoose,
-  });
-
+class const MissingFieldMenu({
+  super.key,
+  required final JoinedData data,
+  required final String table,
+  required final BridgeField column,
+  required final VoidCallback onClose,
+  required final VoidCallback onChoose,
+}) extends StatelessWidget {
   static const width = 326.0;
-
-  final JoinedData data;
-  final String table;
-  final BridgeField column;
-  final VoidCallback onClose;
-  final VoidCallback onChoose;
 
   void _add() {
     onClose();
@@ -189,14 +169,14 @@ class MissingFieldMenu extends StatelessWidget {
     final owner = data.nameOf(table);
     final name = titled(column.name);
     return CallbackShortcuts(
-      bindings: {const SingleActivator(LogicalKeyboardKey.escape): onClose},
+      bindings: {const SingleActivator(.escape): onClose},
       child: Menu(
         key: const Key('missing field'),
         width: MissingFieldMenu.width,
         entries: [
           MenuWidget(
             Padding(
-              padding: const EdgeInsets.fromLTRB(
+              padding: const .fromLTRB(
                 WsMetrics.space3,
                 WsMetrics.space2,
                 WsMetrics.space3,

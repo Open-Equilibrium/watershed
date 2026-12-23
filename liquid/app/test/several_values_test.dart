@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/database.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
@@ -13,7 +12,7 @@ import 'page_kit.dart';
 const _labels = BridgeField(
   id: 'labels',
   name: 'Labels',
-  kind: BridgeFieldKind.select,
+  kind: .select,
   options: [
     BridgeOption(id: 'customer', name: 'Customer', color: 0),
     BridgeOption(id: 'export', name: 'Export', color: 1),
@@ -28,7 +27,7 @@ BridgeRow _ticket(String id, String name, List<String> labels) => BridgeRow(
   cells: [
     BridgeFieldCell(
       field: 'name',
-      value: cell(BridgeCellKind.text, text: name),
+      value: cell(.text, text: name),
     ),
     if (labels.isNotEmpty)
       BridgeFieldCell(field: 'labels', value: optionsCell(labels)),
@@ -49,17 +48,17 @@ void main() {
 
   Future<void> show(
     WidgetTester tester, {
-    BridgeLayout layout = BridgeLayout.table,
+    BridgeLayout layout = .table,
     BridgeField labels = _labels,
     List<BridgeRow>? rows,
   }) async {
     await kit.show(tester, [
       TablePart(rows ?? _tickets, fields: [expenseFields.first, labels]),
     ]);
-    if (layout == BridgeLayout.table) return;
+    if (layout == .table) return;
     await kit.workspace.apply(
       mutation(
-        BridgeMutationKind.setTabLayout,
+        .setTabLayout,
         page: kit.page,
         view: view().id,
         tab: view().tabs.first.id,
@@ -119,7 +118,7 @@ void main() {
       'change each', (tester) async {
     await show(tester);
     await tap(tester, cellOf('t2', 'labels'));
-    await key(tester, LogicalKeyboardKey.enter);
+    await key(tester, .enter);
     await tap(tester, inPicker(find.text('Export')));
     await tap(tester, inPicker(find.text('Customer')));
     await tap(tester, inPicker(find.text('Safari')).last);
@@ -127,7 +126,7 @@ void main() {
     expect(held('t2'), ['customer', 'export']);
     expect(
       [
-        for (final change in kit.applied(BridgeMutationKind.changeValues))
+        for (final change in kit.applied(.changeValues))
           [change.cell!.options, change.from!.options],
       ],
       [
@@ -150,8 +149,8 @@ void main() {
   testWidgets('⌫ in the empty field takes the last value back', (tester) async {
     await show(tester);
     await tap(tester, cellOf('t1', 'labels'));
-    await key(tester, LogicalKeyboardKey.enter);
-    await key(tester, LogicalKeyboardKey.backspace);
+    await key(tester, .enter);
+    await key(tester, .backspace);
     expect(held('t1'), ['customer']);
     expectOne(picker);
   });
@@ -161,9 +160,9 @@ void main() {
   ) async {
     await show(tester);
     await tap(tester, cellOf('t2', 'labels'));
-    await key(tester, LogicalKeyboardKey.enter);
+    await key(tester, .enter);
     await typeInto(tester, inPicker(find.byType(TextField)), 'Billing');
-    await key(tester, LogicalKeyboardKey.enter);
+    await key(tester, .enter);
     expect(held('t2'), hasLength(2));
     expectOne(inside(cellOf('t2', 'labels'), find.text('Billing')));
     expectOne(picker);
@@ -171,7 +170,7 @@ void main() {
 
   testWidgets('a Board shows a card in each of its columns and counts the row '
       'once', (tester) async {
-    await show(tester, layout: BridgeLayout.board);
+    await show(tester, layout: .board);
     expectOne(card('Customer', 'Slow export'));
     expectOne(card('Export', 'Slow export'));
     expect(
@@ -182,11 +181,7 @@ void main() {
 
   testWidgets('a card dragged to another column changes the value it came from '
       'and keeps the others', (tester) async {
-    await show(
-      tester,
-      layout: BridgeLayout.board,
-      rows: _tickets.sublist(0, 2),
-    );
+    await show(tester, layout: .board, rows: _tickets.sublist(0, 2));
     await drag(tester, card('Export', 'Slow export'), column('Safari'));
     expect(held('t1'), ['customer', 'safari']);
     await drag(tester, card('Customer', 'Slow export'), column('Safari'));
@@ -198,7 +193,7 @@ void main() {
   ) async {
     await show(
       tester,
-      layout: BridgeLayout.board,
+      layout: .board,
       rows: [
         _tickets.first,
         _ticket('t2', 'Broken icon', ['customer']),
@@ -221,7 +216,7 @@ void main() {
 
   testWidgets('a card names its other columns on hover and opens where it was '
       'tapped', (tester) async {
-    await show(tester, layout: BridgeLayout.board);
+    await show(tester, layout: .board);
     expectOne(
       find.descendant(
         of: card('Export', 'Slow export'),
@@ -239,7 +234,7 @@ void main() {
       await show(tester);
       await kit.workspace.apply(
         mutation(
-          BridgeMutationKind.setTabGroup,
+          .setTabGroup,
           page: kit.page,
           view: view().id,
           tab: view().tabs.first.id,
@@ -249,7 +244,7 @@ void main() {
       await tester.pumpAndSettle();
       expectOne(cellOf('t1#customer', 'name'));
       await tap(tester, cellOf('t1#export', 'name'));
-      await key(tester, LogicalKeyboardKey.enter);
+      await key(tester, .enter);
       expectOne(
         inside(
           cellOf('t1#export', 'name'),
@@ -293,7 +288,7 @@ void main() {
     );
     await openLabels(tester);
     await tap(tester, find.text('Several values'));
-    final set = kit.applied(BridgeMutationKind.setFieldSeveral).single;
+    final set = kit.applied(.setFieldSeveral).single;
     expect((set.field, set.on_, set.text), ('labels', true, null));
   });
 
@@ -302,7 +297,7 @@ void main() {
     await show(tester);
     await openLabels(tester);
     await tap(tester, find.text('One value'));
-    expect(kit.applied(BridgeMutationKind.setFieldSeveral), isEmpty);
+    expect(kit.applied(.setFieldSeveral), isEmpty);
     final dialog = find.byType(Dialog);
     expectOne(inside(dialog, find.text('Slow export')));
     expectNone(inside(dialog, find.text('Broken icon')));
@@ -311,7 +306,7 @@ void main() {
       findsOneWidget,
     );
     await tap(tester, find.text('Keep one value'));
-    final set = kit.applied(BridgeMutationKind.setFieldSeveral).single;
+    final set = kit.applied(.setFieldSeveral).single;
     expect((set.on_, set.text), (false, 'More labels'));
     expectOne(kit.inTable(find.text('More labels')));
     expectOne(inside(cellOf('t1', 'labels'), find.byType(OptionTag)));
@@ -324,7 +319,7 @@ void main() {
     await openLabels(tester);
     await tap(tester, find.text('One value'));
     expectNone(find.byType(Dialog));
-    final set = kit.applied(BridgeMutationKind.setFieldSeveral).single;
+    final set = kit.applied(.setFieldSeveral).single;
     expect((set.on_, set.text), (false, null));
   });
 }

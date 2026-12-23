@@ -22,9 +22,7 @@ extension _TableBlockEdits on _TableBlockState {
     if (_joinedNow case final data?) return _insertInto(data, after);
     final above = after == null ? null : _rowNamed(after)?.id ?? after;
     try {
-      final added = await _table.write(
-        _table.change(BridgeMutationKind.addRow, after: above),
-      );
+      final added = await _table.write(_table.change(.addRow, after: above));
       await _takeFilterValue(added.row!);
     } on Object catch (_) {}
   }
@@ -58,7 +56,7 @@ extension _TableBlockEdits on _TableBlockState {
       }
       await _write(
         _table.change(
-          BridgeMutationKind.moveRow,
+          .moveRow,
           row: dragged.id,
           after: after?.id,
           field: regroup ? grouped.id : null,
@@ -133,12 +131,7 @@ extension _TableBlockEdits on _TableBlockState {
   ) async {
     final table = TableWriter(widget.views, row.table ?? _block);
     final added = await table.write(
-      table.change(
-        BridgeMutationKind.addOption,
-        field: field.id,
-        text: name,
-        color: color,
-      ),
+      table.change(.addOption, field: field.id, text: name, color: color),
     );
     return added.option!;
   }
@@ -147,9 +140,7 @@ extension _TableBlockEdits on _TableBlockState {
     if (_overTables) return _update(() => _entering = true);
     _rowsWriting++;
     try {
-      final added = await _table.write(
-        _table.change(BridgeMutationKind.addRow, last: true),
-      );
+      final added = await _table.write(_table.change(.addRow, last: true));
       _rowAdded = true;
       await _takeFilterValue(added.row!);
     } on Object catch (_) {
@@ -168,7 +159,7 @@ extension _TableBlockEdits on _TableBlockState {
     final box = _plusKey.currentContext?.findRenderObject();
     _update(
       () => _panelAt = box is RenderBox
-          ? box.localToGlobal(Offset.zero) & box.size
+          ? box.localToGlobal(.zero) & box.size
           : null,
     );
     _panel.show();

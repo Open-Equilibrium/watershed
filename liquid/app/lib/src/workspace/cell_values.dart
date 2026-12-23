@@ -5,7 +5,7 @@ import '../rust/api/media.dart';
 
 const emptyValue = BridgeCell(
   links: [],
-  kind: BridgeCellKind.empty,
+  kind: .empty,
   number: 0,
   checked: false,
   files: [],
@@ -14,23 +14,19 @@ const emptyValue = BridgeCell(
 BridgeCell textValue(BridgeCellKind kind, String text) =>
     _cell(kind, text: text);
 
-BridgeCell numberValue(num number) =>
-    _cell(BridgeCellKind.number, number: number.toDouble());
+BridgeCell numberValue(num number) => _cell(.number, number: number.toDouble());
 
-BridgeCell checkedValue(bool checked) =>
-    _cell(BridgeCellKind.checkbox, checked: checked);
+BridgeCell checkedValue(bool checked) => _cell(.checkbox, checked: checked);
 
-BridgeCell filesValue(List<BridgeMedia> files) =>
-    _cell(BridgeCellKind.files, files: files);
+BridgeCell filesValue(List<BridgeMedia> files) => _cell(.files, files: files);
 
-BridgeCell optionsValue(List<String> options) => options.isEmpty
-    ? emptyValue
-    : _cell(BridgeCellKind.options, options: options);
+BridgeCell optionsValue(List<String> options) =>
+    options.isEmpty ? emptyValue : _cell(.options, options: options);
 
 List<String> heldValues(BridgeCell? cell) => switch (cell?.kind) {
-  BridgeCellKind.select => [?cell!.text],
-  BridgeCellKind.options => cell!.options,
-  BridgeCellKind.links => [for (final link in cell!.links) link.id],
+  .select => [?cell!.text],
+  .options => cell!.options,
+  .links => [for (final link in cell!.links) link.id],
   _ => const [],
 };
 
@@ -43,14 +39,14 @@ BridgeCell toggledValue(BridgeField field, BridgeCell? value, String option) {
 }
 
 bool matchesSeveral(BridgeMatch match) => switch (match) {
-  BridgeMatch.anyOf || BridgeMatch.allOf || BridgeMatch.noneOf => true,
+  .anyOf || .allOf || .noneOf => true,
   _ => false,
 };
 
 BridgeMatch matchOf(BridgeField field, BridgeMatch match) => switch (match) {
-  _ when !field.several || field.kind != BridgeFieldKind.select => match,
-  BridgeMatch.is_ => BridgeMatch.anyOf,
-  BridgeMatch.isNot => BridgeMatch.noneOf,
+  _ when !field.several || field.kind != .select => match,
+  .is_ => .anyOf,
+  .isNot => .noneOf,
   _ => match,
 };
 
@@ -71,7 +67,7 @@ BridgeCell _cell(
   files: files,
 );
 
-DateFormat shownDays(String locale) => DateFormat.yMMMd(locale);
+DateFormat shownDays(String locale) => .yMMMd(locale);
 
 final storedDays = DateFormat('yyyy-MM-dd', 'en_US');
 
@@ -83,18 +79,15 @@ final storedDays = DateFormat('yyyy-MM-dd', 'en_US');
   final text = typed.trim();
   switch (text.toLowerCase()) {
     case 'true' || 'yes':
-      return (kind: BridgeFieldKind.checkbox, cell: checkedValue(true));
+      return (kind: .checkbox, cell: checkedValue(true));
     case 'false' || 'no':
-      return (kind: BridgeFieldKind.checkbox, cell: checkedValue(false));
+      return (kind: .checkbox, cell: checkedValue(false));
   }
   if (parseDay(text, locale) case final day?) {
-    return (
-      kind: BridgeFieldKind.date,
-      cell: textValue(BridgeCellKind.date, storedDays.format(day)),
-    );
+    return (kind: .date, cell: textValue(.date, storedDays.format(day)));
   }
   if (numbers.tryParse(text) case final number?) {
-    return (kind: BridgeFieldKind.number, cell: numberValue(number));
+    return (kind: .number, cell: numberValue(number));
   }
   return null;
 }

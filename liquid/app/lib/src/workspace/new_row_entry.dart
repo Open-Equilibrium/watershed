@@ -6,7 +6,6 @@ import 'package:flutter/services.dart';
 import '../after_build.dart';
 import '../menu.dart';
 import '../rust/api/database.dart';
-import '../text.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
@@ -16,16 +15,12 @@ import 'lookup.dart';
 const noTableOffered =
     'No Table of this View has all the values of its filters';
 
-class TableChip extends StatelessWidget {
-  const TableChip(this.name, {super.key});
-
-  final String name;
-
+class const TableChip(final String name, {super.key}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
     return Row(
-      mainAxisSize: MainAxisSize.min,
+      mainAxisSize: .min,
       children: [
         Icon(LucideIcons.table, size: 12, color: ws.textMuted),
         const SizedBox(width: WsMetrics.space1),
@@ -33,7 +28,7 @@ class TableChip extends StatelessWidget {
           child: Text(
             name,
             maxLines: 1,
-            overflow: TextOverflow.ellipsis,
+            overflow: .ellipsis,
             style: smallStyle(ws.textMuted),
           ),
         ),
@@ -42,12 +37,11 @@ class TableChip extends StatelessWidget {
   }
 }
 
-class NewRowButton extends StatelessWidget {
-  const NewRowButton({super.key, required this.data, required this.offered});
-
-  final JoinedData data;
-  final Iterable<String> offered;
-
+class const NewRowButton({
+  super.key,
+  required final JoinedData data,
+  required final Iterable<String> offered,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
@@ -61,7 +55,7 @@ class NewRowButton extends StatelessWidget {
                 ? 'New in ${data.nameOf(offered.single)}'
                 : 'New',
             maxLines: 1,
-            overflow: TextOverflow.ellipsis,
+            overflow: .ellipsis,
             style: compactStyle(ws.textFaint),
           ),
         ),
@@ -76,38 +70,50 @@ class NewRowButton extends StatelessWidget {
   }
 }
 
-class NewRowEntry extends StatefulWidget {
-  const NewRowEntry({
-    super.key,
-    required this.data,
-    required this.offered,
-    required this.filters,
-    required this.onClose,
-    this.onAdded,
-    this.widths,
-  });
-
-  final JoinedData data;
-  final Map<String, Map<String, BridgeCell>> offered;
-  final List<BridgeFilter> filters;
-  final VoidCallback onClose;
-  final VoidCallback? onAdded;
-  final (double, double)? widths;
-
+class const NewRowEntry({
+  super.key,
+  required final JoinedData data,
+  required final Map<String, Map<String, BridgeCell>> offered,
+  required final List<BridgeFilter> filters,
+  required final VoidCallback onClose,
+  final VoidCallback? onAdded,
+  final (double, double)? widths,
+}) extends StatefulWidget {
   @override
   State<NewRowEntry> createState() => _NewRowEntryState();
 }
 
-class _NewRowEntryState extends State<NewRowEntry> {
-  late TextEditingController _title = _entry();
+enum _Stage() {
+  typing,
+  sending,
+  refused,
+}
+
+class _Entry(var String? table, void Function(_Entry) changed) {
+  this {
+    text.addListener(() {
+      if (text.text == _known) return;
+      _known = text.text;
+      changed(this);
+    });
+  }
+
+  final text = TextEditingController();
+  _Stage stage = .typing;
+  String? refusal;
+  String _known = '';
+
+  String get title => text.text.trim();
+}
+
+class _NewRowEntryState() extends State<NewRowEntry> {
+  late _Entry _shown = _entry();
   late final _focus = FocusNode(debugLabel: 'New row', onKeyEvent: _key);
   final _list = OverlayPortalController();
   String? _table;
   int? _pointed;
-  String? _refused;
-  String _refusedText = '';
-  final _sent = <TextEditingController>[];
-  final _returned = <TextEditingController>[];
+  final _entries = <_Entry>[];
+  bool _leaving = false;
   Future<void> _adding = Future.value();
 
   JoinedData get _data => widget.data;
@@ -124,17 +130,23 @@ class _NewRowEntryState extends State<NewRowEntry> {
   @override
   void didUpdateWidget(NewRowEntry old) {
     super.didUpdateWidget(old);
-    if (_table != null && !widget.offered.containsKey(_table)) _table = null;
+    _table = _offered(_table);
+    for (final entry in _entries) {
+      if (entry.stage != .sending) entry.table = _offered(entry.table);
+    }
   }
 
   @override
   void dispose() {
-    for (final entry in [_title, ..._sent, ..._returned]) {
-      entry.dispose();
+    for (final entry in _entries) {
+      entry.text.dispose();
     }
     _focus.dispose();
     super.dispose();
   }
+
+  String? _offered(String? table) =>
+      widget.offered.containsKey(table) ? table : null;
 
   Future<void> _recall() async {
     var last = _tables.length == 1 ? _tables.single : null;
@@ -147,22 +159,24 @@ class _NewRowEntryState extends State<NewRowEntry> {
     }
     if (!mounted || _table != null) return;
     if (widget.offered.containsKey(last)) {
-      setState(() => _table = last);
+      setState(() => _shown.table ??= _table = last);
     } else {
       _open();
     }
   }
 
   void _open() => setState(() {
-    final now = _table;
+    final now = _shown.table;
     _pointed = now == null ? null : (_tables.indexOf(now) + 1) % _tables.length;
     _list.show();
   });
 
   void _choose(String table) {
     setState(() {
-      _table = table;
-      _refused = null;
+      _shown
+        ..table = _table = table
+        ..stage = .typing
+        ..refusal = null;
       _list.hide();
     });
     _focus.requestFocus();
@@ -175,97 +189,145 @@ class _NewRowEntryState extends State<NewRowEntry> {
         : (now + by) % _tables.length;
   });
 
-  void _typed() {
-    if (_refused != null && _title.text != _refusedText) {
-      setState(() => _refused = null);
-    }
+  void _typed(_Entry entry) {
+    _leaving = false;
+    if (entry.stage != .refused) return;
+    setState(() {
+      entry
+        ..stage = .typing
+        ..refusal = null;
+    });
   }
 
-  TextEditingController _entry() =>
-      TextEditingController()..addListener(_typed);
+  _Entry _entry() {
+    final entry = _Entry(_table, _typed);
+    _entries.add(entry);
+    return entry;
+  }
 
-  void _settle(TextEditingController sent, {required bool added}) {
-    if (!mounted) return;
-    _sent.remove(sent);
-    added ? afterBuild(sent.dispose) : _returned.add(sent);
-    if (_title.text.isNotEmpty || _returned.isEmpty) return;
-    final empty = _title;
-    setState(() => _title = _returned.removeAt(0));
-    afterBuild(empty.dispose);
+  void _drop(_Entry entry) {
+    _entries.remove(entry);
+    afterBuild(entry.text.dispose);
+  }
+
+  void _showNext() {
+    final sending = _shown.stage == .sending;
+    if (!sending && _shown.title.isNotEmpty) return;
+    final waiting = _entries.where(
+      (entry) => entry != _shown && entry.stage == .refused,
+    );
+    final next = waiting.firstOrNull ?? (sending ? _entry() : _shown);
+    if (!sending && next != _shown) _drop(_shown);
+    _shown = next;
   }
 
   void _add() {
-    final (table, title) = (_table, _title.text.trim());
-    if (title.isEmpty) return;
+    final entry = _shown;
+    if (entry.title.isEmpty) return setState(_showNext);
+    final table = entry.table;
     if (table == null) return _open();
-    final data = _data;
-    final named = data.titleFor(table, title);
+    final named = _data.titleFor(table, entry.title);
     if (named == null) {
       return setState(() {
-        _refusedText = _title.text;
-        _refused = data.titleRefusal(table);
+        entry
+          ..stage = .refused
+          ..refusal = _data.titleRefusal(table);
       });
     }
-    final sent = _title;
     setState(() {
-      _sent.add(sent);
-      _title = _entry();
+      entry
+        ..stage = .sending
+        ..refusal = null;
+      _showNext();
     });
     final cells = {...?widget.offered[table], ...named};
-    _adding = _adding.then((_) async {
-      var added = true;
-      try {
-        await data.addTo(table, cells, widget.filters, last: true);
-        data.views.state.workspace
-            .remember(key: _remembered, value: table)
-            .ignore();
-        widget.onAdded?.call();
-      } on Object {
-        added = false;
-      }
-      _settle(sent, added: added);
-    });
+    _adding = _adding.then((_) => _send(entry, _data, table, cells));
   }
 
-  Future<void> _leave() async {
-    if (_title.text.trim().isNotEmpty) {
-      if (_table == null) return;
-      _add();
+  Future<void> _send(
+    _Entry entry,
+    JoinedData data,
+    String table,
+    Map<String, BridgeCell> cells,
+  ) async {
+    var added = true;
+    try {
+      await data.addTo(table, cells, widget.filters, last: true);
+      data.views.state.workspace
+          .remember(key: _remembered, value: table)
+          .ignore();
+      widget.onAdded?.call();
+    } on Object {
+      added = false;
     }
-    await _adding;
-    if (mounted && _title.text.trim().isEmpty) widget.onClose();
+    if (mounted) _settle(entry, added: added);
+  }
+
+  void _settle(_Entry entry, {required bool added}) {
+    setState(() {
+      if (added) {
+        _drop(entry);
+      } else {
+        entry
+          ..stage = .refused
+          ..table = _offered(entry.table);
+      }
+      _showNext();
+    });
+    _closeWhenDone();
+  }
+
+  void _leave() {
+    if (_shown.title.isNotEmpty && _shown.table == null) return;
+    _add();
+    _leaving = true;
+    _closeWhenDone();
+  }
+
+  void _discard() {
+    _shown.text.clear();
+    setState(_showNext);
+    _leaving = true;
+    _closeWhenDone();
+  }
+
+  void _closeWhenDone() {
+    if (_leaving && _entries.length == 1 && _shown.title.isEmpty) {
+      widget.onClose();
+    }
   }
 
   KeyEventResult _key(FocusNode _, KeyEvent event) {
-    if (event is KeyUpEvent || !_title.value.composing.isCollapsed) {
-      return KeyEventResult.ignored;
+    if (event is KeyUpEvent || !_shown.text.value.composing.isCollapsed) {
+      return .ignored;
     }
+    _leaving = false;
     final listed = _list.isShowing;
     switch (event.logicalKey) {
-      case LogicalKeyboardKey.enter || LogicalKeyboardKey.numpadEnter:
+      case .enter || .numpadEnter:
         if (event is KeyRepeatEvent) break;
         if (!listed) {
           _add();
         } else if (_pointed case final at?) {
           _choose(_tables[at]);
         }
-      case LogicalKeyboardKey.tab:
+      case .tab:
         if (_tables.length < 2) break;
         listed
             ? _point(HardwareKeyboard.instance.isShiftPressed ? -1 : 1)
             : _open();
-      case LogicalKeyboardKey.arrowDown when listed:
+      case .arrowDown when listed:
         _point(1);
-      case LogicalKeyboardKey.arrowUp when listed:
+      case .arrowUp when listed:
         _point(-1);
-      case LogicalKeyboardKey.escape when listed && _table != null:
+      case .escape when listed && _shown.table != null:
         setState(_list.hide);
-      case LogicalKeyboardKey.escape:
-        widget.onClose();
+      case .escape:
+        _discard();
       default:
-        return KeyEventResult.ignored;
+        return .ignored;
     }
-    return KeyEventResult.handled;
+    return .handled;
   }
 
   Widget _menu(BuildContext context) {
@@ -286,7 +348,7 @@ class _NewRowEntryState extends State<NewRowEntry> {
             icon: LucideIcons.table,
             label: _data.nameOf(table),
             detail: areaOf(table),
-            checked: table == _table,
+            checked: table == _shown.table,
             onTap: () => _choose(table),
           ),
       ],
@@ -296,7 +358,8 @@ class _NewRowEntryState extends State<NewRowEntry> {
   Widget _chip() {
     final ws = context.ws;
     final many = _tables.length > 1;
-    final name = _table == null ? 'Choose a Table' : _data.nameOf(_table);
+    final table = _shown.table;
+    final name = table == null ? 'Choose a Table' : _data.nameOf(table);
     return AnchoredMenu(
       controller: _list,
       within: this,
@@ -307,17 +370,17 @@ class _NewRowEntryState extends State<NewRowEntry> {
         label: 'Table: $name',
         child: GestureDetector(
           key: const Key('new row table'),
-          behavior: HitTestBehavior.opaque,
+          behavior: .opaque,
           onTap: many
               ? () => _list.isShowing ? setState(_list.hide) : _open()
               : null,
           child: ExcludeSemantics(
             child: Container(
               height: 22,
-              padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space2),
+              padding: const .symmetric(horizontal: WsMetrics.space2),
               decoration: roundedBox(ws.accentSubtle),
               child: Row(
-                mainAxisSize: MainAxisSize.min,
+                mainAxisSize: .min,
                 spacing: WsMetrics.space1,
                 children: [
                   Icon(LucideIcons.table, size: 12, color: ws.accent),
@@ -325,7 +388,7 @@ class _NewRowEntryState extends State<NewRowEntry> {
                     child: Text(
                       name,
                       maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
+                      overflow: .ellipsis,
                       style: smallStyle(ws.accent),
                     ),
                   ),
@@ -342,24 +405,24 @@ class _NewRowEntryState extends State<NewRowEntry> {
 
   Widget _field() => TextField(
     key: const Key('new row title'),
-    controller: _title,
+    controller: _shown.text,
     focusNode: _focus,
     selectAllOnFocus: false,
     style: compactStyle(context.ws.text),
-    decoration: InputDecoration.collapsed(
+    decoration: .collapsed(
       hintText: titled(_data.database.fields.firstOrNull?.name),
       hintStyle: TextStyle(color: context.ws.textFaint),
     ),
   );
 
-  Widget? _refusal() => _refused == null
+  Widget? _refusal() => _shown.refusal == null
       ? null
       : Semantics(
           liveRegion: true,
           child: Text(
-            _refused!,
+            _shown.refusal!,
             maxLines: 2,
-            overflow: TextOverflow.ellipsis,
+            overflow: .ellipsis,
             style: compactStyle(context.ws.warning),
           ),
         );
@@ -367,30 +430,29 @@ class _NewRowEntryState extends State<NewRowEntry> {
   @override
   Widget build(BuildContext context) => TapRegion(
     groupId: this,
-    onTapOutside: (_) => unawaited(_leave()),
+    onTapInside: (_) => _leaving = false,
+    onTapOutside: (_) => _leave(),
     child: _line(context.ws),
   );
 
   Widget _line(WsPalette ws) {
     final widths = widget.widths;
     final ring = BoxDecoration(
-      border: Border.all(color: ws.focus, width: WsMetrics.focusWidth),
-      borderRadius: widths == null
-          ? BorderRadius.circular(WsMetrics.radius)
-          : null,
+      border: .all(color: ws.focus, width: WsMetrics.focusWidth),
+      borderRadius: widths == null ? .circular(WsMetrics.radius) : null,
     );
     if (widths == null) {
       return Container(
         key: const Key('new row'),
-        padding: const EdgeInsets.all(WsMetrics.space2),
+        padding: const .all(WsMetrics.space2),
         decoration: BoxDecoration(
           color: ws.surface,
-          borderRadius: BorderRadius.circular(WsMetrics.radius),
+          borderRadius: .circular(WsMetrics.radius),
         ),
         foregroundDecoration: ring,
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: .start,
+          mainAxisSize: .min,
           spacing: WsMetrics.space1,
           children: [_chip(), _field(), ?_refusal()],
         ),
@@ -406,14 +468,14 @@ class _NewRowEntryState extends State<NewRowEntry> {
         children: [
           Container(
             width: first,
-            padding: const EdgeInsets.symmetric(horizontal: 10),
-            alignment: Alignment.centerLeft,
+            padding: const .symmetric(horizontal: 10),
+            alignment: .centerLeft,
             child: _field(),
           ),
           Container(
             width: second,
-            padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space2),
-            alignment: Alignment.centerLeft,
+            padding: const .symmetric(horizontal: WsMetrics.space2),
+            alignment: .centerLeft,
             child: _chip(),
           ),
           Expanded(
@@ -424,7 +486,7 @@ class _NewRowEntryState extends State<NewRowEntry> {
                       ? '⏎ adds it, Tab changes the Table'
                       : '⏎ adds it',
                   maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+                  overflow: .ellipsis,
                   style: compactStyle(ws.textFaint),
                 ),
           ),

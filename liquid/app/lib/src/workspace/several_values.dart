@@ -18,24 +18,23 @@ typedef KeptValues = ({String? field});
 
 const _shownAtFirst = 2;
 
-class HoldsChoice extends StatelessWidget {
-  const HoldsChoice({super.key, required this.field, required this.onSeveral});
-
-  final BridgeField field;
-  final ValueChanged<bool> onSeveral;
-
+class const HoldsChoice({
+  super.key,
+  required final BridgeField field,
+  required final ValueChanged<bool> onSeveral,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
-    final link = field.kind == BridgeFieldKind.link;
+    final link = field.kind == .link;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(
+      padding: const .fromLTRB(
         WsMetrics.space3,
         WsMetrics.space1,
         WsMetrics.space3,
         WsMetrics.space2,
       ),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: .start,
         spacing: WsMetrics.space1,
         children: [
           Text('Holds', style: smallStyle(context.ws.textFaint)),
@@ -74,7 +73,7 @@ Future<KeptValues?> askOneValue(
   ),
 );
 
-String _title(BridgeField field) => field.kind == BridgeFieldKind.link
+String _title(BridgeField field) => field.kind == .link
     ? 'One row in “${field.name}”'
     : 'One value in “${field.name}”';
 
@@ -85,7 +84,7 @@ Future<BridgeAnswer> _surplus(
   int start = 0,
 ]) => data.read(
   query(
-    BridgeQueryKind.surplus,
+    .surplus,
     block: data.block,
     field: field.id,
     start: start,
@@ -93,23 +92,17 @@ Future<BridgeAnswer> _surplus(
   ),
 );
 
-class OneValueDialog extends StatefulWidget {
-  const OneValueDialog({
-    super.key,
-    required this.data,
-    required this.field,
-    required this.told,
-  });
-
-  final TableData data;
-  final BridgeField field;
-  final BridgeAnswer told;
-
+class const OneValueDialog({
+  super.key,
+  required final TableData data,
+  required final BridgeField field,
+  required final BridgeAnswer told,
+}) extends StatefulWidget {
   @override
   State<OneValueDialog> createState() => _OneValueDialogState();
 }
 
-class _OneValueDialogState extends State<OneValueDialog> {
+class _OneValueDialogState() extends State<OneValueDialog> {
   late List<BridgeRow> _rows = widget.told.rows;
   late final _name = TextEditingController(
     text: 'More ${widget.field.name.toLowerCase()}',
@@ -117,7 +110,7 @@ class _OneValueDialogState extends State<OneValueDialog> {
   bool _keeps = true;
   bool _reading = false;
 
-  bool get _link => widget.field.kind == BridgeFieldKind.link;
+  bool get _link => widget.field.kind == .link;
 
   @override
   void dispose() {
@@ -164,7 +157,7 @@ class _OneValueDialogState extends State<OneValueDialog> {
     final cell = cellOf(row, widget.field.id) ?? emptyValue;
     return Padding(
       key: ValueKey('surplus ${row.id}'),
-      padding: const EdgeInsets.symmetric(vertical: WsMetrics.space1),
+      padding: const .symmetric(vertical: WsMetrics.space1),
       child: Row(
         spacing: WsMetrics.space3,
         children: [
@@ -233,7 +226,7 @@ class _OneValueDialogState extends State<OneValueDialog> {
         ),
         if (_rows.length < many)
           Align(
-            alignment: Alignment.centerLeft,
+            alignment: .centerLeft,
             child: TextButton(
               onPressed: _reading ? null : () => unawaited(_showMore()),
               child: Text(
@@ -270,16 +263,14 @@ class _OneValueDialogState extends State<OneValueDialog> {
               Container(
                 width: 160,
                 height: 28,
-                alignment: Alignment.centerLeft,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: WsMetrics.space2,
-                ),
+                alignment: .centerLeft,
+                padding: const .symmetric(horizontal: WsMetrics.space2),
                 decoration: roundedBox(ws.card, border: ws.borderStrong),
                 child: TextField(
                   key: const Key('others field'),
                   controller: _name,
                   style: compactStyle(ws.text),
-                  decoration: const InputDecoration.collapsed(hintText: null),
+                  decoration: const .collapsed(hintText: null),
                 ),
               ),
           ],

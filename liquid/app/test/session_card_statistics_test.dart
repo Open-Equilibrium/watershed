@@ -52,7 +52,7 @@ BridgeStatistics sessionStatistics({int? toolMs = 261000}) => BridgeStatistics(
   ],
 );
 
-const contextShown = SessionCardSettings(shown: {CardItem.context});
+const contextShown = SessionCardSettings(shown: {.context});
 
 FakeSession sessionWith({
   BridgeContext? window = const BridgeContext(
@@ -76,7 +76,7 @@ void main() {
     state = SessionState(FakeAgentHost(session: session));
     await tester.pumpWidget(
       MaterialApp(
-        theme: liquidTheme(Brightness.light),
+        theme: liquidTheme(.light),
         home: AgentShell(
           state: state,
           cardSettings: SessionCardSettingsController(settings),

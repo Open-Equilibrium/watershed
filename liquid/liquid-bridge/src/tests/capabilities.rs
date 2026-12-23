@@ -178,7 +178,8 @@ fn a_workspace_applies_its_capabilities_and_sees_what_changed_on_the_host() {
         assert_eq!(github.state, BridgeBlockState::Failed);
         let error = github.error.as_deref().unwrap();
         assert!(
-            error.contains("set-env") && !error.contains("ghp-123"),
+            error.contains("a person sets it there with meta config mcp set-env")
+                && !error.contains("ghp-123"),
             "{error}"
         );
         assert!(

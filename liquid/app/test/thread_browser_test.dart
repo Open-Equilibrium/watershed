@@ -1,5 +1,7 @@
 import 'dart:async';
+import 'dart:convert';
 
+import 'package:flutter/gestures.dart' show kSecondaryButton;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -8,15 +10,15 @@ import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/agent/browser_tab.dart';
 import 'package:liquid/src/agent/chat_settings.dart';
 import 'package:liquid/src/agent/composer_attachments.dart';
+import 'package:liquid/src/agent/right_panels.dart' show popupLimitText;
 import 'package:liquid/src/agent/server_browser_tab.dart';
+import 'package:liquid/src/agent/session_menus.dart' show openerOf;
 import 'package:liquid/src/agent/tabs/sliding_tabs.dart';
 import 'package:liquid/src/browser/browser_defaults.dart';
 import 'package:liquid/src/browser/browser_engine.dart';
 import 'package:liquid/src/rust/api/browser.dart';
-import 'package:liquid/src/rust/api/events.dart';
 import 'package:liquid/src/rust/api/markdown.dart';
 import 'package:liquid/src/rust/api/section.dart';
-import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/workspace/markdown_view.dart';
 import 'package:liquid/src/workspace/section/section_links.dart';
 
@@ -30,21 +32,39 @@ final _miniPlayer = find.byKey(const Key('browser mini player'));
 final _serverStatus = find.byKey(const Key('server browser status'));
 
 BridgePasted _linkTo(String url, String text) => BridgePasted(
-  kind: BridgePastedKind.paragraph,
+  kind: .paragraph,
   paragraph: BridgeParagraph(
     id: '',
-    style: BridgeTextStyle.paragraph,
+    style: .paragraph,
     indent: 0,
     runs: [
       BridgeRun(
         text: text,
-        marks: [BridgeMark(kind: BridgeMarkKind.link, url: url)],
+        marks: [BridgeMark(kind: .link, url: url)],
       ),
     ],
   ),
   language: '',
   text: '',
 );
+
+BridgeBrowserViewItem _viewMessage(Map<String, Object?> json) =>
+    BridgeBrowserViewItem(
+      kind: .message,
+      frame: Uint8List(0),
+      message: jsonEncode(json),
+      code: 0,
+    );
+
+const _youControl = {
+  'type': 'control',
+  'canOperate': true,
+  'controller': 'you',
+  'dialog': null,
+};
+
+String _serverTabInFront(WidgetTester tester) =>
+    tester.widget<ServerBrowserTab>(find.byType(ServerBrowserTab)).tab.tab;
 
 void main() {
   setUp(readPlainMarkdown);
@@ -66,13 +86,13 @@ void main() {
     await chat.openPanel('Browser');
     await chat.browseTo('example.com');
     await tap(tester, find.byKey(const Key('browser annotate')));
-    await chat.press(LogicalKeyboardKey.keyL);
+    await chat.press(.keyL);
     final address = tester.widget<TextField>(ChatBench.address);
     expect(address.focusNode!.hasFocus, isTrue);
     expect(address.controller!.selection.extentOffset, chat.addressText.length);
     address.focusNode!.unfocus();
     await tester.pumpAndSettle();
-    await chat.press(LogicalKeyboardKey.keyL);
+    await chat.press(.keyL);
     expect(chat.composerFocused, isTrue);
   });
 
@@ -206,7 +226,7 @@ void main() {
     final chat = await showChat(tester);
     await chat.type('Please fix it');
     await chat.pickElement('Make this larger.');
-    await chat.press(LogicalKeyboardKey.enter);
+    await chat.press(.enter);
     expect(chat.actions, contains('send Please fix it attachments=att-1'));
     final sent = chat.session.previewAnnotations.single;
     expect(sent.comment, 'Make this larger.');
@@ -226,7 +246,7 @@ void main() {
     );
     await tap(tester, find.byTooltip('Edit in the composer'));
     await chat.pickElement('Make this larger.');
-    await chat.press(LogicalKeyboardKey.enter);
+    await chat.press(.enter);
     expect(chat.actions, isNot(contains(startsWith('edit '))));
     expectOne(find.text(browserAnnotationsWhileEditing));
     await tap(tester, find.text('Cancel'));
@@ -295,6 +315,171 @@ void main() {
     expectOne(_serverStatus);
   });
 
+  testWidgets('a popup the person opened comes to the front, and closing it '
+      'returns to its opener', (tester) async {
+    final chat = await showChat(tester);
+    final opener = browserTabOf('t1', url: 'https://a.dev/', title: 'Shop');
+    final other = browserTabOf('t0', url: 'https://b.dev/', title: 'Other');
+    final popup = browserTabOf(
+      't2',
+      url: 'https://pay.dev/',
+      title: 'Pay',
+      opener: 't1',
+    );
+    await chat.openPanel('Browser');
+    await listServerTabs(chat, [other, opener]);
+    await tap(tester, find.text('Shop'));
+    final view = chat.session.browserViews.values.last;
+    view.add(_viewMessage(_youControl));
+    await tester.pumpAndSettle();
+    await tap(tester, find.byKey(const Key('server browser frame')));
+    await key(tester, .keyQ);
+    view.add(_viewMessage({'type': 'popup', 'tabId': 't2'}));
+    await tester.pumpAndSettle();
+    await listServerTabs(chat, [other, opener, popup]);
+    expect(_serverTabInFront(tester), 't2');
+    await listServerTabs(chat, [other, opener]);
+    expect(_serverTabInFront(tester), 't1');
+  });
+
+  testWidgets('a page’s popup opens as a tab beside it, five at most, and '
+      'the person hears where a download went', (tester) async {
+    final chat = await showChat(tester);
+    await chat.openPanel('Browser');
+    await chat.browseTo('a.dev');
+    final opener = chat.engines.single;
+    List<String> open() => tester
+        .widget<SlidingTabs<String>>(find.byType(SlidingTabs<String>))
+        .all
+        .toList();
+    opener.ask(BrowserPopup(Uri.parse('https://a.dev/1')));
+    await tester.pumpAndSettle();
+    expect(open(), hasLength(2));
+    expect(chat.engines.last.loads, [Uri.parse('https://a.dev/1')]);
+    for (var number = 2; number <= 6; number++) {
+      opener.ask(BrowserPopup(Uri.parse('https://a.dev/$number')));
+    }
+    await tester.pumpAndSettle();
+    expect(open(), hasLength(6));
+    expect(chat.state.notices.value.last.text, popupLimitText);
+    BrowserDownloads.end(const BrowserSaved('/Users/ana/Downloads/a.zip'));
+    await tester.pumpAndSettle();
+    expect(
+      chat.state.notices.value.last.text,
+      'Saved to /Users/ana/Downloads/a.zip',
+    );
+  });
+
+  testWidgets('a page on the web opens nothing on a remote agent host, and '
+      'the preview in use stays', (tester) async {
+    final chat = await showChat(tester);
+    await chat.state.addHost('studio', FakeAgentHost()..environment = 'studio');
+    await chat.state.openThread('thread-1', address: 'studio', root: acmeRoot);
+    await tester.pumpAndSettle();
+    await chat.openPanel('Browser');
+    await chat.browseTo('a.dev');
+    final page = chat.engines.last
+      ..navigated(BrowserStatus(url: Uri.parse('https://a.dev/')))
+      ..ask(BrowserPopup(Uri.parse('http://localhost:9200/')));
+    await tester.pumpAndSettle();
+    expect(chat.engines.last, same(page));
+    expect(chat.actions, isNot(contains(startsWith('preview '))));
+    expect(chat.state.notices.value.last.text, contains('localhost:9200'));
+    page
+      ..navigated(BrowserStatus(url: Uri.parse('http://localhost:3000/')))
+      ..ask(BrowserPopup(Uri.parse('http://localhost:3000/help')));
+    await tester.pumpAndSettle();
+    expect(chat.engines.last, isNot(same(page)));
+  });
+
+  testWidgets('a relayed page’s popup to its own port opens, and one to '
+      'another port waits for Open, also in a duplicate', (tester) async {
+    final chat = await showChat(tester);
+    await chat.state.addHost('studio', FakeAgentHost()..environment = 'studio');
+    await chat.state.openThread('thread-1', address: 'studio', root: acmeRoot);
+    await tester.pumpAndSettle();
+    final session = chat.state.thread.session! as FakeSession;
+    List<String> relays() => [
+      for (final call in session.calls)
+        if (call.startsWith('preview open')) call,
+    ];
+    await chat.openPanel('Browser');
+    await chat.browseTo('localhost:3000');
+    final page = chat.engines.last;
+    page.ask(BrowserPopup(Uri.parse('http://localhost:3000/help')));
+    await tester.pumpAndSettle();
+    expect(chat.engines.last.loads, [Uri.parse('http://localhost:3000/help')]);
+    expect(relays(), ['preview open 3000', 'preview open 3000']);
+
+    page.ask(BrowserPopup(Uri.parse('http://localhost:9200/')));
+    await tester.pumpAndSettle();
+    expect(chat.engines.last.loads, isEmpty);
+    expect(chat.addressText, 'http://localhost:9200/');
+    await tap(tester, chat.tab('localhost:9200'), buttons: kSecondaryButton);
+    await tap(tester, find.text('Duplicate'));
+    expect(chat.engines.last.loads, isEmpty);
+    expect(relays(), hasLength(2));
+    await tap(tester, find.text('Open'));
+    expect(relays().last, 'preview open 9200');
+  });
+
+  testWidgets('a server page’s sign-in opens in this computer’s browser only '
+      'where this computer reaches the page', (tester) async {
+    final chat = await showChat(tester);
+    bool opens(String url) => openerOf(chat.state, Uri.parse(url)) != null;
+    expect(opens('https://a.dev/'), isTrue);
+    expect(opens('http://localhost:3000/'), isTrue);
+    expect(opens('http://a.dev/'), isFalse);
+    await chat.state.addHost('studio', FakeAgentHost()..environment = 'studio');
+    await chat.state.openThread('thread-1', address: 'studio', root: acmeRoot);
+    await tester.pumpAndSettle();
+    expect(opens('https://a.dev/'), isTrue);
+    expect(opens('http://localhost:3000/'), isFalse);
+    expect(opens('https://127.0.0.1:3000/'), isFalse);
+  });
+
+  testWidgets('a floating popup that closes does not float its opener while '
+      'the panel shows it', (tester) async {
+    final chat = await showChat(tester);
+    final opener = browserTabOf('t1', url: 'https://a.dev/', title: 'Shop');
+    final popup = browserTabOf('t2', url: 'https://pay.dev/', opener: 't1');
+    await chat.openPanel('Browser');
+    await listServerTabs(chat, [opener]);
+    await tap(tester, find.text('Shop'));
+    await tap(tester, find.byTooltip('Float preview over chat'));
+    expectOne(_miniPlayer);
+    final view = chat.session.browserViews.values.last;
+    view.add(_viewMessage(_youControl));
+    await tester.pumpAndSettle();
+    await tap(tester, find.byKey(const Key('server browser frame')));
+    await key(tester, .keyQ);
+    view.add(_viewMessage({'type': 'popup', 'tabId': 't2'}));
+    await listServerTabs(chat, [opener, popup]);
+    await chat.togglePanel();
+    expect(_serverTabInFront(tester), 't1');
+    expectOne(_miniPlayer);
+    await listServerTabs(chat, [opener]);
+    expectNone(_miniPlayer);
+  });
+
+  testWidgets('closing the panel floats the page in front as T3’s does, '
+      'unless Auto-show floating preview is off', (tester) async {
+    final settings = ChatSettingsController();
+    final chat = await showChat(tester, chat: settings);
+    await chat.openPanel('Browser');
+    await chat.togglePanel();
+    expectNone(_miniPlayer);
+    await chat.togglePanel();
+    await chat.browseTo('localhost:3000');
+    await chat.togglePanel();
+    expectOne(_miniPlayer);
+    await tap(tester, find.byTooltip('Open preview in right panel'));
+    expectNone(_miniPlayer);
+    settings.change(settings.value.copyWith(autoShowFloatingPreview: false));
+    await chat.togglePanel();
+    expectNone(_miniPlayer);
+  });
+
   testWidgets('the Browser page moves to the agent host’s browser and back to '
       'this computer', (tester) async {
     final chat = await showChat(tester);
@@ -331,11 +516,7 @@ void main() {
       chat: settings,
       transcript: [
         userMessage(1, 'Go'),
-        chatItem(
-          item(2, BridgeItemKind.assistantMessage, ended: true),
-          1,
-          'Docs',
-        ),
+        chatItem(item(2, .assistantMessage, ended: true), 1, 'Docs'),
       ],
     );
     final link = find.textRange.ofSubstring('Docs');
@@ -355,9 +536,9 @@ void main() {
     expect(chat.addressText, _page);
     expect(chat.engines.single.loads, [Uri.parse(_page)]);
 
-    await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
+    await tester.sendKeyDownEvent(.metaLeft);
     await tester.tapOnText(link);
-    await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
+    await tester.sendKeyUpEvent(.metaLeft);
     await tester.pumpAndSettle();
     expect(browsed, [_page, _page]);
     expect(chat.engines.single.loads, hasLength(1));
@@ -370,7 +551,7 @@ void main() {
       chat: ChatSettingsController(
         const ChatSettings(
           browser: BrowserDefaults(
-            search: SearchEngine.ecosia,
+            search: .ecosia,
             viewport: (
               width: 640,
               height: 480,

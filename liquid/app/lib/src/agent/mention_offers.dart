@@ -17,20 +17,13 @@ const _model = 'model';
 const _fork = 'fork';
 const _own = {_model, _fork, sideCommand, byTheWayCommand};
 
-class MentionOffers extends ChangeNotifier {
-  MentionOffers(
-    this.state, {
-    required this.onModel,
-    required this.usage,
-    required this.next,
-    required this.plainDraft,
-  });
-
-  final SessionState state;
-  final VoidCallback onModel;
-  final UsageLimitsPanel usage;
-  final NextSend next;
-  final ValueGetter<bool> plainDraft;
+class MentionOffers(
+  final SessionState state, {
+  required final VoidCallback onModel,
+  required final UsageLimitsPanel usage,
+  required final NextSend next,
+  required final ValueGetter<bool> plainDraft,
+}) extends ChangeNotifier {
   final menu = OverlayPortalController();
   var choices = const <MentionChoice>[];
   var chosen = 0;
@@ -126,7 +119,7 @@ class MentionOffers extends ChangeNotifier {
             name: usageLimitsCommand,
             detail: 'Show this provider’s usage limits',
             label: null,
-            kind: MentionKind.builtIn,
+            kind: .builtIn,
             icon: '',
           ),
       ],
@@ -147,7 +140,7 @@ class MentionOffers extends ChangeNotifier {
             name: hosted.name,
             label: hosted.title,
             detail: hosted.title == hosted.name ? 'Agent' : hosted.name,
-            kind: MentionKind.agent,
+            kind: .agent,
             icon: hosted.agent.icon,
           ),
     ];
@@ -174,13 +167,7 @@ class MentionOffers extends ChangeNotifier {
         ),
       ])
         if (offered && name.contains(wanted))
-          (
-            name: name,
-            detail: detail,
-            label: null,
-            kind: MentionKind.builtIn,
-            icon: '',
-          ),
+          (name: name, detail: detail, label: null, kind: .builtIn, icon: ''),
     ];
   }
 
@@ -199,7 +186,7 @@ class MentionOffers extends ChangeNotifier {
                   name: entry.path,
                   detail: entry.directory ? 'Folder' : 'File',
                   label: null,
-                  kind: MentionKind.file,
+                  kind: .file,
                   icon: '',
                 ),
             ]
@@ -238,7 +225,7 @@ class MentionOffers extends ChangeNotifier {
     if (trigger == null) return;
     void put(String text) =>
         write(withTriggerReplaced(_draft.value, trigger, text));
-    if (choice.kind != MentionKind.builtIn) {
+    if (choice.kind != .builtIn) {
       put('${choice.kind.sign}${choice.name} ');
     } else if (choice.name == _fork) {
       forkLatest(state, clear: () => put(''));
@@ -262,16 +249,16 @@ class MentionOffers extends ChangeNotifier {
   }
 
   KeyEventResult key(KeyEvent event) {
-    if (!menu.isShowing || event is KeyUpEvent) return KeyEventResult.ignored;
-    if (event.logicalKey == LogicalKeyboardKey.tab) {
+    if (!menu.isShowing || event is KeyUpEvent) return .ignored;
+    if (event.logicalKey == .tab) {
       take(choices[chosen]);
-      return KeyEventResult.handled;
+      return .handled;
     }
-    if (event.logicalKey == LogicalKeyboardKey.escape) {
+    if (event.logicalKey == .escape) {
       _dismissed = _trigger;
       _trigger = null;
       offer();
-      return KeyEventResult.handled;
+      return .handled;
     }
     return Picker(
       count: choices.length,

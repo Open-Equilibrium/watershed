@@ -15,16 +15,13 @@ import 'notice_box.dart';
 const _foldedLines = 3;
 const _foldsFrom = 180;
 
-class ThreadProblems extends StatefulWidget {
-  const ThreadProblems({super.key, required this.state});
-
-  final SessionState state;
-
+class const ThreadProblems({super.key, required final SessionState state})
+    extends StatefulWidget {
   @override
   State<ThreadProblems> createState() => _ThreadProblemsState();
 }
 
-class _ThreadProblemsState extends State<ThreadProblems> with Listening {
+class _ThreadProblemsState() extends State<ThreadProblems> with Listening {
   late final ThreadSession _thread = widget.state.thread;
   late final _dismissed = widget.state.dismissedProblems;
   List<BridgeProviderStatus> _statuses = const [];
@@ -102,7 +99,7 @@ class _ThreadProblemsState extends State<ThreadProblems> with Listening {
         maxHeight: MediaQuery.sizeOf(context).height * 0.4,
       ),
       child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(
+        padding: const .fromLTRB(
           WsMetrics.space4,
           WsMetrics.space4,
           WsMetrics.space4,
@@ -168,17 +165,13 @@ class _ThreadProblemsState extends State<ThreadProblems> with Listening {
   }
 }
 
-class _FoldedText extends StatefulWidget {
-  const _FoldedText(this.text, {this.full});
-
-  final String text;
-  final String? full;
-
+class const _FoldedText(final String text, {final String? full})
+    extends StatefulWidget {
   @override
   State<_FoldedText> createState() => _FoldedTextState();
 }
 
-class _FoldedTextState extends State<_FoldedText> {
+class _FoldedTextState() extends State<_FoldedText> {
   var _open = false;
 
   @override
@@ -187,13 +180,13 @@ class _FoldedTextState extends State<_FoldedText> {
     final folds =
         widget.full != null || text.length > _foldsFrom || text.contains('\n');
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: .start,
       children: [
         SelectionArea(
           child: Text(
             _open ? widget.full ?? text : text,
             maxLines: folds && !_open ? _foldedLines : null,
-            overflow: folds && !_open ? TextOverflow.ellipsis : null,
+            overflow: folds && !_open ? .ellipsis : null,
             style: smallStyle(context.ws.textMuted),
           ),
         ),

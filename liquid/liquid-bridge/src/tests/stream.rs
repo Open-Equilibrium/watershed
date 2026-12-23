@@ -4,7 +4,7 @@ use std::time::Duration;
 use meta_harness_core::{AgentEvent, ItemDetail, ItemId, ItemKind, ThreadEvent, TurnId};
 
 use crate::api::events::{BridgeEvent, BridgeEventKind};
-use crate::stream::{Credit, Outbox, Sink, WINDOW, attach, forward};
+use crate::stream::{Credit, Items, Outbox, Sink, WINDOW, attach, follow_items, forward};
 
 fn ev(event: AgentEvent) -> ThreadEvent {
     ThreadEvent { sequence: 1, event }
@@ -261,4 +261,53 @@ fn a_stream_that_cannot_start_ends_with_its_refusal_as_its_error() {
         *sink.errors.lock().unwrap(),
         ["This subscription is not open."]
     );
+}
+
+struct Script(std::vec::IntoIter<Result<Option<u8>, String>>);
+
+impl Items<u8> for Script {
+    async fn next(&mut self) -> Result<Option<u8>, String> {
+        match self.0.next() {
+            Some(item) => item,
+            None => std::future::pending().await,
+        }
+    }
+}
+
+#[test]
+fn a_stream_says_what_broke_it_and_goes_on_once_that_passes() {
+    let said = |error: &str| Err::<u8, _>(error.to_owned());
+    let broken = |error: &str| Err(error.to_owned());
+    let script = |items: Vec<Result<Option<u8>, String>>| Ok(Script(items.into_iter()));
+    let mut openings = vec![
+        script(vec![Ok(Some(1)), broken("T3 closed the connection.")]),
+        Err("T3 is reconnecting; try again".to_owned()),
+        script(vec![Ok(Some(2)), broken("No such command.")]),
+        script(vec![Ok(Some(3))]),
+    ]
+    .into_iter();
+    let mut got = Vec::new();
+    paused_runtime().block_on(async {
+        let (_open, mut ended) = tokio::sync::watch::channel(());
+        follow_items(
+            &mut ended,
+            || std::future::ready(openings.next().unwrap()),
+            |item| {
+                got.push(item);
+                true
+            },
+        )
+        .await;
+    });
+    assert_eq!(
+        got,
+        [
+            Ok(1),
+            said("T3 closed the connection."),
+            said("T3 is reconnecting; try again"),
+            Ok(2),
+            said("No such command."),
+        ]
+    );
+    assert_eq!(openings.len(), 1);
 }

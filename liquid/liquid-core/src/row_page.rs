@@ -42,7 +42,7 @@ fn begin(device: &ActorId, table: &BlockId, row: &RowId) -> Result<Loaded, Error
         .ok_or(Error::NoChange)?;
     Ok(Loaded {
         begun: Some(begun),
-        ..Loaded::new(doc.with_actor(device.clone()), 0)
+        ..Loaded::new(model::written_by(device, doc)?, 0)
     })
 }
 
@@ -349,7 +349,10 @@ impl<S: Store> Workspace<S> {
             let Document::Table(table) = document else {
                 continue;
             };
-            let (_, index) = self.database_index(table)?;
+            let index = match self.database_index(table) {
+                Err(Error::NotFound) => continue,
+                found => found?.1,
+            };
             rows.extend(index.row_ids().into_iter().map(|row| (table.clone(), row)));
         }
         Ok(rows)

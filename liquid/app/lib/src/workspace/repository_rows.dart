@@ -3,12 +3,11 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 
 import '../rust/api/git.dart';
-import '../rust/api/github.dart';
 import '../rust/api/source.dart';
 import '../session/backend.dart';
 import 'repository_reads.dart';
 
-enum RepositoryProblem {
+enum RepositoryProblem() {
   noCheckout,
   signedOut,
   cliMissing,
@@ -19,19 +18,14 @@ enum RepositoryProblem {
   other,
 }
 
-sealed class RepositoryRow {
-  const RepositoryRow();
-
+sealed class const RepositoryRow() {
   String get key;
   String get title;
   String get url;
 }
 
-final class PullRequestRow extends RepositoryRow {
-  const PullRequestRow(this.summary);
-
-  final BridgePullRequestSummary summary;
-
+final class const PullRequestRow(final BridgePullRequestSummary summary)
+    extends RepositoryRow {
   @override
   String get key => '${summary.number}';
   @override
@@ -40,11 +34,8 @@ final class PullRequestRow extends RepositoryRow {
   String get url => summary.url;
 }
 
-final class IssueRow extends RepositoryRow {
-  const IssueRow(this.summary);
-
-  final BridgeIssueSummary summary;
-
+final class const IssueRow(final BridgeIssueSummary summary)
+    extends RepositoryRow {
   @override
   String get key => summary.reference.key;
   @override
@@ -53,11 +44,8 @@ final class IssueRow extends RepositoryRow {
   String get url => summary.url;
 }
 
-final class RemoteBranchRow extends RepositoryRow {
-  const RemoteBranchRow(this.branch);
-
-  final BridgeRemoteBranch branch;
-
+final class const RemoteBranchRow(final BridgeRemoteBranch branch)
+    extends RepositoryRow {
   @override
   String get key => branch.name;
   @override
@@ -76,17 +64,11 @@ int? numberOf(RepositoryRow row) => switch (row) {
   RemoteBranchRow() => null,
 };
 
-class RepositoryQuery {
-  const RepositoryQuery({
-    required this.list,
-    this.filters = const {},
-    this.search = '',
-  });
-
-  final BridgeSourceList list;
-  final Map<String, String> filters;
-  final String search;
-
+class const RepositoryQuery({
+  required final BridgeSourceList list,
+  final Map<String, String> filters = const {},
+  final String search = '',
+}) {
   String? filter(String field) => filters[field];
 
   @override
@@ -101,24 +83,17 @@ class RepositoryQuery {
       Object.hash(list, search, Object.hashAllUnordered(filters.entries));
 }
 
-final class _Read {
-  const _Read({this.rows = const [], this.next, this.problem, this.text});
+final class const _Read({
+  final List<RepositoryRow> rows = const [],
+  final Object? next,
+  final RepositoryProblem? problem,
+  final String? text,
+});
 
-  final List<RepositoryRow> rows;
-  final Object? next;
-  final RepositoryProblem? problem;
-  final String? text;
-}
-
-class RepositoryList extends ChangeNotifier {
-  RepositoryList({
-    this.interval = const Duration(minutes: 5),
-    this.limitWait = const Duration(minutes: 1),
-  });
-
-  final Duration interval;
-  final Duration limitWait;
-
+class RepositoryList({
+  final Duration interval = const Duration(minutes: 5),
+  final Duration limitWait = const Duration(minutes: 1),
+}) extends ChangeNotifier {
   RepositoryReads? _reads;
   BridgeSourceRepository? _repository;
   String? _environment;
@@ -149,7 +124,7 @@ class RepositoryList extends ChangeNotifier {
 
   List<RepositoryRow> get rows => _rows;
   bool get hasMore => _next != null && _query == _shown;
-  bool get rateLimited => _limitedUntil?.isAfter(DateTime.now()) ?? false;
+  bool get rateLimited => _limitedUntil?.isAfter(.now()) ?? false;
   BridgeSourceRepository? get repository => _repository;
   RepositoryCheckout? get checkout => _checkout;
 
@@ -315,20 +290,20 @@ class RepositoryList extends ChangeNotifier {
   Future<_Read> _readFrom(RepositoryQuery query, Object? cursor) async {
     final environment = _environment;
     if (!_reads!.connected(environment)) {
-      return const _Read(problem: RepositoryProblem.unreachable);
+      return const _Read(problem: .unreachable);
     }
     try {
       final checkout = await _reads!.checkout(_repository!, environment);
       if (checkout == null) {
-        return const _Read(problem: RepositoryProblem.noCheckout);
+        return const _Read(problem: .noCheckout);
       }
       _checkout = checkout;
       final read = switch (query.list) {
-        BridgeSourceList.pullRequests => await _pulls(checkout, query, cursor),
-        BridgeSourceList.issues => await _issues(checkout, query, cursor),
-        BridgeSourceList.branches => await _branches(checkout, query, cursor),
+        .pullRequests => await _pulls(checkout, query, cursor),
+        .issues => await _issues(checkout, query, cursor),
+        .branches => await _branches(checkout, query, cursor),
       };
-      if (read.problem != RepositoryProblem.other) return read;
+      if (read.problem != .other) return read;
       return _Read(
         rows: read.rows,
         next: read.next,
@@ -336,7 +311,7 @@ class RepositoryList extends ChangeNotifier {
         text: read.text,
       );
     } on Object catch (error) {
-      return _Read(problem: RepositoryProblem.other, text: '$error');
+      return _Read(problem: .other, text: '$error');
     }
   }
 
@@ -423,13 +398,12 @@ class RepositoryList extends ChangeNotifier {
     final text = problems.isEmpty ? null : problems.join('\n');
     final problem = switch (reason) {
       null => text == null ? null : RepositoryProblem.other,
-      BridgeReadProblem.signedOut => RepositoryProblem.signedOut,
-      BridgeReadProblem.cliMissing => RepositoryProblem.cliMissing,
-      BridgeReadProblem.rateLimited => RepositoryProblem.rateLimited,
-      BridgeReadProblem.notFound ||
-      BridgeReadProblem.noAccess => RepositoryProblem.notFound,
-      BridgeReadProblem.unreachable => RepositoryProblem.unreachable,
-      BridgeReadProblem.other => RepositoryProblem.other,
+      .signedOut => RepositoryProblem.signedOut,
+      .cliMissing => RepositoryProblem.cliMissing,
+      .rateLimited => RepositoryProblem.rateLimited,
+      .notFound || .noAccess => RepositoryProblem.notFound,
+      .unreachable => RepositoryProblem.unreachable,
+      .other => RepositoryProblem.other,
     };
     return _Read(rows: rows, next: next, problem: problem, text: text);
   }
@@ -437,24 +411,24 @@ class RepositoryList extends ChangeNotifier {
   Future<RepositoryProblem> _authProblem() async {
     final status = await _reads!.githubStatus(_environment);
     return switch (status.state) {
-      BridgeGitHubState.signedIn => RepositoryProblem.other,
-      BridgeGitHubState.signedOut => RepositoryProblem.signedOut,
-      BridgeGitHubState.cliMissing => RepositoryProblem.cliMissing,
-      BridgeGitHubState.unknown => RepositoryProblem.unknownAuth,
+      .signedIn => .other,
+      .signedOut => .signedOut,
+      .cliMissing => .cliMissing,
+      .unknown => .unknownAuth,
     };
   }
 
   void _apply(_Read read) {
     problem = read.problem;
     problemText = read.text;
-    if (read.problem == RepositoryProblem.rateLimited) _startLimit();
+    if (read.problem == .rateLimited) _startLimit();
     switch (read.problem) {
       case null:
         break;
-      case RepositoryProblem.notFound:
+      case .notFound:
         _onNotFound?.call();
         return;
-      case RepositoryProblem.noCheckout:
+      case .noCheckout:
         _rows = const [];
         _waiting = null;
         _next = null;
@@ -484,11 +458,11 @@ class RepositoryList extends ChangeNotifier {
     if (_query != _shown) _pages = 1;
     _shown = _query;
     _next = read.next;
-    refreshedAt = DateTime.now();
+    refreshedAt = .now();
   }
 
   void _startLimit() {
-    _limitedUntil = DateTime.now().add(limitWait);
+    _limitedUntil = .now().add(limitWait);
     _armLimit();
   }
 
@@ -497,7 +471,7 @@ class RepositoryList extends ChangeNotifier {
     _limitTimer = null;
     final until = _limitedUntil;
     if (until == null || !_watching) return;
-    _limitTimer = Timer(until.difference(DateTime.now()), () {
+    _limitTimer = Timer(until.difference(.now()), () {
       _limitedUntil = null;
       _limitTimer = null;
       notifyListeners();
@@ -516,7 +490,7 @@ class RepositoryList extends ChangeNotifier {
       value == null || value == 'all' ? null : value;
 }
 
-class RepositoryCache {
+class RepositoryCache() {
   final _lists = <String, RepositoryList>{};
   final _stuck = ValueNotifier<Set<String>>(const {});
 
@@ -535,8 +509,7 @@ class RepositoryCache {
   void _restuck() {
     final stuck = {
       for (final MapEntry(:key, value: list) in _lists.entries)
-        if (list.problem != null &&
-            list.problem != RepositoryProblem.noCheckout)
+        if (list.problem != null && list.problem != .noCheckout)
           key.split('/').first,
     };
     if (!setEquals(stuck, _stuck.value)) _stuck.value = stuck;

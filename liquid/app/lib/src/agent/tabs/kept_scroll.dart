@@ -2,15 +2,13 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
 @immutable
-class ScrollPlace {
-  const ScrollPlace(this.pixels, {this.row, this.lead = 0});
+class const ScrollPlace(
+  final double pixels, {
+  final int? row,
+  final double lead = 0,
+});
 
-  final double pixels;
-  final int? row;
-  final double lead;
-}
-
-class KeptScroll {
+class KeptScroll() {
   static const _frames = 120;
   static const _steady = 5;
 

@@ -8,13 +8,10 @@ int promptTokens(BridgeUsage usage) =>
 
 const otherSeries = 3;
 
-class SessionStatistics {
-  SessionStatistics(this.statistics, {this.running = false});
-
-  final BridgeStatistics statistics;
-
-  final bool running;
-
+class SessionStatistics(
+  final BridgeStatistics statistics, {
+  final bool running = false,
+}) {
   late final BridgeUsage usage = sumUsage(
     statistics.models.map((model) => model.usage),
   );
@@ -94,13 +91,7 @@ class SessionStatistics {
   }
 }
 
-class ModelStatistics {
-  ModelStatistics(this.stats, this.series);
-
-  final BridgeModelUsage stats;
-
-  final int series;
-
+class ModelStatistics(final BridgeModelUsage stats, final int series) {
   String get name => modelName(stats.model);
   int get tokens => SessionStatistics.tokensOf(stats.usage);
   int get responses => stats.responses;
@@ -112,13 +103,10 @@ String modelName(String model) {
   return slash < 0 ? model : model.substring(slash + 1);
 }
 
-class ToolStatistics {
-  ToolStatistics(this.stats, {required this.turnRunning});
-
-  final BridgeToolCalls stats;
-
-  final bool turnRunning;
-
+class ToolStatistics(
+  final BridgeToolCalls stats, {
+  required final bool turnRunning,
+}) {
   String get name => stats.name;
   int? get durationMs => stats.durationMs;
   int get succeeded => stats.succeeded;
@@ -129,12 +117,7 @@ class ToolStatistics {
   int get total => succeeded + failed + cancelled + running;
 }
 
-class TurnStatistics {
-  TurnStatistics(this.index, this.stats);
-
-  final int index;
-  final BridgeTurnStatistics stats;
-
+class TurnStatistics(final int index, final BridgeTurnStatistics stats) {
   String get prompt => stats.prompt;
 
   late final BridgeUsage usage = SessionStatistics.sumUsage(

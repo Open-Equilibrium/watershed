@@ -1,47 +1,35 @@
 import 'package:flutter/material.dart';
 
 import '../rust/api/database.dart';
-import '../rust/api/workspace.dart';
 import 'cell_pickers.dart';
 import 'cell_values.dart';
 import 'pending_setup.dart';
 import 'table_data.dart';
 import 'workspace_state.dart';
 
-class ValuesMenu extends StatefulWidget {
-  const ValuesMenu({
-    super.key,
-    required this.data,
-    required this.field,
-    required this.row,
-    required this.text,
-    required this.onClose,
-    required this.onTab,
-    this.onChanged,
-    this.onKeys,
-  });
-
-  final TableData data;
-  final BridgeField field;
-  final BridgeRow row;
-  final TextEditingController text;
-  final VoidCallback onClose;
-  final ValueChanged<bool> onTab;
-  final VoidCallback? onChanged;
-  final void Function(KeyEventResult Function(KeyEvent event)? keys)? onKeys;
-
+class const ValuesMenu({
+  super.key,
+  required final TableData data,
+  required final BridgeField field,
+  required final BridgeRow row,
+  required final TextEditingController text,
+  required final VoidCallback onClose,
+  required final ValueChanged<bool> onTab,
+  final VoidCallback? onChanged,
+  final void Function(KeyEventResult Function(KeyEvent event)? keys)? onKeys,
+}) extends StatefulWidget {
   @override
   State<ValuesMenu> createState() => _ValuesMenuState();
 }
 
-class _ValuesMenuState extends State<ValuesMenu> {
+class _ValuesMenuState() extends State<ValuesMenu> {
   PendingSetup<BridgeCell?> get _cell =>
       widget.data.cell(widget.row, widget.field.id);
 
   void _set(TableData data, BridgeRow row, String option, {required bool on}) {
     final field = widget.field;
     final change = data.change(
-      BridgeMutationKind.changeValues,
+      .changeValues,
       row: row.id,
       field: field.id,
       cell: on ? optionsValue([option]) : emptyValue,
@@ -70,7 +58,7 @@ class _ValuesMenuState extends State<ValuesMenu> {
     try {
       final added = await data.write(
         data.change(
-          BridgeMutationKind.addOption,
+          .addOption,
           field: field.id,
           text: name,
           color: nextColor(field),

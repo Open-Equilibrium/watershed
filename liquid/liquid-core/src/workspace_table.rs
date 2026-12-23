@@ -321,17 +321,33 @@ impl<S: Store> Workspace<S> {
 
     pub(crate) fn write_delete_table(&mut self, table: &BlockId) -> Result<Written, Error> {
         let shown = self.table_views(table)?;
-        let mut left = Written::default();
-        for (page, view) in self.joined_views(table)? {
-            if self.row_of(&page)?.is_some_and(|(own, _)| own == *table) {
-                continue;
-            }
-            left.absorb(self.write_leave_view(&page, &view, table)?);
-        }
         let database = self.database(table)?.ok_or(Error::NotFound)?;
         let index = self.table_index(table)?.1;
         let rows = index.row_ids();
         let written_rows: Vec<RowId> = index.written_rows().cloned().collect();
+        let own: Vec<PageId> = written_rows
+            .iter()
+            .map(|row| crate::row_page::id_of(table, row))
+            .collect();
+        let mut over = self.joined_views(table)?;
+        over.extend(shown.iter().cloned());
+        over.sort_unstable();
+        over.dedup();
+        let mut left = Written::default();
+        for (page, view) in over {
+            if own.contains(&page) {
+                continue;
+            }
+            let held = match self.view(&page, &view) {
+                Err(Error::NotFound) => None,
+                held => held?,
+            };
+            if held.is_some_and(|held| {
+                held.joins(table) || held.joined.is_some() && held.block == *table
+            }) {
+                left.absorb(self.write_leave_view(&page, &view, table)?);
+            }
+        }
         let workspace = self.doc(&Document::Workspace)?;
         let entry = model::live(workspace, TABLES, table.as_str()).ok_or(Error::NotFound)?;
         model::mark_deleted(workspace, &entry)?;
@@ -348,10 +364,8 @@ impl<S: Store> Workspace<S> {
         let (touched, changed) =
             connection::disconnect(self, connection::of_table(table, &database.fields))?;
         written.changed.extend(changed);
-        let mut own = Vec::new();
         for row in &written_rows {
             self.leave_row_page(table, row, &mut written)?;
-            own.push(crate::row_page::id_of(table, row));
         }
         written = written.also(touched);
         for (page, view) in shown {

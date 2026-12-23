@@ -1,9 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/pull_request_tab.dart' show PullRequestView;
 import 'package:liquid/src/agent/session_menus.dart' show runOpener;
@@ -28,9 +26,9 @@ Finder _peekHeader(String text) =>
     inside(find.byKey(const Key('peek header')), find.text(text));
 
 Future<void> _hover(WidgetTester tester, String title) async {
-  final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+  final mouse = await tester.createGesture(kind: .mouse);
   addTearDown(mouse.removePointer);
-  await mouse.addPointer(location: Offset.zero);
+  await mouse.addPointer(location: .zero);
   await mouse.moveTo(tester.getCenter(find.text(title)));
   await tester.pumpAndSettle();
 }
@@ -65,7 +63,7 @@ void main() {
 
   Future<void> pump(
     WidgetTester tester, {
-    BridgeSourceList list = BridgeSourceList.pullRequests,
+    BridgeSourceList list = .pullRequests,
     List<BridgeSourceTab>? tabs,
     RepositoryRow? peek,
     String? threadRoot,
@@ -84,12 +82,7 @@ void main() {
       Scaffold(
         body: RepositoryListPage(
           state: workspace,
-          open: OpenPage.repository(
-            repositoryArea,
-            repositorySource,
-            list,
-            peek: peek,
-          ),
+          open: .repository(repositoryArea, repositorySource, list, peek: peek),
           session: session,
           reads: reads,
           onChangeRepository: () {},
@@ -241,9 +234,9 @@ void main() {
       prOf(218, 'Rate limit headers', checksState: 'failing'),
     ];
     await pump(tester);
-    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    final mouse = await tester.createGesture(kind: .mouse);
     addTearDown(mouse.removePointer);
-    await mouse.addPointer(location: Offset.zero);
+    await mouse.addPointer(location: .zero);
     Future<double> fixIn(String title, String number) async {
       await mouse.moveTo(tester.getCenter(find.text(title)));
       await tester.pumpAndSettle();
@@ -258,7 +251,7 @@ void main() {
                 .first,
           )
           .opacity;
-      await key(tester, LogicalKeyboardKey.escape);
+      await key(tester, .escape);
       return opacity;
     }
 
@@ -273,10 +266,10 @@ void main() {
       await pump(tester);
       await tap(tester, find.text('Fix login timeout'));
       final checked = reads.checkedAt.length;
-      await key(tester, LogicalKeyboardKey.arrowDown);
+      await key(tester, .arrowDown);
       expect(_peekHeader('#218'), findsOne);
       expect(_focusLabel, 'repository grid');
-      await key(tester, LogicalKeyboardKey.arrowUp);
+      await key(tester, .arrowUp);
       expect(_peekHeader('#212'), findsOne);
       expect(reads.checkedAt, hasLength(checked));
     },
@@ -305,11 +298,11 @@ void main() {
   ) async {
     await pump(tester);
     await tap(tester, find.text('Fix login timeout'));
-    await key(tester, LogicalKeyboardKey.escape);
+    await key(tester, .escape);
     expectNone(_peek);
     expect(_focusLabel, 'repository grid');
-    await key(tester, LogicalKeyboardKey.arrowDown);
-    await key(tester, LogicalKeyboardKey.enter);
+    await key(tester, .arrowDown);
+    await key(tester, .enter);
     expect(_peekHeader('#218'), findsOne);
   });
 
@@ -322,20 +315,20 @@ void main() {
       ..issueDetails['97'] = detailOf(summary: csv);
     await pump(
       tester,
-      list: BridgeSourceList.issues,
-      tabs: [sourceTabOf('all', BridgeSourceList.issues, 'All')],
+      list: .issues,
+      tabs: [sourceTabOf('all', .issues, 'All')],
     );
     await tap(tester, find.text('CSV export breaks on commas'));
     final field = find.byKey(const Key('issue comment'));
     await tester.ensureVisible(field);
     await typeInto(tester, field, 'one\ntwo');
     final typed = tester.widget<TextField>(field).controller!;
-    expect(await tester.sendKeyEvent(LogicalKeyboardKey.enter), isFalse);
-    await key(tester, LogicalKeyboardKey.arrowUp);
+    expect(await tester.sendKeyEvent(.enter), isFalse);
+    await key(tester, .arrowUp);
     expect(typed.selection.extentOffset, lessThan(4));
-    await key(tester, LogicalKeyboardKey.arrowDown);
+    await key(tester, .arrowDown);
     expect(typed.selection.extentOffset, greaterThan(3));
-    await key(tester, LogicalKeyboardKey.escape);
+    await key(tester, .escape);
     expect(_peek, findsOne);
     expect(typed.text, 'one\ntwo');
   });
@@ -347,17 +340,17 @@ void main() {
     await tap(tester, find.text('Fix login timeout'));
     await tabTo(tester, find.byKey(const Key('refresh')));
     final calls = git.calls.length;
-    await key(tester, LogicalKeyboardKey.enter);
+    await key(tester, .enter);
     expect(git.calls.skip(calls), contains('list open all'));
   });
 
   testWidgets('esc closes the peek while the peek has focus', (tester) async {
     await pump(tester);
     await tap(tester, find.text('Fix login timeout'));
-    await key(tester, LogicalKeyboardKey.f6);
-    await key(tester, LogicalKeyboardKey.tab);
+    await key(tester, .f6);
+    await key(tester, .tab);
     expect(_focusLabel, isNot('repository grid'));
-    await key(tester, LogicalKeyboardKey.escape);
+    await key(tester, .escape);
     expectNone(_peek);
     expect(_focusLabel, 'repository grid');
   });
@@ -397,19 +390,19 @@ void main() {
   testWidgets('F6 moves focus between the list and the peek', (tester) async {
     await pump(tester);
     await tap(tester, find.text('Fix login timeout'));
-    await key(tester, LogicalKeyboardKey.f6);
+    await key(tester, .f6);
     expect(_focusLabel, 'repository peek');
-    await key(tester, LogicalKeyboardKey.f6);
+    await key(tester, .f6);
     expect(_focusLabel, 'repository grid');
   });
 
   testWidgets('⌘⏎ and ⌘-click open the row on GitHub', (tester) async {
     await pump(tester);
     await tap(tester, find.text('Fix login timeout'));
-    await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
-    await key(tester, LogicalKeyboardKey.enter);
+    await tester.sendKeyDownEvent(.metaLeft);
+    await key(tester, .enter);
     await tap(tester, find.text('Rate limit headers'));
-    await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
+    await tester.sendKeyUpEvent(.metaLeft);
     expect(opened, [
       'https://github.com/Open-Equilibrium/watershed/pull/212',
       'https://github.com/Open-Equilibrium/watershed/pull/218',
@@ -445,8 +438,8 @@ void main() {
     ];
     await pump(
       tester,
-      list: BridgeSourceList.branches,
-      tabs: [sourceTabOf('all', BridgeSourceList.branches, 'All')],
+      list: .branches,
+      tabs: [sourceTabOf('all', .branches, 'All')],
     );
     await tap(tester, find.text('feat/rate-limit-headers'));
     expect(_peekHeader('#218'), findsOne);
@@ -461,8 +454,8 @@ void main() {
     hostGit.issueDetails['97'] = detailOf(summary: csv);
     await pump(
       tester,
-      list: BridgeSourceList.issues,
-      tabs: [sourceTabOf('all', BridgeSourceList.issues, 'All')],
+      list: .issues,
+      tabs: [sourceTabOf('all', .issues, 'All')],
     );
     await _hover(tester, 'CSV export breaks on commas');
     await tap(tester, find.byKey(const Key('row menu 97')));
@@ -484,8 +477,8 @@ void main() {
     ];
     await pump(
       tester,
-      list: BridgeSourceList.branches,
-      tabs: [sourceTabOf('all', BridgeSourceList.branches, 'All')],
+      list: .branches,
+      tabs: [sourceTabOf('all', .branches, 'All')],
     );
     session.thread.newWorktree.value = false;
     await tap(tester, find.text('feature'));

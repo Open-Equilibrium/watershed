@@ -7,6 +7,7 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 
 import '../rust/api/session.dart';
+import 'browser_address.dart';
 import 'browser_failure.dart';
 import 'browser_pick.dart';
 import 'browser_viewport.dart';
@@ -42,47 +43,40 @@ double zoomStep(double zoom, int by) {
   )];
 }
 
-class BrowserStatus {
-  const BrowserStatus({
-    this.url,
-    this.loading = false,
-    this.canGoBack = false,
-    this.canGoForward = false,
-    this.title,
-    this.failure,
-  });
+class const BrowserStatus({
+  final Uri? url,
+  final bool loading = false,
+  final bool canGoBack = false,
+  final bool canGoForward = false,
+  final String? title,
+  final BrowserFailure? failure,
+});
 
-  final Uri? url;
-  final bool loading;
-  final bool canGoBack;
-  final bool canGoForward;
-  final String? title;
-  final BrowserFailure? failure;
+enum BrowserShortcut() {
+  zoomIn,
+  zoomOut,
+  resetZoom,
+  find,
+  reload,
+  address,
 }
-
-enum BrowserShortcut { zoomIn, zoomOut, resetZoom, find, reload, address }
 
 const _shortcutMessageMax = 16;
 
 BrowserShortcut? browserShortcutOf(String message) {
   if (message.length > _shortcutMessageMax) return null;
   return switch (message) {
-    'zoom-in' => BrowserShortcut.zoomIn,
-    'zoom-out' => BrowserShortcut.zoomOut,
-    'reset-zoom' => BrowserShortcut.resetZoom,
-    'find' => BrowserShortcut.find,
-    'reload' => BrowserShortcut.reload,
-    'address' => BrowserShortcut.address,
+    'zoom-in' => .zoomIn,
+    'zoom-out' => .zoomOut,
+    'reset-zoom' => .resetZoom,
+    'find' => .find,
+    'reload' => .reload,
+    'address' => .address,
     _ => null,
   };
 }
 
-class BrowserFind {
-  const BrowserFind({this.active = 0, this.matches = 0});
-
-  final int active;
-  final int matches;
-}
+class const BrowserFind({final int active = 0, final int matches = 0});
 
 BrowserFind browserFindOf(String result) {
   final Object? decoded;
@@ -98,14 +92,10 @@ BrowserFind browserFindOf(String result) {
   };
 }
 
-enum BrowserFindStep {
+enum BrowserFindStep(final int delta) {
   fresh(0),
   next(1),
-  previous(-1);
-
-  const BrowserFindStep(this.delta);
-
-  final int delta;
+  previous(-1),
 }
 
 typedef BrowserReport = void Function(BrowserStatus status, {bool finished});
@@ -119,20 +109,46 @@ typedef BrowserMemo = ({
   BrowserAppearance appearance,
 });
 
-enum BrowserAppearance {
+enum BrowserAppearance(final String label) {
   system('System'),
   light('Light'),
-  dark('Dark');
-
-  const BrowserAppearance(this.label);
-
-  final String label;
+  dark('Dark'),
 }
 
 typedef BrowserEngineFactory = BrowserEngine Function(BrowserReport report);
 
-abstract interface class BrowserEngine {
+const _offersShown = 3;
+
+sealed class const BrowserRequest();
+
+class const BrowserPopup(final Uri url) extends BrowserRequest;
+
+class const BrowserOffer(final Uri url, final String name)
+    extends BrowserRequest;
+
+sealed class const BrowserDownloadEnd();
+
+abstract final class BrowserDownloads() {
+  static final _ended = StreamController<BrowserDownloadEnd>.broadcast();
+
+  static Stream<BrowserDownloadEnd> get ended => _ended.stream;
+
+  static void end(BrowserDownloadEnd download) => _ended.add(download);
+}
+
+class const BrowserSaved(final String path) extends BrowserDownloadEnd;
+
+class const BrowserSaveFailed(final String name, final String reason)
+    extends BrowserDownloadEnd;
+
+abstract interface class BrowserEngine() {
   Widget get view;
+
+  Stream<BrowserRequest> get requests;
+
+  Future<void> download(Uri url);
+
+  Future<void> focus();
 
   Future<void> load(Uri url);
 
@@ -179,24 +195,30 @@ abstract interface class BrowserEngine {
   void dispose();
 }
 
-class BrowserPage extends ChangeNotifier {
-  BrowserPage(BrowserEngineFactory create, {this._zoom = 1, this._viewport}) {
+class BrowserPage(
+  BrowserEngineFactory create, {
+  var double _zoom = 1,
+  var DeviceViewport? _viewport,
+}) extends ChangeNotifier {
+  this {
     _engine = create(_report);
     _picks = _engine.pickMessages.listen(_pickMessage);
     _separateClosed = _engine.separateClosed.listen((_) => _leftWindow());
+    _asked = _engine.requests.listen(_request);
   }
 
   late final BrowserEngine _engine;
   late final StreamSubscription<String> _picks;
   late final StreamSubscription<void> _separateClosed;
+  late final StreamSubscription<BrowserRequest> _asked;
+  final _requests = StreamController<BrowserRequest>.broadcast(sync: true);
+  final _offers = <BrowserOffer>[];
   var _separate = false;
   final _annotations = StreamController<BrowserPickSubmitted>.broadcast();
   final _failures = StreamController<String>.broadcast();
   BrowserStatus _status = const BrowserStatus();
-  double _zoom;
   var _query = '';
   BrowserFind? _found;
-  DeviceViewport? _viewport;
   var _appearance = BrowserAppearance.system;
   var _picking = false;
   var _capturingPick = false;
@@ -204,6 +226,7 @@ class BrowserPage extends ChangeNotifier {
   var _shots = 0;
   BrowserPickSelection? _selection;
   Uri? _unloaded;
+  int? _relayPort;
   var _disposed = false;
 
   BrowserStatus get status => _status;
@@ -222,7 +245,36 @@ class BrowserPage extends ChangeNotifier {
 
   Map<String, String> get pickStyle => _selection?.style ?? const {};
 
-  BrowserPickTool get pickTool => _selection?.tool ?? BrowserPickTool.select;
+  BrowserPickTool get pickTool => _selection?.tool ?? .select;
+
+  Stream<BrowserRequest> get requests => _requests.stream;
+
+  List<BrowserOffer> get offers => .unmodifiable(_offers);
+
+  void _request(BrowserRequest request) {
+    if (_disposed) return;
+    if (request is! BrowserOffer) {
+      _requests.add(request);
+      return;
+    }
+    _offers.add(request);
+    if (_offers.length > _offersShown) _offers.removeAt(0);
+    notifyListeners();
+  }
+
+  void drop(BrowserOffer offer) {
+    if (_offers.remove(offer)) notifyListeners();
+  }
+
+  Future<void> save(BrowserOffer offer) {
+    drop(offer);
+    return _call('download ${offer.name}', () => _engine.download(offer.url));
+  }
+
+  Future<void> focus() async {
+    if (_disposed || _separate || _status.url == null) return;
+    await _call('focus the page', _engine.focus);
+  }
 
   Stream<BrowserPickSubmitted> get annotations => _annotations.stream;
 
@@ -237,16 +289,28 @@ class BrowserPage extends ChangeNotifier {
 
   Uri? get unloadedUrl => _unloaded;
 
-  void openWhenShown(Uri url) {
+  bool mayRelay(Uri url) => _relayPort == url.port;
+
+  void allowRelay(Uri? url) {
+    if (_disposed) return;
+    _relayPort = _loopbackPort(url);
+    notifyListeners();
+  }
+
+  static int? _loopbackPort(Uri? url) =>
+      url != null && browserIsLoopback(url) ? url.port : null;
+
+  void openWhenShown(Uri url, {required bool mayRelay}) {
     _status = BrowserStatus(url: url);
     _unloaded = url;
+    _relayPort = mayRelay ? _loopbackPort(url) : null;
     notifyListeners();
   }
 
   void restore(BrowserMemo memo) {
     _zoom = memo.zoom;
     _viewport = memo.viewport;
-    if (memo.appearance != BrowserAppearance.system) {
+    if (memo.appearance != .system) {
       unawaited(setAppearance(memo.appearance));
     }
     _status = BrowserStatus(url: memo.url);
@@ -472,11 +536,11 @@ class BrowserPage extends ChangeNotifier {
 
   Future<void> search(String query) {
     _query = query;
-    return query.isEmpty ? closeFind() : _find(BrowserFindStep.fresh);
+    return query.isEmpty ? closeFind() : _find(.fresh);
   }
 
   Future<void> stepFind({required bool forward}) =>
-      _find(forward ? BrowserFindStep.next : BrowserFindStep.previous);
+      _find(forward ? .next : .previous);
 
   Future<void> closeFind() async {
     if (_disposed) return;
@@ -515,7 +579,7 @@ class BrowserPage extends ChangeNotifier {
     notifyListeners();
     if (finished) {
       unawaited(_call('zoom the page', () => _engine.zoom(_zoom)));
-      if (_query.isNotEmpty) unawaited(_find(BrowserFindStep.fresh));
+      if (_query.isNotEmpty) unawaited(_find(.fresh));
     }
   }
 
@@ -541,6 +605,8 @@ class BrowserPage extends ChangeNotifier {
       unawaited(_engine.separate(open: false).catchError((Object _) {}));
     }
     unawaited(_separateClosed.cancel());
+    unawaited(_asked.cancel());
+    unawaited(_requests.close());
     unawaited(_picks.cancel());
     unawaited(_annotations.close());
     unawaited(_failures.close());

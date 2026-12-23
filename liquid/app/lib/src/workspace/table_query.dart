@@ -21,33 +21,27 @@ import 'table_cells.dart';
 const _menuWidth = 280.0;
 const _menuHeight = 360.0;
 
-class QueryChip extends StatelessWidget {
-  const QueryChip({
-    super.key,
-    this.icon,
-    required this.label,
-    required this.onTap,
-  });
-
-  final IconData? icon;
-  final String label;
-  final VoidCallback onTap;
-
+class const QueryChip({
+  super.key,
+  final IconData? icon,
+  required final String label,
+  required final VoidCallback onTap,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
     return GestureDetector(
-      behavior: HitTestBehavior.opaque,
+      behavior: .opaque,
       onTap: onTap,
       child: Container(
         height: 24,
-        padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space3),
+        padding: const .symmetric(horizontal: WsMetrics.space3),
         decoration: BoxDecoration(
           color: ws.accentSubtle,
-          borderRadius: BorderRadius.circular(WsMetrics.radiusRound),
+          borderRadius: .circular(WsMetrics.radiusRound),
         ),
         child: Row(
-          mainAxisSize: MainAxisSize.min,
+          mainAxisSize: .min,
           children: [
             if (icon case final icon?) ...[
               Icon(icon, size: 12, color: ws.accent),
@@ -58,7 +52,7 @@ class QueryChip extends StatelessWidget {
               child: Text(
                 label,
                 maxLines: 1,
-                overflow: TextOverflow.ellipsis,
+                overflow: .ellipsis,
                 style: smallStyle(ws.accent),
               ),
             ),
@@ -84,46 +78,39 @@ String? filterLabel(
       field.options.byId(id)?.name ?? 'a removed option',
   ].join(', ');
   return switch (matchOf(field, filter.matches)) {
-    BridgeMatch.anyOf => '$name contains any of $named',
-    BridgeMatch.allOf => '$name contains all of $named',
-    BridgeMatch.noneOf => '$name contains none of $named',
-    BridgeMatch.empty => '$name is empty',
-    BridgeMatch.notEmpty => '$name is not empty',
-    BridgeMatch.contains => '$name contains ${value?.text ?? ''}',
-    BridgeMatch.thisRow => '$name is this row',
-    BridgeMatch.between => '$name from ${value?.text ?? ''} to ${filter.until}',
-    BridgeMatch.isNot || BridgeMatch.above || BridgeMatch.below => null,
-    BridgeMatch.is_ => switch (value?.kind) {
-      BridgeCellKind.number => '$name is ${numberText(numbers, value!.number)}',
-      BridgeCellKind.checkbox =>
-        value!.checked ? '$name is ticked' : '$name is not ticked',
-      BridgeCellKind.date => switch (DateTime.tryParse(value!.text ?? '')) {
+    .anyOf => '$name contains any of $named',
+    .allOf => '$name contains all of $named',
+    .noneOf => '$name contains none of $named',
+    .empty => '$name is empty',
+    .notEmpty => '$name is not empty',
+    .contains => '$name contains ${value?.text ?? ''}',
+    .thisRow => '$name is this row',
+    .between => '$name from ${value?.text ?? ''} to ${filter.until}',
+    .isNot || .above || .below => null,
+    .is_ => switch (value?.kind) {
+      .number => '$name is ${numberText(numbers, value!.number)}',
+      .checkbox => value!.checked ? '$name is ticked' : '$name is not ticked',
+      .date => switch (DateTime.tryParse(value!.text ?? '')) {
         final day? => '$name is ${days.format(day)}',
         null => '$name is ${value.text}',
       },
-      BridgeCellKind.select =>
+      .select =>
         '$name is ${field.options.where((option) => option.id == value!.text).firstOrNull?.name ?? 'a removed option'}',
       _ => '$name is ${value?.text ?? ''}',
     },
   };
 }
 
-class _Panel extends StatefulWidget {
-  const _Panel({
-    required this.onEscape,
-    required this.child,
-    this.takesKeys = true,
-  });
-
-  final VoidCallback onEscape;
-  final Widget child;
-  final bool takesKeys;
-
+class const _Panel({
+  required final VoidCallback onEscape,
+  required final Widget child,
+  final bool takesKeys = true,
+}) extends StatefulWidget {
   @override
   State<_Panel> createState() => _PanelState();
 }
 
-class _PanelState extends State<_Panel> {
+class _PanelState() extends State<_Panel> {
   final _focus = FocusNode(debugLabel: 'Table query menu');
 
   @override
@@ -156,23 +143,22 @@ class _PanelState extends State<_Panel> {
     return Focus(
       focusNode: _focus,
       onKeyEvent: (_, event) {
-        if (event is KeyDownEvent &&
-            event.logicalKey == LogicalKeyboardKey.escape) {
+        if (event is KeyDownEvent && event.logicalKey == .escape) {
           widget.onEscape();
-          return KeyEventResult.handled;
+          return .handled;
         }
-        return KeyEventResult.ignored;
+        return .ignored;
       },
       child: FloatingPanel(
         key: const Key('table query menu'),
         width: _menuWidth,
         constraints: const BoxConstraints(maxHeight: _menuHeight),
-        padding: const EdgeInsets.all(WsMetrics.space2),
+        padding: const .all(WsMetrics.space2),
         child: DefaultTextStyle.merge(
           style: uiStyle(ws.text),
           child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: .min,
+            crossAxisAlignment: .stretch,
             children: [widget.child],
           ),
         ),
@@ -206,30 +192,22 @@ MenuRow queryChoice(
 Widget _remove(BuildContext context, String key, VoidCallback onTap) =>
     GestureDetector(
       key: Key(key),
-      behavior: HitTestBehavior.opaque,
+      behavior: .opaque,
       onTap: onTap,
       child: Icon(LucideIcons.x, size: 14, color: context.ws.textMuted),
     );
 
-class SortMenu extends StatelessWidget {
-  const SortMenu({
-    super.key,
-    required this.fields,
-    required this.sorts,
-    required this.onSet,
-  });
-
-  final List<BridgeField> fields;
-  final List<BridgeSort> sorts;
-  final void Function(String field, bool? descending) onSet;
-
+class const SortMenu({
+  super.key,
+  required final List<BridgeField> fields,
+  required final List<BridgeSort> sorts,
+  required final void Function(String field, bool? descending) onSet,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final sortable = [
       for (final field in fields)
-        if (field.kind != BridgeFieldKind.file &&
-            field.kind != BridgeFieldKind.button)
-          field,
+        if (field.kind != .file && field.kind != .button) field,
     ];
     final sorted = {for (final sort in sorts) sort.field};
     final addable = [
@@ -264,22 +242,14 @@ class SortMenu extends StatelessWidget {
   }
 }
 
-class CardFieldsMenu extends StatelessWidget {
-  const CardFieldsMenu({
-    super.key,
-    required this.fields,
-    required this.shown,
-    required this.custom,
-    required this.onSet,
-    this.onAll,
-  });
-
-  final VoidCallback? onAll;
-  final List<BridgeField> fields;
-  final List<BridgeField> shown;
-  final bool custom;
-  final void Function(String? field, {bool on}) onSet;
-
+class const CardFieldsMenu({
+  super.key,
+  required final List<BridgeField> fields,
+  required final List<BridgeField> shown,
+  required final bool custom,
+  required final void Function(String? field, {bool on}) onSet,
+  final VoidCallback? onAll,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ids = {for (final field in shown) field.id};
@@ -312,33 +282,27 @@ class CardFieldsMenu extends StatelessWidget {
   }
 }
 
-enum _Choosing { value, field, match }
+enum _Choosing() {
+  value,
+  field,
+  match,
+}
 
-class FilterMenu extends StatefulWidget {
-  const FilterMenu({
-    super.key,
-    required this.fields,
-    required this.filters,
-    required this.numbers,
-    required this.locale,
-    required this.offersThisRow,
-    required this.onSet,
-    required this.onClose,
-  });
-
-  final List<BridgeField> fields;
-  final List<BridgeFilter> filters;
-  final NumberFormat numbers;
-  final String locale;
-  final bool Function(BridgeField field) offersThisRow;
-  final void Function(int at, BridgeFilter? filter) onSet;
-  final VoidCallback onClose;
-
+class const FilterMenu({
+  super.key,
+  required final List<BridgeField> fields,
+  required final List<BridgeFilter> filters,
+  required final NumberFormat numbers,
+  required final String locale,
+  required final bool Function(BridgeField field) offersThisRow,
+  required final void Function(int at, BridgeFilter? filter) onSet,
+  required final VoidCallback onClose,
+}) extends StatefulWidget {
   @override
   State<FilterMenu> createState() => _FilterMenuState();
 }
 
-class _FilterMenuState extends State<FilterMenu> {
+class _FilterMenuState() extends State<FilterMenu> {
   int? _editing;
   var _editingOne = false;
 
@@ -410,34 +374,22 @@ class _FilterMenuState extends State<FilterMenu> {
   }
 }
 
-class FilterEditor extends StatefulWidget {
-  const FilterEditor({
-    super.key,
-    required this.fields,
-    required this.filter,
-    required this.numbers,
-    required this.locale,
-    required this.offersThisRow,
-    required this.onSet,
-    required this.onClose,
-    required this.onBack,
-  });
-
-  final List<BridgeField> fields;
-  final BridgeFilter? filter;
-  final NumberFormat numbers;
-
-  final String locale;
-  final bool Function(BridgeField field) offersThisRow;
-  final ValueChanged<BridgeFilter?> onSet;
-  final VoidCallback onClose;
-  final VoidCallback onBack;
-
+class const FilterEditor({
+  super.key,
+  required final List<BridgeField> fields,
+  required final BridgeFilter? filter,
+  required final NumberFormat numbers,
+  required final String locale,
+  required final bool Function(BridgeField field) offersThisRow,
+  required final ValueChanged<BridgeFilter?> onSet,
+  required final VoidCallback onClose,
+  required final VoidCallback onBack,
+}) extends StatefulWidget {
   @override
   State<FilterEditor> createState() => _FilterEditorState();
 }
 
-class _FilterEditorState extends State<FilterEditor> {
+class _FilterEditorState() extends State<FilterEditor> {
   late BridgeField _field;
   late BridgeMatch _match;
   BridgeCell? _value;
@@ -450,60 +402,49 @@ class _FilterEditorState extends State<FilterEditor> {
   var _dropTyped = false;
 
   List<BridgeMatch> _matchesOf(BridgeField field) => switch (field.kind) {
-    BridgeFieldKind.text => const [
-      BridgeMatch.contains,
-      BridgeMatch.is_,
-      BridgeMatch.empty,
-      BridgeMatch.notEmpty,
+    .text => const [.contains, .is_, .empty, .notEmpty],
+    .file => const [.notEmpty, .empty],
+    .select when field.several => const [
+      .anyOf,
+      .allOf,
+      .noneOf,
+      .empty,
+      .notEmpty,
     ],
-    BridgeFieldKind.file => const [BridgeMatch.notEmpty, BridgeMatch.empty],
-    BridgeFieldKind.select when field.several => const [
-      BridgeMatch.anyOf,
-      BridgeMatch.allOf,
-      BridgeMatch.noneOf,
-      BridgeMatch.empty,
-      BridgeMatch.notEmpty,
+    .link when widget.offersThisRow(field) || _shownThisRow(field) => const [
+      .thisRow,
+      .is_,
+      .empty,
+      .notEmpty,
     ],
-    BridgeFieldKind.link
-        when widget.offersThisRow(field) || _shownThisRow(field) =>
-      const [
-        BridgeMatch.thisRow,
-        BridgeMatch.is_,
-        BridgeMatch.empty,
-        BridgeMatch.notEmpty,
-      ],
-    _ => const [BridgeMatch.is_, BridgeMatch.empty, BridgeMatch.notEmpty],
+    _ => const [.is_, .empty, .notEmpty],
   };
 
   bool _shownThisRow(BridgeField field) =>
-      widget.filter?.field == field.id &&
-      widget.filter?.matches == BridgeMatch.thisRow;
+      widget.filter?.field == field.id && widget.filter?.matches == .thisRow;
 
   static String _matchLabel(BridgeMatch match) => switch (match) {
-    BridgeMatch.contains => 'contains',
-    BridgeMatch.is_ => 'is',
-    BridgeMatch.empty => 'is empty',
-    BridgeMatch.notEmpty => 'is not empty',
-    BridgeMatch.between => 'is between',
-    BridgeMatch.isNot => 'is not',
-    BridgeMatch.above => 'is more than',
-    BridgeMatch.below => 'is less than',
-    BridgeMatch.thisRow => 'is this row',
-    BridgeMatch.anyOf => 'contains any of',
-    BridgeMatch.allOf => 'contains all of',
-    BridgeMatch.noneOf => 'contains none of',
+    .contains => 'contains',
+    .is_ => 'is',
+    .empty => 'is empty',
+    .notEmpty => 'is not empty',
+    .between => 'is between',
+    .isNot => 'is not',
+    .above => 'is more than',
+    .below => 'is less than',
+    .thisRow => 'is this row',
+    .anyOf => 'contains any of',
+    .allOf => 'contains all of',
+    .noneOf => 'contains none of',
   };
 
   bool get _several => matchesSeveral(_match);
 
   bool get _types =>
-      _match == BridgeMatch.contains ||
-      (_match == BridgeMatch.is_ &&
+      _match == .contains ||
+      (_match == .is_ &&
           switch (_field.kind) {
-            BridgeFieldKind.text ||
-            BridgeFieldKind.number ||
-            BridgeFieldKind.formula ||
-            BridgeFieldKind.date => true,
+            .text || .number || .formula || .date => true,
             _ => false,
           });
 
@@ -534,12 +475,12 @@ class _FilterEditorState extends State<FilterEditor> {
     _value = _several ? optionsValue(heldValues(filter.value)) : filter.value;
     final value = filter.value;
     _show(switch (value?.kind) {
-      BridgeCellKind.number => numberText(widget.numbers, value!.number),
-      BridgeCellKind.date => switch (DateTime.tryParse(value!.text ?? '')) {
+      .number => numberText(widget.numbers, value!.number),
+      .date => switch (DateTime.tryParse(value!.text ?? '')) {
         final day? => shownDays(widget.locale).format(day),
         null => value.text ?? '',
       },
-      BridgeCellKind.text => value!.text ?? '',
+      .text => value!.text ?? '',
       _ => '',
     });
   }
@@ -583,34 +524,29 @@ class _FilterEditorState extends State<FilterEditor> {
   BridgeCell? _parsed() {
     final typed = _typed.text.trim();
     if (typed.isEmpty) return null;
-    if (_match == BridgeMatch.contains) {
-      return textValue(BridgeCellKind.text, typed);
+    if (_match == .contains) {
+      return textValue(.text, typed);
     }
     switch (_field.kind) {
-      case BridgeFieldKind.number || BridgeFieldKind.formula:
+      case .number || .formula:
         try {
           final number = widget.numbers.parse(typed).toDouble();
           return number.isFinite ? numberValue(number) : null;
         } on FormatException {
-          return _field.kind == BridgeFieldKind.formula
-              ? textValue(BridgeCellKind.text, typed)
-              : null;
+          return _field.kind == .formula ? textValue(.text, typed) : null;
         }
-      case BridgeFieldKind.date:
+      case .date:
         final day = parseDay(typed, widget.locale);
-        return day == null
-            ? null
-            : textValue(BridgeCellKind.date, storedDays.format(day));
+        return day == null ? null : textValue(.date, storedDays.format(day));
       default:
-        return textValue(BridgeCellKind.text, typed);
+        return textValue(.text, typed);
     }
   }
 
   BridgeFilter? _built() {
-    final needsValue =
-        _several || _match == BridgeMatch.is_ || _match == BridgeMatch.contains;
+    final needsValue = _several || _match == .is_ || _match == .contains;
     final value = _types ? _parsed() : _value;
-    if (needsValue && (value == null || value.kind == BridgeCellKind.empty)) {
+    if (needsValue && (value == null || value.kind == .empty)) {
       return null;
     }
     return BridgeFilter(
@@ -649,7 +585,7 @@ class _FilterEditorState extends State<FilterEditor> {
     final ws = context.ws;
     return GestureDetector(
       key: key,
-      behavior: HitTestBehavior.opaque,
+      behavior: .opaque,
       onTap: () {
         setState(
           () => _choosing = _choosing == choosing ? _Choosing.value : choosing,
@@ -658,14 +594,12 @@ class _FilterEditorState extends State<FilterEditor> {
       },
       child: Container(
         height: 26,
-        padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space2),
+        padding: const .symmetric(horizontal: WsMetrics.space2),
         decoration: roundedBox(null, border: ws.border),
         child: Row(
-          mainAxisSize: MainAxisSize.min,
+          mainAxisSize: .min,
           children: [
-            Flexible(
-              child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
-            ),
+            Flexible(child: Text(label, maxLines: 1, overflow: .ellipsis)),
             const SizedBox(width: WsMetrics.space1),
             Icon(LucideIcons.chevronDown, size: 12, color: ws.textFaint),
           ],
@@ -678,27 +612,27 @@ class _FilterEditorState extends State<FilterEditor> {
     final ws = context.ws;
     if (_types) {
       return Padding(
-        padding: const EdgeInsets.all(WsMetrics.space1),
+        padding: const .all(WsMetrics.space1),
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: .start,
+          mainAxisSize: .min,
           children: [
             Container(
               height: 28,
-              alignment: Alignment.centerLeft,
-              padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space2),
+              alignment: .centerLeft,
+              padding: const .symmetric(horizontal: WsMetrics.space2),
               decoration: roundedBox(ws.card, border: ws.borderStrong),
               child: TextField(
                 key: const Key('filter value'),
                 controller: _typed,
                 focusNode: _typing,
-                textInputAction: TextInputAction.done,
+                textInputAction: .done,
                 onSubmitted: (_) => _submit(),
                 onChanged: (_) {
                   if (_refused) setState(() => _refused = false);
                 },
                 style: uiStyle(ws.text),
-                decoration: InputDecoration.collapsed(
+                decoration: .collapsed(
                   hintText: 'Value',
                   hintStyle: TextStyle(color: ws.textFaint),
                 ),
@@ -706,9 +640,9 @@ class _FilterEditorState extends State<FilterEditor> {
             ),
             if (_refused)
               Padding(
-                padding: const EdgeInsets.only(top: WsMetrics.space1),
+                padding: const .only(top: WsMetrics.space1),
                 child: Text(
-                  _field.kind == BridgeFieldKind.date
+                  _field.kind == .date
                       ? 'This is not a date.'
                       : 'This is not a number.',
                   style: smallStyle(ws.danger),
@@ -730,8 +664,8 @@ class _FilterEditorState extends State<FilterEditor> {
           ),
       ]);
     }
-    if (_match != BridgeMatch.is_) return const SizedBox.shrink();
-    final choices = _field.kind == BridgeFieldKind.checkbox
+    if (_match != .is_) return const SizedBox.shrink();
+    final choices = _field.kind == .checkbox
         ? [
             for (final (checked, label) in const [
               (true, 'Ticked'),
@@ -748,9 +682,8 @@ class _FilterEditorState extends State<FilterEditor> {
               MenuRow.custom(
                 child: OptionTag(option),
                 checked: _value?.text == option.id,
-                onTap: () => _choose(
-                  () => _value = textValue(BridgeCellKind.select, option.id),
-                ),
+                onTap: () =>
+                    _choose(() => _value = textValue(.select, option.id)),
               ),
           ];
     return _choices(choices);
@@ -788,8 +721,8 @@ class _FilterEditorState extends State<FilterEditor> {
       },
       child: Flexible(
         child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: .min,
+          crossAxisAlignment: .stretch,
           children: [
             Menu(
               framed: false,
@@ -804,14 +737,14 @@ class _FilterEditorState extends State<FilterEditor> {
               ],
             ),
             Padding(
-              padding: const EdgeInsets.all(WsMetrics.space1),
+              padding: const .all(WsMetrics.space1),
               child: Row(
                 children: [
                   Flexible(
                     child: _dropdown(
                       const Key('filter field'),
                       _field.name,
-                      _Choosing.field,
+                      .field,
                     ),
                   ),
                   const SizedBox(width: WsMetrics.space2),
@@ -819,7 +752,7 @@ class _FilterEditorState extends State<FilterEditor> {
                     child: _dropdown(
                       const Key('filter match'),
                       _matchLabel(_match),
-                      _Choosing.match,
+                      .match,
                     ),
                   ),
                 ],

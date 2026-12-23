@@ -183,11 +183,19 @@ fn a_view_over_two_tables_reads_moves_and_adds_rows_of_both() {
         space.fill(&requests.table, &printer, field, value);
     }
     let joined = query!(JoinedTables, page = page, view = &view);
-    let values = &space.find(joined).joined.unwrap().columns[2].values;
+    let status = &space.find(joined).joined.unwrap().columns[2];
     let shown_as = |option: &str| {
-        let value = values.iter().find(|value| value.option == option);
+        let value = status.values.iter().find(|value| value.option == option);
         value.map(|value| value.value.as_str())
     };
+    let offered: Vec<_> = status
+        .field
+        .options
+        .iter()
+        .filter(|option| option.name == "Waiting")
+        .map(|option| Some(&*option.id))
+        .collect();
+    assert_eq!(offered, [shown_as(&waiting)]);
     let groups = query!(Groups, page = page, view = &view, field = &status.field.id);
     let groups = space.find(groups).groups;
     let told: Vec<_> = groups

@@ -7,6 +7,7 @@ import '../rust/api/host_settings.dart';
 import '../rust/api/attachments.dart';
 import '../rust/api/browser.dart';
 import '../rust/api/capabilities.dart';
+import '../rust/api/command_output.dart';
 import '../rust/api/details.dart';
 import '../rust/api/events.dart';
 import '../rust/api/files.dart';
@@ -27,8 +28,8 @@ import '../rust/api/workflows.dart';
 import 'live.dart';
 import 'project_handles.dart';
 
-const defaultSet = BridgeSetChoice(kind: BridgeSetChoiceKind.defaultSet);
-const noSet = BridgeSetChoice(kind: BridgeSetChoiceKind.noSet);
+const defaultSet = BridgeSetChoice(kind: .defaultSet);
+const noSet = BridgeSetChoice(kind: .noSet);
 const noToolChanges = BridgeToolChanges(skills: [], servers: []);
 
 typedef HostOpener = Future<HostBackend> Function(String? address);
@@ -40,8 +41,8 @@ typedef RepositoryCheckout = ({
   String root,
 });
 
-class HostBackend {
-  HostBackend(AgentHost host)
+class HostBackend(AgentHost host) {
+  this
     : _live = Live((
         host: host,
         projects: ProjectHandles<AgentProject>(
@@ -226,12 +227,14 @@ class HostBackend {
       _host.agentApply(name: name, change: change);
   Future<BridgeAddedRoutine> agentRoutineAdd(
     String name,
+    String id,
     String title,
     String prompt,
     BridgeSchedule schedule,
     BridgeDelivery delivery,
   ) => _host.agentRoutineAdd(
     name: name,
+    id: id,
     title: title,
     prompt: prompt,
     schedule: schedule,
@@ -271,6 +274,23 @@ class HostBackend {
 
   Future<void> deleteScheduledTask(String id) =>
       _host.deleteScheduledTask(id: id);
+
+  Future<BridgeAddedRoutine> addScheduledTask(BridgeNewTask task) =>
+      _host.addScheduledTask(task: task);
+
+  Future<List<BridgeTaskProject>> taskProjects() =>
+      _host.scheduledTaskProjects();
+
+  Future<String> taskWebhook(String id) => _host.scheduledTaskWebhook(id: id);
+
+  Future<String> renewTaskWebhook(String id) =>
+      _host.renewScheduledTaskWebhook(id: id);
+
+  Future<List<BridgeWebhookDelivery>> taskDeliveries(String id) =>
+      _host.scheduledTaskDeliveries(id: id);
+
+  Future<BridgeWebhookRequest> taskRequest(String id, String delivery) =>
+      _host.scheduledTaskRequest(id: id, delivery: delivery);
 
   Future<void> updateProvider(String instance) =>
       _host.updateProvider(instance: instance);
@@ -321,6 +341,7 @@ class HostBackend {
     List<BridgeAttachment> attachments = const [],
     List<BridgeReviewComment> reviewComments = const [],
     List<BridgePreviewAnnotation> previewAnnotations = const [],
+    List<BridgeThreadReference> threads = const [],
     BridgeSetChoice choice = defaultSet,
     BridgeToolChanges changes = noToolChanges,
   }) async => SessionBackend._of(
@@ -338,6 +359,7 @@ class HostBackend {
               attachments: attachments,
               reviewComments: reviewComments,
               previewAnnotations: previewAnnotations,
+              threads: threads,
             )
           : project.start(
               thread: thread,
@@ -351,6 +373,7 @@ class HostBackend {
               attachments: attachments,
               reviewComments: reviewComments,
               previewAnnotations: previewAnnotations,
+              threads: threads,
               choice: choice,
               changes: changes,
             ),
@@ -463,12 +486,9 @@ class HostBackend {
         root,
         (project) => project.snoozeThread(id: id, untilMs: untilMs),
       );
-  GitBackend git(String root) => GitBackend._(
-    _projects.use(root, (project) => project.git()),
-    within: _live,
-  );
-  GitBackend listedGit(String root) =>
-      GitBackend._(_host.git(root: root), within: _live);
+  GitBackend git(String root) =>
+      ._(_projects.use(root, (project) => project.git()), within: _live);
+  GitBackend listedGit(String root) => ._(_host.git(root: root), within: _live);
   Future<List<BridgeProvider>> providers() => _host.providers();
   Future<List<BridgeProviderStatus>> providerStatuses() =>
       _host.providerStatuses();
@@ -566,26 +586,20 @@ class HostBackend {
   }
 }
 
-class ConfigurationChanges {
-  ConfigurationChanges(this._plan, this.changes);
+class ConfigurationChanges(
+  final handoff.BridgeConfigChanges _plan,
+  final List<handoff.BridgeConfigChange> changes,
+);
 
-  final handoff.BridgeConfigChanges _plan;
-  final List<handoff.BridgeConfigChange> changes;
-}
-
-class SessionBackend with HeldOpen {
-  SessionBackend._(this._live, this.id);
-
+class SessionBackend._(final Live<AgentSession> _live, final String id)
+    with HeldOpen {
   static Future<SessionBackend> _of(
     Live<Object> host,
     AgentSession session,
-  ) async => SessionBackend._(
+  ) async => ._(
     Live(session, 'This thread is no longer open.', within: host),
     await session.id(),
   );
-
-  final Live<AgentSession> _live;
-  final String id;
 
   AgentSession get _session => _live.use;
 
@@ -628,9 +642,10 @@ class SessionBackend with HeldOpen {
     compact: compact,
   );
   Future<bool> cancelSetup() => _session.cancelSetup();
+  Future<void> retrySetup(int turn) => _session.retrySetup(turn: turn);
   Future<void> stop() => _session.stop();
   Future<List<BridgeTurn>> turns() => _session.turns();
-  Future<List<BridgeFileChange>> turnChanges(
+  Future<List<BridgeDiffSection>> turnChanges(
     int from,
     int to, {
     required bool hideWhitespace,
@@ -675,14 +690,15 @@ class SessionBackend with HeldOpen {
   Future<void> editQueued(int turn, String text) =>
       _session.editQueued(turn: turn, text: text);
   Future<void> cancelQueued(int turn) => _session.cancelQueued(turn: turn);
+  bool outcomeUnknown(Object error) => callUnanswered(error: '$error');
+  Future<void> moveQueued(int turn, int? before) =>
+      _session.moveQueued(turn: turn, before: before);
   Future<String> title() => _session.title();
   Future<bool> builtIn() => _session.builtIn();
   Future<String?> worktree() => _session.worktree();
-  GitBackend git() => GitBackend._(_session.git(), within: _live);
-  GitBackend repositoryGit(String repository) => GitBackend._(
-    _session.repositoryGit(repository: repository),
-    within: _live,
-  );
+  GitBackend git() => ._(_session.git(), within: _live);
+  GitBackend repositoryGit(String repository) =>
+      ._(_session.repositoryGit(repository: repository), within: _live);
   Future<void> setBranch(String branch, {String? worktree}) =>
       _session.setBranch(branch: branch, worktree: worktree);
   Future<String> exportRecord({required String host, required String day}) =>
@@ -744,6 +760,13 @@ class SessionBackend with HeldOpen {
         connection: connection,
         message: jsonEncode(message),
       );
+  Future<String> browserDownloadSave(String tab, String id, String name) =>
+      _session.browserDownloadSave(tab: tab, id: id, name: name);
+  Future<void> browserUpload(
+    String tab,
+    String chooser,
+    List<BridgeBrowserUpload> files,
+  ) => _session.browserUpload(tab: tab, chooser: chooser, files: files);
   Future<List<BridgeAutomation>> automations() =>
       _session.automationsSubscribe();
   Stream<List<BridgeAutomation>> automationChanges() => _sessionStream(
@@ -770,6 +793,18 @@ class SessionBackend with HeldOpen {
   Future<void> openInEditor(String editor) =>
       _session.openInEditor(editor: editor);
   Future<BridgeHostResources> hostResources() => _session.hostResources();
+
+  Future<List<String>> terminals() => _session.terminals();
+
+  static var _outputViews = 0;
+
+  Stream<BridgeCommandOutput> commandOutput(int item) {
+    final view = _outputViews++;
+    return _sessionStream(
+      (session) => session.commandOutput(view: view, item: item),
+      (session) => session.commandOutputStop(view: view),
+    );
+  }
 
   Future<void> terminalOpen(
     String terminal, {
@@ -835,9 +870,8 @@ class SessionBackend with HeldOpen {
   void end() => _live.close()?.dispose();
 }
 
-class GitBackend {
-  GitBackend._(Future<GitCheckout> git, {Live<Object>? within})
-    : _live = Live(git, 'This checkout is no longer open.', within: within);
+class GitBackend._(Future<GitCheckout> git, {Live<Object>? within}) {
+  this : _live = Live(git, 'This checkout is no longer open.', within: within);
 
   GitBackend.unanswered()
     : this._(

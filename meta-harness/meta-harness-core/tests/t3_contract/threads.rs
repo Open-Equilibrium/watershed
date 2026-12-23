@@ -38,6 +38,7 @@ pub(super) async fn revert_worktree(host: &remote::Host) {
                 .diff(number, number, false)
                 .await
                 .unwrap()
+                .diff
                 .contains(&format!("+{word}"))
         );
         let changed = thread.git().status().await.unwrap().changes;
@@ -177,6 +178,31 @@ pub(super) async fn setup_and_fresh_session(host: &remote::Host) {
     assert_eq!(
         prompts,
         ["append one", "append two", "/compact", "append three"]
+    );
+
+    let (_dir, repo, _) = fixture();
+    let project = host.project(&repo).await.unwrap();
+    let blocked = repo.join(".git/worktrees");
+    std::fs::write(&blocked, "").unwrap();
+    let stuck = project
+        .start(start("append late", worktree(), Permissions::FullAccess))
+        .await
+        .unwrap();
+    let failed = wait(&stuck, |s| s.turns.iter().any(|turn| turn.retryable)).await;
+    assert!(
+        failed
+            .transcript
+            .iter()
+            .any(|item| item.kind == ItemKind::Error)
+    );
+    std::fs::remove_file(&blocked).unwrap();
+    stuck.retry_setup(failed.turns[0].number).await.unwrap();
+    let done = wait(&stuck, completed(1)).await;
+    assert!(!done.turns[0].retryable);
+    assert!(
+        done.transcript
+            .iter()
+            .all(|item| item.kind != ItemKind::Error)
     );
 }
 

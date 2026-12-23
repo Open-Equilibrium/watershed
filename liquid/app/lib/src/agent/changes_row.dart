@@ -8,13 +8,11 @@ import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'session_card_rows.dart';
 
-class ChangesRow extends StatelessWidget {
-  const ChangesRow({super.key, required this.state, this.onOpen});
-
-  final SessionState state;
-
-  final ValueChanged<DiffScope>? onOpen;
-
+class const ChangesRow({
+  super.key,
+  required final SessionState state,
+  final ValueChanged<DiffScope>? onOpen,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ValueListenableBuilder<GitState>(
     valueListenable: state.thread.git,
@@ -56,7 +54,7 @@ class ChangesRow extends StatelessWidget {
                 child: Text(
                   label,
                   maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+                  overflow: .ellipsis,
                   style: smallStyle(ws.textMuted, WsMetrics.fwRegular),
                 ),
               ),
