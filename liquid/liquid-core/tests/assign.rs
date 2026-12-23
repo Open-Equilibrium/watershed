@@ -88,6 +88,23 @@ impl Tickets {
         tickets
     }
 
+    fn on_another_device(self) -> Self {
+        let mut here = self.w.into_store();
+        let documents = [
+            Document::Workspace,
+            Document::Area(self.area.clone()),
+            Document::Table(self.table.clone()),
+        ];
+        let documents = documents.map(|document| {
+            let bytes = here.chunks(&document).unwrap().concat();
+            (document, bytes)
+        });
+        Self {
+            w: Workspace::open(MemoryStore::holding(documents.into())).unwrap(),
+            ..self
+        }
+    }
+
     fn assign(&self) -> Assign {
         Assign {
             host: HOST.into(),
@@ -709,6 +726,20 @@ fn only_a_person_on_this_device_switches_it_on() {
     let synced = MemoryStore::holding(vec![(Document::Workspace, workspace)]);
     let mut elsewhere = Workspace::open(synced).unwrap();
     assert!(!elsewhere.automations().unwrap()[0].on);
+}
+
+#[test]
+fn what_is_off_on_this_device_stays_off_without_its_agent() {
+    let mut t = Tickets::on().on_another_device();
+    assert!(!t.stored().on);
+    let mut setup = t.stored().setup;
+    setup.steps.remove(0);
+    t.change(setup);
+    assert!(!t.stored().on);
+    assert!(t.press().is_empty());
+    assert_eq!(t.cell(&t.status.clone()), Empty);
+    t.switch(true);
+    assert_eq!(t.press().len(), 1);
 }
 
 #[test]

@@ -568,10 +568,14 @@ impl<S: Store> Workspace<S> {
     ) -> Result<Written, Error> {
         self.check(setup)?;
         let mut written = written();
+        let off = !self.automation(automation)?.on && setup.assigns().is_none();
         let setup = encode(&self.with_agent_field(setup, &mut written)?)?;
         let doc = self.doc(&Document::Workspace)?;
         let entry = entry(doc, automation)?;
         doc.put(&entry, SETUP, setup)?;
+        if off {
+            doc.put(&entry, ON, false)?;
+        }
         if doc.get(&entry, ATTENTION)?.is_some() {
             doc.delete(&entry, ATTENTION)?;
         }
