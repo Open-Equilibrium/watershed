@@ -11,6 +11,7 @@ import '../../controls.dart';
 import '../../theme/icons.dart';
 import '../../theme/theme.dart';
 import '../../theme/tokens.g.dart';
+import '../browser_address_text.dart';
 
 const _tabTop = WsMetrics.space2;
 const _closeSize = 20.0;
@@ -20,6 +21,7 @@ const _tabShape = RoundedRectangleBorder(
 
 typedef SlidingTab = ({
   String title,
+  bool address,
   bool preview,
   String? status,
   ({bool muted, VoidCallback toggle})? sound,
@@ -419,74 +421,73 @@ class _TabState extends State<_Tab> {
     );
   }
 
-  Widget _body(
-    WsPalette ws,
-    SlidingTab look, {
-    required bool closes,
-  }) => Padding(
-    padding: const EdgeInsets.only(bottom: WsMetrics.space2),
-    child: FocusRing(
-      shown: _focused,
-      shape: _tabShape,
-      child: DecoratedBox(
-        decoration: ShapeDecoration(
-          shape: _tabShape,
-          color: widget.picked || widget.selected && !widget.joined
-              ? ws.selected
-              : _hovered && !widget.selected
-              ? ws.hover
-              : null,
-        ),
-        child: Padding(
-          padding: const EdgeInsetsDirectional.only(
-            start: WsMetrics.space4,
-            end: WsMetrics.space2,
+  Widget _body(WsPalette ws, SlidingTab look, {required bool closes}) {
+    final style = compactStyle(widget.selected ? ws.text : ws.textMuted)
+        .copyWith(fontStyle: look.preview ? FontStyle.italic : null);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: WsMetrics.space2),
+      child: FocusRing(
+        shown: _focused,
+        shape: _tabShape,
+        child: DecoratedBox(
+          decoration: ShapeDecoration(
+            shape: _tabShape,
+            color: widget.picked || widget.selected && !widget.joined
+                ? ws.selected
+                : _hovered && !widget.selected
+                ? ws.hover
+                : null,
           ),
-          child: Stack(
-            alignment: AlignmentDirectional.centerEnd,
-            children: [
-              Row(
-                children: [
-                  ExcludeSemantics(
-                    child: SizedBox(
-                      width: WsMetrics.iconMd,
-                      child: Center(child: look.icon(context, widget.selected)),
-                    ),
-                  ),
-                  if (look.sound case final sound?)
-                    _TabSound(title: look.title, sound: sound)
-                  else
-                    const SizedBox(width: WsMetrics.space3),
-                  Expanded(
-                    child: ExcludeSemantics(
-                      child: Text(
-                        look.title,
-                        maxLines: 1,
-                        softWrap: false,
-                        overflow: TextOverflow.ellipsis,
-                        style:
-                            compactStyle(
-                              widget.selected ? ws.text : ws.textMuted,
-                            ).copyWith(
-                              fontStyle: look.preview ? FontStyle.italic : null,
-                            ),
+          child: Padding(
+            padding: const EdgeInsetsDirectional.only(
+              start: WsMetrics.space4,
+              end: WsMetrics.space2,
+            ),
+            child: Stack(
+              alignment: AlignmentDirectional.centerEnd,
+              children: [
+                Row(
+                  children: [
+                    ExcludeSemantics(
+                      child: SizedBox(
+                        width: WsMetrics.iconMd,
+                        child: Center(
+                          child: look.icon(context, widget.selected),
+                        ),
                       ),
                     ),
-                  ),
-                  SizedBox(width: closes ? _closeSize : WsMetrics.space2),
-                ],
-              ),
-              _CloseTab(
-                title: look.title,
-                shown: closes,
-                onPressed: widget.onClose,
-              ),
-            ],
+                    if (look.sound case final sound?)
+                      _TabSound(title: look.title, sound: sound)
+                    else
+                      const SizedBox(width: WsMetrics.space3),
+                    Expanded(
+                      child: ExcludeSemantics(
+                        child: look.address
+                            ? BrowserAddressText(look.title, style: style)
+                            : Text(
+                                look.title,
+                                maxLines: 1,
+                                softWrap: false,
+                                overflow: TextOverflow.ellipsis,
+                                style: style,
+                              ),
+                      ),
+                    ),
+                    SizedBox(width: closes ? _closeSize : WsMetrics.space2),
+                  ],
+                ),
+                _CloseTab(
+                  title: look.title,
+                  shown: closes,
+                  onPressed: widget.onClose,
+                ),
+              ],
+            ),
           ),
         ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 class _TabSound extends StatelessWidget {

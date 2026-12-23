@@ -845,6 +845,7 @@ class LiquidIconButton extends StatelessWidget {
     required this.onPressed,
     this.semanticsLabel,
     this.caption,
+    this.mark,
     this.on = false,
     this.spinning = false,
     this.disabledReason,
@@ -859,6 +860,7 @@ class LiquidIconButton extends StatelessWidget {
   final VoidCallback? onPressed;
   final String? semanticsLabel;
   final String? caption;
+  final IconData? mark;
   final bool on;
   final bool spinning;
   final String? disabledReason;
@@ -894,6 +896,16 @@ class LiquidIconButton extends StatelessWidget {
             alignment: Alignment.center,
             children: [
               spinning ? _Spin(child: glyph) : glyph,
+              if (mark case final mark?)
+                Positioned(
+                  right: 0,
+                  top: 0,
+                  child: Icon(
+                    mark,
+                    size: WsMetrics.fsCaption,
+                    color: ws.warning,
+                  ),
+                ),
               if (caption case final caption?)
                 Positioned(
                   right: 0,

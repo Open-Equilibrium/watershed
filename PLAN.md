@@ -12,7 +12,7 @@ Validate orchestration with technical teams first, then adopt the [integrated wo
 
 Follow ADR-0350 for Liquid's agent surface.
 
-- **Browser.** For screen recording, choose between WebKit snapshots and ScreenCaptureKit with macOS Screen Recording permission. Browser profiles are a potential feature, not scheduled: they need a WebKit data store per profile, which `webview_flutter` does not offer, so an own or forked plugin.
+- **Browser.** For screen recording, choose between WebKit snapshots and ScreenCaptureKit with macOS Screen Recording permission.
 - **Right panel.** The Devices tab.
 - **Voice and files.** Add T3's microphone and speech models to composer and annotation editor. Resolve [Office previews](docs/decisions/open-decisions.html#d-123). EPUB, archive and SQLite previews are potential features, not scheduled: each needs a dependency the maintainer approves.
 - **File editor.** Lay a file out line by line. Today every key colors the whole file and lays it out twice as one paragraph: 118 ms per key at 5,000 lines (158 kB).

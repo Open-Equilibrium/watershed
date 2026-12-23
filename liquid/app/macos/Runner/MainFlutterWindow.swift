@@ -5,8 +5,6 @@ import Network
 import PDFKit
 import ServiceManagement
 import Vision
-import WebKit
-import webview_flutter_wkwebview
 
 class MainFlutterWindow: NSWindow {
   private var notifications: ThreadNotifications?
@@ -48,14 +46,7 @@ class MainFlutterWindow: NSWindow {
     FlutterMethodChannel(
       name: "liquid/ink", binaryMessenger: flutterViewController.engine.binaryMessenger
     ).setMethodCallHandler(recognizeInk)
-    browserChannel = FlutterMethodChannel(
-      name: "liquid/browser", binaryMessenger: flutterViewController.engine.binaryMessenger)
-    browserChannel?.setMethodCallHandler { [weak flutterViewController] call, result in
-      guard let registry = flutterViewController else {
-        return result(FlutterError(code: "gone", message: "The window closed.", details: nil))
-      }
-      browserCall(call, registry: registry, result: result)
-    }
+    BrowserChannel.register(with: flutterViewController.registrar(forPlugin: "LiquidBrowser"))
     watchAccessibility(
       FlutterMethodChannel(
         name: "liquid/accessibility",
@@ -656,99 +647,4 @@ private func openFilesOrFolders(_ call: FlutterMethodCall, _ result: @escaping F
   panel.begin { response in
     result(response == .OK ? panel.urls.map { $0.path } : nil)
   }
-}
-
-private var browserChannel: FlutterMethodChannel?
-private let separates = SeparatePreviews { id in
-  browserChannel?.invokeMethod("separateClosed", arguments: ["id": id])
-}
-
-private func browserCall(
-  _ call: FlutterMethodCall, registry: FlutterPluginRegistry, result: @escaping FlutterResult
-) {
-  guard let args = call.arguments as? [String: Any], let id = args["id"] as? Int64,
-    let webView = FWFWebViewFlutterWKWebViewExternalAPI.webView(
-      forIdentifier: id, withPluginRegistry: registry)
-  else {
-    return result(FlutterError(code: "no-view", message: "The page has no view.", details: nil))
-  }
-  switch call.method {
-  case "guard":
-    guardBrowser(webView) { request in
-      browserChannel?.invokeMethod("request", arguments: request.arguments(id: id))
-    }
-    listenToPage(webView) { on in
-      browserChannel?.invokeMethod("audible", arguments: ["id": id, "on": on])
-    }
-    result(nil)
-  case "download":
-    if let address = args["url"] as? String, let url = URL(string: address) {
-      browserGuard(of: webView)?.start(url)
-    }
-    result(nil)
-  case "focus":
-    focusPage(webView)
-    result(nil)
-  case "appearance":
-    switch args["scheme"] as? String {
-    case "light": webView.appearance = NSAppearance(named: .aqua)
-    case "dark": webView.appearance = NSAppearance(named: .darkAqua)
-    default: webView.appearance = nil
-    }
-    result(nil)
-  case "mute":
-    guard mutePage(webView, args["on"] as? Bool == true) else {
-      return result(
-        FlutterError(code: "mute", message: "This macOS cannot mute a page.", details: nil))
-    }
-    result(nil)
-  case "separate":
-    if args["open"] as? Bool == true {
-      separates.open(webView, id: id, title: args["title"] as? String) { failure in
-        result(failure.map { FlutterError(code: "separate", message: $0, details: nil) })
-      }
-    } else {
-      separates.close(id)
-      result(nil)
-    }
-  case "snapshot":
-    let configuration = WKSnapshotConfiguration()
-    if let crop = args["rect"] as? [Double], crop.count == 4 {
-      let visible = CGRect(x: crop[0], y: crop[1], width: crop[2], height: crop[3])
-        .intersection(webView.bounds)
-      if visible.isNull || visible.isEmpty {
-        return result(
-          FlutterError(
-            code: "snapshot", message: "The marked area is not on screen.", details: nil))
-      }
-      configuration.rect = visible
-    }
-    webView.takeSnapshot(with: configuration) { image, error in
-      guard let image, let png = pngOnWhite(image) else {
-        return result(
-          FlutterError(
-            code: "snapshot",
-            message: error?.localizedDescription ?? "WebKit returned no picture.",
-            details: nil))
-      }
-      result(FlutterStandardTypedData(bytes: png))
-    }
-  default:
-    result(FlutterMethodNotImplemented)
-  }
-}
-
-private func pngOnWhite(_ image: NSImage) -> Data? {
-  guard let picture = image.cgImage(forProposedRect: nil, context: nil, hints: nil),
-    let space = CGColorSpace(name: CGColorSpace.sRGB),
-    let context = CGContext(
-      data: nil, width: picture.width, height: picture.height, bitsPerComponent: 8,
-      bytesPerRow: 0, space: space, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)
-  else { return nil }
-  let frame = CGRect(x: 0, y: 0, width: picture.width, height: picture.height)
-  context.setFillColor(.white)
-  context.fill(frame)
-  context.draw(picture, in: frame)
-  guard let flat = context.makeImage() else { return nil }
-  return NSBitmapImageRep(cgImage: flat).representation(using: .png, properties: [:])
 }

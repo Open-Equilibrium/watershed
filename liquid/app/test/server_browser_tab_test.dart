@@ -521,7 +521,7 @@ void main() {
     await tester.pumpAndSettle();
     await typeInto(tester, address, 'half typed');
     await key(tester, LogicalKeyboardKey.escape);
-    expectOne(find.text('https://a.dev/'));
+    expectOne(find.widgetWithText(TextField, 'https://a.dev/'));
     session.browserInputs.clear();
     await chord(tester, LogicalKeyboardKey.metaLeft, LogicalKeyboardKey.keyR);
     expect(

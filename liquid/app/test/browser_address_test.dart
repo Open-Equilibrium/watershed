@@ -4,8 +4,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/browser/browser_address.dart';
 import 'package:liquid/src/browser/browser_defaults.dart';
 import 'package:liquid/src/browser/browser_viewport.dart';
-import 'package:liquid/src/browser/browser_webkit.dart';
-import 'package:webview_flutter/webview_flutter.dart';
 
 void main() {
   test('the relay recognizes loopback aliases without taking other hosts', () {
@@ -46,36 +44,6 @@ void main() {
       throwsFormatException,
     );
     expect(() => browserAddressOf('file:///etc/hosts'), throwsFormatException);
-  });
-
-  test('the browser may show only web pages and about:blank', () {
-    expect(browserMayShow(Uri.parse('https://example.com')), isTrue);
-    expect(browserMayShow(Uri.parse('http://localhost:5173')), isTrue);
-    expect(browserMayShow(Uri.parse('about:blank')), isTrue);
-    expect(browserMayShow(Uri.parse('file:///etc/hosts')), isFalse);
-    expect(browserMayShow(Uri.parse('mailto:a@example.com')), isFalse);
-  });
-
-  test('the browser navigates a page and its frames to web pages only', () {
-    for (final isMainFrame in [true, false]) {
-      for (final (url, decision) in [
-        ('https://example.com/docs', NavigationDecision.navigate),
-        ('http://localhost:5173/', NavigationDecision.navigate),
-        ('about:blank', NavigationDecision.navigate),
-        ('file:///etc/hosts', NavigationDecision.prevent),
-        ('data:text/html,hi', NavigationDecision.prevent),
-        ('javascript:alert(1)', NavigationDecision.prevent),
-        ('http://[broken', NavigationDecision.prevent),
-      ]) {
-        expect(
-          browserNavigation(
-            NavigationRequest(url: url, isMainFrame: isMainFrame),
-          ),
-          decision,
-          reason: '$url main frame: $isMainFrame',
-        );
-      }
-    }
   });
 
   test('words go to the chosen search engine, a custom one only where its '

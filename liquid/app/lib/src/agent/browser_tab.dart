@@ -24,8 +24,8 @@ import '../workspace/document_find.dart';
 import 'browser_annotation_box.dart';
 import 'browser_capture_toast.dart';
 import 'browser_device_frame.dart';
-import 'browser_device_handles.dart';
 import 'browser_device_toolbar.dart';
+import 'browser_dialog_card.dart';
 import 'browser_empty.dart';
 import 'browser_page_cards.dart';
 import 'browser_unreachable.dart';
@@ -98,7 +98,6 @@ class _BrowserTabState extends State<BrowserTab> {
   final _findText = TextEditingController();
   final _findFocus = FocusNode(debugLabel: 'browser find');
   final _annotateFocus = FocusNode(debugLabel: 'browser annotate');
-  final _deviceScroll = DeviceScroll();
   final _bodyKey = GlobalKey();
   final _pageKey = GlobalKey();
   var _finding = false;
@@ -112,9 +111,10 @@ class _BrowserTabState extends State<BrowserTab> {
   void initState() {
     super.initState();
     widget.page.addListener(_pageChanged);
+    _focus.addListener(_leftAddress);
     _listenPage();
     _showPageAddress();
-    _resume(relayChanged: true);
+    _resumeSoon(relayChanged: true);
   }
 
   @override
@@ -135,7 +135,7 @@ class _BrowserTabState extends State<BrowserTab> {
       }
     }
     if (relayChanged) _closeRelay();
-    if (pageChanged || relayChanged) _resume(relayChanged: relayChanged);
+    if (pageChanged || relayChanged) _resumeSoon(relayChanged: relayChanged);
   }
 
   @override
@@ -152,7 +152,6 @@ class _BrowserTabState extends State<BrowserTab> {
     _findText.dispose();
     _findFocus.dispose();
     _annotateFocus.dispose();
-    _deviceScroll.dispose();
     super.dispose();
   }
 
@@ -164,8 +163,16 @@ class _BrowserTabState extends State<BrowserTab> {
     if (relay != null) _closeOn(relay);
   }
 
-  Future<void> _openRelay(SessionBackend relay, Uri address) async {
+  Future<void> _openRelay(
+    SessionBackend relay,
+    Uri address, {
+    required bool person,
+    bool pastCache = false,
+  }) async {
     final page = widget.page;
+    final shown = page.unloadedUrl == null && page.status.url == address;
+    final renews = pastCache && shown && page.status.failure == null;
+    if (person && page.unloadedUrl == null && !shown) page.wish(address);
     try {
       await relay.previewOpen(address.port);
     } catch (error) {
@@ -181,10 +188,14 @@ class _BrowserTabState extends State<BrowserTab> {
     }
     if (!identical(_relayed, relay)) _closeRelay();
     _relayed = relay;
-    await page.load(address);
+    await (renews ? page.hardReload() : page.load(address, person: person));
   }
 
   Uri? _handedOver;
+
+  void _leftAddress() {
+    if (!_focus.hasFocus) _showPageAddress();
+  }
 
   void _pageChanged() {
     final unloaded = widget.page.unloadedUrl;
@@ -195,16 +206,27 @@ class _BrowserTabState extends State<BrowserTab> {
     final status = _status;
     final url = status.url;
     if (url != null &&
+        !widget.page.incognito &&
+        widget.defaults.profiles.has(widget.page.profile) &&
+        status.wished == null &&
         !status.loading &&
         status.failure == null &&
         (url.isScheme('http') || url.isScheme('https'))) {
-      widget.history.visit(url, status.title, DateTime.now());
+      widget.history.visit(
+        url,
+        status.title,
+        DateTime.now(),
+        profile: widget.page.profile,
+      );
     }
     setState(() {});
   }
 
   void _showPageAddress() {
-    writeText(_address, TextEditingValue(text: _status.url?.toString() ?? ''));
+    writeText(
+      _address,
+      TextEditingValue(text: _status.address?.toString() ?? ''),
+    );
   }
 
   bool _viaRelay(Uri address) => widget.remote && browserIsLoopback(address);
@@ -212,13 +234,22 @@ class _BrowserTabState extends State<BrowserTab> {
   bool _mayLoad(Uri address) =>
       !_viaRelay(address) || widget.page.mayRelay(address);
 
+  void _resumeSoon({required bool relayChanged}) {
+    final page = widget.page;
+    scheduleMicrotask(() {
+      if (mounted && identical(page, widget.page)) {
+        _resume(relayChanged: relayChanged);
+      }
+    });
+  }
+
   void _resume({required bool relayChanged}) {
     _handedOver = widget.page.unloadedUrl;
-    final url = _status.url;
+    final url = widget.page.target;
     if (url == null || !_mayLoad(url)) return;
     if (_viaRelay(url) && widget.relay == null) return;
     if (widget.page.unloadedUrl != null || (relayChanged && _viaRelay(url))) {
-      _load(url);
+      _load(url, person: widget.page.opening);
     }
   }
 
@@ -229,19 +260,21 @@ class _BrowserTabState extends State<BrowserTab> {
       return;
     }
     widget.page.allowRelay(relayed ? address : null);
-    _load(address);
+    _load(address, person: true);
   }
 
-  void _load(Uri address) {
+  void _load(Uri address, {required bool person}) {
     if (_viaRelay(address)) {
-      if (widget.relay case final relay?) unawaited(_openRelay(relay, address));
+      if (widget.relay case final relay?) {
+        unawaited(_openRelay(relay, address, person: person));
+      }
     } else {
-      unawaited(widget.page.load(address));
+      unawaited(widget.page.load(address, person: person));
     }
   }
 
   void _openFind() {
-    if (widget.page.status.url == null) return;
+    if (widget.page.target == null) return;
     if (!_finding) {
       _findText.clear();
       setState(() => _finding = true);
@@ -296,7 +329,7 @@ class _BrowserTabState extends State<BrowserTab> {
       case BrowserShortcut.find:
         _openFind();
       case BrowserShortcut.reload:
-        if (_status.url != null) _reload();
+        if (widget.page.target != null) _reload();
       case BrowserShortcut.address:
         _focusAddress();
     }
@@ -310,17 +343,19 @@ class _BrowserTabState extends State<BrowserTab> {
     );
   }
 
-  Future<void> _hardReload() async {
-    final BrowserTab(:page, :relay) = widget;
-    final url = _status.url;
-    if (url != null && relay != null && _viaRelay(url)) page.allowRelay(url);
-    await page.clearCache();
-    if (!mounted ||
-        !identical(page, widget.page) ||
-        !identical(relay, widget.relay)) {
-      return;
+  void _hardReload() {
+    final url = widget.page.target;
+    if (url == null) return;
+    if (_viaRelay(url)) {
+      final relay = widget.relay;
+      if (relay == null) return widget.onError(_noSession);
+      widget.page.allowRelay(url);
+      unawaited(_openRelay(relay, url, person: true, pastCache: true));
+    } else if (_mustLoad) {
+      _load(url, person: true);
+    } else {
+      unawaited(widget.page.hardReload());
     }
-    _reload();
   }
 
   String? _captured;
@@ -351,7 +386,7 @@ class _BrowserTabState extends State<BrowserTab> {
   }
 
   Future<void> _inspect() async {
-    if (await widget.page.inspect() && mounted) {
+    if (await widget.page.inspect() == false && mounted) {
       widget.onInfo(browserInspectHint);
     }
   }
@@ -361,22 +396,32 @@ class _BrowserTabState extends State<BrowserTab> {
     final body = _bodyKey.currentContext?.size ?? const Size(1024, 768);
     widget.page.setViewport(
       viewport == null
-          ? widget.defaults.viewport ?? responsiveDeviceViewport(body)
+          ? widget.defaults.viewport ??
+                responsiveDeviceViewport(body, zoom: widget.page.zoom)
           : null,
     );
   }
 
   Widget _page(DeviceViewport? viewport) {
+    final page = widget.page;
     final view = KeyedSubtree(
       key: _pageKey,
-      child: BrowserPageView(page: widget.page),
+      child: BrowserPageView(
+        page: page,
+        layoutWidth: viewport == null ? null : page.layoutSize.width,
+      ),
     );
     return viewport == null
-        ? view
+        ? LayoutBuilder(
+            builder: (context, box) {
+              page.shownAt(box.biggest);
+              return view;
+            },
+          )
         : DeviceViewportFrame(
             viewport: viewport,
-            onChanged: widget.page.setViewport,
-            scroll: _deviceScroll,
+            zoom: page.zoom,
+            onChanged: page.setViewport,
             child: view,
           );
   }
@@ -391,9 +436,11 @@ class _BrowserTabState extends State<BrowserTab> {
 
   void _step(int by) => unawaited(widget.page.stepFind(forward: by > 0));
 
+  bool get _mustLoad => _status.failure != null || _status.url == null;
+
   void _refresh() {
-    final url = _status.url;
-    if (url != null && (_viaRelay(url) || _status.failure != null)) {
+    final url = widget.page.target;
+    if (url != null && (_viaRelay(url) || _mustLoad)) {
       _open(url);
       return;
     }
@@ -401,11 +448,9 @@ class _BrowserTabState extends State<BrowserTab> {
   }
 
   void _reload() {
-    final url = _status.url;
-    if (url != null &&
-        _mayLoad(url) &&
-        (_viaRelay(url) || _status.failure != null)) {
-      _load(url);
+    final url = widget.page.target;
+    if (url != null && _mayLoad(url) && (_viaRelay(url) || _mustLoad)) {
+      _load(url, person: true);
     } else if (widget.page.unloadedUrl == null) {
       unawaited(widget.page.reload());
     }
@@ -424,11 +469,12 @@ class _BrowserTabState extends State<BrowserTab> {
 
   @override
   Widget build(BuildContext context) {
-    final url = _status.url;
+    final url = widget.page.target;
     final loading = _status.loading;
     final found = widget.page.found;
     final viewport = widget.page.viewport;
     final failure = _status.failure;
+    final profiles = widget.defaults.profiles;
     MenuRow onPage(
       ValueChanged<VoidCallback> choose,
       String label,
@@ -477,6 +523,11 @@ class _BrowserTabState extends State<BrowserTab> {
                       : _refresh,
                   address: _address,
                   focus: _focus,
+                  note: _status.wished == null
+                      ? null
+                      : loading
+                      ? 'Opening'
+                      : 'Not open',
                   onKeyEvent: _key,
                   onError: widget.onError,
                   navigate: (url) {
@@ -486,6 +537,8 @@ class _BrowserTabState extends State<BrowserTab> {
                   search: widget.defaults.searchTemplate,
                   listenable: widget.page,
                   actions: [
+                    if (widget.page.profile != profiles.start)
+                      _ProfileBadge(profiles.nameOf(widget.page.profile)),
                     LiquidIconButton(
                       key: const Key('browser open'),
                       icon: LucideIcons.externalLink,
@@ -518,9 +571,9 @@ class _BrowserTabState extends State<BrowserTab> {
                       icon: LucideIcons.camera,
                       tooltip: 'Capture screenshot',
                       disabledReason: openPageFirst,
-                      onPressed: url == null || _capturing
+                      onPressed: _status.url == null || _capturing
                           ? null
-                          : () => unawaited(_capture(url)),
+                          : () => unawaited(_capture(_status.url!)),
                     ),
                     if (widget.onFloat case final float?)
                       LiquidIconButton(
@@ -542,11 +595,7 @@ class _BrowserTabState extends State<BrowserTab> {
                       key: const Key('browser find'),
                       detail: Fixed.browserFind.display,
                     ),
-                    onPage(
-                      choose,
-                      'Hard reload',
-                      () => unawaited(_hardReload()),
-                    ),
+                    onPage(choose, 'Hard reload', _hardReload),
                     onPage(
                       choose,
                       'Open DevTools',
@@ -583,6 +632,7 @@ class _BrowserTabState extends State<BrowserTab> {
                         page: widget.page,
                         enabled: url != null,
                       ),
+                      profile: profiles.nameOf(widget.page.profile),
                       clearCookies: () => unawaited(widget.page.clearCookies()),
                       clearCache: () => unawaited(widget.page.clearCache()),
                     ),
@@ -610,16 +660,17 @@ class _BrowserTabState extends State<BrowserTab> {
                   if (url == null)
                     BrowserEmpty(
                       history: widget.history,
+                      profile: widget.page.profile,
                       servers: widget.servers,
                       onOpen: _open,
                     )
                   else
                     _page(viewport),
-                  if (url != null &&
-                      widget.page.unloadedUrl != null &&
-                      !_mayLoad(url))
+                  if (widget.page.unloadedUrl case final url?)
                     Positioned.fill(
-                      child: BrowserWaiting(url: url, onOpen: () => _open(url)),
+                      child: _mayLoad(url)
+                          ? ColoredBox(color: context.ws.card)
+                          : BrowserWaiting(url: url, onOpen: () => _open(url)),
                     ),
                   if (url != null && failure != null && !loading)
                     Positioned.fill(
@@ -723,6 +774,10 @@ class _BrowserTabState extends State<BrowserTab> {
                         onClose: _closeFind,
                       ),
                     ),
+                  if (widget.page.dialog != null)
+                    Positioned.fill(
+                      child: BrowserDialogCard(page: widget.page),
+                    ),
                 ],
               ),
             ),
@@ -780,9 +835,10 @@ class BrowserOffers extends StatelessWidget {
 }
 
 class BrowserPageView extends StatelessWidget {
-  const BrowserPageView({super.key, required this.page});
+  const BrowserPageView({super.key, required this.page, this.layoutWidth});
 
   final BrowserPage page;
+  final double? layoutWidth;
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
@@ -805,6 +861,59 @@ class BrowserPageView extends StatelessWidget {
               ],
             ),
           )
-        : page.view,
+        : _LaidOutPage(page: page, width: layoutWidth),
   );
+}
+
+class _LaidOutPage extends StatefulWidget {
+  const _LaidOutPage({required this.page, required this.width});
+
+  final BrowserPage page;
+  final double? width;
+
+  @override
+  State<_LaidOutPage> createState() => _LaidOutPageState();
+}
+
+class _LaidOutPageState extends State<_LaidOutPage> {
+  @override
+  void initState() {
+    super.initState();
+    widget.page.layOut(widget.width);
+  }
+
+  @override
+  void didUpdateWidget(_LaidOutPage old) {
+    super.didUpdateWidget(old);
+    widget.page.layOut(widget.width);
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.page.view;
+}
+
+class _ProfileBadge extends StatelessWidget {
+  const _ProfileBadge(this.name);
+
+  final String name;
+
+  @override
+  Widget build(BuildContext context) {
+    final ws = context.ws;
+    return Tooltip(
+      message: name,
+      child: Container(
+        key: const Key('browser profile'),
+        constraints: const BoxConstraints(maxWidth: 112),
+        padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space2),
+        decoration: roundedBox(null, border: ws.borderStrong),
+        child: Text(
+          name,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: smallStyle(ws.textMuted),
+        ),
+      ),
+    );
+  }
 }

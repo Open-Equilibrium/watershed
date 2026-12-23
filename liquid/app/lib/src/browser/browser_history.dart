@@ -1,43 +1,56 @@
 import 'package:flutter/foundation.dart';
 
+import 'browser_profiles.dart';
+
 const browserHistoryMax = 50;
 const browserHistoryProjects = 20;
 const browserRecentShown = 8;
 const _maxUrl = 2048;
 const _maxTitle = 512;
 
-typedef BrowserVisit = ({Uri url, String? title, DateTime at});
+typedef BrowserVisit = ({Uri url, String? title, DateTime at, String profile});
 
 class BrowserHistory extends ChangeNotifier {
   final _visits = <BrowserVisit>[];
 
   int get length => _visits.length;
 
-  List<BrowserVisit> get recent =>
-      List.unmodifiable(_visits.take(browserRecentShown));
+  List<BrowserVisit> recent(String profile) => List.unmodifiable(
+    _visits.where((visit) => visit.profile == profile).take(browserRecentShown),
+  );
 
-  void visit(Uri url, String? title, DateTime at) {
+  void visit(Uri url, String? title, DateTime at, {required String profile}) {
     if (url.toString().length > _maxUrl) return;
     final shown = title == null || title.length <= _maxTitle
         ? title
         : title.substring(0, _maxTitle);
+    bool same(BrowserVisit visit) =>
+        visit.url == url && visit.profile == profile;
     final top = _visits.firstOrNull;
-    if (top != null &&
-        top.url == url &&
-        (shown == null || top.title == shown)) {
+    if (top != null && same(top) && (shown == null || top.title == shown)) {
       return;
     }
-    final known = _visits.where((visit) => visit.url == url).firstOrNull;
+    final known = _visits.where(same).firstOrNull;
     _visits
-      ..removeWhere((visit) => visit.url == url)
-      ..insert(0, (url: url, title: shown ?? known?.title, at: at));
+      ..removeWhere(same)
+      ..insert(0, (
+        url: url,
+        title: shown ?? known?.title,
+        at: at,
+        profile: profile,
+      ));
     if (_visits.length > browserHistoryMax) _visits.removeLast();
     notifyListeners();
   }
 
-  void remove(Uri url) {
+  void remove(BrowserVisit gone) =>
+      _drop((visit) => visit.url == gone.url && visit.profile == gone.profile);
+
+  void forget(String profile) => _drop((visit) => visit.profile == profile);
+
+  void _drop(bool Function(BrowserVisit visit) gone) {
     final before = _visits.length;
-    _visits.removeWhere((visit) => visit.url == url);
+    _visits.removeWhere(gone);
     if (_visits.length != before) notifyListeners();
   }
 
@@ -47,6 +60,7 @@ class BrowserHistory extends ChangeNotifier {
         'url': visit.url.toString(),
         'title': ?visit.title,
         'at': visit.at.toUtc().toIso8601String(),
+        'profile': visit.profile,
       },
   ];
 
@@ -67,7 +81,11 @@ class BrowserHistory extends ChangeNotifier {
         final String text when text.length <= _maxTitle => text,
         _ => null,
       };
-      _visits.add((url: url, title: title, at: at));
+      final profile = switch (visit['profile']) {
+        final String id => id,
+        _ => BrowserProfile.standard.id,
+      };
+      _visits.add((url: url, title: title, at: at, profile: profile));
     }
   }
 }
@@ -89,6 +107,12 @@ class BrowserHistories {
   void _trim() {
     while (_byProject.length > browserHistoryProjects) {
       _byProject.remove(_byProject.keys.first)?.dispose();
+    }
+  }
+
+  void forget(String profile) {
+    for (final history in [..._byProject.values]) {
+      history.forget(profile);
     }
   }
 
