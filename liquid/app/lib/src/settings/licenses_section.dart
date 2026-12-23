@@ -20,6 +20,7 @@ const _bundled = {
   'Ghostty': ['licenses/LICENSE-ghostty'],
   'Liquid Serif': ['fonts/LICENSE-liquid-serif'],
   'Lucide': ['fonts/LICENSE-lucide'],
+  'pele': ['licenses/LICENSE-pele'],
   'rough.js': ['licenses/LICENSE-roughjs'],
 };
 

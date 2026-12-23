@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../agent/diagram_picture.dart';
 import '../controls.dart';
 import '../copied.dart';
 import '../theme/icons.dart';
@@ -49,12 +50,14 @@ class ChatCode extends StatefulWidget {
     required this.code,
     required this.language,
     required this.runnable,
+    this.toggle,
     required this.child,
   });
 
   final String code;
   final String language;
   final bool runnable;
+  final Widget? toggle;
   final Widget child;
 
   @override
@@ -96,6 +99,7 @@ class _ChatCodeState extends State<ChatCode> {
                 tooltip: 'Run in terminal',
                 onPressed: () => scope.onRun(command),
               ),
+            ?widget.toggle,
             CopyButton(
               label: 'Copy code',
               copy: () => writeClipboard(widget.code),
@@ -112,6 +116,74 @@ class _ChatCodeState extends State<ChatCode> {
             child: widget.child,
           ),
       ],
+    );
+  }
+}
+
+class ChatDiagram extends StatefulWidget {
+  const ChatDiagram({
+    super.key,
+    required this.source,
+    required this.found,
+    required this.framed,
+    required this.child,
+  });
+
+  final String source;
+  final bool found;
+  final Widget Function(Widget code) framed;
+  final Widget child;
+
+  @override
+  State<ChatDiagram> createState() => _ChatDiagramState();
+}
+
+class _ChatDiagramState extends State<ChatDiagram> {
+  late var _code = widget.found;
+
+  @override
+  void didUpdateWidget(ChatDiagram old) {
+    super.didUpdateWidget(old);
+    if (widget.found && !old.found) _code = true;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final toggle = LiquidIconButton(
+      icon: _code ? LucideIcons.workflow : LucideIcons.code,
+      tooltip: _code ? 'Show diagram' : 'Show code',
+      onPressed: () => setState(() => _code = !_code),
+    );
+    if (_code) {
+      return widget.framed(
+        ChatCode(
+          code: widget.source,
+          language: 'mermaid',
+          runnable: false,
+          toggle: toggle,
+          child: widget.child,
+        ),
+      );
+    }
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: WsMetrics.space2),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.end,
+            children: [
+              toggle,
+              CopyButton(
+                label: 'Copy code',
+                copy: () => writeClipboard(widget.source),
+                onError: ChatCodeScope.of(context)?.onError,
+              ),
+            ],
+          ),
+          DiagramPicture(source: widget.source, code: widget.child),
+        ],
+      ),
     );
   }
 }

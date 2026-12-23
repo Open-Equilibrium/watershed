@@ -3457,6 +3457,23 @@ List<BridgePasted> plainMarkdown(String text, bool ours) {
     table.clear();
   }
 
+  void flushCode() {
+    pasted.add(
+      BridgePasted(
+        kind: BridgePastedKind.code,
+        paragraph: BridgeParagraph(
+          indent: 0,
+          id: '',
+          style: BridgeTextStyle.paragraph,
+          runs: const [],
+        ),
+        language: language,
+        text: code.join('\n'),
+      ),
+    );
+    code.clear();
+  }
+
   BridgePasted line(String text, BridgeTextStyle style) => BridgePasted(
     kind: BridgePastedKind.paragraph,
     paragraph: BridgeParagraph(
@@ -3482,22 +3499,7 @@ List<BridgePasted> plainMarkdown(String text, bool ours) {
     }
     flushTable();
     if (text.startsWith('```')) {
-      if (fenced) {
-        pasted.add(
-          BridgePasted(
-            kind: BridgePastedKind.code,
-            paragraph: BridgeParagraph(
-              indent: 0,
-              id: '',
-              style: BridgeTextStyle.paragraph,
-              runs: const [],
-            ),
-            language: language,
-            text: code.join('\n'),
-          ),
-        );
-        code.clear();
-      }
+      if (fenced) flushCode();
       if (!fenced) language = text.substring(3).trim();
       fenced = !fenced;
     } else if (fenced) {
@@ -3535,6 +3537,7 @@ List<BridgePasted> plainMarkdown(String text, bool ours) {
       pasted.add(line(text, BridgeTextStyle.paragraph));
     }
   }
+  if (fenced) flushCode();
   flushTable();
   return pasted;
 }

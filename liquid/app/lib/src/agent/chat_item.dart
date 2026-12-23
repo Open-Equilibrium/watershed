@@ -244,6 +244,7 @@ class ItemTile extends StatelessWidget {
       onCite: cites ? _cite : null,
       askAside: cites ? _askAside : null,
       runnable: item.outcome.value != null,
+      streaming: item.outcome.value == null,
       picture: (pictures, index) => _picture(context, pictures, index),
       embed: workspace == null
           ? null

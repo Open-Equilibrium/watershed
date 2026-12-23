@@ -106,6 +106,7 @@ class MarkdownView extends StatefulWidget {
     this.askAside,
     this.picture,
     this.runnable = false,
+    this.streaming = false,
   });
 
   final String text;
@@ -125,6 +126,8 @@ class MarkdownView extends StatefulWidget {
   final bool chat;
 
   final bool runnable;
+
+  final bool streaming;
 
   final Widget Function(List<MarkdownPicture> pictures, int index)? picture;
 
@@ -300,14 +303,10 @@ class _MarkdownViewState extends State<MarkdownView> {
                     },
                   ),
                 ),
-                BridgePastedKind.code => _framed(
+                BridgePastedKind.code => _code(
                   ws,
-                  _code(
-                    item,
-                    runnable:
-                        widget.runnable &&
-                        (index < items.length - 1 || endsInFence(widget.text)),
-                  ),
+                  item,
+                  closed: index < items.length - 1 || endsInFence(widget.text),
                 ),
                 BridgePastedKind.image when _onWeb(item.source ?? '') =>
                   _pictureText(ws, item.source!, item.text, web: true),
@@ -389,7 +388,7 @@ class _MarkdownViewState extends State<MarkdownView> {
     );
   }
 
-  Widget _code(BridgePasted item, {required bool runnable}) {
+  Widget _code(WsPalette ws, BridgePasted item, {required bool closed}) {
     final code = _marks.text(
       highlight(context, item.text, language: item.language),
       style: const TextStyle(
@@ -397,14 +396,26 @@ class _MarkdownViewState extends State<MarkdownView> {
         fontSize: WsMetrics.fsCompact,
       ),
     );
-    return widget.chat
-        ? ChatCode(
-            code: item.text,
-            language: item.language,
-            runnable: runnable,
-            child: code,
-          )
-        : code;
+    if (!widget.chat) return _framed(ws, code);
+    if (item.language == 'mermaid' &&
+        (closed || !widget.streaming) &&
+        item.text.trim().isNotEmpty) {
+      return ChatDiagram(
+        source: item.text,
+        found: _marks.reveals(code),
+        framed: (code) => _framed(ws, code),
+        child: code,
+      );
+    }
+    return _framed(
+      ws,
+      ChatCode(
+        code: item.text,
+        language: item.language,
+        runnable: widget.runnable && closed,
+        child: code,
+      ),
+    );
   }
 
   Widget _framed(WsPalette ws, Widget child) => Container(

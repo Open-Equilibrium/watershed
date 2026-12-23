@@ -28,6 +28,7 @@ const office = fileURLToPath(new URL("../liquid/app/assets/office/", import.meta
 const lock = join(office, "../../../viewers.lock");
 const INPUTS = ["../../../viewers.lock", "../../../../scripts/install-viewers.mjs"];
 const LEFT_OUT = "NotoSerifSC-Regular.otf.zst";
+const DIAGRAMS = "../previews/pele.js";
 const INVENTORY = "engine/installed.txt";
 const packs = Object.keys(KINDS).map(kind => `engine/${kind}.pack`);
 const digest = content => createHash("sha256").update(content).digest("hex");
@@ -38,7 +39,7 @@ const generated = () => ["engine", "fonts"].flatMap(part => readdirSync(join(off
 function installed() {
   try {
     const held = new Map(readFileSync(join(office, INVENTORY), "utf8").trimEnd().split("\n").map(line => line.split("  ").reverse()));
-    const present = [...INPUTS, ...generated()];
+    const present = [...INPUTS, DIAGRAMS, ...generated()];
     return held.size === present.length && packs.every(path => held.has(path)) && present.every(path => held.get(path) === digestOf(path));
   } catch {
     return false;
@@ -51,7 +52,7 @@ using temp = mkdtempDisposableSync(join(tmpdir(), "liquid-viewer-"));
 const folder = name => join(temp.path, name);
 const manifests = new Map();
 await Promise.all(lockLines(lock).map(async ([name, , url, expected]) => {
-  const short = name.slice(SCOPE.length);
+  const short = name.replace(SCOPE, "");
   const archive = folder(`${short}.tgz`);
   await downloadLocked({ name, url, file: archive, algorithm: "sha-512", encoding: "base64", expected });
   mkdirSync(folder(short));
@@ -96,6 +97,7 @@ for (const name of ["fonts", "fonts-latin", "fonts-cjk"]) {
     if (file.endsWith(".zst") && file !== LEFT_OUT) outputs.set(`fonts/${file}`, readFileSync(join(folder(name), "assets", file)));
   }
 }
+outputs.set(DIAGRAMS, readFileSync(folder("pele/dist/pele.global.js")));
 if (!installed()) {
   rmSync(join(office, INVENTORY), { force: true });
   for (const path of generated()) if (!outputs.has(path)) rmSync(join(office, path), { force: true });

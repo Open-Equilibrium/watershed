@@ -102,6 +102,14 @@ Watershed-authored files remain licensed under `AGPL-3.0-only` unless otherwise 
 - License text and every copyright notice: `liquid/app/assets/office/fonts/LICENSE`, shipped as an app asset and shown in Settings → General → Licenses.
 - Upstream/source: `openooxml/betteroffice`; each font's own project is named in that file.
 
+## pele
+
+- Purpose: draws Mermaid diagrams (ADR-0384): `dist/pele.global.js` of `pele` 1.8.0, unchanged, installed by `scripts/install-viewers.mjs`.
+- License: MIT; one icon ISC.
+- License text: `liquid/app/assets/licenses/LICENSE-pele`, shipped as an app asset and shown in Settings → General → Licenses.
+- Copyright notice: `Copyright (c) 2026 kepano`; `Copyright (c) 2026 Lucide Icons and Contributors`
+- Upstream/source: `obsidianmd/pele`, the version that `liquid/viewers.lock` pins.
+
 ## T3 Code and opencode preview code
 
 - Purpose: `liquid/app/assets/office/viewer/` and parts of `liquid/app/assets/previews/`, adapted from T3 Code 0.1.17, whose Office viewer is adapted from opencode.

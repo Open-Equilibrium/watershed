@@ -12,6 +12,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:liquid/src/agent/chat_item.dart';
 import 'package:liquid/src/agent/chat_view.dart';
+import 'package:liquid/src/agent/diagram_picture.dart';
 import 'package:liquid/src/agent/shell.dart';
 import 'package:liquid/src/diff/diff_model.dart';
 import 'package:liquid/src/rust/api/events.dart';
@@ -27,6 +28,9 @@ const turns = 150;
 const wheelEvents = 400;
 const wheelDelta = 60.0;
 const renderEvery = 3;
+const diagramsPerTurn = 3;
+const diagramTurns = 10;
+const diagramsShown = 20;
 const streamEvery = Duration(milliseconds: 50);
 const deltasPerReply = 15;
 const delta = 'The reader keeps its **contract** while more text arrives. ';
@@ -72,7 +76,21 @@ pub fn read(input: &str) -> Result<Vec<Outcome>, ReadError> {
 That is all for this step; the next one updates the callers.
 ''';
 
-List<BridgeTranscriptItem> transcript() {
+String diagram(int number) =>
+    """
+
+```mermaid
+flowchart LR
+  A[Reader $number] -->|lines| B(Parser)
+  B --> C{Known?}
+  C -->|yes| D[(Store)]
+  C -->|no| E((Report))
+  D --> F[Caller $number]
+  E --> F
+```
+""";
+
+List<BridgeTranscriptItem> transcript({bool diagrams = false}) {
   final items = <BridgeTranscriptItem>[];
   var id = 0;
   for (var turn = 1; turn <= turns; turn++) {
@@ -115,7 +133,12 @@ List<BridgeTranscriptItem> transcript() {
           messageId: 'message-$turn',
         ),
         turn,
-        answer.replaceAll('%', '$turn'),
+        [
+          answer.replaceAll('%', '$turn'),
+          if (diagrams && turn > turns - diagramTurns)
+            for (var n = 0; n < diagramsPerTurn; n++)
+              diagram(turn * diagramsPerTurn + n),
+        ].join(),
       ),
     );
     if (turn % renderEvery == 0) {
@@ -181,6 +204,18 @@ Map<Element, double> rowTops() => {
     element: (element.renderObject! as RenderBox).localToGlobal(Offset.zero).dy,
 };
 
+Iterable<String> drawnDiagrams() => [
+  for (final picture in find.byType(DiagramPicture).evaluate())
+    if (find
+        .descendant(
+          of: find.byWidget(picture.widget),
+          matching: find.byType(Image),
+        )
+        .evaluate()
+        .isNotEmpty)
+      (picture.widget as DiagramPicture).source,
+];
+
 void main() {
   final binding = IntegrationTestWidgetsFlutterBinding.ensureInitialized();
   binding.framePolicy = LiveTestWidgetsFlutterBindingFramePolicy.fullyLive;
@@ -196,9 +231,14 @@ void main() {
     );
   });
 
-  for (final streaming in [false, true]) {
+  for (final (streaming, diagrams) in [
+    (false, false),
+    (true, false),
+    (false, true),
+  ]) {
     testWidgets('scrolling a long agent thread'
-        '${streaming ? ' while a turn streams' : ''}', (tester) async {
+        '${streaming ? ' while a turn streams' : ''}'
+        '${diagrams ? ' with diagrams' : ''}', (tester) async {
       final host = FakeAgentHost();
       final turnList = [
         for (var turn = 1; turn <= turns; turn++)
@@ -210,7 +250,10 @@ void main() {
           ),
       ];
       host.session
-        ..current = snapshotOf(transcript: transcript(), turns: turnList)
+        ..current = snapshotOf(
+          transcript: transcript(diagrams: diagrams),
+          turns: turnList,
+        )
         ..turnList = turnList
         ..chosen = choiceOf('claude-opus-5-5')
         ..sessionTitle = 'Long thread'
@@ -245,10 +288,12 @@ void main() {
             })
           : null;
 
+      final memory = ProcessInfo.currentRss;
       final timings = <FrameTiming>[];
       SchedulerBinding.instance.addTimingsCallback(timings.addAll);
       final toBuilt = <double>[];
       final drift = <double>[];
+      final seen = <String>{};
       var farthest = 0.0;
       for (var index = 0; index < wheelEvents; index++) {
         final wheel = index < wheelEvents / 2 ? -wheelDelta : wheelDelta;
@@ -268,6 +313,7 @@ void main() {
         }
         await Future<void>.delayed(const Duration(milliseconds: 16));
         final after = rowTops();
+        seen.addAll(drawnDiagrams());
         final kept = before.keys.where(after.containsKey);
         if (kept.isNotEmpty && scrollable.position.pixels > wheelDelta) {
           drift.add((after[kept.first]! - before[kept.first]! + wheel).abs());
@@ -285,7 +331,11 @@ void main() {
         for (final timing in timings)
           timing.rasterDuration.inMicroseconds / 1000,
       ];
-      final name = streaming ? 'chat_scroll_streaming' : 'chat_scroll';
+      final name = streaming
+          ? 'chat_scroll_streaming'
+          : diagrams
+          ? 'chat_scroll_diagrams'
+          : 'chat_scroll';
       reports[name] = {
         'turns': turns,
         'items': items,
@@ -303,9 +353,14 @@ void main() {
           'moved_events': drift.where((moved) => moved > 0.5).length,
         },
         'frames': timings.length,
+        'rss_mb': [memory >> 20, ProcessInfo.currentRss >> 20],
+        if (diagrams) 'diagrams': seen.length,
       };
       binding.reportData = reports;
       stdout.writeln('${name.toUpperCase()} ${jsonEncode(reports[name])}');
+      if (diagrams) {
+        expect(seen.length, greaterThanOrEqualTo(diagramsShown));
+      }
       await tester.pumpWidget(const SizedBox.shrink());
     });
   }

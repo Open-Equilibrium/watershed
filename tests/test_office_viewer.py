@@ -2,6 +2,7 @@ import base64
 import hashlib
 import io
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -79,11 +80,12 @@ ANSWERS = {
 REASONS = {"forged": "failed SHA-512 verification", "gone": "404", "offline": "download https://packages.invalid/"}
 
 
-PACKAGES = ("docx", "xlsx", "pptx", "fonts", "fonts-latin", "fonts-cjk")
+SCOPED = ("docx", "xlsx", "pptx", "fonts", "fonts-latin", "fonts-cjk")
+PACKAGES = {**{name: f"@betteroffice/{name}" for name in SCOPED}, "pele": "pele"}
 PACKED = {
     "docx": ("dist/generated/edit/docx_edit_bg.wasm",), "xlsx": ("dist/generated/xlsx_wasm_lean_bg.wasm",),
     "pptx": ("dist/generated/pptx_wasm_lean_bg.wasm", "dist/generated/metafile_svg_wasm_bg.wasm"),
-    "fonts": ("dist/decoder/fontpack.wasm",)}
+    "fonts": ("dist/decoder/fontpack.wasm",), "pele": ("dist/pele.global.js",)}
 
 
 def package(name):
@@ -174,13 +176,14 @@ class OfficeViewer(unittest.TestCase):
             (root / name).parent.mkdir(parents=True, exist_ok=True)
             shutil.copy(ROOT / name, root / name)
         office = root / "liquid/app/assets/office"
+        (office.parent / "previews").mkdir(parents=True)
         for part in ("engine", "fonts"):
             (office / part).mkdir(parents=True)
             (office / part / "LICENSE").write_text(part)
         archives = {f"/{name}.tgz": package(name) for name in PACKAGES}
         (root / "liquid/viewers.lock").write_text("".join(
-            f"@betteroffice/{name} 1 https://packages.invalid/{name}.tgz "
-            f"{base64.b64encode(hashlib.sha512(archives[f'/{name}.tgz']).digest()).decode()}\n" for name in PACKAGES))
+            f"{full} 1 https://packages.invalid/{name}.tgz "
+            f"{base64.b64encode(hashlib.sha512(archives[f'/{name}.tgz']).digest()).decode()}\n" for name, full in PACKAGES.items()))
         served = json.dumps({path: base64.b64encode(data).decode() for path, data in archives.items()})
         answers = {"whole": f"const held = {served}; globalThis.fetch = async (url) => "
                             "new Response(Buffer.from(held[new URL(url).pathname], 'base64'))", **ANSWERS}
@@ -200,7 +203,8 @@ class OfficeViewer(unittest.TestCase):
             return run.returncode, said
 
         def files():
-            return {path.relative_to(office).as_posix(): path.read_bytes() for path in office.rglob("*") if path.is_file()}
+            return {Path(os.path.relpath(path, office)).as_posix(): path.read_bytes()
+                    for path in office.parent.rglob("*") if path.is_file()}
         return office, start, install, files
 
     def test_a_failed_download_keeps_what_was_installed_and_says_why(self):
@@ -221,10 +225,11 @@ class OfficeViewer(unittest.TestCase):
         self.assertEqual(install(), (0, ""))
         whole = files()
         self.assertEqual(set(whole), {"engine/LICENSE", "engine/installed.txt", "engine/docx.pack", "engine/xlsx.pack", "engine/pptx.pack",
-                                      "fonts/LICENSE", "fonts/fonts.zst", "fonts/fonts-latin.zst", "fonts/fonts-cjk.zst"})
+                                      "fonts/LICENSE", "fonts/fonts.zst", "fonts/fonts-latin.zst", "fonts/fonts-cjk.zst", "../previews/pele.js"})
         self.assertEqual(install("offline"), (0, ""))
         inputs_only = b"".join(whole["engine/installed.txt"].splitlines(keepends=True)[:2])
         for damage in ({"fonts/fonts-cjk.zst": None}, {"engine/xlsx.pack": b"changed"}, {"fonts/left-over.zst": b"old"},
+                       {"../previews/pele.js": None}, {"../previews/pele.js": b"changed"},
                        {"engine/installed.txt": inputs_only},
                        {path: inputs_only if path.endswith(".txt") else None for path in whole if not path.endswith("LICENSE")}):
             for path, content in damage.items():
