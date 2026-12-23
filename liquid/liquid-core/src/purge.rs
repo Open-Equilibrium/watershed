@@ -248,7 +248,7 @@ impl<S: Store> Workspace<S> {
     }
 
     fn removed_under(&mut self, page: &PageId) -> Result<Vec<SourceId>, Error> {
-        if self.area_of(page).is_ok() {
+        if self.page_lives(page)? {
             return Ok(Vec::new());
         }
         let Some((area, _)) = self.any_page(page) else {
@@ -354,7 +354,7 @@ impl<S: Store> Workspace<S> {
         }
         let mut recorded = Recorded::default();
         let vanished = match target {
-            Purge::Page(page) => self.area_of(page).is_err(),
+            Purge::Page(page) => !self.page_lives(page)?,
             _ => removed,
         };
         let mut marks = match target {

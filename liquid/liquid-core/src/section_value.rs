@@ -360,11 +360,11 @@ impl<S: Store> Workspace<S> {
         index: &mut Vec<IndexWrite>,
     ) -> Result<(), Error> {
         let more = self.refresh_section_values(touched, Some(changed))?;
-        for block in &more {
-            if let Changed::Block(page, block) = block {
-                index.extend(self.block_entries(page, block)?);
-            }
-        }
+        let blocks = more.iter().filter_map(|changed| match changed {
+            Changed::Block(page, block) => Some((page.clone(), block.clone())),
+            _ => None,
+        });
+        index.extend(self.block_entries(blocks)?);
         changed.extend(more);
         Ok(())
     }

@@ -266,6 +266,42 @@ fn an_upload_whose_last_part_the_store_refuses_discards_its_parts() {
 }
 
 #[test]
+fn a_write_that_joins_sections_on_a_page_whose_area_cannot_be_read_is_rolled_back() {
+    let mut workspace = Workspace::create(PersonId::new("benni"), Flaky::default()).unwrap();
+    let (area, page) = new_page(&mut workspace);
+    let (_, above) = add_text(&mut workspace, &page, None, "Alfama");
+    let table = Mutation::AddDatabaseBlock {
+        id: None,
+        page: page.clone(),
+        after: Some(above),
+        name: "Costs".into(),
+        layout: Layout::Table,
+    };
+    let Created::Block { block: table, view } = created(&mut workspace, table) else {
+        panic!("a Table")
+    };
+    add_text(&mut workspace, &page, Some(view), "Belem");
+    let mut store = workspace.into_store();
+    store.unreadable = Some(Document::Area(area));
+    let mut workspace = Workspace::open(store).unwrap();
+    let delete = Mutation::DeleteTable { block: table };
+    assert_eq!(
+        apply(&mut workspace, delete.clone()),
+        Err(Error::Storage("unreadable".into()))
+    );
+    let shown = |workspace: &mut Workspace<Flaky>| {
+        let views = workspace.views(&page, 0, usize::MAX).unwrap();
+        views.len()
+    };
+    assert_eq!(shown(&mut workspace), 3);
+    workspace.store.unreadable = None;
+    apply(&mut workspace, delete).unwrap();
+    assert_eq!(shown(&mut workspace), 1);
+    let hits = workspace.search("Belem", Found::Text, 10).unwrap();
+    assert_eq!(hits.len(), 1);
+}
+
+#[test]
 fn a_restore_that_fails_after_its_patches_leaves_the_page_as_it_was() {
     let mut workspace = Workspace::create(PersonId::new("benni"), Flaky::default()).unwrap();
     let (_, page) = new_page(&mut workspace);

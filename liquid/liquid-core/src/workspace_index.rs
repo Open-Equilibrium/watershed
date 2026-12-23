@@ -1,4 +1,4 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use crate::database_query;
 use crate::store::Store;
@@ -192,23 +192,32 @@ impl<S: Store> Workspace<S> {
 
     pub(crate) fn page_text(&mut self, page: &PageId) -> Result<Vec<IndexWrite>, Error> {
         let blocks = self.text_blocks(page)?;
+        self.entries_on(page, &blocks)
+    }
+
+    fn entries_on(&mut self, page: &PageId, blocks: &[BlockId]) -> Result<Vec<IndexWrite>, Error> {
         let mut writes = Vec::new();
-        for block in &blocks {
-            writes.extend(self.block_entries(page, block)?);
+        for block in blocks {
+            writes.extend(self.text_writes(page, block)?);
+            writes.push(self.media_entry(page, block)?);
         }
         Ok(writes)
     }
 
     pub(crate) fn block_entries(
         &mut self,
-        page: &PageId,
-        block: &BlockId,
+        blocks: impl IntoIterator<Item = (PageId, BlockId)>,
     ) -> Result<Vec<IndexWrite>, Error> {
-        if self.area_of(page).is_err() {
-            return Ok(Vec::new());
+        let mut pages: BTreeMap<PageId, Vec<BlockId>> = BTreeMap::new();
+        for (page, block) in blocks {
+            pages.entry(page).or_default().push(block);
         }
-        let mut writes = self.text_writes(page, block)?;
-        writes.push(self.media_entry(page, block)?);
+        let mut writes = Vec::new();
+        for (page, blocks) in pages {
+            if self.page_lives(&page)? {
+                writes.extend(self.entries_on(&page, &blocks)?);
+            }
+        }
         Ok(writes)
     }
 
@@ -555,9 +564,7 @@ impl<S: Store> Workspace<S> {
         blocks.dedup();
         tables.sort();
         tables.dedup();
-        for (page, block) in blocks {
-            writes.extend(self.block_entries(&page, &block)?);
-        }
+        writes.extend(self.block_entries(blocks)?);
         for table in tables {
             let name = self.table_name(&table)?;
             writes.push(table_entry(&table, name.as_deref()));

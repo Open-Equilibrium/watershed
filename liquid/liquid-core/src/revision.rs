@@ -1074,9 +1074,8 @@ impl<S: Store> Workspace<S> {
                         .into_iter()
                         .map(|block| Changed::Block(page.clone(), block)),
                 );
-                for block in &texts {
-                    index.extend(self.block_entries(page, block)?);
-                }
+                let texts = texts.into_iter().map(|block| (page.clone(), block));
+                index.extend(self.block_entries(texts)?);
             }
             Document::App(app) => changed.push(Changed::App(app.clone())),
             Document::Code(_) => {}

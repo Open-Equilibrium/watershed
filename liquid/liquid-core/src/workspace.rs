@@ -343,15 +343,23 @@ impl<S: Store> Workspace<S> {
     }
 
     pub(crate) fn area_of(&mut self, page: &PageId) -> Result<AreaId, Error> {
+        let mut missing = Error::NotFound;
         for area in model::areas(self.doc(&Document::Workspace)?) {
-            let Ok(area_doc) = self.doc(&Document::Area(area.id.clone())) else {
-                continue;
-            };
-            if model::live(area_doc, PAGES, page.as_str()).is_some() {
-                return Ok(area.id);
+            match self.doc(&Document::Area(area.id.clone())) {
+                Ok(doc) if model::live(doc, PAGES, page.as_str()).is_some() => return Ok(area.id),
+                Ok(_) => {}
+                Err(unreadable) => missing = unreadable,
             }
         }
-        Err(Error::NotFound)
+        Err(missing)
+    }
+
+    pub(crate) fn page_lives(&mut self, page: &PageId) -> Result<bool, Error> {
+        match self.area_of(page) {
+            Ok(_) => Ok(true),
+            Err(Error::NotFound) => Ok(false),
+            Err(unreadable) => Err(unreadable),
+        }
     }
 
     pub(crate) fn table_doc(&mut self, table: &BlockId) -> Result<&mut AutoCommit, Error> {
