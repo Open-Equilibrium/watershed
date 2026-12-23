@@ -133,6 +133,7 @@ class BridgeField {
   final String? link;
   final String prefix;
   final bool several;
+  final bool found;
 
   const BridgeField({
     required this.id,
@@ -144,6 +145,7 @@ class BridgeField {
     this.link,
     this.prefix = r"",
     this.several = false,
+    this.found = false,
   });
 
   @override
@@ -156,7 +158,8 @@ class BridgeField {
       format.hashCode ^
       link.hashCode ^
       prefix.hashCode ^
-      several.hashCode;
+      several.hashCode ^
+      found.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -171,7 +174,8 @@ class BridgeField {
           format == other.format &&
           link == other.link &&
           prefix == other.prefix &&
-          several == other.several;
+          several == other.several &&
+          found == other.found;
 }
 
 class BridgeFieldCell {
