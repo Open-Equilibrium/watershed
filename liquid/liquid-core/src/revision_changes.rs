@@ -461,7 +461,7 @@ impl<S: Store> Workspace<S> {
             let deps = change.deps.to_vec();
             let title = |heads: &[ChangeHash]| {
                 let found = doc.get_at(&entry, TITLE, heads).ok().flatten();
-                found.and_then(|(title, _)| title.to_str().map(str::to_string))
+                found.and_then(|(title, _)| title.as_str().map(str::to_string))
             };
             let (before, after) = (title(&deps), title(&[*hash]));
             if before.is_some() && after.is_some() && before != after {
