@@ -76,6 +76,7 @@ BridgeAllows _allowing({bool apply = false}) => BridgeAllows(
 class FakeWorkspace() with _FakeModel implements LiquidWorkspace {
   @override
   bool isDisposed = false;
+  bool disposedWhileWorking = false;
 
   String? offReason;
 
@@ -91,7 +92,11 @@ class FakeWorkspace() with _FakeModel implements LiquidWorkspace {
   String builtInAgent() => 'liquid-ai';
 
   @override
-  void dispose() => isDisposed = true;
+  void dispose() {
+    isDisposed = true;
+    disposedWhileWorking |= working > 0;
+  }
+
   String name = '';
   String icon = '';
   final areas = <BridgeArea>[];

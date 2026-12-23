@@ -1620,6 +1620,7 @@ class WorkspaceState(
 
   Future<void> drain() async {
     _quitting = true;
+    final model = localModel.close();
     for (final finish in [...finishing]) {
       finish();
     }
@@ -1629,6 +1630,7 @@ class WorkspaceState(
       last = _applied;
       await last;
     } while (!identical(last, _applied) || _tracked.isNotEmpty);
+    await model;
   }
 
   Future<void> dispose() async {

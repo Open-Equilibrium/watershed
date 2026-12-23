@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -6,6 +7,7 @@ import 'package:liquid/src/workspace/workspace_state.dart';
 import 'package:liquid/src/workspace/workspaces.dart';
 
 import 'fake_workspace.dart';
+import 'fill_kit.dart';
 
 void main() {
   late Directory dir;
@@ -28,7 +30,9 @@ void main() {
 
   Future<WorkspaceOpened> open(String path) async {
     final fake = opened.putIfAbsent(path.split('/').last, FakeWorkspace.new);
-    fake.isDisposed = false;
+    fake
+      ..isDisposed = false
+      ..closing = false;
     final state = WorkspaceState(fake);
     state.open.value = await state.start();
     return (state: state, problem: null, missing: null);
@@ -57,6 +61,32 @@ void main() {
       ('', ''),
       (newWorkspaceName, '🏡'),
     ]);
+  });
+
+  test('leaving a Workspace ends the piece the model works on first', () async {
+    var workspaces = await load();
+    await workspaces.create();
+    await workspaces.switchTo(0);
+    final fake = opened['Workspace']!;
+    fake.modelGate = Completer();
+    fake
+      ..setModel(localModelAt(.ready))
+      ..setAsks([asked('1', confirmed: true), asked('2', confirmed: true)]);
+    await pumpEventQueue();
+    expect(fake.working, 1);
+    final left = workspaces.switchTo(1);
+    final back = workspaces.switchTo(0);
+    await pumpEventQueue();
+    expect(fake.modelCalls, ['close']);
+    expect(fake.isDisposed, isFalse, reason: 'it waits for the piece');
+    fake
+      ..model = localModelAt(.missing)
+      ..modelGate!.complete();
+    await left;
+    await back;
+    expect(fake.disposedWhileWorking, isFalse);
+    expect(workspaces.current?.workspace, fake);
+    expect(fake.askList, hasLength(2), reason: 'nothing was filled in');
   });
 
   test('choosing no file keeps the Workspace missing', () async {

@@ -35,6 +35,8 @@ mixin _FakeModel implements LiquidWorkspace {
   final modelCalls = <String>[];
   final turns = <BridgeModelTurn>[];
   Completer<void>? modelGate;
+  var working = 0;
+  var closing = false;
   List<String> sortedRows = const [];
   List<BridgeTrialCount> trialCounts = const [];
   BridgeFill? tried;
@@ -103,6 +105,12 @@ mixin _FakeModel implements LiquidWorkspace {
   Future<void> removeModel() async => modelCalls.add('remove');
 
   @override
+  Future<void> closeModel() async {
+    modelCalls.add('close');
+    closing = true;
+  }
+
+  @override
   Future<void> cancelModel() async => modelCalls.add('cancel');
 
   @override
@@ -145,7 +153,10 @@ mixin _FakeModel implements LiquidWorkspace {
     if (model?.stage != .ready) {
       return const BridgeModelTurn(kind: .idle, ran: []);
     }
+    working++;
     await modelGate?.future;
+    working--;
+    if (closing) return const BridgeModelTurn(kind: .canceled, ran: []);
     if (turns.isNotEmpty) return turns.removeAt(0);
     final next = askList
         .where((ask) => ask.confirmed && ask.failed == null)

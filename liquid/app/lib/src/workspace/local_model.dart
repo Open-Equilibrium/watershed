@@ -63,8 +63,9 @@ class LocalModelState(final WorkspaceState _state) extends ChangeNotifier {
   final _settling = <String>{};
   Timer? _collect;
   var _stops = 0;
-  var _working = false;
+  Future<void>? _work;
   var _again = false;
+  var _closing = false;
   var _disposed = false;
 
   BridgeLocalModel? get model => _model;
@@ -87,13 +88,27 @@ class LocalModelState(final WorkspaceState _state) extends ChangeNotifier {
     super.dispose();
   }
 
+  Future<void> close() async {
+    _closing = true;
+    _collect?.cancel();
+    final work = _work;
+    if (_model != null) {
+      try {
+        await _state.workspace.closeModel();
+      } on Object catch (error) {
+        _state.report('Liquid could not stop the local model: $error');
+      }
+    }
+    await work;
+  }
+
   Future<void> readModel() async {
     final read = await _state.workspace.localModel();
     if (_disposed) return;
     if (!(_model?.ready ?? false) && (read?.ready ?? false)) _stops = 0;
     _model = read;
     notifyListeners();
-    _work();
+    _goOn();
   }
 
   Future<void> readAsks() async {
@@ -109,7 +124,7 @@ class LocalModelState(final WorkspaceState _state) extends ChangeNotifier {
       _collect = Timer(burst, _confirm);
     }
     notifyListeners();
-    _work();
+    _goOn();
   }
 
   Iterable<BridgeWaiting> get _unconfirmed =>
@@ -167,7 +182,7 @@ class LocalModelState(final WorkspaceState _state) extends ChangeNotifier {
   ];
 
   void _confirm() {
-    if (_disposed || asking.value != null) return;
+    if (_closing || _disposed || asking.value != null) return;
     final groups = <String, List<BridgeWaiting>>{};
     for (final row in _unconfirmed) {
       if (!_settling.contains(row.id)) (groups[row.automation] ??= []).add(row);
@@ -213,16 +228,15 @@ class LocalModelState(final WorkspaceState _state) extends ChangeNotifier {
     }
   }
 
-  void _work() {
+  void _goOn() {
     _again = true;
-    if (_working || _disposed || keepsStopping) return;
+    if (_work != null || _closing || _disposed || keepsStopping) return;
     if (_waiting.isEmpty && !(_model?.ready ?? false)) return;
-    _working = true;
-    unawaited(_loop().whenComplete(() => _working = false));
+    unawaited(_work = _loop().whenComplete(() => _work = null));
   }
 
   Future<void> _loop() async {
-    while (!_disposed && !keepsStopping) {
+    while (!_closing && !_disposed && !keepsStopping) {
       _again = false;
       final BridgeModelTurn turn;
       try {
@@ -269,7 +283,7 @@ class LocalModelState(final WorkspaceState _state) extends ChangeNotifier {
   void tryAgain() {
     _stops = 0;
     notifyListeners();
-    _work();
+    _goOn();
   }
 
   Future<void> stop(String automation) => _do(() async {
