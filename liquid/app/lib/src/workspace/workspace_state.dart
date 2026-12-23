@@ -50,6 +50,12 @@ typedef HistoryShown = ({String? block, String name, String? page});
 
 String newId() => randomHex(16);
 
+String conflictOf(BridgeReverted reverted) => switch (reverted.laterTitle) {
+  final title? => 'It cannot be reverted cleanly: “$title” changed it later.',
+  null =>
+    'It cannot be reverted cleanly: a later change touched the same thing.',
+};
+
 BridgeMutation mutation(
   BridgeMutationKind kind, {
   String? area,
@@ -546,15 +552,12 @@ class WorkspaceState(
     return reverted;
   }
 
-  void reportConflict(BridgeReverted reverted) =>
-      report(switch (reverted.laterTitle) {
-        final title? =>
-          'It cannot be reverted cleanly: “$title” changed it later. '
-              'History can restore a version of the Page.',
-        null =>
-          'It cannot be reverted cleanly: a later change touched the same '
-              'thing. History can restore a version of the Page.',
-      });
+  void reportConflict(BridgeReverted reverted) => report(
+    [
+      conflictOf(reverted),
+      if (reverted.page != null) 'History can restore a version of the Page.',
+    ].join(' '),
+  );
 
   Future<void> purge(
     String what, {

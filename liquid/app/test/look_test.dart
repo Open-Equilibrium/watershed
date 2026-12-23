@@ -6,10 +6,10 @@ import 'package:liquid/src/theme/glass.dart';
 import 'package:liquid/src/theme/theme.dart';
 import 'package:liquid/src/theme/tokens.g.dart';
 
-import 'page_kit.dart';
+import 'core_kit.dart';
 
 void main() {
-  final kit = PageKit();
+  final kit = CoreKit();
 
   testWidgets('a Page title is set in Liquid Serif and its body text is not', (
     tester,

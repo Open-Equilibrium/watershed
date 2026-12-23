@@ -7,10 +7,11 @@ use tokio::sync::Mutex;
 
 use super::usage::{LimitsAccount, ProviderLimits, owned, reset_credits};
 use super::{Host, each};
-use crate::event::{Secret, echoes};
+use crate::event::Secret;
 use crate::git::text;
 use crate::t3::{Client, millis};
 use crate::thread::details::limits_of;
+use crate::util::echoes;
 
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum LimitSourceKind {

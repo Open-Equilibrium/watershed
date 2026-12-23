@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -15,7 +16,7 @@ import 'package:liquid/src/workspace/section/section_editor.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 
 import 'focus_kit.dart';
-import 'page_kit.dart';
+import 'core_kit.dart';
 
 Future<void> settle(WidgetTester tester) async {
   await tester.pumpAndSettle();
@@ -23,29 +24,28 @@ Future<void> settle(WidgetTester tester) async {
 }
 
 void main() {
-  final kit = PageKit(statusBar: true);
+  final kit = CoreKit(statusBar: true);
 
   testWidgets('Import Markdown… in an area opens the imported Page', (
     tester,
   ) async {
     await kit.show(tester, const [TextPart('October')]);
+    final trip = kit.core.file('Trip.md', utf8.encode('From Trip'));
     SourcePlatform.pick = ({bool multiple = false}) async {
       expect(multiple, isTrue, reason: 'files and folders, several at once');
-      return ['/notes/Trip.md'];
+      return [trip];
     };
     await areaMenu(tester);
     expectOne(find.text('Add Source'));
     await tester.tap(find.byKey(const Key('import markdown')));
     await settle(tester);
-    expect(kit.fake.imported, [
-      ['/notes/Trip.md'],
-    ]);
+    expect(kit.core.called('import_markdown').single['paths'], [trip]);
     expectOne(find.text('Imported “Trip.md”.'));
     await tester.tap(find.byKey(const Key('status open')));
     await settle(tester);
     final opened = kit.workspace.open.value!.page;
     expect(kit.workspace.titleOf(opened), 'Trip');
-    expect(kit.fake.textsOf(opened), ['From Trip']);
+    expect(kit.core.textsOf(opened), ['From Trip']);
     await tester.pump(noticeFade);
   });
 
@@ -53,12 +53,13 @@ void main() {
     tester,
   ) async {
     await kit.show(tester, const [TextPart('Five days'), WhiteboardPart([])]);
-    kit.fake.views[kit.page]!.last = BridgeView(
-      id: kit.fake.views[kit.page]!.last.id,
-      block: kit.fake.views[kit.page]!.last.block,
-      title: 'Old town route',
-      kind: .whiteboard,
-      tabs: const [],
+    kit.change(
+      mutation(
+        .renameView,
+        page: kit.page,
+        view: kit.views.last.id,
+        text: 'Old town route',
+      ),
     );
     final folder = Directory('/exports');
     final saved = <String>[];
@@ -136,11 +137,15 @@ void main() {
     await place(tester, 0, (para: 0, offset: 0));
     editorOf(tester, 0).paste('# Plan\nOne\n');
     await tester.pumpAndSettle();
-    expect(kit.fake.sectionsOf(kit.page), [
+    expect(kit.core.sectionsOf(kit.page), [
       ['Plan', 'One', 'Days'],
     ]);
     expect(
-      kit.fake.paraStyles[kit.blockAt(0)]!.first,
+      kit.core
+          .ask(.section, page: kit.page, block: kit.blockAt(0))
+          .section
+          .first
+          .style,
       BridgeTextStyle.heading1,
     );
 
@@ -164,44 +169,16 @@ void main() {
     await tester.sendKeyUpEvent(.meta);
     await settle(tester);
     expectOne(find.byType(CodeBlock));
-    final code = kit.fake.views[kit.page]!
-        .firstWhere((view) => view.kind == .code)
-        .block;
+    final code = kit.views.firstWhere((view) => view.kind == .code).block;
     expect(kit.texts, ['Plan', 'One', 'Days']);
-    expect(kit.fake.texts[code], 'meta serve');
-    expect(kit.fake.languages[code], 'sh');
+    expect(kit.codeText(code), 'meta serve');
+    expect(kit.language(code), 'sh');
   });
 
   testWidgets(
     'pasted Markdown with code between lines splits the Section there',
     (tester) async {
       await kit.show(tester, const [TextPart('Plan\nIdeas')]);
-      BridgePasted line(String text) => BridgePasted(
-        kind: .paragraph,
-        paragraph: BridgeParagraph(
-          indent: 0,
-          id: '',
-          style: .paragraph,
-          runs: [BridgeRun(text: text, marks: const [])],
-        ),
-        language: '',
-        text: '',
-      );
-      SectionMarkdown.read = (text, _) => [
-        line('Intro'),
-        BridgePasted(
-          kind: .code,
-          paragraph: BridgeParagraph(
-            indent: 0,
-            id: '',
-            style: .paragraph,
-            runs: const [],
-          ),
-          language: 'sh',
-          text: 'ls',
-        ),
-        line('Outro'),
-      ];
       const pasted = 'Intro\n```sh\nls\n```\nOutro';
       readClipboard = () async => const Pasted(text: pasted);
       await place(tester, 0, (para: 0, offset: 2));
@@ -210,19 +187,22 @@ void main() {
       await tester.sendKeyUpEvent(.meta);
       await settle(tester);
       expect(
-        [for (final view in kit.fake.views[kit.page]!) view.kind],
+        [for (final view in kit.views) view.kind],
         [
+          BridgeBlockKind.section,
           BridgeBlockKind.section,
           BridgeBlockKind.code,
           BridgeBlockKind.section,
+          BridgeBlockKind.section,
         ],
       );
-      expect(kit.fake.sectionsOf(kit.page), [
+      expect(kit.core.sectionsOf(kit.page), [
         ['Pl'],
+        ['Intro'],
+        ['Outro'],
         ['an', 'Ideas'],
       ]);
-      final code = kit.fake.views[kit.page]![1].block;
-      expect(kit.fake.texts[code], pasted);
+      expect(kit.codeText(kit.views[2].block), 'ls');
     },
   );
 }

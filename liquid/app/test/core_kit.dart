@@ -1,6 +1,9 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/media_type.dart';
+import 'package:liquid/src/rust/api/calculation.dart';
+import 'package:liquid/src/rust/api/chart.dart';
 import 'package:liquid/src/rust/api/database.dart';
+import 'package:liquid/src/rust/api/drawing.dart';
 import 'package:liquid/src/rust/api/markdown.dart';
 import 'package:liquid/src/rust/api/replica.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
@@ -11,15 +14,9 @@ import 'package:liquid/src/workspace/workspace_state.dart';
 import 'core_workspace.dart';
 import 'page_kit.dart';
 
+export 'package:liquid/src/workspace/workspace_state.dart' show mutation;
+
 export 'page_kit.dart' hide PageKit;
-
-const _appUi = """
-import { Text } from "liquid:app";
-
-export default function View() {
-  return <Text>Ready</Text>;
-}
-""";
 
 class CoreKit({super.statusBar}) extends PageKit {
   late CoreWorkspace core;
@@ -27,6 +24,11 @@ class CoreKit({super.statusBar}) extends PageKit {
   final _made = Map<TablePart, String>.identity();
 
   String id(String name) => _ids[name]!;
+
+  String? nameOf(String? id) =>
+      _ids.entries.where((kept) => kept.value == id).firstOrNull?.key ?? id;
+
+  String? _known(String? name) => _ids[name] ?? name;
 
   @override
   LiquidWorkspace connect(Map<String, String> device) {
@@ -36,7 +38,6 @@ class CoreKit({super.statusBar}) extends PageKit {
     _ids.clear();
     _made.clear();
     core = CoreWorkspace();
-    addTearDown(core.dispose);
     for (final MapEntry(:key, :value) in device.entries) {
       core.now((bridge) => bridge.remember(key: key, value: value));
     }
@@ -49,11 +50,21 @@ class CoreKit({super.statusBar}) extends PageKit {
     for (final part in parts) {
       after = switch (part) {
         TextPart() => _addText(part, after),
+        TablePart(hidden: _?) => _addHidden(part, after),
         TablePart() => _addTable(part, after),
         CodePart(:final code) => _addCode(code, after),
         MediaPart() => _addMedia(part, after),
-        AppPart() => _addApp(part, after),
-        _ => throw UnimplementedError('$part on the real core'),
+        AppPart(:final name, :final actions, :final connections) => core.addApp(
+          page,
+          name,
+          after: after,
+          actions: actions,
+          connections: [for (final connection in connections) connection.alias],
+        ),
+        WhiteboardPart() => _addWhiteboard(part, after),
+        CalculationPart() => _addCalculation(part, after),
+        ChartPart() => _addChart(part, after),
+        UnknownPart() => _addUnknown(part, after),
       };
     }
     core.applied.clear();
@@ -94,7 +105,9 @@ class CoreKit({super.statusBar}) extends PageKit {
     final made = change(
       mutation(.turnIntoCode, page: page, view: section.view),
     );
-    change(mutation(.editText, page: page, block: made.block, text: code));
+    if (code.isNotEmpty) {
+      change(mutation(.editText, page: page, block: made.block, text: code));
+    }
     return made.view!;
   }
 
@@ -109,34 +122,6 @@ class CoreKit({super.statusBar}) extends PageKit {
     ),
   ).view!;
 
-  String _addApp(AppPart part, String? after) {
-    core.person({
-      'CreateApp': {
-        'page': page,
-        'after': after,
-        'name': part.name,
-        'entry': 'app.ts',
-        'files': {'app.ts': _appCode(part.actions), 'ui.tsx': _appUi},
-      },
-    });
-    final views = core.viewsOf(page);
-    return views[after == null
-            ? 0
-            : views.indexWhere((view) => view.id == after) + 1]
-        .id;
-  }
-
-  static String _appCode(List<BridgeAppAction> actions) =>
-      """
-import { action, app } from "liquid:app";
-
-export default app({
-  actions: {
-${[for (final BridgeAppAction(:name, :description) in actions) '    $name: action({ description: "$description", args: {} }, () => {}),'].join('\n')}
-  },
-});
-""";
-
   String _addTable(TablePart part, String? after) {
     if (_made[part] case final table?) {
       return change(
@@ -145,17 +130,40 @@ ${[for (final BridgeAppAction(:name, :description) in actions) '    $name: actio
           page: page,
           after: after,
           block: table,
-          text: 'Expenses',
+          text: part.name,
         ),
       ).view!;
     }
     final added = change(
-      mutation(.addDatabaseBlock, page: page, after: after, text: 'Expenses'),
+      mutation(.addDatabaseBlock, page: page, after: after, text: part.name),
     );
-    final table = added.block!;
-    _made[part] = table;
+    _made[part] = added.block!;
+    _fill(added.block!, part);
+    return added.view!;
+  }
+
+  String? _addHidden(TablePart part, String? after) {
+    final table = change(
+      mutation(.createTable, area: core.areas.first.id, text: part.name),
+    ).block!;
+    _ids[part.hidden!] = table;
+    _fill(table, part);
+    return after;
+  }
+
+  void _fill(String table, TablePart part) {
     final ids = _setFields(table, part.fields);
-    for (final row in part.rows) {
+    addRows(table, part.rows, ids);
+    ids.forEach((name, id) => _ids.putIfAbsent(name, () => id));
+  }
+
+  void addRows(
+    String table,
+    List<BridgeRow> rows, [
+    Map<String, String>? known,
+  ]) {
+    final ids = known ?? _ids;
+    for (final row in rows) {
       ids[row.id] = core.person({
         'AddRow': {
           'block': table,
@@ -167,9 +175,85 @@ ${[for (final BridgeAppAction(:name, :description) in actions) '    $name: actio
         },
       })!;
     }
-    ids.forEach((name, id) => _ids.putIfAbsent(name, () => id));
+  }
+
+  String _addWhiteboard(WhiteboardPart part, String? after) {
+    final added = change(
+      mutation(.addWhiteboardBlock, page: page, after: after),
+    );
+    if (part.elements.isNotEmpty) {
+      change(
+        mutation(
+          .editDrawing,
+          page: page,
+          block: added.block,
+          drawing: BridgeDrawingEdit(
+            add: part.elements,
+            change: const [],
+            remove: const [],
+          ),
+        ),
+      );
+    }
     return added.view!;
   }
+
+  String _addCalculation(CalculationPart part, String? after) {
+    final added = change(
+      mutation(.addCalculationBlock, page: page, after: after),
+    );
+    final block = added.block!;
+    List<BridgeLine> lines() => linesOf(block);
+    for (final (index, setup) in part.lines.indexed) {
+      final line = lines().elementAtOrNull(index)?.id;
+      change(
+        mutation(
+          line == null ? .addLine : .setLine,
+          page: page,
+          block: block,
+          line: line,
+          after: line == null ? lines().lastOrNull?.id : null,
+          lineSetup: setup,
+        ),
+      );
+      _ids['line $index'] = lines()[index].id;
+    }
+    if (part.title.isNotEmpty) renameView(added, part.title);
+    return added.view!;
+  }
+
+  String _addChart(ChartPart part, String? after) {
+    final added = change(mutation(.addChartBlock, page: page, after: after));
+    final BridgeChartSetup(:table, :group, :field, :kind, :value) = part.setup;
+    if (table != null || group != null || field != null) {
+      change(
+        mutation(
+          .setChart,
+          page: page,
+          block: added.block,
+          chart: BridgeChartSetup(
+            kind: kind,
+            table: table ?? core.tables.last.id,
+            group: _known(group),
+            value: value,
+            field: _known(field),
+          ),
+        ),
+      );
+    }
+    return added.view!;
+  }
+
+  String _addUnknown(UnknownPart part, String? after) {
+    final stands = change(
+      mutation(.addWhiteboardBlock, page: page, after: after),
+    );
+    core.unknown[stands.view!] = part.kindName;
+    return stands.view!;
+  }
+
+  List<BridgeLine> linesOf(String block) =>
+      core.ask(.calculation, page: page, block: block).lines;
 
   static Object _cell(BridgeCell cell, Map<String, String> ids) =>
       switch (cell.kind) {
@@ -177,8 +261,25 @@ ${[for (final BridgeAppAction(:name, :description) in actions) '    $name: actio
         .text => {'Text': cell.text},
         .number => {'Number': cell.number},
         .select => {'Select': ids[cell.text]},
+        .options => {
+          'Options': [for (final option in cell.options) ids[option]],
+        },
         .date => {'Date': cell.text},
         .checkbox => {'Checkbox': cell.checked},
+        .links => {
+          'Links': [for (final link in cell.links) ids[link.id]],
+        },
+        .files => {
+          'Files': [
+            for (final file in cell.files)
+              {
+                'name': file.name,
+                'media_type': file.mediaType,
+                'attachment': file.attachment,
+                'size': file.size,
+              },
+          ],
+        },
         _ => throw UnimplementedError('$cell on the real core'),
       };
 
@@ -210,13 +311,36 @@ ${[for (final BridgeAppAction(:name, :description) in actions) '    $name: actio
         ).field!;
       }
       ids[field.id] = made;
+      if (field.link case final link?) {
+        change(
+          mutation(
+            .setFieldLink,
+            block: table,
+            field: made,
+            link: _known(link),
+          ),
+        );
+      }
+      if (field.several ? field.kind == .select : field.kind == .link) {
+        change(
+          mutation(
+            .setFieldSeveral,
+            block: table,
+            field: made,
+            on: field.several,
+          ),
+        );
+      }
       if (field.formula.isNotEmpty) {
         change(
           mutation(
             .setFieldFormula,
             block: table,
             field: made,
-            text: field.formula,
+            text: field.formula.replaceAllMapped(
+              RegExp('{([^{}]+)}'),
+              (found) => '{${ids[found[1]] ?? found[1]}}',
+            ),
           ),
         );
       }
@@ -240,8 +364,21 @@ ${[for (final BridgeAppAction(:name, :description) in actions) '    $name: actio
       core.applied.where((applied) => applied.kind == kind);
 
   @override
-  List<String> get texts => core.sectionsOf(page).expand((it) => it).toList();
+  List<String> get texts => core.textsOf(page);
+
+  List<BridgeView> get views => core.viewsOf(page);
+
+  List<BridgePage> get pages => core.pagesOf(core.areas.first.id);
+
+  String codeText(String block) =>
+      core.ask(.code, page: page, block: block).text!;
+
+  String? language(String block) =>
+      core.ask(.code, page: page, block: block).language;
+
+  String mathText(String block) =>
+      core.ask(.math, page: page, block: block).text!;
 
   @override
-  String blockAt(int index) => core.viewsOf(page)[index].block;
+  String blockAt(int index) => views[index].block;
 }

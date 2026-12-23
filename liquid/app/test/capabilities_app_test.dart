@@ -6,7 +6,7 @@ import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 import 'package:liquid/src/workspace/workspaces.dart';
 
-import 'fake_workspace.dart';
+import 'core_workspace.dart';
 
 void main() {
   testWidgets('the open Workspace puts the Capabilities hammer on the rail', (
@@ -14,7 +14,7 @@ void main() {
   ) async {
     await tester.binding.setSurfaceSize(const Size(1400, 900));
     final workspaces = await Workspaces.load('/workspaces', (path) async {
-      final state = WorkspaceState(FakeWorkspace());
+      final state = WorkspaceState(CoreWorkspace().bridge);
       state.open.value = await state.start();
       return (state: state, problem: null, missing: null);
     });

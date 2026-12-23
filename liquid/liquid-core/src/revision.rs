@@ -362,6 +362,31 @@ impl<S: Store> Workspace<S> {
         Ok(Entries { entries, more })
     }
 
+    pub fn page_holding(&mut self, ids: &[ActionId]) -> Result<Option<PageId>, Error> {
+        let actions = self.actions(ids)?;
+        if let Some(page) = actions.iter().find_map(page_of) {
+            return Ok(Some(page));
+        }
+        let mut changes = actions.iter().flat_map(|action| &action.changes);
+        let Some(table) = changes.find_map(|(document, _)| match document {
+            Document::Table(table) => Some(table),
+            _ => None,
+        }) else {
+            return Ok(None);
+        };
+        let shown = match self.table_views(table) {
+            Err(Error::NotFound) => return Ok(None),
+            shown => shown?,
+        };
+        for (page, _) in shown {
+            match self.area_of(&page) {
+                Err(Error::NotFound) => {}
+                area => return area.map(|_| Some(page)),
+            }
+        }
+        Ok(None)
+    }
+
     pub fn later_change(&mut self, ids: &[ActionId]) -> Result<Option<(ActionId, String)>, Error> {
         let recent = self.reaching(ids)?;
         let Some(oldest) = recent.iter().rposition(|action| ids.contains(&action.id)) else {

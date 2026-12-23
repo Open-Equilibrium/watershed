@@ -5,7 +5,8 @@ mod common;
 use common::*;
 use liquid_channel::Failure;
 use liquid_core::{
-    Actor, Allows, BlockId, Created, Error, Grant, Mutation, PageId, Sensitive, Target, Template,
+    Actor, Allows, BlockId, Changed, Created, Error, Grant, Mutation, PageId, Sensitive, Target,
+    Template,
 };
 use serde_json::{Value, json};
 
@@ -222,10 +223,10 @@ fn checking_a_draft_refreshes_its_view_without_writing_to_the_live_table() {
     )
     .unwrap();
     assert_eq!(state(&mut s), "none");
-    let result = s
-        .run("app run", json!({"action":"add","args":{"name":"Walk"}}))
-        .unwrap();
+    let add = json!({"app":"Habits","action":"add","args":{"name":"Walk"}});
+    let (result, changed) = s.w.cli(s.actor.clone(), "app run", add).unwrap();
     assert!(result["action"].is_string());
+    assert!(changed.contains(&Changed::Reviews));
     assert_eq!(s.w.rows(&items, &all()).unwrap().count, 1);
 }
 

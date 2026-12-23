@@ -16,6 +16,7 @@ import 'line_list.dart';
 import 'line_look.dart';
 import 'line_text.dart';
 import 'lines.dart';
+import 'text_change.dart';
 
 part 'line_actions.dart';
 part 'line_view.dart';
@@ -27,6 +28,7 @@ enum LineHeight() {
 }
 
 typedef LineLooks = LineLook Function(int line, Lines lines);
+typedef LineBox = ({TextStyle style, EdgeInsets padding});
 
 @immutable
 class const LineMark(
@@ -48,11 +50,13 @@ class const LineField({
   required final FocusNode focusNode,
   required final TextStyle style,
   final LineLooks? look,
+  final LineBox? Function(int line)? box,
   final void Function(Lines lines, LineSplice? splice)? onLines,
   final ValueChanged<String>? onChanged,
   final List<TextInputFormatter> inputFormatters = const [],
   final bool readOnly = false,
   final bool wrap = true,
+  final bool prose = false,
   final LineHeight height = .fit,
   final int minLines = 1,
   final int? inputWindow = 4000,
@@ -60,6 +64,11 @@ class const LineField({
   final Widget? Function(BuildContext context, int line)? row,
   final List<LineMark> marks = const [],
   final LineHistory? history,
+  final void Function(TextChange change, TextEditingValue before)? onEdit,
+  final ValueChanged<Object?>? onHover,
+  final ValueChanged<Object>? onTag,
+  final bool Function(Offset global)? onDrag,
+  final ValueChanged<Offset>? onMenu,
   final String? hint,
   final String? label,
   final String? semanticHint,
@@ -124,6 +133,7 @@ class LineFieldState()
   var _style = const TextStyle();
   var _lineHeight = 0.0;
   var _charWidth = 0.0;
+  final _sizes = Map<TextStyle, Size>.identity();
   int? _heldLine;
   Offset? _dragged;
   TextSelection? _dragFrom;
@@ -156,6 +166,13 @@ class LineFieldState()
 
   @override
   ViewportOffset? get sideways => _sideways;
+
+  void hovered(PointerEvent event) {
+    if (!mounted) return;
+    widget.onHover?.call(
+      event is PointerEnterEvent ? _tagAt(event.position) : null,
+    );
+  }
 
   @override
   void initState() {
@@ -230,7 +247,7 @@ class LineFieldState()
   void _begin() {
     _value = widget.controller.value;
     history.open(_value.text);
-    _lines = Lines(_value.text);
+    _lines = Lines(_value.text, prose: widget.prose);
     _ids = .generate(_lines.count, (_) => _nextId++);
     _indexes.clear();
     _built.clear();
@@ -249,15 +266,10 @@ class LineFieldState()
   void _measure() {
     final before = (_style, _lineHeight, _charWidth);
     _style = Theme.of(context).textTheme.bodyLarge!.merge(widget.style);
-    final painter = TextPainter(
-      text: TextSpan(text: '0', style: _style),
-      textDirection: .ltr,
-      textScaler: MediaQuery.textScalerOf(context),
-      strutStyle: .fromTextStyle(_style, forceStrutHeight: true),
-    )..layout();
-    _lineHeight = painter.height;
-    _charWidth = painter.width;
-    painter.dispose();
+    final size = _sizeOf(_style, strut: true);
+    _lineHeight = size.height;
+    _charWidth = size.width;
+    _sizes.clear();
     _built.clear();
     if (_lineHeight != before.$2 ||
         _charWidth != before.$3 ||
@@ -266,11 +278,36 @@ class LineFieldState()
     }
   }
 
+  Size _sizeOf(TextStyle style, {required bool strut}) {
+    final painter = TextPainter(
+      text: TextSpan(text: '0', style: style),
+      textDirection: .ltr,
+      textScaler: MediaQuery.textScalerOf(context),
+      strutStyle: strut ? .fromTextStyle(style, forceStrutHeight: true) : null,
+    )..layout();
+    final size = painter.size;
+    painter.dispose();
+    return size;
+  }
+
   double _guess(int line) {
-    if (!widget.wrap || _textWidth <= 0 || _charWidth <= 0) return _lineHeight;
+    var size = Size(_charWidth, _lineHeight);
+    var padding = EdgeInsets.zero;
+    if (widget.box case final boxOf?) {
+      final box = boxOf(line);
+      if (box == null) return 0;
+      padding = box.padding;
+      size = _sizes[box.style] ??= _sizeOf(
+        _style.merge(box.style),
+        strut: !widget.prose,
+      );
+    }
+    final width = _textWidth - padding.horizontal;
     final length = _lines.endOf(line) - _lines.startOf(line);
-    final rows = (length * _charWidth / _textWidth).ceil();
-    return _lineHeight * max(1, rows);
+    final rows = widget.wrap && width > 0
+        ? max(1, (length * size.width / width).ceil())
+        : 1;
+    return size.height * rows + padding.vertical;
   }
 
   void _resized(double width) {
@@ -304,6 +341,7 @@ class LineFieldState()
     setState(() {});
     _ink.tick();
     _place();
+    if (change != null) widget.onEdit?.call(change, before);
   }
 
   void _splice(LineSplice splice) {
@@ -495,15 +533,47 @@ class LineFieldState()
     ).shift(_corner(line));
   }
 
-  Rect? get caretRect => _value.selection.isValid
-      ? rectAt(_value.selection.extentOffset, _value.selection.affinity)
-      : null;
+  Rect? get caretRect {
+    final TextSelection(:isValid, :extentOffset, :affinity) = _value.selection;
+    final box = _box;
+    if (!isValid || box == null) return null;
+    return rectAt(extentOffset, affinity) ??
+        MatrixUtils.transformRect(
+          box.getTransformTo(null),
+          _guessed(_lines.lineAt(extentOffset)),
+        );
+  }
+
+  Rect _guessed(int line) => _corner(line) & Size(1, _lineHeight);
 
   Rect? rectAt(int offset, [TextAffinity? affinity]) {
     final rect = _localRect(offset, affinity);
     final box = _box;
     if (rect == null || box == null) return null;
     return MatrixUtils.transformRect(box.getTransformTo(null), rect);
+  }
+
+  Rect? rectOf(TextRange range) {
+    final line = _lines.lineAt(range.start);
+    final text = _texts[_ids[line]];
+    if (text == null || !text.laid) return null;
+    final start = _lines.startOf(line);
+    final boxes = text.boxes(range.start - start, range.end - start);
+    if (boxes.isEmpty) return null;
+    return MatrixUtils.transformRect(
+      text.getTransformTo(null),
+      boxes.reduce((a, b) => a.expandToInclude(b)),
+    );
+  }
+
+  Object? _tagAt(Offset global) {
+    final box = _box;
+    if (box == null) return null;
+    final y = box.globalToLocal(global).dy - widget.padding.top + _pixels();
+    final text = _texts[_ids[_heights.at(max(0, y))]];
+    return text == null || !text.laid
+        ? null
+        : text.tagAt(text.globalToLocal(global));
   }
 
   Rect rectOfLines(int first, int last) {
@@ -564,11 +634,12 @@ class LineFieldState()
     return null;
   }
 
-  bool caretOnEdgeLine({required bool first}) {
-    final selection = _value.selection;
-    if (!selection.isValid || !selection.isCollapsed) return false;
-    return _vertical(selection.extent, !first) == null;
-  }
+  bool caretOnEdgeLine({required bool first}) =>
+      _value.selection.isCollapsed && extentOnEdgeLine(first: first);
+
+  bool extentOnEdgeLine({required bool first}) =>
+      _value.selection.isValid &&
+      _vertical(_value.selection.extent, !first) == null;
 
   _Goal _goalFrom(TextPosition from) {
     if (_goal case final goal? when goal.at.offset == from.offset) return goal;
@@ -771,8 +842,7 @@ class LineFieldState()
           ? _localRect(range.start, _value.selection.affinity)
           : null;
       if (_whole) {
-        final at = rect ?? .fromLTWH(0, _corner(line).dy, 1, _lineHeight);
-        _box?.showOnScreen(rect: at);
+        _box?.showOnScreen(rect: rect ?? _guessed(line));
         if (rect != null) return _revealSideways(rect);
         if (tries > 0) _reveal(range, alignment, tries - 1);
         return;

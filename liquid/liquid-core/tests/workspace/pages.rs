@@ -184,6 +184,29 @@ fn a_section_value_follows_the_table_a_chart_draws() {
 }
 
 #[test]
+fn a_split_takes_the_indent_of_its_own_paragraph_not_of_the_next() {
+    let (mut workspace, _, page) = private_page("Page");
+    let (block, _) = section(&mut workspace, &page, None, "one");
+    let style = TextStyle::Bullet;
+    let edits = vec![
+        SectionEdit::Append { style },
+        SectionEdit::Indent { at: 4, level: 2 },
+        SectionEdit::Split { at: 4, style },
+        SectionEdit::Split { at: 5, style },
+        SectionEdit::Split { at: 7, style },
+    ];
+    let edit = Mutation::EditSection {
+        page: page.clone(),
+        block: block.clone(),
+        edits,
+    };
+    apply(&mut workspace, edit).unwrap();
+    let stored = workspace.section(&page, &block).unwrap().unwrap();
+    let indents: Vec<_> = stored.iter().map(|paragraph| paragraph.indent).collect();
+    assert_eq!(indents, [0, 0, 0, 2, 2]);
+}
+
+#[test]
 fn a_table_outlives_its_last_view_and_its_deletion_takes_its_views_and_dependents_until_reverted() {
     let (mut workspace, area, page) = private_page("Budget");
     let review = crate::common::page(&mut workspace, &area, "Review");

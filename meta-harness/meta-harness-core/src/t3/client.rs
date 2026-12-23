@@ -10,7 +10,7 @@ use tokio::sync::{Notify, mpsc, oneshot};
 use tokio::task::JoinHandle;
 use tokio_tungstenite::tungstenite::Message;
 
-use super::http::{Fetched, Http, Socket};
+use super::http::{Fetched, FilePart, Http, Socket};
 use super::shell::{Shell, Write};
 use crate::util::lock;
 
@@ -168,16 +168,27 @@ impl Client {
     }
 
     pub async fn asset(&self, name: &str, resource: Value) -> Result<Fetched, String> {
+        self.http.get(&self.asset_url(name, resource).await?).await
+    }
+
+    pub async fn asset_part(
+        &self,
+        name: &str,
+        resource: Value,
+        part: FilePart,
+    ) -> Result<(u64, Vec<u8>), String> {
+        let url = self.asset_url(name, resource).await?;
+        self.http.get_part(&url, part).await
+    }
+
+    async fn asset_url(&self, name: &str, resource: Value) -> Result<String, String> {
         let created = self
             .call("assets.createUrl", json!({"resource":resource}))
             .await?;
-        self.http
-            .get(
-                created["relativeUrl"]
-                    .as_str()
-                    .ok_or_else(|| format!("T3 gave no address for the {name}"))?,
-            )
-            .await
+        created["relativeUrl"]
+            .as_str()
+            .map(str::to_owned)
+            .ok_or_else(|| format!("T3 gave no address for the {name}"))
     }
 
     pub async fn post(&self, path: &str, body: &Value) -> Result<Value, String> {
@@ -511,7 +522,11 @@ fn reason_of(cause: &Value) -> (String, Value) {
         .clone()
         .find_map(|reason| {
             let taken = (reason["threadIdTaken"] == true).then_some(THREAD_ID_TAKEN);
-            let text = taken.or(reason["message"].as_str()).or(reason.as_str())?;
+            let setup = (reason["_tag"] == "ProviderSetupError").then_some(&reason["detail"]);
+            let text = taken
+                .or(reason["message"].as_str())
+                .or(setup.and_then(Value::as_str))
+                .or(reason.as_str())?;
             Some((text.to_owned(), reason.clone()))
         })
         .unwrap_or_else(|| {

@@ -128,19 +128,18 @@ fn ask(port: i64, asked: &[u8]) -> Result<Value, String> {
     }
     let request = asked.remove("agent").ok_or("neither person nor agent")?;
     let request = serde_json::from_value(request).map_err(|error| error.to_string())?;
-    agent(&workspace, request).map_err(|failure| failure.error)
+    let host = asked.get("host").and_then(Value::as_str);
+    let host = host.unwrap_or(super::AGENT_HOST);
+    agent(&workspace, host, request).map_err(|failure| failure.error)
 }
 
-fn agent(workspace: &LiquidWorkspace, request: Request) -> Result<Value, Failure> {
+fn agent(workspace: &LiquidWorkspace, host: &str, request: Request) -> Result<Value, Failure> {
     let mut inner = state_of(&workspace.inner).map_err(|error| Failure::new("stopped", error))?;
     let mut changed = Vec::new();
     let built_in = AgentProfileId::new(LIQUID_AI);
-    let actor = inner.workspace.agent_actor(
-        super::AGENT_HOST,
-        &request.thread,
-        Some(&built_in),
-        &mut changed,
-    );
+    let actor = inner
+        .workspace
+        .agent_actor(host, &request.thread, Some(&built_in), &mut changed);
     inner.notify(&changed);
     let (answer, changed) = inner
         .workspace

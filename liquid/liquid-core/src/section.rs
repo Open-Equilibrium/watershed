@@ -241,7 +241,7 @@ fn indent_of(doc: &AutoCommit, marker: &ObjId) -> Result<u64, Error> {
 }
 
 fn indent_at(doc: &AutoCommit, text: &ObjId, at: usize) -> Result<u64, Error> {
-    match (0..=at).rev().find_map(|unit| marker(doc, text, unit)) {
+    match (0..at).rev().find_map(|unit| marker(doc, text, unit)) {
         Some(found) => indent_of(doc, &found),
         None => Ok(0),
     }

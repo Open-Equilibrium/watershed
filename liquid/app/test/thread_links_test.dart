@@ -19,7 +19,7 @@ import 'package:liquid/src/workspace/section/section_links.dart';
 import 'chat_kit.dart';
 import 'fake_backend.dart';
 import 'focus_kit.dart';
-import 'page_kit.dart';
+import 'core_kit.dart';
 
 String linkTo(String environment, String thread, [String? message]) =>
     threadLinkOf((environment: environment, thread: thread, message: message))!;

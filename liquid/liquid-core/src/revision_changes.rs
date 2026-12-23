@@ -312,8 +312,9 @@ fn summary(doc: &AutoCommit, target: &Target, titles: &Titles) -> Option<Shown> 
             ("Row", joined(cells.iter().map(|cell| cell.text.clone())))
         }
         Target::Field(table, field) => {
-            let obj = object(doc, &[BLOCKS, table, "fields", field])?;
-            ("Field", model::string(doc, &obj, NAME).unwrap_or_default())
+            object(doc, &[BLOCKS, table, "fields", field])?;
+            let text = database::shown_field(doc, &BlockId::stored(table), field)?;
+            ("Field", text)
         }
         Target::Table(table) => {
             let obj = object(doc, &[TABLES, table]).or_else(|| object(doc, &[BLOCKS, table]))?;

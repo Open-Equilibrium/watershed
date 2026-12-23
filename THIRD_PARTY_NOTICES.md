@@ -88,6 +88,28 @@ Watershed-authored files remain licensed under `AGPL-3.0-only` unless otherwise 
 - Copyright notice: `Copyright (c) 2026 T3 Tools Inc.`
 - Upstream/source: `pingdotgg/t3code`, the release that `meta-harness/t3.lock` pins.
 
+## BetterOffice
+
+- Purpose: the engines of Liquid's Office previews (ADR-0379): files of `@betteroffice/docx`, `xlsx` and `pptx` 0.6.1 and `@betteroffice/fonts` 0.5.0, unchanged, repacked by `scripts/install-office-viewer.mjs`.
+- License: Apache-2.0; the WebAssembly includes ruzstd, twox-hash and wuff (MIT), lol_alloc (MIT) and Zstandard (BSD-3-Clause).
+- License text: `liquid/app/assets/office/engine/LICENSE`, shipped as an app asset and shown in Settings → General → Licenses.
+- Upstream/source: `openooxml/betteroffice`, the versions that `liquid/office.lock` pins.
+
+## Office fonts
+
+- Purpose: the faces Office previews draw with: the assets of `@betteroffice/fonts`, `fonts-latin` and `fonts-cjk` 0.5.0 without Noto Serif SC, unchanged.
+- License: SIL Open Font License 1.1; several with Reserved Font Names.
+- License text and every copyright notice: `liquid/app/assets/office/fonts/LICENSE`, shipped as an app asset and shown in Settings → General → Licenses.
+- Upstream/source: `openooxml/betteroffice`; each font's own project is named in that file.
+
+## T3 Code and opencode preview code
+
+- Purpose: `liquid/app/assets/office/viewer/` and parts of `liquid/app/assets/previews/`, adapted from T3 Code 0.1.17, whose Office viewer is adapted from opencode.
+- License: MIT.
+- License text: the `LICENSE` file of both folders, shipped as app assets and shown in Settings → General → Licenses.
+- Copyright notice: `Copyright (c) 2026 T3 Tools Inc.`; `Copyright (c) 2025 opencode`.
+- Upstream/source: `pingdotgg/t3code`, `apps/web/src/components/files`.
+
 ## Provider logos
 
 - Purpose: the provider marks in Liquid's model chip and model picker, `liquid/app/lib/src/agent/provider_logos.dart`, which holds each source file's vector paths and colours unchanged; used only to identify the provider, as T3 Code does, never as Liquid's branding or to imply endorsement.

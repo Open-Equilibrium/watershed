@@ -2,13 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'focus_kit.dart';
-import 'page_kit.dart';
+import 'core_kit.dart';
 
 Finder inSettings(Finder finder) =>
     inside(find.byKey(const Key('settings')), finder);
 
 void main() {
-  final kit = PageKit();
+  final kit = CoreKit();
 
   Future<void> openGeneral(WidgetTester tester) async {
     await tap(tester, find.byTooltip('Settings'));
@@ -26,20 +26,20 @@ void main() {
     );
     await tester.testTextInput.receiveAction(.done);
     await tester.pumpAndSettle();
-    expect(kit.fake.name, 'Home');
+    expect(kit.core.name, 'Home');
 
-    final area = kit.fake.areas.single;
+    final area = kit.core.areas.single;
     await tap(tester, find.byKey(Key('area menu ${area.id}')));
     await tap(tester, find.byKey(Key('rename ${area.id}')));
     await tester.enterText(find.byKey(const Key('rename name')), 'Travel');
     await key(tester, .enter);
-    expect(kit.fake.areas.single.name, 'Travel');
+    expect(kit.core.areas.single.name, 'Travel');
     expectOne(inSettings(find.text('Travel')));
 
     await tap(tester, find.byKey(const Key('new area')));
     await tester.enterText(find.byKey(const Key('rename name')), 'Work');
     await key(tester, .enter);
-    expect([for (final area in kit.fake.areas) area.name], ['Travel', 'Work']);
+    expect([for (final area in kit.core.areas) area.name], ['Travel', 'Work']);
   });
 
   testWidgets('an area’s menu in the Explorer renames it too', (tester) async {
@@ -49,6 +49,6 @@ void main() {
     await tester.enterText(find.byKey(const Key('area name')), 'Notes');
     await tester.testTextInput.receiveAction(.done);
     await tester.pumpAndSettle();
-    expect(kit.fake.areas.single.name, 'Notes');
+    expect(kit.core.areas.single.name, 'Notes');
   });
 }

@@ -339,7 +339,7 @@ impl<S: Store> Workspace<S> {
             approver,
             quiet: self.stays_quiet(&call.actor, &fired),
         };
-        if crate::reviewable(&record) {
+        if crate::review::awaits_review(&record) {
             changed.push(crate::Changed::Reviews);
         }
         self.record(record, &touched, Vec::new(), index)?;

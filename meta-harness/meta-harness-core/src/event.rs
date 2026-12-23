@@ -55,7 +55,16 @@ pub enum ItemDetail {
     },
     Notice {
         warning: bool,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        sign_in: Option<McpSignIn>,
     },
+}
+
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
+pub struct McpSignIn {
+    pub server: String,
+    pub requested: bool,
+    pub at_ms: Option<u64>,
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, Default, PartialEq, Eq)]
@@ -258,11 +267,6 @@ impl From<String> for Secret {
     fn from(value: String) -> Self {
         Self(value)
     }
-}
-
-pub(crate) fn echoes(error: &str, secret: &str) -> bool {
-    let quoted = serde_json::json!(secret).to_string();
-    error.contains(secret) || error.contains(&quoted[1..quoted.len() - 1])
 }
 
 impl std::fmt::Debug for Secret {

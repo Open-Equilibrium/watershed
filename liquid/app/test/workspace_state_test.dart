@@ -7,35 +7,31 @@ import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 
-import 'fake_workspace.dart';
+import 'core_workspace.dart';
 
-Future<(FakeWorkspace, WorkspaceState, String)> startedPage() async {
-  final fake = FakeWorkspace();
-  final state = WorkspaceState(fake);
+Future<(CoreWorkspace, WorkspaceState, String)> startedPage() async {
+  final core = CoreWorkspace();
+  final state = WorkspaceState(core.bridge);
   addTearDown(state.dispose);
   state.open.value = await state.start();
-  return (fake, state, state.open.value!.page);
+  return (core, state, state.open.value!.page);
 }
 
 void main() {
   test('starting waits until the agent grants pending in the Workspace have loaded', () async {
-    final fake = FakeWorkspace()
-      ..agentGrants = [
-        const BridgeAgentGrant(
-          host: 'desk',
-          thread: 'thread-scribe',
-          profile: 'agent-scribe',
-          state: .requested,
-        ),
-      ]
-      ..agentWorkGate = Completer<void>();
-    final state = WorkspaceState(fake);
+    final core = CoreWorkspace();
+    expect(
+      () => core.agent('help', {}, thread: 'thread-scribe'),
+      throwsStateError,
+    );
+    core.deferReads(.agentGrants);
+    final state = WorkspaceState(core.bridge);
     var started = false;
     unawaited(state.start(show: false).then((_) => started = true));
     await pumpEventQueue();
     expect(started, isFalse);
 
-    fake.agentWorkGate!.complete();
+    core.resumeReads();
     await pumpEventQueue();
     expect(started, isTrue);
     expect(state.agentWork.grants.value.single.thread, 'thread-scribe');
@@ -56,10 +52,10 @@ void main() {
   });
 
   test('a failed read shows until a read succeeds, a refused change until a change does', () async {
-    final (fake, state, page) = await startedPage();
+    final (core, state, page) = await startedPage();
     final pages = query(.pages, area: state.areas.value.single.id);
 
-    fake.refuseQueries = 'disk I/O error';
+    core.refuseQueries = 'disk I/O error';
     await state.rename(page, 'A');
     await pumpEventQueue();
     expect(
@@ -67,14 +63,14 @@ void main() {
       'Liquid could not read the Workspace, so what shows may be out of date: '
       'disk I/O error',
     );
-    fake.refuseQueries = null;
+    core.refuseQueries = null;
     await state.read(pages);
     expect(state.problem.value, isNull);
 
     state.readFailed('disk I/O error');
     final sent = <(NoticeLevel, String)>[];
     state.notify = (level, text, {undo, open}) => sent.add((level, text));
-    fake.refuse = 'the replica is read-only';
+    core.refuse = 'the replica is read-only';
     await expectLater(state.rename(page, 'B'), throwsA(isA<String>()));
     expect(sent.single, (
       NoticeLevel.error,
@@ -90,9 +86,9 @@ void main() {
   });
 
   test('a new Page opens at once by its id, and a late create never moves the open Page', () async {
-    final (fake, state, first) = await startedPage();
+    final (core, state, first) = await startedPage();
     final area = state.open.value!.area;
-    fake
+    core
       ..gatedKinds = {.createPage}
       ..gate = Completer<void>();
     state.newPage(area);
@@ -100,21 +96,21 @@ void main() {
     final made = state.rename(opened, 'L');
     expect(opened, isNot(first));
     state.open.value = OpenPage(area, first);
-    fake.gate!.complete();
+    core.gate!.complete();
     await made;
     expect(state.open.value!.page, first);
-    expect(fake.applied.last.kind, BridgeMutationKind.createPage);
-    expect(fake.applied.last.id, opened);
+    expect(core.applied.last.kind, BridgeMutationKind.createPage);
+    expect(core.applied.last.id, opened);
   });
 
   test(
     'a refused duplicate or template Page reports only its own error',
     () async {
-      final (fake, state, page) = await startedPage();
+      final (core, state, page) = await startedPage();
       await state.readPages(state.areas.value.single.id);
       final sent = <(NoticeLevel, String)>[];
       state.notify = (level, text, {undo, open}) => sent.add((level, text));
-      fake.refuseKinds = {.duplicatePage, .createPageFrom};
+      core.refuseKinds = {.duplicatePage, .createPageFrom};
       await state.duplicatePage(page);
       final area = state.areas.value.single.id;
       await state.templates.make(
@@ -140,10 +136,11 @@ void main() {
   test(
     'a liq link that cannot be made is a status notice of its own',
     () async {
-      final workspace = FakeWorkspace()
-        ..linkReason = 'Liquid could not link liq: the folder is a file';
+      final core = CoreWorkspace();
+      core.answers['liq_notice'] =
+          'Liquid could not link liq: the folder is a file';
       final (state, problem) = await startWorkspace(
-        workspace,
+        core.bridge,
         show: false,
         layout: null,
       );

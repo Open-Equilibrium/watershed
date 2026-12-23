@@ -5,14 +5,14 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/secret_card.dart';
-import 'package:liquid/src/agent/session_menus.dart' show runOpener;
 import 'package:liquid/src/rust/api/events.dart';
 import 'package:liquid/src/session/session_state.dart';
+import 'package:liquid/src/system_open.dart';
 import 'package:liquid/src/workspace/markdown_view.dart';
 
 import 'fake_backend.dart';
 import 'focus_kit.dart';
-import 'page_kit.dart';
+import 'core_kit.dart';
 
 const _delivered =
     'Kept out of chat, in private files this agent’s commands can read for 24 hours';
@@ -336,7 +336,7 @@ void main() {
       addTearDown(state.dispose);
       await tester.pump();
       await state.openThread('thread-1', root: acmeRoot);
-      await PageKit().show(tester, [], session: state);
+      await CoreKit().show(tester, [], session: state);
 
       expect(find.text('Save securely'), findsOneWidget);
       expect(find.text('Waiting for input'), findsOneWidget);
