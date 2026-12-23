@@ -705,9 +705,7 @@ fn a_changed_row_reads_as_its_table_shows_it() {
     budget.set(&groceries, 84.2);
     let mut change = |field: &FieldId, cell: Cell| {
         set_cell(&mut budget.workspace, &table, &groceries, field, cell);
-        let set = budget.workspace.history(None, 1).unwrap().remove(0).id;
-        let changes = budget.workspace.changes(from_ref(&set)).unwrap();
-        (changes[0].before.clone(), changes[0].after.clone())
+        last_change(&mut budget.workspace)
     };
     assert_eq!(
         change(&category, Cell::Select(food)),
@@ -736,13 +734,49 @@ fn a_file_replaced_by_one_of_the_same_name_reads_as_a_change() {
             size: bytes.len() as u64,
         };
         set_cell(workspace, &table, &trip, &files, Cell::Files(vec![report]));
-        let set = workspace.history(None, 1).unwrap().remove(0).id;
-        let change = workspace.changes(from_ref(&set)).unwrap().remove(0);
-        (change.before.unwrap(), change.after.unwrap())
+        last_change(workspace)
     };
     put(b"draft");
     assert_eq!(
         put(b"final"),
-        ("report.pdf".into(), "report.pdf (new file)".into())
+        (
+            Some("report.pdf".into()),
+            Some("report.pdf (new file)".into())
+        )
+    );
+}
+
+fn last_change(workspace: &mut Workspace) -> (Option<String>, Option<String>) {
+    let last = workspace.history(None, 1).unwrap().remove(0).id;
+    let change = workspace.changes(from_ref(&last)).unwrap().remove(0);
+    (change.before, change.after)
+}
+
+#[test]
+fn a_changed_field_reads_with_its_kind_and_options() {
+    let mut budget = Budget::new();
+    let table = budget.table.clone();
+    let category = field(&mut budget.workspace, &table, "Category", FieldKind::Select);
+    option(&mut budget.workspace, &table, &category, "Food");
+    option(&mut budget.workspace, &table, &category, "Home");
+    assert_eq!(
+        last_change(&mut budget.workspace),
+        (
+            Some("Category (Select: Food)".into()),
+            Some("Category (Select: Food, Home)".into())
+        )
+    );
+    let to_text = Mutation::SetFieldKind {
+        block: table,
+        field: category,
+        kind: FieldKind::Text,
+    };
+    apply(&mut budget.workspace, to_text).unwrap();
+    assert_eq!(
+        last_change(&mut budget.workspace),
+        (
+            Some("Category (Select: Food, Home)".into()),
+            Some("Category (Text)".into())
+        )
     );
 }

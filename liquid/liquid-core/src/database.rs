@@ -1086,6 +1086,22 @@ pub(crate) fn read(doc: &AutoCommit, block: &BlockId) -> Result<Option<Database>
     }))
 }
 
+pub(crate) fn shown_field(doc: &AutoCommit, block: &BlockId, field: &str) -> Option<String> {
+    let fields = read(doc, block).ok()??.fields;
+    let field = fields.iter().find(|shown| shown.id.as_str() == field)?;
+    let options: Vec<&str> = field
+        .options
+        .iter()
+        .map(|option| option.name.as_str())
+        .collect();
+    let (name, kind) = (&field.name, field.kind);
+    Some(if options.is_empty() {
+        format!("{name} ({kind:?})")
+    } else {
+        format!("{name} ({kind:?}: {})", options.join(", "))
+    })
+}
+
 #[derive(PartialEq)]
 pub(crate) struct ShownCell {
     field: FieldId,
