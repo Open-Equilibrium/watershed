@@ -2,8 +2,8 @@ use std::time::{Duration, Instant};
 
 use liquid_core::{
     Actor, BlockId, Cell, Created, Field, FieldId, FieldKind, Filter, MarkdownFile, Match,
-    MemoryStore, Mutation, Origin, PageId, PersonId, Place, Request, RowQuery, SectionEdit, Sort,
-    Tile, ValueChange, Workspace,
+    MemoryStore, Mutation, OptionId, Origin, PageId, PersonId, Place, Request, RowQuery,
+    SectionEdit, Sort, SubGrouping, Tile, ValueChange, Workspace,
 };
 
 const KEYSTROKES: usize = 10_000;
@@ -126,6 +126,9 @@ const OPENINGS: usize = 21;
 const WRITTEN_PAGES: usize = 1_000;
 const LABELS: usize = 12;
 const EPICS: usize = 200;
+const STAGES: usize = 4;
+const LANES: usize = 20;
+const CARDS: usize = 10;
 const FILTERED: usize = 501;
 
 fn tickets() -> (Workspace<MemoryStore>, BlockId, Vec<Field>) {
@@ -323,6 +326,100 @@ fn open_labels(each: usize) {
     }
     summary("changing one label", changed);
     summary("its Board after that", board);
+    split_board(workspace, &block, &fields[1].id, &labels);
+}
+
+fn split_board(
+    mut workspace: Workspace<MemoryStore>,
+    block: &BlockId,
+    labels: &FieldId,
+    options: &[OptionId],
+) {
+    let add = Mutation::AddField {
+        block: block.clone(),
+        place: Place::Last,
+        name: "Stage".into(),
+        kind: FieldKind::Select,
+    };
+    let Some(Created::Field(stage)) = workspace
+        .apply(request(add))
+        .expect("the fixture creates a field")
+        .created
+    else {
+        panic!("a field")
+    };
+    let mut stages = Vec::new();
+    for at in 0..STAGES {
+        let add = Mutation::AddOption {
+            block: block.clone(),
+            field: stage.clone(),
+            name: format!("Stage {at}"),
+            color: at as u8,
+        };
+        let Some(Created::Option(option)) = workspace
+            .apply(request(add))
+            .expect("the fixture adds a stage")
+            .created
+        else {
+            panic!("an option")
+        };
+        stages.push(option);
+    }
+    let everything = RowQuery {
+        limit: OPENED_ROWS,
+        ..window(0)
+    };
+    let rows = workspace
+        .rows(block, &everything)
+        .expect("the Table reads")
+        .rows;
+    for (i, row) in rows.iter().enumerate() {
+        let set = Mutation::SetCell {
+            block: block.clone(),
+            row: row.id.clone(),
+            field: stage.clone(),
+            value: Cell::Select(stages[i % STAGES].clone()),
+        };
+        workspace
+            .apply(request(set))
+            .expect("the fixture sets a stage");
+    }
+    let sub = SubGrouping {
+        field: labels.clone(),
+        folded: Vec::new(),
+        hidden: Vec::new(),
+        most: LANES,
+    };
+    let query = RowQuery {
+        limit: CARDS,
+        ..window(0)
+    };
+    let (mut changed, mut board) = (Vec::new(), Vec::new());
+    for (i, row) in rows.iter().take(FILTERED).enumerate() {
+        let change = Mutation::ChangeValues {
+            block: block.clone(),
+            row: row.id.clone(),
+            cells: Vec::new(),
+            values: vec![ValueChange {
+                field: labels.clone(),
+                add: Cell::Select(options[i % LABELS].clone()),
+                remove: Cell::Select(options[(i + 1) % LABELS].clone()),
+            }],
+        };
+        let start = Instant::now();
+        let change = workspace.apply(request(change));
+        if change.is_ok() {
+            changed.push(start.elapsed());
+        }
+        let start = Instant::now();
+        let shown = workspace
+            .sub_groups(block, &query, &stage, &sub)
+            .expect("the Board reads");
+        board.push(start.elapsed());
+        assert_eq!((shown.groups.len(), shown.subs.len()), (STAGES, LABELS));
+    }
+    summary("changing one label of a Board split by them", changed);
+    summary(&format!("that Board after it, {CARDS} of each cell"), board);
 }
 
 fn open_table() {
