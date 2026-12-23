@@ -250,6 +250,9 @@ impl<S: Store> Workspace<S> {
             if let Some(loaded) = self.docs.get_mut(&document) {
                 loaded.chunks += 1;
                 loaded.bytes += chunk.len();
+                if let Some(change) = loaded.doc.get_change_by_hash(&hash) {
+                    loaded.grew(&change);
+                }
                 oversized |= is_oversized(&document, loaded, cap);
             }
             merged.push(document.clone());
@@ -275,13 +278,17 @@ impl<S: Store> Workspace<S> {
                     chunk,
                 });
             }
+            let change = loaded.doc.get_change_by_hash(&hash);
+            if let Some(change) = &change {
+                loaded.grew(change);
+            }
             if loaded.chunks >= COMPACT_AFTER {
                 let snapshot = loaded.doc.save();
                 loaded.bytes = snapshot.len();
                 loaded.chunks = 1;
                 oversized |= is_oversized(&document, loaded, cap);
                 writes.push(Write::Replace { document, snapshot });
-            } else if let Some(mut change) = loaded.doc.get_change_by_hash(&hash) {
+            } else if let Some(mut change) = change {
                 let chunk = change.bytes().into_owned();
                 loaded.bytes += chunk.len();
                 loaded.chunks += 1;

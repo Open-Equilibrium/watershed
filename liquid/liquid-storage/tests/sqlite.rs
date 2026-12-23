@@ -3,8 +3,9 @@ mod common;
 
 use common::{KEY, Replica, apply, create, edit, owner, page, section};
 use liquid_core::{
-    ActionId, AgentProfileId, AttachmentId, Created, Document, EntryQuery, Error, Found, Mutation,
-    Operation, Origin, PageId, Purge, Request, SourceId, Store, Template, Write,
+    ActionId, Actor, AgentProfileId, AttachmentId, Created, Document, EntryQuery, Error, Found,
+    Mutation, Operation, Origin, PageId, Purge, Request, ReviewState, SourceId, Store, Template,
+    Write,
 };
 use liquid_storage::Sqlite;
 use rusqlite::Connection;
@@ -245,10 +246,7 @@ fn upgrade_skips_unknown_actions_but_destructive_operations_refuse() {
     );
 }
 
-#[test]
-fn pending_reviews_survive_reopen_and_migration() {
-    let mut db = create(&path());
-    let p = page(&mut db);
+fn scribe(db: &mut Replica) -> Actor {
     let thread = "thread-scribe";
     let profile = AgentProfileId::new("scribe");
     let grant = Mutation::AllowAgentGrant {
@@ -259,10 +257,16 @@ fn pending_reviews_survive_reopen_and_migration() {
         area: None,
         expires: None,
     };
-    apply(&mut db, grant);
-    let actor = db
-        .agent_actor("desk", thread, Some(&profile), &mut Vec::new())
-        .unwrap();
+    apply(db, grant);
+    db.agent_actor("desk", thread, Some(&profile), &mut Vec::new())
+        .unwrap()
+}
+
+#[test]
+fn pending_reviews_survive_reopen_and_migration() {
+    let mut db = create(&path());
+    let p = page(&mut db);
+    let actor = scribe(&mut db);
     let [kept, left, reverted, restored] = ["A", "B", "C", "D"].map(|text| {
         let block = section(&mut db, &p);
         db.apply(Request {
@@ -301,6 +305,14 @@ fn the_history_tells_what_was_undone_and_kept_after_a_reopen_and_an_upgrade() {
     db.revert(&owner(), std::slice::from_ref(&second)).unwrap();
     db.revert(&owner(), std::slice::from_ref(&first)).unwrap();
     db.undo(&owner()).unwrap().unwrap();
+    let scribe = scribe(&mut db);
+    let edited = Request {
+        actor: scribe,
+        origin: Origin::Cli,
+        mutation: edit(&p, &b, 1, 0, "C"),
+    };
+    let edited = db.apply(edited).unwrap().action;
+    db.keep(&owner(), std::slice::from_ref(&edited)).unwrap();
     let query = EntryQuery {
         page: Some(p),
         actor: None,
@@ -312,13 +324,17 @@ fn the_history_tells_what_was_undone_and_kept_after_a_reopen_and_an_upgrade() {
         limit: 100,
     };
     let told = db.entries(&query).unwrap();
-    let undone = |id: &ActionId| {
+    let entry = |id: &ActionId| {
         let entry = told.entries.iter().find(|entry| entry.actions.contains(id));
-        entry.unwrap().undone
+        entry.unwrap()
     };
-    assert_eq!([undone(&first), undone(&second)], [false, true]);
+    assert_eq!([&first, &second].map(|id| entry(id).undone), [false, true]);
+    assert_eq!(entry(&edited).review, Some(ReviewState::Kept(owner())));
     drop(db);
-    for upgrade in ["", "DROP TABLE action_targets; PRAGMA user_version=5"] {
+    let spaced = "UPDATE actions SET record = replace(replace(record,
+                      '\"Revert\":', '\"Revert\" :'), '\"Keep\":', '\"Keep\" :');";
+    let before = "DROP TABLE action_targets; PRAGMA user_version=5";
+    for upgrade in ["", before, &format!("{spaced} {before}")] {
         keyed().execute_batch(upgrade).unwrap();
         assert_eq!(reopen().entries(&query).unwrap(), told, "{upgrade}");
     }

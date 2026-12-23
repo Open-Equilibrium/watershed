@@ -629,6 +629,23 @@ fn leased_queries_cannot_write_or_read_undeclared_tables_or_revive_released_host
 }
 
 #[test]
+fn an_app_left_out_while_its_query_runs_stays_out_and_the_others_keep_their_worker() {
+    let (mut w, _, p) = app_workspace();
+    let [left_out, kept] = ["One", "Two"].map(|_| create_app(&mut w, &p, HABITS).0);
+    let mut leases = [&left_out, &kept].map(|app| {
+        w.lease_query(&p, app, &owner_call(), "open", Value::Null)
+            .unwrap()
+    });
+    let workers = leases.each_mut().map(|lease| lease.prepare().unwrap());
+    w.retain_apps(|app| *app == kept);
+    for (lease, worker) in leases.into_iter().zip(workers) {
+        w.finish_query(lease, Some(worker), Ok(json!([]))).unwrap();
+    }
+    assert!(!w.app_hosted(&left_out));
+    assert!(w.app_hosted(&kept));
+}
+
+#[test]
 fn changing_live_connections_invalidates_the_check_and_keeps_draft_bindings_current() {
     let (mut w, _, p) = app_workspace();
     let (app, _) = create_app(&mut w, &p, HABITS);

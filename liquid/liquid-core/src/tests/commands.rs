@@ -131,6 +131,43 @@ fn describing_a_table_reads_only_the_pages_that_show_it() {
 }
 
 #[test]
+fn describing_a_table_asks_once_for_the_rights_to_a_page_that_shows_it_often() {
+    let mut workspace = Workspace::create(PersonId::new("benni"), Flaky::default()).unwrap();
+    let (_, page) = new_page(&mut workspace);
+    let (_, hidden) = new_page(&mut workspace);
+    let table = table_on(&mut workspace, &page, "Costs");
+    let only = role(&mut workspace, vec![Target::Table(table.clone())]);
+    let scribe = agent(&mut workspace, only);
+    let asked = |workspace: &mut Workspace<Flaky>| {
+        let views = workspace.table_views(&table).unwrap().len();
+        let before = workspace.uses;
+        workspace.table_views(&table).unwrap();
+        let listing = workspace.uses - before;
+        let before = workspace.uses;
+        let named = json!({"table": table.to_string()});
+        let (answer, _) = workspace.cli(scribe.clone(), "table read", named).unwrap();
+        assert_eq!(answer["views"], json!([]));
+        (views, workspace.uses - before - listing)
+    };
+    let show = |workspace: &mut Workspace<Flaky>| {
+        let show = Mutation::AddTableView {
+            page: hidden.clone(),
+            after: None,
+            table: table.clone(),
+            title: String::new(),
+            tabs: Vec::new(),
+        };
+        created(workspace, show);
+    };
+    show(&mut workspace);
+    let (_, once) = asked(&mut workspace);
+    for _ in 0..30 {
+        show(&mut workspace);
+    }
+    assert_eq!(asked(&mut workspace), (32, once));
+}
+
+#[test]
 fn reading_a_page_by_its_id_reads_neither_other_areas_nor_tables() {
     let mut workspace = Workspace::create(PersonId::new("benni"), Flaky::default()).unwrap();
     let (area, page) = new_page(&mut workspace);
@@ -298,6 +335,59 @@ fn documents_rest_within_a_limit_that_counts_the_open_ones() {
     rest(&mut workspace);
     assert!(workspace.is_loaded(&open));
     assert!(!workspace.is_loaded(&first) && !workspace.is_loaded(&third));
+}
+
+#[test]
+fn a_resting_document_counts_the_size_of_its_values() {
+    let mut workspace = Workspace::create(PersonId::new("benni"), Flaky::default()).unwrap();
+    let (_, page) = new_page(&mut workspace);
+    let table = table_on(&mut workspace, &page, "Costs");
+    let field = workspace.database(&table).unwrap().unwrap().fields[0].clone();
+    let add = Mutation::AddWhiteboardBlock {
+        id: None,
+        page: page.clone(),
+        after: None,
+    };
+    let Created::Block { block, view, .. } = created(&mut workspace, add) else {
+        panic!("a Whiteboard")
+    };
+    let strokes = |at: usize| stroke(0, crate::MAX_POINTS, |point| [point as f32, at as f32, 0.5]);
+    let draw = Mutation::EditDrawing {
+        page: page.clone(),
+        block,
+        add: (0..90).map(strokes).collect(),
+        change: vec![],
+        remove: vec![],
+    };
+    let rename = Mutation::RenameView {
+        page: page.clone(),
+        view,
+        title: "x".repeat(500_000),
+    };
+    let row = Mutation::AddRow {
+        block: table.clone(),
+        place: Place::Last,
+        cells: vec![(field.id, crate::Cell::Text("x".repeat(500_000)))],
+    };
+    let shown = |workspace: &mut Workspace<Flaky>| {
+        workspace.views(&page, 0, 9).unwrap();
+        workspace.database(&table).unwrap();
+        workspace.loaded_bytes()
+    };
+    for (change, values) in [
+        (draw, 90 * crate::MAX_POINTS * 12),
+        (rename, 500_000),
+        (row, 500_000),
+    ] {
+        let before = shown(&mut workspace);
+        apply(&mut workspace, change).unwrap();
+        assert!(shown(&mut workspace) >= before + values);
+        workspace.retain_loaded(|_| false);
+        assert!(shown(&mut workspace) >= before + values);
+    }
+    workspace.set_resting_bytes(1_000_000);
+    workspace.rest_unkept(|_| false);
+    assert!(workspace.loaded_bytes() <= 1_000_000);
 }
 
 #[test]
