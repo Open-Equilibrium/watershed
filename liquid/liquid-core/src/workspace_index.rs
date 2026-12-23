@@ -1,4 +1,4 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use crate::database_query;
 use crate::row_page::id_of;
@@ -308,7 +308,7 @@ impl<S: Store> Workspace<S> {
         &mut self,
         linker: &BlockId,
         target: &BlockId,
-        changed: Option<&[RowId]>,
+        changed: Option<&BTreeSet<RowId>>,
     ) -> Result<Vec<RowId>, Error> {
         let Some(database) = self.database(linker)? else {
             return Ok(Vec::new());
@@ -394,8 +394,9 @@ impl<S: Store> Workspace<S> {
         let mut writes = written.index.clone();
         let mut blocks: Vec<(PageId, BlockId)> = leaving.into_iter().collect();
         let mut tables: Vec<BlockId> = Vec::new();
-        let mut whole: Vec<BlockId> = Vec::new();
-        let mut named: Vec<(BlockId, Option<RowId>)> = Vec::new();
+        let mut whole: BTreeSet<BlockId> = BTreeSet::new();
+        let mut gone: Vec<BlockId> = Vec::new();
+        let mut named: Vec<(BlockId, RowId)> = Vec::new();
         let mut cells: Vec<(BlockId, RowId, FieldId)> = Vec::new();
         let mut rows: Vec<(BlockId, RowId)> = Vec::new();
         match (mutation, &written.created) {
@@ -468,7 +469,7 @@ impl<S: Store> Workspace<S> {
                 Some(Created::Block { block: table, .. }),
             ) => {
                 tables.push(table.clone());
-                whole.push(table.clone());
+                whole.insert(table.clone());
             }
             (
                 Mutation::AddRow {
@@ -502,7 +503,7 @@ impl<S: Store> Workspace<S> {
             (Mutation::RemoveRows { block, rows: gone }, _) => {
                 for row in gone {
                     rows.push((block.clone(), row.clone()));
-                    named.push((block.clone(), Some(row.clone())));
+                    named.push((block.clone(), row.clone()));
                 }
             }
             (
@@ -536,7 +537,7 @@ impl<S: Store> Workspace<S> {
             (Mutation::MoveRow { .. }, _) => {}
             (Mutation::RemoveRow { block, row }, _) => {
                 rows.push((block.clone(), row.clone()));
-                named.push((block.clone(), Some(row.clone())));
+                named.push((block.clone(), row.clone()));
             }
             (
                 Mutation::RenameField { block, .. }
@@ -546,13 +547,19 @@ impl<S: Store> Workspace<S> {
                 | Mutation::RemoveOption { block, .. }
                 | Mutation::SetFieldLink { block, .. },
                 _,
-            ) => whole.push(block.clone()),
-            (Mutation::DeleteTable { block }, _) => named.push((block.clone(), None)),
+            ) => {
+                whole.insert(block.clone());
+            }
+            (Mutation::DeleteTable { block }, _) => gone.push(block.clone()),
             _ => {}
         }
+        let mut names: HashMap<BlockId, Option<FieldId>> = HashMap::new();
         for (table, row, field) in cells {
-            if self.first_field(&table)?.as_ref() == Some(&field) {
-                named.push((table.clone(), Some(row.clone())));
+            if !names.contains_key(&table) {
+                names.insert(table.clone(), self.first_field(&table)?);
+            }
+            if names[&table].as_ref() == Some(&field) {
+                named.push((table.clone(), row.clone()));
             }
             rows.push((table, row));
         }
@@ -561,34 +568,36 @@ impl<S: Store> Workspace<S> {
             dependents.extend(self.link_dependents(table)?);
         }
         whole.extend(dependents);
-        whole.sort();
-        whole.dedup();
-        for (table, row) in &named {
+        let mut renamed: BTreeMap<BlockId, Option<BTreeSet<RowId>>> =
+            gone.into_iter().map(|table| (table, None)).collect();
+        for (table, row) in named {
+            let changed = renamed
+                .entry(table)
+                .or_insert_with(|| Some(BTreeSet::new()));
+            if let Some(changed) = changed {
+                changed.insert(row);
+            }
+        }
+        for (table, changed) in &renamed {
             for linker in self.link_dependents(table)? {
                 if whole.contains(&linker) {
                     continue;
                 }
-                let changed = row.clone().map(|row| vec![row]);
-                let linking = self.linking_rows(&linker, table, changed.as_deref())?;
+                let linking = self.linking_rows(&linker, table, changed.as_ref())?;
                 rows.extend(linking.into_iter().map(|row| (linker.clone(), row)));
             }
         }
-        rows.retain(|(table, _)| !whole.contains(table));
-        let mut by_table: Vec<(BlockId, Vec<RowId>)> = Vec::new();
+        let mut by_table: BTreeMap<BlockId, BTreeSet<RowId>> = BTreeMap::new();
         for (table, row) in rows {
-            match by_table.iter_mut().find(|(known, _)| *known == table) {
-                Some((_, ids)) => {
-                    if !ids.contains(&row) {
-                        ids.push(row);
-                    }
-                }
-                None => by_table.push((table, vec![row])),
+            if !whole.contains(&table) {
+                by_table.entry(table).or_default().insert(row);
             }
         }
         for table in &whole {
             writes.extend(self.row_writes(table, None)?);
         }
         for (table, ids) in by_table {
+            let ids: Vec<RowId> = ids.into_iter().collect();
             writes.extend(self.row_writes(&table, Some(&ids))?);
         }
         for changed in &written.changed {

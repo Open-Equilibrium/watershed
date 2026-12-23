@@ -4,8 +4,8 @@ mod common;
 
 use common::*;
 use liquid_core::{
-    ActionId, Actor, AgentProfileId, AreaId, BlockId, Cell, Created, FieldKind, Grant, Mutation,
-    PageId, Permission, Repository, Target, Template,
+    ActionId, Actor, AgentProfileId, AreaId, BlockId, Cell, Created, FieldKind, Found, Grant,
+    Mutation, PageId, Permission, Repository, RowId, Target, Template,
 };
 use serde_json::{Value, json};
 
@@ -490,6 +490,105 @@ fn every_line_is_checked_before_anything_is_written_or_proposed() {
         assert_eq!(w.history(None, 1_000).unwrap().len(), before);
         assert!(w.proposals().unwrap().is_empty());
         assert!(w.rows(&table, &all()).unwrap().rows == kept);
+    }
+}
+
+#[test]
+fn a_batch_over_the_row_limit_is_refused_before_its_rest_is_read() {
+    let (mut w, area, _) = private_page("Trip");
+    let table = table_in_area(&mut w, &area, "Costs");
+    let rows = added_rows(&mut w, &table, 201);
+    let actor = scribe(&mut w, Template::CanEdit);
+    let mut ids: Vec<&str> = rows.iter().map(String::as_str).collect();
+    ids.push("no-id");
+    let lines: Vec<String> = ids
+        .iter()
+        .map(|id| json!({"id": id, "cells": {}}).to_string())
+        .collect();
+    for args in [
+        json!({"table": "Costs", "rows": ids}),
+        json!({"table": "Costs", "text": lines.join("\n")}),
+    ] {
+        let failure = w.cli(actor.clone(), "row set", args).unwrap_err();
+        assert_eq!((&*failure.code, failure.limit), ("limit", Some(200)));
+    }
+}
+
+#[test]
+fn a_batch_of_new_names_and_removals_reaches_the_rows_that_link_to_them() {
+    let (mut w, area, _) = private_page("Trip");
+    let epics = table_in_area(&mut w, &area, "Epics");
+    let title = w.database(&epics).unwrap().unwrap().fields[0].id.clone();
+    let named: Vec<RowId> = ["Alpha", "Beta", "Gamma"]
+        .map(|name| {
+            let epic = row(&mut w, &epics);
+            set_cell(&mut w, &epics, &epic, &title, Cell::Text(name.into()));
+            epic
+        })
+        .into();
+    let mut linking = Vec::new();
+    for name in ["Tickets", "Bugs"] {
+        let table = table_in_area(&mut w, &area, name);
+        let link = field(&mut w, &table, "Epic", FieldKind::Link);
+        let to = Mutation::SetFieldLink {
+            block: table.clone(),
+            field: link.clone(),
+            table: Some(epics.clone()),
+        };
+        apply(&mut w, to).unwrap();
+        let both = row(&mut w, &table);
+        let two = Cell::Links(named[..2].to_vec());
+        set_cell(&mut w, &table, &both, &link, two);
+        let third = row(&mut w, &table);
+        set_cell(
+            &mut w,
+            &table,
+            &third,
+            &link,
+            Cell::Links(vec![named[2].clone()]),
+        );
+        linking.push([format!("{table}/{both}"), format!("{table}/{third}")]);
+    }
+    let found = |w: &mut Workspace, text: &str| {
+        let hits = w.search(text, Found::Row, 99).unwrap().into_iter();
+        let mut ids: Vec<String> = hits.map(|hit| hit.id).collect();
+        ids.retain(|id| !id.starts_with(epics.as_str()));
+        ids.sort();
+        ids
+    };
+    let on = |at: usize| {
+        let mut ids: Vec<String> = linking.iter().map(|ids| ids[at].clone()).collect();
+        ids.sort();
+        ids
+    };
+    assert_eq!(
+        (found(&mut w, "alpha"), found(&mut w, "gamma")),
+        (on(0), on(1))
+    );
+
+    let actor = scribe(&mut w, Template::CanManage);
+    let name = w.database(&epics).unwrap().unwrap().fields[0].name.clone();
+    let lines: Vec<String> = named
+        .iter()
+        .zip(["Delta", "Epsilon", "Zeta"])
+        .map(|(id, new)| json!({"id": id.as_str(), "cells": {name.as_str(): new}}).to_string())
+        .collect();
+    let set = json!({"table": "Epics", "text": lines.join("\n")});
+    w.cli(actor.clone(), "row set", set).unwrap();
+    for (text, ids) in [
+        ("alpha", vec![]),
+        ("delta", on(0)),
+        ("epsilon", on(0)),
+        ("zeta", on(1)),
+    ] {
+        assert_eq!(found(&mut w, text), ids, "{text}");
+    }
+    let gone = json!({"table": "Epics", "rows": [named[0].as_str(), named[2].as_str()]});
+    w.cli(actor, "row rm", gone).unwrap();
+    let held = w.proposals().unwrap().remove(0).id;
+    w.approve(&owner(), &Permission::Owner, &held).unwrap();
+    for (text, ids) in [("delta", vec![]), ("epsilon", on(0)), ("zeta", vec![])] {
+        assert_eq!(found(&mut w, text), ids, "{text}");
     }
 }
 

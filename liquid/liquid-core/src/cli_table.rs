@@ -203,26 +203,22 @@ fn lines_of<T>(
     text: &str,
     mut taken: impl FnMut(Line) -> Result<T, Failure>,
 ) -> Result<Vec<T>, Failure> {
-    let given: Vec<(usize, &str)> = text
-        .lines()
-        .enumerate()
-        .filter(|(_, line)| !line.trim().is_empty())
-        .collect();
-    if given.is_empty() {
+    let mut lines = Vec::new();
+    for (at, line) in text.lines().enumerate() {
+        if line.trim().is_empty() {
+            continue;
+        }
+        few_enough(lines.len() + 1)?;
+        let line = line_from(database, line).and_then(&mut taken);
+        lines.push(line.map_err(|mut failure| {
+            failure.error = format!("Line {}: {}", at + 1, failure.error);
+            failure
+        })?);
+    }
+    if lines.is_empty() {
         return Err(usage("The file holds no row."));
     }
-    few_enough(given.len())?;
-    given
-        .into_iter()
-        .map(|(at, line)| {
-            line_from(database, line)
-                .and_then(&mut taken)
-                .map_err(|mut failure| {
-                    failure.error = format!("Line {}: {}", at + 1, failure.error);
-                    failure
-                })
-        })
-        .collect()
+    Ok(lines)
 }
 
 fn few_enough(rows: usize) -> Result<(), Failure> {
@@ -267,14 +263,15 @@ fn is_known(known: &HashSet<RowId>, row: &RowId) -> Result<(), Failure> {
 }
 
 fn row_ids(call: &Call) -> Result<Vec<RowId>, Failure> {
+    let mut named = HashSet::new();
     let mut rows = Vec::new();
     for id in call.strings("rows")? {
         let row = RowId::parse(id).ok_or_else(|| no_row(id))?;
-        if !rows.contains(&row) {
+        if named.insert(row.clone()) {
             rows.push(row);
+            few_enough(rows.len())?;
         }
     }
-    few_enough(rows.len())?;
     Ok(rows)
 }
 

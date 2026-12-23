@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::rc::Rc;
 
 use automerge::transaction::Transactable;
 use automerge::{AutoCommit, ObjId, ReadDoc};
@@ -32,7 +33,7 @@ pub const MAX_CONDITIONS: usize = 20;
 pub const MAX_STEPS: usize = 20;
 pub const MAX_AUTOMATION_TEXT: usize = 1_000;
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Trigger {
     RowAdded(BlockId),
     FieldChanged(BlockId, FieldId),
@@ -324,6 +325,24 @@ fn from_entry(listed: model::Entry) -> Option<Automation> {
             .map_or_else(|| crate::Template::CanEdit.id(), crate::RoleId::stored),
         setup,
     })
+}
+
+#[derive(Default)]
+struct Triggered(HashMap<Trigger, Rc<[Automation]>>);
+
+impl Triggered {
+    fn by<S: Store>(
+        &mut self,
+        workspace: &mut Workspace<S>,
+        trigger: &Trigger,
+    ) -> Rc<[Automation]> {
+        if let Some(known) = self.0.get(trigger) {
+            return known.clone();
+        }
+        let automations: Rc<[Automation]> = workspace.triggered(trigger).into();
+        self.0.insert(trigger.clone(), automations.clone());
+        automations
+    }
 }
 
 impl<S: Store> Workspace<S> {
@@ -834,12 +853,15 @@ impl<S: Store> Workspace<S> {
     }
 
     pub(crate) fn stays_quiet(&mut self, actor: &Actor, fired: &[(Trigger, RowId)]) -> bool {
-        !starts_automations(actor)
-            && fired.iter().any(|(trigger, row)| {
-                self.triggered(trigger)
+        !starts_automations(actor) && {
+            let mut known = Triggered::default();
+            fired.iter().any(|(trigger, row)| {
+                known
+                    .by(self, trigger)
                     .iter()
                     .any(|automation| self.meets(&automation.setup, row) == Ok(true))
             })
+        }
     }
 
     pub(crate) fn run_fired(
@@ -851,26 +873,33 @@ impl<S: Store> Workspace<S> {
         if !starts_automations(actor) {
             return Vec::new();
         }
-        fired
-            .iter()
-            .flat_map(|(trigger, row)| self.run_triggered(trigger, row, Some(cause)))
-            .collect()
+        let mut known = Triggered::default();
+        let mut ran = Vec::new();
+        for (trigger, row) in fired {
+            let automations = known.by(self, trigger);
+            let here = self.run_triggered(&automations, row, Some(cause));
+            if !here.is_empty() {
+                known = Triggered::default();
+            }
+            ran.extend(here);
+        }
+        ran
     }
 
     fn run_triggered(
         &mut self,
-        trigger: &Trigger,
+        automations: &[Automation],
         row: &RowId,
         cause: Option<&ActionId>,
     ) -> Vec<Ran> {
         let mut ran = Vec::new();
-        for automation in self.triggered(trigger) {
+        for automation in automations {
             match self.meets(&automation.setup, row) {
-                Ok(true) => ran.push(self.run(&automation, row, cause.cloned())),
+                Ok(true) => ran.push(self.run(automation, row, cause.cloned())),
                 Ok(false) => {}
                 Err(error) => ran.push(Ran {
-                    automation: automation.id,
-                    name: automation.setup.name,
+                    automation: automation.id.clone(),
+                    name: automation.setup.name.clone(),
                     notices: Vec::new(),
                     changed: Vec::new(),
                     outcome: Err(error),
@@ -919,7 +948,8 @@ impl<S: Store> Workspace<S> {
         let (_, index) = self.database_index(table)?;
         index.cells(row).ok_or(Error::NotFound)?;
         let trigger = Trigger::Clicked(table.clone(), field.clone());
-        Ok(self.run_triggered(&trigger, row, None))
+        let automations = self.triggered(&trigger);
+        Ok(self.run_triggered(&automations, row, None))
     }
 
     pub fn test(&mut self, actor: &Actor, automation: &AutomationId) -> Result<Ran, Error> {

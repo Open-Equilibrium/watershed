@@ -1147,8 +1147,9 @@ impl<S: Store> Workspace<S> {
     ) -> Result<Vec<IndexWrite>, Error> {
         let mut index = self.row_writes(table, Some(rows))?;
         if named {
+            let changed = rows.iter().cloned().collect();
             for linker in self.link_dependents(table)? {
-                let linking = self.linking_rows(&linker, table, Some(rows))?;
+                let linking = self.linking_rows(&linker, table, Some(&changed))?;
                 index.extend(self.row_writes(&linker, Some(&linking))?);
             }
         }
