@@ -231,9 +231,9 @@ impl<S: Store> Workspace<S> {
                 page,
                 view,
                 at,
+                delete,
                 text,
-                id,
-            } => self.write_paste_markdown(page, view, *at, text, id.as_ref()),
+            } => self.write_paste_markdown(page, view, (*at, *delete), text),
             Mutation::SetCodeLanguage {
                 page,
                 block,

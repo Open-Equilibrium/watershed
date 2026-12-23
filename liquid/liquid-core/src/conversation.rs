@@ -8,7 +8,7 @@ use crate::{BlockId, BlockKind, Error};
 const ADDRESS: &str = "address";
 const ENVIRONMENT: &str = "environment";
 const THREAD: &str = "thread";
-const SEEN: &str = "seen";
+pub(crate) const SEEN: &str = "seen";
 pub(crate) const HEIGHT: &str = "height";
 
 pub const MAX_CONVERSATION_TEXT: usize = 1_000;
@@ -78,11 +78,12 @@ pub(crate) fn create(
     conversation.map_or(Ok(()), |conversation| put(doc, &entry, conversation))
 }
 
-pub(crate) fn keep_seen(doc: &mut AutoCommit, entry: &ObjId) -> Result<(), Error> {
-    if model::child(doc, entry, SEEN).is_none() {
+pub(crate) fn begin(doc: &mut AutoCommit, entry: &ObjId) -> Result<bool, Error> {
+    let lacks = model::child(doc, entry, SEEN).is_none();
+    if lacks {
         doc.put_object(entry, SEEN, ObjType::Map)?;
     }
-    Ok(())
+    Ok(lacks)
 }
 
 fn entry(doc: &AutoCommit, block: &BlockId) -> Result<ObjId, Error> {

@@ -1,26 +1,30 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use automerge::transaction::Transactable;
-use automerge::{AutoCommit, ObjId, ObjType, ROOT, ReadDoc};
+use automerge::{AutoCommit, ChangeHash, ObjId, ObjType, ROOT, ReadDoc, ValueRef};
 
 use crate::Limit;
 use crate::app::{
     CONNECTIONS, ENTRY, check_files, check_size, put_connections, put_files, read_connections,
     read_files,
 };
+use crate::id;
 use crate::model;
+use crate::patch;
 use crate::store::Store;
+use crate::template::Names;
 use crate::text_diff;
 use crate::workspace::{Workspace, Written};
 use crate::{ActionId, Actor, BlockId, Created, Document, Error, Mutation, PageId};
 
 pub use liquid_channel::MAX_SUMMARY_BYTES;
 
+pub(crate) const DRAFTS: &str = "drafts";
 pub(crate) const DRAFT: &str = "draft";
 const CHECK: &str = "check";
 const AUTHOR: &str = "author";
 const THREAD: &str = "thread";
-const VERSIONS: &str = "versions";
+pub(crate) const VERSIONS: &str = "versions";
 const SUMMARY: &str = "summary";
 const IN_USE: &str = "version";
 const FIRST: &str = "First version";
@@ -172,32 +176,51 @@ pub(crate) fn draft_bindings(doc: &AutoCommit, draft: &ObjId) -> BTreeMap<String
     }
 }
 
-fn draft_connections(doc: &mut AutoCommit, draft: &ObjId) -> Result<ObjId, Error> {
-    if let Some(map) = model::child(doc, draft, CONNECTIONS) {
-        return Ok(map);
-    }
-    let applied = read_connections(doc, &ROOT);
-    put_connections(doc, draft, &applied)
-}
-
 pub(crate) fn mirror_connection(
     doc: &mut AutoCommit,
     alias: &str,
     table: Option<&BlockId>,
 ) -> Result<(), Error> {
-    let Some(draft) = model::child(doc, &ROOT, DRAFT) else {
+    let Some(draft) = draft_to_change(doc)? else {
         return Ok(());
     };
-    let map = draft_connections(doc, &draft)?;
+    bind(doc, &draft, alias, table)
+}
+
+fn bind(
+    doc: &mut AutoCommit,
+    draft: &ObjId,
+    alias: &str,
+    table: Option<&BlockId>,
+) -> Result<(), Error> {
+    let mut bindings = draft_bindings(doc, draft);
     match table {
-        Some(table) => doc.put(&map, alias, table.as_str())?,
-        None => {
-            if model::string(doc, &map, alias).is_some() {
-                doc.delete(&map, alias)?;
-            }
+        Some(table) => drop(bindings.insert(alias.to_owned(), table.clone())),
+        None => drop(bindings.remove(alias)),
+    }
+    put_connections(doc, draft, &bindings)?;
+    clear_check(doc, draft)
+}
+
+fn follow_connections(
+    doc: &mut AutoCommit,
+    after: &BTreeMap<String, BlockId>,
+) -> Result<(), Error> {
+    let Some(draft) = draft_to_change(doc)? else {
+        return Ok(());
+    };
+    let before = read_connections(doc, &ROOT);
+    let mut bindings = draft_bindings(doc, &draft);
+    for (alias, table) in connection_changes(&before, after) {
+        if bindings.get(&alias) != before.get(&alias) {
+            continue;
+        }
+        match table {
+            Some(table) => drop(bindings.insert(alias, table)),
+            None => drop(bindings.remove(&alias)),
         }
     }
-    clear_check(doc, &draft)
+    put_connections(doc, &draft, &bindings)
 }
 
 fn clear_check(doc: &mut AutoCommit, draft: &ObjId) -> Result<(), Error> {
@@ -207,9 +230,61 @@ fn clear_check(doc: &mut AutoCommit, draft: &ObjId) -> Result<(), Error> {
     Ok(())
 }
 
+fn first_draft(doc: &AutoCommit) -> Option<(String, ObjId)> {
+    let drafts = model::child(doc, &ROOT, DRAFTS)?;
+    doc.map_range(&drafts, ..).find_map(|item| {
+        matches!(item.value, ValueRef::Object(_)).then(|| (item.key.to_string(), item.id()))
+    })
+}
+
+pub(crate) fn begun_since(doc: &AutoCommit, then: &[ChangeHash]) -> bool {
+    model::child(doc, &ROOT, DRAFTS).is_some_and(|drafts| {
+        doc.keys(&drafts)
+            .any(|id| !matches!(doc.get_at(&drafts, id, then), Ok(Some(_))))
+    })
+}
+
+pub(crate) fn draft(doc: &AutoCommit) -> Option<ObjId> {
+    first_draft(doc)
+        .map(|(_, draft)| draft)
+        .or_else(|| model::child(doc, &ROOT, DRAFT))
+}
+
+fn draft_to_change(doc: &mut AutoCommit) -> Result<Option<ObjId>, Error> {
+    if let Some((_, draft)) = first_draft(doc) {
+        return Ok(Some(draft));
+    }
+    let Some(held) = model::child(doc, &ROOT, DRAFT) else {
+        return Ok(None);
+    };
+    let source = doc.clone();
+    let draft = start_draft(doc)?;
+    patch::copy(&source, &held, doc, &draft, &Names::default())?;
+    doc.delete(ROOT, DRAFT)?;
+    Ok(Some(draft))
+}
+
+fn start_draft(doc: &mut AutoCommit) -> Result<ObjId, Error> {
+    let drafts = model::top(doc, DRAFTS)?;
+    let draft = doc.put_object(&drafts, id::fresh()?, ObjType::Map)?;
+    let applied = read_connections(doc, &ROOT);
+    put_connections(doc, &draft, &applied)?;
+    Ok(draft)
+}
+
+fn end_draft(doc: &mut AutoCommit) -> Result<(), Error> {
+    match first_draft(doc) {
+        Some((id, _)) => {
+            let drafts = model::top(doc, DRAFTS)?;
+            Ok(doc.delete(&drafts, id)?)
+        }
+        None if doc.get(ROOT, DRAFT)?.is_some() => Ok(doc.delete(ROOT, DRAFT)?),
+        None => Err(Error::NoChange),
+    }
+}
+
 fn existing_draft(doc: &AutoCommit, action: &str) -> Result<ObjId, Error> {
-    model::child(doc, &ROOT, DRAFT)
-        .ok_or_else(|| Error::App(format!("the App has no draft to {action}")))
+    draft(doc).ok_or_else(|| Error::App(format!("the App has no draft to {action}")))
 }
 
 fn draft_source(
@@ -222,12 +297,12 @@ fn draft_source(
     ))
 }
 
-fn draft_of(doc: &mut AutoCommit, app: &ObjId) -> Result<ObjId, Error> {
-    if let Some(draft) = model::child(doc, app, DRAFT) {
+fn draft_of(doc: &mut AutoCommit) -> Result<ObjId, Error> {
+    if let Some(draft) = draft_to_change(doc)? {
         return Ok(draft);
     }
-    let draft = doc.put_object(app, DRAFT, ObjType::Map)?;
-    let files = read_files(doc, app)?;
+    let draft = start_draft(doc)?;
+    let files = read_files(doc, &ROOT)?;
     put_files(doc, &draft, &files)?;
     Ok(draft)
 }
@@ -239,7 +314,8 @@ impl<S: Store> Workspace<S> {
         let mut stored = stored_versions(doc, &ROOT);
         let ids: Vec<_> = stored.iter().map(|(id, _)| id.clone()).collect();
         let mut known: HashMap<_, _> = self
-            .reaching(&ids)?
+            .store
+            .actions(&ids)?
             .into_iter()
             .map(|action| (action.id, (action.at, action.actor)))
             .collect();
@@ -268,7 +344,7 @@ impl<S: Store> Workspace<S> {
 
     pub(crate) fn app_draft(&mut self, block: &BlockId) -> Result<Option<AppDraft>, Error> {
         let doc = self.app_doc(block)?;
-        let Some(draft) = model::child(doc, &ROOT, DRAFT) else {
+        let Some(draft) = draft(doc) else {
             return Ok(None);
         };
         let files = read_files(doc, &draft)?;
@@ -319,7 +395,7 @@ impl<S: Store> Workspace<S> {
         }
         self.app_on(page, block)?;
         let doc = self.app_doc(block)?;
-        let draft = draft_of(doc, &ROOT)?;
+        let draft = draft_of(doc)?;
         let mut files = read_files(doc, &draft)?;
         files.insert(path.to_owned(), text.to_owned());
         check_size(&files)?;
@@ -335,7 +411,7 @@ impl<S: Store> Workspace<S> {
         path: &str,
     ) -> Result<Written, Error> {
         let doc = self.editing(page, block)?;
-        let draft = model::child(doc, &ROOT, DRAFT).ok_or(Error::NoChange)?;
+        let draft = draft_to_change(doc)?.ok_or(Error::NoChange)?;
         let mut files = read_files(doc, &draft)?;
         if files.remove(path).is_none() {
             return Err(Error::NoChange);
@@ -358,17 +434,15 @@ impl<S: Store> Workspace<S> {
         self.stays_in_template(table, template.as_ref())?;
         let (entry, files) = {
             let doc = self.app_doc(block)?;
-            let draft = draft_of(doc, &ROOT)?;
+            let draft = draft_of(doc)?;
             draft_source(doc, &draft)?
         };
         let declaration = self.open_app(&entry, files)?;
         declaration.require_connection(alias)?;
         self.end_checks(block);
         let doc = self.app_doc(block)?;
-        let draft = model::child(doc, &ROOT, DRAFT).ok_or(Error::NotFound)?;
-        let map = draft_connections(doc, &draft)?;
-        doc.put(&map, alias, table.as_str())?;
-        clear_check(doc, &draft)?;
+        let draft = draft_of(doc)?;
+        bind(doc, &draft, alias, Some(table))?;
         Ok(Written::app(block))
     }
 
@@ -379,17 +453,15 @@ impl<S: Store> Workspace<S> {
         alias: &str,
     ) -> Result<Written, Error> {
         let doc = self.editing(page, block)?;
-        let bound = match model::child(doc, &ROOT, DRAFT) {
+        let bound = match draft(doc) {
             Some(draft) => draft_bindings(doc, &draft),
             None => read_connections(doc, &ROOT),
         };
         if !bound.contains_key(alias) {
             return Err(Error::NoChange);
         }
-        let draft = draft_of(doc, &ROOT)?;
-        let map = draft_connections(doc, &draft)?;
-        doc.delete(&map, alias)?;
-        clear_check(doc, &draft)?;
+        let draft = draft_of(doc)?;
+        bind(doc, &draft, alias, None)?;
         Ok(Written::app(block))
     }
 
@@ -408,10 +480,7 @@ impl<S: Store> Workspace<S> {
         block: &BlockId,
     ) -> Result<Written, Error> {
         let doc = self.editing(page, block)?;
-        if model::child(doc, &ROOT, DRAFT).is_none() {
-            return Err(Error::NoChange);
-        }
-        doc.delete(ROOT, DRAFT)?;
+        end_draft(doc)?;
         Ok(Written::app(block))
     }
 
@@ -434,7 +503,8 @@ impl<S: Store> Workspace<S> {
         let summary = one_line(text)?;
         self.app_on(page, block)?;
         let doc = self.app_doc(block)?;
-        let draft = existing_draft(doc, if key == CHECK { "check" } else { "summarize" })?;
+        existing_draft(doc, if key == CHECK { "check" } else { "summarize" })?;
+        let draft = draft_of(doc)?;
         doc.put(&draft, key, summary)?;
         Ok(Written::app(block))
     }
@@ -515,6 +585,7 @@ impl<S: Store> Workspace<S> {
         let doc = self.app_doc(block)?;
         doc.put(ROOT, ENTRY, entry.as_str())?;
         put_files(doc, &ROOT, &files)?;
+        follow_connections(doc, &connections)?;
         put_connections(doc, &ROOT, &connections)?;
         doc.put(ROOT, IN_USE, action.to_string())?;
         let mut written = Written::app(block);
@@ -593,7 +664,7 @@ impl<S: Store> Workspace<S> {
             Mutation::ApplyAppDraft { page, block, .. } => {
                 self.app_on(page, block)?;
                 let doc = self.app_doc(block)?;
-                let draft = model::child(doc, &ROOT, DRAFT).ok_or(Error::NotFound)?;
+                let draft = draft(doc).ok_or(Error::NotFound)?;
                 let files = read_files(doc, &draft)?;
                 let summary = match model::string(doc, &draft, SUMMARY) {
                     Some(summary) => summary,
@@ -602,7 +673,7 @@ impl<S: Store> Workspace<S> {
                 let bindings = draft_bindings(doc, &draft);
                 put_files(doc, &ROOT, &files)?;
                 put_connections(doc, &ROOT, &bindings)?;
-                doc.delete(ROOT, DRAFT)?;
+                end_draft(doc)?;
                 self.record_version(block, action, &summary)
             }
             Mutation::SetAppDraftFile { page, block, .. }
@@ -613,7 +684,7 @@ impl<S: Store> Workspace<S> {
             | Mutation::SetAppDraftSummary { page, block, .. } => {
                 self.app_on(page, block)?;
                 let doc = self.app_doc(block)?;
-                if let Some(draft) = model::child(doc, &ROOT, DRAFT) {
+                if let Some(draft) = draft(doc) {
                     doc.put(
                         &draft,
                         AUTHOR,
@@ -638,7 +709,7 @@ impl<S: Store> Workspace<S> {
         summary: &str,
     ) -> Result<(), Error> {
         let doc = self.app_doc(block)?;
-        let versions = model::ensure_map(doc, VERSIONS)?;
+        let versions = model::top(doc, VERSIONS)?;
         let version = doc.put_object(&versions, action.to_string(), ObjType::Map)?;
         doc.put(&version, SUMMARY, summary)?;
         doc.put(ROOT, IN_USE, action.to_string())?;

@@ -1,5 +1,6 @@
 use super::space::{Space, mutation, query, written};
 use crate::api::database::{BridgeCellKind, BridgeFieldCell, BridgeFieldKind, BridgeRow};
+use crate::api::joined::BridgeColumnMember;
 use crate::api::workspace::{BridgeDependentKind, BridgeResource, BridgeResourceKind};
 
 struct Sheet {
@@ -93,6 +94,56 @@ fn a_view_over_two_tables_reads_moves_and_adds_rows_of_both() {
         .find(|value| value.option == requests.backlog)
         .unwrap();
     assert_eq!(backlog.value, status.field.options[0].id);
+
+    let own = &tickets.status;
+    let column = |field: &str| {
+        let asked = query!(JoinedTables, page = page, view = &view);
+        let columns = space.find(asked).joined.unwrap().columns;
+        let holds = |member: &BridgeColumnMember| member.field == field;
+        let mut columns = columns.into_iter();
+        columns
+            .find(|column| column.members.iter().any(holds))
+            .unwrap()
+    };
+    let shared = column(own).field.id;
+    let join = |column: Option<&str>| {
+        let mut join = mutation!(
+            JoinField,
+            page = page,
+            view = &view,
+            block = &requests.table,
+            field = &requests.status
+        );
+        join.column = column.map(Into::into);
+        space.make(join);
+    };
+    join(None);
+    assert_ne!(column(&requests.status).field.id, shared);
+    join(Some(&shared));
+    assert_eq!(column(&requests.status).field.id, shared);
+    let value = |option: &str| {
+        let values = column(own).values;
+        let mut values = values.into_iter();
+        values.find(|value| value.option == option).unwrap().value
+    };
+    let before = value(&requests.backlog);
+    space.make(mutation!(
+        JoinValue,
+        page = page,
+        view = &view,
+        block = &requests.table,
+        option = &requests.backlog
+    ));
+    assert_ne!(value(&requests.backlog), before);
+    space.make(mutation!(
+        JoinValue,
+        page = page,
+        view = &view,
+        block = &requests.table,
+        option = &requests.backlog,
+        value = &before
+    ));
+    assert_eq!(value(&requests.backlog), before);
 
     let conversion = query!(
         Conversion,

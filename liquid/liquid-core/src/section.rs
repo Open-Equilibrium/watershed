@@ -656,23 +656,11 @@ pub(crate) fn write_lines(
     text: &ObjId,
     lines: &[crate::markdown::Line],
 ) -> Result<(), Error> {
+    let from = doc.length(text);
     let mut marked: Vec<(usize, usize, &TextMark)> = Vec::new();
-    for (index, line) in lines.iter().enumerate() {
-        let at = if index == 0 {
-            edit(
-                doc,
-                text,
-                &SectionEdit::Style {
-                    at: 0,
-                    style: line.style,
-                },
-            )?;
-            0
-        } else {
-            let end = doc.length(text);
-            start(doc, text, end, line.style)?;
-            end
-        };
+    for line in lines {
+        let at = doc.length(text);
+        start(doc, text, at, line.style)?;
         if line.indent > 0 {
             edit(
                 doc,
@@ -684,7 +672,7 @@ pub(crate) fn write_lines(
             )?;
         }
         let content: String = line.runs.iter().map(|(run, _)| run.as_str()).collect();
-        let mut at = doc.length(text);
+        let mut at = at + 1;
         doc.splice_text(text, at, 0, &content)?;
         for (run, marks) in &line.runs {
             let end = at + run.encode_utf16().count();
@@ -697,10 +685,38 @@ pub(crate) fn write_lines(
             at = end;
         }
     }
+    if from > 0 {
+        exact(doc, text, (from, doc.length(text)), &[])?;
+    }
     for (start, end, found) in marked {
         mark(doc, text, start, end, found)?;
     }
     Ok(())
+}
+
+pub(crate) fn part(doc: &mut AutoCommit, text: &ObjId, at: usize) -> Result<usize, Error> {
+    let (start, found) = (0..at)
+        .rev()
+        .find_map(|unit| Some((unit, marker(doc, text, unit)?)))
+        .ok_or(Error::OutOfRange)?;
+    let end = paragraph_end(doc, text, start);
+    match (start + 1 < at, at < end) {
+        (true, true) => {
+            let style = match model::style(model::string(doc, &found, STYLE).as_deref()) {
+                TextStyle::Todo { .. } => TextStyle::Todo { done: false },
+                style @ (TextStyle::Bullet | TextStyle::Numbered) => style,
+                _ => TextStyle::Paragraph,
+            };
+            edit(doc, text, &SectionEdit::Split { at, style })?;
+            Ok(at)
+        }
+        (true, false) => Ok(end),
+        (false, true) => Ok(start),
+        (false, false) => {
+            doc.splice_text(text, start, 1, "")?;
+            Ok(start)
+        }
+    }
 }
 
 pub(crate) fn drop_first(doc: &mut AutoCommit, text: &ObjId) -> Result<(), Error> {
@@ -763,7 +779,7 @@ pub(crate) fn copy_between(
     write_spans(target, spans, (0, source.length(from)), to, names)
 }
 
-fn write_spans(
+pub(crate) fn write_spans(
     doc: &mut AutoCommit,
     spans: Vec<Span>,
     (start, end): (usize, usize),

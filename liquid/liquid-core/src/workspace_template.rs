@@ -4,7 +4,7 @@ use automerge::ROOT;
 use automerge::transaction::Transactable;
 
 use crate::app::read_connections;
-use crate::app_draft::{DRAFT, draft_bindings};
+use crate::app_draft::{draft, draft_bindings};
 use crate::liquid_template::Shipped;
 use crate::model::{self, APPS, TABLES, TEMPLATE, TITLE, VIEWS};
 use crate::order::Order;
@@ -59,7 +59,7 @@ impl<S: Store> Workspace<S> {
         let mut tables: Vec<BlockId> = owned.collect();
         let doc = self.app_doc(app)?;
         tables.extend(read_connections(doc, &ROOT).into_values());
-        if let Some(draft) = model::child(doc, &ROOT, DRAFT) {
+        if let Some(draft) = draft(doc) {
             tables.extend(draft_bindings(doc, &draft).into_values());
         }
         Ok(tables)

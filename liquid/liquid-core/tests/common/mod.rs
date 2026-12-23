@@ -101,11 +101,15 @@ pub fn confinement() -> Confinement {
 
 pub fn app_workspace() -> (Workspace, AreaId, PageId) {
     let (mut workspace, area, page) = private_page("Habits");
+    run_apps(&mut workspace);
+    (workspace, area, page)
+}
+
+pub fn run_apps(workspace: &mut Workspace) {
     workspace.set_app_runtime(AppRuntime {
         program: worker_program(),
         confinement: confinement(),
     });
-    (workspace, area, page)
 }
 
 pub fn private_page(title: &str) -> (Workspace, AreaId, PageId) {

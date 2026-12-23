@@ -5,7 +5,7 @@ use serde_json::Value;
 
 use super::timeline_event::chat_event;
 use super::tool_use::{tool_use, unwrapped};
-use super::{Turn, TurnFile, TurnStatus};
+use super::{Revertible, Turn, TurnFile, TurnStatus};
 use crate::event::{
     Attached, ItemDetail, ItemKind, ItemStatus, McpSignIn, MediaSize, RequestId, StepStatus,
     TaskStep, TurnId, Usage,
@@ -80,6 +80,50 @@ pub(super) fn predecessor(projection: &Projection, ready: &HashMap<u64, &Value>,
         .unwrap_or(0)
 }
 
+pub(super) fn withdrawn(run: &Value) -> bool {
+    run["status"] == "cancelled" && run["startedAt"].is_null()
+}
+
+pub(super) struct Kept<'a> {
+    own_worktree: bool,
+    turns: Vec<u64>,
+    checkpoints: HashMap<u64, &'a Value>,
+}
+
+impl<'a> Kept<'a> {
+    pub fn of(projection: &'a Projection) -> Self {
+        let mut turns: Vec<_> = projection
+            .runs
+            .iter()
+            .filter(|run| {
+                !withdrawn(run) && !matches!(run["status"].as_str(), Some("rolled_back" | "queued"))
+            })
+            .filter_map(|run| run["ordinal"].as_u64())
+            .collect();
+        turns.sort_unstable();
+        Self {
+            own_worktree: projection.thread["worktreePath"].is_string(),
+            turns,
+            checkpoints: checkpoints(projection, &["ready", "missing", "error"]),
+        }
+    }
+
+    pub fn before(&self, turn: u64) -> Option<&'a Value> {
+        let earlier = self.turns.partition_point(|&number| number < turn);
+        let previous = earlier.checked_sub(1).map_or(0, |last| self.turns[last]);
+        self.checkpoints.get(&previous).copied()
+    }
+
+    pub fn revertible(&self, turn: u64) -> Revertible {
+        match self.before(turn) {
+            None => Revertible::No,
+            Some(_) if !self.own_worktree => Revertible::SharedFolder,
+            Some(checkpoint) if checkpoint["status"] == "ready" => Revertible::Files,
+            Some(_) => Revertible::Chat,
+        }
+    }
+}
+
 pub(super) fn turn_status(run: &Value) -> TurnStatus {
     match run["status"].as_str() {
         Some("queued" | "preparing") => TurnStatus::Queued,
@@ -87,6 +131,44 @@ pub(super) fn turn_status(run: &Value) -> TurnStatus {
         Some("interrupted" | "failed" | "cancelled") => TurnStatus::Aborted,
         _ => TurnStatus::Running,
     }
+}
+
+pub(super) fn turn_files(projection: &Projection) -> Vec<(u64, Vec<TurnFile>)> {
+    let mut turns: Vec<_> = checkpoints(projection, &["ready"])
+        .into_iter()
+        .map(|(turn, checkpoint)| {
+            let files = checkpoint["files"].as_array().into_iter().flatten();
+            let files = files.map(|file| TurnFile {
+                path: file["path"].as_str().unwrap_or_default().to_owned(),
+                kind: file["kind"].as_str().unwrap_or("modified").to_owned(),
+                added: count(&file["additions"]),
+                removed: count(&file["deletions"]),
+            });
+            (turn, files.collect())
+        })
+        .collect();
+    turns.sort_by_key(|(turn, _)| *turn);
+    turns
+}
+
+fn changed_lines(checkpoint: &Value) -> (u32, u32, u32) {
+    let total = &checkpoint["filesTotal"];
+    if total.is_object() {
+        return (
+            count(&total["count"]),
+            count(&total["additions"]),
+            count(&total["deletions"]),
+        );
+    }
+    let files = checkpoint["files"]
+        .as_array()
+        .map_or(&[][..], Vec::as_slice);
+    let sum = |lines: &str| files.iter().map(|file| count(&file[lines])).sum();
+    (
+        u32::try_from(files.len()).unwrap_or(u32::MAX),
+        sum("additions"),
+        sum("deletions"),
+    )
 }
 
 pub(super) fn turns(projection: &Projection) -> Vec<Turn> {
@@ -103,6 +185,7 @@ pub(super) fn turns(projection: &Projection) -> Vec<Turn> {
         })
         .filter_map(|c| c["runId"].as_str())
         .collect();
+    let kept = Kept::of(projection);
     let messages = super::queue::messages(projection);
     let mut turns: Vec<_> = projection
         .runs
@@ -111,17 +194,7 @@ pub(super) fn turns(projection: &Projection) -> Vec<Turn> {
         .map(|run| {
             let number = run["ordinal"].as_u64().unwrap_or_default();
             let checkpoint = ready.get(&number);
-            let files: Vec<TurnFile> = checkpoint
-                .and_then(|c| c["files"].as_array())
-                .into_iter()
-                .flatten()
-                .map(|file| TurnFile {
-                    path: file["path"].as_str().unwrap_or_default().to_owned(),
-                    kind: file["kind"].as_str().unwrap_or("modified").to_owned(),
-                    added: count(&file["additions"]),
-                    removed: count(&file["deletions"]),
-                })
-                .collect();
+            let (files, added, removed) = checkpoint.map_or((0, 0, 0), |c| changed_lines(c));
             let queued = super::queue::queued_message(&messages, run);
             let place = queued
                 .is_some()
@@ -132,10 +205,11 @@ pub(super) fn turns(projection: &Projection) -> Vec<Turn> {
                 prompt: prompt_of(&prompts, run).to_owned(),
                 started_ms: millis(&run["startedAt"]),
                 ended_ms: millis(&run["completedAt"]),
-                added: files.iter().map(|f| f.added).sum(),
-                removed: files.iter().map(|f| f.removed).sum(),
                 files,
+                added,
+                removed,
                 checkpoint: checkpoint.is_some(),
+                revertible: Some(kept.revertible(number)),
                 repositories_changed: of_any(&changed, &run["id"]),
                 retryable: super::setup::retryable(projection, run),
                 queued,

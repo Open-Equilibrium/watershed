@@ -15,7 +15,7 @@ use crate::{
     Sensitive, SourceId, Template, Workspace, agent_grant, calculation, chart,
 };
 
-const AGENTS: &str = "agents";
+pub(crate) const AGENTS: &str = "agents";
 const ROLE: &str = "role";
 
 pub const LIQUID_AI: &str = "liquid-ai";
@@ -492,7 +492,7 @@ impl<S: Store> Workspace<S> {
     ) -> Result<Written, Error> {
         self.role(role)?;
         let doc = self.doc(&Document::Workspace)?;
-        let map = model::ensure_map(doc, AGENTS)?;
+        let map = model::top(doc, AGENTS)?;
         let entry = match model::live_in(doc, &map, profile.as_str()) {
             Some(entry) => entry,
             None => model::insert_in(doc, &map, profile.as_str(), &[])?,

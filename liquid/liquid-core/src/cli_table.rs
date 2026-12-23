@@ -230,7 +230,7 @@ impl<S: Store> Workspace<S> {
         if shown.title().is_none_or(|title| hidden.contains(&title.id)) {
             return Ok(titled);
         }
-        for (row, LinkedRow { name, .. }) in self.row_names(table)? {
+        for (row, LinkedRow { name, .. }) in self.row_names(table, None)? {
             let only = !titled.contains_key(&name);
             titled.insert(name, only.then_some(row));
         }
@@ -341,18 +341,11 @@ impl<S: Store> Workspace<S> {
             })
             .collect();
         let mut views = Vec::new();
-        let mut pages: Vec<PageId> = self
-            .readable_pages(call)?
-            .into_iter()
-            .map(|(_, page)| page.id)
-            .collect();
-        let mut known: HashSet<PageId> = pages.iter().cloned().collect();
+        let mut seen: HashSet<PageId> = HashSet::new();
+        let mut pages: Vec<PageId> = Vec::new();
         let joined = self.joined_views(&table)?;
         for (page, _) in self.table_views(&table)?.into_iter().chain(joined) {
-            if known.insert(page.clone())
-                && self.live_row_page(&page)?.is_some()
-                && self.may_read(call, &Scope::Page(page.clone()))?
-            {
+            if seen.insert(page.clone()) && self.readable_page(call, &page)? {
                 pages.push(page);
             }
         }

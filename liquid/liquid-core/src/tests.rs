@@ -20,6 +20,10 @@ fn created<S: Store>(workspace: &mut Workspace<S>, mutation: Mutation) -> Create
     apply(workspace, mutation).unwrap().created.unwrap()
 }
 
+fn new_page_document() -> AutoCommit {
+    crate::root_map::document(crate::root_map::PAGE, &automerge::ActorId::random())
+}
+
 fn new_page<S: Store>(workspace: &mut Workspace<S>) -> (AreaId, PageId) {
     let Created::Area(area) = created(
         workspace,
@@ -75,9 +79,19 @@ fn text_of<S: Store>(
     Some(lines.join("\n"))
 }
 
+#[path = "../tests/common/before.rs"]
+mod before;
+mod commands;
 mod fill_model;
+mod growing_markdown;
+mod history_entries;
+mod review_marks;
+mod root_map;
 mod start;
+mod table_index;
+mod table_reads;
 mod template;
+mod wander;
 
 #[derive(Default)]
 struct Flaky {
@@ -150,8 +164,20 @@ impl Store for Flaky {
         self.inner.action(id)
     }
 
-    fn reviews(&mut self) -> Result<Vec<Action>, Error> {
-        self.inner.reviews()
+    fn actions(&mut self, ids: &[ActionId]) -> Result<Vec<Action>, Error> {
+        let read = self.inner.actions(ids)?;
+        self.actions_read += read.len();
+        Ok(read)
+    }
+
+    fn targeting(&mut self, ids: &[ActionId]) -> Result<Vec<Action>, Error> {
+        let read = self.inner.targeting(ids)?;
+        self.actions_read += read.len();
+        Ok(read)
+    }
+
+    fn review_ids(&mut self) -> Result<Vec<ActionId>, Error> {
+        self.inner.review_ids()
     }
 
     fn history_of(
@@ -738,8 +764,7 @@ fn leave_one_slot(doc: &mut AutoCommit, map: &automerge::ObjId, limit: usize) {
 #[test]
 fn fields_and_options_are_bounded_and_removal_frees_capacity() {
     use crate::{database, model};
-    let doc = &mut AutoCommit::new();
-    model::create_maps(doc, &[model::BLOCKS]).unwrap();
+    let doc = &mut new_page_document();
     let table = BlockId::new().unwrap();
     database::create(doc, &table).unwrap();
     let entry = model::live(doc, model::BLOCKS, table.as_str()).unwrap();
@@ -769,8 +794,7 @@ fn fields_and_options_are_bounded_and_removal_frees_capacity() {
 #[test]
 fn calculation_lines_stop_at_capacity() {
     use crate::{calculation, model};
-    let doc = &mut AutoCommit::new();
-    model::create_maps(doc, &[model::BLOCKS]).unwrap();
+    let doc = &mut new_page_document();
     let report = BlockId::new().unwrap();
     calculation::create(doc, &report).unwrap();
     let entry = model::live(doc, model::BLOCKS, report.as_str()).unwrap();
@@ -794,19 +818,17 @@ fn annotation_limits_apply_per_page_per_document_and_per_read() {
         Content, MAX_BOARD_POINTS, MAX_DOC_PAGES, MAX_DRAWING_POINTS, MAX_ELEMENTS, MAX_POINTS,
         drawing, model,
     };
-    let doc = &mut AutoCommit::new();
-    model::create_maps(doc, &[model::BLOCKS]).unwrap();
+    let doc = &mut new_page_document();
     let media = |doc: &mut AutoCommit| {
         let id = BlockId::new().unwrap();
         let entry =
             model::insert(doc, model::BLOCKS, id.as_str(), &[(model::KIND, "media")]).unwrap();
+        drawing::begin(doc, &entry).unwrap();
         (id, entry)
     };
     let line = |page, points| stroke(page, points, |at| [at as f32, 1.0, 0.5]);
     let (pdf, entry) = media(doc);
-    let elements = doc
-        .put_object(&entry, "elements", automerge::ObjType::Map)
-        .unwrap();
+    let elements = model::child(doc, &entry, "elements").unwrap();
     leave_one_slot(doc, &elements, MAX_ELEMENTS);
     let add = |doc: &mut AutoCommit, block: &BlockId, element| {
         drawing::edit(doc, block, &[element], &[], &[])
@@ -1172,14 +1194,24 @@ fn a_workspace_from_before_the_link_list_gets_it_when_migrated() {
         vec![trips.clone()]
     );
 
-    workspace
-        .doc(&Document::Workspace)
-        .unwrap()
-        .delete(ROOT, "linkers")
+    let mut store = workspace.into_store();
+    let bytes = store.chunks(&Document::Workspace).unwrap().concat();
+    let old = before::from_before(&bytes, &["links"]);
+    let mut doc = crate::model::load(&old, &automerge::ActorId::random()).unwrap();
+    let linkers = doc
+        .put_object(ROOT, "linkers", automerge::ObjType::Map)
         .unwrap();
-    assert!(workspace.link_dependents(&places).unwrap().is_empty());
-    workspace.migrate_links().unwrap();
+    doc.put_object(&linkers, places.as_str(), automerge::ObjType::Map)
+        .unwrap();
+    let write = crate::Write::Replace {
+        document: Document::Workspace,
+        snapshot: doc.save(),
+    };
+    store.migrate(&[write]).unwrap();
+    let mut workspace = Workspace::open(store).unwrap();
     assert_eq!(workspace.link_dependents(&places).unwrap(), [trips]);
+    let doc = workspace.doc(&Document::Workspace).unwrap();
+    assert!(doc.get(ROOT, "linkers").unwrap().is_none());
 }
 
 fn legacy_heading_and_paragraph() -> (MemoryStore, PageId) {
@@ -3942,7 +3974,7 @@ fn the_newest_entries_are_read_without_the_whole_history() {
     }
     workspace.store.actions_read = 0;
     workspace.entries(&query(1)).unwrap();
-    assert_eq!(workspace.store.actions_read, 128);
+    assert_eq!(workspace.store.actions_read, 64);
 }
 
 #[test]
@@ -3986,7 +4018,7 @@ fn a_revert_is_named_after_the_change_it_reverted_however_old() {
             reverted.into()
         ]
     );
-    assert_eq!(workspace.store.actions_read, 128);
+    assert_eq!(workspace.store.actions_read, 66);
 }
 
 #[test]
@@ -4558,8 +4590,7 @@ fn numbers_from_a_reserve_merge_without_touching_the_rows_there_are() {
     use crate::numbering::{GIVEN, NUMBER, given, number_rows};
 
     let table = BlockId::stored("requests");
-    let mut desk = crate::model::document(&automerge::ActorId::random());
-    crate::model::create_maps(&mut desk, &[crate::model::BLOCKS]).unwrap();
+    let mut desk = new_page_document();
     database::create(&mut desk, &table).unwrap();
     let mut index = Index::read(&desk, &table).unwrap();
     let old = database::add_row(&mut desk, &mut index, &table, Place::Last).unwrap();

@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use crate::{
     Action, ActionId, AttachmentId, Document, Error, Found, Hit, IndexEntry, IndexWrite, PageId,
@@ -132,7 +132,9 @@ pub trait Store {
     fn migrate(&mut self, writes: &[Write]) -> Result<(), Error>;
     fn history(&mut self, before: Option<&ActionId>, limit: usize) -> Result<Vec<Action>, Error>;
     fn action(&mut self, id: &ActionId) -> Result<Option<Action>, Error>;
-    fn reviews(&mut self) -> Result<Vec<Action>, Error>;
+    fn actions(&mut self, ids: &[ActionId]) -> Result<Vec<Action>, Error>;
+    fn targeting(&mut self, ids: &[ActionId]) -> Result<Vec<Action>, Error>;
+    fn review_ids(&mut self) -> Result<Vec<ActionId>, Error>;
     fn history_of(
         &mut self,
         documents: &[Document],
@@ -348,14 +350,31 @@ impl Store for MemoryStore {
         self.write_chunks(writes)
     }
 
-    fn reviews(&mut self) -> Result<Vec<Action>, Error> {
+    fn review_ids(&mut self) -> Result<Vec<ActionId>, Error> {
         Ok(self
-            .actions
+            .reviews
             .iter()
             .rev()
-            .filter(|action| self.reviews.contains(&(action.id.clone(), false)))
-            .cloned()
+            .filter(|(_, hidden)| !hidden)
+            .map(|(id, _)| id.clone())
             .collect())
+    }
+
+    fn actions(&mut self, ids: &[ActionId]) -> Result<Vec<Action>, Error> {
+        self.older(None, usize::MAX, |action| ids.contains(&action.id))
+    }
+
+    fn targeting(&mut self, ids: &[ActionId]) -> Result<Vec<Action>, Error> {
+        let mut reached: HashSet<&ActionId> = ids.iter().collect();
+        let mut found = Vec::new();
+        for action in &self.actions {
+            if crate::targets(action).iter().any(|id| reached.contains(id)) {
+                reached.insert(&action.id);
+                found.push(action.clone());
+            }
+        }
+        found.reverse();
+        Ok(found)
     }
 
     fn action(&mut self, id: &ActionId) -> Result<Option<Action>, Error> {

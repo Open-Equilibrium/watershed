@@ -1,4 +1,4 @@
-import 'dart:io';
+import 'dart:convert';
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
@@ -18,16 +18,16 @@ import 'package:liquid/src/workspace/template_picker.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 
 import 'focus_kit.dart';
-import 'page_kit.dart';
+import 'core_kit.dart';
 
 void main() {
-  final kit = PageKit(statusBar: true);
+  final kit = CoreKit(statusBar: true);
   final title = find.byKey(const Key('page-title'));
   final choices = find.byType(StartChoices);
   final heading = find.byType(AreaHeading);
 
-  String area() => kit.fake.areas.single.id;
-  List<BridgePage> pages() => kit.fake.pages[area()]!;
+  String area() => kit.core.areas.single.id;
+  List<BridgePage> pages() => kit.core.pagesOf(area());
   Finder named(String name) => find.byKey(Key('name $name'));
   Finder fold(String name) => find.byKey(Key('fold $name'));
   Finder inSidebar(String text) =>
@@ -45,7 +45,7 @@ void main() {
     await kit.show(tester, const [TextPart('October')]);
     await kit.workspace.rename(kit.page, 'Trip');
     await tester.pumpAndSettle();
-    kit.fake.applied.clear();
+    kit.core.applied.clear();
   }
 
   Future<void> add(WidgetTester tester) =>
@@ -147,8 +147,8 @@ void main() {
     await key(tester, .arrowRight);
     expect(onChoice('Table'), isTrue);
     await key(tester, .enter);
-    expect(kit.fake.applied.single.kind, BridgeMutationKind.createPage);
-    expect(kit.fake.views[kit.workspace.open.value!.page], hasLength(1));
+    expect(kit.core.applied.single.kind, BridgeMutationKind.createPage);
+    expect(kit.core.viewsOf(kit.workspace.open.value!.page), hasLength(1));
     expect(inTitle(tester), isTrue);
     expectNone(choices);
   });
@@ -169,7 +169,7 @@ void main() {
     expectNone(find.byType(TemplatePicker));
     expect(inTitle(tester), isTrue);
     expectOne(choices);
-    expect(kit.fake.applied, isEmpty);
+    expect(kit.core.applied, isEmpty);
   });
 
   testWidgets('a Source takes over the tab of a stored Page that is empty, and '
@@ -180,7 +180,9 @@ void main() {
     await typeInto(tester, title, '');
     final tabs = find.byKey(const Key('new tab'));
     expectOne(tabs);
-    SourcePlatform.pick = ({bool multiple = false}) async => ['/docs/plan.pdf'];
+    SourcePlatform.pick = ({bool multiple = false}) async => [
+      kit.core.file('plan.pdf'),
+    ];
     await tap(tester, find.text('Add Source'));
     await tap(tester, find.byKey(const Key('add file source')));
     expectOne(find.byType(SourcePage));
@@ -195,14 +197,16 @@ void main() {
     await show(tester);
     await tap(tester, find.byKey(const Key('new tab')));
     final page = find.byType(NewTabPage);
-    final name = kit.fake.areas.single.name;
+    final name = kit.core.areas.single.name;
     expectOne(inside(page, find.text('Start in $name with')));
     await tap(tester, inside(page, find.text('Table')));
     expectNone(page);
-    expect(kit.fake.views[pages().last.id], hasLength(1));
+    expect(kit.core.viewsOf(pages().last.id), hasLength(1));
 
     await tap(tester, find.byKey(const Key('new tab')));
-    SourcePlatform.pick = ({bool multiple = false}) async => ['/notes/Trip.md'];
+    SourcePlatform.pick = ({bool multiple = false}) async => [
+      kit.core.file('Trip.md'),
+    ];
     await tap(tester, inside(page, find.text('Import Markdown…')));
     expectNone(page);
     expect(kit.workspace.open.value!.page, pages().last.id);
@@ -211,7 +215,7 @@ void main() {
   testWidgets('a template chosen on an empty Page inside another makes the new '
       'Page there', (tester) async {
     await show(tester);
-    final template = kit.fake.pages[area()]!.single.id;
+    final template = kit.core.pagesOf(area()).single.id;
     await kit.workspace.templates.save(
       template,
       const BridgeCopied(pages: false, parts: []),
@@ -221,7 +225,7 @@ void main() {
     await tester.pumpAndSettle();
     await tap(tester, find.text('From template…'));
     await tap(tester, find.byKey(const Key('make from template')));
-    final made = kit.fake.applied.last;
+    final made = kit.core.applied.last;
     expect(made.kind, BridgeMutationKind.createPageFrom);
     expect(made.parent, kit.page);
     expectNone(choices);
@@ -244,10 +248,10 @@ void main() {
   testWidgets('Markdown dropped on an empty Page or on an Area becomes Pages, '
       'and other files do not', (tester) async {
     await show(tester);
-    final folder = Directory.systemTemp.createTempSync('drop');
-    addTearDown(() => folder.deleteSync(recursive: true));
-    String file(String name) =>
-        (File('${folder.path}/$name')..writeAsStringSync('x')).path;
+    String file(String name) => kit.core.file(name, utf8.encode('x'));
+    List<Object?> imported() => [
+      for (final call in kit.core.called('import_markdown')) call['paths'],
+    ];
     const hint = 'Drop Markdown files to turn them into Pages';
     final notes = file('Notes.md');
     await over(tester, find.byType(WorkspacePage));
@@ -259,7 +263,7 @@ void main() {
     expectOne(find.text(hint));
     await native(tester, 'performOperation', [notes, file('plan.pdf')]);
     expectNone(find.text(hint));
-    expect(kit.fake.imported, [
+    expect(imported(), [
       [notes],
     ]);
     expect(status(tester), startsWith('Only Markdown'));
@@ -271,7 +275,7 @@ void main() {
       await native(tester, 'performOperation', [file(name)]);
       expect(tester.widget<AreaHeading>(heading).dropping, isFalse);
     }
-    expect(kit.fake.imported, hasLength(3));
+    expect(imported(), hasLength(3));
     expect(kit.workspace.titleOf(kit.workspace.open.value!.page), 'Notes');
   });
 
@@ -280,7 +284,7 @@ void main() {
     final semantics = tester.ensureSemantics();
     await show(tester);
     await add(tester);
-    final name = kit.fake.areas.single.name;
+    final name = kit.core.areas.single.name;
     expectOne(find.bySemanticsLabel(RegExp('^New Page in $name. Title')));
     expectOne(find.bySemanticsLabel('Start with'));
     semantics.dispose();
@@ -289,7 +293,7 @@ void main() {
   testWidgets('the name of an Area selects its heading and the rest folds at '
       'once, which its hover shows', (tester) async {
     await show(tester);
-    final name = kit.fake.areas.single.name;
+    final name = kit.core.areas.single.name;
     Color? arrow() =>
         tester.widget<Icon>(inside(fold(name), find.byType(Icon))).color;
     expect(arrow(), tester.element(heading).ws.textMuted);
@@ -345,9 +349,9 @@ void main() {
   testWidgets('an Area is renamed in its place: ⏎ or leaving keeps the name, '
       'esc does not', (tester) async {
     await show(tester);
-    final name = kit.fake.areas.single.name;
+    final name = kit.core.areas.single.name;
     final field = find.byKey(const Key('area name'));
-    String stored() => kit.fake.areas.single.name;
+    String stored() => kit.core.areas.single.name;
 
     await tester.tap(named(name));
     await tester.pump(kDoubleTapMinTime);
@@ -372,7 +376,7 @@ void main() {
     await tap(tester, title);
     expect(stored(), 'Work');
 
-    kit.fake.refuseKinds = {.renameArea};
+    kit.core.refuseKinds = {.renameArea};
     await tester.tap(named('Work'));
     await tester.pump(kDoubleTapTimeout);
     await key(tester, .f2);

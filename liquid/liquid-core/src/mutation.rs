@@ -484,9 +484,9 @@ pub enum Mutation {
         page: PageId,
         view: ViewId,
         at: usize,
+        #[serde(default)]
+        delete: usize,
         text: String,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        id: Option<ViewId>,
     },
     SetCodeLanguage {
         page: PageId,
@@ -1252,11 +1252,17 @@ impl Mutation {
                     .collect(),
                 images,
             },
-            Self::PasteMarkdown { page, view, at, .. } => Self::PasteMarkdown {
-                id: None,
+            Self::PasteMarkdown {
                 page,
                 view,
                 at,
+                delete,
+                ..
+            } => Self::PasteMarkdown {
+                page,
+                view,
+                at,
+                delete,
                 text: String::new(),
             },
             Self::CreateApp {
@@ -1316,7 +1322,15 @@ pub struct Request {
 pub enum Created {
     Area(AreaId),
     Page(PageId),
-    Block { block: BlockId, view: ViewId },
+    Block {
+        block: BlockId,
+        view: ViewId,
+    },
+    Caret {
+        block: BlockId,
+        view: ViewId,
+        at: usize,
+    },
     Table(BlockId),
     Field(FieldId),
     Row(RowId),

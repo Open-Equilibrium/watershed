@@ -240,10 +240,9 @@ impl<S: Store> Workspace<S> {
         let mut stamps = Vec::new();
         for member in &plan.members {
             let filled = member.needs_values(&asked)
-                || self.asks_for_gone_links(
+                || self.gone_links(
                     &member.id,
-                    &member.database,
-                    &member.own_filters(&asked),
+                    database_query::asked_links(&member.database, &member.own_filters(&asked)),
                 )?;
             stamps.push(if filled {
                 None

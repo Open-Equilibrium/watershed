@@ -328,7 +328,12 @@ pub enum AgentEvent {
         request: RequestId,
     },
     RolledBack,
-    TurnsChanged,
+    TurnsChanged {
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        turns: Vec<crate::Turn>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        order: Option<Vec<u64>>,
+    },
     ThreadChanged,
     ActivityChanged {
         activity: Box<crate::ThreadActivity>,

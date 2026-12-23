@@ -8,6 +8,7 @@ use crate::database::Rest;
 use crate::model::{
     self, AREA, BLOCK, BLOCKS, ICON, KIND, NAME, PAGE, SORT, TABLE, TABLES, TEMPLATE, VIEWS,
 };
+use crate::root_map;
 use crate::store::Store;
 use crate::template::{Names, TablePart};
 use crate::workspace::{Workspace, Written};
@@ -258,8 +259,7 @@ impl<S: Store> Workspace<S> {
             }
         }
         for (table, name) in blocks {
-            let mut doc = model::document(&self.device);
-            model::create_maps(&mut doc, &[BLOCKS, VIEWS])?;
+            let mut doc = root_map::document(root_map::TABLE, &self.device);
             let kept = Some(&[][..]);
             let same = Names::default();
             database::copy(self.page_doc(page)?, &table, &mut doc, &table, kept, &same)?;
@@ -267,9 +267,6 @@ impl<S: Store> Workspace<S> {
                 model::insert(&mut doc, VIEWS, view, &[(PAGE, page.as_str())])?;
             }
             let workspace = self.doc(&Document::Workspace)?;
-            if model::child(workspace, &ROOT, TABLES).is_none() {
-                model::create_maps(workspace, &[TABLES])?;
-            }
             let sort = model::sort_at(&model::sorted(workspace, TABLES), Place::Last)?;
             model::insert(
                 workspace,
@@ -294,8 +291,7 @@ impl<S: Store> Workspace<S> {
         id: Option<&BlockId>,
     ) -> Result<TablePart, Error> {
         let id = self.fresh_id(id, Document::Table, BlockId::new)?;
-        let mut doc = model::document(&self.device);
-        model::create_maps(&mut doc, &[BLOCKS, VIEWS])?;
+        let mut doc = root_map::document(root_map::TABLE, &self.device);
         database::create(&mut doc, &id)?;
         Ok(TablePart {
             id,
@@ -333,9 +329,6 @@ impl<S: Store> Workspace<S> {
             pages: _,
         } = part;
         let workspace = self.doc(&Document::Workspace)?;
-        if model::child(workspace, &ROOT, TABLES).is_none() {
-            model::create_maps(workspace, &[TABLES])?;
-        }
         let sort = model::sort_at(&model::sorted(workspace, TABLES), Place::Last)?;
         let mut fields = vec![
             (NAME, name.as_str()),
@@ -614,17 +607,12 @@ impl<S: Store> Workspace<S> {
         Ok((self.held_index(table), target))
     }
 
-    pub(crate) fn asks_for_gone_links<'a>(
+    pub(crate) fn gone_links<'a>(
         &mut self,
         table: &BlockId,
-        database: &database::Database,
-        filters: impl IntoIterator<Item = &'a crate::Filter>,
+        fields: impl IntoIterator<Item = &'a database::Field>,
     ) -> Result<bool, Error> {
-        for filter in filters {
-            if !crate::database_query::asks_for_links(database, filter) {
-                continue;
-            }
-            let field = database.field(&filter.field)?;
+        for field in fields {
             let (Some(own), target) = self.linking(table, field)? else {
                 continue;
             };

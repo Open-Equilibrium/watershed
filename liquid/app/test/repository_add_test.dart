@@ -10,9 +10,9 @@ import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/workspace/repository_add_model.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 
+import 'core_kit.dart';
 import 'fake_backend.dart';
 import 'focus_kit.dart';
-import 'page_kit.dart';
 
 const siteProject = BridgeHostProject(
   root: '/work/site',
@@ -37,7 +37,7 @@ Future<void> settle(WidgetTester tester) async {
 }
 
 void main() {
-  final kit = PageKit(statusBar: true);
+  final kit = CoreKit(statusBar: true);
 
   Future<void> showShell(WidgetTester tester, SessionState session) =>
       kit.show(tester, const [], session: session);
@@ -79,6 +79,8 @@ void main() {
 
   String area() => kit.workspace.areas.value.first.id;
 
+  Iterable<Object> adds() => kit.core.called('add_repositories');
+
   Finder add() => find.byKey(const Key('add repositories'));
 
   testWidgets('checked repositories become one Source each in one History '
@@ -99,18 +101,11 @@ void main() {
     await tap(tester, add());
     await settle(tester);
 
-    expect(kit.fake.repositoryAdds, hasLength(1));
-    expect(
-      [
-        for (final repository in kit.fake.repositoryAdds.single)
-          repository.name,
-      ],
-      ['api', 'site'],
-    );
-    final added = kit.fake.sourceList[area()]!;
+    expect(adds(), hasLength(1));
+    final added = kit.core.sourcesOf(area());
     expect([for (final source in added) source.name], ['api', 'site']);
     expect(
-      [for (final source in added) kit.fake.readThroughs[source.id]],
+      [for (final source in added) kit.core.readThroughOf(source.id)],
       ['env-fake', 'env-fake'],
       reason: 'Read through stays on this device, on the chosen host',
     );
@@ -140,8 +135,8 @@ void main() {
     await settle(tester);
 
     final added = {
-      for (final source in kit.fake.sourceList[area()]!)
-        source.name: kit.fake.readThroughs[source.id],
+      for (final source in kit.core.sourcesOf(area()))
+        source.name: kit.core.readThroughOf(source.id),
     };
     expect(added, {'api': 'env-fake', 'site': 'env-build'});
   });
@@ -166,7 +161,7 @@ void main() {
         await tester.sendKeyEvent(.escape);
         await settle(tester);
         expectNone(find.byKey(const Key('add repository dialog')));
-        expect(kit.fake.repositoryAdds, isEmpty);
+        expect(adds(), isEmpty);
 
         const error = 'GitHub denied studio-north/brand: no access';
         if (fails) mac.cloneError = error;
@@ -180,9 +175,9 @@ void main() {
           expectOne(
             find.text('Liquid did not add “studio-north/brand”: $error'),
           );
-          expect(kit.fake.repositoryAdds, isEmpty);
+          expect(adds(), isEmpty);
         } else {
-          expect(kit.fake.repositoryAdds.single.single.name, 'brand');
+          expect(kit.core.sourcesOf(area()).single.name, 'brand');
         }
       },
     );
@@ -203,7 +198,7 @@ void main() {
 
     expectOne(find.text('GitHub denied studio-north/brand: no access'));
     expectOne(find.byKey(const Key('add repository dialog')));
-    expect(kit.fake.repositoryAdds, isEmpty);
+    expect(adds(), isEmpty);
   });
 
   testWidgets('a screen reader checks a row by activating it and hears its '
@@ -297,8 +292,8 @@ void main() {
     await tap(tester, add());
     await settle(tester);
 
-    final added = kit.fake.sourceList[area()]!.single;
-    expect(kit.fake.readThroughs[added.id], 'env-build');
+    final added = kit.core.sourcesOf(area()).single;
+    expect(kit.core.readThroughOf(added.id), 'env-build');
   });
 
   testWidgets('a repository already in the Workspace is dimmed and cannot be '
@@ -307,9 +302,9 @@ void main() {
     final session = SessionState(mac);
     addTearDown(session.dispose);
     await showShell(tester, session);
-    await kit.fake.addRepositories(
-      area: area(),
-      repositories: const [BridgeSourceRepository(owner: 'Acme', name: 'API')],
+    kit.core.addRepository(
+      area(),
+      const BridgeSourceRepository(owner: 'Acme', name: 'API'),
     );
     await settle(tester);
     await openDialog(tester);
@@ -356,7 +351,7 @@ void main() {
     await tester.tap(add());
     await tester.pump();
     await tester.pump();
-    expect(kit.fake.sourceList[area()] ?? const [], isEmpty);
+    expect(kit.core.sourcesOf(area()), isEmpty);
     clone.complete();
     await settle(tester);
 
@@ -368,8 +363,8 @@ void main() {
       ),
     );
     expect(mac.calls.where((call) => call.startsWith('clone')), isEmpty);
-    final added = kit.fake.sourceList[area()]!.single;
-    expect(kit.fake.readThroughs[added.id], 'env-build');
+    final added = kit.core.sourcesOf(area()).single;
+    expect(kit.core.readThroughOf(added.id), 'env-build');
   });
 
   testWidgets('a clone chosen for a host does not go to another host that '
@@ -389,7 +384,7 @@ void main() {
     await settle(tester);
 
     expect(other.calls.where((call) => call.startsWith('clone')), isEmpty);
-    expect(kit.fake.sourceList[area()] ?? const [], isEmpty);
+    expect(kit.core.sourcesOf(area()), isEmpty);
     expectOne(find.byKey(const Key('add repository dialog')));
   });
 
@@ -444,10 +439,7 @@ void main() {
     await settle(tester);
 
     expect(
-      [
-        for (final repository in kit.fake.repositoryAdds.single)
-          repository.name,
-      ],
+      [for (final source in kit.core.sourcesOf(area())) source.name],
       ['api'],
     );
   });
@@ -458,10 +450,7 @@ void main() {
     final session = SessionState(mac);
     addTearDown(session.dispose);
     await showShell(tester, session);
-    kit.workspace.open.value = OpenPage(
-      area(),
-      kit.fake.pages[area()]!.single.id,
-    );
+    kit.workspace.open.value = OpenPage(area(), kit.pages.single.id);
     await settle(tester);
     await tester.sendKeyDownEvent(.metaLeft);
     await tester.sendKeyEvent(.keyK);

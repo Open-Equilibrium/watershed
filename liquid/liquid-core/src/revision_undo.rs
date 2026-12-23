@@ -329,6 +329,7 @@ impl<S: Store> Workspace<S> {
                     _ => {
                         let migrated = section::migrate_page(doc)?;
                         crate::workspace_table::adopt_views(doc, &tables)?;
+                        crate::entry_map::complete(doc)?;
                         migrated
                     }
                 };

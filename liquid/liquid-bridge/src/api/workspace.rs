@@ -238,6 +238,7 @@ pub struct BridgeApplied {
     pub page: Option<String>,
     pub block: Option<String>,
     pub view: Option<String>,
+    pub at: Option<i64>,
     pub field: Option<String>,
     pub row: Option<String>,
     pub option: Option<String>,
@@ -284,6 +285,7 @@ pub enum BridgeQueryKind {
     Proposals,
     AgentRoles,
     AgentGrants,
+    AppDraft,
     IdAtEnd,
     IdOffer,
 }

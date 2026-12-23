@@ -33,7 +33,7 @@ pub(crate) struct Known<'a> {
 }
 
 impl<'a> Known<'a> {
-    fn of(actions: &'a HashMap<ActionId, Action>) -> Self {
+    pub(crate) fn of(actions: &'a HashMap<ActionId, Action>) -> Self {
         Self {
             actions: Some(actions),
             older: HashMap::new(),
@@ -113,6 +113,16 @@ pub(crate) struct RowPage {
     pub(crate) table: BlockId,
     pub(crate) row: RowId,
     text: Vec<Document>,
+}
+
+enum Own<'a> {
+    Row(RowPage),
+    Title(&'a PageId, Vec<Document>),
+}
+
+fn changes_any(action: &Action, documents: &[Document]) -> bool {
+    let mut changes = action.changes.iter();
+    changes.any(|(document, _)| documents.contains(document))
 }
 
 fn typing(action: &Action) -> Option<&BlockId> {
@@ -201,36 +211,26 @@ impl<S: Store> Workspace<S> {
     pub fn entries(&mut self, query: &EntryQuery) -> Result<Entries, Error> {
         let (documents, own) = match &query.page {
             Some(page) => {
-                let (documents, own) = self.page_history(page)?;
+                let (mut documents, row) = self.page_history(page)?;
+                let own = match row {
+                    Some(row) => Some(Own::Row(row)),
+                    None => match self.area_of(page) {
+                        Ok(area) => {
+                            let content = documents.clone();
+                            documents.push(Document::Area(area));
+                            Some(Own::Title(page, content))
+                        }
+                        Err(Error::NotFound) => None,
+                        Err(error) => return Err(error),
+                    },
+                };
                 (Some(documents), own)
             }
             None => (None, None),
         };
-        let pending: HashSet<ActionId> = self
-            .store
-            .reviews()?
-            .into_iter()
-            .map(|action| action.id)
-            .collect();
+        let pending: HashSet<ActionId> = self.store.review_ids()?.into_iter().collect();
         let mut listed: Vec<Action> = Vec::new();
         let mut runs: HashSet<ActionId> = HashSet::new();
-        if let Some(before) = &query.before {
-            let newer = self.reaching(std::slice::from_ref(before))?;
-            let end = newer.iter().position(|action| action.id == *before);
-            for action in newer.iter().take(end.map_or(0, |end| end + 1)) {
-                let within = |documents: &Vec<Document>| {
-                    let mut changes = action.changes.iter();
-                    changes.any(|(document, _)| documents.contains(document))
-                };
-                if let Some(run) = run_of(action)
-                    && !runs.contains(run)
-                    && documents.as_ref().is_none_or(within)
-                    && self.listed(query, &pending, own.as_ref(), action)?
-                {
-                    runs.insert(run.clone());
-                }
-            }
-        }
         let mut before = query.before.clone();
         let mut starts = 0;
         let mut read = 0;
@@ -248,11 +248,31 @@ impl<S: Store> Workspace<S> {
             read += page.len();
             for action in page {
                 reviewed += usize::from(pending.contains(&action.id));
-                let known = run_of(&action).is_some_and(|run| runs.contains(run));
-                if known || !self.listed(query, &pending, own.as_ref(), &action)? {
+                if !self.listed(query, &pending, own.as_ref(), &action)? {
                     continue;
                 }
-                runs.extend(run_of(&action).cloned());
+                if let Some(run) = run_of(&action) {
+                    if !runs.insert(run.clone()) {
+                        continue;
+                    }
+                    let documents = documents.as_deref();
+                    if query.before.is_some() {
+                        let parts = self.store.targeting(std::slice::from_ref(run))?;
+                        let mut newer = parts.iter().take_while(|part| part.id != action.id);
+                        let shown = newer.try_fold(false, |shown, part| {
+                            let within = documents.is_none_or(|all| changes_any(part, all));
+                            Ok::<_, Error>(
+                                shown
+                                    || run_of(part) == Some(run)
+                                        && within
+                                        && self.listed(query, &pending, own.as_ref(), part)?,
+                            )
+                        })?;
+                        if shown {
+                            continue;
+                        }
+                    }
+                }
                 if listed.last().is_none_or(|newer| !together(newer, &action)) {
                     starts += 1;
                 }
@@ -262,12 +282,15 @@ impl<S: Store> Workspace<S> {
                 break;
             }
         }
-        let mut needed: Vec<ActionId> = listed.iter().filter_map(run_of).cloned().collect();
-        needed.extend(listed.last().map(|action| action.id.clone()));
-        let recent = self.reaching(&needed)?;
-        let undone = undone(&recent);
-        let mut parts = parts_of(recent.iter());
-        let known: HashMap<ActionId, Action> = recent
+        let known = listed.iter().map(|action| &action.id);
+        let known: HashSet<ActionId> = known.cloned().chain(runs).collect();
+        let ids: Vec<ActionId> = known.into_iter().collect();
+        let targeting = self.store.targeting(&ids)?;
+        let firsts: Vec<ActionId> = listed.iter().filter_map(run_of).cloned().collect();
+        let firsts = self.store.actions(&firsts)?;
+        let mut parts = parts_of(targeting.iter().chain(&firsts));
+        let undone = undone(&targeting);
+        let known: HashMap<ActionId, Action> = targeting
             .into_iter()
             .chain(listed.iter().cloned())
             .map(|action| (action.id.clone(), action))
@@ -390,7 +413,7 @@ impl<S: Store> Workspace<S> {
         &mut self,
         query: &EntryQuery,
         pending: &HashSet<ActionId>,
-        own: Option<&RowPage>,
+        own: Option<&Own<'_>>,
         action: &Action,
     ) -> Result<bool, Error> {
         let actor = query.actor.as_ref();
@@ -404,7 +427,10 @@ impl<S: Store> Workspace<S> {
                 .as_ref()
                 .is_none_or(|block| self.touches_block(action, block));
         match own {
-            Some(own) if shown => self.concerns_row_page(action, own),
+            Some(Own::Row(own)) if shown => self.concerns_row_page(action, own),
+            Some(Own::Title(page, content)) if shown => {
+                Ok(changes_any(action, content) || self.retitles(action, page)?)
+            }
             _ => Ok(shown),
         }
     }
@@ -1075,11 +1101,7 @@ impl<S: Store> Workspace<S> {
     }
 
     pub(crate) fn actions(&mut self, ids: &[ActionId]) -> Result<Vec<Action>, Error> {
-        let recent = self.reaching(ids)?;
-        let mut found: Vec<Action> = recent
-            .into_iter()
-            .filter(|action| ids.contains(&action.id))
-            .collect();
+        let mut found = self.store.actions(ids)?;
         if found.len() != ids.len() {
             return Err(Error::NotFound);
         }

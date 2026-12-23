@@ -17,7 +17,7 @@ use crate::{
     Workspace,
 };
 
-const PROPOSALS: &str = "proposals";
+pub(crate) const PROPOSALS: &str = "proposals";
 const ACTOR: &str = "actor";
 const AT: &str = "at";
 const DESCRIPTION: &str = "description";
@@ -111,7 +111,7 @@ fn read(doc: &AutoCommit) -> Vec<Proposal> {
 }
 
 fn put(doc: &mut AutoCommit, proposal: &Proposal) -> Result<(), Error> {
-    let map = model::ensure_map(doc, PROPOSALS)?;
+    let map = model::top(doc, PROPOSALS)?;
     let held = model::sorted_in(doc, &map);
     if held.len() >= MAX_PROPOSALS {
         return Err(Error::TooMany);

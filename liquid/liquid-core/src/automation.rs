@@ -458,7 +458,7 @@ fn token_at(text: &str, at: usize) -> Option<&str> {
     (text.get(at + 33..at + 34) == Some("}") && FieldId::parse(id).is_some()).then_some(id)
 }
 
-pub(crate) fn fill(text: &str, value: impl Fn(&str) -> String) -> String {
+pub(crate) fn fill(text: &str, mut value: impl FnMut(&str) -> String) -> String {
     let mut filled = String::new();
     let mut rest = text;
     while let Some(at) = rest.find('{') {
