@@ -578,7 +578,8 @@ impl Inverse {
                     Ok(unchanged) => unchanged,
                     Err(open) => return Ok(Err(open)),
                 };
-                let newer_draft = is_draft(&found.path, key) && app_draft::begun_since(doc, &after);
+                let newer_draft =
+                    is_draft(&found.path, key) && app_draft::other_begun_since(doc, key, &after);
                 if !unchanged {
                     let returned = (was.as_ref(), Some(&before[..]));
                     if !found.made && !newer_draft && alike(doc, returned, (now.as_ref(), None))? {
