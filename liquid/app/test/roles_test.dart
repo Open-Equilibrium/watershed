@@ -8,21 +8,21 @@ import 'package:liquid/src/workspace/roles.dart' show otherAgents;
 import 'package:liquid/src/workspace/workspace_state.dart';
 
 import 'automations_test.dart' show buttonFields, flagLarge;
-import 'fake_workspace.dart';
-import 'page_kit.dart';
+import 'core_kit.dart';
+import 'core_workspace.dart' show canEdit, canView;
 import 'focus_kit.dart';
 
-Future<String> showBudget(WidgetTester tester, PageKit kit) async {
+Future<String> showBudget(WidgetTester tester, CoreKit kit) async {
   await kit.show(tester, [TablePart(expenses, fields: buttonFields)]);
-  return kit.fake.databases.keys.single;
+  return kit.core.tables.single.id;
 }
 
-BridgeRoleSetup lastRole(PageKit kit) => kit.applied(.setRole).last.roleSetup!;
+BridgeRoleSetup lastRole(CoreKit kit) => kit.applied(.setRole).last.roleSetup!;
 
 void main() {
   testWidgets('Settings › Roles lists the templates and builds a Role from '
       'areas and Tables, one capability at a time', (tester) async {
-    final kit = PageKit();
+    final kit = CoreKit();
     final table = await showBudget(tester, kit);
     await tap(tester, find.byTooltip('Settings'));
     await tap(tester, find.text('Roles'));
@@ -60,24 +60,24 @@ void main() {
   testWidgets('Protect… opens at once and lists the Roles when they answer', (
     tester,
   ) async {
-    final kit = PageKit();
+    final kit = CoreKit();
     final table = await showBudget(tester, kit);
     kit.workspace.openTable(table);
     await tester.pumpAndSettle();
     await tap(tester, find.byKey(const Key('table actions')));
-    kit.fake.deferReads(.allows);
+    kit.core.deferReads(.allows);
     await tester.tap(find.text('Protect…'));
     await tester.pump();
     expectOne(find.text('Protect “Expenses”?'));
     expectNone(find.byKey(const Key('keep $canEdit')));
-    kit.fake.resumeReads();
+    kit.core.resumeReads();
     await tester.pumpAndSettle();
     expectOne(find.byKey(const Key('keep $canEdit')));
   });
 
   testWidgets('a Table is protected for the Roles chosen for it and shows a '
       'lock until it stops', (tester) async {
-    final kit = PageKit();
+    final kit = CoreKit();
     final table = await showBudget(tester, kit);
     kit.workspace.openTable(table);
     await tester.pumpAndSettle();
@@ -100,7 +100,7 @@ void main() {
 
   testWidgets('an App is a Role target: Apply runs the Actions ticked, and '
       'Propose is refused with its reason', (tester) async {
-    final kit = PageKit();
+    final kit = CoreKit();
     await kit.show(tester, [
       const AppPart(
         'Fitness overview',
@@ -148,41 +148,69 @@ void main() {
 
   testWidgets('an Automation runs as the Role chosen for it and says what '
       'its Role does not allow', (tester) async {
-    final kit = PageKit();
+    final kit = CoreKit();
     final table = await showBudget(tester, kit);
-    kit.fake.automations.add(
-      BridgeWorkspaceAutomation(
-        id: 'a1',
-        setup: flagLarge(table),
-        on_: true,
-        owner: table,
-        role: canEdit,
-      ),
+    kit.change(mutation(.protectTable, block: table, roles: [canEdit]));
+    final flagged = kit
+        .change(
+          mutation(
+            .createAutomation,
+            automationSetup: flagLarge(
+              table,
+              field: kit.id('amount'),
+              steps: const [
+                BridgeStep(kind: .notify, cells: [], message: 'Large expense'),
+              ],
+            ),
+          ),
+        )
+        .automation;
+    kit.change(
+      mutation(.setAutomationRole, automation: flagged, role: canEdit),
     );
-    kit.fake.allowances[table] = {canView: nothing, canEdit: everything};
-    await kit.workspace.apply(
-      mutation(.setAutomationOn, automation: 'a1', on: true),
-    );
+    await tester.pumpAndSettle();
     await tap(tester, find.byKey(const Key('sidebar automations')));
     expectOne(find.text('Can edit'));
     await tap(tester, find.text('Flag large expenses'));
     expectOne(find.text('allows every step'));
 
+    final elsewhere = kit
+        .change(
+          mutation(
+            .createRole,
+            roleSetup: BridgeRoleSetup(
+              name: 'This Page only',
+              grants: [
+                BridgeGrant(
+                  kind: .page,
+                  id: kit.page,
+                  allows: const BridgeAllows(
+                    read: true,
+                    propose: false,
+                    apply: false,
+                    approve: false,
+                    manage: false,
+                  ),
+                ),
+              ],
+              sensitive: const [],
+            ),
+          ),
+        )
+        .role;
+    await tester.pumpAndSettle();
     await tap(tester, find.byKey(const Key('token runs as')));
-    await tap(tester, find.text('Can view').last);
+    await tap(tester, find.text('This Page only').last);
     final assigned = kit.applied(.setAutomationRole).single;
-    expect((assigned.automation, assigned.role), ('a1', canView));
+    expect((assigned.automation, assigned.role), (flagged, elsewhere));
     expectOne(find.text('allows no Read on Expenses'));
   });
 
   testWidgets('Pages and Sources are Role targets, and a Source takes only '
       'Read', (tester) async {
-    final kit = PageKit();
+    final kit = CoreKit();
     await showBudget(tester, kit);
-    await kit.fake.addSource(
-      area: kit.fake.areas.single.id,
-      path: '/Users/benni/bank-export.csv',
-    );
+    kit.core.addSource('bank-export.csv');
     await tester.pumpAndSettle();
     await tap(tester, find.byTooltip('Settings'));
     await tap(tester, find.text('Roles'));
@@ -207,7 +235,7 @@ void main() {
   testWidgets('a Role names the sensitive changes that wait for an agent', (
     tester,
   ) async {
-    final kit = PageKit();
+    final kit = CoreKit();
     await showBudget(tester, kit);
     await tap(tester, find.byTooltip('Settings'));
     await tap(tester, find.text('Roles'));
@@ -229,7 +257,7 @@ void main() {
   testWidgets(
     'other agents take a Role under Agents, as the built-in agent does',
     (tester) async {
-      final kit = PageKit();
+      final kit = CoreKit();
       await showBudget(tester, kit);
       await tap(tester, find.byTooltip('Settings'));
       await tap(tester, find.text('Roles'));
@@ -244,7 +272,7 @@ void main() {
   testWidgets('a Page is protected from its menu, which names what it keeps', (
     tester,
   ) async {
-    final kit = PageKit();
+    final kit = CoreKit();
     await showBudget(tester, kit);
     await tap(tester, find.byKey(const Key('page menu')));
     await tap(tester, find.byKey(const Key('protect page')));
@@ -254,19 +282,13 @@ void main() {
   });
 
   testWidgets('a Source is protected from its menu', (tester) async {
-    final kit = PageKit();
+    final kit = CoreKit();
     await showBudget(tester, kit);
-    await kit.fake.addSource(
-      area: kit.fake.areas.single.id,
-      path: '/Users/benni/bank-export.csv',
-    );
+    final source = kit.core.addSource('bank-export.csv');
     await tester.pumpAndSettle();
     await tap(tester, find.text('bank-export.csv').first);
     await tap(tester, find.byKey(const Key('source actions')));
     await tap(tester, find.byKey(const Key('protect source')));
-    expect(
-      kit.applied(.protectSource).single.source,
-      kit.fake.sourceList.values.single.single.id,
-    );
+    expect(kit.applied(.protectSource).single.source, source);
   });
 }

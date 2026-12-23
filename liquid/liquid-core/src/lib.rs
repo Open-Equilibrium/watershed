@@ -27,6 +27,9 @@ mod chart;
 mod cli;
 mod cli_page;
 mod cli_table;
+mod clock;
+#[cfg(feature = "test-clock")]
+pub use clock::passed;
 mod connection;
 mod conversation;
 mod database;
