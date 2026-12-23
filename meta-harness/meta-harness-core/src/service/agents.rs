@@ -933,6 +933,10 @@ async fn settled(
             && !project.is_listed(replaced).await?
         {
             return_routines(shared, agent, replaced, &thread).await?;
+            let left = crate::host::delete_without_project(&shared.host.client, replaced).await;
+            if let Err(error) = left {
+                eprintln!("meta: T3 keeps thread {replaced} of a deleted project: {error}");
+            }
         }
         agents::settle(&shared.store.db(), &agent.id)?;
     }
@@ -1243,12 +1247,19 @@ async fn follow(shared: &Shared, id: &str) -> Result<(), String> {
             }
         }
         let mut full = filled(&thread);
-        let mut ended = None;
-        while !full
-            && ended.is_none()
-            && !thread.deleted()
-            && let Some(event) = events.recv().await
-        {
+        let (mut ended, mut lost) = (None, false);
+        let mut gone = std::pin::pin!(thread.gone());
+        while !full && ended.is_none() && !thread.deleted() {
+            let event = tokio::select! {
+                event = events.recv() => event,
+                () = &mut gone => {
+                    lost = true;
+                    break;
+                }
+            };
+            let Some(event) = event else {
+                break;
+            };
             match event.event {
                 AgentEvent::TurnCompleted { turn, .. } | AgentEvent::TurnAborted { turn, .. } => {
                     ended = Some(turn.0);
@@ -1258,7 +1269,7 @@ async fn follow(shared: &Shared, id: &str) -> Result<(), String> {
             }
         }
         drop(events);
-        if thread.deleted() {
+        if lost || thread.deleted() {
             continue;
         }
         if let Some(turn) = ended {

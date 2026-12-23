@@ -33,6 +33,7 @@ mod listener;
 mod mcp_sign_in;
 mod notices;
 mod probe;
+mod project_gone;
 mod projection;
 mod provider_instances;
 mod provider_setup;
