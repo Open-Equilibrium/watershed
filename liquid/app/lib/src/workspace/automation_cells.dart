@@ -10,6 +10,16 @@ const _settable = {
   BridgeFieldKind.checkbox,
 };
 
+const _severalTests = <_Test>[
+  ('contains any of', .anyOf, null),
+  ('contains all of', .allOf, null),
+  ('contains none of', .noneOf, null),
+  ('is empty', .empty, null),
+  ('is not empty', .notEmpty, null),
+];
+
+bool _holdsSeveral(BridgeField field) => field.several && field.kind == .select;
+
 List<_Test> _tests(BridgeFieldKind kind) => switch (kind) {
   .text => const [
     ('is', .is_, null),
@@ -50,6 +60,7 @@ BridgeCell? _firstValue(BridgeField field) => switch (field.kind) {
   .number => numberValue(0),
   .date => textValue(.date, storedDays.format(.now())),
   .select => switch (field.options.firstOrNull) {
+    final option? when field.several => optionsValue([option.id]),
     final option? => textValue(.select, option.id),
     null => null,
   },
@@ -72,11 +83,9 @@ bool _conditionable(BridgeField field) =>
 bool _copyable(BridgeFieldKind kind) =>
     kind != .select && _settable.contains(kind);
 
-Iterable<BridgeField> _copyableOf(BridgeDatabase? target) =>
-    target?.fields.where((field) => _copyable(field.kind)) ?? const [];
-
-BridgeStepCell _firstCell(BridgeField field) =>
-    BridgeStepCell(field: field.id, value: _firstValue(field) ?? emptyValue);
+BridgeStepCell _firstCell(BridgeField field) => field.kind == .link
+    ? BridgeStepCell(field: field.id, fromRow: true)
+    : BridgeStepCell(field: field.id, value: _firstValue(field) ?? emptyValue);
 
 BridgeField? _comparable(BridgeField? field, BridgeComputed? last) =>
     field == null || field.kind != .formula

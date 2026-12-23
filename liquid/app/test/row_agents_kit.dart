@@ -1,9 +1,10 @@
 import 'package:liquid/src/rust/api/automation.dart';
 import 'package:liquid/src/rust/api/database.dart';
 import 'package:liquid/src/rust/api/session.dart';
+import 'package:liquid/src/rust/api/templates.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
-import 'package:liquid/src/workspace/workspace_state.dart';
 
+import 'core_kit.dart';
 import 'core_workspace.dart';
 
 const desk = 'env-desk';
@@ -19,6 +20,8 @@ BridgeAssign assignOf({
   String? role,
   String? area,
   String? effort,
+  bool askAccess = false,
+  String root = '/work/acme-api',
 }) => BridgeAssign(
   host: host,
   hostName: hostName,
@@ -26,8 +29,8 @@ BridgeAssign assignOf({
   thread: agent
       ? null
       : BridgeNewThread(
-          root: '/work/acme-api',
-          project: 'acme-api',
+          root: root,
+          project: root.isEmpty ? '' : 'acme-api',
           model: BridgeModelChoice(
             instance: 'claude',
             model: 'opus',
@@ -38,6 +41,7 @@ BridgeAssign assignOf({
           permissions: permissions,
           role: role,
           area: area,
+          askAccess: askAccess,
         ),
   task: task,
 );
@@ -52,7 +56,11 @@ class AssigningTable(final CoreWorkspace core, final String table) {
   String _field(BridgeFieldKind kind) =>
       core.database(table).fields.firstWhere((field) => field.kind == kind).id;
 
-  void automate(BridgeAssign? assign, {bool notify = false}) {
+  void automate(
+    BridgeAssign? assign, {
+    bool notify = false,
+    List<BridgeFilter> onlyIf = const [],
+  }) {
     automation = _change(
       mutation(
         .createAutomation,
@@ -66,7 +74,12 @@ class AssigningTable(final CoreWorkspace core, final String table) {
           conditions: const [],
           steps: [
             if (assign != null)
-              BridgeStep(kind: .assign, cells: const [], assign: assign),
+              BridgeStep(
+                kind: .assign,
+                cells: const [],
+                assign: assign,
+                onlyIf: onlyIf,
+              ),
             if (notify)
               const BridgeStep(kind: .notify, cells: [], message: 'Assigned'),
           ],
@@ -74,6 +87,33 @@ class AssigningTable(final CoreWorkspace core, final String table) {
       ),
     ).automation!;
     if (assign != null || notify) switchTo(on: true);
+  }
+
+  void cameAlong(BridgeAssign? assign) {
+    final came = core
+        .ask(.automations)
+        .automations
+        .singleWhere((known) => known.setup.trigger?.table == table);
+    automation = came.id;
+    if (assign == null) return;
+    _change(
+      mutation(
+        .setAutomation,
+        automation: automation,
+        automationSetup: BridgeAutomationSetup(
+          name: came.setup.name,
+          trigger: came.setup.trigger,
+          conditions: came.setup.conditions,
+          steps: [
+            for (final step in came.setup.steps)
+              if (step.assign == null)
+                step
+              else
+                BridgeStep(kind: .assign, cells: const [], assign: assign),
+          ],
+        ),
+      ),
+    );
   }
 
   void switchTo({required bool on}) =>
@@ -137,4 +177,36 @@ class AssigningTable(final CoreWorkspace core, final String table) {
     }
     return null;
   }
+}
+
+List<AssigningTable> pageFromTemplate(CoreKit kit, {BridgeAssign? assign}) {
+  final template = kit
+      .change(
+        mutation(
+          .duplicatePage,
+          page: kit.page,
+          on: true,
+          copied: BridgeCopied(
+            pages: false,
+            parts: [
+              for (final view in kit.views)
+                BridgeCopiedPart(id: view.block, app: false, rows: false),
+            ],
+          ),
+        ),
+      )
+      .page!;
+  kit.page = kit
+      .change(
+        mutation(
+          .createPageFrom,
+          area: kit.core.areas.first.id,
+          template: template,
+        ),
+      )
+      .page!;
+  return [
+    for (final view in kit.views)
+      AssigningTable(kit.core, view.block)..cameAlong(assign),
+  ];
 }

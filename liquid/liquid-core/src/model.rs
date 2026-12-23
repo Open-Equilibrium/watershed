@@ -85,6 +85,7 @@ pub struct TableEntry {
     pub name: String,
     pub icon: String,
     pub protected: bool,
+    pub template: Option<PageId>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -248,6 +249,13 @@ pub(crate) fn string(doc: &AutoCommit, obj: &ObjId, key: &str) -> Option<String>
     }
 }
 
+pub(crate) fn flag(doc: &AutoCommit, obj: &ObjId, key: &str) -> bool {
+    matches!(
+        doc.get(obj, key),
+        Ok(Some((Value::Scalar(value), _))) if value.as_ref() == &ScalarValue::Boolean(true)
+    )
+}
+
 pub(crate) fn deleted(doc: &AutoCommit, obj: &ObjId) -> bool {
     !matches!(
         doc.get(obj, DELETED),
@@ -318,6 +326,10 @@ pub(crate) fn entry_of(doc: &AutoCommit, id: &str, obj: &ObjId) -> Option<Entry>
         id: id.to_string(),
         fields,
     })
+}
+
+pub(crate) fn entry_in(doc: &AutoCommit, map: &ObjId, id: &str) -> Option<Entry> {
+    entry_of(doc, id, &child(doc, map, id)?)
 }
 
 pub(crate) fn sorted_in(doc: &AutoCommit, map: &ObjId) -> Vec<Entry> {
@@ -475,6 +487,7 @@ pub(crate) fn tables(doc: &AutoCommit) -> Vec<TableEntry> {
             name: entry.get(NAME).unwrap_or_default().to_string(),
             icon: entry.get(ICON).unwrap_or_default().to_string(),
             protected: entry.get(crate::role::PROTECTED) == Some("true"),
+            template: entry.get(TEMPLATE).map(PageId::stored),
         })
         .collect()
 }

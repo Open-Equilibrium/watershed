@@ -1,4 +1,5 @@
 import 'dart:async';
+
 import 'dart:math' hide Rectangle;
 
 import 'package:flutter/material.dart';
@@ -7,6 +8,7 @@ import 'package:intl/intl.dart';
 import 'package:liquid/src/rust/api/database.dart';
 import 'package:liquid/src/rust/api/joined.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
+import 'package:liquid/src/workspace/cell_values.dart';
 import 'package:liquid/src/workspace/joined_data.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 
@@ -463,6 +465,97 @@ void main() {
     expectOne(inside(column('Open'), find.text('Refund')));
   });
 
+  testWidgets('a Table of several values joins one of one value: a card stands '
+      'in each column and a drag changes the value it came from', (
+    tester,
+  ) async {
+    await showBoth(
+      tester,
+      layout: .board,
+      firstFields: [
+        for (final field in ticketFields)
+          changedField(field, several: field.id == 'state'),
+      ],
+    );
+    await kit.workspace.apply(
+      mutation(
+        .changeValues,
+        block: tickets,
+        row: kit.id('t1'),
+        field: kit.id('state'),
+        cell: optionsValue([kit.id('done')]),
+        from: emptyValue,
+      ),
+    );
+    await tester.pumpAndSettle();
+    final open = inside(column('Open'), card('Login fails'));
+    final done = inside(column('Done'), card('Login fails'));
+    expectOne(open);
+    expectOne(done);
+    await tester.timedDrag(
+      done,
+      tester.getCenter(inside(column('Open'), card('Refund'))) -
+          tester.getCenter(done),
+      const Duration(milliseconds: 400),
+    );
+    await tester.pumpAndSettle();
+    expect(held(tickets, 't1', kit.id('state'))?.options, [kit.id('open')]);
+    expectOne(open);
+    expectNone(done);
+  });
+
+  testWidgets('a card dragged out of a column leaves every value of its own '
+      'Table the column stands for', (tester) async {
+    await showBoth(
+      tester,
+      layout: .board,
+      secondFields: [
+        requestFields.first,
+        changedField(
+          field('progress', 'Status', .select, [
+            ('todo', 'Open'),
+            ('waiting', 'Waiting'),
+            ('closed', 'Closed'),
+          ]),
+          several: true,
+        ),
+      ],
+    );
+    await kit.workspace.apply(
+      mutation(
+        .changeValues,
+        block: requests,
+        row: kit.id('q1'),
+        field: kit.id('progress'),
+        cell: optionsValue([kit.id('waiting')]),
+        from: emptyValue,
+      ),
+    );
+    await kit.workspace.apply(
+      mutation(
+        .joinValue,
+        page: kit.page,
+        view: view().id,
+        block: requests,
+        option: kit.id('waiting'),
+        value: valueId('Status', 'Open'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final open = inside(column('Open'), card('Refund'));
+    expectOne(open);
+    await tester.timedDrag(
+      open,
+      tester.getCenter(column('Closed')) - tester.getCenter(open),
+      const Duration(milliseconds: 400),
+    );
+    await tester.pumpAndSettle();
+    expect(held(requests, 'q1', kit.id('progress'))?.options, [
+      kit.id('closed'),
+    ]);
+    expectNone(open);
+  });
+
   testWidgets('a value moved under another joins their cards', (tester) async {
     await showBoth(tester, layout: .board);
     await openFields(tester);
@@ -825,8 +918,14 @@ void main() {
           mutation(.createTable, area: kit.core.areas.first.id, text: 'Old'),
         )
         .block!;
-    change(.setViewTables, tables: [tickets, requests, gone]);
-    kit.change(mutation(.deleteTable, block: gone));
+    final shown = change(
+      .setViewTables,
+      tables: [tickets, requests, gone],
+    ).action;
+    kit
+      ..change(mutation(.removeView, page: kit.page, view: view().id))
+      ..change(mutation(.deleteTable, block: gone));
+    kit.core.now((bridge) => bridge.restore(page: kit.page, to: shown));
     await tester.pumpAndSettle();
     expect(view().tables, [tickets, requests, gone]);
     kit.core.applied.clear();
@@ -881,6 +980,12 @@ void main() {
   testWidgets('a Table not open to the person is named by no one and its rows '
       'are left out', (tester) async {
     await showBoth(tester);
+    final third = kit
+        .change(
+          mutation(.createTable, area: kit.core.areas.first.id, text: 'Third'),
+        )
+        .block!;
+    change(.setViewTables, tables: [tickets, requests, third]);
     kit.core.closedTables = true;
     kit.change(mutation(.deleteTable, block: requests));
     await tester.pumpAndSettle();

@@ -289,8 +289,9 @@ impl<S: Store> Workspace<S> {
         let mut changed = Vec::new();
         for field in fields {
             let before = database::any_cell(&then, &table, &row, &field).unwrap_or(Cell::Empty);
+            let held = now.get(field.id.as_str()).map_or(0, crate::values::count);
             if now.get(field.id.as_str()).unwrap_or(&Cell::Empty) == &before
-                || database::check_cell(self.table_doc(&table)?, &table, &field.id, &before)
+                || database::check_cell(self.table_doc(&table)?, &table, &field.id, &before, held)
                     .is_err()
             {
                 continue;
@@ -406,7 +407,11 @@ impl<S: Store> Workspace<S> {
         let mut workspace_changed = false;
         let mut pages = Vec::new();
         let mut registered = Vec::new();
-        let tables: Vec<BlockId> = self.tables()?.into_iter().map(|table| table.id).collect();
+        let tables: Vec<BlockId> = self
+            .every_table()?
+            .into_iter()
+            .map(|table| table.id)
+            .collect();
         for document in &touched {
             match document {
                 Document::Page(page) => {
@@ -554,8 +559,9 @@ impl<S: Store> Workspace<S> {
         let own = self.row_of(page)?.map(|(table, _)| Document::Table(table));
         documents.extend(self.page_documents_at(page, to)?);
         documents.extend(own.filter(|own| !documents.contains(own)));
-        let then = self.heads_at(&[Document::Page(page.clone())], to)?;
-        for table in self.joined_tables_at(page, then.first().map(|(_, heads)| heads))? {
+        let mut targets: HashMap<Document, Vec<ChangeHash>> =
+            self.heads_at(&documents, to)?.into_iter().collect();
+        for table in self.joined_tables_at(page, targets.get(&Document::Page(page.clone())))? {
             let table = Document::Table(table);
             if !documents.contains(&table) {
                 documents.push(table);
@@ -563,9 +569,7 @@ impl<S: Store> Workspace<S> {
         }
         let deleted = self.deleted_tables()?;
         let mut saved: Vec<(Document, Vec<u8>)> = Vec::new();
-        while !documents.is_empty() {
-            let targets: HashMap<Document, Vec<ChangeHash>> =
-                self.heads_at(&documents, to)?.into_iter().collect();
+        loop {
             let mut linked = Vec::new();
             for document in documents {
                 let Ok(doc) = self.doc(&document) else {
@@ -596,7 +600,10 @@ impl<S: Store> Workspace<S> {
                     documents.push(table);
                 }
             }
+            if documents.is_empty() {
+                return Ok(saved);
+            }
+            targets = self.heads_at(&documents, to)?.into_iter().collect();
         }
-        Ok(saved)
     }
 }

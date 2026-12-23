@@ -1,0 +1,168 @@
+use serde::{Deserialize, Serialize};
+
+use crate::automation::check_condition;
+use crate::database_query::trimmed;
+use crate::step_condition::{known, quoted, reads};
+use crate::store::Store;
+use crate::values::count;
+use crate::{
+    Automation, BlockId, Error, Field, FieldId, FieldKind, Filter, Permission, Step, Workspace,
+};
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Part {
+    Condition,
+    StepCondition(usize),
+    Step(usize),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Problem {
+    Deleted,
+    Changed,
+    FieldDeleted,
+    OptionDeleted(FieldId),
+    TypeChanged(FieldId),
+    Hidden(FieldId),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Broken {
+    pub table: BlockId,
+    pub part: Part,
+    pub problem: Problem,
+}
+
+impl Broken {
+    pub(crate) fn text(&self, fields: &[Field]) -> String {
+        let named = |field: &FieldId| match known(fields, field) {
+            Some(field) => quoted(&field.name),
+            None => "a deleted field".into(),
+        };
+        let part = match self.part {
+            Part::Condition => "its condition".to_owned(),
+            Part::StepCondition(step) => format!("the condition of step {step}"),
+            Part::Step(step) => format!("step {step}"),
+        };
+        let problem = match &self.problem {
+            Problem::Deleted => "something that was deleted".to_owned(),
+            Problem::Changed => "a field whose type was changed".to_owned(),
+            Problem::FieldDeleted => "a field that was deleted".to_owned(),
+            Problem::OptionDeleted(field) => {
+                format!("an option of {} that was deleted", named(field))
+            }
+            Problem::TypeChanged(field) => format!("{}, whose type was changed", named(field)),
+            Problem::Hidden(field) => {
+                format!("{}, which its Role may not read", named(field))
+            }
+        };
+        format!("{part} uses {problem}")
+    }
+}
+
+impl<S: Store> Workspace<S> {
+    pub(crate) fn broken_text(&mut self, broken: &Broken) -> Result<String, Error> {
+        Ok(broken.text(&self.fields_of(&broken.table)?))
+    }
+
+    pub fn stop_reason(&mut self, automation: &Automation) -> Result<Option<String>, Error> {
+        let stopped = automation
+            .last
+            .as_ref()
+            .and_then(|last| last.stopped.as_ref());
+        stopped.map(|broken| self.broken_text(broken)).transpose()
+    }
+
+    pub(crate) fn broken(&mut self, automation: &Automation) -> Result<Option<Broken>, Error> {
+        match self.broken_condition(automation)? {
+            Some(broken) => Ok(Some(broken)),
+            None => self.broken_step(automation),
+        }
+    }
+
+    pub(crate) fn broken_step(&mut self, automation: &Automation) -> Result<Option<Broken>, Error> {
+        let Some(trigger) = &automation.setup.trigger else {
+            return Ok(None);
+        };
+        let table = trigger.table();
+        for (at, step) in automation.setup.steps.iter().enumerate() {
+            let part = Part::StepCondition(at + 1);
+            if let Some(broken) = self.broken_filter(automation, part, &step.only_if)? {
+                return Ok(Some(broken));
+            }
+            if let Some(problem) = self.broken_act(table, &step.act)? {
+                return Ok(Some(Broken {
+                    table: table.clone(),
+                    part: Part::Step(at + 1),
+                    problem,
+                }));
+            }
+        }
+        Ok(None)
+    }
+
+    fn broken_act(&mut self, table: &BlockId, act: &Step) -> Result<Option<Problem>, Error> {
+        let fields = self.fields_of(table)?;
+        if (reads(act).iter()).any(|field| known(&fields, field).is_none()) {
+            return Ok(Some(Problem::FieldDeleted));
+        }
+        match self.check_act(table, act) {
+            Ok(()) => Ok(None),
+            Err(Error::NotFound) => Ok(Some(Problem::Deleted)),
+            Err(Error::WrongKind) => Ok(Some(Problem::Changed)),
+            Err(error) => Err(error),
+        }
+    }
+
+    pub(crate) fn broken_condition(
+        &mut self,
+        automation: &Automation,
+    ) -> Result<Option<Broken>, Error> {
+        self.broken_filter(automation, Part::Condition, &automation.setup.conditions)
+    }
+
+    pub(crate) fn broken_filter(
+        &mut self,
+        automation: &Automation,
+        part: Part,
+        conditions: &[Filter],
+    ) -> Result<Option<Broken>, Error> {
+        let (Some(trigger), false) = (&automation.setup.trigger, conditions.is_empty()) else {
+            return Ok(None);
+        };
+        let table = trigger.table();
+        let database = self.database(table)?.ok_or(Error::NotFound)?;
+        let used = |field: &&Field| conditions.iter().any(|c| c.field == field.id);
+        let derives = |field: &Field| matches!(field.kind, FieldKind::Formula | FieldKind::Link);
+        let hidden = match database.fields.iter().filter(used).any(derives) {
+            true => {
+                let role = Permission::Role(automation.role.clone());
+                self.hidden_fields(&role, table, &database, &[])?
+            }
+            false => Vec::new(),
+        };
+        for condition in conditions {
+            let field = condition.field.clone();
+            let problem = if known(&database.fields, &field).is_none() {
+                Problem::FieldDeleted
+            } else if hidden.contains(&field) {
+                Problem::Hidden(field)
+            } else {
+                let live = trimmed(&database, condition);
+                let left = live.matches.values().is_none_or(|left| count(left) > 0);
+                match check_condition(&database, if left { &live } else { condition }) {
+                    Ok(()) => continue,
+                    Err(Error::NotFound) => Problem::OptionDeleted(field),
+                    Err(Error::WrongKind) => Problem::TypeChanged(field),
+                    Err(error) => return Err(error),
+                }
+            };
+            return Ok(Some(Broken {
+                table: table.clone(),
+                part,
+                problem,
+            }));
+        }
+        Ok(None)
+    }
+}

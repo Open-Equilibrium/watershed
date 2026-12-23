@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/editing/line_field.dart';
@@ -7,6 +8,7 @@ import 'package:liquid/src/rust/api/chart.dart';
 import 'package:liquid/src/rust/api/database.dart';
 import 'package:liquid/src/rust/api/drawing.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
+import 'package:liquid/src/workspace/area_heading.dart';
 import 'package:liquid/src/workspace/section/section_editor.dart';
 import 'package:liquid/src/workspace/section/section_model.dart';
 
@@ -162,6 +164,24 @@ BridgeRow namedRow(int number) => BridgeRow(
   ],
   computed: const [],
 );
+
+BridgeField changedField(BridgeField field, {required bool several}) =>
+    BridgeField(
+      id: field.id,
+      name: field.name,
+      kind: field.kind,
+      options: field.options,
+      formula: field.formula,
+      format: field.format,
+      link: field.link,
+      prefix: field.prefix,
+      several: several,
+    );
+
+Future<void> areaMenu(WidgetTester tester) async {
+  await tester.tap(find.byType(AreaHeading).first, buttons: kSecondaryButton);
+  await tester.pumpAndSettle();
+}
 
 Finder section(int index) => find.byType(SectionEditor).at(index);
 

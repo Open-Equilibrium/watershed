@@ -7,6 +7,7 @@ use crate::order::Order;
 use crate::section::{self, SectionEdit};
 use crate::section_value;
 use crate::store::Store;
+use crate::template::Names;
 use crate::workspace::{Workspace, Written};
 use crate::workspace_page::add_view;
 use crate::{
@@ -231,7 +232,7 @@ impl<S: Store> Workspace<S> {
                         text
                     }
                 };
-                section::write_spans(doc, below, (from, to), &text)?;
+                section::write_spans(doc, below, (from, to), &text, &Names::default())?;
             } else if free {
                 remove(doc, order, &shown)?;
             }
@@ -270,11 +271,13 @@ impl<S: Store> Workspace<S> {
         block: &BlockId,
         edits: &[SectionEdit],
     ) -> Result<Written, Error> {
+        let template = self.template_of(page)?;
         let mut shown = Vec::with_capacity(edits.len());
         for edit in edits {
             shown.push(match edit {
                 SectionEdit::Value { formula, .. } => {
                     calculation::check_formula(formula)?;
+                    self.formula_stays_in_template(formula, template.as_ref())?;
                     Some(section_value::shown(
                         calculation::evaluate(self, formula).to_string(),
                     ))

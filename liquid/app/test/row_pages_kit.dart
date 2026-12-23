@@ -22,6 +22,7 @@ BridgeField _field(
   options: options,
   formula: '',
   prefix: prefix,
+  several: kind == .link,
 );
 
 BridgeRow _row(String id, String title, {String? due}) => BridgeRow(

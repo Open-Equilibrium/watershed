@@ -114,9 +114,10 @@ void main() {
     options: [],
     formula: '',
     link: 'people',
+    several: true,
   );
 
-  Future<void> showHosts(WidgetTester tester) async {
+  Future<void> showHosts(WidgetTester tester, {bool several = true}) async {
     await kit.show(tester, [
       TablePart(
         [
@@ -138,7 +139,11 @@ void main() {
       ),
       TablePart(
         expenses,
-        fields: [expenseFields.first, host, ...expenseFields.skip(1)],
+        fields: [
+          expenseFields.first,
+          changedField(host, several: several),
+          ...expenseFields.skip(1),
+        ],
       ),
     ]);
   }
@@ -165,6 +170,22 @@ void main() {
       ('r1', 'ana', true),
     );
     expectOne(inside(cellOf('r1', 'host'), find.text('Ana')));
+  });
+
+  testWidgets('a link field of one row replaces its row and closes the list', (
+    tester,
+  ) async {
+    await showHosts(tester, several: false);
+    for (final id in ['ana', 'bo']) {
+      await tap(tester, cellOf('r1', 'host'));
+      final choice = find.byKey(ValueKey('link choice ${kit.id(id)}'));
+      if (choice.evaluate().isEmpty) {
+        await tap(tester, cellOf('r1', 'host'));
+      }
+      await tap(tester, choice);
+      expectNone(choice);
+      expect(links(), [id]);
+    }
   });
 
   for (final board in [true, false]) {

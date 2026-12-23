@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/database.dart';
 import 'package:liquid/src/rust/api/section.dart';
@@ -82,7 +83,7 @@ void _adding() {
       );
     }
     kit.addRows(kit.tickets, [
-      for (final title in ['T2-4', 'Quotes', 'Search'])
+      for (final title in ['OLD-8', 'T2-4', 'Quotes'])
         BridgeRow(
           id: title,
           cells: [
@@ -115,17 +116,12 @@ void _adding() {
       inside(
         panel,
         find.textContaining(
-          'Number from “Title”: 2 rows. New number after the highest: 3 rows.',
+          'Number from “Title”: 4 rows. New number after the highest: 1 row.',
         ),
       ),
     );
     await typeInto(tester, prefix, 't2');
-    expectOne(
-      inside(
-        panel,
-        find.textContaining('1 row. New number after the highest: 4'),
-      ),
-    );
+    expectOne(inside(panel, find.text('T2-1, T2-2, …')));
     await tap(tester, inside(panel, find.text('Add ID')));
     final added = kit.applied(.addIdField).single;
     expect((added.prefix, added.field), ('T2', kit.id('title')));

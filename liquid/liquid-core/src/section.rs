@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 
 use crate::model::{self, BLOCK, BLOCKS, KIND, STYLE, TEXT, VIEWS};
+use crate::template::Names;
 use crate::{BlockId, Error, ParagraphId, TextStyle};
 
 const ID: &str = "id";
@@ -38,6 +39,17 @@ impl TextMark {
             Self::Code => "code",
             Self::Link(_) => "link",
             Self::Value { .. } => "value",
+        }
+    }
+
+    fn renamed(self, names: &Names) -> Self {
+        match self {
+            Self::Link(url) => Self::Link(names.within(&url)),
+            Self::Value { formula, shown } => Self::Value {
+                formula: names.within(&formula),
+                shown,
+            },
+            mark => mark,
         }
     }
 
@@ -753,7 +765,7 @@ pub(crate) fn copy(
     to: &ObjId,
 ) -> Result<(), Error> {
     let spans: Vec<Span> = doc.spans(from)?.collect();
-    write_spans(doc, spans, range, to)
+    write_spans(doc, spans, range, to, &Names::default())
 }
 
 pub(crate) fn copy_between(
@@ -761,9 +773,10 @@ pub(crate) fn copy_between(
     from: &ObjId,
     target: &mut AutoCommit,
     to: &ObjId,
+    names: &Names,
 ) -> Result<(), Error> {
     let spans: Vec<Span> = source.spans(from)?.collect();
-    write_spans(target, spans, (0, source.length(from)), to)
+    write_spans(target, spans, (0, source.length(from)), to, names)
 }
 
 pub(crate) fn write_spans(
@@ -771,6 +784,7 @@ pub(crate) fn write_spans(
     spans: Vec<Span>,
     (start, end): (usize, usize),
     to: &ObjId,
+    names: &Names,
 ) -> Result<(), Error> {
     let mut index = 0;
     for span in spans {
@@ -800,7 +814,11 @@ pub(crate) fn write_spans(
                 let at = doc.length(to);
                 doc.splice_text(to, at, 0, &piece)?;
                 let stop = at + (to_unit - from_unit);
-                exact(doc, to, (at, stop), &found(marks.as_deref()))?;
+                let marks: Vec<TextMark> = found(marks.as_deref())
+                    .into_iter()
+                    .map(|mark| mark.renamed(names))
+                    .collect();
+                exact(doc, to, (at, stop), &marks)?;
             }
         }
     }

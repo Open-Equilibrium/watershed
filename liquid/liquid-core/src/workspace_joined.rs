@@ -35,7 +35,7 @@ impl<S: Store> Workspace<S> {
         tables: &[BlockId],
     ) -> Result<JoinedTables, Error> {
         let shown = self.readable_view(reader, page, view)?;
-        let stored = self.chosen(&shown, tables)?;
+        let stored = self.choosing(&shown, tables)?;
         let (members, incomplete) = self.members(reader, tables)?;
         Ok(match members.as_slice() {
             [table] if !incomplete => joined::single(table),
@@ -51,7 +51,8 @@ impl<S: Store> Workspace<S> {
         query: &RowQuery,
     ) -> Result<JoinedRows, Error> {
         let plan = self.joined_plan(reader, page, view)?;
-        self.planned_rows(&plan, page, query)
+        let query = database_query::usable(&plan.database, query.clone());
+        self.planned_rows(&plan, page, &query)
     }
 
     pub(crate) fn planned_rows(
@@ -104,6 +105,7 @@ impl<S: Store> Workspace<S> {
     ) -> Result<JoinedGroups, Error> {
         let plan = self.joined_plan(reader, page, view)?;
         let grouped = plan.database.field(field)?.clone();
+        let query = &database_query::usable(&plan.database, query.clone());
         let at = self.held_answer(&plan, page, query, Some(field))?;
         let held = &self.joined[at];
         let buckets = joined_query::buckets(&grouped, query, held)?;
@@ -138,6 +140,8 @@ impl<S: Store> Workspace<S> {
             .map(|((bucket, totals), size)| JoinedGroup {
                 value: bucket.value,
                 count: bucket.count,
+                again: bucket.again,
+                spread: bucket.spread,
                 rows: rows.by_ref().take(size).collect(),
                 totals,
             })
@@ -235,7 +239,13 @@ impl<S: Store> Workspace<S> {
         let sorted = asked.sorted();
         let mut stamps = Vec::new();
         for member in &plan.members {
-            stamps.push(if member.needs_values(&asked) {
+            let filled = member.needs_values(&asked)
+                || self.asks_for_gone_links(
+                    &member.id,
+                    &member.database,
+                    &member.own_filters(&asked),
+                )?;
+            stamps.push(if filled {
                 None
             } else {
                 Some(self.table_index(&member.id)?.1.stamp)
@@ -351,6 +361,7 @@ impl<S: Store> Workspace<S> {
         table: &BlockId,
         field: &FieldId,
         kind: crate::FieldKind,
+        several: bool,
     ) -> Result<database::Conversion, Error> {
         let known = self.database(table)?.ok_or(Error::NotFound)?;
         let (rows, _) = self.valued_rows(table)?;
@@ -359,7 +370,7 @@ impl<S: Store> Workspace<S> {
             table,
             known.field(field)?,
             &rows,
-            kind,
+            (kind, several),
         )
     }
 
@@ -495,7 +506,7 @@ impl<S: Store> Workspace<S> {
         Ok((summed, uses))
     }
 
-    fn held_index(&self, table: &BlockId) -> Option<&database::Index> {
+    pub(crate) fn held_index(&self, table: &BlockId) -> Option<&database::Index> {
         self.docs
             .get(&crate::Document::Table(table.clone()))?
             .databases

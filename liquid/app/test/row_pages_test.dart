@@ -2,11 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/calculation.dart';
 import 'package:liquid/src/rust/api/database.dart';
+import 'package:liquid/src/rust/api/templates.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/workspace/explorer.dart';
 import 'package:liquid/src/workspace/row_fields.dart';
 import 'package:liquid/src/workspace/section/section_model.dart' show edit;
 import 'package:liquid/src/workspace/workspace_state.dart';
+import 'package:liquid/src/workspace/workspace_templates.dart';
 
 import 'core_kit.dart';
 import 'focus_kit.dart';
@@ -153,14 +155,41 @@ void _onThePage() {
   testWidgets('an unwritten Page starts from a template', (tester) async {
     final kit = TicketKit();
     await kit.showTickets(tester);
-    await kit.workspace.duplicatePage(kit.page, template: true);
+    await kit.workspace.templates.save(kit.page, nothingCopied);
     await tester.pumpAndSettle();
-    final (_, template) = kit.workspace.templates.single;
+    final template = kit.workspace.templates.own.single;
     await kit.openRow(tester, kit.tickets, 't1');
     await tap(tester, find.byKey(ValueKey('start from ${template.id}')));
     expect(kit.core.viewsOf(kit.pageOf('t1')).map((view) => view.title), [
       for (final view in kit.views) view.title,
     ]);
+  });
+
+  testWidgets('a row Page of a template stands under Templates', (
+    tester,
+  ) async {
+    final kit = TicketKit();
+    await kit.showTickets(tester);
+    await kit.workspace.templates.save(
+      kit.page,
+      BridgeCopied(
+        pages: false,
+        parts: [BridgeCopiedPart(id: kit.tickets, app: false, rows: true)],
+      ),
+    );
+    await tester.pumpAndSettle();
+    final template = kit.workspace.templates.own.single.id;
+    final own = kit.core.viewsOf(template).first.block;
+    expect(own, isNot(kit.tickets));
+    await kit.workspace.openRow(own, kit.core.rowsOf(own).first.id);
+    await tester.pumpAndSettle();
+    expectOne(inside(_header, find.text('Templates')));
+    expect(
+      kit.workspace.templates.holdingPage(kit.workspace.open.value!.page),
+      template,
+    );
+    await kit.openRow(tester, kit.epics, 'e1');
+    expectNone(inside(_header, find.text('Templates')));
   });
 
   testWidgets('Delete row leads back to the Table and says that its Page went '

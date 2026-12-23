@@ -6,6 +6,7 @@ import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'file_cells.dart';
+import 'cell_values.dart';
 import 'link_cells.dart';
 import 'media_block.dart';
 import 'row_id.dart';
@@ -87,6 +88,10 @@ String cellPlainText(
   .select =>
     field.options.where((option) => option.id == cell.text).firstOrNull?.name ??
         '',
+  .options => [
+    for (final option in field.options)
+      if (cell.options.contains(option.id)) option.name,
+  ].join(', '),
   .checkbox => cell.checked ? '✓' : '',
   .id => cell.text ?? '',
   _ => '',
@@ -149,6 +154,7 @@ class const CellView({
   final List<PendingUpload> uploading = const [],
   final BridgeNumberFormat? format,
   final ValueChanged<String>? onLink,
+  final bool wrap = false,
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
@@ -171,6 +177,9 @@ class const CellView({
         final option? => OptionTag(option),
         null => const SizedBox.shrink(),
       },
+      .options => OptionTags([
+        for (final id in heldValues(cell)) ?options[id],
+      ], wrap: wrap),
       .date => cellText(switch (DateTime.tryParse(cell!.text ?? '')) {
         final day? => days.format(day),
         null => cell.text ?? '',
@@ -214,6 +223,32 @@ class const OptionTag(final BridgeOption option, {super.key})
         ),
       ),
     );
+  }
+}
+
+class const OptionTags(
+  final List<BridgeOption> options, {
+  super.key,
+  final bool wrap = false,
+}) extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    final tags = [for (final option in options) OptionTag(option)];
+    return wrap
+        ? Wrap(
+            spacing: WsMetrics.space1,
+            runSpacing: WsMetrics.space1,
+            children: tags,
+          )
+        : SingleChildScrollView(
+            scrollDirection: .horizontal,
+            physics: const NeverScrollableScrollPhysics(),
+            child: Row(
+              mainAxisSize: .min,
+              spacing: WsMetrics.space1,
+              children: tags,
+            ),
+          );
   }
 }
 

@@ -428,6 +428,9 @@ class CoreKit({final bool statusBar = false}) {
         .text => {'Text': cell.text},
         .number => {'Number': cell.number},
         .select => {'Select': ids[cell.text]},
+        .options => {
+          'Options': [for (final option in cell.options) ids[option]],
+        },
         .date => {'Date': cell.text},
         .checkbox => {'Checkbox': cell.checked},
         .links => {
@@ -463,6 +466,16 @@ class CoreKit({final bool statusBar = false}) {
             mutation(.renameField, block: table, field: made, text: field.name),
           );
         }
+        if (field.kind != .text) {
+          change(
+            mutation(
+              .setFieldKind,
+              block: table,
+              field: made,
+              fieldKind: field.kind,
+            ),
+          );
+        }
       } else {
         made = change(
           mutation(
@@ -482,6 +495,16 @@ class CoreKit({final bool statusBar = false}) {
             block: table,
             field: made,
             link: _known(link),
+          ),
+        );
+      }
+      if (field.several ? field.kind == .select : field.kind == .link) {
+        change(
+          mutation(
+            .setFieldSeveral,
+            block: table,
+            field: made,
+            on: field.several,
           ),
         );
       }

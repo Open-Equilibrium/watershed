@@ -114,6 +114,12 @@ impl<S: Store> Workspace<S> {
     }
 
     pub fn tables(&mut self) -> Result<Vec<TableEntry>, Error> {
+        let mut tables = self.every_table()?;
+        tables.retain(|table| table.template.is_none());
+        Ok(tables)
+    }
+
+    pub fn every_table(&mut self) -> Result<Vec<TableEntry>, Error> {
         Ok(model::tables(self.doc(&Document::Workspace)?))
     }
 
@@ -226,6 +232,15 @@ impl<S: Store> Workspace<S> {
         table: &BlockId,
         mut query: database_query::RowQuery,
     ) -> Result<database_query::RowQuery, Error> {
+        if let Some(database) = self.database(table)? {
+            query = database_query::usable(&database, query);
+            query
+                .filters
+                .retain(|filter| database.field(&filter.field).is_ok());
+            query
+                .sorts
+                .retain(|sort| database.field(&sort.field).is_ok());
+        }
         let Some(page) = page else {
             return Ok(query);
         };
@@ -260,7 +275,8 @@ impl<S: Store> Workspace<S> {
         query: &database_query::RowQuery,
     ) -> Result<database_query::Rows, Error> {
         let database = self.database(table)?.ok_or(Error::NotFound)?;
-        if database_query::by_formula(&database, query) {
+        let query = &database_query::checked(&database, query)?;
+        if self.needs_filled(table, &database, query)? {
             return self.formula_page(table, &database, query);
         }
         let (_, index) = self.table_index(table)?;
@@ -295,7 +311,8 @@ impl<S: Store> Workspace<S> {
         field: &FieldId,
     ) -> Result<database_query::Groups, Error> {
         let database = self.database(table)?.ok_or(Error::NotFound)?;
-        let computed = database_query::by_formula(&database, query)
+        let query = &database_query::checked(&database, query)?;
+        let computed = self.needs_filled(table, &database, query)?
             || database_query::is_formula(&database, field);
         if computed || !query.totals.is_empty() {
             let (rows, uses) = if computed {
@@ -349,29 +366,40 @@ impl<S: Store> Workspace<S> {
             .iter()
             .filter(|field| field.kind == FieldKind::Link)
         {
-            let Some(target) = field.link.clone() else {
+            let linked = |row: &database::Row| matches!(row.cell(&field.id), Some(Cell::Links(_)));
+            if !rows.iter().any(linked) {
                 continue;
-            };
-            if !names.contains_key(&target) {
-                let found = self.row_names(&target)?;
+            }
+            if let Some(target) = &field.link
+                && !names.contains_key(target)
+            {
+                let found = self.row_names(target)?;
                 names.insert(target.clone(), found);
             }
-            let known = &names[&target];
+            let known = field.link.as_ref().and_then(|target| names.get(target));
             for row in rows.iter_mut() {
                 let Some(Cell::Links(linked)) = row.cell(&field.id).cloned() else {
                     continue;
                 };
-                let shown = linked
+                let shown: Vec<LinkedRow> = linked
                     .iter()
-                    .filter_map(|id| known.get(id).cloned())
+                    .filter_map(|id| known?.get(id).cloned())
                     .collect();
+                row.cells
+                    .retain(|(id, _)| *id != field.id || !shown.is_empty());
+                if let Some((_, cell)) = row.cells.iter_mut().find(|(id, _)| *id == field.id) {
+                    *cell = Cell::Links(shown.iter().map(|linked| linked.id.clone()).collect());
+                }
                 row.links.push((field.id.clone(), shown));
             }
         }
         Ok(())
     }
 
-    fn row_names(&mut self, table: &BlockId) -> Result<HashMap<RowId, LinkedRow>, Error> {
+    pub(crate) fn row_names(
+        &mut self,
+        table: &BlockId,
+    ) -> Result<HashMap<RowId, LinkedRow>, Error> {
         let Some(database) = self.database(table)? else {
             return Ok(HashMap::new());
         };
@@ -409,13 +437,27 @@ impl<S: Store> Workspace<S> {
             .collect())
     }
 
+    fn needs_filled(
+        &mut self,
+        table: &BlockId,
+        database: &Database,
+        query: &database_query::RowQuery,
+    ) -> Result<bool, Error> {
+        Ok(database_query::by_formula(database, query)
+            || self.asks_for_gone_links(table, database, &query.filters)?)
+    }
+
     fn formula_rows(
         &mut self,
         table: &BlockId,
         database: &Database,
         query: &database_query::RowQuery,
     ) -> Result<(Vec<database::Row>, Vec<Used>), Error> {
-        let all = self.all_rows(table, database, query, false)?;
+        let mut stored = query.clone();
+        stored
+            .filters
+            .retain(|filter| !database_query::asks_for_links(database, filter));
+        let all = self.all_rows(table, database, &stored, false)?;
         Ok((
             database_query::matching(database, query, all.rows.into_iter()),
             all.uses,

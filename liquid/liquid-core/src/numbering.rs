@@ -5,7 +5,7 @@ use automerge::transaction::Transactable;
 use automerge::{AutoCommit, ObjId, ROOT, ReadDoc, ScalarValue};
 
 use crate::database::{self, Index};
-use crate::model::{self, TABLES};
+use crate::model::{self, TABLES, TEMPLATE};
 use crate::shown_id::{self, MAX_NUMBER, MAX_PREFIX, allowed};
 use crate::store::Store;
 use crate::workspace::{Workspace, Written};
@@ -336,6 +336,9 @@ pub(crate) fn claim_copied(
 impl<S: Store> Workspace<S> {
     fn own_prefix(&mut self, table: &BlockId, prefix: &str) -> Result<String, Error> {
         let prefix = checked(prefix)?;
+        if self.table_template(table)?.is_some() {
+            return Ok(prefix);
+        }
         let workspace = self.doc(&Document::Workspace)?;
         if owners(workspace, &prefix)
             .iter()
@@ -435,7 +438,8 @@ impl<S: Store> Workspace<S> {
             }
             let workspace = self.doc(&Document::Workspace)?;
             let listed = model::child(workspace, &ROOT, TABLES)
-                .and_then(|tables| model::child(workspace, &tables, table.as_str()));
+                .and_then(|tables| model::child(workspace, &tables, table.as_str()))
+                .filter(|entry| model::string(workspace, entry, TEMPLATE).is_none());
             let Some(listed) = listed else {
                 continue;
             };

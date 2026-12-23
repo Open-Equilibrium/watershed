@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/database.dart';
 import 'package:liquid/src/rust/api/history.dart';
@@ -156,7 +157,9 @@ void main() {
         'added rows of the second Table show the seam', (tester) async {
       final kit = TicketKit();
       await kit.showTickets(tester);
-      final today = DateTime.now().toIso8601String().substring(0, 10);
+      final now = DateTime.now();
+      final month = now.toIso8601String().substring(0, 7);
+      final day = '$month-${now.day == 15 ? 16 : 15}';
       final due = kit
           .change(
             mutation(
@@ -176,7 +179,7 @@ void main() {
             block: kit.epics,
             row: kit.id('e1'),
             field: due,
-            cell: cell(.date, text: today),
+            cell: cell(.date, text: day),
           ),
         )
         ..change(mutation(.removeView, page: kit.page, view: second.id))
@@ -188,7 +191,10 @@ void main() {
             tables: [kit.tickets, kit.epics],
           ),
         )
-        ..change(
+        ..letAgentDelete()
+        ..set(kit.epics, 'e1', 'Title=Exports that last');
+      if (layout != .table) {
+        kit.change(
           mutation(
             .setTabLayout,
             page: kit.page,
@@ -196,12 +202,11 @@ void main() {
             tab: view.tabs.first.id,
             layout: layout,
           ),
-        )
-        ..letAgentDelete()
-        ..set(kit.epics, 'e1', 'Title=Exports that last');
+        );
+      }
       final added = kit.addByAgent(kit.epics, [
         'Title=Faster search',
-        'Due=$today',
+        'Due=$day',
       ]);
       await tester.pumpAndSettle();
       final changed = kit.id('e1');

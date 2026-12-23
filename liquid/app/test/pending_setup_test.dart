@@ -137,6 +137,7 @@ void main() {
               field: odd == 10 ? '' : 'f',
               value: odd == 11 ? cell('y') : cell(),
               from: odd == 12 ? 'f' : null,
+              fromRow: odd == 24,
             ),
           ],
           message: odd == 13 ? 'm' : null,
@@ -172,7 +173,7 @@ void main() {
       totals: [if (odd == 10) const BridgeFieldTotal(field: 'f', total: .sum)],
     );
     expect(sameContent(tab(), tab(10)), isTrue);
-    for (final (make, parts) in [(setup, 24), (tab, 10)]) {
+    for (final (make, parts) in [(setup, 25), (tab, 10)]) {
       expect(sameContent(make(), make()), isTrue);
       for (var odd = 0; odd < parts; odd++) {
         expect(sameContent(make(), make(odd)), isFalse, reason: '$make $odd');

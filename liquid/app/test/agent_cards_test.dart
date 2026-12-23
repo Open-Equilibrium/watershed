@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/menu.dart';
 import 'package:liquid/src/rust/api/agents.dart';
+import 'package:liquid/src/rust/api/templates.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/workspace/markdown_view.dart';
@@ -38,8 +39,16 @@ extension on CoreWorkspace {
     throwsStateError,
   );
 
-  void allowScribe(String thread, {String host = _here}) =>
-      allowAgent(thread: thread, host: host, profile: 'agent-scribe');
+  void allowScribe(
+    String thread, {
+    String host = _here,
+    String role = canEdit,
+  }) => allowAgent(
+    thread: thread,
+    host: host,
+    profile: 'agent-scribe',
+    role: role,
+  );
 
   void proposesToDelete(String table, String thread, {String host = _here}) {
     allowScribe(thread, host: host);
@@ -227,6 +236,71 @@ void main() {
       expectOne(find.text('Allowed · Deleted a row of “Lisbon”'));
     },
   );
+
+  testWidgets('a proposed Page from a template says everything it brings and '
+      'that nothing of it is switched on', (tester) async {
+    final chat = await _chat(
+      tester,
+      before: (core) {
+        BridgeApplied change(BridgeMutation mutation) =>
+            core.now((bridge) => bridge.apply(mutation: mutation));
+        final area = core.lisbon;
+        final sprints = change(
+          mutation(.createPage, area: area, text: 'Sprints'),
+        ).page!;
+        change(
+          mutation(.createPage, area: area, parent: sprints, text: 'Plans'),
+        );
+        final template = change(
+          mutation(
+            .duplicatePage,
+            page: sprints,
+            on: true,
+            copied: const BridgeCopied(pages: true, parts: []),
+          ),
+        ).page!;
+        final plans = core
+            .pagesOf(area)
+            .singleWhere((page) => page.parent == template);
+        core.allowScribe(_thread, role: canManage);
+        for (final page in [
+          {'title': 'Q1'},
+          {'title': 'Q2', 'under': plans.id},
+        ]) {
+          core.agent(
+            'page new',
+            {...page, 'template': 'Ticket board'},
+            thread: _thread,
+            host: _here,
+            profile: 'agent-scribe',
+          );
+        }
+      },
+    );
+
+    expectOne(find.text('Make “Q1” from “Ticket board” in Lisbon?'));
+    expectOne(
+      find.text('Make “Q2” from “Ticket board” under “Plans” in Lisbon?'),
+    );
+    expectOne(find.text('It becomes part of the template “Sprints”.'));
+    expect(find.text('Proposed by scribe'), findsNWidgets(2));
+    expect(
+      find.textContaining('Tickets with 7 fields, Epics with 4.'),
+      findsNWidgets(2),
+    );
+    expect(
+      find.textContaining('Assign a ticket. Only you can switch it on.'),
+      findsNWidgets(2),
+    );
+    await tap(tester, find.text('Allow').first);
+    final made = chat.core.pagesOf(chat.core.lisbon);
+    expect(made.map((page) => page.title), contains('Q1'));
+    expectNone(find.text('Make “Q1” from “Ticket board” in Lisbon?'));
+    expect(
+      chat.core.ask(.automations).automations.map((made) => made.on_),
+      everyElement(isFalse),
+    );
+  });
 
   testWidgets(
     'Discard asks in the shared dialog, and Apply as v2 applies the draft as the next version',

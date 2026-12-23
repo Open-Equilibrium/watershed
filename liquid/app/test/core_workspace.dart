@@ -15,6 +15,7 @@ import 'package:liquid/src/workspace/workspace_state.dart';
 
 import 'core_library.dart';
 
+const canManage = '00000000000000000000000000000001';
 const canEdit = '00000000000000000000000000000002';
 const canView = '00000000000000000000000000000003';
 
@@ -346,21 +347,19 @@ class CoreWorkspace() implements CoreCalls {
       deferred!.add(release);
       await release.future;
     }
-    if (answer case BridgeAnswer(
-      joined: BridgeJoinedTables(:final tables, :final columns),
-    ) when closedTables) {
+    if (answer
+        case BridgeAnswer(
+          joined: BridgeJoinedTables(:final tables, :final columns),
+        )
+        when closedTables) {
       return _Joined(
-            BridgeJoinedTables(
-              tables: tables,
-              columns: columns,
-              incomplete: true,
-            ),
-          )
-          as T;
+        BridgeJoinedTables(tables: tables, columns: columns, incomplete: true),
+      ) as T;
     }
     return answer;
   }
 }
 
-class _Joined(@override final BridgeJoinedTables joined) extends Fake
+class _Joined(@override final BridgeJoinedTables joined)
+    extends Fake
     implements BridgeAnswer;

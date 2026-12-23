@@ -5,7 +5,8 @@ mod common;
 use common::*;
 use liquid_channel::Failure;
 use liquid_core::{
-    Actor, Allows, BlockId, Changed, Grant, Mutation, PageId, Sensitive, Target, Template,
+    Actor, Allows, BlockId, Changed, Created, Error, Grant, Mutation, PageId, Sensitive, Target,
+    Template,
 };
 use serde_json::{Value, json};
 
@@ -99,6 +100,36 @@ fn an_app_an_agent_adds_or_drafts_is_marked_on_its_page() {
     let added = latest(&mut s);
     s.write("notes.ts", "export const x = 1;").unwrap();
     assert_ne!(latest(&mut s), added);
+}
+
+#[test]
+fn a_refused_draft_connection_leaves_running_checks_alone() {
+    let mut s = Session::new();
+    s.write("app.ts",r#"import {action, app, connection} from "liquid:app";
+        export default app({connections:{tasks:connection()},queries:{},actions:{hello:action({description:"Say hi",args:{}},()=>"hi")}});"#).unwrap();
+    s.write("ui.tsx",r#"import {Button, useAction} from "liquid:app";
+        export default function UI(){const hello=useAction("hello");return <Button label="Hello" onPress={()=>hello({})}/>;}"#).unwrap();
+    let button = s.button();
+    let area = s.w.areas().unwrap()[0].id.clone();
+    let notes = page(&mut s.w, &area, "Notes");
+    let save = Mutation::DuplicatePage {
+        page: notes,
+        template: true,
+        with: Default::default(),
+        id: None,
+    };
+    let Created::Page(template) = created(&mut s.w, save) else {
+        panic!("a template")
+    };
+    let (own, _) = table(&mut s.w, &template, "Own");
+    let bind = Mutation::SetAppDraftConnection {
+        page: s.page.clone(),
+        block: s.app.clone(),
+        alias: "tasks".into(),
+        table: own,
+    };
+    assert_eq!(apply(&mut s.w, bind).unwrap_err(), Error::NotAllowed);
+    s.run("app press", button).unwrap();
 }
 
 #[test]
