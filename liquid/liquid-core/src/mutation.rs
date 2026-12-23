@@ -98,6 +98,21 @@ impl Cell {
             Cell::Agent(worker) => worker.label().to_owned(),
         }
     }
+
+    pub(crate) fn told_apart_from(&self, before: &Cell) -> &'static str {
+        match (before, self) {
+            (Cell::Files(_), Cell::Files(_)) => "new file",
+            (Cell::Links(_), Cell::Links(_)) => "other rows",
+            (Cell::Agent(was), Cell::Agent(is)) => {
+                if (&was.host, &was.thread) == (&is.host, &is.thread) {
+                    "asked again"
+                } else {
+                    "other thread"
+                }
+            }
+            _ => "changed",
+        }
+    }
 }
 
 impl PartialEq for Cell {
@@ -947,6 +962,7 @@ pub enum Mutation {
         server: BlockId,
         version: String,
     },
+    StartCapabilities,
     TakeOver {
         host: String,
         instructions: BTreeMap<String, Option<String>>,

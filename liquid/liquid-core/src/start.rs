@@ -112,7 +112,7 @@ impl Kept {
             table: self.table.clone(),
             row: self.row.clone(),
             automation: self.name.chars().take(MAX_NAME).collect(),
-            at: crate::automation::now(),
+            at: crate::clock::now_ms() / 1000,
             title: String::new(),
         };
         Ok(vec![

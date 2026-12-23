@@ -6,14 +6,14 @@ use liquid_core::{
 };
 use meta_harness_core::{
     ApplyReport, Block, BlockKind, BlockReport, BlockState, Blocks, Change, Current, Diagnostic,
-    Follows, McpServer, Sent, SentBlock, SyntaxCheck, ValueKeys,
+    Follows, McpServer, Sent, SentBlock, SyntaxCheck, TakenBlock, ValueKeys,
 };
 
 use super::{Mirror, mirrors, same_fields, same_kinds};
 use crate::api::capabilities::{
     BridgeApplyReport, BridgeBlock, BridgeBlockReport, BridgeBlockState, BridgeCapabilities,
     BridgeCapabilityText, BridgeCheck, BridgeDiagnostic, BridgeFollows, BridgeSent,
-    BridgeSentBlock, BridgeSkill, BridgeValueKeys,
+    BridgeSentBlock, BridgeSkill, BridgeTakenBlock, BridgeValueKeys,
 };
 use crate::api::capabilities_area::{
     BridgeCapabilityEdit, BridgeCapabilityEntry, BridgeCapabilityKind, BridgeCodeReview,
@@ -33,7 +33,8 @@ same_kinds! {
 same_fields! {
     BridgeFollows = Follows { workspace, name }
     BridgeBlock = Block { kind, name }
-    BridgeSent = Sent { workspace, blocks, own }
+    BridgeSent = Sent { workspace, blocks, own, taken }
+    BridgeTakenBlock = TakenBlock { take_over, block }
     BridgeSentBlock = SentBlock { block, id }
 }
 

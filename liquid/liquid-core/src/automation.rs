@@ -1,12 +1,12 @@
 use std::collections::HashMap;
 use std::ops::Range;
-use std::time::{SystemTime, UNIX_EPOCH};
 
 use automerge::transaction::Transactable;
 use automerge::{AutoCommit, ObjId, ReadDoc};
 use serde::{Deserialize, Serialize};
 
 use crate::Capability::{Apply, Read};
+use crate::clock;
 use crate::fill::{Asked, Fill, Filled};
 use crate::local_model::Answer;
 use crate::model;
@@ -216,7 +216,7 @@ impl<'a> Run<'a> {
             touched: vec![Document::Workspace],
             writes: Vec::new(),
             last: LastRun {
-                at: now(),
+                at: clock::now_ms() / 1000,
                 ..earlier.unwrap_or_default()
             },
             filled: None,
@@ -412,12 +412,6 @@ pub(crate) fn tokens(message: &str) -> impl Iterator<Item = &str> {
     message
         .match_indices('{')
         .filter_map(|(at, _)| token_at(message, at))
-}
-
-pub(crate) fn now() -> i64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |elapsed| elapsed.as_secs() as i64)
 }
 
 pub(crate) fn encode<T: Serialize>(value: &T) -> Result<String, Error> {
@@ -1085,7 +1079,7 @@ impl<S: Store> Workspace<S> {
         let doc = self.doc(&Document::Workspace)?;
         let entry = entry(doc, &automation.id)?;
         let last = LastRun {
-            at: now(),
+            at: clock::now_ms() / 1000,
             stopped: Some(broken.clone()),
             ..LastRun::default()
         };

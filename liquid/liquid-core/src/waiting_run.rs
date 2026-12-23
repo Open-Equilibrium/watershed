@@ -5,8 +5,8 @@ use serde::{Deserialize, Serialize};
 use crate::ai_mark::MarkState;
 use crate::assign::{fingerprint, known};
 use crate::automation::{Course, Told, encode};
+use crate::clock::now_ms;
 use crate::fill::Fill;
-use crate::proposal::now_ms;
 use crate::store::{KeptKind, Store, Write};
 use crate::{
     ActionId, Automation, AutomationId, BlockId, Changed, Document, Error, FieldId, Permission,

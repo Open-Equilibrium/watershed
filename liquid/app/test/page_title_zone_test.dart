@@ -6,7 +6,8 @@ import 'package:liquid/src/theme/icons.dart';
 
 import 'agent_review_test.dart' show announce, liquidAi;
 import 'focus_kit.dart';
-import 'history_test.dart' show entry;
+import 'fake_entries.dart';
+
 import 'page_kit.dart';
 
 void main() {

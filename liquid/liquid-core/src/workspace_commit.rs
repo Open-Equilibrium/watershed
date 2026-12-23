@@ -1,9 +1,8 @@
-use std::time::{SystemTime, UNIX_EPOCH};
-
 use automerge::transaction::{CommitOptions, Transactable};
 use automerge::{AutoCommit, ReadDoc};
 
 use crate::agent::Gate;
+use crate::clock;
 use crate::store::{Commit, Store, Write};
 use crate::workspace::{Loaded, Recorded, Workspace, Written, header};
 use crate::{
@@ -167,6 +166,10 @@ impl<S: Store> Workspace<S> {
         if unchanged {
             return Err(Error::NoChange);
         }
+        if let Err(error) = self.stamp_take_overs(&written.taken, &id) {
+            self.rollback();
+            return Err(error);
+        }
         let index = match self.index_writes(&mutation, &written, leaving) {
             Ok(index) => index,
             Err(error) => {
@@ -235,9 +238,7 @@ impl<S: Store> Workspace<S> {
         index: Vec<IndexWrite>,
         recorded: Recorded,
     ) -> Result<(), Error> {
-        let elapsed = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap_or_default();
+        let elapsed = clock::since_epoch();
         action.at = elapsed.as_millis() as i64;
         for (document, doc) in new {
             self.docs.insert(document, Loaded::new(doc, 0));

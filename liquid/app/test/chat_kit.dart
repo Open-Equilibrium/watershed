@@ -10,6 +10,7 @@ import 'package:liquid/src/agent/chat_view.dart';
 import 'package:liquid/src/agent/command_output.dart';
 import 'package:liquid/src/agent/shell.dart';
 import 'package:liquid/src/agent/tabs/sliding_tabs.dart';
+import 'package:liquid/src/browser/browser_engine.dart';
 import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/notifications/notification_settings.dart';
 import 'package:liquid/src/rust/api/command_output.dart';
@@ -153,6 +154,16 @@ class ChatBench(
   ShortcutSettings? shortcuts;
   var _sequence = 0;
 
+  FakeBrowserEngine _engine(BrowserReport report, String profile) {
+    final engine = FakeBrowserEngine(
+      report,
+      (report) => _engine(report, 'adopted'),
+      profile,
+    );
+    engines.add(engine);
+    return engine;
+  }
+
   FakeSession get session => host.session;
 
   FakeGit get git => session.gitBackend;
@@ -178,10 +189,7 @@ class ChatBench(
         null => null,
       },
       notifications: notifications,
-      browserEngine: (report) {
-        engines.add(FakeBrowserEngine(report));
-        return engines.last;
-      },
+      browserEngine: _engine,
     ),
   );
 
@@ -331,7 +339,10 @@ class ChatBench(
       of: find.byKey(const Key('right panel')),
       matching: find.byType(SlidingTabs<String>),
     ),
-    matching: find.text(label),
+    matching: find.byWidgetPredicate(
+      (widget) =>
+          widget is Text && (widget.semanticsLabel ?? widget.data) == label,
+    ),
   );
 
   Future<void> togglePanel() => press(.keyB, option: true);
@@ -343,6 +354,19 @@ class ChatBench(
     if (launcher.evaluate().isNotEmpty) return tap(tester, launcher);
     await tap(tester, add);
     await tap(tester, find.byKey(Key('add $label')));
+  }
+
+  Future<void> openBrowserIn(String profile) async {
+    final add = find.byKey(const Key('add panel surface'));
+    if (add.evaluate().isEmpty) await togglePanel();
+    final launcher = find.byKey(const Key('open Browser in a profile'));
+    if (launcher.evaluate().isNotEmpty) {
+      await tap(tester, launcher);
+    } else {
+      await tap(tester, add);
+      await tap(tester, find.bySemanticsLabel('Open browser in a profile'));
+    }
+    await tap(tester, find.text(profile).last);
   }
 
   static final address = find.byKey(const Key('browser address'));

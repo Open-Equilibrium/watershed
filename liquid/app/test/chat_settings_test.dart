@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/chat_settings.dart';
 import 'package:liquid/src/browser/browser_defaults.dart';
+import 'package:liquid/src/browser/browser_engine.dart';
 import 'package:liquid/src/rust/api/session.dart';
 import 'package:liquid/src/settings/client_pages.dart';
 
@@ -145,6 +146,9 @@ void main() {
 
     await pick('Default browser zoom', '125%');
     expect(browser().zoom, 1.25);
+
+    await pick('Default browser appearance', 'Dark');
+    expect(browser().appearance, BrowserAppearance.dark);
 
     await pick('Search engine', 'Custom');
     final custom = find.descendant(

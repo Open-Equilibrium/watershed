@@ -94,6 +94,7 @@ class FakeCapabilities(final FakeWorkspace fake) implements LiquidWorkspace {
   final mcp = <String, String>{};
   final skipped = <String, String>{};
   final githubLinks = <String>[];
+  bool started = false;
   final sets = <String, FakeSet>{};
   final clis = <String, FakeCli>{};
   final folders = <String, ({BridgeFolderKind kind, String name})>{};
@@ -247,6 +248,7 @@ class FakeCapabilities(final FakeWorkspace fake) implements LiquidWorkspace {
       mcpServers: servers,
       liquidSkills: liquid,
       githubLinks: githubLinks,
+      started: started,
       sets: [
         for (final MapEntry(key: id, value: set) in sets.entries)
           BridgeCapabilitySet(
@@ -573,7 +575,7 @@ class FakeCapabilities(final FakeWorkspace fake) implements LiquidWorkspace {
   );
 
   @override
-  Future<void> capabilitiesTakeOver({
+  Future<String?> capabilitiesTakeOver({
     required String host,
     required BridgeBlockReport block,
   }) async {
@@ -586,6 +588,7 @@ class FakeCapabilities(final FakeWorkspace fake) implements LiquidWorkspace {
     code[id] = block.hostText!;
     edited[id] = byMara(DateTime.now().millisecondsSinceEpoch);
     fake.announce(const BridgeResource(kind: .capabilities));
+    return null;
   }
 
   @override
@@ -596,17 +599,30 @@ class FakeCapabilities(final FakeWorkspace fake) implements LiquidWorkspace {
   Future<BridgeForHost> capabilitiesForHost({
     required List<BridgeBlock> held,
     BridgeSent? sent,
-    required List<BridgeSentBlock> sending,
+    required BridgeSent sending,
+    required List<BridgeBlock> overwritten,
   }) async => BridgeForHost(
     leave: [
       for (final block in held)
-        if (!sending.any((entry) => entry.block == block)) block,
+        if (!sending.blocks.any((entry) => entry.block == block)) block,
     ],
-    sent: const BridgeSent(workspace: 'area', blocks: [], own: []),
+    sent: const BridgeSent(workspace: 'area', blocks: [], own: [], taken: []),
   );
 
   @override
-  Future<List<BridgeSetLeft>> capabilitiesImport({
+  Future<BridgeTakenOver> capabilitiesAddSets({
+    required String host,
+    required BridgeCapabilities desired,
+  }) async => throw UnimplementedError();
+
+  @override
+  Future<void> capabilitiesStartEmpty() async {
+    started = true;
+    fake.announce(const BridgeResource(kind: .capabilities));
+  }
+
+  @override
+  Future<BridgeTakenOver> capabilitiesImport({
     required String host,
     required BridgeCapabilities desired,
   }) async {
@@ -614,15 +630,22 @@ class FakeCapabilities(final FakeWorkspace fake) implements LiquidWorkspace {
     if (_pages.isNotEmpty || skills.isNotEmpty || mcp.isNotEmpty) {
       throw 'Capabilities already hold instructions, skills or MCP servers.';
     }
+    final created = <BridgeSentBlock>[];
     for (final server in desired.mcpServers) {
       final id = await capabilitiesNewMcpServer(name: server.name, url: false);
       code[id] = server.text;
+      created.add(
+        BridgeSentBlock(
+          block: BridgeBlock(kind: .mcpServer, name: server.name),
+          id: id,
+        ),
+      );
     }
     Future<void>.delayed(
       const Duration(milliseconds: 200),
       () => fake.announce(const BridgeResource(kind: .capabilities)),
     );
-    return const [];
+    return BridgeTakenOver(created: created, left: const []);
   }
 
   @override

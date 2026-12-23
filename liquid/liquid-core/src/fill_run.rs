@@ -2,9 +2,9 @@ use std::collections::{HashMap, HashSet};
 
 use crate::assign::known;
 use crate::automation::{Course, Given, Told, failed};
+use crate::clock::now_ms;
 use crate::fill::Asked;
 use crate::local_model::{Answer, Ask};
-use crate::proposal::now_ms;
 use crate::start::interrupted;
 use crate::step_condition::reads;
 use crate::store::Store;

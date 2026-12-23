@@ -271,6 +271,18 @@ fn a_row_changes_only_after_the_host_took_it() {
 }
 
 #[test]
+fn a_row_given_to_another_thread_of_the_same_agent_reads_as_a_change() {
+    let mut t = Tickets::on();
+    t.accepted("t1");
+    let again = t.accepted("t2");
+    assert_eq!(t.worker().unwrap().thread, "t2");
+    let change = t.w.changes(&[again]).unwrap().remove(0);
+    let before = "CSV export breaks, In progress, Thread".to_owned();
+    assert_eq!(change.after, Some(format!("{before} (other thread)")));
+    assert_eq!(change.before, Some(before));
+}
+
+#[test]
 fn a_refused_start_writes_nothing_and_a_second_press_keeps_the_thread_to_look_up() {
     let mut t = Tickets::on();
     let start = t.started("t1");

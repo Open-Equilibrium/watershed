@@ -2,7 +2,9 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../controls.dart';
 import '../rust/api/local_model.dart';
+import '../settings/host_settings_pane.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
@@ -11,7 +13,6 @@ import '../workspace/local_model_status.dart';
 import '../workspace/lookup.dart' show titled;
 import '../workspace/section/section_links.dart' show Links;
 import '../workspace/workspace_state.dart';
-import '../settings/host_settings_pane.dart';
 
 const localModelTexts = [
   SettingText(

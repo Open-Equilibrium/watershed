@@ -120,7 +120,10 @@ class const SessionHeader({
               child: LiquidIconButton(
                 key: const Key('right panel toggle'),
                 icon: LucideIcons.panelRight,
-                tooltip: 'Toggle right panel',
+                mark: panels.asksHidden ? LucideIcons.bell : null,
+                tooltip: panels.asksHidden
+                    ? 'Toggle right panel, $pageAsks'
+                    : 'Toggle right panel',
                 on: panels.tabs.shown,
                 onPressed: onPanel,
               ),

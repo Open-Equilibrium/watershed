@@ -1,9 +1,9 @@
 use serde::{Deserialize, Serialize};
 
 use crate::assign::known;
+use crate::clock::now_ms;
 use crate::fill_run::MAX_FAILURES;
 use crate::local_model::{Answer, Ask, Question};
-use crate::proposal::now_ms;
 use crate::start::interrupted;
 use crate::store::Store;
 use crate::workspace::Written;
