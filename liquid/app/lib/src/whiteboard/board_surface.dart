@@ -484,7 +484,7 @@ class BoardSurfaceState() extends State<BoardSurface> {
       return .handled;
     }
     if (event is KeyUpEvent) return .ignored;
-    if (isPaste(event) && board.pictures) {
+    if (isPaste(event) && board.takesPictures) {
       unawaited(board.pasteFiles(_pointAt()));
       return .handled;
     }
