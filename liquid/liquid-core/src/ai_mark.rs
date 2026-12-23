@@ -80,8 +80,17 @@ pub(crate) fn beside_cell(key: &str) -> Option<&str> {
         .find_map(|beside| key.strip_prefix(beside))
 }
 
+pub(crate) fn keys_beside(cell: &str) -> [String; 2] {
+    BESIDE_CELLS.map(|beside| format!("{beside}{cell}"))
+}
+
 pub(crate) fn mark_key(field: &FieldId) -> String {
     format!("{MARK}{field}")
+}
+
+pub(crate) fn is_open_mark(key: &str, stored: &str) -> bool {
+    let mark = key.strip_prefix(MARK);
+    mark.is_some_and(|_| serde_json::from_str::<AiMark>(stored).is_ok_and(|mark| mark.open()))
 }
 
 pub(crate) fn not_sorted_key(field: &str, choice: &str) -> String {
@@ -93,6 +102,7 @@ pub(crate) fn choices(cell: &Cell) -> Vec<&str> {
         Cell::Checkbox(true) => vec!["true"],
         Cell::Checkbox(false) => vec!["false"],
         Cell::Select(_) | Cell::Options(_) => crate::values::ids(cell),
+        Cell::Text(_) | Cell::Number(_) | Cell::Date(_) => vec![""],
         _ => Vec::new(),
     }
 }

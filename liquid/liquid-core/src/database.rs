@@ -9,7 +9,9 @@ use automerge::{
 };
 use serde::{Deserialize, Serialize};
 
-use crate::ai_mark::{AiMark, MARK, MarkState, NOT_SORTED, choices, mark_key, not_sorted_key};
+use crate::ai_mark::{
+    AiMark, MARK, MarkState, NOT_SORTED, beside_cell, choices, mark_key, not_sorted_key,
+};
 use crate::model::{self, BLOCKS, KIND, NAME, SORT, WRITTEN};
 use crate::numbering::{self, GIVEN, NUMBER, PREFIX};
 use crate::outside_row::{Outside, OutsideState, names_each_once};
@@ -672,13 +674,44 @@ impl Indexed {
     }
 
     pub(crate) fn chosen_by_person(&self, field: &FieldId) -> Option<&Cell> {
-        let field = field.as_str();
-        let cell = self.cells.get(field)?;
-        let choices = choices(cell);
-        let written =
-            |(of, choice): &(String, String)| of == field && choices.contains(&choice.as_str());
-        let own = !self.marks.contains_key(field) && !self.not_sorted.iter().any(written);
+        let cell = self.cells.get(field.as_str())?;
+        let own = !self.marks.contains_key(field.as_str()) && !self.noted(field);
         own.then_some(cell)
+    }
+
+    fn noted(&self, field: &FieldId) -> bool {
+        let choices = self.cells.get(field.as_str()).map(choices);
+        choices.is_some_and(|choices| {
+            let mut notes = self.not_sorted.iter();
+            notes.any(|(of, choice)| of == field.as_str() && choices.contains(&choice.as_str()))
+        })
+    }
+
+    fn note(
+        &mut self,
+        doc: &mut AutoCommit,
+        entry: &ObjId,
+        field_id: &FieldId,
+        (stays, new): (&[&str], &[&str]),
+    ) -> Result<(), Error> {
+        let field = field_id.as_str();
+        let mut known = Vec::new();
+        for (of, choice) in std::mem::take(&mut self.not_sorted) {
+            if of != field || stays.contains(&choice.as_str()) || new.contains(&choice.as_str()) {
+                known.push((of, choice));
+            } else {
+                drop_key(doc, entry, &not_sorted_key(field, &choice))?;
+            }
+        }
+        for choice in new {
+            let note = (field.to_owned(), (*choice).to_owned());
+            if !known.contains(&note) {
+                doc.put(entry, not_sorted_key(field, choice), "1")?;
+                known.push(note);
+            }
+        }
+        self.not_sorted = known;
+        Ok(())
     }
 
     fn shares_id(&self) -> bool {
@@ -1027,6 +1060,7 @@ pub(crate) fn set_kind(
     let shape = shape(doc, block, field_id)?;
     index.stamp = stamp();
     for row in &mut index.rows {
+        let noted = row.noted(field_id);
         let Some(cell) = row.cells.get(key) else {
             continue;
         };
@@ -1043,6 +1077,10 @@ pub(crate) fn set_kind(
         };
         let entry = model::child(doc, &rows, row.id.as_str()).ok_or(Error::NotFound)?;
         put_cell(doc, &map(doc, &entry, CELLS)?, key, &converted)?;
+        drop_key(doc, &entry, &mark_key(field_id))?;
+        if noted {
+            row.note(doc, &entry, field_id, (&[], &choices(&converted)))?;
+        }
         row.set(field_id, converted);
     }
     Ok(())
@@ -1655,8 +1693,12 @@ fn write_cell(
         (_, value) => value.clone(),
     };
     let known = index.cells(row_id).and_then(|cells| cells.get(key));
-    let same = known.unwrap_or(&Cell::Empty) == &stored;
+    let was = known.cloned().unwrap_or(Cell::Empty);
+    let same = was == stored;
     let several = holds_several(doc, &field_entry, kind);
+    if same && by_person && !several && !index.chosen_by_person(row_id, field_id) {
+        drop_key(doc, &cells, key)?;
+    }
     let shown = put_values(
         doc,
         &field_entry,
@@ -1669,7 +1711,8 @@ fn write_cell(
     if same && !by_person {
         return Ok(());
     }
-    note_writer(doc, index, &entry, (row_id, field_id), &shown, by_person)?;
+    let place = (&entry, row_id, field_id);
+    note_writer(doc, index, place, (&was, &shown), (by_person, several))?;
     index.set(row_id, field_id, &shown);
     Ok(())
 }
@@ -1706,27 +1749,27 @@ fn put_values(
 fn note_writer(
     doc: &mut AutoCommit,
     index: &mut Index,
-    entry: &ObjId,
-    (row_id, field_id): (&RowId, &FieldId),
-    stored: &Cell,
-    by_person: bool,
+    (entry, row_id, field_id): (&ObjId, &RowId, &FieldId),
+    (was, stored): (&Cell, &Cell),
+    (by_person, several): (bool, bool),
 ) -> Result<(), Error> {
     let Some(&at) = index.positions.get(row_id) else {
         return Ok(());
     };
-    let known = &mut index.rows[at];
-    let field = field_id.as_str();
     drop_key(doc, entry, &mark_key(field_id))?;
-    for (_, choice) in known.not_sorted.extract_if(.., |(of, _)| of == field) {
-        drop_key(doc, entry, &not_sorted_key(field, &choice))?;
-    }
-    if !by_person {
-        for choice in choices(stored) {
-            doc.put(entry, not_sorted_key(field, choice), "1")?;
-            known.not_sorted.push((field.to_owned(), choice.to_owned()));
-        }
-    }
-    Ok(())
+    let held = match was {
+        Cell::Text(_) | Cell::Number(_) | Cell::Date(_) => Vec::new(),
+        was => choices(was),
+    };
+    let stored = choices(stored).into_iter();
+    let (stays, new): (Vec<_>, Vec<_>) = stored.partition(|choice| held.contains(choice));
+    let stays = if several || !by_person {
+        stays
+    } else {
+        Vec::new()
+    };
+    let new = if by_person { Vec::new() } else { new };
+    index.rows[at].note(doc, entry, field_id, (&stays, &new))
 }
 
 fn drop_key(doc: &mut AutoCommit, entry: &ObjId, key: &str) -> Result<(), Error> {
@@ -1797,6 +1840,14 @@ fn waits_in(
     Ok(waits)
 }
 
+fn is_empty(doc: &AutoCommit, row: &ObjId, mark: &str) -> bool {
+    let field = beside_cell(mark);
+    map(doc, row, CELLS).is_ok_and(|cells| {
+        let mut keys = doc.keys(&cells);
+        !keys.any(|key| Some(values::field_of(&key)) == field)
+    })
+}
+
 pub(crate) struct Waiting(HashSet<(ObjId, String, String)>);
 
 impl Waiting {
@@ -1805,7 +1856,9 @@ impl Waiting {
         block: &BlockId,
         only: Option<&[RowId]>,
     ) -> Result<Self, Error> {
-        Ok(Self(waits_in(doc, block, only)?.into_iter().collect()))
+        let mut waits = waits_in(doc, block, only)?;
+        waits.retain(|(row, key, _)| is_empty(doc, row, key));
+        Ok(Self(waits.into_iter().collect()))
     }
 
     pub(crate) fn drop_others(
@@ -1815,7 +1868,7 @@ impl Waiting {
         only: Option<&[RowId]>,
     ) -> Result<(), Error> {
         for wait in waits_in(doc, block, only)? {
-            if !self.0.contains(&wait) {
+            if !self.0.contains(&wait) || !is_empty(doc, &wait.0, &wait.1) {
                 doc.delete(&wait.0, wait.1)?;
             }
         }
