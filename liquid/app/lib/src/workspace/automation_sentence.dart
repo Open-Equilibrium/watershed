@@ -43,11 +43,13 @@ extension _SentenceEditing on _AutomationEditorState {
                 for (final step in now.steps)
                   if (step.kind != BridgeStepKind.set_)
                     BridgeStep(
+                      assign: _moved(step.assign, fields),
                       kind: step.kind,
                       table: step.table,
                       template: step.template,
                       area: step.area,
                       parent: step.parent,
+                      row: step.row,
                       cells: [
                         for (final cell in step.cells)
                           if (cell.from == null) cell,
@@ -61,6 +63,17 @@ extension _SentenceEditing on _AutomationEditorState {
       ),
     );
   }
+
+  BridgeAssign? _moved(BridgeAssign? assign, BridgeDatabase? fields) =>
+      assign == null
+      ? null
+      : BridgeAssign(
+          host: assign.host,
+          hostName: assign.hostName,
+          agent: assign.agent,
+          thread: assign.thread,
+          task: shownMessage(assign.task, fields),
+        );
 
   List<BridgePage> _pagesIn(String? area) =>
       area == null ? const [] : _state.pages(area).value;
@@ -448,6 +461,7 @@ extension _SentenceEditing on _AutomationEditorState {
           String? area,
           (String?,)? parent,
           (String?,)? title,
+          bool? row,
         }) => edit(
           (now) => BridgeStep(
             kind: BridgeStepKind.createPage,
@@ -455,6 +469,7 @@ extension _SentenceEditing on _AutomationEditorState {
             area: area ?? now!.area,
             parent: parent == null ? now!.parent : parent.$1,
             field: title == null ? now!.field : title.$1,
+            row: row ?? now!.row,
             cells: const [],
           ),
         );
@@ -476,51 +491,59 @@ extension _SentenceEditing on _AutomationEditorState {
           const Text('in'),
           Token(
             name: 'page area $index',
-            label: area?.name ?? 'an area',
+            label: step.row ? 'this row' : area?.name ?? 'an area',
             reference: true,
-            danger: step.area != null && area == null,
-            choices: _choices(
-              _state.areas.value,
-              (known) => (titled(known.name), known.id),
-              step.area,
-              (known) => set(area: known.id, parent: (null,)),
-            ),
-          ),
-          const Text('under'),
-          Token(
-            name: 'page parent $index',
-            label: parent?.title ?? 'no Page',
-            reference: true,
+            danger: !step.row && step.area != null && area == null,
             choices: [
-              ('no Page', step.parent == null, () => set(parent: (null,))),
+              ('This row', step.row, () => set(row: true)),
               ..._choices(
-                _pagesIn(step.area).where((known) => !known.template),
-                (known) => (titled(known.title), known.id),
-                step.parent,
-                (known) => set(parent: (known.id,)),
+                _state.areas.value,
+                (known) =>
+                    ('A separate Page in ${titled(known.name)}', known.id),
+                step.row ? null : step.area,
+                (known) => set(area: known.id, parent: (null,), row: false),
               ),
             ],
           ),
-          const Text('titled'),
-          Token(
-            name: 'page title $index',
-            label: title?.name ?? "the template's title",
-            reference: title != null,
-            danger: step.field != null && title == null,
-            choices: [
-              (
-                "the template's title",
-                step.field == null,
-                () => set(title: (null,)),
-              ),
-              ..._fieldChoices(
-                _fields((known) => known.kind == BridgeFieldKind.text),
-                step.field,
-                (known) => set(title: (known.id,)),
-              ),
-            ],
-          ),
+          if (!step.row) ...[
+            const Text('under'),
+            Token(
+              name: 'page parent $index',
+              label: parent?.title ?? 'no Page',
+              reference: true,
+              choices: [
+                ('no Page', step.parent == null, () => set(parent: (null,))),
+                ..._choices(
+                  _pagesIn(step.area).where((known) => !known.template),
+                  (known) => (titled(known.title), known.id),
+                  step.parent,
+                  (known) => set(parent: (known.id,)),
+                ),
+              ],
+            ),
+            const Text('titled'),
+            Token(
+              name: 'page title $index',
+              label: title?.name ?? "the template's title",
+              reference: title != null,
+              danger: step.field != null && title == null,
+              choices: [
+                (
+                  "the template's title",
+                  step.field == null,
+                  () => set(title: (null,)),
+                ),
+                ..._fieldChoices(
+                  _fields((known) => known.kind == BridgeFieldKind.text),
+                  step.field,
+                  (known) => set(title: (known.id,)),
+                ),
+              ],
+            ),
+          ],
         ]);
+      case BridgeStepKind.assign:
+        return _assign(index, step, line);
       case BridgeStepKind.notify:
         return line([
           Icon(LucideIcons.bell, size: 14, color: context.ws.textMuted),

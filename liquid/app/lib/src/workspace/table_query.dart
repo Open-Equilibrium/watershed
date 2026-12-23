@@ -83,6 +83,7 @@ String? filterLabel(
     BridgeMatch.empty => '$name is empty',
     BridgeMatch.notEmpty => '$name is not empty',
     BridgeMatch.contains => '$name contains ${value?.text ?? ''}',
+    BridgeMatch.thisRow => '$name is this row',
     BridgeMatch.between => '$name from ${value?.text ?? ''} to ${filter.until}',
     BridgeMatch.isNot || BridgeMatch.above || BridgeMatch.below => null,
     BridgeMatch.is_ => switch (value?.kind) {
@@ -220,7 +221,8 @@ class SortMenu extends StatelessWidget {
     final sortable = [
       for (final field in fields)
         if (field.kind != BridgeFieldKind.file &&
-            field.kind != BridgeFieldKind.button)
+            field.kind != BridgeFieldKind.button &&
+            field.kind != BridgeFieldKind.agent)
           field,
     ];
     final sorted = {for (final sort in sorts) sort.field};
@@ -303,6 +305,7 @@ class FilterMenu extends StatefulWidget {
     required this.filters,
     required this.numbers,
     required this.locale,
+    required this.offersThisRow,
     required this.onSet,
     required this.onClose,
   });
@@ -311,6 +314,7 @@ class FilterMenu extends StatefulWidget {
   final List<BridgeFilter> filters;
   final NumberFormat numbers;
   final String locale;
+  final bool Function(BridgeField field) offersThisRow;
   final void Function(int at, BridgeFilter? filter) onSet;
   final VoidCallback onClose;
 
@@ -350,6 +354,7 @@ class _FilterMenuState extends State<FilterMenu> {
             : null,
         numbers: widget.numbers,
         locale: widget.locale,
+        offersThisRow: widget.offersThisRow,
         onSet: _set,
         onClose: widget.onClose,
         onBack: _back,
@@ -396,6 +401,7 @@ class FilterEditor extends StatefulWidget {
     required this.filter,
     required this.numbers,
     required this.locale,
+    required this.offersThisRow,
     required this.onSet,
     required this.onClose,
     required this.onBack,
@@ -406,6 +412,7 @@ class FilterEditor extends StatefulWidget {
   final NumberFormat numbers;
 
   final String locale;
+  final bool Function(BridgeField field) offersThisRow;
   final ValueChanged<BridgeFilter?> onSet;
   final VoidCallback onClose;
   final VoidCallback onBack;
@@ -426,7 +433,7 @@ class _FilterEditorState extends State<FilterEditor> {
   var _refused = false;
   var _dropTyped = false;
 
-  static List<BridgeMatch> _matchesOf(BridgeFieldKind kind) => switch (kind) {
+  List<BridgeMatch> _matchesOf(BridgeField field) => switch (field.kind) {
     BridgeFieldKind.text => const [
       BridgeMatch.contains,
       BridgeMatch.is_,
@@ -434,8 +441,20 @@ class _FilterEditorState extends State<FilterEditor> {
       BridgeMatch.notEmpty,
     ],
     BridgeFieldKind.file => const [BridgeMatch.notEmpty, BridgeMatch.empty],
+    BridgeFieldKind.link
+        when widget.offersThisRow(field) || _shownThisRow(field) =>
+      const [
+        BridgeMatch.thisRow,
+        BridgeMatch.is_,
+        BridgeMatch.empty,
+        BridgeMatch.notEmpty,
+      ],
     _ => const [BridgeMatch.is_, BridgeMatch.empty, BridgeMatch.notEmpty],
   };
+
+  bool _shownThisRow(BridgeField field) =>
+      widget.filter?.field == field.id &&
+      widget.filter?.matches == BridgeMatch.thisRow;
 
   static String _matchLabel(BridgeMatch match) => switch (match) {
     BridgeMatch.contains => 'contains',
@@ -446,6 +465,7 @@ class _FilterEditorState extends State<FilterEditor> {
     BridgeMatch.isNot => 'is not',
     BridgeMatch.above => 'is more than',
     BridgeMatch.below => 'is less than',
+    BridgeMatch.thisRow => 'is this row',
   };
 
   bool get _types =>
@@ -502,7 +522,7 @@ class _FilterEditorState extends State<FilterEditor> {
 
   void _pick(BridgeField field) {
     _field = field;
-    _match = _matchesOf(field.kind).first;
+    _match = _matchesOf(field).first;
     _value = null;
     _show('');
     _refused = false;
@@ -770,7 +790,7 @@ class _FilterEditorState extends State<FilterEditor> {
                   ),
               ]),
               _Choosing.match => _choices([
-                for (final match in _matchesOf(_field.kind))
+                for (final match in _matchesOf(_field))
                   MenuRow(
                     label: _matchLabel(match),
                     checked: match == _match,

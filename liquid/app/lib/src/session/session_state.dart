@@ -89,7 +89,7 @@ DraftKey draftOfThread(ThreadKey key) =>
 
 const openFailure = 'Could not open the thread';
 
-String _newThreadId() => 'thread-${randomHex(12)}';
+String newThreadId() => 'thread-${randomHex(12)}';
 
 @immutable
 class Notice {

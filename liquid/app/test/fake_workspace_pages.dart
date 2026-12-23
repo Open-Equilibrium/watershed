@@ -273,8 +273,17 @@ extension _FakePages on FakeWorkspace {
     return _done(block: view.block, view: view.id);
   }
 
-  void _viewsChanged(String? page) =>
-      _changed(BridgeResource(kind: BridgeResourceKind.views, page: page));
+  void _viewsChanged(String? page) {
+    _changed(BridgeResource(kind: BridgeResourceKind.views, page: page));
+    if (page != null && _tableOfRowPage(page) != null) {
+      _changed(_tableResource(_tableOfRowPage(page)));
+    }
+  }
+
+  String? _tableOfRowPage(String page) => rows.entries
+      .where((entry) => entry.value.any((row) => rowPageOf(row.id) == page))
+      .firstOrNull
+      ?.key;
 
   BridgeBlockKind? _kindOf(String page, String block) =>
       views[page]?.where((view) => view.block == block).firstOrNull?.kind;

@@ -33,7 +33,7 @@ bool listed(BridgeTextStyle style) =>
 class Para {
   Para(this.id, this.style, this.text, this.marks);
 
-  final String id;
+  String id;
   BridgeTextStyle style;
   String text;
   List<Span> marks;
@@ -149,13 +149,30 @@ class SectionModel extends ChangeNotifier {
       ..indent = paragraph.indent;
   }
 
+  void adopt(List<BridgeParagraph> paragraphs) {
+    if (!same(paragraphs)) return load(paragraphs);
+    for (final (index, paragraph) in paragraphs.indexed) {
+      paras[index].id = paragraph.id;
+    }
+  }
+
   bool same(List<BridgeParagraph> paragraphs) {
     if (paragraphs.length != paras.length) return false;
     for (var i = 0; i < paras.length; i++) {
       final other = _para(paragraphs[i]);
       final mine = paras[i];
-      if (other.text != mine.text || other.style != mine.style) return false;
-      for (var o = 0; o < mine.text.length; o++) {
+      if (other.text != mine.text ||
+          other.style != mine.style ||
+          other.indent != mine.indent) {
+        return false;
+      }
+      final edges = {
+        for (final span in [...other.marks, ...mine.marks]) ...[
+          span.start,
+          span.end,
+        ],
+      };
+      for (final o in edges) {
         if (!mapEquals(other.marksAt(o), mine.marksAt(o))) return false;
       }
     }

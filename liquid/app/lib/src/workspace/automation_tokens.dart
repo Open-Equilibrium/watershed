@@ -14,6 +14,7 @@ class Token extends StatelessWidget {
     this.reference = false,
     this.danger = false,
     this.add = false,
+    this.icon,
   });
 
   final String name;
@@ -22,6 +23,7 @@ class Token extends StatelessWidget {
   final bool reference;
   final bool danger;
   final bool add;
+  final IconData? icon;
 
   @override
   Widget build(BuildContext context) {
@@ -52,6 +54,10 @@ class Token extends StatelessWidget {
                 if (add) ...[
                   Icon(LucideIcons.plus, size: 14, color: color),
                   const SizedBox(width: WsMetrics.space1),
+                ],
+                if (icon case final icon?) ...[
+                  Icon(icon, size: 14, color: color),
+                  const SizedBox(width: WsMetrics.space2),
                 ],
                 Flexible(
                   child: Text(

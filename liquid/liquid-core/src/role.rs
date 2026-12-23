@@ -328,6 +328,11 @@ impl<S: Store> Workspace<S> {
     }
 
     pub(crate) fn scope_allows(&mut self, role: &RoleId, scope: &Scope) -> Result<Allows, Error> {
+        if let Scope::Page(page) = scope
+            && let Some(table) = self.table_of_row_page(page)?
+        {
+            return self.scope_allows(role, &Scope::Table(table));
+        }
         let role = self.role(role)?;
         if manages(&role) {
             return Ok(Allows::ALL);
@@ -448,6 +453,9 @@ impl<S: Store> Workspace<S> {
                     self.table_doc(table)?;
                 }
                 Target::Page(page) => {
+                    if self.table_of_row_page(page)?.is_some() {
+                        return Err(Error::Refused(crate::row_page::FIXED.into()));
+                    }
                     self.area_of(page)?;
                 }
                 Target::Source(source) => {
@@ -494,10 +502,10 @@ impl<S: Store> Workspace<S> {
 
     pub(crate) fn write_remove_role(&mut self, role: &RoleId) -> Result<Written, Error> {
         if Template::of(role).is_some()
-            || self
-                .automations()?
-                .iter()
-                .any(|automation| automation.role == *role)
+            || self.automations()?.iter().any(|automation| {
+                let access = automation.setup.assigns().and_then(crate::Assign::access);
+                automation.role == *role || access.is_some_and(|access| access.role == *role)
+            })
             || self
                 .agent_roles()?
                 .iter()

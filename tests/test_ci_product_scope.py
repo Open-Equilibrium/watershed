@@ -30,7 +30,7 @@ CASES = (
              "liquid/liquid-app-runtime/src/sdk.js liquid/liquid-cli/skills/liquid-apps/SKILL.md"),
     ({"tooling", "rust", "macos_app"}, "liquid/liquid-cli/src/main.rs"),
     ({"tooling", "rust", "meta_harness"}, "meta-harness/meta-harness-cli/src/main.rs"),
-    (LIQUID | {"meta_harness"}, "meta-harness/meta-harness-core/src/lib.rs"),
+    (LIQUID | {"meta_harness"}, "meta-harness/meta-harness-core/src/lib.rs shared/visible-text/src/lib.rs"),
     (EVERY, "meta-harness/t3.lock Cargo.lock rust-toolchain.toml package.json .github/workflows/ci.yml "
             "scripts/run-python.mjs scripts/ci-product-scope.mjs scripts/gate.mjs scripts/new.py scripts/check-new.mjs "
             "AGENTS.md.old .codex-tools/helper.mjs src/page.md.rs liquid-tools/helper.mjs"),
@@ -117,7 +117,7 @@ class CiProductScopeTest(unittest.TestCase):
             self.assertEqual(scope("push", {"before": cli}), (cli, mh))
             self.assertEqual(scope("push", {"before": "0" * 40}), (base, {"tooling"}))
             self.assertEqual(scope("push", {"before": "f" * 40}), (base, {"tooling"}))
-            self.assertEqual(scope("workflow_dispatch", {}), ("", EVERY))
+            self.assertEqual(scope("workflow_dispatch", {}), ("", EVERY - {"macos_app", "installer"}))
             commit("AGENTS.md")
             self.assertEqual(scope("push", {"before": moved}), (moved, set()))
             git("update-ref", "refs/remotes/origin/main", "HEAD")

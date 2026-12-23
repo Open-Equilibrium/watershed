@@ -144,3 +144,49 @@ fn a_subagent_keeps_its_prompt_and_result_across_consecutive_omitted_updates() {
         );
     }
 }
+
+#[test]
+fn text_streams_on_after_its_step_has_moved_in_the_list() {
+    let step = |id: &str, ordinal: u64, text: &str| {
+        json!({"id": id, "type": "assistant_message", "status": "running", "streaming": true,
+            "ordinal": ordinal, "text": text})
+    };
+    let moves: [fn(&mut Projection); 3] = [
+        |projection| {
+            let rows = json!([{"visibility": "local", "item": {"id": "first", "ordinal": 1}}]);
+            let older = projection.older(&mut json!({"items": rows}), 1);
+            projection.prepend(older);
+        },
+        |projection| {
+            projection.keep_newest(2, usize::MAX, &HashSet::new());
+        },
+        |projection| {
+            let late = json!({"id": "late", "ordinal": 2});
+            projection.apply(json!({"type": "turn-item.updated", "payload": late}));
+            assert!(projection.arrange());
+        },
+    ];
+    for (at, moves) in moves.into_iter().enumerate() {
+        let steps = [
+            step("a", 3, "a"),
+            step("b", 4, "bbb"),
+            step("c", 5, "ccccc"),
+        ];
+        let mut projection = Projection::from_snapshot(json!({"turnItems": steps}));
+        let stream = |projection: &mut Projection, id: &str, offset: usize| {
+            let delta = json!({"kind": "text-delta", "target": "turn-item", "id": id,
+                "offset": offset, "chunk": "x", "occurredAt": "2026-12-23T10:00:00.000Z"});
+            assert!(projection.append(&delta).is_some(), "{id} after move {at}");
+        };
+        for (id, offset) in [("a", 1), ("b", 3), ("c", 5)] {
+            stream(&mut projection, id, offset);
+        }
+        moves(&mut projection);
+        for (id, offset) in [("b", 4), ("c", 6)] {
+            stream(&mut projection, id, offset);
+        }
+        let mut texts = projection.turn_items.iter().map(|item| &item["text"]);
+        assert!(texts.any(|text| text == "bbbxx"));
+        assert!(texts.any(|text| text == "cccccxx"));
+    }
+}

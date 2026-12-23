@@ -2,7 +2,8 @@ use std::cell::{Cell, RefCell};
 
 use super::Dir;
 use crate::config::{
-    Action, Blocks, Change, Difference, Direction, McpServer, Proposed, diff_blocks,
+    Action, Block, BlockKind, Blocks, Change, Difference, Direction, Follows, McpServer, Proposed,
+    diff_blocks,
 };
 use crate::store::Store;
 
@@ -152,6 +153,70 @@ fn a_proposal_takes_effect_only_once_approved_and_every_step_is_logged() {
     ] {
         assert!(raw.execute(statement, []).is_err(), "{statement}");
     }
+}
+
+#[test]
+fn an_edit_stores_what_changed_and_every_revision_stays_readable() {
+    let fixture = Fixture::new();
+    let store = &fixture.store;
+    let long = |name: &str, text: &str| {
+        let text = format!("{}{text}", front_named(name));
+        skill_files(name, &[("SKILL.md", &text), ("notes.md", &text)])
+    };
+    let names: Vec<String> = (0..40).map(|n| format!("skill-{n}")).collect();
+    let old = Blocks {
+        skills: names.iter().map(|n| (n.clone(), [].into())).collect(),
+        ..Blocks::default()
+    };
+    let raw = fixture.raw();
+    raw.execute(
+        "INSERT INTO revision (number, blocks) VALUES (1, ?1)",
+        [serde_json::to_string(&old).unwrap()],
+    )
+    .unwrap();
+    assert_eq!(fixture.reopen().current().unwrap().blocks, old);
+
+    let body = "x".repeat(10_000);
+    let first = names.iter().map(|name| long(name, &body)).collect();
+    let mut revisions = vec![(1, old)];
+    let follows = Follows {
+        workspace: "w".to_owned(),
+        name: "W".to_owned(),
+    };
+    let edit = |changes: Vec<Change>| {
+        let mut wanted = store.current().unwrap().blocks;
+        for change in changes {
+            crate::config::apply(&mut wanted, change);
+        }
+        let all: Vec<Block> = (wanted.skills.keys())
+            .map(|name| Block {
+                kind: BlockKind::Skill,
+                name: name.clone(),
+            })
+            .collect();
+        let report = store
+            .apply(&follows, &wanted, None, [&all, &[]], |_| Ok(()))
+            .unwrap();
+        (report.revision, wanted)
+    };
+    revisions.push(edit(first));
+    let size = || std::fs::metadata(fixture.dir().join("meta-harness.sqlite")).unwrap();
+    let before = size().len();
+    for n in 0..10 {
+        revisions.push(edit(vec![long("skill-7", &format!("{body}{n}"))]));
+    }
+    let grown = (size().len() - before) / 10;
+    assert!(grown < 80_000, "{grown} bytes for one edited skill");
+
+    let store = fixture.reopen();
+    assert_eq!(store.current().unwrap().blocks, revisions[11].1);
+    for (number, blocks) in revisions.into_iter().rev().skip(1) {
+        let proposal = store.propose("cli", "back", Proposed::Restore(number));
+        let restored = store.approve("cli", proposal.unwrap(), |_| Ok(())).unwrap();
+        assert_eq!(restored.blocks, blocks, "revision {number}");
+        assert_eq!(store.current().unwrap().blocks, blocks);
+    }
+    assert!(raw.execute("DELETE FROM stored_block", []).is_err());
 }
 
 #[test]

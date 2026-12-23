@@ -38,7 +38,7 @@ impl Host {
             host: self.clone(),
             root: text_path(root)?,
         };
-        project.threads().await?;
+        self.call::<()>(project.asks(ProjectCall::Find)).await?;
         Ok(project)
     }
 
@@ -63,13 +63,15 @@ pub struct Project {
 }
 
 impl Project {
+    fn asks(&self, call: ProjectCall) -> Call {
+        Call::Project {
+            root: self.root.clone(),
+            call,
+        }
+    }
+
     async fn call<T: DeserializeOwned>(&self, call: ProjectCall) -> Result<T, String> {
-        self.host
-            .call(Call::Project {
-                root: self.root.clone(),
-                call,
-            })
-            .await
+        self.host.call(self.asks(call)).await
     }
 
     pub async fn start(&self, start: StartThread) -> Result<Thread, String> {

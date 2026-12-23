@@ -4,7 +4,7 @@ use std::time::Duration;
 use serde_json::{Value, json};
 use tokio::time::timeout;
 
-use super::fake_t3::Fake;
+use super::fake_t3::{Fake, ok};
 use super::linked::{HISTORY, LINKED, parent, row};
 use super::thread::event;
 use super::within;
@@ -474,7 +474,7 @@ impl Model {
         let viewer = &mut self.viewers[0];
         let held = viewer.shown.transcript.iter();
         let held: Vec<_> = held.map(|(_, text, _)| place(text)).collect();
-        self.fake.answer(request, page);
+        self.fake.answer(ok(&request, page));
         within("what comes of the page", async {
             while viewer.shown.loading()
                 && !viewer.shown.too_large()

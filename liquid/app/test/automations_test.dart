@@ -284,8 +284,8 @@ void main() {
     expect(lastSetup(kit).steps.single.cells.single.from, isNull);
   });
 
-  testWidgets('a Create a Page step names a template, an area, a Page and '
-      'the title field', (tester) async {
+  testWidgets('a Create a Page step fills the row’s own Page, or names an '
+      'area, a Page and the title field', (tester) async {
     final kit = PageKit(statusBar: true);
     await showBudget(tester, kit);
     await kit.workspace.duplicatePage(kit.page, template: true);
@@ -302,9 +302,12 @@ void main() {
     await choose(tester, 'add action', 'create a Page');
     final created = lastSetup(kit).steps.single;
     expect(
-      (created.kind, created.template, created.area, created.field),
-      (BridgeStepKind.createPage, template, area, null),
+      (created.kind, created.template, created.area, created.row),
+      (BridgeStepKind.createPage, template, area, true),
     );
+    expectNone(find.byKey(const Key('token page title 0')));
+    await choose(tester, 'page area 0', 'A separate Page in Private');
+    expect(lastSetup(kit).steps.single.row, isFalse);
     await choose(tester, 'page title 0', 'Name');
     expect(lastSetup(kit).steps.single.field, 'name');
   });
@@ -518,11 +521,11 @@ void main() {
         'cell source 1 2: a removed field*! [a value, Date]',
         'add cell 1: cell+ [Name, Date, Amount, Paid]',
         'page template 2: * [<Untitled>]',
-        'page area 2: Private* [<Private>]',
+        'page area 2: Private* [This row, <A separate Page in Private>]',
         'page parent 2: * [no Page, <Untitled>]',
         "page title 2: Name* [the template's title, <Name>]",
-        'add action: action+ [set a field, add a row, create a Page, show a '
-            'notification]',
+        'add action: action+ [set a field, add a row, assign to an agent, '
+            'create a Page, show a notification]',
         'runs as: Can edit [Can manage, <Can edit>, Can view]',
       ],
     );
@@ -580,7 +583,7 @@ void main() {
       ('page parent 2', 'no Page'),
       ('page title 2', "the template's title"),
       ('page title 2', 'Name'),
-      ('page area 2', 'Archive'),
+      ('page area 2', 'A separate Page in Archive'),
     ]) {
       await change('$token, $choice', find.byKey(Key('token $token')), choice);
     }
@@ -618,8 +621,8 @@ void main() {
       "page title 2, the template's title: createPage name in Private → "
           'createPage in Private',
       'page title 2, Name: createPage in Private → createPage name in Private',
-      'page area 2, Archive: createPage name in Private → createPage name '
-          'in Archive',
+      'page area 2, A separate Page in Archive: createPage name in Private → '
+          'createPage name in Archive',
       'remove condition 0: amount below 0.0 → ',
       'remove step 0: set_ paid true → ',
       'table:  → ',

@@ -28,6 +28,7 @@ import 'card_usage.dart';
 import 'git_actions.dart';
 import 'instruction_list.dart';
 import 'pull_request_rows.dart';
+import 'row_message.dart';
 import 'session_card_layout.dart';
 import 'session_card_rows.dart';
 import 'session_card_settings.dart';
@@ -389,7 +390,11 @@ class _SessionCardState extends State<SessionCard> {
               key: _contentKey,
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: blocks,
+              children: [
+                if (widget.workspace case final workspace?)
+                  RowSection(workspace: workspace, state: state),
+                ...blocks,
+              ],
             ),
           ],
         ),

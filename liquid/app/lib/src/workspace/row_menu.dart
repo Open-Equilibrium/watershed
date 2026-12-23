@@ -104,11 +104,13 @@ class RowHandle extends StatelessWidget {
 class TableRowMenu extends StatelessWidget {
   const TableRowMenu({
     super.key,
+    required this.onOpen,
     required this.onInsert,
     required this.onDelete,
     required this.onClose,
   });
 
+  final void Function({bool aside}) onOpen;
   final ValueChanged<bool> onInsert;
   final VoidCallback onDelete;
   final VoidCallback onClose;
@@ -120,6 +122,13 @@ class TableRowMenu extends StatelessWidget {
       key: const Key('row menu'),
       width: 200,
       entries: [
+        MenuRow(icon: LucideIcons.maximize2, label: 'Open', onTap: onOpen),
+        MenuRow(
+          icon: LucideIcons.plus,
+          label: 'Open in new tab',
+          onTap: () => onOpen(aside: true),
+        ),
+        const MenuDivider(),
         MenuRow(
           icon: LucideIcons.arrowUp,
           label: 'Insert above',
@@ -180,6 +189,7 @@ class RowHandles extends ChangeNotifier {
     required this.idAt,
     required this.insert,
     required this.remove,
+    required this.open,
   });
 
   final int? Function(String row) indexOf;
@@ -189,6 +199,8 @@ class RowHandles extends ChangeNotifier {
   final Future<void> Function(String? after) insert;
 
   final Future<void> Function(String row) remove;
+
+  final void Function(String row, {bool aside}) open;
 
   final handle = OverlayPortalController();
   final handleAnchor = LayerLink();
@@ -287,6 +299,12 @@ class RowHandles extends ChangeNotifier {
     if (!_disposed) await insert(after);
   }
 
+  void openRow({bool aside = false}) {
+    final row = menuRow;
+    closeMenu();
+    if (row != null) open(row, aside: aside);
+  }
+
   void deleteRow() {
     final row = menuRow;
     closeMenu();
@@ -334,6 +352,7 @@ class RowHandles extends ChangeNotifier {
           groupId: menu,
           onTapOutside: (_) => closeMenu(),
           child: TableRowMenu(
+            onOpen: openRow,
             onInsert: (above) => unawaited(insertNext(menuRow, above: above)),
             onDelete: deleteRow,
             onClose: closeMenu,

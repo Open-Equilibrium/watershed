@@ -49,17 +49,19 @@ class AutomationsDialog extends StatefulWidget {
     super.key,
     required this.state,
     required this.onClose,
+    this.first,
   });
 
   final WorkspaceState state;
   final VoidCallback onClose;
+  final String? first;
 
   @override
   State<AutomationsDialog> createState() => _AutomationsDialogState();
 }
 
 class _AutomationsDialogState extends State<AutomationsDialog> {
-  String? _open;
+  late String? _open = widget.first;
   final _databases = <String, BridgeDatabase>{};
 
   WorkspaceState get _state => widget.state;

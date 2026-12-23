@@ -37,6 +37,7 @@ pub(crate) const PAGE: &str = "page";
 pub(crate) const ICON: &str = "icon";
 pub(crate) const TILE: &str = "tile";
 pub(crate) const TEMPLATE: &str = "template";
+pub(crate) const WRITTEN: &str = "written";
 pub const GRID_COLUMNS: u8 = 12;
 pub const MAX_TILE_ROWS: u16 = 500;
 
@@ -152,7 +153,7 @@ pub struct Code {
 }
 
 #[allow(deprecated, reason = "One session writes every document as one actor")]
-fn written_by(device: &ActorId, doc: AutoCommit) -> Result<AutoCommit, AutomergeError> {
+pub(crate) fn written_by(device: &ActorId, doc: AutoCommit) -> Result<AutoCommit, AutomergeError> {
     doc.with_actor(device.clone())
 }
 
@@ -278,7 +279,7 @@ pub(crate) fn entry(doc: &AutoCommit, map: &str, id: &str) -> Option<Entry> {
     entry_of(doc, id, &child(doc, &top, id)?)
 }
 
-fn entry_of(doc: &AutoCommit, id: &str, obj: &ObjId) -> Option<Entry> {
+pub(crate) fn entry_of(doc: &AutoCommit, id: &str, obj: &ObjId) -> Option<Entry> {
     let mut live = false;
     let mut fields = Vec::new();
     for field in doc.map_range(obj, ..) {
@@ -387,6 +388,35 @@ pub(crate) fn insert_under(
         doc.put(&entry, PARENT, parent)?;
     }
     Ok(entry)
+}
+
+pub(crate) type LastKeys = HashMap<Option<String>, Option<String>>;
+
+pub(crate) fn insert_last(
+    doc: &mut AutoCommit,
+    map: &ObjId,
+    id: &str,
+    parent: Option<&str>,
+    last: &mut LastKeys,
+    fields: &[(&str, &str)],
+) -> Result<(), Error> {
+    let above = parent.map(str::to_string);
+    let before = match last.get(&above) {
+        Some(key) => key.clone(),
+        None => siblings(doc, map, parent)
+            .last()
+            .and_then(Entry::sort)
+            .map(str::to_string),
+    };
+    let sort = crate::sort_key::between(before.as_deref(), None)?;
+    let entry = insert_in(doc, map, id, fields)?;
+    doc.put(&entry, SORT, sort.as_str())?;
+    if let Some(parent) = parent {
+        doc.put(&entry, PARENT, parent)?;
+    }
+    last.insert(above, Some(sort));
+    last.insert(Some(id.to_string()), None);
+    Ok(())
 }
 
 pub(crate) fn move_under(

@@ -22,6 +22,9 @@ impl<S: Store> Workspace<S> {
         id: Option<&PageId>,
     ) -> Result<Written, Error> {
         let area = self.area_of(page)?;
+        if let Some(title) = self.row_page_title(page)? {
+            return self.copy_page(&area, None, None, page, (&title, ""), template, id);
+        }
         let area_doc = self.doc(&Document::Area(area.clone()))?;
         let entry = model::live(area_doc, PAGES, page.as_str()).ok_or(Error::NotFound)?;
         let field = |key| model::string(area_doc, &entry, key).unwrap_or_default();
@@ -98,7 +101,7 @@ impl<S: Store> Workspace<S> {
         Ok(written)
     }
 
-    fn copy_views(
+    pub(crate) fn copy_views(
         &mut self,
         from: &PageId,
         to: &PageId,

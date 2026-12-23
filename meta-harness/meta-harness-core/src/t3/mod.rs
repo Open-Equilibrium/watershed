@@ -4,6 +4,7 @@ mod http;
 mod live;
 mod projection;
 pub(crate) mod server;
+mod shell;
 
 pub use live::Watch;
 
@@ -16,6 +17,7 @@ pub(crate) use http::Socket;
 pub(crate) use projection::{Change, Projection, prompt_of, size, unfinished};
 pub(crate) use server::Server;
 pub use server::t3_version;
+pub(crate) use shell::SHELL;
 
 use serde_json::Value;
 

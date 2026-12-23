@@ -26,6 +26,8 @@ import 'kept_tabs.dart';
 import 'page_views.dart';
 import 'pending_setup.dart';
 import 'repository_rows.dart';
+import 'row_agents.dart';
+import 'row_pages.dart';
 
 const window = 500;
 
@@ -163,6 +165,7 @@ BridgeQuery query(
   List<BridgeSort> sorts = const [],
   List<BridgeFilter> filters = const [],
   BridgeFilter? within,
+  String? row,
   String? search,
   List<BridgeFieldTotal> totals = const [],
   BridgeGroupUnit? groupUnit,
@@ -178,6 +181,7 @@ BridgeQuery query(
   filters: filters,
   within: within,
   groupUnit: groupUnit,
+  row: row,
   search: search,
   totals: totals,
 );
@@ -198,11 +202,20 @@ class EditChain {
   Object? refused;
 }
 
+class _Wanted {
+  _Wanted(this.is_, {this.aside = false, this.write = false});
+
+  final bool Function(BridgeRowPage place) is_;
+  final bool aside;
+  final bool write;
+}
+
 @immutable
 class OpenPage {
   const OpenPage(this.area, this.page, {this.fresh = false})
     : table = null,
       row = null,
+      rowOf = null,
       rowReveal = null,
       source = null,
       inside = '',
@@ -213,8 +226,27 @@ class OpenPage {
       review = false,
       peek = null;
 
+  const OpenPage.rowPage(
+    this.area,
+    this.page, {
+    required String table,
+    required String this.row,
+    this.fresh = false,
+  }) : table = null,
+       rowOf = table,
+       rowReveal = null,
+       source = null,
+       inside = '',
+       list = null,
+       tab = null,
+       app = null,
+       title = '',
+       review = false,
+       peek = null;
+
   const OpenPage.table(String this.table, {this.row, this.rowReveal})
     : area = '',
+      rowOf = null,
       page = '',
       fresh = false,
       source = null,
@@ -228,6 +260,7 @@ class OpenPage {
 
   const OpenPage.source(this.area, String this.source, {this.inside = ''})
     : page = '',
+      rowOf = null,
       fresh = false,
       table = null,
       row = null,
@@ -246,6 +279,7 @@ class OpenPage {
     this.peek,
     this.tab,
   }) : page = '',
+       rowOf = null,
        fresh = false,
        table = null,
        row = null,
@@ -257,6 +291,7 @@ class OpenPage {
 
   const OpenPage.app(this.page, this.app, this.title, {this.review = false})
     : area = '',
+      rowOf = null,
       fresh = false,
       table = null,
       row = null,
@@ -285,6 +320,8 @@ class OpenPage {
   final String? table;
 
   final String? row;
+
+  final String? rowOf;
 
   final int? rowReveal;
 
@@ -416,6 +453,17 @@ class WorkspaceState {
 
   final automations = ValueNotifier<List<BridgeWorkspaceAutomation>>(const []);
 
+  final starts = ValueNotifier<List<BridgeStart>>(const []);
+
+  RowAgents? rowAgents;
+
+  void Function(String automation)? showAutomation;
+
+  Future<void> _readStarts() async {
+    final read = await workspace.starts();
+    if (!_disposed) starts.value = read;
+  }
+
   final roles = ValueNotifier<List<BridgeRole>>(const []);
 
   final agentRoles = ValueNotifier<List<BridgeAgentRole>>(const []);
@@ -424,6 +472,8 @@ class WorkspaceState {
   bool appsRead = false;
   late final agentWork = AgentWork(this);
   final _summaries = <String, Future<BridgeApp>>{};
+
+  late final rowPages = RowPages(this, found: _openWanted);
 
   final pageHistory = ValueNotifier<String?>(null);
   final history = ValueNotifier<HistoryShown?>(null);
@@ -466,6 +516,8 @@ class WorkspaceState {
       report('Its content was deleted for good, so it cannot be reverted.');
     } else if (reverted.conflict && explain) {
       reportConflict(reverted);
+    } else if (!reverted.conflict) {
+      rowAgents?.reverted(actions);
     }
     return reverted;
   }
@@ -532,7 +584,7 @@ class WorkspaceState {
       roles.value.where((kept) => kept.id == role).firstOrNull?.setup.name ??
       'a deleted Role';
 
-  void _ran(List<BridgeRan> ran) {
+  void ran(List<BridgeRan> ran) {
     for (final run in ran) {
       if (run.failure case final failure?) {
         _notify(NoticeLevel.error, '“${run.name}” did not run: $failure');
@@ -550,23 +602,26 @@ class WorkspaceState {
   Future<void> _press(String table, String row, String field) async {
     await settled;
     try {
-      _ran(await edited(workspace.press(table: table, row: row, field: field)));
+      ran(await edited(workspace.press(table: table, row: row, field: field)));
     } on Object catch (error) {
       report('Liquid did not run this button: $error');
     }
   }
 
   Future<void> testAutomation(String automation) =>
-      track(_testAutomation(automation));
+      track(_tested(() => workspace.test(automation: automation)));
 
-  Future<void> _testAutomation(String automation) async {
+  Future<void> _tested(Future<BridgeRan> Function() test) async {
     await settled;
     try {
-      _ran([await workspace.test(automation: automation)]);
+      ran([await test()]);
     } on Object catch (error) {
       report('Liquid did not test this Automation: $error');
     }
   }
+
+  Future<void> testWithoutAgent(String automation) =>
+      track(_tested(() => workspace.testWithoutAgent(automation: automation)));
 
   final open = ValueNotifier<OpenPage?>(null);
 
@@ -593,6 +648,7 @@ class WorkspaceState {
 
   void dropPendingPlacements() {
     currentPage.value?.clearPending();
+    _wanted = null;
     pendingPlacementsDropped.value++;
   }
 
@@ -600,18 +656,49 @@ class WorkspaceState {
 
   static const _recentKept = 8;
 
+  final _recentRows = <String, RowOf>{};
+
+  Future<void> findRecentRows() async {
+    for (final page in recent.value) {
+      if (_recentRows[page] case (:final table, :final row)
+          when rowPages[page] == null && !rowPages.gone(page)) {
+        try {
+          await rowPages.of(table, row, page: page);
+        } on Object catch (error) {
+          readFailed(error);
+        }
+      }
+    }
+  }
+
   Future<void> _loadRecent() async {
     try {
       final kept = await workspace.remembered(key: 'recent');
-      if (kept != null && kept.isNotEmpty) recent.value = kept.split(',');
+      if (kept != null && kept.isNotEmpty) {
+        recent.value = [
+          for (final entry in kept.split(',')) _recentPage(entry),
+        ];
+      }
     } on Object {
       recent.value = const [];
     }
     open.addListener(_opened);
   }
 
+  String _recentPage(String entry) {
+    final [page, ...of] = entry.split('/');
+    if (of case [final table, final row]) {
+      _recentRows[page] = (table: table, row: row);
+    }
+    return page;
+  }
+
   void _opened() {
+    _wanted = null;
     final page = open.value?.page;
+    if (open.value case OpenPage(rowOf: final table?, :final row?)) {
+      _recentRows[page!] = (table: table, row: row);
+    }
     if (open.value?.table != null ||
         page == null ||
         page.isEmpty ||
@@ -625,7 +712,16 @@ class WorkspaceState {
     ].take(_recentKept).toList();
     unawaited(
       workspace
-          .remember(key: 'recent', value: recent.value.join(','))
+          .remember(
+            key: 'recent',
+            value: [
+              for (final page in recent.value)
+                switch (_recentRows[page]) {
+                  (:final table, :final row) => '$page/$table/$row',
+                  null => page,
+                },
+            ].join(','),
+          )
           .then((_) {}, onError: (Object _) {}),
     );
   }
@@ -729,13 +825,95 @@ class WorkspaceState {
     for (final area in areas.value) {
       if (pages(area.id).value.any((known) => known.id == page)) return area.id;
     }
-    return null;
+    return rowPages[page]?.area;
   }
 
-  bool openPageById(String page) {
-    final area = areaOfPage(page);
-    if (area != null) open.value = OpenPage(area, page);
-    return area != null;
+  Future<bool> openPageById(String page) async {
+    if (rowPages[page] case final place?) {
+      openRowPage(place);
+      return true;
+    }
+    if (areaOfPage(page) case final area?) {
+      open.value = OpenPage(area, page);
+      return true;
+    }
+    return _whenFound(
+      _Wanted((place) => place.page == page),
+      () => rowPages.find(page),
+    );
+  }
+
+  _Wanted? _wanted;
+
+  Future<bool> _whenFound(
+    _Wanted wanted,
+    Future<BridgeRowPage?> Function() read,
+  ) async {
+    _wanted = wanted;
+    try {
+      return await read() != null;
+    } finally {
+      if (_wanted == wanted) _wanted = null;
+    }
+  }
+
+  void _openWanted(BridgeRowPage place) {
+    final wanted = _wanted;
+    if (wanted == null || !wanted.is_(place)) return;
+    openRowPage(place, aside: wanted.aside, write: wanted.write);
+  }
+
+  void openRowPage(
+    BridgeRowPage place, {
+    bool aside = false,
+    bool write = false,
+  }) {
+    rowPages.learn(place);
+    void show() => open.value = OpenPage.rowPage(
+      place.area,
+      place.page,
+      table: place.table,
+      row: place.row,
+      fresh: write,
+    );
+    aside ? _openNew(show) : show();
+  }
+
+  ({String page, String table, String row})? _left;
+
+  void leftFor(String page, String table, String row) =>
+      _left = (page: page, table: table, row: row);
+
+  String? returnsTo(String page, String table) {
+    final left = _left;
+    if (left == null || left.page != page || left.table != table) return null;
+    _left = null;
+    return left.row;
+  }
+
+  Future<void> openRow(
+    String table,
+    String row, {
+    bool aside = false,
+    bool write = false,
+  }) async {
+    if (rowPages.known(table, row) case final place?) {
+      openRowPage(place, aside: aside, write: write);
+      return;
+    }
+    try {
+      final found = await _whenFound(
+        _Wanted(
+          (place) => place.table == table && place.row == row,
+          aside: aside,
+          write: write,
+        ),
+        () => rowPages.read(table, row),
+      );
+      if (!found) report('This row was deleted.');
+    } on Object catch (error) {
+      report('Liquid did not open this row: $error');
+    }
   }
 
   String? areaOfSource(String source) {
@@ -895,6 +1073,31 @@ class WorkspaceState {
     );
   }
 
+  Future<void> removeRow(BridgeRowPage place) async {
+    if (open.value?.page == place.page) {
+      _leave(OpenPage.table(place.table));
+    }
+    final title = place.title.isEmpty ? 'Untitled' : place.title;
+    try {
+      await apply(
+        mutation(
+          BridgeMutationKind.removeRow,
+          block: place.table,
+          row: place.row,
+        ),
+        shouldReport: unreported,
+      );
+    } on Object catch (error) {
+      report('Liquid did not delete this row: $error');
+      return;
+    }
+    _notify(
+      NoticeLevel.info,
+      place.written ? 'Deleted “$title” with its Page' : 'Deleted “$title”',
+      undo: () => unawaited(undo()),
+    );
+  }
+
   Future<void> movePage(String page, {String? parent, String? after}) async {
     try {
       await track(
@@ -973,7 +1176,7 @@ class WorkspaceState {
         .then(
           (applied) {
             _show(null);
-            _ran(applied.ran);
+            ran(applied.ran);
             return applied;
           },
           onError: (Object error) {
@@ -1020,6 +1223,10 @@ class WorkspaceState {
     _listen(
       const BridgeResource(kind: BridgeResourceKind.automations),
       automations,
+    );
+    _listen(
+      const BridgeResource(kind: BridgeResourceKind.starts),
+      _Reread(_readStarts),
     );
     _listen(
       const BridgeResource(kind: BridgeResourceKind.roles),
@@ -1093,6 +1300,11 @@ class WorkspaceState {
       for (final page in pages(area.id).value)
         if (page.template) (area.id, page),
   ];
+
+  bool offersThisRow(String page, String? linked) =>
+      linked != null &&
+      (rowPages[page]?.table == linked ||
+          templates.any((template) => template.$2.id == page));
 
   Listenable get templatesChanged =>
       Listenable.merge([areas, for (final area in areas.value) pages(area.id)]);
@@ -1298,7 +1510,7 @@ class WorkspaceState {
         if (known.id == page) return known.title;
       }
     }
-    return '';
+    return rowPages[page]?.title ?? '';
   }
 
   void inform(String text) => _notify(NoticeLevel.info, text);
@@ -1484,11 +1696,13 @@ class WorkspaceState {
     final followed = [..._followed];
     _followed.clear();
     await Future.wait(followed.map((subscription) => subscription.cancel()));
+    rowPages.dispose();
     areas.dispose();
     repositoryLists.dispose();
     pendingPlacementsDropped.dispose();
     tables.dispose();
     automations.dispose();
+    starts.dispose();
     roles.dispose();
     agentRoles.dispose();
     apps.dispose();

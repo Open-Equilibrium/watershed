@@ -175,80 +175,94 @@ class _ThreadsPanelState extends State<ThreadsPanel> with Listening {
       (address: listed.address, id: listed.thread.id);
 
   @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      SidebarHeading('Threads', trailing: widget.newThread),
-      CallbackShortcuts(
-        bindings: {
-          const SingleActivator(LogicalKeyboardKey.escape): _escape,
-          const SingleActivator(LogicalKeyboardKey.arrowDown): () => _step(1),
-          const SingleActivator(LogicalKeyboardKey.arrowUp): () => _step(-1),
-        },
-        child: Row(
-          spacing: WsMetrics.space1,
+  Widget build(BuildContext context) => SliverMainAxisGroup(
+    slivers: [
+      SliverToBoxAdapter(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Expanded(
-              child: _SearchField(
-                controller: _field,
-                focus: _focus,
-                onClear: _clear,
-                onEnter: _enter,
+            SidebarHeading('Threads', trailing: widget.newThread),
+            CallbackShortcuts(
+              bindings: {
+                const SingleActivator(LogicalKeyboardKey.escape): _escape,
+                const SingleActivator(LogicalKeyboardKey.arrowDown): () =>
+                    _step(1),
+                const SingleActivator(LogicalKeyboardKey.arrowUp): () =>
+                    _step(-1),
+              },
+              child: Row(
+                spacing: WsMetrics.space1,
+                children: [
+                  Expanded(
+                    child: _SearchField(
+                      controller: _field,
+                      focus: _focus,
+                      onClear: _clear,
+                      onEnter: _enter,
+                    ),
+                  ),
+                  ThreadScopeButton(state: _state),
+                ],
               ),
             ),
-            ThreadScopeButton(state: _state),
+            if (_offersRecent)
+              _RecentSearches(
+                searches: _state.recentSearches.value,
+                marked: _marked,
+                onUse: _use,
+                onForget: _forgetSearches,
+              )
+            else if (!_searching)
+              DraftRows(
+                state: _state,
+                shown: widget.workspace?.open.value == null,
+                onShow: widget.onShow,
+                onProjectSettings: widget.onProjectSettings,
+              ),
           ],
         ),
       ),
       if (_searching)
-        ..._results(context)
-      else if (_offersRecent)
-        _RecentSearches(
-          searches: _state.recentSearches.value,
-          marked: _marked,
-          onUse: _use,
-          onForget: _forgetSearches,
-        )
-      else ...[
-        DraftRows(
+        _results(context)
+      else if (!_offersRecent)
+        ThreadsSection(
           state: _state,
-          shown: widget.workspace?.open.value == null,
+          workspace: widget.workspace,
           onShow: widget.onShow,
-          onProjectSettings: widget.onProjectSettings,
+          onMove: widget.onMove,
         ),
-        Expanded(
-          child: ThreadsSection(
-            state: _state,
-            workspace: widget.workspace,
-            onShow: widget.onShow,
-            onMove: widget.onMove,
-          ),
-        ),
-      ],
     ],
   );
 
-  List<Widget> _results(BuildContext context) {
+  Widget _results(BuildContext context) {
     final found = _found;
     if (found.isEmpty) {
-      return [
-        _Note(
+      return SliverToBoxAdapter(
+        child: _Note(
           _messages.pending
               ? 'Searching thread messages…'
               : _messages.failed
               ? "Couldn't search thread messages"
               : 'No threads found',
         ),
-      ];
+      );
     }
     final words = searchWords(_field.text);
     final marked = found.any((one) => _keyOf(one.listed) == _marked)
         ? _marked
         : _keyOf(found.first.listed);
     final open = widget.workspace?.open.value == null;
-    return [
-      for (final one in found)
-        ThreadCard(
+    return SliverList.builder(
+      itemCount: found.length,
+      findChildIndexCallback: (key) {
+        final at = found.indexWhere(
+          (one) => ValueKey(_keyOf(one.listed)) == key,
+        );
+        return at < 0 ? null : at;
+      },
+      itemBuilder: (context, index) {
+        final one = found[index];
+        return ThreadCard(
           key: ValueKey(_keyOf(one.listed)),
           state: _state,
           listed: one.listed,
@@ -260,8 +274,9 @@ class _ThreadsPanelState extends State<ThreadsPanel> with Listening {
               : (match: one.message!.match, words: words),
           onShow: () => _opened(one),
           onMove: widget.onMove,
-        ),
-    ];
+        );
+      },
+    );
   }
 }
 

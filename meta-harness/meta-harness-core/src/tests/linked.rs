@@ -470,7 +470,7 @@ async fn each_step_shows_its_newest_text_whether_a_page_a_kept_or_a_direct_updat
     let rows = rows.map(|(id, ordinal, text)| row("local", settled(id, ordinal, text)));
     let mut read = page(rows.into(), None);
     read["snapshotSequence"] = json!(7);
-    fake.answer(asked, read);
+    fake.answer(ok(&asked, read));
     let read = loaded(&mut frames).await;
     assert_eq!(texts(&read), ["in the page", "499", "direct", "now"]);
     assert_eq!(fake.payloads(HISTORY).len(), 1);
@@ -519,8 +519,8 @@ async fn updates_that_do_not_fit_beside_a_page_fail_it_and_it_can_be_asked_for_a
         now["snapshotSequence"] = json!(20);
         now
     };
-    fake.answer(cancelled, answer("From before"));
-    fake.answer(fake.request_id(HISTORY), answer("Go"));
+    fake.answer(ok(&cancelled, answer("From before")));
+    fake.answer(ok(&fake.request_id(HISTORY), answer("Go")));
     let read = view(&mut frames).await;
     assert_eq!(
         (texts(&read), read.earlier),

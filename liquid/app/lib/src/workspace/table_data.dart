@@ -15,6 +15,8 @@ class TableWriter {
   final PageViews views;
   final String block;
 
+  String? get onPage => views.page.isEmpty ? null : views.page;
+
   BridgeMutation change(
     BridgeMutationKind kind, {
     String? row,
@@ -54,6 +56,28 @@ class TableWriter {
     change(BridgeMutationKind.setCell, row: row, field: field, cell: cell),
   );
 
+  Future<void> openRow(String row, {bool aside = false, bool write = false}) {
+    if (!aside) views.state.leftFor(views.page, block, row);
+    return views.state.openRow(block, row, aside: aside, write: write);
+  }
+
+  Future<void> linkHere(String row, List<BridgeFilter> filters) async {
+    final here = views.state.rowPages[views.page]?.row;
+    if (here == null) return;
+    for (final filter in filters) {
+      if (filter.matches != BridgeMatch.thisRow) continue;
+      await write(
+        change(
+          BridgeMutationKind.linkRow,
+          row: row,
+          field: filter.field,
+          link: here,
+          on: true,
+        ),
+      );
+    }
+  }
+
   Future<String?> addRow(Map<String, BridgeCell> cells) async {
     final added = await write(change(BridgeMutationKind.addRow, last: true));
     for (final MapEntry(key: field, value: cell) in cells.entries) {
@@ -83,9 +107,6 @@ class TableData extends TableWriter {
   };
 
   Future<BridgeAnswer> read(BridgeQuery query) => views.state.read(query);
-
-  Future<void> press(String row, String field) =>
-      views.state.press(block, row, field);
 
   PendingSetup<BridgeCell?> cell(BridgeRow row, String field) => PendingSetup(
     views.state,

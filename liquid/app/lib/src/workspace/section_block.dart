@@ -165,7 +165,7 @@ class SectionBlockState extends State<SectionBlock>
 
   Future<void> _read() async {
     final block = _block;
-    if (block == null) return;
+    if (block == null || _writing != null) return;
     final read = ++_reads;
     final sent = widget.views.sent(block);
     final BridgeAnswer answer;
@@ -181,7 +181,7 @@ class SectionBlockState extends State<SectionBlock>
     if (sent != widget.views.sent(block)) return;
     if (answer.section.isEmpty) return;
     _chain = EditChain();
-    if (!model.same(answer.section)) model.load(answer.section);
+    model.adopt(answer.section);
     if (!_loaded) setState(() => _loaded = true);
     _loads.value++;
   }
@@ -856,11 +856,15 @@ class SectionBlockState extends State<SectionBlock>
     _valueAt = at;
   }
 
+  Future<void> _openPage(String page) async {
+    if (!await _state.openPageById(page)) {
+      _state.report('This Page is no longer in the Workspace.');
+    }
+  }
+
   void _openLink(String url) {
     if (liquidReference(url) case (:final page, block: _)) {
-      if (!_state.openPageById(page)) {
-        _state.report('This Page is no longer in the Workspace.');
-      }
+      unawaited(_openPage(page));
       return;
     }
     if (sourceReference(url) case (:final source, :final list, :final tab)) {

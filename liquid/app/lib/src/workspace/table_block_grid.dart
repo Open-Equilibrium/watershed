@@ -10,6 +10,7 @@ double _width(BridgeFieldKind kind) => switch (kind) {
   BridgeFieldKind.formula => 120,
   BridgeFieldKind.button => 120,
   BridgeFieldKind.link => 180,
+  BridgeFieldKind.agent => 180,
 };
 
 class _NewRow extends StatelessWidget {
@@ -310,6 +311,10 @@ extension _TableBlockGrid on _TableBlockState {
       days: days,
       uploading: uploading,
       format: field.format,
+      onLink: switch (field.link) {
+        final table? => (row) => unawaited(_state.openRow(table, row)),
+        null => null,
+      },
     );
 
     Widget line({
@@ -606,15 +611,31 @@ extension _TableBlockGrid on _TableBlockState {
                             row != null) {
                           return Align(
                             alignment: Alignment.centerLeft,
-                            child: CellButton(
-                              label: field.name,
-                              onPressed: () => unawaited(
-                                _state.press(_block, row.id, field.id),
+                            child: RowButton(
+                              state: _state,
+                              table: _block,
+                              row: row,
+                              field: field,
+                            ),
+                          );
+                        }
+                        if (field.kind == BridgeFieldKind.agent &&
+                            row != null) {
+                          return Align(
+                            alignment: Alignment.centerLeft,
+                            child: AgentCell(
+                              state: _state,
+                              table: _block,
+                              row: row.id,
+                              title: rowTitle(row, _database!),
+                              worker: workerOn(row),
+                              onRemove: () => unawaited(
+                                _table.setCell(row.id, field.id, emptyValue),
                               ),
                             ),
                           );
                         }
-                        return Align(
+                        final shown = Align(
                           alignment: switch (field.kind) {
                             BridgeFieldKind.number ||
                             BridgeFieldKind.formula => Alignment.centerRight,
@@ -634,6 +655,16 @@ extension _TableBlockGrid on _TableBlockState {
                                     _cells.uploadsOf(row.id, field.id),
                                   ),
                                 ),
+                        );
+                        if (index > 0 || row == null) return shown;
+                        return RowTitle(
+                          page: row.page,
+                          onOpen:
+                              hovered && _rowHandles.handle.isShowing ||
+                                  _cells.selected == (rowIndex, 0)
+                              ? () => _openRow(row.id)
+                              : null,
+                          child: shown,
                         );
                       },
                     ),

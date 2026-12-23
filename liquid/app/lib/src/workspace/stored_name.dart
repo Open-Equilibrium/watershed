@@ -12,6 +12,7 @@ class StoredName {
     required this.restore,
     required this.quitting,
     required this.replaced,
+    this.live = true,
   }) : _named = stored {
     _controller = TextEditingController(text: stored)..addListener(typed);
   }
@@ -24,6 +25,10 @@ class StoredName {
 
   final VoidCallback replaced;
 
+  final bool live;
+
+  bool get unwritten => _controller.text != _named;
+
   TextEditingController get controller => _controller;
   late TextEditingController _controller;
 
@@ -31,7 +36,7 @@ class StoredName {
   int _renames = 0;
 
   void typed() {
-    if (!_controller.value.composing.isCollapsed && !quitting()) return;
+    if ((!live || composing) && !quitting()) return;
     write();
   }
 

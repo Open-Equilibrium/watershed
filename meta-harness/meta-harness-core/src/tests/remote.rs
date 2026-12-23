@@ -10,6 +10,7 @@ use tokio_tungstenite::tungstenite::Message;
 
 use super::{Dir, put, within};
 use crate::api::{self, Reply};
+use crate::remote::preview::claim_free;
 use crate::remote::{Host, connection_lost};
 
 #[tokio::test(flavor = "multi_thread")]
@@ -271,6 +272,26 @@ async fn preview_service(listener: TcpListener, ended: mpsc::UnboundedSender<u64
     }
 }
 
+#[tokio::test]
+async fn a_free_preview_port_that_another_program_takes_first_is_replaced() {
+    let held = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let taken = held.local_addr().unwrap().port();
+    let refused = claim_free(async || Ok(taken)).await.unwrap_err();
+    assert!(refused.contains("not free"), "{refused}");
+
+    let offers = std::sync::atomic::AtomicUsize::new(0);
+    let (claimed, _) = claim_free(async || {
+        if offers.fetch_add(1, std::sync::atomic::Ordering::SeqCst) == 0 {
+            return Ok(taken);
+        }
+        let free = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        Ok(free.local_addr().unwrap().port())
+    })
+    .await
+    .unwrap();
+    assert_ne!(claimed.local_addr().unwrap().port(), taken);
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn an_idle_preview_relay_ends_its_tunnel_and_an_active_one_stays_open() {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -329,7 +350,7 @@ async fn a_host_that_starts_a_requested_thread_under_another_id_is_refused() {
                     call: api::ProjectCall::Start(_),
                     ..
                 } => json!("thread-ffffffffffffffffffffffff"),
-                _ => json!([]),
+                _ => json!(null),
             };
             let reply = json!({"id": id, "ok": ok}).to_string();
             socket.send(Message::Text(reply.into())).await.unwrap();

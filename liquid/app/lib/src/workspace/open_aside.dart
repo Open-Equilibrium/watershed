@@ -22,9 +22,15 @@ RowAction openInNewTab(BuildContext context, VoidCallback open) {
 }
 
 class OpensRow extends StatelessWidget {
-  const OpensRow({super.key, required this.onOpen, required this.builder});
+  const OpensRow({
+    super.key,
+    required this.onOpen,
+    this.onAside,
+    required this.builder,
+  });
 
   final VoidCallback onOpen;
+  final VoidCallback? onAside;
   final Widget Function(BuildContext context, VoidCallback onTap) builder;
 
   static bool get _onMac => defaultTargetPlatform == TargetPlatform.macOS;
@@ -32,8 +38,8 @@ class OpensRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final aside = OpensAside.maybeOf(context);
-    if (aside == null) return builder(context, onOpen);
-    void beside() => aside(onOpen);
+    final beside = onAside ?? (aside == null ? null : () => aside(onOpen));
+    if (beside == null) return builder(context, onOpen);
     return CallbackShortcuts(
       bindings: {
         SingleActivator(

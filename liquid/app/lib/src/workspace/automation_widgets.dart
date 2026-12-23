@@ -10,10 +10,13 @@ String lastRun(BridgeLastRun? last) {
   String rows(int count, String verb) =>
       '$verb $count ${count == 1 ? 'row' : 'rows'}';
   final did = [
+    if (last.assigned > 0) rows(last.assigned.toInt(), 'assigned'),
     if (last.set_ > 0) rows(last.set_.toInt(), 'set'),
     if (last.added > 0) rows(last.added.toInt(), 'added'),
     if (last.pages > 0)
       'created ${last.pages} ${last.pages == 1 ? 'Page' : 'Pages'}',
+    if (last.kept > 0)
+      'left ${last.kept} ${last.kept == 1 ? 'Page' : 'Pages'} with text as it was',
     if (last.notified > 0)
       '${last.notified} ${last.notified == 1 ? 'notification' : 'notifications'}',
   ];
