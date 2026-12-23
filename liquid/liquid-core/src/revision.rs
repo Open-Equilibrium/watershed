@@ -6,6 +6,7 @@ use crate::database::{CELLS, ROWS};
 use crate::model::{self, BLOCK, BLOCKS, PAGES, SORT, TABLES, TEXT, VIEWS, WRITTEN};
 use crate::row_page::id_of;
 use crate::store::Store;
+use crate::values::field_of;
 use crate::workspace::Workspace;
 use crate::workspace_index::{page_entry, table_entry, unindexed};
 use crate::{
@@ -1020,9 +1021,9 @@ impl<S: Store> Workspace<S> {
                     .iter()
                     .any(|path| match path.get(4).map(String::as_str) {
                         Some(SORT | WRITTEN) => false,
-                        Some(CELLS) => path
-                            .get(5)
-                            .is_none_or(|field| first.as_ref().map(FieldId::as_str) == Some(field)),
+                        Some(CELLS) => path.get(5).is_none_or(|key| {
+                            first.as_ref().map(FieldId::as_str) == Some(field_of(key))
+                        }),
                         _ => true,
                     });
                 Some(Part::Rows { rows, named })

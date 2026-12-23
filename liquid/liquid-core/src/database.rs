@@ -1074,6 +1074,25 @@ pub(crate) fn any_cell(
     cells(doc, &rows, row.as_str(), &shapes).remove(field.id.as_str())
 }
 
+pub(crate) fn row_cells(
+    doc: &AutoCommit,
+    block: &BlockId,
+    row_id: &RowId,
+) -> Option<Vec<(Field, Cell)>> {
+    row(doc, block, row_id).ok()?;
+    let entry = entry(doc, block).ok()?;
+    let fields = map(doc, &entry, FIELDS).ok()?;
+    let rows = map(doc, &entry, ROWS).ok()?;
+    let mut held = cells(doc, &rows, row_id.as_str(), &shapes(doc, &fields));
+    let fields = listed(doc, &fields).into_iter();
+    Some(
+        fields
+            .filter_map(|field| Some((held.remove(field.id.as_str())?, field)))
+            .map(|(cell, field)| (field, cell))
+            .collect(),
+    )
+}
+
 pub(crate) fn mark_row(
     doc: &mut AutoCommit,
     index: &mut Index,

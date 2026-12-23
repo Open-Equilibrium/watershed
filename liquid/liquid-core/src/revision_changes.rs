@@ -1,3 +1,4 @@
+use std::collections::hash_map::Entry;
 use std::collections::{HashMap, HashSet};
 
 use automerge::legacy::{Key, ObjectId, OpId, OpType};
@@ -6,7 +7,9 @@ use automerge::{AutoCommit, ChangeHash, ObjType, Prop, ROOT, ReadDoc, Value};
 use crate::model::{self, AREAS, BLOCKS, KIND, NAME, PAGES, TABLES, TITLE};
 use crate::store::Store;
 use crate::workspace::Workspace;
-use crate::{Action, ActionId, BlockId, Document, Error, PageId, RowId, patch};
+use crate::{
+    Action, ActionId, BlockId, Cell, Document, Error, PageId, RowId, database, patch, values,
+};
 
 const LIMIT: usize = 300;
 const SKIP: &[&str] = &[
@@ -198,7 +201,22 @@ fn block_kind(name: Option<&str>) -> &'static str {
     }
 }
 
-fn summary(doc: &AutoCommit, target: &Target) -> Option<(&'static str, String)> {
+type Titles = HashMap<(BlockId, RowId), String>;
+
+fn row_text(doc: &AutoCommit, table: &str, row: &str, titles: &Titles) -> Option<String> {
+    let cells = database::row_cells(doc, &BlockId::stored(table), &RowId::stored(row))?;
+    let texts = cells.iter().map(|(field, cell)| match (cell, &field.link) {
+        (Cell::Links(rows), Some(target)) => {
+            let title = |row: &RowId| titles.get(&(target.clone(), row.clone()));
+            values::join_names(rows.iter().filter_map(title).map(String::as_str))
+        }
+        _ => cell.text(field),
+    });
+    let texts: Vec<String> = texts.filter(|text| !text.is_empty()).collect();
+    Some(texts.join(", "))
+}
+
+fn summary(doc: &AutoCommit, target: &Target, titles: &Titles) -> Option<(&'static str, String)> {
     match target {
         Target::Block(block) => {
             let obj = object(doc, &[BLOCKS, block])?;
@@ -225,12 +243,7 @@ fn summary(doc: &AutoCommit, target: &Target) -> Option<(&'static str, String)> 
             let obj = object(doc, &[PAGES, page])?;
             Some(("Page", model::string(doc, &obj, TITLE).unwrap_or_default()))
         }
-        Target::Row(table, row) => {
-            let obj = object(doc, &[BLOCKS, table, "rows", row])?;
-            let mut out = Vec::new();
-            scalars(doc, &obj, &mut out);
-            Some(("Row", out.join(", ")))
-        }
+        Target::Row(table, row) => Some(("Row", row_text(doc, table, row, titles)?)),
         Target::Field(table, field) => {
             let obj = object(doc, &[BLOCKS, table, "fields", field])?;
             Some(("Field", model::string(doc, &obj, NAME).unwrap_or_default()))
@@ -265,6 +278,35 @@ impl<S: Store> Workspace<S> {
         Ok(found)
     }
 
+    fn linked_titles(
+        &mut self,
+        doc: &AutoCommit,
+        target: &Target,
+        titles: &mut Titles,
+    ) -> Result<(), Error> {
+        let Target::Row(table, row) = target else {
+            return Ok(());
+        };
+        let cells = database::row_cells(doc, &BlockId::stored(table), &RowId::stored(row));
+        for (field, cell) in cells.unwrap_or_default() {
+            let (Cell::Links(rows), Some(table)) = (cell, field.link) else {
+                continue;
+            };
+            for row in rows {
+                if let Entry::Vacant(at) = titles.entry((table.clone(), row)) {
+                    let (table, row) = at.key();
+                    let title = match self.row_title(table, row) {
+                        Ok(title) if !title.is_empty() => title,
+                        Ok(_) | Err(Error::NotFound) => "Untitled".into(),
+                        Err(error) => return Err(error),
+                    };
+                    at.insert(title);
+                }
+            }
+        }
+        Ok(())
+    }
+
     pub fn changes(&mut self, ids: &[ActionId]) -> Result<Vec<ObjectChange>, Error> {
         let actions = self.actions(ids)?;
         let mut changes: Vec<ObjectChange> = Vec::new();
@@ -278,9 +320,12 @@ impl<S: Store> Workspace<S> {
                 let doc = self.doc(document)?;
                 let past = doc.fork_at(deps)?;
                 let now = doc.fork_at([*hash])?;
+                let mut titles = Titles::new();
                 for (target, _) in &found {
-                    let before = summary(&past, target);
-                    let after = summary(&now, target);
+                    self.linked_titles(&past, target, &mut titles)?;
+                    self.linked_titles(&now, target, &mut titles)?;
+                    let before = summary(&past, target, &titles);
+                    let after = summary(&now, target, &titles);
                     let kind = after
                         .as_ref()
                         .or(before.as_ref())
@@ -384,7 +429,9 @@ impl<S: Store> Workspace<S> {
                         let target = Target::Block(block.clone());
                         if !now.contains(block) {
                             marks.returning.push(BlockId::stored(block));
-                        } else if summary(&past, &target) != summary(doc, &target) {
+                        } else if summary(&past, &target, &Titles::new())
+                            != summary(doc, &target, &Titles::new())
+                        {
                             marks.changing.push(BlockId::stored(block));
                         }
                     }

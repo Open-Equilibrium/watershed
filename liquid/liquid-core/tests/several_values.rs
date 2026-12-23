@@ -1347,6 +1347,78 @@ fn a_linked_row_that_is_gone_neither_counts_nor_stays_as_the_only_one() {
 }
 
 #[test]
+fn history_names_the_values_a_row_gained_and_lost() {
+    let mut t = tickets(&[&[0], &[]]);
+    let table = t.table.clone();
+    named(&mut t, 0, "Login");
+    named(&mut t, 1, "Security");
+    let told = |t: &mut Tickets| {
+        let action = t.w.history(None, 1).unwrap().remove(0).id;
+        let mut changes = t.w.changes(&[action]).unwrap();
+        assert_eq!(changes.len(), 1);
+        let change = changes.remove(0);
+        (change.before.unwrap(), change.after.unwrap())
+    };
+    let (export, safari) = (t.of(&[0]), t.of(&[2]));
+    t.change(0, safari, export).unwrap();
+    assert_eq!(
+        told(&mut t),
+        ("Login, Export".into(), "Login, Safari".into())
+    );
+    t.labels = linked(&mut t, "Epic", &table);
+    let epic = Links(vec![t.rows[1].clone()]);
+    t.change(0, epic, Empty).unwrap();
+    let linked = ("Login, Safari".into(), "Login, Safari, Security".into());
+    assert_eq!(told(&mut t), linked);
+}
+
+#[test]
+fn undoing_a_value_of_the_title_field_finds_the_linking_rows_by_the_old_title() {
+    let mut t = tickets(&[&[], &[]]);
+    let home = area(&mut t.w, "Epics");
+    let epics = table_in_area(&mut t.w, &home, "Epics");
+    let title = t.w.database(&epics).unwrap().unwrap().fields[0].id.clone();
+    let kind = Mutation::SetFieldKind {
+        block: epics.clone(),
+        field: title.clone(),
+        kind: FieldKind::Select,
+        several: true,
+    };
+    apply(&mut t.w, kind).unwrap();
+    let names = ["Billing", "Zebra"].map(|name| option(&mut t.w, &epics, &title, name));
+    let epic = row(&mut t.w, &epics);
+    set_cell(
+        &mut t.w,
+        &epics,
+        &epic,
+        &title,
+        Options(vec![names[0].clone()]),
+    );
+    let link = linked(&mut t, "Epic", &epics);
+    let (table, ticket) = (t.table.clone(), t.rows[0].clone());
+    set_cell(&mut t.w, &table, &ticket, &link, Links(vec![epic.clone()]));
+    let found = |t: &mut Tickets| {
+        let hits = t.w.search("Zebra", liquid_core::Found::Row, 9).unwrap();
+        hits.iter().any(|hit| hit.id.contains(ticket.as_str()))
+    };
+    assert!(!found(&mut t));
+    let add = Mutation::ChangeValues {
+        block: epics,
+        row: epic,
+        cells: Vec::new(),
+        values: vec![ValueChange {
+            field: title,
+            add: Options(vec![names[1].clone()]),
+            remove: Empty,
+        }],
+    };
+    apply(&mut t.w, add).unwrap();
+    assert!(found(&mut t));
+    t.w.undo(&owner()).unwrap();
+    assert!(!found(&mut t));
+}
+
+#[test]
 fn a_filter_that_does_not_fit_is_refused_and_only_a_view_leaves_it_out() {
     let mut t = tickets(&[&[0, 1], &[2], &[]]);
     let day = field(&mut t.w, &t.table.clone(), "Day", FieldKind::Date);
