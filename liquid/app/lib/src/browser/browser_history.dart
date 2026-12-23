@@ -8,13 +8,13 @@ const _maxTitle = 512;
 
 typedef BrowserVisit = ({Uri url, String? title, DateTime at});
 
-class BrowserHistory extends ChangeNotifier {
+class BrowserHistory() extends ChangeNotifier {
   final _visits = <BrowserVisit>[];
 
   int get length => _visits.length;
 
   List<BrowserVisit> get recent =>
-      List.unmodifiable(_visits.take(browserRecentShown));
+      .unmodifiable(_visits.take(browserRecentShown));
 
   void visit(Uri url, String? title, DateTime at) {
     if (url.toString().length > _maxUrl) return;
@@ -72,7 +72,7 @@ class BrowserHistory extends ChangeNotifier {
   }
 }
 
-class BrowserHistories {
+class BrowserHistories() {
   final _byProject = <String, BrowserHistory>{};
 
   Future<void> Function(Map<String, Object?> json)? saveTo;

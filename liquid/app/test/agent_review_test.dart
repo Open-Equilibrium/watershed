@@ -1,4 +1,3 @@
-import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/history.dart';
@@ -11,7 +10,7 @@ import 'history_test.dart' show entry, inHistory, you;
 import 'page_kit.dart';
 
 BridgeActor liquidAi(PageKit kit) =>
-    BridgeActor(kind: BridgeActorKind.agent, id: kit.workspace.builtInAgent);
+    BridgeActor(kind: .agent, id: kit.workspace.builtInAgent);
 
 BridgePending pendingOf(
   PageKit kit,
@@ -27,7 +26,7 @@ BridgePending pendingOf(
 );
 
 Future<void> announce(WidgetTester tester, PageKit kit) async {
-  kit.fake.announce(const BridgeResource(kind: BridgeResourceKind.reviews));
+  kit.fake.announce(const BridgeResource(kind: .reviews));
   await tester.pumpAndSettle();
 }
 
@@ -44,19 +43,12 @@ Future<PageKit> _reviewedTwoViews(WidgetTester tester) async {
       tabs: const [],
     ),
   );
-  kit.fake.announce(
-    BridgeResource(kind: BridgeResourceKind.views, page: kit.page),
-  );
+  kit.fake.announce(BridgeResource(kind: .views, page: kit.page));
   kit.fake.pending.add(pendingOf(kit, 'a2', 'Changed a cell of “Expenses”'));
   kit.fake.reviewMarksOf[kit.page] = BridgeReviewMarks(
     created: null,
     marks: [
-      BridgeReviewMark(
-        kind: BridgeReviewMarkKind.row,
-        action: 'a2',
-        block: table.block,
-        row: 'r1',
-      ),
+      BridgeReviewMark(kind: .row, action: 'a2', block: table.block, row: 'r1'),
     ],
   );
   await announce(tester, kit);
@@ -84,24 +76,15 @@ Future<(PageKit, BridgeView)> reviewedPage(
   kit.fake.reviewMarksOf[kit.page] = BridgeReviewMarks(
     created: null,
     marks: [
+      BridgeReviewMark(kind: .block, action: 'a1', block: text.block),
       BridgeReviewMark(
-        kind: BridgeReviewMarkKind.block,
-        action: 'a1',
-        block: text.block,
-      ),
-      BridgeReviewMark(
-        kind: BridgeReviewMarkKind.cell,
+        kind: .cell,
         action: 'a2',
         block: table,
         row: 'r1',
         field: 'amount',
       ),
-      if (removed)
-        BridgeReviewMark(
-          kind: BridgeReviewMarkKind.removed,
-          action: 'a2',
-          block: table,
-        ),
+      if (removed) BridgeReviewMark(kind: .removed, action: 'a2', block: table),
     ],
   );
   await announce(tester, kit);
@@ -203,13 +186,7 @@ void main() {
     kit.fake.pending.add(pendingOf(kit, 'a1', 'Added a Text Block'));
     kit.fake.reviewMarksOf[kit.page] = BridgeReviewMarks(
       created: null,
-      marks: [
-        BridgeReviewMark(
-          kind: BridgeReviewMarkKind.block,
-          action: 'a1',
-          block: first.block,
-        ),
-      ],
+      marks: [BridgeReviewMark(kind: .block, action: 'a1', block: first.block)],
     );
     await announce(tester, kit);
     final controller = tester
@@ -250,9 +227,7 @@ void main() {
       'the other View of that Table', (tester) async {
     final kit = await _reviewedTwoViews(tester);
     kit.fake.views[kit.page]!.removeAt(1);
-    kit.fake.announce(
-      BridgeResource(kind: BridgeResourceKind.views, page: kit.page),
-    );
+    kit.fake.announce(BridgeResource(kind: .views, page: kit.page));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
     expect(
@@ -270,19 +245,13 @@ void main() {
     kit.fake.pending.add(pendingOf(kit, 'a1', 'Added a Text Block'));
     kit.fake.reviewMarksOf[kit.page] = BridgeReviewMarks(
       created: null,
-      marks: [
-        BridgeReviewMark(
-          kind: BridgeReviewMarkKind.block,
-          action: 'a1',
-          block: text.block,
-        ),
-      ],
+      marks: [BridgeReviewMark(kind: .block, action: 'a1', block: text.block)],
     );
     await announce(tester, kit);
 
-    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    final mouse = await tester.createGesture(kind: .mouse);
     addTearDown(mouse.removePointer);
-    await mouse.addPointer(location: Offset.zero);
+    await mouse.addPointer(location: .zero);
     await mouse.moveTo(tester.getCenter(find.byKey(ValueKey(text.id))));
     await tester.pump(const Duration(seconds: 2));
     expect(find.textContaining('Changed by'), findsOneWidget);
@@ -296,13 +265,7 @@ void main() {
     kit.fake.pending.add(pendingOf(kit, 'a1', 'Added a Text Block'));
     kit.fake.reviewMarksOf[kit.page] = BridgeReviewMarks(
       created: null,
-      marks: [
-        BridgeReviewMark(
-          kind: BridgeReviewMarkKind.block,
-          action: 'a1',
-          block: text,
-        ),
-      ],
+      marks: [BridgeReviewMark(kind: .block, action: 'a1', block: text)],
     );
     await announce(tester, kit);
 

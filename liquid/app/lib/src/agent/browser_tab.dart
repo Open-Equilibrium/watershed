@@ -48,51 +48,32 @@ const browserInspectHint =
 void _endPickLater(BrowserPage page) =>
     unawaited(Future.microtask(page.cancelPick));
 
-class FocusBrowserAddressIntent extends Intent {
-  const FocusBrowserAddressIntent();
-}
+class const FocusBrowserAddressIntent() extends Intent;
 
-class BrowserTab extends StatefulWidget {
-  const BrowserTab({
-    super.key,
-    required this.page,
-    required this.remote,
-    this.relay,
-    required this.history,
-    required this.servers,
-    required this.onError,
-    required this.onInfo,
-    required this.onOpenInBrowser,
-    required this.onAnnotate,
-    this.saveCapture = saveBrowserCapture,
-    this.onAttach,
-    this.onReveal,
-    this.onFloat,
-    this.onMoveToServer,
-    this.defaults = const BrowserDefaults(),
-  });
-
-  final BrowserPage page;
-  final bool remote;
-  final SessionBackend? relay;
-  final BrowserHistory history;
-  final ValueListenable<List<BridgeLocalServer>> servers;
-  final ValueChanged<String> onError;
-  final ValueChanged<String> onInfo;
-  final ValueChanged<Uri> onOpenInBrowser;
-  final ValueChanged<BrowserPickSubmitted> onAnnotate;
-  final Future<String> Function(Uint8List png, Uri url) saveCapture;
-  final ValueChanged<String>? onAttach;
-  final ValueChanged<String>? onReveal;
-  final VoidCallback? onFloat;
-  final VoidCallback? onMoveToServer;
-  final BrowserDefaults defaults;
-
+class const BrowserTab({
+  super.key,
+  required final BrowserPage page,
+  required final bool remote,
+  final SessionBackend? relay,
+  required final BrowserHistory history,
+  required final ValueListenable<List<BridgeLocalServer>> servers,
+  required final ValueChanged<String> onError,
+  required final ValueChanged<String> onInfo,
+  required final ValueChanged<Uri> onOpenInBrowser,
+  required final ValueChanged<BrowserPickSubmitted> onAnnotate,
+  final Future<String> Function(Uint8List png, Uri url) saveCapture =
+      saveBrowserCapture,
+  final ValueChanged<String>? onAttach,
+  final ValueChanged<String>? onReveal,
+  final VoidCallback? onFloat,
+  final VoidCallback? onMoveToServer,
+  final BrowserDefaults defaults = const BrowserDefaults(),
+}) extends StatefulWidget {
   @override
   State<BrowserTab> createState() => _BrowserTabState();
 }
 
-class _BrowserTabState extends State<BrowserTab> {
+class _BrowserTabState() extends State<BrowserTab> {
   final _address = TextEditingController();
   final _focus = FocusNode(debugLabel: 'browser address');
   final _findText = TextEditingController();
@@ -198,7 +179,7 @@ class _BrowserTabState extends State<BrowserTab> {
         !status.loading &&
         status.failure == null &&
         (url.isScheme('http') || url.isScheme('https'))) {
-      widget.history.visit(url, status.title, DateTime.now());
+      widget.history.visit(url, status.title, .now());
     }
     setState(() {});
   }
@@ -287,17 +268,17 @@ class _BrowserTabState extends State<BrowserTab> {
 
   void _press(BrowserShortcut shortcut) {
     switch (shortcut) {
-      case BrowserShortcut.zoomIn:
+      case .zoomIn:
         unawaited(widget.page.zoomIn());
-      case BrowserShortcut.zoomOut:
+      case .zoomOut:
         unawaited(widget.page.zoomOut());
-      case BrowserShortcut.resetZoom:
+      case .resetZoom:
         unawaited(widget.page.resetZoom());
-      case BrowserShortcut.find:
+      case .find:
         _openFind();
-      case BrowserShortcut.reload:
+      case .reload:
         if (_status.url != null) _reload();
-      case BrowserShortcut.address:
+      case .address:
         _focusAddress();
     }
   }
@@ -412,14 +393,13 @@ class _BrowserTabState extends State<BrowserTab> {
   }
 
   KeyEventResult _key(FocusNode node, KeyEvent event) {
-    if (event is! KeyDownEvent ||
-        event.logicalKey != LogicalKeyboardKey.escape) {
-      return KeyEventResult.ignored;
+    if (event is! KeyDownEvent || event.logicalKey != .escape) {
+      return .ignored;
     }
     _showPageAddress();
     _focus.unfocus();
     unawaited(widget.page.focus());
-    return KeyEventResult.handled;
+    return .handled;
   }
 
   @override
@@ -456,11 +436,11 @@ class _BrowserTabState extends State<BrowserTab> {
           ...Fixed.browserFind.bind([_openFind]),
           if (url != null) ...Fixed.browserReload.bind([_refresh]),
           if (widget.page.picking)
-            const SingleActivator(LogicalKeyboardKey.escape): () =>
+            const SingleActivator(.escape): () =>
                 unawaited(widget.page.cancelPick()),
         },
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+          crossAxisAlignment: .stretch,
           children: [
             Stack(
               children: [
@@ -733,15 +713,13 @@ class _BrowserTabState extends State<BrowserTab> {
   }
 }
 
-class _LoadingLine extends StatelessWidget {
-  const _LoadingLine();
-
+class const _LoadingLine() extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final still = MediaQuery.disableAnimationsOf(context);
     return TweenAnimationBuilder<double>(
       tween: Tween<double>(begin: still ? 0.9 : 0.04, end: 0.9),
-      duration: still ? Duration.zero : const Duration(milliseconds: 5300),
+      duration: still ? .zero : const Duration(milliseconds: 5300),
       curve: const Cubic(0.1, 0.5, 0.2, 1),
       builder: (context, value, _) => LinearProgressIndicator(
         key: const Key('browser progress'),
@@ -758,14 +736,11 @@ const openInServerBrowser = "Open in the agent host's browser";
 
 const browserSeparateNote = 'This page is open in a separate preview window.';
 
-class BrowserOffers extends StatelessWidget {
-  const BrowserOffers({super.key, required this.page});
-
-  final BrowserPage page;
-
+class const BrowserOffers({super.key, required final BrowserPage page})
+    extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
+    crossAxisAlignment: .stretch,
     spacing: WsMetrics.space2,
     children: [
       for (final offer in page.offers)
@@ -779,22 +754,19 @@ class BrowserOffers extends StatelessWidget {
   );
 }
 
-class BrowserPageView extends StatelessWidget {
-  const BrowserPageView({super.key, required this.page});
-
-  final BrowserPage page;
-
+class const BrowserPageView({super.key, required final BrowserPage page})
+    extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: page,
     builder: (context, _) => page.separate
         ? Center(
             child: Column(
-              mainAxisSize: MainAxisSize.min,
+              mainAxisSize: .min,
               children: [
                 Text(
                   browserSeparateNote,
-                  textAlign: TextAlign.center,
+                  textAlign: .center,
                   style: TextStyle(color: context.ws.textMuted),
                 ),
                 const SizedBox(height: WsMetrics.space2),

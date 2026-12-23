@@ -61,16 +61,16 @@ List<CommandAction> shellActions(
     label: label,
     keys: keys.label(command),
     disabled: null,
-    searched: command != Command.filePicker,
+    searched: command != .filePicker,
     run: () async => actions[command]!(),
   );
   return [
     if (actions.containsKey(Command.filePicker))
-      action(LucideIcons.file, 'Go to file', Command.filePicker),
-    action(LucideIcons.arrowLeft, 'Go back', Command.goBack),
-    action(LucideIcons.arrowRight, 'Go forward', Command.goForward),
-    action(LucideIcons.arrowRight, 'Focus next area', Command.nextArea),
-    action(LucideIcons.arrowLeft, 'Focus previous area', Command.previousArea),
+      action(LucideIcons.file, 'Go to file', .filePicker),
+    action(LucideIcons.arrowLeft, 'Go back', .goBack),
+    action(LucideIcons.arrowRight, 'Go forward', .goForward),
+    action(LucideIcons.arrowRight, 'Focus next area', .nextArea),
+    action(LucideIcons.arrowLeft, 'Focus previous area', .previousArea),
     (
       icon: LucideIcons.palette,
       label: 'Change theme',
@@ -157,10 +157,10 @@ List<CommandAction> threadActions(
         thread.restartSession,
       ),
     if (state.otherGitHosts.any) ...[
-      page(LucideIcons.gitPullRequest, 'Pull requests', AgentPage.pullRequests),
-      page(LucideIcons.circleDot, 'Issues', AgentPage.issues),
+      page(LucideIcons.gitPullRequest, 'Pull requests', .pullRequests),
+      page(LucideIcons.circleDot, 'Issues', .issues),
     ],
-    page(LucideIcons.gitBranch, 'Workflows', AgentPage.workflows),
+    page(LucideIcons.gitBranch, 'Workflows', .workflows),
     if (gitThread && !thread.draft && status?.pullRequest != null)
       action(
         LucideIcons.gitPullRequest,

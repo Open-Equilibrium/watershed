@@ -11,25 +11,15 @@ import 'draft_context.dart';
 
 typedef StashedFile = ({String name, bool image, Uint8List bytes});
 
-class StashedPrompt {
-  StashedPrompt({
-    required this.stashedMs,
-    required this.prompt,
-    this.files = const [],
-    this.reply,
-    this.reviews = const [],
-    this.annotations = const [],
-    this.threads = const [],
-  });
-
-  final int stashedMs;
-  final String prompt;
-  final List<StashedFile> files;
-  final AssistantCitation? reply;
-  final List<BridgeReviewComment> reviews;
-  final List<PageAnnotation> annotations;
-  final List<BridgeThreadReference> threads;
-
+class StashedPrompt({
+  required final int stashedMs,
+  required final String prompt,
+  final List<StashedFile> files = const [],
+  final AssistantCitation? reply,
+  final List<BridgeReviewComment> reviews = const [],
+  final List<PageAnnotation> annotations = const [],
+  final List<BridgeThreadReference> threads = const [],
+}) {
   Iterable<Uint8List> get _contents => [
     for (final file in files) file.bytes,
     for (final entry in annotations) ?entry.screenshot,
@@ -101,9 +91,7 @@ class StashedPrompt {
           final size = json['size'];
           annotations.add((
             annotation: annotation,
-            screenshot: size is int
-                ? Uint8List.sublistView(text, at, at += size)
-                : null,
+            screenshot: size is int ? .sublistView(text, at, at += size) : null,
           ));
         }
         if (at != text.length) return null;
@@ -134,15 +122,15 @@ class StashedPrompt {
 
 List<Object?> _list(Object? json) => json is List<Object?> ? json : const [];
 
-class PromptStash extends ValueNotifier<List<StashedPrompt>> {
-  PromptStash([this._store]) : super(const []);
+class PromptStash([final Future<LiquidPrivateText> Function()? _store])
+    extends ValueNotifier<List<StashedPrompt>> {
+  this : super(const []);
 
   static const prefix = 'stash-';
   static const most = 100;
   static const mostBytes = 100 * 1024 * 1024;
   static const mostTotalBytes = 200 * 1024 * 1024;
 
-  final Future<LiquidPrivateText> Function()? _store;
   final _names = <StashedPrompt, String>{};
 
   Future<void> ready() async => _store?.call();

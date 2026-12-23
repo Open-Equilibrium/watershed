@@ -29,9 +29,9 @@ extension _TableBlockData on _TableBlockState {
       };
 
   BridgeField? get _grouping => switch (_database) {
-    final database?
-        when !widget.fullPage && _tab.layout == BridgeLayout.table =>
-      _groupOf(database),
+    final database? when !widget.fullPage && _tab.layout == .table => _groupOf(
+      database,
+    ),
     _ => null,
   };
 
@@ -52,12 +52,7 @@ extension _TableBlockData on _TableBlockState {
 
   Future<BridgeApplied> _addFieldWrite(String text, BridgeFieldKind kind) =>
       _table.write(
-        _table.change(
-          BridgeMutationKind.addField,
-          text: text,
-          fieldKind: kind,
-          last: true,
-        ),
+        _table.change(.addField, text: text, fieldKind: kind, last: true),
       );
 
   Future<void> _setCell(
@@ -78,10 +73,9 @@ extension _TableBlockData on _TableBlockState {
   Future<void> _readLinks(BridgeDatabase? database) async {
     for (final field in database?.fields ?? const <BridgeField>[]) {
       final target = field.link;
-      if (field.kind != BridgeFieldKind.link || target == null) continue;
-      final shown = (await _state.read(
-        query(BridgeQueryKind.database, block: target),
-      )).database;
+      if (field.kind != .link || target == null) continue;
+      final shown = (await _state.read(query(.database, block: target)))
+          .database;
       if (shown == null) continue;
       _linkedFields[field.id] = linkedSuggestions(shown);
     }
@@ -92,12 +86,8 @@ extension _TableBlockData on _TableBlockState {
     try {
       final answer = await _state.read(
         _overTables
-            ? query(
-                BridgeQueryKind.joinedTables,
-                page: _page,
-                view: widget.view.id,
-              )
-            : query(BridgeQueryKind.database, block: _block),
+            ? query(.joinedTables, page: _page, view: widget.view.id)
+            : query(.database, block: _block),
       );
       if (!mounted || read != _reads) return;
       final joined = answer.joined;

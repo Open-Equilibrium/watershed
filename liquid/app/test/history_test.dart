@@ -1,17 +1,15 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/history.dart';
-import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/settings_page.dart';
 
 import 'fake_workspace.dart';
 import 'page_kit.dart';
 import 'focus_kit.dart';
 
-const you = BridgeActor(kind: BridgeActorKind.person, id: 'benni');
+const you = BridgeActor(kind: .person, id: 'benni');
 
 BridgeEntry entry(
   String id,
@@ -32,7 +30,7 @@ BridgeEntry entry(
   at: DateTime.now().millisecondsSinceEpoch,
   actor: actor,
   approver: approver,
-  origin: BridgeOrigin.app,
+  origin: .app,
   allowedBy: 'Can manage',
   title: title,
   page: page,
@@ -65,14 +63,10 @@ FakeWorkspace copyOf(PageKit kit, String text, [void Function()? onDispose]) =>
       ..paraStyles.addAll(kit.fake.paraStyles)
       ..texts.addAll({
         for (final view in kit.fake.views[kit.page]!)
-          if (view.kind == BridgeBlockKind.section) view.block: marker + text,
+          if (view.kind == .section) view.block: marker + text,
       });
 
-class _Watch extends FakeWorkspace {
-  _Watch(this.onDispose);
-
-  final void Function()? onDispose;
-
+class _Watch(final void Function()? onDispose) extends FakeWorkspace {
   @override
   void dispose() {
     onDispose?.call();
@@ -118,10 +112,7 @@ void main() {
         entry(
           'p1',
           'Added the Page “Trips”',
-          actor: BridgeActor(
-            kind: BridgeActorKind.agent,
-            id: kit.workspace.builtInAgent,
-          ),
+          actor: BridgeActor(kind: .agent, id: kit.workspace.builtInAgent),
           approver: you,
         ),
       );
@@ -189,7 +180,7 @@ void main() {
     kit.workspace.notify = (level, text, {undo, open}) => notices.add(text);
     await tester.tap(find.text('Revert'));
     await tester.pump();
-    await key(tester, LogicalKeyboardKey.escape);
+    await key(tester, .escape);
     expectNone(find.text('Revert “Edited text on “Budget””?'));
     kit.fake.entries.insert(
       0,
@@ -214,7 +205,7 @@ void main() {
     kit.workspace.notify = (level, text, {undo, open}) => notices.add(text);
     await tester.tap(find.text('Revert'));
     await tester.pump();
-    await key(tester, LogicalKeyboardKey.escape);
+    await key(tester, .escape);
     kit.fake.revertGate!.complete();
     await tester.pumpAndSettle();
     expect(kit.fake.reverted, [
@@ -244,12 +235,12 @@ void main() {
     final kit = PageKit();
     await kit.show(tester, const [TextPart('October')]);
     await tap(tester, section(0));
-    await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
-    await tester.sendKeyEvent(LogicalKeyboardKey.keyZ);
-    await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
-    await tester.sendKeyEvent(LogicalKeyboardKey.keyZ);
-    await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
-    await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
+    await tester.sendKeyDownEvent(.metaLeft);
+    await tester.sendKeyEvent(.keyZ);
+    await tester.sendKeyDownEvent(.shiftLeft);
+    await tester.sendKeyEvent(.keyZ);
+    await tester.sendKeyUpEvent(.shiftLeft);
+    await tester.sendKeyUpEvent(.metaLeft);
     await tester.pumpAndSettle();
     expect((kit.fake.undos, kit.fake.redos), (1, 1));
   });
@@ -350,7 +341,7 @@ void main() {
   ) async {
     final kit = PageKit();
     await kit.show(tester, const [TextPart('October')]);
-    await chord(tester, LogicalKeyboardKey.metaLeft, LogicalKeyboardKey.comma);
+    await chord(tester, .metaLeft, .comma);
     expectOne(find.byType(SettingsPage));
 
     await tester.pumpWidget(const SizedBox());

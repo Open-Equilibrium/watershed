@@ -52,7 +52,7 @@ void main() {
     expect((image.width, image.height), (2, 1));
     expect(calls.last.method, 'render');
     expect(calls.last.arguments, {'id': 7, 'page': 1, 'width': 2});
-    final pixels = await image.toByteData(format: ui.ImageByteFormat.rawRgba);
+    final pixels = await image.toByteData(format: .rawRgba);
     expect(pixels!.buffer.asUint8List(), [255, 0, 0, 255, 0, 0, 255, 255]);
   });
 
@@ -109,7 +109,7 @@ void main() {
 
     Future<Uint8List> read(int start, int length) async {
       ranges.add((start, length));
-      return Uint8List.sublistView(file, start, start + length);
+      return .sublistView(file, start, start + length);
     }
 
     Object? readerReply(MethodCall call) => switch (call.method) {

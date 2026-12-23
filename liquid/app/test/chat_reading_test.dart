@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/thread.dart';
 import 'package:liquid/src/agent/chat_view.dart';
@@ -14,7 +13,7 @@ import 'fake_backend.dart';
 import 'focus_kit.dart';
 
 final _toEnd = find.byKey(const Key('scroll to end'));
-final _streamed = item(900, BridgeItemKind.assistantMessage);
+final _streamed = item(900, .assistantMessage);
 
 void main() {
   setUp(readPlainMarkdown);
@@ -37,12 +36,12 @@ void main() {
   Future<void> streamMore(
     ChatBench chat, [
     String text = '\n\nMore\n\ntext\n\nfollows.',
-  ]) => chat.emit(BridgeEventKind.contentDelta, item: _streamed, text: text);
+  ]) => chat.emit(.contentDelta, item: _streamed, text: text);
 
   Future<void> addRow(ChatBench chat) => chat.emit(
-    BridgeEventKind.itemStarted,
+    .itemStarted,
     turn: 40,
-    item: item(901, BridgeItemKind.assistantMessage),
+    item: item(901, .assistantMessage),
     text: '',
   );
 
@@ -106,7 +105,7 @@ void main() {
       expectHeld('a reply grew');
       await addRow(chat);
       expectHeld('a row arrived');
-      await chat.setTurns([turnOf(40, status: BridgeTurnStatus.aborted)]);
+      await chat.setTurns([turnOf(40, status: .aborted)]);
       expectHeld('the working row went away');
       await chat.setTurns([runningTurn(40)]);
       expectHeld('the working row appeared');
@@ -162,7 +161,7 @@ void main() {
     await chat.wheel(-200);
     final expectHeld = holding(tester, find.text('Message 36'));
     await chat.type('Later');
-    await chat.press(LogicalKeyboardKey.enter);
+    await chat.press(.enter);
     expectHeld('a message was queued');
     await chat.enter('Go on');
     expectNone(_toEnd);
@@ -187,7 +186,7 @@ void main() {
 
     await tap(tester, find.byKey(const Key('minimap mark')).at(4));
     await expectShown('Message 5');
-    await chat.press(LogicalKeyboardKey.keyF);
+    await chat.press(.keyF);
     await tester.enterText(
       find.descendant(
         of: find.byType(DocumentFind),
@@ -208,9 +207,7 @@ void main() {
     expectHeld('text arrived');
     await chat.wheel(-10);
     expectOne(_toEnd);
-    chat.session.emit(
-      event(BridgeEventKind.itemCompleted, 9, item: _streamed, text: 'Done.'),
-    );
+    chat.session.emit(event(.itemCompleted, 9, item: _streamed, text: 'Done.'));
     await tester.pump();
     await tester.pump();
     expectHeld('the reply got shorter');

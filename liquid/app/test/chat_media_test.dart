@@ -1,5 +1,4 @@
 import 'dart:convert';
-import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -7,7 +6,6 @@ import 'package:liquid/src/agent/media_page.dart';
 import 'package:liquid/src/agent/media_tile.dart';
 import 'package:liquid/src/agent/sealed_page.dart';
 import 'package:liquid/src/rust/api/attachments.dart';
-import 'package:liquid/src/rust/api/events.dart';
 import 'package:liquid/src/rust/api/files.dart';
 import 'package:liquid/src/rust/api/markdown.dart';
 import 'package:liquid/src/workspace/markdown_view.dart';
@@ -19,7 +17,7 @@ import 'focus_kit.dart';
 
 BridgeAttachment _file(String id, String name, String mimeType) =>
     BridgeAttachment(
-      kind: BridgeAttachmentKind.file,
+      kind: .file,
       id: id,
       name: name,
       shown: name,
@@ -84,7 +82,7 @@ void main() {
         chatItem(
           item(
             1,
-            BridgeItemKind.userMessage,
+            .userMessage,
             ended: true,
             files: [
               _file('s', 'memo.mp3', 'audio/mpeg'),
@@ -131,7 +129,7 @@ void main() {
   testWidgets('sound and video in a reply play from the host; one elsewhere or '
       'that cannot be read says so', (tester) async {
     BridgePasted media(String source, String name) => BridgePasted(
-      kind: BridgePastedKind.image,
+      kind: .image,
       paragraph: plainMarkdown('x', true).first.paragraph,
       language: '',
       text: name,
@@ -145,11 +143,7 @@ void main() {
     final chat = await showChat(
       tester,
       transcript: [
-        chatItem(
-          item(1, BridgeItemKind.assistantMessage, ended: true),
-          1,
-          'media',
-        ),
+        chatItem(item(1, .assistantMessage, ended: true), 1, 'media'),
       ],
       prepare: (host) => host.session.media['out/demo.mp4'] = _asset('clip'),
     );
@@ -169,7 +163,7 @@ void main() {
     final pickFiles = MediaPlatform.pickFiles;
     addTearDown(() => MediaPlatform.pickFiles = pickFiles);
     MediaPlatform.pickFiles = () async => [
-      MediaSource.bytes('memo.mp3', Uint8List.fromList(utf8.encode('tone'))),
+      .bytes('memo.mp3', .fromList(utf8.encode('tone'))),
     ];
     final chat = await showChat(tester);
     await chat.attachFiles();

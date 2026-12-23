@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../controls.dart';
 import '../rust/api/workflows.dart';
@@ -15,26 +14,19 @@ import 'page_notice.dart';
 final _script = RegExp(r'\.(ts|mts|js|mjs)$');
 final _version = RegExp(r'@\d+$');
 
-class WorkflowDefinitionsView extends StatefulWidget {
-  const WorkflowDefinitionsView({
-    super.key,
-    required this.host,
-    required this.file,
-    required this.onOpen,
-    required this.drafts,
-  });
-
-  final HostBackend host;
-  final String? file;
-  final ValueChanged<String?> onOpen;
-  final Map<String, String> drafts;
-
+class const WorkflowDefinitionsView({
+  super.key,
+  required final HostBackend host,
+  required final String? file,
+  required final ValueChanged<String?> onOpen,
+  required final Map<String, String> drafts,
+}) extends StatefulWidget {
   @override
   State<WorkflowDefinitionsView> createState() =>
       _WorkflowDefinitionsViewState();
 }
 
-class _WorkflowDefinitionsViewState extends State<WorkflowDefinitionsView> {
+class _WorkflowDefinitionsViewState() extends State<WorkflowDefinitionsView> {
   BridgeWorkflowDefinitions? _files;
   String? _error;
   int _reads = 0;
@@ -136,13 +128,10 @@ class _WorkflowDefinitionsViewState extends State<WorkflowDefinitionsView> {
     final files = _files;
     if (files == null) {
       return _error == null
-          ? const PageNotice(
-              'Loading the workflow files…',
-              align: TextAlign.center,
-            )
+          ? const PageNotice('Loading the workflow files…', align: .center)
           : PageNotice(
               'Could not read the workflow files. $_error',
-              align: TextAlign.center,
+              align: .center,
             );
     }
     final refusal = _refusal != null && _refusal!.at == widget.file
@@ -171,7 +160,7 @@ class _WorkflowDefinitionsViewState extends State<WorkflowDefinitionsView> {
     if (widget.file case final name?) {
       final shown = files.files.where((file) => file.name == name).firstOrNull;
       return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+        crossAxisAlignment: .stretch,
         children: [
           ...between,
           Expanded(
@@ -196,7 +185,7 @@ class _WorkflowDefinitionsViewState extends State<WorkflowDefinitionsView> {
     final ws = context.ws;
     final muted = smallStyle(ws.textMuted);
     return ListView(
-      padding: const EdgeInsets.all(WsMetrics.space4),
+      padding: const .all(WsMetrics.space4),
       children: [
         ...between,
         Row(
@@ -218,9 +207,7 @@ class _WorkflowDefinitionsViewState extends State<WorkflowDefinitionsView> {
                       Expanded(
                         child: CallbackShortcuts(
                           bindings: {
-                            const SingleActivator(
-                              LogicalKeyboardKey.escape,
-                            ): () =>
+                            const SingleActivator(.escape): () =>
                                 setState(() => _naming = false),
                           },
                           child: TextField(
@@ -257,7 +244,7 @@ class _WorkflowDefinitionsViewState extends State<WorkflowDefinitionsView> {
         if (files.files.isEmpty)
           const PageNotice(
             'No workflows yet. Make the first file here, or ask an agent to write one in that folder.',
-            align: TextAlign.center,
+            align: .center,
           )
         else
           DecoratedBox(
@@ -274,22 +261,20 @@ class _WorkflowDefinitionsViewState extends State<WorkflowDefinitionsView> {
   }
 }
 
-class _FileRow extends StatelessWidget {
-  const _FileRow({required this.file, required this.onTap});
-
-  final BridgeWorkflowFile file;
-  final VoidCallback onTap;
-
+class const _FileRow({
+  required final BridgeWorkflowFile file,
+  required final VoidCallback onTap,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
     return Material(
-      type: MaterialType.transparency,
+      type: .transparency,
       child: InkWell(
         onTap: onTap,
         hoverColor: ws.hover,
         child: Padding(
-          padding: const EdgeInsets.symmetric(
+          padding: const .symmetric(
             horizontal: WsMetrics.space3,
             vertical: WsMetrics.space2,
           ),
@@ -299,11 +284,11 @@ class _FileRow extends StatelessWidget {
               Icon(LucideIcons.filePlus, size: 16, color: ws.textMuted),
               Expanded(
                 child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                  crossAxisAlignment: .start,
                   children: [
                     Text(
                       file.shownName,
-                      overflow: TextOverflow.ellipsis,
+                      overflow: .ellipsis,
                       style: compactStyle(ws.text).mono,
                     ),
                     Text(
@@ -312,7 +297,7 @@ class _FileRow extends StatelessWidget {
                           : file.workflows
                                 .map((tag) => tag.replaceFirst(_version, ''))
                                 .join(', '),
-                      overflow: TextOverflow.ellipsis,
+                      overflow: .ellipsis,
                       style: smallStyle(ws.textMuted),
                     ),
                   ],
@@ -331,29 +316,20 @@ class _FileRow extends StatelessWidget {
   }
 }
 
-class _Editor extends StatefulWidget {
-  const _Editor({
-    super.key,
-    required this.name,
-    required this.source,
-    required this.onDisk,
-    required this.onSave,
-    required this.onDelete,
-    required this.drafts,
-  });
-
-  final Map<String, String> drafts;
-  final String name;
-  final String source;
-  final List<BridgeWorkflowProblem> onDisk;
-  final Future<BridgeWorkflowWrite> Function(String source) onSave;
-  final Future<void> Function()? onDelete;
-
+class const _Editor({
+  super.key,
+  required final String name,
+  required final String source,
+  required final List<BridgeWorkflowProblem> onDisk,
+  required final Future<BridgeWorkflowWrite> Function(String source) onSave,
+  required final Future<void> Function()? onDelete,
+  required final Map<String, String> drafts,
+}) extends StatefulWidget {
   @override
   State<_Editor> createState() => _EditorState();
 }
 
-class _EditorState extends State<_Editor> {
+class _EditorState() extends State<_Editor> {
   late final _text = TextEditingController(
     text: widget.drafts[widget.name] ?? widget.source,
   );
@@ -438,14 +414,14 @@ class _EditorState extends State<_Editor> {
         : null;
     return CallbackShortcuts(
       bindings: {
-        const SingleActivator(LogicalKeyboardKey.keyS, meta: true): _save,
-        const SingleActivator(LogicalKeyboardKey.keyS, control: true): _save,
+        const SingleActivator(.keyS, meta: true): _save,
+        const SingleActivator(.keyS, control: true): _save,
       },
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+        crossAxisAlignment: .stretch,
         children: [
           Padding(
-            padding: const EdgeInsets.symmetric(
+            padding: const .symmetric(
               horizontal: WsMetrics.space4,
               vertical: WsMetrics.space2,
             ),
@@ -490,13 +466,13 @@ class _EditorState extends State<_Editor> {
             ),
           Expanded(
             child: Padding(
-              padding: const EdgeInsets.all(WsMetrics.space4),
+              padding: const .all(WsMetrics.space4),
               child: TextField(
                 key: const ValueKey('workflow source'),
                 controller: _text,
                 expands: true,
                 maxLines: null,
-                textAlignVertical: TextAlignVertical.top,
+                textAlignVertical: .top,
                 style: TextStyle(
                   fontSize: WsMetrics.fsMono,
                   color: ws.text,
@@ -511,25 +487,24 @@ class _EditorState extends State<_Editor> {
   }
 }
 
-class ProblemList extends StatelessWidget {
-  const ProblemList({super.key, required this.title, required this.problems});
-
-  final String title;
-  final List<BridgeWorkflowProblem> problems;
-
+class const ProblemList({
+  super.key,
+  required final String title,
+  required final List<BridgeWorkflowProblem> problems,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
     final style = smallStyle(ws.text);
     return Container(
-      margin: const EdgeInsets.symmetric(
+      margin: const .symmetric(
         horizontal: WsMetrics.space4,
         vertical: WsMetrics.space2,
       ),
-      padding: const EdgeInsets.all(WsMetrics.space3),
+      padding: const .all(WsMetrics.space3),
       decoration: roundedBox(ws.dangerSubtle),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: .start,
         spacing: WsMetrics.space1,
         children: [
           Text(title, style: style.copyWith(fontWeight: WsMetrics.fwMedium)),

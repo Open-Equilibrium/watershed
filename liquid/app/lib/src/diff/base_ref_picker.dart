@@ -43,22 +43,14 @@ List<BaseRefChoice> baseRefChoices(List<BridgeRef> refs) {
 
 typedef _Chosen = ({String? ref});
 
-class BaseRefPicker extends StatelessWidget {
-  const BaseRefPicker({
-    super.key,
-    required this.head,
-    required this.base,
-    required this.chosen,
-    required this.loadRefs,
-    required this.onChoose,
-  });
-
-  final String head;
-  final String base;
-  final String? chosen;
-  final Future<List<BridgeRef>> Function(String query) loadRefs;
-  final ValueChanged<String?> onChoose;
-
+class const BaseRefPicker({
+  super.key,
+  required final String head,
+  required final String base,
+  required final String? chosen,
+  required final Future<List<BridgeRef>> Function(String query) loadRefs,
+  required final ValueChanged<String?> onChoose,
+}) extends StatelessWidget {
   Future<void> _pick(BuildContext context) async {
     final picked = await showOwnedDialog<_Chosen>(
       context: context,
@@ -72,16 +64,11 @@ class BaseRefPicker extends StatelessWidget {
   Widget build(BuildContext context) {
     final muted = smallStyle(context.ws.textMuted);
     return Row(
-      mainAxisSize: MainAxisSize.min,
+      mainAxisSize: .min,
       children: [
         if (head.isNotEmpty) ...[
           Flexible(
-            child: Text(
-              head,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: muted,
-            ),
+            child: Text(head, maxLines: 1, overflow: .ellipsis, style: muted),
           ),
           const SizedBox(width: WsMetrics.space2),
         ],
@@ -91,7 +78,7 @@ class BaseRefPicker extends StatelessWidget {
           child: Tooltip(
             message: 'Change the base to compare with',
             child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
+              behavior: .opaque,
               onTap: () => unawaited(_pick(context)),
               child: MenuTrigger(base),
             ),
@@ -102,17 +89,15 @@ class BaseRefPicker extends StatelessWidget {
   }
 }
 
-class _BaseRefDialog extends StatefulWidget {
-  const _BaseRefDialog({required this.chosen, required this.loadRefs});
-
-  final String? chosen;
-  final Future<List<BridgeRef>> Function(String query) loadRefs;
-
+class const _BaseRefDialog({
+  required final String? chosen,
+  required final Future<List<BridgeRef>> Function(String query) loadRefs,
+}) extends StatefulWidget {
   @override
   State<_BaseRefDialog> createState() => _BaseRefDialogState();
 }
 
-class _BaseRefDialogState extends State<_BaseRefDialog> {
+class _BaseRefDialogState() extends State<_BaseRefDialog> {
   var _query = '';
   var _reads = 0;
   List<BaseRefChoice>? _choices;
@@ -190,15 +175,15 @@ class _BaseRefDialogState extends State<_BaseRefDialog> {
         key: const Key('base ref picker'),
         backgroundColor: ws.surface,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(WsMetrics.radius),
+          borderRadius: .circular(WsMetrics.radius),
         ),
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 360, maxHeight: 420),
           child: Padding(
-            padding: const EdgeInsets.all(WsMetrics.space2),
+            padding: const .all(WsMetrics.space2),
             child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+              mainAxisSize: .min,
+              crossAxisAlignment: .stretch,
               children: [
                 Flexible(
                   child: SingleChildScrollView(
@@ -206,9 +191,7 @@ class _BaseRefDialogState extends State<_BaseRefDialog> {
                       count: choices.length + (automatic ? 1 : 0),
                       headings: const {},
                       header: Padding(
-                        padding: const EdgeInsets.only(
-                          bottom: WsMetrics.space2,
-                        ),
+                        padding: const .only(bottom: WsMetrics.space2),
                         child: TextField(
                           autofocus: true,
                           onChanged: (text) {
@@ -235,7 +218,7 @@ class _BaseRefDialogState extends State<_BaseRefDialog> {
                                   (choice.local?.name == widget.chosen ||
                                       choice.remote?.name == widget.chosen);
                         return Padding(
-                          padding: const EdgeInsets.symmetric(
+                          padding: const .symmetric(
                             horizontal: WsMetrics.space3,
                             vertical: WsMetrics.space2,
                           ),
@@ -246,7 +229,7 @@ class _BaseRefDialogState extends State<_BaseRefDialog> {
                                 child: Text(
                                   choice?.label ?? 'Automatic',
                                   maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
+                                  overflow: .ellipsis,
                                   style: compactStyle(
                                     ws.text,
                                     held ? WsMetrics.fwSemibold : null,
@@ -263,7 +246,7 @@ class _BaseRefDialogState extends State<_BaseRefDialog> {
                 ),
                 if (note != null)
                   Padding(
-                    padding: const EdgeInsets.all(WsMetrics.space3),
+                    padding: const .all(WsMetrics.space3),
                     child: Text(note, style: smallStyle(ws.textMuted)),
                   ),
               ],

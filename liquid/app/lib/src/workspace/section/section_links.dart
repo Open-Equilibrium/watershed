@@ -108,7 +108,7 @@ bool get linkModifierHeld {
       keys.isAltPressed;
 }
 
-abstract final class Links {
+abstract final class Links() {
   static bool Function(Uri url)? inApp;
 
   static bool openedInApp(String url) {
@@ -157,17 +157,15 @@ Future<LinkChoice?> pickLink(
   builder: (_) => _LinkDialog(title: title, url: url),
 );
 
-class _LinkDialog extends StatefulWidget {
-  const _LinkDialog({required this.title, required this.url});
-
-  final String? title;
-  final String url;
-
+class const _LinkDialog({
+  required final String? title,
+  required final String url,
+}) extends StatefulWidget {
   @override
   State<_LinkDialog> createState() => _LinkDialogState();
 }
 
-class _LinkDialogState extends State<_LinkDialog> {
+class _LinkDialogState() extends State<_LinkDialog> {
   late final _title = TextEditingController(text: widget.title);
   late final _address = TextEditingController(text: widget.url);
   final _addressFocus = FocusNode(debugLabel: 'Link address');
@@ -240,20 +238,13 @@ class _LinkDialogState extends State<_LinkDialog> {
   );
 }
 
-class LinkCard extends StatelessWidget {
-  const LinkCard({
-    super.key,
-    required this.url,
-    required this.onEdit,
-    required this.onEnter,
-    required this.onExit,
-  });
-
-  final String url;
-  final VoidCallback onEdit;
-  final VoidCallback onEnter;
-  final VoidCallback onExit;
-
+class const LinkCard({
+  super.key,
+  required final String url,
+  required final VoidCallback onEdit,
+  required final VoidCallback onEnter,
+  required final VoidCallback onExit,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
@@ -261,12 +252,12 @@ class LinkCard extends StatelessWidget {
       onEnter: (_) => onEnter(),
       onExit: (_) => onExit(),
       child: FloatingPanel(
-        padding: const EdgeInsets.symmetric(
+        padding: const .symmetric(
           horizontal: WsMetrics.space2,
           vertical: WsMetrics.space1,
         ),
         child: Row(
-          mainAxisSize: MainAxisSize.min,
+          mainAxisSize: .min,
           children: [
             Icon(
               url.startsWith(pageLink)
@@ -281,7 +272,7 @@ class LinkCard extends StatelessWidget {
               child: Text(
                 url,
                 maxLines: 1,
-                overflow: TextOverflow.ellipsis,
+                overflow: .ellipsis,
                 style: compactStyle(ws.textMuted),
               ),
             ),

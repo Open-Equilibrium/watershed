@@ -15,25 +15,18 @@ import 'row_popover.dart';
 import 'table_data.dart';
 import 'table_groups.dart';
 
-abstract class CardLayout extends StatefulWidget {
-  const CardLayout({
-    super.key,
-    required this.data,
-    required this.tab,
-    required this.revision,
-    required this.inputs,
-    this.height,
-  });
-
-  final TableData data;
-  final BridgeTab tab;
-  final int revision;
-  final Listenable inputs;
-  final double? height;
+abstract class const CardLayout({
+  super.key,
+  required final TableData data,
+  required final BridgeTab tab,
+  required final int revision,
+  required final Listenable inputs,
+  final double? height,
+}) extends StatefulWidget {
   BridgeField? get field;
 }
 
-abstract class CardLayoutState<T extends CardLayout> extends State<T> {
+abstract class CardLayoutState<T extends CardLayout>() extends State<T> {
   String? openRow;
 
   JoinedData? get joined => switch (widget.data) {
@@ -99,11 +92,7 @@ abstract class CardLayoutState<T extends CardLayout> extends State<T> {
       id: ?value,
       for (final filter in widget.tab.filters)
         if (filter
-            case BridgeFilter(
-              :final field,
-              value: final shown?,
-              matches: BridgeMatch.is_,
-            )
+            case BridgeFilter(:final field, value: final shown?, matches: .is_)
             when field != id)
           field: shown,
     };
@@ -133,17 +122,17 @@ abstract class CardLayoutState<T extends CardLayout> extends State<T> {
   }
 
   KeyEventResult _cardKey(BridgeRow row, KeyEvent event) {
-    if (event is! KeyDownEvent) return KeyEventResult.ignored;
-    if (Keymap.of(context).pressed(event, Command.openRowInNewTab)) {
+    if (event is! KeyDownEvent) return .ignored;
+    if (Keymap.of(context).pressed(event, .openRowInNewTab)) {
       unawaited(widget.data.open(row));
-      return KeyEventResult.handled;
+      return .handled;
     }
-    if (event.logicalKey == LogicalKeyboardKey.enter &&
+    if (event.logicalKey == .enter &&
         !HardwareKeyboard.instance.isMetaPressed) {
       showRow(rowKey(row));
-      return KeyEventResult.handled;
+      return .handled;
     }
-    return KeyEventResult.ignored;
+    return .ignored;
   }
 
   Widget focusable(BridgeRow row, Widget child, {bool listed = false}) {
@@ -161,11 +150,11 @@ abstract class CardLayoutState<T extends CardLayout> extends State<T> {
           container: true,
           button: true,
           child: DecoratedBox(
-            position: DecorationPosition.foreground,
+            position: .foreground,
             decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(WsMetrics.radius),
+              borderRadius: .circular(WsMetrics.radius),
               border: Focus.of(context).hasPrimaryFocus
-                  ? Border.all(color: ws.accent, width: 2)
+                  ? .all(color: ws.accent, width: 2)
                   : null,
             ),
             child: child,
@@ -201,7 +190,7 @@ abstract class CardLayoutState<T extends CardLayout> extends State<T> {
   Widget missingField(String message, String action, VoidCallback onAdd) {
     final ws = context.ws;
     return Container(
-      padding: const EdgeInsets.all(WsMetrics.space4),
+      padding: const .all(WsMetrics.space4),
       decoration: roundedBox(ws.subtle),
       child: Row(
         children: [

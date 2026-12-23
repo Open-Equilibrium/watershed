@@ -38,7 +38,7 @@ bool browserIsLoopback(Uri uri) {
   final ipv4 = _ipv4(host);
   if (ipv4 != null) return ipv4 >> 24 == 127 || ipv4 == 0;
   final address = InternetAddress.tryParse(host);
-  if (address == null || address.type != InternetAddressType.IPv6) {
+  if (address == null || address.type != .IPv6) {
     return false;
   }
   final bytes = address.rawAddress;

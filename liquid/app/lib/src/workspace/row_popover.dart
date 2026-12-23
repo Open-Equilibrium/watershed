@@ -6,7 +6,6 @@ import 'package:flutter/services.dart';
 import '../after_build.dart';
 import '../controls.dart';
 import '../rust/api/database.dart';
-import '../rust/api/workspace.dart';
 import '../shortcuts/keymap.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
@@ -19,21 +18,13 @@ import 'table_data.dart';
 import 'table_view_parts.dart';
 import 'workspace_state.dart';
 
-class RowPopover extends StatefulWidget {
-  const RowPopover({
-    super.key,
-    required this.data,
-    required this.row,
-    required this.onClose,
-    required this.group,
-  });
-
-  final TableData data;
-  final BridgeRow row;
-  final VoidCallback onClose;
-
-  final Object group;
-
+class const RowPopover({
+  super.key,
+  required final TableData data,
+  required final BridgeRow row,
+  required final VoidCallback onClose,
+  required final Object group,
+}) extends StatefulWidget {
   static const width = 360.0;
 
   static double heightFor(int fields, {bool named = false}) =>
@@ -43,7 +34,7 @@ class RowPopover extends StatefulWidget {
   State<RowPopover> createState() => _RowPopoverState();
 }
 
-class _RowPopoverState extends State<RowPopover> {
+class _RowPopoverState() extends State<RowPopover> {
   final _focus = FocusNode(debugLabel: 'Row popover');
   String? _excerpt;
 
@@ -71,7 +62,7 @@ class _RowPopoverState extends State<RowPopover> {
   Future<void> _readExcerpt() async {
     try {
       final read = await _data.read(
-        query(BridgeQueryKind.rowPage, block: _data.block, row: widget.row.id),
+        query(.rowPage, block: _data.block, row: widget.row.id),
       );
       if (mounted && read.text != _excerpt) {
         setState(() => _excerpt = read.text);
@@ -87,16 +78,16 @@ class _RowPopoverState extends State<RowPopover> {
   }
 
   KeyEventResult _key(KeyEvent event) {
-    if (event is! KeyDownEvent) return KeyEventResult.ignored;
-    if (event.logicalKey == LogicalKeyboardKey.escape) {
+    if (event is! KeyDownEvent) return .ignored;
+    if (event.logicalKey == .escape) {
       widget.onClose();
-      return KeyEventResult.handled;
+      return .handled;
     }
-    if (Keymap.of(context).pressed(event, Command.openRowInNewTab)) {
+    if (Keymap.of(context).pressed(event, .openRowInNewTab)) {
       _open();
-      return KeyEventResult.handled;
+      return .handled;
     }
-    return KeyEventResult.ignored;
+    return .ignored;
   }
 
   Widget _pageLine() {
@@ -106,7 +97,7 @@ class _RowPopoverState extends State<RowPopover> {
       button: true,
       child: GestureDetector(
         key: const Key('row page line'),
-        behavior: HitTestBehavior.opaque,
+        behavior: .opaque,
         onTap: () => _open(write: !written),
         child: SizedBox(
           height: 30,
@@ -118,7 +109,7 @@ class _RowPopoverState extends State<RowPopover> {
                 child: Text(
                   written ? _excerpt ?? '' : 'Type to write.',
                   maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+                  overflow: .ellipsis,
                   style: compactStyle(written ? ws.textMuted : ws.textFaint),
                 ),
               ),
@@ -138,12 +129,12 @@ class _RowPopoverState extends State<RowPopover> {
       child: FloatingPanel(
         key: const Key('row popover'),
         width: RowPopover.width,
-        padding: const EdgeInsets.all(WsMetrics.space3),
+        padding: const .all(WsMetrics.space3),
         child: Material(
-          type: MaterialType.transparency,
+          type: .transparency,
           child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: .min,
+            crossAxisAlignment: .stretch,
             children: [
               Row(
                 children: [
@@ -151,7 +142,7 @@ class _RowPopoverState extends State<RowPopover> {
                     child: Text(
                       rowTitle(widget.row, _data.database),
                       maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
+                      overflow: .ellipsis,
                       style: TextStyle(
                         fontSize: WsMetrics.fsProse,
                         fontWeight: WsMetrics.fwSemibold,
@@ -200,7 +191,7 @@ class _RowPopoverState extends State<RowPopover> {
               ),
               Container(
                 height: 1,
-                margin: const EdgeInsets.symmetric(vertical: 6),
+                margin: const .symmetric(vertical: 6),
                 color: ws.glassRim,
               ),
               _pageLine(),

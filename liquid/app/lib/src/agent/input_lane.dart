@@ -8,19 +8,12 @@ import 'composer.dart';
 
 const inputClearance = actionAreaHeight + 2 * WsMetrics.space4;
 
-class InputLane extends StatelessWidget {
-  const InputLane({
-    super.key,
-    required this.input,
-    required this.child,
-    this.above,
-  });
-
-  final Widget? input;
-  final Widget child;
-
-  final Widget? above;
-
+class const InputLane({
+  super.key,
+  required final Widget? input,
+  required final Widget child,
+  final Widget? above,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final input = this.input;
@@ -36,13 +29,13 @@ class InputLane extends StatelessWidget {
   }
 }
 
-enum _Part { content, input, above }
+enum _Part() {
+  content,
+  input,
+  above,
+}
 
-class _LaneLayout extends MultiChildLayoutDelegate {
-  _LaneLayout(this.widest);
-
-  final double widest;
-
+class _LaneLayout(final double widest) extends MultiChildLayoutDelegate {
   @override
   void performLayout(Size size) {
     final width = math.max(
@@ -62,10 +55,10 @@ class _LaneLayout extends MultiChildLayoutDelegate {
     );
     final room = math.max(inputClearance, input.height + 2 * WsMetrics.space4);
     final content = math.max(0.0, size.height - room + inputClearance);
-    layoutChild(_Part.content, BoxConstraints.tight(Size(size.width, content)));
-    positionChild(_Part.content, Offset.zero);
+    layoutChild(_Part.content, .tight(Size(size.width, content)));
+    positionChild(_Part.content, .zero);
     if (hasChild(_Part.above)) {
-      final above = layoutChild(_Part.above, BoxConstraints.loose(size));
+      final above = layoutChild(_Part.above, .loose(size));
       positionChild(
         _Part.above,
         Offset(

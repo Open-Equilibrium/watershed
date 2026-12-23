@@ -4,7 +4,6 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../rust/api/database.dart';
-import '../rust/api/workspace.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
@@ -22,25 +21,19 @@ import 'workspace_state.dart';
 const _columnWidth = 224.0;
 const _cardsShown = 50;
 
-class BoardLayout extends CardLayout {
-  const BoardLayout({
-    super.key,
-    required super.data,
-    required super.tab,
-    required this.group,
-    required this.search,
-    required super.revision,
-    required this.onAddGroup,
-    required super.inputs,
-    super.height,
-  });
-
-  final BridgeField? group;
+class const BoardLayout({
+  super.key,
+  required super.data,
+  required super.tab,
+  required final BridgeField? group,
+  required final String? search,
+  required super.revision,
+  required final VoidCallback onAddGroup,
+  required super.inputs,
+  super.height,
+}) extends CardLayout {
   @override
   BridgeField? get field => group;
-  final String? search;
-  final VoidCallback onAddGroup;
-
   @override
   State<BoardLayout> createState() => _BoardLayoutState();
 }
@@ -50,7 +43,7 @@ typedef _Column = ({BridgeGroup group, List<BridgeRow> rows});
 Widget _scrolled(double? height, Widget child) =>
     height == null ? child : SingleChildScrollView(child: child);
 
-class _BoardLayoutState extends CardLayoutState<BoardLayout> {
+class _BoardLayoutState() extends CardLayoutState<BoardLayout> {
   List<_Column>? _columns;
   final _limits = <String, int>{};
   int _reads = 0;
@@ -89,7 +82,7 @@ class _BoardLayoutState extends CardLayoutState<BoardLayout> {
     try {
       final groups = (await data.read(
         query(
-          BridgeQueryKind.groups,
+          .groups,
           block: data.block,
           page: data.onPage,
           view: data.view,
@@ -158,7 +151,7 @@ class _BoardLayoutState extends CardLayoutState<BoardLayout> {
     widget.data
         .write(
           widget.data.change(
-            BridgeMutationKind.moveRow,
+            .moveRow,
             row: row.id,
             after: at <= 0 ? null : rows[at - 1].id,
           ),
@@ -203,8 +196,7 @@ class _BoardLayoutState extends CardLayoutState<BoardLayout> {
       return;
     }
     return addRow(
-      value.kind == BridgeCellKind.empty ||
-              value.kind == BridgeCellKind.checkbox && !value.checked
+      value.kind == .empty || value.kind == .checkbox && !value.checked
           ? null
           : value,
     );
@@ -219,46 +211,44 @@ class _BoardLayoutState extends CardLayoutState<BoardLayout> {
     final shownFields = [
       for (final column in cardFields)
         if (data.fieldIn(row, column) case final field?)
-          if (field.kind == BridgeFieldKind.button ||
-              cellOf(row, field.id) != null)
-            field,
+          if (field.kind == .button || cellOf(row, field.id) != null) field,
     ];
     Widget face({bool lifted = false}) => Container(
       width: _columnWidth - 2 * WsMetrics.space2,
-      padding: const EdgeInsets.all(WsMetrics.space2),
+      padding: const .all(WsMetrics.space2),
       decoration: BoxDecoration(
         color: ws.surface,
-        border: Border.all(color: ws.border),
-        borderRadius: BorderRadius.circular(WsMetrics.radius),
+        border: .all(color: ws.border),
+        borderRadius: .circular(WsMetrics.radius),
         boxShadow: lifted ? ws.shadow : null,
       ),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: .start,
+        mainAxisSize: .min,
         children: [
           Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: .start,
             children: [
               Flexible(
                 child: Text(
                   title,
                   semanticsLabel: spokenTitle(row, title),
                   maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
+                  overflow: .ellipsis,
                   style: compactStyle(ws.text, WsMetrics.fwMedium),
                 ),
               ),
               if (row.page)
                 const Padding(
-                  padding: EdgeInsets.only(left: WsMetrics.space1, top: 2),
+                  padding: .only(left: WsMetrics.space1, top: 2),
                   child: ExcludeSemantics(child: RowPageMark(size: 12)),
                 ),
             ],
           ),
           for (final field in shownFields)
-            if (field.kind != BridgeFieldKind.button)
+            if (field.kind != .button)
               Padding(
-                padding: const EdgeInsets.only(top: WsMetrics.space1),
+                padding: const .only(top: WsMetrics.space1),
                 child: DefaultTextStyle.merge(
                   style: TextStyle(fontSize: WsMetrics.fsSmall),
                   child: CellView(
@@ -271,11 +261,11 @@ class _BoardLayoutState extends CardLayoutState<BoardLayout> {
                 ),
               ),
           for (final field in shownFields)
-            if (field.kind == BridgeFieldKind.button)
+            if (field.kind == .button)
               Padding(
-                padding: const EdgeInsets.only(top: WsMetrics.space1),
+                padding: const .only(top: WsMetrics.space1),
                 child: Align(
-                  alignment: Alignment.centerLeft,
+                  alignment: .centerLeft,
                   child: CellButton(
                     label: field.name,
                     onPressed: () =>
@@ -285,7 +275,7 @@ class _BoardLayoutState extends CardLayoutState<BoardLayout> {
               ),
           if (joined case final joined? when joined.namesTables)
             Padding(
-              padding: const EdgeInsets.only(top: WsMetrics.space1),
+              padding: const .only(top: WsMetrics.space1),
               child: TableChip(joined.nameOf(row.table)),
             ),
         ],
@@ -293,7 +283,7 @@ class _BoardLayoutState extends CardLayoutState<BoardLayout> {
     );
     Widget shown = GestureDetector(
       key: const Key('board card'),
-      behavior: HitTestBehavior.opaque,
+      behavior: .opaque,
       onTap: () => showRow(rowKey(row)),
       child: focusable(row, face()),
     );
@@ -301,18 +291,18 @@ class _BoardLayoutState extends CardLayoutState<BoardLayout> {
       shown = withPopover(row, shown);
     }
     return Padding(
-      padding: const EdgeInsets.only(bottom: WsMetrics.space2),
+      padding: const .only(bottom: WsMetrics.space2),
       child: DragTarget<BridgeRow>(
         onWillAcceptWithDetails: (offered) =>
             _refusal(offered.data, column) == null,
         onAcceptWithDetails: (dropped) => _dropped(dropped.data, column, row),
         builder: (context, offered, _) => Column(
-          mainAxisSize: MainAxisSize.min,
+          mainAxisSize: .min,
           children: [
             if (offered.isNotEmpty)
               Container(
                 height: 2,
-                margin: const EdgeInsets.only(bottom: WsMetrics.space1),
+                margin: const .only(bottom: WsMetrics.space1),
                 color: ws.accent,
               ),
             Draggable<BridgeRow>(
@@ -341,7 +331,7 @@ class _BoardLayoutState extends CardLayoutState<BoardLayout> {
   Widget _foot(JoinedData joined, _Column column, String? refused) {
     if (refused != null) {
       return Padding(
-        padding: const EdgeInsets.symmetric(vertical: WsMetrics.space1),
+        padding: const .symmetric(vertical: WsMetrics.space1),
         child: Text(refused, style: smallStyle(context.ws.textMuted)),
       );
     }
@@ -358,7 +348,7 @@ class _BoardLayoutState extends CardLayoutState<BoardLayout> {
       );
     }
     return InkWell(
-      borderRadius: BorderRadius.circular(WsMetrics.radius),
+      borderRadius: .circular(WsMetrics.radius),
       onTap: offered.isEmpty ? null : () => unawaited(_add(column)),
       child: SizedBox(
         height: 28,
@@ -387,16 +377,16 @@ class _BoardLayoutState extends CardLayoutState<BoardLayout> {
         key: const Key('board column'),
         width: _columnWidth,
         height: height,
-        margin: const EdgeInsets.only(right: WsMetrics.space2),
-        padding: const EdgeInsets.all(WsMetrics.space2),
+        margin: const .only(right: WsMetrics.space2),
+        padding: const .all(WsMetrics.space2),
         decoration: roundedBox(
           offered.isNotEmpty ? ws.accentSubtle : ws.subtle,
         ),
         child: _scrolled(
           height,
           Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: .start,
+            mainAxisSize: .min,
             children: [
               stepping(
                 SizedBox(
@@ -437,7 +427,7 @@ class _BoardLayoutState extends CardLayoutState<BoardLayout> {
                 _foot(joined, column, refused)
               else
                 InkWell(
-                  borderRadius: BorderRadius.circular(WsMetrics.radius),
+                  borderRadius: .circular(WsMetrics.radius),
                   onTap: () => unawaited(_add(column)),
                   child: SizedBox(
                     height: 28,
@@ -472,9 +462,9 @@ class _BoardLayoutState extends CardLayoutState<BoardLayout> {
     if (columns == null) return const SizedBox(height: 120);
     return SingleChildScrollView(
       key: const Key('board columns'),
-      scrollDirection: Axis.horizontal,
+      scrollDirection: .horizontal,
       child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: .start,
         children: [
           for (final column in columns) _column(column, widget.height),
         ],

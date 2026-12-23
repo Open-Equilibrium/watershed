@@ -12,38 +12,27 @@ import '../theme/tokens.g.dart';
 
 const rowHandleWidth = 46.0;
 
-class RowHandle extends StatelessWidget {
-  const RowHandle({
-    super.key,
-    required this.height,
-    required this.onInsert,
-    required this.menu,
-    required this.menuOpen,
-    required this.onMenu,
-    required this.row,
-  });
-
-  final double height;
-
-  final ValueChanged<bool> onInsert;
-
-  final LayerLink menu;
-  final bool menuOpen;
-  final VoidCallback onMenu;
-  final String row;
-
+class const RowHandle({
+  super.key,
+  required final double height,
+  required final ValueChanged<bool> onInsert,
+  required final LayerLink menu,
+  required final bool menuOpen,
+  required final VoidCallback onMenu,
+  required final String row,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
     Widget button(Key key, IconData icon, VoidCallback onTap, bool on) =>
         GestureDetector(
           key: key,
-          behavior: HitTestBehavior.opaque,
+          behavior: .opaque,
           onTap: onTap,
           child: Container(
             width: 20,
             height: 24,
-            alignment: Alignment.center,
+            alignment: .center,
             decoration: roundedBox(on ? ws.hover : null),
             child: Icon(
               icon,
@@ -56,11 +45,11 @@ class RowHandle extends StatelessWidget {
       key: const Key('row handle'),
       width: rowHandleWidth,
       height: height,
-      padding: const EdgeInsets.only(right: WsMetrics.space1),
-      alignment: Alignment.centerRight,
+      padding: const .only(right: WsMetrics.space1),
+      alignment: .centerRight,
       color: Colors.transparent,
       child: Row(
-        mainAxisSize: MainAxisSize.min,
+        mainAxisSize: .min,
         spacing: 2,
         children: [
           button(
@@ -77,7 +66,7 @@ class RowHandle extends StatelessWidget {
                 color: Colors.transparent,
                 child: FloatingPanel(
                   width: 20,
-                  constraints: const BoxConstraints.tightFor(height: 24),
+                  constraints: const .tightFor(height: 24),
                   child: Center(
                     child: Icon(
                       LucideIcons.gripVertical,
@@ -101,23 +90,16 @@ class RowHandle extends StatelessWidget {
   }
 }
 
-class TableRowMenu extends StatelessWidget {
-  const TableRowMenu({
-    super.key,
-    required this.onOpen,
-    required this.onInsert,
-    required this.onDelete,
-    required this.onClose,
-  });
-
-  final void Function({bool aside}) onOpen;
-  final ValueChanged<bool> onInsert;
-  final VoidCallback onDelete;
-  final VoidCallback onClose;
-
+class const TableRowMenu({
+  super.key,
+  required final void Function({bool aside}) onOpen,
+  required final ValueChanged<bool> onInsert,
+  required final VoidCallback onDelete,
+  required final VoidCallback onClose,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => CallbackShortcuts(
-    bindings: {const Keys(LogicalKeyboardKey.escape).activator: onClose},
+    bindings: {const Keys(.escape).activator: onClose},
     child: Menu(
       key: const Key('row menu'),
       width: 200,
@@ -151,17 +133,16 @@ class TableRowMenu extends StatelessWidget {
   );
 }
 
-class HoverRegion extends StatefulWidget {
-  const HoverRegion({super.key, required this.onHover, required this.child});
-
-  final void Function(bool hovered, Object region) onHover;
-  final Widget child;
-
+class const HoverRegion({
+  super.key,
+  required final void Function(bool hovered, Object region) onHover,
+  required final Widget child,
+}) extends StatefulWidget {
   @override
   State<HoverRegion> createState() => _HoverRegionState();
 }
 
-class _HoverRegionState extends State<HoverRegion> {
+class _HoverRegionState() extends State<HoverRegion> {
   var _hovered = false;
 
   void _hover(bool hovered) {
@@ -183,25 +164,13 @@ class _HoverRegionState extends State<HoverRegion> {
   );
 }
 
-class RowHandles extends ChangeNotifier {
-  RowHandles({
-    required this.indexOf,
-    required this.idAt,
-    required this.insert,
-    required this.remove,
-    required this.open,
-  });
-
-  final int? Function(String row) indexOf;
-
-  final Future<String?> Function(int index) idAt;
-
-  final Future<void> Function(String? after) insert;
-
-  final Future<void> Function(String row) remove;
-
-  final void Function(String row, {bool aside}) open;
-
+class RowHandles({
+  required final int? Function(String row) indexOf,
+  required final Future<String?> Function(int index) idAt,
+  required final Future<void> Function(String? after) insert,
+  required final Future<void> Function(String row) remove,
+  required final void Function(String row, {bool aside}) open,
+}) extends ChangeNotifier {
   final handle = OverlayPortalController();
   final handleAnchor = LayerLink();
   final menu = OverlayPortalController();
@@ -315,11 +284,11 @@ class RowHandles extends ChangeNotifier {
     final row = handleRow;
     if (row == null) return const SizedBox.shrink();
     return Align(
-      alignment: Alignment.topLeft,
+      alignment: .topLeft,
       child: CompositedTransformFollower(
         link: handleAnchor,
         showWhenUnlinked: false,
-        followerAnchor: Alignment.topRight,
+        followerAnchor: .topRight,
         child: HoverRegion(
           onHover: hoverHandle,
           child: TapRegion(
@@ -342,11 +311,11 @@ class RowHandles extends ChangeNotifier {
   Widget menuView(BuildContext context) {
     if (menuRow == null) return const SizedBox.shrink();
     return Align(
-      alignment: Alignment.topLeft,
+      alignment: .topLeft,
       child: CompositedTransformFollower(
         link: menuAnchor,
         showWhenUnlinked: false,
-        targetAnchor: Alignment.bottomLeft,
+        targetAnchor: .bottomLeft,
         offset: const Offset(0, WsMetrics.space1),
         child: TapRegion(
           groupId: menu,

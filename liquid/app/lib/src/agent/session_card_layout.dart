@@ -16,16 +16,20 @@ const double lanePadding = 48;
 const double minChatWidth = 640;
 const double minCardHeight = 160;
 
-enum CardDensity { full, compact, essential }
+enum CardDensity() {
+  full,
+  compact,
+  essential,
+}
 
 CardDensity resolveCardDensity(
   double height, {
   required double full,
   required double compact,
 }) {
-  if (full == 0 || full <= height) return CardDensity.full;
-  if (compact == 0 || compact <= height) return CardDensity.compact;
-  return CardDensity.essential;
+  if (full == 0 || full <= height) return .full;
+  if (compact == 0 || compact <= height) return .compact;
+  return .essential;
 }
 
 bool cardFitsBeside(Size canvas) =>

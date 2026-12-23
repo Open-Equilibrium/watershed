@@ -13,27 +13,19 @@ import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'failures.dart';
 
-class IssueThreadLinks extends StatefulWidget {
-  const IssueThreadLinks({
-    super.key,
-    required this.state,
-    required this.git,
-    required this.address,
-    required this.environment,
-    required this.detail,
-  });
-
-  final SessionState state;
-  final GitBackend git;
-  final String? address;
-  final String? environment;
-  final BridgeIssueDetail detail;
-
+class const IssueThreadLinks({
+  super.key,
+  required final SessionState state,
+  required final GitBackend git,
+  required final String? address,
+  required final String? environment,
+  required final BridgeIssueDetail detail,
+}) extends StatefulWidget {
   @override
   State<IssueThreadLinks> createState() => _IssueThreadLinksState();
 }
 
-class _IssueThreadLinksState extends State<IssueThreadLinks> {
+class _IssueThreadLinksState() extends State<IssueThreadLinks> {
   late final _host = _state.hostOf(widget.address, widget.environment);
   late Future<List<BridgeIssueThread>?> _threads = _read();
   var _busy = false;
@@ -115,7 +107,7 @@ class _IssueThreadLinksState extends State<IssueThreadLinks> {
     AsyncSnapshot<List<BridgeIssueThread>?> snapshot,
   ) {
     {
-      final done = snapshot.connectionState == ConnectionState.done;
+      final done = snapshot.connectionState == .done;
       final threads = snapshot.data;
       final current = thread.key.thread;
       final linked = threads?.any((t) => t.id == current) ?? false;
@@ -123,7 +115,7 @@ class _IssueThreadLinksState extends State<IssueThreadLinks> {
           ? 'Linked threads'
           : 'Linked from ${plural(threads.length, 'thread')}';
       return Row(
-        mainAxisSize: MainAxisSize.min,
+        mainAxisSize: .min,
         children: [
           if ((threads?.isNotEmpty ?? false) || (done && threads == null))
             MenuButton<String>(
@@ -139,7 +131,7 @@ class _IssueThreadLinksState extends State<IssueThreadLinks> {
                 if (threads == null)
                   MenuWidget(
                     const Padding(
-                      padding: EdgeInsets.all(WsMetrics.space3),
+                      padding: .all(WsMetrics.space3),
                       child: Text('The linked threads could not be read.'),
                     ),
                   )
@@ -188,24 +180,17 @@ class _IssueThreadLinksState extends State<IssueThreadLinks> {
   }
 }
 
-class _ThreadChooser extends StatefulWidget {
-  const _ThreadChooser({
-    required this.state,
-    required this.host,
-    required this.address,
-    required this.linked,
-  });
-
-  final SessionState state;
-  final HostBackend? host;
-  final String? address;
-  final Set<String> linked;
-
+class const _ThreadChooser({
+  required final SessionState state,
+  required final HostBackend? host,
+  required final String? address,
+  required final Set<String> linked,
+}) extends StatefulWidget {
   @override
   State<_ThreadChooser> createState() => _ThreadChooserState();
 }
 
-class _ThreadChooserState extends State<_ThreadChooser> {
+class _ThreadChooserState() extends State<_ThreadChooser> {
   var _query = '';
 
   static String _project(HostThread listed) =>
@@ -285,17 +270,11 @@ class _ThreadChooserState extends State<_ThreadChooser> {
   }
 }
 
-class _ThreadRow extends StatelessWidget {
-  const _ThreadRow({
-    required this.listed,
-    required this.project,
-    required this.linked,
-  });
-
-  final HostThread listed;
-  final String project;
-  final bool linked;
-
+class const _ThreadRow({
+  required final HostThread listed,
+  required final String project,
+  required final bool linked,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
@@ -308,7 +287,7 @@ class _ThreadRow extends StatelessWidget {
       child: Opacity(
         opacity: linked ? 0.5 : 1,
         child: Padding(
-          padding: const EdgeInsets.symmetric(
+          padding: const .symmetric(
             horizontal: WsMetrics.space2,
             vertical: WsMetrics.space2,
           ),
@@ -319,7 +298,7 @@ class _ThreadRow extends StatelessWidget {
                 child: Text(
                   title,
                   maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+                  overflow: .ellipsis,
                   style: TextStyle(color: ws.text),
                 ),
               ),

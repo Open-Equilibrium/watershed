@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../controls.dart';
 import '../menu.dart';
@@ -39,29 +38,24 @@ typedef CandidateWords = ({
   String Function(Object error) searchFailed,
 });
 
-class CandidatePicker extends StatefulWidget {
-  const CandidatePicker({
-    super.key,
-    required this.icon,
-    required this.words,
-    required this.enabled,
-    required this.read,
-    this.search,
-    required this.save,
-  });
-
-  final IconData icon;
-  final CandidateWords words;
-  final bool enabled;
-  final Future<CandidateRead> Function() read;
-  final Future<CandidateRead> Function(String query)? search;
-  final Future<void> Function(List<Candidate> add, List<Candidate> remove) save;
-
+class const CandidatePicker({
+  super.key,
+  required final IconData icon,
+  required final CandidateWords words,
+  required final bool enabled,
+  required final Future<CandidateRead> Function() read,
+  final Future<CandidateRead> Function(String query)? search,
+  required final Future<void> Function(
+    List<Candidate> add,
+    List<Candidate> remove,
+  )
+  save,
+}) extends StatefulWidget {
   @override
   State<CandidatePicker> createState() => _CandidatePickerState();
 }
 
-class _CandidatePickerState extends State<CandidatePicker> {
+class _CandidatePickerState() extends State<CandidatePicker> {
   final _menu = OverlayPortalController();
   final _query = TextEditingController();
   final _picked = <String, bool>{};
@@ -209,18 +203,18 @@ class _CandidatePickerState extends State<CandidatePicker> {
     final shown = _shown;
     final muted = smallStyle(ws.textMuted);
     Widget said(String text) => Padding(
-      padding: const EdgeInsets.all(WsMetrics.space2),
+      padding: const .all(WsMetrics.space2),
       child: Text(text, style: muted),
     );
     return CallbackShortcuts(
-      bindings: {const Keys(LogicalKeyboardKey.escape).activator: _close},
+      bindings: {const Keys(.escape).activator: _close},
       child: FloatingPanel(
         width: _width,
         constraints: const BoxConstraints(maxHeight: _height),
-        padding: const EdgeInsets.all(WsMetrics.space2),
+        padding: const .all(WsMetrics.space2),
         child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: .min,
+          crossAxisAlignment: .stretch,
           children: [
             Flexible(
               child: SingleChildScrollView(
@@ -228,7 +222,7 @@ class _CandidatePickerState extends State<CandidatePicker> {
                   count: shown.length,
                   resetOn: _query.text,
                   header: Padding(
-                    padding: const EdgeInsets.only(bottom: WsMetrics.space2),
+                    padding: const .only(bottom: WsMetrics.space2),
                     child: TextField(
                       key: const Key('candidate search'),
                       controller: _query,
@@ -239,7 +233,7 @@ class _CandidatePickerState extends State<CandidatePicker> {
                         isDense: true,
                         hintText: words.search,
                         border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(WsMetrics.radius),
+                          borderRadius: .circular(WsMetrics.radius),
                         ),
                       ),
                     ),
@@ -273,7 +267,7 @@ class _CandidatePickerState extends State<CandidatePicker> {
         Container(
           width: 10,
           height: 10,
-          decoration: BoxDecoration(color: swatch, shape: BoxShape.circle),
+          decoration: BoxDecoration(color: swatch, shape: .circle),
         ),
       Expanded(
         child: Text.rich(
@@ -285,7 +279,7 @@ class _CandidatePickerState extends State<CandidatePicker> {
             ],
           ),
           maxLines: 1,
-          overflow: TextOverflow.ellipsis,
+          overflow: .ellipsis,
           style: uiStyle(ws.text),
         ),
       ),

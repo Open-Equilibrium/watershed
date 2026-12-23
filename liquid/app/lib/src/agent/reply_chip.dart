@@ -10,18 +10,17 @@ import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'citation_text.dart';
 
-class ReplyChip extends StatefulWidget {
-  const ReplyChip({super.key, required this.state, this.focus, this.shown});
-
-  final SessionState state;
-  final FocusNode? focus;
-  final bool Function()? shown;
-
+class const ReplyChip({
+  super.key,
+  required final SessionState state,
+  final FocusNode? focus,
+  final bool Function()? shown,
+}) extends StatefulWidget {
   @override
   State<ReplyChip> createState() => _ReplyChipState();
 }
 
-class _ReplyChipState extends State<ReplyChip> with Listening {
+class _ReplyChipState() extends State<ReplyChip> with Listening {
   late var _reply = widget.state.composerDrafts.reply;
   late var _key = widget.state.composerDrafts.key;
 
@@ -51,7 +50,7 @@ class _ReplyChipState extends State<ReplyChip> with Listening {
     final state = widget.state;
     final ws = context.ws;
     return Padding(
-      padding: const EdgeInsets.only(bottom: WsMetrics.space2),
+      padding: const .only(bottom: WsMetrics.space2),
       child: Row(
         spacing: WsMetrics.space2,
         children: [

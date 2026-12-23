@@ -12,14 +12,13 @@ import '../theme/tokens.g.dart';
 import 'host_settings_pane.dart';
 import 'setting_menu.dart';
 
-class GitHubAccountsSection extends HostPane {
-  const GitHubAccountsSection({super.key, required super.host});
-
+class const GitHubAccountsSection({super.key, required super.host})
+    extends HostPane {
   @override
   State<GitHubAccountsSection> createState() => _GitHubAccountsSectionState();
 }
 
-abstract class _AccountsState<W extends HostPane> extends HostPaneState<W> {
+abstract class _AccountsState<W extends HostPane>() extends HostPaneState<W> {
   List<BridgeGitHubAccountHost>? _hosts;
   String? _problem;
   var _busy = false;
@@ -112,20 +111,20 @@ abstract class _AccountsState<W extends HostPane> extends HostPaneState<W> {
   );
 }
 
-class _GitHubAccountsSectionState
+class _GitHubAccountsSectionState()
     extends _AccountsState<GitHubAccountsSection> {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
     final hosts = _hosts;
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      crossAxisAlignment: .stretch,
       spacing: WsMetrics.space3,
       children: [
         SettingRow.text(
           githubAccountsText,
           control: Row(
-            mainAxisSize: MainAxisSize.min,
+            mainAxisSize: .min,
             spacing: WsMetrics.space2,
             children: [
               if (hosts?.isNotEmpty ?? false) _reveal,
@@ -163,7 +162,7 @@ class _GitHubAccountsSectionState
       null => 'Active gh account',
     };
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      crossAxisAlignment: .stretch,
       spacing: WsMetrics.space3,
       children: [
         _line(
@@ -284,18 +283,8 @@ class _GitHubAccountsSectionState
         disabledReason: reason,
       ),
       entries: (choose) => [
-        ...group(
-          'Repository owners',
-          LucideIcons.layers,
-          BridgeAccountRuleKind.owner,
-          choose,
-        ),
-        ...group(
-          'Repositories',
-          LucideIcons.bookText,
-          BridgeAccountRuleKind.repository,
-          choose,
-        ),
+        ...group('Repository owners', LucideIcons.layers, .owner, choose),
+        ...group('Repositories', LucideIcons.bookText, .repository, choose),
       ],
       onSelected: (one) =>
           _saveRule(host, one.kind, one.name, one.account ?? host.logins.first),
@@ -308,7 +297,7 @@ class _GitHubAccountsSectionState
     BridgeAccountOverride override,
   ) {
     final BridgeAccountOverride(:kind, :name, :account, :signedIn) = override;
-    final owner = kind == BridgeAccountRuleKind.owner;
+    final owner = kind == .owner;
     return Row(
       key: ValueKey((host.host, kind, name)),
       spacing: WsMetrics.space3,
@@ -320,9 +309,9 @@ class _GitHubAccountsSectionState
         ),
         Expanded(
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: .start,
             children: [
-              Text(name, maxLines: 1, overflow: TextOverflow.ellipsis),
+              Text(name, maxLines: 1, overflow: .ellipsis),
               if (!signedIn)
                 Text(
                   'This login is no longer signed in, so $name uses the '
@@ -360,24 +349,20 @@ class _GitHubAccountsSectionState
   }
 }
 
-class ProjectAccounts extends HostPane {
-  const ProjectAccounts({
-    super.key,
-    required super.host,
-    required this.builder,
-  });
-
-  final Widget Function(
+class const ProjectAccounts({
+  super.key,
+  required super.host,
+  required final Widget Function(
     BuildContext context,
     Widget? Function(String root) accountOf,
   )
-  builder;
-
+  builder,
+}) extends HostPane {
   @override
   State<ProjectAccounts> createState() => _ProjectAccountsState();
 }
 
-class _ProjectAccountsState extends _AccountsState<ProjectAccounts> {
+class _ProjectAccountsState() extends _AccountsState<ProjectAccounts> {
   String? _saved;
 
   @override
@@ -389,12 +374,7 @@ class _ProjectAccountsState extends _AccountsState<ProjectAccounts> {
     String? account,
   ) {
     _saved = project.root;
-    _saveRule(
-      host,
-      BridgeAccountRuleKind.repository,
-      project.repository,
-      account,
-    );
+    _saveRule(host, .repository, project.repository, account);
   }
 
   Widget? _rowOf(String root) {
@@ -409,11 +389,7 @@ class _ProjectAccountsState extends _AccountsState<ProjectAccounts> {
   Widget? _row(BridgeGitHubAccountHost host, BridgeAccountProject project) {
     final BridgeAccountProject(:root, :repository, :inherited) = project;
     final rule = host.overrides
-        .where(
-          (rule) =>
-              rule.kind == BridgeAccountRuleKind.repository &&
-              rule.name == repository,
-        )
+        .where((rule) => rule.kind == .repository && rule.name == repository)
         .firstOrNull;
     if (host.logins.length < 2 && rule == null) return null;
     final stale = rule != null && !rule.signedIn;
@@ -434,7 +410,7 @@ class _ProjectAccountsState extends _AccountsState<ProjectAccounts> {
           : 'The login pull requests in $repository are read and written as. '
                 'Default follows the $owner owner in Source control settings.',
       control: Row(
-        mainAxisSize: MainAxisSize.min,
+        mainAxisSize: .min,
         spacing: WsMetrics.space3,
         children: [
           _reveal,

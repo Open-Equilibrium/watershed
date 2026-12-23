@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/status_bar.dart';
 
@@ -58,14 +57,14 @@ void main() {
     final bench = await showThreads(tester);
     await bench.choose('Fix login', ['Snooze', 'In 1 hour']);
     await tap(tester, find.byKey(const Key('thread-search')));
-    await bench.press(LogicalKeyboardKey.keyZ);
+    await bench.press(.keyZ);
     expect(undone(bench), ['undo snooze one']);
 
     await bench.choose('Ship it', ['Unpin thread']);
     expectOne(_said('Unpinned 1 thread'));
     await tap(tester, find.byKey(const Key('thread-search')));
-    await tester.sendKeyEvent(LogicalKeyboardKey.keyA);
-    await bench.press(LogicalKeyboardKey.keyZ);
+    await tester.sendKeyEvent(.keyA);
+    await bench.press(.keyZ);
     expect(undone(bench), hasLength(1));
 
     await tap(tester, _undo);
@@ -86,7 +85,7 @@ void main() {
     await tap(tester, find.byKey(const Key('shelf-settled')));
     await bench.choose('Write docs', ['Un-settle thread']);
     expectNone(_undo);
-    await bench.press(LogicalKeyboardKey.keyZ);
+    await bench.press(.keyZ);
     expect(undone(bench), isEmpty);
   });
 

@@ -39,7 +39,7 @@ void startSession(SessionState state, StartPlace start) {
 
 bool refusedWhileRunning(SessionState state, ThreadSession thread) {
   if (thread.status.value == RunStatus.idle) return false;
-  state.notify(NoticeLevel.warning, stopFirstNotice);
+  state.notify(.warning, stopFirstNotice);
   return true;
 }
 
@@ -68,28 +68,19 @@ Future<void> showCheckoutPullRequestDialog(
   );
 }
 
-class _CheckoutPullRequest extends StatefulWidget {
-  const _CheckoutPullRequest({
-    required this.state,
-    required this.thread,
-    required this.status,
-    required this.reference,
-    required this.git,
-    required this.start,
-  });
-
-  final SessionState state;
-  final ThreadSession thread;
-  final BridgeGitStatus? status;
-  final String? reference;
-  final GitBackend git;
-  final StartPlace start;
-
+class const _CheckoutPullRequest({
+  required final SessionState state,
+  required final ThreadSession thread,
+  required final BridgeGitStatus? status,
+  required final String? reference,
+  required final GitBackend git,
+  required final StartPlace start,
+}) extends StatefulWidget {
   @override
   State<_CheckoutPullRequest> createState() => _CheckoutPullRequestState();
 }
 
-class _CheckoutPullRequestState extends State<_CheckoutPullRequest> {
+class _CheckoutPullRequestState() extends State<_CheckoutPullRequest> {
   late final _lookup = PullRequestLookup(
     widget.git,
     singular: terminologyFor(widget.status).singular,

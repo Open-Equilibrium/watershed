@@ -12,7 +12,7 @@ import '../theme/tokens.g.dart';
 import 'lookup.dart';
 import 'workspace_state.dart';
 
-abstract final class ExportPlatform {
+abstract final class ExportPlatform() {
   static Future<String?> Function(String name) saveLocation = (name) async =>
       (await getSaveLocation(suggestedName: name))?.path;
 
@@ -25,20 +25,20 @@ abstract final class ExportPlatform {
 }
 
 IconData _icon(BridgeBlockKind kind) => switch (kind) {
-  BridgeBlockKind.media => LucideIcons.image,
-  BridgeBlockKind.whiteboard => LucideIcons.presentation,
-  BridgeBlockKind.chart => LucideIcons.barChart3,
-  BridgeBlockKind.calculation => LucideIcons.calculator,
-  BridgeBlockKind.conversation => LucideIcons.messagesSquare,
+  .media => LucideIcons.image,
+  .whiteboard => LucideIcons.presentation,
+  .chart => LucideIcons.barChart3,
+  .calculation => LucideIcons.calculator,
+  .conversation => LucideIcons.messagesSquare,
   _ => LucideIcons.puzzle,
 };
 
 String _kind(BridgeBlockKind kind) => switch (kind) {
-  BridgeBlockKind.media => 'Media',
-  BridgeBlockKind.whiteboard => 'Whiteboard',
-  BridgeBlockKind.chart => 'Chart',
-  BridgeBlockKind.calculation => 'Calculation',
-  BridgeBlockKind.conversation => 'Conversation',
+  .media => 'Media',
+  .whiteboard => 'Whiteboard',
+  .chart => 'Chart',
+  .calculation => 'Calculation',
+  .conversation => 'Conversation',
   _ => 'Block',
 };
 
@@ -76,23 +76,17 @@ Future<void> exportMarkdown(
   }
 }
 
-class ExportDialog extends StatefulWidget {
-  const ExportDialog({
-    super.key,
-    required this.state,
-    required this.page,
-    required this.title,
-  });
-
-  final WorkspaceState state;
-  final String page;
-  final String title;
-
+class const ExportDialog({
+  super.key,
+  required final WorkspaceState state,
+  required final String page,
+  required final String title,
+}) extends StatefulWidget {
   @override
   State<ExportDialog> createState() => _ExportDialogState();
 }
 
-class _ExportDialogState extends State<ExportDialog> {
+class _ExportDialogState() extends State<ExportDialog> {
   var _subpages = false;
   List<BridgeLeftOut>? _leftOut;
 
@@ -161,7 +155,7 @@ class _ExportDialogState extends State<ExportDialog> {
           ),
         if (leftOut != null && leftOut.isNotEmpty)
           Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: .start,
             spacing: WsMetrics.space2,
             children: [
               Text(
@@ -178,7 +172,7 @@ class _ExportDialogState extends State<ExportDialog> {
                         left.name.isEmpty
                             ? _kind(left.kind)
                             : '${_kind(left.kind)} “${left.name}”',
-                        overflow: TextOverflow.ellipsis,
+                        overflow: .ellipsis,
                       ),
                     ),
                   ],

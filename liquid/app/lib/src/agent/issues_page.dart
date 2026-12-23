@@ -57,17 +57,16 @@ const _noListing = BridgeIssueListing(
   nextCursors: [],
 );
 
-class IssuesPage extends StatefulWidget {
-  const IssuesPage({super.key, required this.state, required this.onClose});
-
-  final SessionState state;
-  final VoidCallback onClose;
-
+class const IssuesPage({
+  super.key,
+  required final SessionState state,
+  required final VoidCallback onClose,
+}) extends StatefulWidget {
   @override
   State<IssuesPage> createState() => _IssuesPageState();
 }
 
-class _IssuesPageState extends GitListState<IssuesPage> with Listening {
+class _IssuesPageState() extends GitListState<IssuesPage> with Listening {
   var _filters = issueViews.remembered;
   late String? _active = issueViews.value
       .where((view) => view.filters == _filters)
@@ -111,7 +110,7 @@ class _IssuesPageState extends GitListState<IssuesPage> with Listening {
 
   GitBackend get _git => switch (_openScope ?? _scope) {
     final scope? => pages.checkout(scope),
-    null => GitBackend.unanswered(),
+    null => .unanswered(),
   };
 
   Future<BridgeIssueListing?> _read({bool deep = false}) {
@@ -176,10 +175,7 @@ class _IssuesPageState extends GitListState<IssuesPage> with Listening {
     ]);
     final read = answers.whereType<BridgeIssueCandidates>().toList();
     if (read.isEmpty && failed != null) {
-      widget.state.notify(
-        NoticeLevel.error,
-        'The labels could not be read. $failed',
-      );
+      widget.state.notify(.error, 'The labels could not be read. $failed');
       return;
     }
     final labels = {
@@ -334,7 +330,7 @@ class _IssuesPageState extends GitListState<IssuesPage> with Listening {
     if (name == null) return;
     if (issueViews.value.every((view) => view.name != old)) {
       widget.state.notify(
-        NoticeLevel.warning,
+        .warning,
         'This saved view was removed. Save it as a new view instead.',
       );
       return;
@@ -667,7 +663,7 @@ class _IssuesPageState extends GitListState<IssuesPage> with Listening {
     return [
       if (sections > 1)
         Padding(
-          padding: const EdgeInsets.fromLTRB(
+          padding: const .fromLTRB(
             WsMetrics.space4,
             WsMetrics.space3,
             WsMetrics.space4,
@@ -693,16 +689,16 @@ class _IssuesPageState extends GitListState<IssuesPage> with Listening {
       if (more) ...[
         if (failed != null)
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space4),
+            padding: const .symmetric(horizontal: WsMetrics.space4),
             child: Text(
               failed.isEmpty ? 'The next page failed.' : failed,
               style: muted.copyWith(color: ws.danger),
             ),
           ),
         Align(
-          alignment: Alignment.centerLeft,
+          alignment: .centerLeft,
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space2),
+            padding: const .symmetric(horizontal: WsMetrics.space2),
             child: GhostButton(
               label: _loadingMore == host
                   ? 'Loading…'
@@ -731,7 +727,7 @@ class _IssuesPageState extends GitListState<IssuesPage> with Listening {
           onChanged: _changed,
         );
       }
-      if (snapshot.connectionState != ConnectionState.done) {
+      if (snapshot.connectionState != .done) {
         return const PageNotice('Loading…');
       }
       return const PageNotice('Could not read this issue.');

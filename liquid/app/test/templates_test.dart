@@ -1,9 +1,7 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/sidebar.dart';
-import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 
 import 'focus_kit.dart';
@@ -64,7 +62,7 @@ void main() {
     expect(again.id, isNot(made.id));
     expect(
       kit.fake.applied
-          .where((m) => m.kind == BridgeMutationKind.createPageFrom)
+          .where((m) => m.kind == .createPageFrom)
           .map((m) => (m.area, m.template)),
       [(area, template.id), (area, template.id)],
     );
@@ -80,11 +78,11 @@ void main() {
     kit.workspace.open.value = OpenPage(area, page);
     await tester.pumpAndSettle();
     await place(tester, 0, (para: 0, offset: 4));
-    await key(tester, LogicalKeyboardKey.enter);
+    await key(tester, .enter);
     await typeIn(tester, '/');
     await typeIn(tester, 'weekly');
     expect(find.text('Template'), findsWidgets);
-    await key(tester, LogicalKeyboardKey.enter);
+    await key(tester, .enter);
     await tester.pumpAndSettle();
     expect(kit.fake.inserted.single.$1, page);
     expect(kit.fake.inserted.single.$3, template.id);

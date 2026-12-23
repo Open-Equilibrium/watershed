@@ -4,12 +4,8 @@ import 'look.dart';
 import 'tokens.g.dart';
 
 @immutable
-class WsTheme extends ThemeExtension<WsTheme> {
-  const WsTheme(this.palette, [this.look = const Look()]);
-
-  final WsPalette palette;
-  final Look look;
-
+class const WsTheme(final WsPalette palette, [final Look look = const Look()])
+    extends ThemeExtension<WsTheme> {
   @override
   WsTheme copyWith({WsPalette? palette, Look? look}) =>
       WsTheme(palette ?? this.palette, look ?? this.look);
@@ -25,11 +21,8 @@ extension WsThemeContext on BuildContext {
 }
 
 ThemeData liquidTheme(Brightness brightness, [Look look = const Look()]) {
-  final dark = brightness == Brightness.dark;
-  final palette = look.contrasted(
-    dark ? WsPalette.dark : WsPalette.light,
-    dark: dark,
-  );
+  final dark = brightness == .dark;
+  final palette = look.contrasted(dark ? .dark : .light, dark: dark);
   TextStyle style(
     double size,
     double lineHeight,
@@ -45,7 +38,7 @@ ThemeData liquidTheme(Brightness brightness, [Look look = const Look()]) {
     brightness: brightness,
     fontFamily: look.interfaceFont.isEmpty ? null : look.interfaceFont,
     scaffoldBackgroundColor: palette.card,
-    colorScheme: ColorScheme.fromSeed(
+    colorScheme: .fromSeed(
       seedColor: palette.accent,
       brightness: brightness,
       primary: palette.accent,
@@ -62,11 +55,11 @@ ThemeData liquidTheme(Brightness brightness, [Look look = const Look()]) {
     tooltipTheme: TooltipThemeData(
       waitDuration: WsMetrics.tooltipWait,
       constraints: const BoxConstraints(minHeight: WsMetrics.sizeButton),
-      padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space3),
+      padding: const .symmetric(horizontal: WsMetrics.space3),
       decoration: BoxDecoration(
         color: palette.glassOpaque,
-        border: Border.all(color: palette.glassRim),
-        borderRadius: BorderRadius.circular(WsMetrics.radius),
+        border: .all(color: palette.glassRim),
+        borderRadius: .circular(WsMetrics.radius),
         boxShadow: palette.shadow,
       ),
       textStyle: style(
@@ -77,22 +70,18 @@ ThemeData liquidTheme(Brightness brightness, [Look look = const Look()]) {
       ),
     ),
     dialogTheme: DialogThemeData(
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(WsMetrics.radius),
-      ),
+      shape: RoundedRectangleBorder(borderRadius: .circular(WsMetrics.radius)),
     ),
     checkboxTheme: CheckboxThemeData(
       side: BorderSide(color: palette.borderStrong),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(WsMetrics.radius),
-      ),
+      shape: RoundedRectangleBorder(borderRadius: .circular(WsMetrics.radius)),
       fillColor: WidgetStateProperty.resolveWith(
         (states) => states.contains(WidgetState.selected)
             ? palette.accent
             : Colors.transparent,
       ),
       checkColor: WidgetStatePropertyAll(palette.onAccent),
-      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      materialTapTargetSize: .shrinkWrap,
     ),
     switchTheme: SwitchThemeData(
       thumbColor: WidgetStateProperty.resolveWith(
@@ -110,7 +99,7 @@ ThemeData liquidTheme(Brightness brightness, [Look look = const Look()]) {
             ? Colors.transparent
             : palette.borderStrong,
       ),
-      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      materialTapTargetSize: .shrinkWrap,
     ),
     textTheme: TextTheme(
       displaySmall: headingStyle(
@@ -175,8 +164,8 @@ TextStyle headingStyle(double size, double lineHeight, Color color) {
 BoxDecoration roundedBox(Color? fill, {Color? border, double width = 1}) =>
     BoxDecoration(
       color: fill,
-      borderRadius: BorderRadius.circular(WsMetrics.radius),
-      border: border == null ? null : Border.all(color: border, width: width),
+      borderRadius: .circular(WsMetrics.radius),
+      border: border == null ? null : .all(color: border, width: width),
     );
 
 BoxDecoration ruledBox(WsPalette ws, [Color? fill]) => BoxDecoration(
@@ -204,7 +193,7 @@ TextStyle monoStyle(BuildContext context, {Color? color}) {
   return TextStyle(
     fontFamily: fonts.first,
     fontFamilyFallback: fonts,
-    fontSize: context.look.used(LookFont.code).size,
+    fontSize: context.look.used(.code).size,
     height: WsMetrics.lhMono / WsMetrics.fsMono,
     color: color ?? context.ws.text,
   );

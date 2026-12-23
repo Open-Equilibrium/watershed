@@ -39,7 +39,7 @@ Future<TableChoice?> pickTable(
       onError: state.readFailed,
       title: 'Add a View of “${titled(table.name)}”',
       load: state
-          .read(query(BridgeQueryKind.tableViews, block: table.id))
+          .read(query(.tableViews, block: table.id))
           .then((answer) => answer.shown),
       settle: (shown) => shown.isEmpty ? [tabOfLayout(layout)] : null,
       builder: (_, shown) => _AddView(
@@ -90,24 +90,18 @@ Future<Choice<BridgeTable>?> pickTableChoice(
   rowKey: (table) => Key(table == null ? 'new table' : 'table ${table.id}'),
 );
 
-class _AddView extends StatelessWidget {
-  const _AddView({
-    required this.table,
-    required this.layout,
-    required this.views,
-  });
-
-  final BridgeTable table;
-  final BridgeLayout layout;
-  final List<_Offered> views;
-
+class const _AddView({
+  required final BridgeTable table,
+  required final BridgeLayout layout,
+  required final List<_Offered> views,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
     Widget text(String text, {bool faint = false}) => Text(
       text,
       maxLines: 1,
-      overflow: TextOverflow.ellipsis,
+      overflow: .ellipsis,
       style: TextStyle(
         fontSize: faint ? WsMetrics.fsSmall : WsMetrics.fsCompact,
         color: faint ? ws.textFaint : ws.text,

@@ -35,7 +35,7 @@ BridgeLineage _childOf(String parent, BridgeLineageRelation relation) =>
         BridgeLineageRow(
           threadId: parent,
           relation: relation,
-          group: BridgeLineageGroup.active,
+          group: .active,
           title: 'Parent',
           statusLabel: 'Done',
           failed: false,
@@ -80,7 +80,7 @@ void main() {
       state = SessionState(host);
       await tester.pump();
       await state.loadStart();
-      beside = SessionState.beside(state);
+      beside = .beside(state);
       addTearDown(state.dispose);
     }
 

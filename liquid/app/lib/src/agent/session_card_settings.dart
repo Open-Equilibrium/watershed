@@ -2,7 +2,11 @@ import 'package:flutter/foundation.dart';
 
 import '../settings_file.dart';
 
-enum CardItem {
+enum CardItem(
+  final String id,
+  final String label, {
+  final bool shownByDefault = true,
+}) {
   workspace('workspace', 'Environment and worktree'),
   openIn('openIn', 'Open in editor'),
   scripts('scripts', 'Project scripts'),
@@ -16,15 +20,7 @@ enum CardItem {
   statistics('figures', 'Statistics'),
   usage('usage', 'Usage limits', shownByDefault: false),
   context('context', 'Context window', shownByDefault: false),
-  machineLoad('machineLoad', 'Machine load', shownByDefault: false);
-
-  const CardItem(this.id, this.label, {this.shownByDefault = true});
-
-  final String id;
-
-  final String label;
-
-  final bool shownByDefault;
+  machineLoad('machineLoad', 'Machine load', shownByDefault: false),
 }
 
 const defaultCardOrder = [
@@ -60,14 +56,12 @@ List<String> resolveCardOrder(List<String> saved) {
 }
 
 @immutable
-class SessionCardSettings {
-  const SessionCardSettings({
-    this.hidden = const {},
-    this.shown = const {},
-    this.order = const [],
-    this.editor,
-  });
-
+class const SessionCardSettings({
+  final Set<CardItem> hidden = const {},
+  final Set<CardItem> shown = const {},
+  final List<String> order = const [],
+  final String? editor,
+}) {
   factory SessionCardSettings.fromJson(Map<String, Object?> json) {
     final items = {for (final item in CardItem.values) item.id: item};
     Set<CardItem> listed(String key, {required bool shownByDefault}) => {
@@ -88,13 +82,6 @@ class SessionCardSettings {
       editor: json['editor'] is String ? json['editor'] as String : null,
     );
   }
-
-  final Set<CardItem> hidden;
-  final Set<CardItem> shown;
-
-  final List<String> order;
-
-  final String? editor;
 
   bool get isDefault => hidden.isEmpty && shown.isEmpty && order.isEmpty;
 
@@ -144,22 +131,21 @@ class SessionCardSettings {
   };
 }
 
-class SessionCardSettingsController extends SavedSettings<SessionCardSettings> {
-  SessionCardSettingsController([
-    SessionCardSettings value = const SessionCardSettings(),
-    SettingsFile? file,
-  ]) : super(
-         value,
-         file == null ? null : (settings) => file.save(settings.toJson()),
-         'the thread details settings',
-       );
+class SessionCardSettingsController([
+  SessionCardSettings value = const SessionCardSettings(),
+  SettingsFile? file,
+]) extends SavedSettings<SessionCardSettings> {
+  this
+    : super(
+        value,
+        file == null ? null : (settings) => file.save(settings.toJson()),
+        'the thread details settings',
+      );
 
   static Future<SessionCardSettingsController> load(SettingsFile file) async {
     final json = await file.load();
     return SessionCardSettingsController(
-      json == null
-          ? const SessionCardSettings()
-          : SessionCardSettings.fromJson(json),
+      json == null ? const SessionCardSettings() : .fromJson(json),
       file,
     );
   }

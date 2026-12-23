@@ -1,8 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart'
-    show Int64List;
 
 import '../after_build.dart';
 import '../controls.dart';
@@ -22,7 +20,12 @@ import 'task_setup_fields.dart';
 import 'webhook_fields.dart';
 import 'webhook_signature.dart';
 
-enum Runs { every, atTime, once, webhook }
+enum Runs() {
+  every,
+  atTime,
+  once,
+  webhook,
+}
 
 const _days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
@@ -41,35 +44,29 @@ Future<void> showAddRoutine(
       routine.title!,
       routine.prompt!,
       routine.schedule!,
-      routine.delivery ?? BridgeDelivery.queue,
+      routine.delivery ?? .queue,
     ),
   ),
 );
 
-class RoutineDialog extends StatefulWidget {
-  const RoutineDialog({
-    super.key,
-    required this.title,
-    required this.action,
-    required this.save,
-    this.task,
-    this.setup,
-    this.address,
-  });
-
-  final String title;
-  final String action;
-  final Future<BridgeAddedRoutine?> Function(String id, BridgeTaskEdit routine)
-  save;
-  final BridgeScheduledTask? task;
-  final TaskSetupDraft Function()? setup;
-  final Widget? address;
-
+class const RoutineDialog({
+  super.key,
+  required final String title,
+  required final String action,
+  required final Future<BridgeAddedRoutine?> Function(
+    String id,
+    BridgeTaskEdit routine,
+  )
+  save,
+  final BridgeScheduledTask? task,
+  final TaskSetupDraft Function()? setup,
+  final Widget? address,
+}) extends StatefulWidget {
   @override
   State<RoutineDialog> createState() => _RoutineDialogState();
 }
 
-class _RoutineDialogState extends State<RoutineDialog> {
+class _RoutineDialogState() extends State<RoutineDialog> {
   late final _id =
       widget.task?.automation.id ?? 'scheduled-task-${randomHex(12)}';
   var _runs = Runs.atTime;
@@ -82,7 +79,7 @@ class _RoutineDialogState extends State<RoutineDialog> {
   String? _problem;
   final _problemKey = GlobalKey();
   String? _webhook;
-  BridgeDelivery? _delivery = BridgeDelivery.queue;
+  BridgeDelivery? _delivery = .queue;
   var _saving = false;
   String? _shown;
   late final _setup = widget.setup?.call();
@@ -94,8 +91,7 @@ class _RoutineDialogState extends State<RoutineDialog> {
     widget.task?.webhook?.signature,
   );
 
-  bool get _wasWebhook =>
-      widget.task?.automation.schedule.kind == BridgeScheduleKind.webhook;
+  bool get _wasWebhook => widget.task?.automation.schedule.kind == .webhook;
 
   bool get _filterable =>
       _runs == Runs.webhook &&
@@ -106,7 +102,7 @@ class _RoutineDialogState extends State<RoutineDialog> {
 
   BridgeDelivery? get _delivers => switch (_setup?.destination) {
     null => _delivery,
-    BridgeTaskDestination.continue_ => _delivery ?? BridgeDelivery.queue,
+    .continue_ => _delivery ?? .queue,
     _ => null,
   };
 
@@ -121,21 +117,21 @@ class _RoutineDialogState extends State<RoutineDialog> {
     _prompt.text = task.prompt;
     _delivery = task.automation.delivery;
     switch (schedule.kind) {
-      case BridgeScheduleKind.interval:
+      case .interval:
         _runs = Runs.every;
         _every.text = '${(schedule.everyMs ?? 0) ~/ 60000}';
-      case BridgeScheduleKind.fixedTime:
+      case .fixedTime:
         _runs = Runs.atTime;
         _time.text = schedule.timeOfDay ?? '';
         final days = [for (final day in schedule.weekdays) day.toInt()];
         _weekdays
           ..clear()
           ..addAll(days.isEmpty ? const [0, 1, 2, 3, 4, 5, 6] : days);
-      case BridgeScheduleKind.once:
+      case .once:
         _runs = Runs.once;
         final at = DateTime.tryParse(schedule.runAt ?? '')?.toLocal();
         _once.text = at == null ? '' : '$at'.substring(0, 16);
-      case BridgeScheduleKind.webhook:
+      case .webhook:
         _runs = Runs.webhook;
     }
     _shown = _entered();
@@ -171,7 +167,7 @@ class _RoutineDialogState extends State<RoutineDialog> {
       kind: kind,
       everyMs: everyMs,
       timeOfDay: time,
-      weekdays: Int64List.fromList(weekdays),
+      weekdays: .fromList(weekdays),
       runAt: runAt,
     );
     switch (_runs) {
@@ -181,7 +177,7 @@ class _RoutineDialogState extends State<RoutineDialog> {
           _problem = 'Every is a number of minutes, at least 1.';
           return null;
         }
-        return of(BridgeScheduleKind.interval, everyMs: minutes * 60000);
+        return of(.interval, everyMs: minutes * 60000);
       case Runs.atTime:
         final time = _time.text.trim();
         if (!RegExp(r'^([01]\d|2[0-3]):[0-5]\d$').hasMatch(time)) {
@@ -189,7 +185,7 @@ class _RoutineDialogState extends State<RoutineDialog> {
           return null;
         }
         return of(
-          BridgeScheduleKind.fixedTime,
+          .fixedTime,
           time: time,
           weekdays: _weekdays.length == 7
               ? const []
@@ -201,15 +197,15 @@ class _RoutineDialogState extends State<RoutineDialog> {
           _problem = 'The time is a date and time, such as 2026-12-01 09:00.';
           return null;
         }
-        return of(BridgeScheduleKind.once, runAt: _iso(at));
+        return of(.once, runAt: _iso(at));
       case Runs.webhook:
-        return of(BridgeScheduleKind.webhook);
+        return of(.webhook);
     }
   }
 
   void _choose(Runs runs) => setState(() {
     _runs = runs;
-    if (runs == Runs.webhook && _prompt.text.trim().isEmpty) {
+    if (runs == .webhook && _prompt.text.trim().isEmpty) {
       _prompt.text = defaultWebhookPrompt;
     }
   });
@@ -309,7 +305,7 @@ class _RoutineDialogState extends State<RoutineDialog> {
   }
 
   Widget _webhookFields(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
+    crossAxisAlignment: .stretch,
     spacing: WsMetrics.space4,
     children: [
       if (_wasWebhook) ?widget.address,
@@ -355,13 +351,13 @@ class _RoutineDialogState extends State<RoutineDialog> {
         DialogField(
           'Runs',
           child: Align(
-            alignment: Alignment.centerLeft,
+            alignment: .centerLeft,
             child: Segments<Runs>(
               options: const [
-                (Runs.every, 'Every'),
-                (Runs.atTime, 'At a time'),
-                (Runs.once, 'Once'),
-                (Runs.webhook, 'Webhook'),
+                (.every, 'Every'),
+                (.atTime, 'At a time'),
+                (.once, 'Once'),
+                (.webhook, 'Webhook'),
               ],
               selected: _runs,
               dense: true,
@@ -380,7 +376,7 @@ class _RoutineDialogState extends State<RoutineDialog> {
           Runs.atTime => DialogField(
             'Time',
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+              crossAxisAlignment: .start,
               spacing: WsMetrics.space2,
               children: [
                 SizedBox(
@@ -398,7 +394,7 @@ class _RoutineDialogState extends State<RoutineDialog> {
                         label: Text(day),
                         selected: _weekdays.contains((index + 1) % 7),
                         showCheckmark: false,
-                        visualDensity: VisualDensity.compact,
+                        visualDensity: .compact,
                         onSelected: (on) => setState(() {
                           final weekday = (index + 1) % 7;
                           if (on) {

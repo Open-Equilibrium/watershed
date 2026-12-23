@@ -37,28 +37,23 @@ String whenText(
   BridgeDatabase? database,
 ) => switch (trigger) {
   null => 'Not set yet',
-  BridgeTrigger(kind: BridgeTriggerKind.rowAdded) => 'a row is added',
-  BridgeTrigger(kind: BridgeTriggerKind.fieldChanged, :final field) =>
+  BridgeTrigger(kind: .rowAdded) => 'a row is added',
+  BridgeTrigger(kind: .fieldChanged, :final field) =>
     '“${fieldName(database, field)}” changes',
-  BridgeTrigger(kind: BridgeTriggerKind.clicked, :final field, :final table) =>
+  BridgeTrigger(kind: .clicked, :final field, :final table) =>
     '“${fieldName(database, field)}” in ${tableName(state, table)} is clicked',
 };
 
-class AutomationsDialog extends StatefulWidget {
-  const AutomationsDialog({
-    super.key,
-    required this.state,
-    required this.onClose,
-  });
-
-  final WorkspaceState state;
-  final VoidCallback onClose;
-
+class const AutomationsDialog({
+  super.key,
+  required final WorkspaceState state,
+  required final VoidCallback onClose,
+}) extends StatefulWidget {
   @override
   State<AutomationsDialog> createState() => _AutomationsDialogState();
 }
 
-class _AutomationsDialogState extends State<AutomationsDialog> {
+class _AutomationsDialogState() extends State<AutomationsDialog> {
   String? _open;
   final _databases = <String, BridgeDatabase>{};
 
@@ -95,9 +90,7 @@ class _AutomationsDialogState extends State<AutomationsDialog> {
 
   Future<void> _readDatabase(String table) async {
     try {
-      final answer = await _state.read(
-        query(BridgeQueryKind.database, block: table),
-      );
+      final answer = await _state.read(query(.database, block: table));
       if (!mounted) return;
       if (answer.database case final database?) {
         setState(() => _databases[table] = database);
@@ -111,10 +104,7 @@ class _AutomationsDialogState extends State<AutomationsDialog> {
     final BridgeApplied created;
     try {
       created = await _state.apply(
-        mutation(
-          BridgeMutationKind.createAutomation,
-          automationSetup: newAutomation,
-        ),
+        mutation(.createAutomation, automationSetup: newAutomation),
       );
     } on Object {
       return;
@@ -133,7 +123,7 @@ class _AutomationsDialogState extends State<AutomationsDialog> {
           width: automationsWidth,
           constraints: const BoxConstraints(maxHeight: 640),
           child: Material(
-            type: MaterialType.transparency,
+            type: .transparency,
             child: switch (_open) {
               final open? => AutomationEditor(
                 key: ValueKey(open),
@@ -158,7 +148,7 @@ class _AutomationsDialogState extends State<AutomationsDialog> {
       onTap: onTap,
       child: Container(
         height: WsMetrics.rowTable,
-        padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space3),
+        padding: const .symmetric(horizontal: WsMetrics.space3),
         decoration: ruledBox(ws),
         child: Row(
           children: [
@@ -171,14 +161,14 @@ class _AutomationsDialogState extends State<AutomationsDialog> {
     Widget text(String shown, {Color? color}) => Text(
       shown,
       maxLines: 1,
-      overflow: TextOverflow.ellipsis,
+      overflow: .ellipsis,
       style: uiStyle(color ?? ws.text),
     );
     return ValueListenableBuilder(
       valueListenable: _state.automations,
       builder: (context, automations, _) => Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: .min,
+        crossAxisAlignment: .stretch,
         children: [
           DialogHeader(
             title: const Text('Automations'),
@@ -193,7 +183,7 @@ class _AutomationsDialogState extends State<AutomationsDialog> {
           Flexible(
             child: ListView(
               shrinkWrap: true,
-              padding: const EdgeInsets.fromLTRB(
+              padding: const .fromLTRB(
                 WsMetrics.space7,
                 WsMetrics.space2,
                 WsMetrics.space7,
@@ -248,7 +238,7 @@ class _AutomationsDialogState extends State<AutomationsDialog> {
                   ),
                 if (automations.isEmpty)
                   Padding(
-                    padding: const EdgeInsets.all(WsMetrics.space5),
+                    padding: const .all(WsMetrics.space5),
                     child: Text(
                       'No Automations yet. An Automation runs when a row is '
                       'added, a field changes or a button is clicked.',
@@ -264,11 +254,10 @@ class _AutomationsDialogState extends State<AutomationsDialog> {
   }
 }
 
-class AutomationStatus extends StatelessWidget {
-  const AutomationStatus({super.key, required this.automation});
-
-  final BridgeWorkspaceAutomation automation;
-
+class const AutomationStatus({
+  super.key,
+  required final BridgeWorkspaceAutomation automation,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
@@ -287,7 +276,7 @@ class AutomationStatus extends StatelessWidget {
           Container(
             width: 8,
             height: 8,
-            decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+            decoration: BoxDecoration(color: color, shape: .circle),
           )
         else
           Icon(icon, size: 12, color: color),
@@ -296,7 +285,7 @@ class AutomationStatus extends StatelessWidget {
           child: Text(
             label,
             maxLines: 1,
-            overflow: TextOverflow.ellipsis,
+            overflow: .ellipsis,
             style: uiStyle(color),
           ),
         ),
@@ -305,33 +294,20 @@ class AutomationStatus extends StatelessWidget {
   }
 }
 
-class DialogHeader extends StatelessWidget {
-  const DialogHeader({
-    super.key,
-    required this.title,
-    required this.actions,
-    required this.onClose,
-    this.onBack,
-    this.backTo = 'All Automations',
-  });
-
-  final String backTo;
-  final Widget title;
-  final List<Widget> actions;
-  final VoidCallback onClose;
-  final VoidCallback? onBack;
-
+class const DialogHeader({
+  super.key,
+  required final Widget title,
+  required final List<Widget> actions,
+  required final VoidCallback onClose,
+  final VoidCallback? onBack,
+  final String backTo = 'All Automations',
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
     return Container(
       height: 56,
-      padding: const EdgeInsets.fromLTRB(
-        WsMetrics.space5,
-        0,
-        WsMetrics.space4,
-        0,
-      ),
+      padding: const .fromLTRB(WsMetrics.space5, 0, WsMetrics.space4, 0),
       decoration: ruledBox(ws),
       child: Row(
         spacing: WsMetrics.space3,

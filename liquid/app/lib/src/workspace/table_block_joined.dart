@@ -33,7 +33,7 @@ extension _TableBlockJoined on _TableBlockState {
 
   void _followTables(BridgeJoinedTables joined) => _followedTables.sync([
     for (final table in joined.tables)
-      BridgeResource(kind: BridgeResourceKind.table, block: table.id),
+      BridgeResource(kind: .table, block: table.id),
   ]);
 
   BridgeField? _nativeField(BridgeRow row, BridgeField column) =>
@@ -66,7 +66,7 @@ extension _TableBlockJoined on _TableBlockState {
     if (chosen == null || !mounted) return;
     await _write(
       mutation(
-        BridgeMutationKind.setViewTables,
+        .setViewTables,
         page: _page,
         view: widget.view.id,
         tables: chosen,
@@ -96,13 +96,7 @@ extension _TableBlockJoined on _TableBlockState {
     onOwnName: () {
       _fieldMenus.close(drop: true);
       unawaited(
-        _writeField(
-          _viewChange(
-            BridgeMutationKind.nameColumn,
-            column: field.id,
-            text: '',
-          ),
-        ),
+        _writeField(_viewChange(.nameColumn, column: field.id, text: '')),
       );
     },
     onClose: _fieldMenus.close,
@@ -116,11 +110,7 @@ extension _TableBlockJoined on _TableBlockState {
     },
     onHide: () {
       _fieldMenus.close(drop: true);
-      unawaited(
-        _writeField(
-          _viewChange(BridgeMutationKind.showColumn, column: field.id),
-        ),
-      );
+      unawaited(_writeField(_viewChange(.showColumn, column: field.id)));
     },
   );
 
@@ -203,7 +193,7 @@ extension _TableBlockJoined on _TableBlockState {
         data: data,
         offered: offered,
         filters: filters,
-        widths: (widths.first, _width(BridgeFieldKind.select)),
+        widths: (widths.first, _width(.select)),
         onClose: () => _update(() => _entering = false),
         onAdded: () {
           if (!mounted) return;
@@ -217,11 +207,11 @@ extension _TableBlockJoined on _TableBlockState {
       button: true,
       enabled: offered.isNotEmpty,
       child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
+        behavior: .opaque,
         onTap: offered.isEmpty ? null : () => _update(() => _entering = true),
         child: Container(
           height: WsMetrics.rowTable,
-          padding: const EdgeInsets.symmetric(horizontal: 10),
+          padding: const .symmetric(horizontal: 10),
           child: NewRowButton(data: data, offered: offered.keys),
         ),
       ),

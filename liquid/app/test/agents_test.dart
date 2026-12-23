@@ -1,6 +1,5 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart'
     show Int64List;
 import 'package:flutter_test/flutter_test.dart';
@@ -11,7 +10,6 @@ import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/menu.dart';
 import 'package:liquid/src/rust/api/agents.dart';
 import 'package:liquid/src/rust/api/details.dart';
-import 'package:liquid/src/rust/api/events.dart';
 import 'package:liquid/src/rust/api/session.dart';
 import 'package:liquid/src/rust/api/thread.dart';
 
@@ -44,12 +42,12 @@ final _routine = BridgeAutomation(
   id: 'task-1',
   title: 'Morning news',
   schedule: BridgeSchedule(
-    kind: BridgeScheduleKind.interval,
+    kind: .interval,
     everyMs: 3600000,
     weekdays: Int64List(0),
   ),
   enabled: true,
-  lastRun: BridgeRunStatus.never,
+  lastRun: .never,
 );
 
 final _row = find.byKey(const Key('agent-agent-news-bot'));
@@ -178,13 +176,13 @@ void main() {
       tester,
       transcript: [
         chatItem(
-          item(11, BridgeItemKind.userMessage, ended: true, routine: 'task-1'),
+          item(11, .userMessage, ended: true, routine: 'task-1'),
           1,
           'Read the feeds.',
         ),
       ],
     );
-    final started = formatClock(DateTime.fromMillisecondsSinceEpoch(1000));
+    final started = formatClock(.fromMillisecondsSinceEpoch(1000));
     expectOne(find.textContaining('Morning news · '));
     expectOne(find.textContaining(started));
   });
@@ -197,7 +195,7 @@ void main() {
       transcript: [
         userMessage(1, 'What is new?'),
         chatItem(
-          item(12, BridgeItemKind.userMessage, ended: true, routine: 'task-1'),
+          item(12, .userMessage, ended: true, routine: 'task-1'),
           1,
           'Look for releases.',
         ),
@@ -226,13 +224,13 @@ void main() {
     chat.host
       ..agentList = [agentOf('news-bot', title: 'Avalon', thread: 'thread-1')]
       ..instructionsText = '# Avalon\n\nSummarize the news.\n';
-    await chat.emit(BridgeEventKind.agentChanged);
+    await chat.emit(.agentChanged);
     expectNone(find.text('Not named yet'));
     expectOne(find.text('Summarize the news.'));
     expectOne(chat.inHeader('Session'));
 
     chat.session.sessionTitle = 'Avalon';
-    await chat.emit(BridgeEventKind.threadChanged);
+    await chat.emit(.threadChanged);
     expectOne(chat.inHeader('Avalon'));
     expectNone(chat.inHeader('Session'));
   });
@@ -250,7 +248,7 @@ void main() {
     chat.host.agentList = [
       agentOf('news-bot', title: 'Avalon', thread: 'thread-2'),
     ];
-    await chat.emit(BridgeEventKind.agentChanged);
+    await chat.emit(.agentChanged);
     expectOne(find.text('Avalon'));
   });
 
@@ -290,7 +288,7 @@ void main() {
     await tap(tester, find.byKey(const Key('new-agent')));
     await rightClick(tester, _row);
     expect(tester.getTopLeft(find.byType(Menu)), tester.getCenter(_row));
-    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.sendKeyEvent(.escape);
     await tester.pumpAndSettle();
     expectNone(find.text('Rename…'));
     await rightClick(tester, _row);
@@ -384,7 +382,7 @@ void main() {
       tester,
       transcript: [userMessage(1, 'Read our feeds.'), reply(1, 'Done.')],
       changes: [
-        _change(1, BridgeAgentChangeKind.name, after: 'news-bot'),
+        _change(1, .name, after: 'news-bot'),
         _change(2, saved, before: '', after: '# news-bot\n\nRead the feeds.\n'),
         _change(3, added, routine: _routine),
         _change(4, saved, undone: true),

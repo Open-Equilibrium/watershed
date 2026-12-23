@@ -12,16 +12,13 @@ import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'session_menus.dart';
 
-class ArchivedThreadsPane extends StatefulWidget {
-  const ArchivedThreadsPane({super.key, required this.state});
-
-  final SessionState state;
-
+class const ArchivedThreadsPane({super.key, required final SessionState state})
+    extends StatefulWidget {
   @override
   State<ArchivedThreadsPane> createState() => _ArchivedThreadsPaneState();
 }
 
-class _ArchivedThreadsPaneState extends State<ArchivedThreadsPane> {
+class _ArchivedThreadsPaneState() extends State<ArchivedThreadsPane> {
   final _search = TextEditingController();
   final _focus = FocusNode(debugLabel: 'archive search');
 
@@ -56,7 +53,7 @@ class _ArchivedThreadsPaneState extends State<ArchivedThreadsPane> {
     final ws = context.ws;
     return Center(
       child: Column(
-        mainAxisSize: MainAxisSize.min,
+        mainAxisSize: .min,
         children: [
           Text(title, style: TextStyle(color: ws.text)),
           const SizedBox(height: WsMetrics.space2),
@@ -87,27 +84,23 @@ class _ArchivedThreadsPaneState extends State<ArchivedThreadsPane> {
   );
 
   Widget _row(HostThread listed) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: WsMetrics.space2),
+    padding: const .symmetric(vertical: WsMetrics.space2),
     child: Row(
       children: [
         Expanded(
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: .start,
             children: [
-              Text(
-                listed.thread.title,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
+              Text(listed.thread.title, maxLines: 1, overflow: .ellipsis),
               Text(
                 [
                   _state.hostNameOf(listed.address),
                   if (!_state.isNoProject(listed)) projectName(listed.root),
                   if (listed.thread.updatedMs case final updated?)
-                    'Updated ${formatAgo(updated, DateTime.now())}',
+                    'Updated ${formatAgo(updated, .now())}',
                 ].join(' · '),
                 maxLines: 1,
-                overflow: TextOverflow.ellipsis,
+                overflow: .ellipsis,
                 style: smallStyle(context.ws.textMuted),
               ),
             ],
@@ -131,7 +124,7 @@ class _ArchivedThreadsPaneState extends State<ArchivedThreadsPane> {
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: Listenable.merge([_state.recent, _search]),
+    listenable: .merge([_state.recent, _search]),
     builder: (context, _) {
       final archived = [
         for (final listed in _state.recent.value)
@@ -145,10 +138,10 @@ class _ArchivedThreadsPaneState extends State<ArchivedThreadsPane> {
       }
       final found = archived.where(_matches).toList();
       return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+        crossAxisAlignment: .stretch,
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(
+            padding: const .fromLTRB(
               WsMetrics.space4,
               WsMetrics.space4,
               WsMetrics.space4,
@@ -163,7 +156,7 @@ class _ArchivedThreadsPaneState extends State<ArchivedThreadsPane> {
                     'Try another title, project, or agent host.',
                   )
                 : ListView(
-                    padding: const EdgeInsets.all(WsMetrics.space4),
+                    padding: const .all(WsMetrics.space4),
                     children: [for (final listed in found) _row(listed)],
                   ),
           ),
