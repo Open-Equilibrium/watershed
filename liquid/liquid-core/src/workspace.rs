@@ -37,6 +37,7 @@ pub struct Workspace<S: Store> {
     pub(crate) checks: HashMap<(String, BlockId), crate::app_check::AppCheck>,
     pub(crate) page_bytes: usize,
     pub(crate) row_pages: HashMap<PageId, (BlockId, RowId)>,
+    pub(crate) told: HashSet<ActionId>,
     pub(crate) pending: Vec<Write>,
     pub(crate) joined: Vec<crate::joined_query::Held>,
 }
@@ -193,6 +194,7 @@ impl<S: Store> Workspace<S> {
             checks: HashMap::new(),
             page_bytes: crate::MAX_PAGE_BYTES,
             row_pages: HashMap::new(),
+            told: HashSet::new(),
             pending: Vec::new(),
             joined: Vec::new(),
         })

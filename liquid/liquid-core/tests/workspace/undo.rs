@@ -937,6 +937,62 @@ fn a_replaced_word_returns_between_what_others_typed_beside_the_new_one() {
 }
 
 #[test]
+fn a_step_that_only_met_later_changes_is_told_once_and_then_passed() {
+    let (mut workspace, _, page) = private_page("Trip");
+    let (table, _) = table(&mut workspace, &page, "Costs");
+    let fields = ["One", "Two"].map(|name| field(&mut workspace, &table, name, FieldKind::Number));
+    let row = row(&mut workspace, &table);
+    let agent = scribe(&mut workspace, Template::CanManage);
+    let set = |workspace: &mut Workspace, actor: &Actor, field: usize, value: f64| {
+        let mutation = Mutation::SetCell {
+            block: table.clone(),
+            row: row.clone(),
+            field: fields[field].clone(),
+            value: Cell::Number(value),
+        };
+        let origin = if *actor == agent {
+            Origin::Cli
+        } else {
+            Origin::Ui
+        };
+        let request = Request {
+            actor: actor.clone(),
+            origin,
+            mutation,
+        };
+        workspace.apply(request).unwrap();
+    };
+    let shown = |workspace: &mut Workspace| {
+        let read = workspace.rows(&table, &all()).unwrap().rows;
+        fields.clone().map(|field| match read[0].cell(&field) {
+            Some(Cell::Number(value)) => Some(*value),
+            _ => None,
+        })
+    };
+    set(&mut workspace, &owner(), 0, 1.0);
+    set(&mut workspace, &owner(), 1, 1.0);
+    set(&mut workspace, &agent, 1, 2.0);
+    assert_eq!(workspace.undo(&owner()), Err(Error::Conflict));
+    assert_eq!(shown(&mut workspace), [Some(1.0), Some(2.0)]);
+    workspace.undo(&owner()).unwrap().unwrap();
+    assert_eq!(shown(&mut workspace), [None, Some(2.0)]);
+
+    let mut workspace = Workspace::open(workspace.into_store()).unwrap();
+    workspace.redo(&owner()).unwrap().unwrap();
+    assert_eq!(shown(&mut workspace), [Some(1.0), Some(2.0)]);
+
+    set(&mut workspace, &owner(), 1, 3.0);
+    workspace.undo(&owner()).unwrap().unwrap();
+    workspace.undo(&owner()).unwrap().unwrap();
+    assert_eq!(shown(&mut workspace), [None, Some(2.0)]);
+    set(&mut workspace, &agent, 0, 4.0);
+    assert_eq!(workspace.redo(&owner()), Err(Error::Conflict));
+    workspace.redo(&owner()).unwrap().unwrap();
+    assert_eq!(shown(&mut workspace), [Some(4.0), Some(3.0)]);
+    assert_eq!(workspace.redo(&owner()), Ok(None));
+}
+
+#[test]
 fn a_group_goes_back_though_other_steps_lie_between_its_changes() {
     let mut line = Line::new("one two three");
     let area = line.workspace.areas().unwrap()[0].id.clone();
@@ -1054,7 +1110,7 @@ fn any_steps_in_a_section_go_back_and_forth_exactly() {
 
 #[test]
 fn any_steps_over_two_sections_go_back_and_forth_exactly() {
-    for seed in seeds(1..13).chain([1_316]) {
+    for seed in seeds(1..13).chain([1_316, 1_996]) {
         walked(seed, 40, true);
     }
 }
