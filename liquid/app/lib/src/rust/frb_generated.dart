@@ -24546,12 +24546,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   BridgeEarlierItems dco_decode_bridge_earlier_items(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 3)
-      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
+    if (arr.length != 4)
+      throw Exception('unexpected arr length: expect 4 but see ${arr.length}');
     return BridgeEarlierItems(
       transcript: dco_decode_list_bridge_transcript_item(arr[0]),
       earlier: dco_decode_opt_String(arr[1]),
-      sequence: dco_decode_i_64(arr[2]),
+      start: dco_decode_opt_box_autoadd_i_64(arr[2]),
+      sequence: dco_decode_i_64(arr[3]),
     );
   }
 
@@ -24669,21 +24670,22 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   BridgeEvent dco_decode_bridge_event(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 12)
-      throw Exception('unexpected arr length: expect 12 but see ${arr.length}');
+    if (arr.length != 13)
+      throw Exception('unexpected arr length: expect 13 but see ${arr.length}');
     return BridgeEvent(
       kind: dco_decode_bridge_event_kind(arr[0]),
       sequence: dco_decode_i_64(arr[1]),
       turn: dco_decode_opt_box_autoadd_i_64(arr[2]),
-      item: dco_decode_opt_box_autoadd_bridge_item(arr[3]),
-      text: dco_decode_opt_String(arr[4]),
-      usage: dco_decode_opt_box_autoadd_bridge_usage(arr[5]),
-      request: dco_decode_opt_box_autoadd_bridge_request(arr[6]),
-      requestId: dco_decode_opt_String(arr[7]),
-      activity: dco_decode_opt_box_autoadd_bridge_thread_activity(arr[8]),
-      turns: dco_decode_list_bridge_turn(arr[9]),
-      turnOrder: dco_decode_opt_list_prim_u_32_strict(arr[10]),
-      snapshot: dco_decode_opt_box_autoadd_bridge_snapshot(arr[11]),
+      place: dco_decode_opt_box_autoadd_i_64(arr[3]),
+      item: dco_decode_opt_box_autoadd_bridge_item(arr[4]),
+      text: dco_decode_opt_String(arr[5]),
+      usage: dco_decode_opt_box_autoadd_bridge_usage(arr[6]),
+      request: dco_decode_opt_box_autoadd_bridge_request(arr[7]),
+      requestId: dco_decode_opt_String(arr[8]),
+      activity: dco_decode_opt_box_autoadd_bridge_thread_activity(arr[9]),
+      turns: dco_decode_list_bridge_turn(arr[10]),
+      turnOrder: dco_decode_opt_list_prim_u_32_strict(arr[11]),
+      snapshot: dco_decode_opt_box_autoadd_bridge_snapshot(arr[12]),
     );
   }
 
@@ -28812,8 +28814,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   BridgeSnapshot dco_decode_bridge_snapshot(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 9)
-      throw Exception('unexpected arr length: expect 9 but see ${arr.length}');
+    if (arr.length != 10)
+      throw Exception('unexpected arr length: expect 10 but see ${arr.length}');
     return BridgeSnapshot(
       sequence: dco_decode_i_64(arr[0]),
       turns: dco_decode_list_bridge_turn(arr[1]),
@@ -28824,6 +28826,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       instructions: dco_decode_list_bridge_instruction_source(arr[6]),
       activity: dco_decode_bridge_thread_activity(arr[7]),
       earlier: dco_decode_opt_String(arr[8]),
+      start: dco_decode_opt_box_autoadd_i_64(arr[9]),
     );
   }
 
@@ -29533,8 +29536,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   BridgeThreadActivity dco_decode_bridge_thread_activity(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 8)
-      throw Exception('unexpected arr length: expect 8 but see ${arr.length}');
+    if (arr.length != 7)
+      throw Exception('unexpected arr length: expect 7 but see ${arr.length}');
     return BridgeThreadActivity(
       phase: dco_decode_opt_box_autoadd_bridge_run_phase(arr[0]),
       background: dco_decode_list_bridge_background_task(arr[1]),
@@ -29543,7 +29546,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       compactFirst: dco_decode_opt_box_autoadd_bridge_compact_first(arr[4]),
       setup: dco_decode_opt_box_autoadd_bridge_worktree_setup(arr[5]),
       failure: dco_decode_opt_box_autoadd_bridge_thread_failure(arr[6]),
-      revision: dco_decode_i_64(arr[7]),
     );
   }
 
@@ -36985,10 +36987,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_transcript = sse_decode_list_bridge_transcript_item(deserializer);
     var var_earlier = sse_decode_opt_String(deserializer);
+    var var_start = sse_decode_opt_box_autoadd_i_64(deserializer);
     var var_sequence = sse_decode_i_64(deserializer);
     return BridgeEarlierItems(
       transcript: var_transcript,
       earlier: var_earlier,
+      start: var_start,
       sequence: var_sequence,
     );
   }
@@ -37163,6 +37167,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_kind = sse_decode_bridge_event_kind(deserializer);
     var var_sequence = sse_decode_i_64(deserializer);
     var var_turn = sse_decode_opt_box_autoadd_i_64(deserializer);
+    var var_place = sse_decode_opt_box_autoadd_i_64(deserializer);
     var var_item = sse_decode_opt_box_autoadd_bridge_item(deserializer);
     var var_text = sse_decode_opt_String(deserializer);
     var var_usage = sse_decode_opt_box_autoadd_bridge_usage(deserializer);
@@ -37178,6 +37183,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       kind: var_kind,
       sequence: var_sequence,
       turn: var_turn,
+      place: var_place,
       item: var_item,
       text: var_text,
       usage: var_usage,
@@ -42197,6 +42203,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     );
     var var_activity = sse_decode_bridge_thread_activity(deserializer);
     var var_earlier = sse_decode_opt_String(deserializer);
+    var var_start = sse_decode_opt_box_autoadd_i_64(deserializer);
     return BridgeSnapshot(
       sequence: var_sequence,
       turns: var_turns,
@@ -42207,6 +42214,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       instructions: var_instructions,
       activity: var_activity,
       earlier: var_earlier,
+      start: var_start,
     );
   }
 
@@ -43040,7 +43048,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_failure = sse_decode_opt_box_autoadd_bridge_thread_failure(
       deserializer,
     );
-    var var_revision = sse_decode_i_64(deserializer);
     return BridgeThreadActivity(
       phase: var_phase,
       background: var_background,
@@ -43049,7 +43056,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       compactFirst: var_compactFirst,
       setup: var_setup,
       failure: var_failure,
-      revision: var_revision,
     );
   }
 
@@ -53186,6 +53192,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_list_bridge_transcript_item(self.transcript, serializer);
     sse_encode_opt_String(self.earlier, serializer);
+    sse_encode_opt_box_autoadd_i_64(self.start, serializer);
     sse_encode_i_64(self.sequence, serializer);
   }
 
@@ -53297,6 +53304,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_bridge_event_kind(self.kind, serializer);
     sse_encode_i_64(self.sequence, serializer);
     sse_encode_opt_box_autoadd_i_64(self.turn, serializer);
+    sse_encode_opt_box_autoadd_i_64(self.place, serializer);
     sse_encode_opt_box_autoadd_bridge_item(self.item, serializer);
     sse_encode_opt_String(self.text, serializer);
     sse_encode_opt_box_autoadd_bridge_usage(self.usage, serializer);
@@ -57045,6 +57053,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_list_bridge_instruction_source(self.instructions, serializer);
     sse_encode_bridge_thread_activity(self.activity, serializer);
     sse_encode_opt_String(self.earlier, serializer);
+    sse_encode_opt_box_autoadd_i_64(self.start, serializer);
   }
 
   @protected
@@ -57719,7 +57728,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     );
     sse_encode_opt_box_autoadd_bridge_worktree_setup(self.setup, serializer);
     sse_encode_opt_box_autoadd_bridge_thread_failure(self.failure, serializer);
-    sse_encode_i_64(self.revision, serializer);
   }
 
   @protected

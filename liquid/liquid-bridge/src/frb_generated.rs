@@ -27760,10 +27760,12 @@ impl SseDecode for crate::api::thread::BridgeEarlierItems {
         let mut var_transcript =
             <Vec<crate::api::thread::BridgeTranscriptItem>>::sse_decode(deserializer);
         let mut var_earlier = <Option<String>>::sse_decode(deserializer);
+        let mut var_start = <Option<i64>>::sse_decode(deserializer);
         let mut var_sequence = <i64>::sse_decode(deserializer);
         return crate::api::thread::BridgeEarlierItems {
             transcript: var_transcript,
             earlier: var_earlier,
+            start: var_start,
             sequence: var_sequence,
         };
     }
@@ -27954,6 +27956,7 @@ impl SseDecode for crate::api::events::BridgeEvent {
         let mut var_kind = <crate::api::events::BridgeEventKind>::sse_decode(deserializer);
         let mut var_sequence = <i64>::sse_decode(deserializer);
         let mut var_turn = <Option<i64>>::sse_decode(deserializer);
+        let mut var_place = <Option<i64>>::sse_decode(deserializer);
         let mut var_item = <Option<crate::api::events::BridgeItem>>::sse_decode(deserializer);
         let mut var_text = <Option<String>>::sse_decode(deserializer);
         let mut var_usage = <Option<crate::api::events::BridgeUsage>>::sse_decode(deserializer);
@@ -27969,6 +27972,7 @@ impl SseDecode for crate::api::events::BridgeEvent {
             kind: var_kind,
             sequence: var_sequence,
             turn: var_turn,
+            place: var_place,
             item: var_item,
             text: var_text,
             usage: var_usage,
@@ -33779,6 +33783,7 @@ impl SseDecode for crate::api::thread::BridgeSnapshot {
         let mut var_activity =
             <crate::api::timeline::BridgeThreadActivity>::sse_decode(deserializer);
         let mut var_earlier = <Option<String>>::sse_decode(deserializer);
+        let mut var_start = <Option<i64>>::sse_decode(deserializer);
         return crate::api::thread::BridgeSnapshot {
             sequence: var_sequence,
             turns: var_turns,
@@ -33789,6 +33794,7 @@ impl SseDecode for crate::api::thread::BridgeSnapshot {
             instructions: var_instructions,
             activity: var_activity,
             earlier: var_earlier,
+            start: var_start,
         };
     }
 }
@@ -34793,7 +34799,6 @@ impl SseDecode for crate::api::timeline::BridgeThreadActivity {
             <Option<crate::api::timeline::BridgeWorktreeSetup>>::sse_decode(deserializer);
         let mut var_failure =
             <Option<crate::api::timeline::BridgeThreadFailure>>::sse_decode(deserializer);
-        let mut var_revision = <i64>::sse_decode(deserializer);
         return crate::api::timeline::BridgeThreadActivity {
             phase: var_phase,
             background: var_background,
@@ -34802,7 +34807,6 @@ impl SseDecode for crate::api::timeline::BridgeThreadActivity {
             compact_first: var_compactFirst,
             setup: var_setup,
             failure: var_failure,
-            revision: var_revision,
         };
     }
 }
@@ -46972,6 +46976,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::thread::BridgeEarlierItems {
         [
             self.transcript.into_into_dart().into_dart(),
             self.earlier.into_into_dart().into_dart(),
+            self.start.into_into_dart().into_dart(),
             self.sequence.into_into_dart().into_dart(),
         ]
         .into_dart()
@@ -47177,6 +47182,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::events::BridgeEvent {
             self.kind.into_into_dart().into_dart(),
             self.sequence.into_into_dart().into_dart(),
             self.turn.into_into_dart().into_dart(),
+            self.place.into_into_dart().into_dart(),
             self.item.into_into_dart().into_dart(),
             self.text.into_into_dart().into_dart(),
             self.usage.into_into_dart().into_dart(),
@@ -54738,6 +54744,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::thread::BridgeSnapshot {
             self.instructions.into_into_dart().into_dart(),
             self.activity.into_into_dart().into_dart(),
             self.earlier.into_into_dart().into_dart(),
+            self.start.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -56087,7 +56094,6 @@ impl flutter_rust_bridge::IntoDart for crate::api::timeline::BridgeThreadActivit
             self.compact_first.into_into_dart().into_dart(),
             self.setup.into_into_dart().into_dart(),
             self.failure.into_into_dart().into_dart(),
-            self.revision.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -59865,6 +59871,7 @@ impl SseEncode for crate::api::thread::BridgeEarlierItems {
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <Vec<crate::api::thread::BridgeTranscriptItem>>::sse_encode(self.transcript, serializer);
         <Option<String>>::sse_encode(self.earlier, serializer);
+        <Option<i64>>::sse_encode(self.start, serializer);
         <i64>::sse_encode(self.sequence, serializer);
     }
 }
@@ -59995,6 +60002,7 @@ impl SseEncode for crate::api::events::BridgeEvent {
         <crate::api::events::BridgeEventKind>::sse_encode(self.kind, serializer);
         <i64>::sse_encode(self.sequence, serializer);
         <Option<i64>>::sse_encode(self.turn, serializer);
+        <Option<i64>>::sse_encode(self.place, serializer);
         <Option<crate::api::events::BridgeItem>>::sse_encode(self.item, serializer);
         <Option<String>>::sse_encode(self.text, serializer);
         <Option<crate::api::events::BridgeUsage>>::sse_encode(self.usage, serializer);
@@ -64273,6 +64281,7 @@ impl SseEncode for crate::api::thread::BridgeSnapshot {
         );
         <crate::api::timeline::BridgeThreadActivity>::sse_encode(self.activity, serializer);
         <Option<String>>::sse_encode(self.earlier, serializer);
+        <Option<i64>>::sse_encode(self.start, serializer);
     }
 }
 
@@ -65033,7 +65042,6 @@ impl SseEncode for crate::api::timeline::BridgeThreadActivity {
         );
         <Option<crate::api::timeline::BridgeWorktreeSetup>>::sse_encode(self.setup, serializer);
         <Option<crate::api::timeline::BridgeThreadFailure>>::sse_encode(self.failure, serializer);
-        <i64>::sse_encode(self.revision, serializer);
     }
 }
 

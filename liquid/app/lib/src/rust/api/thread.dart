@@ -38,17 +38,22 @@ class BridgeContext {
 class BridgeEarlierItems {
   final List<BridgeTranscriptItem> transcript;
   final String? earlier;
+  final PlatformInt64? start;
   final PlatformInt64 sequence;
 
   const BridgeEarlierItems({
     required this.transcript,
     this.earlier,
+    this.start,
     required this.sequence,
   });
 
   @override
   int get hashCode =>
-      transcript.hashCode ^ earlier.hashCode ^ sequence.hashCode;
+      transcript.hashCode ^
+      earlier.hashCode ^
+      start.hashCode ^
+      sequence.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -57,6 +62,7 @@ class BridgeEarlierItems {
           runtimeType == other.runtimeType &&
           transcript == other.transcript &&
           earlier == other.earlier &&
+          start == other.start &&
           sequence == other.sequence;
 }
 
@@ -141,6 +147,7 @@ class BridgeSnapshot {
   final List<BridgeInstructionSource> instructions;
   final BridgeThreadActivity activity;
   final String? earlier;
+  final PlatformInt64? start;
 
   const BridgeSnapshot({
     required this.sequence,
@@ -152,6 +159,7 @@ class BridgeSnapshot {
     required this.instructions,
     required this.activity,
     this.earlier,
+    this.start,
   });
 
   @override
@@ -164,7 +172,8 @@ class BridgeSnapshot {
       tools.hashCode ^
       instructions.hashCode ^
       activity.hashCode ^
-      earlier.hashCode;
+      earlier.hashCode ^
+      start.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -179,7 +188,8 @@ class BridgeSnapshot {
           tools == other.tools &&
           instructions == other.instructions &&
           activity == other.activity &&
-          earlier == other.earlier;
+          earlier == other.earlier &&
+          start == other.start;
 }
 
 class BridgeStatistics {
