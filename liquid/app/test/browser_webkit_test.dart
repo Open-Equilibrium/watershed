@@ -115,23 +115,24 @@ void main() {
   });
 
   test('a new page is refused unless Liquid gives it a place', () async {
-    final asked = {'view': -1, 'url': 'https://id.dev/', 'window': true};
+    final asked = {
+      'view': -1,
+      'url': 'https://id.dev/',
+      'window': true,
+      'relay': 5173,
+    };
     expect(await native('popup', asked), isNull);
     engine.requests.listen((request) {
       final popup = request as BrowserPopup;
       expect(popup.url, Uri.parse('https://id.dev/'));
       expect(popup.asking, Uri.parse('https://a.dev/'));
+      expect(popup.relayPort, 5173);
       popup
         ..place = popup.window ? BrowserPlace.window : null
-        ..remote = true
-        ..relayPort = 5173;
+        ..remote = true;
     });
     asked['asking'] = 'https://a.dev/';
-    expect(await native('popup', asked), {
-      'place': 'window',
-      'remote': true,
-      'relay': 5173,
-    });
+    expect(await native('popup', asked), {'place': 'window', 'remote': true});
     expect(await native('popup', {...asked, 'window': false}), isNull);
     expect(engine.windows, 1);
     await native('windowClosed', {});
@@ -230,6 +231,43 @@ void main() {
       },
     );
     expect(told.last.$1.reach, (port: 80));
+  });
+
+  test('each address keeps the port told for it', () async {
+    Future<(Uri?, BrowserReach)> shown(Map<String, Object?> more) async {
+      await status(
+        url: 'https://a.dev/',
+        failure: {
+          'reach': {'port': 80},
+          ...more,
+        },
+      );
+      final BrowserStatus(:address, :addressReach) = told.last.$1;
+      return (address, addressReach);
+    }
+
+    const typed = 'http://localhost:9200/';
+    final wished = {
+      'wished': typed,
+      'wishedReach': {'port': 9200},
+    };
+    final a = Uri.parse('https://a.dev/');
+    expect(await shown(wished), (Uri.parse(typed), (port: 9200)));
+    const cancelled = {
+      'code': -999,
+      'reason': 'cancelled',
+      'failed': 'http://localhost:1/',
+      'failedReach': {'port': 1},
+    };
+    expect(await shown({...wished, ...cancelled}), (
+      Uri.parse(typed),
+      (port: 9200),
+    ));
+    expect(await shown({...cancelled, 'code': -1004}), (
+      Uri.parse('http://localhost:1/'),
+      (port: 1),
+    ));
+    expect(await shown({'code': 9, 'reason': 'stopped'}), (a, (port: 80)));
   });
 
   test('a refused loopback address reaches the page’s tab', () async {

@@ -33,6 +33,9 @@ String browserHostOf(Uri url) => url.host.isEmpty
     ? url.toString()
     : url.authority.substring(url.authority.lastIndexOf('@') + 1);
 
+int? loopbackPortOf(Uri? url) =>
+    url != null && browserIsLoopback(url) ? url.port : null;
+
 bool browserIsLoopback(Uri uri) {
   final named = uri.host.toLowerCase();
   final host = named.endsWith('.')

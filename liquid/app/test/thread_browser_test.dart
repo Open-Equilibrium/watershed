@@ -582,6 +582,61 @@ void main() {
     expect(relays().last, 'preview open 9200');
   });
 
+  testWidgets('a page whose entry has no part in its tab’s relay cannot use '
+      'it through a new window or tab', (tester) async {
+    final chat = await showChat(tester);
+    await chat.state.addHost('studio', FakeAgentHost()..environment = 'studio');
+    await chat.state.openThread('thread-1', address: 'studio', root: acmeRoot);
+    await tester.pumpAndSettle();
+    await chat.openPanel('Browser');
+    await chat.browseTo('localhost:3000');
+    final page = chat.engines.last;
+    for (final window in [true, false]) {
+      final popup = page.popup(
+        'http://localhost:3000/in',
+        window: window,
+        relayPort: 5173,
+      );
+      expect(popup.place, BrowserPlace.tab);
+      await tester.pumpAndSettle();
+      expect(chat.engines.last, isNot(same(page)));
+      expect(chat.engines.last.loads, isEmpty);
+    }
+    expectOne(find.text('Open'));
+  });
+
+  testWidgets('a duplicate gets the port of the address it shows, not of the '
+      'page still behind it', (tester) async {
+    final chat = await showChat(tester);
+    await chat.state.addHost('studio', FakeAgentHost()..environment = 'studio');
+    await chat.state.openThread('thread-1', address: 'studio', root: acmeRoot);
+    await tester.pumpAndSettle();
+    await chat.openPanel('Browser');
+    await chat.browseTo('localhost:3000');
+    chat.engines.last.popup('http://localhost:3000/help');
+    await tester.pumpAndSettle();
+    final opened = chat.engines.last..reach = (port: 3000);
+    opened.navigated(
+      BrowserStatus(url: Uri.parse('http://localhost:3000/help')),
+    );
+    await tester.pumpAndSettle();
+    (chat.state.thread.session! as FakeSession).failures['preview open'] =
+        'Port 9200 is taken';
+    await chat.browseTo('localhost:9200');
+    expect(opened.loads, hasLength(1));
+    final at = chat.addressText;
+    expect(at, contains('localhost:9200'));
+    await tap(
+      tester,
+      chat.tab('localhost:3000').last,
+      buttons: kSecondaryButton,
+    );
+    await tap(tester, find.text('Duplicate'));
+    expect(chat.addressText, at);
+    expect(chat.engines.last, isNot(same(opened)));
+    expect(chat.engines.last.reach, (port: 9200));
+  });
+
   testWidgets('a server page’s sign-in opens in this computer’s browser only '
       'where this computer reaches the page', (tester) async {
     final chat = await showChat(tester);

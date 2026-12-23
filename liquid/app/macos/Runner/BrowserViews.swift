@@ -60,7 +60,7 @@ final class BrowserViews {
           .failure(BrowserFault(code: "address", message: "The address is not a web page.")))
       }
       view.show(url, by: args["person"] as? Bool == true ? .person : .page)
-    case "limit": view.limit(LoopbackReach(args["reach"]))
+    case "limit": view.limit(LoopbackReach(args["reach"]) ?? .none)
     case "reload": view.renew { view.reload() }
     case "reloadFromOrigin": view.renew { view.reloadFromOrigin() }
     case "stop": view.stop()
@@ -189,7 +189,7 @@ final class BrowserViews {
       let gone = self.left.remove(id) != nil
       guard self.views[id] === view else { return }
       let answer = answer as? [String: Any] ?? [:]
-      if answer["remote"] as? Bool == true { view.limit(.only(answer["relay"] as? Int)) }
+      if answer["remote"] as? Bool == true { view.limit(popup.reach) }
       switch answer["place"] as? String {
       case "tab" where gone: self.send("closed", ["id": id], nil)
       case "window" where gone: self.left(id, opener: opener)
@@ -224,7 +224,7 @@ final class BrowserViews {
 
   private func tell(_ event: BrowserEvent, of id: Int64) {
     if let window = windows[id] {
-      if case .request(let request) = event {
+      if case .request(let request, _) = event {
         send("request", request.arguments(id: window.opener), nil)
       }
       return window.heard(event)
@@ -234,7 +234,7 @@ final class BrowserViews {
     case .status(let status): send("status", status.arguments.merging(["id": id]) { $1 }, nil)
     case .message(let channel, let text):
       send("message", ["id": id, "channel": channel, "text": text], nil)
-    case .request(let request): send("request", request.arguments(id: id), nil)
+    case .request(let request, _): send("request", request.arguments(id: id), nil)
     case .audible(let on): send("audible", ["id": id, "on": on], nil)
     case .closed where placing.contains(id): left.insert(id)
     case .closed: if id < 0 { send("closed", ["id": id], nil) }

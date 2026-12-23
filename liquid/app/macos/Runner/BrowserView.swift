@@ -22,6 +22,7 @@ struct BrowserFailure: Equatable {
   let url: String?
   let code: Int
   let reason: String
+  let reach: LoopbackReach?
 }
 
 struct BrowserStatus: Equatable {
@@ -33,7 +34,8 @@ struct BrowserStatus: Equatable {
   var forward: Bool
   var finished = false
   var failure: BrowserFailure?
-  var reach = LoopbackReach.any
+  var reach: LoopbackReach?
+  var wishedReach: LoopbackReach?
 
   var arguments: [String: Any] {
     var told: [String: Any] = [
@@ -42,11 +44,13 @@ struct BrowserStatus: Equatable {
     told["url"] = url
     told["wished"] = wished
     told["title"] = title
-    told["reach"] = reach.arguments
+    told["reach"] = reach?.arguments
+    told["wishedReach"] = wishedReach?.arguments
     if let failure {
       told["code"] = failure.code
       told["reason"] = failure.reason
       told["failed"] = failure.url
+      told["failedReach"] = failure.reach?.arguments
     }
     return told
   }
@@ -55,7 +59,7 @@ struct BrowserStatus: Equatable {
 enum BrowserEvent: Equatable {
   case status(BrowserStatus)
   case message(String, String)
-  case request(BrowserRequest)
+  case request(BrowserRequest, main: Bool)
   case audible(Bool)
   case closed
 }
@@ -108,7 +112,7 @@ final class BrowserView: WKWebView {
   ) {
     self.events = events
     records = BrowserRecords(address: shown)
-    guardian = BrowserGuard { events(.request($0)) }
+    guardian = BrowserGuard { events(.request($0, main: $1)) }
     super.init(frame: frame, configuration: configuration)
     guardian.watch(self)
     let changed = { [weak self] in
@@ -170,9 +174,11 @@ final class BrowserView: WKWebView {
 
   private var status: BrowserStatus {
     let address = address
+    let wished = records.wished(over: address)
     return BrowserStatus(
-      url: address, wished: records.wished(over: address), title: title, loading: records.loading,
-      back: canGoBack, forward: canGoForward, reach: records.reach)
+      url: address, wished: wished?.address, title: title, loading: records.loading,
+      back: canGoBack, forward: canGoForward, reach: records.limited ? records.reach : nil,
+      wishedReach: records.limited ? wished.map(records.reach) : nil)
   }
 
   var address: String? { committedAddress ?? records.committed.address }
@@ -188,8 +194,18 @@ final class BrowserView: WKWebView {
     tell(.status(status))
   }
 
+  private func entry(at address: String?) -> WKBackForwardListItem? {
+    backForwardList.currentItem.flatMap { $0.url.absoluteString == address ? $0 : nil }
+  }
+
+  func asked(_ navigation: AnyObject?, to url: URL?, returns: Bool = false) {
+    let address = url?.absoluteString
+    records.ask(navigation, to: address, entry: entry(at: address), returns: returns)
+  }
+
   func show(_ url: URL, by asker: BrowserRecord.Asker) {
-    let reach = asker == .person ? records.reachBrought(by: url) : nil
+    let given = asker == .person || !records.limited
+    let reach = given ? LoopbackReach(to: url) : nil
     guardian.dialogs.end()
     if asker == .person {
       if let held = guardian.heldNavigation(to: url) {
@@ -221,7 +237,7 @@ final class BrowserView: WKWebView {
     guard let started = go(to: item) else { return }
     records.call(
       started, by: .person, to: item.url.absoluteString,
-      reach: isLoopback(item.url) ? records.reachBrought(by: item.url) : nil)
+      reach: records.reach(ofEntry: item))
     tell(.status(status))
   }
 
@@ -230,14 +246,17 @@ final class BrowserView: WKWebView {
   }
 
   func committed(_ navigation: WKNavigation?) {
-    if records.commit(navigation, to: committedAddress ?? url?.absoluteString) {
+    let address = committedAddress ?? url?.absoluteString
+    let leaves = guardian.leaves(by: navigation)
+    if records.commit(navigation, to: address, entry: entry(at: address), leaves: leaves) {
       guardian.dialogs.forgive()
     }
     tell(.status(status))
   }
 
   func moved() {
-    records.move(to: committedAddress ?? url?.absoluteString)
+    let address = committedAddress ?? url?.absoluteString
+    records.move(to: address, entry: entry(at: address))
     tell(.status(status))
     restSoon()
   }
@@ -245,8 +264,7 @@ final class BrowserView: WKWebView {
   func tell(_ event: BrowserEvent) { events(event) }
 
   func started(_ navigation: WKNavigation?) {
-    records.start(
-      navigation, to: url?.absoluteString, leaves: guardian.leaves(by: navigation))
+    records.start(navigation, leaves: guardian.leaves(by: navigation))
     tell(.status(status))
   }
 
@@ -266,7 +284,7 @@ final class BrowserView: WKWebView {
   }
 
   func finished(_ navigation: WKNavigation?) {
-    if records.end(navigation) { ended() }
+    if records.end(navigation) != nil { ended() }
   }
 
   private func ended(_ failure: BrowserFailure? = nil) {
@@ -277,15 +295,16 @@ final class BrowserView: WKWebView {
   }
 
   func failed(_ error: Error, of navigation: WKNavigation?) {
-    if records.end(navigation) { failed(error) }
+    if let record = records.end(navigation) { failed(error, reach: records.reach(of: record)) }
   }
 
-  private func failed(_ error: Error) {
+  private func failed(_ error: Error, reach: LoopbackReach) {
     let error = error as NSError
     ended(
       BrowserFailure(
         url: (error.userInfo[NSURLErrorFailingURLErrorKey] as? URL)?.absoluteString,
-        code: error.code, reason: error.localizedDescription))
+        code: error.code, reason: error.localizedDescription,
+        reach: records.limited ? reach : nil))
   }
 
   func crashed() {
@@ -294,7 +313,7 @@ final class BrowserView: WKWebView {
     failed(
       NSError(
         domain: WKErrorDomain, code: WKError.webContentProcessTerminated.rawValue,
-        userInfo: [NSLocalizedDescriptionKey: stoppedPage]))
+        userInfo: [NSLocalizedDescriptionKey: stoppedPage]), reach: records.reach)
   }
 
   func run(_ script: String, done: @escaping (Result<Any?, Error>) -> Void) {

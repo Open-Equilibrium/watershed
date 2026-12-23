@@ -150,16 +150,13 @@ class WebKitBrowserEngine implements BrowserEngine {
         url: url == null ? null : Uri.parse(url),
         asking: Uri.tryParse('${asked['asking'] ?? ''}'),
         window: window,
+        relayPort: asked['relay'] as int?,
         engine: (report) => WebKitBrowserEngine._(report, view, opened: url),
       );
       _requests.add(popup);
       if (popup.place == BrowserPlace.window) windows++;
       return switch (popup.place) {
-        final place? => {
-          'place': place.name,
-          'remote': popup.remote,
-          'relay': popup.relayPort,
-        },
+        final place? => {'place': place.name, 'remote': popup.remote},
         null => null,
       };
     }
@@ -381,7 +378,11 @@ class WebKitBrowserEngine implements BrowserEngine {
       _run(shortcutScript).ignore();
     }
     final url = told['url'];
-    final wished = _failure == null ? told['wished'] : told['failed'] ?? url;
+    final (wished, wishedReach) = switch (_failure) {
+      null => (told['wished'], told['wishedReach']),
+      _ when told['failed'] == null => (url, told['reach']),
+      _ => (told['failed'], told['failedReach']),
+    };
     final title = told['title'];
     _report(
       BrowserStatus(
@@ -396,6 +397,7 @@ class WebKitBrowserEngine implements BrowserEngine {
             : null,
         failure: _failure,
         reach: reachFromJson(told['reach']),
+        wishedReach: reachFromJson(wishedReach),
       ),
       finished: finished,
     );
