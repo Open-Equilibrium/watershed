@@ -1,6 +1,7 @@
 mod automation;
 pub(crate) mod browser;
 mod capability;
+mod cells;
 mod chart;
 mod conversation;
 pub(crate) mod database;

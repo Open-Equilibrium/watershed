@@ -27,7 +27,7 @@ same_kinds! {
 mirrors! {
     (database: Database) -> BridgeDatabase { name, fields }
     (field: Field) -> BridgeField {
-        id, name, kind, options, formula, format, link, prefix, several,
+        id, name, kind, options, formula, format, link, prefix, several, found,
     }
     (option: SelectOption) -> BridgeOption { id, name, color }
     (sort: Sort) -> BridgeSort { field, descending }

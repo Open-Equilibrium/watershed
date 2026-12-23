@@ -1,0 +1,167 @@
+use super::space::{Space, mutation, query, written};
+use crate::api::cells::{
+    BridgeAnswers, BridgeCellRange, BridgeClipboard, BridgeFill, BridgeMisfit, BridgePasteAnswer,
+    BridgePasteAnswerKind, BridgePasteTarget, BridgeRangeRow, BridgeRangeTable, BridgeRegion,
+    BridgeTypedCell,
+};
+use crate::api::database::{BridgeCellKind, BridgeFieldKind};
+
+fn region() -> BridgeRegion {
+    BridgeRegion {
+        decimal: ",".into(),
+        group: ".".into(),
+        day_first: true,
+        currency: "EUR".into(),
+        language: "de".into(),
+        months: Vec::new(),
+    }
+}
+
+fn copied(text: &str) -> BridgeClipboard {
+    BridgeClipboard {
+        text: Some(text.into()),
+        html: None,
+        own: None,
+    }
+}
+
+fn range(table: &str, fields: &[&String], rows: &[&String]) -> BridgeCellRange {
+    let rows = rows.iter().map(|&row| BridgeRangeRow {
+        table: 0,
+        row: row.clone(),
+    });
+    BridgeCellRange {
+        tables: vec![BridgeRangeTable {
+            table: table.into(),
+            fields: fields.iter().map(|&field| Some(field.clone())).collect(),
+        }],
+        rows: rows.collect(),
+    }
+}
+
+#[test]
+fn a_range_is_pasted_filled_copied_and_cleared_through_one_call_each() {
+    let space = Space::new("range");
+    let table = space.table("Invoices");
+    let amount = space.field(&table, "Amount", BridgeFieldKind::Number);
+    let rows = [space.row(&table), space.row(&table), space.row(&table)];
+    let whole = || range(&table, &[&amount], &[&rows[0], &rows[1], &rows[2]]);
+    let target = || BridgePasteTarget {
+        range: whole(),
+        height: 1,
+        width: 1,
+        grows: true,
+        fill: Vec::new(),
+    };
+    let paste = |text: &str, answers| {
+        let pasted = space.paste_cells(copied(text), target(), region(), answers);
+        pasted.unwrap()
+    };
+    let asked = paste("1,5\nopen", None).asked.unwrap();
+    assert_eq!(asked.questions[0].problem, BridgeMisfit::NoNumber);
+    assert_eq!((asked.rows, asked.columns, asked.fitting), (2, 1, 1));
+    let answers = BridgeAnswers {
+        asked: asked.asked,
+        answers: vec![BridgePasteAnswer {
+            kind: BridgePasteAnswerKind::Empty,
+            row: None,
+        }],
+    };
+    let report = paste("1,5\nopen", Some(answers)).report.unwrap();
+    assert!(report.applied.is_some());
+    paste("1,5\n2", None);
+
+    let fill = || BridgeFill {
+        from: range(&table, &[&amount], &[&rows[0], &rows[1]]),
+        onto: whole().rows.split_off(2),
+        added: 1,
+        up: false,
+        repeat: false,
+        values: Vec::new(),
+    };
+    let shown = space.fill_shown(fill(), region(), 0, 10).unwrap();
+    assert_eq!(shown[1][0].as_ref().unwrap().cell.number, 3.0);
+    let filled = space.fill_cells(fill(), region(), None).unwrap();
+    assert!(filled.continues);
+    assert_eq!(filled.report.unwrap().added, 1);
+
+    let summary = space.range_summary(whole()).unwrap();
+    assert_eq!((summary.cells, summary.sum), (3, Some(6.0)));
+    let clipboard = space.copy_cells(whole(), None, region()).unwrap();
+    assert_eq!(clipboard.text.as_deref(), Some("1,5\n2\n2,5\n"));
+    assert!(space.holds_cells(clipboard.clone()));
+    let cut = || space.cut_cells(whole(), region(), clipboard.clone());
+    paste("7", None);
+    assert!(cut().is_err());
+    space.undo().unwrap();
+    assert!(cut().unwrap().is_some());
+    assert_eq!(space.clear_cells(whole()).unwrap(), None);
+    assert_eq!(space.range_summary(whole()).unwrap().sum, None);
+
+    let ids = || {
+        let ids = space.row_ids(query!(Rows, block = &table)).unwrap();
+        ids.into_iter().map(|row| row.row).collect::<Vec<_>>()
+    };
+    let before = ids();
+    assert_eq!(before[..3], rows);
+    assert!(space.rows_dependents(whole()).unwrap().is_empty());
+    space.remove_rows(whole()).unwrap();
+    assert_eq!(ids(), before[3..]);
+}
+
+#[test]
+fn a_new_field_takes_its_kind_from_the_first_value() {
+    let space = Space::new("found");
+    let table = space.table("Invoices");
+    let rows = [space.row(&table), space.row(&table)];
+    let field = space.add_found_field(table.clone()).unwrap().field;
+    let typed = |row: usize, text: &str| {
+        let typed = BridgeTypedCell {
+            table: table.clone(),
+            row: rows[row].clone(),
+            field: field.clone(),
+            text: text.into(),
+            fitting: None,
+        };
+        space.type_found(typed, region()).unwrap().turned
+    };
+    let read = || {
+        let database = space.find(query!(Database, block = &table)).database;
+        database.unwrap().fields.pop().unwrap()
+    };
+    assert_eq!(typed(0, "5 %"), Some(BridgeFieldKind::Number));
+    assert!(read().found);
+    assert_eq!(typed(1, "none"), Some(BridgeFieldKind::Text));
+    let first = space.find(query!(Rows, block = &table)).rows.remove(0);
+    assert_eq!(first.cells[0].value, written(BridgeCellKind::Text, "5%"));
+    space.make(mutation!(
+        SetFieldKind,
+        block = &table,
+        field = &field,
+        field_kind = BridgeFieldKind::Text
+    ));
+    assert!(!read().found);
+}
+
+#[test]
+fn cells_pasted_into_a_page_come_back_as_its_new_table() {
+    let space = Space::new("page_cells");
+    let clipboard = copied("Name\tDay\nAster\t20.04.2026\n");
+    let after = Some(space.view.clone());
+    let made = space.paste_table(
+        space.page.clone(),
+        after,
+        "Table".into(),
+        clipboard,
+        region(),
+    );
+    let made = made.unwrap();
+    assert_eq!(made.rows, 1);
+    let views = space.views();
+    assert_eq!(made.applied.view.as_ref(), Some(&views[1].id));
+    let database = space.find(query!(Database, block = made.applied.block.unwrap()));
+    assert_eq!(
+        database.database.unwrap().fields[1].kind,
+        BridgeFieldKind::Date
+    );
+}

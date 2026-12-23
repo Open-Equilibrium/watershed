@@ -214,6 +214,8 @@ pub struct BridgeField {
     pub prefix: String,
     #[frb(default = false)]
     pub several: bool,
+    #[frb(default = false)]
+    pub found: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
