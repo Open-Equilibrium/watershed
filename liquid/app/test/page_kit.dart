@@ -11,6 +11,7 @@ import 'package:liquid/src/rust/api/chart.dart';
 import 'package:liquid/src/rust/api/database.dart';
 import 'package:liquid/src/rust/api/drawing.dart';
 import 'package:liquid/src/rust/api/markdown.dart';
+import 'package:liquid/src/rust/api/replica.dart';
 import 'package:liquid/src/rust/api/section.dart';
 import 'package:liquid/src/notifications/notification_settings.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
@@ -194,20 +195,15 @@ class PageKit({final bool statusBar = false}) {
       PdfPages.opener = (_) async => throw const PdfUnreadable();
       PdfPages.rangedOpener = (_, _) async => throw const PdfUnreadable();
     }
-    SectionMarkdown.read = (text, _) => fakeMarkdown(text);
-    SectionMarkdown.write = (paragraphs) => [
-      for (final paragraph in paragraphs)
-        paragraph.runs.map((run) => run.text).join(),
-    ].join('\n');
-    fake = FakeWorkspace()..device.addAll(device);
+    final bridge = connect(device);
     before?.call();
-    workspace = WorkspaceState(fake);
+    workspace = WorkspaceState(bridge);
     workspace.open.value = await workspace.start(
       show: session == null || parts.isNotEmpty,
     );
     if (session == null || parts.isNotEmpty) {
       page = workspace.open.value!.page;
-      await _add(parts);
+      await add(parts);
       if (!fresh) {
         workspace.open.value = OpenPage(workspace.open.value!.area, page);
       }
@@ -269,7 +265,16 @@ class PageKit({final bool statusBar = false}) {
     }
   }
 
-  Future<void> _add(List<Part> parts) async {
+  LiquidWorkspace connect(Map<String, String> device) {
+    SectionMarkdown.read = (text, _) => fakeMarkdown(text);
+    SectionMarkdown.write = (paragraphs) => [
+      for (final paragraph in paragraphs)
+        paragraph.runs.map((run) => run.text).join(),
+    ].join('\n');
+    return fake = FakeWorkspace()..device.addAll(device);
+  }
+
+  Future<void> add(List<Part> parts) async {
     String? after;
     Future<BridgeApplied> add(
       BridgeMutationKind kind, {

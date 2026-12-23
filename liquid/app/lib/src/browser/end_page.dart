@@ -2,7 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 import 'package:webview_flutter_wkwebview/webview_flutter_wkwebview.dart';
 
-const _native = MethodChannel('liquid/browser');
+const _native = MethodChannel('liquid/pages');
 final _open = <int>{};
 
 int? _identifier(WebViewController controller) => switch (controller.platform) {
@@ -15,9 +15,6 @@ WebViewController openPage() {
   if (_identifier(controller) case final id?) _open.add(id);
   return controller;
 }
-
-void forgetPage(WebViewController controller) =>
-    _open.remove(_identifier(controller));
 
 Future<void> endPage(WebViewController controller) async {
   final id = _identifier(controller);

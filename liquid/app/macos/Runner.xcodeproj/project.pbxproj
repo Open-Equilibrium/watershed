@@ -21,6 +21,8 @@
 /* End PBXAggregateTarget section */
 
 /* Begin PBXBuildFile section */
+		7A1C0F2E2A5B3C4D00E1F062 /* BrowserTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A1C0F2E2A5B3C4D00E1F061 /* BrowserTests.swift */; };
+		7A1C0F2E2A5B3C4D00E1F07A /* BrowserRecordsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A1C0F2E2A5B3C4D00E1F079 /* BrowserRecordsTests.swift */; };
 		331C80D8294CF71000263BE5 /* RunnerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 331C80D7294CF71000263BE5 /* RunnerTests.swift */; };
 		335BBD1B22A9A15E00E9071D /* GeneratedPluginRegistrant.swift in Sources */ = {isa = PBXBuildFile; fileRef = 335BBD1A22A9A15E00E9071D /* GeneratedPluginRegistrant.swift */; };
 		33CC10F12044A3C60003C045 /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 33CC10F02044A3C60003C045 /* AppDelegate.swift */; };
@@ -32,6 +34,13 @@
 		7A1C0F2E2A5B3C4D00E1F012 /* ImageFit.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A1C0F2E2A5B3C4D00E1F011 /* ImageFit.swift */; };
 		7A1C0F2E2A5B3C4D00E1F004 /* SeparatePreview.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A1C0F2E2A5B3C4D00E1F003 /* SeparatePreview.swift */; };
 		7A1C0F2E2A5B3C4D00E1F022 /* BrowserRequests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A1C0F2E2A5B3C4D00E1F021 /* BrowserRequests.swift */; };
+		7A1C0F2E2A5B3C4D00E1F032 /* BrowserView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A1C0F2E2A5B3C4D00E1F031 /* BrowserView.swift */; };
+		7A1C0F2E2A5B3C4D00E1F042 /* BrowserViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A1C0F2E2A5B3C4D00E1F041 /* BrowserViews.swift */; };
+		7A1C0F2E2A5B3C4D00E1F052 /* BrowserChannel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A1C0F2E2A5B3C4D00E1F051 /* BrowserChannel.swift */; };
+		7A1C0F2E2A5B3C4D00E1F072 /* BrowserPopups.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A1C0F2E2A5B3C4D00E1F071 /* BrowserPopups.swift */; };
+		7A1C0F2E2A5B3C4D00E1F074 /* BrowserProfiles.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A1C0F2E2A5B3C4D00E1F073 /* BrowserProfiles.swift */; };
+		7A1C0F2E2A5B3C4D00E1F076 /* BrowserDialogs.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A1C0F2E2A5B3C4D00E1F075 /* BrowserDialogs.swift */; };
+		7A1C0F2E2A5B3C4D00E1F078 /* BrowserRecords.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A1C0F2E2A5B3C4D00E1F077 /* BrowserRecords.swift */; };
 		7A1C0F2E2A5B3C4D00E1F006 /* ThreadNotifications.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A1C0F2E2A5B3C4D00E1F005 /* ThreadNotifications.swift */; };
 		78A318202AECB46A00862997 /* FlutterGeneratedPluginSwiftPackage in Frameworks */ = {isa = PBXBuildFile; productRef = 78A3181F2AECB46A00862997 /* FlutterGeneratedPluginSwiftPackage */; };
 /* End PBXBuildFile section */
@@ -68,6 +77,8 @@
 
 /* Begin PBXFileReference section */
 		331C80D5294CF71000263BE5 /* RunnerTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = RunnerTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		7A1C0F2E2A5B3C4D00E1F061 /* BrowserTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BrowserTests.swift; sourceTree = "<group>"; };
+		7A1C0F2E2A5B3C4D00E1F079 /* BrowserRecordsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BrowserRecordsTests.swift; sourceTree = "<group>"; };
 		331C80D7294CF71000263BE5 /* RunnerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RunnerTests.swift; sourceTree = "<group>"; };
 		333000ED22D3DE5D00554162 /* Warnings.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Warnings.xcconfig; sourceTree = "<group>"; };
 		335BBD1A22A9A15E00E9071D /* GeneratedPluginRegistrant.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = GeneratedPluginRegistrant.swift; sourceTree = "<group>"; };
@@ -82,6 +93,13 @@
 		7A1C0F2E2A5B3C4D00E1F011 /* ImageFit.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ImageFit.swift; sourceTree = "<group>"; };
 		7A1C0F2E2A5B3C4D00E1F003 /* SeparatePreview.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SeparatePreview.swift; sourceTree = "<group>"; };
 		7A1C0F2E2A5B3C4D00E1F021 /* BrowserRequests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BrowserRequests.swift; sourceTree = "<group>"; };
+		7A1C0F2E2A5B3C4D00E1F031 /* BrowserView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BrowserView.swift; sourceTree = "<group>"; };
+		7A1C0F2E2A5B3C4D00E1F041 /* BrowserViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BrowserViews.swift; sourceTree = "<group>"; };
+		7A1C0F2E2A5B3C4D00E1F051 /* BrowserChannel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BrowserChannel.swift; sourceTree = "<group>"; };
+		7A1C0F2E2A5B3C4D00E1F071 /* BrowserPopups.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BrowserPopups.swift; sourceTree = "<group>"; };
+		7A1C0F2E2A5B3C4D00E1F073 /* BrowserProfiles.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BrowserProfiles.swift; sourceTree = "<group>"; };
+		7A1C0F2E2A5B3C4D00E1F075 /* BrowserDialogs.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BrowserDialogs.swift; sourceTree = "<group>"; };
+		7A1C0F2E2A5B3C4D00E1F077 /* BrowserRecords.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BrowserRecords.swift; sourceTree = "<group>"; };
 		7A1C0F2E2A5B3C4D00E1F005 /* ThreadNotifications.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ThreadNotifications.swift; sourceTree = "<group>"; };
 		33CEB47222A05771004F2AC0 /* Flutter-Debug.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = "Flutter-Debug.xcconfig"; sourceTree = "<group>"; };
 		33CEB47422A05771004F2AC0 /* Flutter-Release.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = "Flutter-Release.xcconfig"; sourceTree = "<group>"; };
@@ -116,6 +134,8 @@
 		331C80D6294CF71000263BE5 /* RunnerTests */ = {
 			isa = PBXGroup;
 			children = (
+				7A1C0F2E2A5B3C4D00E1F061 /* BrowserTests.swift */,
+				7A1C0F2E2A5B3C4D00E1F079 /* BrowserRecordsTests.swift */,
 				331C80D7294CF71000263BE5 /* RunnerTests.swift */,
 			);
 			path = RunnerTests;
@@ -185,6 +205,13 @@
 				7A1C0F2E2A5B3C4D00E1F011 /* ImageFit.swift */,
 				7A1C0F2E2A5B3C4D00E1F003 /* SeparatePreview.swift */,
 				7A1C0F2E2A5B3C4D00E1F021 /* BrowserRequests.swift */,
+				7A1C0F2E2A5B3C4D00E1F031 /* BrowserView.swift */,
+				7A1C0F2E2A5B3C4D00E1F041 /* BrowserViews.swift */,
+				7A1C0F2E2A5B3C4D00E1F051 /* BrowserChannel.swift */,
+				7A1C0F2E2A5B3C4D00E1F071 /* BrowserPopups.swift */,
+				7A1C0F2E2A5B3C4D00E1F073 /* BrowserProfiles.swift */,
+				7A1C0F2E2A5B3C4D00E1F075 /* BrowserDialogs.swift */,
+				7A1C0F2E2A5B3C4D00E1F077 /* BrowserRecords.swift */,
 				7A1C0F2E2A5B3C4D00E1F005 /* ThreadNotifications.swift */,
 				33E51913231747F40026EE4D /* DebugProfile.entitlements */,
 				33E51914231749380026EE4D /* Release.entitlements */,
@@ -409,6 +436,8 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				7A1C0F2E2A5B3C4D00E1F062 /* BrowserTests.swift in Sources */,
+				7A1C0F2E2A5B3C4D00E1F07A /* BrowserRecordsTests.swift in Sources */,
 				331C80D8294CF71000263BE5 /* RunnerTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -423,6 +452,13 @@
 				7A1C0F2E2A5B3C4D00E1F012 /* ImageFit.swift in Sources */,
 				7A1C0F2E2A5B3C4D00E1F004 /* SeparatePreview.swift in Sources */,
 				7A1C0F2E2A5B3C4D00E1F022 /* BrowserRequests.swift in Sources */,
+				7A1C0F2E2A5B3C4D00E1F032 /* BrowserView.swift in Sources */,
+				7A1C0F2E2A5B3C4D00E1F042 /* BrowserViews.swift in Sources */,
+				7A1C0F2E2A5B3C4D00E1F052 /* BrowserChannel.swift in Sources */,
+				7A1C0F2E2A5B3C4D00E1F072 /* BrowserPopups.swift in Sources */,
+				7A1C0F2E2A5B3C4D00E1F074 /* BrowserProfiles.swift in Sources */,
+				7A1C0F2E2A5B3C4D00E1F076 /* BrowserDialogs.swift in Sources */,
+				7A1C0F2E2A5B3C4D00E1F078 /* BrowserRecords.swift in Sources */,
 				7A1C0F2E2A5B3C4D00E1F006 /* ThreadNotifications.swift in Sources */,
 				33CC10F12044A3C60003C045 /* AppDelegate.swift in Sources */,
 				335BBD1B22A9A15E00E9071D /* GeneratedPluginRegistrant.swift in Sources */,

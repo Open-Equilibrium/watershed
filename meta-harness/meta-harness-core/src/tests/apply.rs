@@ -6,7 +6,7 @@ use super::config::{Fixture, skill};
 use crate::ToolChoice;
 use crate::config::{
     ApplyReport, Block, BlockKind, BlockState, Blocks, CapabilitySet, Change, Follows, McpServer,
-    Sent, SentBlock, Sets, ValueKind,
+    Sent, SentBlock, Sets, TakenBlock, ValueKind,
 };
 
 fn workspace(id: &str, name: &str) -> Follows {
@@ -123,6 +123,7 @@ fn a_block_left_alone_is_neither_removed_nor_taken_as_the_workspaces() {
                 id: Some("p1".to_owned()),
             }],
             own: vec!["p1".to_owned(), "p2".to_owned()],
+            taken: Vec::new(),
         }),
         sets: vec![CapabilitySet {
             tools: [("docs".to_owned(), ToolChoice::ReadOnly)].into(),
@@ -156,6 +157,116 @@ fn a_block_left_alone_is_neither_removed_nor_taken_as_the_workspaces() {
     assert_eq!(take(&rules("x"), &[]), (BlockState::Applied, (1, 2)));
     assert_eq!(take(&rules("y"), &rule), (differs, (0, 2)));
     assert_eq!(store.current().unwrap().blocks, rules("x"));
+}
+
+#[test]
+fn a_host_records_only_take_overs_of_what_it_had_or_lacked_by_itself() {
+    let fixture = Fixture::new();
+    let store = &fixture.store;
+    let rule = Block {
+        kind: BlockKind::Instruction,
+        name: "rules".to_owned(),
+    };
+    let apply = |blocks: &Blocks, take_overs: &[&str], leave: &[Block]| {
+        let taken = take_overs.iter().map(|take_over| TakenBlock {
+            take_over: (*take_over).to_owned(),
+            block: rule.clone(),
+        });
+        let sent = Sent {
+            workspace: north().workspace,
+            blocks: Vec::new(),
+            own: Vec::new(),
+            taken: taken.collect(),
+        };
+        let sets = Sets {
+            sent: Some(sent),
+            ..Sets::default()
+        };
+        let report = store.apply(&north(), blocks, Some(&sets), [&[], leave], ok);
+        let taken = store.current().unwrap().sets.unwrap().sent.unwrap().taken;
+        let taken: Vec<_> = taken.into_iter().map(|taken| taken.take_over).collect();
+        (report.unwrap().blocks.pop().map(|block| block.state), taken)
+    };
+    let text = |text: Option<&str>| Change::Instruction {
+        name: "rules".to_owned(),
+        text: text.map(str::to_owned),
+    };
+    let differs = |held: Option<&str>| Some(BlockState::Differs(text(held)));
+    let applied = Some(BlockState::Applied);
+    apply(&rules("x"), &[], &[]);
+    assert_eq!(apply(&rules("y"), &["t1"], &[]), (applied.clone(), vec![]));
+    approve(store, vec![text(Some("own"))]);
+    assert_eq!(
+        apply(&rules("y"), &["t1"], &[]),
+        (differs(Some("own")), vec![])
+    );
+    for _ in 0..2 {
+        let kept = apply(&rules("own"), &["t2"], &[]);
+        assert_eq!(kept, (applied.clone(), vec!["t2".to_owned()]));
+    }
+    let left = std::slice::from_ref(&rule);
+    assert_eq!(
+        apply(&rules("y"), &[], left),
+        (differs(Some("own")), vec![])
+    );
+
+    apply(&rules("own"), &[], &[]);
+    approve(store, vec![text(None)]);
+    let none = Blocks::default();
+    assert_eq!(apply(&none, &["t3"], &[]), (None, vec!["t3".to_owned()]));
+    assert_eq!(apply(&rules("own"), &[], left), (differs(None), vec![]));
+    assert_eq!(apply(&rules("z"), &[], &[]), (differs(None), vec![]));
+}
+
+#[test]
+fn a_host_keeps_what_each_workspace_sent_until_it_follows_that_one_again() {
+    let fixture = Fixture::new();
+    let store = &fixture.store;
+    let rule = Block {
+        kind: BlockKind::Instruction,
+        name: "rules".to_owned(),
+    };
+    let south = Follows {
+        workspace: "w2".to_owned(),
+        name: "South".to_owned(),
+    };
+    let sent = |store: &crate::store::Store| store.current().unwrap().sets.unwrap().sent;
+    let apply = |follows: &Follows, taken: &[&str]| {
+        let taken = taken.iter().map(|take_over| TakenBlock {
+            take_over: (*take_over).to_owned(),
+            block: rule.clone(),
+        });
+        let record = Sent {
+            workspace: follows.workspace.clone(),
+            blocks: Vec::new(),
+            own: Vec::new(),
+            taken: taken.collect(),
+        };
+        let sets = Sets {
+            sent: Some(record.clone()),
+            ..Sets::default()
+        };
+        store.follow(follows).unwrap();
+        let applied = store.apply(follows, &rules("own"), Some(&sets), [&[], &[]], ok);
+        applied.unwrap();
+        assert_eq!(sent(store), Some(record.clone()));
+        record
+    };
+    let own = Change::Instruction {
+        name: "rules".to_owned(),
+        text: Some("own".to_owned()),
+    };
+    approve(store, vec![own]);
+    let north_sent = apply(&north(), &["t1"]);
+    let reopened = fixture.reopen();
+    reopened.follow(&south).unwrap();
+    assert_eq!(sent(&reopened), None);
+    let south_sent = apply(&south, &["t2"]);
+    for (follows, record) in [(north(), north_sent), (south, south_sent)] {
+        let reopened = fixture.reopen();
+        reopened.follow(&follows).unwrap();
+        assert_eq!(sent(&reopened), Some(record));
+    }
 }
 
 #[test]

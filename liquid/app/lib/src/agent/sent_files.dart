@@ -55,7 +55,9 @@ class _SentFilesState() extends State<SentFiles> {
     final files = <BridgeAttachment>[];
     for (final file in widget.files) {
       if (file.kind == .image) continue;
-      final type = playableType(file.name, file.mimeType);
+      final type = widget.state.thread.readOnly
+          ? null
+          : playableType(file.name, file.mimeType);
       if (type == null) {
         files.add(file);
       } else {
@@ -186,12 +188,14 @@ class const _FileCard({
         children: [
           Expanded(
             child: Semantics(
-              button: true,
-              label: 'Preview ${file.shown}',
+              button: !state.thread.readOnly,
+              label: state.thread.readOnly
+                  ? file.shown
+                  : 'Preview ${file.shown}',
               excludeSemantics: true,
               child: InkWell(
                 borderRadius: .circular(WsMetrics.radius),
-                onTap: () => _preview(context),
+                onTap: state.thread.readOnly ? null : () => _preview(context),
                 child: Row(
                   spacing: WsMetrics.space3,
                   children: [
@@ -219,7 +223,7 @@ class const _FileCard({
               ),
             ),
           ),
-          _download(),
+          if (!state.thread.readOnly) _download(),
         ],
       ),
     );

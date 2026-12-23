@@ -31,6 +31,7 @@ import 'held_list.dart';
 import 'agent_chat.dart';
 import 'input_lane.dart';
 import 'limit_notice.dart';
+import 'linked_thread_pane.dart';
 import 'new_agent_page.dart';
 import 'secret_card.dart';
 import 'start_page.dart';
@@ -391,7 +392,8 @@ class _ChatViewState() extends State<ChatView> with Listening<ChatView> {
       above: widget.input == null ? null : pill,
       child: Column(
         children: [
-          ThreadProblems(key: ObjectKey(thread), state: state),
+          if (thread.linked == null)
+            ThreadProblems(key: ObjectKey(thread), state: state),
           Expanded(
             child: ListenableBuilder(
               listenable: .merge([
@@ -408,10 +410,11 @@ class _ChatViewState() extends State<ChatView> with Listening<ChatView> {
                 ?widget.chatSettings,
               ]),
               builder: (context, _) {
+                final linked = thread.linked;
                 final activity = thread.activity.value;
+                final limit = linked == null ? activity.limit : null;
                 final limited = {
-                  for (final id in activity.limit?.items ?? const <BigInt>[])
-                    id.toInt(),
+                  for (final id in limit?.items ?? const <BigInt>[]) id.toInt(),
                 };
                 final items = [
                   for (final item in shownItems(
@@ -420,13 +423,20 @@ class _ChatViewState() extends State<ChatView> with Listening<ChatView> {
                   ))
                     if (item.kind != .approvalRequest &&
                         !limited.contains(item.id) &&
-                        !isWithdrawn(item))
+                        !isWithdrawn(item) &&
+                        (linked == null || item.turnEnd == null))
                       item,
                 ];
                 if (state.agents.composing.value) {
                   return NewAgentPage(state: state);
                 }
                 if (items.isEmpty) {
+                  if (linked != null) {
+                    return Align(
+                      alignment: .topCenter,
+                      child: EarlierTurnsRow(linked),
+                    );
+                  }
                   final loading = thread.newAgent
                       ? thread.starting.value
                       : thread.session != null && thread.readingChat.value;
@@ -456,7 +466,7 @@ class _ChatViewState() extends State<ChatView> with Listening<ChatView> {
                     .where((turn) => turn.status == .running)
                     .lastOrNull;
                 final workingTurn = working?.number.toInt();
-                final setup = activity.setup;
+                final setup = linked == null ? activity.setup : null;
                 final phase = items.any(isCompacting)
                     ? null
                     : setupHoldsAgent(setup)
@@ -528,7 +538,7 @@ class _ChatViewState() extends State<ChatView> with Listening<ChatView> {
                       onOpenTerminal: widget.onOpenTerminal,
                     );
                 final above = [
-                  if (_secrets.isNotEmpty)
+                  if (_secrets.isNotEmpty && linked == null)
                     Column(
                       spacing: WsMetrics.space4,
                       children: [
@@ -540,9 +550,9 @@ class _ChatViewState() extends State<ChatView> with Listening<ChatView> {
                           ),
                       ],
                     ),
-                  if (activity.limit case final limit?)
+                  if (limit != null)
                     LimitNotice(state: state, limit: limit, asking: waiting),
-                  if (activity.background.isNotEmpty)
+                  if (activity.background.isNotEmpty && linked == null)
                     BackgroundWork(
                       tasks: activity.background,
                       onStop: working == null ? thread.stop : null,
@@ -590,6 +600,7 @@ class _ChatViewState() extends State<ChatView> with Listening<ChatView> {
                   ),
                 ];
                 final offset = above.length;
+                final older = linked == null ? 0 : 1;
                 return LayoutBuilder(
                   builder: (context, box) => Stack(
                     children: [
@@ -616,7 +627,7 @@ class _ChatViewState() extends State<ChatView> with Listening<ChatView> {
                                 _ScrollToEnd.height +
                                 WsMetrics.space5,
                           ),
-                          itemCount: rows.length + offset,
+                          itemCount: rows.length + offset + older,
                           itemBuilder: (context, index) {
                             if (index < offset) {
                               return Center(
@@ -630,6 +641,9 @@ class _ChatViewState() extends State<ChatView> with Listening<ChatView> {
                                   ),
                                 ),
                               );
+                            }
+                            if (index == rows.length + offset) {
+                              return EarlierTurnsRow(linked!);
                             }
                             final at = rows.length - 1 - (index - offset);
                             final row = rows[at];

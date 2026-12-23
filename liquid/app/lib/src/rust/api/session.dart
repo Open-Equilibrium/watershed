@@ -20,6 +20,7 @@ import 'github_accounts.dart';
 import 'handoff.dart';
 import 'host_notices.dart';
 import 'host_settings.dart';
+import 'linked_thread.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
@@ -43,6 +44,13 @@ bool callUnanswered({required String error}) =>
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<AgentHost>>
 abstract class AgentHost implements RustOpaqueInterface {
   Future<BridgeHostProject> addHostProject({required String root});
+
+  Future<void> addLimitSource({
+    required BridgeLimitSourceKind kind,
+    String? label,
+    required String url,
+    required String key,
+  });
 
   Future<BridgeAddedRoutine> addScheduledTask({required BridgeNewTask task});
 
@@ -229,6 +237,8 @@ abstract class AgentHost implements RustOpaqueInterface {
 
   Future<BridgeHostSettings> hostSettings();
 
+  Future<List<BridgeSavedLimitSource>> limitSources();
+
   Future<BridgeGitHubRepositoryLookup> lookupGithubRepository({
     required String repository,
   });
@@ -253,6 +263,8 @@ abstract class AgentHost implements RustOpaqueInterface {
   Future<List<BridgeProvider>> providers();
 
   Future<void> refreshProvider({required String instance});
+
+  Future<void> removeLimitSource({required String id});
 
   Future<String> renewScheduledTaskWebhook({required String id});
 
@@ -366,6 +378,7 @@ abstract class AgentHost implements RustOpaqueInterface {
   Future<BridgeResetCreditUse> useResetCredit({
     required String instance,
     String? creditId,
+    String? source,
   });
 
   Future<BridgeWorkflowDefinitions> workflowDefinitions();
@@ -465,6 +478,12 @@ abstract class AgentProject implements RustOpaqueInterface {
     required String id,
     required BridgePullRequestKey key,
   });
+
+  Future<void> watchPullRequest({
+    required String id,
+    required BridgePullRequestKey key,
+    required bool watching,
+  });
 }
 
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<AgentSession>>
@@ -521,6 +540,8 @@ abstract class AgentSession implements RustOpaqueInterface {
   Future<BridgeServerBrowserTab> browserOpen({
     String? url,
     BridgeBrowserViewport? viewport,
+    String? colorScheme,
+    double? zoomFactor,
   });
 
   Future<void> browserResize({
@@ -649,6 +670,31 @@ abstract class AgentSession implements RustOpaqueInterface {
 
   Future<void> linkDecline({required String request});
 
+  Future<BridgeCommandOutput> linkedCommandOutput({
+    required String environment,
+    required String thread,
+    required PlatformInt64 item,
+  });
+
+  Stream<BridgeLinkedThreadFrame> linkedThread({
+    required PlatformInt64 view,
+    required String environment,
+    required String thread,
+    String? through,
+  });
+
+  Future<void> linkedThreadApplied({
+    required PlatformInt64 view,
+    required PlatformInt64 applied,
+  });
+
+  Future<void> linkedThreadEarlier({
+    required String environment,
+    required String thread,
+  });
+
+  Future<void> linkedThreadStop({required PlatformInt64 view});
+
   Future<void> mergeBack();
 
   Future<BridgeModelChoice?> model();
@@ -728,11 +774,14 @@ abstract class AgentSession implements RustOpaqueInterface {
   Future<void> setTools({
     required BridgeSetChoice choice,
     required BridgeToolChanges changes,
+    required List<BridgeToolSwitch> turned,
   });
 
   Future<void> sideChat({required String thread});
 
   Future<BridgeSnapshot> snapshot();
+
+  Future<List<BridgeProviderLimits>> sourceLimits();
 
   Future<BridgeStatistics> statistics();
 

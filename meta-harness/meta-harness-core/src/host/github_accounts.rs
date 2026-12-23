@@ -92,7 +92,7 @@ impl Host {
         &self,
         edit: impl FnOnce(Value) -> Result<Value, String>,
     ) -> Result<(), String> {
-        let _edit = self.account_edits.lock().await;
+        let _edit = self.settings_edits.lock().await;
         let hosts = edit(saved_hosts(&self.config().await?))?;
         self.update_settings(json!({"sourceControlHosts": {"github": {"hosts": hosts}}}))
             .await

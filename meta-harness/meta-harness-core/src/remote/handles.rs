@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -9,12 +10,13 @@ use super::{Host, Stream};
 use crate::api::{self, Call, Checkout, GitCall, ProjectCall, ThreadCall};
 use crate::{
     ArtifactPage, AssetPart, Automation, BranchCommits, BranchPullRequests, BrowserAdjust,
-    BrowserFile, BrowserViewItem, BrowserViewport, CommandOutputFrame, ContentQuery, ContentSearch,
-    Context, FileAsset, FileContents, FileEntry, FileShell, FileViewed, GitActionRequest,
-    GitProgress, GitStatus, Handoff, HandoffOption, HostResources, IssueCandidates, IssueComment,
-    IssueDetail, IssueEdit, IssueListing, IssueQuery, IssueRef, IssueScope, IssueThread, ItemId,
-    LabelCandidate, LineComment, LineCount, Lineage, LineageChanges, Listing, LocalServer, Media,
-    ModelChoice, Outgoing, Permissions, ProjectScript, PullRequestAction, PullRequestActivity,
+    BrowserFile, BrowserLook, BrowserViewItem, BrowserViewport, CommandOutputFrame, ContentQuery,
+    ContentSearch, Context, FileAsset, FileContents, FileEntry, FileShell, FileViewed,
+    GitActionRequest, GitProgress, GitStatus, Handoff, HandoffOption, HostResources,
+    IssueCandidates, IssueComment, IssueDetail, IssueEdit, IssueListing, IssueQuery, IssueRef,
+    IssueScope, IssueThread, ItemId, LabelCandidate, LineComment, LineCount, Lineage,
+    LineageChanges, LinkedThreadFrame, Listing, LocalServer, Media, ModelChoice, Outgoing,
+    Permissions, ProjectScript, ProviderLimits, PullRequestAction, PullRequestActivity,
     PullRequestArtifacts, PullRequestAt, PullRequestDetail, PullRequestDiff, PullRequestEdit,
     PullRequestListing, PullRequestQuery, PullRequestStack, Refs, RemoteBranches, Repository,
     RequestId, ResolvedPullRequest, ReviewGuideState, ReviewThread, ReviewVerdict,
@@ -181,6 +183,8 @@ impl Thread {
         terminal_events(terminal: &str, cols: u16, rows: u16) -> Stream<TerminalEvent> =>
             items Terminal { terminal: terminal.to_owned(), cols, rows };
         command_output(item: ItemId) -> Stream<CommandOutputFrame> => items CommandOutput { item };
+        linked_thread(environment: &str, thread: &str, through: Option<String>) -> Stream<LinkedThreadFrame> =>
+            items LinkedThread { environment: environment.to_owned(), thread: thread.to_owned(), through };
     }
 
     pub async fn fork(&self, turn: u64, thread: Option<String>) -> Result<String, String> {
@@ -216,6 +220,7 @@ impl Thread {
         record() -> Value => ThreadCall::Record;
         stop() -> () => ThreadCall::Stop;
         usage_limits() -> Option<UsageLimits> => ThreadCall::UsageLimits;
+        source_limits() -> Vec<ProviderLimits> => ThreadCall::SourceLimits;
         editors() -> Vec<String> => ThreadCall::Editors;
         host_resources() -> HostResources => ThreadCall::HostResources;
         repositories() -> Vec<Repository> => ThreadCall::Repositories;
@@ -245,7 +250,8 @@ impl Thread {
             ThreadCall::Revert { turn, restore_files };
         set_permissions(permissions: Permissions) -> () => ThreadCall::SetPermissions(permissions);
         set_model(model: &ModelChoice) -> () => ThreadCall::SetModel(model.clone());
-        set_tools(set: SetChoice, changes: ToolChanges) -> () => ThreadCall::SetTools { set, changes };
+        set_tools(set: SetChoice, changes: ToolChanges, turned: BTreeMap<String, bool>) -> () =>
+            ThreadCall::SetTools { set, changes, turned };
         send_queued_now(turn: u64) -> () => ThreadCall::SendQueuedNow(turn);
         edit_queued(turn: u64, text: &str) -> () =>
             ThreadCall::EditQueued { turn, text: text.to_owned() };
@@ -256,8 +262,13 @@ impl Thread {
         decline_secret(request: &RequestId) -> () => ThreadCall::DeclineSecret(request.0.clone());
         preview_open(port: u16) -> () => ThreadCall::PreviewOpen(port);
         preview_close() -> () => ThreadCall::PreviewClose;
-        browser_open(url: Option<&str>, viewport: Option<&BrowserViewport>) -> ServerBrowserTab =>
-            ThreadCall::BrowserOpen { url: url.map(str::to_owned), viewport: viewport.cloned() };
+        browser_open(
+            url: Option<&str>, viewport: Option<&BrowserViewport>, look: &BrowserLook
+        ) -> ServerBrowserTab => ThreadCall::BrowserOpen {
+            url: url.map(str::to_owned),
+            viewport: viewport.cloned(),
+            look: look.clone(),
+        };
         browser_adjust(tab: &str, adjust: &BrowserAdjust) -> () =>
             ThreadCall::BrowserAdjust { tab: tab.to_owned(), adjust: adjust.clone() };
         browser_resize(tab: &str, viewport: &BrowserViewport) -> () =>
@@ -306,6 +317,14 @@ impl Thread {
         run_automation_now(id: &str) -> () => ThreadCall::RunAutomationNow(id.to_owned());
         visit() -> () => ThreadCall::Visit;
         restart_session() -> () => ThreadCall::RestartSession;
+        linked_thread_earlier(environment: &str, thread: &str) -> () =>
+            ThreadCall::LinkedThreadEarlier { environment: environment.to_owned(), thread: thread.to_owned() };
+        linked_command_output(environment: &str, thread: &str, item: ItemId) -> CommandOutputFrame =>
+            ThreadCall::LinkedCommandOutput {
+                environment: environment.to_owned(),
+                thread: thread.to_owned(),
+                item,
+            };
         stop_subagent(subagent: &str) -> () => ThreadCall::StopSubagent(subagent.to_owned());
         open_in_editor(editor: &str) -> () => ThreadCall::OpenInEditor(editor.to_owned());
     }

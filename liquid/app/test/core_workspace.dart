@@ -1,0 +1,223 @@
+import 'dart:async';
+import 'dart:io';
+import 'dart:math';
+import 'dart:typed_data';
+
+import 'package:liquid/src/rust/api/history.dart';
+import 'package:liquid/src/rust/api/replica.dart';
+import 'package:liquid/src/rust/api/section.dart';
+import 'package:liquid/src/rust/api/workspace.dart';
+import 'package:liquid/src/workspace/workspace_state.dart';
+
+import 'core_library.dart';
+
+const canEdit = '00000000000000000000000000000002';
+const canView = '00000000000000000000000000000003';
+
+class CoreWorkspace() implements CoreCalls {
+  this {
+    CoreLibrary.instance.startClock();
+    open();
+  }
+
+  final _folder = Directory.systemTemp.createTempSync('liquid-core-');
+  final _key = Uint8List.fromList([
+    for (var at = 0; at < 32; at++) Random().nextInt(256),
+  ]);
+
+  late LiquidWorkspace bridge;
+
+  void open() => bridge = CoreLibrary.instance.open(
+    (Directory('${_folder.path}/workspace')..createSync()).path,
+    _key,
+    this,
+  );
+
+  void reopen() {
+    bridge.dispose();
+    open();
+  }
+
+  void allowAgent({String role = canEdit, String thread = 'thread-1'}) => now(
+    (bridge) => bridge.allowAgentGrant(
+      host: 'desk',
+      thread: thread,
+      profile: bridge.builtInAgent(),
+      role: role,
+    ),
+  );
+
+  String file(String name, [List<int> bytes = const []]) =>
+      (File('${_folder.path}/files/$name')
+            ..createSync(recursive: true)
+            ..writeAsBytesSync(bytes))
+          .path;
+
+  void pass(Duration time) => CoreLibrary.instance.pass(time);
+
+  bool _over = false;
+
+  void dispose() {
+    _over = true;
+    if (!bridge.isDisposed) bridge.dispose();
+    _folder.deleteSync(recursive: true);
+  }
+
+  String addSource(String name, [List<int> bytes = const []]) => now(
+    (bridge) =>
+        bridge.addSource(area: areas.single.id, path: file(name, bytes)),
+  );
+
+  T now<T>(Future<T> Function(LiquidWorkspace bridge) ask) =>
+      CoreLibrary.instance.now(() => ask(bridge));
+
+  String? person(Map<String, Object?> mutation) {
+    final done = CoreLibrary.instance.ask(bridge, {'person': mutation}) as Map;
+    return done['row'] as String?;
+  }
+
+  Object? agent(
+    String command,
+    Map<String, Object?> args, {
+    String thread = 'thread-1',
+  }) => CoreLibrary.instance.ask(bridge, {
+    'agent': {'thread': thread, 'command': command, 'args': args},
+  });
+
+  String? remembered(String key) =>
+      now((bridge) => bridge.remembered(key: key));
+
+  BridgeAnswer ask(
+    BridgeQueryKind kind, {
+    String? area,
+    String? page,
+    String? block,
+  }) => now(
+    (bridge) => bridge.query(
+      query: query(kind, area: area, page: page, block: block),
+    ),
+  );
+
+  List<BridgeArea> get areas => ask(.areas).areas;
+
+  List<BridgeTable> get tables => ask(.tables).tables;
+
+  List<BridgeAppEntry> get apps => ask(.apps).apps;
+
+  List<BridgePage> pagesOf(String area) => ask(.pages, area: area).pages;
+
+  List<BridgeView> viewsOf(String page) => ask(.views, page: page).views;
+
+  List<BridgeEntry> entries({String? page, int limit = 50}) => now(
+    (bridge) => bridge.history(
+      asked: BridgeEntryQuery(
+        page: page,
+        limit: limit,
+        agents: false,
+        toReview: false,
+      ),
+    ),
+  ).entries;
+
+  List<String> paragraphsOf(String page, String block) => [
+    for (final paragraph in ask(.section, page: page, block: block).section)
+      paragraph.runs.map(_shown).join(),
+  ];
+
+  List<List<String>> sectionsOf(String page) => [
+    for (final view in viewsOf(page))
+      if (view.kind == .section) paragraphsOf(page, view.block),
+  ];
+
+  static String _shown(BridgeRun run) =>
+      run.marks.where((mark) => mark.kind == .value).firstOrNull?.shown ??
+      run.text;
+
+  final applied = <BridgeMutation>[];
+  final asked = <BridgeQuery>[];
+  final calls = <({String name, Map<String, dynamic> args})>[];
+
+  Iterable<Map<String, dynamic>> called(String name) =>
+      calls.where((call) => call.name == name).map((call) => call.args);
+
+  Completer<void>? gate;
+  Set<BridgeMutationKind>? gatedKinds;
+  Completer<void>? ackGate;
+  final holds = <String, Completer<void>>{};
+  final answers = <String, Object?>{};
+  String? refuse;
+  Set<BridgeMutationKind> refuseKinds = {};
+  int refuseNext = 0;
+  String? refuseQueries;
+  BridgeQueryKind? refuseNextQuery;
+  List<Completer<void>>? deferred;
+  Set<BridgeQueryKind> deferredKinds = {};
+
+  void deferReads(BridgeQueryKind kind) {
+    deferredKinds = {kind};
+    deferred = [];
+  }
+
+  void resumeReads() {
+    deferredKinds = {};
+    for (final read in [...?deferred]) {
+      if (!read.isCompleted) read.complete();
+    }
+  }
+
+  @override
+  Future<T> through<T>(
+    String name,
+    Map<String, dynamic> args,
+    T Function() run,
+  ) => switch (name) {
+    _ when _over => Completer<T>().future,
+    'LiquidWorkspace_apply' => _apply(args['mutation'], run),
+    'LiquidWorkspace_query' => _query(args['query'], run),
+    _ => _call(name.replaceFirst('LiquidWorkspace_', ''), args, run),
+  };
+
+  Future<T> _call<T>(
+    String name,
+    Map<String, dynamic> args,
+    T Function() run,
+  ) async {
+    calls.add((name: name, args: args));
+    if (holds[name] case final hold?) await hold.future;
+    final answer = run();
+    return answers.containsKey(name) ? answers[name] as T : answer;
+  }
+
+  Future<T> _apply<T>(BridgeMutation mutation, T Function() run) async {
+    if (gate case final gate?
+        when gatedKinds?.contains(mutation.kind) ?? true) {
+      await gate.future;
+    }
+    if (refuse case final refused?) throw refused;
+    if (refuseKinds.contains(mutation.kind)) throw 'refused';
+    if (refuseNext > 0) {
+      refuseNext--;
+      throw 'refused';
+    }
+    applied.add(mutation);
+    final answer = run();
+    await ackGate?.future;
+    return answer;
+  }
+
+  Future<T> _query<T>(BridgeQuery query, T Function() run) async {
+    asked.add(query);
+    if (refuseQueries case final refused?) throw refused;
+    if (refuseNextQuery == query.kind) {
+      refuseNextQuery = null;
+      throw 'refused';
+    }
+    final answer = run();
+    if (deferredKinds.contains(query.kind)) {
+      final release = Completer<void>();
+      deferred!.add(release);
+      await release.future;
+    }
+    return answer;
+  }
+}
