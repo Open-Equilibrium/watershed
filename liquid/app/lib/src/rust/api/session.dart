@@ -498,6 +498,7 @@ abstract class AgentProject implements RustOpaqueInterface {
     required List<BridgeThreadReference> threads,
     required BridgeSetChoice choice,
     required BridgeToolChanges changes,
+    required bool passesCalls,
   });
 
   Future<AgentSession> startBuiltIn({

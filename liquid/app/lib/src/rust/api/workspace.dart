@@ -26,6 +26,8 @@ import 'templates.dart';
 
 class BridgeAgentGrant {
   final String host;
+  final String hostName;
+  final bool linked;
   final String thread;
   final String profile;
   final String? role;
@@ -35,6 +37,8 @@ class BridgeAgentGrant {
 
   const BridgeAgentGrant({
     required this.host,
+    required this.hostName,
+    required this.linked,
     required this.thread,
     required this.profile,
     this.role,
@@ -46,6 +50,8 @@ class BridgeAgentGrant {
   @override
   int get hashCode =>
       host.hashCode ^
+      hostName.hashCode ^
+      linked.hashCode ^
       thread.hashCode ^
       profile.hashCode ^
       role.hashCode ^
@@ -59,6 +65,8 @@ class BridgeAgentGrant {
       other is BridgeAgentGrant &&
           runtimeType == other.runtimeType &&
           host == other.host &&
+          hostName == other.hostName &&
+          linked == other.linked &&
           thread == other.thread &&
           profile == other.profile &&
           role == other.role &&
@@ -638,7 +646,7 @@ class BridgeDraftConnection {
 
 enum BridgeFound { page, table, text, source, row, media }
 
-enum BridgeGrantState { requested, allowed, denied, revoked }
+enum BridgeGrantState { requested, allowed, denied, revoked, unlinked }
 
 class BridgeHit {
   final BridgeFound found;

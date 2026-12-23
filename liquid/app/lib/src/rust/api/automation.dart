@@ -270,18 +270,27 @@ class BridgeOrder {
   final String title;
   final String message;
   final BridgeWorker? previous;
+  final bool calls;
+  final bool fresh;
   final String? stale;
 
   const BridgeOrder({
     required this.title,
     required this.message,
     this.previous,
+    required this.calls,
+    required this.fresh,
     this.stale,
   });
 
   @override
   int get hashCode =>
-      title.hashCode ^ message.hashCode ^ previous.hashCode ^ stale.hashCode;
+      title.hashCode ^
+      message.hashCode ^
+      previous.hashCode ^
+      calls.hashCode ^
+      fresh.hashCode ^
+      stale.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -291,6 +300,8 @@ class BridgeOrder {
           title == other.title &&
           message == other.message &&
           previous == other.previous &&
+          calls == other.calls &&
+          fresh == other.fresh &&
           stale == other.stale;
 }
 

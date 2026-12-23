@@ -384,6 +384,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeActor dco_decode_box_autoadd_bridge_actor(dynamic raw);
 
   @protected
+  BridgeActorHost dco_decode_box_autoadd_bridge_actor_host(dynamic raw);
+
+  @protected
   BridgeAnchor dco_decode_box_autoadd_bridge_anchor(dynamic raw);
 
   @protected
@@ -958,6 +961,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeActor dco_decode_bridge_actor(dynamic raw);
 
   @protected
+  BridgeActorHost dco_decode_bridge_actor_host(dynamic raw);
+
+  @protected
   BridgeActorKind dco_decode_bridge_actor_kind(dynamic raw);
 
   @protected
@@ -1482,6 +1488,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeHit dco_decode_bridge_hit(dynamic raw);
+
+  @protected
+  BridgeHostAccess dco_decode_bridge_host_access(dynamic raw);
 
   @protected
   BridgeHostNotices dco_decode_bridge_host_notices(dynamic raw);
@@ -3459,6 +3468,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeActor? dco_decode_opt_box_autoadd_bridge_actor(dynamic raw);
 
   @protected
+  BridgeActorHost? dco_decode_opt_box_autoadd_bridge_actor_host(dynamic raw);
+
+  @protected
   BridgeAnchor? dco_decode_opt_box_autoadd_bridge_anchor(dynamic raw);
 
   @protected
@@ -4344,6 +4356,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeActor sse_decode_box_autoadd_bridge_actor(SseDeserializer deserializer);
 
   @protected
+  BridgeActorHost sse_decode_box_autoadd_bridge_actor_host(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   BridgeAnchor sse_decode_box_autoadd_bridge_anchor(
     SseDeserializer deserializer,
   );
@@ -5142,6 +5159,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeActor sse_decode_bridge_actor(SseDeserializer deserializer);
 
   @protected
+  BridgeActorHost sse_decode_bridge_actor_host(SseDeserializer deserializer);
+
+  @protected
   BridgeActorKind sse_decode_bridge_actor_kind(SseDeserializer deserializer);
 
   @protected
@@ -5818,6 +5838,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeHit sse_decode_bridge_hit(SseDeserializer deserializer);
+
+  @protected
+  BridgeHostAccess sse_decode_bridge_host_access(SseDeserializer deserializer);
 
   @protected
   BridgeHostNotices sse_decode_bridge_host_notices(
@@ -8521,6 +8544,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  BridgeActorHost? sse_decode_opt_box_autoadd_bridge_actor_host(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   BridgeAnchor? sse_decode_opt_box_autoadd_bridge_anchor(
     SseDeserializer deserializer,
   );
@@ -9626,6 +9654,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_box_autoadd_bridge_actor_host(
+    BridgeActorHost self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_bridge_anchor(
     BridgeAnchor self,
     SseSerializer serializer,
@@ -10619,6 +10653,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_bridge_actor(BridgeActor self, SseSerializer serializer);
 
   @protected
+  void sse_encode_bridge_actor_host(
+    BridgeActorHost self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_bridge_actor_kind(
     BridgeActorKind self,
     SseSerializer serializer,
@@ -11550,6 +11590,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_bridge_hit(BridgeHit self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_bridge_host_access(
+    BridgeHostAccess self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_bridge_host_notices(
@@ -15079,6 +15125,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_opt_box_autoadd_bridge_actor(
     BridgeActor? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_bridge_actor_host(
+    BridgeActorHost? self,
     SseSerializer serializer,
   );
 

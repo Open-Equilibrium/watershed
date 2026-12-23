@@ -15,6 +15,7 @@ import 'database.dart';
 import 'drawing.dart';
 import 'handoff.dart';
 import 'history.dart';
+import 'hosts.dart';
 import 'joined.dart';
 import 'markdown.dart';
 import 'media.dart';
@@ -74,6 +75,8 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
     String? area,
     PlatformInt64? expires,
   });
+
+  Future<BridgeHostAccess> answerHost({required AgentHost host});
 
   Future<List<String>> appDrops({
     required String page,
@@ -275,6 +278,8 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
 
   Future<BridgeHistory> history({required BridgeEntryQuery asked});
 
+  Future<List<String>> hostsLinkedBefore();
+
   Future<String> importMarkdown({
     required String area,
     String? parent,
@@ -471,6 +476,8 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
   Future<List<BridgePending>> toReview();
 
   Future<bool> undo();
+
+  Future<void> unlinkForgottenHosts();
 
   Future<bool> unsendStart({required String start, required String thread});
 
