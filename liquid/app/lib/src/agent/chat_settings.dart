@@ -4,84 +4,66 @@ import '../browser/browser_defaults.dart';
 import '../rust/api/session.dart';
 import '../settings_file.dart';
 
-enum ToolCallVisibility { showAll, hideSuccessful, hideAll, zen }
+enum ToolCallVisibility() {
+  showAll,
+  hideSuccessful,
+  hideAll,
+  zen,
+}
 
-enum FollowUp { steer, queue }
+enum FollowUp() {
+  steer,
+  queue,
+}
 
-enum SideThreadPlace { panel, main }
+enum SideThreadPlace() {
+  panel,
+  main,
+}
 
-enum SideThreadIntent { primary, alternate, panel, main }
+enum SideThreadIntent() {
+  primary,
+  alternate,
+  panel,
+  main,
+}
 
 @immutable
-class ChatSettings {
-  const ChatSettings({
-    this.toolCalls = ToolCallVisibility.showAll,
-    this.followUp = FollowUp.steer,
-    this.autoShowFloatingPreview = true,
-    this.newThreadModel,
-    this.newThreadPermissions,
-    this.lastMergeMethod,
-    this.openAtLastMessage = false,
-    this.richTextComposer = true,
-    this.sideThreads = SideThreadPlace.panel,
-    this.resizeImages = true,
-    this.confirmArchive = false,
-    this.confirmDelete = true,
-    this.confirmTerminalClose = true,
-    this.browser = const BrowserDefaults(),
-  });
-
+class const ChatSettings({
+  final ToolCallVisibility toolCalls = .showAll,
+  final FollowUp followUp = .steer,
+  final bool autoShowFloatingPreview = true,
+  final BridgeModelChoice? newThreadModel,
+  final BridgePermissions? newThreadPermissions,
+  final String? lastMergeMethod,
+  final bool openAtLastMessage = false,
+  final bool richTextComposer = true,
+  final SideThreadPlace sideThreads = .panel,
+  final bool resizeImages = true,
+  final bool confirmArchive = false,
+  final bool confirmDelete = true,
+  final bool confirmTerminalClose = true,
+  final BrowserDefaults browser = const BrowserDefaults(),
+}) {
   factory ChatSettings.fromJson(Map<String, Object?> json) => ChatSettings(
-    toolCalls:
-        ToolCallVisibility.values.asNameMap()[json['toolCalls']] ??
-        ToolCallVisibility.showAll,
-    followUp: FollowUp.values.asNameMap()[json['followUp']] ?? FollowUp.steer,
+    toolCalls: .values.asNameMap()[json['toolCalls']] ?? .showAll,
+    followUp: .values.asNameMap()[json['followUp']] ?? .steer,
     autoShowFloatingPreview: json['autoShowFloatingPreview'] != false,
     newThreadModel: _choiceOf(json['newThreadModel']),
-    newThreadPermissions: BridgePermissions.values
-        .asNameMap()[json['newThreadPermissions']],
+    newThreadPermissions: .values.asNameMap()[json['newThreadPermissions']],
     lastMergeMethod: switch (json['lastMergeMethod']) {
       final String method => method,
       _ => null,
     },
     openAtLastMessage: json['openAtLastMessage'] == true,
     richTextComposer: json['richTextComposer'] != false,
-    sideThreads:
-        SideThreadPlace.values.asNameMap()[json['sideThreads']] ??
-        SideThreadPlace.panel,
+    sideThreads: .values.asNameMap()[json['sideThreads']] ?? .panel,
     resizeImages: json['resizeImages'] != false,
     confirmArchive: json['confirmArchive'] == true,
     confirmDelete: json['confirmDelete'] != false,
     confirmTerminalClose: json['confirmTerminalClose'] != false,
-    browser: BrowserDefaults.fromJson(json['browser']),
+    browser: .fromJson(json['browser']),
   );
-
-  final ToolCallVisibility toolCalls;
-
-  final FollowUp followUp;
-
-  final bool autoShowFloatingPreview;
-
-  final BridgeModelChoice? newThreadModel;
-
-  final BridgePermissions? newThreadPermissions;
-
-  final String? lastMergeMethod;
-
-  final bool openAtLastMessage;
-
-  final bool richTextComposer;
-  final SideThreadPlace sideThreads;
-
-  final bool resizeImages;
-
-  final bool confirmArchive;
-
-  final bool confirmDelete;
-
-  final bool confirmTerminalClose;
-
-  final BrowserDefaults browser;
 
   ChatSettings copyWith({
     ToolCallVisibility? toolCalls,
@@ -121,12 +103,10 @@ class ChatSettings {
   );
 
   SideThreadPlace sideThreadPlace(SideThreadIntent intent) => switch (intent) {
-    SideThreadIntent.primary => sideThreads,
-    SideThreadIntent.alternate => SideThreadPlace.values.firstWhere(
-      (place) => place != sideThreads,
-    ),
-    SideThreadIntent.panel => SideThreadPlace.panel,
-    SideThreadIntent.main => SideThreadPlace.main,
+    .primary => sideThreads,
+    .alternate => .values.firstWhere((place) => place != sideThreads),
+    .panel => .panel,
+    .main => .main,
   };
 
   Map<String, Object?> toJson() => {
@@ -185,20 +165,21 @@ BridgeModelChoice? _choiceOf(Object? json) {
   );
 }
 
-class ChatSettingsController extends SavedSettings<ChatSettings> {
-  ChatSettingsController([
-    ChatSettings value = const ChatSettings(),
-    SettingsFile? file,
-  ]) : super(
-         value,
-         file == null ? null : (settings) => file.save(settings.toJson()),
-         'the Chat settings',
-       );
+class ChatSettingsController([
+  ChatSettings value = const ChatSettings(),
+  SettingsFile? file,
+]) extends SavedSettings<ChatSettings> {
+  this
+    : super(
+        value,
+        file == null ? null : (settings) => file.save(settings.toJson()),
+        'the Chat settings',
+      );
 
   static Future<ChatSettingsController> load(SettingsFile file) async {
     final json = await file.load();
     return ChatSettingsController(
-      json == null ? const ChatSettings() : ChatSettings.fromJson(json),
+      json == null ? const ChatSettings() : .fromJson(json),
       file,
     );
   }

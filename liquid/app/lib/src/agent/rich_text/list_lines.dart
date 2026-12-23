@@ -4,31 +4,23 @@ import 'package:flutter/services.dart';
 
 typedef LineEdit = ({int start, int end, String text, int caret});
 
-enum ListKind { ordered, task, bullet }
+enum ListKind() {
+  ordered,
+  task,
+  bullet,
+}
 
-class ListMarker {
-  const ListMarker({
-    required this.kind,
-    required this.indent,
-    required this.space,
-    required this.end,
-    required this.column,
-    this.bullet = '',
-    this.number = '',
-    this.delimiter = '',
-    this.task = false,
-  });
-
-  final ListKind kind;
-  final String indent;
-  final String space;
-  final int end;
-  final int column;
-  final String bullet;
-  final String number;
-  final String delimiter;
-  final bool task;
-
+class const ListMarker({
+  required final ListKind kind,
+  required final String indent,
+  required final String space,
+  required final int end,
+  required final int column,
+  final String bullet = '',
+  final String number = '',
+  final String delimiter = '',
+  final bool task = false,
+}) {
   int get width => indentWidth(indent);
 
   static final _indent = RegExp(r'^[ \t]*');
@@ -48,7 +40,7 @@ class ListMarker {
           ? null
           : _checkbox.firstMatch(rest.substring(match.end));
       return ListMarker(
-        kind: ListKind.ordered,
+        kind: .ordered,
         indent: indent,
         number: match[1]!,
         delimiter: match[2]!,
@@ -61,7 +53,7 @@ class ListMarker {
     final task = _task.firstMatch(rest);
     if (task != null && indentWidth(task[2]!, indentWidth(indent) + 1) <= 4) {
       return ListMarker(
-        kind: ListKind.task,
+        kind: .task,
         indent: indent,
         bullet: task[1]!,
         space: task[3]!,
@@ -71,7 +63,7 @@ class ListMarker {
     }
     if (_bullet.firstMatch(rest) case final match?) {
       return ListMarker(
-        kind: ListKind.bullet,
+        kind: .bullet,
         indent: indent,
         bullet: match[1]!,
         space: match[2]!,
@@ -83,10 +75,9 @@ class ListMarker {
   }
 
   String get next => switch (kind) {
-    ListKind.ordered =>
-      '$indent${nextNumber(number)}$delimiter ${task ? '[ ] ' : ''}',
-    ListKind.task => '$indent$bullet [ ] ',
-    ListKind.bullet => '$indent$bullet ',
+    .ordered => '$indent${nextNumber(number)}$delimiter ${task ? '[ ] ' : ''}',
+    .task => '$indent$bullet [ ] ',
+    .bullet => '$indent$bullet ',
   };
 }
 
@@ -206,7 +197,7 @@ typedef _Shift = ({int column, int shift});
     }
     final current = ListMarker.of(line);
     if (current == null ||
-        current.kind != ListKind.ordered ||
+        current.kind != .ordered ||
         current.delimiter != marker.delimiter) {
       break;
     }
@@ -251,7 +242,7 @@ LineEdit? continueList(
     final lifted = parent?.next ?? '';
     final after = line.start + lifted.length;
     final end = max(caret, markerEnd);
-    final following = parent?.kind == ListKind.ordered
+    final following = parent?.kind == .ordered
         ? _renumbered(text, line.end, parent!, chips)
         : null;
     return following == null
@@ -265,7 +256,7 @@ LineEdit? continueList(
   }
   final inserted = '\n${marker.next}';
   final after = caret + inserted.length;
-  final following = marker.kind == ListKind.ordered
+  final following = marker.kind == .ordered
       ? _renumbered(text, line.end, marker, chips, null, [
           if (nested)
             (
@@ -287,7 +278,7 @@ LineEdit? continueList(
 LineEdit? renumberList(String text, int caret) {
   final line = _lineAt(text, caret);
   final marker = ListMarker.of(line.text);
-  if (marker == null || marker.kind != ListKind.ordered) return null;
+  if (marker == null || marker.kind != .ordered) return null;
   final first = int.parse(marker.number) + 1;
   final following = _renumbered(text, line.end, marker, const [], first);
   return following == null
@@ -326,7 +317,7 @@ LineEdit? liftItem(String text, int caret) {
     line.end,
     parent,
     const [],
-    parent.kind == ListKind.ordered ? null : 0,
+    parent.kind == .ordered ? null : 0,
     [
       (column: marker.width, shift: column - marker.width),
       (column: marker.column, shift: column - marker.column),
@@ -364,9 +355,9 @@ LineEdit? outdentList(
     : _editLines(text, start, end, chips, deeper: false);
 
 ({int replaced, String text}) _nested(ListMarker marker, ListMarker? before) {
-  if (marker.kind != ListKind.ordered) return (replaced: 0, text: '');
+  if (marker.kind != .ordered) return (replaced: 0, text: '');
   final continues =
-      before?.kind == ListKind.ordered && before!.delimiter == marker.delimiter;
+      before?.kind == .ordered && before!.delimiter == marker.delimiter;
   return (
     replaced: marker.number.length,
     text: continues ? nextNumber(before.number) : '1',
@@ -418,7 +409,7 @@ LineEdit? _indentLine(String text, int caret, List<TextRange> chips) {
       marker,
       child?.indent ?? above.indent + ' ' * (above.column - above.width),
       _nested(marker, child),
-      marker.kind == ListKind.ordered
+      marker.kind == .ordered
           ? _renumbered(text, line.end, marker, chips, int.parse(marker.number))
           : null,
     );
@@ -436,8 +427,8 @@ LineEdit? _outdentLine(String text, int caret, List<TextRange> chips) {
   }
   final parent = _parent(text, line.start, marker, chips);
   final continues =
-      parent?.kind == ListKind.ordered &&
-      marker.kind == ListKind.ordered &&
+      parent?.kind == .ordered &&
+      marker.kind == .ordered &&
       parent!.delimiter == marker.delimiter;
   final following = continues
       ? _renumbered(text, line.end, parent, chips)
@@ -492,7 +483,7 @@ LineEdit? _editLines(
     if (lineEnd >= start && lineStart < end) {
       final marker = ListMarker.of(text.substring(lineStart, lineEnd));
       if (marker != null &&
-          (marker.indent.isNotEmpty || marker.kind == ListKind.ordered)) {
+          (marker.indent.isNotEmpty || marker.kind == .ordered)) {
         flat = false;
       }
       if (marker == null || _inside(chips, lineStart)) {

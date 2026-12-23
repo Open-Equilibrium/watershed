@@ -1,6 +1,5 @@
 import 'dart:convert';
 import 'dart:io';
-import 'dart:ui';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
@@ -31,7 +30,7 @@ const _part = [
 
 void main() {
   final binding = IntegrationTestWidgetsFlutterBinding.ensureInitialized();
-  binding.framePolicy = LiveTestWidgetsFlutterBindingFramePolicy.fullyLive;
+  binding.framePolicy = .fullyLive;
 
   testWidgets('typing in a prompt of 2,000 lines', (tester) async {
     preventAppNap();
@@ -44,7 +43,7 @@ void main() {
       final text = CitationText.fromValue(
         TextEditingValue(
           text: prompt,
-          selection: TextSelection.collapsed(offset: caret),
+          selection: .collapsed(offset: caret),
         ),
         onOpen: (_) {},
       );
@@ -52,7 +51,7 @@ void main() {
       const style = TextStyle(fontSize: 14, height: 1.5);
       await tester.pumpWidget(
         MaterialApp(
-          theme: liquidTheme(Brightness.light),
+          theme: liquidTheme(.light),
           home: Scaffold(
             body: Center(
               child: SizedBox(

@@ -1,7 +1,6 @@
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/agent_dialogs.dart';
 import 'package:liquid/src/agent/browser_annotation_box.dart';
@@ -74,7 +73,7 @@ final _asksKeys = <String, _Open>{
   'side chat': (tester) async {
     await showTwoThreads(tester);
     await typeInto(tester, _key('composer'), '/side why?');
-    await key(tester, LogicalKeyboardKey.enter);
+    await key(tester, .enter);
     return inside(find.byType(SideChatPane), _key('composer'));
   },
   'answer': (tester) async {
@@ -163,7 +162,7 @@ final _leavesKeysOut = <String, _Open>{
     (_) => SingleChildScrollView(
       child: BrowserStylePanel(
         style: const {'color': ''},
-        size: Size.zero,
+        size: .zero,
         onEdit: (_, _) {},
       ),
     ),
@@ -171,12 +170,12 @@ final _leavesKeysOut = <String, _Open>{
   'command center': (tester) async {
     final kit = PageKit();
     await kit.show(tester, const []);
-    await chord(tester, LogicalKeyboardKey.metaLeft, LogicalKeyboardKey.keyK);
+    await chord(tester, .metaLeft, .keyK);
     return inside(_key('command center'), find.byType(TextField));
   },
   'label on a picture': (tester) async {
     final recorder = ui.PictureRecorder();
-    Canvas(recorder).drawColor(const Color(0xffffffff), BlendMode.src);
+    Canvas(recorder).drawColor(const Color(0xffffffff), .src);
     final picture = recorder.endRecording();
     final image = (await tester.runAsync(() => picture.toImage(400, 400)))!;
     final drawing = ImageDrawing(image, themeColor: const Color(0xff000000));
@@ -187,7 +186,7 @@ final _leavesKeysOut = <String, _Open>{
         body: DrawingSurface(drawing: drawing, name: 'shot.png'),
       ),
     );
-    drawing.choose(DrawingTool.text);
+    drawing.choose(.text);
     await tap(tester, _key('drawing surface'));
     return _key('drawing label');
   },
@@ -236,7 +235,7 @@ void main() {
         await typeInto(tester, field, '');
         await pasteInto(tester, field, fakeKey(), plain: true);
         expect(text(), fakeKey());
-      }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+      }, variant: TargetPlatformVariant.only(.macOS));
     }
   }
 }

@@ -13,26 +13,19 @@ import '../workspace/paste.dart';
 import '../workspace/workspace_state.dart' show SourcePlatform;
 import 'file_mentions.dart';
 
-class ComposerIntake {
-  const ComposerIntake(
-    this._state, {
-    required this.focus,
-    required this.draft,
-    required this.insert,
-  });
-
-  final SessionState _state;
-  final FocusNode? focus;
-  final TextEditingController? Function() draft;
-  final ValueChanged<String> insert;
-
+class const ComposerIntake(
+  final SessionState _state, {
+  required final FocusNode? focus,
+  required final TextEditingController? Function() draft,
+  required final ValueChanged<String> insert,
+}) {
   bool get takesFolders => _state.viewAddress == null;
 
   void _mentionFolders(List<String> folders) {
     if (folders.isEmpty) return;
     if (!takesFolders) {
       _state.notify(
-        NoticeLevel.error,
+        .error,
         'Folders can only be referenced on a server running on this computer',
       );
       return;
@@ -55,7 +48,7 @@ class ComposerIntake {
     try {
       folder = await SourcePlatform.pickFolder();
     } on Object {
-      _state.notify(NoticeLevel.error, 'Couldn’t open the folder picker');
+      _state.notify(.error, 'Couldn’t open the folder picker');
       return;
     }
     if (folder != null && drafts.key == key) _mentionFolders([folder]);
@@ -82,8 +75,7 @@ class ComposerIntake {
     final (:files, :folders) = _sorted(pasted.files);
     if (drafts.key == key) _mentionFolders(folders);
     return [
-      if (pasted.image case final image?)
-        MediaSource.bytes('Pasted image.png', image),
+      if (pasted.image case final image?) .bytes('Pasted image.png', image),
       for (final path in files) await _source(path),
     ];
   }
@@ -112,22 +104,19 @@ class ComposerIntake {
       _state.composerEnvironment,
     );
     for (final reason in refused) {
-      _state.notify(NoticeLevel.error, reason);
+      _state.notify(.error, reason);
     }
   }
 }
 
-Future<MediaSource> _source(String path) async => MediaSource.file(
+Future<MediaSource> _source(String path) async => .file(
   path.split(RegExp(r'[/\\]')).last,
   path,
   await MediaPlatform.fileSize(path),
 );
 
-class AttachButton extends StatelessWidget {
-  const AttachButton({super.key, required this.intake});
-
-  final ComposerIntake intake;
-
+class const AttachButton({super.key, required final ComposerIntake intake})
+    extends StatelessWidget {
   @override
   Widget build(BuildContext context) => intake.takesFolders
       ? MenuButton<VoidCallback>(

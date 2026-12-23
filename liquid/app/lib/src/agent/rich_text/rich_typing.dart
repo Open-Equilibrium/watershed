@@ -23,7 +23,7 @@ extension on RichDraft {
   bool _standsApart(int line) =>
       line > 0 &&
       _blank(line) &&
-      (kinds[line - 1].list || kinds[line - 1].kind == LineKind.quote);
+      (kinds[line - 1].list || kinds[line - 1].kind == .quote);
 
   TextEditingValue? _written(
     TextEditingValue old,
@@ -84,7 +84,7 @@ extension on RichDraft {
     if (blank) _carried = (text: text, caret: caret, marks: marks);
     return TextEditingValue(
       text: text,
-      selection: TextSelection.collapsed(offset: caret),
+      selection: .collapsed(offset: caret),
     );
   }
 
@@ -102,7 +102,7 @@ extension on RichDraft {
       if (chips.any(
         (chip) =>
             first < chip.end && last > chip.start ||
-            chip.kind == PromptChipKind.file &&
+            chip.kind == .file &&
                 (first < chip.start && last == chip.start ||
                     first == chip.end && last > chip.end),
       )) {
@@ -173,7 +173,7 @@ extension on RichDraft {
     final column = caret - start;
     final now = MarkdownLine.of(body);
     final was = kinds[line].kind;
-    if (was != LineKind.prose) return value;
+    if (was != .prose) return value;
     final held = kinds.holdOf(line);
     TextEditingValue moved(LineHold? hold) {
       final separate = apart && body.trim().isNotEmpty;
@@ -181,22 +181,20 @@ extension on RichDraft {
       if (!separate) return value;
       return TextEditingValue(
         text: text.replaceRange(start, start, '\n'),
-        selection: TextSelection.collapsed(offset: caret + 1),
+        selection: .collapsed(offset: caret + 1),
       );
     }
 
-    if (now.kind == LineKind.prose) return moved(null);
-    if (held == LineHold.kept &&
-        now.lead > 0 &&
-        column - typed.length >= now.lead) {
-      return moved(LineHold.kept);
+    if (now.kind == .prose) return moved(null);
+    if (held == .kept && now.lead > 0 && column - typed.length >= now.lead) {
+      return moved(.kept);
     }
     if (!_converts(now, body, column)) {
-      return moved(held ?? LineHold.waiting);
+      return moved(held ?? .waiting);
     }
     final converted = _convertedLine(text, line, body, column, now);
     _converted = switch (now.kind) {
-      LineKind.rule || LineKind.opening => null,
+      .rule || .opening => null,
       _ => (
         text: converted.text,
         caret: converted.selection.extentOffset,
@@ -209,15 +207,14 @@ extension on RichDraft {
   bool _converts(MarkdownLine now, String body, int column) {
     final before = body.substring(0, column);
     return switch (now.kind) {
-      LineKind.bullet ||
-      LineKind.task when now.marker == '-' => !_unfinishedItem.hasMatch(body),
-      LineKind.bullet ||
-      LineKind.ordered ||
-      LineKind.quote ||
-      LineKind.heading => _spacedMarker.hasMatch(before),
-      LineKind.rule =>
-        body[0] == '-' ? body == '---' : _starRule.hasMatch(before),
-      LineKind.opening => _spacedFence.hasMatch(before),
+      .bullet ||
+      .task when now.marker == '-' => !_unfinishedItem.hasMatch(body),
+      .bullet ||
+      .ordered ||
+      .quote ||
+      .heading => _spacedMarker.hasMatch(before),
+      .rule => body[0] == '-' ? body == '---' : _starRule.hasMatch(before),
+      .opening => _spacedFence.hasMatch(before),
       _ => true,
     };
   }
@@ -232,9 +229,9 @@ extension on RichDraft {
     var start = _lines.startOf(line);
     final end = start + body.length;
     final above = line == 0 ? null : kinds[line - 1];
-    final underProse = above?.kind == LineKind.prose && !_blank(line - 1);
+    final underProse = above?.kind == .prose && !_blank(line - 1);
     switch (now.kind) {
-      case LineKind.rule:
+      case .rule:
         final blank = body[0] == '-' && underProse;
         final rule = '${blank ? '\n' : ''}${body.trimRight()}';
         _holds = {blank ? line + 1 : line: null};
@@ -244,7 +241,7 @@ extension on RichDraft {
           text: end == text.length ? '$rule\n' : rule,
           caret: start + rule.length + 1,
         ));
-      case LineKind.opening:
+      case .opening:
         final opening = body.substring(0, column).trimRight();
         final code = body.substring(column);
         _holds = {line: null};
@@ -260,13 +257,11 @@ extension on RichDraft {
         if (now.list &&
             line > 1 &&
             _lines.shown(line - 1).isEmpty &&
-            kinds[line - 1].kind == LineKind.prose &&
+            kinds[line - 1].kind == .prose &&
             kinds[line - 2].list) {
           start = _lines.startOf(line - 1);
           at--;
-        } else if (now.kind == LineKind.ordered &&
-            underProse &&
-            !now.startsAtOne) {
+        } else if (now.kind == .ordered && underProse && !now.startsAtOne) {
           inserted = '\n';
           at++;
         }
@@ -296,13 +291,13 @@ extension on RichDraft {
     if (replaced.start == start && replaced.end == start + body.length) {
       if (line < 2 || !_blank(line - 1)) return null;
       final above = kinds[line - 2];
-      if (!above.list && above.kind != LineKind.quote) return null;
+      if (!above.list && above.kind != .quote) return null;
       if (above.list) {
         var below = line + 1;
         while (below < _lines.count && _blank(below)) {
           below++;
         }
-        if (below < _lines.count && kinds[below].kind == LineKind.prose) {
+        if (below < _lines.count && kinds[below].kind == .prose) {
           return null;
         }
       }
@@ -370,12 +365,12 @@ extension on RichDraft {
     final body = text.substring(start, end);
     final now = kinds[line];
     final held = kinds.holdOf(line);
-    if (now.kind == LineKind.opening || held != null) {
+    if (now.kind == .opening || held != null) {
       if (MarkdownLine.opening(body) case (:final fence, info: _)
           when caret == end) {
         _holds = {line: null};
         final closed =
-            line + 1 < _lines.count && kinds[line + 1].kind == LineKind.closing;
+            line + 1 < _lines.count && kinds[line + 1].kind == .closing;
         return _applied(text, (
           start: caret,
           end: caret,
@@ -384,13 +379,13 @@ extension on RichDraft {
         ));
       }
     }
-    if (now.kind == LineKind.quote) {
+    if (now.kind == .quote) {
       final lead = min(now.lead, body.length);
       if (body.substring(lead).trim().isEmpty) {
         return _applied(text, (start: start, end: end, text: '', caret: start));
       }
     }
-    if (now.kind == LineKind.heading && caret <= start + now.lead) {
+    if (now.kind == .heading && caret <= start + now.lead) {
       return _applied(text, (
         start: start,
         end: start,
@@ -417,7 +412,7 @@ extension on RichDraft {
       place = start + lead + left.length;
     }
     final TextEditingValue entered;
-    if (now.kind == LineKind.quote) {
+    if (now.kind == .quote) {
       entered = _applied(split, (
         start: place,
         end: place,
@@ -425,9 +420,9 @@ extension on RichDraft {
         caret: place + 3,
       ));
     } else {
-      final listed = now.list || held == LineHold.waiting;
+      final listed = now.list || held == .waiting;
       final edit = listed ? continueList(split, place, nested: true) : null;
-      if (held == LineHold.waiting && edit != null) _holds = {line: null};
+      if (held == .waiting && edit != null) _holds = {line: null};
       if (edit == null && marks.isEmpty) return null;
       entered = _applied(
         split,

@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../agent/issue_detail.dart';
 import '../agent/pull_request_actions.dart' show openLabel;
@@ -29,33 +28,22 @@ RepositoryRow? peekRowOf(RepositoryRow row) => switch (row) {
 
 typedef _Opened = ({RepositoryCheckout checkout, Object detail});
 
-class RepositoryPeek extends StatefulWidget {
-  const RepositoryPeek({
-    super.key,
-    required this.focusNode,
-    required this.state,
-    required this.row,
-    required this.checkout,
-    this.expanded = false,
-    this.onExpand,
-    this.closeLabel = 'Close',
-    required this.onClose,
-  });
-
-  final FocusNode focusNode;
-  final SessionState state;
-  final RepositoryRow row;
-  final Future<RepositoryCheckout?> checkout;
-  final bool expanded;
-  final VoidCallback? onExpand;
-  final String closeLabel;
-  final VoidCallback onClose;
-
+class const RepositoryPeek({
+  super.key,
+  required final FocusNode focusNode,
+  required final SessionState state,
+  required final RepositoryRow row,
+  required final Future<RepositoryCheckout?> checkout,
+  final bool expanded = false,
+  final VoidCallback? onExpand,
+  final String closeLabel = 'Close',
+  required final VoidCallback onClose,
+}) extends StatefulWidget {
   @override
   State<RepositoryPeek> createState() => _RepositoryPeekState();
 }
 
-class _RepositoryPeekState extends State<RepositoryPeek> {
+class _RepositoryPeekState() extends State<RepositoryPeek> {
   late Future<_Opened?> _opened = _open();
   var _reads = 0;
   var _asked = 0;
@@ -81,10 +69,7 @@ class _RepositoryPeekState extends State<RepositoryPeek> {
     } on Object catch (error) {
       if (!mounted || asked != _asked) return;
       final what = widget.row is IssueRow ? 'issue' : 'pull request';
-      widget.state.notify(
-        NoticeLevel.error,
-        'Could not read this $what. $error',
-      );
+      widget.state.notify(.error, 'Could not read this $what. $error');
       return;
     }
     if (!mounted || asked != _asked) return;
@@ -95,12 +80,12 @@ class _RepositoryPeekState extends State<RepositoryPeek> {
   }
 
   KeyEventResult _key(KeyEvent event) {
-    const close = SingleActivator(LogicalKeyboardKey.escape);
-    if (textFieldFocused || !close.accepts(event, HardwareKeyboard.instance)) {
-      return KeyEventResult.ignored;
+    const close = SingleActivator(.escape);
+    if (textFieldFocused || !close.accepts(event, .instance)) {
+      return .ignored;
     }
     widget.onClose();
-    return KeyEventResult.handled;
+    return .handled;
   }
 
   @override
@@ -119,7 +104,7 @@ class _RepositoryPeekState extends State<RepositoryPeek> {
         border: Border(left: BorderSide(color: ws.border)),
       ),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+        crossAxisAlignment: .stretch,
         children: [
           _header(ws),
           Expanded(
@@ -127,8 +112,7 @@ class _RepositoryPeekState extends State<RepositoryPeek> {
               future: _opened,
               builder: (context, snapshot) {
                 if (snapshot.hasError) return _notice(ws, 'Could not read it.');
-                if (!snapshot.hasData &&
-                    snapshot.connectionState != ConnectionState.done) {
+                if (!snapshot.hasData && snapshot.connectionState != .done) {
                   return _notice(ws, 'Loading…');
                 }
                 final opened = snapshot.data;
@@ -186,10 +170,7 @@ class _RepositoryPeekState extends State<RepositoryPeek> {
     return Container(
       key: const Key('peek header'),
       height: 44,
-      padding: const EdgeInsets.only(
-        left: WsMetrics.space4,
-        right: WsMetrics.space2,
-      ),
+      padding: const .only(left: WsMetrics.space4, right: WsMetrics.space2),
       child: Row(
         spacing: WsMetrics.space2,
         children: [
@@ -248,7 +229,7 @@ class _RepositoryPeekState extends State<RepositoryPeek> {
 
   Widget _notice(WsPalette ws, String text) => Center(
     child: Padding(
-      padding: const EdgeInsets.all(WsMetrics.space4),
+      padding: const .all(WsMetrics.space4),
       child: Text(text, style: TextStyle(color: ws.textMuted)),
     ),
   );

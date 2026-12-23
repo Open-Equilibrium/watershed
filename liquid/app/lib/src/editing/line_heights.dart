@@ -1,5 +1,5 @@
-class LineHeights {
-  LineHeights(int count) {
+class LineHeights(int count) {
+  this {
     reset(count);
   }
 
@@ -17,7 +17,7 @@ class LineHeights {
     resets++;
     _count = count;
     if (guess != null) _guess = guess;
-    _known = List.filled(count, -1, growable: true);
+    _known = .filled(count, -1, growable: true);
     _tops.length = 1;
   }
 

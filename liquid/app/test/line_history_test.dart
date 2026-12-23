@@ -5,8 +5,8 @@ import 'package:liquid/src/editing/line_history.dart';
 TextEditingValue _at(String text, int offset, [TextRange? composing]) =>
     TextEditingValue(
       text: text,
-      selection: TextSelection.collapsed(offset: offset),
-      composing: composing ?? TextRange.empty,
+      selection: .collapsed(offset: offset),
+      composing: composing ?? .empty,
     );
 
 void main() {

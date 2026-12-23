@@ -40,9 +40,9 @@ Future<void> pasteInto(
     buttons: fromMenu ? kSecondaryButton : kPrimaryButton,
   );
   if (fromMenu) return tap(tester, find.text('Paste'));
-  if (plain) await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
-  await chord(tester, LogicalKeyboardKey.metaLeft, LogicalKeyboardKey.keyV);
-  if (plain) await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+  if (plain) await tester.sendKeyDownEvent(.shiftLeft);
+  await chord(tester, .metaLeft, .keyV);
+  if (plain) await tester.sendKeyUpEvent(.shiftLeft);
 }
 
 extension PastedKeysBench on ChatBench {

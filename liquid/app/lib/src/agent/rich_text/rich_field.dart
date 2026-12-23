@@ -11,43 +11,29 @@ import '../citation_text.dart';
 import '../key_pastes.dart';
 import 'inline_markdown.dart';
 import 'pasted_links.dart';
-import 'prompt_chips.dart';
 import 'rich_draft.dart';
 import 'rich_look.dart';
 
 part 'rich_paste.dart';
 
-class RichField extends StatefulWidget {
-  const RichField({
-    super.key,
-    required this.controller,
-    required this.focusNode,
-    required this.keys,
-    required this.history,
-    required this.chip,
-    this.chipsFrom,
-    required this.isSkill,
-    required this.style,
-    this.hint,
-    this.minLines = 1,
-  });
-
-  final TextEditingController controller;
-  final FocusNode focusNode;
-  final PromptFormatter keys;
-  final LineHistory history;
-  final ChipBuilder chip;
-  final Object? chipsFrom;
-  final bool Function(String name) isSkill;
-  final TextStyle style;
-  final String? hint;
-  final int minLines;
-
+class const RichField({
+  super.key,
+  required final TextEditingController controller,
+  required final FocusNode focusNode,
+  required final PromptFormatter keys,
+  required final LineHistory history,
+  required final ChipBuilder chip,
+  final Object? chipsFrom,
+  required final bool Function(String name) isSkill,
+  required final TextStyle style,
+  final String? hint,
+  final int minLines = 1,
+}) extends StatefulWidget {
   @override
   State<RichField> createState() => RichFieldState();
 }
 
-class RichFieldState extends State<RichField> {
+class RichFieldState() extends State<RichField> {
   final _view = GlobalKey<LineFieldState>();
   final _draft = RichDraft();
   late final _look = RichLook(_draft, changed: _redraw);
@@ -140,12 +126,10 @@ class RichFieldState extends State<RichField> {
         !keys.isMetaPressed && !keys.isControlPressed && !keys.isAltPressed;
     TextEditingValue? next;
     var alone = false;
-    if (bare && event.logicalKey == LogicalKeyboardKey.tab) {
+    if (bare && event.logicalKey == .tab) {
       if (keys.isShiftPressed && _toComment(value)) return true;
       next = _draft.indented(value, back: keys.isShiftPressed);
-    } else if (bare &&
-        !keys.isShiftPressed &&
-        event.logicalKey == LogicalKeyboardKey.arrowDown) {
+    } else if (bare && !keys.isShiftPressed && event.logicalKey == .arrowDown) {
       if (value.selection.isValid && caretOnEdgeLine(first: false)) {
         next = _draft.below(value);
       }
@@ -154,7 +138,7 @@ class RichFieldState extends State<RichField> {
       alone = true;
     }
     if (next == null) return false;
-    void write() => _write(next!, SelectionChangedCause.keyboard);
+    void write() => _write(next!, .keyboard);
     alone ? field.history.single(write) : write();
     return true;
   }
@@ -170,7 +154,7 @@ class RichFieldState extends State<RichField> {
         .chipsOf(line)
         .where(
           (chip) =>
-              chip.kind == PromptChipKind.citation &&
+              chip.kind == .citation &&
               (chip.end == column ||
                   chip.end + 1 == column &&
                       caret.extentOffset == lines.endOf(line) &&
@@ -192,10 +176,10 @@ class RichFieldState extends State<RichField> {
     }
     final shift = keys.isShiftPressed;
     final mark = switch (event.logicalKey) {
-      LogicalKeyboardKey.keyB => InlineMark.bold,
-      LogicalKeyboardKey.keyI => InlineMark.italic,
-      LogicalKeyboardKey.keyE when !shift => InlineMark.code,
-      LogicalKeyboardKey.keyS when shift => InlineMark.strike,
+      .keyB => InlineMark.bold,
+      .keyI => InlineMark.italic,
+      .keyE when !shift => InlineMark.code,
+      .keyS when shift => InlineMark.strike,
       _ => null,
     };
     if (mark == null) return null;
@@ -245,11 +229,9 @@ class RichFieldState extends State<RichField> {
   );
 }
 
-class _RichEdit<T extends DirectionalTextEditingIntent> extends Action<T> {
-  _RichEdit(this.field);
-
-  final RichFieldState field;
-
+class _RichEdit<T extends DirectionalTextEditingIntent>(
+  final RichFieldState field,
+) extends Action<T> {
   @override
   Object? invoke(T intent) {
     final value = field._field?.value;
@@ -263,7 +245,7 @@ class _RichEdit<T extends DirectionalTextEditingIntent> extends Action<T> {
         ? field._draft.deleted(value)
         : field._draft.backspaced(value);
     if (next == null) return callingAction?.invoke(intent);
-    field._write(next, SelectionChangedCause.keyboard);
+    field._write(next, .keyboard);
     return null;
   }
 }

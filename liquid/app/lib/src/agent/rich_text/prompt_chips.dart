@@ -3,7 +3,12 @@ import '../citation_text.dart';
 import '../composer_trigger.dart' show scriptPunctuation;
 import '../file_mentions.dart';
 
-enum PromptChipKind { citation, key, file, skill }
+enum PromptChipKind() {
+  citation,
+  key,
+  file,
+  skill,
+}
 
 typedef PromptChip = ({int start, int end, PromptChipKind kind, String value});
 
@@ -35,7 +40,7 @@ List<PromptChip> promptChips(
       (
         start: start,
         end: end,
-        kind: citation == null ? PromptChipKind.key : PromptChipKind.citation,
+        kind: citation == null ? .key : .citation,
         value: secured ?? '',
       ),
   ];
@@ -64,7 +69,7 @@ List<PromptChip> promptChips(
   void putMentions({required bool quoted}) {
     for (final mention in mentions) {
       if (mention.quoted != quoted) continue;
-      put(mention.start, mention.end, PromptChipKind.file, mention.path);
+      put(mention.start, mention.end, .file, mention.path);
     }
   }
 
@@ -73,19 +78,14 @@ List<PromptChip> promptChips(
     for (final match in _fileLink.allMatches(text)) {
       final path = _filePath(match[2]!, match[3]!);
       if (path == null) continue;
-      put(match.start + match[1]!.length, match.end, PromptChipKind.file, path);
+      put(match.start + match[1]!.length, match.end, .file, path);
     }
   }
   putMentions(quoted: false);
   if (_currency.hasMatch(text)) {
     for (final match in _skill.allMatches(text)) {
       if (!isSkill(match[2]!)) continue;
-      put(
-        match.start + match[1]!.length,
-        match.end,
-        PromptChipKind.skill,
-        match[2]!,
-      );
+      put(match.start + match[1]!.length, match.end, .skill, match[2]!);
     }
   }
   return chips..sort((a, b) => a.start.compareTo(b.start));

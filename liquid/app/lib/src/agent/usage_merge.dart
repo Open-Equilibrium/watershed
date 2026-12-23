@@ -14,7 +14,7 @@ int bucketTokens(BridgeUsageBucket bucket) =>
     bucket.split.cacheCreation +
     bucket.split.output;
 
-class UsageTally {
+class UsageTally() {
   double cost = 0;
   int uncached = 0;
   int cached = 0;
@@ -60,27 +60,15 @@ class UsageTally {
   }
 }
 
-class ProviderUsage extends UsageTally {
-  ProviderUsage(this.provider);
-
-  final String provider;
+class ProviderUsage(final String provider) extends UsageTally {
   int sessions = 0;
 }
 
-class ModelUsage extends UsageTally {
-  ModelUsage(this.provider, this.model);
-
-  final String provider;
-  final String model;
-
+class ModelUsage(final String provider, final String model) extends UsageTally {
   String get key => '$provider:$model';
 }
 
-class PeriodUsage {
-  PeriodUsage(this.day, this.hourStart);
-
-  final String day;
-  final String? hourStart;
+class PeriodUsage(final String day, final String? hourStart) {
   double cost = 0;
   int tokens = 0;
   final byProvider = <String, ({double cost, int tokens})>{};
@@ -114,7 +102,7 @@ typedef CostBySpeed = ({
   double premium,
 });
 
-class MergedUsage extends UsageTally {
+class MergedUsage() extends UsageTally {
   int sessions = 0;
   double cacheSavings = 0;
   List<ProviderUsage> providers = const [];
@@ -261,7 +249,7 @@ MergedUsage mergeUsage(
         if (cells.add(_cell(bucket))) added.add(bucket);
       }
       if (added.isEmpty) continue;
-      (extra[host.host] ??= Set.identity()).addAll(added);
+      (extra[host.host] ??= .identity()).addAll(added);
       sessions[key] = math.max(sessions[key] ?? 0, source.distinctSessions);
     }
   }

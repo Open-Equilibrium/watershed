@@ -1,8 +1,6 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:liquid/src/editing/line_field.dart';
 import 'package:liquid/src/editing/line_text.dart';
 
 import 'line_kit.dart';
@@ -17,25 +15,17 @@ void main() {
       final taken = <TextSelection>[];
       for (var y = 10.0; y < 60; y += 20) {
         for (var x = 2.5; x < 190; x += 5) {
-          kit.text.selection = const TextSelection.collapsed(
-            offset: text.length,
-          );
+          kit.text.selection = const .collapsed(offset: text.length);
           await tester.pump(const Duration(seconds: 1));
           final at = Offset(x, y);
-          await tester.tapAt(at, kind: PointerDeviceKind.mouse);
+          await tester.tapAt(at, kind: .mouse);
           await tester.pump(const Duration(milliseconds: 50));
-          await tester.tapAt(at, kind: PointerDeviceKind.mouse);
+          await tester.tapAt(at, kind: .mouse);
           await tester.pump();
           taken.add(kit.text.selection);
-          kit.text.selection = const TextSelection.collapsed(
-            offset: text.length,
-          );
+          kit.text.selection = const .collapsed(offset: text.length);
           await tester.pump(const Duration(seconds: 1));
-          await tester.tapAt(
-            at,
-            kind: PointerDeviceKind.mouse,
-            buttons: kSecondaryButton,
-          );
+          await tester.tapAt(at, kind: .mouse, buttons: kSecondaryButton);
           await tester.pump();
           taken.add(kit.text.selection);
         }
@@ -64,13 +54,10 @@ void main() {
         reason: 'click $index',
       );
     }
-  }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+  }, variant: TargetPlatformVariant.only(.macOS));
 
   Future<void> drag(WidgetTester tester, Offset from, Offset to) async {
-    final mouse = await tester.startGesture(
-      from,
-      kind: PointerDeviceKind.mouse,
-    );
+    final mouse = await tester.startGesture(from, kind: .mouse);
     await tester.pump(const Duration(seconds: 1));
     await mouse.moveTo(from + const Offset(10, 0));
     await mouse.moveTo(to);
@@ -113,7 +100,7 @@ void main() {
           controller: page,
           child: Column(
             children: [
-              kit.field(height: LineHeight.whole),
+              kit.field(height: .whole),
               const SizedBox(height: 300),
             ],
           ),
@@ -133,7 +120,7 @@ void main() {
     ScrollPosition across() => tester
         .stateList<ScrollableState>(find.byType(Scrollable))
         .map((scrollable) => scrollable.position)
-        .firstWhere((position) => position.axis == Axis.horizontal);
+        .firstWhere((position) => position.axis == .horizontal);
     await kit.show(tester, lineApp(field, size: const Size(500, 100)));
     expect(across().maxScrollExtent, 0);
     await kit.show(tester, lineApp(field, size: const Size(300, 100)));
@@ -142,7 +129,7 @@ void main() {
     await tester.pump();
     kit.text.value = const TextEditingValue(
       text: 'short\nend',
-      selection: TextSelection.collapsed(offset: 0),
+      selection: .collapsed(offset: 0),
     );
     await tester.pumpAndSettle();
     expect(across().maxScrollExtent, 0);
@@ -159,7 +146,7 @@ void main() {
     );
     await kit.show(tester, lineApp(field, size: const Size(200, 300)));
     await tester.pumpWidget(
-      lineApp(field, size: const Size(200, 300), brightness: Brightness.dark),
+      lineApp(field, size: const Size(200, 300), brightness: .dark),
     );
     await tester.pumpAndSettle();
     final target = find.byWidgetPredicate(
@@ -180,21 +167,21 @@ void main() {
     final kit = LineKit(
       [for (var line = 0; line < 100; line++) 'line $line'].join('\n'),
     );
-    kit.text.selection = const TextSelection.collapsed(offset: 3);
+    kit.text.selection = const .collapsed(offset: 3);
     await kit.show(tester, lineApp(kit.field()));
     final last = kit.text.text.length;
-    lineField(tester).reveal(TextRange.collapsed(last));
+    lineField(tester).reveal(.collapsed(last));
     await tester.pumpAndSettle();
     kit.text.value = TextEditingValue(
       text: 'new ${kit.text.text}',
-      selection: const TextSelection.collapsed(offset: 7),
+      selection: const .collapsed(offset: 7),
     );
     await tester.pump();
     expect(tester.takeException(), isNull);
     expect(lineField(tester).rectAt(7), isNull);
-    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.sendKeyEvent(.arrowDown);
     await tester.pumpAndSettle();
     expect(kit.text.selection.extentOffset, 'new line 0\n'.length + 6);
     expect(lineField(tester).caretRect!.top, inInclusiveRange(0, 100));
-  }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+  }, variant: TargetPlatformVariant.only(.macOS));
 }

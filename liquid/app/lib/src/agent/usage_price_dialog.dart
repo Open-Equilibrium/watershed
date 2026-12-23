@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../controls.dart';
 import '../menu.dart';
@@ -40,26 +39,18 @@ Future<bool> showUsagePrices(
 
 typedef _Destination = ({String? host, String label});
 
-class _PriceDialog extends StatefulWidget {
-  const _PriceDialog({
-    required this.data,
-    required this.selected,
-    required this.days,
-    required this.model,
-    required this.onSaved,
-  });
-
-  final UsageData data;
-  final Set<String?>? selected;
-  final int days;
-  final String? model;
-  final VoidCallback onSaved;
-
+class const _PriceDialog({
+  required final UsageData data,
+  required final Set<String?>? selected,
+  required final int days,
+  required final String? model,
+  required final VoidCallback onSaved,
+}) extends StatefulWidget {
   @override
   State<_PriceDialog> createState() => _PriceDialogState();
 }
 
-class _PriceDialogState extends State<_PriceDialog> {
+class _PriceDialogState() extends State<_PriceDialog> {
   final _loaded = <String?, BridgeUsagePrices>{};
   final _environments = <String?, String?>{};
   var _loading = true;
@@ -330,7 +321,7 @@ class _PriceDialogState extends State<_PriceDialog> {
         (failed.isNotEmpty || (errors.isEmpty && targets.isNotEmpty));
     return CallbackShortcuts(
       bindings: {
-        const Keys(LogicalKeyboardKey.escape).activator: () {
+        const Keys(.escape).activator: () {
           if (!_saving) Navigator.of(context).pop();
         },
       },
@@ -343,12 +334,12 @@ class _PriceDialogState extends State<_PriceDialog> {
             elevation: 0,
             child: FloatingPanel(
               constraints: const BoxConstraints(maxWidth: 896),
-              padding: const EdgeInsets.all(WsMetrics.space5),
+              padding: const .all(WsMetrics.space5),
               child: Material(
-                type: MaterialType.transparency,
+                type: .transparency,
                 child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  mainAxisSize: .min,
+                  crossAxisAlignment: .stretch,
                   spacing: WsMetrics.space3,
                   children: [
                     Text(
@@ -379,7 +370,7 @@ class _PriceDialogState extends State<_PriceDialog> {
                     Flexible(
                       child: SingleChildScrollView(
                         child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          crossAxisAlignment: .stretch,
                           spacing: WsMetrics.space3,
                           children: [
                             if (targets.isEmpty)
@@ -515,7 +506,7 @@ class _PriceDialogState extends State<_PriceDialog> {
                 : problem == null
                 ? 'Saved'
                 : 'Not saved · $problem',
-            textAlign: TextAlign.end,
+            textAlign: .end,
             style: smallStyle(problem == null ? ws.textMuted : ws.danger),
           ),
         ),
@@ -554,11 +545,11 @@ class _PriceDialogState extends State<_PriceDialog> {
     final header = smallStyle(ws.textFaint);
     return LayoutBuilder(
       builder: (context, constraints) => SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
+        scrollDirection: .horizontal,
         child: SizedBox(
           width: math.max(720, constraints.maxWidth),
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+            crossAxisAlignment: .stretch,
             children: [
               Container(
                 decoration: ruledBox(ws),
@@ -579,12 +570,12 @@ class _PriceDialogState extends State<_PriceDialog> {
               ),
               if (rows.isEmpty)
                 Padding(
-                  padding: const EdgeInsets.all(WsMetrics.space4),
+                  padding: const .all(WsMetrics.space4),
                   child: Text(
                     targets.any((target) => target.prices == null)
                         ? 'Some agent host prices are unavailable.'
                         : 'No custom prices or mappings. Add a row to set one.',
-                    textAlign: TextAlign.center,
+                    textAlign: .center,
                     style: smallStyle(ws.textMuted),
                   ),
                 ),
@@ -623,7 +614,7 @@ class _PriceDialogState extends State<_PriceDialog> {
       key: ValueKey(row.id),
       decoration: ruledBox(ws),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+        crossAxisAlignment: .stretch,
         children: [
           _PriceRow(
             model: row.isNew
@@ -643,9 +634,7 @@ class _PriceDialogState extends State<_PriceDialog> {
                     row.model,
                     style: TextStyle(
                       color: row.removed ? ws.textMuted : ws.text,
-                      decoration: row.removed
-                          ? TextDecoration.lineThrough
-                          : null,
+                      decoration: row.removed ? .lineThrough : null,
                     ),
                   ),
             alias: row.removed
@@ -687,7 +676,7 @@ class _PriceDialogState extends State<_PriceDialog> {
           ),
           if (error != null)
             Padding(
-              padding: const EdgeInsets.only(bottom: WsMetrics.space1),
+              padding: const .only(bottom: WsMetrics.space1),
               child: Text(error, style: smallStyle(ws.danger)),
             ),
         ],
@@ -716,24 +705,16 @@ class _PriceDialogState extends State<_PriceDialog> {
   }
 }
 
-class _PriceRow extends StatelessWidget {
-  const _PriceRow({
-    required this.model,
-    required this.alias,
-    required this.rates,
-    required this.action,
-    this.instead,
-  });
-
-  final Widget model;
-  final Widget? alias;
-  final List<Widget>? rates;
-  final Widget? instead;
-  final Widget action;
-
+class const _PriceRow({
+  required final Widget model,
+  required final Widget? alias,
+  required final List<Widget>? rates,
+  required final Widget action,
+  final Widget? instead,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: WsMetrics.space1),
+    padding: const .symmetric(vertical: WsMetrics.space1),
     child: Row(
       spacing: WsMetrics.space2,
       children: [
@@ -752,32 +733,21 @@ class _PriceRow extends StatelessWidget {
   );
 }
 
-class _Cell extends StatefulWidget {
-  const _Cell({
-    required this.label,
-    required this.value,
-    required this.hint,
-    required this.enabled,
-    required this.onChanged,
-    this.choices = const [],
-    this.numeric = false,
-    this.autofocus = false,
-  });
-
-  final String label;
-  final String value;
-  final String hint;
-  final bool enabled;
-  final bool numeric;
-  final bool autofocus;
-  final List<String> choices;
-  final ValueChanged<String> onChanged;
-
+class const _Cell({
+  required final String label,
+  required final String value,
+  required final String hint,
+  required final bool enabled,
+  required final ValueChanged<String> onChanged,
+  final List<String> choices = const [],
+  final bool numeric = false,
+  final bool autofocus = false,
+}) extends StatefulWidget {
   @override
   State<_Cell> createState() => _CellState();
 }
 
-class _CellState extends State<_Cell> {
+class _CellState() extends State<_Cell> {
   late final _text = TextEditingController(text: widget.value);
 
   @override
@@ -804,11 +774,11 @@ class _CellState extends State<_Cell> {
       enableSuggestions: false,
       onChanged: widget.onChanged,
       keyboardType: widget.numeric
-          ? const TextInputType.numberWithOptions(decimal: true)
+          ? const .numberWithOptions(decimal: true)
           : null,
       inputFormatters: [
         if (widget.numeric)
-          TextInputFormatter.withFunction(
+          .withFunction(
             (old, next) => isRateEdit(old.text, next.text) ? next : old,
           ),
       ],

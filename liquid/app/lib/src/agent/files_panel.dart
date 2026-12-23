@@ -25,7 +25,7 @@ import 'file_tree.dart';
 import 'media_page.dart';
 import 'notebook_preview.dart';
 
-class FilesController extends ChangeNotifier {
+class FilesController() extends ChangeNotifier {
   String? path;
   int? line;
   int opens = 0;
@@ -101,52 +101,31 @@ String? _officeExtension(String path) {
   return _officeExtensions.contains(extension.toLowerCase()) ? extension : null;
 }
 
-class FilesPanel extends StatefulWidget {
-  const FilesPanel({
-    super.key,
-    required this.session,
-    required this.files,
-    required this.onSaved,
-    required this.onError,
-    this.local = false,
-    this.localHost,
-    this.place,
-    this.preferredEditor,
-    this.onOpened,
-    this.onAddToChat,
-    this.onOpen,
-    this.onKeep,
-    this.project = 'Files',
-    this.wrap = false,
-    this.contentFocus,
-    this.onBrowse,
-    this.comments,
-  });
-
-  final String project;
-  final bool wrap;
-  final FocusNode? contentFocus;
-  final VoidCallback? onBrowse;
-  final ValueNotifier<List<BridgeReviewComment>>? comments;
-
-  final SessionBackend session;
-  final FilesController files;
-  final ValueChanged<String> onSaved;
-  final ValueChanged<String> onError;
-  final bool local;
-  final HostBackend? localHost;
-  final String? place;
-  final ValueGetter<String?>? preferredEditor;
-  final ValueChanged<String>? onOpened;
-  final ValueChanged<String>? onAddToChat;
-  final ValueChanged<String>? onOpen;
-  final ValueChanged<String>? onKeep;
-
+class const FilesPanel({
+  super.key,
+  required final SessionBackend session,
+  required final FilesController files,
+  required final ValueChanged<String> onSaved,
+  required final ValueChanged<String> onError,
+  final bool local = false,
+  final HostBackend? localHost,
+  final String? place,
+  final ValueGetter<String?>? preferredEditor,
+  final ValueChanged<String>? onOpened,
+  final ValueChanged<String>? onAddToChat,
+  final ValueChanged<String>? onOpen,
+  final ValueChanged<String>? onKeep,
+  final String project = 'Files',
+  final bool wrap = false,
+  final FocusNode? contentFocus,
+  final VoidCallback? onBrowse,
+  final ValueNotifier<List<BridgeReviewComment>>? comments,
+}) extends StatefulWidget {
   @override
   State<FilesPanel> createState() => _FilesPanelState();
 }
 
-class _FilesPanelState extends State<FilesPanel> {
+class _FilesPanelState() extends State<FilesPanel> {
   late final _folders = FolderTree(widget.session);
   final _find = FileFind();
   bool? _wrap;
@@ -449,7 +428,7 @@ class _FilesPanelState extends State<FilesPanel> {
       builder: (context, box) => ValueListenableBuilder(
         valueListenable: fileExplorer,
         builder: (context, explorer, preview) => Row(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+          crossAxisAlignment: .stretch,
           children: [
             if (explorer) ...[
               SizedBox(width: box.maxWidth * 0.4, child: _tree()),
@@ -486,15 +465,15 @@ class _FilesPanelState extends State<FilesPanel> {
         final (:from, :file) = read;
         return _under(
           Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+            crossAxisAlignment: .stretch,
             children: [
               ListenableBuilder(
                 listenable: _find,
                 builder: (context, _) => _find.shown
                     ? Align(
-                        alignment: Alignment.centerRight,
+                        alignment: .centerRight,
                         child: Padding(
-                          padding: const EdgeInsets.symmetric(
+                          padding: const .symmetric(
                             horizontal: WsMetrics.space3,
                           ),
                           child: FileFindBar(find: _find, onClose: _closeFind),
@@ -523,10 +502,10 @@ class _FilesPanelState extends State<FilesPanel> {
     final markdown = _isMarkdown(path);
     final table = _showsTable(path);
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      crossAxisAlignment: .stretch,
       children: [
         Padding(
-          padding: const EdgeInsets.symmetric(
+          padding: const .symmetric(
             horizontal: WsMetrics.space3,
             vertical: WsMetrics.space2,
           ),
@@ -549,14 +528,12 @@ class _FilesPanelState extends State<FilesPanel> {
                       builder: (context, unsaved, _) => unsaved
                           ? Container(
                               key: const Key('file unsaved'),
-                              margin: const EdgeInsets.only(
-                                left: WsMetrics.space2,
-                              ),
+                              margin: const .only(left: WsMetrics.space2),
                               width: 6,
                               height: 6,
                               decoration: BoxDecoration(
                                 color: context.ws.textMuted,
-                                shape: BoxShape.circle,
+                                shape: .circle,
                               ),
                             )
                           : const SizedBox.shrink(),
@@ -703,7 +680,7 @@ class _FilesPanelState extends State<FilesPanel> {
       FutureBuilder<BridgeFileAsset>(
         future: asset,
         builder: (context, snapshot) {
-          if (snapshot.connectionState != ConnectionState.done) {
+          if (snapshot.connectionState != .done) {
             return const Center(child: LoadingRow());
           }
           final file = snapshot.data;
@@ -726,11 +703,11 @@ class _FilesPanelState extends State<FilesPanel> {
             );
           }
           return SingleChildScrollView(
-            padding: const EdgeInsets.all(WsMetrics.space3),
+            padding: const .all(WsMetrics.space3),
             child: Image.memory(
               file.bytes,
               key: const Key('file image'),
-              fit: BoxFit.contain,
+              fit: .contain,
               errorBuilder: (context, error, stack) =>
                   unavailableFilePreview(context),
             ),
@@ -743,7 +720,7 @@ class _FilesPanelState extends State<FilesPanel> {
     final path = widget.files.path;
     return Center(
       child: Column(
-        mainAxisSize: MainAxisSize.min,
+        mainAxisSize: .min,
         spacing: WsMetrics.space1,
         children: [
           Text(

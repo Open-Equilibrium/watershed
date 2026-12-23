@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../controls.dart';
@@ -14,35 +16,38 @@ import '../threads_section.dart' show sidebarThreads;
 const _shownRecent = 5;
 const _newTabWidth = 360.0;
 
-class NewTabPage extends StatelessWidget {
-  const NewTabPage({
-    super.key,
-    required this.session,
-    required this.workspace,
-    required this.onNewPage,
-    required this.onNewThread,
-    required this.onSearch,
-    required this.onThread,
-  });
+class const NewTabPage({
+  super.key,
+  required final SessionState? session,
+  required final WorkspaceState? workspace,
+  required final VoidCallback onNewPage,
+  required final VoidCallback onNewThread,
+  required final VoidCallback onSearch,
+  required final ValueChanged<HostThread> onThread,
+}) extends StatefulWidget {
+  @override
+  State<NewTabPage> createState() => _NewTabPageState();
+}
 
-  final SessionState? session;
-  final WorkspaceState? workspace;
-  final VoidCallback onNewPage;
-  final VoidCallback onNewThread;
-  final VoidCallback onSearch;
-  final ValueChanged<HostThread> onThread;
+class _NewTabPageState() extends State<NewTabPage> {
+  @override
+  void initState() {
+    super.initState();
+    unawaited(widget.workspace?.findRecentRows());
+  }
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: Listenable.merge([
-      workspace?.recent,
-      workspace?.templatesChanged,
-      session?.recent,
-      session?.agents.list,
+    listenable: .merge([
+      widget.workspace?.recent,
+      widget.workspace?.rowPages,
+      widget.workspace?.templatesChanged,
+      widget.session?.recent,
+      widget.session?.agents.list,
     ]),
     builder: (context, _) => Center(
       child: SingleChildScrollView(
-        padding: const EdgeInsets.all(WsMetrics.space7),
+        padding: const .all(WsMetrics.space7),
         child: SizedBox(width: _newTabWidth, child: _list(context)),
       ),
     ),
@@ -54,37 +59,37 @@ class NewTabPage extends StatelessWidget {
     Icon icon(IconData glyph) =>
         Icon(glyph, size: WsMetrics.iconSm, color: ws.textMuted);
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      crossAxisAlignment: .stretch,
       children: [
-        if (workspace != null)
+        if (widget.workspace != null)
           _Entry(
             icon: icon(LucideIcons.filePlus),
             label: 'New Page',
-            keys: keys.label(Command.newPage),
-            onOpen: onNewPage,
+            keys: keys.label(.newPage),
+            onOpen: widget.onNewPage,
           ),
-        if (session != null)
+        if (widget.session != null)
           _Entry(
             icon: icon(LucideIcons.messageSquarePlus),
             label: 'New thread',
-            keys: keys.label(Command.newSession),
-            onOpen: onNewThread,
+            keys: keys.label(.newSession),
+            onOpen: widget.onNewThread,
           ),
-        if (workspace != null)
+        if (widget.workspace != null)
           _Entry(
             icon: icon(LucideIcons.search),
             label: 'Search…',
-            keys: keys.label(Command.commandCenter),
-            onOpen: onSearch,
+            keys: keys.label(.commandCenter),
+            onOpen: widget.onSearch,
           ),
-        ..._section(context, 'Recent Pages', _pages()),
+        ..._section(context, 'Recent Pages', _pages(icon)),
         ..._section(context, 'Recent threads', _threads(icon)),
       ],
     );
   }
 
-  List<Widget> _pages() {
-    final workspace = this.workspace;
+  List<Widget> _pages(Icon Function(IconData glyph) icon) {
+    final workspace = widget.workspace;
     if (workspace == null) return const [];
     return [
       for (final page
@@ -92,7 +97,9 @@ class NewTabPage extends StatelessWidget {
               .where((page) => workspace.areaOfPage(page) != null)
               .take(_shownRecent))
         _Entry(
-          icon: PageIcon(workspace.iconOf(page)),
+          icon: workspace.rowPages[page] == null
+              ? PageIcon(workspace.iconOf(page))
+              : icon(LucideIcons.fileText),
           label: titled(workspace.titleOf(page)),
           onOpen: () => workspace.openPageById(page),
         ),
@@ -100,12 +107,12 @@ class NewTabPage extends StatelessWidget {
   }
 
   List<Widget> _threads(Icon Function(IconData glyph) icon) => [
-    if (session case final session?)
+    if (widget.session case final session?)
       for (final listed in sidebarThreads(session).take(_shownRecent))
         _Entry(
           icon: icon(LucideIcons.messagesSquare),
           label: listed.thread.title,
-          onOpen: () => onThread(listed),
+          onOpen: () => widget.onThread(listed),
         ),
   ];
 
@@ -116,7 +123,7 @@ class NewTabPage extends StatelessWidget {
   ) => [
     if (entries.isNotEmpty) ...[
       Padding(
-        padding: const EdgeInsetsDirectional.fromSTEB(
+        padding: const .fromSTEB(
           WsMetrics.space4,
           WsMetrics.space6,
           WsMetrics.space4,
@@ -132,21 +139,14 @@ class NewTabPage extends StatelessWidget {
   ];
 }
 
-class _Entry extends StatelessWidget {
-  const _Entry({
-    required this.icon,
-    required this.label,
-    required this.onOpen,
-    this.keys = '',
-  });
-
-  final Widget icon;
-  final String label;
-  final String keys;
-  final VoidCallback onOpen;
-
+class const _Entry({
+  required final Widget icon,
+  required final String label,
+  required final VoidCallback onOpen,
+  final String keys = '',
+}) extends StatelessWidget {
   static const _shape = RoundedRectangleBorder(
-    borderRadius: BorderRadius.all(Radius.circular(WsMetrics.radius)),
+    borderRadius: .all(.circular(WsMetrics.radius)),
   );
 
   @override
@@ -160,7 +160,7 @@ class _Entry extends StatelessWidget {
         shape: _shape,
         child: Container(
           height: WsMetrics.rowSide,
-          padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space4),
+          padding: const .symmetric(horizontal: WsMetrics.space4),
           decoration: ShapeDecoration(
             shape: _shape,
             color: hovered ? ws.hoverCard : null,
@@ -176,7 +176,7 @@ class _Entry extends StatelessWidget {
                 child: Text(
                   label,
                   maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+                  overflow: .ellipsis,
                   style: TextStyle(color: ws.text),
                 ),
               ),
@@ -189,24 +189,18 @@ class _Entry extends StatelessWidget {
   }
 }
 
-class WaitingThread extends StatelessWidget {
-  const WaitingThread({
-    super.key,
-    required this.title,
-    required this.text,
-    required this.onHosts,
-  });
-
-  final String title;
-  final String text;
-  final VoidCallback onHosts;
-
+class const WaitingThread({
+  super.key,
+  required final String title,
+  required final String text,
+  required final VoidCallback onHosts,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
     return Center(
       child: Column(
-        mainAxisSize: MainAxisSize.min,
+        mainAxisSize: .min,
         spacing: WsMetrics.space4,
         children: [
           Text(
@@ -215,7 +209,7 @@ class WaitingThread extends StatelessWidget {
           ),
           Text(
             text,
-            textAlign: TextAlign.center,
+            textAlign: .center,
             style: TextStyle(color: ws.textMuted),
           ),
           SecondaryButton(label: 'Agent hosts', onPressed: onHosts),

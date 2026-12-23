@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/armed_action.dart';
 import 'package:liquid/src/agent/chat_settings.dart';
@@ -251,14 +250,14 @@ void main() {
     expect(git.calls, contains('pr 7 viewed src/a.rs=true'));
     expectOne(find.text('1 / 3 viewed'));
     expectNone(find.text('new'));
-    await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.sendKeyDownEvent(.shiftLeft);
     await tap(tester, find.byKey(const Key('viewed src/c.rs')));
-    await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.sendKeyUpEvent(.shiftLeft);
     expect(git.calls, contains('pr 7 viewed src/b.rs=true src/c.rs=true'));
     expectOne(find.text('3 / 3 viewed'));
-    await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.sendKeyDownEvent(.shiftLeft);
     await tap(tester, find.byKey(const Key('viewed src/c.rs')));
-    await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.sendKeyUpEvent(.shiftLeft);
     expectOne(find.text('2 / 3 viewed'));
   });
 
@@ -700,14 +699,14 @@ void main() {
     );
     await tap(tester, find.text('Squash and merge'));
     expect(git.calls, isEmpty);
-    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.sendKeyEvent(.escape);
     await tester.pump();
     await tap(tester, find.text('Squash and merge'));
     await tester.pump(closeConfirmWindow);
     await tap(tester, find.text('Squash and merge'));
     tester.binding
-      ..handleAppLifecycleStateChanged(AppLifecycleState.inactive)
-      ..handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      ..handleAppLifecycleStateChanged(.inactive)
+      ..handleAppLifecycleStateChanged(.resumed);
     await tester.pump();
     await tap(tester, find.text('Squash and merge'));
     await tap(tester, find.text('Confirm merge?'));
@@ -1079,10 +1078,7 @@ void main() {
     action.complete();
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
-    expect(
-      state.notices.value.where((n) => n.level == NoticeLevel.error),
-      isEmpty,
-    );
+    expect(state.notices.value.where((n) => n.level == .error), isEmpty);
   });
 
   testWidgets('a line comment written while a review is sent stays pending', (
@@ -1216,9 +1212,9 @@ void main() {
       await tester.tap(find.bySemanticsLabel('Comment on line $line'));
       await tester.pumpAndSettle();
       if (extendTo != null) {
-        await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+        await tester.sendKeyDownEvent(.shiftLeft);
         await tester.tap(find.bySemanticsLabel('Comment on line $extendTo'));
-        await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+        await tester.sendKeyUpEvent(.shiftLeft);
         await tester.pumpAndSettle();
       }
       await tester.enterText(find.byKey(const Key('diff-comment-field')), text);
@@ -1335,9 +1331,7 @@ void main() {
     expect(picks.of(pull(2)), 'rebase');
     expect(picks.of(pull(2, allowed: ['merge', 'squash'])), 'merge');
     final later = MergeMethodPicks()
-      ..kept = ChatSettingsController(
-        ChatSettings.fromJson(settings.value.toJson()),
-      );
+      ..kept = ChatSettingsController(.fromJson(settings.value.toJson()));
     expect(later.of(pull(3)), 'rebase');
   });
 

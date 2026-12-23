@@ -31,7 +31,7 @@ class MentionChip extends StatelessWidget {
   Widget build(BuildContext context) {
     final open = onOpen;
     final name = Row(
-      mainAxisSize: MainAxisSize.min,
+      mainAxisSize: .min,
       spacing: WsMetrics.space1,
       children: [
         icon,
@@ -39,7 +39,7 @@ class MentionChip extends StatelessWidget {
           child: Text(
             label,
             maxLines: 1,
-            overflow: TextOverflow.ellipsis,
+            overflow: .ellipsis,
             style: TextStyle(
               color: context.ws.accent,
               fontWeight: WsMetrics.fwMedium,
@@ -63,11 +63,7 @@ class MentionChip extends StatelessWidget {
   }
 }
 
-class _ChipIcon extends StatelessWidget {
-  const _ChipIcon(this.icon);
-
-  final IconData icon;
-
+class const _ChipIcon(final IconData icon) extends StatelessWidget {
   @override
   Widget build(BuildContext context) =>
       Icon(icon, size: WsMetrics.iconSm, color: context.ws.accent);

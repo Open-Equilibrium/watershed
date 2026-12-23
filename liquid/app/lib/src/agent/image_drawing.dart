@@ -10,17 +10,15 @@ import '../theme/tokens.g.dart';
 import 'image_marks.dart';
 import 'key_pastes.dart';
 
-enum DrawingTool {
+enum DrawingTool(
+  final String label,
+  final String tooltip,
+  final IconData icon,
+) {
   draw('Draw', 'Draw freehand (D)', LucideIcons.pencil),
   arrow('Arrow', 'Draw an arrow (A)', LucideIcons.moveUpRight),
   text('Text', 'Add a text label (T)', LucideIcons.type),
-  erase('Erase', 'Erase a stroke (E)', LucideIcons.eraser);
-
-  const DrawingTool(this.label, this.tooltip, this.icon);
-
-  final String label;
-  final String tooltip;
-  final IconData icon;
+  erase('Erase', 'Erase a stroke (E)', LucideIcons.eraser),
 }
 
 const savingDrawing = 'Saving the drawing…';
@@ -40,11 +38,8 @@ const _colors = [
 
 typedef _Label = ({Offset anchor, double size});
 
-class ImageDrawing extends ChangeNotifier {
-  ImageDrawing(this.image, {required this.themeColor});
-
-  final ui.Image image;
-  final Color themeColor;
+class ImageDrawing(final ui.Image image, {required final Color themeColor})
+    extends ChangeNotifier {
   final label = TextEditingController();
   var _tool = DrawingTool.draw;
   Color? _picked;
@@ -196,13 +191,12 @@ class ImageDrawing extends ChangeNotifier {
   }
 }
 
-class DrawingSurface extends StatelessWidget {
-  const DrawingSurface({super.key, required this.drawing, required this.name});
-
+class const DrawingSurface({
+  super.key,
+  required final ImageDrawing drawing,
+  required final String name,
+}) extends StatelessWidget {
   static const _fieldWidth = 192.0;
-
-  final ImageDrawing drawing;
-  final String name;
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
@@ -219,14 +213,13 @@ class DrawingSurface extends StatelessWidget {
                 label: 'Draw on $name',
                 child: MouseRegion(
                   cursor: switch (drawing.tool) {
-                    DrawingTool.draw ||
-                    DrawingTool.arrow => SystemMouseCursors.precise,
-                    DrawingTool.text => SystemMouseCursors.text,
-                    DrawingTool.erase => SystemMouseCursors.click,
+                    .draw || .arrow => SystemMouseCursors.precise,
+                    .text => SystemMouseCursors.text,
+                    .erase => SystemMouseCursors.click,
                   },
                   child: Listener(
                     key: const Key('drawing surface'),
-                    behavior: HitTestBehavior.opaque,
+                    behavior: .opaque,
                     onPointerDown: (event) =>
                         drawing.press(event.localPosition * scale, scale),
                     onPointerMove: (event) =>
@@ -244,26 +237,24 @@ class DrawingSurface extends StatelessWidget {
               Positioned(
                 left: field.dx.clamp(
                   0,
-                  (room.maxWidth - _fieldWidth).clamp(0, double.infinity),
+                  (room.maxWidth - _fieldWidth).clamp(0, .infinity),
                 ),
                 top: field.dy > room.maxHeight / 2
-                    ? (field.dy - 36).clamp(0, double.infinity)
+                    ? (field.dy - 36).clamp(0, .infinity)
                     : field.dy + 28,
                 width: _fieldWidth,
                 child: Material(
                   color: context.ws.surface,
-                  borderRadius: BorderRadius.circular(WsMetrics.radius),
+                  borderRadius: .circular(WsMetrics.radius),
                   child: Padding(
-                    padding: const EdgeInsets.all(WsMetrics.space2),
+                    padding: const .all(WsMetrics.space2),
                     child: WithoutKeys(
                       builder: (keys) => TextField(
                         key: const Key('drawing label'),
                         controller: drawing.label,
                         autofocus: true,
                         style: uiStyle(context.ws.text),
-                        decoration: const InputDecoration.collapsed(
-                          hintText: 'Text label',
-                        ),
+                        decoration: const .collapsed(hintText: 'Text label'),
                         onChanged: (_) => drawing.typed(),
                         onSubmitted: (_) => drawing.finishLabel(),
                         inputFormatters: [keys],
@@ -280,12 +271,8 @@ class DrawingSurface extends StatelessWidget {
   );
 }
 
-class _MarksPainter extends CustomPainter {
-  const _MarksPainter(this.marks, this.image);
-
-  final List<ImageMark> marks;
-  final Size image;
-
+class const _MarksPainter(final List<ImageMark> marks, final Size image)
+    extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     canvas.scale(size.width / image.width, size.height / image.height);
@@ -298,28 +285,23 @@ class _MarksPainter extends CustomPainter {
   bool shouldRepaint(_MarksPainter old) => true;
 }
 
-class DrawingToolbar extends StatelessWidget {
-  const DrawingToolbar({
-    super.key,
-    required this.drawing,
-    required this.onDone,
-  });
-
-  final ImageDrawing drawing;
-  final VoidCallback onDone;
-
+class const DrawingToolbar({
+  super.key,
+  required final ImageDrawing drawing,
+  required final VoidCallback onDone,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: drawing,
     builder: (context, _) {
       final ws = context.ws;
       return Column(
-        mainAxisSize: MainAxisSize.min,
+        mainAxisSize: .min,
         spacing: WsMetrics.space1,
         children: [
           Wrap(
-            crossAxisAlignment: WrapCrossAlignment.center,
-            alignment: WrapAlignment.center,
+            crossAxisAlignment: .center,
+            alignment: .center,
             spacing: WsMetrics.space1,
             children: [
               for (final tool in DrawingTool.values)
@@ -335,12 +317,12 @@ class DrawingToolbar extends StatelessWidget {
                   child: Tooltip(
                     message: name,
                     child: InkWell(
-                      borderRadius: BorderRadius.circular(WsMetrics.radius),
+                      borderRadius: .circular(WsMetrics.radius),
                       onTap: () => drawing.pickColor(color),
                       child: Container(
                         width: 28,
                         height: 28,
-                        alignment: Alignment.center,
+                        alignment: .center,
                         decoration: roundedBox(
                           color == drawing.picked ? ws.selected : null,
                         ),
@@ -348,9 +330,9 @@ class DrawingToolbar extends StatelessWidget {
                           width: 16,
                           height: 16,
                           decoration: BoxDecoration(
-                            shape: BoxShape.circle,
+                            shape: .circle,
                             color: color ?? drawing.themeColor,
-                            border: Border.all(color: ws.borderStrong),
+                            border: .all(color: ws.borderStrong),
                           ),
                         ),
                       ),

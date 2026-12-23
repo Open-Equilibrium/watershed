@@ -9,37 +9,21 @@ import 'area_meta.dart' show changesToReview;
 import 'area_state.dart';
 import 'sync_report.dart';
 
-class CapabilityRow {
-  const CapabilityRow({
-    required this.id,
-    required this.name,
-    required this.label,
-    this.depth = 0,
-    this.icon,
-    this.unfolds = false,
-    this.folder = false,
-    this.open = false,
-    this.parent,
-    this.note,
-    this.mark,
-    this.changes = 0,
-    this.pale = false,
-  });
-
-  final String id;
-  final String name;
-  final String label;
-  final int depth;
-  final IconData? icon;
-  final bool unfolds;
-  final bool folder;
-  final bool open;
-  final String? parent;
-  final String? note;
-  final String? mark;
-  final int changes;
-  final bool pale;
-}
+class const CapabilityRow({
+  required final String id,
+  required final String name,
+  required final String label,
+  final int depth = 0,
+  final IconData? icon,
+  final bool unfolds = false,
+  final bool folder = false,
+  final bool open = false,
+  final String? parent,
+  final String? note,
+  final String? mark,
+  final int changes = 0,
+  final bool pale = false,
+});
 
 String? cliNote(BridgeCliEntry cli, SkillNotes notes) =>
     switch (notes.naming(cli)) {
@@ -50,11 +34,12 @@ String? cliNote(BridgeCliEntry cli, SkillNotes notes) =>
       final several => 'named by ${several.length} skills',
     };
 
-class CapabilityRows {
-  CapabilityRows(this.caps, this.tree) : _notes = caps.notes.value;
+class CapabilityRows(
+  final CapabilitiesState caps,
+  final BridgeCapabilityTree tree,
+) {
+  this : _notes = caps.notes.value;
 
-  final CapabilitiesState caps;
-  final BridgeCapabilityTree tree;
   final SkillNotes _notes;
 
   late final List<CapabilityRow> sets = [
@@ -75,7 +60,7 @@ class CapabilityRows {
   late final List<CapabilityRow> instructions = [
     for (final entry in tree.instructions)
       _entry(entry, LucideIcons.fileText, 0, null),
-    ..._hostOnly(BridgeConfigKind.instruction, LucideIcons.fileText),
+    ..._hostOnly(.instruction, LucideIcons.fileText),
   ];
 
   late final List<CapabilityRow> skills = [
@@ -85,18 +70,18 @@ class CapabilityRows {
         for (final skill in tree.liquidSkills) ..._liquidSkill(skill),
     ],
     ..._grouped(
-      BridgeFolderKind.skill,
+      .skill,
       tree.skills,
       (skill) => skill.folder,
       _skill,
       (skill) => skill.id,
     ),
-    ..._hostOnly(BridgeConfigKind.skill, null),
+    ..._hostOnly(.skill, null),
   ];
 
   late final List<CapabilityRow> servers = [
     ..._grouped(
-      BridgeFolderKind.mcpServer,
+      .mcpServer,
       tree.mcpServers,
       (entry) => entry.folder,
       (entry, depth, parent) => [
@@ -104,18 +89,12 @@ class CapabilityRows {
       ],
       (entry) => entry.id,
     ),
-    ..._hostOnly(BridgeConfigKind.mcpServer, LucideIcons.plug),
+    ..._hostOnly(.mcpServer, LucideIcons.plug),
   ];
 
   late final List<CapabilityRow> clis = [
     ..._cli(liqCli, 0, null),
-    ..._grouped(
-      BridgeFolderKind.cli,
-      tree.clis,
-      (cli) => cli.folder,
-      _cli,
-      (cli) => cli.id,
-    ),
+    ..._grouped(.cli, tree.clis, (cli) => cli.folder, _cli, (cli) => cli.id),
   ];
 
   List<CapabilityRow> get all => [
@@ -185,9 +164,7 @@ class CapabilityRows {
     int depth,
     String? parent,
   ) {
-    final name = entry.kind == BridgeCapabilityKind.mcpServer
-        ? serverName(entry.name)
-        : entry.name;
+    final name = entry.kind == .mcpServer ? serverName(entry.name) : entry.name;
     return CapabilityRow(
       id: entry.id,
       name: name,
@@ -225,9 +202,7 @@ class CapabilityRows {
             changes: caps.seams.changeCount(file.id),
             depth: depth + 1,
             parent: skill.id,
-            icon: file.kind == BridgeCapabilityKind.skillPage
-                ? LucideIcons.fileText
-                : null,
+            icon: file.kind == .skillPage ? LucideIcons.fileText : null,
           ),
     ];
   }

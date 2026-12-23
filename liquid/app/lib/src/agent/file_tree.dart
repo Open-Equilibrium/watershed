@@ -19,11 +19,7 @@ import 'file_breadcrumbs.dart';
 import 'file_mentions.dart';
 
 @immutable
-class FileMention {
-  const FileMention(this.text);
-
-  final String text;
-}
+class const FileMention(final String text);
 
 String withMention(String typed, String mention) {
   final boundary = typed.isEmpty || typed.endsWith(' ') || typed.endsWith('\n')
@@ -49,12 +45,11 @@ int _byName(BridgePathEntry a, BridgePathEntry b) {
 
 typedef TreeRow = ({BridgePathEntry entry, int depth});
 
-class FolderTree extends ChangeNotifier {
-  FolderTree(this._session) {
+class FolderTree(var SessionBackend _session) extends ChangeNotifier {
+  this {
     unawaited(_load(''));
   }
 
-  SessionBackend _session;
   final _children = <String, List<BridgePathEntry>>{};
   final _open = <String>{};
   var _expandAll = false;
@@ -149,37 +144,24 @@ class FolderTree extends ChangeNotifier {
   }
 }
 
-class FileTree extends StatefulWidget {
-  const FileTree({
-    super.key,
-    required this.folders,
-    required this.selected,
-    required this.session,
-    required this.links,
-    required this.onOpen,
-    required this.onKeep,
-    required this.onSave,
-    required this.onCopy,
-    required this.onError,
-    required this.onAddToChat,
-  });
-
-  final FolderTree folders;
-  final String? selected;
-  final SessionBackend session;
-  final Future<EditorLinks?>? links;
-  final ValueChanged<String> onOpen;
-  final ValueChanged<String>? onKeep;
-  final ValueChanged<String> onSave;
-  final Future<void> Function(String text, String failure) onCopy;
-  final ValueChanged<String> onError;
-  final ValueChanged<String>? onAddToChat;
-
+class const FileTree({
+  super.key,
+  required final FolderTree folders,
+  required final String? selected,
+  required final SessionBackend session,
+  required final Future<EditorLinks?>? links,
+  required final ValueChanged<String> onOpen,
+  required final ValueChanged<String>? onKeep,
+  required final ValueChanged<String> onSave,
+  required final Future<void> Function(String text, String failure) onCopy,
+  required final ValueChanged<String> onError,
+  required final ValueChanged<String>? onAddToChat,
+}) extends StatefulWidget {
   @override
   State<FileTree> createState() => _FileTreeState();
 }
 
-class _FileTreeState extends State<FileTree> {
+class _FileTreeState() extends State<FileTree> {
   static const _indent = 14.0;
 
   final _picked = <String>{};
@@ -317,10 +299,10 @@ class _FileTreeState extends State<FileTree> {
     }
     final rows = widget.folders.rows;
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      crossAxisAlignment: .stretch,
       children: [
         Row(
-          mainAxisAlignment: MainAxisAlignment.end,
+          mainAxisAlignment: .end,
           children: [
             LiquidIconButton(
               icon: LucideIcons.refreshCw,
@@ -358,14 +340,14 @@ class _FileTreeState extends State<FileTree> {
               ]
             : [entry.path];
         return Draggable<FileMention>(
-          affinity: Axis.horizontal,
+          affinity: .horizontal,
           data: FileMention(dragged.map(fileMention).join(' ')),
           onDragEnd: (_) => setState(_picked.clear),
           feedback: Material(
             color: ws.surface,
-            borderRadius: BorderRadius.circular(WsMetrics.radius),
+            borderRadius: .circular(WsMetrics.radius),
             child: Padding(
-              padding: const EdgeInsets.all(WsMetrics.space2),
+              padding: const .all(WsMetrics.space2),
               child: Text(
                 dragged.length == 1 ? name : plural(dragged.length, 'file'),
                 style: TextStyle(color: ws.text),
@@ -428,7 +410,7 @@ class _FileTreeState extends State<FileTree> {
       onTap: () => _tap(entry, rows),
       child: Container(
         height: WsMetrics.rowMenu,
-        padding: EdgeInsets.only(
+        padding: .only(
           left: WsMetrics.space3 + depth * _indent,
           right: WsMetrics.space3,
         ),
@@ -456,7 +438,7 @@ class _FileTreeState extends State<FileTree> {
               child: Text(
                 name,
                 maxLines: 1,
-                overflow: TextOverflow.ellipsis,
+                overflow: .ellipsis,
                 style: TextStyle(color: entry.ignored ? ws.textFaint : ws.text),
               ),
             ),

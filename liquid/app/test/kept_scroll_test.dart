@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/held_list.dart';
-import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/workspace/page_view.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
@@ -36,11 +35,11 @@ void main() {
     final area = workspace.areas.value.first.id;
     for (final (id, lines) in [('long', 200), ('short', 1)]) {
       await workspace.apply(
-        mutation(BridgeMutationKind.createPage, area: area, text: id, id: id),
+        mutation(.createPage, area: area, text: id, id: id),
       );
       await workspace.apply(
         mutation(
-          BridgeMutationKind.addSection,
+          .addSection,
           page: id,
           text: [for (var at = 0; at < lines; at++) 'Line $at'].join('\n'),
         ),

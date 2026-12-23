@@ -1,4 +1,3 @@
-import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/database.dart';
@@ -15,14 +14,13 @@ void main() {
 
   final rows = [...expenseRows, namedRow(4)];
 
-  BridgeView view() => kit.fake.views[kit.page]!.firstWhere(
-    (view) => view.kind == BridgeBlockKind.database,
-  );
+  BridgeView view() =>
+      kit.fake.views[kit.page]!.firstWhere((view) => view.kind == .database);
 
   Future<void> groupBy(WidgetTester tester, String field) async {
     await kit.workspace.apply(
       mutation(
-        BridgeMutationKind.setTabGroup,
+        .setTabGroup,
         page: kit.page,
         view: view().id,
         tab: view().tabs.first.id,
@@ -36,20 +34,17 @@ void main() {
     const day = BridgeField(
       id: 'day',
       name: 'Day',
-      kind: BridgeFieldKind.date,
+      kind: .date,
       options: [],
       formula: '',
     );
-    final monday = textValue(BridgeCellKind.date, '2026-11-02');
-    final week = groupFilter(day, monday, BridgeGroupUnit.week);
+    final monday = textValue(.date, '2026-11-02');
+    final week = groupFilter(day, monday, .week);
     expect((week.matches, week.until), (BridgeMatch.between, '2026-11-08'));
-    final first = textValue(BridgeCellKind.date, '2026-11-01');
-    final month = groupFilter(day, first, BridgeGroupUnit.month);
+    final first = textValue(.date, '2026-11-01');
+    final month = groupFilter(day, first, .month);
     expect((month.matches, month.until), (BridgeMatch.between, '2026-11-30'));
-    expect(
-      groupFilter(day, monday, BridgeGroupUnit.day).matches,
-      BridgeMatch.is_,
-    );
+    expect(groupFilter(day, monday, .day).matches, BridgeMatch.is_);
   });
 
   testWidgets('a grouped Table with totals shows each shown group\'s subtotal '
@@ -58,12 +53,12 @@ void main() {
     await groupBy(tester, 'category');
     await kit.workspace.apply(
       mutation(
-        BridgeMutationKind.setTabTotal,
+        .setTabTotal,
         page: kit.page,
         view: view().id,
         tab: view().tabs.first.id,
         field: 'amount',
-        total: BridgeTotal.sum,
+        total: .sum,
       ),
     );
     await tester.pumpAndSettle();
@@ -90,7 +85,7 @@ void main() {
 
   Future<void> show(WidgetTester tester) async {
     await kit.show(tester, [TablePart(expenseRows)]);
-    mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    mouse = await tester.createGesture(kind: .mouse);
     await mouse.addPointer(location: const Offset(1300, 850));
     addTearDown(mouse.removePointer);
   }
@@ -114,8 +109,8 @@ void main() {
     await show(tester);
     await groupBy(tester, 'category');
     await dragRowOnto(tester, 'r3', cell('r1'));
-    expect(applied(BridgeMutationKind.setCell), isEmpty);
-    final moved = applied(BridgeMutationKind.moveRow).single;
+    expect(applied(.setCell), isEmpty);
+    final moved = applied(.moveRow).single;
     expect((moved.row, moved.after), ('r3', null));
     expect((moved.field, moved.cell?.text), ('category', 'food'));
   });
@@ -130,8 +125,8 @@ void main() {
       'r1',
       inside(find.byKey(const Key('group header')).last, find.text('Home')),
     );
-    final set = applied(BridgeMutationKind.setCell).single;
+    final set = applied(.setCell).single;
     expect((set.row, set.field, set.cell?.text), ('r1', 'category', 'home'));
-    expect(applied(BridgeMutationKind.moveRow), isEmpty);
+    expect(applied(.moveRow), isEmpty);
   });
 }

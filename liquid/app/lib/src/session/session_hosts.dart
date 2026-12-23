@@ -10,10 +10,7 @@ typedef GitScope = ({
   GitBackend? own,
 });
 
-class GitPages {
-  GitPages(this._state);
-
-  final SessionState _state;
+class GitPages(final SessionState _state) {
   final _opened = <(String?, String), (HostBackend, GitBackend)>{};
   var _fresh = true;
 
@@ -27,7 +24,7 @@ class GitPages {
     if (scope.own case final own? when own.open) return own;
     final at = root ?? scope.project ?? scope.projects.first;
     final host = _state._agents.at(scope.address, scope.environment);
-    if (host == null) return GitBackend.unanswered();
+    if (host == null) return .unanswered();
     final key = (scope.address, at);
     if (_opened[key] case (final from, final git) when identical(from, host)) {
       return git;
@@ -216,7 +213,7 @@ extension SessionHosts on SessionState {
         draft.base.value = await defaultRef(git.backend);
       }
     } on Object catch (error) {
-      notify(NoticeLevel.error, 'Could not read the threads: $error');
+      notify(.error, 'Could not read the threads: $error');
     }
   }
 
@@ -500,7 +497,7 @@ extension SessionHosts on SessionState {
     final root = thread.startRoot.value;
     final host = thread.viewHost;
     thread._setGit(
-      root == null || host == null ? GitBackend.unanswered() : host.git(root),
+      root == null || host == null ? .unanswered() : host.git(root),
     );
   }
 

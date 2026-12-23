@@ -1,12 +1,10 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/host_picture.dart';
 import 'package:liquid/src/agent/image_viewer.dart';
 import 'package:liquid/src/rust/api/attachments.dart';
-import 'package:liquid/src/rust/api/events.dart';
 import 'package:liquid/src/rust/api/files.dart';
 import 'package:liquid/src/rust/api/markdown.dart';
 import 'package:liquid/src/rust/api/thread.dart';
@@ -28,7 +26,7 @@ final _png = BridgeFileAsset(
 BridgeAttachment _file(
   String id,
   String name, {
-  BridgeAttachmentKind kind = BridgeAttachmentKind.file,
+  BridgeAttachmentKind kind = .file,
   String mimeType = 'text/plain',
 }) => BridgeAttachment(
   kind: kind,
@@ -40,11 +38,7 @@ BridgeAttachment _file(
 );
 
 BridgeTranscriptItem _sent(String text, List<BridgeAttachment> files) =>
-    chatItem(
-      item(1, BridgeItemKind.userMessage, ended: true, files: files),
-      1,
-      text,
-    );
+    chatItem(item(1, .userMessage, ended: true, files: files), 1, text);
 
 Future<void> _loaded(WidgetTester tester) async {
   await tester.runAsync(
@@ -65,8 +59,8 @@ void main() {
       tester,
       transcript: [
         _sent('', [
-          _file('shot', 'Shot.png', kind: BridgeAttachmentKind.image),
-          _file('gone', 'Go\u202Ene.png', kind: BridgeAttachmentKind.image),
+          _file('shot', 'Shot.png', kind: .image),
+          _file('gone', 'Go\u202Ene.png', kind: .image),
           for (final name in ['a.txt', 'b.txt', 'c.txt', 'd.txt', 'e.txt'])
             _file(name, name),
         ]),
@@ -100,9 +94,9 @@ void main() {
     await tap(tester, find.byTooltip('Close image preview'));
     expectNone(viewer);
     await tabTo(tester, find.byType(PictureView).first);
-    await key(tester, LogicalKeyboardKey.enter);
+    await key(tester, .enter);
     expectOne(viewer);
-    await key(tester, LogicalKeyboardKey.escape);
+    await key(tester, .escape);
     expectNone(viewer);
 
     expectOne(find.text('c.txt'));
@@ -154,7 +148,7 @@ void main() {
   testWidgets('a picture in a reply loads from the host in the room it needs, '
       'and one from the web waits for a click', (tester) async {
     BridgePasted picture(String source, String name) => BridgePasted(
-      kind: BridgePastedKind.image,
+      kind: .image,
       paragraph: plainMarkdown('x', true).first.paragraph,
       language: '',
       text: name,
@@ -178,7 +172,7 @@ void main() {
         chatItem(
           item(
             2,
-            BridgeItemKind.assistantMessage,
+            .assistantMessage,
             ended: true,
             sizes: const [
               BridgeMediaSize(source: 'out/plan.png', width: 960, height: 480),
@@ -208,9 +202,9 @@ void main() {
     await tap(tester, find.byTooltip('Download Plan'));
     expect(chat.session.calls, contains('save media out/plan.png'));
     expect(chat.state.notices.value.last.text, 'Saved to /Downloads/plan.png');
-    await key(tester, LogicalKeyboardKey.arrowRight);
+    await key(tester, .arrowRight);
     expectOne(find.text('Next (2/2)'));
-    await key(tester, LogicalKeyboardKey.escape);
+    await key(tester, .escape);
     expectNone(find.byType(ImageViewer));
     await tester.tapOnText(find.textRange.ofSubstring('Web'));
     expect(browsed, ['https://example.com/web.png']);

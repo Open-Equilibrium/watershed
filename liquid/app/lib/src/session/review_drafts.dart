@@ -6,9 +6,9 @@ import 'git_state.dart';
 
 typedef PullRequestPlace = ({String? environment, String url});
 
-class ReviewDrafts
+class ReviewDrafts()
     extends ValueNotifier<Map<PullRequestPlace, List<PendingLineComment>>> {
-  ReviewDrafts() : super(const {});
+  this : super(const {});
 
   Future<void> Function(Map<String, Object?> json)? saveTo;
 
@@ -100,7 +100,7 @@ BridgeReviewPosition? _positionOf(Object? json) => switch (json) {
   }
       when BridgeLineSide.values.any((value) => value.name == side) =>
     BridgeReviewPosition(
-      side: BridgeLineSide.values.byName(side),
+      side: .values.byName(side),
       oldLine: old,
       newLine: new_,
     ),

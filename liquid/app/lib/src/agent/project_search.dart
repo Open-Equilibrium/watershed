@@ -15,23 +15,17 @@ const _debounce = Duration(milliseconds: 150);
 int _within(int value, int low, int high) =>
     value < low ? low : (value > high ? high : value);
 
-class ProjectSearch extends StatefulWidget {
-  const ProjectSearch({
-    super.key,
-    required this.session,
-    required this.onOpen,
-    required this.onClose,
-  });
-
-  final SessionBackend session;
-  final void Function(String path, int line) onOpen;
-  final VoidCallback onClose;
-
+class const ProjectSearch({
+  super.key,
+  required final SessionBackend session,
+  required final void Function(String path, int line) onOpen,
+  required final VoidCallback onClose,
+}) extends StatefulWidget {
   @override
   State<ProjectSearch> createState() => _ProjectSearchState();
 }
 
-class _ProjectSearchState extends State<ProjectSearch> {
+class _ProjectSearchState() extends State<ProjectSearch> {
   final _text = TextEditingController();
   bool _caseSensitive = false;
   bool _wholeWord = false;
@@ -146,7 +140,7 @@ class _ProjectSearchState extends State<ProjectSearch> {
         child: Container(
           width: WsMetrics.rowMenu,
           height: WsMetrics.rowMenu,
-          alignment: Alignment.center,
+          alignment: .center,
           decoration: roundedBox(on ? ws.accentSubtle : null),
           child: Text(
             label,
@@ -177,7 +171,7 @@ class _ProjectSearchState extends State<ProjectSearch> {
         ? 'No results found.'
         : _summary(result);
     return Padding(
-      padding: const EdgeInsets.symmetric(
+      padding: const .symmetric(
         horizontal: WsMetrics.space3,
         vertical: WsMetrics.space2,
       ),
@@ -202,9 +196,9 @@ class _ProjectSearchState extends State<ProjectSearch> {
     }
     return LargeDialog(
       onClose: widget.onClose,
-      alignment: Alignment.topCenter,
+      alignment: .topCenter,
       child: Padding(
-        padding: const EdgeInsets.only(top: 96),
+        padding: const .only(top: 96),
         child: Focus(
           onKeyEvent: (node, event) => _choices(matches, before).key(event),
           child: FloatingPanel(
@@ -212,16 +206,14 @@ class _ProjectSearchState extends State<ProjectSearch> {
             width: 640,
             constraints: const BoxConstraints(maxHeight: 520),
             child: Material(
-              type: MaterialType.transparency,
+              type: .transparency,
               child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
+                mainAxisSize: .min,
+                crossAxisAlignment: .stretch,
                 children: [
                   Container(
                     height: 48,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: WsMetrics.space3,
-                    ),
+                    padding: const .symmetric(horizontal: WsMetrics.space3),
                     decoration: ruledBox(ws),
                     child: Row(
                       children: [
@@ -240,7 +232,7 @@ class _ProjectSearchState extends State<ProjectSearch> {
                               fontSize: WsMetrics.fsProse,
                               color: ws.text,
                             ),
-                            decoration: InputDecoration.collapsed(
+                            decoration: .collapsed(
                               hintText: 'Search project contents…',
                               hintStyle: TextStyle(color: ws.textFaint),
                             ),
@@ -281,11 +273,11 @@ class _ProjectSearchState extends State<ProjectSearch> {
                     Flexible(
                       child: _choices(matches, before).menu((index, take) {
                         final match = matches[index];
-                        return MenuRow.custom(
+                        return .custom(
                           child: Text.rich(
                             _line(context, match),
                             maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
+                            overflow: .ellipsis,
                           ),
                           leading: Text(
                             '${match.line}',

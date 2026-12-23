@@ -1,6 +1,6 @@
 import '../../editing/lines.dart';
 
-enum LineKind {
+enum LineKind() {
   prose,
   heading,
   quote,
@@ -13,39 +13,23 @@ enum LineKind {
   closing,
 }
 
-class MarkdownLine {
-  const MarkdownLine(
-    this.kind, {
-    this.marker = '',
-    this.lead = 0,
-    this.level = 0,
-    this.checked = false,
-    this.fence,
-    this.start = 0,
-  });
+class const MarkdownLine(
+  final LineKind kind, {
+  final String marker = '',
+  final int lead = 0,
+  final int level = 0,
+  final bool checked = false,
+  final String? fence,
+  final int start = 0,
+}) {
+  static const prose = MarkdownLine(.prose);
 
-  static const prose = MarkdownLine(LineKind.prose);
-
-  final LineKind kind;
-  final String marker;
-  final int lead;
-  final int level;
-  final bool checked;
-  final String? fence;
-  final int start;
-
-  bool get list =>
-      kind == LineKind.bullet ||
-      kind == LineKind.ordered ||
-      kind == LineKind.task;
+  bool get list => kind == .bullet || kind == .ordered || kind == .task;
 
   bool get startsAtOne =>
       int.parse(marker.substring(0, marker.length - 1)) == 1;
 
-  bool get inCode =>
-      kind == LineKind.opening ||
-      kind == LineKind.code ||
-      kind == LineKind.closing;
+  bool get inCode => kind == .opening || kind == .code || kind == .closing;
 
   static final _task = RegExp(r'^([ \t]*)-[ \t]+\[([ xX])\]([ \t]*)');
   static final _ordered = RegExp(r'^([ \t]*)(\d{1,9}[.)])((?:[ \t]+)|$)');
@@ -76,23 +60,19 @@ class MarkdownLine {
   static MarkdownLine of(String line) {
     if (line.isEmpty || !_starts.contains(line[0])) return prose;
     if (opening(line) case (:final fence, info: _)) {
-      return MarkdownLine(LineKind.opening, fence: fence);
+      return MarkdownLine(.opening, fence: fence);
     }
-    if (_rule.hasMatch(line)) return const MarkdownLine(LineKind.rule);
+    if (_rule.hasMatch(line)) return const MarkdownLine(.rule);
     if (_heading.firstMatch(line) case final match?) {
-      return MarkdownLine(
-        LineKind.heading,
-        lead: match.end,
-        level: match[1]!.length,
-      );
+      return MarkdownLine(.heading, lead: match.end, level: match[1]!.length);
     }
     if (_quote.firstMatch(line) case final match?) {
-      return MarkdownLine(LineKind.quote, marker: match[0]!, lead: match.end);
+      return MarkdownLine(.quote, marker: match[0]!, lead: match.end);
     }
     final task = _task.firstMatch(line);
     if (task != null && (task.end == line.length || task[3]!.isNotEmpty)) {
       return MarkdownLine(
-        LineKind.task,
+        .task,
         marker: '-',
         lead: task.end,
         checked: task[2] != ' ',
@@ -116,9 +96,12 @@ class MarkdownLine {
   }
 }
 
-enum LineHold { waiting, kept }
+enum LineHold() {
+  waiting,
+  kept,
+}
 
-class MarkdownLines {
+class MarkdownLines() {
   var _lines = <MarkdownLine>[];
   var _holds = <int, LineHold>{};
   ({int line, String wide, String fence})? widened;
@@ -131,7 +114,7 @@ class MarkdownLines {
 
   Iterable<int> get waiting => [
     for (final MapEntry(key: line, value: hold) in _holds.entries)
-      if (hold == LineHold.waiting) line,
+      if (hold == .waiting) line,
   ];
 
   void hold(int line, LineHold? hold, Lines lines) {
@@ -142,24 +125,22 @@ class MarkdownLines {
 
   MarkdownLine _after(int line, String text) {
     final above = line == 0 ? null : _lines[line - 1];
-    final fence = above == null || above.kind == LineKind.closing
-        ? null
-        : above.fence;
+    final fence = above == null || above.kind == .closing ? null : above.fence;
     if (fence == null) {
       if (!_holds.containsKey(line)) return MarkdownLine.of(text);
-      if (MarkdownLine.of(text).kind == LineKind.prose) _holds.remove(line);
-      return MarkdownLine.prose;
+      if (MarkdownLine.of(text).kind == .prose) _holds.remove(line);
+      return .prose;
     }
     return MarkdownLine.closes(text, fence)
-        ? MarkdownLine(LineKind.closing, fence: fence)
-        : MarkdownLine(LineKind.code, fence: fence);
+        ? MarkdownLine(.closing, fence: fence)
+        : MarkdownLine(.code, fence: fence);
   }
 
   void follow(Lines lines, LineSplice? splice) {
     var line = 0;
     var last = lines.count - 1;
     if (splice == null) {
-      _lines = List.filled(lines.count, MarkdownLine.prose, growable: true);
+      _lines = .filled(lines.count, .prose, growable: true);
       _holds = {};
     } else {
       line = splice.line;
@@ -177,7 +158,7 @@ class MarkdownLines {
       _lines.replaceRange(
         line + 1,
         line + 1 + splice.removed,
-        List.filled(splice.added, MarkdownLine.prose),
+        List.filled(splice.added, .prose),
       );
     }
     for (; line < lines.count; line++) {
@@ -186,7 +167,7 @@ class MarkdownLines {
       _lines[line] = now;
       if (line >= last &&
           now.fence == before.fence &&
-          (now.kind == LineKind.closing) == (before.kind == LineKind.closing)) {
+          (now.kind == .closing) == (before.kind == .closing)) {
         break;
       }
     }
@@ -195,40 +176,39 @@ class MarkdownLines {
   ({int first, int last})? codeAt(int line) {
     if (!_lines[line].inCode) return null;
     var first = line;
-    while (_lines[first].kind != LineKind.opening) {
+    while (_lines[first].kind != .opening) {
       first--;
     }
     var last = line;
-    while (_lines[last].kind != LineKind.closing &&
+    while (_lines[last].kind != .closing &&
         last + 1 < count &&
         _lines[last + 1].inCode &&
-        _lines[last + 1].kind != LineKind.opening) {
+        _lines[last + 1].kind != .opening) {
       last++;
     }
     return (first: first, last: last);
   }
 
   bool separates(int line, Lines lines) {
-    if (_lines[line].kind != LineKind.prose ||
+    if (_lines[line].kind != .prose ||
         lines.shown(line).isNotEmpty ||
         line == 0 ||
         line + 1 >= count) {
       return false;
     }
-    bool blank(int at) =>
-        _lines[at].kind == LineKind.prose && lines.shown(at).isEmpty;
+    bool blank(int at) => _lines[at].kind == .prose && lines.shown(at).isEmpty;
     final above = _lines[line - 1];
     var next = line + 1;
-    if (above.kind == LineKind.quote) {
-      return _lines[next].kind == LineKind.prose && !blank(next);
+    if (above.kind == .quote) {
+      return _lines[next].kind == .prose && !blank(next);
     }
     while (next < count && blank(next)) {
       next++;
     }
     if (next == count) return false;
     final below = _lines[next];
-    if (above.list) return below.kind == LineKind.prose;
-    if (above.kind != LineKind.prose || blank(line - 1)) return false;
-    return below.kind == LineKind.ordered && !below.startsAtOne;
+    if (above.list) return below.kind == .prose;
+    if (above.kind != .prose || blank(line - 1)) return false;
+    return below.kind == .ordered && !below.startsAtOne;
   }
 }

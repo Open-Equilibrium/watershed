@@ -10,7 +10,6 @@ import 'package:liquid/src/agent/model_picker.dart';
 import 'package:liquid/src/agent/side_chat.dart';
 import 'package:liquid/src/agent/tabs/sliding_tabs.dart';
 import 'package:liquid/src/controls.dart';
-import 'package:liquid/src/rust/api/events.dart';
 import 'package:liquid/src/rust/api/session.dart';
 import 'package:liquid/src/session/assistant_citation.dart';
 import 'package:liquid/src/session/session_state.dart';
@@ -49,7 +48,7 @@ String? _shownTab(WidgetTester tester) {
 
 Future<void> _say(WidgetTester tester, Finder composer, String text) async {
   await typeInto(tester, composer, text);
-  await key(tester, LogicalKeyboardKey.enter);
+  await key(tester, .enter);
 }
 
 extension on ChatBench {
@@ -60,7 +59,7 @@ extension on ChatBench {
   Future<void> sideUsed() async {
     host.used.add(side);
     sideSession.turnList = [turnOf(1, prompt: 'Asked')];
-    sideSession.emit(event(BridgeEventKind.turnsChanged, 1));
+    sideSession.emit(event(.turnsChanged, 1));
     await tester.pumpAndSettle();
   }
 }
@@ -72,18 +71,9 @@ void main() {
     final chat = await showTwoThreads(
       tester,
       transcript: [
+        chatItem(item(1, .userMessage, ended: true), 1, 'How to speed up?'),
         chatItem(
-          item(1, BridgeItemKind.userMessage, ended: true),
-          1,
-          'How to speed up?',
-        ),
-        chatItem(
-          item(
-            2,
-            BridgeItemKind.assistantMessage,
-            ended: true,
-            messageId: 'msg-42',
-          ),
+          item(2, .assistantMessage, ended: true, messageId: 'msg-42'),
           1,
           'Use the cache first.',
         ),
@@ -199,11 +189,7 @@ void main() {
 
   testWidgets('/side leaves a waiting approval alone', (tester) async {
     final chat = await chatIn(tester);
-    await chat.emit(
-      BridgeEventKind.requestOpened,
-      turn: 1,
-      request: approvalOf('r-1'),
-    );
+    await chat.emit(.requestOpened, turn: 1, request: approvalOf('r-1'));
     await _say(tester, _mainComposer, '/side why?');
     expect(chat.sideSession.calls, contains('send why?'));
     expect(chat.session.calls, isNot(contains(startsWith('respond'))));
@@ -220,7 +206,7 @@ void main() {
     expectOne(find.textContaining('Could not start a side chat: no room'));
 
     chat.session.asideError = 'offline';
-    await key(tester, LogicalKeyboardKey.enter);
+    await key(tester, .enter);
     expectNone(_pane);
     expect(_text(tester, _mainComposer), '/side why?');
     expectOne(
@@ -266,12 +252,12 @@ void main() {
     ];
     await _say(tester, _mainComposer, '/side ');
     await tap(tester, inside(_pane, find.byType(ModelMenu)));
-    await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.sendKeyDownEvent(.shiftLeft);
     await tap(
       tester,
       find.byKey(const Key('model claudeAgent claude-sonnet-5-5')),
     );
-    await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.sendKeyUpEvent(.shiftLeft);
     await tester.pumpAndSettle();
     expect(chat.sideSession.chosen?.model, 'claude-sonnet-5-5');
     expect(chat.state.thread.models.value, isNull);
@@ -306,7 +292,7 @@ void main() {
         .state<SelectableRegionState>(
           inside(find.byType(MarkdownView).last, find.byType(SelectableRegion)),
         )
-        .selectAll(SelectionChangedCause.keyboard);
+        .selectAll(.keyboard);
     await tester.pumpAndSettle();
     await tap(tester, find.widgetWithText(GhostButton, 'Ask in side chat'));
     expect(chat.sideSession.calls, isNot(contains(startsWith('send'))));
@@ -336,7 +322,7 @@ void main() {
     await _say(tester, _mainComposer, 'use that');
     expectOne(find.byTooltip('Remove side chat'));
     chat.session.sendError = null;
-    await key(tester, LogicalKeyboardKey.enter);
+    await key(tester, .enter);
     expect(chat.session.threads.single.thread, chat.side);
     expectNone(find.byTooltip('Remove side chat'));
   });
@@ -391,9 +377,9 @@ void main() {
     await told(null, running: true);
     expect(_shownTab(tester), 'Why the cache');
     expect(said('running'), findsWidgets);
-    await told(BridgeThreadState.pendingApproval);
+    await told(.pendingApproval);
     expect(said('needs approval'), findsWidgets);
-    await told(BridgeThreadState.awaitingInput);
+    await told(.awaitingInput);
     expect(said('needs input'), findsWidgets);
     await told(null);
     expectNone(said('needs input'));
@@ -455,9 +441,7 @@ void main() {
   ) async {
     final chat = await chatIn(tester);
     final pickFiles = MediaPlatform.pickFiles;
-    MediaPlatform.pickFiles = () async => [
-      MediaSource.bytes('notes.txt', Uint8List(3)),
-    ];
+    MediaPlatform.pickFiles = () async => [.bytes('notes.txt', Uint8List(3))];
     addTearDown(() => MediaPlatform.pickFiles = pickFiles);
     await chat.openPanel('Side chat');
     await tap(tester, inside(_pane, ChatBench.attach));
@@ -485,7 +469,7 @@ void main() {
     final starting = chat.session.gates['sideChat'] = Completer();
     chat.session.asideError = 'The provider refused.';
     await typeInto(tester, _mainComposer, '/side why?');
-    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.sendKeyEvent(.enter);
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));
     starting.complete();
@@ -500,7 +484,7 @@ void main() {
     final chat = await chatIn(tester);
     final starting = chat.session.gates['sideChat'] = Completer();
     await typeInto(tester, _mainComposer, '/side why?');
-    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.sendKeyEvent(.enter);
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));
     await tester.tap(_mainComposer);

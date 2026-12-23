@@ -21,24 +21,18 @@ void _write(LineFieldState field, TextRange range, String to) {
   );
 }
 
-class _Rule extends StatelessWidget {
-  const _Rule();
-
+class const _Rule() extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: WsMetrics.space2),
+    padding: const .symmetric(vertical: WsMetrics.space2),
     child: ColoredBox(
       color: context.ws.border,
-      child: const SizedBox(height: 1, width: double.infinity),
+      child: const SizedBox(height: 1, width: .infinity),
     ),
   );
 }
 
-class _Quote extends StatelessWidget {
-  const _Quote({required this.child});
-
-  final Widget child;
-
+class const _Quote({required final Widget child}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => DecoratedBox(
     decoration: BoxDecoration(
@@ -56,25 +50,16 @@ class _Quote extends StatelessWidget {
   );
 }
 
-class _Item extends StatelessWidget {
-  const _Item({
-    required this.kind,
-    required this.depth,
-    required this.marker,
-    required this.checked,
-    required this.style,
-    required this.child,
-  });
-
+class const _Item({
+  required final LineKind kind,
+  required final int depth,
+  required final String marker,
+  required final bool checked,
+  required final TextStyle style,
+  required final Widget child,
+}) extends StatelessWidget {
   static const _indent = 20.0;
   static const _bullets = ['•', '◦', '▪'];
-
-  final LineKind kind;
-  final int depth;
-  final String marker;
-  final bool checked;
-  final TextStyle style;
-  final Widget child;
 
   void _check(BuildContext context) {
     final at = LineFieldState.lineOf(context);
@@ -90,7 +75,7 @@ class _Item extends StatelessWidget {
   Widget build(BuildContext context) {
     final ws = context.ws;
     final size = MediaQuery.textScalerOf(context).scale(style.fontSize!);
-    final mark = kind == LineKind.task
+    final mark = kind == .task
         ? LineSolid(
             child: Semantics(
               checked: checked,
@@ -99,7 +84,7 @@ class _Item extends StatelessWidget {
               child: MouseRegion(
                 cursor: SystemMouseCursors.click,
                 child: GestureDetector(
-                  behavior: HitTestBehavior.opaque,
+                  behavior: .opaque,
                   onTap: () => _check(context),
                   child: Icon(
                     checked ? LucideIcons.squareCheck : LucideIcons.square,
@@ -111,11 +96,11 @@ class _Item extends StatelessWidget {
             ),
           )
         : Text(
-            kind == LineKind.ordered ? marker : _bullets[depth % 3],
+            kind == .ordered ? marker : _bullets[depth % 3],
             style: style.copyWith(color: ws.textMuted),
           );
     return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: .start,
       children: [
         SizedBox(width: _indent * depth),
         ConstrainedBox(
@@ -124,11 +109,7 @@ class _Item extends StatelessWidget {
             padding: const EdgeInsetsDirectional.only(end: WsMetrics.space2),
             child: SizedBox(
               height: size * style.height!,
-              child: Align(
-                alignment: AlignmentDirectional.centerEnd,
-                widthFactor: 1,
-                child: mark,
-              ),
+              child: Align(alignment: .centerEnd, widthFactor: 1, child: mark),
             ),
           ),
         ),
@@ -138,23 +119,22 @@ class _Item extends StatelessWidget {
   }
 }
 
-enum _Part { top, middle, bottom }
+enum _Part() {
+  top,
+  middle,
+  bottom,
+}
 
-class _Slab extends CustomPainter {
-  const _Slab(this.part, this.color, this.border);
-
-  final _Part part;
-  final Color color;
-  final Color border;
-
+class const _Slab(final _Part part, final Color color, final Color border)
+    extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     const radius = WsMetrics.radius;
-    final top = part == _Part.top ? 0.0 : -2 * radius;
-    final bottom = size.height + (part == _Part.bottom ? 0 : 2 * radius);
+    final top = part == .top ? 0.0 : -2 * radius;
+    final bottom = size.height + (part == .bottom ? 0 : 2 * radius);
     final box = RRect.fromRectAndRadius(
-      Rect.fromLTRB(0, top, size.width, bottom),
-      const Radius.circular(radius),
+      .fromLTRB(0, top, size.width, bottom),
+      const .circular(radius),
     );
     canvas
       ..save()
@@ -164,7 +144,7 @@ class _Slab extends CustomPainter {
         box.deflate(0.5),
         Paint()
           ..color = border
-          ..style = PaintingStyle.stroke,
+          ..style = .stroke,
       )
       ..restore();
   }
@@ -174,12 +154,8 @@ class _Slab extends CustomPainter {
       old.part != part || old.color != color || old.border != border;
 }
 
-class _CodePart extends StatelessWidget {
-  const _CodePart({required this.part, required this.child});
-
-  final _Part part;
-  final Widget child;
-
+class const _CodePart({required final _Part part, required final Widget child})
+    extends StatelessWidget {
   @override
   Widget build(BuildContext context) => CustomPaint(
     painter: _Slab(part, context.ws.recess, context.ws.border),
@@ -187,35 +163,27 @@ class _CodePart extends StatelessWidget {
   );
 }
 
-class _CodeLine extends StatelessWidget {
-  const _CodeLine({required this.end, required this.child});
-
-  final bool end;
-  final Widget child;
-
+class const _CodeLine({required final bool end, required final Widget child})
+    extends StatelessWidget {
   @override
   Widget build(BuildContext context) => _CodePart(
-    part: end ? _Part.bottom : _Part.middle,
+    part: end ? .bottom : .middle,
     child: Padding(padding: _codePadding, child: child),
   );
 }
 
-class _CodeEnd extends StatelessWidget {
-  const _CodeEnd();
-
+class const _CodeEnd() extends StatelessWidget {
   @override
   Widget build(BuildContext context) => const _CodePart(
-    part: _Part.bottom,
-    child: SizedBox(height: WsMetrics.space3, width: double.infinity),
+    part: .bottom,
+    child: SizedBox(height: WsMetrics.space3, width: .infinity),
   );
 }
 
-class _CodeHeader extends StatelessWidget {
-  const _CodeHeader({required this.language, required this.draft});
-
-  final String language;
-  final RichDraft draft;
-
+class const _CodeHeader({
+  required final String language,
+  required final RichDraft draft,
+}) extends StatelessWidget {
   void _choose(BuildContext context, String chosen) {
     final at = LineFieldState.lineOf(context);
     if (at == null) return;
@@ -228,7 +196,7 @@ class _CodeHeader extends StatelessWidget {
     final by = chosen.length - (range.end - range.start);
     final end = field.lines.endOf(block.closed ? block.last - 1 : block.last);
     _write(field, range, chosen);
-    field.select(TextSelection.collapsed(offset: end + by), null);
+    field.select(.collapsed(offset: end + by), null);
   }
 
   @override
@@ -236,9 +204,9 @@ class _CodeHeader extends StatelessWidget {
     final field = LineFieldState.lineOf(context)?.field;
     final known = languageOf('x.${language.toLowerCase()}');
     return _CodePart(
-      part: _Part.top,
+      part: .top,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(
+        padding: const .fromLTRB(
           WsMetrics.space4,
           WsMetrics.space2,
           WsMetrics.space4,
@@ -246,7 +214,7 @@ class _CodeHeader extends StatelessWidget {
         ),
         child: LineSolid(
           child: Align(
-            alignment: AlignmentDirectional.centerStart,
+            alignment: .centerStart,
             child: LanguagePicker(
               language: known.isEmpty ? language : known,
               onChosen: (chosen) => _choose(context, chosen),

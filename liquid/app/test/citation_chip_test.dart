@@ -1,12 +1,10 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/chat_settings.dart';
 import 'package:liquid/src/agent/citation_text.dart';
 import 'package:liquid/src/controls.dart';
-import 'package:liquid/src/rust/api/events.dart';
 import 'package:liquid/src/session/assistant_citation.dart';
 import 'package:liquid/src/theme/icons.dart';
 import 'package:liquid/src/workspace/markdown_view.dart';
@@ -61,11 +59,11 @@ void main() {
     expectNone(
       chat.inComposer(find.textContaining('t3-citation', findRichText: true)),
     );
-    await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+    await tester.sendKeyEvent(.arrowLeft);
     await tester.pumpAndSettle();
     expect(chat.draft.selection.baseOffset, 11);
-    await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
-    await tester.sendKeyEvent(LogicalKeyboardKey.backspace);
+    await tester.sendKeyEvent(.arrowRight);
+    await tester.sendKeyEvent(.backspace);
     await tester.pumpAndSettle();
     expect(chat.draft.text, 'Why slow?  ');
     expectNone(find.text('Use the cache'));
@@ -81,10 +79,10 @@ void main() {
     final draft = chat.draft;
     Future<void> insertBeforeChip(String inserted) async {
       final at = draft.text.indexOf('[');
-      draft.selection = TextSelection.collapsed(offset: at);
+      draft.selection = .collapsed(offset: at);
       draft.value = TextEditingValue(
         text: draft.text.replaceRange(at, at, inserted),
-        selection: TextSelection.collapsed(offset: at + inserted.length),
+        selection: .collapsed(offset: at + inserted.length),
       );
       await tester.pumpAndSettle();
       expectOne(chat.inComposer(find.text('Use the cache')));
@@ -136,11 +134,11 @@ void main() {
         expect(commented, isNot(quoted));
         await undo(tester);
         expect(chat.draft.text, quoted);
-        await chat.press(LogicalKeyboardKey.keyZ, shift: true);
+        await chat.press(.keyZ, shift: true);
         expect(chat.draft.text, commented);
         await tester.pump(pause);
       },
-      variant: TargetPlatformVariant.only(TargetPlatform.macOS),
+      variant: TargetPlatformVariant.only(.macOS),
     );
   }
 
@@ -212,15 +210,15 @@ void main() {
             .requestFocus();
     focusChip();
     await tester.pumpAndSettle();
-    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
-    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.sendKeyEvent(.tab);
+    await tester.sendKeyEvent(.tab);
     await tester.pumpAndSettle();
     expect(chat.composerFocused, isTrue);
     expect(chat.draft.selection.baseOffset, chat.draft.text.length);
     focusChip();
     await tester.pumpAndSettle();
-    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
-    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.sendKeyEvent(.tab);
+    await tester.sendKeyEvent(.enter);
     await tester.pumpAndSettle();
     expectOne(_comment);
   });
@@ -270,12 +268,7 @@ void main() {
         transcript: [
           _ask,
           chatItem(
-            item(
-              12,
-              BridgeItemKind.assistantMessage,
-              ended: true,
-              messageId: id,
-            ),
+            item(12, .assistantMessage, ended: true, messageId: id),
             1,
             text,
           ),
@@ -289,7 +282,7 @@ void main() {
               matching: find.byType(SelectableRegion),
             ),
           )
-          .selectAll(SelectionChangedCause.keyboard);
+          .selectAll(.keyboard);
       await tester.pumpAndSettle();
       await tap(tester, find.widgetWithText(GhostButton, 'Cite'));
       expect(
@@ -315,12 +308,7 @@ void main() {
       transcript: [
         _ask,
         chatItem(
-          item(
-            12,
-            BridgeItemKind.assistantMessage,
-            ended: true,
-            messageId: 'msg-42',
-          ),
+          item(12, .assistantMessage, ended: true, messageId: 'msg-42'),
           1,
           'Use the cache.\n\nThen retry.',
         ),

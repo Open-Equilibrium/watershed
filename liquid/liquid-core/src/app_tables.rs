@@ -163,6 +163,10 @@ impl<S: Store> Workspace<S> {
             doc.put(&map, alias.as_str(), target)?;
         }
         let mut placed = self.place_new_app(page, after, &app, title, doc, written)?;
+        for (table, copy) in &ids {
+            let (table, copy) = (BlockId::stored(table), BlockId::stored(copy));
+            self.copy_row_pages(&table, &copy, &mut placed)?;
+        }
         placed.absorb(self.register_app(&app, page, title)?);
         Ok(placed)
     }

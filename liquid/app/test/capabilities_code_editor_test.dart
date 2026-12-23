@@ -1,7 +1,6 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/key_pastes.dart';
 import 'package:liquid/src/capabilities/check.dart';
@@ -14,10 +13,7 @@ import 'package:liquid/src/workspace/paste.dart';
 import 'focus_kit.dart';
 import 'pasted_keys_kit.dart';
 
-class FakeDocuments implements CodeDocuments {
-  FakeDocuments(this.text);
-
-  String text;
+class FakeDocuments(var String text) implements CodeDocuments {
   final writes = <String>[];
 
   @override
@@ -113,7 +109,7 @@ void main() {
 
   TextEditingValue at(String text, int offset) => TextEditingValue(
     text: text,
-    selection: TextSelection.collapsed(offset: offset),
+    selection: .collapsed(offset: offset),
   );
 
   final error = BridgeCheck(
@@ -130,7 +126,7 @@ void main() {
     await pasteInto(tester, code, 'A=${fakeKey()}\nGo on');
     expect(controller(tester).text, 'Go on');
     expect(notices, [keyLeftOut]);
-  }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+  }, variant: TargetPlatformVariant.only(.macOS));
 
   testWidgets('checks on open and after a typing pause, keyed to the text', (
     tester,
@@ -162,8 +158,7 @@ void main() {
     controller(tester)
         .buildTextSpan(context: tester.element(code), withComposing: false)
         .visitChildren((span) {
-          if (span is TextSpan &&
-              span.style?.decorationStyle == TextDecorationStyle.wavy) {
+          if (span is TextSpan && span.style?.decorationStyle == .wavy) {
             spans.add(span);
           }
           return true;
@@ -174,20 +169,20 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('error popup')), findsOneWidget);
     expect(find.text("expected ':'"), findsOneWidget);
-    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.sendKeyEvent(.escape);
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('error popup')), findsNothing);
 
     await tester.tap(find.text('1 error'));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('error popup')), findsOneWidget);
-    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.sendKeyEvent(.escape);
     await tester.pumpAndSettle();
 
     await tester.tap(code);
-    controller(tester).selection = const TextSelection.collapsed(offset: 0);
+    controller(tester).selection = const .collapsed(offset: 0);
     await tester.pump();
-    await tester.sendKeyEvent(LogicalKeyboardKey.f8);
+    await tester.sendKeyEvent(.f8);
     await tester.pumpAndSettle();
     expect(
       controller(tester).selection.baseOffset,
@@ -242,16 +237,16 @@ void main() {
     await tester.tap(code);
     final shown = controller(tester).text;
     final after = shown.indexOf(chipMark) + 1;
-    controller(tester).selection = TextSelection.collapsed(offset: after);
+    controller(tester).selection = .collapsed(offset: after);
     await tester.pump();
-    await tester.sendKeyEvent(LogicalKeyboardKey.backspace);
+    await tester.sendKeyEvent(.backspace);
     await tester.pump();
     final key = shown.indexOf('"GITHUB_TOKEN"');
     expect(
       controller(tester).selection,
       TextSelection(baseOffset: key, extentOffset: after),
     );
-    await tester.sendKeyEvent(LogicalKeyboardKey.backspace);
+    await tester.sendKeyEvent(.backspace);
     await tester.pump();
     final saved = documents.writes.last;
     expect(saved, isNot(contains('GITHUB_TOKEN')));
@@ -321,8 +316,8 @@ void main() {
     );
     expect(
       find.text(
-        'Run this on each agent host and type the value. '
-        'Liquid and the Workspace never see it.',
+        'Run this on each agent host in a terminal outside Liquid and type '
+        'the value. Liquid and the Workspace never see it.',
       ),
       findsOneWidget,
     );
@@ -361,11 +356,11 @@ void main() {
     );
     expect(find.text('on 1 of 3 hosts'), findsOneWidget);
     await tester.tap(code);
-    controller(tester).selection = TextSelection.collapsed(
+    controller(tester).selection = .collapsed(
       offset: controller(tester).text.indexOf(chipMark),
     );
     await tester.pump();
-    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.sendKeyEvent(.enter);
     await tester.pumpAndSettle();
     expect(
       find.text('Authorization has no value on Laptop and Build server'),

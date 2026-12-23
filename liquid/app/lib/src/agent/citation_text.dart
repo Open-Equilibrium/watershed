@@ -45,14 +45,12 @@ class CitationText extends TextEditingController {
     final composing = withComposing && value.isComposingRangeValid
         ? value.composing
         : TextRange.empty;
-    final underlined = base.merge(
-      const TextStyle(decoration: TextDecoration.underline),
-    );
+    final underlined = base.merge(const TextStyle(decoration: .underline));
     final hidden = base.copyWith(
       fontSize: hiddenSize,
       color: const Color(0x00000000),
       letterSpacing: 0,
-      decoration: TextDecoration.none,
+      decoration: .none,
     );
     final children = <InlineSpan>[];
     var at = 0;
@@ -61,7 +59,7 @@ class CitationText extends TextEditingController {
       children
         ..add(
           WidgetSpan(
-            alignment: PlaceholderAlignment.middle,
+            alignment: .middle,
             child: citation == null
                 ? SecuredKeyChip(secured!)
                 : chipOf(citation, (_) => end),
@@ -122,25 +120,18 @@ promptTokensIn(String text) => [
     (start: key.start, end: key.end, citation: null, secured: key.name),
 ]..sort((a, b) => a.start.compareTo(b.start));
 
-class CitationChip extends StatefulWidget {
-  const CitationChip(
-    this.cite, {
-    super.key,
-    required this.onOpen,
-    this.onEdit,
-    this.onBack,
-  });
-
-  final AssistantCitation cite;
-  final VoidCallback onOpen;
-  final void Function(BuildContext context)? onEdit;
-  final void Function(BuildContext context)? onBack;
-
+class const CitationChip(
+  final AssistantCitation cite, {
+  super.key,
+  required final VoidCallback onOpen,
+  final void Function(BuildContext context)? onEdit,
+  final void Function(BuildContext context)? onBack,
+}) extends StatefulWidget {
   @override
   State<CitationChip> createState() => _CitationChipState();
 }
 
-class _CitationChipState extends State<CitationChip> {
+class _CitationChipState() extends State<CitationChip> {
   final _pencil = FocusNode();
 
   @override
@@ -159,13 +150,13 @@ class _CitationChipState extends State<CitationChip> {
     return ConstrainedBox(
       constraints: BoxConstraints(maxWidth: WsMetrics.fsSmall * 16),
       child: Container(
-        padding: const EdgeInsets.symmetric(
+        padding: const .symmetric(
           horizontal: WsMetrics.space3,
           vertical: WsMetrics.space1,
         ),
         decoration: roundedBox(ws.subtle),
         child: Row(
-          mainAxisSize: MainAxisSize.min,
+          mainAxisSize: .min,
           children: [
             Flexible(
               child: Semantics(
@@ -174,10 +165,10 @@ class _CitationChipState extends State<CitationChip> {
                 child: Shortcuts(
                   shortcuts: activateKeys,
                   child: InkWell(
-                    borderRadius: BorderRadius.circular(WsMetrics.radius),
+                    borderRadius: .circular(WsMetrics.radius),
                     onTap: widget.onOpen,
                     child: Row(
-                      mainAxisSize: MainAxisSize.min,
+                      mainAxisSize: .min,
                       children: [
                         Icon(LucideIcons.quote, size: 12, color: ws.textMuted),
                         const SizedBox(width: WsMetrics.space2),
@@ -185,7 +176,7 @@ class _CitationChipState extends State<CitationChip> {
                           child: Text(
                             cite.label,
                             maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
+                            overflow: .ellipsis,
                             style: smallStyle(ws.textMuted),
                           ),
                         ),
@@ -202,10 +193,10 @@ class _CitationChipState extends State<CitationChip> {
                 skipTraversal: true,
                 onKeyEvent: (node, event) {
                   if (back == null || !_plainTab(event)) {
-                    return KeyEventResult.ignored;
+                    return .ignored;
                   }
                   back(context);
-                  return KeyEventResult.handled;
+                  return .handled;
                 },
                 child: Tooltip(
                   message: tip,
@@ -215,7 +206,7 @@ class _CitationChipState extends State<CitationChip> {
                     child: Shortcuts(
                       shortcuts: activateKeys,
                       child: InkWell(
-                        borderRadius: BorderRadius.circular(WsMetrics.radius),
+                        borderRadius: .circular(WsMetrics.radius),
                         focusNode: _pencil,
                         onTap: () => edit(context),
                         child: Icon(
@@ -275,7 +266,7 @@ void _editComment(BuildContext context, AssistantCitation citation) {
       controller,
       TextEditingValue(
         text: controller.text.replaceRange(cited.start, cited.end, edited),
-        selection: TextSelection.collapsed(offset: caret),
+        selection: .collapsed(offset: caret),
       ),
     );
     _placeCaret(field, caret);
@@ -309,13 +300,13 @@ _Field? _fieldOf(BuildContext context) {
 
 void _placeCaret(_Field? field, int offset) {
   if (field == null || !field.state.mounted) return;
-  field.draft().selection = TextSelection.collapsed(offset: offset);
+  field.draft().selection = .collapsed(offset: offset);
   field.focus();
 }
 
 bool _plainTab(KeyEvent event) =>
     event is KeyDownEvent &&
-    event.logicalKey == LogicalKeyboardKey.tab &&
+    event.logicalKey == .tab &&
     !HardwareKeyboard.instance.isShiftPressed &&
     !HardwareKeyboard.instance.isAltPressed &&
     !HardwareKeyboard.instance.isControlPressed &&
@@ -344,7 +335,7 @@ TextEditingValue withWholeTokens(
   );
   return TextEditingValue(
     text: old.substring(0, start) + inserted + old.substring(end),
-    selection: TextSelection.collapsed(offset: start + inserted.length),
+    selection: .collapsed(offset: start + inserted.length),
   );
 }
 

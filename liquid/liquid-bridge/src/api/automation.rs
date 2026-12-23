@@ -1,3 +1,5 @@
+use flutter_rust_bridge::frb;
+
 use super::database::{BridgeCell, BridgeFilter};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -29,6 +31,7 @@ pub struct BridgeStepCell {
     pub from: Option<String>,
 }
 
+#[frb]
 #[derive(Debug, Clone, PartialEq)]
 pub struct BridgeStep {
     pub kind: BridgeStepKind,
@@ -40,6 +43,8 @@ pub struct BridgeStep {
     pub template: Option<String>,
     pub area: Option<String>,
     pub parent: Option<String>,
+    #[frb(default = false)]
+    pub row: bool,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -67,6 +72,7 @@ pub struct BridgeAttention {
     pub page: Option<String>,
 }
 
+#[frb]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeLastRun {
     pub at: i64,
@@ -74,6 +80,8 @@ pub struct BridgeLastRun {
     pub added: i64,
     pub pages: i64,
     pub notified: i64,
+    #[frb(default = 0)]
+    pub kept: i64,
 }
 
 #[derive(Debug, Clone, PartialEq)]

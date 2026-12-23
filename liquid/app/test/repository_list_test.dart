@@ -10,7 +10,6 @@ import 'package:liquid/src/rust/api/git.dart';
 import 'package:liquid/src/rust/api/github.dart';
 import 'package:liquid/src/rust/api/source.dart';
 import 'package:liquid/src/session/session_state.dart';
-import 'package:liquid/src/theme/tokens.g.dart';
 import 'package:liquid/src/workspace/repository_columns.dart';
 import 'package:liquid/src/workspace/repository_rows.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
@@ -21,15 +20,11 @@ import 'focus_kit.dart';
 import 'repository_kit.dart';
 
 List<BridgeSourceTab> _pullTabs() => [
-  sourceTabOf('open', BridgeSourceList.pullRequests, 'Open', [
-    ('state', 'open'),
-  ]),
-  sourceTabOf('reviewing', BridgeSourceList.pullRequests, 'Reviewing', [
+  sourceTabOf('open', .pullRequests, 'Open', [('state', 'open')]),
+  sourceTabOf('reviewing', .pullRequests, 'Reviewing', [
     ('involvement', 'reviewing'),
   ]),
-  sourceTabOf('closed', BridgeSourceList.pullRequests, 'Closed', [
-    ('state', 'closed'),
-  ]),
+  sourceTabOf('closed', .pullRequests, 'Closed', [('state', 'closed')]),
 ];
 
 BridgeIssueSummary _issue(
@@ -62,25 +57,24 @@ Finder _inMenu(String text) =>
     inside(find.byKey(const Key('table query menu')), find.text(text));
 
 List<BridgeSourceTab> _issueTabs() => [
-  sourceTabOf('open', BridgeSourceList.issues, 'Open', [('state', 'open')]),
-  sourceTabOf('assigned', BridgeSourceList.issues, 'Assigned to me', [
+  sourceTabOf('open', .issues, 'Open', [('state', 'open')]),
+  sourceTabOf('assigned', .issues, 'Assigned to me', [
     ('involvement', 'assigned'),
   ]),
 ];
 
-const query = RepositoryQuery(list: BridgeSourceList.pullRequests);
+const query = RepositoryQuery(list: .pullRequests);
 
-class _Harness {
-  _Harness(this.tester, this.git, this.reads);
-
-  final WidgetTester tester;
-  final FakeGit git;
-  final FakeReads reads;
+class _Harness(
+  final WidgetTester tester,
+  final FakeGit git,
+  final FakeReads reads,
+) {
   late final FakeWorkspace fake;
   late final WorkspaceState workspace;
 
   Future<void> mount({
-    BridgeSourceList list = BridgeSourceList.pullRequests,
+    BridgeSourceList list = .pullRequests,
     List<BridgeSourceTab>? tabs,
     String? readThrough,
   }) async {
@@ -97,7 +91,7 @@ class _Harness {
       workspace,
       session: session,
       reads: reads,
-      open: OpenPage.repository(repositoryArea, repositorySource, list),
+      open: .repository(repositoryArea, repositorySource, list),
     );
   }
 
@@ -246,7 +240,7 @@ void main() {
   }
 
   listTest('a rate limit dims Refresh and names no reset time', (h) async {
-    git.listReason = BridgeReadProblem.rateLimited;
+    git.listReason = .rateLimited;
     await h.mount();
     expectOne(find.textContaining('rate limit'));
     expectNone(find.textContaining('UTC'));
@@ -256,8 +250,8 @@ void main() {
   });
 
   listTest('an Issues list that is gone or not visible says so too', (h) async {
-    git.issueListing = issuesOf(const [], reason: BridgeReadProblem.notFound);
-    await h.mount(list: BridgeSourceList.issues, tabs: _issueTabs());
+    git.issueListing = issuesOf(const [], reason: .notFound);
+    await h.mount(list: .issues, tabs: _issueTabs());
     expectOne(find.text('Not found or no access'));
   });
 
@@ -266,7 +260,7 @@ void main() {
     await h.mount();
     await h.tap(find.text('Reviewing'));
     git.listed = [];
-    git.listReason = BridgeReadProblem.notFound;
+    git.listReason = .notFound;
     await h.refresh();
     expectOne(find.text('Not found or no access'));
     expect(
@@ -302,29 +296,27 @@ void main() {
       'shows again', (h) async {
     void enter(List<AppLifecycleState> states) =>
         states.forEach(h.tester.binding.handleAppLifecycleStateChanged);
-    addTearDown(
-      () => enter([AppLifecycleState.inactive, AppLifecycleState.resumed]),
-    );
+    addTearDown(() => enter([.inactive, .resumed]));
     await h.mount();
     final opened = h.listReads;
-    enter([AppLifecycleState.inactive, AppLifecycleState.hidden]);
+    enter([.inactive, .hidden]);
     await h.tester.pump(const Duration(minutes: 20));
     expect(h.listReads, opened);
 
-    enter([AppLifecycleState.inactive, AppLifecycleState.resumed]);
+    enter([.inactive, .resumed]);
     await h.tester.pumpAndSettle();
     expect(h.listReads, opened);
     await h.tester.pump(const Duration(minutes: 5));
     await h.tester.pump();
     expect(h.listReads, opened + 1);
 
-    enter([AppLifecycleState.inactive, AppLifecycleState.hidden]);
+    enter([.inactive, .hidden]);
     h.workspace.repositoryLists
         .of('$repositorySource/pullRequests/${_pullTabs().first.id}')
-        .refreshedAt = DateTime.now().subtract(
+        .refreshedAt = .now().subtract(
       const Duration(minutes: 6),
     );
-    enter([AppLifecycleState.inactive, AppLifecycleState.resumed]);
+    enter([.inactive, .resumed]);
     await h.tester.pumpAndSettle();
     expect(h.listReads, opened + 2);
   });
@@ -333,7 +325,7 @@ void main() {
     await h.mount();
     await h.tap(find.text('Fix login timeout'));
     final fields = find.byType(EditableText).evaluate().length;
-    await key(h.tester, LogicalKeyboardKey.keyX);
+    await key(h.tester, .keyX);
     expectOne(find.text('Fix login timeout'));
     expect(find.byType(EditableText), findsNWidgets(fields));
     expectNone(find.text('x'));
@@ -496,7 +488,7 @@ void main() {
   test('a new search shows only its own rows when its first read failed or was '
       'overtaken', () async {
     const closed = RepositoryQuery(
-      list: BridgeSourceList.pullRequests,
+      list: .pullRequests,
       filters: {'state': 'closed'},
     );
     git
@@ -508,7 +500,7 @@ void main() {
 
     git
       ..listed = [prOf(2, 'B'), prOf(8, 'H')]
-      ..listReason = BridgeReadProblem.unreachable;
+      ..listReason = .unreachable;
     await list.refresh(closed);
     expect(list.hasMore, isFalse);
 
@@ -533,9 +525,9 @@ void main() {
       final list = boundList();
       await list.refresh(query);
       await list.loadMore();
-      git.listReason = BridgeReadProblem.unreachable;
+      git.listReason = .unreachable;
       await list.refresh(
-        const RepositoryQuery(list: BridgeSourceList.pullRequests, search: 'x'),
+        const RepositoryQuery(list: .pullRequests, search: 'x'),
       );
       git.listReason = null;
       await list.refresh(query);
@@ -560,9 +552,7 @@ void main() {
     expect(keysOf(list), ['1', '2', '3']);
     expect(list.problem, isNotNull);
 
-    await list.refresh(
-      const RepositoryQuery(list: BridgeSourceList.pullRequests, search: 'a'),
-    );
+    await list.refresh(const RepositoryQuery(list: .pullRequests, search: 'a'));
     expect(keysOf(list), ['1']);
     expect(list.problem, isNull);
     expect(list.hasMore, isTrue);
@@ -590,7 +580,7 @@ void main() {
   test(
     'a rate limit lifts after its wait while the list is off screen',
     () async {
-      git.listReason = BridgeReadProblem.rateLimited;
+      git.listReason = .rateLimited;
       final list = RepositoryList(limitWait: const Duration(milliseconds: 1));
       addTearDown(list.dispose);
       list.bind(
@@ -812,7 +802,7 @@ void main() {
       tabs: [
         BridgeSourceTab(
           id: 'open',
-          list: BridgeSourceList.pullRequests,
+          list: .pullRequests,
           name: 'Open',
           setup: const BridgeSourceTabSetup(
             filters: [
@@ -841,7 +831,7 @@ void main() {
         assignees: ['ana'],
       ),
     ]);
-    await h.mount(list: BridgeSourceList.issues, tabs: _issueTabs());
+    await h.mount(list: .issues, tabs: _issueTabs());
     await h.tap(find.text('Filter'));
 
     expectOne(_inMenu('bug'));
@@ -854,7 +844,7 @@ void main() {
     git.issueListing = issuesOf([
       _issue(97, 'Export breaks on commas', labels: ['bug']),
     ]);
-    await h.mount(list: BridgeSourceList.issues, tabs: _issueTabs());
+    await h.mount(list: .issues, tabs: _issueTabs());
     await h.tap(find.text('Filter'));
     await h.tap(_inMenu('bug'));
 
@@ -868,7 +858,7 @@ void main() {
   listTest('Mentioning me is an involvement filter on the Issues list', (
     h,
   ) async {
-    await h.mount(list: BridgeSourceList.issues, tabs: _issueTabs());
+    await h.mount(list: .issues, tabs: _issueTabs());
     await h.tap(find.text('Filter'));
     await h.tap(_inMenu('Mentioning me'));
 
@@ -888,7 +878,7 @@ void main() {
         settled: false,
       ),
     ];
-    await h.mount(list: BridgeSourceList.issues, tabs: _issueTabs());
+    await h.mount(list: .issues, tabs: _issueTabs());
 
     expect(git.calls, contains('issue 97 threads'));
     expectOne(find.text('Fix the CSV export'));
@@ -902,7 +892,7 @@ void main() {
     ]);
     int threadReads() =>
         git.calls.where((call) => call.endsWith(' threads')).length;
-    await h.mount(list: BridgeSourceList.issues, tabs: _issueTabs());
+    await h.mount(list: .issues, tabs: _issueTabs());
     expect(threadReads(), 2);
 
     await h.tester.pump(const Duration(minutes: 5));
@@ -917,7 +907,7 @@ void main() {
     git.issueListing = issuesOf([
       for (var n = 1; n <= 50; n++) _issue(n, 'Issue $n'),
     ]);
-    await h.mount(list: BridgeSourceList.issues, tabs: _issueTabs());
+    await h.mount(list: .issues, tabs: _issueTabs());
 
     final read = git.calls.where((call) => call.endsWith(' threads')).toList();
     expect(read, contains('issue 1 threads'));
@@ -927,8 +917,8 @@ void main() {
   listTest('the Branches list names its rows branches', (h) async {
     git.remoteBranchList = const [];
     await h.mount(
-      list: BridgeSourceList.branches,
-      tabs: [sourceTabOf('all', BridgeSourceList.branches, 'All')],
+      list: .branches,
+      tabs: [sourceTabOf('all', .branches, 'All')],
     );
     expectOne(find.text('Search branches…'));
     expectOne(find.text('No branches yet.'));
@@ -962,9 +952,9 @@ void main() {
       ),
     ];
     await h.mount(
-      list: BridgeSourceList.branches,
+      list: .branches,
       tabs: [
-        sourceTabOf('with', BridgeSourceList.branches, 'With pull request', [
+        sourceTabOf('with', .branches, 'With pull request', [
           ('pull_request', 'with'),
         ]),
       ],
@@ -1019,7 +1009,7 @@ void main() {
     expectOne(find.text('Delete tab'));
     await h.tap(find.text('Rename'));
     await h.tester.enterText(find.byKey(const Key('view name')), 'Mine');
-    await h.tester.testTextInput.receiveAction(TextInputAction.done);
+    await h.tester.testTextInput.receiveAction(.done);
     await h.tester.pumpAndSettle();
 
     expect(
@@ -1064,7 +1054,7 @@ void main() {
       'shows', (h) async {
     git.listed = [prOf(230, 'Slow tests', checksState: 'pending')];
     await h.mount();
-    final (icon, _) = rollupIcon('pending', WsPalette.light);
+    final (icon, _) = rollupIcon('pending', .light);
     final row = find.byKey(const Key('row 230'));
     expect(
       inside(row, find.byIcon(icon)),
@@ -1135,7 +1125,7 @@ void main() {
     await h.tap(find.byKey(const Key('repository search')));
     final reached = <Key?>[];
     for (var step = 0; step < 60 && reached.isEmpty; step++) {
-      await h.tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await h.tester.sendKeyEvent(.tab);
       await h.tester.pump();
       final focus = FocusManager.instance.primaryFocus?.context;
       final stop = focus?.findAncestorWidgetOfExactType<InkWell>()?.key;
@@ -1160,11 +1150,9 @@ void main() {
     ];
     addTearDown(() => issueViews.value = const []);
     await h.mount(
-      list: BridgeSourceList.issues,
+      list: .issues,
       tabs: [
-        sourceTabOf('open', BridgeSourceList.issues, 'Open', [
-          ('state', 'open'),
-        ]),
+        sourceTabOf('open', .issues, 'Open', [('state', 'open')]),
       ],
     );
     await h.tap(find.byKey(const Key('view add')));
@@ -1187,7 +1175,7 @@ void main() {
   ) async {
     var changed = 0;
     var removed = 0;
-    git.listReason = BridgeReadProblem.notFound;
+    git.listReason = .notFound;
     final workspace = WorkspaceState(repositoryWorkspace(tabs: _pullTabs()));
     addTearDown(workspace.dispose);
     final session = SessionState(FakeAgentHost());

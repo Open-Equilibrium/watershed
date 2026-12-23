@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/github_accounts.dart';
 import 'package:liquid/src/rust/api/handoff.dart';
@@ -10,7 +9,7 @@ import 'fake_backend.dart';
 import 'focus_kit.dart';
 
 const _acme = BridgeAccountOverride(
-  kind: BridgeAccountRuleKind.owner,
+  kind: .owner,
   name: 'acme',
   account: 'home',
   signedIn: true,
@@ -95,7 +94,7 @@ void main() {
         ],
         overrides: const [
           BridgeAccountOverride(
-            kind: BridgeAccountRuleKind.repository,
+            kind: .repository,
             name: 'acme/api',
             account: 'gone',
             signedIn: false,
@@ -174,7 +173,7 @@ void main() {
     expectOne(find.text('Account 2'));
     await tap(tester, find.text('Active gh account (Account 1)'));
     expect(find.text('Account 2'), findsNWidgets(2));
-    await key(tester, LogicalKeyboardKey.escape);
+    await key(tester, .escape);
 
     await tap(tester, reveal);
     expectOne(find.text('Active gh account (work)'));
@@ -221,7 +220,7 @@ void main() {
 
     BridgeAccountOverride ruled(String account, {bool signedIn = true}) =>
         BridgeAccountOverride(
-          kind: BridgeAccountRuleKind.repository,
+          kind: .repository,
           name: 'acme/api',
           account: account,
           signedIn: signedIn,

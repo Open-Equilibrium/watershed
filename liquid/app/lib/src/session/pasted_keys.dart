@@ -2,16 +2,17 @@ import 'package:flutter/foundation.dart';
 
 typedef _KeyShape = ({String name, RegExp pattern, _Body body});
 
-enum _Body { any, letters, alphanumeric }
+enum _Body() {
+  any,
+  letters,
+  alphanumeric,
+}
 
-_KeyShape _shape(
-  String name,
-  String pattern, [
-  _Body body = _Body.alphanumeric,
-]) => (name: name, pattern: RegExp('^$pattern\$'), body: body);
+_KeyShape _shape(String name, String pattern, [_Body body = .alphanumeric]) =>
+    (name: name, pattern: RegExp('^$pattern\$'), body: body);
 
 final _shapes = [
-  _shape('OPENROUTER_API_KEY', '(sk-or-v1-)[0-9a-f]{64}', _Body.any),
+  _shape('OPENROUTER_API_KEY', '(sk-or-v1-)[0-9a-f]{64}', .any),
   _shape(
     'ANTHROPIC_API_KEY',
     '(sk-ant-(?:api03|admin01)-)([A-Za-z0-9_-]{93})AA',
@@ -29,7 +30,7 @@ final _shapes = [
   _shape('GOOGLE_API_KEY', '(AIza)[0-9A-Za-z_-]{35}'),
   _shape('GROQ_API_KEY', '(gsk_)[A-Za-z0-9]{52}'),
   _shape('XAI_API_KEY', '(xai-)[A-Za-z0-9]{80}'),
-  _shape('HF_TOKEN', '(hf_)[A-Za-z]{34}', _Body.letters),
+  _shape('HF_TOKEN', '(hf_)[A-Za-z]{34}', .letters),
   _shape('PERPLEXITY_API_KEY', '(pplx-)[A-Za-z0-9]{48}'),
   _shape('REPLICATE_API_TOKEN', '(r8_)[A-Za-z0-9]{37}'),
   _shape('STRIPE_SECRET_KEY', '((?:sk|rk)_(?:live|test)_)[A-Za-z0-9]{24,247}'),
@@ -39,7 +40,7 @@ final _shapes = [
   _shape(
     'SLACK_TOKEN',
     r'(xox[bp]-)\d{6,}-\d{6,}(?:-\d{6,})?-[A-Za-z0-9]{24,64}',
-    _Body.any,
+    .any,
   ),
 ];
 
@@ -69,19 +70,15 @@ const _longestLine = 512;
 const keysOnAnotherHost =
     'These keys are saved on another agent host. Remove them to send.';
 
-class PastedKey {
-  PastedKey({
-    required this.name,
-    required this.value,
-    required this.text,
-    Object? id,
-  }) : id = id ?? Object();
+class PastedKey({
+  required final String name,
+  required final String value,
+  required final String text,
+  Object? id,
+}) {
+  this : id = id ?? Object();
 
   final Object id;
-  final String name;
-  final String value;
-  final String text;
-
   String get ending => value.substring(value.length - 4);
 
   PastedKey named(String name) =>
@@ -89,10 +86,10 @@ class PastedKey {
 }
 
 bool _random(String body, _Body kind) =>
-    kind == _Body.any ||
+    kind == .any ||
     body.contains(_lower) &&
         body.contains(_capitals) &&
-        (kind == _Body.letters || body.contains(_digit));
+        (kind == .letters || body.contains(_digit));
 
 String? _nameOf(String value) {
   for (final (:name, :pattern, :body) in _shapes) {
@@ -170,7 +167,7 @@ String withAppended(String text, String added) =>
     ? '$text$added'
     : '$text $added';
 
-class PastedKeys extends ChangeNotifier {
+class PastedKeys() extends ChangeNotifier {
   var _items = const <PastedKey>[];
   var _saving = false;
 
@@ -189,7 +186,7 @@ class PastedKeys extends ChangeNotifier {
   }
 
   void _set(Iterable<PastedKey> items) {
-    _items = List.unmodifiable(items);
+    _items = .unmodifiable(items);
     notifyListeners();
   }
 

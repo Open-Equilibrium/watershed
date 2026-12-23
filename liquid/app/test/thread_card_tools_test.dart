@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:liquid/src/rust/api/session.dart';
 
 import 'chat_kit.dart';
 import 'fake_backend.dart';
@@ -28,11 +27,7 @@ void main() {
           title: 'Write docs',
           placement: placementOf(pinned: true),
         ),
-        threadOf(
-          'three',
-          title: 'Which port?',
-          state: BridgeThreadState.awaitingInput,
-        ),
+        threadOf('three', title: 'Which port?', state: .awaitingInput),
       ],
     );
     expectNone(_tool('three', 'Snooze thread'));

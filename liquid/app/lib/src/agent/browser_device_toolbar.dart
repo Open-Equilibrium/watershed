@@ -19,21 +19,16 @@ DeviceViewport _withRatio(DeviceViewport viewport, double? ratio) => (
   aspectRatio: ratio,
 );
 
-class BrowserDeviceToolbar extends StatefulWidget {
-  const BrowserDeviceToolbar({
-    super.key,
-    required this.viewport,
-    required this.onChanged,
-  });
-
-  final DeviceViewport viewport;
-  final ValueChanged<DeviceViewport?> onChanged;
-
+class const BrowserDeviceToolbar({
+  super.key,
+  required final DeviceViewport viewport,
+  required final ValueChanged<DeviceViewport?> onChanged,
+}) extends StatefulWidget {
   @override
   State<BrowserDeviceToolbar> createState() => _BrowserDeviceToolbarState();
 }
 
-class _BrowserDeviceToolbarState extends State<BrowserDeviceToolbar> {
+class _BrowserDeviceToolbarState() extends State<BrowserDeviceToolbar> {
   final _width = TextEditingController();
   final _height = TextEditingController();
   final _widthFocus = FocusNode(debugLabel: 'viewport width');
@@ -172,19 +167,19 @@ class _BrowserDeviceToolbarState extends State<BrowserDeviceToolbar> {
           key: Key('viewport $name'),
           controller: text,
           focusNode: focus,
-          keyboardType: TextInputType.number,
+          keyboardType: .number,
           inputFormatters: [FilteringTextInputFormatter.digitsOnly],
           onChanged: (_) => _typedSize(byWidth: byWidth),
           onSubmitted: (_) => _commit(),
           style: monoStyle(context, color: invalid ? ws.danger : ws.text),
           decoration: InputDecoration(
             isDense: true,
-            contentPadding: const EdgeInsets.symmetric(
+            contentPadding: const .symmetric(
               horizontal: WsMetrics.space2,
               vertical: WsMetrics.space1,
             ),
             border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(WsMetrics.radius),
+              borderRadius: .circular(WsMetrics.radius),
             ),
           ),
         ),
@@ -208,13 +203,13 @@ class _BrowserDeviceToolbarState extends State<BrowserDeviceToolbar> {
     return Container(
       key: const Key('browser device toolbar'),
       height: browserToolbarHeight,
-      padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space2),
+      padding: const .symmetric(horizontal: WsMetrics.space2),
       decoration: ruledBox(ws),
       child: Row(
         children: [
           Expanded(
             child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
+              scrollDirection: .horizontal,
               child: Row(
                 spacing: WsMetrics.space2,
                 children: [

@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../controls.dart';
 import '../menu.dart';
@@ -13,15 +12,11 @@ import '../theme/tokens.g.dart';
 import 'page_views.dart';
 import 'workspace_state.dart' show mutation;
 
-class BlockMenuScope extends InheritedWidget {
-  const BlockMenuScope({
-    super.key,
-    required this.arrange,
-    required super.child,
-  });
-
-  final VoidCallback arrange;
-
+class const BlockMenuScope({
+  super.key,
+  required final VoidCallback arrange,
+  required super.child,
+}) extends InheritedWidget {
   static BlockMenuScope? maybeOf(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<BlockMenuScope>();
 
@@ -36,27 +31,23 @@ MenuRow arrangeRow(VoidCallback onTap) => MenuRow(
   onTap: onTap,
 );
 
-enum _Edge { above, below }
+enum _Edge() {
+  above,
+  below,
+}
 
-class FlowSlot extends StatefulWidget {
-  const FlowSlot({
-    super.key,
-    required this.views,
-    required this.view,
-    required this.index,
-    required this.child,
-  });
-
-  final PageViews views;
-  final BridgeView view;
-  final int index;
-  final Widget child;
-
+class const FlowSlot({
+  super.key,
+  required final PageViews views,
+  required final BridgeView view,
+  required final int index,
+  required final Widget child,
+}) extends StatefulWidget {
   @override
   State<FlowSlot> createState() => _FlowSlotState();
 }
 
-class _FlowSlotState extends State<FlowSlot> {
+class _FlowSlotState() extends State<FlowSlot> {
   final _handle = OverlayPortalController();
   final _focus = FocusNode(debugLabel: 'Block');
   var _hovered = false;
@@ -134,14 +125,9 @@ class _FlowSlotState extends State<FlowSlot> {
 
   void _remove() => unawaited(
     _views
-        .write(
-          mutation(
-            BridgeMutationKind.removeView,
-            page: _views.page,
-            view: _view.id,
-          ),
-          [_view.block],
-        )
+        .write(mutation(.removeView, page: _views.page, view: _view.id), [
+          _view.block,
+        ])
         .then<void>((_) {}, onError: (Object _) {}),
   );
 
@@ -176,7 +162,7 @@ class _FlowSlotState extends State<FlowSlot> {
       ),
     ),
     const MenuDivider(),
-    if (_view.kind != BridgeBlockKind.database) ...[
+    if (_view.kind != .database) ...[
       MenuRow(
         icon: LucideIcons.copy,
         label: 'Duplicate',
@@ -193,16 +179,16 @@ class _FlowSlotState extends State<FlowSlot> {
   ];
 
   static String _kindName(BridgeBlockKind kind) => switch (kind) {
-    BridgeBlockKind.section => 'Text',
-    BridgeBlockKind.database => 'Table',
-    BridgeBlockKind.code => 'Code',
-    BridgeBlockKind.media => 'Media',
-    BridgeBlockKind.whiteboard => 'Whiteboard',
-    BridgeBlockKind.calculation => 'Calculation',
-    BridgeBlockKind.chart => 'Chart',
-    BridgeBlockKind.math => 'Math',
-    BridgeBlockKind.app => 'App',
-    BridgeBlockKind.conversation => 'Conversation',
+    .section => 'Text',
+    .database => 'Table',
+    .code => 'Code',
+    .media => 'Media',
+    .whiteboard => 'Whiteboard',
+    .calculation => 'Calculation',
+    .chart => 'Chart',
+    .math => 'Math',
+    .app => 'App',
+    .conversation => 'Conversation',
     _ => 'Block',
   };
 
@@ -258,7 +244,7 @@ class _FlowSlotState extends State<FlowSlot> {
     final edge = _edgeAt(global, dragged);
     _set(() => _drop = null);
     if (edge == null) return;
-    final after = edge == _Edge.above
+    final after = edge == .above
         ? (widget.index == 0 ? null : _views.at(widget.index - 1)?.id)
         : _view.id;
     unawaited(_views.moveBlock(dragged, after));
@@ -286,8 +272,8 @@ class _FlowSlotState extends State<FlowSlot> {
             height: size.height.clamp(WsMetrics.rowMenu, 120),
             decoration: BoxDecoration(
               color: ws.accentSubtle,
-              border: Border.all(color: ws.accent),
-              borderRadius: BorderRadius.circular(WsMetrics.radius),
+              border: .all(color: ws.accent),
+              borderRadius: .circular(WsMetrics.radius),
             ),
           ),
         ),
@@ -323,12 +309,12 @@ class _FlowSlotState extends State<FlowSlot> {
       onLeave: (_) => _set(() => _drop = null),
       onAcceptWithDetails: (details) => _dropped(details.data, details.offset),
       builder: (context, _, _) => Stack(
-        clipBehavior: Clip.none,
+        clipBehavior: .none,
         children: [
           Opacity(opacity: _dragging ? 0.4 : 1, child: widget.child),
-          if (_drop == _Edge.above)
+          if (_drop == .above)
             Positioned(top: -3, left: 0, right: 0, child: line),
-          if (_drop == _Edge.below)
+          if (_drop == .below)
             Positioned(bottom: -3, left: 0, right: 0, child: line),
         ],
       ),
@@ -338,24 +324,21 @@ class _FlowSlotState extends State<FlowSlot> {
       bindings: _selected
           ? {
               ...keys.bind({
-                Command.moveBlockUp: () =>
-                    unawaited(_views.stepBlock(_view.id, -1)),
-                Command.moveBlockDown: () =>
-                    unawaited(_views.stepBlock(_view.id, 1)),
+                .moveBlockUp: () => unawaited(_views.stepBlock(_view.id, -1)),
+                .moveBlockDown: () => unawaited(_views.stepBlock(_view.id, 1)),
               }),
               ...Fixed.deleteBlock.bind([_delete, _delete]),
-              const Keys(LogicalKeyboardKey.escape).activator: () =>
-                  _views.selected.value = null,
+              const Keys(.escape).activator: () => _views.selected.value = null,
             }
           : const {},
       child: Focus(
         focusNode: _focus,
         child: DecoratedBox(
-          position: DecorationPosition.foreground,
+          position: .foreground,
           decoration: _selected
               ? BoxDecoration(
-                  border: Border.all(color: ws.accent, width: 2),
-                  borderRadius: BorderRadius.circular(WsMetrics.radius),
+                  border: .all(color: ws.accent, width: 2),
+                  borderRadius: .circular(WsMetrics.radius),
                 )
               : const BoxDecoration(),
           child: slot,
@@ -390,16 +373,11 @@ class _FlowSlotState extends State<FlowSlot> {
   }
 }
 
-class BlockPlaceholder extends StatelessWidget {
-  const BlockPlaceholder({
-    super.key,
-    this.kind,
-    this.icon = LucideIcons.puzzle,
-  });
-
-  final String? kind;
-  final IconData icon;
-
+class const BlockPlaceholder({
+  super.key,
+  final String? kind,
+  final IconData icon = LucideIcons.puzzle,
+}) extends StatelessWidget {
   String get text {
     final name = kind;
     return name == null || name.isEmpty
@@ -412,12 +390,12 @@ class BlockPlaceholder extends StatelessWidget {
     final ws = context.ws;
     return Container(
       height: 40,
-      margin: const EdgeInsets.symmetric(vertical: WsMetrics.space1),
-      padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space4),
+      margin: const .symmetric(vertical: WsMetrics.space1),
+      padding: const .symmetric(horizontal: WsMetrics.space4),
       decoration: BoxDecoration(
         color: ws.subtle,
-        border: Border.all(color: ws.border),
-        borderRadius: BorderRadius.circular(WsMetrics.radius),
+        border: .all(color: ws.border),
+        borderRadius: .circular(WsMetrics.radius),
       ),
       child: Row(
         children: [
@@ -427,7 +405,7 @@ class BlockPlaceholder extends StatelessWidget {
             child: Text(
               text,
               maxLines: 1,
-              overflow: TextOverflow.ellipsis,
+              overflow: .ellipsis,
               style: TextStyle(color: ws.textMuted),
             ),
           ),

@@ -21,7 +21,7 @@ import 'section/section_editor.dart';
 import 'section/section_links.dart';
 import 'section/section_paragraph.dart';
 
-abstract final class ChatMarkdown {
+abstract final class ChatMarkdown() {
   static List<BridgePasted> Function(String text) read = (text) =>
       chatMarkdown(text: text);
   static List<int> Function(String text) tasks = (text) =>
@@ -36,17 +36,15 @@ List<String> _listMarkers(List<BridgePasted> blocks) {
   final numbers = <int>[];
   return [
     for (final block in blocks)
-      block.kind == BridgePastedKind.paragraph
-          ? _markerOf(block.paragraph, numbers)
-          : '',
+      block.kind == .paragraph ? _markerOf(block.paragraph, numbers) : '',
   ];
 }
 
 String _markerOf(BridgeParagraph paragraph, List<int> numbers) {
   final level = paragraph.indent;
-  if (paragraph.style != BridgeTextStyle.numbered) {
+  if (paragraph.style != .numbered) {
     if (numbers.length > level) numbers.length = level;
-    return paragraph.style == BridgeTextStyle.bullet ? '•' : '';
+    return paragraph.style == .bullet ? '•' : '';
   }
   if (numbers.length > level + 1) numbers.length = level + 1;
   while (numbers.length <= level) {
@@ -92,49 +90,25 @@ bool _onWeb(String source) =>
 
 typedef MarkdownPicture = ({String source, String name});
 
-class MarkdownView extends StatefulWidget {
-  const MarkdownView({
-    super.key,
-    required this.text,
-    this.chat = false,
-    this.onTask,
-    this.embed,
-    this.openPage,
-    this.openCode,
-    this.openSource,
-    this.onCite,
-    this.askAside,
-    this.picture,
-    this.runnable = false,
-  });
-
-  final String text;
-
-  final ValueChanged<String>? onCite;
-
-  final ValueGetter<ValueChanged<String>?>? askAside;
-
-  final Widget Function(String page, String block, Widget link)? embed;
-
-  final void Function(String page)? openPage;
-
-  final ValueChanged<String>? openCode;
-
-  final OpenSourceTab? openSource;
-
-  final bool chat;
-
-  final bool runnable;
-
-  final Widget Function(List<MarkdownPicture> pictures, int index)? picture;
-
-  final void Function(int task, bool done)? onTask;
-
+class const MarkdownView({
+  super.key,
+  required final String text,
+  final bool chat = false,
+  final void Function(int task, bool done)? onTask,
+  final Widget Function(String page, String block, Widget link)? embed,
+  final void Function(String page)? openPage,
+  final ValueChanged<String>? openCode,
+  final OpenSourceTab? openSource,
+  final ValueChanged<String>? onCite,
+  final ValueGetter<ValueChanged<String>?>? askAside,
+  final Widget Function(List<MarkdownPicture> pictures, int index)? picture,
+  final bool runnable = false,
+}) extends StatefulWidget {
   @override
   State<MarkdownView> createState() => _MarkdownViewState();
 }
 
-class _MarkdownViewState extends State<MarkdownView> {
+class _MarkdownViewState() extends State<MarkdownView> {
   final _taps = <TapGestureRecognizer>[];
   final _body = GlobalKey();
   final _citeFocus = FocusNode(debugLabel: 'Cite toolbar');
@@ -229,15 +203,15 @@ class _MarkdownViewState extends State<MarkdownView> {
       anchors: region.contextMenuAnchors,
       buttonItems: [
         ContextMenuButtonItem(
-          type: ContextMenuButtonType.copy,
+          type: .copy,
           onPressed: () {
             unawaited(Clipboard.setData(ClipboardData(text: selected)));
             region.hideToolbar();
           },
         ),
         ContextMenuButtonItem(
-          type: ContextMenuButtonType.selectAll,
-          onPressed: () => region.selectAll(SelectionChangedCause.toolbar),
+          type: .selectAll,
+          onPressed: () => region.selectAll(.toolbar),
         ),
       ],
     );
@@ -265,26 +239,26 @@ class _MarkdownViewState extends State<MarkdownView> {
       skipTraversal: true,
       onKeyEvent: (_, event) {
         if (event is! KeyDownEvent || _toolbar == null) {
-          return KeyEventResult.ignored;
+          return .ignored;
         }
-        if (event.logicalKey == LogicalKeyboardKey.escape) {
+        if (event.logicalKey == .escape) {
           _dismissToolbar();
-        } else if (event.logicalKey == LogicalKeyboardKey.tab) {
+        } else if (event.logicalKey == .tab) {
           _focusingCite = true;
           _citeFocus.requestFocus();
           FocusManager.instance.applyFocusChangesIfNeeded();
           _focusingCite = false;
         } else {
-          return KeyEventResult.ignored;
+          return .ignored;
         }
-        return KeyEventResult.handled;
+        return .handled;
       },
       child: SelectionArea(
         onSelectionChanged: (content) => _selectionChanged(content?.plainText),
         contextMenuBuilder: _selectionMenu,
         child: Column(
           key: _body,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+          crossAxisAlignment: .stretch,
           children: [
             for (final (index, item) in items.indexed)
               switch (item.kind) {
@@ -329,11 +303,8 @@ class _MarkdownViewState extends State<MarkdownView> {
     final (:source, :name) = pictures[index];
     if (build == null) return _pictureText(ws, source, name, web: false);
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: WsMetrics.space2),
-      child: Align(
-        alignment: Alignment.centerLeft,
-        child: build(pictures, index),
-      ),
+      padding: const .symmetric(vertical: WsMetrics.space2),
+      child: Align(alignment: .centerLeft, child: build(pictures, index)),
     );
   }
 
@@ -343,7 +314,7 @@ class _MarkdownViewState extends State<MarkdownView> {
     String name, {
     required bool web,
   }) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: WsMetrics.space2),
+    padding: const .symmetric(vertical: WsMetrics.space2),
     child: _marks.text(
       TextSpan(
         text: name.isEmpty ? source : name,
@@ -356,7 +327,7 @@ class _MarkdownViewState extends State<MarkdownView> {
   Widget _table(WsPalette ws, String text) {
     final rows = _tableRows(text);
     final table = Table(
-      border: TableBorder.all(color: ws.border),
+      border: .all(color: ws.border),
       defaultColumnWidth: const IntrinsicColumnWidth(),
       children: [
         for (final (index, row) in rows.indexed)
@@ -364,7 +335,7 @@ class _MarkdownViewState extends State<MarkdownView> {
             children: [
               for (final cell in row)
                 Padding(
-                  padding: const EdgeInsets.all(WsMetrics.space2),
+                  padding: const .all(WsMetrics.space2),
                   child: _marks.text(
                     TextSpan(text: cell),
                     style: TextStyle(
@@ -379,13 +350,10 @@ class _MarkdownViewState extends State<MarkdownView> {
       ],
     );
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: WsMetrics.space2),
+      padding: const .symmetric(vertical: WsMetrics.space2),
       child: widget.chat
           ? ChatTable(rows: rows, table: table)
-          : SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: table,
-            ),
+          : SingleChildScrollView(scrollDirection: .horizontal, child: table),
     );
   }
 
@@ -408,8 +376,8 @@ class _MarkdownViewState extends State<MarkdownView> {
   }
 
   Widget _framed(WsPalette ws, Widget child) => Container(
-    margin: const EdgeInsets.symmetric(vertical: WsMetrics.space2),
-    padding: const EdgeInsets.all(WsMetrics.space3),
+    margin: const .symmetric(vertical: WsMetrics.space2),
+    padding: const .all(WsMetrics.space3),
     decoration: roundedBox(ws.subtle),
     child: child,
   );
@@ -422,7 +390,7 @@ class _MarkdownViewState extends State<MarkdownView> {
   ) {
     final ws = context.ws;
     final (_, _, top) = paragraphMetrics(paragraph.style);
-    final done = paragraph.style == BridgeTextStyle.done;
+    final done = paragraph.style == .done;
     final base = paragraphStyle(context, paragraph.style);
     Widget text = _marks.text(
       TextSpan(
@@ -444,15 +412,15 @@ class _MarkdownViewState extends State<MarkdownView> {
     );
     Widget marker(Widget child) => SizedBox(width: 24, child: child);
     text = switch (paragraph.style) {
-      BridgeTextStyle.bullet || BridgeTextStyle.numbered => Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      .bullet || .numbered => Row(
+        crossAxisAlignment: .start,
         children: [
           marker(Text(label, style: base)),
           Expanded(child: text),
         ],
       ),
-      BridgeTextStyle.todo || BridgeTextStyle.done => Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      .todo || .done => Row(
+        crossAxisAlignment: .start,
         children: [
           marker(
             _box(
@@ -468,8 +436,8 @@ class _MarkdownViewState extends State<MarkdownView> {
           Expanded(child: text),
         ],
       ),
-      BridgeTextStyle.quote => Container(
-        padding: const EdgeInsets.only(left: 14),
+      .quote => Container(
+        padding: const .only(left: 14),
         decoration: BoxDecoration(
           border: Border(left: BorderSide(color: ws.text, width: 3)),
         ),
@@ -478,7 +446,7 @@ class _MarkdownViewState extends State<MarkdownView> {
       _ => text,
     };
     return Padding(
-      padding: EdgeInsets.only(
+      padding: .only(
         top: top,
         bottom: WsMetrics.space1,
         left: 24.0 * paragraph.indent,
@@ -505,7 +473,7 @@ class _MarkdownViewState extends State<MarkdownView> {
   Widget _embedOr(BridgeParagraph paragraph, Widget link) {
     final embed = widget.embed;
     if (embed == null ||
-        paragraph.style != BridgeTextStyle.paragraph ||
+        paragraph.style != .paragraph ||
         paragraph.runs.length != 1) {
       return link;
     }
@@ -516,29 +484,18 @@ class _MarkdownViewState extends State<MarkdownView> {
     return embed(reference.page, block, link);
   }
 
-  static String? _url(BridgeRun run) => run.marks
-      .where((mark) => mark.kind == BridgeMarkKind.link)
-      .firstOrNull
-      ?.url;
+  static String? _url(BridgeRun run) =>
+      run.marks.where((mark) => mark.kind == .link).firstOrNull?.url;
 }
 
-class _CiteToolbar extends StatelessWidget {
-  const _CiteToolbar({
-    required this.anchor,
-    required this.tooLong,
-    required this.focus,
-    required this.onCite,
-    required this.onAskAside,
-    required this.onDismiss,
-  });
-
-  final Offset anchor;
-  final bool tooLong;
-  final FocusNode focus;
-  final VoidCallback onCite;
-  final VoidCallback? onAskAside;
-  final VoidCallback onDismiss;
-
+class const _CiteToolbar({
+  required final Offset anchor,
+  required final bool tooLong,
+  required final FocusNode focus,
+  required final VoidCallback onCite,
+  required final VoidCallback? onAskAside,
+  required final VoidCallback onDismiss,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Positioned(
     left: anchor.dx,
@@ -546,17 +503,16 @@ class _CiteToolbar extends StatelessWidget {
     child: Focus(
       canRequestFocus: false,
       onKeyEvent: (_, event) {
-        if (event is! KeyDownEvent ||
-            event.logicalKey != LogicalKeyboardKey.escape) {
-          return KeyEventResult.ignored;
+        if (event is! KeyDownEvent || event.logicalKey != .escape) {
+          return .ignored;
         }
         onDismiss();
-        return KeyEventResult.handled;
+        return .handled;
       },
       child: FloatingPanel(
-        padding: const EdgeInsets.all(WsMetrics.space1),
+        padding: const .all(WsMetrics.space1),
         child: Row(
-          mainAxisSize: MainAxisSize.min,
+          mainAxisSize: .min,
           children: [
             GhostButton(
               label: tooLong ? 'Shorten selection' : 'Cite',

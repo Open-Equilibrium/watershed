@@ -8,9 +8,7 @@ String secretFileNote({required bool many}) =>
     'Kept out of chat, in ${many ? 'private files' : 'a private file'} '
     'this agent’s commands can read for 24 hours';
 
-class SecuredKeyIcon extends StatelessWidget {
-  const SecuredKeyIcon({super.key});
-
+class const SecuredKeyIcon({super.key}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Tooltip(
     message: secretFileNote(many: false),
@@ -22,23 +20,20 @@ class SecuredKeyIcon extends StatelessWidget {
   );
 }
 
-class SecuredKeyChip extends StatelessWidget {
-  const SecuredKeyChip(this.name, {super.key});
-
-  final String name;
-
+class const SecuredKeyChip(final String name, {super.key})
+    extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
     return Container(
       constraints: const BoxConstraints(maxWidth: WsMetrics.fsSmall * 16),
-      padding: const EdgeInsets.symmetric(
+      padding: const .symmetric(
         horizontal: WsMetrics.space3,
         vertical: WsMetrics.space1,
       ),
       decoration: roundedBox(ws.subtle),
       child: Row(
-        mainAxisSize: MainAxisSize.min,
+        mainAxisSize: .min,
         spacing: WsMetrics.space2,
         children: [
           const SecuredKeyIcon(),
@@ -46,7 +41,7 @@ class SecuredKeyChip extends StatelessWidget {
             child: Text(
               name,
               maxLines: 1,
-              overflow: TextOverflow.ellipsis,
+              overflow: .ellipsis,
               style: smallStyle(ws.textMuted),
             ),
           ),

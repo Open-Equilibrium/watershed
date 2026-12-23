@@ -1,12 +1,10 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../controls.dart';
 import '../entry_switch.dart';
 import '../menu.dart';
-import '../rust/api/capabilities_area.dart';
 import '../rust/api/capability_sets.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
@@ -19,12 +17,11 @@ import 'catalog_dialogs.dart';
 const _width = 324.0;
 const _inset = 10.0;
 
-class SetsBar extends StatelessWidget {
-  const SetsBar({super.key, required this.caps, required this.item});
-
-  final CapabilitiesState caps;
-  final CapabilityItem item;
-
+class const SetsBar({
+  super.key,
+  required final CapabilitiesState caps,
+  required final CapabilityItem item,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
@@ -34,7 +31,7 @@ class SetsBar extends StatelessWidget {
         LucideIcons.layers,
         [('Always on', true), (', in every set and with No set', false)],
       ),
-      _ when item.kind == BridgeCapabilityKind.instruction => (
+      _ when item.kind == .instruction => (
         LucideIcons.fileText,
         [
           (
@@ -60,17 +57,16 @@ class SetsBar extends StatelessWidget {
   }
 }
 
-class SetsButton extends StatefulWidget {
-  const SetsButton({super.key, required this.caps, required this.item});
-
-  final CapabilitiesState caps;
-  final CapabilityItem item;
-
+class const SetsButton({
+  super.key,
+  required final CapabilitiesState caps,
+  required final CapabilityItem item,
+}) extends StatefulWidget {
   @override
   State<SetsButton> createState() => _SetsButtonState();
 }
 
-class _SetsButtonState extends State<SetsButton> {
+class _SetsButtonState() extends State<SetsButton> {
   final _popover = OverlayPortalController();
   final _trigger = FocusNode(debugLabel: 'Sets');
 
@@ -106,7 +102,7 @@ class _SetsButtonState extends State<SetsButton> {
       gap: WsMetrics.space3,
       onTapOutside: (_) => _close(),
       menu: (_) => CallbackShortcuts(
-        bindings: {const SingleActivator(LogicalKeyboardKey.escape): _close},
+        bindings: {const SingleActivator(.escape): _close},
         child: _SetsPanel(caps: widget.caps, item: widget.item, onNew: _new),
       ),
       child: Semantics(
@@ -123,13 +119,13 @@ class _SetsButtonState extends State<SetsButton> {
             onTap: _flip,
             child: Container(
               height: WsMetrics.sizeButton,
-              padding: const EdgeInsets.symmetric(horizontal: _inset),
+              padding: const .symmetric(horizontal: _inset),
               decoration: ShapeDecoration(
                 color: open ? ws.hover : null,
                 shape: const StadiumBorder(),
               ),
               child: Row(
-                mainAxisSize: MainAxisSize.min,
+                mainAxisSize: .min,
                 spacing: 6,
                 children: [
                   Icon(
@@ -159,22 +155,16 @@ class _SetsButtonState extends State<SetsButton> {
   }
 }
 
-class _SetsPanel extends StatefulWidget {
-  const _SetsPanel({
-    required this.caps,
-    required this.item,
-    required this.onNew,
-  });
-
-  final CapabilitiesState caps;
-  final CapabilityItem item;
-  final VoidCallback onNew;
-
+class const _SetsPanel({
+  required final CapabilitiesState caps,
+  required final CapabilityItem item,
+  required final VoidCallback onNew,
+}) extends StatefulWidget {
   @override
   State<_SetsPanel> createState() => _SetsPanelState();
 }
 
-class _SetsPanelState extends State<_SetsPanel> {
+class _SetsPanelState() extends State<_SetsPanel> {
   final _nodes = <String, FocusNode>{};
   final _scope = FocusScopeNode(debugLabel: 'Capability sets');
 
@@ -209,14 +199,14 @@ class _SetsPanelState extends State<_SetsPanel> {
   }
 
   Widget _head(WsPalette ws, int on) => Padding(
-    padding: const EdgeInsets.symmetric(horizontal: _inset, vertical: 6),
+    padding: const .symmetric(horizontal: _inset, vertical: 6),
     child: Row(
       children: [
         Expanded(
           child: Text(
             widget.item.title,
             maxLines: 1,
-            overflow: TextOverflow.ellipsis,
+            overflow: .ellipsis,
             style: compactStyle(ws.text, WsMetrics.fwSemibold),
           ),
         ),
@@ -237,8 +227,8 @@ class _SetsPanelState extends State<_SetsPanel> {
       node: _scope,
       child: CallbackShortcuts(
         bindings: {
-          const SingleActivator(LogicalKeyboardKey.arrowDown): () => _move(1),
-          const SingleActivator(LogicalKeyboardKey.arrowUp): () => _move(-1),
+          const SingleActivator(.arrowDown): () => _move(1),
+          const SingleActivator(.arrowUp): () => _move(-1),
         },
         child: Semantics(
           container: true,
@@ -246,14 +236,14 @@ class _SetsPanelState extends State<_SetsPanel> {
           label: 'Capability sets that include ${item.title}',
           child: FloatingPanel(
             width: _width,
-            padding: const EdgeInsets.all(6),
+            padding: const .all(6),
             child: ValueListenableBuilder(
               valueListenable: widget.caps.tree,
               builder: (context, tree, _) {
                 final sets = tree?.sets ?? const [];
                 return Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  mainAxisSize: .min,
+                  crossAxisAlignment: .stretch,
                   children: [
                     _head(ws, tree?.setsWith(item.id).length ?? 0),
                     Flexible(
@@ -279,7 +269,7 @@ class _SetsPanelState extends State<_SetsPanel> {
                     ),
                     if (sets.isEmpty)
                       Align(
-                        alignment: AlignmentDirectional.centerStart,
+                        alignment: .centerStart,
                         child: GhostButton(
                           label: 'New capability set…',
                           onPressed: widget.onNew,
@@ -287,7 +277,7 @@ class _SetsPanelState extends State<_SetsPanel> {
                       ),
                     Divider(height: 11, thickness: 1, color: ws.border),
                     Padding(
-                      padding: const EdgeInsets.fromLTRB(_inset, 2, _inset, 6),
+                      padding: const .fromLTRB(_inset, 2, _inset, 6),
                       child: Text(
                         _offMeans,
                         style: captionStyle(ws.textFaint, line: 17),
@@ -303,7 +293,7 @@ class _SetsPanelState extends State<_SetsPanel> {
     );
   }
 
-  String get _offMeans => widget.item.kind == BridgeCapabilityKind.mcpServer
+  String get _offMeans => widget.item.kind == .mcpServer
       ? 'Off: ${widget.item.title} doesn’t start in that set’s threads, '
             'unless someone turns it on for one thread.'
       : 'Off: ${widget.item.title} is hidden in that set’s threads, unless '

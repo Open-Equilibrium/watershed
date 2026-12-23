@@ -6,14 +6,12 @@ const _command = 'command';
 const _args = 'args';
 const _url = 'url';
 
-class ServerConfig {
-  const ServerConfig._({required this.url, this.args = const [], this.target});
-
-  final bool url;
-  final List<String> args;
-  final String? target;
-
-  ValueSection get section => url ? ValueSection.headers : ValueSection.env;
+class const ServerConfig._({
+  required final bool url,
+  final List<String> args = const [],
+  final String? target,
+}) {
+  ValueSection get section => url ? .headers : .env;
 
   String get line => url
       ? target ?? ''
@@ -34,9 +32,7 @@ class ServerConfig {
     if (held is! Map<String, Object?>) return null;
     final (command, url) = (held[_command], held[_url]);
     if (url is String && command == null) {
-      return _keyed(held['headers'])
-          ? ServerConfig._(url: true, target: url)
-          : null;
+      return _keyed(held['headers']) ? ._(url: true, target: url) : null;
     }
     final args = held[_args] ?? const <Object?>[];
     if (command is! String ||
@@ -46,24 +42,18 @@ class ServerConfig {
         !_keyed(held['env'])) {
       return null;
     }
-    return ServerConfig._(
-      url: false,
-      target: command,
-      args: args.cast<String>(),
-    );
+    return ._(url: false, target: command, args: args.cast<String>());
   }
 }
 
 bool _keyed(Object? values) => values == null || values is Map;
 
-class _Range {
-  const _Range(this.key, this.from, this.start, this.end);
-
-  final String key;
-  final int from;
-  final int start;
-  final int end;
-}
+class const _Range(
+  final String key,
+  final int from,
+  final int start,
+  final int end,
+);
 
 bool _blank(String char) => ' \t\r\n'.contains(char);
 

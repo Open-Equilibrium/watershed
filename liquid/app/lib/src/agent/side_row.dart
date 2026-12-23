@@ -13,12 +13,11 @@ const double sideIcon = 22;
 
 const sideRowShape = _InsetRow();
 
-class SideTap extends StatelessWidget {
-  const SideTap({super.key, required this.onTap, required this.child});
-
-  final VoidCallback onTap;
-  final Widget child;
-
+class const SideTap({
+  super.key,
+  required final VoidCallback onTap,
+  required final Widget child,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Shortcuts(
     shortcuts: activateKeys,
@@ -30,35 +29,32 @@ class SideTap extends StatelessWidget {
   );
 }
 
-class SideLine extends StatelessWidget {
-  const SideLine({super.key, required this.onTap, required this.children});
-
-  final VoidCallback onTap;
-  final List<Widget> children;
-
+class const SideLine({
+  super.key,
+  required final VoidCallback onTap,
+  required final List<Widget> children,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => SideTap(
     onTap: onTap,
     child: Container(
       height: WsMetrics.rowSide,
-      padding: const EdgeInsets.symmetric(horizontal: sideInset),
+      padding: const .symmetric(horizontal: sideInset),
       child: Row(children: children),
     ),
   );
 }
 
-class _InsetRow extends ShapeBorder {
-  const _InsetRow();
-
+class const _InsetRow() extends ShapeBorder {
   static const _inset = EdgeInsets.symmetric(vertical: 2);
 
-  RRect _round(Rect rect) => RRect.fromRectAndRadius(
+  RRect _round(Rect rect) => .fromRectAndRadius(
     _inset.deflateRect(rect),
-    const Radius.circular(WsMetrics.radius),
+    const .circular(WsMetrics.radius),
   );
 
   @override
-  EdgeInsetsGeometry get dimensions => EdgeInsets.zero;
+  EdgeInsetsGeometry get dimensions => .zero;
 
   @override
   Path getInnerPath(Rect rect, {TextDirection? textDirection}) =>
@@ -75,18 +71,12 @@ class _InsetRow extends ShapeBorder {
   ShapeBorder scale(double t) => this;
 }
 
-class HeadingButton extends StatelessWidget {
-  const HeadingButton({
-    super.key,
-    required this.tooltip,
-    required this.onPressed,
-    this.shown = true,
-  });
-
-  final String tooltip;
-  final VoidCallback? onPressed;
-  final bool shown;
-
+class const HeadingButton({
+  super.key,
+  required final String tooltip,
+  required final VoidCallback? onPressed,
+  final bool shown = true,
+}) extends StatelessWidget {
   static const _size = 24.0;
 
   @override
@@ -104,10 +94,10 @@ class HeadingButton extends StatelessWidget {
           child: Container(
             width: _size,
             height: _size,
-            alignment: Alignment.center,
+            alignment: .center,
             decoration: BoxDecoration(
               color: hovered ? ws.hover : null,
-              shape: BoxShape.circle,
+              shape: .circle,
             ),
             child: Icon(
               LucideIcons.plus,
@@ -121,11 +111,8 @@ class HeadingButton extends StatelessWidget {
   }
 }
 
-class SoftStart extends StatelessWidget {
-  const SoftStart({super.key, required this.child});
-
-  final Widget child;
-
+class const SoftStart({super.key, required final Widget child})
+    extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
@@ -136,7 +123,7 @@ class SoftStart extends StatelessWidget {
           card: ws.card,
           edge: ws.borderStrong,
           solid: increaseContrast.value || MediaQuery.highContrastOf(context),
-          rtl: Directionality.of(context) == TextDirection.rtl,
+          rtl: Directionality.of(context) == .rtl,
         ),
         child: child,
       ),
@@ -144,19 +131,12 @@ class SoftStart extends StatelessWidget {
   }
 }
 
-class SoftStartPainter extends CustomPainter {
-  const SoftStartPainter({
-    required this.card,
-    required this.edge,
-    required this.solid,
-    required this.rtl,
-  });
-
-  final Color card;
-  final Color edge;
-  final bool solid;
-  final bool rtl;
-
+class const SoftStartPainter({
+  required final Color card,
+  required final Color edge,
+  required final bool solid,
+  required final bool rtl,
+}) extends CustomPainter {
   static const _inset = 2.0;
   static const _beyond = WsMetrics.space4;
   static const _gap = WsMetrics.space3;
@@ -206,7 +186,7 @@ class SoftStartPainter extends CustomPainter {
     if (solid) {
       const round = Radius.circular(WsMetrics.radius);
       canvas.drawRRect(
-        RRect.fromRectAndCorners(body, topLeft: round, bottomLeft: round),
+        .fromRectAndCorners(body, topLeft: round, bottomLeft: round),
         fill,
       );
     } else {
@@ -216,7 +196,7 @@ class SoftStartPainter extends CustomPainter {
           ..shader = LinearGradient(
             colors: [card.withValues(alpha: 0), card],
             stops: const [0, 0.55],
-          ).createShader(Rect.fromLTRB(0, top, width, bottom)),
+          ).createShader(.fromLTRB(0, top, width, bottom)),
       );
     }
     canvas
@@ -234,14 +214,12 @@ class SoftStartPainter extends CustomPainter {
       old.rtl != rtl;
 }
 
-class SideReach extends CustomClipper<Rect> {
-  const SideReach();
-
+class const SideReach() extends CustomClipper<Rect> {
   static const _reach = WsMetrics.space4 + WsMetrics.space3;
 
   @override
   Rect getClip(Size size) =>
-      Rect.fromLTRB(-_reach, 0, size.width + _reach, size.height);
+      .fromLTRB(-_reach, 0, size.width + _reach, size.height);
 
   @override
   bool shouldReclip(SideReach old) => false;

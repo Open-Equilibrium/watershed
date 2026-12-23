@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../after_build.dart';
 import '../controls.dart';
@@ -50,25 +49,15 @@ Future<String?> _after(PageViews views) async {
   return focused != null && views.indexOf(focused) != null ? focused : last?.id;
 }
 
-class _Item {
-  const _Item({
-    required this.group,
-    required this.icon,
-    required this.label,
-    this.detail,
-    this.keys,
-    required this.run,
-    this.disabled,
-  });
-
-  final String group;
-  final Object icon;
-  final String label;
-  final String? detail;
-  final String? keys;
-  final Future<void> Function() run;
-  final String? disabled;
-}
+class const _Item({
+  required final String group,
+  required final Object icon,
+  required final String label,
+  final String? detail,
+  final String? keys,
+  required final Future<void> Function() run,
+  final String? disabled,
+});
 
 typedef CommandAction = ({
   Object icon,
@@ -118,36 +107,21 @@ typedef AskAgent = ({
   Future<void> Function(String draft) ask,
 });
 
-class CommandCenter extends StatefulWidget {
-  const CommandCenter({
-    super.key,
-    required this.state,
-    this.sessions,
-    required this.onClose,
-    required this.onNewPage,
-    required this.onSettings,
-    required this.onAutomations,
-    this.agents = const [],
-    this.threads = _noThreads,
-    this.actions = _noActions,
-    this.opens = _noOpens,
-    this.finds = _noFinds,
-    this.reads,
-  });
-
-  final WorkspaceState state;
-  final SessionState? sessions;
-  final RepositoryReads? reads;
-  final VoidCallback onClose;
-  final VoidCallback onNewPage;
-  final VoidCallback onSettings;
-  final VoidCallback onAutomations;
-  final List<AskAgent> agents;
-  final List<CommandThread> Function() threads;
-  final List<CommandAction> Function() actions;
-  final List<CommandOpen> Function() opens;
-  final List<CommandFind> Function(String typed) finds;
-
+class const CommandCenter({
+  super.key,
+  required final WorkspaceState state,
+  final SessionState? sessions,
+  required final VoidCallback onClose,
+  required final VoidCallback onNewPage,
+  required final VoidCallback onSettings,
+  required final VoidCallback onAutomations,
+  final List<AskAgent> agents = const [],
+  final List<CommandThread> Function() threads = _noThreads,
+  final List<CommandAction> Function() actions = _noActions,
+  final List<CommandOpen> Function() opens = _noOpens,
+  final List<CommandFind> Function(String typed) finds = _noFinds,
+  final RepositoryReads? reads,
+}) extends StatefulWidget {
   @override
   State<CommandCenter> createState() => _CommandCenterState();
 }
@@ -155,7 +129,7 @@ class CommandCenter extends StatefulWidget {
 bool _searchable(String typed) =>
     typed.trim().isNotEmpty && !_prefixes.any(typed.startsWith);
 
-class _CommandCenterState extends State<CommandCenter> {
+class _CommandCenterState() extends State<CommandCenter> {
   final _text = TextEditingController();
   final _focus = FocusNode(debugLabel: 'Command Center');
   final _before = FocusManager.instance.primaryFocus;
@@ -173,8 +147,10 @@ class _CommandCenterState extends State<CommandCenter> {
   void initState() {
     super.initState();
     _text.addListener(_typed);
+    _state.rowPages.addListener(_redraw);
+    unawaited(_state.findRecentRows());
     if (widget.sessions case final sessions?) {
-      _messages = MessageSearch(sessions)..addListener(_messagesFound);
+      _messages = MessageSearch(sessions)..addListener(_redraw);
     }
     afterBuild(_focus.requestFocus);
   }
@@ -182,6 +158,7 @@ class _CommandCenterState extends State<CommandCenter> {
   @override
   void dispose() {
     _settle?.cancel();
+    _state.rowPages.removeListener(_redraw);
     _messages?.dispose();
     _text.dispose();
     _focus.dispose();
@@ -192,7 +169,7 @@ class _CommandCenterState extends State<CommandCenter> {
     super.dispose();
   }
 
-  void _messagesFound() => setState(() {});
+  void _redraw() => setState(() {});
 
   void _typed() {
     setState(() => _chosen = 0);
@@ -207,7 +184,7 @@ class _CommandCenterState extends State<CommandCenter> {
     final search = ++_searches;
     try {
       final hits = (await _state.read(
-        query(BridgeQueryKind.search, search: typed, limit: _shown),
+        query(.search, search: typed, limit: _shown),
       )).hits;
       if (mounted && search == _searches) {
         setState(() => _hits = (typed, hits));
@@ -265,7 +242,19 @@ class _CommandCenterState extends State<CommandCenter> {
 
   String _titleOf(String page) => titled(_state.titleOf(page));
 
-  Future<void> _openPage(String page) async => _state.openPageById(page);
+  Future<void> _openPage(String page) => _state.openPageById(page);
+
+  Future<void> _openHit(BridgeHit hit) async {
+    final page = hit.page;
+    if (page == null) return;
+    final opened = await _state.openPageById(page);
+    _state.reveal.value = opened
+        ? (page: page, block: hit.id, caret: hit.found == .text)
+        : null;
+  }
+
+  String _inTable(BridgeRowPage place) =>
+      'in ${titled(_state.tables.value.byId(place.table)?.name)}';
 
   String _tableNameOf(String id) {
     final table = id.split('/').first;
@@ -319,23 +308,23 @@ class _CommandCenterState extends State<CommandCenter> {
         icon: LucideIcons.filePlus,
         label: 'New Page',
         detail: _areaName == null ? null : 'in $_areaName',
-        keys: Keymap.of(context).label(Command.newPage),
+        keys: Keymap.of(context).label(.newPage),
         run: () async => widget.onNewPage(),
       ),
-      if (views != null) ...[
+      if (views != null && _state.rowPages[views.page] == null)
         _Item(
           group: 'This Page',
           icon: LucideIcons.copy,
           label: 'Duplicate Page',
           run: () => _state.duplicatePage(views.page),
         ),
+      if (views != null)
         _Item(
           group: 'This Page',
           icon: LucideIcons.filePlus,
           label: 'Save as template',
           run: () => _state.duplicatePage(views.page, template: true),
         ),
-      ],
       if (_sourceArea case final area?)
         for (final (_, template) in _state.templates)
           _Item(
@@ -405,7 +394,7 @@ class _CommandCenterState extends State<CommandCenter> {
         group: 'Workspace',
         icon: LucideIcons.settings,
         label: 'Settings',
-        keys: Keymap.of(context).label(Command.settings),
+        keys: Keymap.of(context).label(.settings),
         run: () async => widget.onSettings(),
       ),
     ].where((item) => item.label.toLowerCase().contains(filter)).toList();
@@ -460,11 +449,11 @@ class _CommandCenterState extends State<CommandCenter> {
     final views = _state.currentPage.value;
     if (views == null) return;
     final state = _state;
-    if (command.block == BridgeBlockKind.app) return _addApp(views, state);
-    final picked = command.block == BridgeBlockKind.database
+    if (command.block == .app) return _addApp(views, state);
+    final picked = command.block == .database
         ? await pickTable(Navigator.of(context).context, state, command.layout)
         : null;
-    if (command.block == BridgeBlockKind.database && picked == null) return;
+    if (command.block == .database && picked == null) return;
     final after = await _after(views);
     Future<BridgeApplied> add(BridgeMutationKind kind) =>
         views.addBlock(kind, after, text: '');
@@ -472,37 +461,35 @@ class _CommandCenterState extends State<CommandCenter> {
       switch (command) {
         case SlashCommand(:final template?):
           await views.insertTemplate(template, after);
-        case SlashCommand(block: BridgeBlockKind.database, :final layout):
+        case SlashCommand(block: .database, :final layout):
           await views.addTable(picked, layout, after);
         case SlashCommand(:final block) when addedBlocks[block] != null:
           await add(addedBlocks[block]!);
-        case SlashCommand(block: BridgeBlockKind.media):
+        case SlashCommand(block: .media):
           final files = await MediaPlatform.pickFiles();
           if (files.isNotEmpty) await addMedia(views, files, after: after);
         case SlashCommand(block: final kind?)
-            when kind == BridgeBlockKind.code || kind == BridgeBlockKind.math:
-          final added = await add(BridgeMutationKind.addSection);
+            when kind == .code || kind == .math:
+          final added = await add(.addSection);
           await views.write(
             mutation(
-              kind == BridgeBlockKind.code
-                  ? BridgeMutationKind.turnIntoCode
-                  : BridgeMutationKind.turnIntoMath,
+              kind == .code ? .turnIntoCode : .turnIntoMath,
               page: views.page,
               view: added.view,
             ),
             const [],
           );
         case SlashCommand(:final style):
-          final added = await add(BridgeMutationKind.addSection);
-          if (style != null && style != BridgeTextStyle.paragraph) {
+          final added = await add(.addSection);
+          if (style != null && style != .paragraph) {
             await views.write(
               mutation(
-                BridgeMutationKind.editSection,
+                .editSection,
                 page: views.page,
                 block: added.block,
                 edits: [
                   BridgeSectionEdit(
-                    kind: BridgeSectionEditKind.style,
+                    kind: .style,
                     at: 0,
                     end: 0,
                     text: '',
@@ -608,7 +595,7 @@ class _CommandCenterState extends State<CommandCenter> {
             (command) =>
                 command.block != null ||
                 command.template != null ||
-                command.style == BridgeTextStyle.paragraph,
+                command.style == .paragraph,
           );
       return [
         for (final command in commands)
@@ -652,7 +639,7 @@ class _CommandCenterState extends State<CommandCenter> {
               _ => null,
             },
             run: () async {
-              _state.open.value = OpenPage.repository(
+              _state.open.value = .repository(
                 found.area,
                 found.source.id,
                 found.list,
@@ -661,16 +648,16 @@ class _CommandCenterState extends State<CommandCenter> {
             },
           ),
         for (final hit in _hits.$1 == typed ? _hits.$2 : const <BridgeHit>[])
-          if (!(hit.found == BridgeFound.page && opened.contains(hit.id)))
+          if (!(hit.found == .page && opened.contains(hit.id)))
             switch (hit.found) {
-              BridgeFound.page => _Item(
+              .page => _Item(
                 group: 'Pages',
                 icon: _state.iconOf(hit.id),
                 label: titled(hit.text),
                 detail: _nameOf(_state.areaOfPage(hit.id)),
                 run: () => _openPage(hit.id),
               ),
-              BridgeFound.table => _Item(
+              .table => _Item(
                 group: 'Tables',
                 icon: switch (tables[hit.id]?.icon) {
                   final icon? when icon.isNotEmpty => icon,
@@ -682,18 +669,17 @@ class _CommandCenterState extends State<CommandCenter> {
                   if (tables.containsKey(hit.id)) _state.openTable(hit.id);
                 },
               ),
-              BridgeFound.source => _Item(
+              .source => _Item(
                 group: 'Sources',
                 icon: sourceIcon(
                   hit.text,
-                  folder:
-                      _sourceOf(hit.id)?.source.kind == BridgeSourceKind.folder,
+                  folder: _sourceOf(hit.id)?.source.kind == .folder,
                 ),
                 label: hit.text,
                 detail: _nameOf(_sourceOf(hit.id)?.area),
                 run: () async {
                   if (_sourceOf(hit.id) case final found?) {
-                    _state.open.value = OpenPage.ofSource(
+                    _state.open.value = .ofSource(
                       found.area,
                       hit.id,
                       found.source.kind,
@@ -701,20 +687,28 @@ class _CommandCenterState extends State<CommandCenter> {
                   }
                 },
               ),
-              BridgeFound.text => _Item(
+              .text when hit.rowPage != null => _Item(
+                group: 'Text',
+                icon: LucideIcons.fileText,
+                label: titled(hit.rowPage!.title),
+                detail: '${_inTable(hit.rowPage!)} · “${hit.text}”',
+                run: () => _openHit(hit),
+              ),
+              .text => _Item(
                 group: 'Text',
                 icon: LucideIcons.text,
                 label: hit.text,
                 detail: hit.page == null ? null : _titleOf(hit.page!),
-                run: () async {
-                  if (hit.page case final page?) {
-                    _state.reveal.value = _state.openPageById(page)
-                        ? (page: page, block: hit.id, caret: true)
-                        : null;
-                  }
-                },
+                run: () => _openHit(hit),
               ),
-              BridgeFound.row => _Item(
+              .row when hit.rowPage?.written ?? false => _Item(
+                group: 'Rows',
+                icon: LucideIcons.fileText,
+                label: titled(hit.rowPage!.title),
+                detail: _inTable(hit.rowPage!),
+                run: () async => _state.openRowPage(hit.rowPage!),
+              ),
+              .row => _Item(
                 group: 'Rows',
                 icon: LucideIcons.table,
                 label: hit.text,
@@ -726,18 +720,12 @@ class _CommandCenterState extends State<CommandCenter> {
                   }
                 },
               ),
-              BridgeFound.media => _Item(
+              .media => _Item(
                 group: 'Media',
                 icon: LucideIcons.image,
                 label: hit.text,
                 detail: hit.page == null ? null : _titleOf(hit.page!),
-                run: () async {
-                  if (hit.page case final page?) {
-                    _state.reveal.value = _state.openPageById(page)
-                        ? (page: page, block: hit.id, caret: false)
-                        : null;
-                  }
-                },
+                run: () => _openHit(hit),
               ),
             },
         ..._threads(needle),
@@ -751,9 +739,14 @@ class _CommandCenterState extends State<CommandCenter> {
               .take(3))
         _Item(
           group: 'Recent',
-          icon: _state.iconOf(page),
+          icon: _state.rowPages[page] == null
+              ? _state.iconOf(page)
+              : LucideIcons.fileText,
           label: _titleOf(page),
-          detail: _nameOf(_state.areaOfPage(page)),
+          detail: switch (_state.rowPages[page]) {
+            final place? => _inTable(place),
+            null => _nameOf(_state.areaOfPage(page)),
+          },
           run: () => _openPage(page),
         ),
       ..._opens(null),
@@ -822,7 +815,7 @@ class _CommandCenterState extends State<CommandCenter> {
         ],
       ),
       maxLines: 1,
-      overflow: TextOverflow.ellipsis,
+      overflow: .ellipsis,
     );
   }
 
@@ -843,19 +836,16 @@ class _CommandCenterState extends State<CommandCenter> {
     if (loading) before[items.length] = const MenuWidget(LoadingRow());
     final choices = _picker(items, before: before);
     return CallbackShortcuts(
-      bindings: {const SingleActivator(LogicalKeyboardKey.escape): _close},
+      bindings: {const SingleActivator(.escape): _close},
       child: Stack(
         children: [
           Positioned.fill(
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: _close,
-            ),
+            child: GestureDetector(behavior: .opaque, onTap: _close),
           ),
           Align(
-            alignment: Alignment.topCenter,
+            alignment: .topCenter,
             child: Padding(
-              padding: const EdgeInsets.only(top: _top),
+              padding: const .only(top: _top),
               child: Focus(
                 onKeyEvent: (_, event) => choices.key(event),
                 child: FloatingPanel(
@@ -863,15 +853,13 @@ class _CommandCenterState extends State<CommandCenter> {
                   width: _width,
                   constraints: const BoxConstraints(maxHeight: 520),
                   child: Material(
-                    type: MaterialType.transparency,
+                    type: .transparency,
                     child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      mainAxisSize: .min,
+                      crossAxisAlignment: .stretch,
                       children: [
                         Container(
-                          padding: const EdgeInsets.all(
-                            WsMetrics.space2 + menuInset,
-                          ),
+                          padding: const .all(WsMetrics.space2 + menuInset),
                           decoration: BoxDecoration(
                             border: Border(
                               bottom: BorderSide(color: ws.glassRim),
@@ -882,7 +870,7 @@ class _CommandCenterState extends State<CommandCenter> {
                               controller: _text,
                               focusNode: _focus,
                               style: _query.copyWith(color: ws.text),
-                              decoration: InputDecoration.collapsed(
+                              decoration: .collapsed(
                                 hintText: null,
                                 hint: _placeholder(context),
                               ),

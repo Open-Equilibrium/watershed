@@ -1,11 +1,10 @@
 import 'package:flutter/widgets.dart';
 
 import '../editing/line_field.dart';
-import '../rust/api/events.dart';
 import '../session/chat_items.dart';
 import 'composer_attachments.dart';
 
-class PromptHistory {
+class PromptHistory() {
   ({int item, String prompt})? _at;
 
   String? step(
@@ -32,9 +31,9 @@ class PromptHistory {
   static List<({int item, String prompt})> _promptsOf(List<ItemView> items) {
     final prompts = <({int item, String prompt})>[];
     for (final item in items) {
-      if (item.kind != BridgeItemKind.userMessage ||
+      if (item.kind != .userMessage ||
           item.routine != null ||
-          item.opening != BridgeOpening.none) {
+          item.opening != .none) {
         continue;
       }
       final prompt = item.text.value.trim();

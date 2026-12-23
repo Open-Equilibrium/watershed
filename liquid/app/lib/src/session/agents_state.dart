@@ -10,17 +10,11 @@ import 'backend.dart';
 import 'session_state.dart';
 
 @immutable
-class HostAgent {
-  const HostAgent({
-    required this.host,
-    required this.address,
-    required this.agent,
-  });
-
-  final HostBackend host;
-  final String? address;
-  final BridgeAgent agent;
-
+class const HostAgent({
+  required final HostBackend host,
+  required final String? address,
+  required final BridgeAgent agent,
+}) {
   String get name => agent.name;
 
   String get title => agent.title;
@@ -28,11 +22,7 @@ class HostAgent {
 
 const mentionPoll = Duration(seconds: 2);
 
-class AgentsState {
-  AgentsState(this._state);
-
-  final SessionState _state;
-
+class AgentsState(final SessionState _state) {
   late final ValueNotifier<List<HostAgent>> list =
       _state.main?.agents.list ?? ValueNotifier(const []);
   final composing = ValueNotifier(false);
@@ -126,7 +116,7 @@ class AgentsState {
   Future<bool> start(ThreadSession draft, String request) async {
     final model = draft.model.value;
     if (model == null) {
-      _state.notify(NoticeLevel.error, 'No model is available.');
+      _state.notify(.error, 'No model is available.');
       return false;
     }
     final mode = draft.permissions.value;
@@ -172,12 +162,12 @@ class AgentsState {
       }
       if (listed == null) return true;
       _state.notify(
-        NoticeLevel.info,
+        .info,
         'This agent was already created. Check it before you send again.',
       );
       return false;
     } on Object catch (error) {
-      _state.notify(NoticeLevel.error, 'Could not start the agent: $error');
+      _state.notify(.error, 'Could not start the agent: $error');
       return false;
     } finally {
       draft.starting.value = false;
@@ -307,7 +297,7 @@ class AgentsState {
       final memory = await hosted.host.agentRemove(hosted.agent.id);
       await load();
       _state.notify(
-        NoticeLevel.info,
+        .info,
         'Removed ${hosted.name}; its memory stays in $memory.',
       );
     }, 'remove the agent');
@@ -329,11 +319,10 @@ class AgentsState {
   }
 }
 
-final class _OpenAgent implements ValueListenable<HostAgent?> {
-  _OpenAgent(this._agents)
-    : _changes = Listenable.merge([_agents.list, _agents._state.current]);
+final class _OpenAgent(final AgentsState _agents)
+    implements ValueListenable<HostAgent?> {
+  this : _changes = .merge([_agents.list, _agents._state.current]);
 
-  final AgentsState _agents;
   final Listenable _changes;
 
   @override

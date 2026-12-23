@@ -1,19 +1,13 @@
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
-class LineBand extends SingleChildRenderObjectWidget {
-  const LineBand({
-    super.key,
-    required this.top,
-    this.bottom,
-    this.shaded = false,
-    super.child,
-  });
-
-  final double top;
-  final double? bottom;
-  final bool shaded;
-
+class const LineBand({
+  super.key,
+  required final double top,
+  final double? bottom,
+  final bool shaded = false,
+  super.child,
+}) extends SingleChildRenderObjectWidget {
   @override
   RenderLineBand createRenderObject(BuildContext context) =>
       RenderLineBand(top, bottom);
@@ -23,11 +17,8 @@ class LineBand extends SingleChildRenderObjectWidget {
       renderObject.show(top, bottom);
 }
 
-class RenderLineBand extends RenderProxyBox {
-  RenderLineBand(this._top, this._bottom);
-
-  double _top;
-  double? _bottom;
+class RenderLineBand(var double _top, var double? _bottom)
+    extends RenderProxyBox {
   final _clip = LayerHandle<ClipRectLayer>();
 
   void show(double top, double? bottom) {
@@ -100,7 +91,7 @@ class RenderLineBand extends RenderProxyBox {
   void showOnScreen({
     RenderObject? descendant,
     Rect? rect,
-    Duration duration = Duration.zero,
+    Duration duration = .zero,
     Curve curve = Curves.ease,
   }) {
     if (descendant != null && rect != null) {

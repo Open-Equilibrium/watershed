@@ -11,11 +11,10 @@ import 'citation_text.dart';
 
 const _shortestKey = 32;
 
-class PromptFormatter extends TextInputFormatter {
-  PromptFormatter({required this.onKeys, required this.fillSecret});
-
-  final ValueChanged<List<PastedKey>> onKeys;
-  final bool Function(String value) fillSecret;
+class PromptFormatter({
+  required final ValueChanged<List<PastedKey>> onKeys,
+  required final bool Function(String value) fillSecret,
+}) extends TextInputFormatter {
   late final actions = <Type, Action<Intent>>{
     UndoTextIntent: _Restores<UndoTextIntent>(this),
     RedoTextIntent: _Restores<RedoTextIntent>(this),
@@ -37,11 +36,9 @@ class PromptFormatter extends TextInputFormatter {
         anchors: editor.contextMenuAnchors,
         buttonItems: [
           for (final item in editor.contextMenuButtonItems)
-            item.type == ContextMenuButtonType.paste
+            item.type == .paste
                 ? item.copyWith(
-                    onPressed: () => unawaited(
-                      _paste(editor, SelectionChangedCause.toolbar),
-                    ),
+                    onPressed: () => unawaited(_paste(editor, .toolbar)),
                   )
                 : item,
         ],
@@ -62,12 +59,12 @@ class PromptFormatter extends TextInputFormatter {
     final kept = withoutKeys(copied!.text!);
     final value = editor.textEditingValue;
     final TextSelection(:start, :end, :isValid) = value.selection;
-    if (cause == SelectionChangedCause.toolbar) editor.hideToolbar();
+    if (cause == .toolbar) editor.hideToolbar();
     if (kept == null || !isValid) return;
     editor.userUpdateTextEditingValue(
       TextEditingValue(
         text: value.text.replaceRange(start, end, kept),
-        selection: TextSelection.collapsed(offset: start + kept.length),
+        selection: .collapsed(offset: start + kept.length),
       ),
       cause,
     );
@@ -120,9 +117,7 @@ class PromptFormatter extends TextInputFormatter {
           ? newValue
           : TextEditingValue(
               text: newValue.text.replaceRange(range.start, range.end, kept),
-              selection: TextSelection.collapsed(
-                offset: range.start + kept.length,
-              ),
+              selection: .collapsed(offset: range.start + kept.length),
             ),
     );
   }
@@ -140,11 +135,8 @@ class PromptFormatter extends TextInputFormatter {
   }
 }
 
-class _Restores<T extends Intent> extends Action<T> {
-  _Restores(this.formatter);
-
-  final PromptFormatter formatter;
-
+class _Restores<T extends Intent>(final PromptFormatter formatter)
+    extends Action<T> {
   @override
   Object? invoke(T intent) {
     formatter._restoring = true;
@@ -157,19 +149,16 @@ class _Restores<T extends Intent> extends Action<T> {
   }
 }
 
-class KeyPastes extends StatelessWidget {
-  const KeyPastes({super.key, required this.keys, required this.child});
-
-  final PromptFormatter keys;
-  final Widget child;
-
+class const KeyPastes({
+  super.key,
+  required final PromptFormatter keys,
+  required final Widget child,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Focus(
     canRequestFocus: false,
     skipTraversal: true,
-    onKeyEvent: (_, event) => keys.pastesPlain(event)
-        ? KeyEventResult.handled
-        : KeyEventResult.ignored,
+    onKeyEvent: (_, event) => keys.pastesPlain(event) ? .handled : .ignored,
     child: Actions(actions: keys.actions, child: child),
   );
 }
@@ -178,17 +167,16 @@ const keyLeftOut =
     'Liquid left out a pasted key. To give an agent a key, paste it into a '
     'thread’s message.';
 
-class WithoutKeys extends StatefulWidget {
-  const WithoutKeys({super.key, this.onLeftOut, required this.builder});
-
-  final VoidCallback? onLeftOut;
-  final Widget Function(PromptFormatter keys) builder;
-
+class const WithoutKeys({
+  super.key,
+  final VoidCallback? onLeftOut,
+  required final Widget Function(PromptFormatter keys) builder,
+}) extends StatefulWidget {
   @override
   State<WithoutKeys> createState() => _WithoutKeysState();
 }
 
-class _WithoutKeysState extends State<WithoutKeys> {
+class _WithoutKeysState() extends State<WithoutKeys> {
   late final _keys = PromptFormatter(
     onKeys: (_) => switch (widget.onLeftOut) {
       final told? => told(),
@@ -200,8 +188,8 @@ class _WithoutKeysState extends State<WithoutKeys> {
 
   @override
   Widget build(BuildContext context) => Column(
-    mainAxisSize: MainAxisSize.min,
-    crossAxisAlignment: CrossAxisAlignment.stretch,
+    mainAxisSize: .min,
+    crossAxisAlignment: .stretch,
     spacing: WsMetrics.space2,
     children: [
       KeyPastes(keys: _keys, child: widget.builder(_keys)),

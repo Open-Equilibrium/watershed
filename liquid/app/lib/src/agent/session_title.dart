@@ -1,24 +1,23 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../listening.dart';
 import '../text.dart';
 import '../session/session_state.dart';
 import 'key_pastes.dart';
 
-class SessionTitle extends StatefulWidget {
-  const SessionTitle({super.key, required this.state, this.style});
-
-  final SessionState state;
-  final TextStyle? style;
-
+class const SessionTitle({
+  super.key,
+  required final SessionState state,
+  final TextStyle? style,
+}) extends StatefulWidget {
   @override
   State<SessionTitle> createState() => _SessionTitleState();
 }
 
-class _SessionTitleState extends State<SessionTitle>
+class _SessionTitleState()
+    extends State<SessionTitle>
     with Listening<SessionTitle> {
   late final _thread = widget.state.thread;
   final _field = TextEditingController();
@@ -61,19 +60,17 @@ class _SessionTitleState extends State<SessionTitle>
     if (_renaming) {
       return CallbackShortcuts(
         bindings: {
-          const SingleActivator(LogicalKeyboardKey.escape): () =>
+          const SingleActivator(.escape): () =>
               setState(() => _renaming = false),
         },
         child: WithoutKeys(
-          onLeftOut: () => widget.state.notify(NoticeLevel.warning, keyLeftOut),
+          onLeftOut: () => widget.state.notify(.warning, keyLeftOut),
           builder: (keys) => TextField(
             key: const Key('rename field'),
             controller: _field,
             autofocus: true,
             style: widget.style,
-            decoration: const InputDecoration.collapsed(
-              hintText: 'Thread name',
-            ),
+            decoration: const .collapsed(hintText: 'Thread name'),
             onSubmitted: (_) => _save(),
             inputFormatters: [keys],
             contextMenuBuilder: keys.menu,
@@ -83,14 +80,14 @@ class _SessionTitleState extends State<SessionTitle>
     }
     return GestureDetector(
       key: const Key('session title'),
-      behavior: HitTestBehavior.opaque,
+      behavior: .opaque,
       onDoubleTap: _thread.session == null ? null : _begin,
       child: ValueListenableBuilder(
         valueListenable: _thread.sessionTitle,
         builder: (context, title, _) => Text(
           title ?? 'New thread',
           maxLines: 1,
-          overflow: TextOverflow.ellipsis,
+          overflow: .ellipsis,
           style: widget.style,
         ),
       ),

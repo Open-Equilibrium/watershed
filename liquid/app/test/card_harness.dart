@@ -67,7 +67,7 @@ Future<SessionState> pumpCard(
     tester,
     Material(
       child: Align(
-        alignment: Alignment.topRight,
+        alignment: .topRight,
         child: SizedBox(
           width: 280,
           height: height,

@@ -23,21 +23,21 @@ TextDirection? _most(
   TextDirection? first;
   for (final direction in units.nonNulls) {
     first ??= direction;
-    direction == TextDirection.rtl ? rtl++ : ltr++;
+    direction == .rtl ? rtl++ : ltr++;
   }
   if (rtl == ltr) return tie == null ? first : tie();
-  return rtl > ltr ? TextDirection.rtl : TextDirection.ltr;
+  return rtl > ltr ? .rtl : .ltr;
 }
 
 TextDirection? _ofWord(String word) {
   final letter = _letter.stringMatch(word);
   if (letter == null) return null;
-  return _rtl.hasMatch(letter) ? TextDirection.rtl : TextDirection.ltr;
+  return _rtl.hasMatch(letter) ? .rtl : .ltr;
 }
 
 TextDirection? proseDirection(String text) {
   if (!_rtl.hasMatch(text)) {
-    return _letter.hasMatch(text) ? TextDirection.ltr : null;
+    return _letter.hasMatch(text) ? .ltr : null;
   }
   Iterable<TextDirection?> words(String text) =>
       text.split(_wordEnd).map(_ofWord);
