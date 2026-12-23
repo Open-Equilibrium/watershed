@@ -60,6 +60,7 @@ class SectionBlockState()
   var _chain = EditChain();
   final _loads = ValueNotifier<int>(0);
   int _reads = 0;
+  bool _missed = false;
 
   BlockWatch? _changes;
 
@@ -151,9 +152,16 @@ class SectionBlockState()
       (_block == null || widget.views.pending(_block!) == 0) &&
       editor?.composing == null;
 
+  bool _skipped(String block) {
+    if (_writing == null) return false;
+    if (widget.views.pending(block) == 0) _missed = true;
+    return true;
+  }
+
   Future<void> _read() async {
     final block = _block;
-    if (block == null || _writing != null) return;
+    if (block == null) return;
+    if (_skipped(block)) return;
     final read = ++_reads;
     final sent = widget.views.sent(block);
     final BridgeAnswer answer;
@@ -163,7 +171,7 @@ class SectionBlockState()
       _report(error);
       return;
     }
-    if (!mounted || read != _reads || !_idle) return;
+    if (!mounted || _skipped(block) || read != _reads || !_idle) return;
     if (sent != widget.views.sent(block)) return;
     if (answer.section.isEmpty) return;
     _chain = EditChain();
@@ -233,10 +241,14 @@ class SectionBlockState()
       }
     } on Object {
       _queue.clear();
+      _missed = true;
     } finally {
       _writing = null;
       writing.complete();
-      if (_block case final block?) views.reread(block);
+      if (_block case final block? when _missed || !mounted) {
+        views.reread(block);
+      }
+      _missed = false;
     }
   }
 
