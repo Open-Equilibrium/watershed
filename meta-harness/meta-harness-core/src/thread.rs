@@ -50,6 +50,7 @@ pub use details::{
     Schedule, ScheduleKind, UsageLimits, UsageWindow,
 };
 pub(crate) use details::{editor_ids, routine};
+pub use earlier::EarlierItems;
 pub use lineage::{Group, Lineage, LineageRow, Relation};
 pub use linked::{
     EarlierTurns, LinkedThreadFailure, LinkedThreadFrame, LinkedThreadProblem, LinkedThreadView,

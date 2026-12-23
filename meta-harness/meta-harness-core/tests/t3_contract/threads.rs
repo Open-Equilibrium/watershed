@@ -666,8 +666,10 @@ pub(super) async fn reconnect(host: &remote::Host, service: &Service) {
     tell(&here, "plan").await;
     wait(&here, completed(2)).await;
     way.open.send_replace(true);
-    let (resumed, mut events) =
-        settle("reconnected", async || thread.resume(&left).await.ok()).await;
+    let (resumed, mut events) = settle("reconnected", async || {
+        thread.resume(&left, Some(0)).await.ok()
+    })
+    .await;
     let Resumed::Missed {
         events: missed,
         point: now,

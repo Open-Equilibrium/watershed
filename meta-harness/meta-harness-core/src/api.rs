@@ -20,7 +20,7 @@ pub const API_HEADER: &str = "meta-harness-api";
 
 pub const PAIRING_HEADER: &str = "meta-harness-pairing";
 
-pub const API_VERSION: u32 = 50;
+pub const API_VERSION: u32 = 51;
 
 pub const UNKNOWN_REQUEST: &str = "Meta-Harness does not understand this request";
 
@@ -361,7 +361,10 @@ pub(crate) enum ThreadCall {
     Title,
     Worktree,
     Ended,
-    Snapshot,
+    Snapshot {
+        through: Option<u64>,
+    },
+    Earlier(String),
     Requests,
     Turns,
     Statistics,
@@ -807,11 +810,13 @@ pub(crate) enum Stream {
     Subscribe {
         root: String,
         id: String,
+        through: Option<u64>,
     },
     Resume {
         root: String,
         id: String,
         since: crate::StreamPoint,
+        through: Option<u64>,
     },
     AgentAnnouncements,
     ThreadChanges,

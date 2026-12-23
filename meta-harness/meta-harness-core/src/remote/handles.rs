@@ -11,8 +11,8 @@ use crate::api::{self, Call, Checkout, GitCall, ProjectCall, ThreadCall};
 use crate::{
     ArtifactPage, AssetPart, Automation, BranchCommits, BranchPullRequests, BrowserAdjust,
     BrowserFile, BrowserLook, BrowserViewItem, BrowserViewport, CommandOutputFrame, ContentQuery,
-    ContentSearch, Context, DiffFile, DiffFiles, DiffSource, FileAsset, FileContents, FileEntry,
-    FilePatch, FileShell, FileViewed, GitActionRequest, GitProgress, GitStatus, Handoff,
+    ContentSearch, Context, DiffFile, DiffFiles, DiffSource, EarlierItems, FileAsset, FileContents,
+    FileEntry, FilePatch, FileShell, FileViewed, GitActionRequest, GitProgress, GitStatus, Handoff,
     HandoffOption, HostResources, IssueCandidates, IssueComment, IssueDetail, IssueEdit,
     IssueListing, IssueQuery, IssueRef, IssueScope, IssueThread, ItemId, LabelCandidate,
     LineComment, LineCount, Lineage, LineageChanges, LinkedThreadFrame, Listing, LocalServer,
@@ -171,9 +171,10 @@ impl Thread {
     }
 
     streams! {
-        subscribe() -> (Snapshot, Stream<ThreadEvent>) => stream Subscribe {};
-        resume(since: &StreamPoint) -> (Resumed, Stream<ThreadEvent>) =>
-            stream Resume { since: since.clone() };
+        subscribe_through(through: Option<u64>) -> (Snapshot, Stream<ThreadEvent>) =>
+            stream Subscribe { through };
+        resume(since: &StreamPoint, through: Option<u64>) -> (Resumed, Stream<ThreadEvent>) =>
+            stream Resume { since: since.clone(), through };
         servers() -> Watch<Vec<LocalServer>> => watch Servers {};
         automations() -> Watch<Vec<Automation>> => watch Automations {};
         lineage_changes() -> LineageChanges => changes LineageChanges {};
@@ -187,6 +188,14 @@ impl Thread {
         command_output(item: ItemId) -> Stream<CommandOutputFrame> => items CommandOutput { item };
         linked_thread(environment: &str, thread: &str, through: Option<String>) -> Stream<LinkedThreadFrame> =>
             items LinkedThread { environment: environment.to_owned(), thread: thread.to_owned(), through };
+    }
+
+    pub async fn subscribe(&self) -> Result<(Snapshot, Stream<ThreadEvent>), String> {
+        self.subscribe_through(Some(0)).await
+    }
+
+    pub async fn snapshot(&self) -> Result<Snapshot, String> {
+        self.snapshot_through(Some(0)).await
     }
 
     pub async fn fork(&self, turn: u64, thread: Option<String>) -> Result<String, String> {
@@ -219,7 +228,8 @@ impl Thread {
         title() -> String => ThreadCall::Title;
         worktree() -> Option<PathBuf> => ThreadCall::Worktree;
         ended() -> bool => ThreadCall::Ended;
-        snapshot() -> Snapshot => ThreadCall::Snapshot;
+        snapshot_through(through: Option<u64>) -> Snapshot => ThreadCall::Snapshot { through };
+        earlier(cursor: &str) -> EarlierItems => ThreadCall::Earlier(cursor.to_owned());
         requests() -> Vec<PendingRequest> => ThreadCall::Requests;
         turns() -> Vec<Turn> => ThreadCall::Turns;
         statistics() -> Statistics => ThreadCall::Statistics;

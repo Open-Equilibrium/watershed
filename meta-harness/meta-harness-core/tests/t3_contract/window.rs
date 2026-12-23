@@ -1,4 +1,5 @@
 use super::*;
+use meta_harness_core::AgentEvent;
 use serde_json::Value;
 use std::collections::BTreeSet;
 
@@ -189,8 +190,36 @@ async fn a_long_thread_opens_as_a_window_and_its_pages_hold_the_rest() {
         assert_eq!(gone.collect::<Vec<_>>(), Vec::<Value>::new());
         assert_eq!(items(now).len(), items(known).len());
     }
+    assert_pages_are_the_thread(&thread).await;
     assert_eq!(thread.revert(3, false).await.unwrap(), "steps 5");
     wait(&thread, |s| s.turns.len() == 1).await;
+}
+
+async fn assert_pages_are_the_thread(thread: &remote::Thread) {
+    let whole = thread.snapshot().await.unwrap();
+    let (window, _events) = thread.subscribe_through(None).await.unwrap();
+    let mut pages = vec![window.transcript.clone()];
+    let mut cursor = window.earlier.clone();
+    while let Some(from) = cursor {
+        let page = thread.earlier(&from).await.unwrap();
+        assert_eq!(page.sequence, window.sequence);
+        pages.push(page.items);
+        cursor = page.cursor;
+    }
+    assert!(pages.len() > 1);
+    let joined = pages.iter().rev().flatten();
+    assert_eq!(
+        joined.collect::<Vec<_>>(),
+        whole.transcript.iter().collect::<Vec<_>>()
+    );
+    assert_eq!(window.turns, whole.turns);
+
+    let oldest = pages[1].iter().map(|item| item.turn.0).min().unwrap();
+    let again = thread.snapshot_through(Some(oldest)).await.unwrap();
+    assert!(whole.transcript.ends_with(&again.transcript));
+    let left = whole.transcript.len() - again.transcript.len();
+    let mut left = whole.transcript[..left].iter();
+    assert!(left.all(|item| item.turn.0 < oldest));
 }
 
 async fn shown(thread: &remote::Thread) -> Value {
@@ -202,4 +231,57 @@ async fn shown(thread: &remote::Thread) -> Value {
     });
     let items: BTreeSet<_> = items.collect();
     json!({"items": items, "turns": snapshot.turns, "statistics": thread.statistics().await.unwrap()})
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn what_waits_for_a_person_above_the_window_is_asked_when_it_opens() {
+    let dir = tempdir::Dir::new();
+    let home = dir.path().join("home");
+    let (_service, host) = start_service(&home).await;
+    let repo = dir.path().join("repo");
+    seed_repo(&repo);
+    let project = host.project(&repo).await.unwrap();
+    let mut asked = Vec::new();
+    for (script, permissions) in [
+        ("beside ask", Permissions::Supervised),
+        ("beside secret", Permissions::FullAccess),
+    ] {
+        let thread = project
+            .start(start("steps 5", worktree(), permissions))
+            .await
+            .unwrap();
+        wait(&thread, completed(1)).await;
+        let (_, mut events) = thread.subscribe_through(None).await.unwrap();
+        tell(&thread, script).await;
+        let mut requests = Vec::new();
+        let mut steps = 0;
+        while steps < 700 || requests.is_empty() {
+            match events.recv().await.unwrap().unwrap().event {
+                AgentEvent::RequestOpened { request } => requests.push(request),
+                AgentEvent::ItemCompleted { .. } => steps += 1,
+                _ => {}
+            }
+        }
+        let read = read(&home, thread.id()).await;
+        let waiting = |item: &&Value| item["status"] == "waiting";
+        let shown = rows(&read.window["projection"]);
+        assert_eq!(shown.iter().find(waiting), None);
+        asked.push((thread.id().to_owned(), requests));
+    }
+    drop((project, host));
+
+    let host = remote::Host::connect(&home, "again").await.unwrap();
+    let project = host.project(&repo).await.unwrap();
+    for (thread, requests) in asked {
+        let opened = std::time::Instant::now();
+        let thread = project.open(&thread).await.unwrap();
+        let mut known = thread.requests().await.unwrap();
+        while known.is_empty() {
+            assert!(opened.elapsed() < std::time::Duration::from_secs(20));
+            tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+            known = thread.requests().await.unwrap();
+        }
+        assert_eq!(known, requests);
+        thread.stop().await.unwrap();
+    }
 }

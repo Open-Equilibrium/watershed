@@ -26,9 +26,11 @@ const RECORDS: [&str; 8] = [
     "subagents",
 ];
 
-pub(crate) struct EarlierItems {
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone)]
+pub struct EarlierItems {
     pub items: Vec<ChatItem>,
     pub cursor: Option<String>,
+    pub sequence: u64,
 }
 
 #[derive(Default)]
@@ -405,12 +407,23 @@ impl Thread {
         Ok(EarlierItems {
             items,
             cursor: page.cursor,
+            sequence: state.sequence,
         })
     }
 
-    pub(crate) async fn complete(&self, snapshot: &mut Snapshot) -> Result<(), String> {
-        let mut pages = Vec::new();
-        while let Some(cursor) = &snapshot.earlier {
+    pub(crate) async fn complete(
+        &self,
+        snapshot: &mut Snapshot,
+        through: Option<u64>,
+    ) -> Result<(), String> {
+        let Some(through) = through else {
+            return Ok(());
+        };
+        let reaches = |items: &[ChatItem]| items.iter().any(|item| item.turn.0 < through);
+        let mut pages: Vec<Vec<ChatItem>> = Vec::new();
+        while let Some(cursor) = &snapshot.earlier
+            && !reaches(pages.last().unwrap_or(&snapshot.transcript))
+        {
             let page = self.earlier(cursor).await?;
             snapshot.earlier = page.cursor;
             pages.push(page.items);

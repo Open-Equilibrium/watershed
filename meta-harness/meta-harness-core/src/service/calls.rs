@@ -131,7 +131,8 @@ pub(super) async fn thread_call(thread: &Thread, call: ThreadCall) -> Result<Val
             .linked_command_output(&environment, &linked, item)
             .await?),
         ThreadCall::StopSubagent(id) => to(thread.stop_subagent(&id).await?),
-        ThreadCall::Snapshot
+        ThreadCall::Snapshot { .. }
+        | ThreadCall::Earlier(_)
         | ThreadCall::Fork { .. }
         | ThreadCall::SideChat(_)
         | ThreadCall::SetTools { .. }

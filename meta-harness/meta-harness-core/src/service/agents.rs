@@ -1045,7 +1045,7 @@ async fn open_agent(
         Some(previous) if project.is_listed(previous).await? => {
             let old = project.open(previous).await?;
             let mut whole = old.snapshot();
-            old.complete(&mut whole).await?;
+            old.complete(&mut whole, Some(0)).await?;
             Some(handoff::render(&old.branch(), &whole.transcript))
         }
         _ => None,

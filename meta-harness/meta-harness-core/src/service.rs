@@ -1094,7 +1094,10 @@ impl Session {
                 .input(root, id, &connection)?
                 .send(&message)
                 .await?),
-            ThreadCall::Snapshot => sets::described(&self.shared, &thread, thread.snapshot()).await,
+            ThreadCall::Snapshot { through } => {
+                sets::described(&self.shared, &thread, thread.snapshot(), through).await
+            }
+            ThreadCall::Earlier(cursor) => sets::page(&self.shared, &thread, &cursor).await,
             ThreadCall::Requests => to(thread.requests()),
             ThreadCall::Fork { turn, thread: id } => {
                 let id = thread.fork(turn, id).await?;
@@ -1133,11 +1136,15 @@ impl Session {
             return Err(REFUSED_CALL.to_owned());
         }
         match stream {
-            Stream::Subscribe { root, id: thread } => {
+            Stream::Subscribe {
+                root,
+                id: thread,
+                through,
+            } => {
                 let (followed, _watching) = self.watch(&root, &thread, leaving).await?;
                 let (snapshot, events) = followed.subscribe();
                 let items = thread_items(events, self.shared.announced.subscribe());
-                let snapshot = sets::described(&self.shared, &followed, snapshot).await?;
+                let snapshot = sets::described(&self.shared, &followed, snapshot, through).await?;
                 drop(followed);
                 answer(out, id, snapshot, items).await;
             }
@@ -1145,6 +1152,7 @@ impl Session {
                 root,
                 id: thread,
                 since,
+                through,
             } => {
                 let (followed, _watching) = self.watch(&root, &thread, leaving).await?;
                 let (resumed, events) = followed.resume(&since);
@@ -1152,7 +1160,9 @@ impl Session {
                 let resumed = match resumed {
                     Resumed::Missed { .. } => to(resumed)?,
                     Resumed::Snapshot(snapshot) => {
-                        json!({"snapshot": sets::described(&self.shared, &followed, *snapshot).await?})
+                        let snapshot =
+                            sets::described(&self.shared, &followed, *snapshot, through).await?;
+                        json!({"snapshot": snapshot})
                     }
                 };
                 drop(followed);

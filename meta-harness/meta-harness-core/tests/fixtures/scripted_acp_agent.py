@@ -71,12 +71,24 @@ def use_tools(sid, named):
     return {"listed": sorted(set(listed)), "ran": ran, "relayed": "mcp-relay" in server["args"]}
 
 
+def step(mid, sid, count):
+    for number in range(count):
+        call = {"toolCallId": f"t{mid}-{number}", "title": f"step {number}", "kind": "execute",
+                "rawInput": {"command": f"step {number}"}}
+        update(sid, {"sessionUpdate": "tool_call", "status": "in_progress", **call})
+        update(sid, {"sessionUpdate": "tool_call_update", "toolCallId": call["toolCallId"], "status": "completed"})
+
+
 def ask_secret(sid, arguments):
     return call_t3(sid, "request_secret", arguments)["structuredContent"]["status"]
 
 
 def prompt(mid, sid, script):
     reason = "end_turn"
+    if script.startswith("beside "):
+        script = script[len("beside "):]
+        steps = threading.Timer(1, step, (mid, sid, 700))
+        steps.start()
     if script in ("instruct", "reinstruct"):
         path = instructions[sid]
         twice = " twice" if script == "reinstruct" else ""
@@ -130,11 +142,7 @@ def prompt(mid, sid, script):
         cancelled[sid].wait()
         reason = "cancelled"
     elif script.startswith("steps "):
-        for number in range(int(script[len("steps "):])):
-            call = {"toolCallId": f"t{mid}-{number}", "title": f"step {number}", "kind": "execute",
-                    "rawInput": {"command": f"step {number}"}}
-            update(sid, {"sessionUpdate": "tool_call", "status": "in_progress", **call})
-            update(sid, {"sessionUpdate": "tool_call_update", "toolCallId": call["toolCallId"], "status": "completed"})
+        step(mid, sid, int(script[len("steps "):]))
         say(sid, "Stepped.")
     elif script.startswith("stream "):
         for _ in range(int(script[len("stream "):])):
@@ -222,7 +230,7 @@ for raw in sys.stdin:
             instructions[sid] = named.group(1)
         lines = [line.split("<")[0].strip() for line in text.splitlines()]
         handoff = "Imported conversation history from the previous host" in text
-        script = "" if handoff else next((line for line in reversed(lines) if line.startswith(("append ", "steps ", "stream ", "paragraphs ", "print ", "link ", "delegate ", "delegate-to ")) or line in ("ask", "secret", "secrets", "wait", "plan", "fill", "instruct", "reinstruct", "rename", "rewrite-wait", "rewrite-task-wait", "redirect", "servers", "offered", "tools", "tools-unnamed", "spawn", "spawn-silent", "delegate")), "")
+        script = "" if handoff else next((line for line in reversed(lines) if line.startswith(("append ", "beside ", "steps ", "stream ", "paragraphs ", "print ", "link ", "delegate ", "delegate-to ")) or line in ("ask", "secret", "secrets", "wait", "plan", "fill", "instruct", "reinstruct", "rename", "rewrite-wait", "rewrite-task-wait", "redirect", "servers", "offered", "tools", "tools-unnamed", "spawn", "spawn-silent", "delegate")), "")
         threading.Thread(target=prompt, args=(mid, sid, script)).start()
     elif method == "session/cancel":
         cancelled[params["sessionId"]].set()

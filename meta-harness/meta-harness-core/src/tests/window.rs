@@ -9,6 +9,7 @@ use super::thread::{RECORDS, SUBSCRIBE, attach, event, projection, run};
 use super::until;
 use crate::backlog;
 use crate::event::AgentEvent;
+use crate::service::sets::{set_missing, tell_missing};
 use crate::thread::{Snapshot, Thread, ThreadEvent};
 use crate::{ChatItem, ItemId};
 
@@ -340,7 +341,7 @@ impl Host {
 
     async fn complete(&self) -> Snapshot {
         let mut snapshot = self.thread.snapshot();
-        self.thread.complete(&mut snapshot).await.unwrap();
+        self.thread.complete(&mut snapshot, Some(0)).await.unwrap();
         snapshot
     }
 
@@ -382,7 +383,7 @@ impl Shown {
     async fn of(host: &Host, whole: bool) -> Self {
         let (mut snapshot, events) = host.thread.subscribe();
         if whole {
-            host.thread.complete(&mut snapshot).await.unwrap();
+            host.thread.complete(&mut snapshot, Some(0)).await.unwrap();
         }
         while let Some(cursor) = &snapshot.earlier
             && snapshot.transcript.is_empty()
@@ -627,6 +628,28 @@ async fn a_page_holds_what_happened_while_it_was_read() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_thread_is_read_from_the_turn_a_client_names() {
+    let host = Host::open(long(8, 3)).await;
+    let whole = plain(&host.complete().await.transcript);
+    let window = plain(&host.thread.snapshot().transcript);
+    let mut lengths = Vec::new();
+    for turn in (0..=8).rev() {
+        let mut read = host.thread.snapshot();
+        host.thread.complete(&mut read, Some(turn)).await.unwrap();
+        let shown = plain(&read.transcript);
+        assert!(whole.ends_with(&shown), "from turn {turn}");
+        let left = &whole[..whole.len() - shown.len()];
+        let starts_later = |item: &Value| item["turn"].as_u64() < Some(turn);
+        assert!(left.iter().all(starts_later), "from turn {turn}");
+        assert_eq!(read.earlier.is_none(), left.is_empty(), "from turn {turn}");
+        lengths.push(shown.len());
+    }
+    assert!(lengths[0] < whole.len() && lengths[0] >= window.len());
+    assert!(lengths.is_sorted());
+    assert_eq!(lengths[8], whole.len());
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn what_is_above_the_window_can_still_be_used() {
     let mut there = long(4, 3);
     there.checkpoints = vec![json!({"id": "after-1", "scopeId": "root", "runId": "r1",
@@ -714,4 +737,22 @@ async fn a_message_told_above_the_window_is_not_sent_again() {
     host.thread.send_once("new", "go on", true).await.unwrap();
     assert_eq!(sent(), ["new"]);
     go.send(()).unwrap();
+}
+
+#[test]
+fn a_missing_set_is_told_after_the_turn_that_lost_it_once_that_is_read() {
+    let told = |turns: &[u64], reaches_start| {
+        let item = |turn: &u64| ChatItem {
+            id: ItemId(*turn),
+            ..set_missing(*turn)
+        };
+        let mut items: Vec<_> = turns.iter().map(item).collect();
+        tell_missing(&mut items, reaches_start, 4);
+        let notice = set_missing(4).id;
+        items.iter().position(|item| item.id == notice)
+    };
+    assert_eq!(told(&[3, 4, 5], false), Some(2));
+    assert_eq!(told(&[5, 6], false), None);
+    assert_eq!(told(&[5, 6], true), Some(0));
+    assert_eq!(told(&[], false), None);
 }

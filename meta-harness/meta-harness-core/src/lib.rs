@@ -145,14 +145,15 @@ pub use thread::files::{
 pub use thread::{
     Automation, BackgroundKind, BackgroundTask, BrowserAdjust, BrowserDownload, BrowserFile,
     BrowserLook, BrowserViewItem, BrowserViewport, ChatItem, CommandOutputFrame, CommandOutputKind,
-    CompactFirst, Delivery, EarlierTurns, FileShell, Group, HostResources, LimitPause, Lineage,
-    LineageRow, LinkedThreadFailure, LinkedThreadFrame, LinkedThreadProblem, LinkedThreadView,
-    LocalServer, MAX_BROWSER_FILE_BYTES, MAX_BROWSER_FILES, McpSignInPage, Pace, ProjectScript,
-    PromptSuggestion, QueuedMessage, QueuedSource, Relation, RemoteOpenTarget, Repository, Resumed,
-    RunPhase, RunStatus, Schedule, ScheduleKind, ServerBrowserTab, ServerBrowserTabState,
-    SetupPhase, SetupScript, SetupStage, SetupStageKind, SetupStatus, Snapshot, StreamPoint,
-    SubagentAsk, SubagentRow, SubagentState, TerminalEvent, ThreadActivity, ThreadEvent,
-    ThreadFailure, Turn, TurnFile, TurnStatus, UsageLimits, UsageWindow, WorktreeSetup,
+    CompactFirst, Delivery, EarlierItems, EarlierTurns, FileShell, Group, HostResources,
+    LimitPause, Lineage, LineageRow, LinkedThreadFailure, LinkedThreadFrame, LinkedThreadProblem,
+    LinkedThreadView, LocalServer, MAX_BROWSER_FILE_BYTES, MAX_BROWSER_FILES, McpSignInPage, Pace,
+    ProjectScript, PromptSuggestion, QueuedMessage, QueuedSource, Relation, RemoteOpenTarget,
+    Repository, Resumed, RunPhase, RunStatus, Schedule, ScheduleKind, ServerBrowserTab,
+    ServerBrowserTabState, SetupPhase, SetupScript, SetupStage, SetupStageKind, SetupStatus,
+    Snapshot, StreamPoint, SubagentAsk, SubagentRow, SubagentState, TerminalEvent, ThreadActivity,
+    ThreadEvent, ThreadFailure, Turn, TurnFile, TurnStatus, UsageLimits, UsageWindow,
+    WorktreeSetup,
 };
 pub use thread_placement::Placement;
 pub use thread_reference::ThreadReference;
