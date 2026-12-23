@@ -24,13 +24,33 @@ use crate::api::git::{
     BridgePullRequestSummary, BridgeReaction, BridgeReviewPosition, BridgeTimelineEvent,
 };
 use crate::api::session::BridgeSecretValue;
-use crate::api::thread::{BridgeContext, BridgeModelUsage, BridgeToolCalls, BridgeTurnStatistics};
+use crate::api::thread::{
+    BridgeContext, BridgeModelUsage, BridgeRevertible, BridgeToolCalls, BridgeTurnStatistics,
+};
 use crate::api::timeline::{BridgeChatEventKind, BridgeFileOperation, BridgeToolAction};
 use crate::convert;
 use crate::mirror::Mirror;
 
 fn sequenced(sequence: u64, event: AgentEvent) -> BridgeEvent {
     BridgeEvent::from(ThreadEvent { sequence, event })
+}
+
+#[test]
+fn what_a_turn_can_bring_back_stays_open_when_the_host_does_not_say_it() {
+    let mut told = serde_json::json!({
+        "number": 2, "status": "Completed", "prompt": "hello", "started_ms": null,
+        "ended_ms": null, "files": 0, "added": 0, "removed": 0, "checkpoint": true,
+    });
+    let mut shown = |said: Option<&str>| {
+        if let Some(said) = said {
+            told["revertible"] = said.into();
+        }
+        convert::turn(serde_json::from_value(told.clone()).unwrap()).revertible
+    };
+    assert_eq!(shown(None), None);
+    assert_eq!(shown(Some("No")), Some(BridgeRevertible::No));
+    let shared = Some(BridgeRevertible::SharedFolder);
+    assert_eq!(shown(Some("SharedFolder")), shared);
 }
 
 #[test]

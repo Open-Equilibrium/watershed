@@ -128,18 +128,20 @@ async fn until(
     watch: &mut Watch<ProviderSetup>,
     wanted: impl Fn(&ProviderSignIn) -> bool,
 ) -> ProviderSignIn {
-    tokio::time::timeout(Duration::from_secs(30), async {
+    let mut seen = Vec::new();
+    let found = tokio::time::timeout(Duration::from_secs(30), async {
         let mut setup = watch.current();
         loop {
             let sign_in = setup.sign_in.expect("a sign-in");
+            seen.push(sign_in.clone());
             if wanted(&sign_in) {
                 return sign_in;
             }
             setup = watch.changed().await.expect("the setup goes on");
         }
     })
-    .await
-    .expect("the sign-in went on")
+    .await;
+    found.unwrap_or_else(|_| panic!("the sign-in stopped after {seen:?}"))
 }
 
 async fn sign_in(local: &remote::Host, device: &remote::Host) {

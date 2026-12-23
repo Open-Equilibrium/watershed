@@ -83,7 +83,7 @@ fn changed(state: &mut State, change: Change) {
         Change::Checkpoint => false,
     };
     let turns = match &change {
-        Change::Run(_) | Change::Message(true) => changed_turns(state, false),
+        Change::Run(_) | Change::Thread | Change::Message(true) => changed_turns(state, false),
         Change::Checkpoint => changed_turns(state, true),
         Change::TurnItem(update) if stopped_setup(&state.projection.turn_items[update.index]) => {
             changed_turns(state, false)
