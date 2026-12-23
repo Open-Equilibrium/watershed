@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::model::{self, NAME, ROW_FILTER, ROW_SORT, SORT};
 use crate::{
-    BlockId, Cell, Error, FieldId, FieldKind, Filter, GroupUnit, MAX_OPTIONS, Place, Sort, TabId,
+    Cell, Database, Error, FieldId, FieldKind, Filter, GroupUnit, MAX_OPTIONS, Place, Sort, TabId,
 };
 
 pub const MAX_TABS: usize = 50;
@@ -178,10 +178,10 @@ fn stored_list<T: serde::de::DeserializeOwned>(json: Option<&str>) -> Vec<T> {
         .unwrap_or_default()
 }
 
-pub(crate) fn live(doc: &AutoCommit, table: &BlockId, setup: &TabSetup) -> TabSetup {
+pub(crate) fn live(database: &Database, setup: &TabSetup) -> TabSetup {
     let gone =
         |checked: Result<(), Error>| matches!(checked, Err(Error::NotFound | Error::WrongKind));
-    let field = |field: &FieldId| crate::database::field_kind(doc, table, field).map(|_| ());
+    let field = |field: &FieldId| database.field(field).map(|_| ());
     let group = setup.group.clone().filter(|group| !gone(field(group)));
     TabSetup {
         folded: if group.is_some() {
@@ -202,13 +202,13 @@ pub(crate) fn live(doc: &AutoCommit, table: &BlockId, setup: &TabSetup) -> TabSe
         sorts: setup
             .sorts
             .iter()
-            .filter(|sort| !gone(crate::database_query::check_sort(doc, table, sort)))
+            .filter(|sort| !gone(crate::database_query::check_sort(database, sort)))
             .cloned()
             .collect(),
         filters: setup
             .filters
             .iter()
-            .filter(|filter| !gone(crate::database_query::check_filter(doc, table, filter)))
+            .filter(|filter| !gone(crate::database_query::check_filter(database, filter)))
             .cloned()
             .collect(),
         totals: setup
@@ -222,13 +222,12 @@ pub(crate) fn live(doc: &AutoCommit, table: &BlockId, setup: &TabSetup) -> TabSe
 }
 
 pub(crate) fn check(
-    doc: &AutoCommit,
-    table: &BlockId,
+    database: &Database,
     before: Option<&TabSetup>,
     after: &TabSetup,
 ) -> Result<(), Error> {
     let kept = |same: fn(&TabSetup, &TabSetup) -> bool| before.is_some_and(|b| same(b, after));
-    let kind = |field| crate::database::field_kind(doc, table, field);
+    let kind = |field| database.field(field).map(|field| field.kind);
     if let Some(group) = &after.group
         && !kept(|a, b| a.group == b.group)
         && !matches!(
@@ -253,7 +252,7 @@ pub(crate) fn check(
             return Err(Error::TooMany);
         }
         for sort in &after.sorts {
-            crate::database_query::check_sort(doc, table, sort)?;
+            crate::database_query::check_sort(database, sort)?;
         }
     }
     if !kept(|a, b| a.filters == b.filters) {
@@ -261,7 +260,7 @@ pub(crate) fn check(
             return Err(Error::TooMany);
         }
         for filter in &after.filters {
-            crate::database_query::check_filter(doc, table, filter)?;
+            crate::database_query::check_filter(database, filter)?;
         }
     }
     if let Some(cards) = &after.cards

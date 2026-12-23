@@ -10,6 +10,15 @@ extension _FakeQueries on FakeWorkspace {
         number: 0,
       );
     }
+    const counts = {BridgeTotal.count, BridgeTotal.empty, BridgeTotal.filled};
+    if (_mixed.contains(total.field) && !counts.contains(total.total)) {
+      return BridgeComputed(
+        field: total.field,
+        value: '',
+        kind: .blank,
+        number: 0,
+      );
+    }
     final cells = [
       for (final row in rows)
         row.cells.where((cell) => cell.field == total.field).firstOrNull?.value,
@@ -74,8 +83,16 @@ extension _FakeQueries on FakeWorkspace {
       List<BridgeAppEntry> apps = const [],
       BridgeApp? app,
       BridgeRowPage? rowPage,
+      BridgeJoinedTables? joined,
+      BridgeConversion? conversion,
+      bool incomplete = false,
+      BridgeIdOffer? idOffer,
     }) => BridgeAnswer(
+      idOffer: idOffer,
       rowPage: rowPage,
+      joined: joined,
+      conversion: conversion,
+      incomplete: incomplete,
       apps: apps,
       app: app,
       proposals: proposals,
@@ -221,6 +238,27 @@ extension _FakeQueries on FakeWorkspace {
               : textsOf(place.page).firstOrNull ?? '',
         );
       }(),
+      .joinedTables => answer(
+        joined: _resolved(
+          views[query.page]!.firstWhere((view) => view.id == query.view),
+          query.tables,
+        ),
+      ),
+      .conversion => answer(conversion: _conversion(query)),
+      .rows when query.view != null => _overTables(query, (inside, told) {
+        final shown = _shownRows(inside);
+        return answer(
+          count: shown.length,
+          rows: [for (final row in window(shown)) _nativeRow(row.id)],
+          totals: [for (final total in query.totals) _total(shown, total)],
+          incomplete: told.incomplete,
+        );
+      }),
+      .groups when query.view != null => _overTables(
+        query,
+        (inside, told) =>
+            answer(groups: _joinedGroups(inside), incomplete: told.incomplete),
+      ),
       .rows => () {
         final shown = _shownRows(query);
         return answer(
@@ -231,6 +269,11 @@ extension _FakeQueries on FakeWorkspace {
       }(),
       .groups => answer(groups: _groups(query)),
       .search => answer(hits: _search(query)),
+      .idAtEnd => () {
+        final id = _idAtEnd.firstMatch(query.search!)?[0];
+        return answer(text: id, hits: id == null ? const [] : _rowsWithId(id));
+      }(),
+      .idOffer => answer(idOffer: idOffer(query.block!, query.search)),
       .workspace => answer(text: name, icon: icon),
       .tables => answer(count: tables.length, tables: window(tables)),
       .roles => answer(count: roles.length, roles: [...roles]),
@@ -309,6 +352,63 @@ extension _FakeQueries on FakeWorkspace {
     until: filter.until,
   );
 
+  static final _asId = RegExp(r'^([a-z][a-z0-9]*)[ -]?(\d+)$');
+
+  static final _idAtEnd = RegExp(r'\b[A-Za-z]+[ -]?\d+$');
+
+  int? _numberOf(String text) =>
+      int.tryParse(_asId.firstMatch(text.trim().toLowerCase())?[2] ?? '');
+
+  String? _shownId(BridgeRow row) =>
+      row.cells.where((cell) => cell.value.kind == .id).firstOrNull?.value.text;
+
+  BridgeFilter _numbered(String table, BridgeFilter filter) {
+    final ofId = databases[table]!.fields.any(
+      (field) => field.id == filter.field && field.kind == .id,
+    );
+    final typed = filter.value?.text;
+    if (!ofId || filter.matches == .contains || typed == null) {
+      return filter;
+    }
+    final number = _numberOf(typed);
+    if (number == null) throw '“$typed” is no ID of this Table.';
+    return BridgeFilter(
+      field: filter.field,
+      matches: filter.matches,
+      value: numberValue(number.toDouble()),
+    );
+  }
+
+  String _freePrefix(BridgeMutation mutation) {
+    final prefix = mutation.prefix!;
+    for (final MapEntry(key: table, value: database) in databases.entries) {
+      if (table != mutation.block &&
+          database.fields.any((field) => field.prefix == prefix)) {
+        throw '“$prefix” is already used in this Workspace.';
+      }
+    }
+    return prefix;
+  }
+
+  List<BridgeHit> _rowsWithId(String text) {
+    final asked = _asId.firstMatch(text.trim().toLowerCase());
+    if (asked == null) return const [];
+    final id = '${asked[1]}-${asked[2]}'.toUpperCase();
+    return [
+      for (final MapEntry(key: table, value: shown) in rows.entries)
+        for (final row in shown)
+          if (_shownId(row) == id) _rowHit(table, row),
+    ];
+  }
+
+  BridgeHit _rowHit(String table, BridgeRow row) => BridgeHit(
+    found: .row,
+    id: '$table/${row.id}',
+    rowPage: _rowPlaceOf(rowPageOf(row.id)),
+    text: _rowText(table, row),
+    shownId: _shownId(row),
+  );
+
   List<BridgeHit> _search(BridgeQuery query) {
     final words = (query.search ?? '')
         .toLowerCase()
@@ -353,13 +453,8 @@ extension _FakeQueries on FakeWorkspace {
             ),
       for (final MapEntry(key: table, value: shown) in rows.entries)
         for (final row in shown)
-          if (found(_rowText(table, row)))
-            BridgeHit(
-              found: .row,
-              id: '$table/${row.id}',
-              rowPage: _rowPlaceOf(rowPageOf(row.id)),
-              text: _rowText(table, row),
-            ),
+          if (found(_rowText(table, row))) _rowHit(table, row),
+      ..._rowsWithId(query.search!),
       for (final MapEntry(key: page, value: shown) in views.entries)
         for (final view in shown)
           if (media[view.block] case final file?)
@@ -410,7 +505,10 @@ extension _FakeQueries on FakeWorkspace {
   }
 
   String _titleOfRow(String table, String id) {
-    final first = databases[table]?.fields.firstOrNull?.id;
+    final first = databases[table]?.fields
+        .where((field) => field.kind != .id)
+        .firstOrNull
+        ?.id;
     return rows[table]!
             .firstWhere((row) => row.id == id)
             .cells
@@ -439,6 +537,7 @@ extension _FakeQueries on FakeWorkspace {
                       BridgeLinkedRow(
                         id: link.id,
                         name: link.name,
+                        shownId: link.shownId,
                         page: rowWritten(link.id),
                       ),
                   ],
@@ -547,7 +646,7 @@ extension _FakeQueries on FakeWorkspace {
     };
     bool found(BridgeRow row) => row.cells.any(
       (cell) => switch (cell.value.kind) {
-        .text => cell.value.text!.toLowerCase().contains(search),
+        .text || .id => cell.value.text!.toLowerCase().contains(search),
         .select =>
           options[cell.value.text]?.toLowerCase().contains(search) ?? false,
         _ => false,

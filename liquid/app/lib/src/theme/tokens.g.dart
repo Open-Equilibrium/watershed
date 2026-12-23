@@ -95,7 +95,11 @@ abstract final class WsMetrics {
   static const Duration motionPanel = Duration(milliseconds: 200);
   static const Duration tooltipWait = Duration(milliseconds: 600);
   static const double glassBlur = 12;
+  static const double seamBlur = 7;
+  static const double seamLight = 1.5;
   static const Cubic ease = Cubic(0, 0, 0.2, 1);
+  static const Duration motionSeam = Duration(milliseconds: 1700);
+  static const Cubic easeSeam = Cubic(0.3, 0.1, 0.25, 1);
 }
 
 /// The colors and shadows of one theme.
@@ -120,6 +124,9 @@ final class WsPalette {
     required this.person,
     required this.tide,
     required this.tideUnder,
+    required this.seam,
+    required this.seamGlow,
+    required this.seamTip,
     required this.focus,
     required this.key,
     required this.onKey,
@@ -200,6 +207,9 @@ final class WsPalette {
   final Color person;
   final Color tide;
   final Color tideUnder;
+  final Color seam;
+  final Color seamGlow;
+  final Color seamTip;
   final Color focus;
   final Color key;
   final Color onKey;
@@ -280,6 +290,9 @@ final class WsPalette {
     person: Color(0xFF065C6A),
     tide: Color(0xFF5A35C4),
     tideUnder: Color(0x1A5A35C4),
+    seam: Color(0xBF5A35C4),
+    seamGlow: Color(0x735A35C4),
+    seamTip: Color(0xFFA78BFF),
     focus: Color(0xFF1D2026),
     key: Color(0xFF1D2026),
     onKey: Color(0xFFFEFAF0),
@@ -374,6 +387,9 @@ final class WsPalette {
     person: Color(0xFF67D5EA),
     tide: Color(0xFFB6A1FB),
     tideUnder: Color(0x29B6A1FB),
+    seam: Color(0xBFB6A1FB),
+    seamGlow: Color(0x73B6A1FB),
+    seamTip: Color(0xFFF3EFFF),
     focus: Color(0xFFE6E8EB),
     key: Color(0xFFE6E8EB),
     onKey: Color(0xFF16181C),
@@ -470,6 +486,9 @@ final class WsPalette {
     person: person,
     tide: tide,
     tideUnder: tideUnder,
+    seam: seam,
+    seamGlow: seamGlow,
+    seamTip: seamTip,
     focus: focus,
     key: key,
     onKey: onKey,

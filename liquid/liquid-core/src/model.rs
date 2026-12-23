@@ -94,7 +94,22 @@ pub struct View {
     pub title: String,
     pub kind: BlockKind,
     pub tabs: Vec<crate::Tab>,
+    pub joined: Option<std::sync::Arc<crate::Joined>>,
     pub tile: Option<Tile>,
+}
+
+impl View {
+    pub fn tables(&self) -> &[BlockId] {
+        match &self.joined {
+            Some(joined) => &joined.tables,
+            None if self.kind == BlockKind::Database => std::slice::from_ref(&self.block),
+            None => &[],
+        }
+    }
+
+    pub(crate) fn joins(&self, table: &BlockId) -> bool {
+        self.joined.is_some() && self.tables().contains(table)
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -271,6 +286,9 @@ impl Entry {
             }
             ValueRef::Scalar(ScalarValueRef::Boolean(false)) if key == DELETED => self.live = true,
             ValueRef::Scalar(ScalarValueRef::Boolean(value)) => {
+                self.fields.push((key.to_string(), value.to_string()));
+            }
+            ValueRef::Scalar(ScalarValueRef::Uint(value)) => {
                 self.fields.push((key.to_string(), value.to_string()));
             }
             _ => {}

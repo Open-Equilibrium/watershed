@@ -407,6 +407,140 @@ void main() {
     expectOne(find.byKey(const Key('automation name')));
   });
 
+  for (final layout in [BridgeLayout.table, BridgeLayout.board]) {
+    testWidgets('in a View over two Tables as a ${layout.name}, the button and '
+        'the agent of a row belong to its own Table', (tester) async {
+      final host = FakeAgentHost()
+        ..environment = desk
+        ..threadList = [
+          threadOf('t1', state: .pendingApproval),
+          threadOf('t2', state: .completed),
+        ];
+      final state = SessionState(host);
+      await tester.pump();
+      BridgeField field(
+        String id,
+        String name,
+        BridgeFieldKind kind, [
+        List<BridgeOption> options = const [],
+      ]) => BridgeField(
+        id: id,
+        name: name,
+        kind: kind,
+        options: options,
+        formula: '',
+      );
+      List<BridgeField> fieldsOf(String table) => [
+        field('$table name', 'Name', .text),
+        field('$table state', 'Status', .select, [
+          BridgeOption(id: '$table open', name: 'Open', color: 0),
+        ]),
+        field('$table assign', 'Assign', .button),
+        field('$table agent', 'Agent', .agent),
+      ];
+      BridgeRow rowOf(String table, String id, {BridgeWorker? worker}) =>
+          BridgeRow(
+            id: id,
+            cells: [
+              BridgeFieldCell(
+                field: '$table name',
+                value: cell(.text, text: 'Ticket $id'),
+              ),
+              BridgeFieldCell(
+                field: '$table state',
+                value: cell(.select, text: '$table open'),
+              ),
+              if (worker != null)
+                BridgeFieldCell(
+                  field: '$table agent',
+                  value: cell(.agent, worker: worker),
+                ),
+            ],
+            computed: const [],
+          );
+      final kit = PageKit();
+      await kit.show(tester, [
+        TablePart([rowOf('first', 'r1')], fields: fieldsOf('first')),
+        TablePart([
+          rowOf('second', 'q1', worker: workerOf('t1', row: 'q1')),
+          rowOf('second', 'q2', worker: workerOf('t2', row: 'q2')),
+          rowOf('second', 'q3'),
+        ], fields: fieldsOf('second')),
+      ], session: state);
+      final views = kit.fake.views[kit.page]!;
+      final [first, second] = [for (final view in views) view.block];
+      kit.fake.automations.add(
+        BridgeWorkspaceAutomation(
+          id: 'a1',
+          setup: BridgeAutomationSetup(
+            name: 'Assign a ticket',
+            trigger: BridgeTrigger(
+              kind: .clicked,
+              table: second,
+              field: 'second assign',
+            ),
+            conditions: const [],
+            steps: [
+              BridgeStep(kind: .assign, cells: const [], assign: assignOf()),
+            ],
+          ),
+          on_: false,
+          owner: second,
+          role: canEdit,
+        ),
+      );
+      kit.fake.announce(const BridgeResource(kind: .automations));
+      final shown = views.first;
+      for (final change in [
+        mutation(.removeView, page: kit.page, view: views[1].id),
+        mutation(
+          .setViewTables,
+          page: kit.page,
+          view: shown.id,
+          tables: [first, second],
+        ),
+        mutation(
+          .setTabLayout,
+          page: kit.page,
+          view: shown.id,
+          tab: shown.tabs.first.id,
+          layout: layout,
+        ),
+      ]) {
+        await kit.workspace.apply(change);
+      }
+      await tester.pumpAndSettle();
+      expectOne(find.textContaining('“Assign a ticket” is off.'));
+      expectOne(_inCell('Pending Approval'));
+      expect(find.byType(CellButton), findsNWidgets(3));
+
+      await tap(tester, find.byType(CellButton).last);
+      expect(kit.fake.pressed, [(second, 'q3', 'second assign')]);
+
+      await tester.ensureVisible(_inCell('Pending Approval'));
+      await tester.pumpAndSettle();
+      await tap(
+        tester,
+        _inCell('Pending Approval'),
+        buttons: kSecondaryMouseButton,
+      );
+      await tap(tester, find.text('Remove from row'));
+      final cleared = kit.applied(.setCell).single;
+      expect(
+        (cleared.block, cleared.row, cleared.field, cleared.cell!.kind),
+        (second, 'q1', 'second agent', BridgeCellKind.empty),
+      );
+      if (layout == .table) {
+        await tap(tester, kit.inTable(find.text('Ticket q2')));
+        for (var column = 0; column < 4; column++) {
+          await key(tester, .arrowRight);
+        }
+        await key(tester, .enter);
+        expect(state.open.value.thread, 't2');
+      }
+    });
+  }
+
   test('a message is a row’s only in the shape Liquid writes it', () {
     final order = rowOrderIn(_message)!;
     expect(

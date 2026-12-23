@@ -108,7 +108,7 @@ fn computed(w: &mut Workspace<Flaky>, page: &PageId) -> Result<ReviewMarks, Erro
 fn review_marks_stay_what_computing_them_from_all_changes_gives() {
     let mut wandered = 0;
     let mut marked = 0;
-    for seed in 0..12 {
+    for seed in 0..18 {
         let mut wander = Wander::new(seed);
         for _ in 0..150 {
             wander.step();

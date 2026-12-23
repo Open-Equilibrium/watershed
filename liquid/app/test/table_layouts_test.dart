@@ -73,6 +73,103 @@ void main() {
     expect(view().tabs.first.cards, isNull);
   });
 
+  for (final shown in [
+    BridgeLayout.table,
+    BridgeLayout.board,
+    BridgeLayout.calendar,
+  ]) {
+    testWidgets('a grouped ${shown.name} follows the Tables its formulas '
+        'use', (tester) async {
+      final today = DateTime.now().toIso8601String().substring(0, 10);
+      final row = expenseRow('r1', 'Groceries', today, 'food', 84.2, true);
+      if (shown == BridgeLayout.table) {
+        await kit.show(tester, [
+          TablePart([row]),
+        ]);
+      } else {
+        await layout(shown, tester, [row]);
+      }
+      final table = view();
+      final rates = kit
+          .change(
+            mutation(
+              .createTable,
+              area: kit.core.areas.first.id,
+              text: 'Rates',
+            ),
+          )
+          .block!;
+      final rate = kit
+          .change(
+            mutation(
+              .addField,
+              block: rates,
+              last: true,
+              text: 'Rate',
+              fieldKind: .number,
+            ),
+          )
+          .field!;
+      final converted = kit
+          .change(
+            mutation(
+              .addField,
+              block: table.block,
+              last: true,
+              text: 'Converted',
+              fieldKind: .formula,
+            ),
+          )
+          .field!;
+      kit.change(
+        mutation(
+          .setFieldFormula,
+          block: table.block,
+          field: converted,
+          text: '{${kit.id('amount')}} * SUM({$rates.$rate})',
+        ),
+      );
+      if (shown != BridgeLayout.calendar) {
+        kit.change(
+          mutation(
+            .setTabGroup,
+            page: kit.page,
+            view: table.id,
+            tab: table.tabs.first.id,
+            field: kit.id('category'),
+          ),
+        );
+      }
+      if (shown == BridgeLayout.table) {
+        kit.change(
+          mutation(
+            .setTabTotal,
+            page: kit.page,
+            view: table.id,
+            tab: table.tabs.first.id,
+            field: converted,
+            total: .sum,
+          ),
+        );
+      }
+      await tester.pumpAndSettle();
+      if (shown == BridgeLayout.table) {
+        await tap(tester, find.byKey(const Key('fold group')).first);
+      }
+      int reads() => kit.core.asked
+          .where(
+            (query) => shown == BridgeLayout.calendar
+                ? query.within?.matches == .between
+                : query.kind == .groups,
+          )
+          .length;
+      final before = reads();
+      kit.change(mutation(.addRow, block: rates, last: true));
+      await tester.pumpAndSettle();
+      expect(reads(), before + 1);
+    });
+  }
+
   testWidgets('dragging a card to another column sets its '
       'value', (tester) async {
     await layout(.board, tester, rows);

@@ -15,6 +15,8 @@ Observational evidence for `liquid-core`'s mutation pipeline, `liquid-storage`'s
 | Long Page | the same run | 1,000 Sections, each added after the last; then one read of all the Page's Views in order; then its first Section given a tile and 1,000 more Sections added | the same |
 | Database | the same run | A Database Block of 5,000 rows with a text, number, date and checkbox field, each field and row added last (ADR-0247; at `6aa3f03` after the last one) and each cell set as its own request; then one window of 100 rows, filtered by the checkbox and sorted by the number, and a Board's read: the rows grouped by the checkbox, each group's first 50 sorted by the number | the same |
 | Opening a Table | `/usr/bin/time -l target/release/examples/pipeline_observe --table` | A Table of 10,000 rows with a text and a select field, opened 21 times in a newly opened Workspace with the in-memory store: its first 100 rows, the same window again, then its Board; then the same with 1,000 rows that have a Page, checking that none of the shown rows' Pages is loaded (ADR-0376) | Reading the encrypted replica, bridge and UI |
+| A View over several Tables | `target/release/examples/joined_observe` after `cargo build --release -p liquid-core --example joined_observe` | 50,000 rows shown three ways: as one Table, as ten Tables of 5,000 and as one large Table with nine of 100; 200 rounds each of a changed cell and the reads that follow it, and of scrolling, with the in-memory store; processor time (ADR-0382) | Loading, bridge and UI |
+| Row IDs | `/usr/bin/time -l target/release/examples/pipeline_observe --ids` | A Table of 50,000 rows with the in-memory store: opened 21 times, 21 rows added, an ID field added, 21 more rows added, then opened 21 times again, each time with one row searched by its ID and filtered by it (ADR-0386) | Reading and writing the encrypted replica, bridge and UI |
 | Markdown import | `/usr/bin/time -l target/release/examples/pipeline_observe --markdown` | 200 Markdown files of 527 KiB together, each with two headings, 40 to-dos with bold, italic and a link to the next file, a thematic break, a table and a code block, imported into one folder as one Action with the in-memory store; then the folder's Page exported again with its subpages | Reading files, attachments, bridge and UI |
 | Durable typing | `/usr/bin/time -l target/release/examples/replica_observe` after `cargo build --release -p liquid-storage --example replica_observe` | 2,000 keystrokes appended to one Section in an encrypted replica, each its own Action and durable commit; then 1,000 Sections on that Page | Bridge and UI |
 | Reopening a long Page | `/usr/bin/time -l target/release/examples/replica_observe <path>` with the path that run printed | A new process opens the replica, finds the Page through its area and reads all its 1,001 Views in order | the same |
@@ -69,6 +71,17 @@ Before the workload used Sections and held off App Nap, on 2026-11-23 at `0d373b
 | The same 100 rows again: before / none written / 1,000 written | median 99 / 104 / 110 µs | median 102 / 100 / 98 µs | median 103 / 103 / 115 µs |
 | Its Board, first 100 of each group: before / none written / 1,000 written | median 1.27 / 1.06 / 1.01 ms | median 1.28 / 1.17 / 1.13 ms | median 2.01 / 1.00 / 1.11 ms |
 | Peak memory footprint of that process: before / with the 1,000 Pages written in it | 151.5 / 190.3 MB | 171.5 / 192.3 MB | 169.1 / 190.2 MB |
+| A View over several Tables, one run (2026-12-22, `aa697948c`), medians for one Table / ten equal / one large and nine small: a changed cell and the window of 100 | 1.57 / 0.84 / 0.74 ms | — | — |
+| … and its Board | 8.6 / 1.5 / 0.9 ms | — | — |
+| … and the window, sorted | 76 / 3.0 / 1.0 ms | — | — |
+| … scrolling: unsorted / sorted / the Board | 0.12 / 53 / 7.1 ms for one Table, 0.16 / 0.4 / 0.24 ms for ten | — | — |
+| … a window with a sum | 30 / 11.5 / 9.5 ms | — | — |
+| Opening a Table of 50,000 rows, first 100: before / with its IDs (2026-12-23, `381b104a9`; load average 13–25 for these rows, so compare only within them) | median 1.18 / 1.41 s | median 1.22 / 1.53 s | median 1.96 / 1.72 s |
+| Adding a row to it: before / with its number | median 665 / 445 µs | median 249 / 449 µs | median 344 / 394 µs |
+| Numbering its 50,000 rows when the ID field is added | 2.58 s | 2.07 s | 3.22 s |
+| Finding a row by its ID, anywhere in the Workspace | median 240 µs, p99 613 µs | median 263 µs, p99 1,451 µs | median 244 µs, p99 555 µs |
+| The same as a filter in the Table | median 3.25 ms | median 2.63 ms | median 2.82 ms |
+| Peak memory footprint of that process | 1.48 GB | 1.65 GB | 1.53 GB |
 | Importing the 200 Markdown files as one Action (2026-11-30, `3d8ee53c`) | 1.56 s | 1.89 s | 1.75 s |
 | Exporting them again as 201 files, at `3d8ee53c` | 117 ms | 129 ms | 124 ms |
 | Peak memory footprint of the import process, at `3d8ee53c` | 146.3 MB | 146.3 MB | 147.0 MB |
@@ -90,6 +103,8 @@ Before the workload used Sections and held off App Nap, on 2026-11-23 at `0d373b
 Each loaded Database Block keeps its rows with their cells as an index beside the Page's document, as the View order is kept, so adding a row does not read every row and a window is filtered and sorted from memory (client architecture rule 13). The maximum while adding rows is the snapshot written after every 1,000 chunks, which grows with the Database. With the Database, the pipeline process holds 25,000 more Actions with their changes in the in-memory store, which accounts for most of its larger footprint.
 
 Opening a Table loads none of its rows' Pages: a row's entry only says whether its Page is written. The cold times before and after row Pages overlap; the load on the machine moves them more than any difference between the two. The larger footprint includes writing the 1,000 Pages.
+
+The snapshot written after a change of 10,000 edits or more keeps the opening as fast after the numbering as before it; without it, the change was replayed at each opening, at a median 3.8 s instead of 1.1 s in one run.
 
 Each loaded Page keeps its View order as an index, so adding a Section at the end reads no View's content, and readers take a window of the order rather than all of it. A Section also writes its first Paragraph's marker; with no tiles left to carry between Sections, an arranged Page adds about as fast as one that is not.
 

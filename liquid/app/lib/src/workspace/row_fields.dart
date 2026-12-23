@@ -9,6 +9,7 @@ import '../rust/api/database.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'agent_cell.dart';
+import 'agent_review.dart';
 import 'cell_pickers.dart';
 import 'cell_values.dart';
 import 'field_panel.dart' show fieldKindIcon;
@@ -179,7 +180,7 @@ class _RowFieldsState() extends State<RowFields> {
         unawaited(state.press(_data.block, widget.row.id, field.id));
       case .agent:
         openRowAgent(_data.views.state, _data.block, widget.row);
-      case .text || .number || .formula || .file:
+      case .text || .number || .formula || .id || .file:
         return false;
     }
     return true;
@@ -206,28 +207,43 @@ class _RowFieldsState() extends State<RowFields> {
     _closePick();
   }
 
+  Widget _reviewed(BridgeField field, BridgeCell? held, Widget child) =>
+      reviewedCell(
+        context,
+        _data.block,
+        widget.row.id,
+        field.id,
+        child,
+        kind: field.kind,
+        value: held,
+      );
+
   Widget _shown(BridgeField field, BridgeCell? held) {
     final empty = switch (field.kind) {
       .checkbox || .formula => false,
       .link => held == null || held.links.isEmpty,
       _ => held == null,
     };
-    return empty
-        ? Text('Empty', style: compactStyle(context.ws.textFaint))
-        : CellView(
-            cell: held,
-            kind: field.kind,
-            options: _data.options,
-            numbers: _data.numbers,
-            days: _data.dayFormat,
-            format: field.format,
-            onLink: switch (field.link) {
-              final table? => (row) => unawaited(
-                _data.views.state.openRow(table, row),
-              ),
-              null => null,
-            },
-          );
+    return _reviewed(
+      field,
+      held,
+      empty
+          ? Text('Empty', style: compactStyle(context.ws.textFaint))
+          : CellView(
+              cell: held,
+              kind: field.kind,
+              options: _data.options,
+              numbers: _data.numbers,
+              days: _data.dayFormat,
+              format: field.format,
+              onLink: switch (field.link) {
+                final table? => (row) => unawaited(
+                  _data.views.state.openRow(table, row),
+                ),
+                null => null,
+              },
+            ),
+    );
   }
 
   Widget _picked(
@@ -265,18 +281,22 @@ class _RowFieldsState() extends State<RowFields> {
         if (!focused) _typed(field, text.text);
       },
       onKeyEvent: (_, event) => _key(field, event),
-      child: TextField(
-        focusNode: _nodeOf(field.id),
-        controller: text,
-        onSubmitted: (typed) {
-          _typed(field, typed);
-          widget.onSubmitted?.call();
-        },
-        textAlign: .left,
-        style: compactStyle(ws.text),
-        decoration: .collapsed(
-          hintText: 'Empty',
-          hintStyle: TextStyle(color: ws.textFaint),
+      child: _reviewed(
+        field,
+        held,
+        TextField(
+          focusNode: _nodeOf(field.id),
+          controller: text,
+          onSubmitted: (typed) {
+            _typed(field, typed);
+            widget.onSubmitted?.call();
+          },
+          textAlign: .left,
+          style: compactStyle(ws.text),
+          decoration: .collapsed(
+            hintText: 'Empty',
+            hintStyle: TextStyle(color: ws.textFaint),
+          ),
         ),
       ),
     );
@@ -352,16 +372,23 @@ class _RowFieldsState() extends State<RowFields> {
         row: widget.row,
         field: field,
       ),
-      .agent => AgentCell(
-        state: _data.views.state,
-        table: _data.block,
-        row: widget.row.id,
-        title: rowTitle(widget.row, _data.database),
-        worker: workerOn(widget.row),
-        onRemove: () => _write(field, emptyValue),
-        empty: Text('Not assigned', style: compactStyle(context.ws.textFaint)),
+      .agent => _reviewed(
+        field,
+        held,
+        AgentCell(
+          state: _data.views.state,
+          table: _data.block,
+          row: widget.row.id,
+          title: rowTitle(widget.row, _data.database),
+          worker: workerOn(widget.row),
+          onRemove: () => _write(field, emptyValue),
+          empty: Text(
+            'Not assigned',
+            style: compactStyle(context.ws.textFaint),
+          ),
+        ),
       ),
-      .formula || .file => _shown(field, held),
+      .formula || .id || .file => _shown(field, held),
     };
     return Align(alignment: .centerLeft, child: value);
   }
@@ -369,7 +396,7 @@ class _RowFieldsState() extends State<RowFields> {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
-    return Column(
+    final fields = Column(
       mainAxisSize: .min,
       children: [
         for (final field in widget.fields)
@@ -408,6 +435,19 @@ class _RowFieldsState() extends State<RowFields> {
               ],
             ),
           ),
+      ],
+    );
+    final added = reviewedRow(context, _data.block, widget.row.id);
+    if (added == null) return fields;
+    return Stack(
+      clipBehavior: .none,
+      children: [
+        fields,
+        Positioned.fill(
+          left: -WsMetrics.space2,
+          right: -WsMetrics.space2,
+          child: added,
+        ),
       ],
     );
   }

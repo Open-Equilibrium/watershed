@@ -20,7 +20,6 @@ Future<Choice<T>?> chooseOne<T extends Object>(
   required Widget Function(T?) icon,
   required Key Function(T?) rowKey,
   bool withNew = false,
-  bool Function(T?)? current,
 }) => showDialog<Choice<T>>(
   context: context,
   barrierColor: context.ws.scrim,
@@ -34,7 +33,6 @@ Future<Choice<T>?> chooseOne<T extends Object>(
     label: label,
     icon: icon,
     rowKey: rowKey,
-    current: current,
   ),
 );
 
@@ -48,7 +46,6 @@ class const _Chooser<T extends Object>({
   required final String Function(T?) label,
   required final Widget Function(T?) icon,
   required final Key Function(T?) rowKey,
-  final bool Function(T?)? current,
 }) extends StatefulWidget {
   @override
   State<_Chooser<T>> createState() => _ChooserState<T>();
@@ -133,7 +130,6 @@ class _ChooserState<T extends Object>() extends State<_Chooser<T>> {
                         rowKey: widget.rowKey(rows[index]),
                         label: widget.label(rows[index]),
                         icon: widget.icon(rows[index]),
-                        current: widget.current?.call(rows[index]) ?? false,
                       ),
                     ),
                   ),
@@ -159,7 +155,6 @@ class const _Row({
   required final Key rowKey,
   required final String label,
   required final Widget icon,
-  required final bool current,
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
@@ -169,7 +164,6 @@ class const _Row({
         key: rowKey,
         label: label,
         button: true,
-        selected: current,
         child: Row(
           children: [
             icon,
@@ -182,12 +176,6 @@ class const _Row({
                 style: uiStyle(ws.text),
               ),
             ),
-            if (current)
-              Icon(
-                LucideIcons.check,
-                size: WsMetrics.iconSm,
-                color: ws.textMuted,
-              ),
           ],
         ),
       ),

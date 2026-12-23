@@ -40,7 +40,8 @@
   --ws-accent-subtle: #e5f0fd;
   --ws-person: #065c6a;
   --ws-tide: #5a35c4;
-  --ws-tide-under: rgba(90, 53, 196, 0.1);
+  --ws-seam: rgba(90, 53, 196, 0.75);
+  --ws-seam-glow: rgba(90, 53, 196, 0.45);
   --ws-focus: #1d2026;
   --ws-key: #1d2026;
   --ws-on-key: #fefaf0;
@@ -88,7 +89,8 @@
   --ws-accent-subtle: #182c44;
   --ws-person: #67d5ea;
   --ws-tide: #b6a1fb;
-  --ws-tide-under: rgba(182, 161, 251, 0.16);
+  --ws-seam: rgba(182, 161, 251, 0.75);
+  --ws-seam-glow: rgba(182, 161, 251, 0.45);
   --ws-focus: #e6e8eb;
   --ws-key: #e6e8eb;
   --ws-on-key: #16181c;
@@ -264,7 +266,7 @@ a{color:var(--ws-accent);text-decoration:none}
 .st{border-radius:6px;background:var(--ws-subtle);padding:12px}
 .st .bcard{width:100%;margin:8px 0 10px}
 .st p{white-space:normal;color:var(--ws-text-muted);font-size:13px;line-height:20px}
-.rev{background:var(--ws-tide-under);box-shadow:0 2px 0 var(--ws-tide);border-radius:6px 6px 0 0}
+.bcard:has(.rev){border-color:transparent;box-shadow:0 0 0 1px var(--ws-seam),0 0 7px var(--ws-seam-glow)}
 .hist{width:760px;border:1px solid var(--ws-border);border-radius:6px;overflow:hidden;background:var(--ws-card)}
 .he{display:flex;gap:0;padding:6px 8px 6px 12px;border-bottom:1px solid var(--ws-border)}.he:last-child{border:0}.he>span:first-child{width:48px;font-size:12px;line-height:20px;color:var(--ws-text-faint);flex:none}
 .bub{background:var(--ws-raised);border-radius:6px;padding:10px 14px;margin-left:96px;white-space:normal}
@@ -493,7 +495,7 @@ const T='CSV export breaks on commas';
 put('f-status',`<div class="steps">
 <div class="st"><b class="sb">1. You assign it</b>${card(T,[st('Ready'),ag('Thread','Starting')],{pg:1})}<p>A click on the row’s Assign button. Until the agent host answers, the Status stays.</p></div>
 <div class="st"><b class="sb">2. The agent has it</b>${card(T,[st('In progress'),ag('Thread','Working 4m','a')],{pg:1})}<p>“Assign a ticket” sets the Status and the Agent field as one entry in History.</p></div>
-<div class="st"><b class="sb">3. The agent is done</b>${card(T,[`<span class="rev">${st('In review')}</span>`,ag('Thread','Completed','g')],{pg:1})}<p>The agent set the Status. Like every change by an agent it is marked for Keep or Revert.</p></div>
+<div class="st"><b class="sb">3. The agent is done</b>${card(T,[`<span class="rev">${st('In review')}</span>`,ag('Thread','Completed','g')],{pg:1})}<p>The agent set the Status. Like every change by an agent it carries the Light seam until Keep or Revert.</p></div>
 <div class="st"><b class="sb">4. You decide</b>${card(T,[st('Done'),ag('Thread','Completed','g')],{pg:1})}<p>Move it to Done, or back to Ready and Assign again: the same thread goes on with the row as it is now.</p></div></div>`);
 
 const S7=[

@@ -1,6 +1,7 @@
 use serde::{Deserialize, Serialize};
 
-use crate::database_query::QueryRow;
+use crate::database::Database;
+use crate::database_query::{QueryRow, is_formula};
 use crate::{
     Cell, Failure, Field, FieldId, FieldKind, Formula, Operand, Reference, Resolve, Value,
     calculation,
@@ -46,6 +47,12 @@ pub(crate) fn fields(totals: &[FieldTotal]) -> Vec<FieldId> {
         }
     }
     fields
+}
+
+pub(crate) fn over_formula(database: &Database, totals: &[FieldTotal]) -> bool {
+    fields(totals)
+        .iter()
+        .any(|field| is_formula(database, field))
 }
 
 pub(crate) fn compute<R: QueryRow>(

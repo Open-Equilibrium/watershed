@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../rust/api/database.dart';
 import 'link_cells.dart';
+import 'lookup.dart';
 import 'pending_setup.dart';
 import 'table_data.dart';
 import 'workspace_state.dart';
@@ -21,7 +22,9 @@ class const LinkMenu({
 
 class _LinkMenuState() extends State<LinkMenu> {
   late String? _table = widget.field.link;
-  final _names = <String, String>{};
+  final _known = <String, LinkChoice>{};
+  var _search = '';
+  var _reads = 0;
 
   PendingSetup<BridgeCell?> get _cell =>
       widget.data.cell(widget.row, widget.field.id);
@@ -36,37 +39,37 @@ class _LinkMenuState() extends State<LinkMenu> {
 
   Future<void> _load() async {
     final table = _table;
+    final read = ++_reads;
     final choices = table == null
         ? [
             for (final known in (await widget.data.read(query(.tables))).tables)
-              (id: known.id, name: known.name),
+              (id: known.id, name: known.name, shownId: null),
           ]
         : await _rows(table);
     for (final choice in choices) {
-      _names[choice.id] = choice.name;
+      _known[choice.id] = choice;
     }
-    if (mounted) setState(() => _choices = choices);
+    if (mounted && read == _reads) setState(() => _choices = choices);
   }
 
   Future<List<LinkChoice>> _rows(String table) async {
-    final first = (await widget.data.read(query(.database, block: table)))
-        .database
-        ?.fields
-        .firstOrNull;
+    final database = (await widget.data.read(query(.database, block: table)))
+        .database;
     final rows = (await widget.data.read(
-      query(.rows, block: table, limit: 200),
+      query(
+        .rows,
+        block: table,
+        limit: 200,
+        search: _search.isEmpty ? null : _search,
+      ),
     )).rows;
+    final title = database?.fields.title?.id;
     return [
       for (final row in rows)
         (
           id: row.id,
-          name:
-              row.cells
-                  .where((cell) => cell.field == first?.id)
-                  .firstOrNull
-                  ?.value
-                  .text ??
-              '',
+          name: title == null ? '' : cellOf(row, title)?.text ?? '',
+          shownId: shownIdOf(row),
         ),
     ];
   }
@@ -74,6 +77,7 @@ class _LinkMenuState() extends State<LinkMenu> {
   void _chooseTable(String table) {
     _table = table;
     _choices = null;
+    _search = '';
     widget.data
         .write(
           widget.data.change(
@@ -104,7 +108,12 @@ class _LinkMenuState() extends State<LinkMenu> {
       files: const [],
       links: [
         ...others,
-        if (on) BridgeLinkedRow(id: id, name: _names[id] ?? ''),
+        if (on)
+          BridgeLinkedRow(
+            id: id,
+            name: _known[id]?.name ?? '',
+            shownId: _known[id]?.shownId,
+          ),
       ],
     );
     _cell
@@ -137,9 +146,18 @@ class _LinkMenuState() extends State<LinkMenu> {
           _chooseTable(id);
         }
       },
+      key: ValueKey(_table),
+      onClose: widget.done,
+      onSearch: linked
+          ? (text) {
+              _search = text.trim();
+              unawaited(_load());
+            }
+          : null,
       onChangeTable: linked
           ? () {
               _table = null;
+              _search = '';
               setState(() => _choices = null);
               unawaited(_load());
             }

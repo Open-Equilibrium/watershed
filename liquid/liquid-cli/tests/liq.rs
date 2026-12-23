@@ -116,6 +116,9 @@ fn refusals_and_limits() -> std::io::Result<()> {
     for cmd in COMMANDS {
         assert!(help.contains(cmd.usage) && topics.contains(cmd.usage));
     }
+    let usage = COMMANDS.iter().find(|cmd| cmd.name == "view rows").unwrap();
+    let topic = |name| topic_reference(name).unwrap().contains(usage.usage);
+    assert!(topic("tables") && !topic("workspace"));
     assert!(help.contains(&liquid_channel::app_limits_table()));
     let failure: Value = serde_json::from_slice(&home.liq("status").output()?.stdout)?;
     assert_eq!(failure["error"]["code"], "no_thread");
@@ -250,6 +253,8 @@ fn command_payloads_and_import_boundaries() -> std::io::Result<()> {
         "table read": ["T", {"table":"T"}],
         "table rows": ["T --where x=1 --sort y:desc --limit 3 --cursor c",
             {"table":"T","where":["x=1"],"sort":["y:desc"],"limit":3,"cursor":"c"}],
+        "view rows": ["V --tab Board --where x=1 --sort y:desc --limit 3 --cursor c",
+            {"view":"V","tab":"Board","where":["x=1"],"sort":["y:desc"],"limit":3,"cursor":"c"}],
         "row add": ["T --set x=1 --set y=2", {"table":"T","set":["x=1","y=2"]}],
         "row set": ["T R --set x=1", {"table":"T","row":"R","set":["x=1"]}],
         "row rm": ["T R", {"table":"T","row":"R"}],

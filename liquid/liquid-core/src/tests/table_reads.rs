@@ -206,7 +206,7 @@ fn groups_read_the_fields_of_their_tables_once() {
         };
         tasks.workspace.groups(&table, &query, by).unwrap();
         SCHEMAS.set(0);
-        let groups = tasks.workspace.groups(&table, &query, by).unwrap();
+        let groups = tasks.workspace.groups(&table, &query, by).unwrap().groups;
         assert!(groups.len() >= 50);
         SCHEMAS.get()
     };
@@ -275,12 +275,12 @@ fn a_window_shows_what_a_whole_read_shows_there() {
                     row.links[0]
                         .1
                         .iter()
-                        .all(|(_, name)| name.starts_with("Person"))
+                        .all(|person| person.name.starts_with("Person"))
                 );
             }
             let groups = |query: &RowQuery, tasks: &mut Tasks| {
                 let by = tasks.hours.clone();
-                tasks.workspace.groups(&table, query, &by).unwrap()
+                tasks.workspace.groups(&table, query, &by).unwrap().groups
             };
             let few = RowQuery {
                 start: 1,
