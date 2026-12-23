@@ -477,7 +477,7 @@ class WorkspaceState(
 
   Future<void> _readReviews() async {
     final read = await _pending();
-    if (!_disposed) reviews.value = read;
+    if (!_disposed) reviews.value = [...read];
   }
 
   Future<void> keep(List<String> actions) => track(_keep(actions));
