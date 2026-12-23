@@ -198,8 +198,8 @@ impl<S: Store> Workspace<S> {
             host_name: String::new(),
             thread: thread.to_owned(),
         };
-        let known = self.agent_grant(&agent_grant::key(host, thread))?;
-        if known.is_some_and(|grant| grant.link.is_some()) {
+        let live = self.live_agent_grant(&agent_grant::key(host, thread))?;
+        if live.is_some_and(|grant| grant.link.is_some()) {
             return Err(no_access());
         }
         match self.authority(&actor) {

@@ -6,7 +6,8 @@ use Template::{CanEdit, CanManage, CanView};
 use common::*;
 use liquid_channel::{COMMANDS, Failure};
 use liquid_core::{
-    AgentProfileId, GrantState, Mutation, OTHER_AGENTS, Origin, Permission, Template, actor_label,
+    AgentProfileId, GrantState, Lister, Mutation, OTHER_AGENTS, Origin, Permission, Template,
+    actor_label,
 };
 use serde_json::{Value, json};
 
@@ -157,18 +158,18 @@ fn ending_missing_threads_preserves_newer_live_and_time_limited_grants() {
         allow_grant(&mut w, thread, CanEdit, None, expires);
     }
     assert!(
-        w.end_ended_agent_grants(0, "desk", None, &[])
+        w.end_ended_agent_grants(0, Lister::Here("desk"), &[])
             .unwrap()
             .is_empty()
     );
     let live = ["live".into()];
     assert_eq!(
-        w.end_ended_agent_grants(i64::MAX, "desk", None, &live)
+        w.end_ended_agent_grants(i64::MAX, Lister::Here("desk"), &live)
             .unwrap(),
         ["gone"]
     );
     assert!(
-        w.end_ended_agent_grants(i64::MAX, "desk", None, &live)
+        w.end_ended_agent_grants(i64::MAX, Lister::Here("desk"), &live)
             .unwrap()
             .is_empty()
     );
@@ -207,7 +208,7 @@ fn a_grant_counts_only_on_the_agent_host_it_was_given_on() {
         ]
     );
     assert!(
-        w.end_ended_agent_grants(i64::MAX, "laptop", None, &[])
+        w.end_ended_agent_grants(i64::MAX, Lister::Here("laptop"), &[])
             .unwrap()
             .is_empty(),
         "a listing of one host ends no grant of another"
@@ -312,7 +313,7 @@ fn a_listing_of_one_host_ends_only_its_own_grant_of_a_shared_thread_id() {
         apply(&mut w, allow).unwrap();
     }
     let ended = w
-        .end_ended_agent_grants(i64::MAX, "laptop", None, &[])
+        .end_ended_agent_grants(i64::MAX, Lister::Here("laptop"), &[])
         .unwrap();
     assert_eq!(ended, ["t"]);
     let grants = w.agent_grants().unwrap();

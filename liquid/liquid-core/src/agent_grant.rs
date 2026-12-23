@@ -72,10 +72,36 @@ pub struct AgentGrant {
     pub state: GrantState,
 }
 
+impl AgentGrant {
+    pub(crate) fn live(&self, now: i64) -> bool {
+        self.state == GrantState::Allowed
+            && !self.host.is_empty()
+            && self.role.is_some()
+            && self.expires.is_none_or(|at| at > now)
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct HostLink {
     pub(crate) id: String,
     pub(crate) name: String,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub enum Lister<'a> {
+    Here(&'a str),
+    Over(&'a str),
+}
+
+impl Lister<'_> {
+    fn lists(&self, grant: &AgentGrant) -> bool {
+        match self {
+            Self::Here(host) => {
+                grant.link.is_none() && grant.host == *host && grant.expires.is_none()
+            }
+            Self::Over(link) => grant.link.as_deref() == Some(link),
+        }
+    }
 }
 
 pub(crate) enum Through<'a> {
@@ -139,35 +165,32 @@ impl<S: Store> Workspace<S> {
     pub fn end_ended_agent_grants(
         &mut self,
         listed_at: i64,
-        host: &str,
-        link: Option<&str>,
+        lister: Lister<'_>,
         live: &[String],
     ) -> Result<Vec<String>, Error> {
-        let ended: Vec<String> = self
+        let ended: Vec<_> = self
             .agent_grants()?
             .into_iter()
             .filter(|grant| {
                 grant.state == GrantState::Allowed
-                    && grant.host == host
-                    && grant.link.as_deref() == link
-                    && (link.is_some() || grant.expires.is_none())
+                    && lister.lists(grant)
                     && grant.allowed.is_some_and(|at| at < listed_at)
                     && !live.contains(&grant.thread)
             })
-            .map(|grant| grant.thread)
+            .map(|grant| (grant.host, grant.thread))
             .collect();
         let owner = self.owner().clone();
-        for thread in &ended {
+        for (host, thread) in &ended {
             self.apply(Request {
                 actor: Actor::Person(owner.clone()),
                 origin: Origin::Ui,
                 mutation: Mutation::RevokeAgentGrant {
-                    host: host.to_owned(),
+                    host: host.clone(),
                     thread: thread.clone(),
                 },
             })?;
         }
-        Ok(ended)
+        Ok(ended.into_iter().map(|(_, thread)| thread).collect())
     }
 
     pub(crate) fn agent_grant(&mut self, key: &str) -> Result<Option<AgentGrant>, Error> {
@@ -183,12 +206,7 @@ impl<S: Store> Workspace<S> {
 
     pub(crate) fn live_agent_grant(&mut self, key: &str) -> Result<Option<AgentGrant>, Error> {
         let now = now_ms();
-        Ok(self.agent_grant(key)?.filter(|grant| {
-            grant.state == GrantState::Allowed
-                && !grant.host.is_empty()
-                && grant.role.is_some()
-                && grant.expires.is_none_or(|at| at > now)
-        }))
+        Ok(self.agent_grant(key)?.filter(|grant| grant.live(now)))
     }
 
     pub(crate) fn write_agent_grant(

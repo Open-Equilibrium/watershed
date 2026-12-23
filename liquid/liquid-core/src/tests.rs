@@ -79,6 +79,7 @@ fn text_of<S: Store>(
     Some(lines.join("\n"))
 }
 
+mod agent_link;
 #[path = "../tests/common/before.rs"]
 mod before;
 mod commands;

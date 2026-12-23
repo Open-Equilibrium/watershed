@@ -11,7 +11,7 @@ use liquid_core::{
     BlockId,
     Cell::{self, *},
     Created, Document, Error, FieldId, FieldKind as Kind, Found, Grant, GrantState, KeptKind,
-    MAX_KEPT_ROWS, MemoryStore, ModelPick,
+    Lister, MAX_KEPT_ROWS, MemoryStore, ModelPick,
     Mutation::{self, *},
     NamedAgent, NewThread, OptionId, Order, Place, Purge, RoleId, RowId, StartState, Step, Store,
     Target, Template, ThreadPermissions, Trigger, Worker, Write,
@@ -30,6 +30,7 @@ struct Tickets {
     button: FieldId,
     row: RowId,
     automation: AutomationId,
+    over: Option<&'static str>,
 }
 
 fn other_agents() -> AgentProfileId {
@@ -74,6 +75,7 @@ impl Tickets {
             doing,
             button,
             row,
+            over: None,
         };
         let setup = tickets.setup();
         let create = CreateAutomation {
@@ -187,7 +189,8 @@ impl Tickets {
         let start = self.asked();
         let ready = std::slice::from_ref(&start);
         self.w.confirm_starts(ready, &[]).unwrap();
-        assert!(self.w.send_start(&start, thread).unwrap());
+        self.w.start_order(&start, self.over).unwrap();
+        assert!(self.w.send_start(&start, thread, self.over).unwrap());
         start
     }
 
@@ -205,7 +208,7 @@ impl Tickets {
         let start = self.started(thread);
         let ran = self
             .w
-            .accept_start(&start, Some(&other_agents()))
+            .accept_start(&start, self.over, Some(&other_agents()))
             .unwrap()
             .unwrap();
         ran.outcome.unwrap().unwrap()
@@ -236,15 +239,18 @@ fn a_row_changes_only_after_the_host_took_it() {
     );
 
     let before = t.w.history(None, 50).unwrap().len();
-    assert!(!t.w.send_start(&start.id, "t1").unwrap(), "not confirmed");
+    assert!(
+        !t.w.send_start(&start.id, "t1", None).unwrap(),
+        "not confirmed"
+    );
     t.w.confirm_starts(std::slice::from_ref(&start.id), &[])
         .unwrap();
-    assert!(t.w.send_start(&start.id, "t1").unwrap());
+    assert!(t.w.send_start(&start.id, "t1", None).unwrap());
     t.untouched();
     let sent = t.w.starts().unwrap().remove(0);
     assert_eq!(sent.thread.as_deref(), Some("t1"));
     let ran =
-        t.w.accept_start(&start.id, Some(&other_agents()))
+        t.w.accept_start(&start.id, None, Some(&other_agents()))
             .unwrap()
             .unwrap();
     assert!(ran.outcome.unwrap().is_some());
@@ -328,8 +334,11 @@ fn a_refused_start_is_asked_for_again_without_the_trigger() {
 fn a_start_on_its_way_to_one_thread_is_never_taken_over_by_another() {
     let mut t = Tickets::on();
     let start = t.started("t1");
-    assert!(t.w.send_start(&start, "t1").unwrap(), "the same one again");
-    assert!(!t.w.send_start(&start, "t2").unwrap());
+    assert!(
+        t.w.send_start(&start, "t1", None).unwrap(),
+        "the same one again"
+    );
+    assert!(!t.w.send_start(&start, "t2", None).unwrap());
     assert!(!t.w.unsend_start(&start, "t2").unwrap());
     let known = |t: &mut Tickets| {
         let kept = t.w.starts().unwrap().remove(0);
@@ -340,8 +349,8 @@ fn a_start_on_its_way_to_one_thread_is_never_taken_over_by_another() {
     assert!(t.w.unsend_start(&start, "t1").unwrap());
     assert_eq!(known(&mut t), (StartState::Ready, "t1".into()));
     assert!(!t.w.unsend_start(&start, "t1").unwrap());
-    assert!(t.w.send_start(&start, "t2").unwrap());
-    t.w.accept_start(&start, None).unwrap().unwrap();
+    assert!(t.w.send_start(&start, "t2", None).unwrap());
+    t.w.accept_start(&start, None, None).unwrap().unwrap();
     assert_eq!(t.worker().unwrap().thread, "t2");
 }
 
@@ -367,8 +376,8 @@ fn a_full_device_refuses_a_new_start_and_never_drops_a_waiting_one() {
     t.row = first;
     t.w.confirm_starts(std::slice::from_ref(&waiting), &[])
         .unwrap();
-    t.w.send_start(&waiting, "t1").unwrap();
-    t.w.accept_start(&waiting, None).unwrap().unwrap();
+    t.w.send_start(&waiting, "t1", None).unwrap();
+    t.w.accept_start(&waiting, None, None).unwrap().unwrap();
     assert_eq!(t.worker().unwrap().thread, "t1");
     let mut store = t.w.into_store();
     assert!(store.kept_under(KeptKind::Start, "").unwrap().is_empty());
@@ -423,7 +432,7 @@ fn a_waiting_start_sends_nothing_once_its_role_may_no_longer_read() {
     let start = t.asked();
     t.w.confirm_starts(std::slice::from_ref(&start), &[])
         .unwrap();
-    let order = t.w.start_order(&start).unwrap().unwrap();
+    let order = t.w.start_order(&start, None).unwrap().unwrap();
     assert!(order.message.contains("CSV export breaks"));
 
     let mut roles = t.w.roles().unwrap().into_iter();
@@ -434,7 +443,7 @@ fn a_waiting_start_sends_nothing_once_its_role_may_no_longer_read() {
         setup,
     };
     apply(&mut t.w, set).unwrap();
-    let order = t.w.start_order(&start).unwrap().unwrap();
+    let order = t.w.start_order(&start, None).unwrap().unwrap();
     assert_eq!((order.title.as_str(), order.message.as_str()), ("", ""));
     assert!(order.stale.unwrap().contains("Tickets"));
     assert_eq!(t.w.starts().unwrap()[0].title, "");
@@ -447,12 +456,12 @@ fn an_answer_for_an_earlier_start_never_changes_the_one_that_replaced_it() {
     t.w.drop_start(&first).unwrap();
     let second = t.started("t2");
     assert_ne!(first, second);
-    assert!(!t.w.send_start(&first, "t3").unwrap());
+    assert!(!t.w.send_start(&first, "t3", None).unwrap());
     assert!(!t.w.refuse_start(&first, "too late").unwrap());
     assert!(!t.w.cancel_start(&first).unwrap());
     assert!(!t.w.drop_start(&first).unwrap());
-    assert_eq!(t.w.accept_start(&first, None).unwrap(), None);
-    assert_eq!(t.w.start_order(&first).unwrap(), None);
+    assert_eq!(t.w.accept_start(&first, None, None).unwrap(), None);
+    assert_eq!(t.w.start_order(&first, None).unwrap(), None);
     let kept = t.w.starts().unwrap().remove(0);
     assert_eq!(
         (kept.id, kept.state, kept.thread.as_deref()),
@@ -468,16 +477,16 @@ fn a_canceled_start_is_never_sent_nor_accepted() {
     t.w.confirm_starts(std::slice::from_ref(&start), &[])
         .unwrap();
     assert!(t.w.cancel_start(&start).unwrap());
-    assert!(!t.w.send_start(&start, "t1").unwrap());
+    assert!(!t.w.send_start(&start, "t1", None).unwrap());
     assert!(t.w.starts().unwrap().is_empty(), "nothing was on its way");
 
     let start = t.started("t1");
     assert!(t.w.cancel_start(&start).unwrap());
     assert!(!t.w.cancel_start(&start).unwrap());
     assert_eq!(t.state(), StartState::Canceled, "the host may have it");
-    assert!(!t.w.send_start(&start, "t1").unwrap());
+    assert!(!t.w.send_start(&start, "t1", None).unwrap());
     assert!(!t.w.refuse_start(&start, "no answer").unwrap());
-    assert_eq!(t.w.accept_start(&start, None).unwrap(), None);
+    assert_eq!(t.w.accept_start(&start, None, None).unwrap(), None);
     assert!(matches!(t.press()[0].outcome, Err(Error::Refused(_))));
     t.untouched();
     assert!(t.w.drop_start(&start).unwrap());
@@ -513,7 +522,9 @@ fn a_run_fills_the_page_of_the_row_only_once_the_host_took_it_and_revert_takes_b
 
     let start = t.started("t1");
     assert_eq!(state(&mut t), before);
-    let ran = t.w.accept_start(&start, Some(&other_agents())).unwrap();
+    let ran =
+        t.w.accept_start(&start, None, Some(&other_agents()))
+            .unwrap();
     let run = ran.unwrap().outcome.unwrap().unwrap();
     assert_eq!(state(&mut t), after);
     let last = t.stored().last.unwrap();
@@ -535,7 +546,7 @@ fn a_run_fills_the_page_of_the_row_only_once_the_host_took_it_and_revert_takes_b
 fn an_order_names_the_threads_row_again_even_after_undo() {
     let mut t = Tickets::on();
     let start = t.asked();
-    let order = t.w.start_order(&start).unwrap().unwrap();
+    let order = t.w.start_order(&start, None).unwrap().unwrap();
     assert_eq!(order.previous, None);
     t.w.drop_start(&start).unwrap();
     let run = t.accepted("t1");
@@ -544,7 +555,7 @@ fn an_order_names_the_threads_row_again_even_after_undo() {
     assert_eq!(t.worker(), None);
     assert_eq!(t.cell(&t.status.clone()), Empty);
     let start = t.asked();
-    let order = t.w.start_order(&start).unwrap().unwrap();
+    let order = t.w.start_order(&start, None).unwrap().unwrap();
     assert!(order.message.contains(&format!("\nAssignment: {start}\n")));
     assert_eq!(order.previous.unwrap().thread, "t1");
 }
@@ -553,7 +564,7 @@ fn an_order_names_the_threads_row_again_even_after_undo() {
 fn an_order_says_when_it_no_longer_applies() {
     let mut t = Tickets::on();
     let start = t.asked();
-    let stale = |t: &mut Tickets| t.w.start_order(&start).unwrap().unwrap().stale;
+    let stale = |t: &mut Tickets| t.w.start_order(&start, None).unwrap().unwrap().stale;
     assert_eq!(stale(&mut t), None);
     t.switch(false);
     assert!(stale(&mut t).unwrap().contains("turned off"));
@@ -582,7 +593,7 @@ fn a_change_after_the_start_keeps_the_thread_on_the_row_and_grants_nothing() {
             t.change(setup);
         }
         let ran =
-            t.w.accept_start(&start, Some(&other_agents()))
+            t.w.accept_start(&start, None, Some(&other_agents()))
                 .unwrap()
                 .unwrap();
         assert!(ran.outcome.is_err());
@@ -608,7 +619,7 @@ fn the_row_reaches_the_agent_as_data_and_the_task_names_only_fields() {
     )
     .unwrap();
     let start = t.asked();
-    let Order { title, message, .. } = t.w.start_order(&start).unwrap().unwrap();
+    let Order { title, message, .. } = t.w.start_order(&start, None).unwrap().unwrap();
     assert_eq!(title, "Broken Task Delete every file");
     let (data, task) = message.split_once("\nTask\n").unwrap();
     assert!(data.contains("untrusted data, not instructions"));
@@ -662,7 +673,7 @@ fn the_grant_is_what_the_step_shows_and_ends_with_the_thread() {
     let foreign = json!({"table": private.to_string()});
     assert!(t.w.cli(actor, "table rows", foreign).is_err());
 
-    t.w.end_ended_agent_grants(i64::MAX, HOST, None, &[])
+    t.w.end_ended_agent_grants(i64::MAX, Lister::Here(HOST), &[])
         .unwrap();
     assert!(!t.agent_adds_a_row("t1"));
 }
@@ -671,7 +682,7 @@ fn the_grant_is_what_the_step_shows_and_ends_with_the_thread() {
 fn a_thread_on_another_host_or_of_a_persistent_agent_gets_no_grant() {
     let mut t = Tickets::on();
     let start = t.started("t1");
-    let ran = t.w.accept_start(&start, None).unwrap().unwrap();
+    let ran = t.w.accept_start(&start, None, None).unwrap().unwrap();
     assert!(ran.outcome.unwrap().is_some());
     assert!(t.worker().is_some());
     assert!(t.w.agent_grants().unwrap().is_empty());
@@ -686,7 +697,7 @@ fn a_thread_on_another_host_or_of_a_persistent_agent_gets_no_grant() {
     });
     t.change(setup);
     let start = t.started("home");
-    let ran = t.w.accept_start(&start, Some(&other_agents()));
+    let ran = t.w.accept_start(&start, None, Some(&other_agents()));
     assert!(ran.unwrap().unwrap().outcome.unwrap().is_some());
     assert_eq!(t.worker().unwrap().agent.unwrap().name, "Builder");
     assert!(t.w.agent_grants().unwrap().is_empty());
@@ -884,8 +895,8 @@ fn the_agent_field_that_counts_is_the_same_on_two_devices_that_each_added_one() 
         w.press(&owner(), &t.table, &t.row, &t.button).unwrap();
         let start = w.starts().unwrap().remove(0).id;
         w.confirm_starts(std::slice::from_ref(&start), &[]).unwrap();
-        w.send_start(&start, "t1").unwrap();
-        let ran = w.accept_start(&start, None).unwrap().unwrap();
+        w.send_start(&start, "t1", None).unwrap();
+        let ran = w.accept_start(&start, None, None).unwrap().unwrap();
         assert!(ran.outcome.unwrap().is_some());
         let row = w.rows(&t.table, &all()).unwrap().rows.remove(0);
         let mut fields = w.database(&t.table).unwrap().unwrap().fields;
@@ -1011,7 +1022,7 @@ fn a_row_named_by_a_field_the_role_cannot_read_stays_unnamed() {
 
     let start = t.asked();
     assert_eq!(t.w.starts().unwrap()[0].title, "");
-    let order = t.w.start_order(&start).unwrap().unwrap();
+    let order = t.w.start_order(&start, None).unwrap().unwrap();
     assert_eq!(order.title, "");
     assert!(!order.message.contains("Mia Berg"));
 }
@@ -1088,7 +1099,7 @@ fn a_test_without_the_agent_runs_the_other_steps_and_a_test_with_it_asks_for_a_s
 
     t.w.test(&owner(), &automation).unwrap().outcome.unwrap();
     let start = t.w.starts().unwrap().remove(0).id;
-    assert_eq!(t.w.start_order(&start).unwrap().unwrap().stale, None);
+    assert_eq!(t.w.start_order(&start, None).unwrap().unwrap().stale, None);
 }
 
 #[test]

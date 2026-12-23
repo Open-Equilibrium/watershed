@@ -307,7 +307,10 @@ impl<S: Store> Workspace<S> {
         let (at, _) = automation.setup.assign_step().ok_or(Error::NotFound)?;
         self.rehearse(&automation, &table, &row, at, |this| {
             let title = this.title_for(&automation.role, &table, &row)?;
-            Ok((title, this.assign_message(&automation, &table, &row, "")?))
+            let host = automation.setup.assigns().map(|assign| &*assign.host);
+            let liq = this.liq_on(host.unwrap_or_default())?;
+            let message = this.assign_message(&automation, &table, &row, "", liq.as_deref())?;
+            Ok((title, message))
         })
     }
 
@@ -317,6 +320,7 @@ impl<S: Store> Workspace<S> {
         table: &BlockId,
         row: &RowId,
         message: &str,
+        liq: Option<&str>,
     ) -> Result<String, Error> {
         let assign = automation.setup.assigns().ok_or(Error::NotFound)?;
         let database = self.database(table)?.ok_or(Error::NotFound)?;
@@ -348,7 +352,7 @@ impl<S: Store> Workspace<S> {
             text.push_str(&format!("Assignment: {message}\n"));
         }
         if assign.access().is_some()
-            && let Some(liq) = self.liq_on(&assign.host)?
+            && let Some(liq) = liq
         {
             text.push_str(&format!(
                 "\nWorkspace\nThe person lets this thread use their Liquid Workspace. \

@@ -805,8 +805,8 @@ fn a_draft_leaves_the_agent_field_of_an_assigning_automation() {
         row(w, &habits);
         let start = w.starts().unwrap().remove(0).id;
         w.confirm_starts(std::slice::from_ref(&start), &[]).unwrap();
-        w.send_start(&start, thread).unwrap();
-        let ran = w.accept_start(&start, None).unwrap().unwrap();
+        w.send_start(&start, thread, None).unwrap();
+        let ran = w.accept_start(&start, None, None).unwrap().unwrap();
         ran.outcome.unwrap().unwrap();
         let rows = w.rows(&habits, &all()).unwrap().rows;
         rows.last().unwrap().cell(&before.id).cloned()

@@ -7,6 +7,7 @@ use visible_text::hides_in_name;
 use crate::agent::OTHER_AGENTS;
 use crate::agent_grant::{self, HostLink};
 use crate::automation::encode;
+use crate::clock::now_ms;
 use crate::store::{KeptKind, Store, Write};
 use crate::{Actor, AgentProfileId, Error, GrantState, Mutation, Origin, Request, Workspace};
 
@@ -25,15 +26,40 @@ pub struct HeldLink {
     pub link: String,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LinkedHost {
+    pub id: String,
+    pub name: String,
+    pub address: String,
+    pub linked: bool,
+}
+
 #[derive(PartialEq, Eq, Serialize, Deserialize)]
 enum Linked {
     Here,
     To {
         link: String,
         address: String,
+        name: String,
         liq: Option<String>,
     },
-    Before,
+    Before {
+        address: String,
+        name: String,
+    },
+}
+
+impl Linked {
+    fn over(&self, link: &str) -> bool {
+        matches!(self, Self::To { link: known, .. } if known == link)
+    }
+
+    fn ended(self) -> Self {
+        match self {
+            Self::To { address, name, .. } => Self::Before { address, name },
+            known => known,
+        }
+    }
 }
 
 pub fn link_of(token: &str) -> String {
@@ -52,20 +78,23 @@ fn read(kept: &str) -> Result<Linked, Error> {
 }
 
 fn usable(liq: &&str) -> bool {
-    liq.len() <= MAX_LIQ_PATH && !liq.contains(|letter| letter == '"' || hides_in_name(letter))
+    !liq.trim().is_empty()
+        && liq.len() <= MAX_LIQ_PATH
+        && !liq.contains(|letter| letter == '"' || hides_in_name(letter))
+}
+
+fn keep_link(host: String, known: Option<&Linked>) -> Result<Write, Error> {
+    Ok(Write::Keep {
+        kind: KeptKind::Link,
+        id: host,
+        value: known.map(encode).transpose()?,
+    })
 }
 
 impl<S: Store> Workspace<S> {
     fn linked(&mut self, host: &str) -> Result<Option<Linked>, Error> {
         let kept = self.store.kept(KeptKind::Link, host)?;
         kept.as_deref().map(read).transpose()
-    }
-
-    pub fn host_link(&mut self, host: &str) -> Result<Option<String>, Error> {
-        Ok(match self.linked(host)? {
-            Some(Linked::To { link, .. }) => Some(link),
-            _ => None,
-        })
     }
 
     pub(crate) fn liq_on(&mut self, host: &str) -> Result<Option<String>, Error> {
@@ -79,31 +108,45 @@ impl<S: Store> Workspace<S> {
         &mut self,
         host: &str,
         held: &HeldLink,
+        name: &str,
         liq: Option<&str>,
     ) -> Result<bool, Error> {
-        let known = self.linked(host)?;
-        match &known {
+        match self.linked(host)? {
             Some(Linked::Here) => return Ok(false),
-            Some(Linked::To { link, .. }) if *link != held.link => return Ok(false),
+            Some(known @ Linked::To { .. }) if !known.over(&held.link) => return Ok(false),
             _ => {}
         }
+        let mut writes = self.unlinking(&held.link, Some(host))?;
         let now = Linked::To {
             link: held.link.clone(),
             address: held.address.clone(),
+            name: crate::assign::plain(name),
             liq: liq.filter(usable).map(str::to_owned),
         };
-        if known.as_ref() != Some(&now) {
-            self.keep_link(host, Some(&now))?;
+        if self.linked(host)?.as_ref() != Some(&now) {
+            writes.push(keep_link(host.to_owned(), Some(&now))?);
         }
+        self.keep_links(&writes)?;
         Ok(true)
     }
 
-    fn keep_link(&mut self, host: &str, known: Option<&Linked>) -> Result<(), Error> {
-        self.store.migrate(&[Write::Keep {
-            kind: KeptKind::Link,
-            id: host.to_owned(),
-            value: known.map(encode).transpose()?,
-        }])
+    fn unlinking(&mut self, link: &str, except: Option<&str>) -> Result<Vec<Write>, Error> {
+        let links = self.links()?.into_iter();
+        let elsewhere = links.filter(|(id, known)| Some(id.as_str()) != except && known.over(link));
+        let writes: Vec<Write> = elsewhere
+            .map(|(id, known)| keep_link(id, Some(&known.ended())))
+            .collect::<Result<_, _>>()?;
+        if !writes.is_empty() {
+            self.end_link(link)?;
+        }
+        Ok(writes)
+    }
+
+    fn keep_links(&mut self, writes: &[Write]) -> Result<(), Error> {
+        match writes {
+            [] => Ok(()),
+            writes => self.store.migrate(writes),
+        }
     }
 
     fn links(&mut self) -> Result<Vec<(String, Linked)>, Error> {
@@ -114,19 +157,32 @@ impl<S: Store> Workspace<S> {
     }
 
     pub fn local_host(&mut self, host: &str) -> Result<bool, Error> {
-        let claimed = match self.linked(host)? {
-            Some(Linked::Here) => return Ok(false),
-            Some(Linked::To { link, .. }) => Some(link),
-            _ => None,
+        let known = self.linked(host)?;
+        if known == Some(Linked::Here) {
+            return Ok(false);
+        }
+        let claimed = match known {
+            Some(Linked::To { link, .. }) => {
+                self.end_link(&link)?;
+                true
+            }
+            _ => false,
         };
+        let mut writes = vec![keep_link(host.to_owned(), Some(&Linked::Here))?];
         for (id, known) in self.links()? {
             if known == Linked::Here {
-                self.keep_link(&id, None)?;
+                writes.push(keep_link(id, None)?);
             }
         }
-        let ended = claimed.map(|link| self.end_link(&link)).transpose()?;
-        self.keep_link(host, Some(&Linked::Here))?;
-        Ok(ended.unwrap_or_default())
+        self.keep_links(&writes)?;
+        Ok(claimed)
+    }
+
+    pub fn this_computer(&mut self) -> Result<Option<String>, Error> {
+        let mut links = self.links()?.into_iter();
+        Ok(links
+            .find(|(_, known)| *known == Linked::Here)
+            .map(|(id, _)| id))
     }
 
     pub fn held_links(&mut self) -> Result<Vec<HeldLink>, Error> {
@@ -139,26 +195,32 @@ impl<S: Store> Workspace<S> {
             .collect())
     }
 
-    pub fn hosts_linked_before(&mut self) -> Result<Vec<String>, Error> {
+    pub fn linked_hosts(&mut self) -> Result<Vec<LinkedHost>, Error> {
         let links = self.links()?.into_iter();
         Ok(links
-            .filter(|(_, known)| *known == Linked::Before)
-            .map(|(host, _)| host)
+            .filter_map(|(id, known)| {
+                let linked = matches!(known, Linked::To { .. });
+                match known {
+                    Linked::Here => None,
+                    Linked::To { address, name, .. } | Linked::Before { address, name } => {
+                        Some(LinkedHost {
+                            id,
+                            name,
+                            address,
+                            linked,
+                        })
+                    }
+                }
+            })
             .collect())
     }
 
     pub fn unlink_host(&mut self, gone: &str) -> Result<(), Error> {
-        for (id, known) in self.links()? {
-            if matches!(&known, Linked::To { link, .. } if link == gone) {
-                self.end_link(gone)?;
-                self.keep_link(&id, Some(&Linked::Before))?;
-            }
-        }
-        Ok(())
+        let writes = self.unlinking(gone, None)?;
+        self.keep_links(&writes)
     }
 
-    fn end_link(&mut self, link: &str) -> Result<bool, Error> {
-        let mut ended = false;
+    fn end_link(&mut self, link: &str) -> Result<(), Error> {
         for grant in self.agent_grants()? {
             if grant.state != GrantState::Allowed || grant.link.as_deref() != Some(link) {
                 continue;
@@ -172,16 +234,16 @@ impl<S: Store> Workspace<S> {
                     thread: grant.thread,
                 },
             })?;
-            ended = true;
         }
-        Ok(ended)
+        Ok(())
     }
 
     pub fn linked_agent_actor(&mut self, link: &str, thread: &str) -> Result<Actor, Failure> {
         let grants = self.agent_grants()?;
-        let grant = grants
-            .into_iter()
-            .find(|grant| grant.thread == thread && grant.link.as_deref() == Some(link));
+        let now = now_ms();
+        let grant = grants.into_iter().find(|grant| {
+            grant.thread == thread && grant.link.as_deref() == Some(link) && grant.live(now)
+        });
         if let Some(grant) = grant {
             let actor = Actor::Agent {
                 profile: AgentProfileId::new(OTHER_AGENTS),
@@ -208,31 +270,33 @@ impl<S: Store> Workspace<S> {
         name: &str,
         link: &str,
     ) -> Result<Option<HostLink>, Error> {
-        let current = self.link_with_liq(host)?.filter(|known| known == link);
-        Ok(current.map(|id| HostLink {
-            id,
+        Ok(self.liq_over(host, link)?.map(|_| HostLink {
+            id: link.to_owned(),
             name: crate::assign::plain(name),
         }))
     }
 
-    fn link_with_liq(&mut self, host: &str) -> Result<Option<String>, Error> {
+    pub(crate) fn liq_over(&mut self, host: &str, link: &str) -> Result<Option<String>, Error> {
         Ok(match self.linked(host)? {
             Some(Linked::To {
-                link, liq: Some(_), ..
-            }) => Some(link),
+                link: known, liq, ..
+            }) if known == link => liq,
             _ => None,
         })
     }
 
-    pub(crate) fn passes_calls(&mut self, host: &str, thread: Option<&str>) -> Result<bool, Error> {
-        let Some(link) = self.link_with_liq(host)? else {
-            return Ok(false);
-        };
-        let Some(thread) = thread else {
-            return Ok(true);
-        };
+    pub(crate) fn holds(&mut self, host: &str, link: &str) -> Result<bool, Error> {
+        Ok(self.linked(host)?.is_some_and(|known| known.over(link)))
+    }
+
+    pub(crate) fn granted_over(
+        &mut self,
+        host: &str,
+        thread: &str,
+        link: &str,
+    ) -> Result<bool, Error> {
         let grant = self.agent_grant(&agent_grant::key(host, thread))?;
-        Ok(grant.is_some_and(|grant| grant.link == Some(link)))
+        Ok(grant.is_some_and(|grant| grant.link.as_deref() == Some(link)))
     }
 }
 
