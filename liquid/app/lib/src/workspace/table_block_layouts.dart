@@ -13,8 +13,12 @@ extension _TableBlockLayouts on _TableBlockState {
 
   Future<void> _addDateField() async {
     try {
-      final added = await _addFieldWrite('Date', .date);
-      _setDate(added.field);
+      final joined = _joinedNow;
+      _setDate(
+        joined == null
+            ? (await _addFieldWrite('Date', .date)).field
+            : await joined.addEverywhere('Date', .date),
+      );
     } on Object {
       return;
     }
@@ -82,22 +86,24 @@ extension _TableBlockLayouts on _TableBlockState {
   );
 
   TableData _data(BridgeDatabase database, NumberFormat numbers, String days) =>
-      TableData(
-        widget.views,
-        _block,
-        database: database,
-        numbers: numbers,
-        days: days,
-      );
+      _joined == null
+      ? TableData(
+          widget.views,
+          _block,
+          database: database,
+          numbers: numbers,
+          days: days,
+        )
+      : _joinedOf(_joined!, numbers, days);
 
   Future<void> _addGroupField() async {
+    const values = ['Not started', 'In progress', 'Done'];
     try {
+      if (_joinedNow case final joined?) {
+        return _setGroup(await joined.addEverywhere('Status', .select, values));
+      }
       final added = await _addFieldWrite('Status', .select);
-      for (final (color, name) in [
-        'Not started',
-        'In progress',
-        'Done',
-      ].indexed) {
+      for (final (color, name) in values.indexed) {
         await _table.write(
           _table.change(
             .addOption,
@@ -122,9 +128,22 @@ extension _TableBlockLayouts on _TableBlockState {
             .firstOrNull ??
         (_tab.layout == .board
             ? database.fields
-                  .where((field) => field.kind == .select)
+                  .where(
+                    (field) => field.kind == .select && field.id != tableColumn,
+                  )
                   .firstOrNull
             : null);
+  }
+
+  BridgeField? _subGroupOf(BridgeDatabase database) {
+    final group = _tab.layout == .calendar ? null : _groupOf(database);
+    final sub = database.fields.byId(_tab.subGroup);
+    return group == null ||
+            sub == null ||
+            sub.id == group.id ||
+            !groupable.contains(sub.kind)
+        ? null
+        : sub;
   }
 
   BridgeField? _dateOf(BridgeDatabase database) {

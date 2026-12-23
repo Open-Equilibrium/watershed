@@ -10,7 +10,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'section.dart';
 import 'workspace.dart';
 
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
 
 String markdownOf({required List<BridgeParagraph> paragraphs}) =>
     RustLib.instance.api.crateApiMarkdownMarkdownOf(paragraphs: paragraphs);
@@ -23,6 +23,14 @@ List<BridgePasted> chatMarkdown({required String text}) =>
 
 Uint32List chatMarkdownTasks({required String text}) =>
     RustLib.instance.api.crateApiMarkdownChatMarkdownTasks(text: text);
+
+// Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<BridgeGrowingMarkdown>>
+abstract class BridgeGrowingMarkdown implements RustOpaqueInterface {
+  List<BridgeMarkdownPatch> add({required String piece});
+
+  factory BridgeGrowingMarkdown() =>
+      RustLib.instance.api.crateApiMarkdownBridgeGrowingMarkdownNew();
+}
 
 class BridgeExport {
   final List<BridgeMarkdownFile> files;
@@ -78,12 +86,37 @@ class BridgeMarkdownFile {
           text == other.text;
 }
 
+class BridgeMarkdownPatch {
+  final int at;
+  final int removed;
+  final List<BridgePasted> blocks;
+
+  const BridgeMarkdownPatch({
+    required this.at,
+    required this.removed,
+    required this.blocks,
+  });
+
+  @override
+  int get hashCode => at.hashCode ^ removed.hashCode ^ blocks.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeMarkdownPatch &&
+          runtimeType == other.runtimeType &&
+          at == other.at &&
+          removed == other.removed &&
+          blocks == other.blocks;
+}
+
 class BridgePasted {
   final BridgePastedKind kind;
   final BridgeParagraph paragraph;
   final String language;
   final String text;
   final String? source;
+  final bool closed;
 
   const BridgePasted({
     required this.kind,
@@ -91,6 +124,7 @@ class BridgePasted {
     required this.language,
     required this.text,
     this.source,
+    this.closed = true,
   });
 
   @override
@@ -99,7 +133,8 @@ class BridgePasted {
       paragraph.hashCode ^
       language.hashCode ^
       text.hashCode ^
-      source.hashCode;
+      source.hashCode ^
+      closed.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -110,7 +145,8 @@ class BridgePasted {
           paragraph == other.paragraph &&
           language == other.language &&
           text == other.text &&
-          source == other.source;
+          source == other.source &&
+          closed == other.closed;
 }
 
 enum BridgePastedKind { paragraph, code, math, table, image }

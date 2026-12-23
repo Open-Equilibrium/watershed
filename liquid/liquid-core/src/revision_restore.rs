@@ -4,6 +4,8 @@ use automerge::{AutoCommit, ChangeHash, ObjId, ROOT, ReadDoc, Value};
 
 use crate::app::OWNING_APP;
 use crate::connection::{self, Connection};
+use crate::entry_map;
+use crate::joined;
 use crate::model;
 use crate::order::Order;
 use crate::revision::{HISTORY_BATCH, Parts, SAVE_POINT_GAP_MS, Version};
@@ -12,21 +14,35 @@ use crate::workspace::Workspace;
 use crate::{
     Action, ActionId, Actor, Applied, BlockId, BlockKind, Cell, Document, Error, FieldId,
     MemoryStore, Mutation, Operation, Origin, PageId, Permission, Purge, Request, RowId, database,
-    patch, section,
+    inverse, root_map, section,
 };
 
-fn deleted_views(doc: &AutoCommit, at: &[ChangeHash], tables: &HashSet<String>) -> HashSet<ObjId> {
+fn all_gone(
+    doc: &AutoCommit,
+    view: &ObjId,
+    at: &[ChangeHash],
+    tables: &HashSet<String>,
+) -> Option<bool> {
+    let mut known = joined::tables_at(doc, view, at).peekable();
+    known.peek()?;
+    Some(known.all(|table| tables.contains(&table)))
+}
+
+fn views_of(doc: &AutoCommit, at: &[ChangeHash], tables: &HashSet<String>) -> Vec<String> {
     let Ok(Some((Value::Object(_), views))) = doc.get_at(&ROOT, model::VIEWS, at) else {
-        return HashSet::new();
+        return Vec::new();
     };
     doc.map_range_at(&views, .., at)
         .filter(|item| {
+            if let Some(gone) = all_gone(doc, &item.id(), at, tables) {
+                return gone;
+            }
             matches!(
                 doc.get_at(item.id(), model::TABLE, at),
                 Ok(Some((Value::Scalar(table), _))) if table.as_str().is_some_and(|table| tables.contains(table))
             )
         })
-        .map(|item| item.id())
+        .map(|item| item.key.to_string())
         .collect()
 }
 
@@ -37,6 +53,15 @@ pub struct RowVersion {
 }
 
 type RowThen = (BlockId, RowId, Vec<(FieldId, Cell)>);
+
+fn hide(doc: &mut AutoCommit, views: &[String]) -> Result<(), Error> {
+    for view in views {
+        if let Some(shown) = model::live(doc, model::VIEWS, view) {
+            model::mark_deleted(doc, &shown)?;
+        }
+    }
+    Ok(())
+}
 
 impl<S: Store> Workspace<S> {
     fn deleted_tables(&mut self) -> Result<HashSet<String>, Error> {
@@ -54,7 +79,7 @@ impl<S: Store> Workspace<S> {
     pub(crate) fn page_documents_at(
         &mut self,
         page: &PageId,
-        to: &ActionId,
+        to: &Action,
     ) -> Result<Vec<Document>, Error> {
         let mut documents = self.page_documents(page)?;
         let shown = Document::Page(page.clone());
@@ -68,7 +93,7 @@ impl<S: Store> Workspace<S> {
         };
         let then = doc.fork_at(&heads)?;
         for view in Order::read(&then).window(0, usize::MAX) {
-            for table in self.view_tables(view.kind, &view.block)? {
+            for table in self.view_tables(&view)? {
                 let table = Document::Table(table);
                 if !documents.contains(&table) {
                     documents.push(table);
@@ -76,6 +101,23 @@ impl<S: Store> Workspace<S> {
             }
         }
         Ok(documents)
+    }
+
+    fn joined_tables_at(
+        &mut self,
+        page: &PageId,
+        heads: Option<&Vec<ChangeHash>>,
+    ) -> Result<Vec<BlockId>, Error> {
+        let doc = self.doc(&Document::Page(page.clone()))?;
+        let Some(heads) = heads.filter(|heads| model::has_all(doc, heads)) else {
+            return Ok(Vec::new());
+        };
+        let then = doc.fork_at(heads)?;
+        Ok(Order::read(&then)
+            .placed_views()
+            .filter(|view| view.joined.is_some())
+            .flat_map(|view| view.tables().to_vec())
+            .collect())
     }
 
     fn present(&mut self, action: &Action, documents: &[Document]) -> bool {
@@ -139,35 +181,23 @@ impl<S: Store> Workspace<S> {
         Ok(versions)
     }
 
+    pub(crate) fn target(&mut self, to: &ActionId) -> Result<Action, Error> {
+        let found = self.actions(std::slice::from_ref(to))?.pop();
+        found
+            .filter(|action| !action.changes.is_empty())
+            .ok_or(Error::NotFound)
+    }
+
     pub(crate) fn heads_at(
         &mut self,
         documents: &[Document],
-        to: &ActionId,
+        to: &Action,
     ) -> Result<Vec<(Document, Vec<ChangeHash>)>, Error> {
-        let mut reaching = documents.to_vec();
-        for action in self.actions(std::slice::from_ref(to))? {
-            for (document, _) in action.changes {
-                if !reaching.contains(&document) {
-                    reaching.push(document);
-                }
-            }
-        }
         let mut found: HashMap<Document, Vec<ChangeHash>> = HashMap::new();
-        let mut reached = false;
-        let mut before: Option<ActionId> = None;
-        while found.len() < documents.len() {
-            let page = self
-                .store
-                .history_of(&reaching, before.as_ref(), HISTORY_BATCH)?;
-            let Some(last) = page.last() else {
-                break;
-            };
-            before = Some(last.id.clone());
-            for action in page {
-                reached = reached || action.id == *to;
-                if !reached {
-                    continue;
-                }
+        let mut older = vec![to.clone()];
+        while let Some(last) = older.last() {
+            let before = last.id.clone();
+            for action in older {
                 for document in documents {
                     if found.contains_key(document) {
                         continue;
@@ -189,9 +219,12 @@ impl<S: Store> Workspace<S> {
                     }
                 }
             }
-        }
-        if !reached {
-            return Err(Error::NotFound);
+            if found.len() == documents.len() {
+                break;
+            }
+            older = self
+                .store
+                .history_of(documents, Some(&before), HISTORY_BATCH)?;
         }
         for document in documents {
             if let Document::Page(page) = document
@@ -213,7 +246,7 @@ impl<S: Store> Workspace<S> {
             .collect())
     }
 
-    fn row_then(&mut self, page: &PageId, to: &ActionId) -> Result<Option<AutoCommit>, Error> {
+    fn row_then(&mut self, page: &PageId, to: &Action) -> Result<Option<AutoCommit>, Error> {
         let Some((table, row)) = self.row_of(page)? else {
             return Ok(None);
         };
@@ -234,7 +267,8 @@ impl<S: Store> Workspace<S> {
 
     fn row_at(&mut self, page: &PageId, to: &ActionId) -> Result<RowThen, Error> {
         let (table, row) = self.row_of(page)?.ok_or(Error::NotFound)?;
-        let then = self.row_then(page, to)?.ok_or(Error::NotFound)?;
+        let target = self.target(to)?;
+        let then = self.row_then(page, &target)?.ok_or(Error::NotFound)?;
         let now = self
             .table_index(&table)?
             .1
@@ -246,8 +280,9 @@ impl<S: Store> Workspace<S> {
         let mut changed = Vec::new();
         for field in fields {
             let before = database::any_cell(&then, &table, &row, &field).unwrap_or(Cell::Empty);
+            let held = now.get(field.id.as_str()).map_or(0, crate::values::count);
             if now.get(field.id.as_str()).unwrap_or(&Cell::Empty) == &before
-                || database::check_cell(self.table_doc(&table)?, &table, &field.id, &before)
+                || database::check_cell(self.table_doc(&table)?, &table, &field.id, &before, held)
                     .is_err()
             {
                 continue;
@@ -269,9 +304,10 @@ impl<S: Store> Workspace<S> {
             Err(error) => return Err(error),
         };
         let mut text = false;
-        for (document, target) in self.heads_at(&[Document::Page(page.clone())], to)? {
+        let action = self.target(to)?;
+        for (document, target) in self.heads_at(&[Document::Page(page.clone())], &action)? {
             let doc = self.doc(&document)?;
-            let current = doc.get_heads();
+            let current = root_map::heads(doc);
             text = !model::has_all(doc, &target) || !doc.diff(&current, &target).is_empty();
         }
         Ok(RowVersion {
@@ -315,13 +351,14 @@ impl<S: Store> Workspace<S> {
 
     fn restoring(&mut self, actor: &Actor, page: &PageId, to: &ActionId) -> Result<Applied, Error> {
         self.readable_after(std::slice::from_ref(to))?;
+        let action = self.target(to)?;
         let shown = Document::Page(page.clone());
         let documents = if self.row_of(page)?.is_some() {
             vec![shown.clone()]
         } else {
-            self.page_documents_at(page, to)?
+            self.page_documents_at(page, &action)?
         };
-        let heads = self.heads_at(&documents, to)?;
+        let heads = self.heads_at(&documents, &action)?;
         if !heads.iter().any(|(document, _)| *document == shown) {
             return Err(Error::NotFound);
         }
@@ -341,26 +378,20 @@ impl<S: Store> Workspace<S> {
             .collect();
         let before = self.indexed(&shown, &Parts::new())?;
         let rows = self.rows_of(&shown, &Parts::new())?;
+        let heads = self.joined_heads(page)?;
         let mut touched = Vec::new();
+        let mut copied = Vec::new();
         for (document, target) in targets {
             let doc = self.doc(&document)?;
-            let current = doc.get_heads();
-            if current == target {
+            if root_map::heads(doc) == target {
                 continue;
             }
             let hidden = match document {
-                Document::Page(_) => deleted_views(doc, &target, &deleted),
-                _ => HashSet::new(),
+                Document::Page(_) => views_of(doc, &target, &deleted),
+                _ => Vec::new(),
             };
-            let patches = doc
-                .diff(&current, &target)
-                .into_iter()
-                .filter(|patch| !hidden.contains(&patch.obj) && !patch::is_mark(patch))
-                .collect();
-            patch::apply(doc, &mut patch::Ids::default(), patches)?;
-            for view in &hidden {
-                model::mark_deleted(doc, view)?;
-            }
+            copied.extend(inverse::restore(doc, &document, target)?);
+            hide(doc, &hidden)?;
             touched.push(document);
         }
         if touched.is_empty() {
@@ -368,13 +399,19 @@ impl<S: Store> Workspace<S> {
         }
         let mut workspace_changed = false;
         let mut pages = Vec::new();
-        let tables: Vec<BlockId> = self.tables()?.into_iter().map(|table| table.id).collect();
+        let mut registered = Vec::new();
+        let tables: Vec<BlockId> = self
+            .every_table()?
+            .into_iter()
+            .map(|table| table.id)
+            .collect();
         for document in &touched {
             match document {
                 Document::Page(page) => {
                     let doc = self.doc(document)?;
                     section::migrate_page(doc)?;
                     crate::workspace_table::adopt_views(doc, &tables)?;
+                    entry_map::complete(doc)?;
                     pages.push(page.clone());
                 }
                 Document::Table(table) => {
@@ -386,7 +423,9 @@ impl<S: Store> Workspace<S> {
         }
         for page in &pages {
             workspace_changed |= !self.register_page_apps(page)?.touched.is_empty();
+            registered.extend(self.register_joined(page, &heads)?);
         }
+        touched.extend(registered);
         let revived = self.revive_app_tables(&pages)?;
         for table in &revived {
             self.relink_table(table)?;
@@ -403,6 +442,9 @@ impl<S: Store> Workspace<S> {
         linked_changes.extend(self.refresh_section_values(&mut touched, None)?);
         touched.sort_by_key(Document::key);
         touched.dedup();
+        if !self.written(&touched) {
+            return Err(Error::NoChange);
+        }
         let id = ActionId::new()?;
         let action = Action {
             id: id.clone(),
@@ -412,6 +454,7 @@ impl<S: Store> Workspace<S> {
             operation: Operation::Restore {
                 page: page.clone(),
                 to: to.clone(),
+                copied,
             },
             changes: Vec::new(),
             heads: Vec::new(),
@@ -427,6 +470,7 @@ impl<S: Store> Workspace<S> {
             created: None,
             changed,
             ran: Vec::new(),
+            left: crate::Left::default(),
         })
     }
 
@@ -507,32 +551,54 @@ impl<S: Store> Workspace<S> {
             documents.push(Document::Area(area.id));
         }
         let own = self.row_of(page)?.map(|(table, _)| Document::Table(table));
-        documents.extend(self.page_documents_at(page, to)?);
+        let action = self.target(to)?;
+        documents.extend(self.page_documents_at(page, &action)?);
         documents.extend(own.filter(|own| !documents.contains(own)));
-        let targets: HashMap<Document, Vec<ChangeHash>> =
-            self.heads_at(&documents, to)?.into_iter().collect();
-        let deleted = self.deleted_tables()?;
-        let mut saved = Vec::new();
-        for document in documents {
-            let Ok(doc) = self.doc(&document) else {
-                continue;
-            };
-            let bytes = match targets.get(&document) {
-                Some(heads) if model::has_all(doc, heads) => {
-                    let mut then = doc.fork_at(heads)?;
-                    if let Document::Page(_) = document {
-                        let at = then.get_heads();
-                        for view in deleted_views(&then, &at, &deleted) {
-                            model::mark_deleted(&mut then, &view)?;
-                        }
-                    }
-                    then.save()
-                }
-                Some(_) if matches!(document, Document::Page(_)) => return Err(Error::Purged),
-                _ => doc.save(),
-            };
-            saved.push((document, bytes));
+        let mut targets: HashMap<Document, Vec<ChangeHash>> =
+            self.heads_at(&documents, &action)?.into_iter().collect();
+        for table in self.joined_tables_at(page, targets.get(&Document::Page(page.clone())))? {
+            let table = Document::Table(table);
+            if !documents.contains(&table) {
+                documents.push(table);
+            }
         }
-        Ok(saved)
+        let deleted = self.deleted_tables()?;
+        let mut saved: Vec<(Document, Vec<u8>)> = Vec::new();
+        loop {
+            let mut linked = Vec::new();
+            for document in documents {
+                let Ok(doc) = self.doc(&document) else {
+                    continue;
+                };
+                let mut then = match targets.get(&document) {
+                    Some(heads) if model::has_all(doc, heads) => doc.fork_at(heads)?,
+                    Some(_) if matches!(document, Document::Page(_)) => return Err(Error::Purged),
+                    _ => doc.fork(),
+                };
+                match &document {
+                    Document::Page(_) => {
+                        let at = then.get_heads();
+                        let hidden = views_of(&then, &at, &deleted);
+                        hide(&mut then, &hidden)?;
+                    }
+                    Document::Table(table) => {
+                        let targets = database::link_targets(&then, table);
+                        linked.extend(targets.into_iter().flatten());
+                    }
+                    _ => {}
+                }
+                saved.push((document, then.save()));
+            }
+            documents = Vec::new();
+            for table in linked.into_iter().map(Document::Table) {
+                if !documents.contains(&table) && saved.iter().all(|(known, _)| *known != table) {
+                    documents.push(table);
+                }
+            }
+            if documents.is_empty() {
+                return Ok(saved);
+            }
+            targets = self.heads_at(&documents, &action)?.into_iter().collect();
+        }
     }
 }

@@ -6,8 +6,13 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use liquid_app_runtime::Confinement;
-use liquid_channel::{Failure, MAX_CLIENTS, MAX_REQUEST_BYTES, MAX_RESPONSE_BYTES, Response};
-use liquid_core::{AppRuntime, LIQUID_AI, OTHER_AGENTS, Template};
+use liquid_channel::{
+    Failure, HITS_PER_ROUND, MAX_CLIENTS, MAX_REQUEST_BYTES, MAX_RESPONSE_BYTES, Response,
+};
+use liquid_core::{
+    Actor, AppRuntime, Created, LIQUID_AI, MarkdownFile, Mutation, OTHER_AGENTS, Origin, Request,
+    Template,
+};
 use serde_json::{Value, json};
 
 use super::app::{app_on_new_page, test_app_runtime};
@@ -17,6 +22,7 @@ use super::workspace::Folder;
 use crate::api::replica::LiquidWorkspace;
 use crate::api::workspace::{BridgeAgentGrant, BridgeGrantState, BridgeResourceKind};
 use crate::channel::{answer, link_liq, runs_on, stop_signal};
+use crate::state::state_of;
 use crate::threads;
 
 const DESK: &str = "desk";
@@ -60,7 +66,11 @@ impl Served {
     }
 
     fn status(&self, thread: &str) -> Result<Value, Failure> {
-        let line = json!({"thread": thread, "command": "status", "args": null});
+        self.ask(thread, "status", Value::Null)
+    }
+
+    fn ask(&self, thread: &str, command: &str, args: Value) -> Result<Value, Failure> {
+        let line = json!({"thread": thread, "command": command, "args": args});
         let answer = self.send(line.to_string().as_bytes());
         match answer.error {
             Some(error) => Err(error),
@@ -165,6 +175,53 @@ fn a_thread_asks_once_and_acts_under_its_registered_profile_once_allowed() {
     let expires = Some(threads::now_ms() + 3_600_000);
     served.allow("early", OTHER_AGENTS, expires);
     assert_eq!(served.status("early").unwrap()["agent"], LIQUID_AI);
+}
+
+#[test]
+fn a_search_of_more_hits_than_one_round_answers_with_the_page_asked_for() {
+    let served = Served::new("search");
+    let files = (0..HITS_PER_ROUND + 20).map(|at| MarkdownFile {
+        path: format!("Notes/{at}.md"),
+        text: "The budget.".into(),
+    });
+    {
+        let mut inner = state_of(&served.workspace.inner).unwrap();
+        let workspace = &mut inner.workspace;
+        let actor = Actor::Person(workspace.owner().clone());
+        let mut made = |mutation| {
+            let request = Request {
+                actor: actor.clone(),
+                origin: Origin::Ui,
+                mutation,
+            };
+            workspace.apply(request).unwrap().created
+        };
+        let area = Mutation::CreateArea {
+            id: None,
+            name: "Notes".into(),
+        };
+        let Some(Created::Area(area)) = made(area) else {
+            panic!("an Area")
+        };
+        made(Mutation::ImportMarkdown {
+            area,
+            parent: None,
+            files: files.collect(),
+            images: Vec::new(),
+        });
+    }
+    let expires = Some(threads::now_ms() + 3_600_000);
+    served.allow("finds", OTHER_AGENTS, expires);
+    let ask = |start: usize| {
+        let args = json!({"search": "budget", "limit": 15, "cursor": start.to_string()});
+        served.ask("finds", "pages", args).unwrap()
+    };
+    let last = ask(HITS_PER_ROUND + 10);
+    assert_eq!(last["pages"].as_array().unwrap().len(), 10, "{last}");
+    assert_eq!(last.get("cursor"), None);
+    let first = ask(0);
+    assert_eq!(first["pages"].as_array().unwrap().len(), 15);
+    assert_eq!(first["cursor"], "15");
 }
 
 #[test]
@@ -318,6 +375,14 @@ fn closing_the_channel_ends_its_accept_thread_even_when_the_socket_path_is_gone(
     let mut served = Served::new("teardown");
     std::fs::remove_file(&served.path).unwrap();
     let inner = Arc::clone(&served.workspace.inner);
+    let tidying = {
+        let mut inner = crate::state::locked(&inner);
+        inner.tidy = None;
+        std::mem::take(&mut inner.threads)
+    };
+    for thread in tidying {
+        thread.join().unwrap();
+    }
     served.workspace.channel = None;
     assert_eq!(Arc::weak_count(&inner), 0);
 }

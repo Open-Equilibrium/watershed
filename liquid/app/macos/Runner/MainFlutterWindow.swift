@@ -7,10 +7,13 @@ import ServiceManagement
 import Vision
 
 class MainFlutterWindow: NSWindow {
+  static let hostsTests = ProcessInfo.processInfo.environment["LIQUID_TESTS"] == "1"
+
   private var notifications: ThreadNotifications?
   private var networkMonitor: NWPathMonitor?
 
   override func awakeFromNib() {
+    guard !Self.hostsTests else { return super.awakeFromNib() }
     if drawsOneApp { return drawHidden() }
     let flutterViewController = FlutterViewController()
     let windowFrame = self.frame
@@ -47,7 +50,11 @@ class MainFlutterWindow: NSWindow {
     FlutterMethodChannel(
       name: "liquid/ink", binaryMessenger: flutterViewController.engine.binaryMessenger
     ).setMethodCallHandler(recognizeInk)
-    BrowserChannel.register(with: flutterViewController.registrar(forPlugin: "LiquidBrowser"))
+    let browser = BrowserChannel.register(
+      with: flutterViewController.registrar(forPlugin: "LiquidBrowser"))
+    FlutterMethodChannel(
+      name: "liquid/pages", binaryMessenger: flutterViewController.engine.binaryMessenger
+    ).setMethodCallHandler(pagesCall(of: flutterViewController, beside: browser))
     watchAccessibility(
       FlutterMethodChannel(
         name: "liquid/accessibility",

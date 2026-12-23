@@ -1,3 +1,5 @@
+use std::collections::HashSet;
+
 use automerge::marks::{ExpandMark, Mark};
 use automerge::transaction::Transactable;
 use automerge::{AutoCommit, ObjId, ObjType, ROOT, ReadDoc, ScalarValue, Span, Value, hydrate};
@@ -5,6 +7,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 
 use crate::model::{self, BLOCK, BLOCKS, KIND, STYLE, TEXT, VIEWS};
+use crate::template::Names;
 use crate::{BlockId, Error, ParagraphId, TextStyle};
 
 const ID: &str = "id";
@@ -38,6 +41,17 @@ impl TextMark {
             Self::Code => "code",
             Self::Link(_) => "link",
             Self::Value { .. } => "value",
+        }
+    }
+
+    fn renamed(self, names: &Names) -> Self {
+        match self {
+            Self::Link(url) => Self::Link(names.within(&url)),
+            Self::Value { formula, shown } => Self::Value {
+                formula: names.within(&formula),
+                shown,
+            },
+            mark => mark,
         }
     }
 
@@ -229,7 +243,7 @@ fn indent_of(doc: &AutoCommit, marker: &ObjId) -> Result<u64, Error> {
 }
 
 fn indent_at(doc: &AutoCommit, text: &ObjId, at: usize) -> Result<u64, Error> {
-    match (0..=at).rev().find_map(|unit| marker(doc, text, unit)) {
+    match (0..at).rev().find_map(|unit| marker(doc, text, unit)) {
         Some(found) => indent_of(doc, &found),
         None => Ok(0),
     }
@@ -444,24 +458,6 @@ fn is_legacy_value(name: &str, value: &ScalarValue) -> bool {
     name == "value" && matches!(value, ScalarValue::Str(_)) && TextMark::of(name, value).is_none()
 }
 
-pub(crate) fn keep_legacy_values(
-    doc: &mut AutoCommit,
-    text: &ObjId,
-    (start, end): (usize, usize),
-    marks: Option<&automerge::marks::MarkSet>,
-) -> Result<(), Error> {
-    for (name, value) in marks.iter().flat_map(|set| set.iter()) {
-        if is_legacy_value(name, value) {
-            doc.mark(
-                text,
-                Mark::new(name.to_owned(), value.clone(), start, end),
-                ExpandMark::None,
-            )?;
-        }
-    }
-    Ok(())
-}
-
 pub(crate) fn migrate_values(doc: &mut AutoCommit, text: &ObjId) -> Result<bool, Error> {
     let mut legacy = Vec::new();
     for found in doc.marks(text)?.iter() {
@@ -657,40 +653,39 @@ pub(crate) fn plain(doc: &AutoCommit, text: &ObjId) -> Result<String, Error> {
     Ok(plain)
 }
 
+#[derive(Clone, Copy, Default)]
+pub(crate) struct Gap {
+    pub at: usize,
+    pub empty: bool,
+}
+
+impl Gap {
+    pub(crate) fn below(self) -> usize {
+        self.at + usize::from(self.empty)
+    }
+}
+
 pub(crate) fn write_lines(
     doc: &mut AutoCommit,
     text: &ObjId,
+    gap: Gap,
     lines: &[crate::markdown::Line],
-) -> Result<(), Error> {
+) -> Result<usize, Error> {
+    let fresh = doc.length(text) == 0;
     let mut marked: Vec<(usize, usize, &TextMark)> = Vec::new();
+    let mut at = gap.at;
     for (index, line) in lines.iter().enumerate() {
-        let at = if index == 0 {
-            edit(
-                doc,
-                text,
-                &SectionEdit::Style {
-                    at: 0,
-                    style: line.style,
-                },
-            )?;
-            0
+        let (style, level) = (line.style, line.indent);
+        if index == 0 && gap.empty {
+            edit(doc, text, &SectionEdit::Style { at, style })?;
         } else {
-            let end = doc.length(text);
-            start(doc, text, end, line.style)?;
-            end
-        };
-        if line.indent > 0 {
-            edit(
-                doc,
-                text,
-                &SectionEdit::Indent {
-                    at,
-                    level: line.indent,
-                },
-            )?;
+            start(doc, text, at, style)?;
+        }
+        if level > 0 || index == 0 && gap.empty {
+            edit(doc, text, &SectionEdit::Indent { at, level })?;
         }
         let content: String = line.runs.iter().map(|(run, _)| run.as_str()).collect();
-        let mut at = doc.length(text);
+        at += 1;
         doc.splice_text(text, at, 0, &content)?;
         for (run, marks) in &line.runs {
             let end = at + run.encode_utf16().count();
@@ -703,10 +698,51 @@ pub(crate) fn write_lines(
             at = end;
         }
     }
+    if !fresh {
+        exact(doc, text, (gap.at, at), &[])?;
+        let around: HashSet<&str> = doc
+            .marks(text)?
+            .iter()
+            .filter(|mark| mark.start < at && gap.at < mark.end)
+            .filter_map(|mark| TextMark::of(mark.name(), mark.value()))
+            .map(|mark| mark.name())
+            .collect();
+        for name in around {
+            unmark(doc, text, gap.at, at, name)?;
+        }
+    }
     for (start, end, found) in marked {
         mark(doc, text, start, end, found)?;
     }
-    Ok(())
+    Ok(at)
+}
+
+pub(crate) fn part(doc: &mut AutoCommit, text: &ObjId, at: usize) -> Result<Gap, Error> {
+    if !inside(doc, text, at) {
+        return Err(Error::OutOfRange);
+    }
+    let (start, found) = (0..at)
+        .rev()
+        .find_map(|unit| Some((unit, marker(doc, text, unit)?)))
+        .ok_or(Error::OutOfRange)?;
+    let end = paragraph_end(doc, text, start);
+    let (typed, rest) = (start + 1 < at, at < end);
+    if typed && rest {
+        let style = match model::style(model::string(doc, &found, STYLE).as_deref()) {
+            TextStyle::Todo { .. } => TextStyle::Todo { done: false },
+            style @ (TextStyle::Bullet | TextStyle::Numbered) => style,
+            _ => TextStyle::Paragraph,
+        };
+        edit(doc, text, &SectionEdit::Split { at, style })?;
+    }
+    Ok(Gap {
+        at: match (typed, rest) {
+            (true, true) => at,
+            (true, false) => end,
+            (false, _) => start,
+        },
+        empty: !typed && !rest,
+    })
 }
 
 pub(crate) fn drop_first(doc: &mut AutoCommit, text: &ObjId) -> Result<(), Error> {
@@ -755,7 +791,7 @@ pub(crate) fn copy(
     to: &ObjId,
 ) -> Result<(), Error> {
     let spans: Vec<Span> = doc.spans(from)?.collect();
-    write_spans(doc, spans, range, to)
+    write_spans(doc, spans, range, to, &Names::default())
 }
 
 pub(crate) fn copy_between(
@@ -763,16 +799,18 @@ pub(crate) fn copy_between(
     from: &ObjId,
     target: &mut AutoCommit,
     to: &ObjId,
+    names: &Names,
 ) -> Result<(), Error> {
     let spans: Vec<Span> = source.spans(from)?.collect();
-    write_spans(target, spans, (0, source.length(from)), to)
+    write_spans(target, spans, (0, source.length(from)), to, names)
 }
 
-fn write_spans(
+pub(crate) fn write_spans(
     doc: &mut AutoCommit,
     spans: Vec<Span>,
     (start, end): (usize, usize),
     to: &ObjId,
+    names: &Names,
 ) -> Result<(), Error> {
     let mut index = 0;
     for span in spans {
@@ -802,7 +840,11 @@ fn write_spans(
                 let at = doc.length(to);
                 doc.splice_text(to, at, 0, &piece)?;
                 let stop = at + (to_unit - from_unit);
-                exact(doc, to, (at, stop), &found(marks.as_deref()))?;
+                let marks: Vec<TextMark> = found(marks.as_deref())
+                    .into_iter()
+                    .map(|mark| mark.renamed(names))
+                    .collect();
+                exact(doc, to, (at, stop), &marks)?;
             }
         }
     }
@@ -845,6 +887,19 @@ mod tests {
 
     use super::*;
     use automerge::ROOT;
+
+    #[test]
+    fn a_position_outside_the_text_is_refused() {
+        let mut doc = AutoCommit::new();
+        let text = doc.put_object(ROOT, TEXT, ObjType::Text).unwrap();
+        fill(&mut doc, &text, "Plan").unwrap();
+        let heads = doc.get_heads();
+        for at in [0, 6, 99, usize::MAX] {
+            let refused = part(&mut doc, &text, at).err();
+            assert_eq!(refused, Some(Error::OutOfRange), "{at}");
+        }
+        assert_eq!(doc.get_heads(), heads);
+    }
 
     #[test]
     fn text_typed_into_a_first_paragraph_removed_meanwhile_stays_in_a_paragraph() {

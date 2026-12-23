@@ -6,7 +6,7 @@ use crate::model::{self, Entry, NAME, SORT};
 use crate::workspace::{Workspace, Written};
 use crate::{Created, Document, Error, Limit, Place, SourceId, SourceTabId, Store};
 
-const TABS: &str = "tabs";
+pub(crate) const TABS: &str = "tabs";
 const LIST: &str = "list";
 const SETUP: &str = "setup";
 const MAX_SOURCE_TABS: usize = 48;
@@ -107,7 +107,7 @@ fn defaults(list: SourceList) -> (&'static [&'static str], &'static [(&'static s
 }
 
 pub(crate) fn seed(content: &mut AutoCommit) -> Result<(), Error> {
-    let tabs = model::ensure_map(content, TABS)?;
+    let tabs = model::top(content, TABS)?;
     for list in SourceList::ALL {
         let (hidden, named) = defaults(list);
         for (name, filters) in named {
@@ -225,7 +225,7 @@ impl<S: Store> Workspace<S> {
         self.repository_of(source)?;
         let content = self.doc(&Document::Source(source.clone()))?;
         Ok(Tabs {
-            map: model::ensure_map(content, TABS)?,
+            map: model::top(content, TABS)?,
             content,
             written: Written::source(source, area),
         })

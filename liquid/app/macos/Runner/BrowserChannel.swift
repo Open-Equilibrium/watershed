@@ -4,7 +4,7 @@ import FlutterMacOS
 final class BrowserChannel: NSObject, FlutterPlatformViewFactory {
   private let views: BrowserViews
 
-  static func register(with registrar: FlutterPluginRegistrar) {
+  static func register(with registrar: FlutterPluginRegistrar) -> BrowserViews {
     let channel = FlutterMethodChannel(
       name: "liquid/browser", binaryMessenger: registrar.messenger)
     let views = BrowserViews { channel.invokeMethod($0, arguments: $1, result: $2) }
@@ -19,6 +19,7 @@ final class BrowserChannel: NSObject, FlutterPlatformViewFactory {
       }
     }
     registrar.register(BrowserChannel(views), withId: "liquid/browser")
+    return views
   }
 
   private init(_ views: BrowserViews) { self.views = views }

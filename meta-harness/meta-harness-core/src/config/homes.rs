@@ -1,21 +1,26 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 
 use serde_json::{Value, json};
 
 use super::Blocks;
+use super::instance_homes::{Harness, InstanceHome, point_claude_login};
+use crate::util::lock;
 
 const MANAGED: &str = ".meta-harness-skills.json";
 
-const CLAUDE_LOGIN: &str = "CLAUDE_SECURESTORAGE_CONFIG_DIR";
-
 const OLD_CONFIG: &[u8] = b"# Written by Meta-Harness from its central configuration;";
 
-const CODEX_LOGIN: [&str; 2] = ["auth.json", "auth.lock"];
+pub(super) const CODEX_LOGIN: [&str; 2] = ["auth.json", "auth.lock"];
 
 pub(crate) struct Homes {
     pub claude: PathBuf,
     pub codex: PathBuf,
+    pub(super) instances: PathBuf,
+    pub(super) shadows: PathBuf,
+    pub(super) added: Mutex<Vec<InstanceHome>>,
+    pub(super) left: Mutex<BTreeMap<PathBuf, String>>,
 }
 
 impl Homes {
@@ -23,21 +28,61 @@ impl Homes {
         Self {
             claude: home.join("harness").join("claude"),
             codex: home.join("harness").join("codex"),
+            instances: home.join("harness").join("instances"),
+            shadows: home.join("t3/userdata/providers/codex"),
+            added: Mutex::default(),
+            left: Mutex::default(),
         }
     }
 
     pub fn write(&self, blocks: &Blocks, person_codex: &Path) -> Result<(), String> {
-        let instructions = (!blocks.instructions.is_empty()).then(|| {
-            let texts: Vec<&str> = blocks.instructions.values().map(|t| t.trim_end()).collect();
-            format!("{}\n", texts.join("\n\n"))
-        });
-        real_folder(self.claude.parent().expect("a home has a folder"))?;
-        for (home, file) in [(&self.claude, "CLAUDE.md"), (&self.codex, "AGENTS.md")] {
-            real_folder(home)?;
-            match &instructions {
-                Some(text) => write(&home.join(file), text)?,
-                None => remove(&home.join(file))?,
+        self.write_own(blocks, person_codex)?;
+        for home in lock(&self.added).iter() {
+            if let Err(error) = self.write_added(home, blocks) {
+                eprintln!("meta: {error}");
             }
+        }
+        Ok(())
+    }
+
+    pub(super) fn unwrite(&self, harness: Harness, home: &Path) -> Result<(), String> {
+        if !home.join(MANAGED).exists() {
+            return Ok(());
+        }
+        if !is_link(&home.join("skills")) {
+            write_skills(home, &BTreeMap::new())?;
+        }
+        remove(&home.join(harness.instructions()))?;
+        remove(&home.join(MANAGED))
+    }
+
+    pub(super) fn write_own(&self, blocks: &Blocks, person_codex: &Path) -> Result<(), String> {
+        self.write_blocks(Harness::Claude, &self.claude, blocks)?;
+        self.write_blocks(Harness::Codex, &self.codex, blocks)?;
+        for name in CODEX_LOGIN {
+            link(&self.codex.join(name), &person_codex.join(name))?;
+        }
+        Ok(())
+    }
+
+    pub(super) fn write_blocks(
+        &self,
+        harness: Harness,
+        home: &Path,
+        blocks: &Blocks,
+    ) -> Result<(), String> {
+        let texts: Vec<&str> = blocks.instructions.values().map(|t| t.trim_end()).collect();
+        let instructions = home.join(harness.instructions());
+        for folder in [self.claude.parent().expect("a home has a folder"), home] {
+            real_folder(folder)?;
+        }
+        if texts.is_empty() {
+            remove(&instructions)?;
+        } else {
+            write(&instructions, &format!("{}\n", texts.join("\n\n")))?;
+        }
+        if harness == Harness::Claude {
+            return write_skills(home, &blocks.skills);
         }
         let mut codex = blocks.skills.clone();
         for (name, files) in &blocks.skills {
@@ -46,12 +91,7 @@ impl Homes {
                 held.insert(path.to_owned(), text);
             }
         }
-        write_skills(&self.claude, &blocks.skills)?;
-        write_skills(&self.codex, &codex)?;
-        for name in CODEX_LOGIN {
-            link(&self.codex.join(name), &person_codex.join(name))?;
-        }
-        Ok(())
+        write_skills(home, &codex)
     }
 
     pub fn retire_servers(&self) -> Result<(), String> {
@@ -63,6 +103,23 @@ impl Homes {
             _ => Ok(()),
         }
     }
+}
+
+pub(crate) async fn sign_out_codex(
+    home: &Path,
+    login: &Path,
+    signed_out: impl Future<Output = Result<(), String>>,
+) -> Result<(), String> {
+    let (linked, own) = (home.join(CODEX_LOGIN[0]), login.join(CODEX_LOGIN[0]));
+    let shared = links_to(&linked, &own) || crate::platform::same_file(&linked, &own);
+    let done = signed_out.await;
+    if shared {
+        if done.is_ok() {
+            remove(&own)?;
+        }
+        link(&linked, &own)?;
+    }
+    done
 }
 
 pub(crate) fn provider_instances(
@@ -85,16 +142,7 @@ pub(crate) fn provider_instances(
     {
         config.remove("launchArgs");
     }
-    let mut environment: Vec<Value> = claude["environment"]
-        .as_array()
-        .cloned()
-        .unwrap_or_default();
-    environment.retain(|v| v["name"] != CLAUDE_LOGIN);
-    environment.push(
-        json!({"name": CLAUDE_LOGIN, "value": claude_dir.unwrap_or(""),
-                            "sensitive": false}),
-    );
-    claude["environment"] = Value::Array(environment);
+    point_claude_login(claude, claude_dir.unwrap_or_default());
     Ok(Value::Object(instances))
 }
 
@@ -171,13 +219,21 @@ fn holds(folder: &Path, files: &BTreeMap<String, String>) -> bool {
             let Ok(path) = entry.map(|entry| entry.path()) else {
                 return false;
             };
+            let parts = path.strip_prefix(folder).unwrap_or(&path).iter();
+            let name: Option<Vec<&str>> = parts.map(|part| part.to_str()).collect();
+            let name = name.map(|name| name.join("/"));
             if path.is_dir() {
+                let named = |name: String| {
+                    let within = name + "/";
+                    files.keys().any(|file| file.starts_with(&within))
+                };
+                if !name.is_some_and(named) {
+                    return false;
+                }
                 folders.push(path);
                 continue;
             }
-            let parts = path.strip_prefix(folder).unwrap_or(&path).iter();
-            let name: Option<Vec<&str>> = parts.map(|part| part.to_str()).collect();
-            let wanted = name.and_then(|name| files.get(&name.join("/")));
+            let wanted = name.and_then(|name| files.get(&name));
             if !wanted.is_some_and(|text| holds_text(&path, text)) {
                 return false;
             }
@@ -193,16 +249,14 @@ fn holds_text(path: &Path, text: &str) -> bool {
         && std::fs::read(path).is_ok_and(|held| held == text.as_bytes())
 }
 
-fn real_folder(path: &Path) -> Result<(), String> {
-    if std::fs::symlink_metadata(path).is_ok_and(|meta| meta.file_type().is_symlink()) {
-        std::fs::remove_file(path)
-            .or_else(|_| std::fs::remove_dir(path))
-            .map_err(|e| failed(path, &e))?;
+pub(super) fn real_folder(path: &Path) -> Result<(), String> {
+    if is_link(path) {
+        remove_link(path)?;
     }
     std::fs::create_dir_all(path).map_err(|e| failed(path, &e))
 }
 
-fn write(path: &Path, text: &str) -> Result<(), String> {
+pub(super) fn write(path: &Path, text: &str) -> Result<(), String> {
     if holds_text(path, text) {
         return Ok(());
     }
@@ -218,19 +272,21 @@ fn remove_folder(path: &Path) -> Result<(), String> {
     }
 }
 
-fn remove(path: &Path) -> Result<(), String> {
+pub(super) fn remove(path: &Path) -> Result<(), String> {
     match std::fs::remove_file(path) {
         Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(failed(path, &e)),
         _ => Ok(()),
     }
 }
 
-fn link(path: &Path, target: &Path) -> Result<(), String> {
-    match std::fs::symlink_metadata(path) {
-        Ok(meta) if !meta.file_type().is_symlink() => return Ok(()),
-        Ok(_) if std::fs::read_link(path).is_ok_and(|t| t == target) => return Ok(()),
-        Ok(_) => remove(path)?,
-        Err(_) => {}
+pub(super) fn link(path: &Path, target: &Path) -> Result<(), String> {
+    if is_link(path) {
+        if links_to(path, target) {
+            return Ok(());
+        }
+        remove_link(path)?;
+    } else if path.exists() {
+        return Ok(());
     }
     #[cfg(unix)]
     let linked = std::os::unix::fs::symlink(target, path);
@@ -238,6 +294,46 @@ fn link(path: &Path, target: &Path) -> Result<(), String> {
     let linked = std::os::windows::fs::symlink_file(target, path)
         .or_else(|error| hard_link_or_skip(path, target, error));
     linked.map_err(|e| failed(path, &e))
+}
+
+pub(super) fn link_folder(path: &Path, target: &Path) -> Result<(), String> {
+    let made = std::fs::create_dir_all(target);
+    if links_to(path, target) {
+        return Ok(());
+    }
+    made.map_err(|e| failed(target, &e))?;
+    if is_link(path) {
+        remove_link(path)?;
+    } else if std::fs::symlink_metadata(path).is_ok() {
+        std::fs::remove_dir(path).map_err(|_| {
+            format!(
+                "{} should lead to {}, but holds threads itself. Meta-Harness leaves them: move \
+                 them there and remove the folder.",
+                path.display(),
+                target.display()
+            )
+        })?;
+    }
+    #[cfg(unix)]
+    let linked = std::os::unix::fs::symlink(target, path);
+    #[cfg(windows)]
+    let linked = std::os::windows::fs::symlink_dir(target, path)
+        .or_else(|_| crate::platform::junction(path, target));
+    linked.map_err(|e| failed(path, &e))
+}
+
+pub(super) fn is_link(path: &Path) -> bool {
+    std::fs::symlink_metadata(path).is_ok_and(|meta| meta.file_type().is_symlink())
+}
+
+fn links_to(path: &Path, target: &Path) -> bool {
+    std::fs::read_link(path).is_ok_and(|held| held == target)
+}
+
+pub(super) fn remove_link(path: &Path) -> Result<(), String> {
+    std::fs::remove_file(path)
+        .or_else(|_| std::fs::remove_dir(path))
+        .map_err(|e| failed(path, &e))
 }
 
 #[cfg(any(windows, test))]
@@ -251,7 +347,7 @@ fn hard_link_or_skip(path: &Path, target: &Path, error: std::io::Error) -> std::
     }
 }
 
-fn failed(path: &Path, error: &std::io::Error) -> String {
+pub(super) fn failed(path: &Path, error: &std::io::Error) -> String {
     format!(
         "Could not write the harness home at {}: {error}",
         path.display()
@@ -279,5 +375,21 @@ mod tests {
         let folder = dir.join("folder");
         std::fs::create_dir(&folder).unwrap();
         assert!(hard_link_or_skip(&dir.join("other"), &folder, refused()).is_err());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_junction_leads_to_the_very_folder_whatever_its_name_says() {
+        let dir = Dir::new();
+        for name in ["%TEMP%", "a!PATH!b & c^d"] {
+            let (target, link) = (dir.join(name), dir.join(&format!("{name} link")));
+            std::fs::create_dir(&target).unwrap();
+            crate::platform::junction(&link, &target).unwrap();
+            std::fs::write(link.join("thread"), name).unwrap();
+            assert_eq!(
+                std::fs::read_to_string(target.join("thread")).unwrap(),
+                name
+            );
+        }
     }
 }

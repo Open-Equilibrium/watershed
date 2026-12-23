@@ -3,10 +3,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/database.dart';
 
 import 'focus_kit.dart';
-import 'page_kit.dart';
+import 'core_kit.dart';
 
 void main() {
-  final kit = PageKit();
+  final kit = CoreKit();
 
   final menu = find.byKey(const Key('field menu'));
   Finder inMenu(Finder finder) => inside(menu, finder);
@@ -28,7 +28,8 @@ void main() {
   }
 
   List<(String?, String?)> renamed() => [
-    for (final rename in kit.applied(.renameField)) (rename.field, rename.text),
+    for (final rename in kit.applied(.renameField))
+      (kit.nameOf(rename.field), rename.text),
   ];
 
   testWidgets('an option is renamed and recoloured from the column menu', (
@@ -45,10 +46,17 @@ void main() {
     await tester.testTextInput.receiveAction(.done);
     await tester.pumpAndSettle();
     await tap(tester, inMenu(find.byKey(const Key('option color 3'))));
-    expectOne(inside(find.byKey(const Key('option home')), find.text('House')));
+    expectOne(
+      inside(find.byKey(Key('option ${kit.id('home')}')), find.text('House')),
+    );
     final written = kit.applied(.setOption).last;
     expect(
-      (written.field, written.option, written.text, written.color),
+      (
+        kit.nameOf(written.field),
+        kit.nameOf(written.option),
+        written.text,
+        written.color,
+      ),
       ('category', 'home', 'House', 3),
     );
   });
@@ -61,7 +69,10 @@ void main() {
         await open(tester, 'Category');
         await tap(tester, inMenu(find.text('Options')));
         await tap(tester, inMenu(find.text('Home')));
-        await tap(tester, inMenu(find.byKey(const Key('option remove home'))));
+        await tap(
+          tester,
+          inMenu(find.byKey(Key('option remove ${kit.id('home')}'))),
+        );
         expectOne(find.text('Remove the option “Home”?'));
       }
 
@@ -74,8 +85,11 @@ void main() {
       await ask();
       await key(tester, .enter);
       final removed = kit.applied(.removeOption).single;
-      expect((removed.field, removed.option), ('category', 'home'));
-      expectNone(find.byKey(const Key('option home')));
+      expect(
+        (kit.nameOf(removed.field), kit.nameOf(removed.option)),
+        ('category', 'home'),
+      );
+      expectNone(find.byKey(Key('option ${kit.id('home')}')));
     },
   );
 
@@ -85,7 +99,10 @@ void main() {
     await tap(tester, inMenu(find.byKey(const Key('field kind'))));
     await tap(tester, inMenu(find.byKey(const Key('kind number'))));
     final change = kit.applied(.setFieldKind).last;
-    expect((change.field, change.fieldKind), ('name', BridgeFieldKind.number));
+    expect(
+      (kit.nameOf(change.field), change.fieldKind),
+      ('name', BridgeFieldKind.number),
+    );
   });
 
   testWidgets('a number column takes a format from its menu', (tester) async {
@@ -117,7 +134,7 @@ void main() {
     await key(tester, .enter);
     expectNone(dialog);
     final removed = kit.applied(.removeField).single;
-    expect(removed.field, 'category');
+    expect(kit.nameOf(removed.field), 'category');
     expectNone(header('Category'));
   });
 

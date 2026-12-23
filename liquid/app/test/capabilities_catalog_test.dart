@@ -8,42 +8,46 @@ import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/menu.dart';
 import 'package:liquid/src/rust/api/capability_sets.dart';
 
-import 'capabilities_workspace_fake.dart';
+import 'capabilities_kit.dart';
+import 'core_workspace.dart';
 import 'focus_kit.dart';
 
 Future<void> _menu(WidgetTester tester, String row) =>
     tap(tester, inSidebar(row), buttons: kSecondaryButton);
 
-Future<void> _office(FakeCapabilities api) async {
+void _office(CoreWorkspace core) {
   const kind = BridgeFolderKind.mcpServer;
-  final folder = await api.capabilitiesNewFolder(kind: kind, name: 'Office');
-  await api.capabilitiesMoveToFolder(
-    item: api.idOf('calendar.json'),
-    kind: kind,
-    folder: folder,
+  final folder = core.now(
+    (bridge) => bridge.capabilitiesNewFolder(kind: kind, name: 'Office'),
+  );
+  core.now(
+    (bridge) => bridge.capabilitiesMoveToFolder(
+      item: core.idOf('calendar.json'),
+      kind: kind,
+      folder: folder,
+    ),
   );
 }
 
 void main() {
   final kit = CapsKit();
 
-  Future<void> catalog(FakeCapabilities api) async {
-    await api.seedSets();
-    api
-      ..write('release-notes', 'Run `gh pr list`, never `ghost`.')
-      ..callByName('release-notes');
-    await api.capabilitiesNewCli(
-      name: 'gh',
-      command: 'gh',
-      description: 'GitHub',
-    );
-    await api.capabilitiesNewCli(
-      name: 'sync_invoices.sh',
-      command: '~/bin/sync_invoices.sh',
-      description: 'Copies invoices to the budget Table.',
-    );
-    api.edited[api.clis.keys.first] = byMara();
-    api.calls.clear();
+  void catalog(CoreWorkspace core) {
+    core
+      ..seedSets()
+      ..writeInto('release-notes', 'Run `gh pr list`, never `ghost`.')
+      ..now(
+        (bridge) => bridge.capabilitiesSetByName(
+          skill: core.idOf('release-notes'),
+          byName: true,
+        ),
+      )
+      ..addCli('gh', 'gh', 'GitHub')
+      ..addCli(
+        'sync_invoices.sh',
+        '~/bin/sync_invoices.sh',
+        'Copies invoices to the budget Table.',
+      );
   }
 
   testWidgets('the tree has its five sections in order and tells what a CLI '
@@ -85,15 +89,10 @@ void main() {
   testWidgets('the skills are read for the names of CLIs only when there are '
       'any', (tester) async {
     await kit.show(tester);
-    expect(kit.api.exports, 0);
-    await kit.api.capabilitiesNewCli(
-      name: 'gh',
-      command: 'gh',
-      description: '',
-    );
-    await kit.caps.load();
+    expect(kit.core.called('capabilities_export'), isEmpty);
+    kit.core.addCli('gh', 'gh', '');
     await tester.pumpAndSettle();
-    expect(kit.api.exports, 1);
+    expect(kit.core.called('capabilities_export'), hasLength(1));
   });
 
   testWidgets('folders hold entries of one section and keep them when they '
@@ -103,12 +102,13 @@ void main() {
     await tap(tester, find.text('New folder…'));
     await typeInto(tester, field('Name'), 'Finance');
     await tap(tester, find.widgetWithText(PrimaryButton, 'Create folder'));
-    expect(kit.api.calls, ['new folder Finance for skill']);
+    final finance = kit.core.tree.folders.single;
+    expect((finance.name, finance.kind), ('Finance', BridgeFolderKind.skill));
 
     await _menu(tester, 'budget-check');
     await tap(tester, find.text('Move to folder'));
     await tap(tester, find.text('Finance').last);
-    expect(kit.api.calls.last, endsWith('to Finance'));
+    expect(kit.core.skillNamed('budget-check').folder, finance.id);
     expect(
       tester.getTopLeft(inSidebar('budget-check')).dx,
       greaterThan(tester.getTopLeft(inSidebar('Finance')).dx),
@@ -123,7 +123,7 @@ void main() {
     expectOne(find.text('Its entries stay, outside the folder.'));
     await tap(tester, find.widgetWithText(DangerButton, 'Delete'));
     expectOne(inSidebar('budget-check'));
-    expect(kit.api.folders, isEmpty);
+    expect(kit.core.tree.folders, isEmpty);
   });
 
   testWidgets('Enter and Space on a row’s More open its menu and leave the '
@@ -155,9 +155,9 @@ void main() {
       seams: CapabilitySeams(
         rowMark: (id) => id == calendar ? 'Differs' : null,
       ),
-      arrange: (api) async {
-        calendar = api.idOf('calendar.json');
-        await _office(api);
+      arrange: (core) {
+        calendar = core.idOf('calendar.json');
+        _office(core);
       },
     );
     double markTop() => tester.getCenter(inSidebar('Differs')).dy;
@@ -189,8 +189,8 @@ void main() {
     await tester.enterText(field('Name'), 'stripe');
     await typeInto(tester, field('Command'), 'stripe');
     await tap(tester, find.widgetWithText(PrimaryButton, 'Add'));
-    expect(kit.api.calls.last, 'new CLI stripe: stripe');
-    expect(metaOf(tester), 'CLI · no skill names it');
+    expect(kit.core.tree.clis.last.command, 'stripe');
+    expect(metaOf(tester), editedByYou('CLI · no skill names it'));
     expectOne(
       find.text(
         'Sets don’t hold CLIs: an agent can run any CLI its account can '
@@ -208,11 +208,11 @@ void main() {
     await tap(tester, find.text('Edit…'));
     await typeInto(tester, field('Command'), '/opt/bin/stripe');
     await tap(tester, find.widgetWithText(PrimaryButton, 'Save'));
-    expect(kit.api.calls.last, 'edit CLI stripe: /opt/bin/stripe');
+    expect(kit.core.tree.clis.last.command, '/opt/bin/stripe');
     expectOne(find.text('/opt/bin/stripe'));
 
     await tap(tester, inSidebar('gh'));
-    expect(metaOf(tester), endsWith(' · edited 11:20 by Mara'));
+    expect(metaOf(tester), editedByYou('CLI · named by release-notes'));
     await _menu(tester, 'gh');
     await tap(tester, find.text('Delete CLI…'));
     expectOne(
@@ -236,9 +236,11 @@ void main() {
     await _menu(tester, 'sync_invoices.sh');
     expectOne(find.text('Copy name'));
     await tap(tester, find.text('Make a skill with Tide', findRichText: true));
-    expect(kit.api.calls, [
-      'new skill sync-invoices: Copies invoices to the budget Table.',
-    ]);
+    expect(kit.core.changes, ['capabilities_new_skill']);
+    expect(
+      kit.core.skillNamed('sync-invoices').description,
+      'Copies invoices to the budget Table.',
+    );
     expect(
       asked.single,
       allOf(
@@ -246,7 +248,7 @@ void main() {
         contains('`~/bin/sync_invoices.sh`'),
       ),
     );
-    expect(kit.caps.selected.value, kit.api.idOf('sync-invoices'));
+    expect(kit.caps.selected.value, kit.core.idOf('sync-invoices'));
   });
 
   testWidgets('“prompt” and “command” find every skill in the Command Center, '
@@ -270,7 +272,7 @@ void main() {
       expectOne(inBar('Flags a milestone over budget.'));
     }
     await tap(tester, inBar('/release-notes'));
-    expect(kit.caps.selected.value, kit.api.idOf('release-notes'));
+    expect(kit.caps.selected.value, kit.core.idOf('release-notes'));
   });
 
   testWidgets('a description in the Command Center uses the free width', (
@@ -279,16 +281,7 @@ void main() {
     const said =
         'Turns the merged pull requests since the last tag into '
         'notes for customers.';
-    await kit.show(
-      tester,
-      arrange: (api) async {
-        await api.capabilitiesNewSkill(
-          name: 'notes',
-          description: said,
-          byName: false,
-        );
-      },
-    );
+    await kit.show(tester, arrange: (core) => core.addSkill('notes', said));
     await chord(tester, .metaLeft, .keyK);
     await searchCommandCenter(tester, 'prompt');
     final bar = find.byKey(const Key('command center'));
@@ -301,9 +294,9 @@ void main() {
   ) async {
     await kit.show(
       tester,
-      arrange: (api) async {
-        await catalog(api);
-        await _office(api);
+      arrange: (core) {
+        catalog(core);
+        _office(core);
       },
     );
     await tap(tester, inSidebar('Hiring'));

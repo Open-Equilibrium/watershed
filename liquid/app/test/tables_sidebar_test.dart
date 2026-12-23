@@ -8,12 +8,12 @@ import 'package:liquid/src/workspace/explorer.dart';
 import 'package:liquid/src/workspace/table_page.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 
-import 'fake_workspace.dart';
 import 'focus_kit.dart';
-import 'page_kit.dart';
+import 'core_kit.dart';
+import 'core_workspace.dart';
 
 void main() {
-  final kit = PageKit();
+  final kit = CoreKit();
 
   final rows = expenseRows;
 
@@ -25,7 +25,7 @@ void main() {
   ) async {
     await kit.show(tester, [TablePart(rows)]);
     await tap(tester, inSidebar(find.text('Expenses')));
-    final written = kit.fake.applied.length;
+    final written = kit.core.applied.length;
     await tap(tester, onTablePage(find.text('Amount')));
     expect(
       tester.getTopLeft(onTablePage(find.text('Groceries'))).dy,
@@ -36,7 +36,7 @@ void main() {
     await tester.pumpAndSettle();
     expectNone(onTablePage(find.text('Groceries')));
     expectOne(onTablePage(find.text('1 of 3 rows')));
-    expect(kit.fake.applied.length, written);
+    expect(kit.core.applied.length, written);
   });
 
   testWidgets('a Table is renamed on its page, for all its Views', (
@@ -47,10 +47,10 @@ void main() {
     await tap(tester, find.byKey(const Key('table page name')));
     expectOne(find.text('Renames the Table in its View'));
     await typeInto(tester, find.byKey(const Key('table page name')), 'Costs');
-    expect(kit.fake.tables.single.name, 'Costs');
+    expect(kit.core.tables.single.name, 'Costs');
     expectOne(inSidebar(find.text('Costs')));
     expect(
-      kit.fake.views[kit.page]!.single.title,
+      kit.views.single.title,
       'Expenses',
       reason: 'the View keeps its own title',
     );
@@ -62,13 +62,13 @@ void main() {
     await tap(tester, inSidebar(find.text('Expenses')));
     await tap(tester, find.byKey(const Key('add page icon')));
     await tap(tester, find.text('💰').last);
-    expect(kit.fake.tables.single.icon, '💰');
+    expect(kit.core.tables.single.icon, '💰');
     expectOne(inSidebar(find.text('💰')));
     expectOne(onTablePage(find.text('💰')));
 
     await tap(tester, find.byKey(const Key('page icon')));
     await tap(tester, find.text('Remove'));
-    expect(kit.fake.tables.single.icon, '');
+    expect(kit.core.tables.single.icon, '');
     expectNone(inSidebar(find.text('💰')));
     expectNone(onTablePage(find.text('💰')));
   });
@@ -79,12 +79,12 @@ void main() {
     await kit.show(tester, [TablePart(rows)]);
     await tap(tester, inSidebar(find.text('Expenses')));
     await tap(tester, find.byKey(const Key('table actions')));
-    kit.fake.deferReads(.rows);
+    kit.core.deferReads(.rows);
     await tester.tap(find.text('Delete Table…'));
     await tester.pump();
     expectOne(find.text('Delete the Table “Expenses”?'));
     expectNone(find.textContaining('go with it'));
-    kit.fake.resumeReads();
+    kit.core.resumeReads();
     await tester.pumpAndSettle();
     expectOne(find.textContaining('go with it'));
   });
@@ -99,11 +99,11 @@ void main() {
       find.text('Its 3 rows go with it, and so do its 1 View on Untitled.'),
     );
     await tap(tester, find.text('Cancel'));
-    expect(kit.fake.tables, hasLength(1));
+    expect(kit.core.tables, hasLength(1));
     await tap(tester, find.byKey(const Key('table actions')));
     await tap(tester, find.text('Delete Table…'));
     await tap(tester, find.widgetWithText(InkWell, 'Delete Table'));
-    expect(kit.fake.tables, isEmpty);
+    expect(kit.core.tables, isEmpty);
     expect(kit.workspace.open.value?.page, kit.page);
   });
 
@@ -112,7 +112,7 @@ void main() {
   ) async {
     await kit.show(tester, []);
     await tap(tester, find.byTooltip('New Table'));
-    final made = kit.fake.tables.single;
+    final made = kit.core.tables.single;
     expect(made.area, kit.workspace.areas.value.single.id);
     expect(kit.workspace.open.value?.table, made.id);
   });
@@ -121,15 +121,15 @@ void main() {
     'a new Table shows no read banner while its creation is pending',
     (tester) async {
       await kit.show(tester, []);
-      final gate = kit.fake.gate = Completer<void>();
-      kit.fake.gatedKinds = {.createTable};
+      final gate = kit.core.gate = Completer<void>();
+      kit.core.gatedKinds = {.createTable};
       await tap(tester, find.byTooltip('New Table'));
       expectOne(find.byType(TablePage));
       expectNone(find.textContaining('could not read the Workspace'));
       gate.complete();
       await tester.pumpAndSettle();
       expectNone(find.textContaining('could not read the Workspace'));
-      expect(kit.fake.tables, hasLength(1));
+      expect(kit.core.tables, hasLength(1));
     },
   );
 
@@ -137,13 +137,14 @@ void main() {
     final dir = await Directory.systemTemp.createTemp('liquid-sidebar');
     addTearDown(() => dir.delete(recursive: true));
     final file = SettingsFile(File('${dir.path}/sidebar.json'));
-    final fake = FakeWorkspace();
-    final first = WorkspaceState(fake, layout: file);
+    final core = CoreWorkspace();
+    final first = WorkspaceState(core.bridge, layout: file);
     await first.start();
     first.toggleFold('tables');
     await first.layoutSaved;
     await first.dispose();
-    final again = WorkspaceState(fake, layout: file);
+    core.reopen();
+    final again = WorkspaceState(core.bridge, layout: file);
     await again.start();
     expect(again.folded.value, {'tables'});
     await again.dispose();

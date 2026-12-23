@@ -28,6 +28,8 @@ final class BrowserViews {
 
   init(send: @escaping (String, [String: Any], ((Any?) -> Void)?) -> Void) { self.send = send }
 
+  var all: [WKWebView] { Array(views.values) }
+
   func view(_ id: Int64) -> BrowserView? { views[id] }
 
   func call(_ method: String, _ args: [String: Any], answer: @escaping BrowserAnswer) {

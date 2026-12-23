@@ -10,11 +10,12 @@ import '../../theme/theme.dart';
 import '../../theme/tokens.g.dart';
 import '../../workspace/lookup.dart';
 import '../../workspace/page_icon.dart';
+import '../../workspace/start_choices.dart';
 import '../../workspace/workspace_state.dart';
 import '../threads_section.dart' show sidebarThreads;
 
 const _shownRecent = 5;
-const _newTabWidth = 360.0;
+const _newTabWidth = 520.0;
 
 class const NewTabPage({
   super.key,
@@ -39,9 +40,10 @@ class _NewTabPageState() extends State<NewTabPage> {
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: .merge([
+      widget.workspace?.areas,
       widget.workspace?.recent,
       widget.workspace?.rowPages,
-      widget.workspace?.templatesChanged,
+      widget.workspace?.templates.changed,
       widget.session?.recent,
       widget.session?.agents.list,
     ]),
@@ -82,6 +84,20 @@ class _NewTabPageState() extends State<NewTabPage> {
             keys: keys.label(.commandCenter),
             onOpen: widget.onSearch,
           ),
+        if ((widget.workspace, widget.workspace?.shownArea) case (
+          final workspace?,
+          final area?,
+        ))
+          ..._section(context, 'Start in ${workspace.areaName(area)} with', [
+            Padding(
+              padding: const .symmetric(horizontal: WsMetrics.space4),
+              child: StartChoices(
+                state: workspace,
+                area: area,
+                sessions: widget.session,
+              ),
+            ),
+          ]),
         ..._section(context, 'Recent Pages', _pages(icon)),
         ..._section(context, 'Recent threads', _threads(icon)),
       ],

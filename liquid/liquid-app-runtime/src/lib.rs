@@ -10,6 +10,9 @@ mod canvas;
 mod contrast;
 #[cfg(feature = "worker")]
 mod css;
+mod database;
+#[cfg(feature = "worker")]
+mod database_worker;
 #[cfg(feature = "worker")]
 mod engine;
 mod error;
@@ -44,6 +47,7 @@ mod worker;
 #[cfg(feature = "worker")]
 mod written;
 
+pub use database::{DatabaseContents, DatabaseReader, DatabaseRows, DatabaseTable};
 pub use error::{AppError, AppErrorKind};
 pub use font_check::{Dropped, RebuiltFont, rebuild_font};
 pub use host::{AppWorker, Host, LoadReport, Review, ViewRequest, worker_program};

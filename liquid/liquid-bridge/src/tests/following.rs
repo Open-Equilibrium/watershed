@@ -65,10 +65,26 @@ fn every_way_a_subscription_ends_leaves_nothing_behind() {
 }
 
 #[test]
+fn a_page_nothing_follows_rests_in_memory_with_the_text_of_now() {
+    let space = Space::new("rest");
+    space.text(&space.block);
+    assert!(space.is_loaded(&space.page_id()), "for the next read");
+    space
+        .apply(typed(&space.page, &space.block, 1, "Hello "))
+        .unwrap();
+    assert!(space.is_loaded(&space.page_id()), "after a write");
+    assert_eq!(space.text(&space.block), ["Hello Five days"]);
+}
+
+#[test]
 fn a_page_nothing_follows_leaves_memory_after_each_call() {
     let space = Space::new("release");
+    space.rest_nothing();
+    space
+        .apply(typed(&space.page, &space.block, 1, "x"))
+        .unwrap();
     let loaded = || space.is_loaded(&space.page_id());
-    assert!(!loaded(), "after the write that made it");
+    assert!(!loaded(), "after a write");
     let views = BridgeResource {
         page: Some(space.page.clone()),
         ..all_of(BridgeResourceKind::Views)

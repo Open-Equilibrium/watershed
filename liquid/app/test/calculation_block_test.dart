@@ -7,12 +7,12 @@ import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/workspace/calculation_block.dart';
 
 import 'focus_kit.dart';
-import 'page_kit.dart';
+import 'core_kit.dart';
 
 const amount = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
 
 void main() {
-  final kit = PageKit();
+  final kit = CoreKit();
 
   BridgeLineSetup setup(
     String label,
@@ -20,8 +20,8 @@ void main() {
     BridgeLineStyle style = .plain,
   ]) => BridgeLineSetup(label: label, formula: formula, style: style);
 
-  String blockOf(int index) => kit.fake.views[kit.page]![index].block;
-  List<BridgeLine> linesOf(int index) => kit.fake.calculations[blockOf(index)]!;
+  String blockOf(int index) => kit.views[index].block;
+  List<BridgeLine> linesOf(int index) => kit.linesOf(blockOf(index));
 
   Finder inBlock(Finder matching) =>
       inside(find.byType(CalculationBlock), matching);
@@ -51,7 +51,7 @@ void main() {
     expectOne(find.byKey(const ValueKey('choice Calculation')));
     await key(tester, .enter);
 
-    expect(kit.fake.views[kit.page]!.map((view) => view.kind), [
+    expect(kit.views.map((view) => view.kind), [
       BridgeBlockKind.section,
       BridgeBlockKind.calculation,
       BridgeBlockKind.section,
@@ -81,38 +81,34 @@ void main() {
     await kit.show(tester, [
       CalculationPart([setup('Salary', '3200')]),
     ]);
-    kit.fake.gate = Completer<void>();
-    kit.fake.gatedKinds = {.addLine};
+    kit.core.gate = Completer<void>();
+    kit.core.gatedKinds = {.addLine};
     await tap(tester, inBlock(find.text('Add a line')));
-    await tap(tester, find.byKey(const ValueKey('value line 0')));
+    await tap(tester, find.byKey(ValueKey('value ${kit.id('line 0')}')));
     kit.workspace.dropPendingPlacements();
-    kit.fake.gate!.complete();
+    kit.core.gate!.complete();
     await tester.pumpAndSettle();
     expect(linesOf(0).length, 2);
     final label = tester.widget<TextField>(field('Label').last);
     expect(label.focusNode!.hasFocus, isFalse);
-    kit.fake.gate = null;
-    kit.fake.gatedKinds = null;
+    kit.core.gate = null;
+    kit.core.gatedKinds = null;
   });
 
   testWidgets('a formula that cannot be read keeps its editor; the line menu '
       'restyles and removes a line', (tester) async {
-    await kit.show(
-      tester,
-      before: () => kit.fake.computed['SUM(ABOVE)'] = '3650',
-      [
-        CalculationPart([
-          setup('Income', '', .heading),
-          setup('Salary', '3200'),
-          setup('Side project', '450'),
-          setup('Total income', 'SUM(ABOVE)'),
-        ], title: 'October budget'),
-      ],
-    );
+    await kit.show(tester, [
+      CalculationPart([
+        setup('Income', '', .heading),
+        setup('Salary', '3200'),
+        setup('Side project', '450'),
+        setup('Total income', 'SUM(ABOVE)'),
+      ], title: 'October budget'),
+    ]);
     expectOne(inBlock(find.text('3650')));
     expectOne(find.text('October budget'));
 
-    await tap(tester, find.byKey(const ValueKey('value line 2')));
+    await tap(tester, find.byKey(ValueKey('value ${kit.id('line 2')}')));
     await type(tester, '=1 +');
     await key(tester, .enter);
     expectOne(value());
@@ -121,7 +117,7 @@ void main() {
     expectNone(value());
 
     final actions = inside(
-      find.byKey(const ValueKey('line 3')),
+      find.byKey(ValueKey(kit.id('line 3'))),
       find.byKey(const Key('line actions')),
     );
     await tap(tester, actions);
@@ -150,16 +146,16 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    kit.fake.gate = Completer<void>();
+    kit.core.gate = Completer<void>();
     await relabel('Food');
     await relabel('Rent');
-    kit.fake.gate!.complete();
-    kit.fake.gate = null;
+    kit.core.gate!.complete();
+    kit.core.gate = null;
     await tester.pumpAndSettle();
     expect(linesOf(0).single.label, 'Rent');
     expectOne(inBlock(find.text('Rent')));
 
-    kit.fake.refuseNext = 1;
+    kit.core.refuseNext = 1;
     await relabel('Food');
     expect(linesOf(0).single.label, 'Rent');
     expectOne(inBlock(find.text('Rent')));

@@ -14,7 +14,9 @@ pub(crate) mod notices;
 pub(crate) mod pasted_key;
 pub(crate) mod project_settings;
 pub(crate) mod projects;
+pub(crate) mod provider_instances;
 pub(crate) mod provider_labels;
+pub(crate) mod provider_setup;
 pub(crate) mod provider_status;
 pub(crate) mod provider_update;
 pub(crate) mod scheduled_tasks;
@@ -51,6 +53,8 @@ pub struct Host {
     pub(crate) client: Client,
     origin: String,
     settings_edits: tokio::sync::Mutex<()>,
+    provider_edits: tokio::sync::Mutex<()>,
+    pub(crate) sign_ins: Arc<provider_setup::SignIns>,
 }
 
 pub(crate) fn each(value: &Value) -> impl Iterator<Item = &Value> {
@@ -69,6 +73,8 @@ impl Host {
             server: tokio::sync::Mutex::new(server),
             client,
             settings_edits: tokio::sync::Mutex::default(),
+            provider_edits: tokio::sync::Mutex::default(),
+            sign_ins: Arc::default(),
         })
     }
 
@@ -286,6 +292,10 @@ impl Host {
             );
         }
         self.update_settings(written).await
+    }
+
+    pub(crate) async fn provider_edits(&self) -> tokio::sync::MutexGuard<'_, ()> {
+        self.provider_edits.lock().await
     }
 
     pub(crate) async fn provider_instances(&self) -> Result<Value, String> {
@@ -661,6 +671,19 @@ pub(crate) async fn delete_unused(client: &Client, thread: &str) -> Result<bool,
 
 pub(crate) async fn thread_exists(client: &Client, id: &str) -> Result<bool, String> {
     Ok(existing_threads(client, &[id]).await?.contains(id))
+}
+
+pub(crate) async fn delete_without_project(client: &Client, id: &str) -> Result<(), String> {
+    let input = json!({"threadIds": [id]});
+    let known = client
+        .call("orchestration.getThreadLinkMetadata", input)
+        .await?;
+    if known.get(id).is_none() || thread_exists(client, id).await? {
+        return Ok(());
+    }
+    client
+        .dispatch(json!({"type": "thread.delete", "threadId": id}))
+        .await
 }
 
 pub(crate) async fn existing_threads(
@@ -1149,8 +1172,8 @@ impl Project {
             .await
     }
 
-    pub(crate) fn holds(&self, thread: &Thread) -> bool {
-        thread.root == self.root
+    pub(crate) fn root(&self) -> &str {
+        &self.root
     }
 
     pub async fn move_thread(&self, thread: &str, root: Option<&str>) -> Result<(), String> {

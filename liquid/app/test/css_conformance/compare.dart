@@ -25,7 +25,7 @@ Map<String, Set<Kind>> knownOnLinux(List<String> lines) => {
       else
         parts.first: {
           for (final kind in parts[1].split(RegExp(', | and ')))
-            Kind.values.byName(kind),
+            .values.byName(kind),
         },
 };
 

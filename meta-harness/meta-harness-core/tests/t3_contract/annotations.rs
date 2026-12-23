@@ -21,8 +21,10 @@ fn stored_under(home: &Path, file: &str) -> bool {
     false
 }
 
-pub(super) async fn stored_records(host: &remote::Host, home: &Path) {
-    let (_dir, repo, _) = fixture();
+#[tokio::test(flavor = "multi_thread")]
+async fn a_message_keeps_its_attachments_and_annotations() {
+    let (_dir, repo, home) = fixture();
+    let (_, host) = &start_service(&home).await;
     let project = host.project(&repo).await.unwrap();
     let attachment = host
         .upload_attachment(AttachmentKind::Image, "pixel.png", "image/png", PIXEL)
@@ -31,7 +33,7 @@ pub(super) async fn stored_records(host: &remote::Host, home: &Path) {
     assert_eq!(attachment.kind, AttachmentKind::Image);
     assert_eq!(attachment.size_bytes, PIXEL.len() as u64);
     assert!(
-        stored_under(home, &format!("{}.png", attachment.id)),
+        stored_under(&home, &format!("{}.png", attachment.id)),
         "T3 keeps the upload in its attachment store"
     );
 
@@ -47,9 +49,9 @@ pub(super) async fn stored_records(host: &remote::Host, home: &Path) {
     for id in [attachment.id.as_str(), own] {
         host.discard_attachment(id).await.unwrap();
     }
-    assert!(!stored_under(home, &format!("{}.png", attachment.id)));
+    assert!(!stored_under(&home, &format!("{}.png", attachment.id)));
     assert!(
-        stored_under(home, &format!("{own}.png")),
+        stored_under(&home, &format!("{own}.png")),
         "the thread keeps its own copy of a discarded upload"
     );
     let shot = host

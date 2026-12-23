@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
+import '../browser/end_page.dart';
 import 'html_render.dart';
 import 'sealed_navigation.dart';
 
@@ -45,7 +46,7 @@ class const _WebKitHtmlRenderView({required final HtmlRenderPage page})
 
 class _WebKitHtmlRenderViewState() extends State<_WebKitHtmlRenderView> {
   var _loaded = false;
-  late final WebViewController _controller = WebViewController()
+  late final WebViewController _controller = openPage()
     ..setJavaScriptMode(.unrestricted)
     ..addJavaScriptChannel('LiquidRenderSize', onMessageReceived: _size)
     ..setNavigationDelegate(
@@ -104,6 +105,12 @@ class _WebKitHtmlRenderViewState() extends State<_WebKitHtmlRenderView> {
     } on Object {
       return;
     }
+  }
+
+  @override
+  void dispose() {
+    unawaited(endPage(_controller));
+    super.dispose();
   }
 
   @override

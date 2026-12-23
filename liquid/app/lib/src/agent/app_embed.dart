@@ -5,8 +5,10 @@ import 'package:flutter/material.dart';
 import '../controls.dart';
 import '../rust/api/workspace.dart';
 import '../theme/icons.dart';
+import '../theme/light_seam.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import '../workspace/app_draft.dart' show draftChange;
 import '../workspace/app_error.dart';
 import '../workspace/app_view.dart';
 import '../workspace/css/css_view.dart';
@@ -53,7 +55,7 @@ class _LiveAppState() extends State<_LiveApp> {
     refused: widget.state.report,
   )..open();
   late final StreamSubscription<BridgeChange> _changes;
-  bool _draft = false;
+  BridgeAppDraft? _draft;
 
   @override
   void initState() {
@@ -67,7 +69,7 @@ class _LiveAppState() extends State<_LiveApp> {
   Future<void> _read() async {
     try {
       final summary = await widget.state.appSummary(widget.app, fresh: true);
-      if (mounted) setState(() => _draft = summary.draft != null);
+      if (mounted) setState(() => _draft = summary.draft);
     } on Object {
       return;
     }
@@ -88,89 +90,101 @@ class _LiveAppState() extends State<_LiveApp> {
   Widget build(BuildContext context) {
     final ws = context.ws;
     final app = widget.app;
-    return Container(
-      key: ValueKey('app embed ${app.id}'),
-      clipBehavior: .antiAlias,
-      decoration: BoxDecoration(
-        border: .all(color: ws.border),
-        borderRadius: .circular(WsMetrics.radius),
-      ),
-      child: Column(
-        crossAxisAlignment: .stretch,
-        children: [
-          Container(
-            padding: const .fromLTRB(
-              WsMetrics.space3,
-              WsMetrics.space1,
-              WsMetrics.space1,
-              WsMetrics.space1,
-            ),
-            decoration: BoxDecoration(
-              border: Border(bottom: BorderSide(color: ws.border)),
-            ),
-            child: Row(
-              spacing: WsMetrics.space2,
-              children: [
-                Icon(LucideIcons.appWindow, size: 14, color: ws.textMuted),
-                Flexible(
-                  child: Text(
-                    app.name,
-                    maxLines: 1,
-                    overflow: .ellipsis,
-                    style: const TextStyle(fontWeight: .w600),
-                  ),
-                ),
-                if (_pageTitle case final title?)
-                  Flexible(
-                    child: Text(
-                      '· $title',
-                      maxLines: 1,
-                      overflow: .ellipsis,
-                      style: TextStyle(color: ws.textMuted),
+    final change = draftChange(_draft);
+    return LightSeam(
+      lights: widget.state.seamLights,
+      change: change,
+      room: const .all(-1),
+      child: Container(
+        key: ValueKey('app embed ${app.id}'),
+        clipBehavior: .antiAlias,
+        decoration: BoxDecoration(
+          border: .all(color: change == null ? ws.border : Colors.transparent),
+          borderRadius: .circular(WsMetrics.radius),
+        ),
+        child: Column(
+          crossAxisAlignment: .stretch,
+          children: [
+            Container(
+              padding: const .fromLTRB(
+                WsMetrics.space3,
+                WsMetrics.space1,
+                WsMetrics.space1,
+                WsMetrics.space1,
+              ),
+              decoration: BoxDecoration(
+                border: Border(bottom: BorderSide(color: ws.border)),
+              ),
+              child: Row(
+                spacing: WsMetrics.space2,
+                children: [
+                  Icon(LucideIcons.appWindow, size: 14, color: ws.textMuted),
+                  Expanded(
+                    child: Row(
+                      spacing: WsMetrics.space2,
+                      children: [
+                        Flexible(
+                          child: Text(
+                            app.name,
+                            maxLines: 1,
+                            overflow: .ellipsis,
+                            style: const TextStyle(fontWeight: .w600),
+                          ),
+                        ),
+                        if (_pageTitle case final title?)
+                          Flexible(
+                            child: Text(
+                              '· $title',
+                              maxLines: 1,
+                              overflow: .ellipsis,
+                              style: TextStyle(color: ws.textMuted),
+                            ),
+                          ),
+                      ],
                     ),
                   ),
-                const Spacer(),
-                if (_draft)
-                  Text(
-                    'Draft to review',
-                    key: ValueKey('app embed draft ${app.id}'),
-                    style: TextStyle(color: ws.accent),
+                  if (_draft != null)
+                    Text(
+                      'Draft to review',
+                      key: ValueKey('app embed draft ${app.id}'),
+                      style: TextStyle(color: ws.accent),
+                    ),
+                  SecondaryButton(
+                    key: ValueKey('app embed open ${app.id}'),
+                    label: _draft != null ? 'Review' : 'Open',
+                    onPressed: () => widget.state.open.value = .app(
+                      app.page,
+                      app.id,
+                      app.name,
+                      review: _draft != null,
+                    ),
                   ),
-                SecondaryButton(
-                  key: ValueKey('app embed open ${app.id}'),
-                  label: _draft ? 'Review' : 'Open',
-                  onPressed: () => widget.state.open.value = .app(
-                    app.page,
-                    app.id,
-                    app.name,
-                    review: _draft,
-                  ),
-                ),
-              ],
+                ],
+              ),
             ),
-          ),
-          ConstrainedBox(
-            constraints: const BoxConstraints(maxHeight: 360),
-            child: ClipRect(
-              child: SingleChildScrollView(
-                physics: const NeverScrollableScrollPhysics(),
-                padding: const .all(WsMetrics.space4),
-                child: ExcludeFocus(
-                  child: IgnorePointer(
-                    child: ListenableBuilder(
-                      listenable: _view,
-                      builder: (_, _) => switch ((_view.tree, _view.error)) {
-                        (_?, _) => CssView(app: _view),
-                        (_, final error?) => AppErrorView(message: error),
-                        _ => const LoadingRow(),
-                      },
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxHeight: 360),
+              child: ClipRect(
+                child: SingleChildScrollView(
+                  physics: const NeverScrollableScrollPhysics(),
+                  padding: const .all(WsMetrics.space4),
+                  child: ExcludeFocus(
+                    child: IgnorePointer(
+                      child: ListenableBuilder(
+                        listenable: _view,
+                        builder: (_, _) => switch ((_view.tree, _view.error)) {
+                          (_?, _) => CssView(app: _view),
+                          (_, final error?) => AppErrorView(message: error),
+                          _ => const LoadingRow(),
+                        },
+                      ),
                     ),
                   ),
                 ),
               ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

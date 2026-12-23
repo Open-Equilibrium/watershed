@@ -1773,6 +1773,7 @@ dependencies = [
  "oxc_transformer",
  "read-fonts",
  "rquickjs",
+ "rusqlite",
  "rustix",
  "serde",
  "serde_json",
@@ -1823,6 +1824,7 @@ dependencies = [
 name = "liquid-storage"
 version = "0.0.0"
 dependencies = [
+ "flate2",
  "liquid-core",
  "rusqlite",
  "serde_json",

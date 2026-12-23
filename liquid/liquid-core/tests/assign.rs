@@ -46,6 +46,7 @@ fn thread_in(area: Option<AreaId>, role: RoleId) -> Assignee {
         },
         permissions: ThreadPermissions::Supervised,
         access: Some(Access { role, area }),
+        ask_access: false,
     }))
 }
 
@@ -122,11 +123,12 @@ impl Tickets {
             trigger: Some(Trigger::Clicked(self.table.clone(), self.button.clone())),
             conditions: Vec::new(),
             steps: vec![
-                Step::Assign(Box::new(self.assign())),
+                Step::Assign(Box::new(self.assign())).into(),
                 Step::Set {
                     field: self.status.clone(),
                     value: Select(self.doing.clone()),
-                },
+                }
+                .into(),
             ],
         }
     }
@@ -485,13 +487,16 @@ fn a_run_fills_the_page_of_the_row_only_once_the_host_took_it_and_revert_takes_b
     let template = page(&mut t.w, &t.area, "Bug report");
     section(&mut t.w, &template, None, "Steps to reproduce");
     let mut setup = t.setup();
-    setup.steps.push(Step::CreatePage {
-        template,
-        area: t.area.clone(),
-        parent: None,
-        title: None,
-        row: true,
-    });
+    setup.steps.push(
+        Step::CreatePage {
+            template,
+            area: t.area.clone(),
+            parent: None,
+            title: None,
+            row: true,
+        }
+        .into(),
+    );
     t.change(setup);
     t.switch(true);
     let own = t.w.row_page(&t.table, &t.row).unwrap();
@@ -628,7 +633,7 @@ fn a_task_names_a_field_as_it_is_even_when_the_name_looks_like_a_reference() {
     };
     apply(&mut t.w, rename).unwrap();
     let mut setup = t.setup();
-    let Step::Assign(assign) = &mut setup.steps[0] else {
+    let Step::Assign(assign) = &mut setup.steps[0].act else {
         panic!("the step")
     };
     assign.task = format!("{{Compare}} {{{title}}} and {{{title}}}.");
@@ -669,7 +674,7 @@ fn a_thread_on_another_host_or_of_a_persistent_agent_gets_no_grant() {
     assert!(t.w.agent_grants().unwrap().is_empty());
 
     let mut setup = t.stored().setup;
-    let Step::Assign(assign) = &mut setup.steps[0] else {
+    let Step::Assign(assign) = &mut setup.steps[0].act else {
         panic!("the step")
     };
     assign.to = Assignee::Agent(NamedAgent {
@@ -690,7 +695,7 @@ fn a_thread_that_goes_on_under_a_step_without_access_loses_its_grant() {
     t.accepted("t1");
     assert!(t.agent_adds_a_row("t1"));
     let mut setup = t.stored().setup;
-    let Step::Assign(assign) = &mut setup.steps[0] else {
+    let Step::Assign(assign) = &mut setup.steps[0].act else {
         panic!("the step")
     };
     let Assignee::Thread(thread) = &mut assign.to else {
@@ -712,7 +717,7 @@ fn a_role_a_step_grants_stays_and_a_change_of_the_automation_leaves_running_thre
     };
     let narrow = role(&mut t.w, vec![edit_here], vec![]);
     let mut setup = t.setup();
-    let Step::Assign(assign) = &mut setup.steps[0] else {
+    let Step::Assign(assign) = &mut setup.steps[0].act else {
         panic!("the step")
     };
     assign.to = thread_in(None, narrow.clone());
@@ -944,7 +949,7 @@ fn threads_whose_names_run_together_keep_their_own_rows() {
     t.accepted("desk t");
     let first = t.row.clone();
     let mut setup = t.stored().setup;
-    let Step::Assign(assign) = &mut setup.steps[0] else {
+    let Step::Assign(assign) = &mut setup.steps[0].act else {
         panic!("the step")
     };
     assign.host = format!("{HOST} desk");
@@ -1087,7 +1092,7 @@ fn a_test_without_the_agent_runs_the_other_steps_and_a_test_with_it_asks_for_a_s
 fn a_step_without_a_task_says_so() {
     let mut t = Tickets::on();
     let mut setup = t.stored().setup;
-    let Step::Assign(assign) = &mut setup.steps[0] else {
+    let Step::Assign(assign) = &mut setup.steps[0].act else {
         panic!("the step")
     };
     assign.task = " ".into();

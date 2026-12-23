@@ -48,10 +48,26 @@ class WindowedList<T, H>(
     return items != null && at < items.length ? items[at] : null;
   }
 
-  int? indexWhere(bool Function(T item) test) {
+  int? indexWhere(bool Function(T item) test) =>
+      indexOf((_, item) => test(item));
+
+  int? indexOf(bool Function(int index, T item) test) {
     for (final MapEntry(key: chunk, value: items) in _chunks.entries) {
+      for (final (at, item) in items.indexed) {
+        final index = chunk * windowItems + at;
+        if (test(index, item)) return index;
+      }
+    }
+    return null;
+  }
+
+  Future<int?> find(bool Function(T item) test) async {
+    if (indexWhere(test) case final at?) return at;
+    for (var start = 0; !_disposed; start += windowItems) {
+      final (count, _, items) = await _query(start, windowItems);
       final at = items.indexWhere(test);
-      if (at >= 0) return chunk * windowItems + at;
+      if (at >= 0) return start + at;
+      if (start + windowItems >= count) break;
     }
     return null;
   }

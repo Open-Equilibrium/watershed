@@ -120,7 +120,7 @@ final class TextInk(final TextShaper shaper) {
       final box = text.drawn[part.piece].host;
       if (wanted(box)) found.putIfAbsent(box, () => []).add(part);
     }
-    return Map.identity()..addAll({
+    return .identity()..addAll({
       for (final MapEntry(key: box, value: parts) in found.entries)
         box: _Fragments(turned && box.style.rtl ? _backwards(parts) : parts),
     });

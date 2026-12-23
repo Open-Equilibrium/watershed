@@ -1,34 +1,18 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:liquid/src/agent/layout_settings.dart';
-import 'package:liquid/src/agent/shell.dart';
-import 'package:liquid/src/app.dart';
-import 'package:liquid/src/launch.dart';
-import 'package:liquid/src/media_type.dart';
+import 'package:liquid/src/editing/line_field.dart';
 import 'package:liquid/src/rust/api/automation.dart';
 import 'package:liquid/src/rust/api/calculation.dart';
 import 'package:liquid/src/rust/api/chart.dart';
 import 'package:liquid/src/rust/api/database.dart';
 import 'package:liquid/src/rust/api/drawing.dart';
-import 'package:liquid/src/rust/api/markdown.dart';
-import 'package:liquid/src/rust/api/replica.dart';
-import 'package:liquid/src/rust/api/section.dart';
-import 'package:liquid/src/notifications/notification_settings.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
-import 'package:liquid/src/session/session_state.dart';
-import 'package:liquid/src/shortcuts/shortcut_store.dart';
-import 'package:liquid/src/theme/theme.dart';
-import 'package:liquid/src/whiteboard/board_controller.dart';
-import 'package:liquid/src/workspace/page_views.dart';
-import 'package:liquid/src/workspace/pdf_pages.dart';
-import 'package:liquid/src/workspace/table_block.dart';
+import 'package:liquid/src/workspace/area_heading.dart';
 import 'package:liquid/src/workspace/section/section_editor.dart';
 import 'package:liquid/src/workspace/section/section_model.dart';
-import 'package:liquid/src/workspace/whiteboard_block.dart';
-import 'package:liquid/src/workspace/workspace_state.dart';
 
-import 'focus_kit.dart';
-import 'fake_workspace.dart';
+import 'mac_input.dart';
 
 export 'focus_kit.dart' show key;
 
@@ -42,6 +26,8 @@ class const TextPart(
 class const TablePart(
   final List<BridgeRow> rows, {
   final List<BridgeField> fields = expenseFields,
+  final String name = 'Expenses',
+  final String? hidden,
 }) extends Part;
 
 class const CodePart(final String code) extends Part;
@@ -56,17 +42,14 @@ class const CalculationPart(
   final String title = '',
 }) extends Part;
 
-class const ChartPart(
-  final BridgeChartSetup setup,
-  final List<BridgeChartPoint> points,
-) extends Part;
+class const ChartPart(final BridgeChartSetup setup) extends Part;
 
 class const AppPart(
   final String name, {
   final List<BridgeAppAction> actions = const [],
   final List<BridgeAppConnection> connections = const [],
-  final BridgeAppDraft? draft,
-  final List<BridgeAppVersion> versions = const [],
+  final String? code,
+  final String? ui,
 }) extends Part;
 
 class const UnknownPart([final String? kindName]) extends Part;
@@ -86,6 +69,17 @@ BridgeCell cell(
   files: const [],
   worker: worker,
 );
+
+BridgeCell idCell(String prefix, int number, {bool shared = false}) =>
+    BridgeCell(
+      kind: .id,
+      text: '$prefix-${number == 0 ? '…' : number}',
+      number: number.toDouble(),
+      checked: false,
+      files: const [],
+      links: const [],
+      shared: shared,
+    );
 
 const expenseFields = [
   BridgeField(id: 'name', name: 'Name', kind: .text, options: [], formula: ''),
@@ -171,256 +165,22 @@ BridgeRow namedRow(int number) => BridgeRow(
   computed: const [],
 );
 
-class PageKit({final bool statusBar = false}) {
-  late FakeWorkspace fake;
-  late WorkspaceState workspace;
-  late String page;
-
-  Future<void> show(
-    WidgetTester tester,
-    List<Part> parts, {
-    bool app = false,
-    bool fresh = false,
-    SessionState? session,
-    ShortcutController? shortcuts,
-    void Function()? before,
-    bool settle = true,
-    bool pdfRenderer = false,
-    Map<String, String> device = const {},
-    LayoutSettingsController? layout,
-    NotificationSettingsController? notifications,
-  }) async {
-    await tester.binding.setSurfaceSize(const Size(1400, 900));
-    if (!pdfRenderer) {
-      PdfPages.opener = (_) async => throw const PdfUnreadable();
-      PdfPages.rangedOpener = (_, _) async => throw const PdfUnreadable();
-    }
-    final bridge = connect(device);
-    before?.call();
-    workspace = WorkspaceState(bridge);
-    workspace.open.value = await workspace.start(
-      show: session == null || parts.isNotEmpty,
+BridgeField changedField(BridgeField field, {required bool several}) =>
+    BridgeField(
+      id: field.id,
+      name: field.name,
+      kind: field.kind,
+      options: field.options,
+      formula: field.formula,
+      format: field.format,
+      link: field.link,
+      prefix: field.prefix,
+      several: several,
     );
-    if (session == null || parts.isNotEmpty) {
-      page = workspace.open.value!.page;
-      await add(parts);
-      if (!fresh) {
-        workspace.open.value = OpenPage(workspace.open.value!.area, page);
-      }
-    }
-    await tester.pumpWidget(
-      app
-          ? LiquidApp(
-              launch: ValueNotifier(Launch(SessionState(null), problem: null)),
-              workspace: workspace,
-            )
-          : MaterialApp(
-              theme: liquidTheme(.light),
-              home: AgentShell(
-                state: session ?? (statusBar ? SessionState(null) : null),
-                workspace: workspace,
-                shortcuts: shortcuts,
-                layout: layout,
-                notifications: notifications,
-              ),
-            ),
-    );
-    if (settle) {
-      await tester.pumpAndSettle();
-    } else {
-      await tester.pump();
-    }
-    addTearDown(workspace.dispose);
-  }
 
-  static Rect _caretOf(WidgetTester tester, Finder block) {
-    final field = tester.state<EditableTextState>(
-      find.descendant(of: block, matching: find.byType(EditableText)),
-    );
-    final caret = field.renderEditable.getLocalRectForCaret(
-      TextPosition(offset: field.widget.controller.selection.extentOffset),
-    );
-    return caret.shift(field.renderEditable.localToGlobal(.zero));
-  }
-
-  Future<void> expectCaretInViewAtBothEnds(
-    WidgetTester tester,
-    Finder block,
-    BridgeBlockKind kind,
-  ) async {
-    final views = workspace.currentPage.value!;
-    final view = views.at(0)!.id;
-    for (final offset in [caretEnd, 0]) {
-      views.moveCaret(Caret(view, offset, kind: kind));
-      await tester.pumpAndSettle();
-      final caret = kind == .code
-          ? linesIn(tester, block).caretRect!
-          : _caretOf(tester, block);
-      final bounds = tester.getRect(
-        find.byWidgetPredicate(
-          (widget) => widget is CustomScrollView && widget.controller != null,
-        ),
-      );
-      expect(caret.top >= bounds.top && caret.bottom <= bounds.bottom, isTrue);
-    }
-  }
-
-  LiquidWorkspace connect(Map<String, String> device) {
-    SectionMarkdown.read = (text, _) => fakeMarkdown(text);
-    SectionMarkdown.write = (paragraphs) => [
-      for (final paragraph in paragraphs)
-        paragraph.runs.map((run) => run.text).join(),
-    ].join('\n');
-    return fake = FakeWorkspace()..device.addAll(device);
-  }
-
-  Future<void> add(List<Part> parts) async {
-    String? after;
-    Future<BridgeApplied> add(
-      BridgeMutationKind kind, {
-      String? text,
-      String? mediaType,
-      String? attachment,
-    }) async {
-      final added = await workspace.apply(
-        mutation(
-          kind,
-          page: page,
-          after: after,
-          text: text,
-          mediaType: mediaType,
-          attachment: attachment,
-        ),
-      );
-      after = added.view;
-      return added;
-    }
-
-    for (final part in parts) {
-      switch (part) {
-        case TextPart(:final text, :final style):
-          final added = await add(.addSection, text: text);
-          fake.paraStyles[added.block!] = [
-            for (final _ in text.split('\n')) style,
-          ];
-        case TablePart(:final rows, :final fields):
-          final added = await add(.addDatabaseBlock, text: 'Expenses');
-          fake.databases[added.block!] = BridgeDatabase(
-            name: 'Expenses',
-            fields: fields,
-          );
-          fake.rows[added.block!] = [...rows];
-        case CodePart(:final code):
-          final added = await add(.addSection, text: '');
-          final made = await workspace.apply(
-            mutation(.turnIntoCode, page: page, view: added.view),
-          );
-          await workspace.apply(
-            mutation(.editText, page: page, block: made.block, text: code),
-          );
-          after = made.view;
-        case MediaPart(:final name, :final bytes):
-          final attachment = await fake.addBytes(bytes: bytes);
-          await add(
-            .addMediaBlock,
-            text: name,
-            mediaType: mediaTypeOf(name),
-            attachment: attachment,
-          );
-        case WhiteboardPart(:final elements):
-          final added = await add(.addWhiteboardBlock);
-          fake.whiteboards[added.block!] = BridgeDrawing(
-            style: .handDrawn,
-            elements: [
-              for (final (index, element) in elements.indexed)
-                withId(element, 'element $index'),
-            ],
-          );
-        case CalculationPart(:final lines, :final title):
-          final added = await add(.addCalculationBlock);
-          fake.calculations[added.block!] = [
-            for (final (index, setup) in lines.indexed)
-              fake.line('line $index', setup),
-          ];
-          if (title.isNotEmpty) {
-            await workspace.apply(
-              mutation(.renameView, page: page, view: added.view, text: title),
-            );
-          }
-        case ChartPart(:final setup, :final points):
-          final added = await add(.addChartBlock);
-          fake.charts[added.block!] = setup;
-          fake.chartPoints[added.block!] = points;
-        case AppPart(
-          :final name,
-          :final actions,
-          :final connections,
-          :final draft,
-          :final versions,
-        ):
-          final views = fake.views[page] ??= [];
-          final id = 'app${fake.apps.length + 1}';
-          final at = after == null
-              ? 0
-              : views.indexWhere((view) => view.id == after) + 1;
-          views.insert(
-            at,
-            BridgeView(
-              id: 'view-$id',
-              block: id,
-              title: name,
-              kind: .app,
-              tabs: const [],
-            ),
-          );
-          fake.apps.add(BridgeAppEntry(id: id, page: page, name: name));
-          fake.announce(const BridgeResource(kind: .apps));
-          fake.appSummaries[id] = BridgeApp(
-            actions: actions,
-            connections: connections,
-            draft: draft,
-            versions: versions,
-          );
-          after = 'view-$id';
-        case UnknownPart(:final kindName):
-          final views = fake.views[page] ??= [];
-          final at = after == null
-              ? 0
-              : views.indexWhere((view) => view.id == after) + 1;
-          views.insert(
-            at,
-            BridgeView(
-              id: 'unknown-view',
-              block: 'unknown-block',
-              title: '',
-              kind: .unknown,
-              kindName: kindName,
-              tabs: const [],
-            ),
-          );
-          after = 'unknown-view';
-      }
-    }
-  }
-
-  Finder inTable(Finder finder) =>
-      find.descendant(of: find.byType(TableBlock), matching: finder);
-
-  BoardController boardOf(WidgetTester tester) {
-    final block = tester.widget<DrawingFrame>(
-      find.byType(DrawingFrame, skipOffstage: false).first,
-    );
-    final board = block.views.boardFor(block.view);
-    block.views.releaseBoard(block.view);
-    return board;
-  }
-
-  Iterable<BridgeMutation> applied(BridgeMutationKind kind) =>
-      fake.applied.where((applied) => applied.kind == kind);
-
-  List<String> get texts => fake.textsOf(page);
-
-  String blockAt(int index) => fake.views[page]![index].block;
+Future<void> areaMenu(WidgetTester tester) async {
+  await tester.tap(find.byType(AreaHeading).first, buttons: kSecondaryButton);
+  await tester.pumpAndSettle();
 }
 
 Finder section(int index) => find.byType(SectionEditor).at(index);
@@ -433,6 +193,10 @@ Finder sectionText(String text) => find.byWidgetPredicate(
 SectionEditorState editorOf(WidgetTester tester, int index) =>
     tester.state<SectionEditorState>(section(index));
 
+LineFieldState fieldOf(WidgetTester tester, int index) => tester.state(
+  find.descendant(of: section(index), matching: find.byType(LineField)),
+);
+
 Future<void> place(WidgetTester tester, int index, Pos at) async {
   final editor = editorOf(tester, index);
   editor.place(at);
@@ -440,36 +204,11 @@ Future<void> place(WidgetTester tester, int index, Pos at) async {
   await tester.pump();
 }
 
-Future<void> typeIn(WidgetTester tester, String typed) async {
-  final value = tester.testTextInput.editingState!;
-  final text = value['text']! as String;
-  final at = value['selectionBase']! as int;
-  tester.testTextInput.updateEditingValue(
-    TextEditingValue(
-      text: text.replaceRange(at, value['selectionExtent']! as int, typed),
-      selection: .collapsed(offset: at + typed.length),
-    ),
-  );
-  await tester.pumpAndSettle();
+void strike(WidgetTester tester, String typed) {
+  (macOf(tester)..hear()).type(typed);
 }
 
-List<BridgePasted> fakeMarkdown(String text) => [
-  for (final line in text.split('\n'))
-    if (line.isNotEmpty)
-      BridgePasted(
-        kind: .paragraph,
-        paragraph: BridgeParagraph(
-          indent: 0,
-          id: '',
-          style: line.startsWith('# ') ? .heading1 : .paragraph,
-          runs: [
-            BridgeRun(
-              text: line.startsWith('# ') ? line.substring(2) : line,
-              marks: const [],
-            ),
-          ],
-        ),
-        language: '',
-        text: '',
-      ),
-];
+Future<void> typeIn(WidgetTester tester, String typed) async {
+  strike(tester, typed);
+  await tester.pumpAndSettle();
+}

@@ -171,6 +171,45 @@ pub(crate) fn program(name: &str) -> std::path::PathBuf {
 }
 
 #[cfg(windows)]
+pub(crate) fn junction(path: &Path, target: &Path) -> std::io::Result<()> {
+    use std::os::windows::process::CommandExt;
+    let made = std::process::Command::new("cmd")
+        .raw_arg("/D /V:ON /C mklink /J \"!META_LINK!\" \"!META_TARGET!\"")
+        .env("META_LINK", path)
+        .env("META_TARGET", target)
+        .creation_flags(windows_sys::Win32::System::Threading::CREATE_NO_WINDOW)
+        .output()?;
+    if made.status.success() {
+        return Ok(());
+    }
+    let reason = String::from_utf8_lossy(&made.stderr).trim().to_owned();
+    Err(std::io::Error::other(reason))
+}
+
+pub(crate) fn same_file(one: &Path, other: &Path) -> bool {
+    let (one, other) = (file_id(one), file_id(other));
+    one.is_some_and(|(file, _)| other.is_some_and(|(other, _)| file == other))
+}
+
+pub(crate) fn hard_linked(path: &Path) -> bool {
+    file_id(path).is_some_and(|(_, names)| names > 1)
+}
+
+#[cfg(unix)]
+fn file_id(path: &Path) -> Option<((u64, u64), u64)> {
+    use std::os::unix::fs::MetadataExt;
+    let held = std::fs::symlink_metadata(path).ok()?;
+    held.is_file()
+        .then(|| ((held.dev(), held.ino()), held.nlink()))
+}
+
+#[cfg(windows)]
+fn file_id(path: &Path) -> Option<((u64, u64), u64)> {
+    let held = std::fs::symlink_metadata(path).ok()?;
+    held.is_file().then(|| windows::file_id(path))?
+}
+
+#[cfg(windows)]
 mod windows {
     use std::os::windows::ffi::OsStrExt;
     use std::path::{Path, PathBuf};
@@ -332,6 +371,24 @@ mod windows {
             let since = ticks.checked_sub(UNIX_EPOCH_IN_TICKS)?;
             Some(std::time::UNIX_EPOCH + std::time::Duration::from_nanos(since.saturating_mul(100)))
         }
+    }
+
+    pub(super) fn file_id(path: &Path) -> Option<((u64, u64), u64)> {
+        use std::os::windows::io::AsRawHandle;
+        use windows_sys::Win32::Storage::FileSystem::{
+            BY_HANDLE_FILE_INFORMATION, GetFileInformationByHandle,
+        };
+        let file = std::fs::File::open(path).ok()?;
+        let held = unsafe {
+            let mut held: BY_HANDLE_FILE_INFORMATION = std::mem::zeroed();
+            if GetFileInformationByHandle(file.as_raw_handle(), &mut held) == 0 {
+                return None;
+            }
+            held
+        };
+        let index = (u64::from(held.nFileIndexHigh) << 32) | u64::from(held.nFileIndexLow);
+        let file = (u64::from(held.dwVolumeSerialNumber), index);
+        Some((file, u64::from(held.nNumberOfLinks)))
     }
 
     pub(super) fn image(pid: u32) -> Option<PathBuf> {

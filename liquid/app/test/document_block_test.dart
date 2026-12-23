@@ -14,12 +14,11 @@ import 'package:liquid/src/workspace/document_find.dart';
 import 'package:liquid/src/workspace/media_block.dart';
 import 'package:liquid/src/workspace/pdf_pages.dart';
 
-import 'fake_workspace.dart';
 import 'focus_kit.dart';
-import 'page_kit.dart';
+import 'core_kit.dart';
 
 void main() {
-  final kit = PageKit(statusBar: true);
+  final kit = CoreKit(statusBar: true);
   late ui.Image page;
   final rendered = <(int, int)>[];
 
@@ -31,6 +30,17 @@ void main() {
       ..wholeEraser = false
       ..highlighterOnly = false;
   });
+
+  BoardController board(WidgetTester tester) => kit.boardOf(tester);
+
+  void addInk(List<BridgeElement> ink) => kit.change(
+    mutation(
+      .editDrawing,
+      page: kit.page,
+      block: kit.blockAt(1),
+      drawing: BridgeDrawingEdit(add: ink, change: const [], remove: const []),
+    ),
+  );
 
   Future<void> showPdf(
     WidgetTester tester, {
@@ -73,17 +83,7 @@ void main() {
       MediaPart('Rental agreement.pdf', bytes),
       const TextPart('Key handover at 15:00.'),
     ], pdfRenderer: true);
-    if (ink.isNotEmpty) {
-      final block = kit.fake.media.keys.single;
-      kit.fake.whiteboards[block] = BridgeDrawing(
-        style: .handDrawn,
-        elements: [
-          for (final (index, element) in ink.indexed)
-            withId(element, 'ink $index'),
-        ],
-      );
-      await kit.boardOf(tester).read();
-    }
+    if (ink.isNotEmpty) addInk(ink);
     await tester.pumpAndSettle();
   }
 
@@ -99,8 +99,6 @@ void main() {
   Future<void> focusPdf(WidgetTester tester) async {
     await tap(tester, find.byKey(const Key('document')));
   }
-
-  BoardController board(WidgetTester tester) => kit.boardOf(tester);
 
   Future<void> scrollBoard(WidgetTester tester, double top) async {
     final controller = board(tester);
@@ -258,24 +256,23 @@ void main() {
   testWidgets('an image moved to another page keeps its picture', (
     tester,
   ) async {
-    const media = BridgeMedia(
+    await showPdf(tester);
+    final media = BridgeMedia(
       name: 'Stamp.png',
       mediaType: 'image/png',
-      attachment: 'stamp',
+      attachment: kit.core.now((bridge) => bridge.addBytes(bytes: [1])),
       size: 1,
     );
-    await showPdf(
-      tester,
-      ink: [
-        newElement(
-          .image,
-          frame: const .fromLTWH(100, 100, 40, 30),
-          color: InkName.text,
-          width: 1,
-          media: media,
-        ),
-      ],
-    );
+    addInk([
+      newElement(
+        .image,
+        frame: const .fromLTWH(100, 100, 40, 30),
+        color: InkName.text,
+        width: 1,
+        media: media,
+      ),
+    ]);
+    await tester.pumpAndSettle();
     final notes = board(tester);
     final second = notes.sheets[1].topLeft + const Offset(100, 100);
     await notes.edit(
@@ -284,7 +281,11 @@ void main() {
       ],
     );
     await tester.pumpAndSettle();
-    final moved = kit.fake.whiteboards.values.single.elements.single;
+    final moved = kit.core
+        .ask(.drawing, page: kit.page, block: kit.blockAt(1))
+        .drawing!
+        .elements
+        .single;
     expect((moved.docPage, moved.media), (1, media));
   });
 
