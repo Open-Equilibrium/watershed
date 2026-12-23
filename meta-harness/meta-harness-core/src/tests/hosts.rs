@@ -44,6 +44,15 @@ fn a_token_admits_the_kind_of_client_that_paired_with_it_until_revoked() {
     assert!(hosts::revoke(&db, "phone").unwrap());
     assert_eq!(kind_of(&db, &device_token), None);
     assert!(!hosts::revoke(&db, "phone").unwrap());
+
+    hosts::pin_t3_label(&db, "other", "Laptop").unwrap();
+    db.execute_batch(
+        "CREATE TRIGGER refuse BEFORE DELETE ON client BEGIN SELECT RAISE(ABORT, 'refused'); END;",
+    )
+    .unwrap();
+    assert!(hosts::revoke(&db, "other").is_err());
+    let labels = hosts::held_t3_labels(&db, "someone").unwrap();
+    assert_eq!(labels.len(), 1, "a revoke that failed changes nothing");
 }
 
 #[test]

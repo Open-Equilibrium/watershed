@@ -108,12 +108,14 @@ failed: Liquid could not do it; the message says why
 not_running: Liquid is not running; open the Workspace in Liquid
 channel_off: Liquid's channel is off; the message gives the reason
 permission_denied: a sandbox or the file permissions deny liq the channel
+no_access: this thread on another agent host has no access to the Workspace, or it ended; only the person can give it
 busy: the channel serves too many clients at once, or Liquid is still connecting to this computer's agent host; try again
 too_large: a request or an answer is over the channel's limit
 bad_request: the channel could not read the request
 forbidden: only the account that runs Liquid may use the channel
 closed: the Workspace is closed
 stopped: Liquid stopped serving the Workspace
+unanswered: the device that keeps the Workspace gave no answer; a change may have been made or not, so read the current state before you try again
 A change that waits for the person returns {\"proposal\": id}; the person allows or denies it in Liquid. Deletions, permission, grant and automation changes wait when the Role marks them sensitive.\nliq pages lists the Pages you may read, and --search finds them by the words of their titles and text (the start of a word is enough); a hit in the text comes with the text around it. --under keeps to the Pages below one Page. It returns a cursor while more Pages remain: pass it back as --cursor with the same options. A search looks at 10000 matches at most; \"complete\": false says that it stopped there: use rarer words or --under.\nPages and text are Markdown: page read returns a Page as Markdown, page import takes Markdown files or folders. An import that waits for the person takes at most 1048576 bytes of text: split a larger one.\nliq templates lists the templates you may use: area is null for one that ships with Liquid, tables are new for each Page and shares are Tables that every Page shows. page new --template makes a Page from one, with its Tables and Automations. One with automations comes as a proposal; they arrive switched off, and only a person chooses their agent host, project and access and switches them on.\nA Code document (a skill's file or an MCP server's config) is read with code read; code set takes its full new text on stdin. An agent's change to one waits in Liquid: a review change the person keeps or reverts, or a proposal the person allows or denies.\nliq sources lists the GitHub repository Sources only: id, name, repository (owner/name) and View tabs with id, list, name, link, url (the tab on GitHub) and partly (true when a filter has no GitHub qualifier). It never lists rows; read them on GitHub, for example with gh.\n";
 
 const TABLES: &str = "\

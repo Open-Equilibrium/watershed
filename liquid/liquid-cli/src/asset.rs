@@ -1,4 +1,3 @@
-use std::io::BufReader;
 use std::path::{Path, PathBuf};
 
 use base64::{Engine, engine::general_purpose::STANDARD};
@@ -6,7 +5,7 @@ use liquid_channel::{Failure, MAX_FONT_BYTES, MAX_PICTURE_BYTES, Request, Respon
 use serde_json::{Value, json};
 
 use crate::picture::{Given, has_folder, opened, placed};
-use crate::protocol::{failed, read_response, send, usage};
+use crate::protocol::{failed, usage};
 
 pub(super) fn given(args: &mut Value) -> Result<Given, Failure> {
     let path = args["path"].as_str().unwrap_or_default().to_owned();
@@ -39,14 +38,17 @@ pub(super) fn target(args: &mut Value) -> Result<Option<PathBuf>, Failure> {
     Ok(Some(file))
 }
 
-pub(super) fn save(socket: &Path, request: &Request, file: &Path) -> Result<Response, Failure> {
+pub(super) fn save(
+    mut ask: impl FnMut(Request) -> Result<Response, Failure>,
+    request: &Request,
+    file: &Path,
+) -> Result<Response, Failure> {
     let mut bytes = Vec::new();
     let mut first = None;
     for part in 0.. {
         let mut asked = request.clone();
         asked.args["part"] = json!(part);
-        let stream = send(socket, asked)?;
-        let mut response = read_response(&mut BufReader::new(&stream))?;
+        let mut response = ask(asked)?;
         if !response.ok {
             return Ok(response);
         }
@@ -81,46 +83,34 @@ pub(super) fn save(socket: &Path, request: &Request, file: &Path) -> Result<Resp
 #[cfg(test)]
 mod tests {
     use std::fs;
-    use std::io::{BufRead, BufReader, Write};
-    use std::os::unix::net::UnixListener;
 
-    use liquid_channel::Request;
+    use liquid_channel::{Request, Response};
     use serde_json::{Value, json};
 
     use super::save;
+    use crate::protocol::failed;
 
     fn saved(name: &str, parts: Vec<Value>) -> (bool, usize, Vec<u8>) {
         let folder = std::env::temp_dir().join(format!("liq-{name}-{}", std::process::id()));
         fs::create_dir(&folder).expect("a new folder");
-        let (socket, file) = (folder.join("s"), folder.join("a.png"));
+        let file = folder.join("a.png");
         fs::write(&file, "old").expect("a file");
-        let listener = UnixListener::bind(&socket).expect("a socket");
-        let peer = std::thread::spawn(move || {
-            let mut asked = 0;
-            for part in parts {
-                let (mut stream, _) = listener.accept().expect("a request");
-                let mut line = String::new();
-                let read = BufReader::new(&stream).read_line(&mut line);
-                if read.expect("a line") == 0 {
-                    break;
-                }
-                asked += 1;
-                writeln!(stream, "{}", json!({"ok": true, "result": part})).expect("sent");
-            }
-            asked
-        });
         let request = Request {
             thread: "t".into(),
             command: "app read".into(),
             args: json!({}),
         };
-        let kept = save(&socket, &request, &file).is_ok();
-        while !peer.is_finished() {
-            drop(std::os::unix::net::UnixStream::connect(&socket));
-        }
+        let mut asked = 0;
+        let ask = |request: Request| {
+            assert_eq!(request.args["part"], asked);
+            let part = parts.get(asked).cloned();
+            asked += 1;
+            Ok(Response::from(Ok(part.ok_or_else(|| failed("closed"))?)))
+        };
+        let kept = save(ask, &request, &file).is_ok();
         let bytes = fs::read(&file).expect("the file");
         fs::remove_dir_all(&folder).expect("removed");
-        (kept, peer.join().expect("an end"), bytes)
+        (kept, asked, bytes)
     }
 
     #[test]

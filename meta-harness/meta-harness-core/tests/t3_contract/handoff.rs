@@ -1,5 +1,7 @@
 use super::*;
+use futures_util::StreamExt;
 use meta_harness_core::{CarriedTools, ChatItem, Handoff};
+use tokio::io::AsyncWriteExt;
 
 fn departed(snapshot: &Snapshot) -> Option<String> {
     match &snapshot.handoff {
@@ -898,34 +900,15 @@ async fn answer_lost(
     b: &remote::Host,
     arrives: bool,
 ) {
-    use tokio::io::AsyncWriteExt;
-    let (here, _) = listener.accept().await.unwrap();
-    let there = tokio::net::TcpStream::connect(address.trim_start_matches("ws://"))
-        .await
-        .unwrap();
-    let ((mut from_a, mut to_a), (mut from_b, mut to_b)) = (here.into_split(), there.into_split());
     let pass = async {
-        let (mut up, mut down, mut sent) = (vec![0; 64 * 1024], vec![0; 64 * 1024], 0);
+        let mut passing = futures_util::stream::FuturesUnordered::new();
         loop {
             tokio::select! {
-                read = from_a.read(&mut up) => {
-                    let read = read.unwrap();
-                    assert!(read > 0, "the source hung up after {sent} bytes");
-                    sent += read;
-                    if sent > LARGE / 2 && !arrives {
-                        return;
-                    }
-                    to_b.write_all(&up[..read]).await.unwrap();
+                here = listener.accept() => {
+                    passing.push(passed_until_large(here.unwrap().0, &address, arrives));
                 }
-                read = from_b.read(&mut down) => {
-                    let answer = &down[..read.unwrap()];
-                    assert!(!answer.is_empty(), "the destination hung up");
-                    if sent > LARGE / 2 {
-                        let answer = String::from_utf8_lossy(answer);
-                        assert!(!answer.contains("error"), "{answer}");
-                    } else {
-                        to_a.write_all(answer).await.unwrap();
-                    }
+                Some(large) = passing.next(), if !passing.is_empty() => if large {
+                    return;
                 }
             }
         }
@@ -936,6 +919,41 @@ async fn answer_lost(
     tokio::select! {
         () = pass => {}
         () = adopted => {}
+    }
+}
+
+async fn passed_until_large(here: tokio::net::TcpStream, address: &str, arrives: bool) -> bool {
+    let there = tokio::net::TcpStream::connect(address.trim_start_matches("ws://"))
+        .await
+        .unwrap();
+    let ((mut from_a, mut to_a), (mut from_b, mut to_b)) = (here.into_split(), there.into_split());
+    let (mut up, mut down, mut sent) = (vec![0; 64 * 1024], vec![0; 64 * 1024], 0);
+    loop {
+        let large = sent > LARGE / 2;
+        tokio::select! {
+            read = from_a.read(&mut up) => {
+                let read = read.unwrap();
+                if read == 0 {
+                    assert!(!large, "the source hung up after {sent} bytes");
+                    return false;
+                }
+                sent += read;
+                if sent > LARGE / 2 && !arrives {
+                    return true;
+                }
+                to_b.write_all(&up[..read]).await.unwrap();
+            }
+            read = from_b.read(&mut down) => {
+                let answer = &down[..read.unwrap()];
+                if large {
+                    assert!(!answer.is_empty(), "the destination hung up");
+                    let answer = String::from_utf8_lossy(answer);
+                    assert!(!answer.contains("error"), "{answer}");
+                } else if answer.is_empty() || to_a.write_all(answer).await.is_err() {
+                    return false;
+                }
+            }
+        }
     }
 }
 
@@ -1070,6 +1088,14 @@ async fn a_failed_carry_whose_one_try_was_cut_short_is_still_tried_once() {
     })
     .await;
     assert!(b.1.agents().await.unwrap().is_empty());
+    settle(
+        "the destination knows that the thread is free",
+        async || {
+            let kept = json_file(&dir.path().join("a/device-threads.json"));
+            (kept["told"].as_object()?.len() == 1).then_some(())
+        },
+    )
+    .await;
     service.stop().await;
     let mut hanging = destination_at(dir.path(), false).await;
     let (a_service, _a) = start_service(&dir.path().join("a")).await;

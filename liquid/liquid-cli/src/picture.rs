@@ -1,7 +1,5 @@
-use std::fs::{self, File};
-use std::io::{self, Write as _};
-use std::os::unix::fs::MetadataExt;
-use std::os::unix::net::UnixStream;
+use std::fs::{self, File, Metadata};
+use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
 use base64::{Engine, engine::general_purpose::STANDARD};
@@ -18,6 +16,36 @@ pub(super) struct Given {
     pub(super) bytes: u64,
 }
 
+#[cfg(unix)]
+fn plain(disk: &Path) -> io::Result<Option<(File, Metadata)>> {
+    use std::os::unix::fs::MetadataExt;
+
+    let seen = disk.symlink_metadata()?;
+    if !seen.is_file() {
+        return Ok(None);
+    }
+    let file = File::open(disk)?;
+    let meta = file.metadata()?;
+    let same = (meta.dev(), meta.ino()) == (seen.dev(), seen.ino());
+    Ok(same.then_some((file, meta)))
+}
+
+#[cfg(windows)]
+fn plain(disk: &Path) -> io::Result<Option<(File, Metadata)>> {
+    use std::os::windows::fs::OpenOptionsExt;
+
+    const FILE_FLAG_OPEN_REPARSE_POINT: u32 = 0x0020_0000;
+    if !disk.symlink_metadata()?.is_file() {
+        return Ok(None);
+    }
+    let file = fs::OpenOptions::new()
+        .read(true)
+        .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT)
+        .open(disk)?;
+    let meta = file.metadata()?;
+    Ok(meta.is_file().then_some((file, meta)))
+}
+
 pub(super) fn opened(
     path: &str,
     (name, most): (&str, usize),
@@ -25,16 +53,9 @@ pub(super) fn opened(
 ) -> Result<Given, Failure> {
     let disk = PathBuf::from(path);
     let wrong = |error| usage(&format!("{path}: {error}"));
-    let seen = disk.symlink_metadata().map_err(wrong)?;
-    let plain = || usage(&format!("{path} is not a plain file"));
-    if !seen.is_file() {
-        return Err(plain());
-    }
-    let file = File::open(&disk).map_err(wrong)?;
-    let meta = file.metadata().map_err(wrong)?;
-    if (meta.dev(), meta.ino()) != (seen.dev(), seen.ino()) {
-        return Err(plain());
-    }
+    let (file, meta) = plain(&disk)
+        .map_err(wrong)?
+        .ok_or_else(|| usage(&format!("{path} is not a plain file")))?;
     let bytes = meta.len();
     if bytes > most as u64 {
         let text = format!("{path} is over {most} bytes, the most an App takes ({name}).");
@@ -77,11 +98,11 @@ pub(super) fn given(args: &mut Value) -> Result<Vec<Given>, Failure> {
     Ok(files)
 }
 
-pub(super) fn send(stream: &UnixStream, files: Vec<Given>) -> Result<(), Failure> {
+pub(super) fn send(writer: &mut impl Write, files: Vec<Given>) -> Result<(), Failure> {
     for Given { disk, file, bytes } in files {
-        copied(stream, file, &disk, bytes)?;
+        copied(writer, file, &disk, bytes)?;
     }
-    Ok(())
+    writer.flush().map_err(failed)
 }
 
 pub(super) fn has_folder(file: &Path) -> bool {
