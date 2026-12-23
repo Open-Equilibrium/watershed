@@ -502,9 +502,11 @@ impl<S: Store> Workspace<S> {
                 self.write_cells(block, row, cells)?;
                 Ok(table_changed(block, None))
             }
-            Mutation::SetRows { block, rows } => {
-                for (row, cells) in rows {
-                    self.write_cells(block, row, cells)?;
+            Mutation::SetRows { block, sets } => {
+                for (rows, cells) in sets {
+                    for row in rows {
+                        self.write_cells(block, row, cells)?;
+                    }
                 }
                 Ok(table_changed(block, None))
             }

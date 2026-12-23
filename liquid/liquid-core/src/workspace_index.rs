@@ -491,12 +491,12 @@ impl<S: Store> Workspace<S> {
                     );
                 }
             }
-            (Mutation::SetRows { block, rows: set }, _) => {
-                for (row, set) in set {
-                    cells.extend(
+            (Mutation::SetRows { block, sets }, _) => {
+                for (rows, set) in sets {
+                    cells.extend(rows.iter().flat_map(|row| {
                         set.iter()
-                            .map(|(field, _)| (block.clone(), row.clone(), field.clone())),
-                    );
+                            .map(|(field, _)| (block.clone(), row.clone(), field.clone()))
+                    }));
                 }
             }
             (Mutation::RemoveRows { block, rows: gone }, _) => {

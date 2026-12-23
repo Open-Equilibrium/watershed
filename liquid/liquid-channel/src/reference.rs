@@ -108,7 +108,7 @@ A change that waits for the person returns {\"proposal\": id}; the person allows
 const TABLES: &str = "\
 Rows are read with table rows (filters, sorts, a limit and a cursor) and changed with row add, row set and row rm.
 A row can have a Page of its own with more text: table rows then gives its id as \"page\", and page read takes that id or the row's id. A row Page belongs to its row: it has no title of its own and is not listed by pages.
-row set and row rm take several row ids. --file reads one JSON object per line: {\"cells\": {field: value}} for row add, {\"id\": row, \"cells\": {field: value}} for row set; null empties a field. One command is one change in the History, all or nothing, and the person undoes it as one.
+row set and row rm take several row ids. --file reads one JSON object per line: {\"cells\": {field: value}} for row add, {\"id\": row, \"cells\": {field: value}} for row set; null empties a field. One command is one change in the History, all or nothing, and the person undoes it as one. It changes at most 200 rows and writes at most 1 MiB, a value counted once for every row it goes to.
 table rows shows the fields named with --field, or all of them; a field without a value is left out, and a linked row comes as its id and name. Name only the fields you need: a Table can be large. --search keeps the rows with that text in a text or select field. --total field:sum (or average, count, min, max, empty, filled) counts all rows that match, not only the ones shown. \"hidden\" names the fields the Role may not read.
 table rows returns a cursor while more rows remain: pass it back as --cursor to read the next page.
 A Table's fields are named by their name or id in --set field=value and --where field=value.

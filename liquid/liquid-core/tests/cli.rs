@@ -4,8 +4,8 @@ mod common;
 
 use common::*;
 use liquid_core::{
-    ActionId, Actor, AgentProfileId, AreaId, Cell, Created, FieldKind, Grant, Mutation, PageId,
-    Permission, Repository, Target, Template,
+    ActionId, Actor, AgentProfileId, AreaId, BlockId, Cell, Created, FieldKind, Grant, Mutation,
+    PageId, Permission, Repository, Target, Template,
 };
 use serde_json::{Value, json};
 
@@ -346,6 +346,55 @@ fn many_rows_change_in_one_action_that_undoes_as_one_or_not_at_all() {
     assert_eq!(w.rows(&table, &all()).unwrap().count, 40);
     w.revert(&owner(), &[gone]).unwrap();
     assert_eq!(w.rows(&table, &all()).unwrap().count, 100);
+}
+
+fn suggests_rows(w: &mut Workspace, table: &BlockId) -> Actor {
+    let actor = scribe(w, Template::CanView);
+    let rows = Grant {
+        target: Target::Table(table.clone()),
+        allows: SUGGEST,
+    };
+    let suggests = role(w, vec![rows], Vec::new());
+    allow_role(w, suggests);
+    actor
+}
+
+fn added_rows(w: &mut Workspace, table: &BlockId, count: usize) -> Vec<String> {
+    let made = (0..count).map(|_| row(w, table).to_string());
+    made.collect()
+}
+
+#[test]
+fn a_command_is_limited_by_what_it_writes_into_all_its_rows() {
+    let (mut w, area, _) = private_page("Trip");
+    let table = table_in_area(&mut w, &area, "Costs");
+    field(&mut w, &table, "Notes", FieldKind::Text);
+    let rows = added_rows(&mut w, &table, 100);
+    let kept = w.rows(&table, &all()).unwrap().rows;
+    let set = |size: usize| {
+        let notes = format!("Notes={}", "x".repeat(size));
+        json!({"table": "Costs", "rows": rows, "set": [notes]})
+    };
+    for suggests in [false, true] {
+        let actor = match suggests {
+            true => suggests_rows(&mut w, &table),
+            false => scribe(&mut w, Template::CanEdit),
+        };
+        let before = w.history(None, 1_000).unwrap().len();
+        let refused = w.cli(actor.clone(), "row set", set(11_000)).unwrap_err();
+        assert_eq!((&*refused.code, refused.limit), ("limit", Some(1 << 20)));
+        assert_eq!(w.history(None, 1_000).unwrap().len(), before);
+        assert!(w.proposals().unwrap().is_empty());
+        assert!(w.rows(&table, &all()).unwrap().rows == kept);
+    }
+    set_agent_role(&mut w, Template::CanEdit.id());
+    let actor = scribe(&mut w, Template::CanEdit);
+    w.cli(actor, "row set", set(9_000)).unwrap();
+    let action = w.history(None, 1).unwrap().remove(0);
+    let stored = serde_json::to_string(&action.operation).unwrap();
+    assert!(stored.len() < 2 * 9_000, "the value is stored once");
+    let written = w.rows(&table, &all()).unwrap().rows;
+    assert!(written.iter().all(|row| row.cells.len() == 1));
 }
 
 #[test]

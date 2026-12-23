@@ -4,6 +4,8 @@ use automerge::transaction::Transactable;
 use automerge::{AutoCommit, ObjId, ReadDoc};
 use serde::{Deserialize, Serialize};
 
+use liquid_channel::MAX_CHANGE_BYTES;
+
 use crate::Capability::{Apply, Read};
 use crate::clock;
 use crate::database_query;
@@ -13,8 +15,8 @@ use crate::store::Store;
 use crate::workspace::Written;
 use crate::{
     Action, ActionId, Actor, AreaId, AutomationId, BlockId, Cell, Changed, Document, Error,
-    FieldId, FieldKind, Filter, Match, Mutation, Operation, OptionId, Origin, PageId, Permission,
-    Place, RowId, Value, Workspace, database,
+    FieldId, FieldKind, Filter, Limit, Match, Mutation, Operation, OptionId, Origin, PageId,
+    Permission, Place, RowId, Value, Workspace, database,
 };
 
 const AUTOMATIONS: &str = "automations";
@@ -1035,6 +1037,7 @@ impl<S: Store> Workspace<S> {
             .cloned()
             .unwrap_or_default();
         let mut writes = Vec::new();
+        let mut room = MAX_CHANGE_BYTES;
         let role = Permission::Role(automation.role.clone());
         for step in &automation.setup.steps {
             match step {
@@ -1052,7 +1055,11 @@ impl<S: Store> Workspace<S> {
                         let value = match input {
                             CellInput::Value(value) => value,
                             CellInput::Trigger(from) => {
-                                triggering.get(from.as_str()).unwrap_or(&Cell::Empty)
+                                let copied = triggering.get(from.as_str());
+                                if let Some(Cell::Text(text)) = copied {
+                                    spend(&mut room, text)?;
+                                }
+                                copied.unwrap_or(&Cell::Empty)
                             }
                         };
                         self.write_set_cell(to, &added, field, value)?;
@@ -1103,7 +1110,7 @@ impl<S: Store> Workspace<S> {
                     changed.extend(written.changed);
                 }
                 Step::Notify { message } => {
-                    notices.push(self.render(&role, &table, row, message)?);
+                    notices.push(self.render(&role, &table, row, message, &mut room)?);
                     last.notified += 1;
                 }
                 Step::Assign(assign) => {
@@ -1185,6 +1192,7 @@ impl<S: Store> Workspace<S> {
         table: &BlockId,
         row: &RowId,
         message: &str,
+        room: &mut usize,
     ) -> Result<String, Error> {
         let mut values: HashMap<_, _> = tokens(message).map(|id| (id, String::new())).collect();
         if values.is_empty() {
@@ -1202,6 +1210,9 @@ impl<S: Store> Workspace<S> {
                 true => "hidden".to_owned(),
                 false => field_text(field, &shown),
             };
+        }
+        for token in tokens(message) {
+            spend(room, values.get(token).map_or("", String::as_str))?;
         }
         Ok(fill(message, |id| {
             values.get(id).cloned().unwrap_or_default()
@@ -1229,6 +1240,14 @@ pub(crate) fn field_text(field: &crate::Field, shown: &crate::Row) -> String {
             .unwrap_or_default(),
         _ => crate::calculation::value_of(shown.cell(&field.id), field).to_string(),
     }
+}
+
+fn spend(room: &mut usize, text: &str) -> Result<(), Error> {
+    *room = room.checked_sub(text.len()).ok_or(Error::Limit(Limit {
+        name: "MAX_CHANGE_BYTES",
+        value: MAX_CHANGE_BYTES,
+    }))?;
+    Ok(())
 }
 
 fn starts_automations(actor: &Actor) -> bool {

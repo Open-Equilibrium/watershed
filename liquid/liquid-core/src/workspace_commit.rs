@@ -51,9 +51,9 @@ pub(crate) fn trigger(
             .zip(rows)
             .flat_map(|(row, cells)| added(block, row, cells))
             .collect(),
-        (Mutation::SetRows { block, rows }, _) => rows
+        (Mutation::SetRows { block, sets }, _) => sets
             .iter()
-            .flat_map(|(row, cells)| changed(block, row, cells))
+            .flat_map(|(rows, cells)| rows.iter().flat_map(|row| changed(block, row, cells)))
             .collect(),
         (Mutation::SetCells { block, row, cells }, _) => changed(block, row, cells),
         (

@@ -1,13 +1,14 @@
 use std::collections::HashSet;
 use std::fmt::Display;
 
-use liquid_channel::{Failure, MAX_ROWS_PER_CHANGE, ROWS_DEFAULT, ROWS_MAX};
+use liquid_channel::{Failure, MAX_CHANGE_BYTES, MAX_ROWS_PER_CHANGE, ROWS_DEFAULT, ROWS_MAX};
 use serde_json::{Map, Value, json};
 
 use crate::agent::Gate;
 use crate::cli::{Answer, Call, answer, missing, pick, usage};
 use crate::database::{self, Database, Field};
 use crate::database_query::{Filter, GroupUnit, Match, RowQuery, Sort};
+use crate::mutation::Cells;
 use crate::role::Scope;
 use crate::row_json::{field_json, value_json};
 use crate::row_page::id_of;
@@ -16,8 +17,6 @@ use crate::{
     BlockId, Cell, Created, Document, FieldId, FieldKind, FieldTotal, Mutation, PageId, Place, Row,
     RowId, TableEntry, Total, Workspace,
 };
-
-type Cells = Vec<(FieldId, Cell)>;
 
 const ONE_WAY: &str = "Give the values with --set or with --file, not both.";
 
@@ -217,6 +216,24 @@ fn few_enough(rows: usize) -> Result<(), Failure> {
             MAX_ROWS_PER_CHANGE,
             None,
         ));
+    }
+    Ok(())
+}
+
+fn small_enough<'a>(sets: impl Iterator<Item = (usize, &'a Cells)>) -> Result<(), Failure> {
+    let mut left = MAX_CHANGE_BYTES;
+    for (rows, cells) in sets {
+        let bytes = serde_json::to_vec(cells).map_or(usize::MAX, |cells| cells.len());
+        left = left
+            .checked_sub(bytes.saturating_mul(rows))
+            .ok_or_else(|| {
+                Failure::limit(
+                    "limit",
+                    format!("One command writes at most {MAX_CHANGE_BYTES} bytes into its rows."),
+                    MAX_CHANGE_BYTES,
+                    None,
+                )
+            })?;
     }
     Ok(())
 }
@@ -454,6 +471,7 @@ impl<S: Store> Workspace<S> {
             }
             None => vec![set],
         };
+        small_enough(rows.iter().map(|cells| (1, cells)))?;
         let filled = rows.iter().any(|cells| !cells.is_empty());
         let add = match only(rows) {
             Ok(cells) => Mutation::AddRow {
@@ -485,28 +503,33 @@ impl<S: Store> Workspace<S> {
         let (block, database) = self.table_named(call)?;
         let given = row_ids(call)?;
         let set = set_cells(&database, call)?;
-        let rows: Vec<(RowId, Cells)> = match call.text("text") {
+        let mut sets: Vec<(Vec<RowId>, Cells)> = match call.text("text") {
             Some(_) if !given.is_empty() || !set.is_empty() => return Err(usage(ONE_WAY)),
             Some(text) => {
-                let mut rows = Vec::new();
+                let mut sets = Vec::new();
                 for line in lines_of(&database, text)? {
                     let row = line
                         .row
                         .ok_or_else(|| usage("Each line of row set takes the id of its row."))?;
-                    rows.push((row, line.cells));
+                    sets.push((vec![row], line.cells));
                 }
-                rows
+                sets
             }
             None if given.is_empty() => return Err(usage("row set takes at least one row.")),
-            None => given.into_iter().map(|row| (row, set.clone())).collect(),
+            None => vec![(given, set)],
         };
-        self.known_rows(&block, rows.iter().map(|(row, _)| row))?;
-        if rows.iter().all(|(_, cells)| cells.is_empty()) {
+        small_enough(sets.iter().map(|(rows, cells)| (rows.len(), cells)))?;
+        self.known_rows(&block, sets.iter().flat_map(|(rows, _)| rows))?;
+        if sets.iter().all(|(_, cells)| cells.is_empty()) {
             return Ok(Value::Null);
         }
-        let set = match only(rows) {
-            Ok((row, cells)) => Mutation::SetCells { block, row, cells },
-            Err(rows) => Mutation::SetRows { block, rows },
+        let set = match sets.as_mut_slice() {
+            [(rows, cells)] if rows.len() == 1 => Mutation::SetCells {
+                block,
+                row: rows.remove(0),
+                cells: std::mem::take(cells),
+            },
+            _ => Mutation::SetRows { block, sets },
         };
         Ok(answer(&self.write_as(call, set)?))
     }

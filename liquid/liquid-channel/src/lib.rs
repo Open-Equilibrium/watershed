@@ -10,6 +10,8 @@ pub use reference::*;
 
 pub const MAX_REQUEST_BYTES: usize = 256 * 1024;
 pub const MAX_IMPORT_FILES: usize = 10_000;
+pub const MAX_IMPORT_PAGES: usize = 20_000;
+pub const MAX_IMPORT_PATH: usize = 4_096;
 pub const MAX_IMPORT_TEXT: u64 = 64 << 20;
 pub const MAX_IMPORT_IMAGE: u64 = 256 << 20;
 pub const MAX_IMPORT_IMAGES: u64 = 1 << 30;
@@ -22,6 +24,7 @@ pub const PAGES_MAX: usize = 500;
 pub const ROWS_DEFAULT: usize = 50;
 pub const ROWS_MAX: usize = 200;
 pub const MAX_ROWS_PER_CHANGE: usize = 200;
+pub const MAX_CHANGE_BYTES: usize = 1 << 20;
 pub const HISTORY_DEFAULT: usize = 20;
 pub const HISTORY_MAX: usize = 200;
 

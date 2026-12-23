@@ -3,7 +3,8 @@ use std::io::{BufRead, Read, Write};
 use std::path::{Path, PathBuf};
 
 use liquid_channel::{
-    Failure, MAX_IMPORT_FILES, MAX_IMPORT_IMAGE, MAX_IMPORT_IMAGES, MAX_IMPORT_TEXT,
+    Failure, MAX_IMPORT_FILES, MAX_IMPORT_IMAGE, MAX_IMPORT_IMAGES, MAX_IMPORT_PAGES,
+    MAX_IMPORT_PATH, MAX_IMPORT_TEXT, MAX_RESPONSE_BYTES,
 };
 use liquid_core::{
     Actor, Applied, AreaId, AttachmentId, Created, MarkdownFile, MarkdownImage, Media, Mutation,
@@ -46,6 +47,29 @@ fn over_images() -> Failure {
     over(
         MAX_IMPORT_IMAGES,
         format!("Liquid copies at most {images} GiB of images in one import (MAX_IMPORT_IMAGES)."),
+    )
+}
+
+fn over_pages() -> Failure {
+    let pages = format!("Liquid imports at most {MAX_IMPORT_PAGES} Pages at once");
+    over(
+        MAX_IMPORT_PAGES as u64,
+        format!("{pages}, folders included (MAX_IMPORT_PAGES)."),
+    )
+}
+
+fn over_path() -> Failure {
+    over(
+        MAX_IMPORT_PATH as u64,
+        format!("A path in an import has at most {MAX_IMPORT_PATH} bytes (MAX_IMPORT_PATH)."),
+    )
+}
+
+fn over_wanted() -> Failure {
+    let files = "These Markdown files name more images than Liquid can ask for at once";
+    over(
+        MAX_RESPONSE_BYTES as u64,
+        format!("{files} (MAX_RESPONSE_BYTES)."),
     )
 }
 
@@ -192,6 +216,7 @@ fn read_record(reader: &mut dyn BufRead) -> Result<Record, Failure> {
 
 fn receive_files(reader: &mut dyn BufRead) -> Result<Vec<MarkdownFile>, Failure> {
     let mut files: Vec<MarkdownFile> = Vec::new();
+    let mut folders: HashSet<String> = HashSet::new();
     let mut left = MAX_IMPORT_TEXT;
     loop {
         let record = read_record(reader)?;
@@ -205,6 +230,15 @@ fn receive_files(reader: &mut dyn BufRead) -> Result<Vec<MarkdownFile>, Failure>
         }
         if files.len() >= MAX_IMPORT_FILES {
             return Err(over_files());
+        }
+        if record.path.len() > MAX_IMPORT_PATH {
+            return Err(over_path());
+        }
+        for (end, _) in record.path.match_indices('/') {
+            folders.insert(record.path[..end].to_owned());
+            if folders.len() + files.len() >= MAX_IMPORT_PAGES {
+                return Err(over_pages());
+            }
         }
         spend(&mut left, record.bytes, over_text)?;
         let mut body = Vec::new();
@@ -225,21 +259,23 @@ fn receive_files(reader: &mut dyn BufRead) -> Result<Vec<MarkdownFile>, Failure>
     Ok(files)
 }
 
-fn wanted_images(files: &[MarkdownFile]) -> Vec<(String, String)> {
-    let mut wanted: Vec<(String, String)> = Vec::new();
+fn wanted_images(files: &[MarkdownFile]) -> Result<Vec<(String, String)>, Failure> {
+    let mut wanted = Vec::new();
+    let mut left = MAX_RESPONSE_BYTES as u64;
+    let mut asked: HashSet<(&str, String)> = HashSet::new();
     for file in files {
         for target in markdown_images(&file.text) {
             if let Some(path) = resolve_markdown_path(&file.path, &target)
                 && image_type(Path::new(&path)).is_some()
-                && !wanted
-                    .iter()
-                    .any(|(from, known)| *from == file.path && *known == path)
+                && asked.insert((&file.path, path.clone()))
             {
+                let bytes = json!({"from": file.path, "path": path}).to_string().len();
+                spend(&mut left, bytes as u64 + 1, over_wanted)?;
                 wanted.push((file.path.clone(), path));
             }
         }
     }
-    wanted
+    Ok(wanted)
 }
 
 type Under = (AreaId, Option<PageId>);
@@ -274,7 +310,7 @@ impl LiquidWorkspace {
             target?
         };
         let files = receive_files(reader)?;
-        let wanted = wanted_images(&files);
+        let wanted = wanted_images(&files)?;
         let asked = json!({"wants": wanted.iter().map(|(from, path)| json!({"from": from, "path": path})).collect::<Vec<_>>()});
         writeln!(out, "{asked}")
             .and_then(|()| out.flush())
@@ -293,6 +329,10 @@ impl LiquidWorkspace {
         mut room: u64,
         images: &mut Vec<MarkdownImage>,
     ) -> Result<(), Failure> {
+        let asked: HashSet<(&str, &str)> = wanted
+            .iter()
+            .map(|(from, path)| (from.as_str(), path.as_str()))
+            .collect();
         let mut seen = HashSet::new();
         loop {
             let Record {
@@ -304,7 +344,7 @@ impl LiquidWorkspace {
             if kind == "end" {
                 return Ok(());
             }
-            let asked = wanted.iter().any(|(by, at)| *by == from && *at == path);
+            let asked = asked.contains(&(from.as_str(), path.as_str()));
             if kind != "image" || !asked || !seen.insert(path.clone()) {
                 return Err(Failure::new("usage", OTHER_IMAGES));
             }

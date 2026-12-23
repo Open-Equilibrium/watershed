@@ -711,8 +711,9 @@ impl<S: Store> Workspace<S> {
                 Mutation::AddRows { block, rows } => {
                     format!("Added {} rows to {}", rows.len(), table(self, block))
                 }
-                Mutation::SetRows { block, rows } => {
-                    format!("Changed {} rows of {}", rows.len(), table(self, block))
+                Mutation::SetRows { block, sets } => {
+                    let rows: usize = sets.iter().map(|(rows, _)| rows.len()).sum();
+                    format!("Changed {rows} rows of {}", table(self, block))
                 }
                 Mutation::RemoveRows { block, rows } => {
                     format!("Deleted {} rows of {}", rows.len(), table(self, block))

@@ -175,6 +175,8 @@ impl<T> Place<T> {
     }
 }
 
+pub(crate) type Cells = Vec<(FieldId, Cell)>;
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Mutation {
     CreateArea {
@@ -775,7 +777,7 @@ pub enum Mutation {
     },
     SetRows {
         block: BlockId,
-        rows: Vec<(RowId, Vec<(FieldId, Cell)>)>,
+        sets: Vec<(Vec<RowId>, Cells)>,
     },
     SetFirstCell {
         block: BlockId,
@@ -1077,8 +1079,8 @@ impl Mutation {
             | Self::SetFirstCell { block, row, .. }
             | Self::MoveRow { block, row, .. }
             | Self::RemoveRow { block, row } => Some((block, vec![row])),
-            Self::SetRows { block, rows } => {
-                Some((block, rows.iter().map(|(row, _)| row).collect()))
+            Self::SetRows { block, sets } => {
+                Some((block, sets.iter().flat_map(|(rows, _)| rows).collect()))
             }
             Self::RemoveRows { block, rows } => Some((block, rows.iter().collect())),
             _ => None,
