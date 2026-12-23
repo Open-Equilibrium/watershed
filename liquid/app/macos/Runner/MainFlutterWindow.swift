@@ -7,10 +7,13 @@ import ServiceManagement
 import Vision
 
 class MainFlutterWindow: NSWindow {
+  static let hostsTests = ProcessInfo.processInfo.environment["LIQUID_TESTS"] == "1"
+
   private var notifications: ThreadNotifications?
   private var networkMonitor: NWPathMonitor?
 
   override func awakeFromNib() {
+    guard !Self.hostsTests else { return super.awakeFromNib() }
     let flutterViewController = FlutterViewController()
     let windowFrame = self.frame
     self.contentViewController = flutterViewController
