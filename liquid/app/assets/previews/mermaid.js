@@ -55,13 +55,16 @@ async function diagramPicture(root, { width, height }, { density, large, colors 
   const image = new Image();
   image.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(new XMLSerializer().serializeToString(root))}`;
   await image.decode();
-  const pen = canvas.getContext('2d');
+  const pen = canvas.getContext('2d', { willReadFrequently: true });
   if (large) {
     pen.fillStyle = colors.bg;
     pen.fillRect(0, 0, canvas.width, canvas.height);
   }
   pen.drawImage(image, 0, 0, canvas.width, canvas.height);
-  return canvas.toDataURL('image/png').split(',')[1];
+  const picture = canvas.toDataURL('image/png').split(',')[1];
+  if (picture) return picture;
+  const sizes = `canvas ${canvas.width} × ${canvas.height}, drawing ${width} × ${height}, scale ${scale}`;
+  throw Object.assign(new Error(`The diagram gave no picture (${sizes}).`), { again: true });
 }
 
 function startDiagrams(_, tell) {
@@ -91,6 +94,6 @@ function startDiagrams(_, tell) {
   };
   return {
     draw: (wish) =>
-      draw(wish).catch((cause) => tell({ type: 'failed', message: `${cause?.message ?? cause}` })),
+      draw(wish).catch((cause) => tell({ type: 'failed', message: `${cause?.message ?? cause}`, again: cause?.again === true })),
   };
 }
