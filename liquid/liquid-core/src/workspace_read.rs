@@ -7,12 +7,13 @@ use automerge::transaction::Transactable;
 use crate::database::Database;
 use crate::database_query;
 use crate::model::{self, ICON, NAME, PAGE, VIEWS};
+use crate::role::Scope;
 use crate::store::Store;
 use crate::workspace::Workspace;
 use crate::{
     Action, ActionId, Area, AreaId, BlockId, Cell, Code, Conversation, Document, Error, Field,
-    FieldId, FieldKind, LinkedRow, Media, PageEntry, PageId, RowId, TableEntry, Used, View, ViewId,
-    calculation, chart, conversation, database, drawing, total,
+    FieldId, FieldKind, LinkedRow, Media, PageEntry, PageId, Permission, RowId, TableEntry, Used,
+    View, ViewId, calculation, chart, conversation, database, drawing, total,
 };
 
 impl<S: Store> Workspace<S> {
@@ -138,10 +139,12 @@ impl<S: Store> Workspace<S> {
     ) -> Result<Arc<database::Database>, Error> {
         if read.fields.iter().any(|field| field.kind == FieldKind::Id) {
             let own = self.own_prefixes(table)?;
+            let carried = self.carried_prefixes(table)?;
             let ids = Arc::make_mut(&mut read).fields.iter_mut();
             for field in ids.filter(|field| field.kind == FieldKind::Id) {
                 field.former.clone_from(&own);
                 field.former.retain(|prefix| *prefix != field.prefix);
+                field.brought.clone_from(&carried);
             }
         }
         Ok(read)
@@ -336,6 +339,27 @@ impl<S: Store> Workspace<S> {
         Ok(uses)
     }
 
+    pub(crate) fn withhold_links(
+        &mut self,
+        reader: &Permission,
+        rows: &mut [database::Row],
+    ) -> Result<(), Error> {
+        let mut readable: HashMap<BlockId, bool> = HashMap::new();
+        for (_, linked) in rows.iter().flat_map(|row| &row.links) {
+            for table in linked.iter().filter_map(|linked| linked.table.as_ref()) {
+                if !readable.contains_key(table) {
+                    let scope = Scope::Table(table.clone());
+                    let reads = self.permission_allows(reader, &scope)?.read;
+                    readable.insert(table.clone(), reads);
+                }
+            }
+        }
+        for (_, linked) in rows.iter_mut().flat_map(|row| &mut row.links) {
+            linked.retain(|linked| linked.table.as_ref().is_none_or(|table| readable[table]));
+        }
+        Ok(())
+    }
+
     pub(crate) fn link_names(
         &mut self,
         table: &BlockId,
@@ -357,6 +381,7 @@ impl<S: Store> Workspace<S> {
                 let found = self.row_names(&target)?;
                 names.insert(target.clone(), found);
             }
+            let gone = self.linked_elsewhere(&target, (&field.id, rows), &mut names)?;
             let known = &names[&target];
             for row in rows.iter_mut() {
                 let Some(Cell::Links(linked)) = row.cell(&field.id).cloned() else {
@@ -364,12 +389,48 @@ impl<S: Store> Workspace<S> {
                 };
                 let shown = linked
                     .iter()
-                    .filter_map(|id| known.get(id).cloned())
+                    .filter_map(|id| known.get(id).or_else(|| gone.get(id)).cloned())
                     .collect();
                 row.links.push((field.id.clone(), shown));
             }
         }
         Ok(())
+    }
+
+    fn linked_elsewhere(
+        &mut self,
+        table: &BlockId,
+        (field, rows): (&FieldId, &[database::Row]),
+        names: &mut HashMap<BlockId, HashMap<RowId, LinkedRow>>,
+    ) -> Result<HashMap<RowId, LinkedRow>, Error> {
+        let index = match self.database_index(table) {
+            Ok((_, index)) => index,
+            Err(Error::NotFound) => return Ok(HashMap::new()),
+            Err(error) => return Err(error),
+        };
+        let mut left: Vec<(RowId, crate::row_move::RowAt)> = Vec::new();
+        for row in rows {
+            if let Some(Cell::Links(linked)) = row.cell(field) {
+                let moved = linked.iter().filter_map(|id| index.moved.get_key_value(id));
+                left.extend(moved.map(|(id, at)| (id.clone(), at.clone())));
+            }
+        }
+        let mut found = HashMap::new();
+        for (id, (table, row)) in left {
+            if !names.contains_key(&table) {
+                let known = self.row_names(&table)?;
+                names.insert(table.clone(), known);
+            }
+            if let Some(known) = names[&table].get(&row) {
+                let shown = LinkedRow {
+                    id: id.clone(),
+                    table: Some(table),
+                    ..known.clone()
+                };
+                found.insert(id, shown);
+            }
+        }
+        Ok(found)
     }
 
     fn row_names(&mut self, table: &BlockId) -> Result<HashMap<RowId, LinkedRow>, Error> {
@@ -404,6 +465,7 @@ impl<S: Store> Workspace<S> {
                     shown_id: shown(&row, numbered),
                     page: row.page,
                     id: row.id.clone(),
+                    table: None,
                 };
                 (row.id, linked)
             })

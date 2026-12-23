@@ -422,7 +422,7 @@ impl<S: Store> Workspace<S> {
         let target = self.link_target(&block, &field)?.ok_or(Error::WrongKind)?;
         let doc = self.table_doc(&target)?;
         linked.retain(|known| {
-            (on || known != link) && database::row_exists(doc, &target, known).is_ok()
+            (on || known != link) && database::linkable(doc, &target, known).is_ok()
         });
         if on && !linked.contains(link) {
             linked.push(link.clone());
@@ -477,7 +477,7 @@ impl<S: Store> Workspace<S> {
                 let target = self.link_target(block, field)?.ok_or(Error::WrongKind)?;
                 let doc = self.table_doc(&target)?;
                 for linked in rows {
-                    database::row_exists(doc, &target, linked)?;
+                    database::linkable(doc, &target, linked)?;
                 }
             }
             _ => {}

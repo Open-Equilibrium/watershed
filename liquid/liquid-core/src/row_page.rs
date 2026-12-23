@@ -8,6 +8,7 @@ use crate::database::{Index, Indexed};
 use crate::model::{self, BLOCKS, TABLE, TABLES, VIEWS, WRITTEN};
 use crate::numbering;
 use crate::revision::{Part, Parts};
+use crate::row_move::{self, RowAt};
 use crate::store::Store;
 use crate::workspace::{Loaded, Workspace, Written};
 use crate::{
@@ -17,13 +18,14 @@ use crate::{
 
 const ROW: &str = "row";
 const EXCERPT: usize = 200;
+const CLOSED: &str = "This is the earlier Page of a row that was moved to another Area. It can be read, not changed.";
 pub(crate) const FIXED: &str = "This Page belongs to a row: it is named by the row's first field and moves, is protected and is deleted with it.";
 
 fn digest(table: &BlockId, row: &RowId) -> [u8; 16] {
     crate::id::digest(&format!("row-page/{table}/{row}"))
 }
 
-fn id_of(table: &BlockId, row: &RowId) -> PageId {
+pub(crate) fn id_of(table: &BlockId, row: &RowId) -> PageId {
     let hex: String = digest(table, row)
         .iter()
         .map(|byte| format!("{byte:02x}"))
@@ -76,6 +78,11 @@ fn ever_written(doc: &mut AutoCommit) -> HashSet<RowId> {
         .collect()
 }
 
+pub(crate) fn page_of(doc: &AutoCommit, table: &BlockId, row: &RowId) -> PageId {
+    let kept = row_move::kept(doc, table, row).and_then(|kept| kept.page);
+    kept.unwrap_or_else(|| id_of(table, row))
+}
+
 fn holder(doc: &AutoCommit, page: &PageId) -> Option<(BlockId, RowId)> {
     let table = BlockId::stored(&model::string(doc, &ROOT, TABLE)?);
     let row = RowId::stored(&model::string(doc, &ROOT, ROW)?);
@@ -84,13 +91,30 @@ fn holder(doc: &AutoCommit, page: &PageId) -> Option<(BlockId, RowId)> {
 
 impl Row {
     pub(crate) fn page_in(&self, table: &BlockId) -> PageId {
-        id_of(table, &self.id)
+        let kept = self.kept_page.clone();
+        kept.unwrap_or_else(|| id_of(table, &self.id))
     }
 }
 
 impl Indexed {
+    pub(crate) fn stored_row(&self) -> Row {
+        let cells = self.cells.iter();
+        Row {
+            id: self.id.clone(),
+            cells: cells
+                .map(|(field, cell)| (FieldId::stored(field), cell.clone()))
+                .collect(),
+            computed: Vec::new(),
+            links: Vec::new(),
+            page: self.written,
+            kept_page: None,
+            comments: 0,
+        }
+    }
+
     pub(crate) fn page_in(&self, table: &BlockId) -> PageId {
-        id_of(table, &self.id)
+        let kept = self.kept.as_ref().and_then(|kept| kept.page.clone());
+        kept.unwrap_or_else(|| id_of(table, &self.id))
     }
 }
 
@@ -113,6 +137,13 @@ pub struct RowPlace {
     pub row: RowId,
     pub title: String,
     pub written: bool,
+    pub moved_to: Option<(BlockId, RowId)>,
+}
+
+#[derive(Clone)]
+pub(crate) struct Home {
+    first: RowAt,
+    seen: RowAt,
 }
 
 #[derive(Default)]
@@ -126,6 +157,17 @@ impl<S: Store> Workspace<S> {
         let Some((table, row)) = self.row_of(page)? else {
             return Ok(None);
         };
+        if self.table_name(&table)?.is_some() && self.reads_closed(page, &table, &row)? {
+            return Ok(Some(RowPlace {
+                page: page.clone(),
+                area: self.live_table_area(&table)?,
+                title: self.row_title(&table, &row)?,
+                moved_to: Some(self.living(&table, &row)?),
+                table,
+                row,
+                written: true,
+            }));
+        }
         let index = match self.table_index(&table) {
             Ok((_, index)) => index,
             Err(Error::NotFound) => return Ok(None),
@@ -146,6 +188,7 @@ impl<S: Store> Workspace<S> {
             table,
             row,
             written,
+            moved_to: None,
         }))
     }
 
@@ -154,7 +197,8 @@ impl<S: Store> Workspace<S> {
         table: &BlockId,
         row: &RowId,
     ) -> Result<Option<RowPlace>, Error> {
-        match self.row_page(table, row) {
+        let (table, row) = self.living(table, row)?;
+        match self.row_page(&table, &row) {
             Ok(page) => self.row_place(&page),
             Err(Error::NotFound) => Ok(None),
             Err(error) => Err(error),
@@ -204,21 +248,72 @@ impl<S: Store> Workspace<S> {
     }
 
     pub fn row_page(&mut self, table: &BlockId, row: &RowId) -> Result<PageId, Error> {
-        database::row_exists(self.table_doc(table)?, table, row)?;
-        let page = id_of(table, row);
+        let doc = self.table_doc(table)?;
+        database::row_exists(doc, table, row)?;
+        let page = page_of(doc, table, row);
         if !self.row_pages.contains_key(&page) {
             if self.any_page(&page).is_some() {
                 return Err(crate::id::taken());
             }
-            self.row_pages
-                .insert(page.clone(), (table.clone(), row.clone()));
+            self.know(&page, table, row)?;
         }
         Ok(page)
     }
 
+    fn know(&mut self, page: &PageId, table: &BlockId, row: &RowId) -> Result<(), Error> {
+        let at = (table.clone(), row.clone());
+        let doc = self.doc(&Document::Table(table.clone()))?;
+        let mut from = row_move::kept(doc, table, row).map_or_else(Vec::new, |kept| kept.from);
+        from.push(at.clone());
+        let first = from
+            .into_iter()
+            .find(|(table, row)| id_of(table, row) == *page);
+        let first = first.unwrap_or_else(|| at.clone());
+        self.row_pages
+            .insert(page.clone(), Home { first, seen: at });
+        Ok(())
+    }
+
+    fn reads_closed(&mut self, page: &PageId, table: &BlockId, row: &RowId) -> Result<bool, Error> {
+        let at = (table.clone(), row.clone());
+        if self.closed(&at)?.as_ref() != Some(page) {
+            return Ok(false);
+        }
+        let now = self.living(table, row)?;
+        self.row_lives(&now)
+    }
+
+    fn standing(&mut self, page: &PageId, at: RowAt) -> Result<Option<RowAt>, Error> {
+        let doc = self.held(&Document::Table(at.0.clone()))?;
+        let own = doc.is_none_or(|doc| page_of(doc, &at.0, &at.1) == *page);
+        match own {
+            true => Ok(Some(at)),
+            false => self.closing(page, &at),
+        }
+    }
+
+    fn home(&mut self, page: &PageId, home: &Home) -> Result<Option<RowAt>, Error> {
+        for (table, row) in [&home.first, &home.seen] {
+            let at = self.living(table, row)?;
+            let Some(doc) = self.held(&Document::Table(at.0.clone()))? else {
+                continue;
+            };
+            if (table, row) == (&home.first.0, &home.first.1)
+                || database::row_exists(doc, &at.0, &at.1).is_ok()
+            {
+                return self.standing(page, at);
+            }
+        }
+        let found = self.row_named(page)?;
+        if let Some((table, row)) = &found {
+            self.know(page, table, row)?;
+        }
+        Ok(found)
+    }
+
     pub fn row_of(&mut self, page: &PageId) -> Result<Option<(BlockId, RowId)>, Error> {
-        if let Some(known) = self.row_pages.get(page) {
-            return Ok(Some(known.clone()));
+        if let Some(home) = self.row_pages.get(page).cloned() {
+            return self.home(page, &home);
         }
         if self.any_page(page).is_some() {
             return Ok(None);
@@ -228,10 +323,22 @@ impl<S: Store> Workspace<S> {
             Err(Error::NotFound) => self.row_named(page)?,
             Err(error) => return Err(error),
         };
-        if let Some(found) = &found {
-            self.row_pages.insert(page.clone(), found.clone());
-        }
-        Ok(found)
+        let Some((table, row)) = found else {
+            return Ok(None);
+        };
+        let at = (table, row);
+        let home = match self.held(&Document::Table(at.0.clone()))? {
+            Some(_) => {
+                self.know(page, &at.0, &at.1)?;
+                self.row_pages[page].clone()
+            }
+            None => Home {
+                first: at.clone(),
+                seen: at,
+            },
+        };
+        self.row_pages.insert(page.clone(), home.clone());
+        self.home(page, &home)
     }
 
     fn row_named(&mut self, page: &PageId) -> Result<Option<(BlockId, RowId)>, Error> {
@@ -297,7 +404,7 @@ impl<S: Store> Workspace<S> {
     }
 
     pub(crate) fn unwritten_row_page(&self, page: &PageId) -> Result<Loaded, Error> {
-        let (table, row) = self.row_pages.get(page).ok_or(Error::NotFound)?;
+        let (table, row) = &self.row_pages.get(page).ok_or(Error::NotFound)?.first;
         begin(&self.device, table, row)
     }
 
@@ -305,11 +412,20 @@ impl<S: Store> Workspace<S> {
         let Some((table, row)) = self.row_of(page)? else {
             return Ok(None);
         };
-        database::row_exists(self.table_doc(&table)?, &table, &row)?;
+        let exists = database::row_exists(self.table_doc(&table)?, &table, &row);
+        if exists.is_err() && !self.reads_closed(page, &table, &row)? {
+            return exists.map(|()| None);
+        }
         Ok(Some(table))
     }
 
     pub(crate) fn refuse_row_page(&mut self, mutation: &Mutation) -> Result<(), Error> {
+        if let Some(page) = mutation.page()
+            && let Some(at) = self.row_of(page)?
+            && self.closed(&at)?.as_ref() == Some(page)
+        {
+            return Err(Error::Refused(CLOSED.into()));
+        }
         let pages: Vec<&PageId> = match mutation {
             Mutation::RenamePage { page, .. }
             | Mutation::SetPageIcon { page, .. }
@@ -353,7 +469,10 @@ impl<S: Store> Workspace<S> {
             })
             .collect();
         for page in pages {
-            let Some((table, row)) = holder(self.page_doc(&page)?, &page) else {
+            if holder(self.page_doc(&page)?, &page).is_none() {
+                continue;
+            }
+            let Some((table, row)) = self.row_of(&page)? else {
                 continue;
             };
             let holds = self.holds_content(&page)?;
@@ -427,7 +546,8 @@ impl<S: Store> Workspace<S> {
             .rows
             .difference(&before.rows)
         {
-            let page = Document::Page(id_of(table, row));
+            let doc = self.doc(&Document::Table(table.clone()))?;
+            let page = Document::Page(page_of(doc, table, row));
             if !self.store.chunks(&page)?.is_empty() {
                 written.touched.push(page);
             }
@@ -487,15 +607,39 @@ impl<S: Store> Workspace<S> {
         Ok(Some((made, written)))
     }
 
+    fn pages_belonging(
+        &mut self,
+        table: &BlockId,
+        mut rows: Vec<RowId>,
+    ) -> Result<Vec<PageId>, Error> {
+        rows.sort();
+        let mut pages = Vec::new();
+        for row in rows {
+            let doc = self.doc(&Document::Table(table.clone()))?;
+            if let Some(moved) = row_move::moved(doc, table, &row) {
+                let stays = self.table_name(table)?.is_some() && self.row_lives(&moved.to)?;
+                pages.extend(moved.closed.filter(|_| !stays));
+                continue;
+            }
+            let doc = self.doc(&Document::Table(table.clone()))?;
+            let page = page_of(doc, table, &row);
+            let elsewhere = page != id_of(table, &row)
+                && self.row_of(&page)?.is_some_and(|(home, _)| home != *table);
+            if !elsewhere {
+                pages.push(page);
+            }
+        }
+        Ok(pages)
+    }
+
     pub(crate) fn all_row_pages(&mut self, table: &BlockId) -> Result<Vec<PageId>, Error> {
         let doc = match self.doc(&Document::Table(table.clone())) {
             Ok(doc) => doc,
             Err(Error::NotFound) => return Ok(Vec::new()),
             Err(error) => return Err(error),
         };
-        let mut rows: Vec<RowId> = ever_written(doc).into_iter().collect();
-        rows.sort();
-        Ok(rows.iter().map(|row| id_of(table, row)).collect())
+        let rows = ever_written(doc).into_iter().collect();
+        self.pages_belonging(table, rows)
     }
 
     pub(crate) fn documents_of_gone_rows(
@@ -509,8 +653,7 @@ impl<S: Store> Workspace<S> {
             Err(Error::NotFound) => HashSet::new(),
             Err(error) => return Err(error),
         };
-        let mut added: Vec<PageId> = added.iter().map(|row| id_of(table, row)).collect();
-        added.sort();
+        let added = self.pages_belonging(table, added.into_iter().collect())?;
         documents.extend(added.into_iter().map(Document::Comments));
         if self.table_name(table)?.is_some() {
             let live: HashSet<PageId> = self.table_index(table)?.1.pages(table).collect();

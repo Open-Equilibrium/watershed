@@ -317,7 +317,8 @@ impl<S: Store> Workspace<S> {
         let database = self.database(table)?.ok_or(Error::NotFound)?;
         let role = Permission::Role(automation.role.clone());
         let hidden = self.hidden_fields(&role, table, &database, &[])?;
-        let shown = self.shown_row(table, row)?;
+        let mut shown = self.shown_row(table, row)?;
+        self.withhold_links(&role, std::slice::from_mut(&mut shown))?;
         let name = self.table_name(table)?.unwrap_or_default();
         let mut text = format!(
             "{DATA_NOTE}\n\nRow\nTable: {} ({table})\nRow: {row}\n",

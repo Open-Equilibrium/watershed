@@ -67,6 +67,9 @@ mod revision_restore;
 mod revision_undo;
 mod role;
 mod row_json;
+mod row_move;
+mod row_move_offer;
+mod row_move_undo;
 mod row_page;
 mod search;
 mod section;
@@ -192,6 +195,9 @@ pub use role::{
     Allows, Capability, Grant, MAX_GRANTS, MAX_ROLE_NAME, MAX_ROLES, Role, RoleSetup, Sensitive,
     Target, Template,
 };
+pub use row_move::{FieldMove, MAX_MOVED_ROWS};
+pub use row_move_offer::{Landing, MoveOffer, OfferedField, OfferedTitle, StaysBehind};
+pub use row_move_undo::{MoveBack, MovedSince, Since};
 pub use row_page::RowPlace;
 pub use search::{
     Found, Hit, INDEX_VERSION, IndexEntry, IndexWrite, block_of, is_chunk_of, search_words,

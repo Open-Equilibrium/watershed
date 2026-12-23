@@ -1,0 +1,435 @@
+use std::collections::HashSet;
+
+use crate::database::Database;
+use crate::joined::{self, Joined, Member, plain};
+use crate::row_move::{self, carried, fits, leaves_nothing};
+use crate::store::Store;
+use crate::workspace::Workspace;
+use crate::{
+    BlockId, Cell, Document, Error, Field, FieldId, FieldKind, FieldMove, MAX_MOVED_ROWS, OptionId,
+    RowId, Worker,
+};
+
+type Matching = Vec<(FieldId, FieldMove)>;
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Landing {
+    pub field: FieldId,
+    pub name: String,
+    pub shown: String,
+    pub lost: usize,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct OfferedField {
+    pub field: FieldId,
+    pub name: String,
+    pub kind: FieldKind,
+    pub shown: String,
+    pub filled: usize,
+    pub how: FieldMove,
+    pub into: Vec<Landing>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct OfferedTitle {
+    pub name: String,
+    pub shown: String,
+    pub into: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MoveOffer {
+    pub name: String,
+    pub title: OfferedTitle,
+    pub fields: Vec<OfferedField>,
+    pub linking: usize,
+    pub comments: usize,
+    pub versions: usize,
+    pub leaves_area: Option<String>,
+    pub enters_area: Option<String>,
+    pub workers: Vec<(RowId, Worker)>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct StaysBehind {
+    pub table: Option<String>,
+    pub rows: usize,
+}
+
+fn reversed(matching: Matching) -> Matching {
+    let back = |(from, how): (FieldId, FieldMove)| match how {
+        FieldMove::Into { field, options } => {
+            let options = options.into_iter().map(|(one, other)| (other, one));
+            let how = FieldMove::Into {
+                field: from,
+                options: options.collect(),
+            };
+            Some((field, how))
+        }
+        _ => None,
+    };
+    matching.into_iter().filter_map(back).collect()
+}
+
+fn suggested(from: &Member, to: &Member) -> Matching {
+    let both = [from, to].map(|member| Member {
+        id: member.id.clone(),
+        name: String::new(),
+        database: member.database.clone(),
+        hidden: Vec::new(),
+    });
+    let resolved = joined::resolve(&Joined::default(), &both, false);
+    let mut matching = Vec::new();
+    for column in &resolved.columns {
+        let of = |table: &BlockId| column.members.iter().find(|member| member.table == *table);
+        let (Some(one), Some(other)) = (of(&from.id), of(&to.id)) else {
+            continue;
+        };
+        let options = column.values.iter().filter(|value| value.table == from.id);
+        let options = options.filter_map(|value| {
+            let same = column
+                .values
+                .iter()
+                .find(|known| known.table == to.id && known.value == value.value)?;
+            Some((value.option.clone(), same.option.clone()))
+        });
+        let how = FieldMove::Into {
+            field: other.field.clone(),
+            options: options.collect::<Vec<(OptionId, OptionId)>>(),
+        };
+        matching.push((one.field.clone(), how));
+    }
+    matching
+}
+
+fn chosen(source: &Database, target: &Database, offers: [Matching; 2]) -> Matching {
+    let mut taken: HashSet<FieldId> = target
+        .title()
+        .map(|title| title.id.clone())
+        .into_iter()
+        .collect();
+    let mut matching = Matching::new();
+    let title = source.title().map(|title| &title.id);
+    for (from, how) in offers.into_iter().flatten() {
+        let FieldMove::Into { field, .. } = &how else {
+            continue;
+        };
+        let (Ok(one), Ok(other)) = (source.field(&from), target.field(field)) else {
+            continue;
+        };
+        let known = matching.iter().any(|(known, _)| *known == from) || title == Some(&from);
+        if !known && fits(one, other) && !taken.contains(field) {
+            taken.insert(field.clone());
+            matching.push((from, how));
+        }
+    }
+    let rest = source
+        .fields
+        .iter()
+        .filter(|field| !leaves_nothing(field.kind) && Some(&field.id) != title);
+    for field in rest {
+        if !matching.iter().any(|(known, _)| *known == field.id) {
+            matching.push((field.id.clone(), FieldMove::Page));
+        }
+    }
+    matching
+}
+
+impl<S: Store> Workspace<S> {
+    fn came_back(
+        &mut self,
+        from: &BlockId,
+        rows: &[RowId],
+        to: &BlockId,
+    ) -> Result<Matching, Error> {
+        let mut stored = None;
+        for row in rows {
+            let doc = self.table_doc(from)?;
+            let trail = row_move::kept(doc, from, row).map_or_else(Vec::new, |kept| kept.from);
+            let Some((table, there)) = trail.into_iter().rev().find(|(table, _)| table == to)
+            else {
+                return Ok(Matching::new());
+            };
+            let doc = self.doc(&Document::Table(table.clone()))?;
+            stored = stored.or_else(|| row_move::moved(doc, &table, &there));
+        }
+        Ok(stored.map_or_else(Matching::new, |moved| reversed(moved.fields)))
+    }
+
+    pub fn row_workers(
+        &mut self,
+        table: &BlockId,
+        rows: &[RowId],
+    ) -> Result<Vec<(RowId, Worker)>, Error> {
+        let mut workers = Vec::new();
+        for row in rows {
+            let worker = self.worker_at(table, row)?;
+            workers.extend(worker.map(|worker| (row.clone(), worker)));
+        }
+        Ok(workers)
+    }
+
+    pub(crate) fn move_matching(
+        &mut self,
+        from: &BlockId,
+        rows: &[RowId],
+        to: &BlockId,
+    ) -> Result<Matching, Error> {
+        let source = self.move_member(from)?;
+        let target = self.move_member(to)?;
+        let earlier = self.came_back(from, rows, to)?;
+        let offers = [earlier, suggested(&source, &target)];
+        Ok(chosen(&source.database, &target.database, offers))
+    }
+
+    fn move_member(&mut self, table: &BlockId) -> Result<Member, Error> {
+        Ok(Member {
+            id: table.clone(),
+            name: self.table_name(table)?.ok_or(Error::NotFound)?,
+            database: self.table_setup(table)?.ok_or(Error::NotFound)?,
+            hidden: Vec::new(),
+        })
+    }
+
+    pub fn move_offer(
+        &mut self,
+        from: &BlockId,
+        rows: &[RowId],
+        to: &BlockId,
+    ) -> Result<MoveOffer, Error> {
+        if rows.is_empty() || from == to {
+            return Err(Error::NoChange);
+        }
+        if rows.len() > MAX_MOVED_ROWS {
+            return Err(Error::TooMany);
+        }
+        let matching = self.move_matching(from, rows, to)?;
+        let source = self.database(from)?.ok_or(Error::NotFound)?;
+        let target = self.database(to)?.ok_or(Error::NotFound)?;
+        let shown = self.rows_shown(from, rows)?;
+        let named = |database: &Database| database.title().map(|title| title.name.clone());
+        let title = OfferedTitle {
+            name: named(&source).unwrap_or_default(),
+            shown: self.shown_title(from, &rows[0])?,
+            into: named(&target).unwrap_or_default(),
+        };
+        let mut fields = Vec::new();
+        for (id, how) in matching {
+            let field = source.field(&id)?;
+            let mut held = Vec::new();
+            for row in &shown {
+                if let Some(cell) = row.cell(&id).cloned() {
+                    let parts = self.shown_parts(field, row, &cell)?;
+                    let text: Vec<String> = parts.into_iter().map(|(text, _)| text).collect();
+                    held.push((cell, text.join(", ")));
+                }
+            }
+            let options = match &how {
+                FieldMove::Into { field, options } => Some((field, &options[..])),
+                _ => None,
+            };
+            let first = target.title().map(|title| &title.id);
+            let open = target.fields.iter().filter(|into| Some(&into.id) != first);
+            let into = open.filter(|into| fits(field, into)).map(|into| {
+                let options = options.filter(|(known, _)| **known == into.id);
+                let options = options.map_or(&[][..], |(_, options)| options);
+                let lands =
+                    |(cell, text): &(Cell, String)| carried((field, cell, text), (into, options));
+                Landing {
+                    field: into.id.clone(),
+                    name: into.name.clone(),
+                    shown: match held.first() {
+                        Some(first) if into.kind == FieldKind::Link => first.1.clone(),
+                        Some(first) => {
+                            lands(first).map_or_else(String::new, |cell| cell.text(into))
+                        }
+                        None => String::new(),
+                    },
+                    lost: held.iter().filter(|held| lands(held).is_none()).count(),
+                }
+            });
+            fields.push(OfferedField {
+                field: id,
+                name: field.name.clone(),
+                kind: field.kind,
+                shown: held
+                    .first()
+                    .map_or_else(String::new, |(_, text)| text.clone()),
+                filled: held.len(),
+                into: into.collect(),
+                how,
+            });
+        }
+        let mut comments = 0;
+        for row in rows {
+            let page = self.row_page(from, row)?;
+            comments += self.commented()?.on(&page).len();
+        }
+        let versions = match rows {
+            [row] => {
+                let page = self.row_page(from, row)?;
+                self.versions(&page)?.len()
+            }
+            _ => 0,
+        };
+        let mut linking = 0;
+        for linker in self.link_dependents(from)? {
+            linking += self.linking_rows(&linker, from, Some(rows))?.len();
+        }
+        let areas = [self.live_table_area(from)?, self.live_table_area(to)?];
+        let named = self.areas()?;
+        let [leaves_area, enters_area] = areas.clone().map(|area| {
+            let known = named.iter().find(|known| known.id == area);
+            known
+                .filter(|_| areas[0] != areas[1])
+                .map(|area| area.name.clone())
+        });
+        Ok(MoveOffer {
+            name: self.moved_name(from, rows),
+            title,
+            fields,
+            linking,
+            comments,
+            versions,
+            leaves_area,
+            enters_area,
+            workers: self.row_workers(from, rows)?,
+        })
+    }
+
+    pub fn stays_behind(&mut self, table: &BlockId) -> Result<Vec<StaysBehind>, Error> {
+        let lives = self.table_name(table)?.is_some();
+        let Some(doc) = self.held(&Document::Table(table.clone()))? else {
+            return Ok(Vec::new());
+        };
+        let mut left: Vec<(BlockId, usize)> = Vec::new();
+        for row in row_move::came_in(doc, table) {
+            if lives && self.table_index(table)?.1.at(&row).is_some() {
+                continue;
+            }
+            let doc = self.doc(&Document::Table(table.clone()))?;
+            let trail = row_move::kept(doc, table, &row).map_or_else(Vec::new, |kept| kept.from);
+            if row_move::moved(doc, table, &row).is_some() {
+                continue;
+            }
+            for (from, _) in trail {
+                if self.held(&Document::Table(from.clone()))?.is_none() {
+                    continue;
+                }
+                match left.iter_mut().find(|(known, _)| *known == from) {
+                    Some((_, rows)) => *rows += 1,
+                    None => left.push((from, 1)),
+                }
+            }
+        }
+        let mut named = Vec::new();
+        for (table, rows) in left {
+            named.push(StaysBehind {
+                table: self.table_name(&table)?,
+                rows,
+            });
+        }
+        Ok(named)
+    }
+
+    fn rows_shown(&mut self, table: &BlockId, rows: &[RowId]) -> Result<Vec<crate::Row>, Error> {
+        let (_, index) = self.table_index(table)?;
+        let mut shown = Vec::new();
+        for row in rows {
+            shown.push(index.at(row).ok_or(Error::NotFound)?.stored_row());
+        }
+        self.link_names(table, &mut shown)?;
+        Ok(shown)
+    }
+
+    pub(crate) fn moved_name(&mut self, table: &BlockId, rows: &[RowId]) -> String {
+        let [row] = rows else {
+            return format!("{} rows", rows.len());
+        };
+        let name = self.living(table, row).and_then(|(table, row)| {
+            let database = self.database(&table)?.ok_or(Error::NotFound)?;
+            let (_, index) = self.table_index(&table)?;
+            let id = index.at(&row).ok_or(Error::NotFound)?.shown_id(&database);
+            match id {
+                Some(id) => Ok(id.to_string()),
+                None => Ok(format!("“{}”", self.shown_title(&table, &row)?)),
+            }
+        });
+        name.ok()
+            .filter(|name| name != "“”")
+            .unwrap_or_else(|| "a row".to_owned())
+    }
+
+    pub(crate) fn matching_summary(
+        &mut self,
+        from: &BlockId,
+        to: &BlockId,
+        fields: &[(FieldId, FieldMove)],
+    ) -> Result<String, Error> {
+        let source = self.database(from)?.ok_or(Error::NotFound)?;
+        let target = self.database(to)?.ok_or(Error::NotFound)?;
+        let mut parts = Vec::new();
+        for (field, how) in fields {
+            let name = &source.field(field)?.name;
+            match how {
+                FieldMove::Into { field, .. } => {
+                    parts.push(format!("{name} → {}", target.field(field)?.name));
+                }
+                FieldMove::Add => parts.push(format!("{name} → a new field")),
+                FieldMove::Page => parts.push(format!("{name} → the Page")),
+                FieldMove::LeaveOut => {}
+            }
+        }
+        Ok(match parts.is_empty() {
+            true => String::new(),
+            false => format!(" ({})", parts.join(", ")),
+        })
+    }
+
+    pub(crate) fn moved_fields(
+        &mut self,
+        from: &BlockId,
+        fields: &[(FieldId, FieldMove)],
+        apart: bool,
+    ) -> String {
+        let source = self.database(from).ok().flatten();
+        let count =
+            |found: fn(&FieldMove) -> bool| fields.iter().filter(|(_, how)| found(how)).count();
+        let matched = count(|how| matches!(how, FieldMove::Into { .. } | FieldMove::Add));
+        let written = count(|how| *how == FieldMove::Page);
+        let left: Vec<&str> = fields
+            .iter()
+            .filter(|(_, how)| *how == FieldMove::LeaveOut)
+            .filter_map(|(id, _)| Some(source.as_ref()?.field(id).ok()?.name.as_str()))
+            .collect();
+        let mut parts = Vec::new();
+        match matched {
+            0 => {}
+            1 => parts.push("1 field matched".to_owned()),
+            many => parts.push(format!("{many} fields matched")),
+        }
+        if written > 0 {
+            parts.push(format!("{written} written into the Page"));
+        }
+        if !left.is_empty() {
+            parts.push(format!("left out: {}", left.join(", ")));
+        }
+        if apart {
+            parts.push("without comments and earlier versions".to_owned());
+        }
+        match parts.is_empty() {
+            true => String::new(),
+            false => format!(" — {}", parts.join(", ")),
+        }
+    }
+}
+
+impl Field {
+    pub(crate) fn option_like(&self, name: &str) -> Option<OptionId> {
+        let mut options = self.options.iter();
+        options
+            .find(|known| plain(&known.name) == plain(name))
+            .map(|known| known.id.clone())
+    }
+}

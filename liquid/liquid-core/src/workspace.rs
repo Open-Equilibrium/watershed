@@ -14,8 +14,7 @@ use crate::order::Order;
 use crate::store::{Store, Write};
 use crate::{
     Action, ActionId, Actor, AreaId, BlockId, Changed, Created, Document, Error, INDEX_VERSION,
-    IndexWrite, Operation, Origin, PageId, Permission, PersonId, RowId, SourceId, comment,
-    database,
+    IndexWrite, Operation, Origin, PageId, Permission, PersonId, SourceId, comment, database,
 };
 
 pub const MAX_DEVICE_KEY: usize = 256;
@@ -37,7 +36,7 @@ pub struct Workspace<S: Store> {
     pub(crate) host_epoch: u64,
     pub(crate) checks: HashMap<(String, BlockId), crate::app_check::AppCheck>,
     pub(crate) page_bytes: usize,
-    pub(crate) row_pages: HashMap<PageId, (BlockId, RowId)>,
+    pub(crate) row_pages: HashMap<PageId, crate::row_page::Home>,
     pub(crate) told: HashSet<ActionId>,
     pub(crate) pending: Vec<Write>,
     pub(crate) joined: Vec<crate::joined_query::Held>,

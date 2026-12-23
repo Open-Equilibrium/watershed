@@ -9,6 +9,7 @@ use crate::store::Store;
 use crate::workspace::{Workspace, Written};
 use crate::{
     Action, Actor, AreaId, BlockId, Document, Error, PageId, RowId, SourceId, connection, database,
+    row_move,
 };
 
 #[derive(Clone, PartialEq, Eq, Hash)]
@@ -123,8 +124,11 @@ impl<S: Store> Workspace<S> {
                     return Ok(false);
                 }
                 let (_, index) = self.table_index(table)?;
-                let found = index.named(from_ref(row)).into_iter();
-                Ok(found.into_iter().any(|row| row.written || !written))
+                let mut found = index.named(from_ref(row)).into_iter();
+                if written || found.len() > 0 {
+                    return Ok(found.any(|row| row.written || !written));
+                }
+                self.lives_elsewhere(table, row)
             }
             Spot::Document(Document::Page(page)) => self.page_lives(page),
             Spot::Document(Document::Comments(page)) => match self.row_of(page)? {
@@ -146,6 +150,22 @@ impl<S: Store> Workspace<S> {
                 Ok(listed(self.doc(&Document::Workspace)?, map, id))
             }
         }
+    }
+
+    fn lives_elsewhere(&mut self, table: &BlockId, row: &RowId) -> Result<bool, Error> {
+        let doc = self.doc(&Document::Table(table.clone()))?;
+        let page = crate::row_page::page_of(doc, table, row);
+        let (home, now) = match row_move::moved(doc, table, row) {
+            Some(moved) => moved.to,
+            None => match self.row_of(&page)? {
+                Some(at) => at,
+                None => return Ok(false),
+            },
+        };
+        if self.table_name(&home)?.is_none() {
+            return Ok(false);
+        }
+        Ok(self.table_index(&home)?.1.at(&now).is_some())
     }
 
     pub(crate) fn staying_gone(

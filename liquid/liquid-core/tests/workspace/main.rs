@@ -9,6 +9,7 @@ mod joined;
 mod joined_changes;
 mod markdown;
 mod mentions;
+mod moved_rows;
 mod pages;
 mod purged_links;
 mod revert;

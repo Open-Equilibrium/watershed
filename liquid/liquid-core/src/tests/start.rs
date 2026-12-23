@@ -302,3 +302,57 @@ fn a_start_kept_before_comments_could_start_agents_is_still_read() {
     };
     assert_eq!((name.as_str(), table), ("Assign", &shop.table));
 }
+
+#[test]
+fn a_row_moves_once_its_agent_has_started_and_takes_the_agent_along() {
+    let mut shop = Shop::sending();
+    let (_, page) = new_page(&mut shop.w);
+    let area = shop.w.area_of(&page).unwrap();
+    let done = Mutation::CreateTable {
+        area,
+        name: "Done".into(),
+        id: None,
+    };
+    let Created::Table(done) = created(&mut shop.w, done) else {
+        panic!("a Table")
+    };
+    let moving = Mutation::MoveRows {
+        from: shop.table.clone(),
+        rows: vec![shop.row.clone()],
+        to: done.clone(),
+        fields: Vec::new(),
+        apart: false,
+    };
+    let refused = apply(&mut shop.w, moving.clone()).unwrap_err();
+    let Error::Refused(reason) = refused else {
+        panic!("{refused:?}")
+    };
+    assert!(reason.starts_with("An agent is being assigned to"));
+    let start = shop.start.clone();
+    shop.w.accept_start(&start, None).unwrap().unwrap();
+
+    let Created::Rows(moved) = created(&mut shop.w, moving) else {
+        panic!("rows")
+    };
+    let at = |shop: &mut Shop| {
+        let row = shop.w.row_of_thread("desk", "t1").unwrap();
+        row.map(|row| (row.table, row.row))
+    };
+    let here = Some((done.clone(), moved[0].clone()));
+    let threads = |shop: &mut Shop| -> Vec<String> {
+        let workers = shop.w.row_workers(&done, &moved).unwrap();
+        workers
+            .into_iter()
+            .map(|(_, worker)| worker.thread)
+            .collect()
+    };
+    assert_eq!(at(&mut shop), here);
+    assert_eq!(threads(&mut shop), ["t1"]);
+    let owner = crate::Actor::Person(PersonId::new("benni"));
+    let block = shop.table.clone();
+    apply(&mut shop.w, Mutation::DeleteTable { block }).unwrap();
+    let source = crate::Purge::Table(shop.table.clone());
+    shop.w.purge(&owner, &source).unwrap();
+    assert_eq!(at(&mut shop), here);
+    assert_eq!(threads(&mut shop), ["t1"]);
+}

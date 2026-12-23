@@ -600,6 +600,13 @@ impl<S: Store> Workspace<S> {
                 database::move_row(doc, index, block, row, place.as_ref())?;
                 Ok(table_changed(block, None))
             }
+            Mutation::MoveRows {
+                from,
+                rows,
+                to,
+                fields,
+                apart,
+            } => self.write_move_rows((from, rows), to, fields, *apart),
             Mutation::RemoveRow { block, row } => {
                 let page = self.row_page(block, row)?;
                 let (doc, index) = self.table_index(block)?;

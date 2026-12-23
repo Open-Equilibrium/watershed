@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::model::{self, BLOCKS, KIND, NAME, SORT, WRITTEN};
 use crate::numbering::{self, GIVEN, NUMBER, PREFIX};
+use crate::row_move::{self, Kept, RowAt};
 use crate::shown_id::{self, MAX_NUMBER, NumberedId};
 use crate::{BlockId, Cell, Error, FieldId, FieldKind, OptionId, Place, RowId};
 
@@ -89,6 +90,7 @@ pub struct Field {
     pub link: Option<BlockId>,
     pub prefix: String,
     pub former: Vec<String>,
+    pub(crate) brought: Vec<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -131,6 +133,7 @@ pub struct Row {
     pub computed: Vec<(FieldId, crate::Value)>,
     pub links: Vec<(FieldId, Vec<LinkedRow>)>,
     pub page: bool,
+    pub(crate) kept_page: Option<crate::PageId>,
     pub comments: usize,
 }
 
@@ -140,6 +143,7 @@ pub struct LinkedRow {
     pub name: String,
     pub shown_id: Option<String>,
     pub page: bool,
+    pub table: Option<BlockId>,
 }
 
 pub(crate) fn joined(linked: &[LinkedRow]) -> String {
@@ -180,6 +184,7 @@ pub(crate) struct Index {
     pub(crate) stamp: u64,
     ids: Vec<(FieldId, String)>,
     unnumbered: bool,
+    pub(crate) moved: HashMap<RowId, RowAt>,
 }
 
 fn stamp() -> u64 {
@@ -193,6 +198,7 @@ pub(crate) struct Indexed {
     pub(crate) cells: HashMap<String, Cell>,
     pub(crate) written: bool,
     pub(crate) number: Option<u64>,
+    pub(crate) kept: Option<Box<Kept>>,
 }
 
 impl Index {
@@ -211,6 +217,7 @@ impl Index {
             stamp: stamp(),
             ids: Vec::new(),
             unnumbered: false,
+            moved: row_move::all_moved(doc, block).into_iter().collect(),
         };
         index.reposition(0);
         index.show_ids(doc, block)?;
@@ -231,6 +238,10 @@ impl Index {
         let mut placed: HashMap<&RowId, Indexed> = HashMap::new();
         let mut from = self.rows.len();
         for row in rows {
+            match row_move::moved(doc, block, row) {
+                Some(moved) => self.moved.insert(row.clone(), moved.to),
+                None => self.moved.remove(row),
+            };
             let known = self.positions.get(row).map(|&at| &self.rows[at]);
             let shared = known.is_some_and(Indexed::shares_id);
             let read = model::child(doc, &rows_map, row.as_str())
@@ -279,7 +290,7 @@ impl Index {
 
     fn fill_ids(&mut self) {
         self.stamp = stamp();
-        self.unnumbered = self.rows.iter().any(|row| row.number.is_none());
+        self.unnumbered = self.rows.iter().any(Indexed::awaits_number);
         if self.ids.is_empty() {
             return;
         }
@@ -304,6 +315,24 @@ impl Index {
 
     pub(crate) fn awaits_numbers(&self) -> bool {
         !self.ids.is_empty() && self.unnumbered
+    }
+
+    pub(crate) fn origins(&self) -> Vec<BlockId> {
+        let kept = self.rows.iter().filter_map(|row| row.kept.as_ref());
+        let mut origins: Vec<BlockId> = kept
+            .flat_map(|kept| kept.from.iter().map(|(table, _)| table.clone()))
+            .collect();
+        origins.sort();
+        origins.dedup();
+        origins
+    }
+
+    pub(crate) fn shows_ids(&self) -> bool {
+        !self.ids.is_empty()
+    }
+
+    pub(crate) fn at(&self, row: &RowId) -> Option<&Indexed> {
+        self.positions.get(row).map(|&at| &self.rows[at])
     }
 
     pub(crate) fn entries(&self) -> impl Iterator<Item = (&RowId, &HashMap<String, Cell>)> {
@@ -342,7 +371,7 @@ impl Index {
         }
     }
 
-    fn key_at(&self, place: Place<&RowId>) -> Result<String, Error> {
+    pub(crate) fn key_at(&self, place: Place<&RowId>) -> Result<String, Error> {
         crate::sort_key::at(&self.rows, place, |row| &row.id, |row| Some(&row.sort))
     }
 
@@ -353,6 +382,7 @@ impl Index {
             cells: HashMap::new(),
             written: false,
             number,
+            kept: None,
         };
         row.show_ids(&self.ids, false);
         self.place(row);
@@ -434,7 +464,30 @@ impl Indexed {
                 .and_then(|number| number.parse().ok())
                 .filter(|number| (1..=MAX_NUMBER).contains(number)),
             written: row.get(WRITTEN) == Some("true"),
+            kept: Kept::read(row),
         }
+    }
+
+    pub(crate) fn brought(&self) -> Option<&NumberedId> {
+        self.kept.as_ref()?.id.as_ref()
+    }
+
+    pub(crate) fn awaits_number(&self) -> bool {
+        self.number.is_none() && self.brought().is_none()
+    }
+
+    pub(crate) fn shown_id(&self, database: &Database) -> Option<NumberedId> {
+        if let Some(brought) = self.brought() {
+            return Some(brought.clone());
+        }
+        let mut ids = database.fields.iter();
+        let field = ids.find(|field| field.kind == FieldKind::Id)?;
+        Some(NumberedId {
+            prefix: field.prefix.clone(),
+            number: Some(self.number?),
+            shared: false,
+            brought: true,
+        })
     }
 
     fn shares_id(&self) -> bool {
@@ -443,11 +496,12 @@ impl Indexed {
 
     fn show_ids(&mut self, ids: &[(FieldId, String)], shared: bool) {
         for (field, prefix) in ids {
-            let id = NumberedId {
+            let id = self.brought().cloned().unwrap_or_else(|| NumberedId {
                 prefix: prefix.clone(),
                 number: self.number,
                 shared,
-            };
+                brought: false,
+            });
             self.cells.insert(field.to_string(), Cell::Id(id));
         }
     }
@@ -512,6 +566,15 @@ pub(crate) fn entry(doc: &AutoCommit, block: &BlockId) -> Result<ObjId, Error> {
 
 pub(crate) fn map(doc: &AutoCommit, entry: &ObjId, key: &str) -> Result<ObjId, Error> {
     model::child(doc, entry, key).ok_or_else(|| Error::Document(format!("no {key} map")))
+}
+
+pub(crate) fn any_entry(doc: &AutoCommit, block: &BlockId) -> Option<ObjId> {
+    model::child(doc, &model::child(doc, &ROOT, BLOCKS)?, block.as_str())
+}
+
+pub(crate) fn any_row(doc: &AutoCommit, block: &BlockId, row: &RowId) -> Option<ObjId> {
+    let rows = model::child(doc, &any_entry(doc, block)?, ROWS)?;
+    model::child(doc, &rows, row.as_str())
 }
 
 pub(crate) fn create(doc: &mut AutoCommit, block: &BlockId) -> Result<(), Error> {
@@ -972,6 +1035,13 @@ pub(crate) fn row_exists(doc: &AutoCommit, block: &BlockId, row_id: &RowId) -> R
     row(doc, block, row_id).map(|_| ())
 }
 
+pub(crate) fn linkable(doc: &AutoCommit, block: &BlockId, row: &RowId) -> Result<(), Error> {
+    match row_move::moved(doc, block, row) {
+        Some(_) => Ok(()),
+        None => row_exists(doc, block, row),
+    }
+}
+
 pub(crate) fn row_existed(
     doc: &AutoCommit,
     block: &BlockId,
@@ -1136,6 +1206,20 @@ pub(crate) fn set_cell(
 ) -> Result<(), Error> {
     check_cell(doc, block, field_id, value)?;
     write_cell(doc, index, block, row_id, field_id, value)
+}
+
+pub(crate) fn carry_cell(
+    doc: &mut AutoCommit,
+    index: &mut Index,
+    block: &BlockId,
+    row: &RowId,
+    field: &FieldId,
+    value: &Cell,
+) -> Result<(), Error> {
+    match value {
+        Cell::Agent(worker) => set_worker(doc, index, block, row, field, worker),
+        value => set_cell(doc, index, block, row, field, value),
+    }
 }
 
 pub(crate) fn set_worker(
@@ -1346,6 +1430,7 @@ pub(crate) fn read(doc: &AutoCommit, block: &BlockId) -> Result<Option<Database>
                 link: field.get(LINK).map(BlockId::stored),
                 prefix: field.get(PREFIX).unwrap_or_default().to_string(),
                 former: Vec::new(),
+                brought: Vec::new(),
                 format: field
                     .get(FORMAT)
                     .and_then(|json| serde_json::from_str(json).ok())

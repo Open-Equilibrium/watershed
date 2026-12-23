@@ -365,9 +365,17 @@ impl<S: Store> Workspace<S> {
     }
 
     fn worker_of(&mut self, kept: &ForRow) -> Result<Option<Worker>, Error> {
-        if let Some(database) = known(self.database(&kept.table))?.flatten()
-            && let Some((_, index)) = known(self.database_index(&kept.table))?
-            && let Some(cells) = index.cells(&kept.row)
+        self.worker_at(&kept.table, &kept.row)
+    }
+
+    pub(crate) fn worker_at(
+        &mut self,
+        table: &BlockId,
+        row: &RowId,
+    ) -> Result<Option<Worker>, Error> {
+        if let Some(database) = known(self.database(table))?.flatten()
+            && let Some((_, index)) = known(self.database_index(table))?
+            && let Some(cells) = index.cells(row)
         {
             let mut held = database
                 .fields
@@ -381,10 +389,14 @@ impl<S: Store> Workspace<S> {
                 return Ok(worker);
             }
         }
-        let stored = self
-            .store
-            .kept(KeptKind::Assigned, &place(&kept.table, &kept.row))?;
-        Ok(stored.and_then(|stored| serde_json::from_str(&stored).ok()))
+        for (table, row) in self.places_of(table, row)? {
+            let stored = self.store.kept(KeptKind::Assigned, &place(&table, &row))?;
+            let worker = stored.and_then(|stored| serde_json::from_str(&stored).ok());
+            if worker.is_some() {
+                return Ok(worker);
+            }
+        }
+        Ok(None)
     }
 
     pub fn send_start(&mut self, id: &str, thread: &str) -> Result<bool, Error> {
@@ -554,6 +566,7 @@ impl<S: Store> Workspace<S> {
         let Some(mut row) = row else {
             return Ok(None);
         };
+        (row.table, row.row) = self.living(&row.table, &row.row)?;
         let title = known(self.shown_title(&row.table, &row.row))?;
         Ok(title.map(|title| {
             row.title = on_one_line(&title, MAX_NAME);
@@ -570,6 +583,36 @@ impl<S: Store> Workspace<S> {
         }))
     }
 
+    pub(crate) fn refuse_starting(
+        &mut self,
+        table: &BlockId,
+        rows: &[RowId],
+        apart: bool,
+    ) -> Result<(), Error> {
+        for kept in self.kept_starts()? {
+            let waits = matches!(
+                kept.state,
+                StartState::Asked | StartState::Ready | StartState::Sending
+            );
+            let (row, how) = match &kept.what {
+                _ if !waits => continue,
+                What::Row(row) => ((row.table.clone(), row.row.clone()), "assigned to"),
+                What::Comment { page, .. } if apart => match self.row_of(page)? {
+                    Some(row) => (row, "asked in a comment on"),
+                    None => continue,
+                },
+                What::Comment { .. } => continue,
+            };
+            if row.0 == *table && rows.contains(&row.1) {
+                let title = self.shown_title(table, &row.1)?;
+                return Err(Error::Refused(format!(
+                    "An agent is being {how} “{title}”. Move it once the agent has started, or cancel the start."
+                )));
+            }
+        }
+        Ok(())
+    }
+
     pub(crate) fn forget_starts(
         &mut self,
         table: &BlockId,
@@ -579,22 +622,48 @@ impl<S: Store> Workspace<S> {
             Some((_, index)) if !removed => index.rows.iter().map(|row| row.id.clone()).collect(),
             _ => Vec::new(),
         };
-        let gone = |row: &str| !rows.iter().any(|kept| kept.as_str() == row);
         let mut forgotten = Vec::new();
-        let prefix = format!("{table} ");
         for kind in [KeptKind::Start, KeptKind::Assigned] {
-            for (id, _) in self.store.kept_under(kind, &prefix)? {
-                if gone(&id[prefix.len()..]) {
-                    let value = None;
-                    forgotten.push(Write::Keep { kind, id, value });
+            for (id, value) in self.store.kept_under(kind, "")? {
+                let Some((home, row)) = id.split_once(' ') else {
+                    continue;
+                };
+                let at = (BlockId::stored(home), RowId::stored(row));
+                let now = self.living(&at.0, &at.1)?;
+                let gone = now.0 == *table && !rows.contains(&now.1);
+                if !gone && (at.0 != *table || now == at) {
+                    continue;
+                }
+                forgotten.push(Write::Keep {
+                    kind,
+                    id,
+                    value: None,
+                });
+                let (kept, to) = (kind == KeptKind::Assigned, place(&now.0, &now.1));
+                if !gone && kept && self.store.kept(kind, &to)?.is_none() {
+                    let value = Some(value);
+                    forgotten.push(Write::Keep {
+                        kind,
+                        id: to,
+                        value,
+                    });
                 }
             }
         }
         for (key, stored) in self.store.remembered_under(THREAD)? {
-            let row = serde_json::from_str::<AssignedRow>(&stored).ok();
-            if row.is_some_and(|row| row.table == *table && gone(row.row.as_str())) {
-                forgotten.push(Write::Remember { key, value: None });
-            }
+            let Ok(mut assigned) = serde_json::from_str::<AssignedRow>(&stored) else {
+                continue;
+            };
+            let now = self.living(&assigned.table, &assigned.row)?;
+            let value = if now.0 == *table && !rows.contains(&now.1) {
+                None
+            } else if assigned.table == *table && now.0 != *table {
+                (assigned.table, assigned.row) = now;
+                Some(encode(&assigned)?)
+            } else {
+                continue;
+            };
+            forgotten.push(Write::Remember { key, value });
         }
         Ok(forgotten)
     }

@@ -738,6 +738,7 @@ impl<S: Store> Workspace<S> {
             computed: Vec::new(),
             links: Vec::new(),
             page: false,
+            kept_page: None,
             comments: 0,
         };
         fill(self, table, std::slice::from_mut(&mut shown))?;

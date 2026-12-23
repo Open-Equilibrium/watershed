@@ -748,6 +748,9 @@ impl<S: Store> Workspace<S> {
             changed.extend(owned.iter().cloned().map(Changed::Table));
         }
         self.record_with(action, &[], Vec::new(), index, recorded)?;
+        for gone in &doomed {
+            self.docs.remove(gone);
+        }
         changed.dedup();
         Ok(Applied {
             action: id,

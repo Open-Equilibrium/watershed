@@ -7,6 +7,7 @@ use crate::comment::COMMENTS;
 use crate::database::{self, ShownCell};
 use crate::model::{self, AREAS, BLOCKS, KIND, NAME, PAGES, TABLES, TEXT, TITLE};
 use crate::revision::content_purged;
+use crate::row_move::moved_row;
 use crate::store::Store;
 use crate::workspace::Workspace;
 use crate::{Action, ActionId, BlockId, Document, Error, PageId, RowId, patch};
@@ -130,6 +131,9 @@ fn target(document: &Document, keys: &[String]) -> Option<Target> {
             match (at(2).as_deref(), at(3)) {
                 (Some("rows"), Some(row)) => Some(Target::Row(table, row)),
                 (Some("fields"), Some(field)) => Some(Target::Field(table, field)),
+                (Some(key), None) if let Some(row) = moved_row(key) => {
+                    Some(Target::Row(table, row.to_string()))
+                }
                 _ => Some(Target::Table(table)),
             }
         }

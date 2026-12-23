@@ -5,6 +5,7 @@ use automerge::legacy::Key;
 use crate::database::{CELLS, Indexed, ROWS};
 use crate::model::{self, BLOCK, BLOCKS, DELETED, PAGES, SORT, TABLES, TEXT, VIEWS, WRITTEN};
 use crate::revision_undo::{carrier, reverters};
+use crate::row_move::RowAt;
 use crate::store::Store;
 use crate::workspace::Workspace;
 use crate::workspace_index::{page_entry, row_key, table_entry, unindexed};
@@ -127,8 +128,7 @@ pub struct Version {
 }
 
 pub(crate) struct RowPage {
-    pub(crate) table: BlockId,
-    pub(crate) row: RowId,
+    pub(crate) places: Vec<RowAt>,
     pub(crate) text: Vec<Document>,
 }
 
@@ -793,6 +793,18 @@ impl<S: Store> Workspace<S> {
                 Mutation::RemoveRow { block, .. } => {
                     format!("Deleted a row of {}", table(self, block))
                 }
+                Mutation::MoveRows {
+                    from,
+                    rows,
+                    to,
+                    fields,
+                    apart,
+                } => {
+                    let what = self.moved_name(from, rows);
+                    let how = self.moved_fields(from, fields, *apart);
+                    let (from, to) = (table(self, from), table(self, to));
+                    format!("Moved {what} from {from} to {to}{how}")
+                }
                 Mutation::MoveRow { block, .. } | Mutation::MoveViewRow { block, .. } => {
                     format!("Moved a row of {}", table(self, block))
                 }
@@ -945,8 +957,12 @@ impl<S: Store> Workspace<S> {
         let own = match self.row_of(page)? {
             Some((table, row)) if !documents.contains(&Document::Table(table.clone())) => {
                 let text = documents.clone();
-                documents.push(Document::Table(table.clone()));
-                Some(RowPage { table, row, text })
+                let places = self.places_of(&table, &row)?;
+                let tables = places
+                    .iter()
+                    .map(|(table, _)| Document::Table(table.clone()));
+                documents.extend(tables);
+                Some(RowPage { places, text })
             }
             _ => None,
         };
@@ -967,31 +983,56 @@ impl<S: Store> Workspace<S> {
         }
         match &action.operation {
             Operation::Mutation(mutation) => {
+                let is_own = |table: &BlockId, row: &RowId| {
+                    let mut places = own.places.iter();
+                    places.any(|(known, place)| known == table && place == row)
+                };
                 if let Some((table, row)) = mutation.row() {
-                    return Ok(*table == own.table && *row == own.row);
+                    return Ok(is_own(table, row));
+                }
+                if let Mutation::MoveRows { from, rows, .. } = mutation {
+                    return Ok(rows.iter().any(|row| is_own(from, row)));
                 }
                 if matches!(
                     mutation,
                     Mutation::AddRow { .. } | Mutation::AddViewRow { .. }
                 ) {
-                    return self.adds_row(action, &own.table, &own.row);
+                    return self.any_place(own, |w, table, row| w.adds_row(action, table, row));
                 }
                 let every_row = matches!(
                     mutation,
                     Mutation::SetFieldKind { .. } | Mutation::RemoveOption { .. }
                 );
-                Ok(every_row && self.touches_row(action, &own.table, &own.row)?)
+                Ok(every_row
+                    && self.any_place(own, |w, table, row| w.touches_row(action, table, row))?)
             }
             Operation::Run { .. }
             | Operation::App { .. }
             | Operation::Revert { .. }
-            | Operation::Restore { .. } => self.touches_row(action, &own.table, &own.row),
+            | Operation::Restore { .. } => {
+                self.any_place(own, |w, table, row| w.touches_row(action, table, row))
+            }
             _ => Ok(false),
         }
     }
 
+    fn any_place(
+        &mut self,
+        own: &RowPage,
+        mut found: impl FnMut(&mut Self, &BlockId, &RowId) -> Result<bool, Error>,
+    ) -> Result<bool, Error> {
+        for (table, row) in &own.places {
+            if found(self, table, row)? {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
     fn adds_row(&mut self, action: &Action, table: &BlockId, row: &RowId) -> Result<bool, Error> {
-        let doc = self.doc(&Document::Table(table.clone()))?;
+        let Some(doc) = self.held(&Document::Table(table.clone()))? else {
+            return Ok(false);
+        };
         Ok(action.changes.iter().any(|(document, hash)| {
             matches!(document, Document::Table(changed) if changed == table)
                 && doc.get_change_by_hash(hash).is_some_and(|change| {
@@ -1093,11 +1134,12 @@ impl<S: Store> Workspace<S> {
                 Some(Part::Entries(blocks))
             }
             Document::Table(table) => {
+                let left = |path: &[String]| crate::row_move::moved_row(path.get(2)?);
                 let within = |path: &Vec<String>| {
-                    path.len() > 3
+                    path.len() > 2
                         && path[0] == BLOCKS
                         && path[1] == table.as_str()
-                        && path[2] == ROWS
+                        && (path.len() > 3 && path[2] == ROWS || left(path).is_some())
                 };
                 let counted = |path: &Vec<String>| {
                     path.len() == 3
@@ -1108,8 +1150,11 @@ impl<S: Store> Workspace<S> {
                 if !paths.iter().all(|path| within(path)) {
                     return Ok(None);
                 }
-                let rows: HashSet<&String> = paths.iter().map(|path| &path[3]).collect();
-                let rows = rows.into_iter().map(|id| RowId::stored(id)).collect();
+                let rows: HashSet<RowId> = paths
+                    .iter()
+                    .map(|path| left(path).unwrap_or_else(|| RowId::stored(&path[3])))
+                    .collect();
+                let rows = rows.into_iter().collect();
                 let first = self.first_field(table)?;
                 let named = paths
                     .iter()

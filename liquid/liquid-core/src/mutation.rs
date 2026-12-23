@@ -830,6 +830,15 @@ pub enum Mutation {
         block: BlockId,
         row: RowId,
     },
+    MoveRows {
+        from: BlockId,
+        rows: Vec<RowId>,
+        to: BlockId,
+        #[serde(default)]
+        fields: Vec<(FieldId, crate::FieldMove)>,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        apart: bool,
+    },
     MoveRow {
         block: BlockId,
         row: RowId,
@@ -1308,6 +1317,7 @@ pub enum Created {
     Table(BlockId),
     Field(FieldId),
     Row(RowId),
+    Rows(Vec<RowId>),
     Option(OptionId),
     Tab(TabId),
     Elements(Vec<crate::ElementId>),
@@ -1392,6 +1402,7 @@ pub enum Error {
     App(String),
     Changed,
     Conflict,
+    MovedSince(Box<crate::MovedSince>),
     NoGrant,
     Purged,
     Random,

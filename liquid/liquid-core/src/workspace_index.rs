@@ -383,10 +383,47 @@ impl<S: Store> Workspace<S> {
     }
 
     pub(crate) fn link_dependents(&mut self, table: &BlockId) -> Result<Vec<BlockId>, Error> {
-        Ok(crate::link_index::linkers(
-            self.doc(&Document::Workspace)?,
-            table,
-        ))
+        let origins = match self.database_index(table) {
+            Ok((_, index)) => index.origins(),
+            Err(Error::NotFound) => Vec::new(),
+            Err(error) => return Err(error),
+        };
+        let workspace = self.doc(&Document::Workspace)?;
+        let mut linkers = crate::link_index::linkers(workspace, table);
+        for origin in &origins {
+            linkers.extend(crate::link_index::linkers(workspace, origin));
+        }
+        linkers.sort();
+        linkers.dedup();
+        Ok(linkers)
+    }
+
+    fn came_from(
+        &mut self,
+        table: &BlockId,
+        rows: Option<&[RowId]>,
+    ) -> Result<HashMap<BlockId, HashSet<RowId>>, Error> {
+        let (doc, index) = match self.database_index(table) {
+            Ok(found) => found,
+            Err(Error::NotFound) => return Ok(HashMap::new()),
+            Err(error) => return Err(error),
+        };
+        let kept: Vec<_> = match rows {
+            Some(rows) => rows
+                .iter()
+                .filter_map(|row| crate::row_move::kept(doc, table, row))
+                .collect(),
+            None => index
+                .rows
+                .iter()
+                .filter_map(|row| row.kept.clone())
+                .collect(),
+        };
+        let mut came: HashMap<BlockId, HashSet<RowId>> = HashMap::new();
+        for (table, row) in kept.into_iter().flat_map(|kept| kept.from) {
+            came.entry(table).or_default().insert(row);
+        }
+        Ok(came)
     }
 
     pub(crate) fn linking_rows(
@@ -398,20 +435,21 @@ impl<S: Store> Workspace<S> {
         let Some(database) = self.database(linker)? else {
             return Ok(Vec::new());
         };
-        let fields: Vec<&str> = database
-            .fields
-            .iter()
-            .filter(|field| field.link.as_ref() == Some(target))
-            .map(|field| field.id.as_str())
-            .collect();
+        let came = self.came_from(target, changed)?;
+        let linked_by = |field: &crate::Field, id: &RowId| {
+            field.link.as_ref() == Some(target) && changed.is_none_or(|rows| rows.contains(id))
+                || field.link.as_ref().is_some_and(|table| {
+                    let rows = came.get(table);
+                    rows.is_some_and(|rows| rows.contains(id))
+                })
+        };
         let (_, index) = self.table_index(linker)?;
         Ok(index
             .entries()
             .filter(|(_, cells)| {
-                fields.iter().any(|field| match cells.get(*field) {
-                    Some(Cell::Links(linked)) => {
-                        changed.is_none_or(|changed| linked.iter().any(|row| changed.contains(row)))
-                    }
+                let mut fields = database.fields.iter();
+                fields.any(|field| match cells.get(field.id.as_str()) {
+                    Some(Cell::Links(linked)) => linked.iter().any(|row| linked_by(field, row)),
                     _ => false,
                 })
             })
@@ -605,6 +643,20 @@ impl<S: Store> Workspace<S> {
                 _,
             ) => cells.push((block.clone(), row.clone(), field.clone())),
             (Mutation::MoveRow { .. } | Mutation::MoveViewRow { .. }, _) => {}
+            (
+                Mutation::MoveRows {
+                    from,
+                    rows: left,
+                    to,
+                    ..
+                },
+                Some(Created::Rows(made)),
+            ) => {
+                rows.extend(made.iter().map(|row| (to.clone(), row.clone())));
+                rows.extend(left.iter().map(|row| (from.clone(), row.clone())));
+                named.extend(left.iter().map(|row| (from.clone(), Some(row.clone()))));
+                named.extend(made.iter().map(|row| (to.clone(), Some(row.clone()))));
+            }
             (Mutation::RemoveRow { block, row }, _) => {
                 rows.push((block.clone(), row.clone()));
                 named.push((block.clone(), Some(row.clone())));

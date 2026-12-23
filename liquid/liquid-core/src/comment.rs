@@ -190,7 +190,7 @@ impl Commented {
         self.pages.get(comment.as_str()).or_else(closed)
     }
 
-    fn on(&self, page: &PageId) -> &[String] {
+    pub(crate) fn on(&self, page: &PageId) -> &[String] {
         self.held.get(page).map_or(&[], Vec::as_slice)
     }
 
@@ -252,7 +252,7 @@ impl<S: Store> Workspace<S> {
         Ok(self.commented()?.open(page))
     }
 
-    fn commented(&mut self) -> Result<&mut Commented, Error> {
+    pub(crate) fn commented(&mut self) -> Result<&mut Commented, Error> {
         if self.commented.is_none() {
             let mut commented = Commented::default();
             for (id, page) in self.store.indexed_of(Found::Comment)? {

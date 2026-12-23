@@ -75,6 +75,7 @@ fn text_of<S: Store>(
 }
 
 mod mention;
+mod moved_rows;
 mod start;
 
 #[derive(Default)]

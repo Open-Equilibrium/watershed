@@ -75,6 +75,7 @@ pub(crate) fn scope_of(mutation: &Mutation) -> Option<Scope> {
         | Mutation::SetFieldFormat { block: table, .. }
         | Mutation::AddRow { block: table, .. }
         | Mutation::RemoveRow { block: table, .. }
+        | Mutation::MoveRows { from: table, .. }
         | Mutation::MoveRow { block: table, .. }
         | Mutation::SetCell { block: table, .. }
         | Mutation::SetCells { block: table, .. }
@@ -122,6 +123,7 @@ pub fn sensitive_kind(mutation: &Mutation) -> Option<Sensitive> {
         | Mutation::RemoveField { .. }
         | Mutation::RemoveOption { .. }
         | Mutation::RemoveRow { .. }
+        | Mutation::MoveRows { .. }
         | Mutation::RemoveSource { .. }
         | Mutation::RemoveSourceTab { .. } => Sensitive::Deletion,
         Mutation::RemoveRole { .. }
@@ -588,6 +590,10 @@ impl<S: Store> Workspace<S> {
             if self.scope_gate(permission, &Scope::Table(table.clone()))? == Gate::Propose {
                 gate = Gate::Propose;
             }
+        }
+        if let Mutation::MoveRows { to, .. } = mutation {
+            self.scope_gate(permission, &Scope::Table(to.clone()))?;
+            gate = Gate::Propose;
         }
         if let Some(copied) = copied_scope(mutation)
             && !self.permission_allows(permission, &copied)?.read

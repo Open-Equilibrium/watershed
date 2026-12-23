@@ -12,7 +12,8 @@ use crate::workspace::Written;
 use crate::workspace_commit::Turn;
 use crate::{
     Action, ActionId, Actor, Applied, BlockId, Capability, Changed, Created, Document, Error,
-    Mutation, Operation, Origin, Permission, Place, ProposalId, RowId, Sensitive, Workspace,
+    Mutation, Operation, Origin, Permission, Place, ProposalId, RowId, Sensitive, Worker,
+    Workspace,
 };
 
 const PROPOSALS: &str = "proposals";
@@ -146,6 +147,9 @@ fn gone(error: Error, missing: &str) -> Error {
 
 fn missing(steps: &[Staged]) -> String {
     let first = steps.first().map(|step| &step.mutation);
+    if matches!(first, Some(Mutation::MoveRows { .. })) {
+        return "A row, field or Table of this move no longer exists.".into();
+    }
     let noun = match first.and_then(scope_of) {
         Some(Scope::Area(_)) => "The area",
         Some(Scope::Page(_)) => "The Page",
@@ -188,6 +192,19 @@ impl<S: Store> Workspace<S> {
             .into_iter()
             .find(|kept| kept.id == *id)
             .ok_or_else(|| Error::Refused("That proposal was already approved or denied.".into()))
+    }
+
+    pub fn proposed_workers(
+        &mut self,
+        proposal: &ProposalId,
+    ) -> Result<Vec<(RowId, Worker)>, Error> {
+        let mut workers = Vec::new();
+        for step in self.stored_proposal(proposal)?.steps {
+            if let Mutation::MoveRows { from, rows, .. } = &step.mutation {
+                workers.extend(self.row_workers(from, rows)?);
+            }
+        }
+        Ok(workers)
     }
 
     pub(crate) fn propose(
@@ -234,6 +251,12 @@ impl<S: Store> Workspace<S> {
                 && let Some(assign) = setup.assigns()
             {
                 summary = format!("{summary}; it {}", self.assign_summary(assign)?);
+            }
+            if let Mutation::MoveRows {
+                from, to, fields, ..
+            } = &step.mutation
+            {
+                summary.push_str(&self.matching_summary(from, to, fields)?);
             }
         }
         let description = match &run {
@@ -324,8 +347,14 @@ impl<S: Store> Workspace<S> {
         mutation: &Mutation,
     ) -> Result<(), Error> {
         self.permit(approver)?;
-        if !matches!(by, Permission::Owner) {
-            let scope = self.scope_of(mutation)?.ok_or(Error::NotAllowed)?;
+        if matches!(by, Permission::Owner) {
+            return Ok(());
+        }
+        let mut scopes = vec![self.scope_of(mutation)?.ok_or(Error::NotAllowed)?];
+        if let Mutation::MoveRows { to, .. } = mutation {
+            scopes.push(Scope::Table(to.clone()));
+        }
+        for scope in scopes {
             if !self.permission_allows(by, &scope)?.approve {
                 return Err(Error::Denied {
                     capability: Capability::Approve,

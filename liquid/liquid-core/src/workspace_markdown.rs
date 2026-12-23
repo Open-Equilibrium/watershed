@@ -496,7 +496,7 @@ impl<S: Store> Workspace<S> {
         self.write_lines(page, &mut after, &mut lines, &mut import.written)
     }
 
-    fn write_lines(
+    pub(crate) fn write_lines(
         &mut self,
         page: &PageId,
         after: &mut Option<ViewId>,
@@ -1038,7 +1038,9 @@ impl<S: Store> Workspace<S> {
         };
         let mut at = HashMap::new();
         let mut rows = Vec::new();
-        for row in self.rows(table, &query)?.rows {
+        let mut read = self.rows(table, &query)?.rows;
+        self.withhold_links(by, &mut read)?;
+        for row in read {
             at.insert(row.id.clone(), rows.len());
             rows.push(
                 fields

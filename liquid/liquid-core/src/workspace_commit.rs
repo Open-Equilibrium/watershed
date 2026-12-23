@@ -47,6 +47,10 @@ pub(crate) fn trigger(
             fired.extend(changed(block, row, cells));
             fired
         }
+        (Mutation::MoveRows { to, .. }, Some(Created::Rows(rows))) => rows
+            .iter()
+            .map(|row| (crate::Trigger::RowAdded(to.clone()), row.clone()))
+            .collect(),
         (Mutation::SetCells { block, row, cells }, _) => changed(block, row, cells),
         (
             Mutation::SetCell {

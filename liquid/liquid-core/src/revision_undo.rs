@@ -14,7 +14,8 @@ use crate::store::Store;
 use crate::workspace::{Workspace, Written};
 use crate::{
     Action, ActionId, Actor, Applied, BlockId, Changed, Copied, Database, Document, Error, Left,
-    Mutation, Operation, Origin, PageId, Permission, RevertKind, SourceId, Target, ViewId, section,
+    Mutation, Operation, Origin, PageId, Permission, RevertKind, SourceId, Target, ViewId,
+    row_move, section,
 };
 
 type TakenIn = (Vec<Document>, Taken);
@@ -209,6 +210,7 @@ impl<S: Store> Workspace<S> {
         let repositories = self.repositories()?;
         let oldest = |kept: &Action| actions.iter().any(|action| action.id == kept.id);
         let since = past.actions.iter().rposition(oldest).unwrap_or(0);
+        self.refuse_moved_since(actions, &past.actions[..since])?;
         let others = self.others_since(actor, &stepped, &past.actions[..since])?;
         let purged = self.staying_gone(actions, &stepped)?;
         let id = ActionId::new()?;
@@ -663,9 +665,12 @@ impl<S: Store> Workspace<S> {
         let mut sections: Vec<(PageId, BlockId)> = Vec::new();
         let mut all = Taken::default();
         for document in documents {
-            let gone = self.gone_from(document)?;
+            let mut gone = self.gone_from(document)?;
             let doc = self.doc(document)?;
             let changes = loaded_changes(doc, &oldest_first(actions.iter(), document))?;
+            if let Document::Table(table) = document {
+                gone.extend(row_move::left_alone(doc, table, &changes));
+            }
             let copies = copies.get(document).unwrap_or(&none);
             let taken = match inverse::take_back(doc, (document, &gone), &changes, copies)? {
                 Ok(taken) => taken,
@@ -822,16 +827,17 @@ impl<S: Store> Workspace<S> {
 
     fn pass(&mut self, error: Error, group: &[Action], past: &mut Past) -> Result<(), Error> {
         let ids = || group.iter().map(|action| action.id.clone());
+        let refused = matches!(error, Error::Conflict | Error::MovedSince(_));
         let known = match error {
             Error::NoChange => true,
-            Error::Conflict => ids().all(|id| self.told.contains(&id)),
+            Error::Conflict | Error::MovedSince(_) => ids().all(|id| self.told.contains(&id)),
             _ => false,
         };
         if known {
             past.passed.extend(ids());
             return Ok(());
         }
-        if error == Error::Conflict {
+        if refused {
             self.told.extend(ids());
         }
         Err(error)
