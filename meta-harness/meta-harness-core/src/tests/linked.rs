@@ -448,7 +448,7 @@ async fn reaches(fake: &Fake, frames: &mut LinkedThreadFrames, shown: &mut Shown
 
 #[tokio::test(flavor = "multi_thread")]
 async fn each_step_shows_its_newest_text_whether_a_page_a_kept_or_a_direct_update_told_it() {
-    let (fake, _thread, mut frames, asked) = waiting().await;
+    let (fake, thread, mut frames, asked) = waiting().await;
     let push =
         |sequence, kind: &str, record| fake.push(LINKED, vec![event(sequence, kind, record)]);
     let update = |sequence, id, ordinal, text: &str| {
@@ -468,12 +468,26 @@ async fn each_step_shows_its_newest_text_whether_a_page_a_kept_or_a_direct_updat
         ("direct", 4, "old"),
     ];
     let rows = rows.map(|(id, ordinal, text)| row("local", settled(id, ordinal, text)));
-    let mut read = page(rows.into(), None);
+    let mut read = page(rows.into(), Some("first"));
     read["snapshotSequence"] = json!(7);
     fake.answer(ok(&asked, read));
+    fake.received(HISTORY, 2).await;
+    let row = row("local", settled("ahead", 1, "ahead of its updates"));
+    let mut first = page(vec![row], None);
+    first["snapshotSequence"] = json!(600);
+    fake.answer(ok(&fake.request_id(HISTORY), first));
     let read = loaded(&mut frames).await;
-    assert_eq!(texts(&read), ["in the page", "499", "direct", "now"]);
-    assert_eq!(fake.payloads(HISTORY).len(), 1);
+    let shown = [
+        "ahead of its updates",
+        "in the page",
+        "499",
+        "direct",
+        "now",
+    ];
+    assert_eq!(texts(&read), shown);
+    update(504, "ahead", 1, "before that page");
+    reaches(&fake, &mut frames, &mut Shown::default(), 505).await;
+    assert_eq!(texts(&view(&mut open(&thread, None)).await), shown);
 }
 
 #[tokio::test(flavor = "multi_thread")]
