@@ -3,7 +3,7 @@ use std::sync::Arc;
 
 use crate::agent::unreadable;
 use crate::database;
-use crate::database_query::{self, QueryRow};
+use crate::database_query::{self, Gone, QueryRow};
 use crate::joined::{self, Member};
 use crate::joined_query::{self, HELD, Held, Moved, Plan, Sources};
 use crate::role::Scope;
@@ -232,16 +232,12 @@ impl<S: Store> Workspace<S> {
         let sorted = asked.sorted();
         let mut stamps = Vec::new();
         for member in &plan.members {
-            let filled = member.needs_values(&asked)
-                || self.asks_for_gone_links(
-                    &member.id,
-                    &member.database,
-                    &member.own_filters(&asked),
-                )?;
-            stamps.push(if filled {
+            stamps.push(if member.needs_values(&asked) {
                 None
             } else {
-                Some(self.table_index(&member.id)?.1.stamp)
+                let filters = member.own_filters(&asked);
+                let gone = self.gone_links(&member.id, &member.database, &filters)?;
+                Some((self.table_index(&member.id)?.1.stamp, gone))
             });
         }
         let known = self
@@ -269,16 +265,17 @@ impl<S: Store> Workspace<S> {
                 .as_ref()
                 .filter(|held| stamps[at].is_some() && held.stamps[at] == stamps[at])
                 .map(|held| held.lists[at].clone());
-            lists.push(match kept {
-                Some(list) => list,
-                None if stamps[at].is_none() => {
+            lists.push(match (kept, &stamps[at]) {
+                (Some(list), _) => list,
+                (None, None) => {
                     let (rows, read) = self.valued_rows(&member.id)?;
                     uses.extend(read);
-                    Arc::new(member.matched(plan, &asked, rows.into_iter()))
+                    let gone = Gone::default();
+                    Arc::new(member.matched(plan, &asked, &gone, rows.into_iter()))
                 }
-                None => {
+                (None, Some((_, gone))) => {
                     let (_, index) = self.table_index(&member.id)?;
-                    Arc::new(member.matched(plan, &asked, index.rows.iter()))
+                    Arc::new(member.matched(plan, &asked, gone, index.rows.iter()))
                 }
             });
         }

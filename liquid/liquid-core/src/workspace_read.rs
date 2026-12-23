@@ -5,7 +5,7 @@ use automerge::ROOT;
 use automerge::transaction::Transactable;
 
 use crate::database::Database;
-use crate::database_query;
+use crate::database_query::{self, Gone};
 use crate::model::{self, ICON, NAME, PAGE, VIEWS};
 use crate::store::Store;
 use crate::workspace::Workspace;
@@ -250,11 +250,12 @@ impl<S: Store> Workspace<S> {
     ) -> Result<database_query::Rows, Error> {
         let database = self.database(table)?.ok_or(Error::NotFound)?;
         database_query::fits(&database, query)?;
-        if self.needs_filled(table, &database, query)? {
+        if database_query::by_formula(&database, query) {
             return self.formula_page(table, &database, query);
         }
+        let gone = self.gone_links(table, &database, query.asked())?;
         let (doc, index) = self.table_index(table)?;
-        let mut rows = database_query::rows(doc, index, table, query)?;
+        let mut rows = database_query::rows(doc, index, table, query, &gone)?;
         rows.uses = self.fill_rows(table, &mut rows.rows)?;
         if !query.totals.is_empty() {
             let all = self.all_rows(table, query, true)?.rows;
@@ -286,7 +287,7 @@ impl<S: Store> Workspace<S> {
     ) -> Result<Vec<database_query::Group>, Error> {
         let database = self.database(table)?.ok_or(Error::NotFound)?;
         database_query::fits(&database, query)?;
-        if self.needs_filled(table, &database, query)?
+        if database_query::by_formula(&database, query)
             || database_query::is_formula(&database, field)
         {
             let (rows, _) = self.formula_rows(table, &database, query)?;
@@ -296,8 +297,9 @@ impl<S: Store> Workspace<S> {
             let all = self.all_rows(table, query, query.limit > 0)?;
             return database_query::groups(&database, query, field, all.rows);
         }
+        let gone = self.gone_links(table, &database, query.asked())?;
         let (_, index) = self.table_index(table)?;
-        let mut groups = database_query::indexed_groups(index, &database, query, field)?;
+        let mut groups = database_query::indexed_groups(index, &database, query, &gone, field)?;
         for group in &mut groups {
             self.fill_rows(table, &mut group.rows)?;
         }
@@ -391,7 +393,7 @@ impl<S: Store> Workspace<S> {
             totals: Vec::new(),
         };
         let (doc, index) = self.database_index(table)?;
-        let rows = database_query::rows(doc, index, table, &all)?.rows;
+        let rows = database_query::rows(doc, index, table, &all, &Gone::default())?.rows;
         Ok(rows
             .into_iter()
             .map(|row| {
@@ -404,29 +406,16 @@ impl<S: Store> Workspace<S> {
             .collect())
     }
 
-    fn needs_filled(
-        &mut self,
-        table: &BlockId,
-        database: &Database,
-        query: &database_query::RowQuery,
-    ) -> Result<bool, Error> {
-        Ok(database_query::by_formula(database, query)
-            || self.asks_for_gone_links(table, database, &query.filters)?)
-    }
-
     fn formula_rows(
         &mut self,
         table: &BlockId,
         database: &Database,
         query: &database_query::RowQuery,
     ) -> Result<(Vec<database::Row>, Vec<Used>), Error> {
-        let mut stored = query.clone();
-        stored
-            .filters
-            .retain(|filter| !database_query::asks_for_links(database, filter));
-        let all = self.all_rows(table, &stored, false)?;
+        let all = self.all_rows(table, query, false)?;
+        let gone = Gone::default();
         Ok((
-            database_query::matching(database, query, all.rows.into_iter()),
+            database_query::matching(database, query, &gone, all.rows.into_iter()),
             all.uses,
         ))
     }
@@ -470,8 +459,12 @@ impl<S: Store> Workspace<S> {
         if !sorted {
             all.sorts.clear();
         }
+        let gone = match self.database(table)? {
+            Some(database) => self.gone_links(table, &database, all.asked())?,
+            None => Gone::default(),
+        };
         let (doc, index) = self.database_index(table)?;
-        let mut rows = database_query::rows(doc, index, table, &all)?;
+        let mut rows = database_query::rows(doc, index, table, &all, &gone)?;
         rows.uses = self.fill_rows(table, &mut rows.rows)?;
         Ok(rows)
     }

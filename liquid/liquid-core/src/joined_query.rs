@@ -4,7 +4,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use crate::database::{Database, Index, NumberStyle};
-use crate::database_query::{self, Bucket, QueryRow, matches};
+use crate::database_query::{self, Bucket, Gone, QueryRow, fulfils, matches};
 use crate::joined::{self, Joined, JoinedTables, Member, Rank, table_column};
 use crate::{
     BlockId, Cell, FieldId, FieldKind, Filter, Match, OptionId, Row, RowId, RowQuery, Sort,
@@ -93,15 +93,15 @@ pub(crate) struct Matched {
 pub(crate) struct Held {
     pub(crate) plan: Arc<Plan>,
     pub(crate) asked: Asked,
-    pub(crate) stamps: Vec<Option<u64>>,
+    pub(crate) stamps: Vec<Option<(u64, Gone)>>,
     pub(crate) lists: Vec<Arc<Matched>>,
     pub(crate) merged: Vec<(usize, usize)>,
     pub(crate) uses: Vec<crate::Used>,
 }
 
-enum Test {
+enum Test<'a> {
     Always(bool),
-    Cell(Option<FieldId>, Match),
+    Cell(FieldId, Match, Option<&'a HashSet<RowId>>),
     Option(FieldId, HashSet<OptionId>, bool),
     Every(FieldId, Vec<HashSet<OptionId>>),
 }
@@ -199,7 +199,7 @@ impl Plan {
     }
 
     pub(crate) fn leaves_out(&self, query: &RowQuery) -> bool {
-        query.filters.iter().chain(&query.within).any(|filter| {
+        query.asked().any(|filter| {
             self.members
                 .iter()
                 .any(|member| member.withholds(&filter.field))
@@ -291,7 +291,12 @@ impl Source {
         }
     }
 
-    fn test(&self, filter: &Filter, this_row: Option<&(BlockId, RowId)>) -> Test {
+    fn test<'a>(
+        &self,
+        filter: &Filter,
+        gone: &'a Gone,
+        this_row: Option<&(BlockId, RowId)>,
+    ) -> Test<'a> {
         if self.withholds(&filter.field) {
             return Test::Always(false);
         }
@@ -305,7 +310,7 @@ impl Source {
         match &filter.matches {
             Match::ThisRow => match this_row {
                 Some((table, row)) if field.is_some_and(|f| f.link.as_ref() == Some(table)) => {
-                    Test::Cell(Some(native), Match::Is(Cell::Links(vec![row.clone()])))
+                    Test::Cell(native, Match::Is(Cell::Links(vec![row.clone()])), None)
                 }
                 _ => Test::Always(false),
             },
@@ -345,7 +350,13 @@ impl Source {
                     _ => Test::Always(false),
                 }
             }
-            found => Test::Cell(Some(native), found.clone()),
+            found => {
+                let own = Filter {
+                    field: native.clone(),
+                    matches: found.clone(),
+                };
+                Test::Cell(native, found.clone(), gone.of(&self.database, &own))
+            }
         }
     }
 
@@ -353,12 +364,13 @@ impl Source {
         &self,
         plan: &Plan,
         asked: &Asked,
+        gone: &Gone,
         rows: impl Iterator<Item = R>,
     ) -> Matched {
         let tests: Vec<Test> = asked
             .filters
             .iter()
-            .map(|filter| self.test(filter, asked.this_row.as_ref()))
+            .map(|filter| self.test(filter, gone, asked.this_row.as_ref()))
             .collect();
         let withheld = asked
             .group
@@ -450,13 +462,10 @@ impl Source {
     }
 }
 
-fn passes(test: &Test, row: &impl QueryRow) -> bool {
+fn passes(test: &Test<'_>, row: &impl QueryRow) -> bool {
     match test {
         Test::Always(passes) => *passes,
-        Test::Cell(field, found) => matches(
-            field.as_ref().and_then(|field| row.value(field)).as_deref(),
-            found,
-        ),
+        Test::Cell(field, found, gone) => fulfils(row, field, found, *gone),
         Test::Option(field, among, wanted) => {
             let among = match row.value(field).as_deref() {
                 Some(Cell::Select(option)) => among.contains(option),

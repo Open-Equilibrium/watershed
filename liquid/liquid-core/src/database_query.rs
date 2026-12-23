@@ -1,6 +1,7 @@
 use std::borrow::Cow;
 use std::cmp::Ordering;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 
 use automerge::AutoCommit;
 use serde::{Deserialize, Serialize};
@@ -20,6 +21,12 @@ pub struct RowQuery {
     pub limit: usize,
     pub search: Option<String>,
     pub totals: Vec<crate::FieldTotal>,
+}
+
+impl RowQuery {
+    pub(crate) fn asked(&self) -> impl Iterator<Item = &Filter> {
+        self.filters.iter().chain(&self.within)
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -183,6 +190,7 @@ pub(crate) fn rows(
     index: &Index,
     block: &BlockId,
     query: &RowQuery,
+    gone: &Gone,
 ) -> Result<Rows, Error> {
     let database = read(doc, block)?.ok_or(Error::NotFound)?;
     let live: Vec<&FieldId> = database.fields.iter().map(|field| &field.id).collect();
@@ -199,7 +207,7 @@ pub(crate) fn rows(
             uses: Vec::new(),
         });
     }
-    let rows = matching(&database, query, index.rows.iter());
+    let rows = matching(&database, query, gone, index.rows.iter());
     Ok(Rows {
         count: rows.len(),
         rows: rows
@@ -217,24 +225,61 @@ pub(crate) fn indexed_groups(
     index: &Index,
     database: &Database,
     query: &RowQuery,
+    gone: &Gone,
     field: &FieldId,
 ) -> Result<Vec<Group>, Error> {
     groups(
         database,
         query,
         field,
-        matching(database, query, index.rows.iter()),
+        matching(database, query, gone, index.rows.iter()),
     )
+}
+
+#[derive(Clone, Default, PartialEq)]
+pub(crate) struct Gone(Vec<(FieldId, Arc<HashSet<RowId>>)>);
+
+impl Gone {
+    pub(crate) fn knows(&self, field: &FieldId) -> bool {
+        self.0.iter().any(|(known, _)| known == field)
+    }
+
+    pub(crate) fn add(&mut self, field: FieldId, rows: Arc<HashSet<RowId>>) {
+        self.0.push((field, rows));
+    }
+
+    pub(crate) fn of(&self, database: &Database, filter: &Filter) -> Option<&HashSet<RowId>> {
+        let (_, rows) = self.0.iter().find(|(field, _)| *field == filter.field)?;
+        (asks_for_links(database, filter) && !rows.is_empty()).then_some(rows)
+    }
+}
+
+pub(crate) fn fulfils(
+    row: &impl QueryRow,
+    field: &FieldId,
+    wanted: &Match,
+    gone: Option<&HashSet<RowId>>,
+) -> bool {
+    let cell = match gone {
+        Some(gone) if gone.contains(row.id()) => None,
+        _ => row.value(field),
+    };
+    matches(cell.as_deref(), wanted)
 }
 
 pub(crate) trait QueryRow {
     const COMPUTED: bool;
+    fn id(&self) -> &RowId;
     fn value(&self, field: &FieldId) -> Option<Cow<'_, Cell>>;
     fn into_row(self, live: &[&FieldId]) -> Row;
 }
 
 impl QueryRow for &Indexed {
     const COMPUTED: bool = false;
+
+    fn id(&self) -> &RowId {
+        &self.id
+    }
 
     fn value(&self, field: &FieldId) -> Option<Cow<'_, Cell>> {
         self.cells.get(field.as_str()).map(Cow::Borrowed)
@@ -247,6 +292,10 @@ impl QueryRow for &Indexed {
 
 impl QueryRow for Row {
     const COMPUTED: bool = true;
+
+    fn id(&self) -> &RowId {
+        &self.id
+    }
 
     fn value(&self, field: &FieldId) -> Option<Cow<'_, Cell>> {
         match self.computed(field) {
@@ -445,6 +494,7 @@ pub(crate) fn usable(database: &Database, query: RowQuery) -> RowQuery {
 pub(crate) fn matching<R: QueryRow>(
     database: &Database,
     query: &RowQuery,
+    gone: &Gone,
     rows: impl Iterator<Item = R>,
 ) -> Vec<R> {
     let applies = |field: &FieldId| {
@@ -454,12 +504,9 @@ pub(crate) fn matching<R: QueryRow>(
             .any(|f| f.id == *field && (f.kind == FieldKind::Formula) == R::COMPUTED)
     };
     let filters: Vec<_> = query
-        .filters
-        .iter()
-        .chain(&query.within)
-        .filter(|filter| {
-            applies(&filter.field) || (R::COMPUTED && asks_for_links(database, filter))
-        })
+        .asked()
+        .filter(|filter| applies(&filter.field))
+        .map(|filter| (filter, gone.of(database, filter)))
         .collect();
     let sorts: Vec<_> = query
         .sorts
@@ -470,7 +517,7 @@ pub(crate) fn matching<R: QueryRow>(
         .filter(|row| {
             filters
                 .iter()
-                .all(|f| matches(row.value(&f.field).as_deref(), &f.matches))
+                .all(|(filter, gone)| fulfils(row, &filter.field, &filter.matches, *gone))
         })
         .collect();
     if !R::COMPUTED
@@ -668,11 +715,7 @@ pub(crate) fn asks_for_links(database: &Database, filter: &Filter) -> bool {
 }
 
 pub(crate) fn on_this_row(query: &RowQuery) -> bool {
-    query
-        .filters
-        .iter()
-        .chain(&query.within)
-        .any(|filter| filter.matches == Match::ThisRow)
+    query.asked().any(|filter| filter.matches == Match::ThisRow)
 }
 
 pub(crate) fn by_formula(database: &Database, query: &RowQuery) -> bool {
@@ -680,8 +723,7 @@ pub(crate) fn by_formula(database: &Database, query: &RowQuery) -> bool {
         .sorts
         .iter()
         .map(|sort| &sort.field)
-        .chain(query.filters.iter().map(|filter| &filter.field))
-        .chain(query.within.iter().map(|filter| &filter.field))
+        .chain(query.asked().map(|filter| &filter.field))
         .any(|field| is_formula(database, field))
 }
 

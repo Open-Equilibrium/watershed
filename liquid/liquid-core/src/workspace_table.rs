@@ -1,4 +1,4 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
 use automerge::transaction::Transactable;
 use automerge::{AutoCommit, ROOT};
@@ -520,71 +520,6 @@ impl<S: Store> Workspace<S> {
         let mut found = database::surplus(index, &database, field, &live, (start, limit))?;
         self.link_names(table, &mut found.shown)?;
         Ok(found)
-    }
-
-    fn linking(
-        &mut self,
-        table: &BlockId,
-        field: &database::Field,
-    ) -> Result<(Option<&database::Index>, Option<&database::Index>), Error> {
-        let mut target = field.link.as_ref();
-        if let Some(linked) = target {
-            if self.database(linked)?.is_some() {
-                self.table_index(linked)?;
-            } else {
-                target = None;
-            }
-        }
-        self.table_index(table)?;
-        let target = target.and_then(|target| self.held_index(target));
-        Ok((self.held_index(table), target))
-    }
-
-    pub(crate) fn asks_for_gone_links<'a>(
-        &mut self,
-        table: &BlockId,
-        database: &database::Database,
-        filters: impl IntoIterator<Item = &'a crate::Filter>,
-    ) -> Result<bool, Error> {
-        for filter in filters {
-            if !crate::database_query::asks_for_links(database, filter) {
-                continue;
-            }
-            let field = database.field(&filter.field)?;
-            let (Some(own), target) = self.linking(table, field)? else {
-                continue;
-            };
-            let gone = |id| target.is_none_or(|target| !target.positions.contains_key(id));
-            let mut cells = own
-                .entries()
-                .filter_map(|(_, cells)| cells.get(field.id.as_str()));
-            if cells.any(|cell| matches!(cell, Cell::Links(linked) if linked.iter().all(gone))) {
-                return Ok(true);
-            }
-        }
-        Ok(false)
-    }
-
-    pub(crate) fn live_links(
-        &mut self,
-        table: &BlockId,
-        field: &database::Field,
-    ) -> Result<Option<HashSet<String>>, Error> {
-        if field.kind != FieldKind::Link {
-            return Ok(None);
-        }
-        let mut live = HashSet::new();
-        let (Some(own), Some(target)) = self.linking(table, field)? else {
-            return Ok(Some(live));
-        };
-        for (_, cells) in own.entries() {
-            if let Some(Cell::Links(linked)) = cells.get(field.id.as_str()) {
-                let known = linked.iter();
-                let known = known.filter(|id| target.positions.contains_key(*id));
-                live.extend(known.map(|id| id.to_string()));
-            }
-        }
-        Ok(Some(live))
     }
 
     pub(crate) fn write_set_several(

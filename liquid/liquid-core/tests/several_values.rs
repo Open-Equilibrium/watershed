@@ -1589,7 +1589,7 @@ fn a_view_over_several_tables_counts_a_link_cell_whose_rows_are_all_gone_as_empt
             .unwrap();
     let epic = shown.columns.iter().find(|c| c.field.name == "Epic");
     let epic = epic.unwrap().field.id.clone();
-    let mut found = |t: &mut Tickets, matches: Match| {
+    let found = |t: &mut Tickets, matches: Match| {
         let mut query = all();
         query.filters = vec![Filter {
             field: epic.clone(),
