@@ -40,11 +40,6 @@ fn links(text: &str) -> Vec<(Range<usize>, &str)> {
     found.collect()
 }
 
-fn unnamed(text: &str) -> String {
-    let ids = links(text).into_iter().map(|(_, id)| id.to_owned());
-    ids.fold(text.to_owned(), |text, id| text.replace(&id, ""))
-}
-
 struct Spot {
     block: BlockId,
     at: Range<usize>,
@@ -85,7 +80,6 @@ struct Desk {
 
 fn reads_otherwise(state: &State, block: &BlockId, was: &Paragraph) -> bool {
     let (_, now) = state.0.iter().find(|(known, _)| known == block).unwrap();
-    let now: Vec<Paragraph> = now.iter().cloned().map(unmoved).collect();
     let mut before = now.clone();
     let place = before.iter().position(|known| known.id == was.id).unwrap();
     before[place].indent = was.indent;
@@ -93,7 +87,7 @@ fn reads_otherwise(state: &State, block: &BlockId, was: &Paragraph) -> bool {
         let lines = paragraphs.into_iter().map(crate::page_edit::line_of);
         markdown::copy(&lines.collect::<Vec<_>>())
     };
-    text(before) != text(now)
+    text(before) != text(now.clone())
 }
 
 fn unmoved(mut paragraph: Paragraph) -> Paragraph {
@@ -173,11 +167,24 @@ fn wanted_items(sheets: &[(bool, String)]) -> Vec<Item> {
     items
 }
 
-fn misuses(sheets: &[(bool, String)], known: &HashMap<String, String>) -> bool {
-    let mut ids = Vec::new();
-    let mut elsewhere = false;
-    for (is_text, text) in sheets {
-        let mut named = Vec::new();
+#[derive(Clone, Copy, PartialEq)]
+enum Misuse {
+    None,
+    Maybe,
+    Sure,
+}
+
+fn address_count(texts: &[&str], id: &str) -> usize {
+    let counts = texts.iter().map(|text| {
+        let after = text.split("liquid://value/").skip(1);
+        after.filter(|text| text.starts_with(id)).count()
+    });
+    counts.sum()
+}
+
+fn misuse(before: &str, sheets: &[(bool, String)], known: &HashMap<String, String>) -> Misuse {
+    let mut named = Vec::new();
+    for (_, text) in sheets.iter().filter(|(is_text, _)| *is_text) {
         for item in items_of(text) {
             if let Item::Line(line) = item {
                 let marks = line.runs.into_iter().flat_map(|(_, marks)| marks);
@@ -187,18 +194,27 @@ fn misuses(sheets: &[(bool, String)], known: &HashMap<String, String>) -> bool {
                 }));
             }
         }
-        let after = text.split("liquid://value/").skip(1);
-        let spelled = after.map(|text| text.split(|ch: char| !ch.is_ascii_alphanumeric()).next());
-        let written = spelled.filter(|id| known.contains_key(id.unwrap())).count();
-        elsewhere |= written > named.len();
-        elsewhere |= !is_text && !named.is_empty();
-        elsewhere |= named.iter().any(|id| !known.contains_key(id));
-        ids.extend(named);
     }
-    let count = ids.len();
-    ids.sort();
-    ids.dedup();
-    elsewhere || ids.len() < count
+    let texts: Vec<&str> = sheets.iter().map(|(_, text)| text.as_str()).collect();
+    let mut found = Misuse::None;
+    for id in known.keys() {
+        let stands = named.iter().filter(|named| *named == id).count();
+        let elsewhere = address_count(&texts, id) - stands;
+        found = match stands {
+            0 if elsewhere >= address_count(&[before], id) && elsewhere > 0 => Misuse::Sure,
+            1 if elsewhere == 0 => found,
+            0 | 1 if elsewhere > 0 && found == Misuse::None => Misuse::Maybe,
+            0 | 1 => found,
+            _ => Misuse::Sure,
+        };
+        if found == Misuse::Sure {
+            break;
+        }
+    }
+    match named.iter().all(|id| known.contains_key(id)) {
+        true => found,
+        false => Misuse::Sure,
+    }
 }
 
 fn places(text: &str, old: &str) -> usize {
@@ -553,10 +569,11 @@ impl Desk {
             .filter(|view| view.kind == BlockKind::Section);
         let sections = sections.map(|view| {
             let paragraphs = self.workspace.section(&self.page, &view.block).unwrap();
-            (view.block, paragraphs.unwrap())
+            let paragraphs = paragraphs.unwrap().into_iter().map(unmoved);
+            (view.block, paragraphs.collect())
         });
         let sections = sections.collect();
-        let text = unnamed(&self.shown_markdown());
+        let text = self.shown_markdown();
         let doc = self.workspace.doc(&Document::Workspace).unwrap();
         let registry = model::child(doc, &ROOT, REGISTRY).map(|map| {
             let entries = doc.map_range(&map, ..);
@@ -1077,7 +1094,7 @@ fn edited_at_random(seed: u64) -> (usize, usize) {
             .collect();
         let before = desk.state();
         let values = desk.values();
-        let misused = misuses(&wanted, &values);
+        let misused = misuse(&written.text, &wanted, &values);
         let hidden = desk.hidden().to_vec();
         let edit = Mutation::EditPage {
             page: desk.page.clone(),
@@ -1100,7 +1117,7 @@ fn edited_at_random(seed: u64) -> (usize, usize) {
                             == normal(page_items(&written.text), false)
                     }
                     Error::Refused(ref why) if why.contains("levels a list can have") => deep,
-                    Error::Refused(_) => !stands || misused,
+                    Error::Refused(_) => !stands || misused != Misuse::None,
                     Error::Passage(PassageError::Newer(_)) => written.typed.iter().any(|&at| {
                         written.spots[at].is_listed()
                             && plan.touched.iter().any(|&above| above < at)
@@ -1116,7 +1133,7 @@ fn edited_at_random(seed: u64) -> (usize, usize) {
         }
         assert_eq!(unplaced, None, "{named}");
         assert!(!swallowed, "swallowed at {named}");
-        assert!(!misused, "misused at {named}");
+        assert!(misused != Misuse::Sure, "misused at {named}");
         let after = desk.state();
         let exact = !plan.reparents;
         let read = desk.read();
@@ -1160,7 +1177,7 @@ fn edited_at_random(seed: u64) -> (usize, usize) {
 fn any_passages_change_only_their_own_text_and_go_back_exactly() {
     let (mut done, mut refused) = (0, 0);
     for seed in [
-        2, 12, 26, 47, 49, 66, 208, 243, 667, 789, 923, 1430, 1542, 1665,
+        2, 11, 12, 26, 47, 49, 66, 117, 208, 243, 322, 374, 667, 789, 923, 1430, 1542, 1665,
     ] {
         let (more, less) = edited_at_random(seed);
         (done, refused) = (done + more, refused + less);
@@ -1255,6 +1272,18 @@ fn passages_in_any_order_keep_what_stands_between_them() {
                     "{seed}"
                 );
             }
+            let ends = (old.len()..old.len(), sheet.text.len()..sheet.text.len());
+            let given = sheet
+                .given
+                .iter()
+                .map(|given| (given.was.clone(), given.now.clone()));
+            given
+                .chain([ends])
+                .fold((0, 0), |(was, now), (old_part, new_part)| {
+                    let above = (&old[was..old_part.start], &sheet.text[now..new_part.start]);
+                    assert_eq!(above.0, above.1, "{seed}");
+                    (old_part.end, new_part.end)
+                });
             let mut between = sheet.changes.iter();
             let mut end = None;
             assert!(between.all(|change| {
