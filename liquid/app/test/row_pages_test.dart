@@ -332,7 +332,7 @@ void _onThePage() {
       ..allowAgent()
       ..agent('row set', {
         'table': kit.tickets,
-        'row': kit.id('t1'),
+        'rows': [kit.id('t1')],
         'set': ['Status=Done'],
       });
     close();

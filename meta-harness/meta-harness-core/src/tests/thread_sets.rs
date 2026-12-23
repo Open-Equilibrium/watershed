@@ -1512,8 +1512,10 @@ async fn a_switch_during_which_the_host_moved_is_refused_and_lifts_no_limit() {
     mail("north", ToolChoice::ReadOnly).apply(&store, &[]);
     choose(&store, Some("s1"), &[]);
     let moving = Arc::clone(&store);
-    let answer = move |_: &str, _: &Value, id: &str| {
-        mail("south", ToolChoice::All).apply(&moving, &[]);
+    let answer = move |tag: &str, _: &Value, id: &str| {
+        if tag == COMMAND {
+            mail("south", ToolChoice::All).apply(&moving, &[]);
+        }
         vec![ok(id, json!({}))]
     };
     let (_fake, thread) = follow_answering(projection(json!({})), 1, answer).await;
