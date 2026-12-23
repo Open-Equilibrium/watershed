@@ -561,6 +561,27 @@ void main() {
       expect(delayed.snapshots, 1, reason: 'only the first gap asked for one');
     });
 
+    test('go on after a snapshot that came while the thread was read for a '
+        'second gap', () async {
+      final delayed = _DelayedReads()..snapshotGate = Completer();
+      await switchTo(delayed);
+      await emit(event(.fellBehind, 1));
+      await emit(event(.fellBehind, 2));
+      await emit(
+        BridgeEvent(
+          kind: .fellBehind,
+          sequence: 0,
+          turns: const [],
+          snapshot: snapshotOf(sequence: 5),
+        ),
+      );
+      delayed.snapshotGate!.complete(snapshotOf(sequence: 1));
+      await pumpEventQueue();
+      await emit(replyStarted(6));
+      await emit(textDelta(7, 'next'));
+      expect(state.thread.items.value.single.text.value, 'next');
+    });
+
     test('whose reads a lost connection cut off are read again once the stream '
         'goes on, and only then', () async {
       session.turnList = [turnOf(1)];
