@@ -306,13 +306,9 @@ impl<S: Store> Workspace<S> {
             } => {
                 let doc = self.page_doc(page)?;
                 let id = calculation::add_line(doc, block, after.as_ref(), line)?;
-                let touched = chart::readers(
-                    self,
-                    &Used::Block(page.clone(), block.clone()),
-                    std::slice::from_ref(&line.formula),
-                    true,
-                )?;
-                Ok(block_changed(page, block, Some(Created::Line(id))).also(touched))
+                let reader = Used::Block(page.clone(), block.clone());
+                let written = block_changed(page, block, Some(Created::Line(id)));
+                chart::read_by(self, &reader, &line.formula, written)
             }
             Mutation::SetLine {
                 page,
@@ -322,13 +318,9 @@ impl<S: Store> Workspace<S> {
             } => {
                 let doc = self.page_doc(page)?;
                 calculation::set_line(doc, block, line, setup)?;
-                let touched = chart::readers(
-                    self,
-                    &Used::Block(page.clone(), block.clone()),
-                    std::slice::from_ref(&setup.formula),
-                    true,
-                )?;
-                Ok(block_changed(page, block, None).also(touched))
+                let reader = Used::Block(page.clone(), block.clone());
+                let written = block_changed(page, block, None);
+                chart::read_by(self, &reader, &setup.formula, written)
             }
             Mutation::RemoveLine { page, block, line } => {
                 let doc = self.page_doc(page)?;
@@ -414,13 +406,8 @@ impl<S: Store> Workspace<S> {
                 formula,
             } => {
                 database::set_formula(self.table_doc(block)?, block, field, formula)?;
-                let touched = chart::readers(
-                    self,
-                    &Used::Table(block.clone()),
-                    std::slice::from_ref(formula),
-                    true,
-                )?;
-                Ok(table_changed(block, None).also(touched))
+                let reader = Used::Table(block.clone());
+                chart::read_by(self, &reader, formula, table_changed(block, None))
             }
             Mutation::RenameField { block, field, name } => {
                 database::rename_field(self.table_doc(block)?, block, field, name)?;

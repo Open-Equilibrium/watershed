@@ -176,6 +176,8 @@ void main() {
     ]);
     final views = kit.views;
     final chart = '{${kit.page}.${views.last.block}}';
+    await tap(tester, find.byKey(const Key('chart data')));
+    expectOne(inPanel(find.textContaining('appears here')));
     final share = kit
         .change(
           mutation(
@@ -209,10 +211,19 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tap(tester, find.byKey(const Key('chart data')));
     expectOne(inPanel(find.text('Expenses')));
     expectOne(inPanel(find.text('Budget')));
-    expectNone(inPanel(find.textContaining('appears here')));
+    kit.change(
+      mutation(
+        .setFieldFormula,
+        block: views.first.block,
+        field: share,
+        text: '1',
+      ),
+    );
+    await tester.pumpAndSettle();
+    expectNone(inPanel(find.text('Expenses')));
+    expectOne(inPanel(find.text('Budget')));
   });
 
   testWidgets('a Chart that was never read keeps its saved setup', (

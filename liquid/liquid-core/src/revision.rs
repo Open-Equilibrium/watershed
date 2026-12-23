@@ -364,18 +364,21 @@ impl<S: Store> Workspace<S> {
         if let Some(page) = actions.iter().find_map(page_of) {
             return Ok(Some(page));
         }
-        let table = |(document, _): &(Document, automerge::ChangeHash)| {
-            matches!(document, Document::Table(_)).then(|| document.clone())
-        };
         let mut changes = actions.iter().flat_map(|action| &action.changes);
-        let Some(table) = changes.find_map(table) else {
+        let Some(table) = changes.find_map(|(document, _)| match document {
+            Document::Table(table) => Some(table),
+            _ => None,
+        }) else {
             return Ok(None);
         };
-        for area in self.all_areas()? {
-            for page in self.pages(&area.id)? {
-                if self.page_documents(&page.id)?.contains(&table) {
-                    return Ok(Some(page.id));
-                }
+        let shown = match self.table_views(table) {
+            Err(Error::NotFound) => return Ok(None),
+            shown => shown?,
+        };
+        for (page, _) in shown {
+            match self.area_of(&page) {
+                Err(Error::NotFound) => {}
+                area => return area.map(|_| Some(page)),
             }
         }
         Ok(None)

@@ -2,9 +2,11 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/rust/api/database.dart';
 import 'package:liquid/src/rust/api/role.dart';
 import 'package:liquid/src/rust/api/section.dart';
 import 'package:liquid/src/settings_page.dart';
+import 'package:liquid/src/workspace/field_panel.dart' show fieldKindName;
 import 'package:liquid/src/workspace/section/section_model.dart';
 
 import 'automations_test.dart' show flagLarge;
@@ -219,6 +221,46 @@ void main() {
     await refused(3);
     await tap(tester, find.text('Restore version…'));
     expect(kit.workspace.pageHistory.value, kit.page);
+
+    final overview = kit.change(
+      mutation(.createPage, area: kit.core.areas.first.id, text: 'Overview'),
+    );
+    kit.change(
+      mutation(.addTableView, page: overview.page, block: table, text: ''),
+    );
+    kit.workspace.pageHistory.value = null;
+    kit.workspace.history.value = (
+      block: null,
+      name: 'Overview',
+      page: overview.page,
+    );
+    await tester.pumpAndSettle();
+    await refused(3);
+    await tap(tester, find.text('Restore version…'));
+    expect(kit.workspace.pageHistory.value, overview.page);
+  });
+
+  testWidgets('a field in a change reads as its Table names its kind', (
+    tester,
+  ) async {
+    final kit = CoreKit();
+    await kit.show(tester, [TablePart(expenses)]);
+    await tap(tester, find.byKey(const Key('sidebar history')));
+    for (final kind in BridgeFieldKind.values) {
+      final made = kit.change(
+        mutation(
+          .addField,
+          block: kit.core.tables.single.id,
+          last: true,
+          text: 'New',
+          fieldKind: kind,
+        ),
+      );
+      final change = await kit.workspace.workspace.entryChanges(
+        actions: [made.action],
+      );
+      expect(change.single.after, 'New (${fieldKindName(kind)})');
+    }
   });
 
   testWidgets('a revert dismissed while it loads still completes', (

@@ -341,6 +341,11 @@ pub(crate) fn kind(name: Option<&str>) -> Option<FieldKind> {
     })
 }
 
+fn kind_label(kind: FieldKind) -> String {
+    let (first, rest) = kind_name(kind).split_at(1);
+    first.to_uppercase() + rest
+}
+
 fn entry(doc: &AutoCommit, block: &BlockId) -> Result<ObjId, Error> {
     let entry = model::live(doc, BLOCKS, block.as_str()).ok_or(Error::NotFound)?;
     if model::string(doc, &entry, KIND).as_deref() != Some(DATABASE) {
@@ -1094,11 +1099,11 @@ pub(crate) fn shown_field(doc: &AutoCommit, block: &BlockId, field: &str) -> Opt
         .iter()
         .map(|option| option.name.as_str())
         .collect();
-    let (name, kind) = (&field.name, field.kind);
+    let (name, kind) = (&field.name, kind_label(field.kind));
     Some(if options.is_empty() {
-        format!("{name} ({kind:?})")
+        format!("{name} ({kind})")
     } else {
-        format!("{name} ({kind:?}: {})", options.join(", "))
+        format!("{name} ({kind}: {})", options.join(", "))
     })
 }
 

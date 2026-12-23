@@ -195,7 +195,7 @@ class _HistoryDialogState() extends State<HistoryDialog> {
     );
     if (!mounted || outcome == null) return;
     if (outcome.action == 'restore') {
-      _state.pageHistory.value = outcome.on;
+      _state.pageHistory.value = _page ?? outcome.on;
       widget.onClose();
     } else if (outcome.action == 'later') {
       _choose(
