@@ -679,6 +679,11 @@ impl Model {
             let known = [before.as_ref(), after.as_ref()]
                 .iter()
                 .any(|then| *then == state.get(key) || shown.is_some() && *then == shown.as_ref());
+            let away = before.as_ref().is_some_and(|held| held.lost)
+                && state.get(key).is_some_and(|held| held.gone);
+            if away {
+                continue;
+            }
             if !hidden && !missing && !key.merges() && !known {
                 return Err(key.clone());
             }
@@ -1671,22 +1676,11 @@ impl Model {
                 }
             }
         }
-        for (key, held) in then.iter().filter(|(key, held)| on_page(key) && !held.gone) {
-            let lost = shown_block(&held.value).is_some_and(|shown| {
-                self.purged.contains(&shown)
-                    || (matches!(shown, Key::Table(_))
-                        && self.state.get(&shown).is_none_or(|held| held.gone))
-            });
-            if lost {
-                let held = state.get_mut(key).unwrap();
-                (held.gone, held.lost) = (true, true);
-            }
-        }
         let apps: Vec<String> = state
             .iter()
             .filter(|(key, held)| on_page(key) && !held.gone)
             .filter_map(|(_, held)| match shown_block(&held.value) {
-                Some(Key::App(app)) => Some(app),
+                Some(Key::App(app)) if !self.purged.contains(&Key::App(app.clone())) => Some(app),
                 _ => None,
             })
             .collect();
@@ -1696,6 +1690,17 @@ impl Model {
                 if let Some(held) = state.get_mut(&key) {
                     held.gone = self.purged.contains(&key);
                 }
+            }
+        }
+        for (key, held) in then.iter().filter(|(key, held)| on_page(key) && !held.gone) {
+            let lost = shown_block(&held.value).is_some_and(|shown| {
+                self.purged.contains(&shown)
+                    || (matches!(shown, Key::Table(_))
+                        && state.get(&shown).is_none_or(|held| held.gone))
+            });
+            if lost {
+                let held = state.get_mut(key).unwrap();
+                (held.gone, held.lost) = (true, true);
             }
         }
         state
