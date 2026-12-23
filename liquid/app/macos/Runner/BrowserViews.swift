@@ -19,7 +19,9 @@ final class BrowserViews {
   private var dialogWindows: [Int64: NSWindow] = [:]
   private var placing: Set<Int64> = []
   private var left: Set<Int64> = []
-  private let profiles = BrowserProfiles()
+  private lazy var profiles = BrowserProfiles { [weak self] in
+    self?.send("allowed", ["profile": $0, "host": $1], nil)
+  }
   private let send: (String, [String: Any], ((Any?) -> Void)?) -> Void
   private lazy var separates = SeparatePreviews { [weak self] id in
     self?.moveDialog(of: id)
@@ -36,6 +38,11 @@ final class BrowserViews {
     let profile = args["profile"] as? String
     switch method {
     case "hasProfiles": return answer(.success(BrowserProfiles.supported))
+    case "sites":
+      let sites = profiles.sites(profile ?? "")
+      sites.name = args["name"] as? String
+      sites.tell(args["hosts"] as? [String] ?? [])
+      return answer(.success(nil))
     case "clearProfile": return clear(profiles.store(profile), "all", answer)
     case "deleteProfile":
       return profiles.delete(profile) { failure in
@@ -47,8 +54,10 @@ final class BrowserViews {
       return answer(.failure(BrowserFault(code: "no-view", message: "The call names no page.")))
     }
     if method == "open" {
-      guard let store = profiles.store(profile) else { return answer(.failure(noProfile)) }
-      if views[id] == nil { add(BrowserView.configuration(store: store), as: id) }
+      guard let profile, let store = profiles.store(profile) else { return answer(.failure(noProfile)) }
+      if views[id] == nil {
+        add(BrowserView.configuration(store: store), as: id, sites: profiles.sites(profile))
+      }
       return answer(.success(nil))
     }
     guard let view = views[id] else {
@@ -61,7 +70,9 @@ final class BrowserViews {
         return answer(
           .failure(BrowserFault(code: "address", message: "The address is not a web page.")))
       }
-      view.show(url, by: args["person"] as? Bool == true ? .person : .page)
+      view.show(
+        url, by: args["person"] as? Bool == true ? .person : .page,
+        guessed: args["guessed"] as? Bool == true)
     case "limit": view.limit(LoopbackReach(args["reach"]) ?? .none)
     case "reload": view.renew { view.reload() }
     case "reloadFromOrigin": view.renew { view.reloadFromOrigin() }
@@ -128,9 +139,9 @@ final class BrowserViews {
 
   @discardableResult
   private func add(
-    _ configuration: WKWebViewConfiguration, as id: Int64, shown: String? = nil
+    _ configuration: WKWebViewConfiguration, as id: Int64, sites: BrowserSites, shown: String? = nil
   ) -> BrowserView {
-    let view = BrowserView(configuration: configuration, shown: shown) { [weak self] in
+    let view = BrowserView(configuration: configuration, shown: shown, sites: sites) { [weak self] in
       self?.tell($0, of: id)
     }
     view.opens = { [weak self] in self?.popup($0, with: $1, from: id) }
@@ -180,9 +191,10 @@ final class BrowserViews {
     _ popup: BrowserPopup, with configuration: WKWebViewConfiguration, from asking: Int64
   ) -> BrowserView? {
     let opener = windows[asking]?.opener ?? asking
+    guard let sites = views[asking]?.guardian.encryption.sites else { return nil }
     popups -= 1
     let id = popups
-    let view = add(configuration, as: id, shown: blankPage)
+    let view = add(configuration, as: id, sites: sites, shown: blankPage)
     view.guardian.hold(popup.url)
     placing.insert(id)
     send("popup", popup.arguments(id: opener, view: id)) { [weak self] answer in

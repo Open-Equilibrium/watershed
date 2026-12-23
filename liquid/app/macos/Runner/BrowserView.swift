@@ -7,6 +7,7 @@ let blankPage = "about:blank"
 private let stoppedPage = "The page stopped working."
 private let playsSound = "_isPlayingAudio"
 private let muteSound: UInt = 1
+private let ledFrom = "_kCFHTTPCookiePolicyPropertySiteForCookies"
 
 func isWeb(_ url: URL) -> Bool {
   ["http", "https"].contains(url.scheme?.lowercased() ?? "") && url.host?.isEmpty == false
@@ -108,11 +109,11 @@ final class BrowserView: WKWebView {
 
   init(
     frame: NSRect = .zero, configuration: WKWebViewConfiguration, shown: String? = nil,
-    events: @escaping (BrowserEvent) -> Void
+    sites: BrowserSites = BrowserSites(), events: @escaping (BrowserEvent) -> Void
   ) {
     self.events = events
     records = BrowserRecords(address: shown)
-    guardian = BrowserGuard { events(.request($0, main: $1)) }
+    guardian = BrowserGuard(sites) { events(.request($0, main: $1)) }
     super.init(frame: frame, configuration: configuration)
     guardian.watch(self)
     let changed = { [weak self] in
@@ -203,13 +204,43 @@ final class BrowserView: WKWebView {
     records.ask(navigation, to: address, entry: entry(at: address), returns: returns)
   }
 
-  func show(_ url: URL, by asker: BrowserRecord.Asker) {
-    let given = asker == .person || !records.limited
-    let reach = given ? LoopbackReach(to: url) : nil
+  private func reach(to url: URL, by asker: BrowserRecord.Asker) -> LoopbackReach? {
+    asker == .person || !records.limited ? LoopbackReach(to: url) : nil
+  }
+
+  @discardableResult
+  func lead(to url: URL, by asker: BrowserRecord.Asker, from site: URL? = nil) -> WKNavigation? {
+    let request = NSMutableURLRequest(url: url)
+    if let site { URLProtocol.setProperty(site, forKey: ledFrom, in: request) }
+    let started = load(request as URLRequest)
+    if let started {
+      records.call(started, by: asker, to: url.absoluteString, reach: reach(to: url, by: asker))
+    }
+    tell(.status(status))
+    return started
+  }
+
+  func waits(_ navigation: AnyObject?, at url: URL) {
+    records.wait(navigation, at: url.absoluteString)
+    tell(.status(status))
+  }
+
+  func goesOn(_ navigation: AnyObject?) { records.goOn(navigation) }
+
+  func settle(_ navigation: AnyObject?) { _ = records.end(navigation) }
+
+  func declined(_ navigation: AnyObject?) {
+    _ = records.end(navigation)
+    tell(.status(status))
+    if address == blankPage { tell(.closed) }
+  }
+
+  func show(_ url: URL, by asker: BrowserRecord.Asker, guessed: Bool = false) {
     guardian.dialogs.end()
+    guardian.encryption.leaves(by: asker)
     if asker == .person {
       if let held = guardian.heldNavigation(to: url) {
-        records.call(held.navigation, by: .person, to: url.absoluteString, reach: reach)
+        records.call(held.navigation, by: .person, to: url.absoluteString, reach: reach(to: url, by: asker))
         guardian.letGo()
         return tell(.status(status))
       }
@@ -218,14 +249,15 @@ final class BrowserView: WKWebView {
       guardian.letGo()
       return tell(.status(status))
     }
-    if let started = load(URLRequest(url: url)) {
-      records.call(started, by: asker, to: url.absoluteString, reach: reach)
-    }
-    tell(.status(status))
+    let plain = guessed ? guardian.encryption.guessesPlain(url) : nil
+    let started = lead(to: plain ?? url, by: asker)
+    guardian.encryption.opens(started)
+    if guessed, plain == nil { guardian.encryption.guess(url, by: started) }
   }
 
   func renew(_ reload: () -> WKNavigation?) {
     guardian.dialogs.end()
+    guardian.encryption.leaves(by: .person)
     guard let started = reload() else { return }
     records.call(started, by: .person, to: address)
     tell(.status(status))
@@ -234,6 +266,7 @@ final class BrowserView: WKWebView {
   func go(to item: WKBackForwardListItem?) {
     guard let item else { return }
     guardian.dialogs.end()
+    guardian.encryption.leaves(by: .person)
     guard let started = go(to: item) else { return }
     records.call(
       started, by: .person, to: item.url.absoluteString,
@@ -250,6 +283,7 @@ final class BrowserView: WKWebView {
     let leaves = guardian.leaves(by: navigation)
     if records.commit(navigation, to: address, entry: entry(at: address), leaves: leaves) {
       guardian.dialogs.forgive()
+      guardian.encryption.forgive()
     }
     tell(.status(status))
   }
@@ -265,11 +299,13 @@ final class BrowserView: WKWebView {
 
   func started(_ navigation: WKNavigation?) {
     records.start(navigation, leaves: guardian.leaves(by: navigation))
+    guardian.encryption.started(navigation)
     tell(.status(status))
   }
 
   func stop() {
     guardian.dialogs.end()
+    guardian.encryption.leaves(by: .page)
     records.stop()
     stopLoading()
     tell(.status(status))
@@ -309,6 +345,7 @@ final class BrowserView: WKWebView {
 
   func crashed() {
     guardian.dialogs.end()
+    guardian.encryption.leaves(by: .page)
     records.stop()
     failed(
       NSError(

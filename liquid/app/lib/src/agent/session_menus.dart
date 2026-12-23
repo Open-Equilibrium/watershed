@@ -268,12 +268,14 @@ String _localDay(DateTime now) =>
 Future<void> openInFileManager(SessionState state, String path) =>
     _openWithSystem(state, path);
 
-bool canOpenInBrowser(String url) =>
-    url.startsWith('https://') || _isLoopbackHttp(url);
+bool canOpenInBrowser(String url) => switch (Uri.tryParse(url)) {
+  final uri? => browserIsWeb(uri),
+  null => false,
+};
 
 Future<void> openInBrowser(SessionState state, String url) async {
   if (!canOpenInBrowser(url)) {
-    state.notify(.error, 'Could not open $url: not an HTTPS page.');
+    state.notify(.error, 'Could not open $url: not a web page.');
     return;
   }
   await _openWithSystem(state, url);
@@ -289,13 +291,6 @@ VoidCallback? openerOf(SessionState state, Uri url) {
 
 Future<void> openLink(SessionState state, String url) async {
   if (!Links.openedInApp(url)) await openInBrowser(state, url);
-}
-
-bool _isLoopbackHttp(String url) {
-  final uri = Uri.tryParse(url);
-  return uri != null &&
-      uri.scheme == 'http' &&
-      const {'localhost', '127.0.0.1', '::1'}.contains(uri.host);
 }
 
 Future<void> _openWithSystem(SessionState state, String target) async {
