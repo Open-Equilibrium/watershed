@@ -21,7 +21,7 @@ mod transform;
 
 use super::colour;
 use super::tokens::{Token, print, split, trimmed, words};
-use super::value::{Context, Expr, Quantity, evaluate};
+use super::value::{Context, Expr, Quantity, UNWRITTEN, evaluate};
 use crate::{MAX_CSS_LAYERS, MAX_CSS_LIST};
 use aliases::canonical;
 use idle::{is_ignored, only};
@@ -333,9 +333,9 @@ pub fn expression(value: &[Token], percent: bool, context: &Context) -> Outcome<
         return Err("percentages do not work here; use px, em or rem".into());
     }
     match quantity {
-        Quantity::Number(number) if number != 0.0 => {
-            Err(format!("{number} needs a unit, for example {number}px"))
-        }
+        Quantity::Number(number) if number != 0.0 => Err(format!(
+            "{number} without a unit, as in {number}px, {UNWRITTEN}"
+        )),
         quantity => quantity.expr().ok_or_else(|| "a length is needed".into()),
     }
 }
@@ -350,7 +350,7 @@ pub fn time(value: &[Token], context: &Context) -> Outcome<f64> {
     match evaluate(value, context)? {
         Quantity::Time(seconds) => Ok(seconds.clamp(-3600.0, 86_400.0)),
         Quantity::Number(0.0) => Ok(0.0),
-        _ => Err("a time needs a unit, for example 0.3s or 300ms".into()),
+        _ => Err(format!("a time without a unit, as in 0.3s, {UNWRITTEN}")),
     }
 }
 
@@ -388,7 +388,7 @@ fn angle(value: &[Token], context: &Context) -> Outcome<f64> {
     match evaluate(value, context)? {
         Quantity::Angle(degrees) => Ok(degrees),
         Quantity::Number(0.0) => Ok(0.0),
-        _ => Err("an angle needs a unit, for example 45deg".into()),
+        _ => Err(format!("an angle without a unit, as in 45deg, {UNWRITTEN}")),
     }
 }
 

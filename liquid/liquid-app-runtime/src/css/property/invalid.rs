@@ -4,7 +4,7 @@ use super::shorthand::longhands;
 use super::{MISPLACED, MISSING, Props, declare_known};
 use crate::css::colour;
 use crate::css::tokens::{Token, trimmed};
-use crate::css::value::Context;
+use crate::css::value::{Context, UNWRITTEN};
 
 const UNITS: &str = "px em rem ex rex ch rch cap rcap ic ric lh rlh vw svw lvw dvw vh svh lvh dvh vi svi lvi dvi vb svb lvb dvb vmin svmin lvmin dvmin vmax svmax lvmax dvmax cqw cqh cqi cqb cqmin cqmax cm mm q in pt pc deg grad rad turn s ms dpi dpcm dppx x fr";
 
@@ -195,13 +195,13 @@ pub fn is_invalid(name: &str, value: &[Token]) -> bool {
         return false;
     }
     if let Some((_, flags, allowed)) = LENGTHS.iter().find(|(known, ..)| *known == name) {
-        return is_no_length(value, *flags, allowed);
+        return is_no_length(value, *flags, allowed) || is_misread(name, value);
     }
     if COLOURS.contains(&name) {
-        return is_no_colour(name, value);
+        return is_no_colour(name, value) || is_misread(name, value);
     }
     if NUMBERS.iter().any(|(known, ..)| *known == name) {
-        return is_no_number(name, value);
+        return is_no_number(name, value) || is_misread(name, value);
     }
     let worded = WORDED.iter().find(|(known, _)| *known == name);
     if let Some((_, words)) = worded
@@ -224,7 +224,8 @@ pub fn is_invalid(name: &str, value: &[Token]) -> bool {
 
 fn is_misread(name: &str, value: &[Token]) -> bool {
     let read = declare_known(name, value, &Context::default(), &mut Props::new());
-    read.is_err_and(|message| message.ends_with(MISPLACED) || message.ends_with(MISSING))
+    let ends = [MISPLACED, MISSING, UNWRITTEN];
+    read.is_err_and(|message| ends.iter().any(|end| message.ends_with(end)))
 }
 
 fn is_known(name: &str) -> bool {

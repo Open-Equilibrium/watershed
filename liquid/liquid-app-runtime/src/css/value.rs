@@ -3,6 +3,7 @@ use super::tokens::{Token, split, trimmed, words};
 use serde_json::{Value as Json, json};
 
 const REACH: f64 = 1e6;
+pub const UNWRITTEN: &str = "is not how CSS writes it";
 
 #[derive(Clone, Copy, Debug)]
 pub struct Metrics {
@@ -96,10 +97,7 @@ impl Expr {
 
     pub fn json(&self) -> Json {
         let all = |args: &[Self]| args.iter().map(Self::json).collect::<Vec<_>>();
-        let tidy = |value: f64| {
-            let value = (value * 1e4).round() / 1e4;
-            value.clamp(-REACH, REACH)
-        };
+        let tidy = |value: f64| (bounded(value) * 1e4).round() / 1e4;
         match self {
             Self::Linear(px, 0.0) => json!(tidy(*px)),
             Self::Linear(px, share) => json!([tidy(*px), tidy(*share)]),
@@ -119,11 +117,22 @@ impl Expr {
     pub fn scale(self, by: f64) -> Self {
         let all = |args: Vec<Self>| args.into_iter().map(|arg| arg.scale(by)).collect();
         match self {
-            Self::Linear(px, share) => Self::Linear(bounded(px * by), bounded(share * by)),
+            Self::Linear(px, 0.0) => Self::Linear(px * by, 0.0),
+            Self::Linear(px, share) => Self::Linear(px * by, share * by),
             Self::Min(args) if by >= 0.0 => Self::Min(all(args)),
             Self::Max(args) if by >= 0.0 => Self::Max(all(args)),
             Self::Min(args) => Self::Max(all(args)),
             Self::Max(args) => Self::Min(all(args)),
+            Self::Sum(args) => Self::Sum(all(args)),
+        }
+    }
+
+    fn bounded(self) -> Self {
+        let all = |args: Vec<Self>| args.into_iter().map(Self::bounded).collect();
+        match self {
+            Self::Linear(px, share) => Self::Linear(bounded(px), bounded(share)),
+            Self::Min(args) => Self::Min(all(args)),
+            Self::Max(args) => Self::Max(all(args)),
             Self::Sum(args) => Self::Sum(all(args)),
         }
     }
@@ -192,7 +201,7 @@ impl Quantity {
             Self::Angle(_) => Self::Angle(value),
             Self::Time(_) => Self::Time(value),
             Self::Share(_) => Self::Share(value),
-            Self::Length(_) => Self::Length(Expr::px(value)),
+            Self::Length(_) => Self::Length(Expr::Linear(value, 0.0)),
         }
     }
 
@@ -215,7 +224,8 @@ pub fn evaluate(tokens: &[Token], context: &Context) -> Result<Quantity, String>
             Quantity::Percent(value) => Quantity::Percent(bounded(value)),
             Quantity::Angle(value) => Quantity::Angle(bounded(value)),
             Quantity::Time(value) => Quantity::Time(bounded(value)),
-            other => other,
+            Quantity::Length(expr) => Quantity::Length(expr.bounded()),
+            Quantity::Share(value) => Quantity::Share(bounded(value)),
         }),
         [] => Err("a value is missing".into()),
         many => Err(format!(
@@ -238,7 +248,7 @@ fn one(token: &Token, context: &Context) -> Result<Quantity, String> {
             "infinity" => f64::INFINITY,
             "-infinity" => f64::NEG_INFINITY,
             "nan" => f64::NAN,
-            _ => return Err(format!("{word} is not a number or a length")),
+            _ => return Err(format!("{word} {UNWRITTEN}")),
         }),
         other => return Err(format!("{other} is not a number or a length")),
     })
@@ -293,7 +303,7 @@ fn dimension(number: f64, unit: &str, context: &Context) -> Result<Quantity, Str
             ));
         }
     };
-    Ok(Quantity::Length(Expr::px(number * px * zoom)))
+    Ok(Quantity::Length(Expr::Linear(number * px * zoom, 0.0)))
 }
 
 fn function(name: &str, args: &[Token], context: &Context) -> Result<Quantity, String> {
@@ -308,35 +318,72 @@ fn function(name: &str, args: &[Token], context: &Context) -> Result<Quantity, S
         "min" | "max" => extreme(name == "min", list()?),
         "clamp" => clamp(args, context),
         "round" => round(args, context),
-        "progress" => match list()?.as_slice() {
-            [value, from, to] => {
-                let part = |one: &Quantity| {
-                    let plain = one.same().filter(|_| kind(one) == kind(value));
-                    plain.ok_or("progress() takes three plain values of one kind")
-                };
-                let (value, from, to) = (part(value)?, part(from)?, part(to)?);
-                let share = if from == to {
-                    0.0
-                } else {
-                    (value - from) / (to - from)
-                };
-                Ok(Quantity::Number(share.clamp(0.0, 1.0)))
-            }
-            _ => Err("progress() takes a value, a start and an end".into()),
-        },
-        _ if MATH.split(' ').any(|known| known == name) => math(name, &list()?),
+        "progress" => {
+            let list = list()?;
+            let [value, from, to] = list.as_slice() else {
+                return Err(format!("progress() {UNWRITTEN}"));
+            };
+            alike(name, &list).map_err(|_| format!("progress() {UNWRITTEN}"))?;
+            let part = |one: &Quantity| {
+                let plain = one.same();
+                plain.ok_or("progress() takes three plain values of one kind")
+            };
+            let (value, from, to) = (part(value)?, part(from)?, part(to)?);
+            let share = if from == to {
+                0.0
+            } else {
+                (value - from) / (to - from)
+            };
+            Ok(Quantity::Number(share.clamp(0.0, 1.0)))
+        }
+        _ if MATH.iter().any(|(known, ..)| *known == name) => math(name, &list()?),
         other => Err(format!(
             "{other}() is not supported here; use calc(), min(), max() or clamp()"
         )),
     }
 }
 
-const MATH: &str = "abs sign mod rem sin cos tan asin acos atan atan2 sqrt pow hypot log exp";
+const MATH: &[(&str, usize, usize, &[u8])] = &[
+    ("abs", 1, 1, &[0, 1, 2, 4]),
+    ("sign", 1, 1, &[0, 1, 2, 4]),
+    ("mod", 2, 2, &[0, 1, 2, 4]),
+    ("rem", 2, 2, &[0, 1, 2, 4]),
+    ("sin", 1, 1, &[0, 1]),
+    ("cos", 1, 1, &[0, 1]),
+    ("tan", 1, 1, &[0, 1]),
+    ("asin", 1, 1, &[0]),
+    ("acos", 1, 1, &[0]),
+    ("atan", 1, 1, &[0]),
+    ("atan2", 2, 2, &[0, 1, 2, 4]),
+    ("sqrt", 1, 1, &[0]),
+    ("pow", 2, 2, &[0]),
+    ("hypot", 1, usize::MAX, &[0, 1, 2, 4]),
+    ("log", 1, 2, &[0]),
+    ("exp", 1, 1, &[0]),
+];
+
+fn alike(name: &str, args: &[Quantity]) -> Result<(), String> {
+    let share = |arg: &Quantity| matches!(arg, Quantity::Percent(_));
+    let first = args.first().map(|first| (kind(first), share(first)));
+    let kinds = args.iter().map(|arg| Some((kind(arg), share(arg))));
+    if kinds
+        .clone()
+        .any(|own| own.map(|own| own.0) != first.map(|own| own.0))
+    {
+        return Err(format!("{name}() of different kinds of values {UNWRITTEN}"));
+    }
+    match kinds.into_iter().all(|own| own == first) {
+        true => Ok(()),
+        false => Err(format!(
+            "{name}() works with lengths or with percentages, not with both"
+        )),
+    }
+}
 
 fn clamp(args: &[Token], context: &Context) -> Result<Quantity, String> {
     let parts = split(args, &Token::Comma);
     let [low, middle, high] = parts.as_slice() else {
-        return Err("clamp() takes three values".into());
+        return Err(format!("clamp() {UNWRITTEN}"));
     };
     let open = |part: &[Token]| matches!(part, [Token::Ident(none)] if none == "none");
     let mut value = sum(middle, context)?;
@@ -364,15 +411,14 @@ fn round(args: &[Token], context: &Context) -> Result<Quantity, String> {
         .into_iter()
         .map(|part| sum(part, context))
         .collect::<Result<_, _>>()?;
-    let plain = |index: usize| values.get(index).and_then(Quantity::same);
-    let same = values.iter().all(|value| kind(value) == kind(&values[0]));
-    let (Some(value), true, 1..=2) = (plain(0), same, values.len()) else {
-        return Err("round() takes one or two plain values of one kind".into());
-    };
-    let step = match values.len() {
-        1 => 1.0,
-        _ => plain(1).ok_or("round() takes a plain step")?.abs(),
-    };
+    let lone = values.len() == 1 && kind(&values[0]) != 0;
+    if lone || !(1..=2).contains(&values.len()) {
+        return Err(format!("round() {UNWRITTEN}"));
+    }
+    alike("round", &values)?;
+    let plain = |value: &Quantity| value.same().ok_or("round() takes plain values");
+    let value = plain(&values[0])?;
+    let step = values.get(1).map_or(Ok(1.0), plain)?.abs();
     let share = value / step;
     let whole = match how {
         "up" => share.ceil(),
@@ -391,10 +437,16 @@ fn math(name: &str, args: &[Quantity]) -> Result<Quantity, String> {
         _ => number(0),
     };
     let degrees = |radians: f64| Ok(Quantity::Angle(radians.to_degrees()));
-    let first = number(0)?;
-    if args.iter().any(|arg| kind(arg) != kind(&args[0])) {
-        return Err(format!("{name}() mixes different kinds of values"));
+    let written = |(known, least, most, kinds): &(&str, usize, usize, &[u8])| {
+        *known == name
+            && (*least..=*most).contains(&args.len())
+            && args.iter().all(|arg| kinds.contains(&kind(arg)))
+    };
+    if !MATH.iter().any(written) {
+        return Err(format!("{name}() {UNWRITTEN}"));
     }
+    alike(name, args)?;
+    let first = number(0)?;
     let value = match name {
         "sin" => return Ok(Quantity::Number(radians()?.sin())),
         "cos" => return Ok(Quantity::Number(radians()?.cos())),
@@ -440,10 +492,10 @@ fn kind(quantity: &Quantity) -> u8 {
 fn extreme(least: bool, args: Vec<Quantity>) -> Result<Quantity, String> {
     let name = if least { "min()" } else { "max()" };
     let Some(first) = args.first().map(kind) else {
-        return Err(format!("{name} needs a value"));
+        return Err(format!("{name} {UNWRITTEN}"));
     };
     if args.iter().any(|arg| kind(arg) != first) || first == 3 {
-        return Err(format!("{name} mixes different kinds of values"));
+        return Err(format!("{name} of different kinds of values {UNWRITTEN}"));
     }
     let percents = args
         .iter()
@@ -491,17 +543,24 @@ fn sum(tokens: &[Token], context: &Context) -> Result<Quantity, String> {
         let value = multiply(&product, context)?.scale(sign);
         total = Some(match total {
             None => value,
-            Some(total) => total.plus(value).ok_or(
-                "calc() adds values of different kinds; both sides of + and - need a unit",
-            )?,
+            Some(total) => total
+                .plus(value)
+                .ok_or_else(|| format!("a sum of different kinds of values {UNWRITTEN}"))?,
         });
     }
-    total.ok_or_else(|| "calc() is empty".into())
+    total.ok_or_else(|| format!("calc() {UNWRITTEN}"))
 }
 
 fn multiply(tokens: &[Token], context: &Context) -> Result<Quantity, String> {
-    let bad = || format!("calc() cannot read {}", super::tokens::print(tokens));
+    let bad = || format!("{} {UNWRITTEN}", super::tokens::print(tokens));
     let mut parts = tokens.iter();
+    if tokens
+        .iter()
+        .step_by(2)
+        .any(|token| matches!(token, Token::Delim(_)))
+    {
+        return Err(bad());
+    }
     let mut total = one(parts.next().ok_or_else(bad)?, context)?;
     while let Some(operator) = parts.next() {
         let next = one(parts.next().ok_or_else(bad)?, context)?;
@@ -510,13 +569,11 @@ fn multiply(tokens: &[Token], context: &Context) -> Result<Quantity, String> {
             | (Token::Delim('*'), value, Quantity::Number(by)) => value.scale(by),
             (Token::Delim('/'), value, Quantity::Number(by)) => value.scale(1.0 / by),
             (Token::Delim('/'), value, by) if kind(&value) == kind(&by) => {
+                alike("calc", &[value.clone(), by.clone()])?;
                 match (value.same(), by.same()) {
                     (Some(value), Some(by)) => Quantity::Number(value / by),
                     _ => return Err("calc() divides only plain values".into()),
                 }
-            }
-            (Token::Delim('/'), ..) => {
-                return Err("calc() divides only by a number or a value of the same kind".into());
             }
             _ => return Err(bad()),
         };

@@ -5,7 +5,7 @@ use super::{
 };
 use crate::css::font_face::{lean, stretch};
 use crate::css::tokens::{Token, print, split, words};
-use crate::css::value::{Context, Quantity, evaluate};
+use crate::css::value::{Context, Quantity, UNWRITTEN, evaluate};
 use serde_json::{Value as Json, json};
 
 pub fn declare(name: &'static str, value: &[Token], context: &Context, out: &mut Props) -> Outcome {
@@ -300,7 +300,9 @@ fn font_size(value: &[Token], context: &Context) -> Outcome<(f64, Json)> {
         }
         value => match evaluate(value, context)? {
             Quantity::Number(number) if number != 0.0 => {
-                return Err(format!("{number} needs a unit, for example {number}px"));
+                return Err(format!(
+                    "{number} without a unit, as in {number}px, {UNWRITTEN}"
+                ));
             }
             quantity => {
                 let size = quantity.expr();

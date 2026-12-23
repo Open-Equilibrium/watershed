@@ -173,3 +173,22 @@ html { font-size: 20px; } body { font-size: 12px; }
 .page { font: 10px/1.7 Ahem; } .page > div { margin-bottom: 4px; background: #dde; } .a { max-width: fit-content; } .b { min-width: max-content; width: 10px; } .c { max-width: min-content; } .e { height: 3lh; } .f { width: stretch; margin: 0 20px; } .g { height: 60px; } .g > i { display: block; width: 30px; height: stretch; background: #a00; } .h { font: 20px system-ui; } .h > i { display: block; width: 2lh; height: 1lh; background: #00a; } .j { min-height: 2lh; line-height: 13px; }
 ---
 <div className="page"><div className="a">XX XXX XX</div><div className="b">XX XXX</div><div className="c">XX XXX</div><div className="e">X</div><div className="f">X</div><div className="g"><i /></div><div className="h"><i /></div><div className="j">X</div></div>
+
+=== long-ways-to-a-length
+.page > div { height: 5px; }
+.a { width: calc(1000px * 10000 / 100000); }
+.b { width: calc(100px * 100000 / 100000); }
+.c { width: calc(3000000px / 30000); }
+.d { width: calc(1px * infinity * 0); height: 6px; }
+.e { width: min(infinity * 1px, 50px); }
+.f { width: calc((50% * 100000) / 200000); }
+.g { width: mod(130%, 100%); }
+.h { width: hypot(30%, 40%); }
+.i { width: abs(-20%); }
+.j { width: calc(100px * sign(-20%) * -1); }
+.k { width: calc(100px * (30% / 60%)); }
+.l { width: round(33%, 25%); }
+.m { width: calc(1px * (hypot(30px) + pow(2, 3) + log(8, 2) + exp(0))); }
+.n { width: calc(100px * progress(5px, 0px, 20px)); }
+---
+<div className="page"><div className="a" /><div className="b" /><div className="c" /><div className="d" /><div className="e" /><div className="f" /><div className="g" /><div className="h" /><div className="i" /><div className="j" /><div className="k" /><div className="l" /><div className="m" /><div className="n" /></div>

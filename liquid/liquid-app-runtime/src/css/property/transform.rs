@@ -1,11 +1,12 @@
 use super::effect::functions;
 use super::position::position;
+
 use super::{
     MISSING, Outcome, Props, angle, arguments, at_most, expression, is, lengths, misplaced,
     numbers, px,
 };
 use crate::css::tokens::{Token, words};
-use crate::css::value::Context;
+use crate::css::value::{Context, UNWRITTEN};
 use serde_json::{Value as Json, json};
 
 pub fn declare(name: &'static str, value: &[Token], context: &Context, out: &mut Props) -> Outcome {
@@ -60,7 +61,7 @@ fn rotate(value: &[Token], context: &Context) -> Outcome<Json> {
         .iter()
         .position(|part| !matches!(part, Token::Number(_)) && turn(part).is_some());
     let turned = at.and_then(|at| turn(&parts.remove(at)));
-    let turned = turned.ok_or("an angle is needed, for example 45deg")?;
+    let turned = turned.ok_or_else(|| format!("no angle, as in 45deg, {UNWRITTEN}"))?;
     if let Some(second) = parts
         .iter()
         .position(|part| turn(part).is_some() && parts.len() < 3)
