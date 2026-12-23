@@ -170,9 +170,17 @@ impl<S: Store> Workspace<S> {
                 if !documents.contains(document) {
                     continue;
                 }
+                let id = &action.id;
+                let block_key =
+                    |block: &str| ("block", block.to_string(), String::new(), String::new());
+                if let Document::App(block) = document {
+                    if seen.insert(block_key(block.as_str())) {
+                        marks.blocks.push((block.clone(), id.clone()));
+                    }
+                    continue;
+                }
                 let doc = self.doc(document)?;
                 let (_, paths) = paths(doc, hash);
-                let id = &action.id;
                 let added: HashSet<(&str, &str)> = paths
                     .iter()
                     .filter_map(|path| match path.as_slice() {
@@ -191,12 +199,7 @@ impl<S: Store> Workspace<S> {
                             marks.created = Some(id.clone());
                         }
                         (Document::Page(_), [BLOCKS, block, ..])
-                            if seen.insert((
-                                "block",
-                                block.to_string(),
-                                String::new(),
-                                String::new(),
-                            )) =>
+                            if seen.insert(block_key(block)) =>
                         {
                             marks.blocks.push((BlockId::stored(block), id.clone()));
                         }

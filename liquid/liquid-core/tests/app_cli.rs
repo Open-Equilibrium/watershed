@@ -88,6 +88,20 @@ fn failed_checks_cannot_be_recorded_or_resumed_after_revocation() {
 }
 
 #[test]
+fn an_app_an_agent_adds_or_drafts_is_marked_on_its_page() {
+    let mut s = Session::new();
+    let latest = |s: &mut Session| {
+        let action = s.w.to_review().unwrap()[0].action.clone();
+        let marks = s.w.review_marks(&s.page).unwrap();
+        assert_eq!(marks.blocks, [(s.app.clone(), action.clone())]);
+        action
+    };
+    let added = latest(&mut s);
+    s.write("notes.ts", "export const x = 1;").unwrap();
+    assert_ne!(latest(&mut s), added);
+}
+
+#[test]
 fn draft_edits_need_propose_or_apply_on_the_area_or_page() {
     let mut s = Session::new();
     let area = Target::Area(s.w.areas().unwrap()[0].id.clone());
