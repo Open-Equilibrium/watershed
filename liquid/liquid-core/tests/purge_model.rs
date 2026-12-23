@@ -7,7 +7,7 @@ use std::collections::{BTreeMap, BTreeSet, HashSet};
 use common::*;
 use liquid_core::{
     Action, ActionId, Actor, AppCall, AppRuntime, Applied, AreaId, BlockId, BlockKind, Cell,
-    ChartSource, ChartValue, Created, Document, EntryQuery, Error, FieldId, FieldKind, Found,
+    ChartSource, ChartValue, Created, Document, EntryQuery, Error, FieldId, FieldKind, Found, Left,
     LineSetup, LineStyle, Mutation, Operation, Origin, PageId, Permission, Place, Purge, Request,
     RowId, SectionEdit, SourceId, Store, Template, TextMark, Used, ViewId,
 };
@@ -43,6 +43,7 @@ impl Dice {
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 enum Key {
+    Area(String),
     Page(String),
     Title(String),
     Under(String),
@@ -50,7 +51,7 @@ enum Key {
     Word(String, String, String),
     Value(String, String, String),
     Chart(String, String),
-    Line(String, String),
+    Line(String, String, String),
     Table(String),
     Name(String),
     Field(String, String),
@@ -66,8 +67,10 @@ impl Key {
     fn lives(&self) -> bool {
         matches!(
             self,
-            Self::Page(_)
+            Self::Area(_)
+                | Self::Page(_)
                 | Self::View(..)
+                | Self::Line(..)
                 | Self::Table(_)
                 | Self::Field(..)
                 | Self::Row(..)
@@ -80,21 +83,26 @@ impl Key {
         matches!(self, Self::Word(..) | Self::Value(..))
     }
 
-    fn document(&self) -> String {
+    fn named(&self) -> Vec<&String> {
         match self {
-            Self::Page(_) | Self::Title(_) | Self::Under(_) | Self::Source(_) | Self::Placed(_) => {
-                "area".into()
+            Self::Area(id)
+            | Self::Page(id)
+            | Self::Title(id)
+            | Self::Under(id)
+            | Self::Table(id)
+            | Self::Name(id)
+            | Self::Source(id)
+            | Self::Placed(id)
+            | Self::App(id)
+            | Self::View(id, _)
+            | Self::Word(id, ..)
+            | Self::Value(id, ..)
+            | Self::Chart(id, _) => vec![id],
+            Self::Field(table, id) | Self::Setup(table, id) | Self::Row(table, id) => {
+                vec![table, id]
             }
-            Self::View(page, _)
-            | Self::Word(page, ..)
-            | Self::Value(page, ..)
-            | Self::Chart(page, _)
-            | Self::Line(page, _) => format!("page/{page}"),
-            Self::Table(_) | Self::Name(_) | Self::App(_) => "workspace".into(),
-            Self::Field(table, _)
-            | Self::Setup(table, _)
-            | Self::Row(table, _)
-            | Self::Cell(table, ..) => format!("table/{table}"),
+            Self::Cell(table, row, field) => vec![table, row, field],
+            Self::Line(page, _, line) => vec![page, line],
         }
     }
 }
@@ -157,15 +165,15 @@ struct Known {
     row_pages: BTreeMap<String, (BlockId, RowId)>,
     owned: BTreeMap<String, Vec<String>>,
     names: BTreeMap<String, FieldId>,
-    moved: BTreeSet<String>,
+    areas: Vec<AreaId>,
+    within: BTreeMap<String, String>,
     table_names: BTreeSet<String>,
-    placed_rows: BTreeSet<Key>,
     order: BTreeMap<Key, usize>,
+    placed: BTreeMap<String, Vec<String>>,
 }
 
 struct Model {
     w: Workspace,
-    area: AreaId,
     scribe: Actor,
     folder: Folder,
     dice: Dice,
@@ -221,15 +229,15 @@ fn typed(operation: &Operation) -> Option<String> {
 impl Known {
     fn holders(&self, key: &Key) -> Vec<Key> {
         match key {
+            Key::Page(id) | Key::Table(id) | Key::Source(id) => {
+                vec![Key::Area(self.within[id].clone())]
+            }
             Key::Title(page) | Key::Under(page) => vec![Key::Page(page.clone())],
-            Key::View(page, _) => vec![match self.row_pages.get(page) {
-                Some((table, row)) => Key::Row(table.to_string(), row.to_string()),
-                None => Key::Page(page.clone()),
-            }],
+            Key::View(page, _) => vec![self.page(page)],
             Key::Word(page, view, _)
             | Key::Value(page, view, _)
             | Key::Chart(page, view)
-            | Key::Line(page, view) => vec![Key::View(page.clone(), view.clone())],
+            | Key::Line(page, view, _) => vec![Key::View(page.clone(), view.clone())],
             Key::Name(table) | Key::Field(table, _) | Key::Row(table, _) => {
                 vec![Key::Table(table.clone())]
             }
@@ -239,24 +247,90 @@ impl Known {
                 Key::Field(table.clone(), field.clone()),
             ],
             Key::Placed(source) => vec![Key::Source(source.clone())],
-            Key::Page(_) | Key::Table(_) | Key::Source(_) | Key::App(_) => Vec::new(),
+            Key::Area(_) | Key::App(_) => Vec::new(),
+        }
+    }
+
+    fn page(&self, page: &String) -> Key {
+        match self.row_pages.get(page) {
+            Some((table, row)) => Key::Row(table.to_string(), row.to_string()),
+            None => Key::Page(page.clone()),
+        }
+    }
+
+    fn places(&self, key: &Key) -> Vec<Key> {
+        match key {
+            Key::Title(page) | Key::Under(page) => vec![Key::Page(page.clone())],
+            Key::View(page, _)
+            | Key::Word(page, ..)
+            | Key::Value(page, ..)
+            | Key::Chart(page, _)
+            | Key::Line(page, ..) => vec![self.page(page)],
+            Key::Name(table) => vec![Key::Table(table.clone())],
+            Key::Setup(table, field) => vec![Key::Field(table.clone(), field.clone())],
+            Key::Cell(table, row, _) => {
+                vec![key.clone(), Key::Row(table.clone(), row.clone())]
+            }
+            Key::Placed(source) => vec![Key::Source(source.clone())],
+            _ => vec![key.clone()],
+        }
+    }
+
+    fn document(&self, key: &Key) -> String {
+        match key {
+            Key::Page(id) | Key::Title(id) | Key::Under(id) | Key::Source(id) | Key::Placed(id) => {
+                format!("area/{}", self.within[id])
+            }
+            Key::View(page, _)
+            | Key::Word(page, ..)
+            | Key::Value(page, ..)
+            | Key::Chart(page, _)
+            | Key::Line(page, ..) => format!("page/{page}"),
+            Key::Area(_) | Key::Table(_) | Key::Name(_) | Key::App(_) => "workspace".into(),
+            Key::Field(table, _)
+            | Key::Setup(table, _)
+            | Key::Row(table, _)
+            | Key::Cell(table, ..) => format!("table/{table}"),
         }
     }
 }
 
-fn settle_lost(state: &mut State) {
-    let dead = |shown: &Key| state.get(shown).is_none_or(|held| held.gone);
-    let mut turned = Vec::new();
-    for (key, held) in state.iter().filter(|(key, _)| matches!(key, Key::View(..))) {
-        let lost = shown_block(&held.value).is_some_and(|shown| dead(&shown));
-        if if lost { !held.gone } else { held.lost } {
-            turned.push((key.clone(), lost));
-        }
+type Staying<'a> = BTreeMap<Key, (Key, &'a State)>;
+
+#[derive(Debug)]
+struct Taken {
+    state: State,
+    left: Left,
+}
+
+fn target(mutation: &Mutation) -> Option<Key> {
+    Some(match mutation {
+        Mutation::DeletePage { page } => Key::Page(page.to_string()),
+        Mutation::DeleteTable { block } => Key::Table(block.to_string()),
+        Mutation::RemoveSource { source } => Key::Source(source.to_string()),
+        Mutation::RemoveView { page, view } => Key::View(page.to_string(), view.to_string()),
+        Mutation::RemoveRow { block, row } => Key::Row(block.to_string(), row.to_string()),
+        _ => return None,
+    })
+}
+
+fn may_change(what: &str, key: &Key) -> bool {
+    match key {
+        Key::Title(_) => what == "rename page",
+        Key::Under(_) => what == "move page",
+        Key::Placed(_) => what == "move source",
+        Key::Name(_) => what == "rename table",
+        Key::Cell(..) => what == "set cell",
+        Key::Setup(..) => what == "set formula",
+        Key::Chart(..) => what == "set chart",
+        Key::Line(..) => ["set line", "remove line"].contains(&what),
+        Key::Word(..) => what == "delete word",
+        _ => false,
     }
-    for (key, lost) in turned {
-        let held = state.get_mut(&key).unwrap();
-        (held.gone, held.lost) = (lost, lost);
-    }
+}
+
+fn lives(state: &State, key: &Key) -> bool {
+    state.get(key).is_some_and(|held| !held.gone)
 }
 
 fn shown_block(view: &str) -> Option<Key> {
@@ -274,12 +348,12 @@ impl Model {
         let scribe = scribe(&mut w, Template::CanEdit);
         let mut model = Self {
             w,
-            area,
             scribe,
             folder: Folder::new(&format!("purge-model-{seed}")),
             dice: Dice(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1),
             known: Known {
                 pages: vec![first],
+                areas: vec![area],
                 ..Known::default()
             },
             state: State::new(),
@@ -335,12 +409,33 @@ impl Model {
         holders.iter().all(|holder| self.visible(state, holder))
     }
 
+    fn settle_lost(&self, state: &mut State) {
+        let dead = |shown: &Key| state.get(shown).is_none_or(|held| held.gone);
+        let mut turned = Vec::new();
+        for (key, held) in state.iter().filter(|(key, _)| matches!(key, Key::View(..))) {
+            let holders = self.known.holders(key);
+            let lost = shown_block(&held.value).is_some_and(|shown| dead(&shown));
+            if (if lost { !held.gone } else { held.lost })
+                && holders.iter().all(|holder| self.visible(state, holder))
+            {
+                turned.push((key.clone(), lost));
+            }
+        }
+        for (key, lost) in turned {
+            let held = state.get_mut(&key).unwrap();
+            (held.gone, held.lost) = (lost, lost);
+        }
+    }
+
     fn seen(&self, state: &State) -> Seen {
         state
             .iter()
             .filter(|(key, _)| self.visible(state, key))
             .map(|(key, held)| match key {
-                Key::Under(_) if !self.visible(state, &Key::Page(held.value.clone())) => {
+                Key::Under(_) | Key::Placed(_)
+                    if !held.value.is_empty()
+                        && !self.visible(state, &Key::Page(held.value.clone())) =>
+                {
                     (key.clone(), String::new())
                 }
                 _ => (key.clone(), held.value.clone()),
@@ -364,7 +459,9 @@ impl Model {
         }
         for key in before.keys().filter(|key| !seen.contains_key(*key)) {
             let holders = self.known.holders(key);
-            if !holders.iter().all(|holder| seen.contains_key(holder)) {
+            let with_its_page = matches!(key, Key::View(..))
+                && matches!(shown_block(&before[key]), Some(Key::App(app)) if !seen.contains_key(&Key::App(app.clone())));
+            if !with_its_page && !holders.iter().all(|holder| seen.contains_key(holder)) {
                 continue;
             }
             if key.lives() {
@@ -373,23 +470,35 @@ impl Model {
                 state.remove(key);
             }
         }
-        settle_lost(&mut state);
+        self.settle_lost(&mut state);
         state
     }
 
     fn observe(&mut self) -> Seen {
         let mut seen = Seen::new();
         let mut pages = Vec::new();
-        for page in self.w.pages(&self.area).unwrap() {
-            let id = page.id.to_string();
-            seen.insert(Key::Page(id.clone()), String::new());
-            seen.insert(Key::Title(id.clone()), page.title);
-            let parent = page.parent.map(|parent| parent.to_string());
-            seen.insert(Key::Under(id), parent.unwrap_or_default());
-            pages.push(page.id);
+        for area in self.w.areas().unwrap() {
+            seen.insert(Key::Area(area.id.to_string()), String::new());
+            for page in self.w.pages(&area.id).unwrap() {
+                let id = page.id.to_string();
+                self.known.within.insert(id.clone(), area.id.to_string());
+                seen.insert(Key::Page(id.clone()), String::new());
+                seen.insert(Key::Title(id.clone()), page.title);
+                let parent = page.parent.map(|parent| parent.to_string());
+                seen.insert(Key::Under(id), parent.unwrap_or_default());
+                pages.push(page.id);
+            }
+            for source in self.w.sources(&area.id).unwrap() {
+                let id = source.id.to_string();
+                self.known.within.insert(id.clone(), area.id.to_string());
+                seen.insert(Key::Source(id.clone()), String::new());
+                let parent = source.parent.map(|parent| parent.to_string());
+                seen.insert(Key::Placed(id), parent.unwrap_or_default());
+            }
         }
         for table in self.w.tables().unwrap() {
             let id = table.id.to_string();
+            self.known.within.insert(id.clone(), table.area.to_string());
             seen.insert(Key::Table(id.clone()), String::new());
             seen.insert(Key::Name(id.clone()), table.name);
             for field in self.w.database(&table.id).unwrap().unwrap().fields {
@@ -400,13 +509,7 @@ impl Model {
             }
             for row in self.w.rows(&table.id, &all()).unwrap().rows {
                 let key = row.id.to_string();
-                let held = Key::Row(id.clone(), key.clone());
-                if row.page {
-                    self.known.placed_rows.insert(held.clone());
-                } else {
-                    self.known.placed_rows.remove(&held);
-                }
-                seen.insert(held, String::new());
+                seen.insert(Key::Row(id.clone(), key.clone()), String::new());
                 for (field, cell) in row.cells {
                     if cell != Cell::Empty {
                         let cell = format!("{cell:?}");
@@ -421,16 +524,14 @@ impl Model {
                 }
             }
         }
-        for source in self.w.sources(&self.area).unwrap() {
-            let id = source.id.to_string();
-            seen.insert(Key::Source(id.clone()), String::new());
-            let parent = source.parent.map(|parent| parent.to_string());
-            seen.insert(Key::Placed(id), parent.unwrap_or_default());
-        }
         for app in self.w.apps().unwrap() {
             seen.insert(Key::App(app.id.to_string()), String::new());
         }
+        self.known.placed.clear();
         for page in pages {
+            let views = self.w.views(&page, 0, usize::MAX).unwrap().into_iter();
+            let views = views.map(|view| view.id.to_string()).collect();
+            self.known.placed.insert(page.to_string(), views);
             seen.extend(observe_page(&mut self.w, &page));
         }
         seen
@@ -461,8 +562,10 @@ impl Model {
     }
 
     fn record(&mut self, action: &Action, kind: Kind, delta: Delta, state: State) {
-        let mut documents: BTreeSet<String> =
-            delta.iter().map(|(key, ..)| key.document()).collect();
+        let mut documents: BTreeSet<String> = delta
+            .iter()
+            .map(|(key, ..)| self.known.document(key))
+            .collect();
         let made = delta.iter().filter(|(_, before, _)| before.is_none());
         let mut made: BTreeSet<String> = made
             .filter_map(|(key, ..)| match key {
@@ -529,13 +632,76 @@ impl Model {
             origin: if agent { Origin::Cli } else { Origin::Ui },
             mutation,
         };
+        let (named, target) = (format!("{:?}", request.mutation), target(&request.mutation));
         let applied = self.w.apply(request).unwrap();
-        self.absorb(what, &applied);
+        let gone = target.map(|target| self.without(&target));
+        self.absorb(what, (&named, gone), &applied);
         applied
     }
 
-    fn absorb(&mut self, what: &'static str, applied: &Applied) {
+    fn join(&self, state: &mut State, (upper, lower): (&str, &Key)) {
+        let words = state.clone();
+        for (key, held) in &words {
+            let joined = match key {
+                _ if !self.known.holders(key).contains(lower) => continue,
+                Key::Word(page, _, word) => Key::Word(page.clone(), upper.into(), word.clone()),
+                Key::Value(page, _, value) => Key::Value(page.clone(), upper.into(), value.clone()),
+                _ => continue,
+            };
+            state.insert(joined, held.clone());
+        }
+        state.get_mut(lower).unwrap().gone = true;
+    }
+
+    fn close_gaps(&self, state: &mut State, start: &State, removed: Option<&Key>) {
+        for (page, views) in &self.known.placed {
+            if !self.visible(state, &self.known.page(page)) {
+                continue;
+            }
+            let (mut upper, mut gap) = (None, false);
+            for view in views {
+                let key = Key::View(page.clone(), view.clone());
+                let kind = &self.state[&key].value;
+                let app = matches!(shown_block(kind), Some(Key::App(_)));
+                if lives(state, &key) || app && lives(start, &key) && removed != Some(&key) {
+                    match upper {
+                        Some(upper) if gap && kind == "Section" => {
+                            self.join(state, (upper, &key));
+                        }
+                        _ => upper = (kind == "Section").then_some(view.as_str()),
+                    }
+                    gap = false;
+                } else {
+                    let table = shown_block(kind).filter(|shown| matches!(shown, Key::Table(_)));
+                    gap |= removed == Some(&key) && kind != "Section"
+                        || table.is_some_and(|table| {
+                            lives(&self.state, &table) && !lives(state, &table)
+                        });
+                }
+            }
+        }
+    }
+
+    fn without(&self, target: &Key) -> State {
+        let mut state = self.state.clone();
+        let mut gone = vec![target.clone()];
+        if let Key::View(..) = target
+            && let Some(Key::App(app)) = shown_block(&self.state[target].value)
+        {
+            gone.extend(self.known.owned[&app].iter().cloned().map(Key::Table));
+            gone.push(Key::App(app));
+        }
+        for key in gone {
+            state.get_mut(&key).unwrap().gone = true;
+        }
+        self.leave(&mut state, Some(target));
+        self.settle_lost(&mut state);
+        state
+    }
+
+    fn absorb(&mut self, what: &'static str, on: (&str, Option<State>), applied: &Applied) {
         match &applied.created {
+            Some(Created::Area(area)) => self.known.areas.push(area.clone()),
             Some(Created::Page(page)) => self.known.pages.push(page.clone()),
             Some(Created::Table(table)) => self.table_made(table),
             Some(Created::Source(source)) => self.known.sources.push(source.clone()),
@@ -544,18 +710,21 @@ impl Model {
         let seen = self.observe();
         let state = self.absorbed(&seen);
         let delta = differences(&self.state, &state);
-        let removes = matches!(
-            what,
-            "delete page" | "delete table" | "remove view" | "remove row" | "remove source"
-        );
-        for (key, before, after) in &delta {
-            let lost = before.as_ref().is_some_and(|held| !held.gone)
-                && after.as_ref().is_none_or(|held| held.gone);
+        let (named, gone) = on;
+        if let Some(gone) = &gone {
+            assert_same(&self.seen(gone), &seen);
+        }
+        for (key, before, _) in delta.iter().filter(|_| gone.is_none()) {
+            let named = key
+                .named()
+                .into_iter()
+                .all(|id| named.contains(id.as_str()));
             assert!(
-                removes || !lost || (key.merges() && what == "delete word"),
-                "{what} lost {key:?}"
+                before.is_none() || may_change(what, key) && named,
+                "{what} changed {key:?}"
             );
         }
+        assert_eq!(applied.left, Left::default());
         let action = self.newest();
         assert_eq!(action.id, applied.action);
         self.record(&action, Kind::Made, delta, state);
@@ -572,10 +741,29 @@ impl Model {
     fn goes_with(&self, made: &BTreeSet<&Key>, key: &Key) -> bool {
         self.known.holders(key).iter().any(|holder| {
             let placed = match holder {
-                Key::Page(_) | Key::Table(_) | Key::Source(_) | Key::App(_) => true,
-                row => self.known.placed_rows.contains(row),
+                Key::Row(table, row) => self.row_has_page(table, row),
+                Key::Area(_) | Key::Page(_) | Key::Table(_) | Key::Source(_) | Key::App(_) => true,
+                _ => false,
             };
             made.contains(holder) && placed || self.goes_with(made, holder)
+        })
+    }
+
+    fn row_has_page(&self, table: &str, row: &str) -> bool {
+        let of = |(_, (on, held)): &(&String, &(BlockId, RowId))| {
+            on.as_str() == table && held.as_str() == row
+        };
+        let page = self.known.row_pages.iter().find(of);
+        page.is_some_and(|(page, _)| self.holds_content(page))
+    }
+
+    fn holds_content(&self, page: &str) -> bool {
+        self.state.iter().any(|(key, held)| match key {
+            Key::View(on, _) => on == page && !held.gone && held.value != "Section",
+            Key::Word(on, view, _) | Key::Value(on, view, _) => {
+                on == page && lives(&self.state, &Key::View(on.clone(), view.clone()))
+            }
+            _ => false,
         })
     }
 
@@ -594,7 +782,19 @@ impl Model {
             || changes.all(|(_, before, after)| ![before.as_ref(), after.as_ref()].contains(&now))
     }
 
-    fn invert(&self, state: &mut State, delta: &Delta, left: &mut usize) -> Result<(), Key> {
+    fn buried(&self, key: &Key) -> bool {
+        let holders = self.known.holders(key);
+        let gone = |on: &Key| !self.state.contains_key(on) || self.buried(on);
+        self.purged.contains(key) || holders.iter().any(gone)
+    }
+
+    fn invert(
+        &self,
+        state: &mut State,
+        at: usize,
+        (staying, cells): (&Staying, &mut BTreeSet<Key>),
+    ) -> Result<(), Key> {
+        let delta = &self.acts[at].delta;
         let start = state.clone();
         let made: BTreeSet<&Key> = delta
             .iter()
@@ -603,12 +803,22 @@ impl Model {
             .collect();
         for (key, before, after) in delta {
             let holders = self.known.holders(key);
-            let gone = |key: &Key| self.purged.contains(key);
-            if gone(key) || holders.iter().any(gone) {
+            if self.buried(key) {
+                continue;
+            }
+            let held = |view: &Key| staying.contains_key(view);
+            if held(key) || holders.iter().any(held) {
                 continue;
             }
             if self.stays(&start, delta, key) {
-                *left += 1;
+                let row = |state: &State| {
+                    holders
+                        .iter()
+                        .any(|on| matches!(on, Key::Row(..)) && lives(state, on))
+                };
+                if row(&start) || at > 0 && row(&self.acts[at - 1].state) {
+                    cells.insert(key.clone());
+                }
                 continue;
             }
             let within = before.is_none() && holders.iter().any(|holder| made.contains(holder));
@@ -629,11 +839,17 @@ impl Model {
                 .iter()
                 .any(|then| *then == state.get(key) || shown.is_some() && *then == shown.as_ref());
             let away = before.as_ref().is_some_and(|held| held.lost)
-                && state.get(key).is_some_and(|held| held.gone);
-            if away {
+                && state.get(key).is_some_and(|held| held.gone)
+                && state.get(key) != after.as_ref();
+            let waits = before.as_ref().is_some_and(|held| held.lost)
+                && state.get(key).is_some_and(|held| !held.gone);
+            if away || waits {
                 continue;
             }
-            if !hidden && !missing && !key.merges() && !known {
+            let back = before.as_ref().is_some_and(|held| held.gone && !held.lost)
+                && after.as_ref().is_some_and(|held| held.lost)
+                && state.get(key).is_some_and(|held| !held.gone);
+            if !hidden && !missing && !key.merges() && !known && !back {
                 return Err(key.clone());
             }
             match before {
@@ -644,6 +860,7 @@ impl Model {
                 None if key.lives() => {
                     if let Some(held) = state.get_mut(key) {
                         held.gone = true;
+                        held.lost = false;
                     }
                 }
                 None => {
@@ -654,21 +871,29 @@ impl Model {
         Ok(())
     }
 
-    fn taken_back(&self, group: &[usize]) -> Result<State, Key> {
+    fn taken_back(&self, group: &[usize]) -> Result<Taken, Key> {
         let mut state = self.state.clone();
-        let mut left = 0;
+        let staying = self.staying(group);
+        let mut cells = BTreeSet::new();
         for at in group {
-            self.invert(&mut state, &self.acts[*at].delta, &mut left)?;
+            self.invert(&mut state, *at, (&staying, &mut cells))?;
         }
-        if let Some(added) = self.stay(&mut state, group)
-            && state == self.state
+        for (view, (_, then)) in &staying {
+            let of = |key: &Key| self.known.holders(key).contains(view);
+            let added = |key: &Key| !then.contains_key(key) || self.added(group, key);
+            state.retain(|key, _| !key.merges() || !of(key) || added(key));
+            for (key, held) in state.iter_mut().filter(|(key, _)| of(key)) {
+                if matches!(key, Key::Line(..)) && then.get(key) == Some(held) {
+                    held.gone = true;
+                }
+            }
+        }
+        if state == self.state
+            && let Some(kept) = (staying.values().map(|(added, _)| added))
+                .chain(&cells)
+                .next()
         {
-            return Err(added);
-        }
-        if left > 0 && state == self.state {
-            let mut touched = group.iter().flat_map(|at| &self.acts[*at].delta);
-            let cell = touched.find(|(key, ..)| matches!(key, Key::Cell(..)));
-            return Err(cell.unwrap().0.clone());
+            return Err(kept.clone());
         }
         for key in state.keys().cloned().collect::<Vec<_>>() {
             if self.purged.contains(&key)
@@ -681,49 +906,119 @@ impl Model {
                 state.remove(&key);
             }
         }
-        self.leave(&mut state);
-        settle_lost(&mut state);
-        Ok(state)
+        self.leave(&mut state, None);
+        self.settle_lost(&mut state);
+        let mut left = self.waiting(&state, |key| {
+            let document = self.known.document(key);
+            let mut steps = group.iter().map(|at| &self.acts[*at]);
+            steps.any(|act| act.touched.contains(&document))
+                && self
+                    .state
+                    .get(key)
+                    .is_none_or(|held| held.gone && !held.lost)
+        });
+        left.cells = cells.len();
+        left.blocks = staying.len();
+        left.hidden = self.hides(group, &state);
+        left.purged = self.stays_purged(group);
+        Ok(Taken { state, left })
     }
 
-    fn stay(&self, state: &mut State, group: &[usize]) -> Option<Key> {
-        let oldest = group.iter().min()?;
-        let within = |act: &Act| group.iter().any(|at| self.acts[*at].own == act.own);
-        let later = self.acts[oldest + 1..].iter().filter(|act| !within(act));
-        let written = |key: &Key| {
-            let mut acts = self.acts.iter().enumerate();
-            let first = acts.find(|(_, act)| act.state.contains_key(key));
-            first.is_none_or(|(at, act)| at <= *oldest || within(act))
+    fn waiting(&self, state: &State, counts: impl Fn(&Key) -> bool) -> Left {
+        let mut left = Left::default();
+        let views = state.iter().filter(|(key, _)| matches!(key, Key::View(..)));
+        let told = |key: &Key| {
+            let holders = self.known.holders(key);
+            counts(key) && holders.iter().all(|holder| self.visible(state, holder))
         };
-        let added: BTreeSet<&Key> = later
-            .flat_map(|act| &act.delta)
-            .filter(|(key, before, _)| {
-                key.merges() && before.is_none() && self.state.contains_key(key)
-            })
-            .map(|(key, ..)| key)
-            .filter(|key| !written(key))
-            .collect();
-        let lives = |held: Option<&Held>| held.is_some_and(|held| !held.gone);
-        let mut found = None;
-        let steps = group.iter().map(|at| &self.acts[*at]);
-        let steps = steps.flat_map(|act| act.delta.iter().map(move |delta| (&act.state, delta)));
-        for (then, (view, before, after)) in steps {
-            let of = |key: &Key| key.merges() && self.known.holders(key).contains(view);
-            let Some(word) = added.iter().find(|key| of(key)) else {
-                continue;
-            };
-            let came = !lives(before.as_ref()) && lives(after.as_ref());
-            if came && lives(self.state.get(view)) && !lives(state.get(view)) {
-                state.insert(view.clone(), self.state[view].clone());
-                state.retain(|key, _| !of(key) || added.contains(key) || !then.contains_key(key));
-                found = Some((*word).clone());
+        for (_, held) in views.filter(|(key, held)| held.lost && told(key)) {
+            match shown_block(&held.value) {
+                Some(shown) if self.purged.contains(&shown) => {}
+                Some(Key::App(_)) => left.app_views += 1,
+                _ => left.views += 1,
             }
         }
-        found
+        left
     }
 
-    fn leave(&self, state: &mut State) {
-        let lives = |state: &State, key: &Key| state.get(key).is_some_and(|held| !held.gone);
+    fn hides(&self, group: &[usize], state: &State) -> usize {
+        let undone = self.undone();
+        let later = self.acts.iter().enumerate();
+        let later = later.skip(group.iter().min().unwrap() + 1);
+        let hidden = |key: &Key| {
+            let mut places = self.known.places(key).into_iter();
+            places.any(|place| self.visible(&self.state, &place) && !self.visible(state, &place))
+        };
+        later
+            .filter(|(at, act)| !act.own && !undone.contains(at))
+            .filter(|(_, act)| {
+                let mut kept = act.delta.iter().map(|(key, ..)| key);
+                kept.any(|key| act.touched.contains(&self.known.document(key)) && hidden(key))
+            })
+            .count()
+    }
+
+    fn stays_purged(&self, group: &[usize]) -> usize {
+        let deltas = group.iter().flat_map(|at| &self.acts[*at].delta);
+        let lived = |held: &Option<Held>| held.as_ref().is_some_and(|held| !held.gone);
+        let purged: BTreeSet<&Key> = deltas
+            .filter(|(key, before, after)| {
+                let shown = before.as_ref().and_then(|held| match key {
+                    Key::View(..) => shown_block(&held.value),
+                    _ => Some(key.clone()),
+                });
+                lived(before)
+                    && !lived(after)
+                    && shown.is_some_and(|shown| self.purged.contains(&shown))
+            })
+            .map(|(key, ..)| key)
+            .collect();
+        purged.len()
+    }
+
+    fn added(&self, group: &[usize], key: &Key) -> bool {
+        let oldest = *group.iter().min().unwrap();
+        let within = |act: &Act| group.iter().any(|at| self.acts[*at].own == act.own);
+        let came =
+            |(on, before, _): &(Key, Option<Held>, Option<Held>)| on == key && before.is_none();
+        let later = self.acts[oldest + 1..].iter();
+        let made = self.acts.iter().rposition(|act| {
+            !matches!(
+                act.kind,
+                Kind::Undo(_) | Kind::Redo(_) | Kind::Revert(_) | Kind::Restore
+            ) && act.delta.iter().any(came)
+        });
+        lives(&self.state, key)
+            && later
+                .filter(|act| !within(act))
+                .any(|act| act.delta.iter().any(came))
+            && made.is_some_and(|at| at > oldest && !within(&self.acts[at]))
+    }
+
+    fn staying(&self, group: &[usize]) -> Staying<'_> {
+        let mut staying = Staying::new();
+        for act in group.iter().map(|at| &self.acts[*at]) {
+            for (view, before, after) in &act.delta {
+                let lived = |held: &Option<Held>| held.as_ref().is_some_and(|held| !held.gone);
+                let came = !lived(before) && lived(after) && lives(&self.state, view);
+                if !came || !matches!(view, Key::View(..)) {
+                    continue;
+                }
+                let of = |key: &&Key| {
+                    (key.merges() || matches!(key, Key::Line(..)))
+                        && self.known.holders(key).contains(view)
+                };
+                let mut held = self.state.keys().filter(of);
+                if let Some(added) = held.find(|key| self.added(group, key)) {
+                    staying.insert(view.clone(), (added.clone(), &act.state));
+                }
+            }
+        }
+        staying
+    }
+
+    fn leave(&self, state: &mut State, removed: Option<&Key>) {
+        let start = state.clone();
         loop {
             let left: BTreeSet<&Key> = self
                 .state
@@ -733,6 +1028,11 @@ impl Model {
             let mut under = Vec::new();
             for (key, held) in state.iter().filter(|(key, _)| lives(state, key)) {
                 match key {
+                    Key::Page(id) | Key::Table(id) | Key::Source(id)
+                        if left.contains(&Key::Area(self.known.within[id].clone())) =>
+                    {
+                        under.push(key.clone());
+                    }
                     Key::Under(page) if left.contains(&Key::Page(held.value.clone())) => {
                         under.push(Key::Page(page.clone()));
                     }
@@ -741,14 +1041,15 @@ impl Model {
                     }
                     Key::View(page, _) => {
                         let shown = shown_block(&held.value);
+                        let shows = self.visible(state, &self.known.page(page));
                         let page = left.contains(&Key::Page(page.clone()));
                         match shown {
                             Some(Key::App(app)) if page => {
                                 let tables = self.known.owned[&app].iter().cloned();
                                 under.extend(tables.map(Key::Table));
-                                under.push(Key::App(app));
+                                under.extend([Key::App(app), key.clone()]);
                             }
-                            Some(shown) if !page && left.contains(&shown) => {
+                            Some(shown) if shows && left.contains(&shown) => {
                                 under.push(key.clone());
                             }
                             _ => {}
@@ -759,12 +1060,27 @@ impl Model {
             }
             under.retain(|key| lives(state, key));
             if under.is_empty() {
-                return;
+                break;
             }
             for key in under {
                 state.get_mut(&key).unwrap().gone = true;
             }
         }
+        self.close_gaps(state, &start, removed);
+    }
+
+    fn settle_left(&mut self, kind: Kind, taken: Taken, left: &Left) {
+        let texts = left.texts;
+        assert_eq!(
+            *left,
+            Left {
+                texts,
+                ..taken.left
+            }
+        );
+        assert!(texts == 0 || self.types_since(kind.reverted()));
+        self.rewritten = texts > 0;
+        self.settle(kind, taken.state);
     }
 
     fn settle(&mut self, kind: Kind, state: State) {
@@ -795,6 +1111,18 @@ impl Model {
             }
         }
         state
+    }
+
+    fn moves_since(&self, group: &[usize]) -> bool {
+        let newest = *group.iter().max().unwrap();
+        let moved = |act: &Act| -> BTreeSet<Key> {
+            let keys = act.delta.iter().map(|(key, ..)| key);
+            let moved = keys.filter(|key| matches!(key, Key::Under(_) | Key::Placed(_)));
+            moved.cloned().collect()
+        };
+        let own: BTreeSet<Key> = group.iter().flat_map(|at| moved(&self.acts[*at])).collect();
+        let mut later = self.acts[newest + 1..].iter();
+        later.any(|act| !moved(act).is_disjoint(&own))
     }
 
     fn types_since(&self, group: &[usize]) -> bool {
@@ -883,7 +1211,7 @@ impl Model {
         let last = candidates.last().unwrap();
         let ends = self.passes(&last.0, &last.1);
         match self.w.undo(&owner()) {
-            Ok(Some(_)) => {
+            Ok(Some(done)) => {
                 let took = self.took();
                 let mut candidates = candidates.into_iter();
                 let mut passed = Vec::new();
@@ -897,16 +1225,24 @@ impl Model {
                     passed.extend(group);
                 };
                 let state = state.unwrap_or_else(|key| panic!("a conflict at {key:?}"));
-                self.settle(Kind::Undo(took), state);
+                self.settle_left(Kind::Undo(took), state, &done.left);
                 self.acts.last_mut().unwrap().passed = passed;
             }
             Ok(None) => assert!(ends, "undo stopped before {:?}", last.0),
             Err(Error::Conflict) => {
                 let (group, expected) = candidates.pop().unwrap();
-                let key = expected.expect_err("no conflict");
-                self.refused(&group, &key);
+                match expected {
+                    Err(key) => self.refused(&group, &key),
+                    Ok(_) => {
+                        assert!(self.types_since(&group), "no conflict");
+                        self.unrecorded();
+                        self.told.extend(group);
+                    }
+                }
             }
-            Err(error) => panic!("undo {error:?}, expected {:?}", last.1.as_ref().err()),
+            Err(error) => {
+                panic!("undo {error:?}, expected {:?}", last.1.as_ref().err())
+            }
         }
     }
 
@@ -917,10 +1253,11 @@ impl Model {
         reverted.iter().map(|id| self.position(id)).collect()
     }
 
-    fn passes(&self, group: &[usize], expected: &Result<State, Key>) -> bool {
+    fn passes(&self, group: &[usize], expected: &Result<Taken, Key>) -> bool {
+        let told = group.iter().all(|at| self.told.contains(at));
         match expected {
-            Ok(state) => self.nothing(group, state),
-            Err(_) => group.iter().all(|at| self.told.contains(at)),
+            Ok(taken) => self.nothing(group, &taken.state) || told && self.types_since(group),
+            Err(_) => told,
         }
     }
 
@@ -957,12 +1294,12 @@ impl Model {
         }
         self.say("redo", format!("{:?}", candidates.last().map(|(at, _)| at)));
         match self.w.redo(&owner()) {
-            Ok(Some(_)) => {
+            Ok(Some(done)) => {
                 let took = self.took();
                 let found = candidates.iter().position(|(at, _)| took == [*at]);
                 let (at, state) = candidates.remove(found.expect("one of the next undos"));
                 let state = state.unwrap_or_else(|key| panic!("a conflict at {key:?}"));
-                self.settle(Kind::Redo(vec![at]), state);
+                self.settle_left(Kind::Redo(vec![at]), state, &done.left);
                 let passed = candidates.into_iter().map(|(passed, _)| passed);
                 self.acts.last_mut().unwrap().passed = passed.filter(|other| *other > at).collect();
             }
@@ -1039,16 +1376,21 @@ impl Model {
         group.sort_unstable_by(|a, b| b.cmp(a));
         self.say("revert", format!("{group:?}"));
         match (self.w.revert(&owner(), &ids), self.taken_back(&group)) {
-            (Ok(done), Ok(state)) => {
-                self.rewritten = done.left.texts > 0;
-                self.settle(Kind::Revert(group), state);
+            (Ok(done), Ok(taken)) => {
+                self.settle_left(Kind::Revert(group), taken, &done.left);
             }
             (Err(Error::Conflict), Ok(_)) => {
                 self.unrecorded();
-                assert!(self.types_since(&group));
+                assert!(self.types_since(&group) || self.moves_since(&group));
             }
-            (Err(Error::NoChange), Ok(state)) => {
+            (Err(Error::NoChange), Ok(taken)) => {
                 self.unrecorded();
+                let mut state = taken.state;
+                if self.types_since(&group) {
+                    let values = self.state.iter();
+                    let values = values.filter(|(key, _)| matches!(key, Key::Value(..)));
+                    state.extend(values.map(|(key, held)| (key.clone(), held.clone())));
+                }
                 assert!(self.nothing(&group, &state));
             }
             (Err(Error::Conflict), Err(_)) => {
@@ -1190,7 +1532,8 @@ impl Model {
             && let Some(formula) = self.formula()
         {
             let key = Key::Value(page.to_string(), view.to_string(), formula.clone());
-            if !self.state.contains_key(&key) {
+            let mut deltas = self.acts.iter().flat_map(|act| &act.delta);
+            if !deltas.any(|(known, ..)| *known == key) {
                 let spaces = SectionEdit::Splice {
                     at,
                     delete: 0,
@@ -1214,8 +1557,30 @@ impl Model {
         Some(format!("SUM({{{page}.{block}}})"))
     }
 
+    fn area(&mut self) -> AreaId {
+        let shown = |area: &&AreaId| self.visible(&self.state, &Key::Area(area.to_string()));
+        let areas: Vec<AreaId> = self.known.areas.iter().filter(shown).cloned().collect();
+        self.dice.pick(&areas).unwrap()
+    }
+
+    fn pages_in(&self, area: &AreaId) -> Vec<PageId> {
+        let within = |page: &PageId| self.known.within[page.as_str()] == area.as_str();
+        self.pages().into_iter().filter(within).collect()
+    }
+
+    fn write_area(&mut self) {
+        if self.known.areas.len() > 3 {
+            return;
+        }
+        let name = self.token("");
+        let create = Mutation::CreateArea { id: None, name };
+        self.act("create area", &owner(), create);
+    }
+
     fn write_page(&mut self) {
-        let pages = self.pages();
+        let by = self.writer();
+        let area = self.area();
+        let pages = self.pages_in(&area);
         let choice = self.dice.below(8);
         let page = self.dice.pick(&pages);
         match (choice, page) {
@@ -1223,12 +1588,12 @@ impl Model {
                 let title = self.token("");
                 let create = Mutation::CreatePage {
                     id: None,
-                    area: self.area.clone(),
+                    area,
                     parent: parent.filter(|_| choice > 0),
                     title: title.clone(),
                     table: None,
                 };
-                let applied = self.act("create page", &owner(), create);
+                let applied = self.act("create page", &by, create);
                 let Some(Created::Page(page)) = applied.created else {
                     panic!("a Page")
                 };
@@ -1236,15 +1601,11 @@ impl Model {
             }
             (4, Some(page)) => {
                 let title = self.token(page.as_str());
-                self.act(
-                    "rename page",
-                    &owner(),
-                    Mutation::RenamePage { page, title },
-                );
+                self.act("rename page", &by, Mutation::RenamePage { page, title });
             }
-            (5, Some(page)) if self.known.moved.insert(page.to_string()) => {
-                let under = &self.state[&Key::Under(page.to_string())].value;
-                if !under.is_empty() {
+            (5, Some(page)) => {
+                let shown = self.seen(&self.state);
+                if !shown[&Key::Under(page.to_string())].is_empty() {
                     let up = Mutation::MovePage {
                         page,
                         parent: None,
@@ -1269,7 +1630,7 @@ impl Model {
             self.known.table_names.insert(name.clone());
             let create = Mutation::CreateTable {
                 id: None,
-                area: self.area.clone(),
+                area: self.area(),
                 name,
             };
             let applied = self.act("create table", &owner(), create);
@@ -1285,7 +1646,21 @@ impl Model {
             .values()
             .flatten()
             .any(|owned| *owned == table.as_str());
-        let name = self.known.names[table.as_str()].clone();
+        let mut names = vec![self.known.names[table.as_str()].clone()];
+        for (key, held) in &self.state {
+            if let Key::Field(on, field) = key
+                && on == table.as_str()
+                && !held.gone
+                && self.state[&Key::Setup(on.clone(), field.clone())]
+                    .value
+                    .contains(" Text ")
+                && field != names[0].as_str()
+            {
+                names.push(FieldId::parse(field).unwrap());
+            }
+        }
+        let field = self.dice.pick(&names).unwrap();
+        let name = names[0].clone();
         let rows: Vec<RowId> = self
             .rows()
             .into_iter()
@@ -1316,17 +1691,23 @@ impl Model {
                     return;
                 }
                 let name = self.token(table.as_str());
+                let texts = self.dice.below(2) == 0;
+                let kind = if texts {
+                    FieldKind::Text
+                } else {
+                    FieldKind::Formula
+                };
                 let add = Mutation::AddField {
                     block: table.clone(),
                     place: Place::Last,
                     name,
-                    kind: FieldKind::Formula,
+                    kind,
                 };
                 let Some(Created::Field(field)) = self.act("add field", &owner(), add).created
                 else {
                     panic!("a field")
                 };
-                if let Some(formula) = self.formula() {
+                if !texts && let Some(formula) = self.formula() {
                     let set = Mutation::SetFieldFormula {
                         block: table,
                         field,
@@ -1358,7 +1739,7 @@ impl Model {
                 let set = Mutation::SetCell {
                     block: table,
                     row,
-                    field: name,
+                    field,
                     value: Cell::Text(text),
                 };
                 self.act("set cell", &by, set);
@@ -1382,7 +1763,7 @@ impl Model {
         let Some(page) = self.dice.pick(&pages) else {
             return;
         };
-        match self.dice.below(8) {
+        match self.dice.below(10) {
             0..=2 => {
                 let add = Mutation::AddChartBlock {
                     id: None,
@@ -1434,7 +1815,8 @@ impl Model {
                 };
                 self.act("set line", &by, set);
             }
-            5 => {
+            5 => self.write_line(&by),
+            6 => {
                 let charts = self.views(|kind| kind == "Chart");
                 if let Some((source, view, _)) = self.dice.pick(&charts) {
                     let copy = Mutation::CopyBlock {
@@ -1456,28 +1838,86 @@ impl Model {
         }
     }
 
+    fn write_line(&mut self, by: &Actor) {
+        let calculations = self.views(|kind| kind == "Calculation");
+        let Some((page, view, _)) = self.dice.pick(&calculations) else {
+            return;
+        };
+        let block = self.block_of(&page, &view);
+        let lines = self.w.calculation(&page, &block).unwrap().unwrap().lines;
+        let line = self.dice.pick(&lines).map(|line| line.id);
+        let setup = LineSetup {
+            label: "Sum".into(),
+            formula: self.formula().unwrap_or_default(),
+            style: LineStyle::Plain,
+        };
+        match (self.dice.below(4), line) {
+            (0, Some(line)) if lines.len() > 1 => {
+                let remove = Mutation::RemoveLine { page, block, line };
+                self.act("remove line", &owner(), remove);
+            }
+            (1, Some(line)) if lines.iter().all(|known| known.formula != setup.formula) => {
+                let set = Mutation::SetLine {
+                    page,
+                    block,
+                    line,
+                    setup,
+                };
+                self.act("set line", by, set);
+            }
+            (2.., after) if lines.len() < 4 => {
+                let add = Mutation::AddLine {
+                    page,
+                    block,
+                    after,
+                    line: setup,
+                };
+                self.act("add line", by, add);
+            }
+            _ => {}
+        }
+    }
+
     fn write_source(&mut self) {
         let shown = |id: &&SourceId| self.visible(&self.state, &Key::Source(id.to_string()));
         let sources: Vec<SourceId> = self.known.sources.iter().filter(shown).cloned().collect();
-        if self.dice.below(2) == 0
+        let choice = self.dice.below(5);
+        if choice > 1
             && let Some(source) = self.dice.pick(&sources)
         {
-            self.act("remove source", &owner(), Mutation::RemoveSource { source });
+            if choice == 2 {
+                self.act("remove source", &owner(), Mutation::RemoveSource { source });
+                return;
+            }
+            let area = AreaId::parse(&self.known.within[source.as_str()]).unwrap();
+            let mut parents: Vec<_> = self.pages_in(&area).into_iter().map(Some).collect();
+            parents.push(None);
+            let parent = self.dice.pick(&parents).unwrap();
+            let on = parent.as_ref().map(ToString::to_string).unwrap_or_default();
+            if self.seen(&self.state)[&Key::Placed(source.to_string())] != on {
+                let by = self.writer();
+                let step = Mutation::MoveSource {
+                    source,
+                    parent,
+                    place: Place::Last,
+                };
+                self.act("move source", &by, step);
+            }
             return;
         }
         let name = self.token("");
         let path = self.folder.0.join(format!("{name}.csv"));
         std::fs::write(&path, "City,Cost\nLisbon,900\n").unwrap();
-        let pages = self.pages();
+        let area = self.area();
+        let pages = self.pages_in(&area);
         let parent = self.dice.pick(&pages);
         self.say("add source", format!("{name} under {parent:?}"));
         let path = path.to_str().unwrap();
-        let area = self.area.clone();
         let applied = self
             .w
             .add_source(&owner(), &area, parent.as_ref(), path)
             .unwrap();
-        self.absorb("add source", &applied);
+        self.absorb("add source", ("", None), &applied);
         let source = self.known.sources.last().unwrap().to_string();
         self.tokens.last_mut().unwrap().1 = source;
     }
@@ -1502,7 +1942,7 @@ impl Model {
             let run = self
                 .w
                 .run_action(&page, &app, &call, "add", json!({"name": name}));
-            self.absorb("run app", &run.unwrap().applied.unwrap());
+            self.absorb("run app", ("", None), &run.unwrap().applied.unwrap());
             return;
         }
         let pages = self.pages();
@@ -1588,19 +2028,21 @@ impl Model {
         let mut state = self.state.clone();
         let keys: BTreeSet<&Key> = then.keys().chain(self.state.keys()).collect();
         for key in keys {
-            if !documents.contains(&key.document()) {
+            if !documents.contains(&self.known.document(key)) {
                 continue;
             }
+            let holders = self.known.holders(key);
             match then.get(key) {
                 Some(held) => {
                     state.insert(key.clone(), held.clone());
                 }
-                None if key.lives() => state.get_mut(key).unwrap().gone = true,
+                None if !holders.iter().all(|holder| then.contains_key(holder)) => {}
+                None if key.lives() => {
+                    let held = state.get_mut(key).unwrap();
+                    (held.gone, held.lost) = (true, false);
+                }
                 None => {
-                    let holders = self.known.holders(key);
-                    if holders.iter().all(|holder| then.contains_key(holder)) {
-                        state.remove(key);
-                    }
+                    state.remove(key);
                 }
             }
         }
@@ -1620,7 +2062,7 @@ impl Model {
                 }
             }
         }
-        settle_lost(&mut state);
+        self.settle_lost(&mut state);
         state
     }
 
@@ -1643,13 +2085,19 @@ impl Model {
         let on_page = |seen: Seen| -> Seen {
             let prefix = format!("page/{page}");
             seen.into_iter()
-                .filter(|(key, _)| key.document() == prefix)
+                .filter(|(key, _)| self.known.document(key) == prefix)
                 .collect()
         };
         let preview = observe_page(&mut shown, &page);
         assert_same(&on_page(self.seen(&state)), &on_page(preview));
         match self.w.restore(&owner(), &page, &version.after) {
-            Ok(_) => self.settle(Kind::Restore, state),
+            Ok(done) => {
+                let then = self.acts[to].state.clone();
+                let on_page = |key: &Key| matches!(key, Key::View(on, _) if on == page.as_str());
+                let left = self.waiting(&state, |key| on_page(key) && lives(&then, key));
+                assert_eq!(done.left, left);
+                self.settle(Kind::Restore, state);
+            }
             Err(Error::NoChange) => {
                 self.unrecorded();
                 assert_same(&self.seen(&self.state.clone()), &self.seen(&state));
@@ -1846,9 +2294,10 @@ impl Model {
                     Key::Page(on) | Key::Title(on) | Key::Under(on) | Key::Table(on)
                         | Key::Name(on) | Key::Source(on) | Key::Placed(on) | Key::App(on)
                         if on == id
-                ) || key.document().ends_with(&format!("/{id}"))
+                ) || self.known.document(key).ends_with(&format!("/{id}"))
             };
-            let dropped = !removed && key.lives() && held.gone && gone.contains(&key.document());
+            let dropped =
+                !removed && key.lives() && held.gone && gone.contains(&self.known.document(key));
             if lost.iter().any(of) || dropped {
                 state.remove(key);
             }
@@ -1943,7 +2392,8 @@ impl Model {
     fn tidy(&mut self) {
         self.say("tidy", String::new());
         let known = &self.known;
-        let mut documents = vec![Document::Workspace, Document::Area(self.area.clone())];
+        let mut documents = vec![Document::Workspace];
+        documents.extend(known.areas.iter().cloned().map(Document::Area));
         documents.extend(known.pages.iter().cloned().map(Document::Page));
         documents.extend(known.tables.iter().cloned().map(Document::Table));
         documents.extend(known.sources.iter().cloned().map(Document::Source));
@@ -1997,7 +2447,36 @@ impl Model {
         expected.sort();
         pending.sort();
         assert_eq!(pending, expected, "the review list");
+        self.check_row_pages();
         self.check_links();
+        self.check_search();
+    }
+
+    fn check_search(&mut self) {
+        let shown = shown_words(&self.seen(&self.state));
+        let gone = |(token, _): &&(String, String)| !shown.contains(token);
+        let gone: Vec<String> = self
+            .tokens
+            .iter()
+            .filter(gone)
+            .map(|(token, _)| token.clone())
+            .collect();
+        for token in gone.iter().rev().take(5) {
+            for found in [Found::Page, Found::Table, Found::Text, Found::Row] {
+                let hits = self.w.search(token, found, 5).unwrap();
+                assert!(hits.is_empty(), "hidden {token} {hits:?}");
+            }
+        }
+    }
+
+    fn check_row_pages(&mut self) {
+        for table in self.tables() {
+            for row in self.w.rows(&table, &all()).unwrap().rows {
+                let page = self.w.row_page(&table, &row.id).unwrap();
+                let holds = self.holds_content(page.as_str());
+                assert_eq!(row.page, holds, "the Page of {} in {table}", row.id);
+            }
+        }
     }
 
     fn check_links(&mut self) {
@@ -2015,14 +2494,14 @@ impl Model {
             assert_eq!(count, expected.len(), "Views of {table}");
         }
         let mut readers: BTreeMap<String, BTreeSet<Used>> = BTreeMap::new();
-        for (page, view, _) in self.views(|kind| kind == "Calculation") {
-            let line = &self.state[&Key::Line(page.to_string(), view.to_string())].value;
-            if !line.is_empty() {
-                let (line, block) = (line.clone(), self.block_of(&page, &view));
-                readers
-                    .entry(line)
-                    .or_default()
-                    .insert(Used::Block(page, block));
+        for (key, formula) in self.seen(&self.state) {
+            if let Key::Line(page, view, _) = key
+                && !formula.is_empty()
+            {
+                let (page, view) = (PageId::parse(&page).unwrap(), ViewId::parse(&view).unwrap());
+                let block = self.block_of(&page, &view);
+                let read = readers.entry(formula).or_default();
+                read.insert(Used::Block(page, block));
             }
         }
         for (key, held) in self.seen(&self.state.clone()) {
@@ -2101,7 +2580,8 @@ impl Model {
         match self.dice.below(100) {
             0..=15 => self.write_text(),
             16..=25 => self.write_page(),
-            26..=40 => self.write_table(),
+            26 => self.write_area(),
+            27..=40 => self.write_table(),
             41..=50 => self.write_block(),
             51..=53 => self.write_source(),
             54..=55 => self.write_app(),
@@ -2156,8 +2636,10 @@ fn observe_page(w: &mut Workspace, page: &PageId) -> Seen {
             }
             "Calculation" => {
                 let lines = w.calculation(page, &view.block).unwrap().unwrap().lines;
-                let formulas: Vec<String> = lines.into_iter().map(|line| line.formula).collect();
-                seen.insert(Key::Line(on.clone(), id.clone()), formulas.join(";"));
+                seen.extend(lines.into_iter().map(|line| {
+                    let key = Key::Line(on.clone(), id.clone(), line.id.to_string());
+                    (key, line.formula)
+                }));
             }
             _ => {}
         }
@@ -2201,6 +2683,15 @@ fn values(w: &mut Workspace, page: &PageId, block: &BlockId) -> BTreeMap<String,
             _ => None,
         })
         .collect()
+}
+
+fn shown_words(seen: &Seen) -> String {
+    let words = seen.keys().filter_map(|key| match key {
+        Key::Word(_, _, word) => Some(word.as_str()),
+        _ => None,
+    });
+    let values = seen.values().map(String::as_str);
+    values.chain(words).collect::<Vec<_>>().join(" ")
 }
 
 fn assert_same(expected: &Seen, seen: &Seen) {
