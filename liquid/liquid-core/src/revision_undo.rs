@@ -693,6 +693,16 @@ impl<S: Store> Workspace<S> {
         Ok((turned, lost))
     }
 
+    fn concerned(&mut self, page: &PageId, holder: &Document) -> Result<bool, Error> {
+        let (turned, lost) = match self.turned_views(page) {
+            Err(Error::NotFound) => return Ok(false),
+            found => found?,
+        };
+        let on =
+            |lost: &Connection| matches!(lost, Connection::View { holder: on, .. } if on == holder);
+        Ok(!turned.is_empty() || lost.iter().any(on))
+    }
+
     pub(crate) fn settle_lost(&mut self, page: &PageId) -> Result<Vec<Connection>, Error> {
         let (turned, lost) = self.turned_views(page)?;
         if !turned.is_empty() {
@@ -731,7 +741,10 @@ impl<S: Store> Workspace<S> {
             }
             for page in self.shown_on(holder)? {
                 let document = Document::Page(page.clone());
-                if live.contains(&document) || !self.page_lives(&page)? {
+                if live.contains(&document)
+                    || !self.concerned(&page, holder)?
+                    || !self.page_lives(&page)?
+                {
                     continue;
                 }
                 let before = self.pending_in(&document);

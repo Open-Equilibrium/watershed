@@ -1084,13 +1084,18 @@ impl<S: Store> Workspace<S> {
         if content_purged(action) {
             return Ok(false);
         }
+        let mut unread = None;
         for (document, hash) in &action.changes {
-            let doc = self.held(document)?;
-            if doc.is_none_or(|doc| doc.get_change_meta_by_hash(hash).is_none()) {
-                return Ok(false);
+            match self.held(document) {
+                Ok(doc) => {
+                    if doc.is_none_or(|doc| doc.get_change_meta_by_hash(hash).is_none()) {
+                        return Ok(false);
+                    }
+                }
+                Err(error) => unread = Some(error),
             }
         }
-        Ok(true)
+        unread.map_or(Ok(true), Err)
     }
 
     pub(crate) fn part_of(

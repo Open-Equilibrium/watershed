@@ -479,3 +479,40 @@ fn a_chart_of_a_source_that_cannot_be_reached_stays_out_of_the_way() {
     assert_eq!(w.views(&plan, 0, usize::MAX).unwrap().len(), 1);
     std::fs::remove_file(file).unwrap();
 }
+
+#[test]
+fn a_table_returns_beside_a_page_that_cannot_be_reached_and_no_longer_shows_it() {
+    let mut w = Workspace::create(PersonId::new("benni"), Flaky::default()).unwrap();
+    let (broken, lisbon) = new_page(&mut w);
+    let area = work(&mut w);
+    let table = new_table(&mut w, &area, "Costs");
+    let show = Mutation::AddTableView {
+        page: lisbon.clone(),
+        after: None,
+        table: table.clone(),
+        title: String::new(),
+        tabs: Vec::new(),
+    };
+    let shown = apply(&mut w, show).unwrap();
+    let Some(Created::Block { view, .. }) = shown.created else {
+        panic!("a View")
+    };
+    let page = lisbon.clone();
+    apply(&mut w, Mutation::RemoveView { page, view }).unwrap();
+    apply(&mut w, Mutation::DeleteTable { block: table }).unwrap();
+    w.restore(&owner(), &lisbon, &shown.action).unwrap();
+    let deleted = w.history(None, 2).unwrap().remove(1).id;
+    let mut w = without(w, &broken);
+    let before = w.history(None, 100).unwrap().len();
+    let refused = w.revert(&owner(), std::slice::from_ref(&deleted));
+    assert!(matches!(refused, Err(Error::Storage(_))));
+    assert_eq!(w.history(None, 100).unwrap().len(), before);
+
+    let mut store = w.into_store();
+    store.unreadable = None;
+    let mut w = Workspace::open(store).unwrap();
+    w.purge(&owner(), &Purge::Page(lisbon)).unwrap();
+    let mut w = without(w, &broken);
+    w.undo(&owner()).unwrap().unwrap();
+    assert_eq!(w.tables().unwrap().len(), 1);
+}
