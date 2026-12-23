@@ -23,6 +23,12 @@ impl Accounts {
         let mutation = json!({"operation": "upsert", "instanceId": account, "instance": instance});
         let payload = json!({"patch": {}, "providerInstanceMutation": mutation});
         t3_call(&self.home, "server.updateSettings", payload).await;
+        settle("listed by T3", async || {
+            let config = t3_call(&self.home, "server.getConfig", json!({})).await;
+            let mut providers = config["providers"].as_array().unwrap().iter();
+            providers.find(|p| p["instanceId"] == account).map(drop)
+        })
+        .await;
     }
 
     fn stored(&self, account: &str) -> serde_json::Value {
