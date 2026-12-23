@@ -40,6 +40,7 @@ void main() {
   late FakeGit hostGit;
   late FakeReads reads;
   late SessionState session;
+  late CoreRepository core;
   late WorkspaceState workspace;
   final opened = <String>[];
 
@@ -70,8 +71,8 @@ void main() {
     String? readThrough,
   }) async {
     await tester.binding.setSurfaceSize(const Size(1400, 900));
-    final fake = repositoryWorkspace(tabs: tabs, readThrough: readThrough);
-    workspace = WorkspaceState(fake);
+    core = CoreRepository(tabs: tabs, readThrough: readThrough);
+    workspace = WorkspaceState(core.bridge);
     addTearDown(workspace.dispose);
     session = SessionState(
       FakeAgentHost(git: hostGit)..environment = reads.threadsEnvironment!,
@@ -82,7 +83,7 @@ void main() {
       Scaffold(
         body: RepositoryListPage(
           state: workspace,
-          open: .repository(repositoryArea, repositorySource, list, peek: peek),
+          open: core.page(list: list, peek: peek),
           session: session,
           reads: reads,
           onChangeRepository: () {},
@@ -95,7 +96,7 @@ void main() {
 
   testWidgets('columns that do not fit leave from the end, and the title stays '
       'readable', (tester) async {
-    await pump(tester);
+    await pump(tester, tabs: [sourceTabOf(.pullRequests, 'Open')]);
     for (final (width, last, left) in [
       (1700.0, 'Created', null),
       (1100.0, 'Checks', 'Created'),
@@ -130,7 +131,7 @@ void main() {
     await pump(tester, peek: PullRequestRow(prOf(218, 'Rate limit headers')));
     expect(_peekHeader('#218'), findsOne);
     await tap(tester, find.byTooltip('Close'));
-    workspace.reread(repositorySource);
+    workspace.reread(core.source);
     await tester.pumpAndSettle();
     expectNone(_peek);
   });
@@ -313,11 +314,7 @@ void main() {
     git
       ..issueListing = issuesOf([csv])
       ..issueDetails['97'] = detailOf(summary: csv);
-    await pump(
-      tester,
-      list: .issues,
-      tabs: [sourceTabOf('all', .issues, 'All')],
-    );
+    await pump(tester, list: .issues, tabs: [sourceTabOf(.issues, 'All')]);
     await tap(tester, find.text('CSV export breaks on commas'));
     final field = find.byKey(const Key('issue comment'));
     await tester.ensureVisible(field);
@@ -436,11 +433,7 @@ void main() {
         pullRequest: prOf(218, 'Rate limit headers'),
       ),
     ];
-    await pump(
-      tester,
-      list: .branches,
-      tabs: [sourceTabOf('all', .branches, 'All')],
-    );
+    await pump(tester, list: .branches, tabs: [sourceTabOf(.branches, 'All')]);
     await tap(tester, find.text('feat/rate-limit-headers'));
     expect(_peekHeader('#218'), findsOne);
     await tap(tester, find.text('main').first);
@@ -452,11 +445,7 @@ void main() {
     final csv = issueOf(number: 97, title: 'CSV export breaks on commas');
     git.issueListing = issuesOf([csv]);
     hostGit.issueDetails['97'] = detailOf(summary: csv);
-    await pump(
-      tester,
-      list: .issues,
-      tabs: [sourceTabOf('all', .issues, 'All')],
-    );
+    await pump(tester, list: .issues, tabs: [sourceTabOf(.issues, 'All')]);
     await _hover(tester, 'CSV export breaks on commas');
     await tap(tester, find.byKey(const Key('row menu 97')));
     await tap(tester, find.text('Start thread from this issue'));
@@ -475,11 +464,7 @@ void main() {
         default_: false,
       ),
     ];
-    await pump(
-      tester,
-      list: .branches,
-      tabs: [sourceTabOf('all', .branches, 'All')],
-    );
+    await pump(tester, list: .branches, tabs: [sourceTabOf(.branches, 'All')]);
     session.thread.newWorktree.value = false;
     await tap(tester, find.text('feature'));
     await tap(tester, find.text('Start thread on this branch'));

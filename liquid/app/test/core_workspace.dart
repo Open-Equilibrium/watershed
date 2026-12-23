@@ -75,8 +75,10 @@ class CoreWorkspace() implements CoreCalls {
     ),
   );
 
+  String path(String name) => '${_folder.path}/files/$name';
+
   String file(String name, [List<int> bytes = const []]) =>
-      (File('${_folder.path}/files/$name')
+      (File(path(name))
             ..createSync(recursive: true)
             ..writeAsBytesSync(bytes))
           .path;
@@ -95,6 +97,13 @@ class CoreWorkspace() implements CoreCalls {
     (bridge) =>
         bridge.addSource(area: areas.single.id, path: file(name, bytes)),
   );
+
+  String addRepository(String area, BridgeSourceRepository repository) => now(
+    (bridge) => bridge.addRepositories(area: area, repositories: [repository]),
+  ).single;
+
+  String? readThroughOf(String source) =>
+      now((bridge) => bridge.readThrough(sourceId: source));
 
   T now<T>(Future<T> Function(LiquidWorkspace bridge) ask) =>
       CoreLibrary.instance.now(() => ask(bridge));
