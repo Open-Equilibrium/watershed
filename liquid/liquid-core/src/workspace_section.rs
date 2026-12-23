@@ -4,7 +4,7 @@ use automerge::{AutoCommit, ObjId, ObjType, ReadDoc, Span};
 use crate::markdown::{self, Item, Line};
 use crate::model::{self, BLOCKS, KIND, LANGUAGE, TEXT, TILE, VIEWS};
 use crate::order::Order;
-use crate::section::{self, SectionEdit};
+use crate::section::{self, Gap, SectionEdit};
 use crate::section_value;
 use crate::store::Store;
 use crate::template::Names;
@@ -139,7 +139,7 @@ impl<S: Store> Workspace<S> {
     ) -> Result<(BlockId, ViewId), Error> {
         let (doc, order) = self.page(page)?;
         let (block, view, text) = new_block(doc, order, after, SECTION, None)?;
-        section::write_lines(doc, &text, lines)?;
+        section::write_lines(doc, &text, Gap::default(), lines)?;
         Ok((block, view))
     }
 
@@ -163,24 +163,43 @@ impl<S: Store> Workspace<S> {
         section::edit(doc, &own, &removed)?;
         let mut written = changed(page, &[&shown.block]);
         let mut caret = (shown.block.clone(), view.clone(), at - 1);
-        if let Some(first) = items.first() {
-            let from = section::part(doc, &own, at)?;
-            let to = doc.length(&own);
-            let below: Vec<Span> = doc.spans(&own)?.collect();
-            cut(doc, &own, from)?;
-            let lines_first = matches!(first, Item::Line(_));
-            let mut after = if from > 0 || lines_first {
-                Some(view.clone())
+        let groups: Vec<Vec<Item>> = items
+            .chunk_by(|a, b| matches!((a, b), (Item::Line(_), Item::Line(_))))
+            .map(<[Item]>::to_vec)
+            .collect();
+        let written_lines = |group: Option<&Vec<Item>>| {
+            group.is_some_and(|items| matches!(items[0], Item::Line(_)))
+        };
+        if let Some(last) = groups.len().checked_sub(1) {
+            let gap = section::part(doc, &own, at)?;
+            let rest = (gap.below(), doc.length(&own));
+            let continues = rest.0 < rest.1;
+            let leads = written_lines(groups.first());
+            let own_last = gap.at == 0 && (continues || !leads);
+            let hosted = if own_last { last } else { 0 };
+            let hosts = written_lines(groups.get(hosted));
+            let moved = if continues && !own_last && !(hosts && last == 0) {
+                let spans: Vec<Span> = doc.spans(&own)?.collect();
+                cut(doc, &own, rest.0)?;
+                Some(spans)
             } else {
-                order.above(view).map(|above| above.id.clone())
+                None
             };
-            let mut free = from == 0 || lines_first;
-            let mut open = None;
-            let groups: Vec<&[Item]> = items
-                .chunk_by(|a, b| matches!((a, b), (Item::Line(_), Item::Line(_))))
-                .collect();
+            if gap.empty && !hosts {
+                if gap.at > 0 {
+                    doc.splice_text(&own, gap.at, 1, "")?;
+                } else if continues {
+                    section::drop_first(doc, &own)?;
+                }
+            }
+            let mut after = if own_last {
+                order.above(view).map(|above| above.id.clone())
+            } else {
+                Some(view.clone())
+            };
+            let mut below = None;
             for (index, group) in groups.iter().enumerate() {
-                open = None;
+                below = None;
                 let (block, made, end) = match &group[0] {
                     Item::Code { language, text } => {
                         let made = self.text_block(page, after.as_ref(), Some(language), text)?;
@@ -198,19 +217,21 @@ impl<S: Store> Workspace<S> {
                                 _ => None,
                             })
                             .collect();
-                        let last = index + 1 == groups.len();
-                        let made = if free && (index == 0 || last) {
-                            free = false;
-                            section::write_lines(self.page_doc(page)?, &own, &lines)?;
-                            (shown.block.clone(), view.clone())
+                        let (made, gap) = if index == hosted {
+                            ((shown.block.clone(), view.clone()), gap)
                         } else {
-                            self.lines_section(page, after.as_ref(), &lines)?
+                            let (doc, order) = self.page(page)?;
+                            let made = new_block(doc, order, after.as_ref(), SECTION, None)?;
+                            if index == 0 || index == last {
+                                set_tile(doc, order, &made.1, shown.tile)?;
+                            }
+                            ((made.0, made.1), Gap::default())
                         };
                         let doc = self.page_doc(page)?;
                         let text = text_of(doc, &made.0)?;
-                        let end = doc.length(&text) - 1;
-                        open = Some(text);
-                        (made.0, made.1, end)
+                        let end = section::write_lines(doc, &text, gap, &lines)?;
+                        below = Some(text);
+                        (made.0, made.1, end - 1)
                     }
                 };
                 written
@@ -220,26 +241,20 @@ impl<S: Store> Workspace<S> {
                 caret = (block, made, end);
             }
             let (doc, order) = self.page(page)?;
-            if from < to {
-                let text = match open {
+            if let Some(spans) = moved {
+                let text = match below {
                     Some(text) => text,
-                    None if free => own,
                     None => {
                         let (block, made, text) =
                             new_block(doc, order, after.as_ref(), SECTION, None)?;
+                        set_tile(doc, order, &made, shown.tile)?;
                         written.changed.push(Changed::Block(page.clone(), block));
-                        after = Some(made);
                         text
                     }
                 };
-                section::write_spans(doc, below, (from, to), &text, &Names::default())?;
-            } else if free {
+                section::write_spans(doc, spans, rest, &text, &Names::default())?;
+            } else if own_last && !hosts && !continues {
                 remove(doc, order, &shown)?;
-            }
-            if let Some(last) =
-                after.filter(|last| last != view && shown_section(order, last).is_ok())
-            {
-                set_tile(doc, order, &last, shown.tile)?;
             }
         }
         written.created = Some(Created::Caret {

@@ -1,6 +1,7 @@
 use liquid_core::{
-    AreaId, BlockKind, Created, Found, LeftOut, MarkdownFile, MarkdownItem, MarkdownLine, Mutation,
-    PageId, Paragraph, SectionEdit, TextMark, TextStyle, chat_blocks, chat_task_markers,
+    AreaId, BlockId, BlockKind, Created, Document, Found, LeftOut, MarkdownFile, MarkdownItem,
+    MarkdownLine, MemoryStore, Mutation, PageId, Paragraph, SectionEdit, Store, TextMark,
+    TextStyle, ViewId, Write, chat_blocks, chat_task_markers,
 };
 
 use super::kinds;
@@ -463,4 +464,144 @@ fn pasted_markdown_keeps_its_own_look_and_the_section_the_block_people_link_to()
     let outside = apply(&mut workspace, paste(99, "Lost?"));
     assert_eq!(outside, Err(liquid_core::Error::OutOfRange));
     assert_eq!(workspace.views(&page, 0, usize::MAX).unwrap(), views);
+}
+
+#[test]
+fn markdown_pasted_over_marked_text_keeps_no_mark_of_it() {
+    let (mut workspace, _, page) = private_page("Trip");
+    for (text, starts) in [("Plan now", 1), ("Plan now", 3), ("Plan now then", 7)] {
+        let (block, view) = section(&mut workspace, &page, None, text);
+        let end = text.len() + 1;
+        let mark = |start, end, mark| SectionEdit::Mark { start, end, mark };
+        let marks = Mutation::EditSection {
+            page: page.clone(),
+            block: block.clone(),
+            edits: vec![
+                mark(1, end, TextMark::Bold),
+                mark(1, end, TextMark::Strike),
+                mark(2, 4, TextMark::Code),
+                mark(6, 9, TextMark::Link("https://a.example".into())),
+            ],
+        };
+        apply(&mut workspace, marks).unwrap();
+        for (delete, pasted) in [
+            (0, "New"),
+            (end - starts, "Intro\n```\nls\n```\nOutro"),
+            (0, "- Last"),
+        ] {
+            let paste = Mutation::PasteMarkdown {
+                page: page.clone(),
+                view: view.clone(),
+                at: starts,
+                delete: delete.min(end - starts),
+                text: pasted.into(),
+            };
+            apply(&mut workspace, paste).unwrap();
+            let views = workspace.views(&page, 0, usize::MAX).unwrap();
+            let sections = views.iter().filter(|view| view.kind == BlockKind::Section);
+            let runs: Vec<_> = sections
+                .flat_map(|view| workspace.section(&page, &view.block).unwrap().unwrap())
+                .flat_map(|line| line.runs)
+                .filter(|run| ["New", "Intro", "Outro", "Last"].contains(&run.text.as_str()))
+                .collect();
+            assert!(!runs.is_empty());
+            for run in runs {
+                assert_eq!(run.marks, [], "{} at {starts} of {text}", run.text);
+            }
+            workspace.undo(&owner()).unwrap().unwrap();
+        }
+    }
+}
+
+struct Pasted {
+    at: usize,
+    delete: usize,
+    lines: Vec<String>,
+}
+
+fn pasted_on(store: &MemoryStore, page: &PageId, view: &ViewId, pasted: &Pasted) -> MemoryStore {
+    let mut workspace = Workspace::open(store.clone()).unwrap();
+    let paste = Mutation::PasteMarkdown {
+        page: page.clone(),
+        view: view.clone(),
+        at: pasted.at,
+        delete: pasted.delete,
+        text: pasted.lines.join("\n\n"),
+    };
+    apply(&mut workspace, paste).unwrap();
+    workspace.into_store()
+}
+
+fn merged([into, from]: [&MemoryStore; 2], page: &PageId, block: &BlockId) -> Vec<String> {
+    let document = Document::Page(page.clone());
+    let writes: Vec<Write> = from
+        .clone()
+        .chunks(&document)
+        .unwrap()
+        .into_iter()
+        .map(|chunk| Write::Append {
+            document: document.clone(),
+            chunk,
+        })
+        .collect();
+    let mut store = into.clone();
+    store.migrate(&writes).unwrap();
+    let mut both = Workspace::open(store).unwrap();
+    assert_eq!(texts(&mut both, page).len(), 1);
+    paragraphs(&mut both, page, block).unwrap()
+}
+
+#[test]
+fn lines_two_devices_paste_at_once_both_stay_and_double_no_text_there_was() {
+    let text = "abcd\n\nefgh\nijkl";
+    let mut dice = 7_u64;
+    let mut below = |sides: usize| {
+        dice = dice.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
+        (dice >> 33) as usize % sides
+    };
+    for round in 0..120 {
+        let (mut workspace, _, page) = private_page("Trip");
+        let (block, view) = section(&mut workspace, &page, None, text);
+        let store = workspace.into_store();
+        let mut paste = |device: &str| {
+            let at = 1 + below(text.len() + 1);
+            let most = (text.len() + 2 - at).min(4);
+            Pasted {
+                at,
+                delete: below(2) * below(most),
+                lines: (0..=below(3))
+                    .map(|line| format!("{device}{line}"))
+                    .collect(),
+            }
+        };
+        let mut both = [paste("X"), paste("Y")];
+        if round % 3 == 0 {
+            both[1].at = both[0].at;
+            both[1].delete = 0;
+        }
+        let [desk, laptop] = &both;
+        let [here, there] = [desk, laptop].map(|pasted| pasted_on(&store, &page, &view, pasted));
+        let shown = merged([&here, &there], &page, &block);
+        assert_eq!(shown, merged([&there, &here], &page, &block));
+        let cut = |unit: usize| {
+            let gone = |pasted: &Pasted| (pasted.at..pasted.at + pasted.delete).contains(&unit);
+            both.iter().any(gone)
+        };
+        let left: String = text
+            .char_indices()
+            .filter(|(at, unit)| *unit != '\n' && !cut(at + 1))
+            .map(|(_, unit)| unit)
+            .collect();
+        let all = shown.concat();
+        let kept: String = all.chars().filter(char::is_ascii_lowercase).collect();
+        let place = format!("{shown:?} from {} and {}", desk.at, laptop.at);
+        assert_eq!(kept, left, "{place}");
+        for line in desk.lines.iter().chain(&laptop.lines) {
+            assert_eq!(
+                shown.iter().filter(|text| text.contains(line)).count(),
+                1,
+                "{place}"
+            );
+        }
+    }
 }

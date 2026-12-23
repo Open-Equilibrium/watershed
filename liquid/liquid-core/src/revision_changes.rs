@@ -491,9 +491,10 @@ impl<S: Store> Workspace<S> {
     }
 
     pub fn version_marks(&mut self, page: &PageId, to: &ActionId) -> Result<VersionMarks, Error> {
-        let documents = self.page_documents_at(page, to)?;
+        let action = self.target(to)?;
+        let documents = self.page_documents_at(page, &action)?;
         let heads: std::collections::HashMap<Document, Vec<ChangeHash>> =
-            self.heads_at(&documents, to)?.into_iter().collect();
+            self.heads_at(&documents, &action)?.into_iter().collect();
         let mut marks = VersionMarks::default();
         for document in documents {
             let Some(then) = heads.get(&document) else {

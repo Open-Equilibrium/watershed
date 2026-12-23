@@ -617,8 +617,9 @@ impl<S: Store> Workspace<S> {
             .map(|version| version.action)
             .ok_or_else(|| Error::App(format!("the App has no version v{number}")))?;
         let shown = Document::App(block.clone());
+        let applied = self.target(&action)?;
         let target = self
-            .heads_at(std::slice::from_ref(&shown), &action)?
+            .heads_at(std::slice::from_ref(&shown), &applied)?
             .into_iter()
             .next()
             .map(|(_, heads)| heads)
