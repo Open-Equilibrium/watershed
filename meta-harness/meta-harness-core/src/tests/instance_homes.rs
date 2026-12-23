@@ -7,19 +7,21 @@ use serde_json::{Value, json};
 
 use super::capabilities::approve;
 use super::config::{Fixture, instruction, propose, skill};
-use super::fake_t3::{Fake, fail, ok};
+use super::fake_t3::{Fake, chunk, fail, ok};
 use super::{put, read, until};
 use crate::config::{ApplyReport, BlockState, Blocks, Follows, Homes, Person, sign_out_codex};
 use crate::service::config::Tools;
 use crate::t3::Client;
 
 const LOGIN: &str = "CLAUDE_SECURESTORAGE_CONFIG_DIR";
+const AUTH: &str = "provider.auth.subscribe";
 
 struct Host {
     fixture: Fixture,
     settings: Arc<Mutex<Value>>,
     refuses: Arc<AtomicBool>,
     silent: Arc<AtomicBool>,
+    sign_in: Arc<Mutex<Option<&'static str>>>,
     fake: Fake,
     client: Client,
     homes: Homes,
@@ -36,6 +38,8 @@ impl Host {
         let refuses = Arc::new(AtomicBool::new(false));
         let silent = Arc::new(AtomicBool::new(false));
         let (held, refusing, mute) = (settings.clone(), refuses.clone(), silent.clone());
+        let sign_in: Arc<Mutex<Option<&'static str>>> = Arc::default();
+        let phase = sign_in.clone();
         let fake = Fake::start(move |tag, payload, id| {
             let mut held = held.lock().unwrap();
             let refused = |text| json!({"_tag": "Fail", "error": {"message": text}});
@@ -45,6 +49,12 @@ impl Host {
                 } else {
                     ok(id, json!({"settings": *held}))
                 }];
+            }
+            if tag == AUTH
+                && payload["instanceId"] == "plain"
+                && let Some(phase) = *phase.lock().unwrap()
+            {
+                return vec![chunk(id, vec![json!({"phase": phase, "methods": []})])];
             }
             let mutation = &payload["providerInstanceMutation"];
             if tag != "server.updateSettings" {
@@ -72,6 +82,7 @@ impl Host {
             settings,
             refuses,
             silent,
+            sign_in,
             fake,
         }
     }
@@ -1165,4 +1176,46 @@ fn the_homes_the_service_inherits_are_absolute_and_keep_how_they_are_written() {
     assert_eq!(person(Some(""), Some("")), unset);
     let absolute = here.join("mine").to_string_lossy().into_owned() + "/";
     assert_eq!(person(None, Some(&absolute)).1, Some(absolute));
+}
+
+fn one_account(base: &Accounts) -> Value {
+    json!({"plain": {"driver": "claudeAgent", "config": {"homePath": base.own("c")}}})
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_account_moves_to_its_home_only_once_its_sign_in_has_ended() {
+    let host = Host::new(one_account).await;
+    for phase in ["starting", "waiting", "verifying"] {
+        *host.sign_in.lock().unwrap() = Some(phase);
+        let why = host.push().await.expect("the home waits");
+        assert!(why.contains("sign-in of plain"), "{phase}: {why}");
+        assert!(!host.saved().contains(&"plain".to_owned()), "{phase}");
+    }
+    *host.sign_in.lock().unwrap() = None;
+    assert_eq!(host.push().await, None);
+    assert!(host.saved().contains(&"plain".to_owned()));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_account_counts_as_moved_once_t3_runs_it_from_its_new_home() {
+    let host = Host::new(one_account).await;
+    *host.sign_in.lock().unwrap() = Some("idle");
+    let store = &host.fixture.store;
+    let mut look = std::pin::pin!(host.tools.look(store, &host.homes, &host.client));
+    let saved = until("the new home is saved".to_owned(), || {
+        host.saved().contains(&"plain".to_owned())
+    });
+    tokio::select! {
+        _ = &mut look => panic!("T3 still runs the account from its old home"),
+        () = saved => {}
+    }
+    let early = tokio::time::timeout(Duration::from_millis(200), &mut look).await;
+    assert!(
+        early.is_err(),
+        "T3 still runs the account from its old home"
+    );
+    let fresh = json!({"phase": "idle", "methods": []});
+    host.fake.push(AUTH, vec![fresh]);
+    let done = tokio::time::timeout(Duration::from_secs(5), look).await;
+    assert_eq!(done.expect("the look goes on").homes, None);
 }
