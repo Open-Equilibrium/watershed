@@ -2,6 +2,7 @@
 #![allow(clippy::unwrap_used)]
 
 use std::fs::{self, File};
+use std::io::Read as _;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Output, Stdio};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -39,6 +40,9 @@ struct Running(Child);
 
 impl Drop for Running {
     fn drop(&mut self) {
+        if !matches!(self.0.try_wait(), Ok(None)) {
+            return;
+        }
         let _ = Command::new("/bin/kill")
             .arg(self.0.id().to_string())
             .status();
@@ -79,8 +83,9 @@ fn done(output: &Output) -> String {
 
 impl Home {
     fn new() -> Self {
-        let home = Self(PathBuf::from(format!("/tmp/lqr-{}", std::process::id())));
-        fs::create_dir(&home.0).unwrap();
+        let path = PathBuf::from(format!("/tmp/lqr-{}", std::process::id()));
+        fs::create_dir(&path).unwrap();
+        let home = Self(path);
         for folder in ["Library/Keychains", "Library/Preferences", "tmp"] {
             fs::create_dir_all(home.0.join(folder)).unwrap();
         }
@@ -238,12 +243,22 @@ fn answered(output: &Output) -> Result<Value, Value> {
     }
 }
 
-fn drawing(liquid: &Running) -> Option<u32> {
+fn drawing(liquid: &Running) -> Vec<u32> {
     let found = Command::new("/usr/bin/pgrep")
         .args(["-P", &liquid.0.id().to_string(), "-f", "--", "--render-app"])
         .output()
         .unwrap();
-    String::from_utf8(found.stdout).unwrap().trim().parse().ok()
+    assert!(matches!(found.status.code(), Some(0 | 1)), "{found:?}");
+    let found = String::from_utf8(found.stdout).unwrap();
+    found.lines().map(|line| line.parse().unwrap()).collect()
+}
+
+fn second(liquid: &Running) -> u32 {
+    wait_for("the second process", SOON, || {
+        let found = drawing(liquid);
+        assert!(found.len() < 2, "{found:?}");
+        found.first().copied()
+    })
 }
 
 fn runs(process: u32) -> bool {
@@ -314,7 +329,8 @@ fn a_running_liquid_draws_drafts_in_a_second_process_that_never_outlives_it() {
     let acted = acted.unwrap();
     let opened = home.picture("a.png");
     assert_ne!(closed, opened);
-    assert!(acted["height"].as_i64() >= drawn["height"].as_i64().map(|high| high + 1200));
+    let high = |picture: &Value| picture["height"].as_i64().expect("a height");
+    assert!(high(&acted) >= high(&drawn) + 1200);
     home.call(&["app", "render", draft, "again.png", "--width", "340"])
         .unwrap();
     assert_eq!(home.picture("again.png"), closed, "a step changed the data");
@@ -326,23 +342,39 @@ fn a_running_liquid_draws_drafts_in_a_second_process_that_never_outlives_it() {
 
     let slow = ["app", "render", draft, "b.png", "--wait", "4"];
     let first = home.liq(&slow).spawn().unwrap();
-    wait_for("the second process", SOON, || drawing(&liquid));
-    let second = home.call(&["app", "render", draft, "a.png"]).unwrap_err();
-    assert_eq!(second["code"], "busy");
+    second(&liquid);
+    let refused = home.call(&["app", "render", draft, "a.png"]).unwrap_err();
+    assert_eq!(refused["code"], "busy");
     assert!(home.call(&["status"]).is_ok());
     assert_eq!(home.picture("a.png"), opened);
     answered(&first.wait_with_output().unwrap()).unwrap();
     home.picture("b.png");
-    assert_eq!(drawing(&liquid), None);
+    assert!(drawing(&liquid).is_empty());
 
     let slow = ["app", "render", draft, "a.png", "--wait", "10"];
-    let cut = home.liq(&slow).spawn().unwrap();
-    let second = wait_for("the second process", SOON, || drawing(&liquid));
+    let mut cut = Running(home.liq(&slow).spawn().unwrap());
+    let second = second(&liquid);
     let mut liquid = liquid;
     liquid.0.kill().unwrap();
     liquid.0.wait().unwrap();
     let ended = Instant::now();
-    answered(&cut.wait_with_output().unwrap()).unwrap_err();
+    let status = wait_for("liq to end", Duration::from_secs(5), || {
+        cut.0.try_wait().unwrap()
+    });
+    let mut stdout = Vec::new();
+    cut.0
+        .stdout
+        .take()
+        .unwrap()
+        .read_to_end(&mut stdout)
+        .unwrap();
+    let stderr = Vec::new();
+    answered(&Output {
+        status,
+        stdout,
+        stderr,
+    })
+    .unwrap_err();
     wait_for("the second process to end", Duration::from_secs(5), || {
         (!runs(second)).then_some(())
     });

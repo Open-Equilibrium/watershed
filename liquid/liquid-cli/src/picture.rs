@@ -1,4 +1,5 @@
 use std::fs::{self, File};
+use std::io::{self, Write as _};
 use std::os::unix::fs::MetadataExt;
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
@@ -94,20 +95,74 @@ pub(super) fn target(args: &mut Value) -> Result<PathBuf, Failure> {
 }
 
 pub(super) fn keep(mut response: Response, file: &Path) -> Result<Response, Failure> {
-    let Some(Value::Object(result)) = &mut response.result else {
+    if !response.ok {
         return Ok(response);
-    };
+    }
+    let result = response.result.as_mut().and_then(Value::as_object_mut);
+    let result = result.ok_or_else(|| failed("Liquid sent no picture."))?;
     let picture = result.remove("picture");
     let picture = picture.as_ref().and_then(Value::as_str);
     let bytes = STANDARD
         .decode(picture.ok_or_else(|| failed("Liquid sent no picture."))?)
         .map_err(failed)?;
-    let part = file.with_extension(format!("{}.part", std::process::id()));
-    let kept = fs::write(&part, bytes).and_then(|()| fs::rename(&part, file));
+    let wrong = |error| failed(format!("{}: {error}", file.display()));
+    let (part, mut open) = beside(file).map_err(wrong)?;
+    let kept = open
+        .write_all(&bytes)
+        .and_then(|()| fs::rename(&part, file));
     kept.map_err(|error| {
         let _ = fs::remove_file(&part);
-        failed(format!("{}: {error}", file.display()))
+        wrong(error)
     })?;
     result.insert("file".into(), json!(file));
     Ok(response)
+}
+
+fn beside(file: &Path) -> io::Result<(PathBuf, File)> {
+    let mut turn = 0;
+    loop {
+        let part = file.with_extension(format!("{}.{turn}.part", std::process::id()));
+        match File::create_new(&part) {
+            Err(error) if error.kind() == io::ErrorKind::AlreadyExists && turn < 100 => turn += 1,
+            made => return made.map(|made| (part, made)),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn response(text: &str) -> Response {
+        serde_json::from_str(text).expect("a response")
+    }
+
+    #[test]
+    fn a_picture_replaces_only_its_own_file_and_needs_its_bytes() {
+        let folder = std::env::temp_dir().join(format!("liq-picture-{}", std::process::id()));
+        fs::create_dir(&folder).expect("a new folder");
+        let file = folder.join("a.png");
+        let other = folder.join(format!("a.{}.0.part", std::process::id()));
+        fs::write(&other, "mine").expect("a file");
+        fs::write(&file, "old").expect("a file");
+        for empty in [
+            r#"{"ok":true}"#,
+            r#"{"ok":true,"result":[]}"#,
+            r#"{"ok":true,"result":{}}"#,
+        ] {
+            assert!(keep(response(empty), &file).is_err(), "{empty}");
+        }
+        let refused = r#"{"ok":false,"error":{"code":"busy","error":"b"}}"#;
+        assert!(keep(response(refused), &file).is_ok_and(|kept| !kept.ok));
+        assert_eq!(fs::read(&file).ok(), Some(b"old".to_vec()));
+        keep(
+            response(r#"{"ok":true,"result":{"picture":"cG5n"}}"#),
+            &file,
+        )
+        .expect("kept");
+        assert_eq!(fs::read(&file).ok(), Some(b"png".to_vec()));
+        assert_eq!(fs::read(&other).ok(), Some(b"mine".to_vec()));
+        assert_eq!(fs::read_dir(&folder).map(Iterator::count).ok(), Some(2));
+        fs::remove_dir_all(&folder).expect("removed");
+    }
 }

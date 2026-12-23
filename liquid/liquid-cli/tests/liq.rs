@@ -15,7 +15,7 @@ use std::time::{Duration, Instant};
 use std::{
     fs,
     path::PathBuf,
-    process::{Command, Stdio},
+    process::{Command, Output, Stdio},
 };
 
 struct Home(PathBuf);
@@ -50,11 +50,39 @@ impl Home {
             fs::write(&path, input).unwrap();
             cmd.stdin(fs::File::open(path).unwrap());
         }
-        let out = cmd.env("T3CODE_THREAD_ID", "thread").output().unwrap();
+        let out = bounded(cmd.env("T3CODE_THREAD_ID", "thread"), args);
         let value: Value = serde_json::from_slice(&out.stdout).unwrap();
         assert_eq!(out.status.success(), ok, "{args}: {value}");
         assert_eq!(value["ok"], ok);
         value[if ok { "result" } else { "error" }].clone()
+    }
+}
+
+fn bounded(cmd: &mut Command, args: &str) -> Output {
+    let mut child = cmd.stdout(Stdio::piped()).spawn().unwrap();
+    let mut stdout = child.stdout.take().unwrap();
+    let reading = std::thread::spawn(move || {
+        let mut held = Vec::new();
+        stdout.read_to_end(&mut held).map(|_| held)
+    });
+    let start = Instant::now();
+    let status = loop {
+        if let Some(status) = child.try_wait().unwrap() {
+            break status;
+        }
+        if start.elapsed() >= Duration::from_secs(20) {
+            let _ = child.kill();
+            let _ = child.wait();
+            panic!("blocked on {args}");
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    };
+    let stdout = reading.join().unwrap().unwrap();
+    let stderr = Vec::new();
+    Output {
+        status,
+        stdout,
+        stderr,
     }
 }
 
@@ -139,24 +167,7 @@ fn refusals_and_limits() -> std::io::Result<()> {
     let pipe = home.0.join("pipe.md");
     assert!(Command::new("mkfifo").arg(pipe).status()?.success());
     for path in ["pipe.md", "."] {
-        let mut child = home
-            .liq(&format!("page import {path}"))
-            .env("T3CODE_THREAD_ID", "thread")
-            .stdout(Stdio::piped())
-            .spawn()?;
-        let start = Instant::now();
-        while child.try_wait()?.is_none() {
-            if start.elapsed() >= Duration::from_secs(5) {
-                let _ = child.kill();
-                child.wait()?;
-                panic!("blocked on {path}");
-            }
-            std::thread::sleep(Duration::from_millis(10));
-        }
-        let output = child.wait_with_output()?;
-        assert!(!output.status.success());
-        let reply: Value = serde_json::from_slice(&output.stdout)?;
-        assert_eq!(reply["error"]["code"], "usage");
+        assert_eq!(err(&format!("page import {path}"))["code"], "usage");
     }
     Ok(())
 }
