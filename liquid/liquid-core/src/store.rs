@@ -116,11 +116,15 @@ pub fn check_kept(
     Ok(())
 }
 
+pub const LOOSE_CHUNKS: usize = 50;
+
 pub trait Store {
     fn chunks(&mut self, document: &Document) -> Result<Vec<Vec<u8>>, Error>;
     fn commit(&mut self, commit: &Commit<'_>) -> Result<(), Error>;
     fn clear_log(&mut self) -> Result<(), Error>;
     fn migrate(&mut self, writes: &[Write]) -> Result<(), Error>;
+    fn loose(&mut self) -> Result<Vec<Document>, Error>;
+    fn tidy(&mut self) -> Result<bool, Error>;
     fn history(&mut self, before: Option<&ActionId>, limit: usize) -> Result<Vec<Action>, Error>;
     fn action(&mut self, id: &ActionId) -> Result<Option<Action>, Error>;
     fn actions(&mut self, ids: &[ActionId]) -> Result<Vec<Action>, Error>;
@@ -339,6 +343,18 @@ impl Store for MemoryStore {
 
     fn migrate(&mut self, writes: &[Write]) -> Result<(), Error> {
         self.write_chunks(writes)
+    }
+
+    fn loose(&mut self) -> Result<Vec<Document>, Error> {
+        let loose = self.chunks.iter().filter(|(_, chunks)| {
+            let bytes: usize = chunks.iter().map(Vec::len).sum();
+            chunks.len() > LOOSE_CHUNKS && bytes > chunks[0].len() / 4 * 5
+        });
+        Ok(loose.map(|(document, _)| document.clone()).collect())
+    }
+
+    fn tidy(&mut self) -> Result<bool, Error> {
+        Ok(false)
     }
 
     fn review_ids(&mut self) -> Result<Vec<ActionId>, Error> {

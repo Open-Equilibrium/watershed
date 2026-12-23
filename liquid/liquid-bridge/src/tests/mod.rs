@@ -30,5 +30,6 @@ mod source;
 mod space;
 mod stream;
 mod t3;
+mod tidy;
 mod values;
 mod workspace;

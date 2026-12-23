@@ -67,6 +67,7 @@ mod start;
 mod store;
 mod tab;
 mod text_diff;
+mod tidy;
 mod total;
 mod workspace;
 mod workspace_commit;
@@ -179,9 +180,10 @@ pub use source_repository::Repository;
 pub use source_tab::{SourceFilter, SourceList, SourceTab, SourceTabSetup};
 pub use start::{AssignedRow, Order, Start, StartState};
 pub use store::{
-    Commit, KeptKind, MAX_ARMED, MAX_KEPT_ROWS, MemoryStore, Store, Write, check_kept,
+    Commit, KeptKind, LOOSE_CHUNKS, MAX_ARMED, MAX_KEPT_ROWS, MemoryStore, Store, Write, check_kept,
 };
 pub use tab::{Layout, MAX_TABS, Tab, TabSetup};
+pub use tidy::{LooseDocument, PackedDocument};
 pub use total::{FieldTotal, Total};
 pub use workspace::{MAX_DEVICE_KEY, MAX_DEVICE_VALUE, MAX_DEVICE_VALUES, Workspace};
 pub use workspace_markdown::{

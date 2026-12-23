@@ -187,7 +187,9 @@ impl LiquidWorkspace {
         let mut workspace = opened.map_err(message)?;
         end_creation(dir)?;
         workspace.set_app_runtime_source(runtime);
-        Ok(Self::around(Inner::new(workspace, Some(lock)), false))
+        let opened = Self::around(Inner::new(workspace, Some(lock)), false);
+        crate::tidy::start(&opened.inner).ok();
+        Ok(opened)
     }
 
     pub(crate) fn version(documents: Vec<(Document, Vec<u8>)>) -> Result<LiquidWorkspace, String> {

@@ -1,5 +1,6 @@
 #![allow(clippy::unwrap_used)]
 mod common;
+mod tidy;
 
 use common::{KEY, Replica, apply, create, edit, owner, page, section};
 use liquid_core::{

@@ -49,6 +49,18 @@ impl Store for Replica {
         }
     }
 
+    fn loose(&mut self) -> Result<Vec<Document>, Error> {
+        each!(self, store => store.loose())
+    }
+
+    fn tidy(&mut self) -> Result<bool, Error> {
+        match self {
+            Self::Disk(store) => store.tidy(),
+            Self::Version(_) => Ok(false),
+            Self::Closed => Err(closed()),
+        }
+    }
+
     fn history(&mut self, before: Option<&ActionId>, limit: usize) -> Result<Vec<Action>, Error> {
         each!(self, store => store.history(before, limit))
     }

@@ -79,6 +79,7 @@ mod history_entries;
 mod review_marks;
 mod start;
 mod table_index;
+mod tidy;
 mod wander;
 
 #[derive(Default)]
@@ -139,6 +140,15 @@ impl Store for Flaky {
     fn migrate(&mut self, writes: &[crate::Write]) -> Result<(), Error> {
         self.write()?;
         self.inner.migrate(writes)
+    }
+
+    fn loose(&mut self) -> Result<Vec<Document>, Error> {
+        self.inner.loose()
+    }
+
+    fn tidy(&mut self) -> Result<bool, Error> {
+        self.write()?;
+        self.inner.tidy()
     }
 
     fn history(&mut self, before: Option<&ActionId>, limit: usize) -> Result<Vec<Action>, Error> {

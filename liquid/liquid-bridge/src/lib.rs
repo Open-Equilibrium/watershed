@@ -23,6 +23,7 @@ mod state;
 mod stream;
 mod subscriptions;
 mod threads;
+mod tidy;
 
 #[cfg(test)]
 mod tests;
