@@ -1,3 +1,4 @@
+use flutter_rust_bridge::frb;
 use liquid_core::{
     chat_blocks, chat_task_markers, markdown_of as copied, pasted_markdown as pasted,
 };
@@ -37,6 +38,7 @@ pub enum BridgePastedKind {
     Image,
 }
 
+#[frb]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgePasted {
     pub kind: BridgePastedKind,
@@ -44,6 +46,8 @@ pub struct BridgePasted {
     pub language: String,
     pub text: String,
     pub source: Option<String>,
+    #[frb(default = true)]
+    pub closed: bool,
 }
 
 #[flutter_rust_bridge::frb(sync)]

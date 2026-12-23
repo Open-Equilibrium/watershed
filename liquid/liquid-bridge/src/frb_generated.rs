@@ -34,7 +34,7 @@ use crate::api::private_text::*;
 use crate::api::replica::*;
 use crate::api::session::*;
 use flutter_rust_bridge::for_generated::byteorder::{NativeEndian, ReadBytesExt, WriteBytesExt};
-use flutter_rust_bridge::for_generated::{Lifetimeable, Lockable, transform_result_dco};
+use flutter_rust_bridge::for_generated::{transform_result_dco, Lifetimeable, Lockable};
 use flutter_rust_bridge::{Handler, IntoIntoDart};
 
 // Section: boilerplate
@@ -28410,12 +28410,14 @@ impl SseDecode for crate::api::markdown::BridgePasted {
         let mut var_language = <String>::sse_decode(deserializer);
         let mut var_text = <String>::sse_decode(deserializer);
         let mut var_source = <Option<String>>::sse_decode(deserializer);
+        let mut var_closed = <bool>::sse_decode(deserializer);
         return crate::api::markdown::BridgePasted {
             kind: var_kind,
             paragraph: var_paragraph,
             language: var_language,
             text: var_text,
             source: var_source,
+            closed: var_closed,
         };
     }
 }
@@ -46314,6 +46316,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::markdown::BridgePasted {
             self.language.into_into_dart().into_dart(),
             self.text.into_into_dart().into_dart(),
             self.source.into_into_dart().into_dart(),
+            self.closed.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -56149,6 +56152,7 @@ impl SseEncode for crate::api::markdown::BridgePasted {
         <String>::sse_encode(self.language, serializer);
         <String>::sse_encode(self.text, serializer);
         <Option<String>>::sse_encode(self.source, serializer);
+        <bool>::sse_encode(self.closed, serializer);
     }
 }
 
@@ -62977,7 +62981,7 @@ mod io {
     use flutter_rust_bridge::for_generated::byteorder::{
         NativeEndian, ReadBytesExt, WriteBytesExt,
     };
-    use flutter_rust_bridge::for_generated::{Lifetimeable, Lockable, transform_result_dco};
+    use flutter_rust_bridge::for_generated::{transform_result_dco, Lifetimeable, Lockable};
     use flutter_rust_bridge::{Handler, IntoIntoDart};
 
     // Section: boilerplate

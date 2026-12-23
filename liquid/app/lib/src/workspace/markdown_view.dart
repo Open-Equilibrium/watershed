@@ -103,7 +103,6 @@ class const MarkdownView({
   final ValueGetter<ValueChanged<String>?>? askAside,
   final Widget Function(List<MarkdownPicture> pictures, int index)? picture,
   final bool runnable = false,
-  final bool streaming = false,
 }) extends StatefulWidget {
   @override
   State<MarkdownView> createState() => _MarkdownViewState();
@@ -275,11 +274,7 @@ class _MarkdownViewState() extends State<MarkdownView> {
                     },
                   ),
                 ),
-                BridgePastedKind.code => _code(
-                  ws,
-                  item,
-                  closed: index < items.length - 1 || endsInFence(widget.text),
-                ),
+                BridgePastedKind.code => _code(ws, item),
                 BridgePastedKind.image when _onWeb(item.source ?? '') =>
                   _pictureText(ws, item.source!, item.text, web: true),
                 BridgePastedKind.image => _picture(ws, pictures, picture++),
@@ -354,7 +349,7 @@ class _MarkdownViewState() extends State<MarkdownView> {
     );
   }
 
-  Widget _code(WsPalette ws, BridgePasted item, {required bool closed}) {
+  Widget _code(WsPalette ws, BridgePasted item) {
     final code = _marks.text(
       highlight(context, item.text, language: item.language),
       style: const TextStyle(
@@ -364,7 +359,7 @@ class _MarkdownViewState() extends State<MarkdownView> {
     );
     if (!widget.chat) return _framed(ws, code);
     if (item.language == 'mermaid' &&
-        (closed || !widget.streaming) &&
+        item.closed &&
         item.text.trim().isNotEmpty) {
       return ChatDiagram(
         source: item.text,
@@ -378,7 +373,7 @@ class _MarkdownViewState() extends State<MarkdownView> {
       ChatCode(
         code: item.text,
         language: item.language,
-        runnable: widget.runnable && closed,
+        runnable: widget.runnable && item.closed,
         child: code,
       ),
     );

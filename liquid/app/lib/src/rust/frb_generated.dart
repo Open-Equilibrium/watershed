@@ -24475,14 +24475,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   BridgePasted dco_decode_bridge_pasted(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 5)
-      throw Exception('unexpected arr length: expect 5 but see ${arr.length}');
+    if (arr.length != 6)
+      throw Exception('unexpected arr length: expect 6 but see ${arr.length}');
     return BridgePasted(
       kind: dco_decode_bridge_pasted_kind(arr[0]),
       paragraph: dco_decode_bridge_paragraph(arr[1]),
       language: dco_decode_String(arr[2]),
       text: dco_decode_String(arr[3]),
       source: dco_decode_opt_String(arr[4]),
+      closed: dco_decode_bool(arr[5]),
     );
   }
 
@@ -35924,12 +35925,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_language = sse_decode_String(deserializer);
     var var_text = sse_decode_String(deserializer);
     var var_source = sse_decode_opt_String(deserializer);
+    var var_closed = sse_decode_bool(deserializer);
     return BridgePasted(
       kind: var_kind,
       paragraph: var_paragraph,
       language: var_language,
       text: var_text,
       source: var_source,
+      closed: var_closed,
     );
   }
 
@@ -49518,6 +49521,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_String(self.language, serializer);
     sse_encode_String(self.text, serializer);
     sse_encode_opt_String(self.source, serializer);
+    sse_encode_bool(self.closed, serializer);
   }
 
   @protected

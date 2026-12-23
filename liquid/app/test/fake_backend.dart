@@ -3437,7 +3437,7 @@ List<BridgePasted> plainMarkdown(String text, bool ours) {
     table.clear();
   }
 
-  void flushCode() {
+  void flushCode({required bool closed}) {
     pasted.add(
       BridgePasted(
         kind: .code,
@@ -3449,6 +3449,7 @@ List<BridgePasted> plainMarkdown(String text, bool ours) {
         ),
         language: language,
         text: code.join('\n'),
+        closed: closed,
       ),
     );
     code.clear();
@@ -3479,7 +3480,7 @@ List<BridgePasted> plainMarkdown(String text, bool ours) {
     }
     flushTable();
     if (text.startsWith('```')) {
-      if (fenced) flushCode();
+      if (fenced) flushCode(closed: true);
       if (!fenced) language = text.substring(3).trim();
       fenced = !fenced;
     } else if (fenced) {
@@ -3512,7 +3513,7 @@ List<BridgePasted> plainMarkdown(String text, bool ours) {
       pasted.add(line(text, .paragraph));
     }
   }
-  if (fenced) flushCode();
+  if (fenced) flushCode(closed: false);
   flushTable();
   return pasted;
 }

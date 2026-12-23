@@ -24,9 +24,6 @@ class const ChatCodeScope({
 
 final _shell = RegExp(r'^(?:sh|bash|zsh|fish|shell|powershell|pwsh)$');
 final _hidden = RegExp(r'[\p{Cc}\p{Cf}]', unicode: true);
-final _fence = RegExp(r'(?:^|\n)[ \t>]*(?:`{3,}|~{3,})[ \t]*$');
-
-bool endsInFence(String markdown) => _fence.hasMatch(markdown.trimRight());
 
 String? shellCommand(String language, String code) {
   final command = code.trim();
