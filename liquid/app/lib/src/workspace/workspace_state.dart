@@ -58,6 +58,10 @@ String conflictOf(BridgeReverted reverted) => switch (reverted.laterTitle) {
     'It cannot be reverted cleanly: a later change touched the same thing.',
 };
 
+String leftOf(int values) => values == 1
+    ? '1 value was changed since and stays.'
+    : '$values values were changed since and stay.';
+
 BridgeMutation mutation(
   BridgeMutationKind kind, {
   String? area,
@@ -557,6 +561,7 @@ class WorkspaceState(
       reportConflict(reverted);
     } else if (!reverted.conflict) {
       rowAgents?.reverted(actions);
+      if (reverted.left > 0) inform(leftOf(reverted.left));
     }
     return reverted;
   }
