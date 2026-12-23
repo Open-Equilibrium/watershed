@@ -32,7 +32,10 @@ List<double> numbers(String text) => [
   for (final part in text.trim().split(RegExp(r'[\s,]+'))) number(part, .nan),
 ];
 
-double resolve(Object? value, double basis, [double fallback = 0]) {
+double resolve(Object? value, double basis, [double fallback = 0]) =>
+    number(_resolved(value, basis, fallback), fallback);
+
+double _resolved(Object? value, double basis, double fallback) {
   switch (value) {
     case num():
       return value.toDouble();

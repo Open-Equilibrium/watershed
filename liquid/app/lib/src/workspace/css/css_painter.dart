@@ -18,6 +18,7 @@ import 'css_space.dart';
 import 'css_style.dart';
 import 'css_svg.dart';
 import 'css_svg_effects.dart';
+import 'css_transform.dart';
 import 'css_value.dart';
 
 final class ScenePainter(final ContentPainter content) {
@@ -48,7 +49,7 @@ final class ScenePainter(final ContentPainter content) {
     if (turnedAway(box)) return;
     final matrix = boxMatrix(box);
     if (matrix == null) return _effects(context, at, box);
-    if (matrix.determinant().abs() < 1e-9) return;
+    if (!inverts(matrix)) return;
     context.pushTransform(
       box.heavy,
       at + seated(box),

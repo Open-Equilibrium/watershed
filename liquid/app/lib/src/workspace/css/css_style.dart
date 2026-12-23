@@ -835,9 +835,11 @@ final class CssStyle(final Json map) {
       ..multiply(matrixOf(list('scale'), size))
       ..multiply(matrixOf(list('transform'), size));
     evened(turned);
-    return .translationValues(origin.dx, origin.dy, near)
-      ..multiply(turned)
-      ..translateByDouble(-origin.dx, -origin.dy, -near, 1);
+    return finite(
+      .translationValues(origin.dx, origin.dy, near)
+        ..multiply(turned)
+        ..translateByDouble(-origin.dx, -origin.dy, -near, 1),
+    );
   }
 }
 

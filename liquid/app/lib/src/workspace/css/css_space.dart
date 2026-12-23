@@ -8,6 +8,7 @@ import 'package:vector_math/vector_math_64.dart' show Matrix4, Vector3, Vector4;
 import 'css_box.dart';
 import 'css_ink.dart';
 import 'css_limits.dart';
+import 'css_transform.dart';
 import 'css_value.dart';
 
 Matrix4? _own(Box box) {
@@ -31,7 +32,7 @@ Matrix4? _own(Box box) {
         ..translateByDouble(-at.dx, -at.dy, 0, 1),
     );
   }
-  return matrix;
+  return finite(matrix);
 }
 
 Matrix4 _flat(Matrix4 matrix) => matrix.clone()..setRow(2, Vector4(0, 0, 1, 0));
@@ -80,9 +81,11 @@ Matrix4 _placed(Box box) {
   if (!inSpace(box)) return own;
   final parent = box.parent!;
   final by = box.global - parent.global;
-  return _placed(parent)
-    ..translateByDouble(by.dx, by.dy, 0, 1)
-    ..multiply(own);
+  return finite(
+    _placed(parent)
+      ..translateByDouble(by.dx, by.dy, 0, 1)
+      ..multiply(own),
+  );
 }
 
 Matrix4 spaceMatrix(Box box) => _flat(_placed(box));
@@ -162,7 +165,10 @@ Vector4 _deepPoint(Matrix4 matrix, Offset at) {
 List<Plane> planesOf(Box root) {
   final found = <Plane>[];
   void visit(Box box) {
-    if (box.style.deepens || !turnedAway(box)) found.add(.of(box));
+    if (box.style.deepens || !turnedAway(box)) {
+      final plane = Plane.of(box);
+      if (inverts(plane.matrix)) found.add(plane);
+    }
     if (!box.style.deepens) return;
     box.layers.where((layer) => identical(layer.parent, box)).forEach(visit);
   }

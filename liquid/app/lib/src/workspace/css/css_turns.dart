@@ -138,7 +138,7 @@ List<Object?>? _still(List<Object?> part) => switch (part.first) {
   'scale' => const ['scale', 1, 1, 1],
   'skew' => const ['skew', 0, 0],
   'rotate' => ['rotate', part[1], part[2], part[3], 0],
-  'perspective' => const ['perspective', double.infinity],
+  'perspective' => const ['perspective', null],
   _ => null,
 };
 
@@ -155,11 +155,13 @@ List<Object?>? _step(List<Object?> from, List<Object?> to, double t) {
       }
       return [...axis.take(4), lerpValue(turn, to.last, t)];
     case 'perspective':
-      final back = (1 - t) / number(from[1]) + t / number(to[1]);
-      return ['perspective', 1 / back];
+      final near = _nearness(from[1]) * (1 - t) + _nearness(to[1]) * t;
+      return ['perspective', near > 0 && (1 / near).isFinite ? 1 / near : null];
   }
   return null;
 }
+
+double _nearness(Object? depth) => depth == null ? 0 : 1 / number(depth);
 
 int _depth(List<Object?> parts) => parts.fold(0, (deep, part) {
   final own = (part! as List).first == 'between'

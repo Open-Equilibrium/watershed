@@ -7,6 +7,7 @@ import 'package:vector_math/vector_math_64.dart' show Matrix4;
 import 'css_box.dart';
 import 'css_lines.dart';
 import 'css_space.dart';
+import 'css_transform.dart';
 import 'css_value.dart';
 
 bool pinned(Box box) =>
@@ -137,12 +138,14 @@ Offset stuck(Box box) {
   );
 }
 
-Offset? unmapped(Matrix4 matrix, Offset at) => switch (Matrix4.tryInvert(
-  PointerEvent.removePerspectiveTransform(matrix),
-)) {
-  final inverse? => MatrixUtils.transformPoint(inverse, at),
-  null => null,
-};
+Offset? unmapped(Matrix4 matrix, Offset at) {
+  if (!inverts(matrix)) return null;
+  final flat = PointerEvent.removePerspectiveTransform(matrix);
+  return switch (Matrix4.tryInvert(flat)) {
+    final inverse? => MatrixUtils.transformPoint(inverse, at),
+    null => null,
+  };
+}
 
 Matrix4 placeOf(Box root, Box box) {
   final chain = <Box>[];
@@ -170,7 +173,7 @@ Matrix4 placeOf(Box root, Box box) {
     if (own != null) matrix.multiply(own);
   }
   final by = box.global - from + column(box);
-  return matrix..translateByDouble(by.dx, by.dy, 0, 1);
+  return finite(matrix..translateByDouble(by.dx, by.dy, 0, 1));
 }
 
 Offset localTo(Box root, Box box, Offset at) =>

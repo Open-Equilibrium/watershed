@@ -33,7 +33,7 @@ Matrix4 matrixOf(List<Object?> functions, Size size) {
             ..setEntry(0, 1, math.tan(turn(1)))
             ..setEntry(1, 0, math.tan(turn(2))),
         );
-      case 'perspective':
+      case 'perspective' when part[1] != null:
         matrix.multiply(Matrix4.identity()..setEntry(3, 2, -1 / at(1)));
       case 'between':
         final (from, to) = (
@@ -47,6 +47,15 @@ Matrix4 matrixOf(List<Object?> functions, Size size) {
   }
   return matrix;
 }
+
+const _widest = 3.4e38;
+
+Matrix4 finite(Matrix4 matrix) =>
+    matrix.storage.every((value) => value.abs() < _widest)
+    ? matrix
+    : .diagonal3Values(0, 0, 1);
+
+bool inverts(Matrix4 matrix) => matrix.determinant().abs() >= 1e-9;
 
 Matrix4 _spun(Vector3 axis, double turn) =>
     evened(.identity()..rotate(axis, turn));
@@ -107,5 +116,5 @@ Matrix4 attributeMatrix(String text) {
         );
     }
   }
-  return matrix;
+  return finite(matrix);
 }

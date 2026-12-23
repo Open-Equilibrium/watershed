@@ -374,3 +374,21 @@
   <div className="row v7" />
   <div className="row v8" />
 </div>
+
+=== depth-that-ends-in-none at=0,130,260,520,900 paint=5
+.page { padding: 60px; } .page > div { width: 60px; height: 80px; margin-bottom: 20px; background: #369; animation: flip 520ms linear both; }
+.page > .b { animation-timing-function: cubic-bezier(0.2, 0.8, 0.3, 1); } .page > .c { animation-timing-function: cubic-bezier(0.3, 1.6, 0.6, 1.4); } .page > .d { animation-direction: reverse; }
+@keyframes flip { from { transform: perspective(400px) rotateX(-80deg); opacity: 0.2; } to { transform: none; opacity: 1; } }
+---
+<div className="page"><div /><div className="b" /><div className="c" /><div className="d" /></div>
+
+=== turns-that-end-flat at=0,130,260,390,520,900 paint=5
+.page { display: grid; grid-template-columns: repeat(5, 60px); gap: 20px; padding: 60px; } .page > div { height: 50px; background: #369; animation: small 520ms linear both; }
+.page > .turn { animation-name: turn; } .page > .far { animation-name: far; } .page > .deep { animation-name: deep; transform-style: preserve-3d; } .deep > i { display: block; width: 30px; height: 30px; background: #c60; transform: translateZ(20px); }
+.b { animation-timing-function: cubic-bezier(0.2, 0.8, 0.3, 1) !important; } .c { animation-timing-function: cubic-bezier(0.3, 1.6, 0.6, 1.4) !important; } .d { animation-timing-function: cubic-bezier(0.4, -0.6, 0.7, -0.4) !important; } .e { animation-direction: reverse !important; animation-timing-function: cubic-bezier(0.3, 1.6, 0.6, 1.4) !important; }
+@keyframes small { from { transform: none; } to { transform: scale(0); } }
+@keyframes turn { from { transform: rotateY(0deg); } to { transform: rotateY(90deg); } }
+@keyframes far { from { transform: none; } to { transform: perspective(200px) rotateY(30deg); } }
+@keyframes deep { from { transform: perspective(300px) rotateY(20deg); } to { transform: perspective(300px) rotateY(90deg); } }
+---
+<div className="page"><div className="a" /><div className="b" /><div className="c" /><div className="d" /><div className="e" /><div className="turn a" /><div className="turn b" /><div className="turn c" /><div className="turn d" /><div className="turn e" /><div className="far a" /><div className="far b" /><div className="far c" /><div className="far d" /><div className="far e" /><div className="deep a"><i /></div><div className="deep b"><i /></div><div className="deep c"><i /></div><div className="deep d"><i /></div><div className="deep e"><i /></div></div>
