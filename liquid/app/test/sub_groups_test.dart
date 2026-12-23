@@ -1,4 +1,3 @@
-import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/database.dart';
@@ -322,7 +321,7 @@ void main() {
     expectOne(inside(heads, find.text('In progress')));
     expect(subs, findsNWidgets(4));
     final grip = find.byKey(const Key('row menu button'));
-    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    final mouse = await tester.createGesture(kind: .mouse);
     await mouse.addPointer(location: const Offset(1300, 850));
     addTearDown(mouse.removePointer);
     await mouse.moveTo(tester.getCenter(find.text('Broken icon')));
