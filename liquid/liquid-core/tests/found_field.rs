@@ -127,7 +127,6 @@ fn an_equals_sign_first_makes_a_formula_for_every_row() {
     s.typed(0, "7").unwrap();
     assert!(s.typed(0, "= Amount * (").is_err());
     assert_eq!(s.kind(0, "= Amount * 2"), Some(FieldKind::Formula));
-    assert_eq!(s.read().formula, "Amount * 2");
     let rows = s.w.rows(&s.table, &all()).unwrap().rows;
     assert!(rows.iter().all(|row| row.cell(&s.field).is_none()));
     assert!(
@@ -139,6 +138,26 @@ fn an_equals_sign_first_makes_a_formula_for_every_row() {
 
     s.typed(1, "8").unwrap();
     assert_eq!(s.kind(0, "= Amount * 2"), Some(FieldKind::Text));
+}
+
+#[test]
+fn a_typed_formula_finds_the_fields_it_names() {
+    let mut s = sheet();
+    let table = s.table.clone();
+    let amount = field(&mut s.w, &table, "Net amount", FieldKind::Number);
+    let sum = field(&mut s.w, &table, "Sum", FieldKind::Number);
+    for (typed, kept) in [
+        ("= net AMOUNT*2", format!("{{{amount}}}*2")),
+        (
+            "=SUM(Net amount, Sum)",
+            format!("SUM({{{amount}}}, {{{sum}}})"),
+        ),
+        ("= \"Net amount\" & Sums", "\"Net amount\" & Sums".into()),
+    ] {
+        assert_eq!(s.kind(0, typed), Some(FieldKind::Formula));
+        assert_eq!(s.read().formula, kept);
+        s.w.undo(&owner()).unwrap();
+    }
 }
 
 #[test]

@@ -61,6 +61,59 @@ fn read_as(given: &Given, found: &FoundKind, region: &Region) -> Option<Cell> {
     }
 }
 
+fn starts_with(text: &[char], name: &str) -> Option<usize> {
+    let mut length = 0;
+    for letter in name.chars() {
+        let same = text.get(length)?.to_lowercase().eq(letter.to_lowercase());
+        same.then(|| length += 1)?;
+    }
+    let ends = text.get(length).is_none_or(|next| !in_word(*next));
+    (length > 0 && ends).then_some(length)
+}
+
+fn in_word(letter: char) -> bool {
+    letter.is_alphanumeric() || letter == '_'
+}
+
+fn with_fields(formula: &str, fields: &[Field], own: &FieldId) -> String {
+    let named = |field: &&Field| {
+        let name = field.name.trim();
+        field.id != *own && name.parse::<f64>().is_err() && !name.is_empty()
+    };
+    let mut fields: Vec<&Field> = fields.iter().filter(named).collect();
+    fields.sort_by_key(|field| std::cmp::Reverse(field.name.trim().chars().count()));
+    let text: Vec<char> = formula.trim().chars().collect();
+    let mut made = String::new();
+    let mut at = 0;
+    while let Some(&letter) = text.get(at) {
+        let closing = match letter {
+            '"' => Some('"'),
+            '{' => Some('}'),
+            _ => None,
+        };
+        let kept = if let Some(closing) = closing {
+            let rest = text[at + 1..].iter().position(|next| *next == closing);
+            rest.map_or(text.len() - at, |rest| rest + 2)
+        } else {
+            let found = fields.iter().find_map(|field| {
+                let length = starts_with(&text[at..], field.name.trim())?;
+                let mut after = text[at + length..].iter().filter(|next| **next != ' ');
+                (after.next() != Some(&'(')).then_some((length, &field.id))
+            });
+            if let Some((length, field)) = found {
+                made.push_str(&format!("{{{}}}", field.as_str()));
+                at += length;
+                continue;
+            }
+            let word = text[at..].iter().take_while(|next| in_word(**next)).count();
+            word.max(1)
+        };
+        made.extend(&text[at..at + kept]);
+        at += kept;
+    }
+    made
+}
+
 impl<S: Store> Workspace<S> {
     pub fn add_found_field(
         &mut self,
@@ -158,7 +211,7 @@ impl<S: Store> Workspace<S> {
         let (change, cell) = match (text, typed.text.trim_start().strip_prefix('=')) {
             (None, _) => (None, Cell::Empty),
             (Some(_), Some(formula)) if others.is_empty() => {
-                let formula = formula.trim().to_owned();
+                let formula = with_fields(formula, &database.fields, &field.id);
                 let change = change_of(field, FieldKind::Formula.into(), formula);
                 (Some(change), Cell::Empty)
             }
