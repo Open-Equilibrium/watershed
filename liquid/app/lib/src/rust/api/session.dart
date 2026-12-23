@@ -12,6 +12,7 @@ import 'capability_sets.dart';
 import 'command_output.dart';
 import 'details.dart';
 import 'events.dart';
+import 'file_database.dart';
 import 'files.dart';
 import 'git.dart';
 import 'github.dart';
@@ -652,6 +653,8 @@ abstract class AgentSession implements RustOpaqueInterface {
 
   Future<String> exportRecord({required String host, required String day});
 
+  Future<FileDatabase> fileDatabase({required String path});
+
   Future<BridgeFileAsset> fileMedia({required String path});
 
   Future<String> fileMediaSave({required String path});
@@ -659,6 +662,12 @@ abstract class AgentSession implements RustOpaqueInterface {
   Future<BridgeFileShell> fileShell();
 
   Future<BridgeFileAsset> filesAsset({required String path});
+
+  Future<BridgeFilePart> filesAssetPart({
+    required String path,
+    required PlatformInt64 offset,
+    required int length,
+  });
 
   Future<BridgeFileListing> filesList({String? directory});
 

@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
+import '../browser/end_page.dart';
 import 'sealed_navigation.dart';
 
 const _policy =
@@ -40,7 +41,7 @@ class const _ArtifactView({
 
 class _ArtifactViewState() extends State<_ArtifactView> {
   var _loaded = false;
-  final _controller = WebViewController();
+  final _controller = openPage();
 
   @override
   void initState() {
@@ -58,6 +59,12 @@ class _ArtifactViewState() extends State<_ArtifactView> {
       ),
     );
     await _controller.loadHtmlString(artifactDocument(widget.page));
+  }
+
+  @override
+  void dispose() {
+    unawaited(endPage(_controller));
+    super.dispose();
   }
 
   @override

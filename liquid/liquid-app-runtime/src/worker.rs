@@ -2,6 +2,8 @@ use crate::{
     AppError, AppErrorKind, BUILD_CACHE_BYTES, Confinement,
     bridge::Channel,
     cache::BuildCache,
+    database::DATABASE_FLAG,
+    database_worker,
     engine::Engine,
     error::worker,
     protocol::{Request, Response},
@@ -59,7 +61,13 @@ pub fn worker_main(args: impl IntoIterator<Item = String>) -> ExitCode {
         );
         return ExitCode::from(2);
     }
-    match serve(io::stdin().lock(), io::stdout().lock()) {
+    let served = match args.next().as_deref() {
+        Some(DATABASE_FLAG) => {
+            database_worker::serve(&mut io::stdin().lock(), &mut io::stdout().lock())
+        }
+        _ => serve(io::stdin().lock(), io::stdout().lock()),
+    };
+    match served {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
             eprintln!("liquid-app-worker: {error}");

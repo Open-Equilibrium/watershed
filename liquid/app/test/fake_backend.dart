@@ -12,6 +12,7 @@ import 'package:liquid/src/rust/api/host_settings.dart';
 import 'package:liquid/src/rust/api/attachments.dart';
 import 'package:liquid/src/rust/api/details.dart';
 import 'package:liquid/src/rust/api/events.dart';
+import 'package:liquid/src/rust/api/file_database.dart';
 import 'package:liquid/src/rust/api/files.dart';
 import 'package:liquid/src/rust/api/git.dart';
 import 'package:liquid/src/rust/api/github.dart';
@@ -2229,6 +2230,32 @@ class FakeSession({@override var String id = 'thread-1'})
     return asset;
   }
 
+  var refusesParts = false;
+
+  @override
+  Future<BridgeFilePart> readAssetPart(
+    String path,
+    int offset,
+    int length,
+  ) async {
+    calls.add('read part $path $offset+$length');
+    final bytes = assets[path]?.bytes;
+    if (bytes == null || refusesParts) throw 'no parts';
+    return BridgeFilePart(
+      size: bytes.length,
+      bytes: .sublistView(bytes, offset, offset + length),
+    );
+  }
+
+  final databases = <String, FakeDatabase>{};
+
+  @override
+  Future<FileDatabase> openDatabase(String path) async {
+    calls.add('open database $path');
+    await hook('database');
+    return databases[path] ?? (throw 'Could not preview this file.');
+  }
+
   @override
   Future<BridgeContentSearch> searchContents(
     String query, {
@@ -3839,3 +3866,43 @@ BridgeGitHubAccountHost accountHostOf({
   overrides: overrides,
   candidates: candidates,
 );
+
+class FakeDatabase(
+  final Map<String, List<List<String>>> tables, {
+  final bool separateLog = false,
+}) implements FileDatabase {
+  final asked = <(int, int)>[];
+  final gates = <(int, int), Completer<void>>{};
+  var disposed = false;
+
+  @override
+  BridgeDatabaseContents contents() => BridgeDatabaseContents(
+    tables: [
+      for (final MapEntry(:key, :value) in tables.entries)
+        BridgeDatabaseTable(name: key, rows: value.length - 1),
+    ],
+    separateLog: separateLog,
+    size: 8192,
+  );
+
+  @override
+  Future<BridgeDatabaseRows> page({
+    required int table,
+    required int page,
+  }) async {
+    asked.add((table, page));
+    await gates[(table, page)]?.future;
+    final [columns, ...rows] = tables.values.elementAt(table);
+    if (columns.isEmpty) throw 'Could not preview this file.';
+    return BridgeDatabaseRows(
+      columns: columns,
+      rows: rows.skip(page * 50).take(50).toList(),
+    );
+  }
+
+  @override
+  void dispose() => disposed = true;
+
+  @override
+  bool get isDisposed => disposed;
+}

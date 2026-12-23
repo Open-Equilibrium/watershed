@@ -79,7 +79,8 @@ EXPECTED = [
     "docs/architecture.md:10: the graph starts with exactly one 'flowchart TD' line",
     "docs/architecture.md:9: every node needs a [crate] label",
     "crate edge meta-harness-core -> liquid-core is forbidden: Meta-Harness works without Liquid (VISION.md, ADR-0215)",
-    "liquid-core depends on rusqlite, which only liquid-storage, meta-harness-core may use: SQL stays in the storage crates",
+    "liquid-core depends on rusqlite, which only liquid-app-runtime, liquid-storage, meta-harness-core may use: "
+    "SQL stays in the storage crates and the confined worker",
     "liquid-app: format -> rust is forbidden: shared UI does not use the generated bindings",
     "new cyclic dependency liquid-app: three -> one",
     "new cyclic dependency liquid-app: two -> one",

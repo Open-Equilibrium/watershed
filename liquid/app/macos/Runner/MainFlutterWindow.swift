@@ -46,7 +46,11 @@ class MainFlutterWindow: NSWindow {
     FlutterMethodChannel(
       name: "liquid/ink", binaryMessenger: flutterViewController.engine.binaryMessenger
     ).setMethodCallHandler(recognizeInk)
-    BrowserChannel.register(with: flutterViewController.registrar(forPlugin: "LiquidBrowser"))
+    let browser = BrowserChannel.register(
+      with: flutterViewController.registrar(forPlugin: "LiquidBrowser"))
+    FlutterMethodChannel(
+      name: "liquid/pages", binaryMessenger: flutterViewController.engine.binaryMessenger
+    ).setMethodCallHandler(pagesCall(of: flutterViewController, beside: browser))
     watchAccessibility(
       FlutterMethodChannel(
         name: "liquid/accessibility",

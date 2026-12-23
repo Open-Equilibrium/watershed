@@ -14,7 +14,7 @@ Follow ADR-0350 for Liquid's agent surface.
 
 - **Browser.** For screen recording, choose between WebKit snapshots and ScreenCaptureKit with macOS Screen Recording permission. Decide whether pages may load over plain http: macOS App Transport Security refuses it for host names other than `localhost` and `.local` ones, so `http://app.localhost:5173` does not open.
 - **Right panel.** The Devices tab.
-- **Voice and files.** Add T3's microphone and speech models to composer and annotation editor. Resolve [Office previews](docs/decisions/open-decisions.html#d-123). EPUB, archive and SQLite previews are potential features, not scheduled: each needs a dependency the maintainer approves.
+- **Voice and files.** Add T3's microphone and speech models to composer and annotation editor. Database previews off macOS wait for that system's [Confinement](GLOSSARY.md#apps-and-extensions).
 - **Workflows.** Live updates, a feed with references and linked threads, Needs you shortcuts, external edit warning and remaining Labs settings.
 - **Scheduled tasks.** Filters and a signature while adding a routine, an existing thread as destination, and T3's age limit, duplicate and coalescing keys, gate script and task templates.
 - **Link requests.** Answer an agent's request once the host it named is linked, instead of the person telling the agent.
@@ -63,6 +63,7 @@ Keep Liquid useful offline without agents or a hosted service. Prove reversible 
 #### After M3a
 
 - Bring Linux, Windows and Android clients with native keystores, Windows and Android Automerge CI, desktop folder selection, link clipboard readers, the `liquid` link scheme and native PDF rendering (Windows.Data.Pdf, Android PdfRenderer, Linux choice pending).
+- Before Linux, Windows or Android builds, name the serif face that draws Chinese in slides and sheets there; macOS uses its own Songti.
 - Before Linux or Windows Liquid clients ship, handle compositions started over a selection: their Flutter engines report a plain insertion, so the selected text would stay.
 - **Left from tabs (ADR-0368).** Mock up and sequence side-by-side splits, Tide's tab and the Inbox rail entry. Until Inbox, offscreen agent questions show Waiting. Decide wall time versus zoned instant for tasks. Calls and meetings follow core functionality.
 - Localize Liquid text. Remove pre-release Block/database migration and its tests before release.

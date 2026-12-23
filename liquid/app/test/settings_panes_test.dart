@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/chat_settings.dart';
@@ -10,6 +11,7 @@ import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/settings/client_pages.dart';
 import 'package:liquid/src/settings/host_pages.dart';
 import 'package:liquid/src/settings/host_settings_pane.dart';
+import 'package:liquid/src/settings/licenses_section.dart';
 import 'package:liquid/src/settings/source_control_pane.dart';
 import 'package:liquid/src/settings/worktrees_pane.dart';
 
@@ -25,6 +27,38 @@ void main() {
     tester.binding.focusManager.primaryFocus?.unfocus();
     await tester.pumpAndSettle();
   }
+
+  testWidgets('Licenses shows the notices of what the app ships', (
+    tester,
+  ) async {
+    LicenseRegistry.addLicense(
+      () => Stream.value(
+        const LicenseEntryWithLineBreaks(['webview'], 'Webview notice'),
+      ),
+    );
+    addTearDown(LicenseRegistry.reset);
+    await tester.runAsync(() async {
+      await show(tester, const SingleChildScrollView(child: LicensesSection()));
+      expect(find.text('BetterOffice'), findsNothing);
+      await tester.tap(find.text('Show'));
+      await tester.pump();
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    });
+    await tester.pumpAndSettle();
+    for (final (name, notice) in [
+      ('BetterOffice', 'Apache License'),
+      ('Office fonts', 'SIL OPEN FONT LICENSE'),
+      ('T3 Code', 'T3 Tools Inc.'),
+      ('webview', 'Webview notice'),
+    ]) {
+      expect(find.textContaining(notice), findsNothing);
+      await tap(tester, find.text(name));
+      expectOne(find.textContaining(notice));
+      await tap(tester, find.text(name));
+    }
+    await tap(tester, find.text('Hide'));
+    expect(find.text('BetterOffice'), findsNothing);
+  });
 
   testWidgets(
     'resetting follow-ups leaves activity and preview choices intact',

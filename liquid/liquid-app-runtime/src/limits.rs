@@ -11,3 +11,7 @@ pub const MAX_WRITES_PER_CALL: usize = 500;
 pub const MAX_WRITE_BYTES_PER_CALL: usize = 1024 * 1024;
 pub const MAX_VIEW_NODES: usize = 2_000;
 pub const MAX_VIEW_BYTES: usize = 256 * 1024;
+pub const MAX_DATABASE_BYTES: usize = 50 * 1024 * 1024;
+pub const MAX_DATABASE_ANSWER_BYTES: usize = 16 * 1024 * 1024;
+pub const DATABASE_OPEN_LIMIT_MS: u64 = 30_000;
+pub const DATABASE_PAGE_LIMIT_MS: u64 = 15_000;

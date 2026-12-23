@@ -37,10 +37,10 @@ class const FileEditor({
   final FileEdit? edit,
   required final int? line,
   required final int opens,
-  required final Future<FileWrite> Function(String text, String baseline) write,
-  required final ValueNotifier<bool> unsaved,
-  required final ValueChanged<OpenEditor> register,
-  required final ValueChanged<OpenEditor> unregister,
+  final Future<FileWrite> Function(String text, String baseline)? write,
+  final ValueNotifier<bool>? unsaved,
+  final ValueChanged<OpenEditor>? register,
+  final ValueChanged<OpenEditor>? unregister,
   required final FileFind find,
   required final bool wrap,
   final bool readOnly = false,
@@ -81,10 +81,10 @@ class _FileEditorState() extends State<FileEditor> {
     afterBuild(() => widget.find.read([_text.text]));
     widget.comments?.addListener(_refind);
     afterBuild(_refind);
-    widget.register(_open);
+    widget.register?.call(_open);
     _jumpLater();
     if (widget.edit != null) {
-      afterBuild(() => widget.unsaved.value = _text.text != _saved);
+      afterBuild(() => widget.unsaved?.value = _text.text != _saved);
       _timer = Timer(_saveAfter, _flush);
     }
   }
@@ -110,7 +110,7 @@ class _FileEditorState() extends State<FileEditor> {
   @override
   void dispose() {
     _flush();
-    widget.unregister(_open);
+    widget.unregister?.call(_open);
     widget.find.removeListener(_found);
     widget.comments?.removeListener(_refind);
     _text.dispose();
@@ -187,7 +187,7 @@ class _FileEditorState() extends State<FileEditor> {
     }
     _seen = text;
     widget.find.read([text]);
-    widget.unsaved.value = text != _saved;
+    widget.unsaved?.value = text != _saved;
     _timer?.cancel();
     _timer = Timer(_saveAfter, _flush);
   }
@@ -196,10 +196,11 @@ class _FileEditorState() extends State<FileEditor> {
     _timer?.cancel();
     _timer = null;
     final text = _text.text;
-    if (_replaced || text == _sent) return;
+    final write = widget.write;
+    if (write == null || _replaced || text == _sent) return;
     _sent = text;
     unawaited(
-      widget.write(text, _saved).then((result) {
+      write(text, _saved).then((result) {
         if (result.disk != null) {
           _replaced = true;
           return;
@@ -209,7 +210,7 @@ class _FileEditorState() extends State<FileEditor> {
         } else if (_sent == text) {
           _sent = _saved;
         }
-        if (mounted) widget.unsaved.value = _text.text != _saved;
+        if (mounted) widget.unsaved?.value = _text.text != _saved;
       }),
     );
   }

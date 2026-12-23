@@ -89,6 +89,11 @@ pub(super) async fn thread_call(thread: &Thread, call: ThreadCall) -> Result<Val
             reveal,
         } => to(thread.open_path(&path, &editor, reveal).await?),
         ThreadCall::ReadAsset(path) => to(thread.read_asset(&path).await?),
+        ThreadCall::ReadAssetPart {
+            path,
+            offset,
+            length,
+        } => to(thread.read_asset_part(&path, offset, length).await?),
         ThreadCall::ReadMedia(media) => to(thread.read_media(&media).await?),
         ThreadCall::CancelSetup => to(thread.cancel_setup().await?),
         ThreadCall::RetrySetup(turn) => to(thread.retry_setup(turn).await?),

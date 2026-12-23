@@ -137,7 +137,8 @@ pub use t3::{Watch, t3_version};
 pub(crate) use thread::Thread;
 pub(crate) use thread::files;
 pub use thread::files::{
-    ContentMatch, ContentQuery, ContentSearch, FileAsset, FileContents, Listing, Media, Span,
+    AssetPart, ContentMatch, ContentQuery, ContentSearch, FileAsset, FileContents, Listing, Media,
+    Span,
 };
 pub use thread::{
     Automation, BackgroundKind, BackgroundTask, BrowserAdjust, BrowserDownload, BrowserFile,
