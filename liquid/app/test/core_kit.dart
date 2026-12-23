@@ -1,5 +1,7 @@
 import 'dart:async';
+import 'dart:io';
 
+import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/media_type.dart';
 import 'package:liquid/src/rust/api/calculation.dart';
 import 'package:liquid/src/rust/api/chart.dart';
@@ -13,6 +15,7 @@ import 'package:liquid/src/workspace/section/section_editor.dart';
 import 'package:liquid/src/workspace/section/section_model.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 
+import 'core_library.dart';
 import 'core_workspace.dart';
 import 'page_kit.dart';
 
@@ -62,12 +65,16 @@ class CoreKit({super.statusBar}) extends PageKit {
         TablePart() => _addTable(part, after),
         CodePart(:final code) => _addCode(code, after),
         MediaPart() => _addMedia(part, after),
-        AppPart(:final name, :final actions, :final connections) => core.addApp(
+        AppPart() => core.addApp(
           page,
-          name,
+          part.name,
           after: after,
-          actions: actions,
-          connections: [for (final connection in connections) connection.alias],
+          actions: part.actions,
+          connections: [
+            for (final connection in part.connections) connection.alias,
+          ],
+          code: part.code,
+          ui: part.ui,
         ),
         WhiteboardPart() => _addWhiteboard(part, after),
         CalculationPart() => _addCalculation(part, after),
@@ -81,6 +88,17 @@ class CoreKit({super.statusBar}) extends PageKit {
     _kept.clear();
     core.applied.clear();
     core.asked.clear();
+  }
+
+  Future<void> appShows(WidgetTester tester, Finder shown) async {
+    final waited = Stopwatch()..start();
+    while (shown.evaluate().isEmpty) {
+      if (waited.elapsed > const Duration(seconds: 20)) break;
+      sleep(const Duration(milliseconds: 2));
+      CoreLibrary.instance.deliver();
+      await tester.pumpAndSettle();
+    }
+    expect(shown, findsWidgets);
   }
 
   BridgeApplied change(BridgeMutation mutation) =>

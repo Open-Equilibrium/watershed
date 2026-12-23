@@ -66,11 +66,12 @@ class CoreWorkspace() implements CoreCalls {
     String role = canEdit,
     String thread = 'thread-1',
     String host = 'desk',
+    String? profile,
   }) => now(
     (bridge) => bridge.allowAgentGrant(
       host: host,
       thread: thread,
-      profile: bridge.builtInAgent(),
+      profile: profile ?? bridge.builtInAgent(),
       role: role,
     ),
   );
@@ -119,6 +120,8 @@ class CoreWorkspace() implements CoreCalls {
     String? after,
     List<BridgeAppAction> actions = const [],
     List<String> connections = const [],
+    String? code,
+    String? ui,
   }) {
     person({
       'CreateApp': {
@@ -126,7 +129,10 @@ class CoreWorkspace() implements CoreCalls {
         'after': after,
         'name': name,
         'entry': 'app.ts',
-        'files': {'app.ts': _appCode(actions, connections), 'ui.tsx': _appUi},
+        'files': {
+          'app.ts': code ?? _appCode(actions, connections),
+          'ui.tsx': ui ?? _appUi,
+        },
       },
     });
     final views = viewsOf(page);
@@ -141,8 +147,10 @@ class CoreWorkspace() implements CoreCalls {
     Map<String, Object?> args, {
     String thread = 'thread-1',
     String host = 'desk',
+    String? profile,
   }) => CoreLibrary.instance.ask(bridge, {
     'host': host,
+    'profile': ?profile,
     'agent': {'thread': thread, 'command': command, 'args': args},
   });
 

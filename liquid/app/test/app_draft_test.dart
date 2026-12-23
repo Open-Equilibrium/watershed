@@ -1,70 +1,69 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:liquid/src/rust/api/history.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 
-import 'fake_workspace.dart';
+import 'core_kit.dart';
 import 'focus_kit.dart';
-import 'page_kit.dart';
 
-const _draft = BridgeAppDraft(
-  files: [BridgeAppFile(path: 'ui.tsx', text: 'New line\n')],
-  check: 'built, 3 actions and 5 clicks passed on test data',
-  author: BridgeActor(kind: .person, id: 'benedikt'),
-  changes: [
-    BridgeAppChange(
-      path: 'ui.tsx',
-      kind: .changed,
-      patch: '@@ -1,1 +1,1 @@\n-Old line\n+New line\n',
-    ),
-  ],
-  connections: [],
-);
+String _code(String tables) =>
+    '''
+import { app, checkbox, connection, table, text } from "liquid:app";
 
-BridgeAppDraft _withConnections(List<BridgeDraftConnection> connections) =>
-    BridgeAppDraft(
-      files: _draft.files,
-      check: _draft.check,
-      author: _draft.author,
-      changes: _draft.changes,
-      connections: connections,
-    );
+const habits = table("Habits", { name: text(), done: checkbox() });
 
-const _versions = [
-  BridgeAppVersion(
-    number: 1,
-    action: 'first',
-    at: 0,
-    author: BridgeActor(kind: .person, id: 'benedikt'),
-    summary: 'First version',
-    inUse: false,
-  ),
-  BridgeAppVersion(
-    number: 2,
-    action: 'second',
-    at: 0,
-    author: BridgeActor(kind: .person, id: 'benedikt'),
-    summary: 'Adds a swim filter',
-    inUse: true,
-  ),
-];
+export default app({
+  tables: { $tables },
+  connections: { workouts: connection() },
+});
+''';
 
-Future<PageKit> _openDraft(
-  WidgetTester tester, [
-  BridgeAppDraft draft = _draft,
-]) async {
-  final kit = PageKit();
+class _DraftKit() extends CoreKit {
+  late final String block = views.last.block;
+
+  void write(String mutation, Map<String, Object?> change) => core.person({
+    mutation: {'page': page, 'block': block, ...change},
+  });
+
+  void draft(String path, String text) =>
+      write('SetAppDraftFile', {'path': path, 'text': text});
+
+  void check() => write('SetAppDraftCheck', {
+    'summary': 'built, 3 actions and 5 clicks passed on test data',
+  });
+}
+
+Future<_DraftKit> _openDraft(
+  WidgetTester tester, {
+  bool connects = false,
+  bool dropsHabits = false,
+}) async {
+  final kit = _DraftKit();
   await kit.show(tester, [
-    AppPart('Fitness overview', draft: draft, versions: _versions),
+    const TablePart(name: 'Workouts', []),
+    AppPart('Fitness overview', code: _code(dropsHabits ? '' : 'habits')),
   ]);
-  final view = kit.fake.appViews.keys.single;
-  kit.fake.appViews[view]!.add(
-    appTree({'type': 'Stack', 'props': {}, 'children': []}),
-  );
-  kit.fake.appSources[kit.fake.views[kit.page]!.last.block] = (
-    'app.ts',
-    {'app.ts': 'export default 1;', 'ui.tsx': 'Old line\n'},
-  );
+  kit
+    ..draft('app.ts', _code('habits'))
+    ..draft('notes.ts', 'export const swims = true;')
+    ..write('SetAppDraftSummary', {'summary': 'Adds a swim filter'})
+    ..check()
+    ..write('ApplyAppDraft', {'number': 2});
+  final habits = kit.core.tables.firstWhere((table) => table.name == 'Habits');
+  kit.core.person({
+    'AddRow': {'block': habits.id, 'place': 'Last', 'cells': <Object>[]},
+  });
+  kit.draft('notes.ts', 'export const swims = false;');
+  if (connects) {
+    final workouts = kit.core.tables.firstWhere(
+      (table) => table.name == 'Workouts',
+    );
+    kit.write('SetAppDraftConnection', {
+      'alias': 'workouts',
+      'table': workouts.id,
+    });
+  }
+  kit.check();
+  kit.core.applied.clear();
   await tester.pumpAndSettle();
   return kit;
 }
@@ -88,12 +87,7 @@ void main() {
   testWidgets('Review changes lists the connections the draft changes', (
     tester,
   ) async {
-    await _openDraft(
-      tester,
-      _withConnections(const [
-        BridgeDraftConnection(alias: 'workouts', table: 'Workouts'),
-      ]),
-    );
+    await _openDraft(tester, connects: true);
 
     await tap(tester, find.text('Review changes'));
     await tester.runAsync(
@@ -114,9 +108,8 @@ void main() {
   testWidgets('a restore that would drop data waits for confirmation', (
     tester,
   ) async {
-    final kit = await _openDraft(tester);
+    final kit = await _openDraft(tester, dropsHabits: true);
     await _openVersions(tester);
-    kit.fake.drops = const ['the Table Habits with its rows'];
 
     await _hover(tester, 'First version');
     await tap(tester, find.text('Restore'));
@@ -130,10 +123,14 @@ void main() {
     await tap(tester, find.text('Restore'));
     await tester.pumpAndSettle();
 
-    final applied = kit.fake.applied.last;
+    final applied = kit.core.applied.last;
     expect(applied.kind, BridgeMutationKind.restoreAppVersion);
     expect(applied.version, 1);
     expect(applied.confirm, isTrue);
+    expect(
+      kit.core.tables.map((table) => table.name),
+      isNot(contains('Habits')),
+    );
   });
 
   testWidgets('a restore that drops nothing applies at once, without a '
@@ -145,7 +142,7 @@ void main() {
     await tap(tester, find.text('Restore'));
     expect(find.text('Restore v1?'), findsNothing);
 
-    final applied = kit.fake.applied.last;
+    final applied = kit.core.applied.last;
     expect(applied.kind, BridgeMutationKind.restoreAppVersion);
     expect(applied.version, 1);
     expect(applied.confirm, isFalse);

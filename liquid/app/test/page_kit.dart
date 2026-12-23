@@ -71,6 +71,8 @@ class const AppPart(
   final List<BridgeAppConnection> connections = const [],
   final BridgeAppDraft? draft,
   final List<BridgeAppVersion> versions = const [],
+  final String? code,
+  final String? ui,
 }) extends Part;
 
 class const UnknownPart([final String? kindName]) extends Part;
