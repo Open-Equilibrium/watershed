@@ -87,6 +87,7 @@ mod before;
 mod commands;
 mod growing_markdown;
 mod history_entries;
+mod people_work;
 mod review_marks;
 mod root_map;
 mod start;

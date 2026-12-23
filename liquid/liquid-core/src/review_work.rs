@@ -1,19 +1,27 @@
-use std::collections::{HashMap, HashSet};
+use std::cmp::Ordering;
+use std::collections::{BTreeSet, HashMap, HashSet};
 
-use automerge::AutoCommit;
+use automerge::{AutoCommit, ChangeHash, ObjId, ObjType, ROOT, ReadDoc, ScalarValue, Value};
+use sha2::{Digest, Sha256};
 
-use crate::database::{CELLS, FIELDS, OPTIONS, ROWS};
-use crate::model::{self, BLOCKS, NAME, PAGES, SORT, TITLE};
+use crate::app::ENTRY;
+use crate::database::{CELLS, FIELDS, OPTIONS, ROWS, SEVERAL};
+use crate::model::{
+    self, APP, BLOCK, BLOCKS, DELETED, KIND, NAME, PAGES, SORT, TABLE, TITLE, VIEWS,
+};
 use crate::patch::is_mark_key;
+use crate::review_lines::thread_of;
 use crate::revision::batch_after;
 use crate::revision_changes::{object, written_paths};
 use crate::revision_undo::left_standing;
 use crate::row_page::id_of;
 use crate::store::Store;
+use crate::tab::TABS;
 use crate::values::{self, field_of};
 use crate::workspace::Workspace;
 use crate::{
-    Action, ActionId, Actor, Applied, BlockId, Cell, Document, Error, Operation, PageId, RowId,
+    Action, ActionId, Actor, Applied, BlockId, Cell, Document, Error, Field, Operation, PageId,
+    RowId,
 };
 
 pub(crate) type Path = Vec<String>;
@@ -23,11 +31,21 @@ const CELL: usize = 5;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum WorkedOn {
     Field,
+    Kind,
     Option,
     Row,
     Table,
     Block,
+    View,
+    Tab,
+    App,
     Page,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct WorkTaken {
+    pub work: Vec<Work>,
+    pub mark: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -44,16 +62,19 @@ pub struct RevertedAll {
     pub stayed: Vec<ActionId>,
 }
 
-type Written = Vec<(Document, Vec<Path>)>;
+type Place = (Document, Path);
+type Written = Vec<(Document, ChangeHash, Vec<Path>)>;
 
 struct Later {
     at: usize,
+    id: ActionId,
     by: Actor,
     written: Written,
 }
 
 pub(crate) struct Since {
     pub(crate) chosen: Vec<(usize, Action)>,
+    made: HashMap<ActionId, Vec<Made>>,
     later: Vec<Later>,
 }
 
@@ -65,24 +86,31 @@ pub(crate) struct Over {
 }
 
 struct Made {
-    at: usize,
-    action: ActionId,
     on: WorkedOn,
-    values: HashSet<(String, String)>,
-    by: Vec<Actor>,
+    place: Place,
+    within: Vec<Place>,
 }
 
 #[derive(Default)]
-struct MadeIn {
-    whole: Option<(Document, Path)>,
-    paths: HashSet<Path>,
-    options: HashSet<Path>,
+struct Worked {
+    values: HashSet<(String, String)>,
+    by: Vec<Actor>,
+    from: BTreeSet<ActionId>,
+}
+
+pub(crate) struct Counted {
+    pub(crate) work: Work,
+    from: BTreeSet<ActionId>,
 }
 
 fn add(by: &mut Vec<Actor>, actor: &Actor) {
     if !by.contains(actor) {
         by.push(actor.clone());
     }
+}
+
+fn shown_first(a: &Work, b: &Work) -> Ordering {
+    (&a.name, a.values).cmp(&(&b.name, b.values))
 }
 
 fn is_work(path: &[String], on: &[String]) -> bool {
@@ -108,6 +136,8 @@ pub(crate) fn made(document: &Document, paths: &[Path]) -> Vec<(WorkedOn, Path)>
         let on = match (document, keys.as_slice()) {
             (Document::Area(_), [PAGES, _]) => WorkedOn::Page,
             (Document::Page(_), [BLOCKS, _]) => WorkedOn::Block,
+            (Document::Page(_), [VIEWS, _]) => WorkedOn::View,
+            (Document::Page(_), [VIEWS, _, TABS, _]) => WorkedOn::Tab,
             (Document::Table(_), [BLOCKS, _]) => WorkedOn::Table,
             (Document::Table(_), [BLOCKS, _, ROWS, _]) => WorkedOn::Row,
             (Document::Table(_), [BLOCKS, _, FIELDS, _]) => WorkedOn::Field,
@@ -116,12 +146,11 @@ pub(crate) fn made(document: &Document, paths: &[Path]) -> Vec<(WorkedOn, Path)>
         };
         made.push((on, path.clone()));
     }
-    let every = made.clone();
-    made.retain(|(_, path)| {
-        !every
-            .iter()
-            .any(|(_, other)| other.len() < path.len() && path.starts_with(other))
-    });
+    let every: HashSet<&Path> = made.iter().map(|(_, path)| path).collect();
+    let inner = |path: &Path| (1..path.len()).any(|end| every.contains(&path[..end].to_vec()));
+    let outer: Vec<bool> = made.iter().map(|(_, path)| !inner(path)).collect();
+    let mut outer = outer.into_iter();
+    made.retain(|_| outer.next().unwrap_or_default());
     made
 }
 
@@ -152,56 +181,186 @@ pub(crate) fn cell_of(path: &[String]) -> Option<(&str, &str)> {
     }
 }
 
-fn held(doc: &AutoCommit, path: &[String]) -> Option<Cell> {
+fn held(doc: &AutoCommit, path: &[String]) -> Option<(Field, Cell)> {
     let (table, row) = (BlockId::stored(&path[1]), RowId::stored(&path[3]));
     object(doc, &[BLOCKS, &path[1], ROWS, &path[3]])?;
     let (_, field) = cell_of(path)?;
     let cells = crate::database::row_cells(doc, &table, &row)?;
     let mut cells = cells.into_iter();
-    let cell = cells.find(|(known, _)| known.id.as_str() == field)?.1;
-    (cell != Cell::Empty).then_some(cell)
+    let found = cells.find(|(known, _)| known.id.as_str() == field)?;
+    (found.1 != Cell::Empty).then_some(found)
 }
 
-impl MadeIn {
-    fn worked_on(&self, doc: &AutoCommit, path: &[String]) -> Vec<Path> {
-        let within = (1..=path.len()).map(|end| &path[..end]);
-        let within = within.filter(|start| self.paths.contains(*start) && is_work(path, start));
-        let mut found: Vec<Path> = within.map(<[String]>::to_vec).collect();
-        let Some((_, field)) = cell_of(path) else {
-            return found;
-        };
-        let field: Path = [BLOCKS, &path[1], FIELDS, field].map(str::to_owned).into();
-        let (added, options) = (self.paths.contains(&field), self.options.contains(&field));
-        if let Some(cell) = (added || options).then(|| held(doc, path)).flatten() {
-            let options = values::ids(&cell).into_iter().map(|option| {
-                let mut path = field.clone();
-                path.extend([OPTIONS.to_owned(), option.to_owned()]);
-                path
-            });
-            found.extend(options.filter(|option| self.paths.contains(option)));
-            found.extend(added.then_some(field));
+fn value_in<'a>(
+    path: &[String],
+    read: impl Fn(&ObjId, &str) -> Option<(Value<'a>, ObjId)>,
+) -> Option<(Value<'a>, ObjId)> {
+    let mut found = (Value::Object(ObjType::Map), ROOT);
+    for key in path {
+        match found.0 {
+            Value::Object(ObjType::Map | ObjType::Table) => {}
+            _ => break,
         }
-        found
+        found = read(&found.1, key)?;
+    }
+    Some(found)
+}
+
+fn option_name(doc: &AutoCommit, path: &[String], hash: &ChangeHash, id: &str) -> Option<String> {
+    let field = cell_of(path)?.1;
+    let name = [BLOCKS, &path[1], FIELDS, field, OPTIONS, id, NAME].map(str::to_owned);
+    let (name, _) = value_in(&name, |of, key| doc.get_at(of, key, [*hash]).ok()?)?;
+    name.as_str().map(str::to_owned)
+}
+
+fn same_text(wrote: &str, now: &str) -> bool {
+    let number = |text: &str| text.trim().parse::<f64>().ok();
+    let same = |a: &str| a == now || number(a).is_some_and(|a| number(now) == Some(a));
+    same(wrote) || values::split_names(now).iter().any(|name| name == wrote)
+}
+
+fn cell_stands(doc: &AutoCommit, path: &[String], hash: &ChangeHash) -> Option<Vec<String>> {
+    let (field, now) = held(doc, path)?;
+    let key = path.get(..CELL + 1)?;
+    let (wrote, _) = value_in(key, |of, key| doc.get_at(of, key, [*hash]).ok()?)?;
+    let ids = values::ids(&now);
+    let option = key[CELL].split_once('/').map(|(_, id)| id.to_owned());
+    let Some(option) = option.or_else(|| wrote.as_str().map(str::to_owned)) else {
+        let stands = match (&wrote, &now) {
+            (Value::Object(_), _) => true,
+            (_, Cell::Checkbox(_)) => true,
+            (Value::Scalar(wrote), _) => match wrote.as_ref() {
+                ScalarValue::Boolean(_) => true,
+                wrote => {
+                    let number = wrote.as_f64().map(|number| number.to_string());
+                    number.is_some_and(|number| same_text(&number, &now.text(&field)))
+                }
+            },
+        };
+        return stands.then(Vec::new);
+    };
+    if ids.contains(&option.as_str()) {
+        return Some(vec![option]);
+    }
+    let name = option_name(doc, path, hash, &option).unwrap_or(option);
+    let text = now.text(&field);
+    let kept = same_text(&name, &text) || values::split_names(&name).contains(&text);
+    kept.then(Vec::new)
+}
+
+fn stands(doc: &AutoCommit, path: &[String], hash: &ChangeHash) -> bool {
+    if path.last().is_some_and(|key| key == DELETED) {
+        return false;
+    }
+    let gone = |end: usize| {
+        let deleted = [&path[..end], &[DELETED.to_owned()]].concat();
+        let deleted = value_in(&deleted, |of, key| doc.get(of, key).ok()?);
+        deleted.is_some_and(|(deleted, _)| deleted.as_bool() == Some(true))
+    };
+    if (1..=path.len()).any(gone) {
+        return false;
+    }
+    let wrote = value_in(path, |of, key| doc.get_at(of, key, [*hash]).ok()?);
+    let now = value_in(path, |of, key| doc.get(of, key).ok()?);
+    match (wrote, now) {
+        (Some((Value::Object(wrote), _)), Some((Value::Object(now), _))) => wrote == now,
+        (Some((Value::Scalar(wrote), _)), Some((Value::Scalar(now), _))) => wrote == now,
+        _ => false,
     }
 }
 
+fn rewritten_fields(paths: &[Path]) -> HashSet<&[String]> {
+    let whole: HashSet<&[String]> = paths.iter().map(Vec::as_slice).collect();
+    let fields = paths.iter().filter_map(|path| match path.as_slice() {
+        [blocks, _, fields, _, key]
+            if blocks == BLOCKS && fields == FIELDS && (key == KIND || key == SEVERAL) =>
+        {
+            Some(&path[..4])
+        }
+        _ => None,
+    });
+    fields.filter(|field| !whole.contains(field)).collect()
+}
+
 impl<S: Store> Workspace<S> {
-    pub(crate) fn since(&mut self, ids: &[ActionId]) -> Result<Since, Error> {
-        let recent = self.actions(ids)?;
-        let mut documents: Vec<Document> = Vec::new();
-        for action in &recent {
-            for (document, hash) in &action.changes {
-                let change = self.compared(document, hash)?;
-                let made = made(document, &change.paths).into_iter();
-                let pages = made.filter_map(|(on, path)| page_of(on, &path));
-                let pages = pages.map(Document::Page);
-                for document in pages.chain([document.clone()]) {
-                    if !documents.contains(&document) {
-                        documents.push(document);
+    fn made_by(&mut self, action: &Action) -> Result<Vec<Made>, Error> {
+        let mut found: Vec<Made> = Vec::new();
+        for (document, hash) in &action.changes {
+            let change = self.compared(document, hash)?;
+            for (on, path) in made(document, &change.paths) {
+                let mut within = vec![(document.clone(), path.clone())];
+                let mut pages: Vec<PageId> = page_of(on, &path).into_iter().collect();
+                if on == WorkedOn::Table {
+                    let rows = self.written_row_pages(&BlockId::stored(&path[1]));
+                    pages.extend(rows.unwrap_or_default());
+                }
+                let pages = pages.into_iter();
+                within.extend(pages.map(|page| (Document::Page(page), Path::new())));
+                let place = (document.clone(), path);
+                found.push(Made { on, place, within });
+            }
+            if let Document::Table(_) = document {
+                let fields = rewritten_fields(&change.paths).into_iter();
+                found.extend(fields.map(|field| {
+                    let options = [field, &[OPTIONS.to_owned()]].concat();
+                    Made {
+                        on: WorkedOn::Kind,
+                        place: (document.clone(), field.to_vec()),
+                        within: vec![(document.clone(), options)],
                     }
+                }));
+            }
+            if let Document::App(_) = document {
+                let entry = self.doc(document)?.get_at(ROOT, ENTRY, &change.before)?;
+                if entry.is_none() {
+                    let place = (document.clone(), Path::new());
+                    found.push(Made {
+                        on: WorkedOn::App,
+                        within: vec![place.clone()],
+                        place,
+                    });
                 }
             }
         }
+        let (views, mut found): (Vec<Made>, Vec<Made>) = found
+            .into_iter()
+            .partition(|made| made.on == WorkedOn::View);
+        for view in views {
+            let shown = self.shown_by(&view.place)?;
+            match found
+                .iter_mut()
+                .find(|made| Some(&made.place) == shown.as_ref())
+            {
+                Some(made) => made.within.push(view.place),
+                None => found.push(view),
+            }
+        }
+        Ok(found)
+    }
+
+    fn shown_by(&mut self, (document, path): &Place) -> Result<Option<Place>, Error> {
+        let doc = self.doc(document)?;
+        let view = value_in(path, |of, key| doc.get(of, key).ok()?);
+        let held = |key| model::string(doc, &view.as_ref()?.1, key);
+        let block = |id: String| vec![BLOCKS.to_owned(), id];
+        let shown = held(BLOCK).map(|id| (document.clone(), block(id)));
+        let table = held(TABLE).map(|id| (Document::Table(BlockId::stored(&id)), block(id)));
+        let app = held(APP).map(|id| (Document::App(BlockId::stored(&id)), Path::new()));
+        Ok(shown.or(table).or(app))
+    }
+
+    pub(crate) fn since(&mut self, ids: &[ActionId]) -> Result<Since, Error> {
+        let mut made = HashMap::new();
+        let mut documents: Vec<Document> = Vec::new();
+        for action in self.actions(ids)? {
+            let found = self.made_by(&action)?;
+            let within = found.iter().flat_map(|made| &made.within);
+            documents.extend(within.map(|(document, _)| document.clone()));
+            documents.extend(action.changes.iter().map(|(document, _)| document.clone()));
+            made.insert(action.id, found);
+        }
+        documents.sort_by_key(Document::key);
+        documents.dedup();
         let mut missing: HashSet<&ActionId> = ids.iter().collect();
         let mut all: Vec<Action> = Vec::new();
         while !missing.is_empty() {
@@ -225,6 +384,7 @@ impl<S: Store> Workspace<S> {
         let ids: HashSet<&ActionId> = ids.iter().collect();
         let oldest = all.iter().rposition(|action| ids.contains(&action.id));
         all.truncate(oldest.map_or(0, |at| at + 1));
+        let documents: HashSet<Document> = documents.into_iter().collect();
         let (mut chosen, mut later) = (Vec::new(), Vec::new());
         for (at, action) in all.into_iter().enumerate() {
             if ids.contains(&action.id) {
@@ -237,85 +397,128 @@ impl<S: Store> Workspace<S> {
                 for (document, hash) in &action.changes {
                     if documents.contains(document) {
                         let paths = written_paths(self.doc(document)?, hash);
-                        written.push((document.clone(), paths.into_iter().collect()));
+                        written.push((document.clone(), *hash, paths.into_iter().collect()));
                     }
                 }
                 let by = action.approver.unwrap_or(action.actor);
-                later.push(Later { at, by, written });
+                let id = action.id;
+                later.push(Later {
+                    at,
+                    id,
+                    by,
+                    written,
+                });
             }
         }
-        Ok(Since { chosen, later })
+        Ok(Since {
+            chosen,
+            made,
+            later,
+        })
     }
 
     pub(crate) fn work_since(
         &mut self,
         since: &Since,
-    ) -> Result<HashMap<ActionId, Vec<Work>>, Error> {
-        let mut places: HashMap<Document, MadeIn> = HashMap::new();
-        let mut all: HashMap<(Document, Path), Made> = HashMap::new();
+    ) -> Result<HashMap<ActionId, Vec<Counted>>, Error> {
+        let mut all: Vec<(usize, &ActionId, &Made, Worked)> = Vec::new();
+        let mut places: HashMap<&Document, HashMap<&[String], Vec<usize>>> = HashMap::new();
+        let mut fields: HashSet<Path> = HashSet::new();
+        let mut kinds: HashMap<Path, Vec<usize>> = HashMap::new();
         for (at, action) in &since.chosen {
-            for (document, hash) in &action.changes {
-                let change = self.compared(document, hash)?;
-                for (on, path) in made(document, &change.paths) {
-                    let known = places.entry(document.clone()).or_default();
-                    known.paths.insert(path.clone());
-                    if on == WorkedOn::Option {
-                        known.options.insert(path[..4].to_vec());
-                    }
-                    let key = (document.clone(), path);
-                    if let Some(page) = page_of(on, &key.1) {
-                        places.entry(Document::Page(page)).or_default().whole = Some(key.clone());
-                    }
-                    let made = Made {
-                        at: *at,
-                        action: action.id.clone(),
-                        on,
-                        values: HashSet::new(),
-                        by: Vec::new(),
-                    };
-                    all.insert(key, made);
+            for made in since.made.get(&action.id).into_iter().flatten() {
+                for (document, path) in &made.within {
+                    let known = places.entry(document).or_default();
+                    known.entry(path.as_slice()).or_default().push(all.len());
                 }
+                if matches!(made.on, WorkedOn::Field | WorkedOn::Option) {
+                    fields.insert(made.place.1[..4].to_vec());
+                }
+                if made.on == WorkedOn::Kind {
+                    let known = kinds.entry(made.place.1.clone()).or_default();
+                    known.push(all.len());
+                }
+                all.push((*at, &action.id, made, Worked::default()));
             }
         }
-        for later in since.later.iter().rev() {
-            for (document, written) in &later.written {
-                let Some(places) = places.get(document) else {
-                    continue;
-                };
+        let by_agent = |later: &&Later| matches!(thread_of(&later.by), Actor::Agent { .. });
+        for later in since.later.iter().rev().filter(|later| !by_agent(later)) {
+            for (document, hash, written) in &later.written {
+                let none = HashMap::new();
+                let places = places.get(document).unwrap_or(&none);
                 let doc = self.doc(document)?;
+                let rewritten = rewritten_fields(written);
                 for path in written {
-                    let worked = places.worked_on(doc, path).into_iter();
-                    let worked = worked.map(|on| (document.clone(), on));
-                    for key in worked.chain(places.whole.clone()) {
-                        if let Some(made) = all.get_mut(&key).filter(|made| later.at < made.at) {
-                            add(&mut made.by, &later.by);
-                            let cell = cell_of(path).filter(|_| key.0 == *document);
+                    let within = (0..=path.len()).filter(|end| is_work(path, &path[..*end]));
+                    let within = within.filter_map(|end| places.get(&path[..end]));
+                    let mut on: Vec<usize> = within.flatten().copied().collect();
+                    let cell = cell_of(path).filter(|_| matches!(document, Document::Table(_)));
+                    if let Some((_, field)) = cell {
+                        let field: Path =
+                            [BLOCKS, &path[1], FIELDS, field].map(str::to_owned).into();
+                        let known = fields.contains(&field) || kinds.contains_key(&field);
+                        if on.is_empty() && !known || rewritten.contains(field.as_slice()) {
+                            continue;
+                        }
+                        let Some(options) = cell_stands(doc, path, hash) else {
+                            continue;
+                        };
+                        on.extend(places.get(field.as_slice()).into_iter().flatten());
+                        on.extend(kinds.get(&field).into_iter().flatten());
+                        for option in options {
+                            let option = [&field[..], &[OPTIONS.to_owned(), option]].concat();
+                            on.extend(places.get(option.as_slice()).into_iter().flatten());
+                        }
+                    } else if on.is_empty() || !stands(doc, path, hash) {
+                        continue;
+                    }
+                    for made in on {
+                        let (at, _, _, worked) = &mut all[made];
+                        if later.at < *at {
+                            add(&mut worked.by, &later.by);
+                            worked.from.insert(later.id.clone());
                             let cell = cell.map(|(row, field)| (row.to_owned(), field.to_owned()));
-                            made.values.extend(cell);
+                            worked.values.extend(cell);
                         }
                     }
                 }
             }
         }
-        let mut found: HashMap<ActionId, Vec<Work>> = HashMap::new();
-        for ((document, path), made) in all {
-            if made.by.is_empty() {
+        let mut found: HashMap<ActionId, Vec<Counted>> = HashMap::new();
+        for (_, action, made, worked) in all {
+            if worked.by.is_empty() {
                 continue;
             }
-            if let Some(name) = self.name_of(&document, made.on, &path)? {
+            let (document, path) = &made.place;
+            if let Some(name) = self.name_of(document, made.on, path)? {
                 let work = Work {
                     on: made.on,
                     name,
-                    values: made.values.len(),
-                    by: made.by,
+                    values: worked.values.len(),
+                    by: worked.by,
                 };
-                found.entry(made.action).or_default().push(work);
+                let from = worked.from;
+                let counted = Counted { work, from };
+                found.entry(action.clone()).or_default().push(counted);
             }
         }
         for work in found.values_mut() {
-            work.sort_by(|a, b| (&a.name, a.values).cmp(&(&b.name, b.values)));
+            work.sort_by(|a, b| shown_first(&a.work, &b.work));
         }
         Ok(found)
+    }
+
+    fn app_title(&mut self, app: &BlockId) -> Result<Option<String>, Error> {
+        for (view, page) in self.app_views(app)? {
+            let shown = match self.views(&page, 0, usize::MAX) {
+                Err(Error::NotFound) => continue,
+                shown => shown?,
+            };
+            if let Some(shown) = shown.into_iter().find(|shown| shown.id == view) {
+                return Ok(Some(shown.title));
+            }
+        }
+        Ok(None)
     }
 
     pub(crate) fn name_of(
@@ -324,20 +527,30 @@ impl<S: Store> Workspace<S> {
         on: WorkedOn,
         path: &[String],
     ) -> Result<Option<String>, Error> {
+        if let Document::App(app) = document {
+            return self.app_title(app);
+        }
         let keys: Vec<&str> = path.iter().map(String::as_str).collect();
         let doc = self.doc(document)?;
         let Some(entry) = object(doc, &keys) else {
             return Ok(None);
         };
         let name = match on {
+            WorkedOn::View => {
+                let title = model::string(doc, &entry, TITLE).filter(|title| !title.is_empty());
+                let table = model::string(doc, &entry, TABLE).map(|table| BlockId::stored(&table));
+                title.or_else(|| self.any_table_name(&table?))
+            }
             WorkedOn::Page => model::string(doc, &entry, TITLE),
-            WorkedOn::Field | WorkedOn::Option => model::string(doc, &entry, NAME),
+            WorkedOn::Field | WorkedOn::Kind | WorkedOn::Option | WorkedOn::Tab => {
+                model::string(doc, &entry, NAME)
+            }
             WorkedOn::Table => self.any_table_name(&BlockId::stored(&path[1])),
             WorkedOn::Row => {
                 let (table, row) = (BlockId::stored(&path[1]), RowId::stored(&path[3]));
                 Some(self.row_title(&table, &row)?)
             }
-            WorkedOn::Block => None,
+            WorkedOn::Block | WorkedOn::App => None,
         };
         Ok(Some(name.unwrap_or_default()))
     }
@@ -345,7 +558,7 @@ impl<S: Store> Workspace<S> {
     pub(crate) fn written_over(&mut self, since: &Since) -> Result<HashMap<ActionId, Over>, Error> {
         let mut newest: HashMap<&Document, HashMap<Path, Vec<&Later>>> = HashMap::new();
         for later in &since.later {
-            for (document, written) in &later.written {
+            for (document, _, written) in &later.written {
                 let known = newest.entry(document).or_default();
                 for path in written {
                     known.entry(place_of(path)).or_default().push(later);
@@ -380,9 +593,42 @@ impl<S: Store> Workspace<S> {
         Ok(found)
     }
 
-    pub fn work_reverted_with(&mut self, ids: &[ActionId]) -> Result<Vec<Work>, Error> {
-        let since = self.since(ids)?;
-        Ok(self.work_since(&since)?.into_values().flatten().collect())
+    pub fn work_reverted_with(&mut self, ids: &[ActionId]) -> Result<Option<WorkTaken>, Error> {
+        let chosen = self.actions(ids)?.into_iter();
+        let by_agents =
+            chosen.filter(|action| matches!(thread_of(&action.actor), Actor::Agent { .. }));
+        let by_agents: Vec<ActionId> = by_agents.map(|action| action.id).collect();
+        if by_agents.is_empty() {
+            return Ok(None);
+        }
+        let since = self.since(&by_agents)?;
+        let found = self.work_since(&since)?.into_values().flatten();
+        let mut found: Vec<Counted> = found.collect();
+        found.sort_by(|a, b| shown_first(&a.work, &b.work).then_with(|| a.from.cmp(&b.from)));
+        let mut hasher = Sha256::new();
+        for Counted { work, from } in &found {
+            hasher.update(format!("{work:?} {from:?}"));
+        }
+        let mark = hasher.finalize();
+        Ok((!found.is_empty()).then(|| WorkTaken {
+            work: found.into_iter().map(|counted| counted.work).collect(),
+            mark: mark.iter().map(|byte| format!("{byte:02x}")).collect(),
+        }))
+    }
+
+    pub fn revert_told(
+        &mut self,
+        actor: &Actor,
+        ids: &[ActionId],
+        told: Option<&str>,
+    ) -> Result<Applied, Error> {
+        self.permit(actor)?;
+        if let Some(taken) = self.work_reverted_with(ids)?
+            && told != Some(taken.mark.as_str())
+        {
+            return Err(Error::Loses);
+        }
+        self.revert(actor, ids)
     }
 
     pub fn revert_all(&mut self, actor: &Actor, ids: &[ActionId]) -> Result<RevertedAll, Error> {
@@ -419,7 +665,10 @@ impl<S: Store> Workspace<S> {
         }
         let applied = match fits.is_empty() {
             true => None,
-            false => Some(self.revert(actor, &fits)?),
+            false => match self.revert(actor, &fits) {
+                Err(Error::NoChange) => None,
+                applied => Some(applied?),
+            },
         };
         Ok(RevertedAll { applied, stayed })
     }

@@ -25,7 +25,7 @@ const COLOR: &str = "color";
 const FORMULA: &str = "formula";
 const FORMAT: &str = "format";
 const LINK: &str = "link";
-const SEVERAL: &str = "several";
+pub(crate) const SEVERAL: &str = "several";
 const FROM_APP: &str = "from_app";
 
 pub use liquid_channel::MAX_FIELDS;

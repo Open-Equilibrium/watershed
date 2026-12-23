@@ -143,9 +143,12 @@ fn a_page_an_agent_made_takes_in_its_app_and_the_drafts_of_it() {
     run(&mut s, "app new", new);
     let draft = json!({"app": "Import", "path": "notes.ts", "text": "export const x = 1;"});
     run(&mut s, "app draft write", draft);
-    let told = s.w.changes_to_review(&page).unwrap().remove(0);
-    let told: Vec<_> = told.lines.iter().map(|line| line.actions.len()).collect();
-    assert_eq!(told, [3]);
+    let told = s.w.changes_to_review(&page).unwrap();
+    let told = told.iter().flat_map(|thread| &thread.lines);
+    let told: Vec<_> = told.map(|line| line.actions.clone()).collect();
+    let made = s.w.history(None, 3).unwrap().into_iter().rev();
+    let made: Vec<_> = made.map(|action| action.id).collect();
+    assert_eq!(told, [made]);
 }
 
 #[test]

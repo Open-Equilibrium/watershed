@@ -358,7 +358,7 @@ pub enum Mutation {
         page: PageId,
         view: ViewId,
         tab: TabId,
-        setup: Box<TabSetup>,
+        change: Box<crate::TabChange>,
     },
     SetTabGroup {
         page: PageId,

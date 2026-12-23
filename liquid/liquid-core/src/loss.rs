@@ -27,6 +27,7 @@ pub struct FieldLoss {
     pub name: String,
     pub kind: Option<FieldKind>,
     pub links: bool,
+    pub formula: bool,
     pub rows: usize,
     pub shown: Vec<Lost>,
 }
@@ -88,6 +89,7 @@ pub(crate) fn may_lose(mutation: &Mutation) -> bool {
         Mutation::SetFieldKind { .. }
             | Mutation::SetFieldSeveral { several: false, .. }
             | Mutation::SetFieldLink { .. }
+            | Mutation::SetFieldFormula { .. }
     )
 }
 
@@ -171,8 +173,54 @@ impl<S: Store> Workspace<S> {
         }
     }
 
+    fn replaced_formula(&mut self, mutation: &Mutation) -> Result<Option<FieldLoss>, Error> {
+        let Mutation::SetFieldFormula {
+            block,
+            field,
+            formula,
+        } = mutation
+        else {
+            return Ok(None);
+        };
+        let database = self.database(block)?.ok_or(Error::NotFound)?;
+        let known = database.field(field)?;
+        if known.formula.is_empty() || known.formula == *formula {
+            return Ok(None);
+        }
+        let mut names: HashMap<String, String> = HashMap::new();
+        for target in database
+            .fields
+            .iter()
+            .filter_map(|field| field.link.as_ref())
+        {
+            let linked = self.database(target)?.map(|linked| linked.fields);
+            let linked = linked.into_iter().flatten();
+            names.extend(linked.map(|field| (field.id.to_string(), field.name)));
+        }
+        let own = database.fields.iter();
+        names.extend(own.map(|field| (field.id.to_string(), field.name.clone())));
+        let told = |formula: &str| {
+            crate::automation::fill(formula, |id| {
+                format!("{{{}}}", names.get(id).map_or("#REF!", |name| shown(name)))
+            })
+        };
+        Ok(Some(FieldLoss {
+            table: block.clone(),
+            name: known.name.clone(),
+            kind: None,
+            links: false,
+            formula: true,
+            rows: 1,
+            shown: vec![Lost {
+                title: String::new(),
+                from: told(&known.formula),
+                to: told(formula),
+            }],
+        }))
+    }
+
     pub(crate) fn loses(&mut self, mutation: &Mutation) -> Result<bool, Error> {
-        Ok(!self.altered_by(mutation)?.is_empty())
+        Ok(self.replaced_formula(mutation)?.is_some() || !self.altered_by(mutation)?.is_empty())
     }
 
     fn field_loss(
@@ -181,6 +229,17 @@ impl<S: Store> Workspace<S> {
         made: &Made,
         told: &mut Told,
     ) -> Result<(), Error> {
+        let formula = match self.replaced_formula(mutation) {
+            Err(Error::NotFound) => return Ok(()),
+            formula => formula?,
+        };
+        if let Some(loss) = formula {
+            let mut hasher = Hashed(&mut told.hasher);
+            serde_json::to_writer(&mut hasher, &(mutation, &loss.shown[0].from))
+                .map_err(|_| Error::WrongKind)?;
+            told.fields.push(loss);
+            return Ok(());
+        }
         let (Mutation::SetFieldKind { block, field, .. }
         | Mutation::SetFieldSeveral { block, field, .. }
         | Mutation::SetFieldLink { block, field, .. }) = mutation
@@ -226,6 +285,7 @@ impl<S: Store> Workspace<S> {
                 _ => None,
             },
             links: matches!(mutation, Mutation::SetFieldLink { .. }),
+            formula: false,
             rows,
             shown,
         });

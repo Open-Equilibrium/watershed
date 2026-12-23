@@ -17,10 +17,11 @@ use crate::{
 
 pub(crate) fn column_named<'a>(plan: &'a Plan, name: &str) -> Result<&'a JoinedColumn, Failure> {
     let columns = &plan.shown.columns;
-    let found = columns
-        .iter()
-        .find(|column| column.field.id.as_str() == name || column.field.name == name)
-        .ok_or_else(|| Failure::new("not_found", format!("No column named {name}.")))?;
+    let known = columns.iter().map(|column| &column.field);
+    let known = known.map(|field| (&field.id, field.name.as_str()));
+    let id = pick(name, "column", known.collect())?;
+    let found = columns.iter().find(|column| column.field.id == *id);
+    let found = found.ok_or_else(|| missing("column"))?;
     if !plan.members.is_empty()
         && !found.members.is_empty()
         && plan

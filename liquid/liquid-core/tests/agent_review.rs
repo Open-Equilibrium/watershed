@@ -4,8 +4,8 @@ mod common;
 
 use common::*;
 use liquid_core::{
-    ActionId, Actor, BlockId, Cell, Created, Error, FieldId, FieldKind, Mutation, OptionId, Origin,
-    PageId, Place, Request, RowId, Template, WorkedOn,
+    ActionId, Actor, BlockId, Cell, Created, Error, FieldId, FieldKind, Layout, Mutation, OptionId,
+    Origin, PageId, Place, Purge, Request, RowId, Sort, TabSetup, Template, WorkTaken, WorkedOn,
 };
 
 struct Desk {
@@ -98,6 +98,11 @@ impl Desk {
         read.fields.into_iter().map(|field| field.name).collect()
     }
 
+    fn work(&mut self, id: &ActionId) -> Option<WorkTaken> {
+        let ids = std::slice::from_ref(id);
+        self.w.work_reverted_with(ids).unwrap()
+    }
+
     fn pending(&mut self) -> Vec<ActionId> {
         let pending = self.w.to_review().unwrap().into_iter();
         pending.map(|pending| pending.action).collect()
@@ -113,19 +118,11 @@ fn values_in_an_added_field_go_with_its_revert_and_come_back_with_undo() {
     let mut desk = Desk::new();
     let (added, effort) = desk.add_field("Effort", FieldKind::Number);
     desk.act(desk.set(0, &effort, Cell::Number(1.)));
-    assert!(
-        desk.w
-            .work_reverted_with(std::slice::from_ref(&added))
-            .unwrap()
-            .is_empty()
-    );
+    assert_eq!(desk.work(&added), None);
     desk.person(desk.set(1, &effort, Cell::Number(2.)));
     desk.person(desk.set(2, &effort, Cell::Number(3.)));
     desk.person(desk.set(2, &effort, Cell::Empty));
-    let work = desk
-        .w
-        .work_reverted_with(std::slice::from_ref(&added))
-        .unwrap();
+    let work = desk.work(&added).unwrap().work;
     let told = (work[0].on, &*work[0].name, work[0].values, &*work[0].by);
     assert_eq!(told, (WorkedOn::Field, "Effort", 1, &[owner()][..]));
     let before = desk.cells(&effort);
@@ -143,16 +140,22 @@ fn rows_that_hold_an_added_option_are_told_before_its_revert() {
     for row in [0, 2] {
         desk.person(desk.set(row, &state, Cell::Select(blocked.clone())));
     }
-    let work = desk
-        .w
-        .work_reverted_with(std::slice::from_ref(&added))
-        .unwrap();
+    let work = desk.work(&added).unwrap().work;
     assert_eq!(
         (work[0].on, &*work[0].name, work[0].values),
         (WorkedOn::Option, "Blocked", 2)
     );
+    let options = |desk: &mut Desk| {
+        let fields = desk.w.database(&desk.table).unwrap().unwrap().fields;
+        let field = fields.into_iter().find(|field| field.id == state).unwrap();
+        let options = field.options.into_iter().map(|option| option.id);
+        options.collect::<Vec<_>>()
+    };
     desk.w.revert(&owner(), &[added]).unwrap();
+    assert_eq!(options(&mut desk), []);
+    assert_eq!(desk.cells(&state), [Cell::Empty, Cell::Empty, Cell::Empty]);
     desk.w.undo(&owner()).unwrap().unwrap();
+    assert_eq!(options(&mut desk), std::slice::from_ref(&blocked));
     let held = Cell::Select(blocked);
     assert_eq!(desk.cells(&state), [held.clone(), Cell::Empty, held]);
 }
@@ -194,6 +197,8 @@ fn reverting_all_leaves_what_people_worked_on() {
     assert_eq!(desk.cells(&name), names);
     let efforts = [Cell::Empty, Cell::Number(5.), Cell::Empty];
     assert_eq!(desk.cells(&effort), efforts);
+    let fields = desk.w.database(&desk.table).unwrap().unwrap().fields;
+    assert_eq!(fields[1].options[0].name, "Fault");
     let pending = desk.pending();
     assert!([empty, first, cell].iter().all(|id| !pending.contains(id)));
     assert_eq!(pending.len(), 3);
@@ -233,7 +238,10 @@ fn a_run_over_many_pages_and_rows_goes_back_in_one_step() {
     let every = desk.pending();
     let done = desk.w.revert_all(&owner(), &every).unwrap();
     assert_eq!(done.stayed.len(), 1);
-    assert_eq!(desk.cells(&desk.name.clone()).len(), 4);
+    let left = desk.w.rows(&desk.table, &all()).unwrap().rows.into_iter();
+    let left: Vec<RowId> = left.map(|row| row.id).collect();
+    assert_eq!(left, [&desk.rows[..], &rows[1..2]].concat());
+    assert_eq!(texts(&mut desk.w, &own), [["Mine"]]);
     let views = desk.w.views(&page, 0, 9).unwrap();
     assert!(views.is_empty());
     let again = desk.w.revert_all(&owner(), &done.stayed).unwrap();
@@ -356,8 +364,22 @@ fn changes_of_one_kind_in_one_place_are_one_line() {
     ];
     let wanted = wanted.map(|(title, count)| (title.to_owned(), count));
     assert_eq!(lines(&mut desk), wanted);
-    let all: usize = wanted.iter().map(|(_, count)| count).sum();
-    assert_eq!(desk.pending().len(), all);
+    let made: [&[usize]; 6] = [
+        &[0, 1, 2],
+        &[3, 4, 5],
+        &[6, 7, 8],
+        &[9, 10],
+        &[11, 12],
+        &[13],
+    ];
+    let mut every = desk.pending();
+    every.reverse();
+    let told = desk.w.changes_to_review(&desk.page).unwrap().remove(0);
+    for (line, made) in told.lines.iter().zip(made) {
+        let made: Vec<ActionId> = made.iter().map(|at| every[*at].clone()).collect();
+        assert_eq!(line.actions, made, "{}", line.title);
+    }
+    assert_eq!((told.lines.len(), every.len()), (6, 14));
 }
 
 #[test]
@@ -467,4 +489,152 @@ fn text_lines_name_the_heading_they_stand_under() {
         "Set “Name” of “Prices” to “Prices” in “Tasks”",
     ];
     assert_eq!(lines, wanted);
+}
+
+#[test]
+fn a_revert_is_refused_when_other_work_goes_with_it_than_was_told() {
+    let mut desk = Desk::new();
+    let (added, effort) = desk.add_field("Effort", FieldKind::Number);
+    let revert = |desk: &mut Desk, told: Option<&str>| {
+        let ids = std::slice::from_ref(&added);
+        let done = desk.w.revert_told(&owner(), ids, told);
+        done.map(drop)
+    };
+    desk.person(desk.set(0, &effort, Cell::Number(5.)));
+    assert_eq!(revert(&mut desk, None), Err(Error::Loses));
+    let told = desk.work(&added).unwrap().mark;
+    desk.person(desk.set(1, &effort, Cell::Number(6.)));
+    assert_eq!(revert(&mut desk, Some(&told)), Err(Error::Loses));
+    let told = desk.work(&added).unwrap().mark;
+    desk.person(desk.set(1, &effort, Cell::Number(7.)));
+    assert_eq!(revert(&mut desk, Some(&told)), Err(Error::Loses));
+    let efforts = [Cell::Number(5.), Cell::Number(7.), Cell::Empty];
+    assert_eq!(desk.cells(&effort), efforts);
+    let told = desk.work(&added).unwrap().mark;
+    assert_eq!(revert(&mut desk, Some(&told)), Ok(()));
+    assert_eq!(desk.fields(), ["Name"]);
+}
+
+#[test]
+fn reverting_all_tells_what_stayed_when_nothing_else_is_left_to_revert() {
+    let mut desk = Desk::new();
+    let (added, effort) = desk.add_field("Effort", FieldKind::Number);
+    desk.person(desk.set(0, &effort, Cell::Number(5.)));
+    let page = desk.page.clone();
+    let (note, _) = section(&mut desk.w, &page, None, "Launch");
+    let (typed, _) = desk.act(splice(&page, &note, 1, 0, "Big "));
+    desk.person(splice(&page, &note, 1, 4, ""));
+    let done = desk.w.revert_all(&owner(), &[added.clone(), typed]);
+    let done = done.unwrap();
+    assert_eq!((done.applied, done.stayed), (None, vec![added]));
+}
+
+#[test]
+fn a_line_names_the_value_its_own_change_set() {
+    let mut desk = Desk::new();
+    let name = desk.name.clone();
+    let mine = desk.agent.clone();
+    let Actor::Agent {
+        profile,
+        for_person,
+        host,
+        ..
+    } = mine.clone()
+    else {
+        panic!("an agent")
+    };
+    desk.act(desk.set(0, &name, text("Kit")));
+    desk.agent = Actor::Agent {
+        profile,
+        for_person,
+        host,
+        thread: "another".into(),
+    };
+    allow_grant(&mut desk.w, "another", Template::CanEdit, None, None);
+    desk.act(desk.set(0, &name, text("Press")));
+    let threads = desk.w.changes_to_review(&desk.page).unwrap();
+    let told = threads
+        .iter()
+        .map(|thread| (&thread.actor, &*thread.lines[0].title));
+    let wanted = [
+        (&mine, "Set “Name” on 1 row in “Tasks”"),
+        (&desk.agent, "Set “Name” of “Press” to “Press” in “Tasks”"),
+    ];
+    assert_eq!(told.collect::<Vec<_>>(), wanted);
+}
+
+#[test]
+fn a_row_page_marks_the_fields_of_the_tables_it_shows() {
+    let mut desk = Desk::new();
+    let page = desk.w.row_page(&desk.table, &desk.rows[0]).unwrap();
+    section(&mut desk.w, &page, None, "Notes");
+    let (costs, _) = table(&mut desk.w, &page, "Costs");
+    desk.add_field("Effort", FieldKind::Number);
+    desk.table = costs;
+    let (_, rate) = desk.add_field("Rate", FieldKind::Number);
+    let marks = desk.w.review_marks(&page).unwrap().fields.into_iter();
+    assert_eq!(marks.map(|mark| mark.field).collect::<Vec<_>>(), [rate]);
+}
+
+#[test]
+fn work_in_an_added_tab_and_under_a_changed_kind_is_told_before_their_revert() {
+    let mut desk = Desk::new();
+    let block = desk.table.clone();
+    let effort = field(&mut desk.w, &block, "Effort", FieldKind::Text);
+    let (kind, _) = desk.act(Mutation::SetFieldKind {
+        block,
+        field: effort.clone(),
+        kind: FieldKind::Number,
+        several: false,
+    });
+    let (page, view) = (desk.page.clone(), desk.w.views(&desk.page, 0, 1).unwrap());
+    let view = view[0].id.clone();
+    let mut setup = TabSetup::of(Layout::Table);
+    setup.name = "Open".into();
+    let (added, _) = desk.act(Mutation::AddTab {
+        page: page.clone(),
+        view: view.clone(),
+        after: None,
+        setup: Box::new(setup),
+    });
+    assert_eq!((desk.work(&kind), desk.work(&added)), (None, None));
+    desk.person(desk.set(1, &effort, Cell::Number(2.)));
+    let tabs = desk.w.view(&page, &view).unwrap().unwrap().tabs;
+    let tab = tabs.iter().find(|tab| tab.setup.name == "Open");
+    let tab = tab.unwrap().id.clone();
+    let sort = Sort {
+        field: desk.name.clone(),
+        descending: true,
+    };
+    desk.person(Mutation::SetTabSort {
+        page,
+        view,
+        tab,
+        sorts: vec![sort],
+    });
+    let mut told = |id| {
+        let work = desk.work(id).unwrap().work.remove(0);
+        (work.on, work.name, work.values)
+    };
+    assert_eq!(told(&kind), (WorkedOn::Kind, "Effort".into(), 1));
+    assert_eq!(told(&added), (WorkedOn::Tab, "Open".into(), 0));
+    let both = [kind, added];
+    let stayed = desk.w.revert_all(&owner(), &both).unwrap().stayed;
+    assert_eq!(stayed.len(), 2);
+}
+
+#[test]
+fn a_change_whose_content_was_deleted_for_good_is_refused_as_such() {
+    let mut desk = Desk::new();
+    let page = desk.page.clone();
+    let (written, _) = desk.act(Mutation::AddSection {
+        id: None,
+        page: page.clone(),
+        after: None,
+        text: "By an agent.".into(),
+    });
+    desk.person(Mutation::DeletePage { page: page.clone() });
+    desk.w.purge(&owner(), &Purge::Page(page)).unwrap();
+    let refused = desk.w.revert_told(&owner(), &[written], None);
+    assert_eq!(refused.unwrap_err(), Error::Purged);
 }

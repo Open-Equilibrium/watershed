@@ -207,19 +207,58 @@ fn texts_carried_along_are_told_as_texts_read_at_every_change() {
                     here.reviewed.texts.clear();
                     TEXTS_READ.set(0);
                     let found = here.touched_text(document, hash, &mut replays).unwrap();
+                    let texts_read = TEXTS_READ.get();
+                    let Some(found) = found else {
+                        continue;
+                    };
                     let before = here.compared(document, hash).unwrap().before.clone();
-                    for (block, touched) in found.iter().flat_map(|found| found.iter()) {
-                        match TEXTS_READ.get() {
+                    let doc = here.doc(document).unwrap();
+                    let blocks = model::top(doc, BLOCKS).unwrap();
+                    for block in doc.keys(&blocks).collect::<Vec<_>>() {
+                        let block = BlockId::stored(&block);
+                        let expected = read_twice(doc, &block, &before, hash);
+                        let expected = expected.unwrap_or_default();
+                        let mut touched = found.iter().filter(|(known, _)| *known == block);
+                        let touched = touched.next().map(|(_, touched)| touched.as_slice());
+                        let touched = touched.unwrap_or_default();
+                        assert_eq!(told(touched), told(&expected), "seed {seed}");
+                        match texts_read {
+                            _ if touched.is_empty() => {}
                             0 => carried += 1,
                             _ => read += 1,
                         }
-                        let doc = here.doc(document).unwrap();
-                        let expected = read_twice(doc, block, &before, hash).unwrap();
-                        assert_eq!(told(touched), told(&expected), "seed {seed}");
                     }
                 }
             }
         }
     }
     assert!(carried > 300 && read > 5, "{carried} {read}");
+}
+
+#[test]
+fn a_long_text_is_carried_along_in_time_that_grows_with_its_length() {
+    let time = |count: usize| {
+        let mut w = Workspace::create(PersonId::new("benni"), Flaky::default()).unwrap();
+        let (_, page) = new_page(&mut w);
+        let section = Mutation::AddSection {
+            page: page.clone(),
+            after: None,
+            text: "word ".repeat(count),
+            id: None,
+        };
+        apply(&mut w, section).unwrap();
+        let hash = w.store.inner.history(None, 1).unwrap()[0].changes[0].1;
+        let document = Document::Page(page);
+        let runs = (0..3).map(|_| {
+            w.reviewed.texts.clear();
+            let mut replays = std::collections::HashMap::new();
+            let start = std::time::Instant::now();
+            let found = w.touched_text(&document, &hash, &mut replays).unwrap();
+            assert_eq!(found.unwrap().len(), 1);
+            start.elapsed()
+        });
+        runs.min().unwrap().as_secs_f64()
+    };
+    let (short, long) = (time(400), time(6_400));
+    assert!(long < short * 64., "{short} {long}");
 }

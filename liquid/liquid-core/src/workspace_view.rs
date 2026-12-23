@@ -10,8 +10,8 @@ use crate::order::Order;
 use crate::store::Store;
 use crate::workspace::{Workspace, Written};
 use crate::{
-    BlockId, BlockKind, Changed, Created, Document, Error, Layout, PageId, Place, TabId, TabSetup,
-    Tile, View, ViewId, database, tab,
+    BlockId, BlockKind, Changed, Created, Document, Error, Layout, PageId, Place, TabChange, TabId,
+    TabSetup, Tile, View, ViewId, database, tab,
 };
 
 type Removed = (Vec<Document>, Vec<Changed>, Option<BlockId>);
@@ -421,11 +421,13 @@ impl<S: Store> Workspace<S> {
         page: &PageId,
         view: &ViewId,
         tab: &TabId,
-        setup: &TabSetup,
+        change: &TabChange,
     ) -> Result<Written, Error> {
-        let mut setup = setup.clone();
-        setup.filters = self.numbered_filters(page, view, &setup.filters)?;
-        self.write_tab(page, view, tab, |shown| *shown = setup)
+        let mut change = change.clone();
+        if let Some(filters) = &mut change.filters {
+            *filters = self.numbered_filters(page, view, filters)?;
+        }
+        self.write_tab(page, view, tab, |setup| change.onto(setup))
     }
 
     fn numbered_filters(

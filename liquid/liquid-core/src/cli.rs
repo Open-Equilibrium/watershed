@@ -144,11 +144,11 @@ pub(crate) fn missing(noun: &str) -> Failure {
 pub(crate) fn pick<T: Display>(
     given: &str,
     noun: &str,
-    found: Vec<(T, String)>,
+    found: Vec<(T, impl AsRef<str>)>,
 ) -> Result<T, Failure> {
     let by_id = found.iter().position(|(id, _)| id.to_string() == given);
     let named: Vec<usize> = (0..found.len())
-        .filter(|&at| found[at].1 == given)
+        .filter(|&at| found[at].1.as_ref() == given)
         .collect();
     let at = match (by_id, named.as_slice()) {
         (Some(at), _) => at,

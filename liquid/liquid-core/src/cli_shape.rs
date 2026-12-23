@@ -3,14 +3,18 @@ use std::sync::Arc;
 use liquid_channel::Failure;
 use serde_json::json;
 
-use crate::cli::{Answer, Call, answer, pick, sorting, usage};
+use crate::cli::{Answer, Call, answer, missing, pick, sorting, usage};
 use crate::cli_table::{readable_field, sorted_by};
 use crate::cli_view::{column_named, wanted};
 use crate::database::{Database, Field};
 use crate::database_query::{Filter, Match, check_filter};
 use crate::joined_query::Plan;
+use crate::role::Scope;
 use crate::store::Store;
-use crate::{Created, FieldId, FieldKind, Layout, Mutation, TabSetup, Workspace};
+use crate::{
+    Created, FieldId, FieldKind, Layout, Mutation, PageId, Tab, TabChange, TabSetup, ViewId,
+    Workspace,
+};
 
 const KEYS: [&str; 4] = ["group", "date", "where", "sort"];
 
@@ -55,6 +59,26 @@ fn except(filter: Filter) -> Filter {
 }
 
 impl<S: Store> Workspace<S> {
+    fn shown_in(
+        &mut self,
+        call: &Call,
+        page: &PageId,
+        view: &ViewId,
+    ) -> Result<(Shown, Vec<Tab>), Failure> {
+        let known = self.view(page, view)?.ok_or_else(|| missing("View"))?;
+        if known.joined.is_some() {
+            let plan = self.joined_plan(call.permission, page, view)?;
+            return Ok((Shown::View(plan), known.tabs));
+        }
+        if !self.may_read(call, &Scope::Table(known.block.clone()))? {
+            return Err(crate::agent::unreadable().into());
+        }
+        let database = self.database(&known.block)?;
+        let database = database.ok_or_else(|| missing("Table"))?;
+        let hidden = self.hidden_fields(call.permission, &known.block, &database, &[])?;
+        Ok((Shown::Table(database, hidden), known.tabs))
+    }
+
     fn filter_for(&mut self, call: &Call, shown: &Shown, pair: &str) -> Result<Filter, Failure> {
         let (name, value) = pair
             .split_once('=')
@@ -77,25 +101,25 @@ impl<S: Store> Workspace<S> {
         Ok(filter)
     }
 
-    fn shape(&mut self, call: &Call, shown: &Shown, setup: &mut TabSetup) -> Result<(), Failure> {
+    fn shape(
+        &mut self,
+        call: &Call,
+        shown: &Shown,
+        setup: &mut TabSetup,
+    ) -> Result<TabChange, Failure> {
+        let mut change = TabChange::default();
         for cleared in call.strings("clear")? {
             match cleared {
-                "group" => setup.group = None,
-                "date" => setup.date = None,
-                "where" => setup.filters.clear(),
-                "sort" => setup.sorts.clear(),
+                "group" => change.group = Some(None),
+                "date" => change.date = Some(None),
+                "where" => change.filters = Some(Vec::new()),
+                "sort" => change.sorts = Some(Vec::new()),
                 _ => return Err(usage(format!("--clear takes {}.", KEYS.join(", ")))),
             }
         }
-        if let Some(layout) = call.text("layout") {
-            setup.layout = layout_named(layout)?;
-        }
+        change.layout = call.text("layout").map(layout_named).transpose()?;
         if let Some(name) = call.text("group") {
-            let group = Some(shown.field(name)?.id);
-            if setup.group != group {
-                setup.folded.clear();
-            }
-            setup.group = group;
+            change.group = Some(Some(shown.field(name)?.id));
         }
         if let Some(name) = call.text("date") {
             let field = shown.field(name)?;
@@ -103,31 +127,27 @@ impl<S: Store> Workspace<S> {
                 let told = format!("{} is no date field.", field.name);
                 return Err(Failure::new("bad_value", told));
             }
-            setup.date = Some(field.id);
+            change.date = Some(Some(field.id));
         }
         let given = call.strings("where")?;
         if !given.is_empty() {
-            setup.filters.clear();
-        }
-        for pair in given {
-            let filter = self.filter_for(call, shown, pair)?;
-            setup.filters.push(filter);
+            let filters = given.into_iter();
+            let filters = filters.map(|pair| self.filter_for(call, shown, pair));
+            change.filters = Some(filters.collect::<Result<_, _>>()?);
         }
         let given = call.strings("sort")?;
         if !given.is_empty() {
-            setup.sorts.clear();
+            let sorts = given.into_iter().map(|spec| {
+                let (name, descending) = sorting(spec)?;
+                sorted_by(shown.database(), &shown.field(name)?, descending)
+            });
+            change.sorts = Some(sorts.collect::<Result<_, _>>()?);
         }
-        for spec in given {
-            let (name, descending) = sorting(spec)?;
-            let field = shown.field(name)?;
-            setup
-                .sorts
-                .push(sorted_by(shown.database(), &field, descending)?);
-        }
+        change.onto(setup);
         match setup.layout {
             Layout::Board if setup.group.is_none() => Err(usage("A board needs --group.")),
             Layout::Calendar if setup.date.is_none() => Err(usage("A calendar needs --date.")),
-            _ => Ok(()),
+            _ => Ok(change),
         }
     }
 
@@ -167,16 +187,13 @@ impl<S: Store> Workspace<S> {
 
     pub(crate) fn view_tab(&mut self, call: &mut Call) -> Answer {
         let (page, view) = self.view_named(call)?;
-        let plan = self.joined_plan(call.permission, &page, &view)?;
-        let mut setup = self.started(call, &Shown::View(plan))?;
+        let (shown, tabs) = self.shown_in(call, &page, &view)?;
+        let mut setup = self.started(call, &shown)?;
         setup.name = call.required("name")?.to_owned();
-        let tabs = self.view(&page, &view)?.map(|shown| shown.tabs);
         let add = Mutation::AddTab {
             page,
             view,
-            after: tabs
-                .and_then(|tabs| tabs.into_iter().next_back())
-                .map(|tab| tab.id),
+            after: tabs.into_iter().next_back().map(|tab| tab.id),
             setup: Box::new(setup),
         };
         Ok(answer(&self.write_as(call, add)?))
@@ -184,9 +201,7 @@ impl<S: Store> Workspace<S> {
 
     pub(crate) fn view_set(&mut self, call: &mut Call) -> Answer {
         let (page, view) = self.view_named(call)?;
-        let plan = self.joined_plan(call.permission, &page, &view)?;
-        let tabs = self.view(&page, &view)?.map(|shown| shown.tabs);
-        let tabs = tabs.unwrap_or_default();
+        let (shown, tabs) = self.shown_in(call, &page, &view)?;
         let named = tabs
             .iter()
             .map(|tab| (tab.id.clone(), tab.setup.name.clone()));
@@ -199,15 +214,13 @@ impl<S: Store> Workspace<S> {
         let mut setup = known
             .map(|known| known.setup)
             .unwrap_or_else(|| TabSetup::of(Layout::Table));
-        self.shape(call, &Shown::View(plan), &mut setup)?;
-        if let Some(name) = call.text("name") {
-            setup.name = name.to_owned();
-        }
+        let mut change = self.shape(call, &shown, &mut setup)?;
+        change.name = call.text("name").map(str::to_owned);
         let set = Mutation::SetTab {
             page,
             view,
             tab,
-            setup: Box::new(setup),
+            change: Box::new(change),
         };
         Ok(answer(&self.write_as(call, set)?))
     }

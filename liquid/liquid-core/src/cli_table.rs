@@ -98,11 +98,10 @@ fn shape_json(database: &Database, setup: &TabSetup) -> Value {
 }
 
 pub(crate) fn field_named<'a>(database: &'a Database, name: &str) -> Result<&'a Field, Failure> {
-    database
-        .fields
-        .iter()
-        .find(|field| field.id.as_str() == name || field.name == name)
-        .ok_or_else(|| Failure::new("not_found", format!("No field named {name}.")))
+    let known = database.fields.iter();
+    let known = known.map(|field| (&field.id, field.name.as_str()));
+    let field = pick(name, "field", known.collect())?;
+    Ok(database.field(field)?)
 }
 
 pub(crate) fn readable_field<'a>(
@@ -367,19 +366,20 @@ impl<S: Store> Workspace<S> {
                 if !view.tables().contains(&table) {
                     continue;
                 }
-                let tabs: Vec<Value> = view
-                    .tabs
-                    .iter()
-                    .map(|tab| shape_json(&database, &tab.setup))
-                    .collect();
+                let plan = match view.joined {
+                    Some(_) => Some(self.joined_plan(call.permission, &page, &view.id)?),
+                    None => None,
+                };
+                let shown = plan.as_ref().map_or(&database, |plan| &plan.database);
+                let tabs = view.tabs.iter().map(|tab| shape_json(shown, &tab.setup));
+                let tabs: Vec<Value> = tabs.collect();
                 let mut listed = json!({
                     "id": view.id.to_string(),
                     "page": page.to_string(),
                     "title": view.title,
                     "tabs": tabs,
                 });
-                if view.joined.is_some() {
-                    let plan = self.joined_plan(call.permission, &page, &view.id)?;
+                if let Some(plan) = plan {
                     let names = plan.shown.tables.iter().map(|table| table.name.as_str());
                     listed["tables"] = names.collect();
                     listed["incomplete"] = json!(plan.shown.incomplete);

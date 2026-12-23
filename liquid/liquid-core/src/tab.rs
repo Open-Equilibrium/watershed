@@ -85,6 +85,49 @@ impl TabSetup {
     }
 }
 
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct TabChange {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub layout: Option<Layout>,
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "given")]
+    pub group: Option<Option<FieldId>>,
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "given")]
+    pub date: Option<Option<FieldId>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sorts: Option<Vec<Sort>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub filters: Option<Vec<Filter>>,
+}
+
+fn given<'de, D: serde::Deserializer<'de>>(from: D) -> Result<Option<Option<FieldId>>, D::Error> {
+    Deserialize::deserialize(from).map(Some)
+}
+
+impl TabChange {
+    pub(crate) fn onto(&self, setup: &mut TabSetup) {
+        let Self {
+            name,
+            layout,
+            group,
+            date,
+            sorts,
+            filters,
+        } = self.clone();
+        setup.name = name.unwrap_or_else(|| std::mem::take(&mut setup.name));
+        setup.layout = layout.unwrap_or(setup.layout);
+        if let Some(group) = group.filter(|group| *group != setup.group) {
+            setup.group = group;
+            setup.folded.clear();
+        }
+        setup.date = date.unwrap_or_else(|| setup.date.take());
+        setup.sorts = sorts.unwrap_or_else(|| std::mem::take(&mut setup.sorts));
+        setup.filters = filters.unwrap_or_else(|| std::mem::take(&mut setup.filters));
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Tab {
     pub id: TabId,

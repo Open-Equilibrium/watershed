@@ -245,8 +245,34 @@ impl<S: Store> Workspace<S> {
             Mutation::JoinField { table, .. } | Mutation::JoinValue { table, .. } => {
                 Root::Table(table.clone())
             }
-            Mutation::SetFieldFormula { block, formula, .. } => {
-                Root::Formula(Context::Row(block.clone()), formula.clone())
+            Mutation::SetFieldFormula {
+                block,
+                field,
+                formula,
+            } => {
+                let known = Root::Field(block.clone(), field.clone());
+                let given = Root::Formula(Context::Row(block.clone()), formula.clone());
+                return self.reads(vec![known, given]);
+            }
+            Mutation::SetFieldLink {
+                block,
+                field,
+                table,
+            } => {
+                let known = Root::Field(block.clone(), field.clone());
+                let given = table.iter().cloned().map(Root::Table);
+                return self.reads(given.chain([known]).collect());
+            }
+            Mutation::SetPrefix { block, field, .. }
+            | Mutation::RenameField { block, field, .. }
+            | Mutation::RemoveField { block, field }
+            | Mutation::AddOption { block, field, .. }
+            | Mutation::SetOption { block, field, .. }
+            | Mutation::RemoveOption { block, field, .. }
+            | Mutation::SetFieldKind { block, field, .. }
+            | Mutation::SetFieldSeveral { block, field, .. }
+            | Mutation::SetFieldFormat { block, field, .. } => {
+                Root::Field(block.clone(), field.clone())
             }
             Mutation::AddTableBlock { fields, .. } => {
                 let targets = fields.iter().filter_map(|field| field.table.clone());
@@ -273,10 +299,7 @@ impl<S: Store> Workspace<S> {
             ),
             Mutation::SetChart { setup, .. } => Root::Chart(setup.clone()),
             Mutation::BindAppConnection { table, .. }
-            | Mutation::SetAppDraftConnection { table, .. }
-            | Mutation::SetFieldLink {
-                table: Some(table), ..
-            } => Root::Table(table.clone()),
+            | Mutation::SetAppDraftConnection { table, .. } => Root::Table(table.clone()),
             Mutation::CreateAutomation { setup } | Mutation::SetAutomation { setup, .. } => {
                 let Some(trigger) = &setup.trigger else {
                     return Ok(Vec::new());

@@ -497,7 +497,8 @@ impl<S: Store> Workspace<S> {
                             }
                         }
                         Touch::Field(mark) => {
-                            if own.is_none() && mark.is_live(doc) {
+                            let added = own.as_ref().is_some_and(|(table, _)| table == document);
+                            if !added && mark.is_live(doc) {
                                 marks.mark_field(mark.clone());
                             }
                         }

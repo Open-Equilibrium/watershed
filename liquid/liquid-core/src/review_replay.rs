@@ -188,25 +188,37 @@ impl Replay {
     }
 
     fn owners(&self, written: &[(OpId, OpId)]) -> Vec<ParagraphId> {
+        let mut above = Vec::with_capacity(self.elements.len());
+        let (mut live, mut any) = (None, None);
+        for (at, element) in self.elements.iter().enumerate() {
+            if matches!(element.piece, Piece::Paragraph(_)) {
+                any = Some(at);
+                live = if element.gone { live } else { any };
+            }
+            above.push((live, any));
+        }
         let mut near = 0;
-        let mut found: Vec<ParagraphId> = Vec::new();
+        let mut found: Vec<usize> = Vec::new();
         for (from, to) in written {
             near = self.place(from, near).unwrap_or(near);
             let end = self.place(to, near).unwrap_or(near);
             let gone = self.elements[near].gone && near == end;
-            let named = |element: &Element| match &element.piece {
-                Piece::Paragraph(fields) if gone || !element.gone => Some(ids(fields)),
-                _ => None,
-            };
-            let above = self.elements[..=near].iter().rev().find_map(named);
-            let inside = self.elements[near..=end.max(near)].iter().filter_map(named);
-            for owner in above.into_iter().chain(inside) {
+            let (live, any) = above[near];
+            let first = if gone { any } else { live };
+            let inside = (near + 1..=end).filter(|&at| above[at].0 == Some(at));
+            for owner in first.into_iter().chain(inside) {
                 if found.last() != Some(&owner) {
                     found.push(owner);
                 }
             }
         }
-        found
+        let owners = found
+            .into_iter()
+            .filter_map(|at| match &self.elements[at].piece {
+                Piece::Paragraph(fields) => Some(ids(fields)),
+                _ => None,
+            });
+        owners.collect()
     }
 
     fn follow(&mut self, doc: &mut AutoCommit, heads: &[ChangeHash]) -> Option<()> {

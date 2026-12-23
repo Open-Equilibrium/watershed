@@ -221,7 +221,7 @@ pub use review::{
     settled, targets,
 };
 pub use review_lines::{ChangeLine, ThreadChanges};
-pub use review_work::{RevertedAll, Work, WorkedOn};
+pub use review_work::{RevertedAll, Work, WorkTaken, WorkedOn};
 pub use revision::{Entry, EntryQuery, SAVE_POINT_GAP_MS, TYPING_PAUSE_MS, Version};
 pub use revision_changes::{ObjectChange, ProposedChanges, VersionMarks};
 pub use revision_restore::RowVersion;
@@ -247,7 +247,7 @@ pub use step_condition::{AutomationStep, PlannedStep, TestPlan};
 pub use store::{
     Commit, KeptKind, MAX_ARMED, MAX_KEPT_ROWS, MemoryStore, Store, Write, check_kept,
 };
-pub use tab::{Layout, MAX_TABS, Tab, TabSetup};
+pub use tab::{Layout, MAX_TABS, Tab, TabChange, TabSetup};
 pub use template::{Copied, CopiedPart};
 pub use total::{FieldTotal, Total};
 pub use workspace::{MAX_DEVICE_KEY, MAX_DEVICE_VALUE, MAX_DEVICE_VALUES, Workspace};

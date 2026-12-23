@@ -2,7 +2,7 @@ use liquid_channel::Failure;
 use serde::Deserialize;
 use serde_json::json;
 
-use crate::cli::{Answer, Call, answer, usage};
+use crate::cli::{Answer, Call, answer, missing, pick, usage};
 use crate::cli_table::field_named;
 use crate::database::{self, Database, Field, SelectOption};
 use crate::store::Store;
@@ -43,13 +43,11 @@ fn between_braces(text: &str) -> Option<(&str, &str, &str)> {
 }
 
 fn option_named<'a>(field: &'a Field, name: &str) -> Result<&'a SelectOption, Failure> {
-    let known = |option: &&SelectOption| option.id.as_str() == name || option.name == name;
-    field.options.iter().find(known).ok_or_else(|| {
-        Failure::new(
-            "not_found",
-            format!("{} has no option named {name}.", field.name),
-        )
-    })
+    let known = field.options.iter();
+    let known = known.map(|option| (&option.id, option.name.as_str()));
+    let id = pick(name, "option", known.collect())?;
+    let option = field.options.iter().find(|option| option.id == *id);
+    option.ok_or_else(|| missing("option"))
 }
 
 fn free_name<'a>(name: &str, mut taken: impl Iterator<Item = &'a str>) -> Result<String, Failure> {

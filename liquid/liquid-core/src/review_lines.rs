@@ -1,13 +1,17 @@
 use std::collections::{HashMap, HashSet};
 
-use crate::database::{Database, FIELDS, any_cell};
-use crate::model::BLOCKS;
+use automerge::{AutoCommit, ChangeHash, ObjId, ReadDoc};
+
+use crate::database::{CELLS, Database, FIELDS, any_cell};
+use crate::model::{self, BLOCKS};
 use crate::patch::is_mark_key;
 use crate::review::{FieldMark, field_marks};
 use crate::review_text::SeenText;
-use crate::review_work::{Over, Path, cell_of, made, page_of, row_of};
+use crate::review_work::{Counted, Over, Path, cell_of, made, page_of, row_of};
 use crate::revision::{Known, quoted};
+use crate::revision_changes::object;
 use crate::store::Store;
+use crate::values::field_of;
 use crate::workspace::Workspace;
 use crate::{
     Action, ActionId, Actor, BlockId, Document, Error, FieldId, PageId, RowId, Work, WorkedOn,
@@ -41,11 +45,46 @@ enum About {
     Other,
 }
 
+#[derive(Default)]
+struct Whole {
+    pages: HashMap<Document, WorkedOn>,
+    places: HashMap<Document, HashMap<Path, WorkedOn>>,
+}
+
+impl Whole {
+    fn add(&mut self, made: &[(WorkedOn, Document, Path)]) {
+        for (on, document, path) in made {
+            if let Some(page) = page_of(*on, path) {
+                self.pages.insert(Document::Page(page), *on);
+            }
+            let places = self.places.entry(document.clone()).or_default();
+            places.insert(path.clone(), *on);
+        }
+    }
+
+    fn covers(&self, (document, path): &(Document, Path), kind: Option<WorkedOn>) -> bool {
+        let is = |on: &WorkedOn| kind.is_none_or(|kind| kind == *on);
+        if self.pages.get(document).is_some_and(is) {
+            return true;
+        }
+        let Some(places) = self.places.get(document) else {
+            return false;
+        };
+        let field = cell_of(path).map(|(_, field)| {
+            let field = [BLOCKS, &path[1], FIELDS, field].map(str::to_owned);
+            places.get(&field[..])
+        });
+        let within = (0..=path.len()).filter_map(|end| places.get(&path[..end]));
+        within.chain(field.flatten()).any(is)
+    }
+}
+
 struct Line {
     about: About,
     actions: Vec<ActionId>,
     places: Vec<(Document, Path)>,
     made: Vec<(WorkedOn, Document, Path)>,
+    whole: Whole,
     marks: Vec<FieldMark>,
     rows: HashSet<Path>,
     apps: Vec<BlockId>,
@@ -65,20 +104,13 @@ fn counted(count: usize, what: &str) -> String {
 }
 
 impl Line {
-    fn covers(&self, (document, path): &(Document, Path), kind: Option<WorkedOn>) -> bool {
-        let field = cell_of(path).map(|(_, field)| [BLOCKS, &path[1], FIELDS, field]);
-        self.made.iter().any(|(on, held, made)| {
-            let whole = page_of(*on, made).map(Document::Page);
-            let within = held == document && path.starts_with(made);
-            let fills = held == document && field.is_some_and(|field| *made == field);
-            kind.is_none_or(|kind| kind == *on)
-                && (whole.as_ref() == Some(document) || within || fills)
-        })
-    }
-
     fn takes(&self, next: &Self) -> bool {
         matches!(&next.about, About::App(app) if self.apps.contains(app))
-            || !next.places.is_empty() && next.places.iter().all(|place| self.covers(place, None))
+            || !next.places.is_empty()
+                && next
+                    .places
+                    .iter()
+                    .all(|place| self.whole.covers(place, None))
     }
 
     fn is_like(&self, next: &Self) -> bool {
@@ -91,6 +123,7 @@ impl Line {
     }
 
     fn sort_out(mut self) -> Self {
+        self.whole.add(&self.made);
         let kinds = [
             WorkedOn::Page,
             WorkedOn::Table,
@@ -101,7 +134,7 @@ impl Line {
         let whole = |on: &WorkedOn| {
             self.places
                 .iter()
-                .all(|place| self.covers(place, Some(*on)))
+                .all(|place| self.whole.covers(place, Some(*on)))
         };
         let on = kinds
             .into_iter()
@@ -236,6 +269,7 @@ impl<S: Store> Workspace<S> {
             actions: vec![action.id.clone()],
             places: Vec::new(),
             made: Vec::new(),
+            whole: Whole::default(),
             marks: Vec::new(),
             rows: HashSet::new(),
             apps: Vec::new(),
@@ -302,6 +336,7 @@ impl<S: Store> Workspace<S> {
             match line.map(|at| &mut lines[at]) {
                 Some(line) => {
                     line.actions.extend(next.actions);
+                    line.whole.add(&next.made);
                     line.made.extend(next.made);
                     line.rows.extend(next.rows);
                     line.apps.extend(next.apps);
@@ -315,6 +350,7 @@ impl<S: Store> Workspace<S> {
     fn value_set(
         &mut self,
         line: &Line,
+        actions: &[&Action],
         over: &HashMap<ActionId, Over>,
     ) -> Result<Option<(String, String)>, Error> {
         let About::Cells(table, fields) = &line.about else {
@@ -329,11 +365,23 @@ impl<S: Store> Workspace<S> {
         ) else {
             return Ok(None);
         };
+        let document = Document::Table(table.clone());
+        let last = actions
+            .iter()
+            .find(|action| line.actions.last() == Some(&action.id));
+        let hash = last.and_then(|last| last.changes.iter().find(|(held, _)| *held == document));
+        let own = match hash {
+            Some((_, hash)) => is_own_cell(self.doc(&document)?, row, field.as_str(), hash),
+            None => false,
+        };
+        if !own {
+            return Ok(None);
+        }
         let row = RowId::stored(&row[3]);
         let known = self.database(table)?.map(|known| known.fields);
         let field = known.into_iter().flatten().find(|known| known.id == *field);
         let title = self.row_title(table, &row)?;
-        let doc = self.doc(&Document::Table(table.clone()))?;
+        let doc = self.doc(&document)?;
         let cell = field.and_then(|field| Some(any_cell(doc, table, &row, &field)?.text(&field)));
         Ok(cell
             .filter(|text| !text.is_empty())
@@ -373,7 +421,7 @@ impl<S: Store> Workspace<S> {
             };
             let mut lines = Vec::new();
             for mut line in self.lines_of(&here)? {
-                line.value = self.value_set(&line, &over)?;
+                line.value = self.value_set(&line, &here, &over)?;
                 let table = match line.table() {
                     Some(table) => self.database(&table)?,
                     None => None,
@@ -402,10 +450,27 @@ impl<S: Store> Workspace<S> {
     }
 }
 
+fn is_own_cell(doc: &AutoCommit, row: &[String], field: &str, hash: &ChangeHash) -> bool {
+    let keys: Vec<&str> = row.iter().map(String::as_str).collect();
+    let cells = object(doc, &keys).and_then(|row| model::child(doc, &row, CELLS));
+    let Some(cells) = cells else {
+        return false;
+    };
+    let of = |key: &String| field_of(key) == field;
+    let then = doc.keys_at(&cells, [*hash]).filter(of);
+    let then = then.map(|key| (doc.get_at(&cells, &key, [*hash]).ok().flatten(), key));
+    let now = doc.keys(&cells).filter(of);
+    let now = now.map(|key| (doc.get(&cells, &key).ok().flatten(), key));
+    let id = |found: Option<(automerge::Value, ObjId)>| found.map(|(_, id)| id);
+    let then: Vec<_> = then.map(|(found, key)| (id(found), key)).collect();
+    let now: Vec<_> = now.map(|(found, key)| (id(found), key)).collect();
+    then == now
+}
+
 fn told(
     line: Line,
     title: String,
-    work: &mut HashMap<ActionId, Vec<Work>>,
+    work: &mut HashMap<ActionId, Vec<Counted>>,
     over: &HashMap<ActionId, Over>,
 ) -> ChangeLine {
     let over = line.actions.iter().filter_map(|action| over.get(action));
@@ -423,7 +488,8 @@ fn told(
         }
     }
     for action in &line.actions {
-        told.work.extend(work.remove(action).into_iter().flatten());
+        let work = work.remove(action).into_iter().flatten();
+        told.work.extend(work.map(|counted| counted.work));
     }
     told.actions = line.actions;
     told

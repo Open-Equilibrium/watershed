@@ -489,8 +489,8 @@ impl<S: Store> Workspace<S> {
                 page,
                 view,
                 tab,
-                setup,
-            } => self.write_set_tab(page, view, tab, setup),
+                change,
+            } => self.write_set_tab(page, view, tab, change),
             Mutation::AddField {
                 block,
                 place,
