@@ -1803,6 +1803,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeReverted dco_decode_bridge_reverted(dynamic raw);
 
   @protected
+  BridgeRevertible dco_decode_bridge_revertible(dynamic raw);
+
+  @protected
   BridgeReviewComment dco_decode_bridge_review_comment(dynamic raw);
 
   @protected
@@ -5818,6 +5821,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeReverted sse_decode_bridge_reverted(SseDeserializer deserializer);
+
+  @protected
+  BridgeRevertible sse_decode_bridge_revertible(SseDeserializer deserializer);
 
   @protected
   BridgeReviewComment sse_decode_bridge_review_comment(
@@ -11104,6 +11110,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_bridge_reverted(
     BridgeReverted self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_bridge_revertible(
+    BridgeRevertible self,
     SseSerializer serializer,
   );
 

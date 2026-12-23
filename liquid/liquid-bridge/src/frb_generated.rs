@@ -29320,6 +29320,19 @@ impl SseDecode for crate::api::history::BridgeReverted {
     }
 }
 
+impl SseDecode for crate::api::thread::BridgeRevertible {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut inner = <i32>::sse_decode(deserializer);
+        return match inner {
+            0 => crate::api::thread::BridgeRevertible::No,
+            1 => crate::api::thread::BridgeRevertible::Chat,
+            2 => crate::api::thread::BridgeRevertible::Files,
+            _ => unreachable!("Invalid variant for BridgeRevertible: {}", inner),
+        };
+    }
+}
+
 impl SseDecode for crate::api::session::BridgeReviewComment {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -31562,6 +31575,7 @@ impl SseDecode for crate::api::thread::BridgeTurn {
         let mut var_added = <i64>::sse_decode(deserializer);
         let mut var_removed = <i64>::sse_decode(deserializer);
         let mut var_checkpoint = <bool>::sse_decode(deserializer);
+        let mut var_revertible = <crate::api::thread::BridgeRevertible>::sse_decode(deserializer);
         let mut var_repositoriesChanged = <bool>::sse_decode(deserializer);
         let mut var_retryable = <bool>::sse_decode(deserializer);
         let mut var_queued =
@@ -31576,6 +31590,7 @@ impl SseDecode for crate::api::thread::BridgeTurn {
             added: var_added,
             removed: var_removed,
             checkpoint: var_checkpoint,
+            revertible: var_revertible,
             repositories_changed: var_repositoriesChanged,
             retryable: var_retryable,
             queued: var_queued,
@@ -47606,6 +47621,28 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::history::BridgeReverted>
     }
 }
 // Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::thread::BridgeRevertible {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        match self {
+            Self::No => 0.into_dart(),
+            Self::Chat => 1.into_dart(),
+            Self::Files => 2.into_dart(),
+            _ => unreachable!(),
+        }
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::thread::BridgeRevertible
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::thread::BridgeRevertible>
+    for crate::api::thread::BridgeRevertible
+{
+    fn into_into_dart(self) -> crate::api::thread::BridgeRevertible {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
 impl flutter_rust_bridge::IntoDart for crate::api::session::BridgeReviewComment {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
@@ -50642,6 +50679,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::thread::BridgeTurn {
             self.added.into_into_dart().into_dart(),
             self.removed.into_into_dart().into_dart(),
             self.checkpoint.into_into_dart().into_dart(),
+            self.revertible.into_into_dart().into_dart(),
             self.repositories_changed.into_into_dart().into_dart(),
             self.retryable.into_into_dart().into_dart(),
             self.queued.into_into_dart().into_dart(),
@@ -56632,6 +56670,23 @@ impl SseEncode for crate::api::history::BridgeReverted {
     }
 }
 
+impl SseEncode for crate::api::thread::BridgeRevertible {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(
+            match self {
+                crate::api::thread::BridgeRevertible::No => 0,
+                crate::api::thread::BridgeRevertible::Chat => 1,
+                crate::api::thread::BridgeRevertible::Files => 2,
+                _ => {
+                    unimplemented!("");
+                }
+            },
+            serializer,
+        );
+    }
+}
+
 impl SseEncode for crate::api::session::BridgeReviewComment {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -58353,6 +58408,7 @@ impl SseEncode for crate::api::thread::BridgeTurn {
         <i64>::sse_encode(self.added, serializer);
         <i64>::sse_encode(self.removed, serializer);
         <bool>::sse_encode(self.checkpoint, serializer);
+        <crate::api::thread::BridgeRevertible>::sse_encode(self.revertible, serializer);
         <bool>::sse_encode(self.repositories_changed, serializer);
         <bool>::sse_encode(self.retryable, serializer);
         <Option<crate::api::thread::BridgeQueuedMessage>>::sse_encode(self.queued, serializer);
