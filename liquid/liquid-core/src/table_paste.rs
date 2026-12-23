@@ -14,6 +14,7 @@ use crate::{
 };
 
 pub(crate) const FIRST_FIELD: &str = "Name";
+const LONGEST_NAME: usize = 200;
 
 #[derive(Clone, Debug)]
 pub struct Paste {
@@ -139,6 +140,11 @@ fn reach(selected: usize, copied: usize) -> usize {
         true => selected,
         false => copied,
     }
+}
+
+fn short_name(text: &str) -> String {
+    let words: Vec<&str> = text.split_whitespace().collect();
+    words.join(" ").chars().take(LONGEST_NAME).collect()
 }
 
 fn names_the_fields(row: &[Given], fields: &[Option<&Field>]) -> bool {
@@ -340,8 +346,8 @@ impl<S: Store> Workspace<S> {
                     find_kind(&cells, region, tables.as_deref().unwrap_or_default())
                 }
             };
-            let named = names.as_ref().map(|names| names[at].text.trim());
-            let named = named.filter(|name| !name.is_empty());
+            let named = names.as_ref().map(|names| short_name(&names[at].text));
+            let named = named.as_deref().filter(|name| !name.is_empty());
             if at < there {
                 let column = &mut columns[places[0][at].ok_or(Error::OutOfRange)?];
                 let name = named.unwrap_or(FIRST_FIELD).to_owned();

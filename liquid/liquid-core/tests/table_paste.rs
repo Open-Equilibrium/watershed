@@ -754,6 +754,90 @@ fn clearing_empties_the_cells_and_leaves_what_fills_itself() {
 }
 
 #[test]
+fn a_cut_clears_only_cells_that_still_hold_what_was_copied() {
+    let mut s = sheet(&[("Amount", FieldKind::Number)], 2);
+    s.set(0, 1, Cell::Number(1.0));
+    let range = s.target(0, 0).range;
+    let copied = s.w.copy_cells(&range, None, &region()).unwrap();
+    let cut = |s: &mut Sheet| {
+        let origin = liquid_core::Origin::Ui;
+        s.w.cut_cells(owner(), origin, &range, &region(), &copied)
+    };
+    s.set(1, 1, Cell::Number(2.0));
+    assert!(matches!(cut(&mut s), Err(Error::Refused(_))));
+    assert_eq!(s.texts(), [["", "1"], ["", "2"]]);
+    s.set(1, 1, Cell::Empty);
+    cut(&mut s).unwrap();
+    assert_eq!(s.texts(), [["", ""], ["", ""]]);
+}
+
+#[test]
+fn hostile_cells_end_as_text_or_are_refused_as_a_whole() {
+    let id = "0123456789abcdef0123456789abcdef";
+    let cell = |cell: &str| format!(r#"{{"text":"=1+1","cell":{cell}}}"#);
+    let one =
+        |column: &str, held: &str| format!(r#"{{"columns":[{column}],"rows":[[{}]]}}"#, cell(held));
+    let link = format!(r#"{{"name":"x","kind":"Link","link":"{id}"}}"#);
+    let deep = format!("{}{}", "[".repeat(100_000), "]".repeat(100_000));
+    let wide = format!(
+        r#"{{"rows":[[{}]]}}"#,
+        vec![r#"{"text":"x"}"#; 100_001].join(",")
+    );
+    let read = [
+        one(&link, &format!(r#"{{"Links":["{id}"]}}"#)),
+        one(r#"{"name":"x","kind":"Formula"}"#, r#"{"Text":"=1+1"}"#),
+        one(r#"{"name":"x","kind":"Button"}"#, r#""Empty""#),
+        one(r#"{"name":"x","kind":"Select"}"#, r#"{"Text":"=1+1"}"#),
+        one(r#"{"name":"x","kind":"Text"}"#, r#"{"Number":1e308}"#),
+        one(r#"{"name":"x","kind":"Text"}"#, r#"{"Unknown":1}"#),
+        format!(r#"{{"rows":[[{{"text":"=1+1","cell":{deep}}}]]}}"#),
+        r#"{"rows":"x"}"#.to_owned(),
+    ];
+    for own in read {
+        let mut s = sheet(&[], 1);
+        let clipboard = Clipboard {
+            own: Some(own.clone()),
+            text: Some("=1+1".into()),
+            html: None,
+        };
+        let target = PasteTarget {
+            grows: true,
+            ..s.target(0, 0)
+        };
+        let shown = own.chars().take(90).collect::<String>();
+        assert!(
+            matches!(s.paste(target, clipboard, None), Pasted::Written(_)),
+            "{shown}"
+        );
+        assert_eq!(s.texts(), [["=1+1"]], "{shown}");
+        let kind = s.names()[0].1;
+        assert!(
+            matches!(kind, FieldKind::Text | FieldKind::Select),
+            "{shown}"
+        );
+    }
+    let mut s = sheet(&[], 1);
+    let (names, texts) = (s.names(), s.texts());
+    let mut paste = Paste {
+        clipboard: Clipboard {
+            own: Some(wide),
+            ..Clipboard::default()
+        },
+        target: s.target(0, 0),
+        region: region(),
+        answers: None,
+    };
+    let refused = s.w.paste_cells(owner(), liquid_core::Origin::Ui, &paste);
+    assert!(matches!(refused, Err(Error::Limit(_))), "{refused:?}");
+    assert_eq!((s.names(), s.texts()), (names, texts));
+    paste.clipboard = copied(&format!("Name\t\"a\n{}\"\nx\ty\n", "b".repeat(1_000_000)));
+    s.w.paste_cells(owner(), liquid_core::Origin::Ui, &paste)
+        .unwrap();
+    assert_eq!(s.texts(), [["x", "y"]]);
+    assert_eq!(s.names()[1].0, format!("a {}", "b".repeat(198)));
+}
+
+#[test]
 fn several_rows_go_and_come_back_in_one_step() {
     let mut s = sheet(&[], 4);
     for at in 0..4 {

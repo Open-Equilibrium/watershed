@@ -192,6 +192,22 @@ impl<S: Store> Workspace<S> {
         self.change_tables(actor, origin, tables)
     }
 
+    pub fn cut_cells(
+        &mut self,
+        actor: Actor,
+        origin: Origin,
+        range: &CellRange,
+        region: &Region,
+        copied: &Clipboard,
+    ) -> Result<Applied, Error> {
+        if self.copy_cells(range, None, region)?.own != copied.own {
+            return Err(Error::Refused(
+                "the cells changed after they were copied, so they stay".into(),
+            ));
+        }
+        self.clear_cells(actor, origin, range)
+    }
+
     pub fn remove_rows(
         &mut self,
         actor: Actor,
