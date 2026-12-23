@@ -964,6 +964,7 @@ impl Session {
                 .send(&message)
                 .await?),
             ThreadCall::Snapshot => sets::described(&self.shared, &thread, thread.snapshot()).await,
+            ThreadCall::Requests => to(thread.requests()),
             ThreadCall::Fork { turn, thread: id } => {
                 let id = thread.fork(turn, id).await?;
                 sets::branched(&self.shared, &thread, id).await

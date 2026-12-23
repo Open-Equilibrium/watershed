@@ -53,7 +53,7 @@ use record::{active, checkpoints, predecessor, run_id, turns};
 pub(crate) use record::{describe, duration, failed, usage_of};
 pub use repositories::{ProjectScript, Repository};
 pub use setup::{SetupPhase, SetupScript, SetupStage, SetupStageKind, SetupStatus, WorktreeSetup};
-use stream::{apply, restore, snapshot};
+use stream::{apply, requests, restore, snapshot};
 pub use subagents::{SubagentAsk, SubagentRow, SubagentState};
 pub use terminal::TerminalEvent;
 pub(crate) use told::RESUME;
@@ -360,6 +360,10 @@ impl Thread {
 
     pub fn snapshot(&self) -> Snapshot {
         snapshot(&mut self.state())
+    }
+
+    pub fn requests(&self) -> Vec<PendingRequest> {
+        requests(&self.state().projection)
     }
 
     pub fn turns(&self) -> Vec<Turn> {

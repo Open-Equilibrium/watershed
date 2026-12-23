@@ -12,7 +12,7 @@ use super::requests::pending;
 use super::setup::stopped_setup;
 use super::told::Told;
 use super::{ChatItem, Snapshot, State, ThreadActivity, ThreadEvent, Turn};
-use crate::event::{AgentEvent, ItemDetail, ItemId, RequestId, TurnId};
+use crate::event::{AgentEvent, ItemDetail, ItemId, PendingRequest, RequestId, TurnId};
 use crate::t3::{Change, Projection};
 
 fn item_id(items: &mut HashMap<String, ItemId>, id: &Value) -> ItemId {
@@ -360,6 +360,14 @@ fn translate(state: &mut State, change: Change) -> Vec<AgentEvent> {
     }
 }
 
+pub(super) fn requests(projection: &Projection) -> Vec<PendingRequest> {
+    projection
+        .turn_items
+        .iter()
+        .filter_map(|item| pending(projection, item))
+        .collect()
+}
+
 pub(super) fn snapshot(state: &mut State) -> Snapshot {
     let sequence = state.sequence;
     let news = activity_news(state).into_iter().collect();
@@ -395,11 +403,7 @@ pub(super) fn snapshot(state: &mut State) -> Snapshot {
         sequence,
         turns: turns(projection),
         transcript,
-        requests: projection
-            .turn_items
-            .iter()
-            .filter_map(|item| pending(projection, item))
-            .collect(),
+        requests: requests(projection),
         handoff: serde_json::from_value(projection.thread["handoff"].clone()).ok(),
         tools: None,
         instructions: Vec::new(),

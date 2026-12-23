@@ -14,13 +14,14 @@ use crate::{
     FileViewed, GitActionRequest, GitProgress, GitStatus, Handoff, HandoffOption, HostResources,
     IssueCandidates, IssueComment, IssueDetail, IssueEdit, IssueListing, IssueQuery, IssueRef,
     IssueScope, IssueThread, ItemId, LabelCandidate, LineComment, LineCount, Lineage,
-    LineageChanges, Listing, LocalServer, Media, ModelChoice, Outgoing, Permissions, ProjectScript,
-    PullRequestAction, PullRequestActivity, PullRequestArtifacts, PullRequestAt, PullRequestDetail,
-    PullRequestDiff, PullRequestEdit, PullRequestListing, PullRequestQuery, PullRequestStack, Refs,
-    RemoteBranches, Repository, RequestId, ResolvedPullRequest, Resumed, ReviewGuideState,
-    ReviewThread, ReviewVerdict, ReviewerCandidate, ServerBrowserTab, SetChoice, Snapshot,
-    StartThread, Statistics, StreamPoint, TerminalEvent, ThreadChange, ThreadComment, ThreadEvent,
-    ThreadSummary, ToolChanges, Turn, TurnDiff, TurnFile, UsageLimits, Watch,
+    LineageChanges, Listing, LocalServer, Media, ModelChoice, Outgoing, PendingRequest,
+    Permissions, ProjectScript, PullRequestAction, PullRequestActivity, PullRequestArtifacts,
+    PullRequestAt, PullRequestDetail, PullRequestDiff, PullRequestEdit, PullRequestListing,
+    PullRequestQuery, PullRequestStack, Refs, RemoteBranches, Repository, RequestId,
+    ResolvedPullRequest, Resumed, ReviewGuideState, ReviewThread, ReviewVerdict, ReviewerCandidate,
+    ServerBrowserTab, SetChoice, Snapshot, StartThread, Statistics, StreamPoint, TerminalEvent,
+    ThreadChange, ThreadComment, ThreadEvent, ThreadSummary, ToolChanges, Turn, TurnDiff, TurnFile,
+    UsageLimits, Watch,
 };
 
 fn text_path(path: &Path) -> Result<String, String> {
@@ -210,6 +211,7 @@ impl Thread {
         worktree() -> Option<PathBuf> => ThreadCall::Worktree;
         ended() -> bool => ThreadCall::Ended;
         snapshot() -> Snapshot => ThreadCall::Snapshot;
+        requests() -> Vec<PendingRequest> => ThreadCall::Requests;
         turns() -> Vec<Turn> => ThreadCall::Turns;
         statistics() -> Statistics => ThreadCall::Statistics;
         context() -> Option<Context> => ThreadCall::Context;

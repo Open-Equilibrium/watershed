@@ -1414,8 +1414,7 @@ impl AgentSession {
         request: String,
         answers: Vec<BridgeQuestionAnswer>,
     ) -> Result<(), String> {
-        let asked = run(self.thread.snapshot())?
-            .requests
+        let asked = run(self.thread.requests())?
             .into_iter()
             .find_map(|pending| match pending.request {
                 meta_harness_core::Request::Questions(questions) if pending.id.0 == request => {

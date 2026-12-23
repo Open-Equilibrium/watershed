@@ -324,6 +324,7 @@ pub(crate) enum ThreadCall {
     Worktree,
     Ended,
     Snapshot,
+    Requests,
     Turns,
     Statistics,
     Context,
