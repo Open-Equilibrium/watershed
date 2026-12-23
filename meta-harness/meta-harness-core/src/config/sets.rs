@@ -14,7 +14,6 @@ use crate::store::failed;
 pub(crate) const SCHEMA: &str = "
 CREATE TABLE IF NOT EXISTS capability_sets (
     only INTEGER PRIMARY KEY CHECK (only = 0), sets TEXT NOT NULL);
-CREATE TABLE IF NOT EXISTS lost_limit (server TEXT PRIMARY KEY);
 ";
 
 const MAX_SETS: usize = 64;
@@ -213,26 +212,6 @@ pub(crate) fn load(db: &Connection) -> Result<Option<Sets>, String> {
         serde_json::from_str(&text).map_err(|e| format!("The Meta-Harness store is damaged: {e}"))
     })
     .transpose()
-}
-
-pub(crate) fn lost_limits(db: &Connection) -> Result<BTreeSet<String>, String> {
-    db.prepare("SELECT server FROM lost_limit")
-        .map_err(failed)?
-        .query_map([], |row| row.get(0))
-        .map_err(failed)?
-        .collect::<Result<_, _>>()
-        .map_err(failed)
-}
-
-pub(crate) fn lose_limits(db: &Connection, before: &Sets) -> Result<(), String> {
-    for server in before.limited_servers().keys() {
-        db.execute(
-            "INSERT OR IGNORE INTO lost_limit (server) VALUES (?1)",
-            [server],
-        )
-        .map_err(failed)?;
-    }
-    Ok(())
 }
 
 pub(crate) fn save(db: &Connection, sets: &Sets) -> Result<(), String> {

@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -243,7 +244,8 @@ impl Thread {
             ThreadCall::Revert { turn, restore_files };
         set_permissions(permissions: Permissions) -> () => ThreadCall::SetPermissions(permissions);
         set_model(model: &ModelChoice) -> () => ThreadCall::SetModel(model.clone());
-        set_tools(set: SetChoice, changes: ToolChanges) -> () => ThreadCall::SetTools { set, changes };
+        set_tools(set: SetChoice, changes: ToolChanges, turned: BTreeMap<String, bool>) -> () =>
+            ThreadCall::SetTools { set, changes, turned };
         send_queued_now(turn: u64) -> () => ThreadCall::SendQueuedNow(turn);
         edit_queued(turn: u64, text: &str) -> () =>
             ThreadCall::EditQueued { turn, text: text.to_owned() };

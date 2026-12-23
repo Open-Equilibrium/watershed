@@ -143,7 +143,7 @@ pub use thread::{
 };
 pub use thread_placement::Placement;
 pub use thread_reference::ThreadReference;
-pub use thread_sets::{CarriedTools, ThreadSet, ThreadTools};
+pub use thread_sets::{CarriedTools, Ceilings, ThreadSet, ThreadTools};
 pub use thread_signals::Signals;
 pub use thread_state::ThreadState;
 pub use util::rfc3339_millis;

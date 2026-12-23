@@ -964,9 +964,11 @@ impl Session {
                 let id = thread.side_chat(id).await?;
                 sets::branched(&self.shared, &thread, id).await
             }
-            ThreadCall::SetTools { set, changes } => {
-                to(sets::switch(&self.shared, &thread, &set, changes).await?)
-            }
+            ThreadCall::SetTools {
+                set,
+                changes,
+                turned,
+            } => to(sets::switch(&self.shared, &thread, &set, changes, &turned).await?),
             ThreadCall::SetAutomationEnabled { ref id, enabled } => {
                 let change = (id.clone(), "enabled", enabled.into());
                 agents::change_automation(&self.shared, &thread, call, change).await

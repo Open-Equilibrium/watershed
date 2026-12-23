@@ -250,7 +250,7 @@ fn a_thread_and_an_agent_take_the_chosen_set_and_a_host_reports_its_versions() {
     let own = vec![("mail".to_owned(), true)];
     assert_eq!(shown(&session), (BridgeThreadSetKind::NoSet, None, own));
     session
-        .set_tools(one(&shared.set), BridgeToolChanges::default())
+        .set_tools(one(&shared.set), BridgeToolChanges::default(), Vec::new())
         .unwrap();
     let hiring = (
         BridgeThreadSetKind::OneSet,
@@ -263,7 +263,7 @@ fn a_thread_and_an_agent_take_the_chosen_set_and_a_host_reports_its_versions() {
         id: None,
     };
     assert_eq!(
-        session.set_tools(nameless, BridgeToolChanges::default()),
+        session.set_tools(nameless, BridgeToolChanges::default(), Vec::new()),
         Err("set is missing".to_owned())
     );
 

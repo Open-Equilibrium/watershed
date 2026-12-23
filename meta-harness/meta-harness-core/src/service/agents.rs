@@ -446,17 +446,20 @@ fn assign(
     agent: &Agent,
     choice: &SetChoice,
 ) -> Result<Option<thread_sets::Binding>, String> {
-    let binding = sets::offered(shared)?.chosen(choice, Default::default());
+    let nothing = Default::default();
+    let binding = shared.store.rebind(&agent.thread, |offered, earlier| {
+        Ok(offered.switched(earlier, choice, Default::default(), &nothing))
+    })?;
     let set = binding.as_ref().and_then(|bound| bound.set.as_deref());
     agents::set_tools(&shared.store.db(), &agent.id, set)?;
-    thread_sets::set(&shared.store.db(), &agent.thread, binding.as_ref())?;
     shared.thread_sets.wake();
     Ok(binding)
 }
 
 async fn reassign(shared: &Shared, agent: &Agent, choice: &SetChoice) -> Result<(), String> {
     if let Some(thread) = existing(shared, &agent.root, &agent.thread).await? {
-        sets::switch(shared, &thread, choice, Default::default()).await?;
+        let nothing = Default::default();
+        sets::switch(shared, &thread, choice, nothing, &Default::default()).await?;
     }
     assign(shared, agent, choice).map(|_| ())
 }

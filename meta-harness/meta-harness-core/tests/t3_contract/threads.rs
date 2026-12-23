@@ -543,13 +543,18 @@ pub(super) async fn tools(host: &remote::Host) {
     until_running(&thread).await;
     let beta = servers(&[("beta", true)]);
     assert_refused(
-        thread.set_tools(SetChoice::None, beta.clone()).await,
+        thread
+            .set_tools(SetChoice::None, beta.clone(), beta.servers.clone())
+            .await,
         "Tools can change once the thread's current work finishes.",
     );
     assert_eq!(overrides(&thread).await, json!({"alpha": true}));
     thread.stop().await.unwrap();
     settle("the tools change once the turn ended", async || {
-        thread.set_tools(SetChoice::None, beta.clone()).await.ok()
+        thread
+            .set_tools(SetChoice::None, beta.clone(), beta.servers.clone())
+            .await
+            .ok()
     })
     .await;
     assert_eq!(overrides(&thread).await, json!({"beta": true}));

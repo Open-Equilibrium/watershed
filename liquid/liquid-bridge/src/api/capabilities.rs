@@ -197,7 +197,7 @@ impl AgentHost {
             }
             let project = run(self.host.project(Path::new(&listed.root)))?;
             let thread = run(project.open(&listed.thread.id))?;
-            run(thread.set_tools(SetChoice::None, ToolChanges::default()))?;
+            run(thread.set_tools(SetChoice::None, ToolChanges::default(), Default::default()))?;
         }
         Ok(())
     }

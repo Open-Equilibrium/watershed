@@ -181,6 +181,7 @@ async fn only_the_paired_origin_can_retry_a_failed_carry_and_introduce_the_renam
         workspace: "w1".to_owned(),
         set: None,
         changes: Default::default(),
+        ceilings: Default::default(),
     };
     assert_refused(
         stranger.carry_tools(&id, tools).await,
@@ -523,6 +524,7 @@ async fn a_refused_adoption_leaves_no_capability_set_and_the_next_one_brings_its
             workspace: "w1".to_owned(),
             set: Some(set.to_owned()),
             changes: Default::default(),
+            ceilings: Default::default(),
         })
     };
     profile.set = on("hiring");

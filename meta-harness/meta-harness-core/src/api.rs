@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
 
 use crate::config::{
@@ -355,6 +357,8 @@ pub(crate) enum ThreadCall {
     SetTools {
         set: SetChoice,
         changes: ToolChanges,
+        #[serde(default)]
+        turned: BTreeMap<String, bool>,
     },
     SendQueuedNow(u64),
     EditQueued {

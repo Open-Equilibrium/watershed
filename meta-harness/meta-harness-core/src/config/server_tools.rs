@@ -157,7 +157,7 @@ fn shown(description: &str) -> String {
     crate::util::clamp(&plain, MAX_DESCRIPTION)
 }
 
-pub(super) fn digest(text: &str) -> String {
+pub(crate) fn digest(text: &str) -> String {
     use sha2::Digest as _;
     crate::util::hex(&sha2::Sha256::digest(text)[..8])
 }
