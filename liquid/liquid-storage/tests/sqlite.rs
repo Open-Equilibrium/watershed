@@ -3,8 +3,9 @@ mod common;
 
 use common::{KEY, Replica, apply, create, edit, owner, page, section};
 use liquid_core::{
-    AgentProfileId, AttachmentId, Created, Document, Error, Found, Mutation, Operation, Origin,
-    Purge, Request, SourceId, Store, Template, Write,
+    AgentProfileId, AttachmentId, BlockId, Created, Document, Error, Found, KeptKind,
+    MAX_KEPT_ROWS, MemoryStore, Mutation, Operation, Origin, Purge, Request, SourceId, Store,
+    Template, Write,
 };
 use liquid_storage::Sqlite;
 use rusqlite::Connection;
@@ -115,6 +116,72 @@ fn encrypted_replica_is_searchable_after_compaction() {
         db.search("lisb", Found::Page, 10).unwrap()[0].text,
         "Lisbon"
     );
+}
+
+fn keep(kind: KeptKind, id: impl ToString, value: Option<&str>) -> Write {
+    Write::Keep {
+        kind,
+        id: id.to_string(),
+        value: value.map(str::to_owned),
+    }
+}
+
+fn what_is_kept_is_refused_at_the_limit_and_never_dropped(store: &mut impl Store) {
+    let (start, assigned) = (KeptKind::Start, KeptKind::Assigned);
+    let first = ["b", "a"].map(|id| keep(start, id, Some("asked")));
+    store.migrate(&first).unwrap();
+    store.migrate(&[keep(start, "b", Some("sent"))]).unwrap();
+    let pair = |id: &str, value: &str| (id.to_owned(), value.to_owned());
+    let waiting = [pair("b", "sent"), pair("a", "asked")];
+    assert_eq!(store.kept_under(start, "").unwrap(), waiting);
+    assert_eq!(store.kept(start, "b").unwrap().as_deref(), Some("sent"));
+    assert_eq!(store.kept(assigned, "b").unwrap(), None);
+    assert_eq!(store.kept_under(start, "a").unwrap(), waiting[1..]);
+
+    let fill: Vec<Write> = (2..MAX_KEPT_ROWS)
+        .map(|n| keep(assigned, n, Some("done")))
+        .collect();
+    store.migrate(&fill).unwrap();
+    let document = Document::Table(BlockId::new().unwrap());
+    let chunk = b"changed".to_vec();
+    let with_a_document = [
+        Write::Append {
+            document: document.clone(),
+            chunk,
+        },
+        keep(start, "c", Some("asked")),
+        keep(KeptKind::Armed, "c", Some("print")),
+    ];
+    let refused = store.migrate(&with_a_document);
+    assert!(matches!(refused, Err(Error::Refused(_))), "{refused:?}");
+    assert!(store.chunks(&document).unwrap().is_empty());
+    assert_eq!(store.kept_under(start, "").unwrap(), waiting);
+
+    assert_eq!(store.kept(KeptKind::Armed, "c").unwrap(), None);
+    let apart = keep(KeptKind::Armed, "a", Some("print"));
+    store.migrate(&[apart]).unwrap();
+
+    let settled = [keep(assigned, "b", Some("done")), keep(start, "b", None)];
+    store.migrate(&settled).unwrap();
+    assert_eq!(store.kept_under(start, "").unwrap(), waiting[1..]);
+    assert_eq!(
+        store.kept_under(assigned, "").unwrap().len(),
+        MAX_KEPT_ROWS - 1
+    );
+    store.migrate(&[keep(start, "a", None)]).unwrap();
+    store.migrate(&with_a_document).unwrap();
+    assert_eq!(store.chunks(&document).unwrap().len(), 1);
+    store.remember("draft", Some("held"), 1).unwrap();
+    store.remember("tab", Some("held"), 1).unwrap();
+    assert_eq!(store.remembered_under("").unwrap().len(), 1);
+    assert_eq!(store.kept_under(start, "").unwrap(), [pair("c", "asked")]);
+}
+
+#[test]
+fn both_stores_refuse_to_keep_more_than_the_limit_and_drop_nothing() {
+    what_is_kept_is_refused_at_the_limit_and_never_dropped(&mut MemoryStore::default());
+    what_is_kept_is_refused_at_the_limit_and_never_dropped(&mut store());
+    assert_eq!(store().kept_under(KeptKind::Start, "").unwrap().len(), 1);
 }
 
 #[test]

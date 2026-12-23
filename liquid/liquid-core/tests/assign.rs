@@ -7,11 +7,11 @@ use liquid_core::{
     Access, AgentProfileId, AreaId, Assign, Assignee, Attention, AutomationId, AutomationSetup,
     BlockId,
     Cell::{self, *},
-    Created, Document, Error, FieldId, FieldKind as Kind, Grant, GrantState, MemoryStore,
-    ModelPick,
+    Created, Document, Error, FieldId, FieldKind as Kind, Found, Grant, GrantState, KeptKind,
+    MAX_KEPT_ROWS, MemoryStore, ModelPick,
     Mutation::{self, *},
     NamedAgent, NewThread, OptionId, Order, Place, Purge, RoleId, RowId, StartState, Step, Store,
-    Target, Template, ThreadPermissions, Trigger, Worker,
+    Target, Template, ThreadPermissions, Trigger, Worker, Write,
 };
 use serde_json::json;
 
@@ -290,6 +290,37 @@ fn a_refused_start_is_asked_for_again_without_the_trigger() {
     );
     assert!(!t.w.retry_start(&start).unwrap());
     assert!(!t.w.retry_start("gone").unwrap());
+}
+
+#[test]
+fn a_full_device_refuses_a_new_start_and_never_drops_a_waiting_one() {
+    let mut t = Tickets::on();
+    let waiting = t.asked();
+    let other = row(&mut t.w, &t.table);
+    let mut store = t.w.into_store();
+    let others: Vec<Write> = (1..MAX_KEPT_ROWS)
+        .map(|n| Write::Keep {
+            kind: KeptKind::Assigned,
+            id: n.to_string(),
+            value: Some("done".into()),
+        })
+        .collect();
+    store.migrate(&others).unwrap();
+    t.w = Workspace::open(store).unwrap();
+    let first = std::mem::replace(&mut t.row, other);
+    assert!(matches!(t.press()[0].outcome, Err(Error::Refused(_))));
+    assert_eq!(t.w.starts().unwrap()[0].id, waiting);
+
+    t.row = first;
+    t.w.confirm_starts(std::slice::from_ref(&waiting), &[])
+        .unwrap();
+    t.w.send_start(&waiting, "t1").unwrap();
+    t.w.accept_start(&waiting, None).unwrap().unwrap();
+    assert_eq!(t.worker().unwrap().thread, "t1");
+    let mut store = t.w.into_store();
+    assert!(store.kept_under(KeptKind::Start, "").unwrap().is_empty());
+    let assigned = store.kept_under(KeptKind::Assigned, "").unwrap();
+    assert_eq!(assigned.len(), others.len() + 1);
 }
 
 #[test]
@@ -764,6 +795,14 @@ fn a_row_named_by_a_field_the_role_cannot_read_stays_unnamed() {
     assert!(!order.message.contains("Mia Berg"));
 }
 
+fn everything_on(store: &mut MemoryStore) -> Vec<(String, String)> {
+    let mut held = store.remembered_under("").unwrap();
+    for kind in [KeptKind::Start, KeptKind::Assigned, KeptKind::Armed] {
+        held.extend(store.kept_under(kind, "").unwrap());
+    }
+    held
+}
+
 #[test]
 fn delete_for_good_leaves_nothing_of_an_assigned_row_on_the_device() {
     let mut t = Tickets::on();
@@ -784,7 +823,7 @@ fn delete_for_good_leaves_nothing_of_an_assigned_row_on_the_device() {
     t.w.purge(&owner(), &Purge::Table(table)).unwrap();
     assert!(t.w.row_of_thread(HOST, "t2").unwrap().is_some());
     let mut store = t.w.into_store();
-    let held = store.remembered_under("").unwrap();
+    let held = everything_on(&mut store);
     assert!(held.iter().any(|(key, _)| key.contains(kept.as_str())));
     for (key, value) in held {
         for trace in [gone.as_str(), secret] {
@@ -807,7 +846,7 @@ fn delete_for_good_of_a_deleted_table_forgets_its_starts_and_threads() {
     )
     .unwrap();
     t.w.purge(&owner(), &Purge::Table(table.clone())).unwrap();
-    for (key, value) in t.w.into_store().remembered_under("").unwrap() {
+    for (key, value) in everything_on(&mut t.w.into_store()) {
         let traces = [table.as_str(), t.row.as_str()];
         let traced = |text: &str| traces.iter().any(|trace| text.contains(trace));
         assert!(!traced(&key) && !traced(&value), "{key}");

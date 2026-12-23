@@ -222,6 +222,21 @@ impl Store for Flaky {
         self.inner.remember(key, value, most)
     }
 
+    fn kept(&mut self, kind: crate::KeptKind, id: &str) -> Result<Option<String>, Error> {
+        if self.device_failing {
+            return Err(Error::Storage("disk full".into()));
+        }
+        self.inner.kept(kind, id)
+    }
+
+    fn kept_under(
+        &mut self,
+        kind: crate::KeptKind,
+        prefix: &str,
+    ) -> Result<Vec<(String, String)>, Error> {
+        self.inner.kept_under(kind, prefix)
+    }
+
     fn source_path(&mut self, source: &crate::SourceId) -> Result<Option<String>, Error> {
         self.inner.source_path(source)
     }
