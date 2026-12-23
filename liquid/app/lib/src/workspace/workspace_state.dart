@@ -245,7 +245,7 @@ class EditChain() {
 }
 
 class _Wanted(
-  final bool Function(BridgeRowPage place) is_, {
+  final bool Function(BridgeRowPage place, RowOf? asked) is_, {
   final bool aside = false,
   final bool write = false,
 });
@@ -902,7 +902,7 @@ class WorkspaceState(
       return true;
     }
     return _whenFound(
-      _Wanted((place) => place.page == page),
+      _Wanted((place, _) => place.page == page),
       () => rowPages.find(page),
     );
   }
@@ -915,20 +915,15 @@ class WorkspaceState(
   ) async {
     _wanted = wanted;
     try {
-      final place = await read();
-      if (place != null && _wanted == wanted) _openFound(wanted, place);
-      return place != null;
+      return await read() != null;
     } finally {
       if (_wanted == wanted) _wanted = null;
     }
   }
 
-  void _openWanted(BridgeRowPage place) {
+  void _openWanted(BridgeRowPage place, RowOf? asked) {
     final wanted = _wanted;
-    if (wanted != null && wanted.is_(place)) _openFound(wanted, place);
-  }
-
-  void _openFound(_Wanted wanted, BridgeRowPage place) {
+    if (wanted == null || !wanted.is_(place, asked)) return;
     _wanted = null;
     openRowPage(place, aside: wanted.aside, write: wanted.write);
   }
@@ -974,7 +969,7 @@ class WorkspaceState(
     try {
       final found = await _whenFound(
         _Wanted(
-          (place) => place.table == table && place.row == row,
+          (_, asked) => asked == (table: table, row: row),
           aside: aside,
           write: write,
         ),

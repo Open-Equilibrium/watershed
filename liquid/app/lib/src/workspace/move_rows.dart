@@ -35,7 +35,7 @@ Future<void> moveRows(
   List<String> rows, {
   String? to,
 }) async {
-  final into = to ?? await _chooseTable(context, state, from);
+  final into = to ?? await pickTarget(context, state, from);
   if (into == null || !context.mounted) return;
   await showDialog<void>(
     context: context,
@@ -45,7 +45,7 @@ Future<void> moveRows(
   );
 }
 
-Future<String?> _chooseTable(
+Future<String?> pickTarget(
   BuildContext context,
   WorkspaceState state,
   String from,
@@ -149,7 +149,7 @@ class _MoveDialogState() extends State<_MoveDialog> {
   }
 
   Future<void> _changeTable() async {
-    final chosen = await _chooseTable(context, _state, widget.from);
+    final chosen = await pickTarget(context, _state, widget.from);
     if (chosen == null || chosen == _to || !mounted) return;
     setState(() {
       _to = chosen;

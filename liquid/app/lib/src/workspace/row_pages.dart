@@ -11,7 +11,7 @@ typedef RowOf = ({String table, String row});
 
 class RowPages(
   final WorkspaceState _state, {
-  required final ValueChanged<BridgeRowPage> found,
+  required final void Function(BridgeRowPage place, RowOf? asked) found,
 }) extends ChangeNotifier {
   this {
     _state.tables.addListener(_tablesChanged);
@@ -50,19 +50,20 @@ class RowPages(
     );
     final own = answer.rowPage?.page ?? known(table, row)?.page ?? page;
     if (answer.rowPage == null && own != null) _gone.add(own);
-    return _learn(own, answer);
+    return _learn(own, answer, asked: (table: table, row: row));
   }
 
-  BridgeRowPage? _learn(String? page, BridgeAnswer answer) {
+  BridgeRowPage? _learn(String? page, BridgeAnswer answer, {RowOf? asked}) {
     final place = answer.rowPage;
     if (_disposed || page == null) return place;
     if (place == null) {
       if (_known.remove(page) != null) _gone.add(page);
     } else if (!_keep(place)) {
+      found(place, asked);
       return place;
     }
     notifyListeners();
-    if (place != null) found(place);
+    if (place != null) found(place, asked);
     return place;
   }
 
