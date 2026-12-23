@@ -19,6 +19,7 @@ import 'package:liquid/src/workspace/media_block.dart';
 import 'chat_kit.dart';
 import 'fake_backend.dart';
 import 'focus_kit.dart';
+import 'pasted_keys_kit.dart';
 
 final _pane = find.byType(SideChatPane);
 final _panel = find.byKey(const Key('right panel'));
@@ -31,12 +32,10 @@ final _mainComposer = find.byElementPredicate(
 );
 
 String _text(WidgetTester tester, Finder composer) =>
-    tester.widget<TextField>(composer).controller!.text;
+    textIn(tester, composer).controller.text;
 
-bool _focused(WidgetTester tester, Finder composer) => tester
-    .widget<EditableText>(inside(composer, find.byType(EditableText)))
-    .focusNode
-    .hasFocus;
+bool _focused(WidgetTester tester, Finder composer) =>
+    textIn(tester, composer).focus.hasFocus;
 
 String? _shownTab(WidgetTester tester) {
   if (_panel.evaluate().isEmpty) return null;
@@ -167,6 +166,25 @@ void main() {
     expect(chat.state.thread.key.thread, 'thread-1');
     expect(_shownTab(tester), 'Side chat');
     expectOne(_pane);
+  });
+
+  testWidgets('a key pasted into a side chat stays there, and keeps an unused '
+      'side chat while another thread is open', (tester) async {
+    final chat = await chatIn(tester);
+    final main = chat.session;
+    await _say(tester, _mainComposer, '/btw ');
+    await typeInto(tester, _sideComposer, fakeKey());
+    final secure = find.text('Secure key');
+    expectOne(inside(_pane, keyChip('GITHUB_TOKEN')));
+    expectOne(keyChip('GITHUB_TOKEN'));
+
+    await chat.pick('Add tests', FakeSession(id: 'thread-2'));
+    expectNone(secure);
+    await chat.pick('Fix login', main);
+    await tap(tester, inside(_pane, secure));
+    expect(chat.host.keysStored.single.thread, chat.side);
+    expect(_text(tester, _sideComposer), contains(keyFile(1)));
+    expect(_text(tester, _mainComposer), '');
   });
 
   testWidgets('/side leaves a waiting approval alone', (tester) async {

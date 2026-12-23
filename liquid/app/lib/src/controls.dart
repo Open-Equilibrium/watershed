@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'editing/line_field.dart' show inTextField;
 import 'shortcuts/keymap.dart';
 import 'shortcuts/shortcut_reveal.dart';
 import 'theme/glass.dart';
@@ -393,12 +394,12 @@ class const ActionDialog({
 
   KeyEventResult _enter(KeyEvent event) {
     final main = _main;
-    final field = FocusManager.instance.primaryFocus?.context
-        ?.findAncestorWidgetOfExactType<EditableText>();
+    final focus = FocusManager.instance.primaryFocus?.context;
+    final field = focus?.findAncestorWidgetOfExactType<EditableText>();
     if (main == null ||
         event is! KeyDownEvent ||
         event.logicalKey != .enter ||
-        (field != null && field.maxLines != 1)) {
+        (field == null ? inTextField(focus) : field.maxLines != 1)) {
       return .ignored;
     }
     main();

@@ -120,7 +120,9 @@ void main() {
     );
     expect(cards.evaluate().length, lessThan(40));
 
-    await tester.enterText(find.byType(TextField).first, 'thread');
+    list.jumpTo(0);
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('thread-search')), 'thread');
     await tester.pumpAndSettle();
     expect(cards.evaluate().length, inInclusiveRange(5, 40));
   });

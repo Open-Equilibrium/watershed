@@ -7,6 +7,7 @@ import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/workspace/history_dialog.dart';
 
 import 'capabilities_workspace_fake.dart';
+import 'focus_kit.dart';
 
 String _titleText(WidgetTester tester) => tester
     .widget<EditableText>(
@@ -280,8 +281,8 @@ void main() {
       );
     }
     final editor = find.byKey(const Key('capability code'));
-    expect(tester.widget<TextField>(editor).controller!.text, 'import sys\n');
-    await tester.enterText(editor, 'import os\n');
+    expect(codeIn(tester, editor).text, 'import sys\n');
+    await enterCode(tester, editor, 'import os\n');
     await tester.pump(const Duration(seconds: 1));
     await tester.pumpAndSettle();
     expect(
