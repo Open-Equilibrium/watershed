@@ -16,7 +16,7 @@ Use these names consistently. For behavior see the [topic index](README.md#topic
 - **Device token** and **Host token** — credentials issued to a paired device and linked host respectively, with [different scopes](SECURITY.md#meta-harness-service-and-configuration).
 - **Permission mode** — autonomy chosen for a thread or profile (`approval-required`, `auto-accept-edits`, `auto` or `full-access`). **Access level** — receiving host's ceiling on a linked host's agents.
 - **Host link** — directional Meta-Harness pairing for T3 setup and persistent agent transfer. **Peer link** — T3's own connection to another server's `/mcp`.
-- **Host move** — T3 thread handoff followed, for persistent agents, by memory and routine transfer. **Preview relay** — tunnel to one loopback port on the thread's host.
+- **Host move** — T3 thread handoff followed, for persistent agents, by memory and routine transfer. **Preview relay** — tunnel to one loopback port on the thread's host. **Device call** — call of a program on an agent host, passed to the paired device that started its thread.
 - **Adapter** — T3 provider or local ACP integration normalizing harness commands and events. **Agent event** — translated T3 thread event retaining its sequence number. **Partial output** — running tool's complete output so far, replacing the previous report.
 - **Sandbox** — OS, container or VM enforcement of specified restrictions. Qualify the mechanism and scope. **Access-control list (ACL)** — OS entries granting or denying named users or groups rights beyond file modes.
 - **AgentPulse** — planned Meta-Harness metrics for rework, first-attempt success and cost per productive outcome. Liquid displays them.

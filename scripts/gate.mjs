@@ -215,6 +215,7 @@ async function main([mode, arg, extra]) {
   if (rust && packages.some(name => name.startsWith("liquid"))) {
     run(...appWorker);
   }
+  if (windows) run("cargo", "build", "--locked", "-p", "liquid-cli");
   const python = (!ci || suite === "python") && plan.python &&
     test("node", "scripts/run-python.mjs", "-m", "unittest", "discover", "-s", "tests", "-p", "test_*.py");
   if (rust) await test(...nextest, ...(ci ? [] : ["--profile", "local"]),

@@ -39,6 +39,7 @@ impl Home {
         cmd.current_dir(&self.0)
             .env("HOME", &self.0)
             .env_remove("T3CODE_THREAD_ID")
+            .env_remove("META_HARNESS_HOME")
             .args(args.split_ascii_whitespace());
         cmd
     }
@@ -319,6 +320,154 @@ fn command_payloads_and_import_boundaries() -> std::io::Result<()> {
     assert_eq!(error["code"], "too_large");
     assert_eq!(error["limit"], MAX_RESPONSE_BYTES);
     peer.join().unwrap()
+}
+
+fn device_thread() -> Value {
+    json!({"thread": {"device": {"client": "phone", "since_ms": 1}}})
+}
+
+impl Home {
+    fn meta(&self, script: &str, threads: &Value) {
+        self.linked_meta(script, threads, false);
+    }
+
+    fn linked_meta(&self, script: &str, threads: &Value, linked: bool) {
+        let folder = self.0.join(".meta-harness");
+        let meta = folder.join("meta program");
+        fs::create_dir_all(&folder).unwrap();
+        fs::write(&meta, format!("#!/bin/sh\ntouch ran\n{script}\n")).unwrap();
+        fs::set_permissions(&meta, fs::Permissions::from_mode(0o755)).unwrap();
+        let kept = json!({"meta": meta, "linked": linked, "threads": threads});
+        fs::write(folder.join("device-threads.json"), kept.to_string()).unwrap();
+    }
+
+    fn ran(&self) -> bool {
+        fs::remove_file(self.0.join("ran")).is_ok()
+    }
+}
+
+#[test]
+fn a_call_of_a_thread_a_device_started_goes_to_that_device() {
+    let home = Home::new();
+    home.meta(
+        r#"[ "$*" = "device-call thread" ] || exit 1
+echo '{"state":"open"}'
+read -r asked
+printf '{"ok":true,"result":%s}\n' "$asked""#,
+        &device_thread(),
+    );
+    let asked = json!({"thread":"thread","command":"page read","args":{"page":"P"}});
+    assert_eq!(home.call("page read P", "", true), asked);
+
+    fs::write(home.0.join("a.md"), "# A").unwrap();
+    home.meta(
+        r#"echo '{"state":"open"}'
+read -r asked; read -r record; read -r text
+echo '{"wants":[]}'
+read -r end
+[ "$text$end" = '# A{"kind":"end"}{"kind":"end"}' ] && echo '{"ok":true,"result":"imported"}'"#,
+        &device_thread(),
+    );
+    assert_eq!(home.call("page import a.md", "", true), "imported");
+}
+
+#[test]
+fn only_a_thread_that_surely_belongs_here_reaches_the_liquid_of_this_computer() {
+    let home = Home::new();
+    let socket = socket_path_in(&home.0);
+    fs::create_dir_all(socket.parent().unwrap()).unwrap();
+    let local = UnixListener::bind(socket).unwrap();
+    local.set_nonblocking(true).unwrap();
+    let refused = |code: &str| {
+        let refused = home.call("row rm T R", "", false);
+        assert_eq!(refused["code"], code, "{refused}");
+        let heard = local.accept();
+        assert!(heard.is_err(), "{code}: the call reached this computer");
+        home.ran()
+    };
+    let endless = format!(
+        r#"printf '{{"state":"busy"'; head -c {} /dev/zero | tr '\0' ' '; echo '}}'"#,
+        65 * 1024
+    );
+    let other = json!({"other": {"device": {"client": "phone", "since_ms": 1}}});
+    for (script, tied, untied) in [
+        (r#"echo '{"state":"away"}'"#, "not_running", "not_running"),
+        (r#"echo '{"state":"unreachable"}'"#, "not_running", "failed"),
+        (r#"echo '{"state":"refused"}'"#, "no_access", "no_access"),
+        (r#"echo '{"state":"busy"}'"#, "busy", "busy"),
+        (
+            r#"echo '{"state":"failed","error":"No token"}'; exit 1"#,
+            "failed",
+            "failed",
+        ),
+        ("echo open", "failed", "failed"),
+        ("exit 1", "failed", "failed"),
+        (r#"printf '{"state":"not_passed"}'"#, "failed", "failed"),
+        (endless.as_str(), "failed", "failed"),
+        (
+            r#"echo '{"state":"open"}'; read -r asked"#,
+            "unanswered",
+            "unanswered",
+        ),
+        (
+            r#"echo '{"state":"open"}'; read -r asked; printf '{"ok":true}'"#,
+            "unanswered",
+            "unanswered",
+        ),
+        (
+            r#"echo '{"state":"open"}'; read -r asked; printf '{"ok":true,"result":"\303'"#,
+            "unanswered",
+            "unanswered",
+        ),
+    ] {
+        for (threads, code) in [(&device_thread(), tied), (&other, untied)] {
+            home.meta(script, threads);
+            assert!(refused(code), "{script}: meta was asked");
+        }
+    }
+    home.meta(r#"echo '{"state":"not_passed"}'"#, &device_thread());
+    refused("failed");
+    for known in ["refused", "something newer"] {
+        home.meta("exit 1", &json!({"thread": known}));
+        assert!(!refused("no_access"), "{known}: known without meta");
+    }
+    home.linked_meta(r#"echo '{"state":"refused"}'"#, &json!({}), true);
+    assert!(refused("no_access"), "a linked host asks about each thread");
+    let file = home.0.join(".meta-harness/device-threads.json");
+    for damaged in ["", "{}", "{\"meta\":\"/meta\",\"threads\":{"] {
+        fs::write(&file, damaged).unwrap();
+        refused("failed");
+    }
+    fs::remove_file(&file).unwrap();
+    fs::create_dir(&file).unwrap();
+    refused("failed");
+    fs::remove_dir(&file).unwrap();
+
+    local.set_nonblocking(false).unwrap();
+    let peer = std::thread::spawn(move || {
+        for _ in 0..5 {
+            let (mut stream, _) = local.accept().unwrap();
+            read_json(&mut BufReader::new(&stream)).unwrap();
+            writeln!(stream, "{{\"ok\":true,\"result\":\"here\"}}").unwrap();
+        }
+    });
+    let here = |asked: bool| {
+        assert_eq!(home.call("status", "", true), "here");
+        assert_eq!(home.ran(), asked);
+    };
+    here(false);
+    let mut known = other.clone();
+    known["thread"] = json!("here");
+    for (threads, asked) in [
+        (&json!({"else": "here", "arrived": "freed"}), false),
+        (&json!({"thread": "freed", "else": "refused"}), false),
+        (&known, false),
+        (&other, true),
+    ] {
+        home.meta(r#"echo '{"state":"not_passed"}'"#, threads);
+        here(asked);
+    }
+    peer.join().unwrap();
 }
 
 #[test]
