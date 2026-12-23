@@ -128,6 +128,8 @@ class HostBackend(AgentHost host) {
 
   Future<String> environmentMachine() => _host.environmentMachine();
 
+  Future<void> probe() => _host.probe();
+
   Future<BridgeFollows?> capabilitiesFollows() => _host.capabilitiesFollows();
 
   Future<void> capabilitiesFollow(BridgeFollows follows) =>

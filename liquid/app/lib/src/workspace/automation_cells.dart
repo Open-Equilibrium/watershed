@@ -76,7 +76,8 @@ bool _needsValue(BridgeMatch match) => switch (match) {
   _ => true,
 };
 
-bool _conditionable(BridgeField field) => field.kind != .button;
+bool _conditionable(BridgeField field) =>
+    field.kind != .button && field.kind != .agent;
 
 bool _copyable(BridgeFieldKind kind) =>
     kind != .select && _settable.contains(kind);

@@ -11,8 +11,8 @@ use crate::{BlockId, Cell, Error, FieldId, FieldKind, OptionId, Place, RowId};
 
 const DATABASE: &str = "database";
 const FIELDS: &str = "fields";
-const ROWS: &str = "rows";
-const CELLS: &str = "cells";
+pub(crate) const ROWS: &str = "rows";
+pub(crate) const CELLS: &str = "cells";
 pub(crate) const OPTIONS: &str = "options";
 const COLOR: &str = "color";
 const FORMULA: &str = "formula";
@@ -153,17 +153,11 @@ pub(crate) struct Indexed {
 impl Index {
     pub(crate) fn read(doc: &AutoCommit, block: &BlockId) -> Result<Self, Error> {
         let entry = entry(doc, block)?;
-        let fields = map(doc, &entry, FIELDS)?;
-        let shapes = shapes(doc, &fields);
+        let shapes = shapes(doc, &map(doc, &entry, FIELDS)?);
         let rows_map = map(doc, &entry, ROWS)?;
         let rows = model::sorted_in(doc, &rows_map)
             .into_iter()
-            .map(|row| Indexed {
-                sort: row.sort().unwrap_or_default().to_string(),
-                written: row.get(WRITTEN) == Some("true"),
-                cells: cells(doc, &rows_map, &row.id, &shapes),
-                id: RowId::stored(&row.id),
-            })
+            .map(|row| Indexed::read(doc, &rows_map, &row, &shapes))
             .collect();
         let mut index = Self {
             rows,
@@ -172,6 +166,48 @@ impl Index {
         };
         index.reposition(0);
         Ok(index)
+    }
+
+    pub(crate) fn reread(
+        &mut self,
+        doc: &AutoCommit,
+        block: &BlockId,
+        rows: &[RowId],
+    ) -> Result<(), Error> {
+        let entry = entry(doc, block)?;
+        let shapes = shapes(doc, &map(doc, &entry, FIELDS)?);
+        let rows_map = map(doc, &entry, ROWS)?;
+        let mut placed: HashMap<&RowId, Indexed> = HashMap::new();
+        let mut from = self.rows.len();
+        for row in rows {
+            let read = model::child(doc, &rows_map, row.as_str())
+                .and_then(|stored| model::entry_of(doc, row.as_str(), &stored))
+                .map(|stored| Indexed::read(doc, &rows_map, &stored, &shapes));
+            match (self.positions.get(row), read) {
+                (Some(&at), Some(read)) if self.rows[at].sort == read.sort => self.rows[at] = read,
+                (_, read) => {
+                    if let Some(at) = self.positions.remove(row) {
+                        from = from.min(at);
+                    }
+                    if let Some(read) = read {
+                        placed.insert(row, read);
+                    }
+                }
+            }
+        }
+        self.rows
+            .extract_if(from.., |row| !self.positions.contains_key(&row.id))
+            .for_each(drop);
+        for row in placed.values() {
+            from = from.min(self.spot(&row.sort, &row.id));
+        }
+        if !placed.is_empty() {
+            self.rows.extend(placed.into_values());
+            self.rows[from..]
+                .sort_by(|one, other| (&one.sort, &one.id).cmp(&(&other.sort, &other.id)));
+        }
+        self.reposition(from);
+        Ok(())
     }
 
     pub(crate) fn entries(&self) -> impl Iterator<Item = (&RowId, &HashMap<String, Cell>)> {
@@ -215,20 +251,24 @@ impl Index {
     }
 
     fn insert(&mut self, sort: String, id: RowId) {
-        let index = self
-            .rows
-            .partition_point(|row| (&row.sort, &row.id) < (&sort, &id));
         let cells = HashMap::new();
-        self.rows.insert(
-            index,
-            Indexed {
-                sort,
-                id,
-                cells,
-                written: false,
-            },
-        );
+        self.place(Indexed {
+            sort,
+            id,
+            cells,
+            written: false,
+        });
+    }
+
+    fn place(&mut self, placed: Indexed) {
+        let index = self.spot(&placed.sort, &placed.id);
+        self.rows.insert(index, placed);
         self.reposition(index);
+    }
+
+    fn spot(&self, sort: &str, id: &RowId) -> usize {
+        self.rows
+            .partition_point(|row| (row.sort.as_str(), &row.id) < (sort, id))
     }
 
     fn move_to(&mut self, row: &RowId, place: Place<&RowId>) -> Result<String, Error> {
@@ -241,9 +281,7 @@ impl Index {
                 return Err(error);
             }
         };
-        let index = self
-            .rows
-            .partition_point(|row| (&row.sort, &row.id) < (&sort, &moved.id));
+        let index = self.spot(&sort, &moved.id);
         self.rows.insert(
             index,
             Indexed {
@@ -271,6 +309,20 @@ impl Index {
 }
 
 impl Indexed {
+    fn read(
+        doc: &AutoCommit,
+        rows: &ObjId,
+        row: &model::Entry,
+        shapes: &HashMap<String, Shape>,
+    ) -> Self {
+        Self {
+            sort: row.sort().unwrap_or_default().to_string(),
+            cells: cells(doc, rows, &row.id, shapes),
+            id: RowId::stored(&row.id),
+            written: row.get(WRITTEN) == Some("true"),
+        }
+    }
+
     fn set(&mut self, field: &FieldId, value: Cell) {
         if value == Cell::Empty {
             self.cells.remove(field.as_str());
@@ -291,6 +343,7 @@ pub(crate) fn kind_name(kind: FieldKind) -> &'static str {
         FieldKind::Formula => "formula",
         FieldKind::Button => "button",
         FieldKind::Link => "link",
+        FieldKind::Agent => "agent",
     }
 }
 
@@ -305,6 +358,7 @@ pub(crate) fn kind(name: Option<&str>) -> Option<FieldKind> {
         "formula" => FieldKind::Formula,
         "button" => FieldKind::Button,
         "link" => FieldKind::Link,
+        "agent" => FieldKind::Agent,
         _ => return None,
     })
 }
@@ -405,6 +459,13 @@ fn add_field_to(
 ) -> Result<(), Error> {
     let siblings = model::sorted_in(doc, fields);
     if siblings.len() >= MAX_FIELDS {
+        return Err(Error::TooMany);
+    }
+    if kind == FieldKind::Agent
+        && siblings
+            .iter()
+            .any(|field| self::kind(field.get(KIND)) == Some(FieldKind::Agent))
+    {
         return Err(Error::TooMany);
     }
     let sort = model::sort_at(&siblings, place.map(|after| after.as_str()))?;
@@ -755,7 +816,7 @@ fn display(cell: &Cell, names: &HashMap<String, String>) -> String {
         ),
         Cell::Checkbox(true) => "true".into(),
         Cell::Checkbox(false) => String::new(),
-        Cell::Files(_) | Cell::Links(_) => String::new(),
+        Cell::Files(_) | Cell::Links(_) | Cell::Agent(_) => String::new(),
     }
 }
 
@@ -1090,6 +1151,32 @@ pub(crate) fn set_cell(
     value: &Cell,
 ) -> Result<(), Error> {
     check_cell(doc, block, field_id, value)?;
+    write_cell(doc, index, block, row_id, field_id, value)
+}
+
+pub(crate) fn set_worker(
+    doc: &mut AutoCommit,
+    index: &mut Index,
+    block: &BlockId,
+    row_id: &RowId,
+    field_id: &FieldId,
+    worker: &crate::Worker,
+) -> Result<(), Error> {
+    if field_kind(doc, block, field_id)? != FieldKind::Agent {
+        return Err(Error::WrongKind);
+    }
+    let cell = Cell::Agent(Box::new(worker.clone()));
+    write_cell(doc, index, block, row_id, field_id, &cell)
+}
+
+fn write_cell(
+    doc: &mut AutoCommit,
+    index: &mut Index,
+    block: &BlockId,
+    row_id: &RowId,
+    field_id: &FieldId,
+    value: &Cell,
+) -> Result<(), Error> {
     let (field_entry, kind) = field(doc, block, field_id)?;
     let cells = map(doc, &row(doc, block, row_id)?, CELLS)?;
     let stored = match value {
@@ -1164,6 +1251,10 @@ fn put_cell(doc: &mut AutoCommit, cells: &ObjId, field: &str, value: &Cell) -> R
         Cell::Number(number) => ScalarValue::F64(*number),
         Cell::Checkbox(ticked) => ScalarValue::Boolean(*ticked),
         Cell::Select(option) => ScalarValue::Str(option.as_str().into()),
+        Cell::Agent(worker) => {
+            let stored = serde_json::to_string(worker).map_err(|_| Error::WrongKind)?;
+            ScalarValue::Str(stored.into())
+        }
     };
     doc.put(cells, field, scalar)?;
     Ok(())
@@ -1226,6 +1317,9 @@ pub(crate) fn copy(
         let entry = model::insert_in(to, &rows, &row.id, &[(SORT, sort)])?;
         let cells_map = to.put_object(&entry, CELLS, ObjType::Map)?;
         for (field, cell) in cells(from, &source_rows, &row.id, &shapes) {
+            if matches!(cell, Cell::Agent(_)) {
+                continue;
+            }
             put_cell(to, &cells_map, &field, &cell)?;
         }
     }
@@ -1342,6 +1436,10 @@ fn cells(
                 Cell::Date(date.to_string())
             }
             (FieldKind::Checkbox, ScalarValue::Boolean(ticked)) => Cell::Checkbox(*ticked),
+            (FieldKind::Agent, ScalarValue::Str(stored)) => match serde_json::from_str(stored) {
+                Ok(worker) => Cell::Agent(worker),
+                Err(_) => continue,
+            },
             (FieldKind::Number | FieldKind::Date | FieldKind::Checkbox, ScalarValue::Str(text)) => {
                 Cell::Text(text.to_string())
             }

@@ -522,7 +522,9 @@ fn ordered(
 
 pub(crate) fn check_sort(database: &Database, sort: &Sort) -> Result<(), Error> {
     match database.field(&sort.field)?.kind {
-        FieldKind::File | FieldKind::Button | FieldKind::Link => Err(Error::WrongKind),
+        FieldKind::File | FieldKind::Button | FieldKind::Link | FieldKind::Agent => {
+            Err(Error::WrongKind)
+        }
         _ => Ok(()),
     }
 }
@@ -718,6 +720,7 @@ fn kind_rank(cell: &Cell) -> u8 {
         Cell::Select(_) | Cell::Options(_) => 5,
         Cell::Files(_) => 6,
         Cell::Links(_) => 7,
+        Cell::Agent(_) => 8,
     }
 }
 

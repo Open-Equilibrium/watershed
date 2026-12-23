@@ -7,6 +7,7 @@ import '../rust/api/database.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'agent_cell.dart';
 import 'cell_values.dart';
 import 'card_layout.dart';
 import 'joined_data.dart';
@@ -241,16 +242,20 @@ class _BoardLayoutState() extends CardLayoutState<BoardLayout> {
     final ws = context.ws;
     final data = widget.data;
     final days = data.dayFormat;
-    final title = rowTitle(row, data.of(row).database);
+    final own = data.of(row);
+    final title = rowTitle(row, own.database);
     final value = column.group.value;
     final card = cardKey(row, value);
     final carried = (row: row, from: value);
     final elsewhere = _elsewhere(row, value);
-    final options = data.of(row).options;
+    final options = own.options;
     final shownFields = [
       for (final column in cardFields)
         if (data.fieldIn(row, column) case final field?)
-          if (field.kind == .button || cellOf(row, field.id) != null) field,
+          if (field.kind == .button ||
+              field.kind == .agent ||
+              cellOf(row, field.id) != null)
+            field,
     ];
     Widget face({bool lifted = false}) => Container(
       width: _columnWidth - 2 * WsMetrics.space2,
@@ -285,7 +290,21 @@ class _BoardLayoutState() extends CardLayoutState<BoardLayout> {
             ],
           ),
           for (final field in shownFields)
-            if (field.kind != .button)
+            if (field.kind == .agent)
+              DefaultTextStyle.merge(
+                style: const TextStyle(fontSize: WsMetrics.fsSmall),
+                child: AgentCell(
+                  gap: const .only(top: WsMetrics.space1),
+                  state: data.views.state,
+                  table: own.block,
+                  row: row.id,
+                  title: title,
+                  worker: workerOn(row),
+                  onRemove: () =>
+                      unawaited(own.setCell(row.id, field.id, emptyValue)),
+                ),
+              )
+            else if (field.kind != .button)
               Padding(
                 padding: const .only(top: WsMetrics.space1),
                 child: DefaultTextStyle.merge(
@@ -302,15 +321,14 @@ class _BoardLayoutState() extends CardLayoutState<BoardLayout> {
               ),
           for (final field in shownFields)
             if (field.kind == .button)
-              Padding(
-                padding: const .only(top: WsMetrics.space1),
-                child: Align(
-                  alignment: .centerLeft,
-                  child: CellButton(
-                    label: field.name,
-                    onPressed: () =>
-                        unawaited(data.of(row).press(row.id, field.id)),
-                  ),
+              Align(
+                alignment: .centerLeft,
+                child: RowButton(
+                  gap: const .only(top: WsMetrics.space1),
+                  state: data.views.state,
+                  table: own.block,
+                  row: row,
+                  field: field,
                 ),
               ),
           if (joined case final joined? when joined.namesTables)

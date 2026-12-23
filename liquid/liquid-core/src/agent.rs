@@ -596,7 +596,15 @@ impl<S: Store> Workspace<S> {
             Some(kind) => self.sensitive_in(permission, kind)?,
             None => false,
         };
-        Ok(if sensitive { Gate::Propose } else { gate })
+        let starts_agents = self.starts_agents(mutation)?;
+        if starts_agents && matches!(mutation, Mutation::SetAutomationOn { on: true, .. }) {
+            return Err(Error::NotAllowed);
+        }
+        Ok(if sensitive || starts_agents {
+            Gate::Propose
+        } else {
+            gate
+        })
     }
 
     fn scope_gate(&mut self, permission: &Permission, scope: &Scope) -> Result<Gate, Error> {

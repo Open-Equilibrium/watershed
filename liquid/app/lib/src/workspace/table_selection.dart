@@ -49,6 +49,7 @@ class CellSelection({
   required final void Function(String row) insertBelow,
   required final void Function(String row) removeRow,
   required final void Function(String row, {bool aside}) openRow,
+  required final void Function(BridgeRow row) openAgent,
   required final Widget Function(
     BridgeField field,
     BridgeRow row,
@@ -602,7 +603,9 @@ class CellSelection({
   }
 
   void _write(BridgeRow row, BridgeField field, BridgeCell cell) {
-    if (field.kind == .formula || field.kind == .button) {
+    if (field.kind == .formula ||
+        field.kind == .button ||
+        field.kind == .agent && cell.kind != .empty) {
       return;
     }
     _written.remove((rowKey(row), field.id));
@@ -711,6 +714,8 @@ class CellSelection({
         _startEdit(_shown(field.kind, cell));
       case .enter || .numpadEnter when picks:
         _startPick('');
+      case .enter || .numpadEnter when field?.kind == .agent:
+        if (event is! KeyRepeatEvent) openAgent(row);
       case .enter || .numpadEnter when field == null:
         if (!_explain()) return .ignored;
       case .escape:

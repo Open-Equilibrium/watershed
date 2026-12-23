@@ -6,6 +6,7 @@ use automerge::{ActorId, AutoCommit, ROOT};
 use sha2::{Digest, Sha256};
 
 use crate::model::{self, BLOCKS, TABLE, TABLES, VIEWS, WRITTEN};
+use crate::revision::{Part, Parts};
 use crate::store::Store;
 use crate::workspace::{Loaded, Workspace, Written};
 use crate::{
@@ -343,6 +344,7 @@ impl<S: Store> Workspace<S> {
     pub(crate) fn rows_of(
         &mut self,
         documents: &[Document],
+        parts: &Parts,
     ) -> Result<HashSet<(BlockId, RowId)>, Error> {
         let mut rows = HashSet::new();
         for document in documents {
@@ -353,7 +355,14 @@ impl<S: Store> Workspace<S> {
                 Err(Error::NotFound) => continue,
                 found => found?.1,
             };
-            rows.extend(index.row_ids().into_iter().map(|row| (table.clone(), row)));
+            let found = match parts.get(document) {
+                Some(Part::Rows { rows, .. }) => {
+                    let named = index.named(rows).into_iter();
+                    named.map(|row| row.id.clone()).collect()
+                }
+                _ => index.row_ids(),
+            };
+            rows.extend(found.into_iter().map(|row| (table.clone(), row)));
         }
         Ok(rows)
     }
@@ -362,24 +371,37 @@ impl<S: Store> Workspace<S> {
         &mut self,
         documents: &[Document],
         before: &HashSet<(BlockId, RowId)>,
+        parts: &mut Parts,
     ) -> Result<Vec<Document>, Error> {
         for document in documents {
-            if let Some(loaded) = self.docs.get_mut(document) {
-                loaded.order = None;
-                loaded.databases.clear();
-            }
+            self.reread(document, parts.get(document))?;
         }
         let mut written = Written {
             touched: documents.to_vec(),
             ..Written::default()
         };
-        for (table, row) in self.rows_of(documents)?.difference(before) {
+        for (table, row) in self.rows_of(documents, parts)?.difference(before) {
             let page = Document::Page(id_of(table, row));
             if !self.store.chunks(&page)?.is_empty() {
                 written.touched.push(page);
             }
         }
         self.mark_row_pages(&mut written)?;
+        for document in &written.touched {
+            let Document::Page(page) = document else {
+                continue;
+            };
+            let Some((table, row)) = self.row_of(page)? else {
+                continue;
+            };
+            let table = Document::Table(table);
+            if let Some(Part::Rows { rows, .. }) = parts.get_mut(&table) {
+                rows.push(row);
+            } else if !documents.contains(&table) {
+                let rows = vec![row];
+                parts.insert(table, Part::Rows { rows, named: false });
+            }
+        }
         Ok(written
             .touched
             .into_iter()

@@ -207,7 +207,7 @@ impl<S: Store> Workspace<S> {
         Ok(writes)
     }
 
-    fn view_entry(&mut self, page: &PageId) -> Result<IndexWrite, Error> {
+    pub(crate) fn view_entry(&mut self, page: &PageId) -> Result<IndexWrite, Error> {
         let mut tables: Vec<&str> = self
             .page(page)?
             .1
@@ -286,7 +286,11 @@ impl<S: Store> Workspace<S> {
         Ok(writes)
     }
 
-    fn block_entries(&mut self, page: &PageId, block: &BlockId) -> Result<Vec<IndexWrite>, Error> {
+    pub(crate) fn block_entries(
+        &mut self,
+        page: &PageId,
+        block: &BlockId,
+    ) -> Result<Vec<IndexWrite>, Error> {
         let mut writes = self.text_writes(page, block)?;
         writes.push(self.media_entry(page, block)?);
         Ok(writes)
@@ -372,7 +376,7 @@ impl<S: Store> Workspace<S> {
         ))
     }
 
-    fn linking_rows(
+    pub(crate) fn linking_rows(
         &mut self,
         linker: &BlockId,
         target: &BlockId,
@@ -485,8 +489,9 @@ impl<S: Store> Workspace<S> {
                 }
             }
             (Mutation::ImportMarkdown { area, .. }, _) => {
+                let touched: HashSet<&Document> = written.touched.iter().collect();
                 for entry in self.pages(area)? {
-                    if written.touched.contains(&Document::Page(entry.id.clone())) {
+                    if touched.contains(&Document::Page(entry.id.clone())) {
                         writes.push(page_entry(&entry.id, &entry.title));
                     }
                 }
@@ -695,7 +700,7 @@ impl<S: Store> Workspace<S> {
         Ok(writes)
     }
 
-    fn first_field(&mut self, table: &BlockId) -> Result<Option<FieldId>, Error> {
+    pub(crate) fn first_field(&mut self, table: &BlockId) -> Result<Option<FieldId>, Error> {
         Ok(self
             .database(table)?
             .and_then(|database| database.fields.first().map(|field| field.id.clone())))

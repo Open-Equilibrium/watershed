@@ -10,6 +10,7 @@ double _width(BridgeFieldKind kind) => switch (kind) {
   .formula => 120,
   .button => 120,
   .link => 180,
+  .agent => 180,
 };
 
 class const _NewRow({required final VoidCallback onTap})
@@ -657,10 +658,27 @@ extension _TableBlockGrid on _TableBlockState {
                         if (field.kind == .button && row != null) {
                           return Align(
                             alignment: .centerLeft,
-                            child: CellButton(
-                              label: field.name,
-                              onPressed: () => unawaited(
-                                _state.press(block, row.id, field.id),
+                            child: RowButton(
+                              state: _state,
+                              table: block,
+                              row: row,
+                              field: field,
+                            ),
+                          );
+                        }
+                        if (field.kind == .agent && row != null) {
+                          return Align(
+                            alignment: .centerLeft,
+                            child: AgentCell(
+                              state: _state,
+                              table: block,
+                              row: row.id,
+                              title: rowTitle(row, data.of(row).database),
+                              worker: workerOn(row),
+                              onRemove: () => unawaited(
+                                data
+                                    .of(row)
+                                    .setCell(row.id, field.id, emptyValue),
                               ),
                             ),
                           );

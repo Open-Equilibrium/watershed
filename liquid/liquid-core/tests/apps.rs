@@ -6,8 +6,9 @@ use std::collections::BTreeMap;
 
 use common::*;
 use liquid_core::{
-    Actor, AgentProfileId, Allows, AppCall, BlockId, Created, Document, Error, FieldKind, Grant,
-    Mutation, Origin, PageId, Permission, PersonId, Purge, Sensitive, Store, Target,
+    Actor, AgentProfileId, Allows, AppCall, AutomationSetup, BlockId, Created, Document, Error,
+    FieldKind, Grant, Mutation, Origin, PageId, Permission, PersonId, Purge, Sensitive, Step,
+    Store, Target, Trigger,
 };
 use serde_json::{Value, json};
 
@@ -786,4 +787,28 @@ fn an_app_reads_and_writes_several_values_and_asks_before_it_keeps_only_one() {
     apply_draft(&mut w, &p, &app, 2, "One label", true).unwrap();
     let all = query_value(&mut w, &p, &app, "all");
     assert_eq!(all, json!(["Export", "Export", null]));
+}
+
+#[test]
+fn an_app_action_starts_an_automation_only_for_a_person() {
+    let (mut w, _, page) = app_workspace();
+    let (app, _) = create_app(&mut w, &page, HABITS);
+    let setup = AutomationSetup {
+        name: "Greet".into(),
+        trigger: Some(Trigger::RowAdded(table_id(&mut w, "Habits"))),
+        conditions: vec![],
+        steps: vec![Step::Notify {
+            message: "Hi".into(),
+        }],
+    };
+    let setup = Box::new(setup);
+    apply(&mut w, Mutation::CreateAutomation { setup }).unwrap();
+    let scribe = agent_call(&mut w, Vec::new(), &app);
+    let mut ran = |call: &AppCall| {
+        let args = json!({"name": "Run"});
+        let run = w.run_action(&page, &app, call, "addHabit", args).unwrap();
+        run.applied.unwrap().ran.len()
+    };
+    assert_eq!(ran(&scribe), 0);
+    assert_eq!(ran(&owner_call()), 1);
 }

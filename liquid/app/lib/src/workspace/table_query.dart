@@ -207,7 +207,10 @@ class const SortMenu({
   Widget build(BuildContext context) {
     final sortable = [
       for (final field in fields)
-        if (field.kind != .file && field.kind != .button) field,
+        if (field.kind != .file &&
+            field.kind != .button &&
+            field.kind != .agent)
+          field,
     ];
     final sorted = {for (final sort in sorts) sort.field};
     final addable = [

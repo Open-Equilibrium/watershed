@@ -9,7 +9,79 @@ import 'media.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
+import 'session.dart';
+
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
+
+class BridgeAssign {
+  final String host;
+  final String hostName;
+  final BridgeNamedAgent? agent;
+  final BridgeNewThread? thread;
+  final String task;
+
+  const BridgeAssign({
+    required this.host,
+    required this.hostName,
+    this.agent,
+    this.thread,
+    required this.task,
+  });
+
+  @override
+  int get hashCode =>
+      host.hashCode ^
+      hostName.hashCode ^
+      agent.hashCode ^
+      thread.hashCode ^
+      task.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeAssign &&
+          runtimeType == other.runtimeType &&
+          host == other.host &&
+          hostName == other.hostName &&
+          agent == other.agent &&
+          thread == other.thread &&
+          task == other.task;
+}
+
+class BridgeAssignedRow {
+  final String table;
+  final String row;
+  final String automation;
+  final PlatformInt64 at;
+  final String title;
+
+  const BridgeAssignedRow({
+    required this.table,
+    required this.row,
+    required this.automation,
+    required this.at,
+    required this.title,
+  });
+
+  @override
+  int get hashCode =>
+      table.hashCode ^
+      row.hashCode ^
+      automation.hashCode ^
+      at.hashCode ^
+      title.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeAssignedRow &&
+          runtimeType == other.runtimeType &&
+          table == other.table &&
+          row == other.row &&
+          automation == other.automation &&
+          at == other.at &&
+          title == other.title;
+}
 
 class BridgeAttention {
   final BridgeAttentionKind kind;
@@ -88,6 +160,7 @@ class BridgeLastRun {
   final PlatformInt64 pages;
   final PlatformInt64 notified;
   final PlatformInt64 kept;
+  final PlatformInt64 assigned;
 
   const BridgeLastRun({
     required this.at,
@@ -96,6 +169,7 @@ class BridgeLastRun {
     required this.pages,
     required this.notified,
     this.kept = 0,
+    this.assigned = 0,
   });
 
   @override
@@ -105,7 +179,8 @@ class BridgeLastRun {
       added.hashCode ^
       pages.hashCode ^
       notified.hashCode ^
-      kept.hashCode;
+      kept.hashCode ^
+      assigned.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -117,25 +192,117 @@ class BridgeLastRun {
           added == other.added &&
           pages == other.pages &&
           notified == other.notified &&
-          kept == other.kept;
+          kept == other.kept &&
+          assigned == other.assigned;
+}
+
+class BridgeNamedAgent {
+  final String id;
+  final String name;
+
+  const BridgeNamedAgent({required this.id, required this.name});
+
+  @override
+  int get hashCode => id.hashCode ^ name.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeNamedAgent &&
+          runtimeType == other.runtimeType &&
+          id == other.id &&
+          name == other.name;
+}
+
+class BridgeNewThread {
+  final String root;
+  final String project;
+  final BridgeModelChoice model;
+  final BridgePermissions permissions;
+  final String? role;
+  final String? area;
+
+  const BridgeNewThread({
+    required this.root,
+    required this.project,
+    required this.model,
+    required this.permissions,
+    this.role,
+    this.area,
+  });
+
+  @override
+  int get hashCode =>
+      root.hashCode ^
+      project.hashCode ^
+      model.hashCode ^
+      permissions.hashCode ^
+      role.hashCode ^
+      area.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeNewThread &&
+          runtimeType == other.runtimeType &&
+          root == other.root &&
+          project == other.project &&
+          model == other.model &&
+          permissions == other.permissions &&
+          role == other.role &&
+          area == other.area;
+}
+
+class BridgeOrder {
+  final String title;
+  final String message;
+  final BridgeWorker? previous;
+  final String? stale;
+
+  const BridgeOrder({
+    required this.title,
+    required this.message,
+    this.previous,
+    this.stale,
+  });
+
+  @override
+  int get hashCode =>
+      title.hashCode ^ message.hashCode ^ previous.hashCode ^ stale.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeOrder &&
+          runtimeType == other.runtimeType &&
+          title == other.title &&
+          message == other.message &&
+          previous == other.previous &&
+          stale == other.stale;
 }
 
 class BridgeRan {
   final String automation;
   final String name;
   final List<String> notices;
+  final String? action;
   final String? failure;
 
   const BridgeRan({
     required this.automation,
     required this.name,
     required this.notices,
+    this.action,
     this.failure,
   });
 
   @override
   int get hashCode =>
-      automation.hashCode ^ name.hashCode ^ notices.hashCode ^ failure.hashCode;
+      automation.hashCode ^
+      name.hashCode ^
+      notices.hashCode ^
+      action.hashCode ^
+      failure.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -145,8 +312,66 @@ class BridgeRan {
           automation == other.automation &&
           name == other.name &&
           notices == other.notices &&
+          action == other.action &&
           failure == other.failure;
 }
+
+class BridgeStart {
+  final String id;
+  final String automation;
+  final String name;
+  final String table;
+  final String row;
+  final String title;
+  final BridgeAssign to;
+  final String? thread;
+  final BridgeStartState state;
+  final String? refused;
+
+  const BridgeStart({
+    required this.id,
+    required this.automation,
+    required this.name,
+    required this.table,
+    required this.row,
+    required this.title,
+    required this.to,
+    this.thread,
+    required this.state,
+    this.refused,
+  });
+
+  @override
+  int get hashCode =>
+      id.hashCode ^
+      automation.hashCode ^
+      name.hashCode ^
+      table.hashCode ^
+      row.hashCode ^
+      title.hashCode ^
+      to.hashCode ^
+      thread.hashCode ^
+      state.hashCode ^
+      refused.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeStart &&
+          runtimeType == other.runtimeType &&
+          id == other.id &&
+          automation == other.automation &&
+          name == other.name &&
+          table == other.table &&
+          row == other.row &&
+          title == other.title &&
+          to == other.to &&
+          thread == other.thread &&
+          state == other.state &&
+          refused == other.refused;
+}
+
+enum BridgeStartState { asked, ready, sending, canceled, refused }
 
 class BridgeStep {
   final BridgeStepKind kind;
@@ -160,6 +385,7 @@ class BridgeStep {
   final String? area;
   final String? parent;
   final bool row;
+  final BridgeAssign? assign;
 
   const BridgeStep({
     required this.kind,
@@ -173,6 +399,7 @@ class BridgeStep {
     this.area,
     this.parent,
     this.row = false,
+    this.assign,
   });
 
   @override
@@ -187,7 +414,8 @@ class BridgeStep {
       template.hashCode ^
       area.hashCode ^
       parent.hashCode ^
-      row.hashCode;
+      row.hashCode ^
+      assign.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -204,7 +432,8 @@ class BridgeStep {
           template == other.template &&
           area == other.area &&
           parent == other.parent &&
-          row == other.row;
+          row == other.row &&
+          assign == other.assign;
 }
 
 class BridgeStepCell {
@@ -227,7 +456,25 @@ class BridgeStepCell {
           from == other.from;
 }
 
-enum BridgeStepKind { set_, change, addRow, createPage, notify }
+enum BridgeStepKind { set_, change, addRow, createPage, notify, assign }
+
+class BridgeTestMessage {
+  final String title;
+  final String message;
+
+  const BridgeTestMessage({required this.title, required this.message});
+
+  @override
+  int get hashCode => title.hashCode ^ message.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeTestMessage &&
+          runtimeType == other.runtimeType &&
+          title == other.title &&
+          message == other.message;
+}
 
 class BridgeTrigger {
   final BridgeTriggerKind kind;
@@ -250,6 +497,41 @@ class BridgeTrigger {
 }
 
 enum BridgeTriggerKind { rowAdded, fieldChanged, clicked }
+
+class BridgeWorker {
+  final String host;
+  final String hostName;
+  final String thread;
+  final BridgeNamedAgent? agent;
+  final String assignment;
+
+  const BridgeWorker({
+    required this.host,
+    required this.hostName,
+    required this.thread,
+    this.agent,
+    required this.assignment,
+  });
+
+  @override
+  int get hashCode =>
+      host.hashCode ^
+      hostName.hashCode ^
+      thread.hashCode ^
+      agent.hashCode ^
+      assignment.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeWorker &&
+          runtimeType == other.runtimeType &&
+          host == other.host &&
+          hostName == other.hostName &&
+          thread == other.thread &&
+          agent == other.agent &&
+          assignment == other.assignment;
+}
 
 class BridgeWorkspaceAutomation {
   final String id;

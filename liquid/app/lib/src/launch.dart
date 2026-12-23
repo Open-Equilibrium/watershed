@@ -162,6 +162,13 @@ class RustAgentHostLinks(
     }
   }
 
+  void networkChanged() {
+    retryAll();
+    for (final address in _state.hostAddresses.whereType<String>()) {
+      _state.hostOf(address, null)?.probe().ignore();
+    }
+  }
+
   String? _refusal(String? address) {
     final home = _environment['META_HARNESS_HOME'];
     if (address == null && home != null && !File(home).isAbsolute) {

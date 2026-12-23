@@ -1,5 +1,6 @@
 use flutter_rust_bridge::frb;
 
+use super::automation::BridgeWorker;
 use super::calculation::BridgeValueKind;
 use super::media::BridgeMedia;
 
@@ -14,6 +15,7 @@ pub enum BridgeFieldKind {
     Formula,
     Button,
     Link,
+    Agent,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -27,6 +29,7 @@ pub enum BridgeCellKind {
     Files,
     Links,
     Options,
+    Agent,
 }
 
 #[frb]
@@ -49,6 +52,7 @@ pub struct BridgeCell {
     pub links: Vec<BridgeLinkedRow>,
     #[frb(default = "const []")]
     pub options: Vec<String>,
+    pub worker: Option<BridgeWorker>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

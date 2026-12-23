@@ -263,7 +263,7 @@ pub(crate) fn put_again(
         let rank = known.map_or(0, |(_, rank)| *rank);
         let key = format!("{field}/{id}");
         let held = doc.get(cells, &key)?;
-        let another = match held.as_ref().map(|(held, _)| held.to_scalar()) {
+        let another = match held.as_ref().map(|(held, _)| held.as_scalar()) {
             Some(Some(ScalarValue::Int(_))) => ScalarValue::Uint(rank as u64),
             None if !linked => ScalarValue::Boolean(true),
             _ => ScalarValue::Int(rank),

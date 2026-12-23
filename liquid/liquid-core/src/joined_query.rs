@@ -274,7 +274,7 @@ impl Source {
                         shown.push(value.clone());
                     }
                 }
-                (!shown.is_empty()).then(|| Cow::Owned(Cell::Options(shown)))
+                (!shown.is_empty()).then_some(Cow::Owned(Cell::Options(shown)))
             }
             cell => Some(cell),
         }

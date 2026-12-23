@@ -54,6 +54,7 @@ pub enum FieldKind {
     Formula,
     Button,
     Link,
+    Agent,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -67,6 +68,7 @@ pub enum Cell {
     Checkbox(bool),
     Files(Vec<crate::Media>),
     Links(Vec<crate::RowId>),
+    Agent(Box<crate::Worker>),
 }
 
 impl Cell {
@@ -95,6 +97,7 @@ impl Cell {
                 .collect::<Vec<_>>()
                 .join(", "),
             Cell::Links(_) => String::new(),
+            Cell::Agent(worker) => worker.label().to_owned(),
         }
     }
 }
@@ -110,6 +113,7 @@ impl PartialEq for Cell {
             (Self::Checkbox(a), Self::Checkbox(b)) => a == b,
             (Self::Files(a), Self::Files(b)) => a == b,
             (Self::Links(a), Self::Links(b)) => a == b,
+            (Self::Agent(a), Self::Agent(b)) => a == b,
             _ => false,
         }
     }
@@ -1279,6 +1283,7 @@ pub enum Changed {
     Table(BlockId),
     App(BlockId),
     Automations,
+    Starts,
     Roles,
     Proposals,
     Reviews,

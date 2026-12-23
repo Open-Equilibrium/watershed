@@ -759,7 +759,7 @@ fn owned(setup: &TabSetup, table: &BlockId, columns: &[JoinedColumn]) -> TabSetu
                         Match::Is(value) => Match::Is(cell(value)?),
                         Match::IsNot(value) => Match::IsNot(cell(value)?),
                         Match::AnyOf(_) | Match::AllOf(_) | Match::NoneOf(_) => {
-                            let found = filter.matches.with_values(&each);
+                            let found = filter.matches.with_values(each);
                             let left = found.values().map_or_else(Vec::new, values::ids);
                             if left.is_empty() {
                                 return None;

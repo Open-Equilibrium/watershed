@@ -3,8 +3,8 @@ use std::fmt::Write as _;
 use std::path::Path;
 
 use liquid_core::{
-    Action, ActionId, AttachmentId, Commit, Document, Error, Found, Hit, IndexWrite, PageId,
-    SourceId, Store, Write, is_chunk_of,
+    Action, ActionId, AttachmentId, Commit, Document, Error, Found, Hit, IndexWrite,
+    MAX_DEVICE_VALUES, PageId, SourceId, Store, Write, is_chunk_of,
 };
 use rusqlite::{
     Connection, ErrorCode, OpenFlags, OptionalExtension, Params, params, params_from_iter,
@@ -196,12 +196,31 @@ fn write_chunks(db: &Connection, writes: &[Write]) -> Result<(), Error> {
                 forget(db, attachment)?;
                 continue;
             }
+            Write::Remember { key, value } => {
+                remember(db, key, value.as_deref(), MAX_DEVICE_VALUES)?;
+                continue;
+            }
         };
         execute(
             db,
             "INSERT INTO chunks (document, bytes) VALUES (?1, ?2)",
             params![document.key(), bytes],
         )?;
+    }
+    Ok(())
+}
+
+fn remember(db: &Connection, key: &str, value: Option<&str>, most: usize) -> Result<(), Error> {
+    let most = i64::try_from(most).map_err(failed)?;
+    execute(db, "DELETE FROM device WHERE key = ?1", [key])?;
+    if let Some(value) = value {
+        let evict = "DELETE FROM device WHERE rowid IN (SELECT rowid FROM device
+                     ORDER BY rowid LIMIT max(0, (SELECT COUNT(*) FROM device) - ?1 + 1))";
+        execute(db, evict, [most])?;
+        if most > 0 {
+            let insert = "INSERT INTO device (key, value) VALUES (?1, ?2)";
+            execute(db, insert, [key, value])?;
+        }
     }
     Ok(())
 }
@@ -245,11 +264,7 @@ fn review(db: &Connection, seq: i64, action: &Action, redact: &[Action]) -> Resu
     {
         execute(db, "DELETE FROM reviews WHERE action = ?1", [id.as_str()])?;
     }
-    let reverting = liquid_core::reverting(action, |id| {
-        let sql = "SELECT record FROM actions WHERE id = ?1";
-        let record: Option<String> = lookup(db, sql, [id.as_str()])?;
-        Ok::<_, Error>(record.and_then(|record| serde_json::from_str(&record).ok()))
-    })?;
+    let reverting = liquid_core::reverting(action, |id| action_of(db, id))?;
     for (id, hidden) in reverting {
         let update = "UPDATE reviews SET hidden = ?2 WHERE action = ?1";
         execute(db, update, params![id.as_str(), hidden])?;
@@ -259,6 +274,12 @@ fn review(db: &Connection, seq: i64, action: &Action, redact: &[Action]) -> Resu
         execute(db, add, params![seq, action.id.as_str()])?;
     }
     Ok(())
+}
+
+fn action_of(db: &Connection, id: &ActionId) -> Result<Option<Action>, Error> {
+    let sql = "SELECT record FROM actions WHERE id = ?1";
+    let record: Option<String> = lookup(db, sql, [id.as_str()])?;
+    Ok(record.and_then(|record| serde_json::from_str(&record).ok()))
 }
 
 fn actions(
@@ -407,6 +428,10 @@ impl Store for Sqlite {
         history_page(&self.connection, Some(documents), before, limit, false)
     }
 
+    fn action(&mut self, id: &ActionId) -> Result<Option<Action>, Error> {
+        action_of(&self.connection, id)
+    }
+
     fn reviews(&mut self) -> Result<Vec<Action>, Error> {
         actions(
             &self.connection,
@@ -520,19 +545,17 @@ impl Store for Sqlite {
         lookup(&self.connection, sql, [key])
     }
 
+    fn remembered_under(&mut self, prefix: &str) -> Result<Vec<(String, String)>, Error> {
+        let sql = "SELECT key, value FROM device
+                   WHERE instr(key, ?1) = 1 ORDER BY rowid";
+        collect(&self.connection, sql, [prefix], |row| {
+            Ok((row.get(0)?, row.get(1)?))
+        })
+    }
+
     fn remember(&mut self, key: &str, value: Option<&str>, most: usize) -> Result<(), Error> {
-        let most = i64::try_from(most).map_err(failed)?;
         let tx = self.connection.transaction().map_err(failed)?;
-        execute(&tx, "DELETE FROM device WHERE key = ?1", [key])?;
-        if let Some(value) = value {
-            let evict = "DELETE FROM device WHERE rowid IN (SELECT rowid FROM device
-                         ORDER BY rowid LIMIT max(0, (SELECT COUNT(*) FROM device) - ?1 + 1))";
-            execute(&tx, evict, [most])?;
-            if most > 0 {
-                let insert = "INSERT INTO device (key, value) VALUES (?1, ?2)";
-                execute(&tx, insert, [key, value])?;
-            }
-        }
+        remember(&tx, key, value, most)?;
         tx.commit().map_err(failed)
     }
 

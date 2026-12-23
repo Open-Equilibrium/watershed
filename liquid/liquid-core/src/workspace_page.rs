@@ -116,6 +116,29 @@ impl<S: Store> Workspace<S> {
         let parent = model::live_parent(area_doc, parent)?;
         let place = after.map_or(Place::Last, |after| Place::After(after.as_str()));
         model::insert_under(area_doc, &map, id.as_str(), parent, place, fields)?;
+        self.empty_page(area, id)
+    }
+
+    pub(crate) fn new_last_page(
+        &mut self,
+        area: &AreaId,
+        parent: Option<&PageId>,
+        title: &str,
+        last: &mut model::LastKeys,
+    ) -> Result<(PageId, AutoCommit, Written), Error> {
+        let id = PageId::new()?;
+        let area_doc = self.doc(&Document::Area(area.clone()))?;
+        let map = model::top(area_doc, PAGES)?;
+        let parent = model::live_parent(area_doc, parent)?;
+        model::insert_last(area_doc, &map, id.as_str(), parent, last, &[(TITLE, title)])?;
+        self.empty_page(area, id)
+    }
+
+    fn empty_page(
+        &self,
+        area: &AreaId,
+        id: PageId,
+    ) -> Result<(PageId, AutoCommit, Written), Error> {
         let mut doc = model::document(&self.device);
         model::create_maps(&mut doc, &[BLOCKS, VIEWS])?;
         let mut written = Written::pages(area);

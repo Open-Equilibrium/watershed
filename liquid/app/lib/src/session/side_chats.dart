@@ -112,7 +112,7 @@ extension SideChatActions on ThreadSession {
     }
     if (startingSideChat.value) return false;
     startingSideChat.value = true;
-    final side = (environment: key.environment, thread: _newThreadId());
+    final side = (environment: key.environment, thread: newThreadId());
     main.startingSideChats.value = {
       ...main.startingSideChats.value,
       side.thread,

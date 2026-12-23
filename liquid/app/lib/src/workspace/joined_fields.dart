@@ -571,6 +571,7 @@ String _kindWords(BridgeFieldKind kind) => switch (kind) {
   .formula => 'a formula',
   .button => 'a button',
   .link => 'a link',
+  .agent => 'an agent field',
 };
 
 class const _ConversionBox({

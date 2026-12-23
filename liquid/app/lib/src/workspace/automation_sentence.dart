@@ -43,6 +43,7 @@ extension _SentenceEditing on _AutomationEditorState {
                 for (final step in now.steps)
                   if (step.kind != .set_ && step.kind != .change)
                     BridgeStep(
+                      assign: _moved(step.assign, fields),
                       kind: step.kind,
                       table: step.table,
                       template: step.template,
@@ -62,6 +63,17 @@ extension _SentenceEditing on _AutomationEditorState {
       ),
     );
   }
+
+  BridgeAssign? _moved(BridgeAssign? assign, BridgeDatabase? fields) =>
+      assign == null
+      ? null
+      : BridgeAssign(
+          host: assign.host,
+          hostName: assign.hostName,
+          agent: assign.agent,
+          thread: assign.thread,
+          task: shownMessage(assign.task, fields),
+        );
 
   List<BridgePage> _pagesIn(String? area) =>
       area == null ? const [] : _state.pages(area).value;
@@ -591,6 +603,8 @@ extension _SentenceEditing on _AutomationEditorState {
             ),
           ],
         ]);
+      case .assign:
+        return _assign(index, step, line);
       case .notify:
         return line([
           Icon(LucideIcons.bell, size: 14, color: context.ws.textMuted),

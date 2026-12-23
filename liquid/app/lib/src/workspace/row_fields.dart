@@ -8,6 +8,7 @@ import '../menu.dart';
 import '../rust/api/database.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'agent_cell.dart';
 import 'cell_pickers.dart';
 import 'cell_values.dart';
 import 'field_panel.dart' show fieldKindIcon;
@@ -174,7 +175,11 @@ class _RowFieldsState() extends State<RowFields> {
       case .date || .select || .link:
         _pick(field);
       case .button:
-        unawaited(_data.press(widget.row.id, field.id));
+        final state = _data.views.state;
+        if (heldByAgent(state, _data.block, widget.row, field)) return false;
+        unawaited(state.press(_data.block, widget.row.id, field.id));
+      case .agent:
+        openRowAgent(_data.views.state, _data.block, widget.row);
       case .text || .number || .formula || .file:
         return false;
     }
@@ -357,9 +362,20 @@ class _RowFieldsState() extends State<RowFields> {
           done: _closePick,
         ),
       ),
-      .button => CellButton(
-        label: field.name,
-        onPressed: () => unawaited(_data.press(widget.row.id, field.id)),
+      .button => RowButton(
+        state: _data.views.state,
+        table: _data.block,
+        row: widget.row,
+        field: field,
+      ),
+      .agent => AgentCell(
+        state: _data.views.state,
+        table: _data.block,
+        row: widget.row.id,
+        title: rowTitle(widget.row, _data.database),
+        worker: workerOn(widget.row),
+        onRemove: () => _write(field, emptyValue),
+        empty: Text('Not assigned', style: compactStyle(context.ws.textFaint)),
       ),
       .formula || .file => _shown(field, held),
     };

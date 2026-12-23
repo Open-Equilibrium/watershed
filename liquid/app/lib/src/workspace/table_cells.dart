@@ -183,6 +183,7 @@ class const CellView({
         null => cell.text ?? '',
       }),
       .checkbox => CellCheckbox(checked: cell!.checked),
+      .agent => cellText(cell!.worker?.agent?.name ?? 'Thread'),
       .files => FileChips(cell!.files, uploading: uploading),
     };
   }

@@ -7,6 +7,7 @@ use automerge::{ActorId, AutoCommit, ChangeHash, ROOT};
 use crate::app::{AppRuntime, AppRuntimeSource, Hosted};
 use crate::history::Header;
 use crate::id::{random_bytes, taken};
+use crate::link_index;
 use crate::model::{self, AREAS, NAME, OWNER, PAGES, TABLES};
 use crate::order::Order;
 use crate::store::{Store, Write};
@@ -35,6 +36,7 @@ pub struct Workspace<S: Store> {
     pub(crate) checks: HashMap<(String, BlockId), crate::app_check::AppCheck>,
     pub(crate) page_bytes: usize,
     pub(crate) row_pages: HashMap<PageId, (BlockId, RowId)>,
+    pub(crate) pending: Vec<Write>,
     pub(crate) joined: Vec<crate::joined_query::Held>,
 }
 
@@ -156,6 +158,7 @@ impl<S: Store> Workspace<S> {
             heads: Vec::new(),
             at: 0,
             approver: None,
+            quiet: false,
         };
         this.record(
             action,
@@ -182,6 +185,7 @@ impl<S: Store> Workspace<S> {
             checks: HashMap::new(),
             page_bytes: crate::MAX_PAGE_BYTES,
             row_pages: HashMap::new(),
+            pending: Vec::new(),
             joined: Vec::new(),
         })
     }
@@ -267,9 +271,39 @@ impl<S: Store> Workspace<S> {
     }
 
     pub fn retain_loaded(&mut self, mut keep: impl FnMut(&Document) -> bool) {
+        let mut kept: HashSet<BlockId> = HashSet::new();
+        let mut others: Vec<BlockId> = Vec::new();
         self.docs.retain(|document, _| {
-            matches!(document, Document::Workspace | Document::Area(_)) || keep(document)
+            let keeps =
+                matches!(document, Document::Workspace | Document::Area(_)) || keep(document);
+            match document {
+                Document::Table(table) if keeps => kept.insert(table.clone()),
+                Document::Table(table) => {
+                    others.push(table.clone());
+                    return true;
+                }
+                _ => false,
+            };
+            keeps
         });
+        if !kept.is_empty()
+            && !others.is_empty()
+            && let Some(workspace) = self.docs.get(&Document::Workspace)
+        {
+            let linking: HashSet<BlockId> = kept
+                .iter()
+                .flat_map(|table| link_index::linkers(&workspace.doc, table))
+                .collect();
+            others.retain(|table| {
+                !linking.contains(table)
+                    && !link_index::linkers(&workspace.doc, table)
+                        .iter()
+                        .any(|linker| kept.contains(linker))
+            });
+        }
+        for table in others {
+            self.docs.remove(&Document::Table(table));
+        }
         let docs = &self.docs;
         self.joined.retain(|held| {
             let mut members = held.plan.members.iter();
