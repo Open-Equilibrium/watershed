@@ -7,12 +7,11 @@ import 'keymap.dart';
 
 const revealDelay = Duration(milliseconds: 600);
 
-class ShortcutReveal extends StatefulWidget {
-  const ShortcutReveal({super.key, required this.liquid, required this.child});
-
-  final bool liquid;
-  final Widget child;
-
+class const ShortcutReveal({
+  super.key,
+  required final bool liquid,
+  required final Widget child,
+}) extends StatefulWidget {
   static bool shown(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<_Shown>()?.notifier?.value ??
       false;
@@ -21,7 +20,7 @@ class ShortcutReveal extends StatefulWidget {
   State<ShortcutReveal> createState() => _ShortcutRevealState();
 }
 
-class _ShortcutRevealState extends State<ShortcutReveal> {
+class _ShortcutRevealState() extends State<ShortcutReveal> {
   final _shown = ValueNotifier(false);
   Timer? _timer;
 
@@ -52,8 +51,7 @@ class _ShortcutRevealState extends State<ShortcutReveal> {
     final key = event.logicalKey;
     final reveals = widget.liquid
         ? key == liquidKey
-        : key == LogicalKeyboardKey.metaLeft ||
-              key == LogicalKeyboardKey.metaRight;
+        : key == .metaLeft || key == .metaRight;
     final handled = widget.liquid && key == liquidKey;
     if (event is KeyRepeatEvent) return handled;
     _timer?.cancel();
@@ -72,6 +70,5 @@ class _ShortcutRevealState extends State<ShortcutReveal> {
       _Shown(notifier: _shown, child: widget.child);
 }
 
-class _Shown extends InheritedNotifier<ValueNotifier<bool>> {
-  const _Shown({required super.notifier, required super.child});
-}
+class const _Shown({required super.notifier, required super.child})
+    extends InheritedNotifier<ValueNotifier<bool>>;

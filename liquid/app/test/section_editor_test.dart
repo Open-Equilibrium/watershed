@@ -15,7 +15,7 @@ import 'focus_kit.dart';
 
 BridgeParagraph paragraph(
   String text, {
-  BridgeTextStyle style = BridgeTextStyle.paragraph,
+  BridgeTextStyle style = .paragraph,
   List<BridgeMark> marks = const [],
   int indent = 0,
 }) => BridgeParagraph(
@@ -25,8 +25,8 @@ BridgeParagraph paragraph(
   runs: [BridgeRun(text: text, marks: marks)],
 );
 
-class Section {
-  Section(List<BridgeParagraph> paragraphs) {
+class Section(List<BridgeParagraph> paragraphs) {
+  this {
     model = SectionModel(paragraphs, send: sent.addAll);
   }
 
@@ -43,7 +43,7 @@ class Section {
   Future<SectionEditorState> pump(WidgetTester tester) async {
     await tester.pumpWidget(
       MaterialApp(
-        theme: liquidTheme(Brightness.light),
+        theme: liquidTheme(.light),
         home: Scaffold(
           body: SectionEditor(
             model: model,
@@ -74,8 +74,8 @@ void type(SectionEditorState editor, String text) {
       oldText: value.text,
       textInserted: text,
       insertionOffset: at,
-      selection: TextSelection.collapsed(offset: at + text.length),
-      composing: TextRange.empty,
+      selection: .collapsed(offset: at + text.length),
+      composing: .empty,
     ),
   ]);
 }
@@ -88,7 +88,7 @@ void compose(SectionEditorState editor, String text, {required int from}) {
       oldText: value.text,
       replacementText: text,
       replacedRange: TextRange(start: from, end: end),
-      selection: TextSelection.collapsed(offset: from + text.length),
+      selection: .collapsed(offset: from + text.length),
       composing: TextRange(start: from, end: from + text.length),
     ),
   ]);
@@ -100,19 +100,74 @@ void commit(SectionEditorState editor) {
     TextEditingDeltaNonTextUpdate(
       oldText: value.text,
       selection: value.selection,
-      composing: TextRange.empty,
+      composing: .empty,
     ),
   ]);
 }
 
 void main() {
+  test('a Section read back is the same only with equal text and marks, '
+      'however its runs are cut', () {
+    const bold = BridgeMark(kind: .bold);
+    const italic = BridgeMark(kind: .italic);
+    BridgeParagraph runs(List<(String, List<BridgeMark>)> runs) =>
+        BridgeParagraph(
+          id: '',
+          style: .paragraph,
+          indent: 0,
+          runs: [
+            for (final (text, marks) in runs)
+              BridgeRun(text: text, marks: marks),
+          ],
+        );
+    final model = Section([
+      runs([
+        ('one ', const []),
+        ('two', const [bold]),
+        (' three', const []),
+      ]),
+    ]).model;
+    bool same(List<(String, List<BridgeMark>)> read) =>
+        model.same([runs(read)]);
+
+    expect(
+      same([
+        ('one', const []),
+        (' ', const []),
+        ('t', const [bold]),
+        ('wo', const [bold]),
+        (' three', const []),
+      ]),
+      isTrue,
+    );
+    for (final (cut, marks) in [
+      (3, const [bold]),
+      (5, const [bold]),
+      (4, const [italic]),
+      (4, const [bold, italic]),
+      (4, const <BridgeMark>[]),
+    ]) {
+      const text = 'one two three';
+      expect(
+        same([
+          (text.substring(0, cut), const []),
+          (text.substring(cut, 7), marks),
+          (text.substring(7), const []),
+        ]),
+        isFalse,
+        reason: '$cut $marks',
+      );
+    }
+    expect(same([('one two thre', const [])]), isFalse);
+  });
+
   testWidgets('a numbered item goes on counting past a deeper item', (
     tester,
   ) async {
     await Section([
-      paragraph('a', style: BridgeTextStyle.numbered),
-      paragraph('x', style: BridgeTextStyle.bullet, indent: 1),
-      paragraph('b', style: BridgeTextStyle.numbered),
+      paragraph('a', style: .numbered),
+      paragraph('x', style: .bullet, indent: 1),
+      paragraph('b', style: .numbered),
     ]).pump(tester);
     expectOne(find.text('2.'));
   });
@@ -127,7 +182,7 @@ void main() {
     ]);
     final editor = await section.pump(tester);
     editor.select((para: 2, offset: 3));
-    await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+    await tester.sendKeyEvent(.arrowUp);
     await tester.pump();
     expect(editor.caret, (para: 1, offset: 0));
     type(editor, 'x');
@@ -158,17 +213,15 @@ void main() {
     final editor = await section.pump(tester);
     editor.select((para: 0, offset: 1));
     for (var i = 0; i < 3; i++) {
-      await tester.sendKeyDownEvent(LogicalKeyboardKey.shift);
-      await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
-      await tester.sendKeyUpEvent(LogicalKeyboardKey.shift);
+      await tester.sendKeyDownEvent(.shift);
+      await tester.sendKeyEvent(.arrowRight);
+      await tester.sendKeyUpEvent(.shift);
       final value = editor.currentTextEditingValue!;
       editor.updateEditingValueWithDeltas([
         TextEditingDeltaNonTextUpdate(
           oldText: value.text,
-          selection: TextSelection.collapsed(
-            offset: value.selection.extentOffset,
-          ),
-          composing: TextRange.empty,
+          selection: .collapsed(offset: value.selection.extentOffset),
+          composing: .empty,
         ),
       ]);
     }
@@ -186,21 +239,21 @@ void main() {
     await tester.pump();
     editor.select((para: 0, offset: 0), (para: 0, offset: 2));
     final selected = editor.selection.value;
-    await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.sendKeyDownEvent(.shiftLeft);
     for (final letter in [
       LogicalKeyboardKey.keyX,
       LogicalKeyboardKey.keyE,
       LogicalKeyboardKey.keyB,
       LogicalKeyboardKey.keyA,
     ]) {
-      await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
+      await tester.sendKeyDownEvent(.metaLeft);
       expect(await tester.sendKeyEvent(letter), isFalse, reason: '$letter');
-      await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
+      await tester.sendKeyUpEvent(.metaLeft);
       await tester.pumpAndSettle();
       expect(editor.selection.value, selected);
       expect(section.sent, isEmpty);
     }
-    await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.sendKeyUpEvent(.shiftLeft);
     expect(copied, isEmpty);
   });
 
@@ -233,10 +286,10 @@ void main() {
     final written = <String>[];
     writeClipboard = (text) async => written.add(text);
     editor.select((para: 0, offset: 0), (para: 0, offset: 4));
-    await tester.sendKeyDownEvent(LogicalKeyboardKey.meta);
-    await tester.sendKeyEvent(LogicalKeyboardKey.keyB);
-    await tester.sendKeyEvent(LogicalKeyboardKey.keyC);
-    await tester.sendKeyUpEvent(LogicalKeyboardKey.meta);
+    await tester.sendKeyDownEvent(.meta);
+    await tester.sendKeyEvent(.keyB);
+    await tester.sendKeyEvent(.keyC);
+    await tester.sendKeyUpEvent(.meta);
     await tester.pump();
     expect(written, ['markdown']);
     final run = copied.single.single.runs.single;
@@ -281,7 +334,7 @@ void main() {
     final section = Section([paragraph('Read the plan')]);
     final editor = await section.pump(tester);
     editor.select((para: 0, offset: 9), (para: 0, offset: 13));
-    await chord(tester, LogicalKeyboardKey.meta, LogicalKeyboardKey.keyK);
+    await chord(tester, .meta, .keyK);
     expect(find.text('Add link'), findsWidgets);
     await tester.enterText(find.byKey(const Key('link address')), 'plan.dev');
     await tap(tester, find.text('Add link').last);
@@ -310,14 +363,14 @@ void main() {
     final section = Section([
       paragraph(
         'Docs',
-        marks: [BridgeMark(kind: BridgeMarkKind.link, url: 'https://a.dev')],
+        marks: [BridgeMark(kind: .link, url: 'https://a.dev')],
       ),
     ]);
     await section.pump(tester);
     final written = <String>[];
     writeClipboard = (text) async => written.add(text);
-    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
-    await mouse.addPointer(location: Offset.zero);
+    final mouse = await tester.createGesture(kind: .mouse);
+    await mouse.addPointer(location: .zero);
     await mouse.moveTo(tester.getCenter(find.byType(RichText).first));
     await tester.pumpAndSettle();
     expectOne(find.text('https://a.dev'));
@@ -347,7 +400,7 @@ void main() {
     tester,
   ) async {
     final section = Section([
-      paragraph('bold', marks: [BridgeMark(kind: BridgeMarkKind.bold)]),
+      paragraph('bold', marks: [BridgeMark(kind: .bold)]),
     ]);
     final editor = await section.pump(tester);
     editor.selectAll();
@@ -365,20 +418,18 @@ void main() {
     testWidgets(
       'Tab indents a list item up to six levels, ⇧Tab outdents it, and no tab is typed',
       (tester) async {
-        final section = Section([
-          paragraph('Plan', style: BridgeTextStyle.bullet),
-        ]);
+        final section = Section([paragraph('Plan', style: .bullet)]);
         final editor = await section.pump(tester);
         editor.select((para: 0, offset: 2));
         for (var i = 0; i < 7; i++) {
-          await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+          await tester.sendKeyEvent(.tab);
         }
         expect(section.model.paras[0].indent, 6, reason: 'six levels at most');
         expect(section.sent.last.kind, BridgeSectionEditKind.indent);
         expect(section.sent.last.level, 6);
-        await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
-        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
-        await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+        await tester.sendKeyDownEvent(.shiftLeft);
+        await tester.sendKeyEvent(.tab);
+        await tester.sendKeyUpEvent(.shiftLeft);
         expect(section.model.paras[0].indent, 5);
         expect(section.texts, ['Plan']);
       },
@@ -388,7 +439,7 @@ void main() {
       'a click on a toggle’s chevron folds it and a second click opens it',
       (tester) async {
         final section = Section([
-          paragraph('Days', style: BridgeTextStyle.toggle),
+          paragraph('Days', style: .toggle),
           paragraph('Monday', indent: 1),
         ]);
         await section.pump(tester);
@@ -409,7 +460,7 @@ void main() {
       'a tail click after a collapsed toggle with an empty hidden paragraph types into a visible top-level paragraph',
       (tester) async {
         final section = Section([
-          paragraph('Days', style: BridgeTextStyle.toggle),
+          paragraph('Days', style: .toggle),
           paragraph('', indent: 1),
         ]);
         final editor = await section.pump(tester);
@@ -434,7 +485,7 @@ void main() {
       'a tail click after a collapsed toggle with hidden text types into a visible top-level paragraph',
       (tester) async {
         final section = Section([
-          paragraph('Days', style: BridgeTextStyle.toggle),
+          paragraph('Days', style: .toggle),
           paragraph('Monday', indent: 1),
         ]);
         final editor = await section.pump(tester);
@@ -457,17 +508,13 @@ void main() {
         BridgeParagraph(
           indent: 0,
           id: 'budget',
-          style: BridgeTextStyle.paragraph,
+          style: .paragraph,
           runs: [
             const BridgeRun(text: 'Spent: ', marks: []),
             BridgeRun(
               text: '\u{fffc}',
               marks: [
-                BridgeMark(
-                  kind: BridgeMarkKind.value,
-                  formula: 'SUM(x)',
-                  shown: shown,
-                ),
+                BridgeMark(kind: .value, formula: 'SUM(x)', shown: shown),
               ],
             ),
             if (after.isNotEmpty) BridgeRun(text: after, marks: const []),
@@ -480,13 +527,13 @@ void main() {
       final section = Section([withValue(after: ' now')]);
       final editor = await section.pump(tester);
       editor.select((para: 0, offset: 7));
-      await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+      await tester.sendKeyEvent(.arrowRight);
       expect(editor.caret, (para: 0, offset: 8), reason: 'over the value');
-      await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+      await tester.sendKeyEvent(.arrowLeft);
       expect(editor.caret, (para: 0, offset: 7), reason: 'back over it');
 
       editor.select((para: 0, offset: 8));
-      await tester.sendKeyEvent(LogicalKeyboardKey.backspace);
+      await tester.sendKeyEvent(.backspace);
       expect(section.texts, ['Spent:  now']);
       expect(section.sent.single.kind, BridgeSectionEditKind.splice);
       expect(

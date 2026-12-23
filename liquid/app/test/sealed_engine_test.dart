@@ -1,13 +1,10 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/sealed_engine.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 import 'package:webview_flutter_wkwebview/webview_flutter_wkwebview.dart';
 
-class _Page extends WebKitWebViewController {
-  _Page(super.params);
-
+class _Page(super.params) extends WebKitWebViewController {
   final ran = <String>[];
 
   @override
@@ -23,9 +20,7 @@ class _Page extends WebKitWebViewController {
   Future<void> runJavaScript(String javaScript) async => ran.add(javaScript);
 }
 
-class _Navigation extends WebKitNavigationDelegate {
-  _Navigation(super.params);
-
+class _Navigation(super.params) extends WebKitNavigationDelegate {
   late PageEventCallback finished;
 
   @override
@@ -33,7 +28,7 @@ class _Navigation extends WebKitNavigationDelegate {
       finished = onPageFinished;
 }
 
-class _Platform extends WebKitWebViewPlatform {
+class _Platform() extends WebKitWebViewPlatform {
   late _Page page;
   late _Navigation navigation;
 
@@ -74,5 +69,5 @@ void main() {
       'engine.zoom(2);undefined',
       'engine.draw("last");undefined',
     ]);
-  }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+  }, variant: TargetPlatformVariant.only(.macOS));
 }

@@ -12,68 +12,37 @@ CapabilityBlock blockOf(BridgeBlockReport report) =>
     (kind: report.kind, name: report.name);
 
 @immutable
-class AreaItem {
-  const AreaItem(
-    this.id,
-    this.block,
-    this.name, {
-    this.files = const {},
-    this.code = const {},
-  });
-
-  final String id;
-  final CapabilityBlock block;
-  final String name;
-  final Map<String, String> files;
-  final Set<String> code;
-}
+class const AreaItem(
+  final String id,
+  final CapabilityBlock block,
+  final String name, {
+  final Map<String, String> files = const {},
+  final Set<String> code = const {},
+});
 
 @immutable
-class AreaItems {
-  const AreaItems({
-    required this.area,
-    required this.items,
-    this.liquidSkills = const [],
-  });
+class const AreaItems({
+  required final String area,
+  required final List<AreaItem> items,
+  final List<BridgeSkill> liquidSkills = const [],
+});
 
-  final String area;
-  final List<AreaItem> items;
-  final List<BridgeSkill> liquidSkills;
-}
+sealed class const ItemOnHost();
 
-sealed class ItemOnHost {
-  const ItemOnHost();
-}
+class const Waiting({
+  final DateTime? since,
+  final bool offline = false,
+  final bool asks = false,
+}) extends ItemOnHost;
 
-class Waiting extends ItemOnHost {
-  const Waiting({this.since, this.offline = false, this.asks = false});
+class const Failed(final String message) extends ItemOnHost;
 
-  final DateTime? since;
-  final bool offline;
-  final bool asks;
-}
-
-class Failed extends ItemOnHost {
-  const Failed(this.message);
-
-  final String message;
-}
-
-class Differs extends ItemOnHost {
-  const Differs(this.report);
-
-  final BridgeBlockReport report;
-}
+class const Differs(final BridgeBlockReport report) extends ItemOnHost;
 
 typedef HostState = ({String? address, String name, ItemOnHost state});
 
 @immutable
-class HostResult {
-  const HostResult(this.states, this.following);
-
-  final List<HostState> states;
-  final int following;
-
+class const HostResult(final List<HostState> states, final int following) {
   List<HostState> _of<T extends ItemOnHost>() => [
     for (final state in states)
       if (state.state is T) state,
@@ -86,51 +55,36 @@ class HostResult {
   List<HostState> get waiting => _of<Waiting>();
 }
 
-enum FootKind { none, offline, asks, failed }
+enum FootKind() {
+  none,
+  offline,
+  asks,
+  failed,
+}
 
 @immutable
-class FootRow {
-  const FootRow({
-    required this.address,
-    required this.name,
-    required this.text,
-    required this.kind,
-  });
-
-  final String? address;
-  final String name;
-  final String text;
-  final FootKind kind;
-}
+class const FootRow({
+  required final String? address,
+  required final String name,
+  required final String text,
+  required final FootKind kind,
+});
 
 typedef ConfigCounts = ({int instructions, int skills, int mcpServers});
 
 @immutable
-class FirstOpenHost {
-  const FirstOpenHost({
-    required this.address,
-    required this.name,
-    required this.threads,
-    required this.primary,
-    this.counts,
-    this.differs,
-    this.differsFrom,
-    this.offlineSince,
-    this.setsWarning,
-    this.takeOver,
-  });
-
-  final String? address;
-  final String name;
-  final bool threads;
-  final bool primary;
-  final ConfigCounts? counts;
-  final int? differs;
-  final String? differsFrom;
-  final DateTime? offlineSince;
-  final String? setsWarning;
-  final Future<void> Function()? takeOver;
-
+class const FirstOpenHost({
+  required final String? address,
+  required final String name,
+  required final bool threads,
+  required final bool primary,
+  final ConfigCounts? counts,
+  final int? differs,
+  final String? differsFrom,
+  final DateTime? offlineSince,
+  final String? setsWarning,
+  final Future<void> Function()? takeOver,
+}) {
   String get summary {
     if (offlineSince case final since?) {
       return 'Offline since ${formatClock(since)} · compared when it is back';
@@ -145,17 +99,11 @@ class FirstOpenHost {
 }
 
 @immutable
-class FirstOpen {
-  const FirstOpen({
-    required this.area,
-    required this.followers,
-    required this.hosts,
-  });
-
-  final String area;
-  final List<String> followers;
-  final List<FirstOpenHost> hosts;
-
+class const FirstOpen({
+  required final String area,
+  required final List<String> followers,
+  required final List<FirstOpenHost> hosts,
+}) {
   bool get differ => hosts.any((host) => (host.differs ?? 0) > 0);
 }
 
@@ -213,13 +161,13 @@ List<String> leftText(List<BridgeSetLeft> left, String host) {
 
 Map<CapabilityBlock, Object> versionsOf(BridgeCapabilities capabilities) => {
   for (final item in capabilities.instructions)
-    (kind: BridgeConfigKind.instruction, name: item.name): item.text,
+    (kind: .instruction, name: item.name): item.text,
   for (final skill in capabilities.skills)
-    (kind: BridgeConfigKind.skill, name: skill.name): {
+    (kind: .skill, name: skill.name): {
       for (final file in skill.files) file.name: file.text,
     },
   for (final item in capabilities.mcpServers)
-    (kind: BridgeConfigKind.mcpServer, name: item.name): item.text,
+    (kind: .mcpServer, name: item.name): item.text,
 };
 
 BridgeCapabilities capabilitiesOf(
@@ -233,10 +181,10 @@ BridgeCapabilities capabilitiesOf(
         BridgeCapabilityText(name: key.name, text: value),
   ];
   return BridgeCapabilities(
-    instructions: texts(BridgeConfigKind.instruction),
+    instructions: texts(.instruction),
     skills: [
       for (final MapEntry(:key, :value) in versions.entries)
-        if (key.kind == BridgeConfigKind.skill && value is Map<String, String>)
+        if (key.kind == .skill && value is Map<String, String>)
           BridgeSkill(
             name: key.name,
             files: [
@@ -245,14 +193,13 @@ BridgeCapabilities capabilitiesOf(
             ],
           ),
     ],
-    mcpServers: texts(BridgeConfigKind.mcpServer),
+    mcpServers: texts(.mcpServer),
     sets: sets,
     sent: sent,
   );
 }
 
-Object? hostVersion(BridgeBlockReport report) =>
-    report.kind == BridgeConfigKind.skill
+Object? hostVersion(BridgeBlockReport report) => report.kind == .skill
     ? switch (report.hostFiles) {
         final files? => {for (final file in files) file.name: file.text},
         null => null,
@@ -265,8 +212,8 @@ bool sameVersion(Object? a, Object? b) => switch ((a, b)) {
 };
 
 String shownName(CapabilityBlock block) => switch (block.kind) {
-  BridgeConfigKind.mcpServer => '${block.name}.json',
-  BridgeConfigKind.instruction || BridgeConfigKind.skill => block.name,
+  .mcpServer => '${block.name}.json',
+  .instruction || .skill => block.name,
 };
 
 String serverName(String fileName) => fileName.endsWith('.json')
@@ -297,8 +244,8 @@ Map<CapabilityBlock, Object> configOf(
   final ours = {for (final skill in items.liquidSkills) skill.name};
   return {
     for (final entry in report.blocks)
-      if (entry.state == BridgeBlockState.differs &&
-          !(entry.kind == BridgeConfigKind.skill && ours.contains(entry.name)))
+      if (entry.state == .differs &&
+          !(entry.kind == .skill && ours.contains(entry.name)))
         blockOf(entry): ?hostVersion(entry),
   };
 }
@@ -322,9 +269,9 @@ ConfigCounts countsOf(Map<CapabilityBlock, Object> config) {
   int count(BridgeConfigKind kind) =>
       config.keys.where((block) => block.kind == kind).length;
   return (
-    instructions: count(BridgeConfigKind.instruction),
-    skills: count(BridgeConfigKind.skill),
-    mcpServers: count(BridgeConfigKind.mcpServer),
+    instructions: count(.instruction),
+    skills: count(.skill),
+    mcpServers: count(.mcpServer),
   );
 }
 

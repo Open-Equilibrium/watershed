@@ -10,23 +10,18 @@ import 'fill_bar.dart';
 import 'session_card_rows.dart';
 import 'session_card_statistics.dart';
 
-class MachineLoadSection extends StatefulWidget {
-  const MachineLoadSection({
-    super.key,
-    required this.state,
-    required this.divided,
-  });
-
+class const MachineLoadSection({
+  super.key,
+  required final SessionState state,
+  required final bool divided,
+}) extends StatefulWidget {
   static const every = Duration(seconds: 2);
-
-  final SessionState state;
-  final bool divided;
 
   @override
   State<MachineLoadSection> createState() => _MachineLoadSectionState();
 }
 
-class _MachineLoadSectionState extends State<MachineLoadSection> {
+class _MachineLoadSectionState() extends State<MachineLoadSection> {
   BridgeHostResources? _load;
   Timer? _timer;
   bool _reading = false;
@@ -60,7 +55,7 @@ class _MachineLoadSectionState extends State<MachineLoadSection> {
       if (!_failing) {
         _failing = true;
         widget.state.notify(
-          NoticeLevel.warning,
+          .warning,
           'Could not read the machine load: $error',
         );
       }

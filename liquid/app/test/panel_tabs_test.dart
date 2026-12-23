@@ -10,8 +10,8 @@ void main() {
 
   void openAll(List<PanelTab> all) => all.forEach(tabs.open);
 
-  const files = SinglePanelTab(PanelKind.files);
-  const diff = SinglePanelTab(PanelKind.diff);
+  const files = SinglePanelTab(.files);
+  const diff = SinglePanelTab(.diff);
 
   test('opening an open surface shows its tab instead of a second one', () {
     openAll([diff, const BrowserPanelTab('1'), diff]);

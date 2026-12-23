@@ -5,6 +5,7 @@ import 'package:liquid/src/agent/shell.dart';
 import 'package:liquid/src/app.dart';
 import 'package:liquid/src/launch.dart';
 import 'package:liquid/src/media_type.dart';
+import 'package:liquid/src/rust/api/automation.dart';
 import 'package:liquid/src/rust/api/calculation.dart';
 import 'package:liquid/src/rust/api/chart.dart';
 import 'package:liquid/src/rust/api/database.dart';
@@ -29,75 +30,51 @@ import 'fake_workspace.dart';
 
 export 'focus_kit.dart' show key;
 
-sealed class Part {
-  const Part();
-}
+sealed class const Part();
 
-class TextPart extends Part {
-  const TextPart(this.text, [this.style = BridgeTextStyle.paragraph]);
-  final String text;
-  final BridgeTextStyle style;
-}
+class const TextPart(
+  final String text, [
+  final BridgeTextStyle style = .paragraph,
+]) extends Part;
 
-class TablePart extends Part {
-  const TablePart(this.rows, {this.fields = expenseFields});
-  final List<BridgeRow> rows;
-  final List<BridgeField> fields;
-}
+class const TablePart(
+  final List<BridgeRow> rows, {
+  final List<BridgeField> fields = expenseFields,
+}) extends Part;
 
-class CodePart extends Part {
-  const CodePart(this.code);
-  final String code;
-}
+class const CodePart(final String code) extends Part;
 
-class MediaPart extends Part {
-  const MediaPart(this.name, this.bytes);
-  final String name;
-  final List<int> bytes;
-}
+class const MediaPart(final String name, final List<int> bytes) extends Part;
 
-class WhiteboardPart extends Part {
-  const WhiteboardPart([this.elements = const []]);
-  final List<BridgeElement> elements;
-}
+class const WhiteboardPart([final List<BridgeElement> elements = const []])
+    extends Part;
 
-class CalculationPart extends Part {
-  const CalculationPart(this.lines, {this.title = ''});
-  final List<BridgeLineSetup> lines;
-  final String title;
-}
+class const CalculationPart(
+  final List<BridgeLineSetup> lines, {
+  final String title = '',
+}) extends Part;
 
-class ChartPart extends Part {
-  const ChartPart(this.setup, this.points);
-  final BridgeChartSetup setup;
-  final List<BridgeChartPoint> points;
-}
+class const ChartPart(
+  final BridgeChartSetup setup,
+  final List<BridgeChartPoint> points,
+) extends Part;
 
-class AppPart extends Part {
-  const AppPart(
-    this.name, {
-    this.actions = const [],
-    this.connections = const [],
-    this.draft,
-    this.versions = const [],
-  });
-  final String name;
-  final List<BridgeAppAction> actions;
-  final List<BridgeAppConnection> connections;
-  final BridgeAppDraft? draft;
-  final List<BridgeAppVersion> versions;
-}
+class const AppPart(
+  final String name, {
+  final List<BridgeAppAction> actions = const [],
+  final List<BridgeAppConnection> connections = const [],
+  final BridgeAppDraft? draft,
+  final List<BridgeAppVersion> versions = const [],
+}) extends Part;
 
-class UnknownPart extends Part {
-  const UnknownPart([this.kindName]);
-  final String? kindName;
-}
+class const UnknownPart([final String? kindName]) extends Part;
 
 BridgeCell cell(
   BridgeCellKind kind, {
   String? text,
   double number = 0,
   bool checked = false,
+  BridgeWorker? worker,
 }) => BridgeCell(
   links: const [],
   kind: kind,
@@ -105,27 +82,16 @@ BridgeCell cell(
   number: number,
   checked: checked,
   files: const [],
+  worker: worker,
 );
 
 const expenseFields = [
-  BridgeField(
-    id: 'name',
-    name: 'Name',
-    kind: BridgeFieldKind.text,
-    options: [],
-    formula: '',
-  ),
-  BridgeField(
-    id: 'date',
-    name: 'Date',
-    kind: BridgeFieldKind.date,
-    options: [],
-    formula: '',
-  ),
+  BridgeField(id: 'name', name: 'Name', kind: .text, options: [], formula: ''),
+  BridgeField(id: 'date', name: 'Date', kind: .date, options: [], formula: ''),
   BridgeField(
     id: 'category',
     name: 'Category',
-    kind: BridgeFieldKind.select,
+    kind: .select,
     options: [
       BridgeOption(id: 'food', name: 'Food', color: 5),
       BridgeOption(id: 'home', name: 'Home', color: 6),
@@ -135,14 +101,14 @@ const expenseFields = [
   BridgeField(
     id: 'amount',
     name: 'Amount',
-    kind: BridgeFieldKind.number,
+    kind: .number,
     options: [],
     formula: '',
   ),
   BridgeField(
     id: 'paid',
     name: 'Paid',
-    kind: BridgeFieldKind.checkbox,
+    kind: .checkbox,
     options: [],
     formula: '',
   ),
@@ -160,23 +126,23 @@ BridgeRow expenseRow(
   cells: [
     BridgeFieldCell(
       field: 'name',
-      value: cell(BridgeCellKind.text, text: name),
+      value: cell(.text, text: name),
     ),
     BridgeFieldCell(
       field: 'date',
-      value: cell(BridgeCellKind.date, text: day),
+      value: cell(.date, text: day),
     ),
     BridgeFieldCell(
       field: 'category',
-      value: cell(BridgeCellKind.select, text: option),
+      value: cell(.select, text: option),
     ),
     BridgeFieldCell(
       field: 'amount',
-      value: cell(BridgeCellKind.number, number: amount),
+      value: cell(.number, number: amount),
     ),
     BridgeFieldCell(
       field: 'paid',
-      value: cell(BridgeCellKind.checkbox, checked: paid),
+      value: cell(.checkbox, checked: paid),
     ),
   ],
   computed: const [],
@@ -197,17 +163,13 @@ BridgeRow namedRow(int number) => BridgeRow(
   cells: [
     BridgeFieldCell(
       field: 'name',
-      value: cell(BridgeCellKind.text, text: 'Row $number'),
+      value: cell(.text, text: 'Row $number'),
     ),
   ],
   computed: const [],
 );
 
-class PageKit {
-  PageKit({this.statusBar = false});
-
-  final bool statusBar;
-
+class PageKit({final bool statusBar = false}) {
   late FakeWorkspace fake;
   late WorkspaceState workspace;
   late String page;
@@ -256,7 +218,7 @@ class PageKit {
               workspace: workspace,
             )
           : MaterialApp(
-              theme: liquidTheme(Brightness.light),
+              theme: liquidTheme(.light),
               home: AgentShell(
                 state: session ?? (statusBar ? SessionState(null) : null),
                 workspace: workspace,
@@ -331,73 +293,56 @@ class PageKit {
     for (final part in parts) {
       switch (part) {
         case TextPart(:final text, :final style):
-          final added = await add(BridgeMutationKind.addSection, text: text);
+          final added = await add(.addSection, text: text);
           fake.paraStyles[added.block!] = [
             for (final _ in text.split('\n')) style,
           ];
         case TablePart(:final rows, :final fields):
-          final added = await add(
-            BridgeMutationKind.addDatabaseBlock,
-            text: 'Expenses',
-          );
+          final added = await add(.addDatabaseBlock, text: 'Expenses');
           fake.databases[added.block!] = BridgeDatabase(
             name: 'Expenses',
             fields: fields,
           );
           fake.rows[added.block!] = [...rows];
         case CodePart(:final code):
-          final added = await add(BridgeMutationKind.addSection, text: '');
+          final added = await add(.addSection, text: '');
           final made = await workspace.apply(
-            mutation(
-              BridgeMutationKind.turnIntoCode,
-              page: page,
-              view: added.view,
-            ),
+            mutation(.turnIntoCode, page: page, view: added.view),
           );
           await workspace.apply(
-            mutation(
-              BridgeMutationKind.editText,
-              page: page,
-              block: made.block,
-              text: code,
-            ),
+            mutation(.editText, page: page, block: made.block, text: code),
           );
           after = made.view;
         case MediaPart(:final name, :final bytes):
           final attachment = await fake.addBytes(bytes: bytes);
           await add(
-            BridgeMutationKind.addMediaBlock,
+            .addMediaBlock,
             text: name,
             mediaType: mediaTypeOf(name),
             attachment: attachment,
           );
         case WhiteboardPart(:final elements):
-          final added = await add(BridgeMutationKind.addWhiteboardBlock);
+          final added = await add(.addWhiteboardBlock);
           fake.whiteboards[added.block!] = BridgeDrawing(
-            style: BridgeDrawingStyle.handDrawn,
+            style: .handDrawn,
             elements: [
               for (final (index, element) in elements.indexed)
                 withId(element, 'element $index'),
             ],
           );
         case CalculationPart(:final lines, :final title):
-          final added = await add(BridgeMutationKind.addCalculationBlock);
+          final added = await add(.addCalculationBlock);
           fake.calculations[added.block!] = [
             for (final (index, setup) in lines.indexed)
               fake.line('line $index', setup),
           ];
           if (title.isNotEmpty) {
             await workspace.apply(
-              mutation(
-                BridgeMutationKind.renameView,
-                page: page,
-                view: added.view,
-                text: title,
-              ),
+              mutation(.renameView, page: page, view: added.view, text: title),
             );
           }
         case ChartPart(:final setup, :final points):
-          final added = await add(BridgeMutationKind.addChartBlock);
+          final added = await add(.addChartBlock);
           fake.charts[added.block!] = setup;
           fake.chartPoints[added.block!] = points;
         case AppPart(
@@ -418,12 +363,12 @@ class PageKit {
               id: 'view-$id',
               block: id,
               title: name,
-              kind: BridgeBlockKind.app,
+              kind: .app,
               tabs: const [],
             ),
           );
           fake.apps.add(BridgeAppEntry(id: id, page: page, name: name));
-          fake.announce(const BridgeResource(kind: BridgeResourceKind.apps));
+          fake.announce(const BridgeResource(kind: .apps));
           fake.appSummaries[id] = BridgeApp(
             actions: actions,
             connections: connections,
@@ -442,7 +387,7 @@ class PageKit {
               id: 'unknown-view',
               block: 'unknown-block',
               title: '',
-              kind: BridgeBlockKind.unknown,
+              kind: .unknown,
               kindName: kindName,
               tabs: const [],
             ),
@@ -496,7 +441,7 @@ Future<void> typeIn(WidgetTester tester, String typed) async {
   tester.testTextInput.updateEditingValue(
     TextEditingValue(
       text: text.replaceRange(at, value['selectionExtent']! as int, typed),
-      selection: TextSelection.collapsed(offset: at + typed.length),
+      selection: .collapsed(offset: at + typed.length),
     ),
   );
   await tester.pumpAndSettle();
@@ -506,13 +451,11 @@ List<BridgePasted> fakeMarkdown(String text) => [
   for (final line in text.split('\n'))
     if (line.isNotEmpty)
       BridgePasted(
-        kind: BridgePastedKind.paragraph,
+        kind: .paragraph,
         paragraph: BridgeParagraph(
           indent: 0,
           id: '',
-          style: line.startsWith('# ')
-              ? BridgeTextStyle.heading1
-              : BridgeTextStyle.paragraph,
+          style: line.startsWith('# ') ? .heading1 : .paragraph,
           runs: [
             BridgeRun(
               text: line.startsWith('# ') ? line.substring(2) : line,

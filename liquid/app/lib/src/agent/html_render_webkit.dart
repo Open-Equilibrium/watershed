@@ -38,19 +38,16 @@ Future<void> loadRenderedPage(
 Widget webKitHtmlRenderView(HtmlRenderPage page) =>
     _WebKitHtmlRenderView(page: page);
 
-class _WebKitHtmlRenderView extends StatefulWidget {
-  const _WebKitHtmlRenderView({required this.page});
-
-  final HtmlRenderPage page;
-
+class const _WebKitHtmlRenderView({required final HtmlRenderPage page})
+    extends StatefulWidget {
   @override
   State<_WebKitHtmlRenderView> createState() => _WebKitHtmlRenderViewState();
 }
 
-class _WebKitHtmlRenderViewState extends State<_WebKitHtmlRenderView> {
+class _WebKitHtmlRenderViewState() extends State<_WebKitHtmlRenderView> {
   var _loaded = false;
   late final WebViewController _controller = openPage()
-    ..setJavaScriptMode(JavaScriptMode.unrestricted)
+    ..setJavaScriptMode(.unrestricted)
     ..addJavaScriptChannel('LiquidRenderSize', onMessageReceived: _size)
     ..setNavigationDelegate(
       NavigationDelegate(

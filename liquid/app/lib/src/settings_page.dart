@@ -22,7 +22,7 @@ import 'theme/theme.dart';
 import 'theme/tokens.g.dart';
 import 'workspace/automations.dart' show DialogHeader;
 
-enum SettingsSection {
+enum SettingsSection(final String label) {
   general('General'),
   appearance('Appearance'),
   chat('Chat'),
@@ -37,11 +37,7 @@ enum SettingsSection {
   worktrees('Worktrees'),
   agentHosts('Agent hosts'),
   labs('Labs'),
-  archive('Archive');
-
-  const SettingsSection(this.label);
-
-  final String label;
+  archive('Archive'),
 }
 
 const _groups = [
@@ -93,64 +89,35 @@ const _settingTexts = {
   SettingsSection.labs: labsTexts,
 };
 
-class SettingsPage extends StatefulWidget {
-  const SettingsPage({
-    super.key,
-    required this.shortcuts,
-    required this.section,
-    required this.onSection,
-    required this.onClose,
-    required this.saveFailure,
-    required this.onDismissSaveFailure,
-    this.appearance,
-    this.cardSettings,
-    this.general,
-    this.providers,
-    this.threads,
-    this.chat,
-    this.diffs,
-    this.sourceControl,
-    this.worktrees,
-    this.projects,
-    this.agentHosts,
-    this.labs,
-    this.archive,
-    this.roles,
-    this.scheduledTasks,
-  });
-
-  final ShortcutController shortcuts;
-
-  final SettingsSection section;
-  final ValueChanged<SettingsSection> onSection;
-  final VoidCallback onClose;
-
-  final ValueListenable<SaveFailure?> saveFailure;
-  final VoidCallback onDismissSaveFailure;
-
-  final AppearanceController? appearance;
-
-  final SessionCardSettingsController? cardSettings;
-
-  final Widget? general;
-  final Widget? providers;
-  final Widget? threads;
-  final Widget? chat;
-  final Widget? diffs;
-  final Widget? sourceControl;
-  final Widget? worktrees;
-  final Widget? projects;
-  final Widget? agentHosts;
-  final Widget? labs;
-  final Widget? archive;
-  final Widget? roles;
-  final Widget? scheduledTasks;
-
+class const SettingsPage({
+  super.key,
+  required final ShortcutController shortcuts,
+  required final SettingsSection section,
+  required final ValueChanged<SettingsSection> onSection,
+  required final VoidCallback onClose,
+  required final ValueListenable<SaveFailure?> saveFailure,
+  required final VoidCallback onDismissSaveFailure,
+  final AppearanceController? appearance,
+  final SessionCardSettingsController? cardSettings,
+  final Widget? general,
+  final Widget? providers,
+  final Widget? threads,
+  final Widget? chat,
+  final Widget? diffs,
+  final Widget? sourceControl,
+  final Widget? worktrees,
+  final Widget? projects,
+  final Widget? agentHosts,
+  final Widget? labs,
+  final Widget? archive,
+  final Widget? roles,
+  final Widget? scheduledTasks,
+}) extends StatefulWidget {
   @override
   State<SettingsPage> createState() => _SettingsPageState();
 }
 
-class _SettingsPageState extends State<SettingsPage> {
+class _SettingsPageState() extends State<SettingsPage> {
   final _focus = FocusNode(debugLabel: 'settings');
   final _search = TextEditingController();
   String _query = '';
@@ -178,8 +145,8 @@ class _SettingsPageState extends State<SettingsPage> {
   }
 
   Widget? _page(SettingsSection section) => switch (section) {
-    SettingsSection.general => widget.general,
-    SettingsSection.appearance => switch (widget.appearance) {
+    .general => widget.general,
+    .appearance => switch (widget.appearance) {
       final appearance? => AppearancePane(
         appearance: appearance,
         cardSettings: widget.cardSettings,
@@ -188,19 +155,19 @@ class _SettingsPageState extends State<SettingsPage> {
       ),
       null => null,
     },
-    SettingsSection.shortcuts => ShortcutsPane(shortcuts: widget.shortcuts),
-    SettingsSection.providers => widget.providers,
-    SettingsSection.threads => widget.threads,
-    SettingsSection.roles => widget.roles,
-    SettingsSection.scheduledTasks => widget.scheduledTasks,
-    SettingsSection.chat => widget.chat,
-    SettingsSection.diffs => widget.diffs,
-    SettingsSection.sourceControl => widget.sourceControl,
-    SettingsSection.worktrees => widget.worktrees,
-    SettingsSection.projects => widget.projects,
-    SettingsSection.agentHosts => widget.agentHosts,
-    SettingsSection.labs => widget.labs,
-    SettingsSection.archive => widget.archive,
+    .shortcuts => ShortcutsPane(shortcuts: widget.shortcuts),
+    .providers => widget.providers,
+    .threads => widget.threads,
+    .roles => widget.roles,
+    .scheduledTasks => widget.scheduledTasks,
+    .chat => widget.chat,
+    .diffs => widget.diffs,
+    .sourceControl => widget.sourceControl,
+    .worktrees => widget.worktrees,
+    .projects => widget.projects,
+    .agentHosts => widget.agentHosts,
+    .labs => widget.labs,
+    .archive => widget.archive,
   };
 
   List<(String, SettingsSection, SettingText?)> _found() => [
@@ -233,16 +200,16 @@ class _SettingsPageState extends State<SettingsPage> {
         child: InkWell(
           key: Key('settings ${section.name}'),
           onTap: () => _open(section),
-          borderRadius: BorderRadius.circular(WsMetrics.radius),
+          borderRadius: .circular(WsMetrics.radius),
           child: Ink(
             height: WsMetrics.rowNav,
-            padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space3),
+            padding: const .symmetric(horizontal: WsMetrics.space3),
             decoration: BoxDecoration(
               color: widget.section == section ? ws.selected : null,
-              borderRadius: BorderRadius.circular(WsMetrics.radius),
+              borderRadius: .circular(WsMetrics.radius),
             ),
             child: Align(
-              alignment: Alignment.centerLeft,
+              alignment: .centerLeft,
               child: Text(
                 section.label,
                 style: const TextStyle(fontWeight: WsMetrics.fwMedium),
@@ -255,12 +222,12 @@ class _SettingsPageState extends State<SettingsPage> {
   }
 
   Widget _groupList() => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
+    crossAxisAlignment: .stretch,
     children: [
       for (final (index, (heading, sections)) in _groups.indexed)
         if (sections.any((section) => _page(section) != null)) ...[
           Padding(
-            padding: EdgeInsets.only(
+            padding: .only(
               top: index == 0 ? 0 : WsMetrics.space4,
               bottom: WsMetrics.space2,
             ),
@@ -288,15 +255,15 @@ class _SettingsPageState extends State<SettingsPage> {
       );
     }
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      crossAxisAlignment: .stretch,
       children: [
         for (final (title, section, setting) in found)
           InkWell(
             onTap: () => _open(section, setting),
             child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: WsMetrics.space2),
+              padding: const .symmetric(vertical: WsMetrics.space2),
               child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+                crossAxisAlignment: .start,
                 children: [
                   Text(title),
                   if (title != section.label)
@@ -323,20 +290,20 @@ class _SettingsPageState extends State<SettingsPage> {
       child: Focus(
         focusNode: _focus,
         child: Row(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+          crossAxisAlignment: .stretch,
           children: [
             Container(
               key: const Key('settings-nav'),
               width: 200,
-              padding: const EdgeInsets.all(WsMetrics.space4),
+              padding: const .all(WsMetrics.space4),
               decoration: BoxDecoration(
                 color: ws.subtle,
                 border: Border(right: BorderSide(color: ws.border)),
               ),
               child: Material(
-                type: MaterialType.transparency,
+                type: .transparency,
                 child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  crossAxisAlignment: .stretch,
                   children: [
                     TextField(
                       key: const Key('settings-search'),
@@ -360,7 +327,7 @@ class _SettingsPageState extends State<SettingsPage> {
             ),
             Expanded(
               child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
+                crossAxisAlignment: .stretch,
                 children: [
                   ValueListenableBuilder(
                     valueListenable: widget.saveFailure,
@@ -389,12 +356,11 @@ class _SettingsPageState extends State<SettingsPage> {
   }
 }
 
-class SettingsDialog extends StatelessWidget {
-  const SettingsDialog({super.key, required this.onClose, required this.child});
-
-  final VoidCallback onClose;
-  final Widget child;
-
+class const SettingsDialog({
+  super.key,
+  required final VoidCallback onClose,
+  required final Widget child,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Stack(
@@ -409,11 +375,11 @@ class SettingsDialog extends StatelessWidget {
           child: FloatingPanel(
             key: const Key('settings'),
             width: 1060,
-            constraints: const BoxConstraints.tightFor(height: 640),
+            constraints: const .tightFor(height: 640),
             child: Material(
-              type: MaterialType.transparency,
+              type: .transparency,
               child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
+                crossAxisAlignment: .stretch,
                 children: [
                   DialogHeader(
                     title: const Text('Settings'),
@@ -431,15 +397,13 @@ class SettingsDialog extends StatelessWidget {
   }
 }
 
-class _SaveNotice extends StatelessWidget {
-  const _SaveNotice({required this.text, required this.onDismiss});
-
-  final String text;
-  final VoidCallback onDismiss;
-
+class const _SaveNotice({
+  required final String text,
+  required final VoidCallback onDismiss,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(
+    padding: const .fromLTRB(
       WsMetrics.space6,
       WsMetrics.space5,
       WsMetrics.space6,

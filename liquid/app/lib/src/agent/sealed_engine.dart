@@ -20,7 +20,7 @@ EngineMessage? heard(String said) {
   return message['type'] == 'oversized' ? null : message;
 }
 
-abstract interface class SealedEngine {
+abstract interface class SealedEngine() {
   static SealedEngine Function(
     String document, {
     required ValueChanged<EngineMessage> onMessage,
@@ -77,14 +77,14 @@ Future<String> sealedEngineDocument({
       '</script></body></html>';
 }
 
-class _WebKitEngine implements SealedEngine {
-  _WebKitEngine(
-    String document, {
-    required ValueChanged<EngineMessage> onMessage,
-    required ValueChanged<String> onGone,
-  }) {
+class _WebKitEngine(
+  String document, {
+  required ValueChanged<EngineMessage> onMessage,
+  required ValueChanged<String> onGone,
+}) implements SealedEngine {
+  this {
     _controller
-      ..setJavaScriptMode(JavaScriptMode.unrestricted)
+      ..setJavaScriptMode(.unrestricted)
       ..addJavaScriptChannel(
         _channel,
         onMessageReceived: (message) {
@@ -98,7 +98,7 @@ class _WebKitEngine implements SealedEngine {
           onNavigationRequest: (request) {
             if (followedLink(request.url) case final link? when _loaded) {
               call('follow', [link]);
-              return NavigationDecision.prevent;
+              return .prevent;
             }
             return sealedNavigation(
               request.url,
@@ -112,9 +112,7 @@ class _WebKitEngine implements SealedEngine {
             _early.clear();
           },
           onWebResourceError: (error) {
-            if (!_closed &&
-                error.errorType ==
-                    WebResourceErrorType.webContentProcessTerminated) {
+            if (!_closed && error.errorType == .webContentProcessTerminated) {
               onGone('');
             }
           },

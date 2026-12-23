@@ -16,14 +16,11 @@ final _unsafe = RegExp(
 
 bool isMermaid(String path) => _name.hasMatch(path);
 
-class DiagramFile extends StatelessWidget {
-  const DiagramFile({super.key, required this.text});
-
-  final String text;
-
+class const DiagramFile({super.key, required final String text})
+    extends StatelessWidget {
   @override
   Widget build(BuildContext context) => SingleChildScrollView(
-    padding: const EdgeInsets.all(WsMetrics.space7),
+    padding: const .all(WsMetrics.space7),
     child: _unsafe.hasMatch(text)
         ? Text(
             'This diagram contains resource URLs, markup, node metadata, or '

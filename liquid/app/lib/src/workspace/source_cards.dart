@@ -7,25 +7,19 @@ import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import '../controls.dart';
 
-class SourceCard extends StatelessWidget {
-  const SourceCard({
-    super.key,
-    required this.text,
-    required this.path,
-    required this.onOpen,
-  });
-
-  final String text;
-  final String path;
-  final VoidCallback onOpen;
-
+class const SourceCard({
+  super.key,
+  required final String text,
+  required final String path,
+  required final VoidCallback onOpen,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
     final name = path.split(Platform.pathSeparator).last;
     return Container(
       key: const Key('source card'),
-      padding: const EdgeInsets.all(WsMetrics.space4),
+      padding: const .all(WsMetrics.space4),
       decoration: roundedBox(null, border: ws.border),
       child: Row(
         children: [
@@ -33,7 +27,7 @@ class SourceCard extends StatelessWidget {
           const SizedBox(width: WsMetrics.space3),
           Expanded(
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+              crossAxisAlignment: .start,
               children: [
                 Text(name),
                 Text(text, style: smallStyle(ws.textFaint)),

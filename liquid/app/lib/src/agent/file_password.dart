@@ -5,21 +5,16 @@ import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'secret_box.dart';
 
-class FilePassword extends StatefulWidget {
-  const FilePassword({
-    super.key,
-    required this.incorrect,
-    required this.onUnlock,
-  });
-
-  final bool incorrect;
-  final ValueChanged<String> onUnlock;
-
+class const FilePassword({
+  super.key,
+  required final bool incorrect,
+  required final ValueChanged<String> onUnlock,
+}) extends StatefulWidget {
   @override
   State<FilePassword> createState() => _FilePasswordState();
 }
 
-class _FilePasswordState extends State<FilePassword> {
+class _FilePasswordState() extends State<FilePassword> {
   final _input = SecretInput();
 
   @override
@@ -44,9 +39,9 @@ class _FilePasswordState extends State<FilePassword> {
   @override
   Widget build(BuildContext context) => Center(
     child: Padding(
-      padding: const EdgeInsets.all(WsMetrics.space4),
+      padding: const .all(WsMetrics.space4),
       child: Column(
-        mainAxisSize: MainAxisSize.min,
+        mainAxisSize: .min,
         spacing: WsMetrics.space3,
         children: [
           Text(

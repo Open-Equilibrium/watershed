@@ -27,7 +27,7 @@ String ordinal(int n) {
 
 List<String> metaParts(CapabilitiesState caps, CapabilityItem item) {
   if (item.liquid case final liquid?) {
-    return item.kind == BridgeCapabilityKind.skill
+    return item.kind == .skill
         ? ['Liquid’s skill', 'SKILL.md', 'read-only']
         : [
             '${item.name} in ${liquid.name}',
@@ -37,14 +37,14 @@ List<String> metaParts(CapabilitiesState caps, CapabilityItem item) {
   }
   final tree = caps.tree.value;
   return switch (item.kind) {
-    BridgeCapabilityKind.instruction when item.hostOnly => ['Instruction'],
-    BridgeCapabilityKind.instruction => [
+    .instruction when item.hostOnly => ['Instruction'],
+    .instruction => [
       'Instruction',
       '${ordinal((tree?.instructions.indexWhere((entry) => entry.id == item.id) ?? 0) + 1)} '
           'of ${tree?.instructions.length ?? 0} in CLAUDE.md and AGENTS.md',
     ],
-    BridgeCapabilityKind.skill => ['Skill', 'SKILL.md'],
-    BridgeCapabilityKind.mcpServer => ['MCP server'],
+    .skill => ['Skill', 'SKILL.md'],
+    .mcpServer => ['MCP server'],
     _ => [
       '${item.name} in ${item.skill?.name}',
       languageLabel(languageOf(item.name)),
@@ -54,11 +54,7 @@ List<String> metaParts(CapabilitiesState caps, CapabilityItem item) {
 
 String changesToReview(int count) => '${plural(count, 'change')} to review';
 
-class MetaLine extends StatelessWidget {
-  const MetaLine(this.line, {super.key});
-
-  final TextSpan line;
-
+class const MetaLine(final TextSpan line, {super.key}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Text.rich(
     key: const Key('capability meta'),
@@ -77,15 +73,12 @@ class MetaLine extends StatelessWidget {
   List<HostAgent> agents,
   WsPalette ws,
 ) => switch (actor.kind) {
-  BridgeActorKind.person => (actor.person ?? 'you', ws.person),
-  BridgeActorKind.agent => (
+  .person => (actor.person ?? 'you', ws.person),
+  .agent => (
     agentName(caps.workspace, actor, agents),
     actor.id == caps.workspace.builtInAgent ? ws.tide : ws.text,
   ),
-  BridgeActorKind.automation => (
-    actorName(caps.workspace, actor, agents),
-    ws.text,
-  ),
+  .automation => (actorName(caps.workspace, actor, agents), ws.text),
 };
 
 List<TextSpan> editedBy(
@@ -105,18 +98,12 @@ List<TextSpan> editedBy(
   ];
 }
 
-class AreaMeta extends StatelessWidget {
-  const AreaMeta({
-    super.key,
-    required this.caps,
-    required this.item,
-    this.agents = const [],
-  });
-
-  final CapabilitiesState caps;
-  final CapabilityItem item;
-  final List<HostAgent> agents;
-
+class const AreaMeta({
+  super.key,
+  required final CapabilitiesState caps,
+  required final CapabilityItem item,
+  final List<HostAgent> agents = const [],
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
@@ -139,7 +126,7 @@ class AreaMeta extends StatelessWidget {
       ),
     );
     return Wrap(
-      crossAxisAlignment: WrapCrossAlignment.center,
+      crossAxisAlignment: .center,
       spacing: WsMetrics.space2,
       children: [line, ?host],
     );

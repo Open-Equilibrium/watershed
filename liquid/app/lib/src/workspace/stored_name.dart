@@ -5,27 +5,17 @@ import 'package:flutter/widgets.dart';
 import '../text.dart';
 import 'workspace_state.dart';
 
-class StoredName {
-  StoredName(
-    String stored, {
-    required this.rename,
-    required this.restore,
-    required this.quitting,
-    required this.replaced,
-    this.live = true,
-  }) : _named = stored {
+class StoredName(
+  String stored, {
+  required final Future<void> Function(String name) rename,
+  required final Future<String?> Function() restore,
+  required final bool Function() quitting,
+  required final VoidCallback replaced,
+  final bool live = true,
+}) {
+  this : _named = stored {
     _controller = TextEditingController(text: stored)..addListener(typed);
   }
-
-  final Future<void> Function(String name) rename;
-
-  final Future<String?> Function() restore;
-
-  final bool Function() quitting;
-
-  final VoidCallback replaced;
-
-  final bool live;
 
   bool get unwritten => _controller.text != _named;
 

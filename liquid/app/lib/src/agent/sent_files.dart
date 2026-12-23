@@ -22,17 +22,16 @@ const _cardWidth = 256.0;
 const _foldAt = 4;
 const _previewBytes = 128 * 1024;
 
-class SentFiles extends StatefulWidget {
-  const SentFiles({super.key, required this.state, required this.files});
-
-  final SessionState state;
-  final List<BridgeAttachment> files;
-
+class const SentFiles({
+  super.key,
+  required final SessionState state,
+  required final List<BridgeAttachment> files,
+}) extends StatefulWidget {
   @override
   State<SentFiles> createState() => _SentFilesState();
 }
 
-class _SentFilesState extends State<SentFiles> {
+class _SentFilesState() extends State<SentFiles> {
   var _all = false;
 
   Widget _media(BridgeAttachment file, String type) {
@@ -50,12 +49,12 @@ class _SentFilesState extends State<SentFiles> {
   Widget build(BuildContext context) {
     final pictures = [
       for (final file in widget.files)
-        if (file.kind == BridgeAttachmentKind.image) file,
+        if (file.kind == .image) file,
     ];
     final media = <Widget>[];
     final files = <BridgeAttachment>[];
     for (final file in widget.files) {
-      if (file.kind == BridgeAttachmentKind.image) continue;
+      if (file.kind == .image) continue;
       final type = playableType(file.name, file.mimeType);
       if (type == null) {
         files.add(file);
@@ -66,14 +65,14 @@ class _SentFilesState extends State<SentFiles> {
     final folds = files.length > _foldAt;
     final shown = folds && !_all ? files.take(_foldAt - 1).toList() : files;
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.end,
+      crossAxisAlignment: .end,
       spacing: WsMetrics.space1,
       children: [
         if (pictures.length == 1)
           SentPicture(widget.state, pictures, 0, height: _pictureHeight)
         else if (pictures.isNotEmpty)
           Wrap(
-            alignment: WrapAlignment.end,
+            alignment: .end,
             spacing: WsMetrics.space1,
             runSpacing: WsMetrics.space1,
             children: [
@@ -84,7 +83,7 @@ class _SentFilesState extends State<SentFiles> {
                   index,
                   width: _tile.width,
                   height: _tile.height,
-                  fit: BoxFit.cover,
+                  fit: .cover,
                 ),
             ],
           ),
@@ -102,24 +101,15 @@ class _SentFilesState extends State<SentFiles> {
   }
 }
 
-class SentPicture extends StatelessWidget {
-  const SentPicture(
-    this.state,
-    this.pictures,
-    this.index, {
-    super.key,
-    this.width,
-    this.height,
-    this.fit = BoxFit.contain,
-  });
-
-  final SessionState state;
-  final List<BridgeAttachment> pictures;
-  final int index;
-  final double? width;
-  final double? height;
-  final BoxFit fit;
-
+class const SentPicture(
+  final SessionState state,
+  final List<BridgeAttachment> pictures,
+  final int index, {
+  super.key,
+  final double? width,
+  final double? height,
+  final BoxFit fit = .contain,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final thread = state.thread;
@@ -156,12 +146,10 @@ class SentPicture extends StatelessWidget {
   }
 }
 
-class _FileCard extends StatelessWidget {
-  const _FileCard({required this.state, required this.file});
-
-  final SessionState state;
-  final BridgeAttachment file;
-
+class const _FileCard({
+  required final SessionState state,
+  required final BridgeAttachment file,
+}) extends StatelessWidget {
   void _preview(BuildContext context) {
     final session = state.thread.session;
     if (session == null) return;
@@ -192,7 +180,7 @@ class _FileCard extends StatelessWidget {
         : 'File';
     return Container(
       width: _cardWidth,
-      padding: const EdgeInsets.all(WsMetrics.space2),
+      padding: const .all(WsMetrics.space2),
       decoration: roundedBox(ws.hover),
       child: Row(
         children: [
@@ -202,7 +190,7 @@ class _FileCard extends StatelessWidget {
               label: 'Preview ${file.shown}',
               excludeSemantics: true,
               child: InkWell(
-                borderRadius: BorderRadius.circular(WsMetrics.radius),
+                borderRadius: .circular(WsMetrics.radius),
                 onTap: () => _preview(context),
                 child: Row(
                   spacing: WsMetrics.space3,
@@ -210,12 +198,12 @@ class _FileCard extends StatelessWidget {
                     Icon(LucideIcons.file, size: 20, color: ws.textMuted),
                     Expanded(
                       child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
+                        crossAxisAlignment: .start,
                         children: [
                           Text(
                             file.shown,
                             maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
+                            overflow: .ellipsis,
                             style: compactStyle(ws.text, WsMetrics.fwMedium),
                           ),
                           Text(
@@ -238,11 +226,8 @@ class _FileCard extends StatelessWidget {
   }
 }
 
-class _FilePreview extends StatelessWidget {
-  const _FilePreview({required this.asset});
-
-  final Future<BridgeFileAsset> asset;
-
+class const _FilePreview({required final Future<BridgeFileAsset> asset})
+    extends StatelessWidget {
   @override
   Widget build(BuildContext context) => FutureBuilder(
     future: asset,
@@ -260,8 +245,8 @@ class _FilePreview extends StatelessWidget {
         return const Center(child: Text('No preview for this file'));
       }
       return Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: .min,
+        crossAxisAlignment: .stretch,
         spacing: WsMetrics.space2,
         children: [
           Flexible(

@@ -9,7 +9,6 @@ import 'package:liquid/src/agent/diagram_page.dart';
 import 'package:liquid/src/agent/image_viewer.dart';
 import 'package:liquid/src/browser/browser_engine.dart';
 import 'package:liquid/src/browser/keep_download.dart';
-import 'package:liquid/src/rust/api/events.dart';
 import 'package:liquid/src/theme/tokens.g.dart';
 import 'package:liquid/src/workspace/paste.dart';
 
@@ -79,11 +78,7 @@ void main() {
     tester,
     transcript: [
       userMessage(1, 'Go'),
-      chatItem(
-        item(2, BridgeItemKind.assistantMessage, ended: !streaming),
-        1,
-        reply,
-      ),
+      chatItem(item(2, .assistantMessage, ended: !streaming), 1, reply),
     ],
     turns: [if (streaming) runningTurn(1) else turnOf(1)],
   );
@@ -220,7 +215,7 @@ void main() {
     final area = tester.state<SelectionAreaState>(
       find.ancestor(of: _diagram, matching: find.byType(SelectionArea)),
     );
-    area.selectableRegion.selectAll(SelectionChangedCause.keyboard);
+    area.selectableRegion.selectAll(.keyboard);
     await tester.pump();
     String? copied;
     tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
@@ -233,7 +228,7 @@ void main() {
       },
     );
     area.selectableRegion.contextMenuButtonItems
-        .firstWhere((item) => item.type == ContextMenuButtonType.copy)
+        .firstWhere((item) => item.type == .copy)
         .onPressed!();
     await tester.pump();
     expect(
@@ -259,7 +254,7 @@ void main() {
   ) async {
     final chat = await show(tester, 'First\n\n${_fenced(_flow)}');
     await say(tester, pages.single, _drawn());
-    await chat.press(LogicalKeyboardKey.keyF);
+    await chat.press(.keyF);
     await tester.enterText(
       find.byKey(const Key('document find field')),
       'needle',

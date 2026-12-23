@@ -13,20 +13,19 @@ import '../theme/tokens.g.dart';
 
 typedef OpenOutput = Stream<BridgeCommandOutput> Function(int item);
 
-class StoredCommandOutput extends StatefulWidget {
-  const StoredCommandOutput(this.output, {super.key, required this.resizable});
-
+class const StoredCommandOutput(
+  final String output, {
+  super.key,
+  required final bool resizable,
+}) extends StatefulWidget {
   static BridgeCommandOutput Function(String output) read = (output) =>
       storedOutput(text: output);
-
-  final String output;
-  final bool resizable;
 
   @override
   State<StoredCommandOutput> createState() => _StoredCommandOutputState();
 }
 
-class _StoredCommandOutputState extends State<StoredCommandOutput> {
+class _StoredCommandOutputState() extends State<StoredCommandOutput> {
   late var _shown = StoredCommandOutput.read(widget.output);
 
   @override
@@ -42,16 +41,15 @@ class _StoredCommandOutputState extends State<StoredCommandOutput> {
       CommandOutput(_shown, resizable: widget.resizable);
 }
 
-class LiveCommandOutput extends StatefulWidget {
-  const LiveCommandOutput(this.open, {super.key});
-
-  final Stream<BridgeCommandOutput> Function() open;
-
+class const LiveCommandOutput(
+  final Stream<BridgeCommandOutput> Function() open, {
+  super.key,
+}) extends StatefulWidget {
   @override
   State<LiveCommandOutput> createState() => _LiveCommandOutputState();
 }
 
-class _LiveCommandOutputState extends State<LiveCommandOutput> {
+class _LiveCommandOutputState() extends State<LiveCommandOutput> {
   StreamSubscription<BridgeCommandOutput>? _frames;
   BridgeCommandOutput? _output;
   Object? _problem;
@@ -102,7 +100,7 @@ class _LiveCommandOutputState extends State<LiveCommandOutput> {
         : null;
     if (_problem case final problem?) {
       return Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: .start,
         children: [
           ?shown,
           Row(
@@ -128,30 +126,24 @@ class _LiveCommandOutputState extends State<LiveCommandOutput> {
   }
 }
 
-class OutputNote extends StatelessWidget {
-  const OutputNote(this.text, {super.key});
-
-  final String text;
-
+class const OutputNote(final String text, {super.key}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Text(
     text,
-    style: smallStyle(context.ws.textMuted)
-        .copyWith(fontStyle: FontStyle.italic),
+    style: smallStyle(context.ws.textMuted).copyWith(fontStyle: .italic),
   );
 }
 
-class CommandOutput extends StatefulWidget {
-  const CommandOutput(this.output, {super.key, this.resizable = true});
-
-  final BridgeCommandOutput output;
-  final bool resizable;
-
+class const CommandOutput(
+  final BridgeCommandOutput output, {
+  super.key,
+  final bool resizable = true,
+}) extends StatefulWidget {
   @override
   State<CommandOutput> createState() => _CommandOutputState();
 }
 
-class _CommandOutputState extends State<CommandOutput> {
+class _CommandOutputState() extends State<CommandOutput> {
   static const _followed = 8.0;
   static const _least = 16.0;
   static const _usual = 320.0;
@@ -262,13 +254,13 @@ class _CommandOutputState extends State<CommandOutput> {
       (MediaQuery.sizeOf(context).height * 0.6).floorToDouble(),
     );
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      crossAxisAlignment: .stretch,
       children: [
         ConstrainedBox(
           key: _box,
           constraints: _height == null
               ? BoxConstraints(maxHeight: math.min(_usual, most))
-              : BoxConstraints.tightFor(height: math.min(_height!, most)),
+              : .tightFor(height: math.min(_height!, most)),
           child: NotificationListener<ScrollNotification>(
             onNotification: _scrolled,
             child: Scrollbar(
@@ -277,7 +269,7 @@ class _CommandOutputState extends State<CommandOutput> {
                 key: const Key('command output'),
                 controller: _scroll,
                 child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                  crossAxisAlignment: .start,
                   children: [
                     if (widget.output.truncated)
                       const OutputNote('Earlier output not shown'),
@@ -326,13 +318,12 @@ _Pen _pen(BridgeOutputStyle style) => (
   inverse: style.inverse,
 );
 
-class _Part extends StatelessWidget {
-  const _Part({super.key, required this.text, required this.runs});
-
+class const _Part({
+  super.key,
+  required final String text,
+  required final List<({int at, _Pen pen})> runs,
+}) extends StatelessWidget {
   static const lines = 64;
-
-  final String text;
-  final List<({int at, _Pen pen})> runs;
 
   bool shows(_Part other) => text == other.text && listEquals(runs, other.runs);
 
@@ -378,12 +369,12 @@ TextStyle _styleOf(_Pen pen, WsPalette ws, List<Color> palette) {
   return TextStyle(
     color: pen.dim ? (front ?? ws.textMuted).withValues(alpha: 0.65) : front,
     backgroundColor: back,
-    fontWeight: pen.bold ? FontWeight.w600 : null,
-    fontStyle: pen.italic ? FontStyle.italic : null,
+    fontWeight: pen.bold ? .w600 : null,
+    fontStyle: pen.italic ? .italic : null,
     decoration: pen.underline || pen.strike
-        ? TextDecoration.combine([
-            if (pen.underline) TextDecoration.underline,
-            if (pen.strike) TextDecoration.lineThrough,
+        ? .combine([
+            if (pen.underline) .underline,
+            if (pen.strike) .lineThrough,
           ])
         : null,
   );

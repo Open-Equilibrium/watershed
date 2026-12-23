@@ -44,11 +44,8 @@ const _places = [
   (TaskPlace.worktree, 'Use a specific checkout'),
 ];
 
-class TaskProjectFields extends StatelessWidget {
-  const TaskProjectFields(this.draft, {super.key});
-
-  final TaskSetupDraft draft;
-
+class const TaskProjectFields(final TaskSetupDraft draft, {super.key})
+    extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final project = draft.project;
@@ -111,11 +108,8 @@ class TaskProjectFields extends StatelessWidget {
   }
 }
 
-class TaskSetupFields extends StatelessWidget {
-  const TaskSetupFields(this.draft, {super.key});
-
-  final TaskSetupDraft draft;
-
+class const TaskSetupFields(final TaskSetupDraft draft, {super.key})
+    extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final (_, name, meaning, bound) = _destinations.firstWhere(
@@ -172,7 +166,7 @@ class TaskSetupFields extends StatelessWidget {
         ],
       ),
     ),
-    if (draft.place == TaskPlace.newWorktree)
+    if (draft.place == .newWorktree)
       DialogField(
         'Base branch',
         child: SettingMenu(
@@ -198,7 +192,7 @@ class TaskSetupFields extends StatelessWidget {
           ],
         ),
       ),
-    if (draft.place == TaskPlace.worktree)
+    if (draft.place == .worktree)
       DialogField(
         'Checkout path',
         child: TextField(

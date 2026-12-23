@@ -14,29 +14,17 @@ final _whitespace = RegExp(r'\s+');
 final _pathUnsafe = RegExp(r"[!'()*]");
 final _offset = RegExp(r'^\d{1,16}$');
 
-class AssistantCitation {
-  const AssistantCitation({
-    required this.environmentId,
-    required this.threadId,
-    required this.messageId,
-    required this.text,
-    required this.start,
-    required this.end,
-    required this.prefix,
-    required this.suffix,
-    this.comment,
-  });
-
-  final String environmentId;
-  final String threadId;
-  final String messageId;
-  final String text;
-  final String? comment;
-  final int start;
-  final int end;
-  final String prefix;
-  final String suffix;
-
+class const AssistantCitation({
+  required final String environmentId,
+  required final String threadId,
+  required final String messageId,
+  required final String text,
+  required final int start,
+  required final int end,
+  required final String prefix,
+  required final String suffix,
+  final String? comment,
+}) {
   AssistantCitation withComment(String? comment) => AssistantCitation(
     environmentId: environmentId,
     threadId: threadId,

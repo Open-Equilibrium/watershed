@@ -38,36 +38,23 @@ Future<Choice<T>?> chooseOne<T extends Object>(
   ),
 );
 
-class _Chooser<T extends Object> extends StatefulWidget {
-  const _Chooser({
-    required this.dialogKey,
-    required this.searchKey,
-    required this.search,
-    required this.none,
-    required this.items,
-    required this.withNew,
-    required this.label,
-    required this.icon,
-    required this.rowKey,
-    this.current,
-  });
-
-  final Key dialogKey;
-  final Key searchKey;
-  final String search;
-  final String none;
-  final List<T> items;
-  final bool withNew;
-  final String Function(T?) label;
-  final Widget Function(T?) icon;
-  final Key Function(T?) rowKey;
-  final bool Function(T?)? current;
-
+class const _Chooser<T extends Object>({
+  required final Key dialogKey,
+  required final Key searchKey,
+  required final String search,
+  required final String none,
+  required final List<T> items,
+  required final bool withNew,
+  required final String Function(T?) label,
+  required final Widget Function(T?) icon,
+  required final Key Function(T?) rowKey,
+  final bool Function(T?)? current,
+}) extends StatefulWidget {
   @override
   State<_Chooser<T>> createState() => _ChooserState<T>();
 }
 
-class _ChooserState<T extends Object> extends State<_Chooser<T>> {
+class _ChooserState<T extends Object>() extends State<_Chooser<T>> {
   final _search = FocusNode(debugLabel: 'Chooser search');
   var _query = '';
 
@@ -99,15 +86,15 @@ class _ChooserState<T extends Object> extends State<_Chooser<T>> {
         key: widget.dialogKey,
         backgroundColor: ws.surface,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(WsMetrics.radius),
+          borderRadius: .circular(WsMetrics.radius),
         ),
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 360),
           child: Padding(
-            padding: const EdgeInsets.all(WsMetrics.space2),
+            padding: const .all(WsMetrics.space2),
             child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+              mainAxisSize: .min,
+              crossAxisAlignment: .stretch,
               children: [
                 Flexible(
                   child: SingleChildScrollView(
@@ -117,9 +104,7 @@ class _ChooserState<T extends Object> extends State<_Chooser<T>> {
                       resetOn: _query,
                       headings: {if (found.isNotEmpty) firstFound: 'Existing'},
                       header: Padding(
-                        padding: const EdgeInsets.only(
-                          bottom: WsMetrics.space2,
-                        ),
+                        padding: const .only(bottom: WsMetrics.space2),
                         child: TextField(
                           key: widget.searchKey,
                           focusNode: _search,
@@ -137,9 +122,7 @@ class _ChooserState<T extends Object> extends State<_Chooser<T>> {
                               minWidth: 28,
                             ),
                             border: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(
-                                WsMetrics.radius,
-                              ),
+                              borderRadius: .circular(WsMetrics.radius),
                             ),
                           ),
                         ),
@@ -157,7 +140,7 @@ class _ChooserState<T extends Object> extends State<_Chooser<T>> {
                 ),
                 if (found.isEmpty)
                   Padding(
-                    padding: const EdgeInsets.all(WsMetrics.space2),
+                    padding: const .all(WsMetrics.space2),
                     child: Text(
                       widget.items.isEmpty ? widget.none : 'No results',
                       style: smallStyle(ws.textFaint),
@@ -172,19 +155,12 @@ class _ChooserState<T extends Object> extends State<_Chooser<T>> {
   }
 }
 
-class _Row extends StatelessWidget {
-  const _Row({
-    required this.rowKey,
-    required this.label,
-    required this.icon,
-    required this.current,
-  });
-
-  final Key rowKey;
-  final String label;
-  final Widget icon;
-  final bool current;
-
+class const _Row({
+  required final Key rowKey,
+  required final String label,
+  required final Widget icon,
+  required final bool current,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
@@ -202,7 +178,7 @@ class _Row extends StatelessWidget {
               child: Text(
                 label,
                 maxLines: 1,
-                overflow: TextOverflow.ellipsis,
+                overflow: .ellipsis,
                 style: uiStyle(ws.text),
               ),
             ),

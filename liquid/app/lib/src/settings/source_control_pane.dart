@@ -16,38 +16,35 @@ import 'number_field.dart';
 const _defaultGitFetchSeconds = 30;
 const _mostGitFetchSeconds = 86400;
 
-class SourceControlPane extends StatelessWidget {
-  const SourceControlPane({super.key, required this.host});
-
-  final HostBackend host;
-
+class const SourceControlPane({super.key, required final HostBackend host})
+    extends StatelessWidget {
   @override
   Widget build(BuildContext context) => HostSettingsPane(
     host: host,
     title: 'Source control & issues',
     builder: (context, settings, save) => Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: .start,
       children: [
         const SettingsSectionTitle('Commits & pull requests'),
         SettingRow(
           title: 'Commit and pull request writing',
           description: _writingDescription(settings.writingMode),
-          reset: settings.writingMode == BridgeWritingMode.repoConventions
+          reset: settings.writingMode == .repoConventions
               ? null
               : SettingResetIcon(
                   label: 'Reset commit and pull request writing to default',
                   onPressed: () => save(
                     const BridgeHostSettingsPatch(
-                      writingMode: BridgeWritingMode.repoConventions,
+                      writingMode: .repoConventions,
                       settleAfterOff: false,
                     ),
                   ),
                 ),
           below: Segments<BridgeWritingMode>(
             options: const [
-              (BridgeWritingMode.repoConventions, 'Repository conventions'),
-              (BridgeWritingMode.conventionalCommits, 'Conventional Commits'),
-              (BridgeWritingMode.custom, 'Custom instructions'),
+              (.repoConventions, 'Repository conventions'),
+              (.conventionalCommits, 'Conventional Commits'),
+              (.custom, 'Custom instructions'),
             ],
             selected: settings.writingMode,
             dense: true,
@@ -56,9 +53,9 @@ class SourceControlPane extends StatelessWidget {
             ),
           ),
         ),
-        if (settings.writingMode == BridgeWritingMode.custom)
+        if (settings.writingMode == .custom)
           Padding(
-            padding: const EdgeInsets.only(bottom: WsMetrics.space5),
+            padding: const .only(bottom: WsMetrics.space5),
             child: CommitTextField(
               key: const Key('source-control-instructions'),
               hint: 'Keep commit subjects under 60 characters. Keep pull request descriptions short and plain.',
@@ -89,14 +86,14 @@ class SourceControlPane extends StatelessWidget {
         const SettingsSectionTitle('Merging'),
         SettingRow.text(
           defaultMergeMethodText,
-          reset: settings.mergeMethod == BridgeDefaultMergeMethod.lastSelected
+          reset: settings.mergeMethod == .lastSelected
               ? null
               : SettingResetIcon(
                   label: 'Reset default merge method to default',
                   onPressed: () => save(
                     const BridgeHostSettingsPatch(
                       settleAfterOff: false,
-                      mergeMethod: BridgeDefaultMergeMethod.lastSelected,
+                      mergeMethod: .lastSelected,
                     ),
                   ),
                 ),
@@ -158,19 +155,17 @@ class SourceControlPane extends StatelessWidget {
 }
 
 String _writingDescription(BridgeWritingMode mode) => switch (mode) {
-  BridgeWritingMode.repoConventions => "Commit messages and pull request titles and descriptions match each project's history.",
-  BridgeWritingMode.conventionalCommits => 'Conventional Commit prefixes, with short pull request titles and descriptions.',
-  BridgeWritingMode.custom => 'Your instructions shape commit messages and pull request titles and descriptions.',
+  .repoConventions => "Commit messages and pull request titles and descriptions match each project's history.",
+  .conventionalCommits => 'Conventional Commit prefixes, with short pull request titles and descriptions.',
+  .custom => 'Your instructions shape commit messages and pull request titles and descriptions.',
 };
 
-class _WriterModelRow extends HostPane {
-  const _WriterModelRow({required super.host});
-
+class const _WriterModelRow({required super.host}) extends HostPane {
   @override
   State<_WriterModelRow> createState() => _WriterModelRowState();
 }
 
-class _WriterModelRowState extends HostModelRowState<_WriterModelRow> {
+class _WriterModelRowState() extends HostModelRowState<_WriterModelRow> {
   BridgeModelChoice? _textGeneration;
 
   @override
@@ -192,7 +187,7 @@ class _WriterModelRowState extends HostModelRowState<_WriterModelRow> {
     final writer = choice;
     final textGeneration = _textGeneration;
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: .start,
       children: [
         switchSetting(
           sourceControlWriterModelText,
@@ -204,7 +199,7 @@ class _WriterModelRowState extends HostModelRowState<_WriterModelRow> {
         ),
         if (offered != null && writer != null)
           Padding(
-            padding: const EdgeInsets.only(bottom: WsMetrics.space5),
+            padding: const .only(bottom: WsMetrics.space5),
             child: ModelMenu(
               providers: offered,
               favorites: favorites,

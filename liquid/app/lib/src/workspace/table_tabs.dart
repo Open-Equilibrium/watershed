@@ -69,35 +69,23 @@ bool sameSetup(BridgeTab a, BridgeTab b) => sameContent(
   copiedTab(b, name: '', cards: (null,)),
 );
 
-class TabStrip extends StatefulWidget {
-  const TabStrip({
-    super.key,
-    required this.tabs,
-    required this.active,
-    required this.onSelect,
-    required this.onAdd,
-    required this.onRename,
-    required this.onLayout,
-    required this.onDuplicate,
-    required this.onDelete,
-    required this.onMove,
-  });
-
-  final List<BridgeTab> tabs;
-  final String active;
-  final ValueChanged<String> onSelect;
-  final ValueChanged<BridgeLayout> onAdd;
-  final void Function(String tab, String name) onRename;
-  final void Function(String tab, BridgeLayout layout) onLayout;
-  final ValueChanged<String> onDuplicate;
-  final ValueChanged<String> onDelete;
-  final void Function(String tab, String? after) onMove;
-
+class const TabStrip({
+  super.key,
+  required final List<BridgeTab> tabs,
+  required final String active,
+  required final ValueChanged<String> onSelect,
+  required final ValueChanged<BridgeLayout> onAdd,
+  required final void Function(String tab, String name) onRename,
+  required final void Function(String tab, BridgeLayout layout) onLayout,
+  required final ValueChanged<String> onDuplicate,
+  required final ValueChanged<String> onDelete,
+  required final void Function(String tab, String? after) onMove,
+}) extends StatefulWidget {
   @override
   State<TabStrip> createState() => _TabStripState();
 }
 
-class _TabStripState extends State<TabStrip> with TabName<TabStrip> {
+class _TabStripState() extends State<TabStrip> with TabName<TabStrip> {
   @override
   String get focusLabel => 'Tab name';
 
@@ -151,7 +139,7 @@ class _TabStripState extends State<TabStrip> with TabName<TabStrip> {
       anchor: (toggle, open) {
         final shown = Container(
           height: 32,
-          padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space2),
+          padding: const .symmetric(horizontal: WsMetrics.space2),
           decoration: BoxDecoration(
             color: open ? ws.hover : null,
             border: Border(
@@ -162,7 +150,7 @@ class _TabStripState extends State<TabStrip> with TabName<TabStrip> {
             ),
           ),
           child: Row(
-            mainAxisSize: MainAxisSize.min,
+            mainAxisSize: .min,
             children: [
               Icon(layoutIcon(tab.layout), size: 14, color: ws.textMuted),
               const SizedBox(width: WsMetrics.space2),
@@ -181,7 +169,7 @@ class _TabStripState extends State<TabStrip> with TabName<TabStrip> {
             label: '${tab.name} tab',
             child: GestureDetector(
               key: Key('tab ${tab.id}'),
-              behavior: HitTestBehavior.opaque,
+              behavior: .opaque,
               onTap: () =>
                   press(tab.id, on, () => widget.onSelect(tab.id), toggle),
               onSecondaryTap: () {
@@ -203,11 +191,11 @@ class _TabStripState extends State<TabStrip> with TabName<TabStrip> {
     return Container(
       height: 34,
       decoration: ruledBox(ws),
-      alignment: Alignment.bottomLeft,
+      alignment: .bottomLeft,
       child: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
+        scrollDirection: .horizontal,
         child: Row(
-          crossAxisAlignment: CrossAxisAlignment.end,
+          crossAxisAlignment: .end,
           children: [
             for (final tab in widget.tabs) _tab(tab),
             QueryAnchor(
@@ -216,13 +204,11 @@ class _TabStripState extends State<TabStrip> with TabName<TabStrip> {
                 label: 'New tab',
                 child: GestureDetector(
                   key: const Key('add tab'),
-                  behavior: HitTestBehavior.opaque,
+                  behavior: .opaque,
                   onTap: toggle,
                   child: Container(
                     height: 32,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: WsMetrics.space2,
-                    ),
+                    padding: const .symmetric(horizontal: WsMetrics.space2),
                     color: open ? ws.hover : null,
                     child: Icon(
                       LucideIcons.plus,

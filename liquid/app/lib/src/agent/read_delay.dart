@@ -20,9 +20,9 @@ mixin ReadDelay<T extends StatefulWidget> on State<T> {
   }
 
   KeyEventResult skipHeld(FocusNode node, KeyEvent event) {
-    if (!_held.contains(event.physicalKey)) return KeyEventResult.ignored;
+    if (!_held.contains(event.physicalKey)) return .ignored;
     if (event is KeyUpEvent) _held.remove(event.physicalKey);
-    return KeyEventResult.handled;
+    return .handled;
   }
 
   @override

@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import '../rust/api/events.dart';
 import '../session/session_state.dart';
 
 bool isForkCommand(String typed) => typed.trim().toLowerCase() == '/fork';
@@ -30,9 +29,7 @@ bool isUsageLimitsCommand(String typed) =>
 
 int? latestReplyTurn(ThreadSession thread) => thread.items.value
     .where(
-      (item) =>
-          item.kind == BridgeItemKind.assistantMessage &&
-          item.outcome.value != null,
+      (item) => item.kind == .assistantMessage && item.outcome.value != null,
     )
     .lastOrNull
     ?.turn;
@@ -40,7 +37,7 @@ int? latestReplyTurn(ThreadSession thread) => thread.items.value
 void forkLatest(SessionState state, {required void Function() clear}) {
   final turn = latestReplyTurn(state.thread);
   if (turn == null) {
-    state.notify(NoticeLevel.info, 'Cannot fork from the last response.');
+    state.notify(.info, 'Cannot fork from the last response.');
     return;
   }
   clear();

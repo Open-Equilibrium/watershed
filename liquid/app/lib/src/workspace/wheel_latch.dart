@@ -3,10 +3,7 @@ import 'package:flutter/widgets.dart';
 
 const wheelRest = Duration(milliseconds: 250);
 
-class WheelLatch {
-  WheelLatch(this._page);
-
-  final ScrollController _page;
+class WheelLatch(final ScrollController _page) {
   Object? _owner;
   var _last = Duration.zero;
 
@@ -29,17 +26,16 @@ class WheelLatch {
   }
 }
 
-class WheelPage extends StatefulWidget {
-  const WheelPage({super.key, required this.scroll, required this.child});
-
-  final ScrollController scroll;
-  final Widget child;
-
+class const WheelPage({
+  super.key,
+  required final ScrollController scroll,
+  required final Widget child,
+}) extends StatefulWidget {
   @override
   State<WheelPage> createState() => _WheelPageState();
 }
 
-class _WheelPageState extends State<WheelPage> {
+class _WheelPageState() extends State<WheelPage> {
   late final _latch = WheelLatch(widget.scroll);
 
   void _signal(PointerSignalEvent event) {
@@ -55,26 +51,22 @@ class _WheelPageState extends State<WheelPage> {
   );
 }
 
-class _WheelScope extends InheritedWidget {
-  const _WheelScope({required this.latch, required super.child});
-
-  final WheelLatch latch;
-
+class const _WheelScope({required final WheelLatch latch, required super.child})
+    extends InheritedWidget {
   @override
   bool updateShouldNotify(_WheelScope old) => !identical(latch, old.latch);
 }
 
-class WheelInside extends StatefulWidget {
-  const WheelInside({super.key, required this.chains, required this.child});
-
-  final bool Function(Offset global) chains;
-  final Widget child;
-
+class const WheelInside({
+  super.key,
+  required final bool Function(Offset global) chains,
+  required final Widget child,
+}) extends StatefulWidget {
   @override
   State<WheelInside> createState() => _WheelInsideState();
 }
 
-class _WheelInsideState extends State<WheelInside> {
+class _WheelInsideState() extends State<WheelInside> {
   WheelLatch? _latch;
 
   @override
@@ -106,14 +98,11 @@ class _WheelInsideState extends State<WheelInside> {
   Widget build(BuildContext context) => Listener(
     onPointerSignal: _after,
     child: Stack(
-      fit: StackFit.passthrough,
+      fit: .passthrough,
       children: [
         widget.child,
         Positioned.fill(
-          child: Listener(
-            behavior: HitTestBehavior.translucent,
-            onPointerSignal: _before,
-          ),
+          child: Listener(behavior: .translucent, onPointerSignal: _before),
         ),
       ],
     ),

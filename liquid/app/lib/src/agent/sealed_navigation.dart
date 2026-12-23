@@ -12,5 +12,5 @@ NavigationDecision sealedNavigation(
   required bool loaded,
   bool inner = false,
 }) => (!loaded && url == 'about:blank') || (inner && url == 'about:srcdoc')
-    ? NavigationDecision.navigate
-    : NavigationDecision.prevent;
+    ? .navigate
+    : .prevent;

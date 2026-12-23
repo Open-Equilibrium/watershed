@@ -1,6 +1,5 @@
 import 'dart:convert';
 import 'dart:typed_data';
-import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -25,7 +24,7 @@ Future<Map<String, Object>?> formulaPicture(String tex, double size) async {
   final root = RenderObjectToWidgetAdapter<RenderBox>(
     container: boundary,
     child: Directionality(
-      textDirection: TextDirection.ltr,
+      textDirection: .ltr,
       child: Math.tex(
         tex,
         textStyle: TextStyle(fontSize: size, color: Colors.white),
@@ -44,7 +43,7 @@ Future<Map<String, Object>?> formulaPicture(String tex, double size) async {
   try {
     if (!readable || boundary.size.isEmpty) return null;
     final picture = await boundary.toImage(pixelRatio: _sharpness);
-    final png = await picture.toByteData(format: ui.ImageByteFormat.png);
+    final png = await picture.toByteData(format: .png);
     picture.dispose();
     return {
       'image': base64Encode(Uint8List.sublistView(png!)),

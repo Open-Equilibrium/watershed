@@ -17,7 +17,7 @@ String artifactDocument(String page) =>
     '<meta http-equiv="Content-Security-Policy" content="$_policy">'
     '<meta name="color-scheme" content="light dark"><body style="margin:0">'
     '<iframe sandbox="allow-scripts" referrerpolicy="no-referrer" '
-    'srcdoc="${const HtmlEscape(HtmlEscapeMode.attribute).convert(page)}" '
+    'srcdoc="${const HtmlEscape(.attribute).convert(page)}" '
     'style="display:block;width:100%;height:100vh;border:0;background:white">'
     '</iframe>';
 
@@ -25,23 +25,21 @@ NavigationDecision artifactNavigation(
   NavigationRequest request, {
   required bool loaded,
 }) => !loaded && !request.isMainFrame && request.url == 'about:srcdoc'
-    ? NavigationDecision.navigate
+    ? .navigate
     : sealedNavigation(request.url, loaded: loaded);
 
 Widget webKitArtifactView(String page, String name) =>
     _ArtifactView(page: page, name: name);
 
-class _ArtifactView extends StatefulWidget {
-  const _ArtifactView({required this.page, required this.name});
-
-  final String page;
-  final String name;
-
+class const _ArtifactView({
+  required final String page,
+  required final String name,
+}) extends StatefulWidget {
   @override
   State<_ArtifactView> createState() => _ArtifactViewState();
 }
 
-class _ArtifactViewState extends State<_ArtifactView> {
+class _ArtifactViewState() extends State<_ArtifactView> {
   var _loaded = false;
   final _controller = openPage();
 
@@ -52,7 +50,7 @@ class _ArtifactViewState extends State<_ArtifactView> {
   }
 
   Future<void> _load() async {
-    await _controller.setJavaScriptMode(JavaScriptMode.unrestricted);
+    await _controller.setJavaScriptMode(.unrestricted);
     await _controller.setNavigationDelegate(
       NavigationDelegate(
         onNavigationRequest: (request) =>

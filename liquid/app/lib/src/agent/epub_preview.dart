@@ -27,17 +27,17 @@ bool isEpub(String path) => path.toLowerCase().endsWith('.epub');
 
 typedef _Place = ({int index, String? anchor, String title});
 
-class EpubPreview extends StatefulWidget {
-  const EpubPreview({super.key, required this.session, required this.path});
-
-  final SessionBackend session;
-  final String path;
-
+class const EpubPreview({
+  super.key,
+  required final SessionBackend session,
+  required final String path,
+}) extends StatefulWidget {
   @override
   State<EpubPreview> createState() => _EpubPreviewState();
 }
 
-class _EpubPreviewState extends State<EpubPreview>
+class _EpubPreviewState()
+    extends State<EpubPreview>
     with SealedPreview, DressedPreview {
   int _size = 0;
   bool? _incorrect;
@@ -175,7 +175,7 @@ class _EpubPreviewState extends State<EpubPreview>
     }
     final reader = engine.view(widget.path);
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      crossAxisAlignment: .stretch,
       children: [
         if (_chapters.length > 1 || _contents.length > 1)
           PreviewBar(child: _chapterBar()),
@@ -189,7 +189,7 @@ class _EpubPreviewState extends State<EpubPreview>
         if (_narrated) PreviewBar(child: _narrationBar(context)),
         Expanded(
           child: Stack(
-            fit: StackFit.expand,
+            fit: .expand,
             children: [
               reader,
               if (_chapters.isEmpty || _chapterFailure != null)
@@ -218,7 +218,7 @@ class _EpubPreviewState extends State<EpubPreview>
         .lastIndexWhere((chapter) => chapter.linear);
     final after = _chapters.indexWhere((chapter) => chapter.linear, _index + 1);
     return Row(
-      textDirection: _rightToLeft ? TextDirection.rtl : TextDirection.ltr,
+      textDirection: _rightToLeft ? .rtl : .ltr,
       spacing: WsMetrics.space2,
       children: [
         LiquidIconButton(

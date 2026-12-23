@@ -32,11 +32,7 @@ bool isArchive(String path) => _kinds.any(path.toLowerCase().endsWith);
 
 bool _isDiskImage(String path) => path.toLowerCase().endsWith('.dmg');
 
-class ArchiveRow {
-  ArchiveRow(this.name, {required this.directory});
-
-  final String name;
-  final bool directory;
+class ArchiveRow(final String name, {required final bool directory}) {
   late final _sorted = name.toLowerCase();
   int size = 0;
   int? at;
@@ -44,15 +40,14 @@ class ArchiveRow {
   String? link;
 }
 
-class _Entry {
-  _Entry(this.at, EngineMessage read)
+class _Entry(final int at, EngineMessage read) {
+  this
     : path = read['path']! as String,
       size = (read['size']! as num).toInt(),
       directory = read['directory'] == true,
       modified = read['modified'] as String?,
       link = read['link'] as String?;
 
-  final int at;
   final String path;
   final int size;
   final bool directory;
@@ -94,25 +89,18 @@ String _date(String? modified) {
   return at == null ? '-' : formatDate(at.toLocal());
 }
 
-class ArchivePreview extends StatefulWidget {
-  const ArchivePreview({
-    super.key,
-    required this.session,
-    required this.path,
-    required this.find,
-    required this.wrap,
-  });
-
-  final SessionBackend session;
-  final String path;
-  final FileFind find;
-  final bool wrap;
-
+class const ArchivePreview({
+  super.key,
+  required final SessionBackend session,
+  required final String path,
+  required final FileFind find,
+  required final bool wrap,
+}) extends StatefulWidget {
   @override
   State<ArchivePreview> createState() => _ArchivePreviewState();
 }
 
-class _ArchivePreviewState extends State<ArchivePreview> with SealedPreview {
+class _ArchivePreviewState() extends State<ArchivePreview> with SealedPreview {
   int? _size;
   List<_Entry>? _entries;
   String? _volume;
@@ -302,7 +290,7 @@ class _ArchivePreviewState extends State<ArchivePreview> with SealedPreview {
         shown?.path ??
         (_folder.isNotEmpty ? _folder : _volume ?? 'Archive contents');
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      crossAxisAlignment: .stretch,
       children: [
         PreviewBar(
           child: Row(
@@ -318,7 +306,7 @@ class _ArchivePreviewState extends State<ArchivePreview> with SealedPreview {
                 child: Text(
                   heading,
                   maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+                  overflow: .ellipsis,
                   style: smallStyle(context.ws.text),
                 ),
               ),
@@ -369,30 +357,29 @@ class _ArchivePreviewState extends State<ArchivePreview> with SealedPreview {
   }
 }
 
-class _ArchiveFolder extends StatelessWidget {
-  const _ArchiveFolder({super.key, required this.rows, required this.onOpen});
-
-  final List<ArchiveRow> rows;
-  final ValueChanged<ArchiveRow> onOpen;
-
+class const _ArchiveFolder({
+  super.key,
+  required final List<ArchiveRow> rows,
+  required final ValueChanged<ArchiveRow> onOpen,
+}) extends StatelessWidget {
   static Widget _columns(
     Widget name,
     String size,
     String date,
     TextStyle style,
   ) => Padding(
-    padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space3),
+    padding: const .symmetric(horizontal: WsMetrics.space3),
     child: Row(
       spacing: WsMetrics.space3,
       children: [
         Expanded(child: name),
         SizedBox(
           width: 80,
-          child: Text(size, textAlign: TextAlign.end, style: style),
+          child: Text(size, textAlign: .end, style: style),
         ),
         SizedBox(
           width: 96,
-          child: Text(date, textAlign: TextAlign.end, style: style),
+          child: Text(date, textAlign: .end, style: style),
         ),
       ],
     ),
@@ -403,7 +390,7 @@ class _ArchiveFolder extends StatelessWidget {
     final ws = context.ws;
     final muted = smallStyle(ws.textMuted);
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      crossAxisAlignment: .stretch,
       children: [
         Container(
           height: WsMetrics.rowMenu,
@@ -452,7 +439,7 @@ class _ArchiveFolder extends StatelessWidget {
                     ],
                   ),
                   maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+                  overflow: .ellipsis,
                   style: smallStyle(ws.text),
                 ),
               ),
@@ -467,22 +454,14 @@ class _ArchiveFolder extends StatelessWidget {
   );
 }
 
-class _ArchiveFile extends StatelessWidget {
-  const _ArchiveFile({
-    super.key,
-    required this.path,
-    required this.size,
-    required this.bytes,
-    required this.find,
-    required this.wrap,
-  });
-
-  final String path;
-  final int size;
-  final Uint8List bytes;
-  final FileFind find;
-  final bool wrap;
-
+class const _ArchiveFile({
+  super.key,
+  required final String path,
+  required final int size,
+  required final Uint8List bytes,
+  required final FileFind find,
+  required final bool wrap,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final String text;
@@ -495,7 +474,7 @@ class _ArchiveFile extends StatelessWidget {
       );
     }
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      crossAxisAlignment: .stretch,
       children: [
         if (size > _textBytes)
           const PreviewNotice('Preview limited to the first 1 MB.'),

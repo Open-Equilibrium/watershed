@@ -1,10 +1,9 @@
-class Live<T extends Object> {
-  Live(T this._handle, this.ended, {this._within});
-
+class Live<T extends Object>(
+  T this._handle,
+  final String ended, {
+  final Live<Object>? _within,
+}) {
   T? _handle;
-  final String ended;
-  final Live<Object>? _within;
-
   bool get open => _handle != null && (_within?.open ?? true);
 
   T get use => open ? _handle! : throw StateError(ended);

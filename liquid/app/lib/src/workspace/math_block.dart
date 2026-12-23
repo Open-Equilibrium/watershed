@@ -5,7 +5,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter_math_fork/flutter_math.dart';
 
 import '../after_build.dart';
-import '../rust/api/workspace.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'text_block.dart';
@@ -13,15 +12,14 @@ import 'page_block.dart';
 
 const mathSize = 20.0;
 
-class MathBlock extends PageBlock {
-  const MathBlock({super.key, required super.views, required super.view});
-
+class const MathBlock({super.key, required super.views, required super.view})
+    extends PageBlock {
   @override
   State<MathBlock> createState() => _MathBlockState();
 }
 
-class _MathBlockState extends TextBlockState<MathBlock> {
-  _MathBlockState() : super(BridgeQueryKind.math, 'Math Block');
+class _MathBlockState() extends TextBlockState<MathBlock> {
+  this : super(.math, 'Math Block');
 
   bool _editing = false;
   @override
@@ -53,7 +51,7 @@ class _MathBlockState extends TextBlockState<MathBlock> {
     final caret = widget.views.caret.value;
     if (caret == null ||
         caret.view != widget.view.id ||
-        caret.kind != BridgeBlockKind.math ||
+        caret.kind != .math ||
         !loaded) {
       return;
     }
@@ -77,7 +75,7 @@ class _MathBlockState extends TextBlockState<MathBlock> {
       if (!_opening) return;
       _opening = false;
       focus.requestFocus();
-      controller.selection = TextSelection.collapsed(
+      controller.selection = .collapsed(
         offset: (offset ?? controller.text.length).clamp(
           0,
           controller.text.length,
@@ -89,13 +87,13 @@ class _MathBlockState extends TextBlockState<MathBlock> {
   @override
   KeyEventResult onKey(KeyEvent event) {
     if (event is KeyUpEvent || composing || !loaded) {
-      return KeyEventResult.ignored;
+      return .ignored;
     }
     final keys = HardwareKeyboard.instance;
     switch (event.logicalKey) {
-      case LogicalKeyboardKey.escape:
+      case .escape:
         focus.unfocus();
-      case LogicalKeyboardKey.backspace when controller.text.isEmpty:
+      case .backspace when controller.text.isEmpty:
         widget.views
             .turnIntoSection(
               widget.view,
@@ -104,7 +102,7 @@ class _MathBlockState extends TextBlockState<MathBlock> {
             .ignore();
       default:
         if (keys.isShiftPressed || keys.isMetaPressed || keys.isAltPressed) {
-          return KeyEventResult.ignored;
+          return .ignored;
         }
         return moveAtEdge(
           event.logicalKey,
@@ -112,7 +110,7 @@ class _MathBlockState extends TextBlockState<MathBlock> {
           beforeMove: focus.unfocus,
         );
     }
-    return KeyEventResult.handled;
+    return .handled;
   }
 
   @override
@@ -129,7 +127,7 @@ class _MathBlockState extends TextBlockState<MathBlock> {
         ? Text('An empty formula', style: uiStyle(ws.textFaint))
         : Math.tex(
             source,
-            mathStyle: MathStyle.display,
+            mathStyle: .display,
             textStyle: TextStyle(fontSize: mathSize, color: ws.text),
             onErrorFallback: (error) => Column(
               key: const Key('math error'),
@@ -141,10 +139,10 @@ class _MathBlockState extends TextBlockState<MathBlock> {
             ),
           );
     return GestureDetector(
-      behavior: HitTestBehavior.opaque,
+      behavior: .opaque,
       onTap: _editing ? null : () => _open(null),
       child: Container(
-        padding: const EdgeInsets.symmetric(
+        padding: const .symmetric(
           horizontal: WsMetrics.space5,
           vertical: WsMetrics.space4,
         ),
@@ -154,23 +152,23 @@ class _MathBlockState extends TextBlockState<MathBlock> {
           width: 1.5,
         ),
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+          crossAxisAlignment: .stretch,
           children: [
             Center(
               child: SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
+                scrollDirection: .horizontal,
                 child: formula,
               ),
             ),
             if (_editing)
               Padding(
-                padding: const EdgeInsets.only(top: WsMetrics.space3),
+                padding: const .only(top: WsMetrics.space3),
                 child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  crossAxisAlignment: .stretch,
                   children: [
                     Container(
                       key: fieldKey,
-                      padding: const EdgeInsets.symmetric(
+                      padding: const .symmetric(
                         horizontal: WsMetrics.space4,
                         vertical: WsMetrics.space3,
                       ),
@@ -184,9 +182,9 @@ class _MathBlockState extends TextBlockState<MathBlock> {
                         controller: controller,
                         focusNode: focus,
                         maxLines: null,
-                        keyboardType: TextInputType.multiline,
+                        keyboardType: .multiline,
                         style: mono,
-                        decoration: InputDecoration.collapsed(
+                        decoration: .collapsed(
                           hintText: r'LaTeX, as \frac{a}{b}',
                           hintStyle: mono.copyWith(color: ws.textFaint),
                         ),
@@ -196,7 +194,7 @@ class _MathBlockState extends TextBlockState<MathBlock> {
                     Text(
                       'The formula follows as you type · esc or a click '
                       'outside closes',
-                      textAlign: TextAlign.right,
+                      textAlign: .right,
                       style: smallStyle(ws.textFaint),
                     ),
                   ],

@@ -6,8 +6,6 @@ import 'dart:ui';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
-import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated_io.dart'
-    show ExternalLibrary;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:liquid/src/agent/chat_item.dart';
@@ -96,14 +94,14 @@ List<BridgeTranscriptItem> transcript({bool diagrams = false}) {
   for (var turn = 1; turn <= turns; turn++) {
     items.add(
       chatItem(
-        item(++id, BridgeItemKind.userMessage, ended: true),
+        item(++id, .userMessage, ended: true),
         turn,
         'Please continue with step $turn and explain what changed.',
       ),
     );
     items.add(
       chatItem(
-        item(++id, BridgeItemKind.reasoning, ended: true),
+        item(++id, .reasoning, ended: true),
         turn,
         'Looking at the reader module and its callers before step $turn.',
       ),
@@ -113,7 +111,7 @@ List<BridgeTranscriptItem> transcript({bool diagrams = false}) {
         chatItem(
           item(
             ++id,
-            BridgeItemKind.commandExecution,
+            .commandExecution,
             tool: 'Ran',
             target: 'cargo test -p reader --test reader_$tool',
             ended: true,
@@ -126,12 +124,7 @@ List<BridgeTranscriptItem> transcript({bool diagrams = false}) {
     }
     items.add(
       chatItem(
-        item(
-          ++id,
-          BridgeItemKind.assistantMessage,
-          ended: true,
-          messageId: 'message-$turn',
-        ),
+        item(++id, .assistantMessage, ended: true, messageId: 'message-$turn'),
         turn,
         [
           answer.replaceAll('%', '$turn'),
@@ -146,7 +139,7 @@ List<BridgeTranscriptItem> transcript({bool diagrams = false}) {
         chatItem(
           item(
             ++id,
-            BridgeItemKind.dynamicToolCall,
+            .dynamicToolCall,
             ended: true,
             render: BridgeHtmlRender(
               attachmentId: 'render-$turn',
@@ -167,41 +160,26 @@ List<BridgeTranscriptItem> transcript({bool diagrams = false}) {
 Iterable<BridgeEvent> streamed(int firstId) sync* {
   var sequence = 0;
   for (var id = firstId; ; id += 2) {
-    final reply = item(id, BridgeItemKind.assistantMessage);
-    yield event(
-      BridgeEventKind.itemStarted,
-      ++sequence,
-      turn: turns,
-      item: reply,
-    );
+    final reply = item(id, .assistantMessage);
+    yield event(.itemStarted, ++sequence, turn: turns, item: reply);
     for (var count = 0; count < deltasPerReply; count++) {
-      yield event(
-        BridgeEventKind.contentDelta,
-        ++sequence,
-        item: reply,
-        text: delta,
-      );
+      yield event(.contentDelta, ++sequence, item: reply, text: delta);
     }
-    yield event(BridgeEventKind.itemCompleted, ++sequence, item: reply);
+    yield event(.itemCompleted, ++sequence, item: reply);
     final command = item(
       id + 1,
-      BridgeItemKind.commandExecution,
+      .commandExecution,
       tool: 'Ran',
       target: 'cargo test -p reader',
     );
-    yield event(
-      BridgeEventKind.itemStarted,
-      ++sequence,
-      turn: turns,
-      item: command,
-    );
-    yield event(BridgeEventKind.itemCompleted, ++sequence, item: command);
+    yield event(.itemStarted, ++sequence, turn: turns, item: command);
+    yield event(.itemCompleted, ++sequence, item: command);
   }
 }
 
 Map<Element, double> rowTops() => {
   for (final element in find.byType(ItemTile).evaluate())
-    element: (element.renderObject! as RenderBox).localToGlobal(Offset.zero).dy,
+    element: (element.renderObject! as RenderBox).localToGlobal(.zero).dy,
 };
 
 Iterable<String> drawnDiagrams() => [
@@ -218,14 +196,14 @@ Iterable<String> drawnDiagrams() => [
 
 void main() {
   final binding = IntegrationTestWidgetsFlutterBinding.ensureInitialized();
-  binding.framePolicy = LiveTestWidgetsFlutterBindingFramePolicy.fullyLive;
+  binding.framePolicy = .fullyLive;
   final reports = <String, Object>{};
 
   setUpAll(() async {
     preventAppNap();
     final stem = RustLib.kDefaultExternalLibraryLoaderConfig.stem;
     await RustLib.init(
-      externalLibrary: ExternalLibrary.open(
+      externalLibrary: .open(
         '@executable_path/../Frameworks/$stem.framework/$stem',
       ),
     );
@@ -244,9 +222,7 @@ void main() {
         for (var turn = 1; turn <= turns; turn++)
           turnOf(
             turn,
-            status: streaming && turn == turns
-                ? BridgeTurnStatus.running
-                : BridgeTurnStatus.completed,
+            status: streaming && turn == turns ? .running : .completed,
           ),
       ];
       host.session
@@ -266,7 +242,7 @@ void main() {
       expect(await state.openThread('thread-1', root: acmeRoot), isTrue);
       await tester.pumpWidget(
         MaterialApp(
-          theme: liquidTheme(Brightness.light),
+          theme: liquidTheme(.light),
           home: AgentShell(state: state, parseDiff: parsePatch),
         ),
       );
@@ -303,7 +279,7 @@ void main() {
           PointerScrollEvent(
             position: at,
             scrollDelta: Offset(0, wheel),
-            kind: PointerDeviceKind.mouse,
+            kind: .mouse,
           ),
         );
         await SchedulerBinding.instance.endOfFrame;

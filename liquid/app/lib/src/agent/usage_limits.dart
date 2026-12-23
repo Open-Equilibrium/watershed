@@ -13,45 +13,30 @@ typedef HostLimits = ({
 
 typedef Redeem = ({String? host, String? environment, String instance});
 
-enum UsagePace { ahead, on, under }
+enum UsagePace() {
+  ahead,
+  on,
+  under,
+}
 
-class LimitAccount {
-  LimitAccount({
-    required this.key,
-    required this.driver,
-    required this.name,
-    required this.email,
-    required this.plan,
-    required this.accentColor,
-    required this.hosts,
-    required this.redeem,
-    required this.redeems,
-    required this.identity,
-    required this.workspace,
-    required this.windows,
-    required this.checkedAt,
-    required this.credits,
-    required this.zeroSpendCap,
-    required this.usageUrl,
-  });
-
-  final String key;
-  final String driver;
-  final String? name;
-  final String? email;
-  final String? plan;
-  final String? accentColor;
-  final List<String> hosts;
-  final Redeem redeem;
-  final Set<Redeem> redeems;
-  final String identity;
-  final String? workspace;
-  final List<BridgeUsageWindow> windows;
-  final int checkedAt;
-  final BridgeResetCredits? credits;
-  final bool zeroSpendCap;
-  final String? usageUrl;
-
+class LimitAccount({
+  required final String key,
+  required final String driver,
+  required final String? name,
+  required final String? email,
+  required final String? plan,
+  required final String? accentColor,
+  required final List<String> hosts,
+  required final Redeem redeem,
+  required final Set<Redeem> redeems,
+  required final String identity,
+  required final String? workspace,
+  required final List<BridgeUsageWindow> windows,
+  required final int checkedAt,
+  required final BridgeResetCredits? credits,
+  required final bool zeroSpendCap,
+  required final String? usageUrl,
+}) {
   String get title => name ?? driverName(driver);
 
   bool sharesSubscription(LimitAccount other) =>
@@ -195,9 +180,9 @@ double? _elapsed(BridgeUsageWindow window, int now) {
 
 UsagePace _pace(double used, double elapsed) {
   final gap = used - elapsed * 100;
-  if (gap > 5) return UsagePace.ahead;
-  if (gap < -5) return UsagePace.under;
-  return UsagePace.on;
+  if (gap > 5) return .ahead;
+  if (gap < -5) return .under;
+  return .on;
 }
 
 int? timeLeftPercent(BridgeUsageWindow window, int now) =>
@@ -217,47 +202,31 @@ UsagePace? paceOfWindow(BridgeUsageWindow window, int now) =>
       null => null,
     };
 
-class PoolMember {
-  PoolMember(this.account, this.window, this.refill);
-
-  final LimitAccount account;
-  final BridgeUsageWindow window;
-  final double refill;
-}
+class PoolMember(
+  final LimitAccount account,
+  final BridgeUsageWindow window,
+  final double refill,
+);
 
 typedef PoolReset = ({PoolMember member, int at, int restores});
 
-class PoolWindow {
-  PoolWindow({
-    required this.id,
-    required this.kind,
-    required this.label,
-    required this.members,
-    required this.columns,
-    required this.usedPercent,
-    required this.remainingPercent,
-    required this.pace,
-    required this.resets,
-  });
+class PoolWindow({
+  required final String id,
+  required final String kind,
+  required final String label,
+  required final List<PoolMember> members,
+  required final List<(LimitAccount, PoolMember?)> columns,
+  required final int usedPercent,
+  required final int remainingPercent,
+  required final UsagePace? pace,
+  required final List<PoolReset> resets,
+});
 
-  final String id;
-  final String kind;
-  final String label;
-  final List<PoolMember> members;
-  final List<(LimitAccount, PoolMember?)> columns;
-  final int usedPercent;
-  final int remainingPercent;
-  final UsagePace? pace;
-  final List<PoolReset> resets;
-}
-
-class LimitPool {
-  LimitPool(this.driver, this.accounts, this.windows);
-
-  final String driver;
-  final List<LimitAccount> accounts;
-  final List<PoolWindow> windows;
-}
+class LimitPool(
+  final String driver,
+  final List<LimitAccount> accounts,
+  final List<PoolWindow> windows,
+);
 
 const _kinds = {'session': 0, 'weekly': 1, 'monthly': 2, 'other': 3};
 
@@ -644,15 +613,13 @@ List<String> limitNotices(List<HostLimits> hosts) => [
   },
 ];
 
-class ExternalLink {
-  ExternalLink(this.driver, this.label, this.url, this.message, this.accounts);
-
-  final String driver;
-  final String label;
-  final String url;
-  final String? message;
-  final List<String> accounts;
-}
+class ExternalLink(
+  final String driver,
+  final String label,
+  final String url,
+  final String? message,
+  final List<String> accounts,
+);
 
 List<ExternalLink> externalUsageLinks(List<HostLimits> hosts) {
   final links = <String, ExternalLink>{};

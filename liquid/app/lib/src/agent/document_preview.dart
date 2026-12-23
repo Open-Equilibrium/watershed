@@ -45,23 +45,18 @@ typedef _Sheet = ({
   bool truncated,
 });
 
-class DocumentPreview extends StatefulWidget {
-  const DocumentPreview({
-    super.key,
-    required this.session,
-    required this.path,
-    required this.find,
-  });
-
-  final SessionBackend session;
-  final String path;
-  final FileFind find;
-
+class const DocumentPreview({
+  super.key,
+  required final SessionBackend session,
+  required final String path,
+  required final FileFind find,
+}) extends StatefulWidget {
   @override
   State<DocumentPreview> createState() => _DocumentPreviewState();
 }
 
-class _DocumentPreviewState extends State<DocumentPreview>
+class _DocumentPreviewState()
+    extends State<DocumentPreview>
     with SealedPreview, DressedPreview {
   var _size = 0;
   bool? _incorrect;
@@ -167,7 +162,7 @@ class _DocumentPreviewState extends State<DocumentPreview>
     if (pages == null) return const Center(child: LoadingRow());
     final kind = _slides ? 'slide' : 'page';
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      crossAxisAlignment: .stretch,
       children: [
         if (pages > 1)
           _turner(
@@ -175,7 +170,7 @@ class _DocumentPreviewState extends State<DocumentPreview>
             pages,
             Text(
               '${_slides ? 'Slide' : 'Page'} ${_index + 1} of $pages',
-              textAlign: TextAlign.center,
+              textAlign: .center,
               style: smallStyle(context.ws.text),
             ),
           ),
@@ -217,13 +212,13 @@ class _DocumentPreviewState extends State<DocumentPreview>
     final muted = smallStyle(context.ws.textMuted);
     final rows = sheet.numbers.length;
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      crossAxisAlignment: .stretch,
       children: [
         _turner(
           'sheet',
           sheets.length,
           Align(
-            alignment: AlignmentDirectional.centerStart,
+            alignment: .centerStart,
             child: MenuButton<int>(
               width: 280,
               fromChecked: true,
@@ -288,4 +283,4 @@ class _DocumentPreviewState extends State<DocumentPreview>
 
 String columnLetters(int index) =>
     (index < 26 ? '' : columnLetters(index ~/ 26 - 1)) +
-    String.fromCharCode(65 + index % 26);
+    .fromCharCode(65 + index % 26);

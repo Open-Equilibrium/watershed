@@ -13,23 +13,14 @@ const _kept = 64;
 const _policy = "img-src data:; style-src 'unsafe-inline'; ";
 
 @immutable
-class DiagramWish {
-  const DiagramWish({
-    required this.source,
-    required this.room,
-    required this.density,
-    required this.fonts,
-    required this.colors,
-    this.large = false,
-  });
-
-  final String source;
-  final double room;
-  final double density;
-  final ({String text, String code}) fonts;
-  final Map<String, String> colors;
-  final bool large;
-
+class const DiagramWish({
+  required final String source,
+  required final double room,
+  required final double density,
+  required final ({String text, String code}) fonts,
+  required final Map<String, String> colors,
+  final bool large = false,
+}) {
   DiagramWish enlarged() => DiagramWish(
     source: source,
     room: room,
@@ -54,10 +45,10 @@ class DiagramWish {
   String get anyRoom => jsonEncode({...told, 'room': null});
 }
 
-sealed class Diagram {}
+sealed class Diagram();
 
-class DrawnDiagram extends Diagram {
-  DrawnDiagram(EngineMessage said)
+class DrawnDiagram(EngineMessage said) extends Diagram {
+  this
     : image = base64Decode(said['image']! as String),
       width = (said['width']! as num).toDouble(),
       height = (said['height']! as num).toDouble(),
@@ -71,14 +62,10 @@ class DrawnDiagram extends Diagram {
   final bool fixed;
 }
 
-class UndrawnDiagram extends Diagram {
-  UndrawnDiagram(this.message, {this.again = false});
+class UndrawnDiagram(final String message, {final bool again = false})
+    extends Diagram;
 
-  final String message;
-  final bool again;
-}
-
-class DiagramPage {
+class DiagramPage() {
   static var shared = DiagramPage();
 
   static final _failed = UndrawnDiagram(
@@ -186,7 +173,7 @@ class DiagramPage {
     if (said.containsKey('gone')) close();
   }
 
-  Future<SealedEngine> _start() async => SealedEngine.start(
+  Future<SealedEngine> _start() async => .start(
     await sealedEngineDocument(
       scripts: const ['pele', 'mermaid'],
       start: 'startDiagrams',

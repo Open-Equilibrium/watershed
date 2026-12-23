@@ -89,7 +89,7 @@ void main() {
     );
     Future<void> enter(String text) async {
       await tester.enterText(field, text);
-      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.testTextInput.receiveAction(.done);
       await tester.pumpAndSettle();
     }
 

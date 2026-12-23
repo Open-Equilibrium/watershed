@@ -9,6 +9,7 @@ import 'package:liquid/src/workspace/same_content.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 
 import 'fake_workspace.dart' hide changed;
+import 'row_agents_kit.dart';
 
 void main() {
   const start = ['a', 'b', 'c'];
@@ -106,7 +107,7 @@ void main() {
 
   test('a setup is the same exactly when each part a save writes is', () {
     BridgeCell cell([String text = 'x']) => BridgeCell(
-      kind: BridgeCellKind.text,
+      kind: .text,
       text: text,
       number: 0,
       checked: false,
@@ -115,22 +116,19 @@ void main() {
     );
     BridgeAutomationSetup setup([int odd = -1]) => BridgeAutomationSetup(
       name: odd == 0 ? '' : 'n',
-      trigger: BridgeTrigger(
-        kind: BridgeTriggerKind.rowAdded,
-        table: odd == 1 ? '' : 't',
-      ),
+      trigger: BridgeTrigger(kind: .rowAdded, table: odd == 1 ? '' : 't'),
       conditions: [
         for (final field in odd == 2 ? ['a', 'b'] : ['b', 'a'])
           BridgeFilter(
             field: field,
-            matches: odd == 3 ? BridgeMatch.isNot : BridgeMatch.is_,
+            matches: odd == 3 ? .isNot : .is_,
             value: odd == 4 ? cell('y') : cell(),
             until: odd == 5 ? 'u' : null,
           ),
       ],
       steps: [
         BridgeStep(
-          kind: odd == 6 ? BridgeStepKind.set_ : BridgeStepKind.addRow,
+          kind: odd == 6 ? .set_ : .addRow,
           field: odd == 7 ? 'f' : null,
           value: odd == 8 ? null : cell(),
           table: odd == 9 ? 't' : null,
@@ -146,31 +144,35 @@ void main() {
           area: odd == 15 ? 'a' : null,
           parent: odd == 16 ? 'p' : null,
           row: odd == 17,
+          assign: assignOf(
+            host: odd == 18 ? 'h' : desk,
+            task: odd == 19 ? 't' : '',
+            permissions: odd == 20 ? .fullAccess : .supervised,
+            role: odd == 21 ? 'r' : null,
+            area: odd == 22 ? 'a' : null,
+            effort: odd == 23 ? 'high' : 'low',
+          ),
         ),
       ],
     );
     BridgeTab tab([int odd = -1]) => BridgeTab(
       id: 'i',
       name: odd == 0 ? '' : 'n',
-      layout: odd == 1 ? BridgeLayout.board : BridgeLayout.table,
+      layout: odd == 1 ? .board : .table,
       group: odd == 2 ? 'h' : 'g',
-      groupUnit: odd == 3 ? BridgeGroupUnit.week : null,
+      groupUnit: odd == 3 ? .week : null,
       cards: odd == 4 ? null : [...'ab'.split('')],
       date: odd == 5 ? 'd' : null,
       week: odd == 6,
       sorts: [BridgeSort(field: 'f', descending: odd == 7)],
       filters: [
-        if (odd != 8)
-          BridgeFilter(field: 'f', matches: BridgeMatch.is_, value: cell()),
+        if (odd != 8) BridgeFilter(field: 'f', matches: .is_, value: cell()),
       ],
       folded: [if (odd != 9) numberValue(1)],
-      totals: [
-        if (odd == 10)
-          const BridgeFieldTotal(field: 'f', total: BridgeTotal.sum),
-      ],
+      totals: [if (odd == 10) const BridgeFieldTotal(field: 'f', total: .sum)],
     );
     expect(sameContent(tab(), tab(10)), isTrue);
-    for (final (make, parts) in [(setup, 18), (tab, 10)]) {
+    for (final (make, parts) in [(setup, 24), (tab, 10)]) {
       expect(sameContent(make(), make()), isTrue);
       for (var odd = 0; odd < parts; odd++) {
         expect(sameContent(make(), make(odd)), isFalse, reason: '$make $odd');

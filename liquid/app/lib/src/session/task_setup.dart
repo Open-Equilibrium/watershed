@@ -10,7 +10,11 @@ import 'model_favorites.dart';
 import 'scheduled_tasks.dart';
 import 'session_state.dart';
 
-enum TaskPlace { newWorktree, checkout, worktree }
+enum TaskPlace() {
+  newWorktree,
+  checkout,
+  worktree,
+}
 
 typedef TaskSetupChanges = ({
   String? project,
@@ -20,10 +24,13 @@ typedef TaskSetupChanges = ({
   BridgePermissions? permissions,
 });
 
-class TaskSetupDraft extends ChangeNotifier {
-  TaskSetupDraft(this._state, this.hosts, this._on, {BridgeScheduledTask? task})
-    : _saved = task?.setup,
-      _thread = task?.thread {
+class TaskSetupDraft(
+  final SessionState _state,
+  final List<HostTasks> hosts,
+  var HostTasks _on, {
+  BridgeScheduledTask? task,
+}) extends ChangeNotifier {
+  this : _saved = task?.setup, _thread = task?.thread {
     if (_saved case final saved?) {
       _projectId = saved.project;
       _destination = saved.destination;
@@ -42,12 +49,8 @@ class TaskSetupDraft extends ChangeNotifier {
     unawaited(load());
   }
 
-  final SessionState _state;
-  final List<HostTasks> hosts;
   final BridgeTaskSetup? _saved;
   final String? _thread;
-  HostTasks _on;
-
   List<BridgeTaskProject>? _projects;
   List<BridgeProvider> _offered = const [];
   List<BridgeModelFavorite> _favorites = const [];

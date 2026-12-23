@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/archive_preview.dart';
@@ -485,9 +484,9 @@ void main() {
     Future<int> found(String text) async {
       focus.requestFocus();
       await tester.pump();
-      await tester.sendKeyDownEvent(LogicalKeyboardKey.meta);
-      await tester.sendKeyEvent(LogicalKeyboardKey.keyF);
-      await tester.sendKeyUpEvent(LogicalKeyboardKey.meta);
+      await tester.sendKeyDownEvent(.meta);
+      await tester.sendKeyEvent(.keyF);
+      await tester.sendKeyUpEvent(.meta);
       await tester.pumpAndSettle();
       final bar = find.byType(FileFindBar);
       if (bar.evaluate().isEmpty) return -1;
@@ -558,7 +557,7 @@ void main() {
       scripts: ['unpack'],
       start: 'startArchive',
       options: {'name': '</script><script>alert(1)</script>\u2028'},
-      bytes: Uint8List.fromList(utf8.encode('</script>')),
+      bytes: .fromList(utf8.encode('</script>')),
     );
     expect('</script>'.allMatches(document), hasLength(2));
     final sealed = document.indexOf('sealPage("");');

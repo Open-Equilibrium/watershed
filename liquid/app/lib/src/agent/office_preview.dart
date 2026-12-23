@@ -43,17 +43,17 @@ const _sharedParts = ['previews/external_url.js', 'previews/image_size.js'];
 
 bool isOffice(String path) => _officeName.hasMatch(path);
 
-class OfficePreview extends StatefulWidget {
-  const OfficePreview({super.key, required this.session, required this.path});
-
-  final SessionBackend session;
-  final String path;
-
+class const OfficePreview({
+  super.key,
+  required final SessionBackend session,
+  required final String path,
+}) extends StatefulWidget {
   @override
   State<OfficePreview> createState() => _OfficePreviewState();
 }
 
-class _OfficePreviewState extends State<OfficePreview>
+class _OfficePreviewState()
+    extends State<OfficePreview>
     with SealedPreview, DressedPreview {
   bool? _incorrect;
   var _truncated = false;
@@ -179,7 +179,7 @@ class _OfficePreviewState extends State<OfficePreview>
       return const Center(child: LoadingRow());
     }
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      crossAxisAlignment: .stretch,
       children: [
         PreviewBar(
           child: Text(
@@ -215,7 +215,7 @@ class _OfficePreviewState extends State<OfficePreview>
         Expanded(
           child: Text(
             'Slide ${_index + 1} of $count',
-            textAlign: TextAlign.center,
+            textAlign: .center,
             style: smallStyle(context.ws.text),
           ),
         ),
@@ -234,12 +234,12 @@ class _OfficePreviewState extends State<OfficePreview>
     explicitChildNodes: true,
     label: 'Sheets',
     child: Container(
-      padding: const EdgeInsets.all(WsMetrics.space1),
+      padding: const .all(WsMetrics.space1),
       decoration: BoxDecoration(
         border: Border(top: BorderSide(color: context.ws.border)),
       ),
       child: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
+        scrollDirection: .horizontal,
         child: Segments<int>(
           options: sheets,
           selected: _index,

@@ -28,7 +28,7 @@ Uint8List _png(int width, int height) {
   final png = BytesBuilder()..add(base64Decode('iVBORw0KGgo='));
   for (final (name, content) in [
     ('IHDR', [..._number(width), ..._number(height), 8, 0, 0, 0, 0]),
-    ('IDAT', zlib.encode(List.filled(height * (width + 1) % 100000, 0))),
+    ('IDAT', zlib.encode(.filled(height * (width + 1) % 100000, 0))),
     ('IEND', <int>[]),
   ]) {
     final named = [...ascii.encode(name), ...content];

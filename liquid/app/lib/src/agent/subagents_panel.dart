@@ -17,25 +17,20 @@ import 'ticking.dart';
 
 extension on BridgeSubagent {
   bool get active => switch (state) {
-    BridgeSubagentState.queued ||
-    BridgeSubagentState.running ||
-    BridgeSubagentState.waiting => endedMs == null,
+    .queued || .running || .waiting => endedMs == null,
     _ => false,
   };
 
-  bool get failed => state == BridgeSubagentState.failed;
+  bool get failed => state == .failed;
 }
 
-class SubagentsPanel extends StatefulWidget {
-  const SubagentsPanel({super.key, required this.state});
-
-  final SessionState state;
-
+class const SubagentsPanel({super.key, required final SessionState state})
+    extends StatefulWidget {
   @override
   State<SubagentsPanel> createState() => _SubagentsPanelState();
 }
 
-class _SubagentsPanelState extends State<SubagentsPanel> {
+class _SubagentsPanelState() extends State<SubagentsPanel> {
   final _open = <String, bool>{};
   final _stopping = <String>{};
 
@@ -161,14 +156,11 @@ class _SubagentsPanelState extends State<SubagentsPanel> {
         counted.where(test).length;
     final counts = {
       'working': count((row) => row.active),
-      'done': count((row) => row.state == BridgeSubagentState.done),
+      'done': count((row) => row.state == .done),
       'failed': count((row) => row.failed),
-      'stopped': count((row) => row.state == BridgeSubagentState.stopped),
+      'stopped': count((row) => row.state == .stopped),
       'idle': count(
-        (row) =>
-            !row.active &&
-            (row.state == BridgeSubagentState.idle ||
-                row.state == BridgeSubagentState.waiting),
+        (row) => !row.active && (row.state == .idle || row.state == .waiting),
       ),
     };
     return [
@@ -183,7 +175,7 @@ class _SubagentsPanelState extends State<SubagentsPanel> {
     final ws = context.ws;
     final thread = widget.state.thread;
     return ListenableBuilder(
-      listenable: Listenable.merge([
+      listenable: .merge([
         thread.lineage,
         thread.providers,
         widget.state.recent,
@@ -199,16 +191,16 @@ class _SubagentsPanelState extends State<SubagentsPanel> {
           );
         }
         return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+          crossAxisAlignment: .stretch,
           children: [
             Expanded(
               child: ListView(
-                padding: const EdgeInsets.all(WsMetrics.space2),
+                padding: const .all(WsMetrics.space2),
                 children: _rows(all),
               ),
             ),
             Container(
-              padding: const EdgeInsets.symmetric(
+              padding: const .symmetric(
                 horizontal: WsMetrics.space4,
                 vertical: WsMetrics.space2,
               ),
@@ -233,28 +225,17 @@ String? _elapsed(int? started, int? ended) {
   return formatWorkingDuration(until - started);
 }
 
-class _SubagentRow extends StatelessWidget {
-  const _SubagentRow({
-    super.key,
-    required this.row,
-    required this.model,
-    required this.open,
-    required this.onToggle,
-    required this.stopping,
-    required this.onOpen,
-    required this.remote,
-    required this.onStop,
-  });
-
-  final BridgeSubagent row;
-  final String? model;
-  final bool? open;
-  final VoidCallback onToggle;
-  final bool stopping;
-  final ValueChanged<SideThreadIntent>? onOpen;
-  final ({String? title, VoidCallback? open})? remote;
-  final VoidCallback? onStop;
-
+class const _SubagentRow({
+  super.key,
+  required final BridgeSubagent row,
+  required final String? model,
+  required final bool? open,
+  required final VoidCallback onToggle,
+  required final bool stopping,
+  required final ValueChanged<SideThreadIntent>? onOpen,
+  required final ({String? title, VoidCallback? open})? remote,
+  required final VoidCallback? onStop,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final meta = [?model, ?row.branch, ?row.detail].join(' · ');
@@ -297,7 +278,7 @@ class _SubagentRow extends StatelessWidget {
           : SystemMouseCursors.click,
       onPressed: open ?? () {},
       builder: (context, hovered, focused) => Container(
-        padding: EdgeInsets.fromLTRB(
+        padding: .fromLTRB(
           _indent(row.depth),
           WsMetrics.space2,
           WsMetrics.space2,
@@ -316,7 +297,7 @@ class _SubagentRow extends StatelessWidget {
             ),
             Expanded(
               child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
+                crossAxisAlignment: .stretch,
                 children: [
                   Row(
                     spacing: WsMetrics.space2,
@@ -329,7 +310,7 @@ class _SubagentRow extends StatelessWidget {
                               child: Text(
                                 title,
                                 maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
+                                overflow: .ellipsis,
                                 style: compactStyle(
                                   ws.text,
                                   WsMetrics.fwMedium,
@@ -366,7 +347,7 @@ class _SubagentRow extends StatelessWidget {
                           child: Text(
                             meta,
                             maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
+                            overflow: .ellipsis,
                             style: smallStyle(
                               row.failed ? ws.danger : ws.textMuted,
                             ),
@@ -374,7 +355,7 @@ class _SubagentRow extends StatelessWidget {
                         ),
                         if (updated != null)
                           Text(
-                            formatAgo(updated, DateTime.now()),
+                            formatAgo(updated, .now()),
                             style: smallStyle(ws.textFaint),
                           ),
                       ],
@@ -409,21 +390,13 @@ class _SubagentRow extends StatelessWidget {
   }
 }
 
-class _PhaseRow extends StatelessWidget {
-  const _PhaseRow({
-    required this.title,
-    required this.depth,
-    required this.members,
-    required this.open,
-    required this.onToggle,
-  });
-
-  final String title;
-  final int depth;
-  final List<BridgeSubagent> members;
-  final bool open;
-  final VoidCallback onToggle;
-
+class const _PhaseRow({
+  required final String title,
+  required final int depth,
+  required final List<BridgeSubagent> members,
+  required final bool open,
+  required final VoidCallback onToggle,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
@@ -437,7 +410,7 @@ class _PhaseRow extends StatelessWidget {
       onPressed: onToggle,
       builder: (context, hovered, focused) => Container(
         height: WsMetrics.rowMenu,
-        padding: EdgeInsets.only(left: _indent(depth), right: WsMetrics.space3),
+        padding: .only(left: _indent(depth), right: WsMetrics.space3),
         decoration: roundedBox(hovered || focused ? ws.hover : null),
         child: Row(
           spacing: WsMetrics.space2,
@@ -451,7 +424,7 @@ class _PhaseRow extends StatelessWidget {
               child: Text(
                 title,
                 maxLines: 1,
-                overflow: TextOverflow.ellipsis,
+                overflow: .ellipsis,
                 style: smallStyle(ws.textMuted),
               ),
             ),
@@ -475,23 +448,20 @@ class _PhaseRow extends StatelessWidget {
   }
 }
 
-class SubagentStatus extends StatelessWidget {
-  const SubagentStatus(this.row, {super.key});
-
-  final BridgeSubagent row;
-
+class const SubagentStatus(final BridgeSubagent row, {super.key})
+    extends StatelessWidget {
   static String of(BridgeSubagent row) => switch (row.ask) {
-    BridgeSubagentAsk.approval => 'Needs approval',
-    BridgeSubagentAsk.input => 'Needs input',
+    .approval => 'Needs approval',
+    .input => 'Needs input',
     null when row.cached => 'Cached',
     null => switch (row.state) {
-      BridgeSubagentState.queued => 'Queued',
-      BridgeSubagentState.running => 'Running',
-      BridgeSubagentState.waiting => 'Waiting',
-      BridgeSubagentState.done => 'Done',
-      BridgeSubagentState.failed => 'Failed',
-      BridgeSubagentState.stopped => 'Stopped',
-      BridgeSubagentState.idle => 'Idle',
+      .queued => 'Queued',
+      .running => 'Running',
+      .waiting => 'Waiting',
+      .done => 'Done',
+      .failed => 'Failed',
+      .stopped => 'Stopped',
+      .idle => 'Idle',
     },
   };
 
@@ -511,7 +481,7 @@ class SubagentStatus extends StatelessWidget {
           row.active ||
           row.failed ||
           row.ask != null ||
-          row.state == BridgeSubagentState.waiting ||
+          row.state == .waiting ||
           elapsed == null;
       return Text.rich(
         TextSpan(

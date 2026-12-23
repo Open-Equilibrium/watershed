@@ -14,8 +14,8 @@ typedef _Configuration = ({
 
 typedef _Held = ({Object version, String? id, Set<String> equal, bool own});
 
-class _OnHost {
-  _OnHost(Map<CapabilityBlock, Object> blocks)
+class _OnHost(Map<CapabilityBlock, Object> blocks) {
+  this
     : items = {
         for (final MapEntry(:key, :value) in blocks.entries)
           key: (version: value, id: null, equal: const {}, own: true),
@@ -28,8 +28,8 @@ class _OnHost {
   int applied = 0;
 }
 
-class _World {
-  _World(this.tester, int seed) : random = Random(seed) {
+class _World(final WidgetTester tester, int seed) {
+  this : random = Random(seed) {
     model.reviews = () async => [
       if (heldBack case final block? when idAt(block) != null)
         BridgeCodeReview(code: idAt(block)!, action: 'a1', line: 1),
@@ -50,7 +50,6 @@ class _World {
   static const hosts = [null, laptop];
   static final blocks = [codeReview, github, deploy];
 
-  final WidgetTester tester;
   final Random random;
   final links = FakeHostLinks();
   final model = FakeArea();

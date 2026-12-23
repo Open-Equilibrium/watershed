@@ -20,23 +20,17 @@ bool isDatabase(String path) {
   return ['.sqlite', '.sqlite3', '.db'].any(lower.endsWith);
 }
 
-class DatabasePreview extends StatefulWidget {
-  const DatabasePreview({
-    super.key,
-    required this.name,
-    required this.open,
-    required this.find,
-  });
-
-  final String name;
-  final Future<FileDatabase> Function() open;
-  final FileFind find;
-
+class const DatabasePreview({
+  super.key,
+  required final String name,
+  required final Future<FileDatabase> Function() open,
+  required final FileFind find,
+}) extends StatefulWidget {
   @override
   State<DatabasePreview> createState() => _DatabasePreviewState();
 }
 
-class _DatabasePreviewState extends State<DatabasePreview> {
+class _DatabasePreviewState() extends State<DatabasePreview> {
   FileDatabase? _database;
   late final BridgeDatabaseContents _contents;
   Object? _error;
@@ -111,7 +105,7 @@ class _DatabasePreviewState extends State<DatabasePreview> {
     final to = math.min(from + databasePageRows, total);
     final columns = _rows?.columns;
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      crossAxisAlignment: .stretch,
       children: [
         PreviewBar(
           child: Row(

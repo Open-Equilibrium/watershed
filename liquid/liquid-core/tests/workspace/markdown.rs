@@ -37,6 +37,62 @@ fn lines(items: Vec<MarkdownItem>) -> Vec<MarkdownLine> {
 }
 
 #[test]
+fn imported_pages_follow_the_ones_under_the_same_parent_in_the_order_of_their_paths() {
+    let mut workspace = workspace();
+    let home = area(&mut workspace, "Private");
+    let trips = page(&mut workspace, &home, "Trips");
+    let old = Mutation::CreatePage {
+        id: None,
+        area: home.clone(),
+        parent: Some(trips.clone()),
+        title: "Old".into(),
+    };
+    apply(&mut workspace, old).unwrap();
+    page(&mut workspace, &home, "Work");
+    let paths = [
+        "b/2.md",
+        "b/1.md",
+        "b/1/deep.md",
+        "a.md",
+        "c/only.md",
+        "b.md",
+    ];
+    let files: Vec<MarkdownFile> = paths
+        .iter()
+        .map(|path| MarkdownFile {
+            path: (*path).into(),
+            text: "text".into(),
+        })
+        .collect();
+    for parent in [Some(trips), None] {
+        let import = Mutation::ImportMarkdown {
+            area: home.clone(),
+            parent,
+            files: files.clone(),
+            images: Vec::new(),
+        };
+        apply(&mut workspace, import).unwrap();
+    }
+    page(&mut workspace, &home, "Last");
+    let titles: Vec<String> = workspace
+        .pages(&home)
+        .unwrap()
+        .into_iter()
+        .map(|page| page.title)
+        .collect();
+    let imported = ["a", "b", "1", "deep", "2", "c", "only"];
+    let expected = [
+        &["Trips", "Old"][..],
+        &imported,
+        &["Work"],
+        &imported,
+        &["Last"],
+    ]
+    .concat();
+    assert_eq!(titles, expected);
+}
+
+#[test]
 fn an_exported_page_imports_again_as_the_same_page() {
     let mut workspace = workspace();
     let home = area(&mut workspace, "Private");

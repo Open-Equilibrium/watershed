@@ -13,17 +13,16 @@ import 'image_viewer.dart';
 
 const _settle = Duration(milliseconds: 150);
 
-class DiagramPicture extends StatefulWidget {
-  const DiagramPicture({super.key, required this.source, required this.code});
-
-  final String source;
-  final Widget code;
-
+class const DiagramPicture({
+  super.key,
+  required final String source,
+  required final Widget code,
+}) extends StatefulWidget {
   @override
   State<DiagramPicture> createState() => _DiagramPictureState();
 }
 
-class _DiagramPictureState extends State<DiagramPicture> {
+class _DiagramPictureState() extends State<DiagramPicture> {
   double? _room;
   Timer? _resizing;
   DrawnDiagram? _last;
@@ -111,7 +110,7 @@ class _DiagramPictureState extends State<DiagramPicture> {
   Widget _picture(DrawnDiagram diagram, DiagramWish wish, double room) {
     final width = diagram.fixed || diagram.width < room ? diagram.width : room;
     final shape = RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(WsMetrics.radius),
+      borderRadius: .circular(WsMetrics.radius),
     );
     final picture = ChromeButton(
       label: 'Expand diagram',
@@ -125,7 +124,7 @@ class _DiagramPictureState extends State<DiagramPicture> {
             Positioned.fill(
               child: ExcludeSemantics(
                 child: FittedBox(
-                  fit: BoxFit.fill,
+                  fit: .fill,
                   child: Text(
                     widget.source,
                     style: monoStyle(context)
@@ -138,8 +137,8 @@ class _DiagramPictureState extends State<DiagramPicture> {
               image: BoundedPicture(diagram.image),
               width: width,
               height: width * diagram.height / diagram.width,
-              fit: BoxFit.fill,
-              filterQuality: FilterQuality.medium,
+              fit: .fill,
+              filterQuality: .medium,
               gaplessPlayback: true,
               errorBuilder: unshownPicture,
             ),
@@ -148,15 +147,12 @@ class _DiagramPictureState extends State<DiagramPicture> {
       ),
     );
     return width > room
-        ? SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: picture,
-          )
+        ? SingleChildScrollView(scrollDirection: .horizontal, child: picture)
         : Center(heightFactor: 1, child: picture);
   }
 
   Widget _refused(UndrawnDiagram refused, DiagramWish wish) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
+    crossAxisAlignment: .stretch,
     spacing: WsMetrics.space3,
     children: [
       Row(

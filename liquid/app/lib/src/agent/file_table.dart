@@ -11,25 +11,18 @@ import 'rows_table.dart';
 
 final renderTable = ValueNotifier(true);
 
-class FileTable extends StatefulWidget {
-  const FileTable({
-    super.key,
-    required this.name,
-    required this.text,
-    required this.delimiter,
-    required this.find,
-  });
-
-  final String name;
-  final String text;
-  final String delimiter;
-  final FileFind find;
-
+class const FileTable({
+  super.key,
+  required final String name,
+  required final String text,
+  required final String delimiter,
+  required final FileFind find,
+}) extends StatefulWidget {
   @override
   State<FileTable> createState() => _FileTableState();
 }
 
-class _FileTableState extends State<FileTable> {
+class _FileTableState() extends State<FileTable> {
   late final _read = readDelimited(widget.text, widget.delimiter);
   late final _rows = _read.rows;
   late final _columns = columnCount(_rows);
@@ -39,7 +32,7 @@ class _FileTableState extends State<FileTable> {
     final ws = context.ws;
     final muted = smallStyle(ws.textMuted);
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      crossAxisAlignment: .stretch,
       children: [
         PreviewBar(
           child: Text(

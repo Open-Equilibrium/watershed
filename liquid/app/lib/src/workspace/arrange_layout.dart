@@ -8,14 +8,8 @@ const arrangedWidth = 1120.0;
 const narrowWidth = 760.0;
 const tileGap = 16.0;
 
-class TileSpec {
-  TileSpec(this.lead, this.first);
-
-  final BridgeView lead;
-
-  final int first;
-
-  bool get section => lead.kind == BridgeBlockKind.section;
+class TileSpec(final BridgeView lead, final int first) {
+  bool get section => lead.kind == .section;
 
   int get column => lead.tile?.column ?? 0;
 
@@ -59,7 +53,7 @@ List<Rect> place(
     }
     final top = tops.sublist(column, column + span).reduce(math.max);
     final height = heightOf(tile);
-    placed.add(Rect.fromLTWH(column * step, top, span * step - gap, height));
+    placed.add(.fromLTWH(column * step, top, span * step - gap, height));
     for (var at = column; at < column + span; at++) {
       tops[at] = top + height + gap;
     }
@@ -74,5 +68,5 @@ Rect? ruleBeside(Rect rect, List<Rect> rects) =>
           other.top < rect.bottom &&
           rect.top < other.bottom,
     )
-    ? Rect.fromLTWH(rect.left - tileGap / 2, rect.top, 1, rect.height)
+    ? .fromLTWH(rect.left - tileGap / 2, rect.top, 1, rect.height)
     : null;

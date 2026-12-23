@@ -8,19 +8,13 @@ import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'paste.dart' show writeClipboard;
 
-class ChatCodeScope extends InheritedWidget {
-  const ChatCodeScope({
-    super.key,
-    required this.wrap,
-    required this.onRun,
-    required this.onError,
-    required super.child,
-  });
-
-  final bool wrap;
-  final ValueChanged<String> onRun;
-  final ValueChanged<String> onError;
-
+class const ChatCodeScope({
+  super.key,
+  required final bool wrap,
+  required final ValueChanged<String> onRun,
+  required final ValueChanged<String> onError,
+  required super.child,
+}) extends InheritedWidget {
   static ChatCodeScope? of(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<ChatCodeScope>();
 
@@ -44,27 +38,19 @@ String? shellCommand(String language, String code) {
   return runs ? command : null;
 }
 
-class ChatCode extends StatefulWidget {
-  const ChatCode({
-    super.key,
-    required this.code,
-    required this.language,
-    required this.runnable,
-    this.toggle,
-    required this.child,
-  });
-
-  final String code;
-  final String language;
-  final bool runnable;
-  final Widget? toggle;
-  final Widget child;
-
+class const ChatCode({
+  super.key,
+  required final String code,
+  required final String language,
+  required final bool runnable,
+  final Widget? toggle,
+  required final Widget child,
+}) extends StatefulWidget {
   @override
   State<ChatCode> createState() => _ChatCodeState();
 }
 
-class _ChatCodeState extends State<ChatCode> {
+class _ChatCodeState() extends State<ChatCode> {
   bool? _chosen;
 
   @override
@@ -75,7 +61,7 @@ class _ChatCodeState extends State<ChatCode> {
         ? shellCommand(widget.language, widget.code)
         : null;
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      crossAxisAlignment: .stretch,
       children: [
         Row(
           children: [
@@ -83,7 +69,7 @@ class _ChatCodeState extends State<ChatCode> {
               child: Text(
                 widget.language,
                 maxLines: 1,
-                overflow: TextOverflow.ellipsis,
+                overflow: .ellipsis,
                 style: smallStyle(context.ws.textMuted),
               ),
             ),
@@ -112,7 +98,7 @@ class _ChatCodeState extends State<ChatCode> {
           widget.child
         else
           SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
+            scrollDirection: .horizontal,
             child: widget.child,
           ),
       ],
@@ -120,25 +106,18 @@ class _ChatCodeState extends State<ChatCode> {
   }
 }
 
-class ChatDiagram extends StatefulWidget {
-  const ChatDiagram({
-    super.key,
-    required this.source,
-    required this.found,
-    required this.framed,
-    required this.child,
-  });
-
-  final String source;
-  final bool found;
-  final Widget Function(Widget code) framed;
-  final Widget child;
-
+class const ChatDiagram({
+  super.key,
+  required final String source,
+  required final bool found,
+  required final Widget Function(Widget code) framed,
+  required final Widget child,
+}) extends StatefulWidget {
   @override
   State<ChatDiagram> createState() => _ChatDiagramState();
 }
 
-class _ChatDiagramState extends State<ChatDiagram> {
+class _ChatDiagramState() extends State<ChatDiagram> {
   late var _code = widget.found;
 
   @override
@@ -166,12 +145,12 @@ class _ChatDiagramState extends State<ChatDiagram> {
       );
     }
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: WsMetrics.space2),
+      padding: const .symmetric(vertical: WsMetrics.space2),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+        crossAxisAlignment: .stretch,
         children: [
           Row(
-            mainAxisAlignment: MainAxisAlignment.end,
+            mainAxisAlignment: .end,
             children: [
               toggle,
               CopyButton(

@@ -1,5 +1,4 @@
 import 'dart:math' as math;
-import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -7,7 +6,11 @@ import 'package:flutter/services.dart';
 import 'theme.dart';
 import 'tokens.g.dart';
 
-enum GlassRim { neutral, tide, person }
+enum GlassRim() {
+  neutral,
+  tide,
+  person,
+}
 
 final reduceTransparency = ValueNotifier(false);
 final increaseContrast = ValueNotifier(false);
@@ -34,22 +37,15 @@ Future<void> watchAccessibility() async {
   }
 }
 
-class Glass extends StatelessWidget {
-  const Glass({
-    super.key,
-    this.rim = GlassRim.neutral,
-    this.composer = false,
-    required this.child,
-  });
-
-  final GlassRim rim;
-
-  final bool composer;
-  final Widget child;
-
+class const Glass({
+  super.key,
+  final GlassRim rim = .neutral,
+  final bool composer = false,
+  required final Widget child,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: Listenable.merge([reduceTransparency, increaseContrast]),
+    listenable: .merge([reduceTransparency, increaseContrast]),
     builder: (context, _) => _pane(
       context,
       reduceTransparency.value ||
@@ -62,9 +58,9 @@ class Glass extends StatelessWidget {
     final ws = context.ws;
     final radius = BorderRadius.circular(WsMetrics.radius);
     final edge = switch (rim) {
-      GlassRim.neutral => opaque ? ws.borderStrong : ws.glassRim,
-      GlassRim.tide => opaque ? ws.tide : ws.rimTide,
-      GlassRim.person => opaque ? ws.person : ws.rimPerson,
+      .neutral => opaque ? ws.borderStrong : ws.glassRim,
+      .tide => opaque ? ws.tide : ws.rimTide,
+      .person => opaque ? ws.person : ws.rimPerson,
     };
     final pane = ColoredBox(
       color: opaque
@@ -75,7 +71,7 @@ class Glass extends StatelessWidget {
       child: opaque
           ? child
           : Stack(
-              fit: StackFit.passthrough,
+              fit: .passthrough,
               children: [
                 child,
                 Positioned(
@@ -91,23 +87,23 @@ class Glass extends StatelessWidget {
     return CustomPaint(
       painter: opaque ? null : _OuterShadow(ws.shadow, radius),
       child: DecoratedBox(
-        position: DecorationPosition.foreground,
+        position: .foreground,
         decoration: BoxDecoration(
           borderRadius: radius,
-          border: Border.all(color: edge),
+          border: .all(color: edge),
         ),
         child: ClipRRect(
           borderRadius: radius,
           child: opaque
               ? pane
               : BackdropFilter(
-                  filter: ui.ImageFilter.compose(
+                  filter: .compose(
                     outer: _saturate(
                       composer
                           ? ws.glassComposerSaturation
                           : ws.glassSaturation,
                     ),
-                    inner: ui.ImageFilter.blur(
+                    inner: .blur(
                       sigmaX: composer
                           ? ws.glassComposerBlur
                           : WsMetrics.glassBlur,
@@ -124,7 +120,7 @@ class Glass extends StatelessWidget {
   }
 }
 
-ColorFilter _saturate(double s) => ColorFilter.matrix([
+ColorFilter _saturate(double s) => .matrix([
   0.213 + 0.787 * s,
   0.715 - 0.715 * s,
   0.072 - 0.072 * s,
@@ -147,12 +143,10 @@ ColorFilter _saturate(double s) => ColorFilter.matrix([
   0,
 ]);
 
-class _OuterShadow extends CustomPainter {
-  const _OuterShadow(this.shadows, this.radius);
-
-  final List<BoxShadow> shadows;
-  final BorderRadius radius;
-
+class const _OuterShadow(
+  final List<BoxShadow> shadows,
+  final BorderRadius radius,
+) extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final box = radius.toRRect(Offset.zero & size);
@@ -165,7 +159,7 @@ class _OuterShadow extends CustomPainter {
     );
     canvas.clipPath(
       Path()
-        ..fillType = PathFillType.evenOdd
+        ..fillType = .evenOdd
         ..addRect(box.outerRect.inflate(reach))
         ..addRRect(box),
     );

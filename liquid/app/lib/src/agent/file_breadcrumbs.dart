@@ -23,22 +23,14 @@ List<String> foldersOf(String path) => [
     path.substring(0, at),
 ];
 
-class FileBreadcrumbs extends StatelessWidget {
-  const FileBreadcrumbs({
-    super.key,
-    required this.project,
-    required this.path,
-    required this.read,
-    required this.onFolder,
-    required this.onOpen,
-  });
-
-  final String project;
-  final String path;
-  final FolderReader read;
-  final ValueChanged<String> onFolder;
-  final ValueChanged<String> onOpen;
-
+class const FileBreadcrumbs({
+  super.key,
+  required final String project,
+  required final String path,
+  required final FolderReader read,
+  required final ValueChanged<String> onFolder,
+  required final ValueChanged<String> onOpen,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
@@ -46,7 +38,7 @@ class FileBreadcrumbs extends StatelessWidget {
       container: true,
       label: 'File path',
       child: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
+        scrollDirection: .horizontal,
         reverse: true,
         child: Row(
           children: [
@@ -84,17 +76,16 @@ class FileBreadcrumbs extends StatelessWidget {
   }
 }
 
-class _FolderMenu extends StatefulWidget {
-  const _FolderMenu({super.key, required this.crumbs, required this.root});
-
-  final FileBreadcrumbs crumbs;
-  final String root;
-
+class const _FolderMenu({
+  super.key,
+  required final FileBreadcrumbs crumbs,
+  required final String root,
+}) extends StatefulWidget {
   @override
   State<_FolderMenu> createState() => _FolderMenuState();
 }
 
-class _FolderMenuState extends State<_FolderMenu> {
+class _FolderMenuState() extends State<_FolderMenu> {
   final _changed = ValueNotifier(0);
   late String _folder = widget.root;
   List<BridgePathEntry>? _entries;
