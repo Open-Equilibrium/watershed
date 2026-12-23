@@ -3,18 +3,18 @@ use std::collections::{HashMap, HashSet};
 use liquid_channel::{CODE_LINK, Failure, PAGES_DEFAULT, PAGES_MAX};
 use serde_json::{Value, json};
 
-use crate::cli::{Answer, Call, Window, answer, pick, usage};
+use crate::cli::{Answer, Call, answer, pick};
+use crate::model::{PAGES, live};
 use crate::role::Scope;
-use crate::search::search_words;
 use crate::store::Store;
 use crate::{
-    AreaId, BlockId, CapabilityRef, Created, Document, Error, Found, Mutation, PageEntry, PageId,
+    AreaId, BlockId, CapabilityRef, Created, Document, Error, Mutation, PageEntry, PageId,
     Repository, RowId, SourceKind, Workspace, github_view, source_link,
 };
 
 const PRIVATE_AREA: &str = "Private";
 
-fn page_json(area: &AreaId, page: &PageEntry) -> Value {
+pub(crate) fn page_json(area: &AreaId, page: &PageEntry) -> Value {
     let mut entry = json!({
         "id": page.id.to_string(),
         "title": page.title,
@@ -43,18 +43,16 @@ impl<S: Store> Workspace<S> {
     }
 
     pub(crate) fn pages_listed(&mut self, call: &Call) -> Answer {
+        if let Some(mut search) = self.page_search(call.actor, call.args)? {
+            loop {
+                if let Some(answer) = self.search_on(&mut search)? {
+                    return Ok(answer);
+                }
+            }
+        }
         let holds = format!("pages lists at most {PAGES_MAX} Pages.");
         let window = call.window("pages", holds, PAGES_MAX, PAGES_DEFAULT)?;
-        let below = match call.text("under")? {
-            Some(under) => {
-                let under = self.page_id(call, under)?;
-                Some(self.pages_below(&under)?)
-            }
-            None => None,
-        };
-        if let Some(words) = call.text("search")? {
-            return self.scanning(|w| w.pages_found(call, words, below.as_ref(), window));
-        }
+        let below = self.below(call)?;
         let mut pages = self.readable_pages(call)?;
         pages.retain(|(_, page)| below.as_ref().is_none_or(|below| below.contains(&page.id)));
         let shown = pages.iter().skip(window.start).take(window.limit);
@@ -64,6 +62,24 @@ impl<S: Store> Workspace<S> {
         });
         window.mark(&mut listed, window.end() < pages.len());
         Ok(listed)
+    }
+
+    pub(crate) fn below(&mut self, call: &Call) -> Result<Option<HashSet<PageId>>, Failure> {
+        let Some(under) = call.text("under")? else {
+            return Ok(None);
+        };
+        let under = self.page_id(call, under)?;
+        self.pages_below(&under).map(Some)
+    }
+
+    pub(crate) fn listed_area(&mut self, page: &PageId) -> Result<Option<AreaId>, Failure> {
+        for area in self.areas()? {
+            let doc = self.doc(&Document::Area(area.id.clone()))?;
+            if live(doc, PAGES, page.as_str()).is_some() {
+                return Ok(Some(area.id));
+            }
+        }
+        Ok(None)
     }
 
     fn pages_below(&mut self, page: &PageId) -> Result<HashSet<PageId>, Failure> {
@@ -85,69 +101,7 @@ impl<S: Store> Workspace<S> {
         Ok(below)
     }
 
-    fn pages_found(
-        &mut self,
-        call: &Call,
-        words: &str,
-        below: Option<&HashSet<PageId>>,
-        window: Window,
-    ) -> Answer {
-        if search_words(words).is_empty() {
-            return Err(usage("pages --search takes at least one word."));
-        }
-        let mut titled = HashMap::new();
-        for area in self.areas()? {
-            for page in self.pages(&area.id)? {
-                titled.insert(page.id.clone(), page_json(&area.id, &page));
-            }
-        }
-        let wanted = window.end().saturating_add(1);
-        let mut seen = HashSet::new();
-        let mut found = Vec::new();
-        for kind in [Found::Page, Found::Text] {
-            let (mut looked, mut most) = (0, wanted.saturating_mul(2));
-            while found.len() < wanted {
-                let hits = self.search(words, kind, most)?;
-                let all = hits.len() < most;
-                for hit in hits.into_iter().skip(looked) {
-                    let Some(page) = hit.page.or_else(|| PageId::parse(&hit.id)) else {
-                        continue;
-                    };
-                    if !seen.insert(page.clone())
-                        || below.is_some_and(|below| !below.contains(&page))
-                    {
-                        continue;
-                    }
-                    let entry = match titled.remove(&page) {
-                        Some(entry) => Some(entry),
-                        None => self.row_page_json(&page)?,
-                    };
-                    let Some(mut entry) = entry else {
-                        continue;
-                    };
-                    if !self.may_read(call, &Scope::Page(page))? {
-                        continue;
-                    }
-                    if kind == Found::Text {
-                        entry["text"] = json!(hit.text);
-                    }
-                    found.push(entry);
-                }
-                if all {
-                    break;
-                }
-                looked = most;
-                most = most.saturating_mul(4);
-            }
-        }
-        let more = found.len() >= wanted;
-        let shown = found.into_iter().skip(window.start).take(window.limit);
-        let mut listed = json!({"pages": shown.collect::<Vec<_>>()});
-        window.mark(&mut listed, more);
-        Ok(listed)
-    }
-
-    fn row_page_json(&mut self, page: &PageId) -> Result<Option<Value>, Failure> {
+    pub(crate) fn row_page_json(&mut self, page: &PageId) -> Result<Option<Value>, Failure> {
         let Some(table) = self.live_row_page(page)? else {
             return Ok(None);
         };

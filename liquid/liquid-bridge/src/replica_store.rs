@@ -1,6 +1,6 @@
 use liquid_core::{
-    Action, ActionId, AttachmentId, Commit, Document, Error, Found, Hit, IndexWrite, KeptKind,
-    MemoryStore, PageId, SourceId, Store, Write,
+    Action, ActionId, AttachmentId, Commit, Document, Error, Found, IndexMatch, IndexWrite,
+    KeptKind, MemoryStore, PageId, SourceId, Store, Write,
 };
 use liquid_storage::Sqlite;
 
@@ -165,7 +165,21 @@ impl Store for Replica {
         each!(self, store => store.text_entries())
     }
 
-    fn search(&mut self, words: &[String], found: Found, limit: usize) -> Result<Vec<Hit>, Error> {
-        each!(self, store => store.search(words, found, limit))
+    fn matched(
+        &mut self,
+        words: &[String],
+        found: Found,
+        limit: usize,
+    ) -> Result<Vec<IndexMatch>, Error> {
+        each!(self, store => store.matched(words, found, limit))
+    }
+
+    fn matched_text(
+        &mut self,
+        words: &[String],
+        found: Found,
+        id: &str,
+    ) -> Result<Option<String>, Error> {
+        each!(self, store => store.matched_text(words, found, id))
     }
 }

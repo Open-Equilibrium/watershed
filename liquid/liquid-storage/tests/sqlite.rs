@@ -3,9 +3,9 @@ mod common;
 
 use common::{KEY, Replica, apply, create, edit, owner, page, section};
 use liquid_core::{
-    AgentProfileId, AttachmentId, BlockId, Created, Document, Error, Found, KeptKind,
-    MAX_KEPT_ROWS, MemoryStore, Mutation, Operation, Origin, PageId, Purge, Request, SourceId,
-    Store, Template, Write,
+    AgentProfileId, AttachmentId, BlockId, Created, Document, Error, Found, IndexMatch, KeptKind,
+    MAX_KEPT_ROWS, MemoryStore, Mutation, Operation, Origin, PageId, Place, Purge, Request,
+    SourceId, Store, Template, Write,
 };
 use liquid_storage::Sqlite;
 use rusqlite::Connection;
@@ -206,6 +206,50 @@ fn upgrades_deduplicate_parts_and_reclaim_unfinished_uploads() {
         .query_row("SELECT count(*) FROM parts", [], |r| r.get(0))
         .unwrap();
     assert_eq!(count, 1);
+}
+
+#[test]
+fn an_index_without_the_tables_of_row_pages_is_built_again() {
+    let mut db = create(&path());
+    page(&mut db);
+    let area = db.areas().unwrap().remove(0).id;
+    let add = Mutation::CreateTable {
+        area,
+        name: "Costs".into(),
+        id: None,
+    };
+    let Some(Created::Table(table)) = apply(&mut db, add).created else {
+        panic!("a Table")
+    };
+    let add = Mutation::AddRow {
+        block: table.clone(),
+        place: Place::Last,
+        cells: Vec::new(),
+    };
+    let Some(Created::Row(row)) = apply(&mut db, add).created else {
+        panic!("a Row")
+    };
+    let note = db.row_page(&table, &row).unwrap();
+    let text = section(&mut db, &note);
+    apply(&mut db, edit(&note, &text, 1, 0, "budget"));
+    drop(db);
+    keyed()
+        .execute_batch(
+            "DROP TABLE search; DELETE FROM search_rows; UPDATE search_version SET version = 6;
+             CREATE VIRTUAL TABLE search USING fts5(found UNINDEXED, id UNINDEXED, page UNINDEXED,
+                 text, tokenize = 'unicode61 remove_diacritics 2');
+             INSERT INTO search (found, id, page, text) VALUES ('text', 'old#0', '', 'budget');
+             INSERT INTO search_rows (found, id, row) VALUES ('text', 'old#0', last_insert_rowid());",
+        )
+        .unwrap();
+    let mut store = reopen().into_store();
+    let hits = store.matched(&["budg".into()], Found::Text, 9).unwrap();
+    let expected = IndexMatch {
+        id: text.to_string(),
+        page: Some(note),
+        table: Some(table),
+    };
+    assert_eq!(hits, [expected]);
 }
 
 #[test]

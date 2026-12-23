@@ -3,8 +3,8 @@ use std::fmt::Write as _;
 use std::path::Path;
 
 use liquid_core::{
-    Action, ActionId, AttachmentId, Commit, Document, Error, Found, Hit, IndexWrite, KeptKind,
-    MAX_DEVICE_VALUES, PageId, SourceId, Store, Write, check_kept, is_chunk_of,
+    Action, ActionId, AttachmentId, Commit, Document, Error, Found, IndexMatch, IndexWrite,
+    KeptKind, MAX_DEVICE_VALUES, PageId, SourceId, Store, Write, check_kept, is_chunk_of,
 };
 use rusqlite::{
     Connection, ErrorCode, OpenFlags, OptionalExtension, Params, params, params_from_iter,
@@ -38,7 +38,7 @@ const DEVICE: &str = "
     CREATE TABLE IF NOT EXISTS source_paths (source TEXT PRIMARY KEY, path TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS source_hosts (source TEXT PRIMARY KEY, host TEXT NOT NULL);
     CREATE VIRTUAL TABLE IF NOT EXISTS search USING fts5(
-        found UNINDEXED, id UNINDEXED, page UNINDEXED, text, tokenize = 'unicode61 remove_diacritics 2'
+        found UNINDEXED, id UNINDEXED, page UNINDEXED, text, held_by UNINDEXED, tokenize = 'unicode61 remove_diacritics 2'
     );
     CREATE TABLE IF NOT EXISTS search_rows (
         found TEXT NOT NULL, id TEXT NOT NULL, row INTEGER NOT NULL, PRIMARY KEY (found, id)
@@ -121,6 +121,7 @@ impl Sqlite {
         for sql in migrations {
             tx.execute_batch(sql).map_err(failed)?;
         }
+        search::drop_older(&tx)?;
         tx.execute_batch(DEVICE).map_err(failed)?;
         if (1..VERSION).contains(&version) {
             rebuild(&tx, version <= 2)?;
@@ -678,8 +679,22 @@ impl Store for Sqlite {
         })
     }
 
-    fn search(&mut self, words: &[String], found: Found, limit: usize) -> Result<Vec<Hit>, Error> {
-        search::search(&self.connection, words, found, limit)
+    fn matched(
+        &mut self,
+        words: &[String],
+        found: Found,
+        limit: usize,
+    ) -> Result<Vec<IndexMatch>, Error> {
+        search::matched(&self.connection, words, found, limit)
+    }
+
+    fn matched_text(
+        &mut self,
+        words: &[String],
+        found: Found,
+        id: &str,
+    ) -> Result<Option<String>, Error> {
+        search::matched_text(&self.connection, words, found, id)
     }
 }
 

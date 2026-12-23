@@ -72,7 +72,7 @@ fn ever_written(doc: &mut AutoCommit) -> HashSet<RowId> {
         .collect()
 }
 
-fn holder(doc: &AutoCommit, page: &PageId) -> Option<(BlockId, RowId)> {
+pub(crate) fn holder(doc: &AutoCommit, page: &PageId) -> Option<(BlockId, RowId)> {
     let table = BlockId::stored(&model::string(doc, &ROOT, TABLE)?);
     let row = RowId::stored(&model::string(doc, &ROOT, ROW)?);
     (id_of(&table, &row) == *page).then_some((table, row))

@@ -50,6 +50,7 @@ pub(crate) fn source_entry(source: &SourceId, name: Option<&str>) -> IndexWrite 
         id: source.to_string(),
         entry: name.map(|name| IndexEntry {
             page: None,
+            table: None,
             text: name.to_string(),
         }),
     }

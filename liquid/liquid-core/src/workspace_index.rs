@@ -1,12 +1,13 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use crate::database_query;
-use crate::row_page::id_of;
+use crate::row_page::{holder, id_of};
 use crate::store::Store;
 use crate::workspace::{Workspace, Written};
 use crate::{
     BlockId, BlockKind, Cell, Changed, Created, Document, Error, Field, FieldId, Found, Hit,
-    INDEX_VERSION, IndexEntry, IndexWrite, Mutation, PageId, RowId, database, model, search_words,
+    INDEX_VERSION, IndexEntry, IndexMatch, IndexWrite, Mutation, PageId, RowId, database, model,
+    search_words,
 };
 
 pub(crate) fn row_key(table: &BlockId, row: &RowId) -> String {
@@ -41,6 +42,7 @@ pub(crate) fn page_entry(page: &PageId, title: &str) -> IndexWrite {
         id: page.to_string(),
         entry: Some(IndexEntry {
             page: Some(page.clone()),
+            table: None,
             text: title.to_string(),
         }),
     }
@@ -75,6 +77,7 @@ pub(crate) fn table_entry(table: &BlockId, name: Option<&str>) -> IndexWrite {
         id: table.to_string(),
         entry: name.map(|name| IndexEntry {
             page: None,
+            table: None,
             text: name.to_string(),
         }),
     }
@@ -89,7 +92,19 @@ impl<S: Store> Workspace<S> {
         if words.is_empty() {
             return Ok(Vec::new());
         }
-        self.store.search(&words, found, limit)
+        let matched = self.store.matched(&words, found, limit)?;
+        let mut hits = Vec::with_capacity(matched.len());
+        for IndexMatch { id, page, .. } in matched {
+            if let Some(text) = self.store.matched_text(&words, found, &id)? {
+                hits.push(Hit {
+                    found,
+                    id,
+                    page,
+                    text,
+                });
+            }
+        }
+        Ok(hits)
     }
 
     pub(crate) fn ensure_index(&mut self) -> Result<(), Error> {
@@ -225,12 +240,15 @@ impl<S: Store> Workspace<S> {
     }
 
     fn media_entry(&mut self, page: &PageId, block: &BlockId) -> Result<IndexWrite, Error> {
-        let media = model::media(self.page_doc(page)?, block.as_str());
+        let doc = self.page_doc(page)?;
+        let table = holder(doc, page).map(|(table, _)| table);
+        let media = model::media(doc, block.as_str());
         Ok(IndexWrite {
             found: Found::Media,
             id: block.to_string(),
             entry: media.map(|media| IndexEntry {
                 page: Some(page.clone()),
+                table,
                 text: media.name,
             }),
         })
@@ -259,7 +277,11 @@ impl<S: Store> Workspace<S> {
                 IndexWrite {
                     found: Found::Row,
                     id: row_key(table, &row.id),
-                    entry: (!text.is_empty()).then_some(IndexEntry { page: None, text }),
+                    entry: (!text.is_empty()).then_some(IndexEntry {
+                        page: None,
+                        table: None,
+                        text,
+                    }),
                 }
             })
             .collect();
@@ -335,7 +357,9 @@ impl<S: Store> Workspace<S> {
     }
 
     fn text_writes(&mut self, page: &PageId, block: &BlockId) -> Result<Vec<IndexWrite>, Error> {
-        let text = match crate::model::section_text(self.page_doc(page)?, block.as_str()) {
+        let doc = self.page_doc(page)?;
+        let table = holder(doc, page).map(|(table, _)| table);
+        let text = match model::section_text(doc, block.as_str()) {
             Some(text) => Some(text),
             None => match self.code(page, block)? {
                 Some(code) => Some(code.text),
@@ -364,6 +388,7 @@ impl<S: Store> Workspace<S> {
                 id: id.clone(),
                 entry: Some(IndexEntry {
                     page: Some(page.clone()),
+                    table: table.clone(),
                     text: chunk.clone(),
                 }),
             })

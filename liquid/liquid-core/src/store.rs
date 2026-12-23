@@ -1,8 +1,8 @@
 use std::collections::HashMap;
 
 use crate::{
-    Action, ActionId, AttachmentId, Document, Error, Found, Hit, IndexEntry, IndexWrite, PageId,
-    SourceId,
+    Action, ActionId, AttachmentId, Document, Error, Found, IndexEntry, IndexMatch, IndexWrite,
+    PageId, SourceId,
 };
 
 pub struct Commit<'a> {
@@ -162,7 +162,18 @@ pub trait Store {
     fn index_version(&mut self) -> Result<u32, Error>;
     fn indexed(&mut self, found: Found, id: &str) -> Result<Vec<(String, String)>, Error>;
     fn text_entries(&mut self) -> Result<Vec<(String, Option<PageId>)>, Error>;
-    fn search(&mut self, words: &[String], found: Found, limit: usize) -> Result<Vec<Hit>, Error>;
+    fn matched(
+        &mut self,
+        words: &[String],
+        found: Found,
+        limit: usize,
+    ) -> Result<Vec<IndexMatch>, Error>;
+    fn matched_text(
+        &mut self,
+        words: &[String],
+        found: Found,
+        id: &str,
+    ) -> Result<Option<String>, Error>;
 }
 
 #[derive(Clone, Default)]
@@ -531,7 +542,12 @@ impl Store for MemoryStore {
             .collect())
     }
 
-    fn search(&mut self, words: &[String], found: Found, limit: usize) -> Result<Vec<Hit>, Error> {
+    fn matched(
+        &mut self,
+        words: &[String],
+        found: Found,
+        limit: usize,
+    ) -> Result<Vec<IndexMatch>, Error> {
         let mut sections: Vec<(String, Vec<&IndexEntry>)> = Vec::new();
         let mut at = HashMap::new();
         for (kind, id, entry) in &self.search {
@@ -556,18 +572,29 @@ impl Store for MemoryStore {
             })
             .take(limit)
             .filter_map(|(id, chunks)| {
-                let entry = chunks.into_iter().find(|entry| {
-                    words
-                        .iter()
-                        .any(|word| crate::search::matches(std::slice::from_ref(word), &entry.text))
-                })?;
-                Some(Hit {
-                    found,
+                let entry = chunks.first()?;
+                Some(IndexMatch {
                     id,
                     page: entry.page.clone(),
-                    text: entry.text.clone(),
+                    table: entry.table.clone(),
                 })
             })
             .collect())
+    }
+
+    fn matched_text(
+        &mut self,
+        words: &[String],
+        found: Found,
+        id: &str,
+    ) -> Result<Option<String>, Error> {
+        let mut chunks = self.search.iter().filter(|(kind, row, entry)| {
+            *kind == found
+                && crate::search::is_chunk_of(row, id)
+                && words
+                    .iter()
+                    .any(|word| crate::search::matches(std::slice::from_ref(word), &entry.text))
+        });
+        Ok(chunks.next().map(|(_, _, entry)| entry.text.clone()))
     }
 }

@@ -1,8 +1,8 @@
 use serde::{Deserialize, Serialize};
 
-use crate::PageId;
+use crate::{BlockId, PageId};
 
-pub const INDEX_VERSION: u32 = 6;
+pub const INDEX_VERSION: u32 = 7;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Found {
@@ -30,7 +30,15 @@ impl Found {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct IndexEntry {
     pub page: Option<PageId>,
+    pub table: Option<BlockId>,
     pub text: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct IndexMatch {
+    pub id: String,
+    pub page: Option<PageId>,
+    pub table: Option<BlockId>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
