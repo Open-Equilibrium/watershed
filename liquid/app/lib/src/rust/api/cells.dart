@@ -172,6 +172,7 @@ enum BridgeMisfit {
   tooManyOptions,
   tooManyValues,
   noTable,
+  noFile,
   missing,
   several,
 }
