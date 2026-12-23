@@ -131,7 +131,7 @@ impl Followed {
             let turn = turns
                 .get(id)
                 .and_then(Weak::upgrade)
-                .unwrap_or_else(Arc::default);
+                .unwrap_or_default();
             turns.insert(id.to_owned(), Arc::downgrade(&turn));
             turn
         };
