@@ -2,7 +2,7 @@ use std::sync::{Arc, Mutex};
 
 use liquid_core::{Answer, Ask, Cell, LocalModel, ModelFailure, ModelInfo, ModelState, Progress};
 
-use super::automation::{step, when};
+use super::automation::{new_thread, step, when};
 use super::space::{Space, all_of, mutation, query, written};
 use crate::api::automation::{
     BridgeAutomationSetup, BridgeFill, BridgeStep, BridgeStepKind, BridgeTriggerKind, BridgeUnsure,
@@ -168,15 +168,12 @@ impl Desk {
             message: Some("Sorted".into()),
             ..step(BridgeStepKind::Notify)
         };
-        let setup = BridgeAutomationSetup {
-            outside: true,
-            ..when(
-                BridgeTriggerKind::FieldChanged,
-                &self.table,
-                Some(&self.name),
-                vec![fill, told],
-            )
-        };
+        let setup = when(
+            BridgeTriggerKind::FieldChanged,
+            &self.table,
+            Some(&self.name),
+            vec![fill, told],
+        );
         let create = mutation!(CreateAutomation, automation_setup = setup.clone());
         let automation = self.space.make(create).automation.unwrap();
         let kept = self.space.find(query!(Automations)).automations.remove(0);
@@ -326,6 +323,32 @@ fn the_rows_that_were_empty_before_are_filled_on_request() {
         rows.map(|row| d.chosen(&row)),
         [Some(d.high.clone()), Some(d.low.clone())]
     );
+}
+
+#[test]
+fn an_automation_keeps_its_permission_for_rows_from_outside() {
+    let d = Desk::new("outside", ModelState::Ready);
+    let fill = BridgeStep {
+        fill: Some(d.fill()),
+        ..step(BridgeStepKind::Fill)
+    };
+    let assign = BridgeStep {
+        assign: Some(new_thread(&d.space)),
+        ..step(BridgeStepKind::Assign)
+    };
+    let setup = BridgeAutomationSetup {
+        outside: true,
+        ..when(
+            BridgeTriggerKind::RowAdded,
+            &d.table,
+            None,
+            vec![fill, assign],
+        )
+    };
+    let create = mutation!(CreateAutomation, automation_setup = setup.clone());
+    d.space.make(create);
+    let kept = d.space.find(query!(Automations)).automations.remove(0);
+    assert_eq!(kept.setup, setup);
 }
 
 #[test]

@@ -440,7 +440,8 @@ pub(crate) fn read(doc: &AutoCommit) -> Vec<Automation> {
 }
 
 fn from_entry(listed: model::Entry) -> Option<Automation> {
-    let setup: AutomationSetup = serde_json::from_str(listed.get(SETUP)?).ok()?;
+    let mut setup: AutomationSetup = serde_json::from_str(listed.get(SETUP)?).ok()?;
+    setup.outside = setup.passes_outside();
     Some(Automation {
         id: AutomationId::stored(&listed.id),
         owner: setup.owner(),
@@ -624,6 +625,7 @@ impl<S: Store> Workspace<S> {
         written: &mut Written,
     ) -> Result<AutomationSetup, Error> {
         let mut setup = setup.clone();
+        setup.outside = setup.passes_outside();
         let table = setup
             .trigger
             .as_ref()

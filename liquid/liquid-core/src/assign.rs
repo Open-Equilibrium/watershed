@@ -109,6 +109,10 @@ impl AutomationSetup {
         (self.steps.iter()).any(|step| matches!(step.act, Step::Fill(_)))
     }
 
+    pub(crate) fn passes_outside(&self) -> bool {
+        self.outside && self.fills() && self.assigns().is_some()
+    }
+
     pub(crate) fn asks_first(&self) -> bool {
         self.fills() || self.assigns().is_some()
     }

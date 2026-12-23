@@ -242,7 +242,7 @@ impl<S: Store> Workspace<S> {
                 && let Some(assign) = setup.assigns()
             {
                 let when = self.assign_condition(setup)?;
-                let outside = match setup.outside {
+                let outside = match setup.passes_outside() {
                     true => ", also rows from outside without asking",
                     false => "",
                 };
