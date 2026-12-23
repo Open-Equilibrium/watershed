@@ -351,3 +351,26 @@
 @keyframes k28 { from { text-decoration: underline 1px #a00; } to { text-decoration: underline 5px #00a; } } .page > .c28 {  animation-name: k28; }
 ---
 <div className="page"><div className="c0">X</div><div className="c1">X</div><div className="c2">X</div><div className="c3">X</div><div className="c4">X</div><div className="c5">X</div><div className="c6">X</div><div className="c7">X</div><div className="c8">X</div><div className="c9">X</div><div className="c10">X</div><div className="c11">X</div><div className="c12">X</div><div className="c13">X</div><div className="c14">X</div><div className="c15">X</div><div className="c16">X</div><div className="c17">X</div><div className="c18">X</div><div className="c19">X</div><div className="c20">X</div><div className="c21">X</div><div className="c22">X</div><div className="c23">X</div><div className="c24">X</div><div className="c25">X</div><div className="c26">X</div><div className="c27">X</div><div className="c28">X</div></div>
+
+=== easings-more at=0,150,400,500,700,1000
+.row { height: 5px; animation: grow 1s both; }
+@keyframes grow { from { width: 20px; } to { width: 220px; } }
+.v1 { animation-timing-function: steps(4, jump-none); }
+.v2 { animation-timing-function: steps(4, jump-both); }
+.v3 { animation-timing-function: steps(1, jump-both); }
+.v4 { animation-timing-function: linear(0, 0.5 20% 60%, 1); }
+.v5 { animation-timing-function: linear(0, 0.2, 0.8 50%, 0.4, 0.6, 1); }
+.v6 { animation-timing-function: linear(0 10%, 0.5 5%, 1 80%); }
+.v7 { animation: none 1s forwards grow linear; }
+.v8 { animation: grow 1s none linear; }
+---
+<div className="page">
+  <div className="row v1" />
+  <div className="row v2" />
+  <div className="row v3" />
+  <div className="row v4" />
+  <div className="row v5" />
+  <div className="row v6" />
+  <div className="row v7" />
+  <div className="row v8" />
+</div>

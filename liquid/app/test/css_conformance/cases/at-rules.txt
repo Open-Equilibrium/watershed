@@ -54,3 +54,12 @@
 @media (max-width: 300px) { .b { width: 20px; } }
 ---
 <div className="page"><div className="a" /><div className="b" /></div>
+
+=== property-inherited
+@property --wide { syntax: "<length>"; inherits: true; initial-value: 40px; }
+.page > div { height: 5px; width: var(--wide); }
+.page > div > div { height: 5px; width: var(--wide); }
+.b { --other: 1; }
+.c { --wide: 60px; }
+---
+<div className="page"><div className="a"><div className="x" /></div><div className="b"><div className="x" /></div><div className="c"><div className="x" /></div></div>

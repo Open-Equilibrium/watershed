@@ -181,11 +181,14 @@ impl<'s> Scanner<'s> {
             let lower = name.to_ascii_lowercase();
             if lower == "url" && !self.rest().trim_start().starts_with(['"', '\'']) {
                 let url = self.take(|c| c != ')').trim().to_owned();
+                if url.contains(|c: char| c.is_whitespace() || matches!(c, '"' | '\'' | '(')) {
+                    return self.close(')', start, Token::Function(lower, Vec::new()));
+                }
                 return self.close(')', start, Token::Url(url));
             }
             let args = self.values(&[')'], depth + 1)?;
-            let token = match args.as_slice() {
-                [.., Token::Text(url)] if lower == "url" => Token::Url(url.clone()),
+            let token = match trimmed(&args) {
+                [Token::Text(url)] if lower == "url" => Token::Url(url.clone()),
                 _ => Token::Function(lower, args),
             };
             return self.close(')', start, token);

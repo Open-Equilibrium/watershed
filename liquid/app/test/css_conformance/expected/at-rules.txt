@@ -103,3 +103,20 @@ div.page 0 0 400 10
 div.page 0 0 240 10
  div.a 0 0 20 5
  div.b 0 5 20 5
+=== property-inherited ffc7e4c0
+# 400
+div.page 0 0 400 15
+ div.a 0 0 40 5
+  div.x 0 0 40 5
+ div.b 0 5 40 5
+  div.x 0 5 40 5
+ div.c 0 10 60 5
+  div.x 0 10 60 5
+# 400 2x
+div.page 0 0 400 15
+ div.a 0 0 40 5
+  div.x 0 0 40 5
+ div.b 0 5 40 5
+  div.x 0 5 40 5
+ div.c 0 10 60 5
+  div.x 0 10 60 5

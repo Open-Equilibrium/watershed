@@ -72,13 +72,16 @@ pub fn ease(value: &[Token], context: &Context) -> Outcome<Json> {
         "linear" => {
             let mut points = Vec::new();
             for part in split(args, &Token::Comma) {
-                let (mut output, mut inputs) = (None, Vec::new());
+                let (mut output, mut inputs, mut late) = (None, Vec::new(), false);
                 for word in words(part) {
                     let word = std::slice::from_ref(word);
                     match evaluate(word, context)? {
-                        Quantity::Number(number) => once(&mut output, number, word)?,
-                        Quantity::Percent(share) if inputs.len() < 2 => {
-                            inputs.push(json!(share / 100.0));
+                        Quantity::Number(number) => {
+                            once(&mut output, number, word)?;
+                            late = !inputs.is_empty();
+                        }
+                        Quantity::Percent(share) if inputs.len() < 2 && !late => {
+                            inputs.push(Some(share / 100.0));
                         }
                         Quantity::Percent(_) => return Err(misplaced(word)),
                         _ => {
@@ -86,16 +89,43 @@ pub fn ease(value: &[Token], context: &Context) -> Outcome<Json> {
                         }
                     }
                 }
-                let output = output.ok_or(MISSING)?;
-                if inputs.is_empty() {
-                    inputs.push(Json::Null);
+                if output.is_none() {
+                    return Err(MISSING.into());
                 }
-                points.extend(inputs.into_iter().map(|input| json!([output, input])));
+                if inputs.is_empty() {
+                    inputs.push(None);
+                }
+                points.extend(inputs.into_iter().map(|input| [output, input]));
             }
-            Ok(json!(["linear", bounded(points)?]))
+            Ok(json!(["linear", timed(bounded(points)?)?]))
         }
         _ => Err(EASES.into()),
     }
+}
+
+fn timed(mut points: Vec<[Option<f64>; 2]>) -> Outcome<Vec<[f64; 2]>> {
+    let last = points.len() - 1;
+    if last == 0 {
+        return Err(MISSING.into());
+    }
+    points[0][1].get_or_insert(0.0);
+    let most = points.iter().filter_map(|point| point[1]);
+    let most = most.fold(1.0, f64::max);
+    points[last][1].get_or_insert(most);
+    let mut before = (0, f64::MIN);
+    let mut made: Vec<[f64; 2]> = Vec::new();
+    for (index, [output, input]) in points.iter().enumerate() {
+        let Some(input) = input else { continue };
+        let input = input.max(before.1);
+        for between in before.0 + 1..index {
+            let share = (between - before.0) as f64 / (index - before.0) as f64;
+            let at = before.1 + (input - before.1) * share;
+            made.push([points[between][0].unwrap_or(0.0), at]);
+        }
+        made.push([output.unwrap_or(0.0), input]);
+        before = (index, input);
+    }
+    Ok(made)
 }
 
 fn named_ease(word: &str) -> Option<Json> {

@@ -1,5 +1,7 @@
 use super::names::{NEGATIVE, PERCENT};
-use super::{MISSING, Outcome, Props, apart, expression, is, length, longhands, misplaced};
+use super::{
+    MISSING, Outcome, Props, apart, at_most, expression, is, length, longhands, misplaced,
+};
 use crate::css::tokens::{Token, trimmed, words};
 use crate::css::value::{Context, Quantity, evaluate};
 use serde_json::{Value as Json, json};
@@ -106,18 +108,11 @@ pub fn declare(name: &'static str, value: &[Token], context: &Context, out: &mut
         },
         "contain-intrinsic-size" => {
             let parts: Vec<Token> = words(value).into_iter().cloned().collect();
-            let halves = match parts.as_slice() {
-                [one @ Token::Ident(auto), size] if auto == "auto" => {
-                    let both = [one.clone(), size.clone()].to_vec();
-                    [both.clone(), both]
-                }
-                [one] => [vec![one.clone()], vec![one.clone()]],
-                [one, two] => [vec![one.clone()], vec![two.clone()]],
-                [a, one, b, two] => [vec![a.clone(), one.clone()], vec![b.clone(), two.clone()]],
-                _ => return Err("it takes a width and a height".into()),
-            };
-            out.push(("contain-intrinsic-width", intrinsic(&halves[0], context)?));
-            out.push(("contain-intrinsic-height", intrinsic(&halves[1], context)?));
+            let auto = |at: usize| usize::from(parts.get(at).is_some_and(is_auto));
+            let (wide, tall) = parts.split_at(parts.len().min(1 + auto(0)));
+            let tall = if tall.is_empty() { wide } else { tall };
+            out.push(("contain-intrinsic-width", intrinsic(wide, context)?));
+            out.push(("contain-intrinsic-height", intrinsic(tall, context)?));
             return Ok(());
         }
         "contain-intrinsic-width" | "contain-intrinsic-height" => intrinsic(value, context)?,
@@ -185,11 +180,23 @@ fn evaluate_zoom(value: &[Token], context: &Context) -> Outcome<f64> {
     }
 }
 
+fn is_auto(token: &Token) -> bool {
+    matches!(token, Token::Ident(word) if word == "auto")
+}
+
 fn intrinsic(value: &[Token], context: &Context) -> Outcome<Json> {
     let value = match value {
-        [Token::Ident(auto), rest @ ..] if auto == "auto" => rest,
+        [auto, rest @ ..] if is_auto(auto) => rest,
         value => value,
     };
+    if value.is_empty() {
+        return Ok(json!(0));
+    }
+    let is_wrong = |token: &&Token| is_auto(token) || matches!(token, Token::Percent(_));
+    if let Some(auto) = value.iter().find(is_wrong) {
+        return Err(misplaced(std::slice::from_ref(auto)));
+    }
+    at_most(value, 1)?;
     let parts: Vec<Token> = words(value).into_iter().cloned().collect();
     match is(&parts, "none") {
         true => Ok(json!(0)),

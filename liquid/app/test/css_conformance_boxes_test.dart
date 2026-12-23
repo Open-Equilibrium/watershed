@@ -6,6 +6,7 @@ void main() => conform(const [
   'flow',
   'grid',
   'position',
+  'supports',
   'units',
   'overflow',
 ]);

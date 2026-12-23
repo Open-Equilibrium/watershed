@@ -198,6 +198,7 @@ fn scrollbar(name: &'static str, value: &[Token], context: &Context, out: &mut P
     Ok(())
 }
 
+const SIDED: &str = "start end self-start self-end flex-start flex-end left right center";
 const RIVALS: &[&str] = &[
     "row column",
     "lining-nums oldstyle-nums",
@@ -238,8 +239,26 @@ fn keywords(name: &str, value: &[Token], allowed: &str) -> Outcome<String> {
             | "color-scheme"
     );
     let aligned = name.starts_with("align") || name.starts_with("justify");
-    let given = match given.strip_prefix("safe ").or(given.strip_prefix("first ")) {
-        Some(rest) if aligned => rest.to_owned(),
+    let fits = |word: &str| allowed.split(' ').any(|known| known == word);
+    let given = match given.split_once(' ') {
+        Some(("first", "baseline")) if aligned && fits("baseline") => "baseline".to_owned(),
+        Some(("legacy", side) | (side, "legacy"))
+            if name == "justify-items" && matches!(side, "left" | "right" | "center") =>
+        {
+            given
+        }
+        None if aligned && matches!(given.as_str(), "safe" | "unsafe") => {
+            return Err(MISSING.into());
+        }
+        Some(("safe" | "unsafe", side)) if aligned && fits(side) => {
+            return match SIDED.split(' ').any(|known| known == side) {
+                true => Ok(given),
+                false => Err(misplaced(value)),
+            };
+        }
+        Some((first, _)) if aligned && !matches!(first, "safe" | "unsafe" | "first" | "last") => {
+            return Err(misplaced(value));
+        }
         _ => given,
     };
     if several {
@@ -247,7 +266,6 @@ fn keywords(name: &str, value: &[Token], allowed: &str) -> Outcome<String> {
     } else if !matches!(name, "display" | "text-align") {
         at_most(value, if aligned { 2 } else { 1 })?;
     }
-    let fits = |word: &str| allowed.split(' ').any(|known| known == word);
     let fine = if several {
         given.split(' ').all(fits)
     } else {

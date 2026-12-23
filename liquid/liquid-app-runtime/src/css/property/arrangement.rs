@@ -1,7 +1,7 @@
 use super::names::{PERCENT, SIDES};
 use super::text::each;
-use super::{MISSING, Outcome, Props, at_most, declare_known, length, misplaced, once};
-use crate::css::tokens::{Token, print, split, words};
+use super::{MISSING, Outcome, Props, at_most, declare_known, is_invalid, length, misplaced, once};
+use crate::css::tokens::{Token, print, split, trimmed, words};
 use crate::css::value::{Context, Quantity, evaluate};
 use serde_json::json;
 
@@ -79,13 +79,28 @@ pub fn declare(name: &'static str, value: &[Token], context: &Context, out: &mut
             }
         }
         "touch-action" => out.push((name, json!(touch(value)?))),
-        "gap" | "overflow" | "place-items" | "place-content" | "place-self" => {
+        "place-items" | "place-content" | "place-self" => {
+            let what = name.trim_start_matches("place-");
+            let (first, second) = sides(value);
+            let start = [Token::Ident("start".into())];
+            let is_line = first.last() == Some(&Token::Ident("baseline".into()));
+            let second = match second.is_empty() {
+                true if is_line && what == "content" => &start[..],
+                true => first,
+                false => second,
+            };
+            for (axis, part) in [("align", first), ("justify", second)] {
+                let name = format!("{axis}-{what}");
+                if is_invalid(&name, part) {
+                    return Err(misplaced(part));
+                }
+                one(&name, part)?;
+            }
+        }
+        "gap" | "overflow" => {
             let names = match name {
                 "gap" => ["row-gap", "column-gap"],
-                "overflow" => ["overflow-x", "overflow-y"],
-                "place-items" => ["align-items", "justify-items"],
-                "place-content" => ["align-content", "justify-content"],
-                _ => ["align-self", "justify-self"],
+                _ => ["overflow-x", "overflow-y"],
             };
             let [first, second] = two(value)?;
             one(names[0], &first)?;
@@ -121,13 +136,23 @@ fn ratio(value: &[Token], context: &Context) -> Outcome<serde_json::Value> {
     })
 }
 
-const BASES: &str = "auto content";
+const BASES: &str = "auto content min-content max-content fit-content stretch";
+
+fn sides(value: &[Token]) -> (&[Token], &[Token]) {
+    let paired = matches!(value.first(), Some(Token::Ident(word)) if matches!(word.as_str(), "safe" | "unsafe" | "first" | "last"));
+    let words = value.iter().enumerate();
+    let mut words = words.filter(|(_, token)| **token != Token::Space);
+    let next = words.nth(if paired { 2 } else { 1 });
+    let (first, second) = value.split_at(next.map_or(value.len(), |(at, _)| at));
+    (trimmed(first), second)
+}
 
 fn flex(value: &[Token], context: &Context, out: &mut Props) -> Outcome {
     let (mut grow, mut shrink, mut basis) = (1.0, 1.0, json!([0, 0]));
     match value {
         [Token::Ident(word)] if word == "none" => (grow, shrink, basis) = (0.0, 0.0, json!("auto")),
         [Token::Ident(word)] if word == "auto" => basis = json!("auto"),
+        [Token::Ident(word), ..] if word == "none" => return Err(misplaced(value)),
         [Token::Ident(word)] if word == "initial" => (grow, basis) = (0.0, json!("auto")),
         value => {
             let (mut grows, mut shrinks, mut wide, mut near) = (None, None, None, false);

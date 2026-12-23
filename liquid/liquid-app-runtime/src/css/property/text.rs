@@ -264,6 +264,16 @@ pub fn stroke(_: &'static str, value: &[Token], context: &Context, out: &mut Pro
     )
 }
 
+const NAMED: [&str; 6] = [
+    "caption",
+    "icon",
+    "menu",
+    "message-box",
+    "small-caption",
+    "status-bar",
+];
+const MAX_FONT_SIZE: f64 = 1000.0;
+
 fn font_size(value: &[Token], context: &Context) -> Outcome<(f64, Json)> {
     let relative = match context.sized {
         true => json!("set"),
@@ -280,8 +290,10 @@ fn font_size(value: &[Token], context: &Context) -> Outcome<(f64, Json)> {
                 "x-large" => 24.0,
                 "xx-large" => 32.0,
                 "xxx-large" => 48.0,
-                "smaller" => return Ok((context.parent.em / 1.2, relative)),
-                "larger" => return Ok((context.parent.em * 1.2, relative)),
+                "smaller" | "larger" => {
+                    let times = if word == "larger" { 1.2 } else { 1.0 / 1.2 };
+                    return Ok(((context.parent.em * times).min(MAX_FONT_SIZE), relative));
+                }
                 _ => return Err("use a length such as 15px or 1.2rem".into()),
             };
             (size * context.zoom, json!(size))
@@ -300,7 +312,7 @@ fn font_size(value: &[Token], context: &Context) -> Outcome<(f64, Json)> {
             }
         },
     };
-    Ok((size.clamp(0.0, 1000.0), kind))
+    Ok((size.clamp(0.0, MAX_FONT_SIZE), kind))
 }
 
 fn font(value: &[Token], context: &Context, out: &mut Props) -> Outcome {
@@ -309,10 +321,13 @@ fn font(value: &[Token], context: &Context, out: &mut Props) -> Outcome {
     let at = tokens
         .iter()
         .position(|token| {
-            !matches!(token, Token::Number(_))
+            !matches!(token, Token::Number(size) if *size != 0.0)
                 && font_size(std::slice::from_ref(token), context).is_ok()
         })
-        .ok_or_else(bad)?;
+        .ok_or_else(|| match value {
+            [Token::Ident(word)] if NAMED.contains(&word.as_str()) => bad(),
+            _ => MISSING.into(),
+        })?;
     let mut props = Props::new();
     let head: Vec<Token> = tokens[..at].iter().map(|word| (*word).clone()).collect();
     let is_normal = |word: &&Token| is(std::slice::from_ref(*word), "normal");
@@ -352,7 +367,7 @@ fn font(value: &[Token], context: &Context, out: &mut Props) -> Outcome {
     });
     declare_known(
         "font-family",
-        &value[start.ok_or_else(bad)?..],
+        &value[start.ok_or(MISSING)?..],
         context,
         &mut props,
     )?;

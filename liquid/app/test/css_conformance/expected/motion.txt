@@ -3021,3 +3021,124 @@ div.page 0 0 300 0
 1x fff*5 f00*10 9ac - 00f*5 - 9ac*2 f00*10 9ac - 00f*5 - 9ac*2 fff*10 406*5 9ac*35
 1x fff*5 f00*10 9ac*2 -*5 9ac*3 f00*10 9ac*2 -*5 9ac*3 fff*10 9ac*40
 1x fff*5 f00*10 9ac*10 f00*10 9ac*10 fff*10 9ac*40
+=== easings-more 032dac83
+# 400 at=0
+div.page 0 0 400 40
+ div.row.v1 0 0 20 5
+ div.row.v2 0 5 60 5
+ div.row.v3 0 10 120 5
+ div.row.v4 0 15 20 5
+ div.row.v5 0 20 20 5
+ div.row.v6 0 25 120 5
+ div.row.v7 0 30 20 5
+ div.row.v8 0 35 20 5
+# 400 at=150
+div.page 0 0 400 40
+ div.row.v1 0 0 20 5
+ div.row.v2 0 5 60 5
+ div.row.v3 0 10 120 5
+ div.row.v4 0 15 95 5
+ div.row.v5 0 20 44 5
+ div.row.v6 0 25 127.14 5
+ div.row.v7 0 30 57.08 5
+ div.row.v8 0 35 50 5
+# 400 at=400
+div.page 0 0 400 40
+ div.row.v1 0 0 86.66 5
+ div.row.v2 0 5 100 5
+ div.row.v3 0 10 120 5
+ div.row.v4 0 15 120 5
+ div.row.v5 0 20 132 5
+ div.row.v6 0 25 162.84 5
+ div.row.v7 0 30 156.5 5
+ div.row.v8 0 35 100 5
+# 400 at=500
+div.page 0 0 400 40
+ div.row.v1 0 0 153.33 5
+ div.row.v2 0 5 140 5
+ div.row.v3 0 10 120 5
+ div.row.v4 0 15 120 5
+ div.row.v5 0 20 180 5
+ div.row.v6 0 25 177.14 5
+ div.row.v7 0 30 180.47 5
+ div.row.v8 0 35 120 5
+# 400 at=700
+div.page 0 0 400 40
+ div.row.v1 0 0 153.33 5
+ div.row.v2 0 5 140 5
+ div.row.v3 0 10 120 5
+ div.row.v4 0 15 145 5
+ div.row.v5 0 20 108 5
+ div.row.v6 0 25 205.7 5
+ div.row.v7 0 30 208.14 5
+ div.row.v8 0 35 160 5
+# 400 at=1000
+div.page 0 0 400 40
+ div.row.v1 0 0 220 5
+ div.row.v2 0 5 220 5
+ div.row.v3 0 10 220 5
+ div.row.v4 0 15 220 5
+ div.row.v5 0 20 220 5
+ div.row.v6 0 25 248.56 5
+ div.row.v7 0 30 220 5
+ div.row.v8 0 35 400 5
+# 400 2x at=0
+div.page 0 0 400 40
+ div.row.v1 0 0 20 5
+ div.row.v2 0 5 60 5
+ div.row.v3 0 10 120 5
+ div.row.v4 0 15 20 5
+ div.row.v5 0 20 20 5
+ div.row.v6 0 25 120 5
+ div.row.v7 0 30 20 5
+ div.row.v8 0 35 20 5
+# 400 2x at=150
+div.page 0 0 400 40
+ div.row.v1 0 0 20 5
+ div.row.v2 0 5 60 5
+ div.row.v3 0 10 120 5
+ div.row.v4 0 15 95 5
+ div.row.v5 0 20 44 5
+ div.row.v6 0 25 127.14 5
+ div.row.v7 0 30 57.09 5
+ div.row.v8 0 35 50 5
+# 400 2x at=400
+div.page 0 0 400 40
+ div.row.v1 0 0 86.66 5
+ div.row.v2 0 5 100 5
+ div.row.v3 0 10 120 5
+ div.row.v4 0 15 120 5
+ div.row.v5 0 20 132 5
+ div.row.v6 0 25 162.85 5
+ div.row.v7 0 30 156.51 5
+ div.row.v8 0 35 100 5
+# 400 2x at=500
+div.page 0 0 400 40
+ div.row.v1 0 0 153.33 5
+ div.row.v2 0 5 140 5
+ div.row.v3 0 10 120 5
+ div.row.v4 0 15 120 5
+ div.row.v5 0 20 180 5
+ div.row.v6 0 25 177.14 5
+ div.row.v7 0 30 180.48 5
+ div.row.v8 0 35 120 5
+# 400 2x at=700
+div.page 0 0 400 40
+ div.row.v1 0 0 153.33 5
+ div.row.v2 0 5 140 5
+ div.row.v3 0 10 120 5
+ div.row.v4 0 15 145 5
+ div.row.v5 0 20 108 5
+ div.row.v6 0 25 205.71 5
+ div.row.v7 0 30 208.15 5
+ div.row.v8 0 35 160 5
+# 400 2x at=1000
+div.page 0 0 400 40
+ div.row.v1 0 0 220 5
+ div.row.v2 0 5 220 5
+ div.row.v3 0 10 220 5
+ div.row.v4 0 15 220 5
+ div.row.v5 0 20 220 5
+ div.row.v6 0 25 248.57 5
+ div.row.v7 0 30 220 5
+ div.row.v8 0 35 400 5

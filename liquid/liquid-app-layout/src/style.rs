@@ -234,8 +234,17 @@ fn overflow(name: &str) -> Overflow {
     }
 }
 
+fn guarded(name: &str) -> (&str, AlignmentSafety) {
+    match name.split_once(' ') {
+        Some(("safe", side)) => (side, AlignmentSafety::Safe),
+        Some((_, side)) => (side, AlignmentSafety::Unsafe),
+        None => (name, AlignmentSafety::Default),
+    }
+}
+
 fn items(name: &str) -> Option<AlignItems> {
-    Some(match name {
+    let (name, safety) = guarded(name);
+    let items = match name {
         "normal" => AlignItems::NORMAL,
         "start" | "left" | "self-start" => AlignItems::START,
         "end" | "right" | "self-end" => AlignItems::END,
@@ -245,11 +254,14 @@ fn items(name: &str) -> Option<AlignItems> {
         "baseline" => AlignItems::BASELINE,
         "stretch" => AlignItems::STRETCH,
         _ => return None,
-    })
+    };
+    let keyword = items.keyword;
+    Some(AlignItems { keyword, safety })
 }
 
 fn content(name: &str) -> AlignContent {
-    match name {
+    let (name, safety) = guarded(name);
+    let content = match name {
         "start" | "left" => AlignContent::START,
         "end" | "right" => AlignContent::END,
         "flex-start" => AlignContent::FLEX_START,
@@ -260,5 +272,7 @@ fn content(name: &str) -> AlignContent {
         "space-around" => AlignContent::SPACE_AROUND,
         "space-evenly" => AlignContent::SPACE_EVENLY,
         _ => AlignContent::NORMAL,
-    }
+    };
+    let keyword = content.keyword;
+    AlignContent { keyword, safety }
 }

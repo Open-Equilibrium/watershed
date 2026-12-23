@@ -528,3 +528,15 @@ button { display: grid; justify-items: center; gap: 8px; padding: 10px 6px 6px; 
 main { display: grid; } .g { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: center; } b { aspect-ratio: 1; width: 100%; background: #789; }
 ---
 <main><div className="g"><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /></div><p>x</p></main>
+
+=== areas-none
+.page > div { display: grid; grid-template-areas: "a a" "b c"; margin-bottom: 10px; }
+.page > .n { grid-template-areas: none; grid-auto-rows: 10px; }
+.x { height: 10px; }
+.y { grid-row: 1 / -1; }
+.f { grid-area: b; }
+---
+<div className="page">
+  <div className="m"><div className="x" /><div className="x f" /></div>
+  <div className="n"><div className="x" /><div className="x" /><div className="y" /></div>
+</div>

@@ -3,6 +3,7 @@ use crate::MAX_GRID_LINES;
 use crate::css::tokens::{Token, split, trimmed, words};
 use crate::css::value::{Context, Quantity, evaluate};
 use serde_json::{Value as Json, json};
+use std::collections::HashMap;
 
 pub fn declare(name: &'static str, value: &[Token], context: &Context, out: &mut Props) -> Outcome {
     let json = match name {
@@ -160,14 +161,39 @@ fn areas(value: &[Token]) -> Outcome<Json> {
         Token::Text(row) => {
             let cells: Vec<&str> = row.split_whitespace().collect();
             within(cells.len())?;
-            Ok(json!(cells))
+            Ok(cells)
         }
         Token::Ident(none) if none == "none" => Err(misplaced(std::slice::from_ref(row))),
         _ => {
             Err("it takes one quoted row per line, for example \"head head\" \"side main\"".into())
         }
     });
-    Ok(json!(rows.collect::<Outcome<Vec<Json>>>()?))
+    let rows = rows.collect::<Outcome<Vec<Vec<&str>>>>()?;
+    if !is_drawn_square(&rows) {
+        return Err(misplaced(value));
+    }
+    Ok(json!(rows))
+}
+
+fn is_drawn_square(rows: &[Vec<&str>]) -> bool {
+    let mut held: HashMap<&str, [usize; 5]> = HashMap::new();
+    for (row, cells) in rows.iter().enumerate() {
+        for (column, name) in cells.iter().enumerate() {
+            let [_, bottom, left, right, count] =
+                held.entry(name).or_insert([row, row, column, column, 0]);
+            *bottom = row;
+            (*left, *right) = ((*left).min(column), (*right).max(column));
+            *count += 1;
+        }
+    }
+    let wide = |row: &Vec<&str>| !row.is_empty() && row.len() == rows[0].len();
+    let mut areas = held
+        .iter()
+        .filter(|(name, _)| !name.bytes().all(|letter| letter == b'.'));
+    rows.iter().all(wide)
+        && areas.all(|(_, [top, bottom, left, right, count])| {
+            (bottom - top + 1) * (right - left + 1) == *count
+        })
 }
 
 fn span(names: [&'static str; 2], value: &[Token], out: &mut Props) -> Outcome {

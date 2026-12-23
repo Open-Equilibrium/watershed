@@ -294,3 +294,21 @@
 .r { width: 60px; aspect-ratio: 2; background: #def; } .h { height: 100%; padding: 20px 0; } .k { height: 50%; min-height: 40px; }
 ---
 <div className="page"><div className="r"><div className="h">x</div></div><p>x</p><div className="r"><p>x</p><div className="h">x</div></div><p>x</p><div className="r"><div className="k">x</div><div className="k">x</div></div><p>x</p></div>
+
+=== held-size
+.page > div { contain: size; float: left; clear: left; }
+.a { contain-intrinsic-size: auto 10px 20px; }
+.b { contain-intrinsic-size: 10px auto 20px; }
+.c { contain-intrinsic-size: auto 10px auto 20px; }
+.d { contain-intrinsic-size: auto 10px; }
+.e { contain-intrinsic-size: auto none 20px; }
+.f { contain-intrinsic-size: 30px auto; }
+---
+<div className="page">
+  <div className="a">xxxx</div>
+  <div className="b">xxxx</div>
+  <div className="c">xxxx</div>
+  <div className="d">xxxx</div>
+  <div className="e">xxxx</div>
+  <div className="f">xxxx</div>
+</div>

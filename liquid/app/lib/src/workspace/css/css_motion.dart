@@ -19,8 +19,14 @@ double eased(Object? curve, double t) {
       }
       return along(y1, y2, low);
     case ['steps', num count, final edge]:
-      final step = (t * count).floor() + (edge == 'start' ? 1 : 0);
-      return (step / count).clamp(0, 1);
+      final step =
+          (t * count).floor() + (edge == 'start' || edge == 'both' ? 1 : 0);
+      final jumps = switch (edge) {
+        'none' => count - 1,
+        'both' => count + 1,
+        _ => count,
+      };
+      return (step / jumps).clamp(0, 1);
     case ['linear', final List<Object?> points]:
       return _piecewise(points, t);
     default:
@@ -30,8 +36,7 @@ double eased(Object? curve, double t) {
 
 double _piecewise(List<Object?> points, double t) {
   double out(int i) => number((points[i]! as List)[0]);
-  double at(int i) =>
-      number((points[i]! as List)[1], i / math.max(1, points.length - 1));
+  double at(int i) => number((points[i]! as List)[1]);
   for (var i = 1; i < points.length; i++) {
     if (t <= at(i)) {
       final span = at(i) - at(i - 1);

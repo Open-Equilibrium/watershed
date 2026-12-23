@@ -453,3 +453,52 @@ span { padding: 0 0.45em; background: #ffffff; }
   <div className="g"><div className="a"><div className="k"></div></div></div>
   <div className="g"><div><div className="a"><svg className="k"></svg></div></div></div>
 </div>
+
+=== flow-reset
+.page > div { display: flex; width: 100px; margin-bottom: 5px; }
+.page > div > div { flex: none; width: 60px; height: 10px; }
+.a { flex-wrap: wrap; flex-flow: row; }
+.b { flex-direction: column; flex-flow: wrap; }
+---
+<div className="page">
+  <div className="a"><div className="x" /><div className="y" /></div>
+  <div className="b"><div className="x" /><div className="y" /></div>
+</div>
+
+=== basis-words
+.page > div { display: flex; width: 200px; }
+.a > .x { flex: 0 0 min-content; }
+.b > .x { flex: 1 1 max-content; }
+.c > .x { flex: 0 1 fit-content; }
+.y { flex: 0 0 30px; height: 10px; }
+---
+<div className="page">
+  <div className="a"><div className="x">xx x</div><div className="y" /></div>
+  <div className="b"><div className="x">xx x</div><div className="y" /></div>
+  <div className="c"><div className="x">xx x</div><div className="y" /></div>
+</div>
+
+=== safe
+.page > div { display: flex; width: 100px; height: 20px; margin: 0 0 20px 50px; }
+.page > div > div { flex: none; width: 160px; height: 30px; }
+.a { place-content: safe center; }
+.b { justify-content: unsafe center; align-items: unsafe center; }
+.c { justify-content: center; align-items: center; }
+.d { justify-content: safe flex-end; align-items: safe end; }
+.e > div { align-self: safe center; }
+.page > .f { display: grid; grid-template-columns: 100px; grid-template-rows: 20px; }
+.f { place-items: safe end unsafe center; }
+.page > .g { display: grid; grid-template-columns: 100px; }
+.g > div { place-self: safe center; }
+.page > .h { width: 300px; height: 60px; justify-content: safe center; align-items: safe end; }
+---
+<div className="page">
+  <div className="a"><div className="x" /></div>
+  <div className="b"><div className="x" /></div>
+  <div className="c"><div className="x" /></div>
+  <div className="d"><div className="x" /></div>
+  <div className="e"><div className="x" /></div>
+  <div className="f"><div className="x" /></div>
+  <div className="g"><div className="x" /></div>
+  <div className="h"><div className="x" /></div>
+</div>
