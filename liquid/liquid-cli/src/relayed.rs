@@ -160,13 +160,13 @@ mod tests {
 
     use super::*;
 
-    fn program(name: &str, script: &str) -> (PathBuf, PathBuf) {
+    fn program(name: &str, script: &str) -> std::io::Result<(PathBuf, PathBuf)> {
         let home = std::env::temp_dir().join(format!("liq-{name}-{}", std::process::id()));
-        std::fs::create_dir_all(&home).unwrap();
+        std::fs::create_dir_all(&home)?;
         let meta = home.join("meta");
-        std::fs::write(&meta, script).unwrap();
-        std::fs::set_permissions(&meta, std::fs::Permissions::from_mode(0o755)).unwrap();
-        (home, meta)
+        std::fs::write(&meta, script)?;
+        std::fs::set_permissions(&meta, std::fs::Permissions::from_mode(0o755))?;
+        Ok((home, meta))
     }
 
     #[test]
@@ -176,7 +176,7 @@ mod tests {
             "while [ $at -lt 24 ]; do dd bs=4096 count=1 of=/dev/null 2> /dev/null\n",
             "sleep 0.1; at=$((at + 1)); done\nexec cat > /dev/null\n",
         );
-        let (home, meta) = program("slow", slowly);
+        let (home, meta) = program("slow", slowly).unwrap();
         let opened = called(&meta, "thread", true, Duration::from_millis(700));
         let mut open = opened.unwrap().unwrap();
         let started = Instant::now();
