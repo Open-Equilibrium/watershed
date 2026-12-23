@@ -1335,6 +1335,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeDrawnAt dco_decode_bridge_drawn_at(dynamic raw);
 
   @protected
+  BridgeEarlierItems dco_decode_bridge_earlier_items(dynamic raw);
+
+  @protected
   BridgeEarlierTurns dco_decode_bridge_earlier_turns(dynamic raw);
 
   @protected
@@ -5748,6 +5751,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeDrawnAt sse_decode_bridge_drawn_at(SseDeserializer deserializer);
+
+  @protected
+  BridgeEarlierItems sse_decode_bridge_earlier_items(
+    SseDeserializer deserializer,
+  );
 
   @protected
   BridgeEarlierTurns sse_decode_bridge_earlier_turns(
@@ -11553,6 +11561,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_bridge_drawn_at(BridgeDrawnAt self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_bridge_earlier_items(
+    BridgeEarlierItems self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_bridge_earlier_turns(

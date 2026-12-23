@@ -11,18 +11,18 @@ use crate::api::{self, Call, Checkout, GitCall, ProjectCall, ThreadCall};
 use crate::{
     ArtifactPage, AssetPart, Automation, BranchCommits, BranchPullRequests, BrowserAdjust,
     BrowserFile, BrowserLook, BrowserViewItem, BrowserViewport, CommandOutputFrame, ContentQuery,
-    ContentSearch, Context, DiffFile, DiffFiles, DiffSource, FileAsset, FileContents, FileEntry,
-    FilePatch, FileShell, FileViewed, GitActionRequest, GitProgress, GitStatus, Handoff,
+    ContentSearch, Context, DiffFile, DiffFiles, DiffSource, EarlierItems, FileAsset, FileContents,
+    FileEntry, FilePatch, FileShell, FileViewed, GitActionRequest, GitProgress, GitStatus, Handoff,
     HandoffOption, HostResources, IssueCandidates, IssueComment, IssueDetail, IssueEdit,
     IssueListing, IssueQuery, IssueRef, IssueScope, IssueThread, ItemId, LabelCandidate,
     LineComment, LineCount, Lineage, LineageChanges, LinkedThreadFrame, Listing, LocalServer,
     Media, ModelChoice, Outgoing, PendingRequest, Permissions, ProjectScript, ProviderLimits,
     PullRequestAction, PullRequestActivity, PullRequestArtifacts, PullRequestAt, PullRequestDetail,
-    PullRequestDiff, PullRequestEdit, PullRequestListing, PullRequestQuery, PullRequestStack, Refs,
-    RemoteBranches, Repository, RequestId, ResolvedPullRequest, Resumed, ReviewGuideState,
-    ReviewThread, ReviewVerdict, ReviewerCandidate, ServerBrowserTab, SetChoice, Snapshot,
-    StartThread, Statistics, StreamPoint, TerminalEvent, ThreadChange, ThreadComment, ThreadEvent,
-    ThreadSummary, ToolChanges, Turn, TurnDiff, TurnFile, UsageLimits, Watch,
+    PullRequestDiff, PullRequestEdit, PullRequestListing, PullRequestQuery, PullRequestStack,
+    Reach, Refs, RemoteBranches, Repository, RequestId, ResolvedPullRequest, Resumed,
+    ReviewGuideState, ReviewThread, ReviewVerdict, ReviewerCandidate, ServerBrowserTab, SetChoice,
+    Snapshot, StartThread, Statistics, StreamPoint, TerminalEvent, ThreadChange, ThreadComment,
+    ThreadEvent, ThreadSummary, ToolChanges, Turn, TurnDiff, TurnFile, UsageLimits, Watch,
 };
 
 fn text_path(path: &Path) -> Result<String, String> {
@@ -171,9 +171,10 @@ impl Thread {
     }
 
     streams! {
-        subscribe() -> (Snapshot, Stream<ThreadEvent>) => stream Subscribe {};
-        resume(since: &StreamPoint) -> (Resumed, Stream<ThreadEvent>) =>
-            stream Resume { since: since.clone() };
+        subscribe_through(reach: &Reach) -> (Snapshot, Stream<ThreadEvent>) =>
+            stream Subscribe { reach: reach.clone() };
+        resume(since: &StreamPoint, reach: &Reach) -> (Resumed, Stream<ThreadEvent>) =>
+            stream Resume { since: since.clone(), reach: reach.clone() };
         servers() -> Watch<Vec<LocalServer>> => watch Servers {};
         automations() -> Watch<Vec<Automation>> => watch Automations {};
         lineage_changes() -> LineageChanges => changes LineageChanges {};
@@ -187,6 +188,14 @@ impl Thread {
         command_output(item: ItemId) -> Stream<CommandOutputFrame> => items CommandOutput { item };
         linked_thread(environment: &str, thread: &str, through: Option<String>) -> Stream<LinkedThreadFrame> =>
             items LinkedThread { environment: environment.to_owned(), thread: thread.to_owned(), through };
+    }
+
+    pub async fn subscribe(&self) -> Result<(Snapshot, Stream<ThreadEvent>), String> {
+        self.subscribe_through(&Reach::Start).await
+    }
+
+    pub async fn snapshot(&self) -> Result<Snapshot, String> {
+        self.snapshot_through(&Reach::Start).await
     }
 
     pub async fn fork(&self, turn: u64, thread: Option<String>) -> Result<String, String> {
@@ -219,7 +228,8 @@ impl Thread {
         title() -> String => ThreadCall::Title;
         worktree() -> Option<PathBuf> => ThreadCall::Worktree;
         ended() -> bool => ThreadCall::Ended;
-        snapshot() -> Snapshot => ThreadCall::Snapshot;
+        snapshot_through(reach: &Reach) -> Snapshot => ThreadCall::Snapshot { reach: reach.clone() };
+        earlier(cursor: &str) -> EarlierItems => ThreadCall::Earlier(cursor.to_owned());
         requests() -> Vec<PendingRequest> => ThreadCall::Requests;
         turns() -> Vec<Turn> => ThreadCall::Turns;
         statistics() -> Statistics => ThreadCall::Statistics;

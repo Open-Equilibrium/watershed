@@ -687,8 +687,10 @@ async fn a_client_that_lost_its_connection_gets_only_what_it_missed() {
     tell(&here, "plan").await;
     wait(&here, completed(2)).await;
     way.open.send_replace(true);
-    let (resumed, mut events) =
-        settle("reconnected", async || thread.resume(&left).await.ok()).await;
+    let (resumed, mut events) = settle("reconnected", async || {
+        thread.resume(&left, &Reach::Start).await.ok()
+    })
+    .await;
     let Resumed::Missed {
         events: missed,
         point: now,

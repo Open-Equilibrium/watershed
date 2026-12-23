@@ -17,8 +17,9 @@ class LinkedThread(
   var _closed = false;
 
   final read = ValueNotifier(false);
-  final earlier = ValueNotifier(BridgeEarlierTurns.none);
   final failure = ValueNotifier<BridgeLinkedThreadFailure?>(null);
+
+  ValueNotifier<BridgeEarlierTurns> get earlier => state.thread.earlier;
 
   void follow(SessionBackend? source) {
     if (_closed || _frames != null && identical(source, _source)) return;
@@ -59,7 +60,7 @@ class LinkedThread(
       _oldest = view.oldest ?? _oldest;
       shown.sessionTitle.value = view.title;
       shown._restore(view.snapshot);
-      earlier.value = view.earlier;
+      shown._settleEarlier(view.earlier);
       failure.value = null;
       read.value = true;
     } else if (frame.title case final title?) {
@@ -71,7 +72,7 @@ class LinkedThread(
     } else if (frame.event case final event?) {
       shown._apply(event);
     } else if (frame.earlier case final next?) {
-      earlier.value = next;
+      shown._settleEarlier(next);
     } else {
       failure.value = frame.failure;
     }
@@ -85,14 +86,14 @@ class LinkedThread(
     );
   }
 
-  Future<void> loadEarlier() async {
+  Future<void> readEarlier() async {
     final source = _source;
-    if (source == null || earlier.value == BridgeEarlierTurns.loading) return;
-    earlier.value = BridgeEarlierTurns.loading;
+    if (source == null || earlier.value == .loading) return;
+    earlier.value = .loading;
     try {
       await source.linkedThreadEarlier(environment, thread);
     } on Object catch (_) {
-      earlier.value = BridgeEarlierTurns.failed;
+      state.thread._settleEarlier(.failed);
     }
   }
 

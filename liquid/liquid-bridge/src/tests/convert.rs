@@ -81,6 +81,7 @@ fn a_task_list_crosses_with_its_steps_and_each_change_of_them() {
         AgentEvent::ItemStarted {
             turn: TurnId(1),
             item: ItemId(4),
+            place: 1,
             kind: ItemKind::TaskList,
             detail: tasks([StepStatus::Running, StepStatus::Pending]),
             at_ms: None,
@@ -850,6 +851,7 @@ fn a_step_an_event_and_a_declined_end_cross_with_what_they_did() {
             AgentEvent::ItemStarted {
                 turn: TurnId(1),
                 item: ItemId(1),
+                place: 1,
                 kind,
                 detail,
                 at_ms: Some(7),
@@ -955,6 +957,7 @@ fn a_started_item_crosses_with_the_request_warning_or_message_id_it_names() {
             AgentEvent::ItemStarted {
                 turn: TurnId(2),
                 item: ItemId(4),
+                place: 1,
                 kind,
                 detail,
                 at_ms: None,
@@ -1086,7 +1089,6 @@ fn what_a_thread_waits_on_or_failed_with_crosses_with_its_hidden_characters_show
             detail: None,
             source: "e@1".to_owned(),
         }),
-        revision: 3,
         ..ThreadActivity::default()
     };
     let shown = sequenced(
@@ -1097,7 +1099,6 @@ fn what_a_thread_waits_on_or_failed_with_crosses_with_its_hidden_characters_show
     )
     .activity
     .expect("the activity");
-    assert_eq!(shown.revision, 3);
     assert_eq!(shown.suggestion.unwrap().text, "Run\nit<U+202E>");
     assert_eq!(shown.compact_first.unwrap().from_ms, 5);
     assert_eq!(shown.failure.unwrap().message, "No credit<U+202E>");
