@@ -250,30 +250,31 @@ class _TableBlockState()
 
   void _forgetRow() => _pendingRow = null;
 
-  var _finding = false;
+  String? _broughtRow;
 
   void _findPendingRow() {
-    if (_pendingRow == null || _finding || _rows.count == null) return;
-    _finding = true;
-    unawaited(_landOnPendingRow().whenComplete(() => _finding = false));
-  }
-
-  Future<void> _landOnPendingRow() async {
-    while (mounted && _pendingRow != null) {
-      final row = _pendingRow;
-      int? at;
-      try {
-        at = await _rows.find((shown) => shown.id == row);
-        if (at != null) await _rows.load(at);
-      } on Object catch (error) {
-        _report(error);
-      }
-      if (!mounted || _pendingRow != row) continue;
+    final row = _pendingRow;
+    if (row == null || _rows.count == null) return;
+    if (_rows.indexWhere((shown) => shown.id == row) case final at?) {
       _pendingRow = null;
-      if (at == null) return;
       _cells.select(at, 0);
       _cells.cellsFocus.requestFocus();
+    } else if (_broughtRow != row) {
+      _broughtRow = row;
+      unawaited(_bringRow(row));
     }
+  }
+
+  Future<void> _bringRow(String row) async {
+    int? at;
+    try {
+      at = await _rows.find((shown) => shown.id == row);
+      if (at != null) await _rows.load(at);
+    } on Object catch (error) {
+      _report(error);
+    }
+    if (_broughtRow == row) _broughtRow = null;
+    if (at == null && _pendingRow == row) _pendingRow = null;
   }
 
   void _lookUpRow() {
