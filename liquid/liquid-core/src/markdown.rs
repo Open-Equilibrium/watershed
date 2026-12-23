@@ -2,6 +2,7 @@ use std::ops::Range;
 
 use pulldown_cmark::{CodeBlockKind, Event, HeadingLevel, Options, Parser, Tag, TagEnd};
 
+use crate::markdown_escape::escape;
 use crate::section::{MAX_INDENT, VALUE};
 use crate::value_link::{VALUE_LINK, id_in};
 use crate::{TextMark, TextStyle};
@@ -143,7 +144,14 @@ pub(crate) struct Reader {
     code: Option<(String, String)>,
     image: Option<(String, String, Range<usize>)>,
     named: Option<Named>,
+    links: Vec<ValueLink>,
     tasks: Vec<usize>,
+}
+
+pub(crate) struct ValueLink {
+    pub(crate) at: Range<usize>,
+    pub(crate) id: String,
+    pub(crate) in_text: bool,
 }
 
 impl Reader {
@@ -175,21 +183,26 @@ impl Reader {
             }
             return;
         }
-        match &event {
-            Event::Start(Tag::Link { dest_url, .. })
-                if self.placed
-                    && dest_url.starts_with(VALUE_LINK)
-                    && self.cell.is_none()
-                    && self.image.is_none() =>
-            {
+        if let Event::Start(Tag::Link { dest_url, .. }) = &event
+            && self.placed
+            && let Some(id) = dest_url.strip_prefix(VALUE_LINK)
+        {
+            let in_text = self.cell.is_none() && self.image.is_none();
+            self.links.push(ValueLink {
+                at: self.at.clone(),
+                id: id.to_owned(),
+                in_text,
+            });
+            if in_text {
                 self.named = Some(Named {
                     marks: self.marks.clone(),
                     url: dest_url.to_string(),
                     ..Named::default()
                 });
+                return;
             }
-            _ => read(self, body, event, range),
         }
+        read(self, body, event, range);
     }
 
     fn style(&self) -> TextStyle {
@@ -327,12 +340,20 @@ impl Placed {
     }
 }
 
-pub(crate) fn text_items(text: &str) -> Vec<Placed> {
+fn read_placed(text: &str) -> Reader {
     let reader = Reader {
         placed: true,
         ..Reader::default()
     };
-    let Reader { items, spans, .. } = read_from(text, 0, reader);
+    read_from(text, 0, reader)
+}
+
+pub(crate) fn value_links(text: &str) -> Vec<ValueLink> {
+    read_placed(text).links
+}
+
+pub(crate) fn text_items(text: &str) -> Vec<Placed> {
+    let Reader { items, spans, .. } = read_placed(text);
     let items = items.into_iter().zip(spans);
     let items = items.map(|(item, (at, mut parts))| {
         let item = without_image(item);
@@ -683,69 +704,6 @@ fn end(reader: &mut Reader, tag: TagEnd) {
     }
 }
 
-fn math_at(text: &str) -> Option<&str> {
-    let sign = if text.starts_with("$$") { "$$" } else { "$" };
-    let inner = text.strip_prefix(sign)?;
-    let mut escaped = false;
-    let end = inner.find(|ch| {
-        let ends = ch == '\n' || ch == '$' && !escaped;
-        escaped = ch == '\\' && !escaped;
-        ends
-    })?;
-    let math = text.get(..sign.len() + end + sign.len())?;
-    let mut events = Parser::new_ext(math, options()).skip(1);
-    let whole = match events.next()? {
-        Event::InlineMath(read) | Event::DisplayMath(read) => *read == inner[..end],
-        _ => false,
-    };
-    (whole && matches!(events.next(), Some(Event::End(_)))).then_some(math)
-}
-
-fn escape(text: &str, line_start: bool, more_dollars: bool) -> String {
-    let mut out = String::with_capacity(text.len());
-    let chars: Vec<char> = text.chars().collect();
-    let closes = |pair: &[char]| pair[1] == '$' && !pair[0].is_ascii_whitespace();
-    let last = chars.windows(2).rposition(closes);
-    let (mut first, mut number) = (line_start, false);
-    let (mut at, mut math_end) = (0, 0);
-    for (index, &ch) in chars.iter().enumerate() {
-        let here = at;
-        at += ch.len_utf8();
-        if here < math_end {
-            out.push(ch);
-            continue;
-        }
-        let before = index.checked_sub(1).map(|at| chars[at]);
-        let after = chars.get(index + 1).copied();
-        let free = |side: Option<char>| side.is_none_or(char::is_whitespace);
-        let word = |side: Option<char>| side.is_some_and(char::is_alphanumeric);
-        let emphasis = match ch {
-            '*' | '~' => !(free(before) && free(after)),
-            '_' => !(free(before) && free(after)) && !(word(before) && word(after)),
-            _ => false,
-        };
-        let mut opens = ch == '$'
-            && !after.is_some_and(|after| after.is_ascii_whitespace())
-            && (more_dollars || last.is_some_and(|last| last >= index));
-        if let Some(math) = opens.then(|| math_at(&text[here..])).flatten() {
-            math_end = here + math.len();
-            opens = false;
-        }
-        if emphasis
-            || opens
-            || matches!(ch, '\\' | '`' | '[' | ']' | '<')
-            || (first && matches!(ch, '#' | '>' | '-' | '+' | '=' | '|' | '*' | '_'))
-            || (number && matches!(ch, '.' | ')'))
-        {
-            out.push('\\');
-        }
-        number = (first || number) && ch.is_ascii_digit();
-        first = ch == '\n' || first && ch == ' ';
-        out.push(ch);
-    }
-    out
-}
-
 fn code_span(text: &str) -> String {
     let longest = text.split(|ch| ch != '`').map(str::len).max().unwrap_or(0);
     let fence = "`".repeat(longest + 1);
@@ -841,7 +799,12 @@ pub fn inline(runs: &[(String, Vec<TextMark>)], link: &dyn Fn(&str) -> String) -
         let inner = wrapped(&runs[index..end], first && url.is_none(), &mut left);
         left -= url.map_or(0, dollars) * (end - index);
         match url {
-            Some(url) => out.push_str(&format!("[{inner}]({})", link(url).replace(' ', "%20"))),
+            Some(url) => {
+                if out.ends_with('!') {
+                    out.insert(out.len() - 1, '\\');
+                }
+                out.push_str(&format!("[{inner}]({})", link(url).replace(' ', "%20")));
+            }
             None => out.push_str(&inner),
         }
         index = end;

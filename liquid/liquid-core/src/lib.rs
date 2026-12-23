@@ -51,6 +51,7 @@ mod link_index;
 mod liquid_template;
 mod loss;
 mod markdown;
+mod markdown_escape;
 mod markdown_growing;
 mod mcp_value;
 mod model;
