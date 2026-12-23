@@ -3,7 +3,7 @@ use std::collections::{HashMap, HashSet};
 use automerge::legacy::{Key, ObjectId, OpId, OpType};
 use automerge::{AutoCommit, ChangeHash, ObjType, Prop, ROOT, ReadDoc, Value};
 
-use crate::database::{self, ShownCell};
+use crate::database::{self, Named, ShownCell};
 use crate::model::{self, AREAS, BLOCKS, KIND, NAME, PAGES, TABLES, TITLE};
 use crate::store::Store;
 use crate::workspace::Workspace;
@@ -234,7 +234,7 @@ fn joined(texts: impl Iterator<Item = String>) -> String {
 fn summary(
     doc: &AutoCommit,
     target: &Target,
-    title: &mut dyn FnMut(&BlockId, &RowId) -> String,
+    name: &mut dyn FnMut(Named) -> String,
 ) -> Option<Shown> {
     let mut cells = Vec::new();
     let (kind, text) = match target {
@@ -265,12 +265,12 @@ fn summary(
         }
         Target::Row(table, row) => {
             object(doc, &[BLOCKS, table, "rows", row])?;
-            cells = database::shown_row(doc, &BlockId::stored(table), row, title)?;
+            cells = database::shown_row(doc, &BlockId::stored(table), row, name)?;
             ("Row", joined(cells.iter().map(|cell| cell.text.clone())))
         }
         Target::Field(table, field) => {
             object(doc, &[BLOCKS, table, "fields", field])?;
-            let text = database::shown_field(doc, &BlockId::stored(table), field)?;
+            let text = database::shown_field(doc, &BlockId::stored(table), field, name)?;
             ("Field", text)
         }
         Target::Table(table) => {
@@ -304,6 +304,21 @@ impl<S: Store> Workspace<S> {
         Ok(found)
     }
 
+    fn change_name(&mut self, named: &Named) -> String {
+        let found = match named {
+            Named::Table(table) => self.table_name(table).ok().flatten(),
+            Named::Field(table, id) => {
+                let database = self.database(table).ok().flatten();
+                let fields = database.map(|database| database.fields).unwrap_or_default();
+                let field = fields.into_iter().find(|field| field.id.as_str() == *id);
+                return field.map(|field| field.name).unwrap_or_default();
+            }
+            Named::Row(table, row) => self.row_title(table, row).ok(),
+        };
+        let shown = found.filter(|shown| !shown.is_empty());
+        shown.unwrap_or_else(|| "Untitled".into())
+    }
+
     pub fn changes(&mut self, ids: &[ActionId]) -> Result<Vec<ObjectChange>, Error> {
         let actions = self.actions(ids)?;
         let mut changes: Vec<(Option<Shown>, Option<Shown>)> = Vec::new();
@@ -317,17 +332,14 @@ impl<S: Store> Workspace<S> {
                 let doc = self.doc(document)?;
                 let past = doc.fork_at(deps)?;
                 let now = doc.fork_at([*hash])?;
-                let mut title = |table: &BlockId, row: &RowId| match self.row_title(table, row) {
-                    Ok(title) if !title.is_empty() => title,
-                    _ => "Untitled".into(),
-                };
+                let mut name = |named: Named| self.change_name(&named);
                 for (target, _) in &found {
-                    let after = summary(&now, target, &mut title);
+                    let after = summary(&now, target, &mut name);
                     if let Some(&index) = position.get(target) {
                         changes[index].1 = after;
                     } else {
                         position.insert(target.clone(), changes.len());
-                        changes.push((summary(&past, target, &mut title), after));
+                        changes.push((summary(&past, target, &mut name), after));
                     }
                 }
             }
@@ -422,7 +434,7 @@ impl<S: Store> Workspace<S> {
             }
             match &document {
                 Document::Page(_) => {
-                    let untitled = &mut |_: &BlockId, _: &RowId| String::new();
+                    let untitled = &mut |_: Named| String::new();
                     let past = doc.fork_at(then)?;
                     let live = |doc: &AutoCommit| -> Vec<String> {
                         model::child(doc, &ROOT, BLOCKS)

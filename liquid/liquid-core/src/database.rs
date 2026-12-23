@@ -59,6 +59,26 @@ impl Default for NumberFormat {
     }
 }
 
+impl NumberFormat {
+    fn shown(&self) -> Vec<String> {
+        let mut shown = Vec::new();
+        match &self.style {
+            NumberStyle::Plain => {}
+            NumberStyle::Percent => shown.push("Percent".into()),
+            NumberStyle::Currency(code) => shown.push(code.clone()),
+        }
+        match self.decimals {
+            None => {}
+            Some(1) => shown.push("1 decimal".into()),
+            Some(decimals) => shown.push(format!("{decimals} decimals")),
+        }
+        if !self.thousands {
+            shown.push("no thousands separator".into());
+        }
+        shown
+    }
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum NumberStyle {
     #[default]
@@ -1091,19 +1111,53 @@ pub(crate) fn read(doc: &AutoCommit, block: &BlockId) -> Result<Option<Database>
     }))
 }
 
-pub(crate) fn shown_field(doc: &AutoCommit, block: &BlockId, field: &str) -> Option<String> {
+pub(crate) enum Named<'a> {
+    Table(&'a BlockId),
+    Field(&'a BlockId, &'a str),
+    Row(&'a BlockId, &'a RowId),
+}
+
+fn named_formula(fields: &[Field], formula: &str, name: &mut dyn FnMut(Named) -> String) -> String {
+    crate::automation::fill(formula, |id| {
+        let own = fields.iter().find(|known| known.id.as_str() == id);
+        let linked = || {
+            let mut tables = fields.iter().filter_map(|known| known.link.as_ref());
+            tables.find_map(|table| {
+                Some(name(Named::Field(table, id))).filter(|name| !name.is_empty())
+            })
+        };
+        let shown = own.map(|known| known.name.clone()).or_else(linked);
+        format!("{{{}}}", shown.as_deref().unwrap_or("#REF!"))
+    })
+}
+
+pub(crate) fn shown_field(
+    doc: &AutoCommit,
+    block: &BlockId,
+    field: &str,
+    name: &mut dyn FnMut(Named) -> String,
+) -> Option<String> {
     let fields = read(doc, block).ok()??.fields;
     let field = fields.iter().find(|shown| shown.id.as_str() == field)?;
-    let options: Vec<&str> = field
-        .options
-        .iter()
-        .map(|option| option.name.as_str())
-        .collect();
-    let (name, kind) = (&field.name, kind_label(field.kind));
-    Some(if options.is_empty() {
-        format!("{name} ({kind})")
+    let details: Vec<String> = match field.kind {
+        FieldKind::Select => field.options.iter().map(|o| o.name.clone()).collect(),
+        FieldKind::Link => {
+            let table = field.link.iter();
+            table.map(|table| name(Named::Table(table))).collect()
+        }
+        FieldKind::Number => field.format.shown(),
+        FieldKind::Formula => {
+            let formula = named_formula(&fields, &field.formula, name);
+            let formula = Some(formula).filter(|formula| !formula.is_empty());
+            formula.into_iter().chain(field.format.shown()).collect()
+        }
+        _ => Vec::new(),
+    };
+    let (shown, kind) = (&field.name, kind_label(field.kind));
+    Some(if details.is_empty() {
+        format!("{shown} ({kind})")
     } else {
-        format!("{name} ({kind}: {})", options.join(", "))
+        format!("{shown} ({kind}: {})", details.join(", "))
     })
 }
 
@@ -1132,7 +1186,7 @@ pub(crate) fn shown_row(
     doc: &AutoCommit,
     block: &BlockId,
     row: &str,
-    title: &mut dyn FnMut(&BlockId, &RowId) -> String,
+    name: &mut dyn FnMut(Named) -> String,
 ) -> Option<Vec<ShownCell>> {
     let fields = read(doc, block).ok()??.fields;
     let rows = map(doc, &entry(doc, block).ok()?, ROWS).ok()?;
@@ -1148,7 +1202,10 @@ pub(crate) fn shown_row(
             Cell::Checkbox(true) => field.name,
             Cell::Links(rows) => {
                 let table = field.link.as_ref()?;
-                let titles: Vec<String> = rows.iter().map(|row| title(table, row)).collect();
+                let titles: Vec<String> = rows
+                    .iter()
+                    .map(|row| name(Named::Row(table, row)))
+                    .collect();
                 titles.join(", ")
             }
             cell => cell.text(&field),

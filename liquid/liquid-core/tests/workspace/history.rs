@@ -2,9 +2,9 @@ use std::slice::from_ref;
 
 use liquid_core::{
     ActionId, Actor, AgentProfileId, AreaId, BlockId, Cell, Changed, Created, EntryQuery, Error,
-    FieldId, FieldKind, Grant, Mutation, Operation, Origin, PageId, PersonId, Place, Purge,
-    Request, RevertKind, ReviewState, RowId, SectionEdit, SourceId, SourceKind, Target, Template,
-    TextStyle,
+    FieldId, FieldKind, Grant, Mutation, NumberFormat, NumberStyle, Operation, Origin, PageId,
+    PersonId, Place, Purge, Request, RevertKind, ReviewState, RowId, SectionEdit, SourceId,
+    SourceKind, Target, Template, TextStyle,
 };
 use serde_json::json;
 
@@ -777,6 +777,79 @@ fn last_change(workspace: &mut Workspace) -> (Option<String>, Option<String>) {
     let last = workspace.history(None, 1).unwrap().remove(0).id;
     let change = workspace.changes(from_ref(&last)).unwrap().remove(0);
     (change.before, change.after)
+}
+
+#[test]
+fn a_changed_field_reads_with_its_format_formula_and_linked_table() {
+    let mut budget = Budget::new();
+    let table = budget.table.clone();
+    let amount = field(&mut budget.workspace, &table, "Price", FieldKind::Number);
+    let format =
+        |style: NumberStyle, decimals: Option<u8>, thousands: bool| Mutation::SetFieldFormat {
+            block: table.clone(),
+            field: amount.clone(),
+            format: NumberFormat {
+                style,
+                decimals,
+                thousands,
+            },
+        };
+    let euro = NumberStyle::Currency("EUR".into());
+    apply(&mut budget.workspace, format(euro.clone(), None, true)).unwrap();
+    assert_eq!(
+        last_change(&mut budget.workspace),
+        (
+            Some("Price (Number)".into()),
+            Some("Price (Number: EUR)".into())
+        )
+    );
+    apply(&mut budget.workspace, format(euro, Some(1), false)).unwrap();
+    assert_eq!(
+        last_change(&mut budget.workspace).1.as_deref(),
+        Some("Price (Number: EUR, 1 decimal, no thousands separator)")
+    );
+    apply(
+        &mut budget.workspace,
+        format(NumberStyle::Percent, Some(2), true),
+    )
+    .unwrap();
+    assert_eq!(
+        last_change(&mut budget.workspace).1.as_deref(),
+        Some("Price (Number: Percent, 2 decimals)")
+    );
+
+    let page = budget.page.clone();
+    let (projects, _) = super::table(&mut budget.workspace, &page, "Projects");
+    let rate = field(&mut budget.workspace, &projects, "Rate", FieldKind::Number);
+    let project = field(&mut budget.workspace, &table, "Project", FieldKind::Link);
+    let link = Mutation::SetFieldLink {
+        block: table.clone(),
+        field: project.clone(),
+        table: Some(projects),
+    };
+    apply(&mut budget.workspace, link).unwrap();
+    assert_eq!(
+        last_change(&mut budget.workspace),
+        (
+            Some("Project (Link)".into()),
+            Some("Project (Link: Projects)".into())
+        )
+    );
+
+    let total = field(&mut budget.workspace, &table, "Total", FieldKind::Formula);
+    let formula = Mutation::SetFieldFormula {
+        block: table.clone(),
+        field: total,
+        formula: format!("{{{amount}}} * SUM({{{project}}}.{{{rate}}})"),
+    };
+    apply(&mut budget.workspace, formula).unwrap();
+    assert_eq!(
+        last_change(&mut budget.workspace),
+        (
+            Some("Total (Formula)".into()),
+            Some("Total (Formula: {Price} * SUM({Project}.{Rate}))".into())
+        )
+    );
 }
 
 #[test]
