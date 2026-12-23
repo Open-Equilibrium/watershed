@@ -591,9 +591,7 @@ class RightPanels extends ChangeNotifier implements SideChats {
     final BrowserPopup(:url, :asking) = popup;
     final shown = identical(panel, _threads[state.thread.key]);
     final opener = _browsers.pageOf(from);
-    popup
-      ..remote = !(shown && state.thread.address == null)
-      ..relayPort = opener.relayPort;
+    popup.remote = !(shown && state.thread.address == null);
     final relayed = popup.remote && url != null && browserIsLoopback(url);
     if (relayed && !(asking != null && browserIsLoopback(asking))) {
       return _refuseLoopback(url);
@@ -607,7 +605,9 @@ class RightPanels extends ChangeNotifier implements SideChats {
       _inform(popupLimitText);
       return;
     }
-    if (popup.window && !(relayed && !opener.mayRelay(url))) {
+    final reached =
+        !relayed || opener.mayRelay(url) && popup.relayPort == url.port;
+    if (popup.window && reached) {
       popup.place = BrowserPlace.window;
       return;
     }
@@ -698,7 +698,7 @@ class RightPanels extends ChangeNotifier implements SideChats {
         ..openWhenShown(
           url,
           mayRelay: from.mayRelay(url),
-          reach: from.status.reach,
+          reach: from.status.addressReach,
         );
     }
     _open(BrowserPanelTab(next));

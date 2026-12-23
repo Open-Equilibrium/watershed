@@ -89,22 +89,21 @@ func isLoopback(_ url: URL) -> Bool {
     && (bytes[12] == 127 || empty(bytes[12...]))
 }
 
-enum LoopbackReach: Equatable {
-  case any
-  case only(Int?)
+struct LoopbackReach: Equatable {
+  static let none = LoopbackReach(port: nil)
+  let port: Int?
 
-  init(_ told: Any?) {
-    self = (told as? [String: Any]).map { .only($0["port"] as? Int) } ?? .any
-  }
+  var arguments: [String: Any] { port.map { ["port": $0] } ?? [:] }
 
-  var arguments: [String: Any]? {
-    guard case .only(let port) = self else { return nil }
-    return port.map { ["port": $0] } ?? [:]
-  }
+  func allows(_ url: URL) -> Bool { !isLoopback(url) || portOf(url) == port }
+}
 
-  func allows(_ url: URL) -> Bool {
-    guard case .only(let port) = self, isLoopback(url) else { return true }
-    return portOf(url) == port
+extension LoopbackReach {
+  init(to url: URL) { self.init(port: isLoopback(url) ? portOf(url) : nil) }
+
+  init?(_ told: Any?) {
+    guard let told = told as? [String: Any] else { return nil }
+    self.init(port: told["port"] as? Int)
   }
 }
 
@@ -278,15 +277,15 @@ final class BrowserGuard: NSObject, WKUIDelegate, WKNavigationDelegate {
   let dialogs = PageDialogs()
   private var pressed: (navigation: AnyObject?, leaves: Bool) = (nil, false)
   private weak var view: BrowserView?
-  private let report: (BrowserRequest) -> Void
+  private let report: (BrowserRequest, _ main: Bool) -> Void
   private var monitor: Any?
   private var asked: [(url: URL?, main: Bool, frame: PageFrame?, resumable: Bool)] = []
   private var explained = false
   private var first: URL?
   private var held: [HeldNavigation]?
-  private var refused = false
+  private var refused: Set<Bool> = []
 
-  init(report: @escaping (BrowserRequest) -> Void) { self.report = report }
+  init(report: @escaping (BrowserRequest, _ main: Bool) -> Void) { self.report = report }
 
   func watch(_ view: BrowserView) {
     self.view = view
@@ -330,8 +329,9 @@ final class BrowserGuard: NSObject, WKUIDelegate, WKNavigationDelegate {
     held = nil
     let last = waiting.lastIndex { $0.main }
     for (index, each) in waiting.enumerated() {
-      let now = allowed && (!each.main || index == last) && reaches(each)
-      each.answer(now ? .allow : .cancel)
+      let goes = allowed && (!each.main || index == last)
+      if goes && each.main { view?.asked(each.navigation, to: each.url) }
+      each.answer(goes && reaches(each) ? .allow : .cancel)
     }
   }
 
@@ -342,33 +342,36 @@ final class BrowserGuard: NSObject, WKUIDelegate, WKNavigationDelegate {
   }
 
   private func reaches(_ asked: HeldNavigation) -> Bool {
-    guard let url = asked.url, let records = view?.records else { return true }
-    let reach =
-      asked.main
-      ? records.reach(of: asked.navigation, to: url) : records.reach
+    guard let url = asked.url, let records = view?.records, records.limited else { return true }
+    let reach = asked.main ? records.reach(of: asked.navigation) : records.reach
     if reach.allows(url) { return true }
-    if !refused {
-      refused = true
-      report(.loopback(url))
+    if refused.insert(asked.main).inserted {
+      report(.loopback(url), asked.main)
     }
     return false
   }
 
   func start(_ url: URL) {
-    view?.startDownload(using: URLRequest(url: url)) { [weak self] in self?.follow($0) }
+    view?.startDownload(using: URLRequest(url: url)) { [weak self] in
+      self?.follow($0, main: false)
+    }
   }
 
-  private func follow(_ download: WKDownload) { browserDownloads.follow(download, report: report) }
+  private func follow(_ download: WKDownload, main: Bool) {
+    browserDownloads.follow(download) { [report] in report($0, main) }
+  }
 
-  func mayDownload(_ url: URL?, name: String?, by frame: PageFrame?, resumable: Bool) -> Bool {
+  func mayDownload(
+    _ url: URL?, name: String?, by frame: PageFrame?, resumable: Bool, main: Bool
+  ) -> Bool {
     if press.take(by: frame) { return true }
     guard let url else { return false }
     let name = name ?? url.lastPathComponent
     if resumable {
-      report(.offer(url, name: name))
+      report(.offer(url, name: name), main)
     } else if !explained {
       explained = true
-      report(.failed(name: name, message: cannotResume))
+      report(.failed(name: name, message: cannotResume), main)
     }
     return false
   }
@@ -377,7 +380,7 @@ final class BrowserGuard: NSObject, WKUIDelegate, WKNavigationDelegate {
     press.end()
     dialogs.end()
     explained = false
-    refused = false
+    refused = []
     view?.committed(committed)
   }
 
@@ -416,7 +419,8 @@ final class BrowserGuard: NSObject, WKUIDelegate, WKNavigationDelegate {
     guard blank || isWeb(url) else { return nil }
     return view?.open(
       BrowserPopup(
-        url: blank ? nil : url, asking: view?.address, window: popupWindowSize(windowFeatures)),
+        url: blank ? nil : url, asking: view?.address, window: popupWindowSize(windowFeatures),
+        reach: view?.records.reach ?? .none),
       with: configuration)
   }
 
@@ -447,19 +451,24 @@ final class BrowserGuard: NSObject, WKUIDelegate, WKNavigationDelegate {
   ) {
     let request = navigationAction.request
     let source = PageFrame(source: navigationAction)
+    let main = navigationAction.targetFrame?.isMainFrame ?? false
+    let navigation = mainNavigation(of: navigationAction)
+    if main && held == nil {
+      view?.asked(
+        navigation, to: request.url, returns: navigationAction.navigationType == .backForward)
+    }
     if navigationAction.shouldPerformDownload {
-      let may = mayDownload(request.url, name: nil, by: source, resumable: canRepeat(request))
+      let may = mayDownload(
+        request.url, name: nil, by: source, resumable: canRepeat(request), main: main)
       return decisionHandler(may ? .download : .cancel)
     }
-    let main = navigationAction.targetFrame?.isMainFrame ?? false
     guard mayShow(request.url, inFrame: navigationAction.targetFrame.map { !$0.isMainFrame } ?? false)
     else { return decisionHandler(.cancel) }
     asked = asked.suffix(mostAsked - 1) + [(request.url, main, source, canRepeat(request))]
     let asks = HeldNavigation(
-      main: main, url: request.url, navigation: mainNavigation(of: navigationAction),
-      answer: decisionHandler)
-    if main, asks.navigation == nil || pressed.navigation !== asks.navigation {
-      pressed = (asks.navigation, press.counts(for: source))
+      main: main, url: request.url, navigation: navigation, answer: decisionHandler)
+    if main, pressed.navigation !== navigation {
+      pressed = (navigation, press.counts(for: source))
     }
     if held != nil {
       held?.append(asks)
@@ -480,7 +489,7 @@ final class BrowserGuard: NSObject, WKUIDelegate, WKNavigationDelegate {
         ?? asked.last { main && $0.main }
       let may = mayDownload(
         response.url, name: response.suggestedFilename, by: ask?.frame,
-        resumable: ask?.resumable ?? false)
+        resumable: ask?.resumable ?? false, main: main)
       return decisionHandler(may ? .download : .cancel)
     }
     decisionHandler(.allow)
@@ -488,10 +497,10 @@ final class BrowserGuard: NSObject, WKUIDelegate, WKNavigationDelegate {
 
   func webView(
     _ webView: WKWebView, navigationAction: WKNavigationAction, didBecome download: WKDownload
-  ) { follow(download) }
+  ) { follow(download, main: navigationAction.targetFrame?.isMainFrame ?? false) }
 
   func webView(
     _ webView: WKWebView, navigationResponse: WKNavigationResponse,
     didBecome download: WKDownload
-  ) { follow(download) }
+  ) { follow(download, main: navigationResponse.isForMainFrame) }
 }

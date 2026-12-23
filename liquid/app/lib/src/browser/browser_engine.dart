@@ -65,6 +65,7 @@ class BrowserStatus {
     this.title,
     this.failure,
     this.reach,
+    this.wishedReach,
   });
 
   final Uri? url;
@@ -75,8 +76,14 @@ class BrowserStatus {
   final String? title;
   final BrowserFailure? failure;
   final BrowserReach reach;
+  final BrowserReach wishedReach;
 
   Uri? get address => wished ?? url;
+
+  BrowserReach get addressReach => wished == null ? reach : wishedReach;
+
+  BrowserReach reachBroughtTo(Uri url) =>
+      reach == null ? null : (port: loopbackPortOf(url));
 
   BrowserStatus wishing(Uri wished) => BrowserStatus(
     url: url,
@@ -85,6 +92,7 @@ class BrowserStatus {
     canGoForward: canGoForward,
     title: title,
     reach: reach,
+    wishedReach: reachBroughtTo(wished),
   );
 }
 
@@ -180,15 +188,16 @@ class BrowserPopup extends BrowserRequest {
     required this.asking,
     required this.window,
     required this.engine,
+    this.relayPort,
   });
 
   final Uri? url;
   final Uri? asking;
   final bool window;
   final BrowserPopupEngine engine;
+  final int? relayPort;
   BrowserPlace? place;
   var remote = false;
-  int? relayPort;
 }
 
 class BrowserRefused extends BrowserRequest {
@@ -451,7 +460,7 @@ class BrowserPage extends ChangeNotifier {
     viewport: _viewport,
     appearance: _appearance,
     profile: profile,
-    reach: _status.reach,
+    reach: _status.addressReach,
   );
 
   BrowserAppearance get appearance => _appearance;
@@ -470,27 +479,25 @@ class BrowserPage extends ChangeNotifier {
       ? target
       : _status.url ?? _status.wished;
 
-  int? get relayPort => _relayPort;
-
   bool mayRelay(Uri url) => _relayPort == url.port;
 
   void allowRelay(Uri? url) {
     if (_disposed) return;
-    _relayPort = _loopbackPort(url);
+    _relayPort = loopbackPortOf(url);
     notifyListeners();
   }
 
-  static int? _loopbackPort(Uri? url) =>
-      url != null && browserIsLoopback(url) ? url.port : null;
-
   void openFor(BrowserPopup popup, BrowserPage opener) {
+    final BrowserPopup(:relayPort) = popup;
+    final BrowserReach reach = popup.remote ? (port: relayPort) : null;
     _status = BrowserStatus(
       url: Uri.parse('about:blank'),
       wished: popup.url,
-      reach: popup.remote ? (port: popup.relayPort) : null,
+      reach: reach,
+      wishedReach: reach,
     );
     _unloaded = popup.url;
-    _relayPort = opener._relayPort;
+    _relayPort = opener._relayPort == relayPort ? relayPort : null;
     notifyListeners();
   }
 
@@ -503,7 +510,7 @@ class BrowserPage extends ChangeNotifier {
   void openWhenShown(Uri url, {required bool mayRelay, BrowserReach reach}) {
     _limit(url, reach);
     _unloaded = url;
-    _relayPort = mayRelay ? _loopbackPort(url) : null;
+    _relayPort = mayRelay ? loopbackPortOf(url) : null;
     notifyListeners();
   }
 
@@ -518,7 +525,7 @@ class BrowserPage extends ChangeNotifier {
   }
 
   void _limit(Uri? wished, BrowserReach reach) {
-    _status = BrowserStatus(wished: wished, reach: reach);
+    _status = BrowserStatus(wished: wished, reach: reach, wishedReach: reach);
     if (reach != null) {
       unawaited(_call('open the page', () => _engine.limit(reach)));
     }
@@ -549,6 +556,9 @@ class BrowserPage extends ChangeNotifier {
         canGoBack: _status.canGoBack,
         canGoForward: _status.canGoForward,
         reach: _status.reach,
+        wishedReach: person
+            ? _status.reachBroughtTo(url)
+            : _status.addressReach,
       ),
     );
     return _call('load the page', () => _engine.load(url, person: person));
@@ -800,15 +810,17 @@ class BrowserPage extends ChangeNotifier {
       _picking = false;
       _selection = null;
     }
+    final waits = status.wished == null && status.url == null;
     _status = BrowserStatus(
       url: status.url,
-      wished: status.wished ?? (status.url == null ? _status.address : null),
+      wished: waits ? _status.address : status.wished,
       loading: status.loading,
       canGoBack: status.canGoBack,
       canGoForward: status.canGoForward,
       title: status.title,
       failure: status.failure,
       reach: status.reach,
+      wishedReach: waits ? _status.addressReach : status.wishedReach,
     );
     notifyListeners();
     if (finished) {

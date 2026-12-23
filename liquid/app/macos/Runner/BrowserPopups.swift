@@ -10,11 +10,13 @@ struct BrowserPopup: Equatable {
   let url: URL?
   let asking: String?
   let window: NSSize?
+  let reach: LoopbackReach
 
   func arguments(id: Int64, view: Int64) -> [String: Any] {
     var told: [String: Any] = ["id": id, "view": view, "window": window != nil]
     told["url"] = url?.absoluteString
     told["asking"] = asking
+    told["relay"] = reach.port
     return told
   }
 }
@@ -117,7 +119,7 @@ final class BrowserPopupWindow: NSObject, NSWindowDelegate {
     case .status(let status):
       let failure = status.failure.flatMap { $0.code == NSURLErrorCancelled ? nil : $0.reason }
       tell(status.url, title: failure ?? status.title)
-    case .request where view.address == blankPage: window.close()
+    case .request(_, main: true) where view.address == blankPage: window.close()
     case .closed: window.close()
     case .request, .message: break
     }

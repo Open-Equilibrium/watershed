@@ -10,26 +10,52 @@ struct BrowserRecord {
   var reach: LoopbackReach?
   var leaves = false
   var state = State.started
+  var asked = false
   var running = true
+}
+
+private final class Kept: NSObject {
+  let reach: LoopbackReach
+
+  init(_ reach: LoopbackReach) { self.reach = reach }
 }
 
 struct BrowserRecords {
   private(set) var committed: BrowserRecord
   private(set) var pending: BrowserRecord?
+  private(set) var limited = false
+  private let kept = NSMapTable<AnyObject, Kept>(
+    keyOptions: [.weakMemory, .objectPointerPersonality], valueOptions: .strongMemory)
 
   init(address: String? = nil) {
-    committed = BrowserRecord(asker: .page, address: address, reach: .any, running: false)
+    committed = BrowserRecord(asker: .page, address: address, running: false)
   }
 
-  var reach: LoopbackReach { committed.reach ?? .any }
+  var reach: LoopbackReach { committed.reach ?? .none }
 
   var loading: Bool { committed.running || (pending.map { $0.state != .resting } ?? false) }
 
-  func wished(over address: String?) -> String? {
+  func wished(over address: String?) -> BrowserRecord? {
     guard let pending, pending.asker == .person, pending.state != .resting,
       pending.address != address
     else { return nil }
-    return pending.address
+    return pending
+  }
+
+  func reach(of record: BrowserRecord) -> LoopbackReach {
+    record.reach ?? reach(of: record.navigation)
+  }
+
+  func reach(of navigation: AnyObject?) -> LoopbackReach { kept(for: navigation) ?? reach }
+
+  func reach(ofEntry entry: AnyObject?) -> LoopbackReach { kept(for: entry) ?? .none }
+
+  private func kept(for owner: AnyObject?) -> LoopbackReach? {
+    owner.flatMap { kept.object(forKey: $0)?.reach }
+  }
+
+  private func keep(_ reach: LoopbackReach?, for owner: AnyObject?) {
+    if let reach, let owner { kept.setObject(Kept(reach), forKey: owner) }
   }
 
   private func owns(_ navigation: AnyObject?) -> Bool {
@@ -41,19 +67,10 @@ struct BrowserRecords {
     return isSamePage(pending.address, address)
   }
 
-  func reach(of navigation: AnyObject?, to url: URL) -> LoopbackReach {
-    guard let pending, let brought = pending.reach else { return reach }
-    let unnamed = navigation == nil || pending.navigation == nil
-    let own = owns(navigation) || (unnamed && awaits(url.absoluteString))
-    return own ? brought : reach
+  mutating func limit(_ reach: LoopbackReach) {
+    limited = true
+    committed.reach = reach
   }
-
-  func reachBrought(by url: URL) -> LoopbackReach {
-    guard reach != .any else { return .any }
-    return .only(isLoopback(url) ? portOf(url) : nil)
-  }
-
-  mutating func limit(_ reach: LoopbackReach) { committed.reach = reach }
 
   mutating func call(
     _ navigation: AnyObject?, by asker: BrowserRecord.Asker, to address: String?,
@@ -62,44 +79,68 @@ struct BrowserRecords {
     pending = BrowserRecord(
       asker: asker, navigation: navigation, address: address, reach: reach,
       leaves: asker == .person, state: .called)
+    keep(reach, for: navigation)
   }
 
-  mutating func start(_ navigation: AnyObject?, to address: String?, leaves: Bool) {
-    if owns(navigation) || (pending?.navigation == nil && awaits(address)) {
+  mutating func ask(
+    _ navigation: AnyObject?, to address: String?, entry: AnyObject?, returns: Bool
+  ) {
+    if pending?.navigation == nil, awaits(address) {
       pending?.navigation = navigation
+      keep(pending?.reach, for: navigation)
+    }
+    if owns(navigation) {
+      pending?.asked = true
+      return
+    }
+    if pending?.state == .called, pending?.asked == true { pending?.state = .resting }
+    if returns, navigation !== committed.navigation {
+      keep(reach(ofEntry: entry), for: navigation)
+    }
+  }
+
+  mutating func start(_ navigation: AnyObject?, leaves: Bool) {
+    if owns(navigation) {
       pending?.state = .started
     } else if pending?.state != .called {
       pending = BrowserRecord(asker: .page, navigation: navigation, leaves: leaves)
     }
   }
 
-  mutating func commit(_ navigation: AnyObject?, to address: String?) -> Bool {
+  mutating func commit(
+    _ navigation: AnyObject?, to address: String?, entry: AnyObject?, leaves: Bool
+  ) -> Bool {
     let before = committed
+    var made = BrowserRecord(asker: .page, navigation: navigation, leaves: leaves)
     if let pending, owns(navigation) {
-      committed = pending
+      made = pending
       self.pending = nil
-    } else {
-      committed = BrowserRecord(asker: .page, navigation: navigation)
     }
-    committed.reach = committed.reach ?? before.reach
-    committed.address = address
-    return committed.leaves
-      && (committed.asker == .person || originOf(address) != originOf(before.address))
+    made.reach = reach(of: made)
+    made.address = address
+    committed = made
+    if let navigation { kept.removeObject(forKey: navigation) }
+    keep(made.reach, for: entry)
+    return made.leaves
+      && (made.asker == .person || originOf(address) != originOf(before.address))
   }
 
-  mutating func end(_ navigation: AnyObject?) -> Bool {
+  mutating func end(_ navigation: AnyObject?) -> BrowserRecord? {
     if owns(navigation) {
-      pending = nil
-      return true
+      defer { pending = nil }
+      return pending
     }
-    guard let navigation, committed.navigation === navigation else { return false }
+    guard let navigation, committed.navigation === navigation else { return nil }
     committed.running = false
-    return true
+    return committed
   }
 
-  mutating func move(to address: String?) {
-    committed.address = address
+  mutating func move(to address: String?, entry: AnyObject?) {
+    let given = awaits(address) ? pending?.reach : nil
     if awaits(address) { pending?.state = .resting }
+    committed.address = address
+    committed.reach = given ?? kept(for: entry) ?? reach
+    keep(committed.reach, for: entry)
   }
 
   mutating func rest() {

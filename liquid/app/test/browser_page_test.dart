@@ -145,9 +145,9 @@ void main() {
   test('a page another page opened keeps its limit wherever it is made '
       'again', () async {
     for (final (port, reach) in [(5173, (port: 5173)), (null, (port: null))]) {
-      final popup = engine.popup('https://a.dev/')
-        ..remote = true
-        ..relayPort = port;
+      final from = FakeBrowserEngine((_, {finished = false}) {});
+      final popup = from.popup('https://a.dev/', relayPort: port)
+        ..remote = true;
       late FakeBrowserEngine made;
       BrowserPage opened() {
         final opened = BrowserPage(
@@ -175,7 +175,11 @@ void main() {
       await revived.load(docs, person: false);
       expect(revived.memo.reach, reach);
       final copy = opened()
-        ..openWhenShown(docs, mayRelay: false, reach: first.status.reach);
+        ..openWhenShown(
+          docs,
+          mayRelay: false,
+          reach: first.status.addressReach,
+        );
       expect((made.reach, copy.memo.reach), (reach, reach));
     }
     final own = engine.popup('https://a.dev/');
@@ -183,6 +187,59 @@ void main() {
       ..openFor(own, page);
     addTearDown(local.dispose);
     expect(local.memo.reach, isNull);
+  });
+
+  test('a page is kept and copied with the port of the address it shows, '
+      'wherever its load stands', () async {
+    final typed = Uri.parse('http://localhost:9200/');
+    late FakeBrowserEngine made;
+    BrowserPage opened(BrowserReach reach) {
+      final opened = BrowserPage(
+        (report, _) => made = FakeBrowserEngine(report)..commits = false,
+      )..openWhenShown(landed, mayRelay: false, reach: reach);
+      addTearDown(opened.dispose);
+      return opened;
+    }
+
+    for (final (at, address, own, brought) in [
+      (docs, typed, (port: null), (port: 9200)),
+      (docs, landed, (port: 3000), (port: null)),
+      (docs, typed, null, null),
+    ]) {
+      final limited = opened(own);
+      expect((limited.memo.url, limited.memo.reach), (landed, own));
+      void shows(Uri url, BrowserReach reach, String when) => expect(
+        (limited.memo.url, limited.memo.reach, limited.status.addressReach),
+        (url, reach, reach),
+        reason: when,
+      );
+
+      await limited.load(at, person: false);
+      made.navigated(BrowserStatus(url: at));
+      shows(at, own, 'its own page');
+      limited.wish(address);
+      shows(address, brought, 'before the relay is there');
+      await limited.load(address, person: true);
+      shows(address, brought, 'before the engine answers');
+      made.navigated(
+        BrowserStatus(
+          url: at,
+          wished: address,
+          wishedReach: brought,
+          loading: true,
+        ),
+      );
+      shows(address, brought, 'while it loads');
+      made.failed(address, code: -1004, wishedReach: brought);
+      shows(address, brought, 'after it failed');
+      made.navigated(BrowserStatus(url: at));
+      shows(at, own, 'back on the page');
+
+      final fresh = opened(own);
+      await fresh.load(address, person: true);
+      made.navigated(const BrowserStatus());
+      expect((fresh.memo.url, fresh.memo.reach), (address, brought));
+    }
   });
 
   test('a load that fails ends loading', () async {

@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:liquid/src/browser/browser_address.dart';
 import 'package:liquid/src/browser/browser_engine.dart';
 import 'package:liquid/src/browser/browser_failure.dart';
 import 'package:liquid/src/browser/browser_pick.dart';
@@ -16,6 +17,7 @@ class FakeBrowserEngine implements BrowserEngine {
   final loads = <Uri>[];
   final byPerson = <bool>[];
   BrowserReach reach;
+  int? _port;
   var commits = true;
   Uri? _shown;
   Uri? _drawn;
@@ -60,6 +62,7 @@ class FakeBrowserEngine implements BrowserEngine {
   Future<void> load(Uri url, {required bool person}) async {
     loads.add(_shown = url);
     byPerson.add(person);
+    if (person || reach == null) _port = loopbackPortOf(url);
     if (!commits) return;
     scheduleMicrotask(() => navigated(BrowserStatus(url: url, loading: true)));
   }
@@ -143,11 +146,17 @@ class FakeBrowserEngine implements BrowserEngine {
   @override
   var windows = 0;
 
-  BrowserPopup popup(String? url, {String? asking, bool window = false}) {
+  BrowserPopup popup(
+    String? url, {
+    String? asking,
+    bool window = false,
+    int? relayPort,
+  }) {
     final popup = BrowserPopup(
       url: url == null ? null : Uri.parse(url),
       asking: asking == null ? _shown : Uri.parse(asking),
       window: window,
+      relayPort: relayPort ?? _port,
       engine: made ?? FakeBrowserEngine.new,
     );
     ask(popup);
@@ -222,17 +231,24 @@ class FakeBrowserEngine implements BrowserEngine {
     title: status.title,
     failure: status.failure,
     reach: reach,
+    wishedReach: status.wishedReach,
   );
 
   void finished(BrowserStatus status) =>
       report(_limited(status), finished: true);
 
-  void failed(Uri url, {required int code, String description = ''}) => report(
+  void failed(
+    Uri url, {
+    required int code,
+    String description = '',
+    BrowserReach wishedReach,
+  }) => report(
     BrowserStatus(
       url: _drawn,
       wished: url,
       failure: browserFailureOf(code, description),
       reach: reach,
+      wishedReach: wishedReach,
     ),
     finished: true,
   );
