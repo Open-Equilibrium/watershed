@@ -226,12 +226,22 @@ void main() {
   testWidgets('the header leads to the place to write', (tester) async {
     final kit = CommentKit();
     await kit.showTickets(tester);
+    final page = kit.pageOf('t1');
+    for (var at = 0; at < 40; at++) {
+      kit.comment(page, 'Comment $at');
+    }
     await kit.openRow(tester, 't1');
     await tester.tap(find.byTooltip('Go to the comments'));
-    await tester.pumpAndSettle();
-    expect(
-      tester.widget<TextField>(_inBox(_write)).focusNode!.hasFocus,
-      isTrue,
+    final field = find.descendant(
+      of: find.byKey(const Key('write comment'), skipOffstage: false),
+      matching: find.byType(TextField, skipOffstage: false),
+      skipOffstage: false,
     );
+    bool writes() => tester.widget<TextField>(field).focusNode!.hasFocus;
+    await tester.pump();
+    expect(writes(), isTrue);
+    await tester.pumpAndSettle();
+    expect(writes(), isTrue);
+    expect(_inBox(_write).hitTestable(), findsOneWidget);
   });
 }

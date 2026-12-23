@@ -391,10 +391,17 @@ class _WorkspacePageState() extends State<WorkspacePage> {
     }
   }
 
-  Future<void> _toComments() async {
+  void _toComments() {
     final comments = _comments;
-    if (comments != null && await _toHeading(comments)) {
-      comments.writing.requestFocus();
+    if (comments == null) return;
+    comments.writing.requestFocus();
+    unawaited(_showWriting(comments));
+  }
+
+  Future<void> _showWriting(PageComments comments) async {
+    if (!await _toHeading(comments)) return;
+    if (comments.writing.context case final box? when box.mounted) {
+      await Scrollable.ensureVisible(box, alignmentPolicy: .keepVisibleAtEnd);
     }
   }
 
