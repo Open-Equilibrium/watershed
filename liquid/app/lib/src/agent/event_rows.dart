@@ -136,7 +136,7 @@ class const EventRow({
   super.key,
   required final SessionState state,
   required final ItemView item,
-  required final void Function(String thread, [SideThreadIntent? intent])
+  required final void Function(String thread, [SideThreadIntent? intent])?
   onOpenThread,
   final VoidCallback? onRetry,
 }) extends StatefulWidget {
@@ -159,13 +159,11 @@ class _EventRowState() extends State<EventRow> {
       if (event == null) return const SizedBox.shrink();
       final state = widget.state;
       return switch (event) {
-        BridgeChatEvent(:final request?) => HandoffRequestCard(
-          state: state,
-          event: event,
-          request: request,
-        ),
+        BridgeChatEvent(:final request?) when !state.thread.readOnly =>
+          HandoffRequestCard(state: state, event: event, request: request),
         BridgeChatEvent(:final link?)
-            when !state.dismissedLinks.value.contains(link) =>
+            when !state.thread.readOnly &&
+                !state.dismissedLinks.value.contains(link) =>
           LinkRequestCard(state: state, event: event, request: link),
         _ => _row(context, event),
       };
@@ -178,7 +176,8 @@ class _EventRowState() extends State<EventRow> {
     final small = smallStyle(ws.textMuted);
     final failed = event.state == .failed;
     final note = _note(event)?.trim() ?? '';
-    final action = _action(event);
+    final openThread = widget.onOpenThread;
+    final action = openThread == null ? null : _action(event);
     final label = eventLabel(event);
     final color = failed ? ws.danger : null;
     return WorkLine(
@@ -219,11 +218,11 @@ class _EventRowState() extends State<EventRow> {
             excludeSemantics: action.spoken != action.shown,
             child: SideThreadTrigger(
               onOpen: event.kind == .subagent
-                  ? (intent) => widget.onOpenThread(event.thread!, intent)
+                  ? (intent) => openThread!(event.thread!, intent)
                   : null,
               builder: (context, open) => GhostButton(
                 label: action.shown,
-                onPressed: open ?? () => widget.onOpenThread(event.thread!),
+                onPressed: open ?? () => openThread!(event.thread!),
               ),
             ),
           ),

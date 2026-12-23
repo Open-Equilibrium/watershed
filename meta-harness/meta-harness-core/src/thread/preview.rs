@@ -54,6 +54,15 @@ pub enum BrowserViewport {
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, Default, PartialEq)]
 #[serde(rename_all = "camelCase")]
+pub struct BrowserLook {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub color_scheme: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub zoom_factor: Option<f64>,
+}
+
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, Default, PartialEq)]
+#[serde(rename_all = "camelCase")]
 pub struct BrowserAdjust {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub color_scheme: Option<String>,
@@ -190,8 +199,11 @@ impl Thread {
         &self,
         url: Option<&str>,
         viewport: Option<&BrowserViewport>,
+        look: &BrowserLook,
     ) -> Result<ServerBrowserTab, String> {
-        let mut input = json!({"threadId": self.id, "runtime": "server"});
+        let mut input = json!(look);
+        input["threadId"] = json!(self.id);
+        input["runtime"] = json!("server");
         if let Some(url) = url {
             input["url"] = json!(url);
         }

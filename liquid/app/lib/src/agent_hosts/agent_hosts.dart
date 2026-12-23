@@ -1,16 +1,17 @@
 import 'dart:async';
-import 'dart:io';
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter_rust_bridge/flutter_rust_bridge.dart';
 
 import '../rust/api/capabilities.dart';
 import '../rust/api/github.dart';
 import '../rust/api/hosts.dart';
 import '../rust/api/thread_tools.dart';
 import '../settings_file.dart';
+import '../text.dart';
 import '../workspace/workspace_switcher.dart' show unnamedWorkspace;
 import '../workspace/workspaces.dart';
+
+export '../text.dart' show messageOf;
 
 const thisMacName = 'This Mac';
 
@@ -62,10 +63,16 @@ class const SavedAgentHost({
   };
 }
 
+List<String?> pinnedFirst(Iterable<String?> addresses, Set<String?> pinned) => [
+  ...addresses.where(pinned.contains),
+  ...addresses.where((address) => !pinned.contains(address)),
+];
+
 @immutable
 class const AgentHostsSettings([
   final List<SavedAgentHost> hosts = const [],
   final Map<String, String> areas = const {},
+  final Set<String?> pinned = const {},
 ]) {
   factory AgentHostsSettings.fromJson(Map<String, Object?> json) {
     final hosts = json['hosts'];
@@ -80,6 +87,11 @@ class const AgentHostsSettings([
           for (final MapEntry(:key, :value) in areas.entries)
             if (value is String) key: value,
       },
+      {
+        if (json['pinned'] case final List<Object?> pinned)
+          for (final address in pinned)
+            if (address is String?) address,
+      },
     );
   }
 
@@ -90,29 +102,47 @@ class const AgentHostsSettings([
       hosts.where((host) => host.active).firstOrNull?.address;
 
   AgentHostsSettings added(SavedAgentHost host) =>
-      AgentHostsSettings([...hosts, host], areas);
+      AgentHostsSettings([...hosts, host], areas, pinned);
 
-  AgentHostsSettings without(String address) => AgentHostsSettings([
-    for (final host in hosts)
-      if (host.address != address) host,
-  ], areas);
+  AgentHostsSettings without(String address) => AgentHostsSettings(
+    [
+      for (final host in hosts)
+        if (host.address != address) host,
+    ],
+    areas,
+    {...pinned}..remove(address),
+  );
 
-  AgentHostsSettings withActive(String? address) => AgentHostsSettings([
-    for (final host in hosts) host.copyWith(active: host.address == address),
-  ], areas);
+  AgentHostsSettings withPin(String? address, {required bool pinned}) =>
+      AgentHostsSettings(hosts, areas, {
+        for (final other in this.pinned)
+          if (other != address) other,
+        if (pinned) address,
+      });
+
+  AgentHostsSettings withActive(String? address) => AgentHostsSettings(
+    [for (final host in hosts) host.copyWith(active: host.address == address)],
+    areas,
+    pinned,
+  );
 
   AgentHostsSettings withFollows(String address, BridgeFollows follows) =>
-      AgentHostsSettings([
-        for (final host in hosts)
-          host.address == address ? host.copyWith(follows: follows) : host,
-      ], areas);
+      AgentHostsSettings(
+        [
+          for (final host in hosts)
+            host.address == address ? host.copyWith(follows: follows) : host,
+        ],
+        areas,
+        pinned,
+      );
 
   AgentHostsSettings withArea(String dir, String area) =>
-      AgentHostsSettings(hosts, {...areas, dir: area});
+      AgentHostsSettings(hosts, {...areas, dir: area}, pinned);
 
   Map<String, Object?> toJson() => {
     'hosts': [for (final host in hosts) host.toJson()],
     if (areas.isNotEmpty) 'areas': areas,
+    if (pinned.isNotEmpty) 'pinned': [...pinned],
   };
 }
 
@@ -141,15 +171,6 @@ class RustAgentHostBridge({final String? home}) implements AgentHostBridge {
 class const AgentHostsError(final String message) implements Exception {
   @override
   String toString() => message;
-}
-
-String messageOf(Object error) {
-  final text = switch (error) {
-    AnyhowException() => error.message,
-    FileSystemException() => error.message,
-    _ => '$error',
-  };
-  return text.endsWith('.') ? text : '$text.';
 }
 
 String hostProblem(String? address, Object error) => address == null
@@ -182,6 +203,7 @@ class const CapabilitiesResult(
   final String? message,
   final VoidCallback? retry,
   final VoidCallback? apply,
+  final VoidCallback? addSets,
 });
 
 abstract interface class AgentHostLinks() {
@@ -383,6 +405,9 @@ class AgentHostsController({
       }
     }
   }
+
+  Future<void> pin(String? address, {required bool pinned}) =>
+      _write((current) => current.withPin(address, pinned: pinned));
 
   Future<void> rememberArea(String dir, String area) async {
     if (value.areas[dir] == area) return;

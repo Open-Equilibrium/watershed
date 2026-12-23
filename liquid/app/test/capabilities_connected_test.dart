@@ -155,6 +155,24 @@ void main() {
     expect(kit.links.applied, contains(null));
   });
 
+  testWidgets('Start empty on the first open leaves the hosts as they are and '
+      'opens the Area for new items', (tester) async {
+    await show(
+      tester,
+      seed: false,
+      macBlocks: {github: before},
+      buildBlocks: {github: '{"command":"gh2"}'},
+    );
+    await tester.tap(find.text('Start empty'));
+    await settle(tester);
+
+    expect(kit.connected.sync.firstOpen, isNull);
+    expect(find.text('Start empty'), findsNothing);
+    expect(kit.api.mcp, isEmpty);
+    expect(kit.links.hosts[null]!.blocks[github], before);
+    expect(inSidebar('github'), findsOneWidget);
+  });
+
   testWidgets('a skill’s Page and other files say why the skill waits, '
       'naming the file that holds it', (tester) async {
     await show(tester);
