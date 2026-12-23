@@ -208,7 +208,7 @@ final class TextShaper(final AppInk ink) {
         );
       }();
 
-  static double _share(double part) => (part * 1e5).roundToDouble() / 1e5;
+  static double _share(double part) => (part * 65536).roundToDouble() / 65536;
 
   Metrics _metricsOf(
     CssStyle style, {

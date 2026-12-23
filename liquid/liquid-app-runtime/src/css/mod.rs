@@ -1,4 +1,5 @@
 mod assets;
+mod body;
 mod cascade;
 mod colour;
 mod colour_space;
@@ -39,6 +40,7 @@ mod tests;
 use serde_json::{Map, Value};
 
 pub use assets::{check as check_asset, is_asset};
+pub use body::part as part_body;
 #[cfg(test)]
 pub use cascade::style;
 pub use cascade::{Surroundings, page, style_after, style_alone};

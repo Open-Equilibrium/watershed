@@ -632,7 +632,9 @@ final class LinePlacer(
     } else {
       _x += wide;
     }
-    if (piece.style.lineHeight == null && unit.to > unit.from) {
+    if (piece.style.lineHeight == null &&
+        !piece.style.reads &&
+        unit.to > unit.from) {
       var shaped = shaper.shape(piece.text, piece.style);
       if (shaped.mixed) {
         final own = piece.text.substring(unit.from, unit.to);

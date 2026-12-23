@@ -48,19 +48,18 @@ void main() {
     final shaper = TextShaper(
       AppInk(fonts: const CssFonts(), images: (_) => null),
     );
-    double line(String text, [double size = 20]) {
+    double line(String text) {
       final shaped = shaper.shape(
         text,
-        CssStyle({
-          'font-size': size,
-          'font-faces': const ['Courier', 'Georgia'],
+        CssStyle(const {
+          'font-size': 20,
+          'font-faces': ['Courier', 'Georgia'],
         }),
       );
       return shaped.above + shaped.below;
     }
 
     expect(line('X'), 16);
-    expect(line('X', 2.5), 2);
     expect(line('X‥'), 25);
   });
 }

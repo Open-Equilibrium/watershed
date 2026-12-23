@@ -137,6 +137,7 @@ impl Look {
         moves: Option<(&mut Moves, f64)>,
     ) -> Result<Value, AppError> {
         let mut tree = css::style_after(&self.styles, tree, around, moves)?;
+        css::part_body(&mut tree);
         let (mut used, mut nodes) = (Map::new(), 0);
         for url in urls(&tree) {
             self.file(url)?;

@@ -47,7 +47,10 @@ List<Shown> shownOf(Scene scene, Map<String, Object?> tree) {
     }
   }
 
-  visit(tree['children']);
+  visit(switch (tree['children']) {
+    [{'type': 'body', 'children': final Object inner}] => inner,
+    final own => own,
+  });
   return made;
 }
 

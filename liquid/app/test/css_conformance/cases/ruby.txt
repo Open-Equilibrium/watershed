@@ -165,3 +165,11 @@
 <div className="page">
 <p className="w">Take <ruby>word<rt>up</rt></ruby><ruby>word<rt>up</rt></ruby><ruby>word<rt>up</rt></ruby>, <ruby>word<rt>up</rt></ruby>. End</p>
 </div>
+
+=== readings-in-a-font-with-a-gap
+@font-face { font-family: Near; src: url("./ahem-rtl.ttf"); unicode-range: U+61-6d, U+20; }
+@font-face { font-family: Gap; src: url("./ahem-rtl.ttf"); line-gap-override: 60%; }
+@font-face { font-family: Tall; src: url("./ahem-rtl.ttf"); ascent-override: 130%; }
+.page { font: 16px Near, Gap; } p { margin: 0 0 9px; } .t { font-family: Near, Tall; } .g { font-family: Gap; }
+---
+<div className="page"><p>a <ruby>abc<rt>xyz</rt></ruby> b</p><p>a <ruby>abc<rt>abc</rt></ruby> b</p><p className="t">a <ruby>abc<rt>xyz</rt></ruby> b</p><p className="g">a <ruby>abc<rt>xyz</rt></ruby> b</p></div>
