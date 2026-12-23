@@ -114,7 +114,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => 2111621818;
+  int get rustContentHash => 864697091;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -2538,8 +2538,7 @@ abstract class RustLibApi extends BaseApi {
     required String query,
   });
 
-  Future<List<BridgeTemplateAutomation>>
-  crateApiReplicaLiquidWorkspaceTemplateAutomations({
+  Future<BridgeTemplateAlong> crateApiReplicaLiquidWorkspaceTemplateAlong({
     required LiquidWorkspace that,
     required String page,
     required BridgeCopied copied,
@@ -20260,8 +20259,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
-  Future<List<BridgeTemplateAutomation>>
-  crateApiReplicaLiquidWorkspaceTemplateAutomations({
+  Future<BridgeTemplateAlong> crateApiReplicaLiquidWorkspaceTemplateAlong({
     required LiquidWorkspace that,
     required String page,
     required BridgeCopied copied,
@@ -20284,20 +20282,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           );
         },
         codec: SseCodec(
-          decodeSuccessData: sse_decode_list_bridge_template_automation,
+          decodeSuccessData: sse_decode_bridge_template_along,
           decodeErrorData: sse_decode_String,
         ),
-        constMeta: kCrateApiReplicaLiquidWorkspaceTemplateAutomationsConstMeta,
+        constMeta: kCrateApiReplicaLiquidWorkspaceTemplateAlongConstMeta,
         argValues: [that, page, copied],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta
-  get kCrateApiReplicaLiquidWorkspaceTemplateAutomationsConstMeta =>
+  TaskConstMeta get kCrateApiReplicaLiquidWorkspaceTemplateAlongConstMeta =>
       const TaskConstMeta(
-        debugName: "LiquidWorkspace_template_automations",
+        debugName: "LiquidWorkspace_template_along",
         argNames: ["that", "page", "copied"],
       );
 
@@ -29489,16 +29486,27 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  BridgeTemplateAlong dco_decode_bridge_template_along(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 2)
+      throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
+    return BridgeTemplateAlong(
+      automations: dco_decode_list_bridge_template_automation(arr[0]),
+      templates: dco_decode_list_String(arr[1]),
+    );
+  }
+
+  @protected
   BridgeTemplateAutomation dco_decode_bridge_template_automation(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 4)
-      throw Exception('unexpected arr length: expect 4 but see ${arr.length}');
+    if (arr.length != 3)
+      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
     return BridgeTemplateAutomation(
       name: dco_decode_String(arr[0]),
-      brings: dco_decode_list_String(arr[1]),
-      staysFor: dco_decode_opt_String(arr[2]),
-      forRows: dco_decode_bool(arr[3]),
+      staysFor: dco_decode_opt_String(arr[1]),
+      forRows: dco_decode_bool(arr[2]),
     );
   }
 
@@ -43138,17 +43146,30 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  BridgeTemplateAlong sse_decode_bridge_template_along(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_automations = sse_decode_list_bridge_template_automation(
+      deserializer,
+    );
+    var var_templates = sse_decode_list_String(deserializer);
+    return BridgeTemplateAlong(
+      automations: var_automations,
+      templates: var_templates,
+    );
+  }
+
+  @protected
   BridgeTemplateAutomation sse_decode_bridge_template_automation(
     SseDeserializer deserializer,
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_name = sse_decode_String(deserializer);
-    var var_brings = sse_decode_list_String(deserializer);
     var var_staysFor = sse_decode_opt_String(deserializer);
     var var_forRows = sse_decode_bool(deserializer);
     return BridgeTemplateAutomation(
       name: var_name,
-      brings: var_brings,
       staysFor: var_staysFor,
       forRows: var_forRows,
     );
@@ -58092,13 +58113,22 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_bridge_template_along(
+    BridgeTemplateAlong self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_list_bridge_template_automation(self.automations, serializer);
+    sse_encode_list_String(self.templates, serializer);
+  }
+
+  @protected
   void sse_encode_bridge_template_automation(
     BridgeTemplateAutomation self,
     SseSerializer serializer,
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_String(self.name, serializer);
-    sse_encode_list_String(self.brings, serializer);
     sse_encode_opt_String(self.staysFor, serializer);
     sse_encode_bool(self.forRows, serializer);
   }
@@ -67415,10 +67445,10 @@ class LiquidWorkspaceImpl extends RustOpaque implements LiquidWorkspace {
     query: query,
   );
 
-  Future<List<BridgeTemplateAutomation>> templateAutomations({
+  Future<BridgeTemplateAlong> templateAlong({
     required String page,
     required BridgeCopied copied,
-  }) => RustLib.instance.api.crateApiReplicaLiquidWorkspaceTemplateAutomations(
+  }) => RustLib.instance.api.crateApiReplicaLiquidWorkspaceTemplateAlong(
     that: this,
     page: page,
     copied: copied,

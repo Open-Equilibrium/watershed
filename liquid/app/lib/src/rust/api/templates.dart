@@ -8,7 +8,7 @@ import 'database.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
 
 class BridgeCopied {
   final bool pages;
@@ -134,22 +134,40 @@ class BridgePreviewView {
           by == other.by;
 }
 
+class BridgeTemplateAlong {
+  final List<BridgeTemplateAutomation> automations;
+  final List<String> templates;
+
+  const BridgeTemplateAlong({
+    required this.automations,
+    required this.templates,
+  });
+
+  @override
+  int get hashCode => automations.hashCode ^ templates.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeTemplateAlong &&
+          runtimeType == other.runtimeType &&
+          automations == other.automations &&
+          templates == other.templates;
+}
+
 class BridgeTemplateAutomation {
   final String name;
-  final List<String> brings;
   final String? staysFor;
   final bool forRows;
 
   const BridgeTemplateAutomation({
     required this.name,
-    required this.brings,
     this.staysFor,
     required this.forRows,
   });
 
   @override
-  int get hashCode =>
-      name.hashCode ^ brings.hashCode ^ staysFor.hashCode ^ forRows.hashCode;
+  int get hashCode => name.hashCode ^ staysFor.hashCode ^ forRows.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -157,7 +175,6 @@ class BridgeTemplateAutomation {
       other is BridgeTemplateAutomation &&
           runtimeType == other.runtimeType &&
           name == other.name &&
-          brings == other.brings &&
           staysFor == other.staysFor &&
           forRows == other.forRows;
 }
