@@ -1,14 +1,18 @@
 #![allow(clippy::unwrap_used)]
 
+#[path = "common/before.rs"]
+mod before;
 mod common;
 
 use std::collections::BTreeMap;
 
+use automerge::transaction::Transactable;
+use automerge::{AutoCommit, ObjType, ROOT};
 use common::*;
 use liquid_core::{
     Actor, AgentProfileId, Allows, AppCall, Assign, Assignee, AutomationSetup, BlockId, Cell,
     Created, Document, Error, FieldKind, Found, Grant, Mutation, NamedAgent, Origin, PageId,
-    Permission, PersonId, Purge, Sensitive, Step, Store, Target, Trigger,
+    Permission, PersonId, Purge, Sensitive, Step, Store, Target, Trigger, Write,
 };
 use serde_json::{Value, json};
 
@@ -344,6 +348,83 @@ fn an_old_draft_step_is_not_reverted_over_a_newer_draft() {
     assert_eq!(files(&mut w).as_deref(), Some("old"));
     w.revert(&owner(), &[old]).unwrap();
     assert_eq!(files(&mut w), None);
+}
+
+#[test]
+fn the_drafts_two_devices_start_at_once_both_stay() {
+    let (mut w, area, page) = app_workspace();
+    let (app, _) = create_app(&mut w, &page, HABITS);
+    let mut documents = vec![
+        Document::App(app.clone()),
+        Document::Workspace,
+        Document::Area(area),
+        Document::Page(page.clone()),
+    ];
+    let tables = w.tables().unwrap().into_iter();
+    documents.extend(tables.map(|table| Document::Table(table.id)));
+    let mut start = w.into_store();
+    let mut held: Vec<(Document, Vec<u8>)> = documents
+        .into_iter()
+        .map(|document| {
+            let bytes = start.chunks(&document).unwrap().concat();
+            (document, bytes)
+        })
+        .collect();
+    for text in ["here", "there"] {
+        let mut device = Workspace::open(start.clone()).unwrap();
+        draft_file(&mut device, &page, &app, "notes.ts", text);
+        let mut store = device.into_store();
+        let made = store.chunks(&held[0].0).unwrap().concat();
+        held[0].1.extend(made);
+    }
+    let mut w = Workspace::open(liquid_core::MemoryStore::holding(held)).unwrap();
+    run_apps(&mut w);
+    let draft = |w: &mut Workspace| w.app_summary(&page, &app).unwrap().draft;
+    let mut texts = Vec::new();
+    for _ in 0..2 {
+        texts.push(draft(&mut w).unwrap().files["notes.ts"].clone());
+        let discard = Mutation::DiscardAppDraft {
+            page: page.clone(),
+            block: app.clone(),
+        };
+        apply(&mut w, discard).unwrap();
+    }
+    texts.sort();
+    assert_eq!(texts, ["here", "there"]);
+    assert_eq!(draft(&mut w), None);
+}
+
+#[test]
+fn a_draft_from_before_moves_over_with_its_first_change_and_undo_brings_it_back() {
+    let (mut w, _, page) = app_workspace();
+    let (app, _) = create_app(&mut w, &page, HABITS);
+    let document = Document::App(app.clone());
+    let mut store = w.into_store();
+    let bytes = store.chunks(&document).unwrap().concat();
+    let mut doc = AutoCommit::load(&before::from_before(&bytes, &["drafts"])).unwrap();
+    let draft = doc.put_object(ROOT, "draft", ObjType::Map).unwrap();
+    let files = doc.put_object(&draft, "files", ObjType::Map).unwrap();
+    for (path, text) in [("app.ts", HABITS), ("notes.ts", "old")] {
+        let file = doc.put_object(&files, path, ObjType::Text).unwrap();
+        doc.splice_text(&file, 0, 0, text).unwrap();
+    }
+    let snapshot = doc.save();
+    store
+        .migrate(&[Write::Replace { document, snapshot }])
+        .unwrap();
+    let mut w = Workspace::open(store).unwrap();
+    run_apps(&mut w);
+    let paths = |w: &mut Workspace| -> Vec<String> {
+        let draft = w.app_summary(&page, &app).unwrap().draft.unwrap();
+        draft.files.into_keys().collect()
+    };
+    assert_eq!(paths(&mut w), ["app.ts", "notes.ts"]);
+    draft_file(&mut w, &page, &app, "other.ts", "new");
+    assert_eq!(paths(&mut w), ["app.ts", "notes.ts", "other.ts"]);
+    w.undo(&owner()).unwrap().unwrap();
+    assert_eq!(paths(&mut w), ["app.ts", "notes.ts"]);
+    w.redo(&owner()).unwrap().unwrap();
+    assert_eq!(paths(&mut w), ["app.ts", "notes.ts", "other.ts"]);
 }
 
 fn apply_draft(

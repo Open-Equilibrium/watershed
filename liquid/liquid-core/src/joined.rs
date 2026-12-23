@@ -1,12 +1,12 @@
 use std::collections::{HashMap, HashSet};
+use std::ops::Range;
 use std::sync::Arc;
 
 use automerge::transaction::Transactable;
-use automerge::{AutoCommit, ObjId, ObjType, ReadDoc, ScalarValueRef, ValueRef};
+use automerge::{AutoCommit, ChangeHash, ObjId, ReadDoc, ScalarValueRef, ValueRef};
 use serde::{Deserialize, Serialize};
 
 use crate::database::{Database, Field, NumberFormat, SelectOption};
-use crate::model;
 use crate::template::Names;
 use crate::{BlockId, Error, FieldId, FieldKind, Formula, OptionId, Place, RowId};
 
@@ -20,7 +20,7 @@ const SHOWN: &str = "shown";
 const VALUES: &str = "values";
 const RANKS: &str = "ranks";
 
-const MAPS: [&str; 7] = [TABLES, FIELDS, OPTIONS, NAMES, SHOWN, VALUES, RANKS];
+const GROUPS: [&str; 7] = [TABLES, FIELDS, OPTIONS, NAMES, SHOWN, VALUES, RANKS];
 
 const TABLE_COLUMN: &str = "00000000000000000000000000000001";
 const TABLE_NAME: &str = "Table";
@@ -278,17 +278,27 @@ pub(crate) fn plain(name: &str) -> String {
 }
 
 fn strings(doc: &AutoCommit, view: &ObjId, name: &str) -> Vec<(String, String)> {
-    let Some(map) = model::child(doc, view, name) else {
-        return Vec::new();
-    };
-    doc.map_range(&map, ..)
+    doc.map_range(view, within(name))
         .filter_map(|item| match item.value {
             ValueRef::Scalar(ScalarValueRef::Str(value)) => {
-                Some((item.key.to_string(), value.to_string()))
+                Some((item.key.split_once('/')?.1.to_owned(), value.to_string()))
             }
             _ => None,
         })
         .collect()
+}
+
+fn within(name: &str) -> Range<String> {
+    format!("{name}/")..format!("{name}0")
+}
+
+pub(crate) fn tables_at(
+    doc: &AutoCommit,
+    view: &ObjId,
+    at: &[ChangeHash],
+) -> impl Iterator<Item = String> {
+    doc.map_range_at(view, within(TABLES), at)
+        .filter_map(|item| Some(item.key.split_once('/')?.1.to_owned()))
 }
 
 pub(crate) fn read(doc: &AutoCommit, view: &ObjId) -> Option<Joined> {
@@ -339,19 +349,15 @@ fn put(
     before: &HashMap<String, String>,
     after: &HashMap<String, String>,
 ) -> Result<(), Error> {
-    let map = match model::child(doc, view, name) {
-        Some(map) => map,
-        None => doc.put_object(view, name, ObjType::Map)?,
-    };
     let mut keys: Vec<&String> = before.keys().chain(after.keys()).collect();
     keys.sort();
     keys.dedup();
     for key in keys {
         match after.get(key) {
             Some(value) if before.get(key) != Some(value) => {
-                doc.put(&map, key.as_str(), value.as_str())?;
+                doc.put(view, format!("{name}/{key}"), value.as_str())?;
             }
-            None => doc.delete(&map, key.as_str())?,
+            None => doc.delete(view, format!("{name}/{key}"))?,
             _ => {}
         }
     }
@@ -441,12 +447,9 @@ pub(crate) fn write(
 }
 
 pub(crate) fn clear(doc: &mut AutoCommit, view: &ObjId) -> Result<(), Error> {
-    for name in MAPS {
-        let Some(map) = model::child(doc, view, name) else {
-            continue;
-        };
+    for name in GROUPS {
         for (key, _) in strings(doc, view, name) {
-            doc.delete(&map, key.as_str())?;
+            doc.delete(view, format!("{name}/{key}"))?;
         }
     }
     Ok(())

@@ -5,6 +5,7 @@ use automerge::transaction::{CommitOptions, Transactable};
 use automerge::{AutoCommit, ROOT, ReadDoc, ScalarValue};
 
 use crate::model::{self, APPS, AREAS, NAME, PAGES, TABLES};
+use crate::root_map;
 use crate::source::SOURCES;
 use crate::store::{Store, Write};
 use crate::workspace::{Recorded, header};
@@ -329,7 +330,7 @@ impl<S: Store> Workspace<S> {
                 if self
                     .docs
                     .get(&Document::Page(page.clone()))
-                    .is_some_and(|loaded| loaded.begun.is_some())
+                    .is_some_and(|loaded| loaded.chunks == 0)
                 {
                     return Err(Error::NoChange);
                 }
@@ -486,11 +487,19 @@ impl<S: Store> Workspace<S> {
             self.docs.remove(gone);
         }
         for kept in rebuilt {
-            let mut fresh = model::document(&self.device);
+            let mut fresh = match &kept {
+                Document::Page(page) if self.row_of(page)?.is_some() => {
+                    self.unwritten_row_page(page)?.doc
+                }
+                _ => root_map::document(root_map::names(&kept), &self.device),
+            };
             let doc = self.doc(&kept)?;
             patch::rebuild(doc, &mut fresh)?;
-            let options = CommitOptions::default().with_message(message.clone());
-            let made = fresh.commit_with(options).ok_or(Error::NoChange)?;
+            let options = || CommitOptions::default().with_message(message.clone());
+            let made = match fresh.commit_with(options()) {
+                Some(made) => made,
+                None => fresh.empty_change(options()),
+            };
             let snapshot = fresh.save();
             let bytes = snapshot.len();
             action.changes.push((kept.clone(), made));

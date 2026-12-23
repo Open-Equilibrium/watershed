@@ -64,10 +64,7 @@ pub(crate) fn switch(
     if holds(doc, set, key, id) == on {
         return Ok(());
     }
-    let members = match model::child(doc, set, key) {
-        Some(members) => members,
-        None => doc.put_object(set, key, ObjType::Map)?,
-    };
+    let members = model::child(doc, set, key).ok_or(Error::NotFound)?;
     if on {
         doc.put(&members, id, true)?;
     } else {
@@ -182,12 +179,11 @@ impl<S: Store> Workspace<S> {
             return Ok(());
         };
         let document = Document::Area(area);
-        if model::child(self.doc(&document)?, &ROOT, SETS.map).is_some() {
+        if !self.lacks(&document, SETS.map)? {
             return Ok(());
         }
         let content = self.content()?;
         let doc = self.doc(&document)?;
-        model::ensure_map(doc, SETS.map)?;
         let made = everyday(doc, &content);
         let snapshot = doc.save();
         self.docs.remove(&document);
@@ -198,8 +194,8 @@ impl<S: Store> Workspace<S> {
     pub(crate) fn never_had_a_set(&mut self) -> Result<bool, Error> {
         let content = self.content()?;
         let doc = self.doc(&Document::Area(content.area))?;
-        let sets = model::child(doc, &ROOT, SETS.map);
-        Ok(content.items.is_empty() && sets.is_none_or(|sets| doc.length(&sets) == 0))
+        let sets = model::top(doc, SETS.map)?;
+        Ok(content.items.is_empty() && doc.length(&sets) == 0)
     }
 
     pub fn capabilities_untouched(&mut self) -> Result<bool, Error> {

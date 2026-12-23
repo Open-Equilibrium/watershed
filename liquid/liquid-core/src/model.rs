@@ -190,13 +190,6 @@ pub(crate) fn has_all(doc: &AutoCommit, heads: &[automerge::ChangeHash]) -> bool
         .all(|hash| doc.get_change_by_hash(hash).is_some())
 }
 
-pub(crate) fn create_maps(doc: &mut AutoCommit, keys: &[&str]) -> Result<(), Error> {
-    for key in keys {
-        doc.put_object(ROOT, *key, ObjType::Map)?;
-    }
-    Ok(())
-}
-
 pub(crate) fn insert(
     doc: &mut AutoCommit,
     map: &str,
@@ -219,13 +212,6 @@ pub(crate) fn insert_in(
     }
     doc.put(&entry, DELETED, false)?;
     Ok(entry)
-}
-
-pub(crate) fn ensure_map(doc: &mut AutoCommit, key: &str) -> Result<ObjId, Error> {
-    match child(doc, &ROOT, key) {
-        Some(map) => Ok(map),
-        None => Ok(doc.put_object(ROOT, key, ObjType::Map)?),
-    }
 }
 
 pub(crate) fn top(doc: &AutoCommit, map: &str) -> Result<ObjId, Error> {
