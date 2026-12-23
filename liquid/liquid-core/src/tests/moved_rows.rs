@@ -35,6 +35,36 @@ fn owner() -> Actor {
     Actor::Person(PersonId::new("benni"))
 }
 
+#[test]
+fn grouping_opens_only_the_tables_that_linked_rows_went_to() {
+    let mut world = World::new(1);
+    let [tickets, requests, ideas] = [0, 1, 2].map(|at| world.tables[at].clone());
+    let rows = world.rows(&tickets);
+    let linking = world.rows(&requests).remove(0);
+    let link = Mutation::SetCell {
+        block: requests.clone(),
+        row: linking,
+        field: world.links[1].clone(),
+        value: Cell::Links(vec![rows[0].clone()]),
+    };
+    apply(&mut world.w, link).unwrap();
+    let to_ideas = |row: &RowId| Mutation::MoveRows {
+        from: tickets.clone(),
+        rows: vec![row.clone()],
+        to: ideas.clone(),
+        fields: Vec::new(),
+        apart: false,
+    };
+    for (moved, groups) in [(1, 2), (0, 2)] {
+        apply(&mut world.w, to_ideas(&rows[moved])).unwrap();
+        world.w.docs.remove(&Document::Table(ideas.clone()));
+        let found = world.w.groups(&requests, &every_row(), &world.links[1]);
+        assert_eq!(found.unwrap().groups.len(), groups);
+        let opened = world.w.docs.contains_key(&Document::Table(ideas.clone()));
+        assert_eq!(opened, moved == 0);
+    }
+}
+
 impl World {
     fn new(seed: u64) -> Self {
         let mut w = Workspace::create(PersonId::new("benni"), Flaky::default()).unwrap();

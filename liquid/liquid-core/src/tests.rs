@@ -82,6 +82,7 @@ fn text_of<S: Store>(
 #[path = "../tests/common/before.rs"]
 mod before;
 mod commands;
+mod comments;
 mod growing_markdown;
 mod history_entries;
 mod mention;

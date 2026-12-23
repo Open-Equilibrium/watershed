@@ -435,6 +435,54 @@ fn history_names_what_happened_to_the_comments_of_a_page() {
 }
 
 #[test]
+fn a_long_comment_still_tells_that_it_was_resolved() {
+    let mut b = board();
+    let ticket = b.ticket.clone();
+    let long = say(&mut b.w, &ticket, &"a".repeat(400), None);
+    let done = apply(&mut b.w, resolve(&ticket, &long, true)).unwrap();
+    let shown = b.w.changes(&[done.action]).unwrap().remove(0);
+    let cut = format!("{}…", "a".repeat(300));
+    assert_eq!(shown.before, Some(cut.clone()));
+    assert_eq!(shown.after, Some(format!("{cut} (resolved)")));
+}
+
+#[test]
+fn one_comment_reads_as_it_does_among_all() {
+    let mut b = board();
+    let ticket = b.ticket.clone();
+    let first = say(&mut b.w, &ticket, "Broken", None);
+    let answer = say(&mut b.w, &ticket, "Since when?", Some(&first));
+    apply(&mut b.w, resolve(&ticket, &first, true)).unwrap();
+    for said in b.w.comments(&ticket).unwrap() {
+        assert!(said.resolved);
+        let alone = b.w.comment(&ticket, &said.id).unwrap();
+        assert_eq!(alone, Some(said));
+    }
+    apply(&mut b.w, delete(&ticket, &first)).unwrap();
+    for gone in [first, answer] {
+        assert_eq!(b.w.comment(&ticket, &gone).unwrap(), None);
+    }
+}
+
+#[test]
+fn every_document_is_found_by_its_key() {
+    let b = board();
+    let block = b.table.clone();
+    let documents = [
+        Document::Workspace,
+        Document::Area(b.area),
+        Document::Page(b.page),
+        Document::Table(block.clone()),
+        Document::App(block.clone()),
+        Document::Code(block),
+        Document::Comments(b.ticket),
+    ];
+    for document in documents {
+        assert_eq!(Document::parse(&document.key()), Some(document));
+    }
+}
+
+#[test]
 fn a_comment_id_in_use_on_another_page_is_refused() {
     let mut b = board();
     let first = say(&mut b.w, &b.page, "Which export?", None);

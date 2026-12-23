@@ -53,58 +53,81 @@ pub(crate) fn is_resolved(doc: &AutoCommit, entry: &ObjId) -> bool {
     flag(doc, entry, RESOLVED)
 }
 
-fn read(doc: &AutoCommit, id: &str, entry: &ObjId) -> Option<Comment> {
+#[cfg(test)]
+thread_local! {
+    pub(crate) static TEXTS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+fn text(doc: &AutoCommit, entry: &ObjId) -> Option<String> {
+    #[cfg(test)]
+    TEXTS.set(TEXTS.get() + 1);
+    model::string(doc, entry, TEXT)
+}
+
+fn head(doc: &AutoCommit, id: &str, entry: &ObjId) -> Option<Comment> {
     let at = doc.get(entry, AT).ok().flatten()?.0.as_i64()?;
+    doc.get(entry, TEXT).ok().flatten()?.0.as_str()?;
     Some(Comment {
         id: CommentId::stored(id),
         author: serde_json::from_str(&model::string(doc, entry, AUTHOR)?).ok()?,
         at,
-        text: model::string(doc, entry, TEXT)?,
+        text: String::new(),
         edited: flag(doc, entry, EDITED),
         answers: model::string(doc, entry, ANSWERS).map(|top| CommentId::stored(&top)),
         resolved: is_resolved(doc, entry),
     })
 }
 
-pub(crate) fn listed(doc: &AutoCommit) -> Vec<Comment> {
+fn heads(doc: &AutoCommit) -> Vec<(ObjId, Comment)> {
     let Some(map) = model::child(doc, &ROOT, COMMENTS) else {
         return Vec::new();
     };
-    let mut all: Vec<Comment> = doc
-        .map_range(&map, ..)
-        .filter_map(|item| {
-            let entry = model::live_in(doc, &map, &item.key)?;
-            read(doc, &item.key, &entry)
-        })
+    let live = doc.map_range(&map, ..).filter_map(|item| {
+        let entry = model::live_in(doc, &map, &item.key)?;
+        let head = head(doc, &item.key, &entry)?;
+        Some((entry, head))
+    });
+    let mut heads: Vec<(ObjId, Comment)> = live.collect();
+    let tops = heads.iter().filter(|(_, head)| head.answers.is_none());
+    let tops: HashMap<CommentId, bool> = tops
+        .map(|(_, top)| (top.id.clone(), top.resolved))
         .collect();
-    all.sort_by(|a, b| (a.at, &a.id).cmp(&(b.at, &b.id)));
-    let (tops, answers): (Vec<Comment>, Vec<Comment>) = all
-        .into_iter()
-        .partition(|comment| comment.answers.is_none());
+    heads.retain_mut(|(_, head)| match &head.answers {
+        None => true,
+        Some(top) => tops.get(top).is_some_and(|resolved| {
+            head.resolved = *resolved;
+            true
+        }),
+    });
+    heads
+}
+
+pub(crate) fn listed(doc: &AutoCommit) -> Vec<Comment> {
+    let mut all = heads(doc);
+    all.sort_by(|(_, a), (_, b)| (a.at, &a.id).cmp(&(b.at, &b.id)));
     let mut below: HashMap<CommentId, Vec<Comment>> = HashMap::new();
-    for answer in answers {
-        if let Some(top) = &answer.answers {
-            below.entry(top.clone()).or_default().push(answer);
+    let mut tops = Vec::new();
+    for (entry, head) in all {
+        let text = text(doc, &entry).unwrap_or_default();
+        let comment = Comment { text, ..head };
+        match &comment.answers {
+            Some(top) => below.entry(top.clone()).or_default().push(comment),
+            None => tops.push(comment),
         }
     }
     let mut listed = Vec::new();
     for top in tops {
         let answers = below.remove(&top.id).unwrap_or_default();
-        let resolved = top.resolved;
         listed.push(top);
-        listed.extend(
-            answers
-                .into_iter()
-                .map(|answer| Comment { resolved, ..answer }),
-        );
+        listed.extend(answers);
     }
     listed
 }
 
 pub(crate) fn sweep(doc: &mut AutoCommit) -> Result<bool, Error> {
-    let shown: HashSet<String> = listed(doc)
+    let shown: HashSet<String> = heads(doc)
         .iter()
-        .map(|comment| comment.id.to_string())
+        .map(|(_, comment)| comment.id.to_string())
         .collect();
     let Some(map) = model::child(doc, &ROOT, COMMENTS) else {
         return Ok(false);
@@ -219,8 +242,8 @@ fn checked(text: &str) -> Result<&str, Error> {
 
 fn live(doc: &AutoCommit, comment: &CommentId) -> Result<(ObjId, Comment), Error> {
     let entry = model::live(doc, COMMENTS, comment.as_str()).ok_or(Error::NotFound)?;
-    let read = read(doc, comment.as_str(), &entry).ok_or(Error::NotFound)?;
-    Ok((entry, read))
+    let head = head(doc, comment.as_str(), &entry).ok_or(Error::NotFound)?;
+    Ok((entry, head))
 }
 
 fn thread(doc: &AutoCommit, comment: &CommentId) -> Result<(ObjId, Comment), Error> {
@@ -244,8 +267,24 @@ impl<S: Store> Workspace<S> {
     ) -> Result<Option<Comment>, Error> {
         let document = Document::Comments(page.clone());
         self.visiting(document, |w| {
-            let mut all = w.comments(page)?.into_iter();
-            Ok(all.find(|said| said.id == *comment))
+            w.area_of(page)?;
+            let doc = w.doc(&Document::Comments(page.clone()))?;
+            let Ok((entry, found)) = live(doc, comment) else {
+                return Ok(None);
+            };
+            let resolved = match &found.answers {
+                None => found.resolved,
+                Some(top) => match live(doc, top) {
+                    Ok((_, top)) if top.answers.is_none() => top.resolved,
+                    _ => return Ok(None),
+                },
+            };
+            let text = text(doc, &entry).unwrap_or_default();
+            Ok(Some(Comment {
+                text,
+                resolved,
+                ..found
+            }))
         })
     }
 
@@ -300,28 +339,29 @@ impl<S: Store> Workspace<S> {
         if !self.docs.contains_key(&document) && !self.is_stored(&document)? {
             return self.uncommented(page);
         }
-        let listed = self.visiting(document.clone(), |w| {
-            Ok::<_, Error>(listed(w.doc(&document)?))
-        })?;
         let held: BTreeSet<String> = self.commented()?.on(page).cloned().collect();
         let mut writes = Vec::new();
         let mut shown = HashSet::new();
-        for comment in listed {
-            let end = if comment.resolved { CLOSED } else { "" };
-            let id = format!("{}{end}", comment.id);
-            if changed.is_none() || changed == Some(&comment.id) || !held.contains(&id) {
-                writes.push(IndexWrite {
-                    found: Found::Comment,
-                    id: id.clone(),
-                    entry: Some(IndexEntry {
-                        page: Some(page.clone()),
-                        table: None,
-                        text: comment.text,
-                    }),
-                });
+        self.visiting(document.clone(), |w| {
+            let doc = w.doc(&document)?;
+            for (entry, comment) in heads(doc) {
+                let end = if comment.resolved { CLOSED } else { "" };
+                let id = format!("{}{end}", comment.id);
+                if changed.is_none() || changed == Some(&comment.id) || !held.contains(&id) {
+                    writes.push(IndexWrite {
+                        found: Found::Comment,
+                        id: id.clone(),
+                        entry: Some(IndexEntry {
+                            page: Some(page.clone()),
+                            table: None,
+                            text: text(doc, &entry).unwrap_or_default(),
+                        }),
+                    });
+                }
+                shown.insert(id);
             }
-            shown.insert(id);
-        }
+            Ok::<_, Error>(())
+        })?;
         let left = held.iter().filter(|id| !shown.contains(*id));
         writes.extend(left.map(|id| removed(Found::Comment, id)));
         Ok(writes)
@@ -360,7 +400,7 @@ impl<S: Store> Workspace<S> {
             return Err(crate::id::taken());
         }
         let doc = self.doc(&Document::Comments(page.clone()))?;
-        if listed(doc).len() >= MAX_COMMENTS {
+        if heads(doc).len() >= MAX_COMMENTS {
             return Err(Error::TooMany);
         }
         let id = match id {
@@ -393,8 +433,8 @@ impl<S: Store> Workspace<S> {
     ) -> Result<Written, Error> {
         let text = checked(text)?;
         let doc = self.doc(&Document::Comments(page.clone()))?;
-        let (entry, before) = live(doc, comment)?;
-        if before.text == text {
+        let (entry, _) = live(doc, comment)?;
+        if self::text(doc, &entry).as_deref() == Some(text) {
             return Err(Error::NoChange);
         }
         doc.put(&entry, TEXT, text)?;
@@ -427,9 +467,8 @@ impl<S: Store> Workspace<S> {
     ) -> Result<Written, Error> {
         let doc = self.doc(&Document::Comments(page.clone()))?;
         live(doc, comment)?;
-        for kept in listed(doc) {
+        for (entry, kept) in heads(doc) {
             if kept.id == *comment || kept.answers.as_ref() == Some(comment) {
-                let (entry, _) = live(doc, &kept.id)?;
                 model::mark_deleted(doc, &entry)?;
             }
         }
@@ -466,7 +505,7 @@ impl<S: Store> Workspace<S> {
             .duration_since(UNIX_EPOCH)
             .unwrap_or_default();
         let doc = self.doc(&Document::Comments(page.clone()))?;
-        let newest = listed(doc).iter().map(|comment| comment.at).max();
+        let newest = heads(doc).iter().map(|(_, comment)| comment.at).max();
         let at = (elapsed.as_millis() as i64).max(newest.map_or(0, |newest| newest + 1));
         let entry = model::live(doc, COMMENTS, id.as_str()).ok_or(Error::NotFound)?;
         doc.put(&entry, AUTHOR, author)?;

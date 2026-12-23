@@ -146,11 +146,11 @@ fn target(document: &Document, keys: &[String]) -> Option<Target> {
     }
 }
 
-fn clip(text: String) -> String {
-    let text = text.trim().to_string();
+fn clip(text: String, ending: &str) -> String {
+    let text = text.trim();
     match text.char_indices().nth(LIMIT) {
-        Some((cut, _)) => format!("{}…", &text[..cut]),
-        None => text,
+        Some((cut, _)) => format!("{}…{ending}", &text[..cut]),
+        None => format!("{text}{ending}"),
     }
 }
 
@@ -238,6 +238,7 @@ impl ShownCell {
 struct Shown {
     kind: &'static str,
     text: String,
+    ending: &'static str,
     cells: Vec<ShownCell>,
 }
 
@@ -251,7 +252,7 @@ impl Shown {
         } else {
             joined(self.cells.iter().map(|cell| cell.since(&before.cells)))
         };
-        if text == before.text {
+        if text == before.text && self.ending == before.ending {
             format!("{text} (changed)").trim_start().to_owned()
         } else {
             text
@@ -299,6 +300,7 @@ fn summary(
     name: &mut dyn FnMut(Named) -> String,
 ) -> Option<Shown> {
     let mut cells = Vec::new();
+    let mut ending = "";
     let (kind, text) = match target {
         Target::Block(block) => {
             let obj = object(doc, &[BLOCKS, block])?;
@@ -344,14 +346,18 @@ fn summary(
         }
         Target::Comment(comment) => {
             let obj = object(doc, &[COMMENTS, comment])?;
-            let mut text = model::string(doc, &obj, TEXT)?;
             if crate::comment::is_resolved(doc, &obj) {
-                text.push_str(" (resolved)");
+                ending = " (resolved)";
             }
-            ("Comment", text)
+            ("Comment", model::string(doc, &obj, TEXT)?)
         }
     };
-    Some(Shown { kind, text, cells })
+    Some(Shown {
+        kind,
+        text,
+        ending,
+        cells,
+    })
 }
 
 impl<S: Store> Workspace<S> {
@@ -447,8 +453,11 @@ impl<S: Store> Workspace<S> {
                     name: shown
                         .map(|shown| shown.text.trim().chars().take(60).collect())
                         .unwrap_or_default(),
-                    after: after.map(|after| clip(after.since(before.as_ref()))),
-                    before: before.map(|before| clip(before.text)),
+                    after: after.map(|after| {
+                        let ending = after.ending;
+                        clip(after.since(before.as_ref()), ending)
+                    }),
+                    before: before.map(|before| clip(before.text, before.ending)),
                 }
             })
             .collect())

@@ -141,6 +141,7 @@ impl Document {
             "app" => BlockId::parse(id).map(Self::App),
             "source" => SourceId::parse(id).map(Self::Source),
             "code" => BlockId::parse(id).map(Self::Code),
+            "comments" => PageId::parse(id).map(Self::Comments),
             _ => None,
         }
     }
