@@ -43,7 +43,14 @@ fn a_folder_opens_with_its_key_and_answers_the_person_and_the_agent() {
     let made = &asked(port, area)["answer"];
     assert!(made["action"].is_string() && made["row"].is_null());
     let pages = json!({"agent": {"thread": "t", "command": "pages"}});
-    assert!(asked(port, pages)["error"].is_string());
+    assert_eq!(
+        asked(port, pages)["error"],
+        "Allow this thread in Liquid's Chat first."
+    );
+    for odd in [json!([]), json!("pages"), json!(7), json!(null)] {
+        let error = &asked(port, odd)["error"];
+        assert!(error.as_str().unwrap().contains("expected a map"));
+    }
     assert_eq!(
         asked(port - 1000, json!({}))["error"],
         "the Workspace is closed"

@@ -9,7 +9,7 @@ use flutter_rust_bridge::for_generated::{DartAbi, rust_auto_opaque_encode};
 use liquid_channel::{Failure, Request};
 use liquid_core::{AgentProfileId, AppRuntime, Created, Error, LIQUID_AI};
 use liquid_storage::Sqlite;
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 
 use crate::api::replica::LiquidWorkspace;
 use crate::frb_generated::MoiArc;
@@ -113,10 +113,11 @@ pub unsafe extern "C" fn liquid_test_ask(port: i64, asked: *const u8, length: us
 }
 
 fn ask(port: i64, asked: &[u8]) -> Result<Value, String> {
-    let mut asked: Value = serde_json::from_slice(asked).map_err(|error| error.to_string())?;
+    let mut asked: Map<String, Value> =
+        serde_json::from_slice(asked).map_err(|error| error.to_string())?;
     let state = locked(&OPENED).get(&port).and_then(Weak::upgrade);
     let workspace = LiquidWorkspace::shared(state.ok_or("the Workspace is closed")?);
-    if let Some(mutation) = asked.get_mut("person").map(Value::take) {
+    if let Some(mutation) = asked.remove("person") {
         let mutation = serde_json::from_value(mutation).map_err(|error| error.to_string())?;
         let done = workspace.done(mutation)?;
         let row = match done.created {
@@ -125,8 +126,8 @@ fn ask(port: i64, asked: &[u8]) -> Result<Value, String> {
         };
         return Ok(json!({ "action": done.action, "row": row }));
     }
-    let request =
-        serde_json::from_value(asked["agent"].take()).map_err(|error| error.to_string())?;
+    let request = asked.remove("agent").ok_or("neither person nor agent")?;
+    let request = serde_json::from_value(request).map_err(|error| error.to_string())?;
     agent(&workspace, request).map_err(|failure| failure.error)
 }
 
@@ -189,7 +190,9 @@ pub unsafe extern "C" fn liquid_test_open(
             let opened = rust_auto_opaque_encode::<_, MoiArc<_>>(workspace)
                 .sse_encode_raw()
                 .0;
-            locked(&OPENED).insert(port, state);
+            let mut open = locked(&OPENED);
+            open.retain(|_, state| state.strong_count() > 0);
+            open.insert(port, state);
             opened
         }
         Err(reason) => {
