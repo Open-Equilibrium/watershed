@@ -1,4 +1,4 @@
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use super::*;
 use crate::SectionEdit::{Insert, Splice};
@@ -100,7 +100,8 @@ fn forty_keys_are_one_action_and_forty_drafts() {
     assert_eq!(desk.text(), text);
     assert_eq!(desk.typed(), []);
     let id = desk.key(letters(41, 0, "!")).unwrap().action;
-    assert_eq!(desk.w.finish_typing().unwrap(), []);
+    desk.w.finish_typing().unwrap();
+    assert_eq!(desk.w.take_ended(), []);
     let typed = desk.typed();
     assert_eq!(typed.len(), 1);
     assert_eq!((&typed[0].id, typed[0].at), (&id, desk.now));
@@ -176,11 +177,15 @@ fn an_end_that_failed_is_made_up_for_by_the_next_key() {
     assert!(desk.w.typing.is_some(), "it waits for its own Page");
     desk.w.store.writes_left = Some(0);
     for _ in 0..3 {
+        let tried = Instant::now();
         let full = desk.w.finish_typing();
         assert!(matches!(full, Err(Error::Storage(_))), "{full:?}");
+        let waits = !desk.w.typing_may_end();
+        assert!(waits || tried.elapsed() >= Duration::from_secs(1));
     }
     desk.w.store.writes_left = None;
     desk.keys(3, "c");
+    assert!(desk.w.typing_may_end(), "the wait ends with the failure");
     assert_eq!(desk.typed().len(), 1);
     assert_eq!(desk.text(), "abc");
     desk.w.finish_typing().unwrap();

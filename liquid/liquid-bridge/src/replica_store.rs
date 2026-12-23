@@ -17,7 +17,9 @@ pub(crate) enum Replica {
 pub(crate) enum Fails {
     Nothing,
     PageWrites,
+    NextWrite,
     EveryWrite,
+    Draft,
 }
 
 fn closed() -> Error {
@@ -39,8 +41,16 @@ fn unless(
             }
         )
     };
-    let fails = *fails.lock().unwrap();
-    if fails == Fails::EveryWrite || (fails == Fails::PageWrites && writes.iter().any(of_a_page)) {
+    let mut fails = fails.lock().unwrap();
+    let failed = match *fails {
+        Fails::Nothing | Fails::Draft => false,
+        Fails::PageWrites => writes.iter().any(of_a_page),
+        Fails::NextWrite | Fails::EveryWrite => true,
+    };
+    if *fails == Fails::NextWrite {
+        *fails = Fails::Nothing;
+    }
+    if failed {
         return Err(Error::Storage("the disk is full".into()));
     }
     write()
@@ -201,6 +211,13 @@ impl Store for Replica {
     }
 
     fn kept(&mut self, kind: KeptKind, id: &str) -> Result<Option<String>, Error> {
+        #[cfg(test)]
+        if let Self::Failing(_, fails) = self
+            && kind == KeptKind::Typing
+            && *fails.lock().unwrap() == Fails::Draft
+        {
+            return Err(Error::Storage("the disk cannot be read".into()));
+        }
         each!(self, store => store.kept(kind, id))
     }
 

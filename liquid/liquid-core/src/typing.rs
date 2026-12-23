@@ -1,4 +1,4 @@
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use automerge::transaction::Transactable;
 use serde::{Deserialize, Serialize};
@@ -15,6 +15,7 @@ use crate::{
 
 const REST_MS: i64 = 1_000;
 const LONGEST_MS: i64 = 10_000;
+const RETRY: Duration = Duration::from_secs(1);
 const MOST_BYTES: usize = 4_096;
 const DRAFT: &str = "section";
 const RECOVERED: &str = "Recovered text";
@@ -27,12 +28,17 @@ pub(crate) struct Typing {
     edits: Vec<SectionEdit>,
     pub(crate) began: i64,
     pub(crate) last: i64,
+    #[serde(skip)]
+    told: bool,
 }
 
 #[derive(Debug)]
 pub(crate) struct Held {
     why: Error,
     area: Option<AreaId>,
+    tried: Instant,
+    announced: bool,
+    told: bool,
 }
 
 fn units(text: &str) -> usize {
@@ -142,6 +148,7 @@ impl Typing {
             edits: Vec::new(),
             began: now,
             last: now,
+            told: true,
         };
         for edit in edits {
             typing.add(edit);
@@ -163,6 +170,7 @@ impl Typing {
             edits: vec![text],
             began: now,
             last: now,
+            told: false,
         })
     }
 
@@ -246,24 +254,23 @@ impl<S: Store> Workspace<S> {
         let Some(next) = next else {
             return self.apply_apart(request);
         };
-        if self.held.is_some()
-            && let Err(why) = self.end_typing(None)
-        {
-            return match &self.typing {
-                Some(open) if open.page == next.page => Err(why),
-                _ => self.apply(request),
-            };
-        }
         let joined = self
             .typing
             .as_ref()
+            .filter(|_| self.held.is_none())
             .and_then(|open| open.joined(&next, edits));
         let mut kept = false;
         let typing = match joined {
             Some(joined) => joined,
             None => {
-                kept = matches!(self.follows(&next, &request.mutation), Ok(true));
-                self.end_typing(kept.then_some(&next))?;
+                kept = self.held.is_none()
+                    && matches!(self.follows(&next, &request.mutation), Ok(true));
+                if let Err(why) = self.end_typing(kept.then_some(&next)) {
+                    return match &self.typing {
+                        Some(open) if open.page != next.page => self.apply(request),
+                        _ => Err(why),
+                    };
+                }
                 if !kept {
                     self.admit(&request.mutation)?;
                     if !self.takes_typing(&next.page)? {
@@ -286,7 +293,7 @@ impl<S: Store> Workspace<S> {
                 let (page, block, edits) =
                     (open.page.clone(), open.block.clone(), open.edits.clone());
                 if let Err(error) = self.write_edit_section(&page, &block, &edits) {
-                    self.hold(error);
+                    self.hold(error, None);
                 }
             }
             return Err(error);
@@ -361,17 +368,35 @@ impl<S: Store> Workspace<S> {
         self.held.as_ref().map(|held| &held.why)
     }
 
+    pub fn typing_may_end(&self) -> bool {
+        let waits = |held: &Held| held.tried.elapsed() < RETRY;
+        !self.held.as_ref().is_some_and(waits)
+    }
+
+    pub fn announce_held(&mut self) -> bool {
+        let new = |held: &mut Held| !std::mem::replace(&mut held.announced, true) && !held.told;
+        self.held.as_mut().is_some_and(new)
+    }
+
+    pub fn tell_held(&mut self) -> Option<Error> {
+        let held = self.held.as_mut()?;
+        (!std::mem::replace(&mut held.told, true)).then(|| held.why.clone())
+    }
+
+    pub(crate) fn not_held(&self) -> Result<(), Error> {
+        self.typing_held().map_or(Ok(()), |why| Err(why.clone()))
+    }
+
     pub fn take_ended(&mut self) -> Vec<Changed> {
         std::mem::take(&mut self.ended)
     }
 
-    pub fn finish_typing(&mut self) -> Result<Vec<Changed>, Error> {
-        self.end_typing(None)?;
-        Ok(self.take_ended())
+    pub fn finish_typing(&mut self) -> Result<(), Error> {
+        self.end_typing(None)
     }
 
     pub(crate) fn resume_typing(&mut self) {
-        self.hold(Error::NotFound);
+        self.hold(Error::NotFound, None);
         self.end_typing(None).ok();
         let open = self.typing.take();
         if let Some(open) = &open {
@@ -385,26 +410,31 @@ impl<S: Store> Workspace<S> {
     }
 
     fn end_typing(&mut self, next: Option<&Typing>) -> Result<(), Error> {
-        let held = self.held.take().is_some();
-        if held && self.typing.is_none() {
+        let held = self.held.take();
+        let unread = held.is_some() && self.typing.is_none();
+        if unread {
             match self.read_draft() {
                 Ok(draft) => self.typing = draft,
-                Err(error) => return Err(self.hold(error)),
+                Err(error) => return Err(self.hold(error, held)),
             }
         }
         if let Some(typing) = self.typing.take() {
-            if held {
+            if held.is_some() {
                 self.close_page(&typing.page);
             }
-            if let Err(error) = self.record_typing(&typing, next, held) {
+            if let Err(error) = self.record_typing(&typing, next, held.is_some()) {
+                if unread {
+                    let shown = Changed::Block(typing.page.clone(), typing.block.clone());
+                    self.ended.push(shown);
+                }
                 self.typing = Some(typing);
-                return Err(self.hold(error));
+                return Err(self.hold(error, held));
             }
         }
         Ok(())
     }
 
-    fn hold(&mut self, error: Error) -> Error {
+    fn hold(&mut self, error: Error, earlier: Option<Held>) -> Error {
         let page = self.typing.as_ref().map(|open| open.page.clone());
         let area = page.and_then(|page| {
             self.close_page(&page);
@@ -413,6 +443,9 @@ impl<S: Store> Workspace<S> {
         self.held = Some(Held {
             why: error.clone(),
             area,
+            tried: Instant::now(),
+            announced: earlier.as_ref().is_some_and(|held| held.announced),
+            told: earlier.is_some_and(|held| held.told),
         });
         error
     }
@@ -422,7 +455,11 @@ impl<S: Store> Workspace<S> {
         operation: &Operation,
         mut documents: impl Iterator<Item = &'a Document>,
     ) -> Option<Error> {
-        let (held, open) = (self.held.as_ref()?, self.typing.as_ref()?);
+        let held = self.held.as_ref()?;
+        let Some(open) = &self.typing else {
+            let of_a_page = |one: &Document| matches!(one, Document::Page(_));
+            return documents.any(of_a_page).then(|| held.why.clone());
+        };
         let (why, area, page) = (held.why.clone(), held.area.clone(), open.page.clone());
         let document = Document::Page(page.clone());
         let moved = matches!(operation, Operation::Mutation(Mutation::MovePage { page: moved, .. }) if *moved == page);
@@ -492,8 +529,8 @@ impl<S: Store> Workspace<S> {
             Ok(applied) => {
                 let told = Changed::Block(typing.page.clone(), typing.block.clone());
                 let mut changed = applied.changed;
-                if let Some(at) = changed.iter().position(|one| *one == told) {
-                    changed.remove(at);
+                if typing.told {
+                    changed.retain(|one| *one != told);
                 }
                 self.ended.extend(changed);
                 Ok(())

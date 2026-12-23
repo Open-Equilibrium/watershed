@@ -444,6 +444,7 @@ impl<S: Store> Workspace<S> {
 
     pub fn undo(&mut self, actor: &Actor) -> Result<Option<Applied>, Error> {
         self.permit(actor)?;
+        self.not_held()?;
         let mut past = Past::default();
         loop {
             let group = self.newest_to_undo(actor, &mut past)?;
@@ -506,6 +507,7 @@ impl<S: Store> Workspace<S> {
 
     pub fn redo(&mut self, actor: &Actor) -> Result<Option<Applied>, Error> {
         self.permit(actor)?;
+        self.not_held()?;
         let mut past = Past::default();
         while let Some(undo) = self.newest_to_redo(actor, &mut past)? {
             let group = [undo];

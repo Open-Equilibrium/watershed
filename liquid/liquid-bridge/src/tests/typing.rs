@@ -164,18 +164,18 @@ fn closing_keeps_what_was_typed_as_an_action() {
     assert_eq!(workspace.find(section).section[0].runs[0].text, text);
 }
 
-struct Failing {
-    workspace: LiquidWorkspace,
+pub(super) struct Failing {
+    pub(super) workspace: LiquidWorkspace,
     fails: Arc<Mutex<Fails>>,
-    area: String,
-    page: String,
-    block: String,
-    other: String,
+    pub(super) area: String,
+    pub(super) page: String,
+    pub(super) block: String,
+    pub(super) other: String,
     _folder: Folder,
 }
 
 impl Failing {
-    fn new(name: &str) -> Self {
+    pub(super) fn new(name: &str) -> Self {
         let folder = Folder::new(name);
         std::fs::create_dir_all(&folder.0).unwrap();
         let store = liquid_storage::Sqlite::open(&folder.0.join("liquid.db"), &[7; 32]).unwrap();
@@ -202,8 +202,12 @@ impl Failing {
         }
     }
 
-    fn fail(&self, fails: Fails) {
+    pub(super) fn fail(&self, fails: Fails) {
         *self.fails.lock().unwrap() = fails;
+    }
+
+    pub(super) fn fails(&self) -> Fails {
+        *self.fails.lock().unwrap()
     }
 
     fn text(&self) -> String {
@@ -211,7 +215,7 @@ impl Failing {
         self.workspace.find(section).section[0].runs[0].text.clone()
     }
 
-    fn told(&self) -> Option<String> {
+    pub(super) fn told(&self) -> Option<String> {
         self.workspace.find(query!(Workspace)).unsaved
     }
 
