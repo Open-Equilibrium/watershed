@@ -976,6 +976,7 @@ enum BridgeMutationKind {
   discardAppDraft,
   applyAppDraft,
   restoreAppVersion,
+  setOutsideRow,
 }
 
 class BridgePage {
@@ -1198,6 +1199,8 @@ enum BridgeResourceKind {
   proposals,
   reviews,
   capabilities,
+  asks,
+  localModel,
 }
 
 class BridgeShown {
