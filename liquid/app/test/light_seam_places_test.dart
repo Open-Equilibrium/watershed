@@ -40,6 +40,16 @@ Future<PageKit> _table(WidgetTester tester) async {
         ],
         computed: const [],
       ),
+      BridgeRow(
+        id: 'r5',
+        cells: [
+          BridgeFieldCell(
+            field: 'name',
+            value: cell(.text, text: ''),
+          ),
+        ],
+        computed: const [],
+      ),
     ]),
   ]);
   return kit;
@@ -123,12 +133,13 @@ void main() {
       _mark(.cell, 'a1', table, row: 'r1', field: 'amount'),
       _mark(.cell, 'a1', table, row: 'r2', field: 'category'),
       _mark(.cell, 'a1', table, row: 'r4', field: 'date'),
+      _mark(.cell, 'a1', table, row: 'r5', field: 'name'),
       _mark(.row, 'a1', table, row: 'r3'),
       _mark(.removed, 'a1', table),
     ]);
     await announce(tester, kit);
 
-    expect(seams, findsNWidgets(6));
+    expect(seams, findsNWidgets(7));
     final block = tester.getRect(find.byKey(Key('review seam ${_text(kit)}')));
     expect(
       block.contains(
@@ -144,13 +155,13 @@ void main() {
         matching: seams,
       ),
     );
-    final empty = tester.getRect(
-      find.descendant(
-        of: find.byKey(const Key('review cell r4 date')),
+    for (final empty in ['r4 date', 'r5 name']) {
+      final seam = find.descendant(
+        of: find.byKey(Key('review cell $empty')),
         matching: seams,
-      ),
-    );
-    expect(empty.width, greaterThan(tag.width));
+      );
+      expect(tester.getSize(seam).width, greaterThan(tag.width));
+    }
     final row = tester.getRect(find.byKey(const Key('review row r3')));
     expect(row.contains(tester.getCenter(find.text('Rent'))), isTrue);
     expect(row.contains(tester.getCenter(find.text('950'))), isTrue);
