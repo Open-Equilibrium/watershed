@@ -85,9 +85,10 @@ abstract class HostPaneState<W extends HostPane>() extends State<W> {
   @override
   void didUpdateWidget(W oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (identical(oldWidget.host, widget.host)) return;
-    unawaited(_saves.then((_) => read()));
+    if (!identical(oldWidget.host, widget.host)) unawaited(readAgain());
   }
+
+  Future<void> readAgain() => _saves.then((_) => mounted ? read() : null);
 
   Future<void> queue(Future<void> Function(HostBackend host) write) {
     final host = widget.host;

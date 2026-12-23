@@ -7,11 +7,36 @@ use automerge::{AutoCommit, Change, ChangeHash, ObjId, Prop, ROOT, ReadDoc};
 use crate::copies::{Copies, Heads, Held, Made, Open, Units, alike, pair_copies, places};
 use crate::inverse_sequence::{Aligned, Rewrite, put};
 use crate::patch::{self, object};
-use crate::{Copied, Document, Error, database, model, section_value};
+use crate::source::SOURCES;
+use crate::{Copied, Document, Error, connection, database, link_index, model, section_value};
 
 const MARK: &str = "ai.";
 
 type Settled<T> = Result<Result<T, Open>, Error>;
+
+pub(crate) type Gone = HashSet<(&'static str, String)>;
+
+fn stays(document: &Document, gone: &Gone, path: &[Step], key: &str) -> bool {
+    let keys: Vec<&str> = path
+        .iter()
+        .map_while(|step| match step {
+            Step::Key(key) => Some(key.as_str()),
+            Step::Item(..) => None,
+        })
+        .collect();
+    let top = keys.first().copied().unwrap_or(key);
+    if patch::is_mark_key(key)
+        || connection::is_link(document, &keys, key)
+        || *document == Document::Workspace
+            && [section_value::REGISTRY, link_index::LINKERS].contains(&top)
+    {
+        return true;
+    }
+    let entry = keys.get(1).copied().unwrap_or(key);
+    let returns = top == SOURCES && key == model::DELETED;
+    let lost = |(map, id): &(&str, String)| *map == top && id == entry;
+    !keys.is_empty() && !returns && gone.iter().any(lost)
+}
 
 #[derive(Clone, PartialEq)]
 enum Step {
@@ -189,7 +214,7 @@ impl Taken {
 
 pub(crate) fn take_back(
     doc: &mut AutoCommit,
-    document: &Document,
+    (document, gone): (&Document, &Gone),
     changes: &[Change],
     copies: &Copies,
 ) -> Settled<Taken> {
@@ -198,14 +223,14 @@ pub(crate) fn take_back(
     let mut left = Left::new();
     let mut entries: BTreeSet<Vec<String>> = BTreeSet::new();
     let runs = runs(changes);
-    for run in runs.iter().rev() {
+    for run in runs.iter().rev().filter(|run| !run[0].deps().is_empty()) {
         let heads = (run[0].deps().to_vec(), vec![run[run.len() - 1].hash()]);
         let inverse = if taken.copied.is_empty() {
-            Inverse::of(doc, run, heads, copies, &mut left)?
+            Inverse::of(doc, (document, gone), run, heads, copies, &mut left)?
         } else {
             let mut copies = copies.clone();
             taken.copied.iter().for_each(|run| copies.follow_newer(run));
-            Inverse::of(doc, run, heads, &copies, &mut left)?
+            Inverse::of(doc, (document, gone), run, heads, &copies, &mut left)?
         };
         let inverse = match inverse {
             Ok(inverse) => inverse,
@@ -213,7 +238,9 @@ pub(crate) fn take_back(
         };
         entries.extend(inverse.entries.iter().cloned());
         taken.left.texts += inverse.texts;
-        taken.copied.extend(inverse.write(doc)?.noted(document));
+        taken
+            .copied
+            .extend(inverse.write(doc, gone)?.noted(document));
     }
     taken.changed = runs.len() == 1 && doc.pending_ops() > 0;
     for entry in entries.iter().filter(|_| runs.len() > 1) {
@@ -247,13 +274,23 @@ fn entry_of(path: &[Step]) -> Vec<String> {
 
 pub(crate) fn restore(
     doc: &mut AutoCommit,
-    document: &Document,
+    (document, gone): (&Document, &Gone),
     then: Vec<ChangeHash>,
 ) -> Result<Vec<Copied>, Error> {
     let since = doc.get_changes(&then);
     let heads = (then, doc.get_heads());
-    let inverse = Inverse::of(doc, &since, heads, &Copies::none(), &mut Left::new())?;
-    let made = inverse.map(|inverse| inverse.write(doc)).ok().transpose()?;
+    let inverse = Inverse::of(
+        doc,
+        (document, gone),
+        &since,
+        heads,
+        &Copies::none(),
+        &mut Left::new(),
+    )?;
+    let made = inverse
+        .map(|inverse| inverse.write(doc, gone))
+        .ok()
+        .transpose()?;
     Ok(made.unwrap_or_default().noted(document))
 }
 
@@ -348,11 +385,13 @@ struct Inverse {
     maps: Vec<(ObjId, String, Option<Held>)>,
     sequences: Vec<(ObjId, Rewrite)>,
     before: Vec<ChangeHash>,
+    after: Vec<ChangeHash>,
 }
 
 impl Inverse {
     fn of(
         doc: &AutoCommit,
+        (document, gone): (&Document, &Gone),
         changes: &[Change],
         (before, after): (Vec<ChangeHash>, Vec<ChangeHash>),
         copies: &Copies,
@@ -360,9 +399,10 @@ impl Inverse {
     ) -> Settled<Self> {
         let mut touched = touched(doc, changes);
         touched.retain(|_, found| {
-            found.keys.remove(section_value::REGISTRY);
-            found.keys.retain(|key| !patch::is_mark_key(key));
-            !matches!(found.path.first(), Some(Step::Key(key)) if key == section_value::REGISTRY)
+            found
+                .keys
+                .retain(|key| !stays(document, gone, &found.path, key));
+            !found.keys.is_empty() || found.items && !stays(document, gone, &found.path, "")
         });
         let mut aligned: HashMap<&ObjId, Aligned> = HashMap::new();
         for (id, found) in &touched {
@@ -407,6 +447,9 @@ impl Inverse {
                 Ok(true) => {}
                 Ok(false) => continue,
                 Err(open) => return Ok(Err(open)),
+            }
+            if found.made && (placed(doc, document, &found.path) || concealed(doc, &found.path)) {
+                continue;
             }
             for key in &found.keys {
                 if cell(&found.path, key).is_some_and(|cell| left.contains_key(&cell)) {
@@ -461,19 +504,16 @@ impl Inverse {
             maps,
             sequences,
             before,
+            after,
         }))
     }
 
-    fn write(self, doc: &mut AutoCommit) -> Result<Made, Error> {
+    fn write(self, doc: &mut AutoCommit, gone: &Gone) -> Result<Made, Error> {
         let mut copies = Made::default();
         for (map, key, value) in self.maps {
             match value {
                 Some(value) => put(doc, &map, &key, value, &self.before, &mut copies)?,
-                None => {
-                    if doc.get(&map, key.as_str())?.is_some() {
-                        doc.delete(&map, key.as_str())?;
-                    }
-                }
+                None => leave(doc, &map, &key, &self.after, gone)?,
             }
         }
         for (sequence, rewrite) in self.sequences {
@@ -481,6 +521,50 @@ impl Inverse {
         }
         Ok(copies)
     }
+}
+
+fn concealed(doc: &AutoCommit, path: &[Step]) -> bool {
+    let within = (1..=path.len()).filter_map(|end| by_keys(doc, &path[..end], None));
+    within
+        .into_iter()
+        .any(|map| held(doc, &map, model::DELETED, None) == Some(Held::Scalar(true.into())))
+}
+
+fn placed(doc: &AutoCommit, document: &Document, path: &[Step]) -> bool {
+    match (document, path) {
+        (Document::Workspace | Document::Area(_), [_, _, ..]) => true,
+        (Document::Table(_), [_, _, _, _, ..]) => {
+            by_keys(doc, &path[..4], None).is_some_and(|row| {
+                held(doc, &row, model::WRITTEN, None) == Some(Held::Scalar(true.into()))
+            })
+        }
+        _ => false,
+    }
+}
+
+fn leave(
+    doc: &mut AutoCommit,
+    map: &ObjId,
+    key: &str,
+    after: &[ChangeHash],
+    gone: &Gone,
+) -> Result<(), Error> {
+    let entries = by_key(doc, map, key, None).filter(|entries| {
+        *map == ROOT
+            && doc.map_range(entries, ..).any(|item| {
+                matches!(item.value, automerge::ValueRef::Object(_))
+                    && matches!(doc.get(item.id(), model::DELETED), Ok(Some(_)))
+            })
+    });
+    let (Some(entries), Some(made)) = (entries, by_key(doc, map, key, Some(after))) else {
+        return patch::remove(doc, map, key);
+    };
+    for id in doc.keys_at(&made, after).collect::<Vec<_>>() {
+        if !gone.iter().any(|(on, held)| *on == key && *held == id) {
+            patch::remove(doc, &entries, &id)?;
+        }
+    }
+    Ok(())
 }
 
 fn walk(

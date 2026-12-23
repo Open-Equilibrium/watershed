@@ -12,6 +12,7 @@ const INDENT: &str = "indent";
 pub(crate) const MAX_INDENT: u8 = 6;
 const MARKS: [&str; 5] = ["bold", "italic", "strike", "code", "link"];
 pub(crate) const VALUE: &str = "\u{fffc}";
+pub(crate) const VALUE_MARK: &str = "value";
 
 #[derive(Deserialize)]
 struct Stored {
@@ -37,7 +38,7 @@ impl TextMark {
             Self::Strike => "strike",
             Self::Code => "code",
             Self::Link(_) => "link",
-            Self::Value { .. } => "value",
+            Self::Value { .. } => VALUE_MARK,
         }
     }
 
@@ -58,14 +59,12 @@ impl TextMark {
             ("strike", ScalarValue::Boolean(true)) => Some(Self::Strike),
             ("code", ScalarValue::Boolean(true)) => Some(Self::Code),
             ("link", ScalarValue::Str(url)) => Some(Self::Link(url.to_string())),
-            ("value", ScalarValue::Str(stored)) => {
-                serde_json::from_str::<Stored>(stored)
-                    .ok()
-                    .map(|stored| Self::Value {
-                        formula: stored.f,
-                        shown: stored.v,
-                    })
-            }
+            (VALUE_MARK, ScalarValue::Str(stored)) => serde_json::from_str::<Stored>(stored)
+                .ok()
+                .map(|stored| Self::Value {
+                    formula: stored.f,
+                    shown: stored.v,
+                }),
             _ => None,
         }
     }
@@ -229,7 +228,7 @@ fn indent_of(doc: &AutoCommit, marker: &ObjId) -> Result<u64, Error> {
 }
 
 fn indent_at(doc: &AutoCommit, text: &ObjId, at: usize) -> Result<u64, Error> {
-    match (0..=at).rev().find_map(|unit| marker(doc, text, unit)) {
+    match (0..at).rev().find_map(|unit| marker(doc, text, unit)) {
         Some(found) => indent_of(doc, &found),
         None => Ok(0),
     }
@@ -450,7 +449,7 @@ pub(crate) fn set_value(
     run: &ValueRun,
     shown: &str,
 ) -> Result<(), Error> {
-    unmark(doc, text, run.start, run.end, "value")?;
+    unmark(doc, text, run.start, run.end, VALUE_MARK)?;
     let value = TextMark::Value {
         formula: run.formula.clone(),
         shown: shown.into(),
@@ -459,7 +458,9 @@ pub(crate) fn set_value(
 }
 
 fn is_legacy_value(name: &str, value: &ScalarValue) -> bool {
-    name == "value" && matches!(value, ScalarValue::Str(_)) && TextMark::of(name, value).is_none()
+    name == VALUE_MARK
+        && matches!(value, ScalarValue::Str(_))
+        && TextMark::of(name, value).is_none()
 }
 
 pub(crate) fn migrate_values(doc: &mut AutoCommit, text: &ObjId) -> Result<bool, Error> {
@@ -480,7 +481,7 @@ pub(crate) fn migrate_values(doc: &mut AutoCommit, text: &ObjId) -> Result<bool,
             .get(start..end)
             .map(String::from_utf16_lossy)
             .unwrap_or_default();
-        unmark(doc, text, start, end, "value")?;
+        unmark(doc, text, start, end, VALUE_MARK)?;
         let delete = isize::try_from(end - start).map_err(|_| Error::OutOfRange)?;
         doc.splice_text(text, start, delete, VALUE)?;
         mark(

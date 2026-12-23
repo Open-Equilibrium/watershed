@@ -3,6 +3,7 @@ use serde_json::json;
 
 use super::Thread;
 use crate::git::{FileEntry, text};
+use crate::t3::FilePart;
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
 pub struct Listing {
@@ -20,6 +21,13 @@ pub struct FileContents {
     pub truncated: bool,
     #[serde(alias = "readOnly")]
     pub read_only: bool,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+pub struct AssetPart {
+    pub size: u64,
+    #[serde(with = "base64_bytes")]
+    pub bytes: Vec<u8>,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
@@ -125,6 +133,20 @@ impl Thread {
             mime_type: fetched.mime_type,
             bytes: fetched.bytes,
         })
+    }
+
+    pub(crate) async fn read_asset_part(
+        &self,
+        path: &str,
+        offset: u64,
+        length: u32,
+    ) -> Result<AssetPart, String> {
+        let resource = json!({"_tag":"draft-workspace-file","cwd":self.folder(),"path":path});
+        let (size, bytes) = self
+            .client
+            .asset_part("file", resource, FilePart { offset, length })
+            .await?;
+        Ok(AssetPart { size, bytes })
     }
 
     pub(crate) async fn read_media(&self, media: &Media) -> Result<FileAsset, String> {

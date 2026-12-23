@@ -176,6 +176,12 @@ pub(crate) fn exported_sets(doc: &AutoCommit, content: &Content) -> Vec<Exported
     .collect()
 }
 
+fn known_sets(doc: &AutoCommit) -> impl Iterator<Item = String> {
+    let sets = model::children(doc, SETS.map).into_iter();
+    sets.filter(|(_, set)| !model::is_undone(doc, set))
+        .map(|(id, _)| id)
+}
+
 impl<S: Store> Workspace<S> {
     pub(crate) fn migrate_sets(&mut self) -> Result<(), Error> {
         let Some(area) = self.capabilities_area()? else {
@@ -198,8 +204,7 @@ impl<S: Store> Workspace<S> {
     pub(crate) fn never_had_a_set(&mut self) -> Result<bool, Error> {
         let content = self.content()?;
         let doc = self.doc(&Document::Area(content.area))?;
-        let sets = model::child(doc, &ROOT, SETS.map);
-        Ok(content.items.is_empty() && sets.is_none_or(|sets| doc.length(&sets) == 0))
+        Ok(content.items.is_empty() && known_sets(doc).next().is_none())
     }
 
     pub fn capabilities_untouched(&mut self) -> Result<bool, Error> {
@@ -210,10 +215,12 @@ impl<S: Store> Workspace<S> {
 
     pub fn unknown_sets(&mut self, ids: &[String]) -> Result<Vec<String>, Error> {
         let (doc, _) = self.catalog_doc()?;
-        let sets = model::child(doc, &ROOT, SETS.map);
-        let known =
-            |id: &String| (sets.as_ref()).is_some_and(|sets| model::child(doc, sets, id).is_some());
-        Ok(ids.iter().filter(|id| !known(id)).cloned().collect())
+        let known: Vec<String> = known_sets(doc).collect();
+        Ok(ids
+            .iter()
+            .filter(|id| !known.contains(id))
+            .cloned()
+            .collect())
     }
 
     pub(crate) fn write_start_capabilities(&mut self) -> Result<Written, Error> {

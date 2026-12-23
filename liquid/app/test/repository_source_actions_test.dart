@@ -144,6 +144,7 @@ void main() {
           name: 'brand',
         ),
         protected: false,
+        gone: false,
       ),
     ];
     await chooseBrand(tester, submit: false);

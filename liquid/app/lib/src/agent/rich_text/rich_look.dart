@@ -7,6 +7,7 @@ import '../../editing/line_field.dart';
 import '../../editing/line_list.dart';
 import '../../editing/line_look.dart';
 import '../../editing/lines.dart';
+import '../../editing/prose_direction.dart';
 import '../../highlight.dart';
 import '../../theme/icons.dart';
 import '../../theme/look.dart';
@@ -18,7 +19,6 @@ import 'inline_markdown.dart';
 import 'markdown_lines.dart';
 import 'code_fences.dart';
 import 'prompt_chips.dart';
-import 'prose_direction.dart';
 import 'rich_draft.dart';
 
 part 'rich_frames.dart';

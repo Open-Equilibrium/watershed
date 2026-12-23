@@ -8,12 +8,14 @@ mod joined;
 mod joined_changes;
 mod markdown;
 mod pages;
+mod purged_links;
 mod revert;
 mod row_ids;
 mod row_pages;
 mod tables;
 mod titles;
 mod undo;
+mod undo_steps;
 
 use common::*;
 use liquid_core::{BlockKind, Entry, EntryQuery, PageId};

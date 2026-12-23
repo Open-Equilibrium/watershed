@@ -6,13 +6,13 @@ use crate::app::OWNING_APP;
 use crate::connection::{self, Connection};
 use crate::model;
 use crate::order::Order;
-use crate::revision::{HISTORY_BATCH, Parts, SAVE_POINT_GAP_MS, Version};
+use crate::revision::{HISTORY_BATCH, Parts, RowPage, SAVE_POINT_GAP_MS, Version};
 use crate::store::Store;
 use crate::workspace::Workspace;
 use crate::{
-    Action, ActionId, Actor, Applied, BlockId, BlockKind, Cell, Document, Error, FieldId,
-    MemoryStore, Mutation, Operation, Origin, PageId, Permission, Purge, Request, RowId, database,
-    inverse, section,
+    Action, ActionId, Actor, Applied, BlockId, BlockKind, Cell, ChartSource, Document, Error,
+    FieldId, MemoryStore, Mutation, Operation, Origin, PageId, Permission, Purge, Request, RowId,
+    chart, database, inverse, section, source,
 };
 
 fn all_gone(
@@ -29,19 +29,21 @@ fn all_gone(
     Some(known.all(|item| tables.contains(item.key.as_ref() as &str)))
 }
 
-fn views_of(doc: &AutoCommit, at: &[ChangeHash], tables: &HashSet<String>) -> Vec<String> {
+fn lost_views(doc: &AutoCommit, at: &[ChangeHash], gone: &HashSet<String>) -> Vec<String> {
     let Ok(Some((Value::Object(_), views))) = doc.get_at(&ROOT, model::VIEWS, at) else {
         return Vec::new();
     };
     doc.map_range_at(&views, .., at)
         .filter(|item| {
-            if let Some(gone) = all_gone(doc, &item.id(), at, tables) {
-                return gone;
+            if let Some(lost) = all_gone(doc, &item.id(), at, gone) {
+                return lost;
             }
-            matches!(
-                doc.get_at(item.id(), model::TABLE, at),
-                Ok(Some((Value::Scalar(table), _))) if table.as_str().is_some_and(|table| tables.contains(table))
-            )
+            [model::TABLE, model::APP].iter().any(|key| {
+                matches!(
+                    doc.get_at(item.id(), *key, at),
+                    Ok(Some((Value::Scalar(shown), _))) if shown.as_str().is_some_and(|shown| gone.contains(shown))
+                )
+            })
         })
         .map(|item| item.key.to_string())
         .collect()
@@ -51,6 +53,46 @@ fn views_of(doc: &AutoCommit, at: &[ChangeHash], tables: &HashSet<String>) -> Ve
 pub struct RowVersion {
     pub text: bool,
     pub fields: bool,
+}
+
+struct Step {
+    after: ActionId,
+    at: i64,
+    actor: Actor,
+    begun: bool,
+    there: bool,
+}
+
+fn grouped(mut steps: Vec<Step>) -> Vec<Version> {
+    steps.retain(|step| step.there);
+    let begun = steps.iter().rposition(|step| step.begun);
+    steps.truncate(begun.map_or(0, |last| last + 1));
+    let mut versions = Vec::new();
+    let mut newer: Option<(i64, Actor)> = None;
+    for step in steps {
+        let gap = newer
+            .as_ref()
+            .is_some_and(|(at, _)| at - step.at >= SAVE_POINT_GAP_MS);
+        if gap || newer.is_none_or(|(_, actor)| actor != step.actor) {
+            versions.push(Version {
+                after: step.after,
+                at: step.at,
+                actor: step.actor.clone(),
+                save_point: gap,
+            });
+        }
+        newer = Some((step.at, step.actor));
+    }
+    versions
+}
+
+fn heads_of(action: &Action, document: &Document) -> Option<Vec<ChangeHash>> {
+    let kept = action.heads.iter().find(|(kept, _)| kept == document);
+    kept.map(|(_, heads)| heads.clone()).or_else(|| {
+        let mut changes = action.changes.iter();
+        let (_, hash) = changes.find(|(kept, _)| kept == document)?;
+        Some(vec![*hash])
+    })
 }
 
 type RowThen = (BlockId, RowId, Vec<(FieldId, Cell)>);
@@ -65,16 +107,29 @@ fn hide(doc: &mut AutoCommit, views: &[String]) -> Result<(), Error> {
 }
 
 impl<S: Store> Workspace<S> {
-    fn deleted_tables(&mut self) -> Result<HashSet<String>, Error> {
+    fn gone_blocks(&mut self) -> Result<HashSet<String>, Error> {
         let workspace = self.doc(&Document::Workspace)?;
-        let Some(map) = model::child(workspace, &ROOT, model::TABLES) else {
-            return Ok(HashSet::new());
-        };
-        Ok(workspace
-            .map_range(&map, ..)
-            .map(|item| item.key.to_string())
-            .filter(|key| model::live_in(workspace, &map, key).is_none())
-            .collect())
+        let tables = model::placements(workspace, model::TABLES).into_iter();
+        let mut gone: HashSet<String> = tables
+            .filter_map(|(id, _, deleted)| deleted.then_some(id))
+            .collect();
+        gone.extend(model::purged(workspace, model::APPS));
+        Ok(gone)
+    }
+
+    fn hidden_blocks(&mut self) -> Result<Vec<(&'static str, String)>, Error> {
+        let workspace = self.doc(&Document::Workspace)?;
+        let apps = model::purged(workspace, model::APPS).into_iter();
+        let mut hidden: Vec<_> = apps.map(|app| (model::APPS, app)).collect();
+        for (table, _, deleted) in model::placements(workspace, model::TABLES) {
+            let owned = model::child(workspace, &ROOT, model::TABLES)
+                .and_then(|map| model::child(workspace, &map, &table))
+                .is_some_and(|entry| model::string(workspace, &entry, OWNING_APP).is_some());
+            if deleted && (!owned || model::is_purged(workspace, model::TABLES, &table)) {
+                hidden.push((model::TABLES, table));
+            }
+        }
+        Ok(hidden)
     }
 
     pub(crate) fn page_documents_at(
@@ -104,21 +159,28 @@ impl<S: Store> Workspace<S> {
         Ok(documents)
     }
 
-    fn joined_tables_at(
+    fn shown_tables_at(
         &mut self,
         page: &PageId,
-        heads: Option<&Vec<ChangeHash>>,
+        at: Option<&Vec<ChangeHash>>,
     ) -> Result<Vec<BlockId>, Error> {
         let doc = self.doc(&Document::Page(page.clone()))?;
-        let Some(heads) = heads.filter(|heads| model::has_all(doc, heads)) else {
+        let Some(at) = at.filter(|at| model::has_all(doc, at)) else {
             return Ok(Vec::new());
         };
-        let then = doc.fork_at(heads)?;
-        Ok(Order::read(&then)
-            .placed_views()
-            .filter(|view| view.joined.is_some())
-            .flat_map(|view| view.tables().to_vec())
-            .collect())
+        let then = doc.fork_at(at)?;
+        let shown = Order::read(&then);
+        let mut tables = Vec::new();
+        for view in shown.placed_views() {
+            if view.joined.is_some() {
+                tables.extend(view.tables().to_vec());
+            }
+            let source = chart::stored(&then, &view.block).and_then(|setup| setup.source);
+            if let Some(ChartSource::Table(table)) = source {
+                tables.push(table);
+            }
+        }
+        Ok(tables)
     }
 
     fn present(&mut self, action: &Action, documents: &[Document]) -> bool {
@@ -135,8 +197,17 @@ impl<S: Store> Workspace<S> {
     pub fn versions(&mut self, page: &PageId) -> Result<Vec<Version>, Error> {
         let (documents, own) = self.page_history(page)?;
         let shown = Document::Page(page.clone());
-        let mut versions = Vec::new();
-        let mut newer: Option<Action> = None;
+        let of_row = self.row_of(page)?;
+        let row = match (&own, &of_row) {
+            (None, Some((table, row))) => Some(RowPage {
+                table: table.clone(),
+                row: row.clone(),
+                text: vec![shown.clone()],
+            }),
+            _ => None,
+        };
+        let mut steps: Vec<Step> = Vec::new();
+        let (mut owned, mut waiting) = (0, 0);
         let mut before: Option<ActionId> = None;
         'pages: loop {
             let listed = self
@@ -150,36 +221,47 @@ impl<S: Store> Workspace<S> {
                 if !self.present(&action, std::slice::from_ref(&shown)) {
                     break 'pages;
                 }
-                if let Some(own) = &own
-                    && !self.concerns_row_page(&action, own)?
-                {
-                    continue;
-                }
-                let gap = newer
-                    .as_ref()
-                    .is_some_and(|newer| newer.at - action.at >= SAVE_POINT_GAP_MS);
-                let boundary = newer
-                    .as_ref()
-                    .is_none_or(|newer| gap || newer.actor != action.actor);
-                if boundary {
-                    versions.push(Version {
+                let written = heads_of(&action, &shown).is_some();
+                let concerned = match (&own, &row) {
+                    (Some(row), _) => self.concerns_row_page(&action, row)?,
+                    (None, Some(row)) => written || self.concerns_row_page(&action, row)?,
+                    (None, None) => written,
+                };
+                if own.is_none() || concerned {
+                    steps.push(Step {
                         after: action.id.clone(),
                         at: action.at,
                         actor: action.actor.clone(),
-                        save_point: gap,
+                        begun: concerned,
+                        there: of_row.is_none(),
                     });
                 }
-                let stops = matches!(
+                if written {
+                    steps[owned..].iter_mut().for_each(|step| step.there = true);
+                    owned = steps.len();
+                    waiting = steps.len();
+                }
+                if let Some((table, row)) = &of_row {
+                    let document = Document::Table(table.clone());
+                    if let Some(heads) = heads_of(&action, &document) {
+                        let doc = self.doc(&document)?;
+                        let there = model::has_all(doc, &heads)
+                            && database::row_existed(doc, table, row, &heads);
+                        steps[waiting..]
+                            .iter_mut()
+                            .for_each(|step| step.there = there);
+                        waiting = steps.len();
+                    }
+                }
+                if matches!(
                     &action.operation,
                     Operation::Purge { target: Purge::Page(purged) } if purged == page
-                );
-                newer = Some(action);
-                if stops {
+                ) {
                     break 'pages;
                 }
             }
         }
-        Ok(versions)
+        Ok(grouped(steps))
     }
 
     pub(crate) fn heads_at(
@@ -187,7 +269,14 @@ impl<S: Store> Workspace<S> {
         documents: &[Document],
         to: &ActionId,
     ) -> Result<Vec<(Document, Vec<ChangeHash>)>, Error> {
-        let mut reaching = documents.to_vec();
+        let mut held = Vec::new();
+        for document in documents {
+            if self.held(document)?.is_some() {
+                held.push(document.clone());
+            }
+        }
+        let documents = held.as_slice();
+        let mut reaching = held.clone();
         for action in self.actions(std::slice::from_ref(to))? {
             for (document, _) in action.changes {
                 if !reaching.contains(&document) {
@@ -215,19 +304,7 @@ impl<S: Store> Workspace<S> {
                     if found.contains_key(document) {
                         continue;
                     }
-                    let heads = action
-                        .heads
-                        .iter()
-                        .find(|(kept, _)| kept == document)
-                        .map(|(_, heads)| heads.clone())
-                        .or_else(|| {
-                            action
-                                .changes
-                                .iter()
-                                .find(|(kept, _)| kept == document)
-                                .map(|(_, hash)| vec![*hash])
-                        });
-                    if let Some(heads) = heads {
+                    if let Some(heads) = heads_of(&action, document) {
                         found.insert(document.clone(), heads);
                     }
                 }
@@ -377,14 +454,15 @@ impl<S: Store> Workspace<S> {
                 return Err(Error::Purged);
             }
         }
-        let deleted = self.deleted_tables()?;
+        let gone = self.gone_blocks()?;
         let shown: Vec<Document> = targets
             .iter()
             .map(|(document, _)| document.clone())
             .collect();
         let before = self.indexed(&shown, &Parts::new())?;
         let rows = self.rows_of(&shown, &Parts::new())?;
-        let heads = self.joined_heads(page)?;
+        let mut lost = self.live_connections(&shown, &Parts::new())?;
+        let row_pages = self.live_row_pages(&shown)?;
         let mut touched = Vec::new();
         let mut copied = Vec::new();
         for (document, target) in targets {
@@ -393,10 +471,15 @@ impl<S: Store> Workspace<S> {
                 continue;
             }
             let hidden = match document {
-                Document::Page(_) => views_of(doc, &target, &deleted),
+                Document::Page(_) => lost_views(doc, &target, &gone),
                 _ => Vec::new(),
             };
-            copied.extend(inverse::restore(doc, &document, target)?);
+            let apart = hidden.iter().map(|view| (model::VIEWS, view.clone()));
+            copied.extend(inverse::restore(
+                doc,
+                (&document, &apart.collect()),
+                target,
+            )?);
             hide(doc, &hidden)?;
             touched.push(document);
         }
@@ -405,7 +488,6 @@ impl<S: Store> Workspace<S> {
         }
         let mut workspace_changed = false;
         let mut pages = Vec::new();
-        let mut registered = Vec::new();
         let tables: Vec<BlockId> = self.tables()?.into_iter().map(|table| table.id).collect();
         for document in &touched {
             match document {
@@ -424,9 +506,7 @@ impl<S: Store> Workspace<S> {
         }
         for page in &pages {
             workspace_changed |= !self.register_page_apps(page)?.touched.is_empty();
-            registered.extend(self.register_joined(page, &heads)?);
         }
-        touched.extend(registered);
         let revived = self.revive_app_tables(&pages)?;
         for table in &revived {
             self.relink_table(table)?;
@@ -437,9 +517,22 @@ impl<S: Store> Workspace<S> {
             touched.push(Document::Workspace);
         }
         touched.extend(self.remark_row_pages(&touched.clone(), &rows, &mut Parts::new())?);
-        let connections = self.restored_connections(&touched)?;
-        let (linked, mut linked_changes) = connection::connect(self, connections)?;
+        let returned: Vec<Document> = revived.iter().cloned().map(Document::Table).collect();
+        lost.extend(self.stale_views(&returned)?);
+        let mut linked = shown.clone();
+        linked.extend(touched.iter().filter(|kept| !shown.contains(kept)).cloned());
+        let now = self.live_row_pages(&linked)?;
+        let left: Vec<Document> = row_pages.difference(&now).cloned().collect();
+        lost.extend(self.connections_of(&left)?);
+        linked.extend(now.difference(&row_pages).cloned());
+        let connected = self.live_connections(&linked, &Parts::new())?;
+        let kept: HashSet<&Connection> = connected.iter().collect();
+        lost.retain(|connection| !kept.contains(connection));
+        let (left, mut linked_changes) = connection::disconnect(self, lost)?;
+        let (linked, came) = connection::connect(self, connected)?;
+        touched.extend(left);
         touched.extend(linked);
+        linked_changes.extend(came);
         linked_changes.extend(self.refresh_section_values(&mut touched, None)?);
         touched.sort_by_key(Document::key);
         touched.dedup();
@@ -463,7 +556,11 @@ impl<S: Store> Workspace<S> {
             approver: None,
             quiet: false,
         };
-        let (mut changed, index) = self.reindex(&touched, before, &Parts::new())?;
+        let mut held = shown;
+        held.extend(touched.iter().cloned());
+        held.sort_by_key(Document::key);
+        held.dedup();
+        let (mut changed, index) = self.reindex(&held, before, &Parts::new())?;
         changed.append(&mut linked_changes);
         self.record(action, &touched, Vec::new(), index)?;
         Ok(Applied {
@@ -500,6 +597,7 @@ impl<S: Store> Workspace<S> {
             };
             let owner = model::string(doc, &entry, OWNING_APP);
             if model::deleted(doc, &entry)
+                && !model::is_purged(doc, model::TABLES, &key)
                 && owner.is_some_and(|app| apps.iter().any(|known| known.as_str() == app))
             {
                 model::revive(doc, &entry)?;
@@ -509,15 +607,15 @@ impl<S: Store> Workspace<S> {
         Ok(revived)
     }
 
-    fn restored_connections(&mut self, documents: &[Document]) -> Result<Vec<Connection>, Error> {
+    pub(crate) fn connections_of(
+        &mut self,
+        documents: &[Document],
+    ) -> Result<Vec<Connection>, Error> {
         let mut found = Vec::new();
         for document in documents {
             match document {
                 Document::Page(page) => {
-                    let doc = self.doc(document)?;
-                    for view in Order::read(doc).window(0, usize::MAX) {
-                        found.extend(connection::of_block(doc, page, &view.block));
-                    }
+                    found.extend(connection::of_page(self.doc(document)?, page));
                 }
                 Document::Table(table) => {
                     let doc = self.doc(document)?;
@@ -545,25 +643,28 @@ impl<S: Store> Workspace<S> {
         to: &ActionId,
     ) -> Result<Vec<(Document, Vec<u8>)>, Error> {
         let mut documents = vec![Document::Workspace];
+        let mut purged = Vec::new();
         for area in self.all_areas()? {
-            for source in self.sources(&area.id)? {
-                documents.push(Document::Source(source.id));
-            }
-            documents.push(Document::Area(area.id));
+            let area = Document::Area(area.id);
+            let (gone, held) = source::split_purged(self.doc(&area)?);
+            purged.extend(gone);
+            documents.extend(held.into_iter().map(Document::Source));
+            documents.push(area);
         }
         let own = self.row_of(page)?.map(|(table, _)| Document::Table(table));
         documents.extend(self.page_documents_at(page, to)?);
         documents.extend(own.filter(|own| !documents.contains(own)));
         let targets: HashMap<Document, Vec<ChangeHash>> =
             self.heads_at(&documents, to)?.into_iter().collect();
-        for table in self.joined_tables_at(page, targets.get(&Document::Page(page.clone())))? {
+        let gone = self.gone_blocks()?;
+        let hidden = self.hidden_blocks()?;
+        let mut saved = Vec::new();
+        for table in self.shown_tables_at(page, targets.get(&Document::Page(page.clone())))? {
             let table = Document::Table(table);
             if !documents.contains(&table) {
                 documents.push(table);
             }
         }
-        let deleted = self.deleted_tables()?;
-        let mut saved = Vec::new();
         for document in documents {
             let Ok(doc) = self.doc(&document) else {
                 continue;
@@ -573,8 +674,20 @@ impl<S: Store> Workspace<S> {
                     let mut then = doc.fork_at(heads)?;
                     if let Document::Page(_) = document {
                         let at = then.get_heads();
-                        let hidden = views_of(&then, &at, &deleted);
+                        let hidden = lost_views(&then, &at, &gone);
                         hide(&mut then, &hidden)?;
+                    }
+                    if let Document::Area(_) = document {
+                        for source in &purged {
+                            model::mark_purged(&mut then, source::SOURCES, source.as_str())?;
+                        }
+                    }
+                    if document == Document::Workspace {
+                        for (map, id) in &hidden {
+                            if let Some(entry) = model::live(&then, map, id) {
+                                model::mark_deleted(&mut then, &entry)?;
+                            }
+                        }
                     }
                     then.save()
                 }

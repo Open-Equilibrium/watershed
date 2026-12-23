@@ -480,12 +480,20 @@ impl<S: Store> Workspace<S> {
         if model::live_in(doc, &map, app.as_str()).is_some() {
             return Ok(Written::default());
         }
-        model::insert_in(
-            doc,
-            &map,
-            app.as_str(),
-            &[(PAGE, page.as_str()), (NAME, name)],
-        )?;
+        let fields = [(PAGE, page.as_str()), (NAME, name)];
+        match model::child(doc, &map, app.as_str()) {
+            Some(entry) => {
+                model::revive(doc, &entry)?;
+                for (key, value) in fields {
+                    if model::string(doc, &entry, key).as_deref() != Some(value) {
+                        doc.put(&entry, key, value)?;
+                    }
+                }
+            }
+            None => {
+                model::insert_in(doc, &map, app.as_str(), &fields)?;
+            }
+        }
         Ok(Written::new(Document::Workspace, Changed::Apps))
     }
 

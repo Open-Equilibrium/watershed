@@ -1,10 +1,12 @@
 use std::slice::from_ref;
 
 use liquid_core::{
-    ActionId, Actor, AgentProfileId, AreaId, BlockId, Cell, Changed, Created, EntryQuery, Error,
-    FieldId, FieldKind, Mutation, Operation, Origin, PageId, PersonId, Place, Purge, Request,
-    RevertKind, ReviewState, RowId, SectionEdit, SourceId, SourceKind, Template, TextStyle,
+    ActionId, Actor, AgentProfileId, AreaId, BlockId, Cell, Changed, Created, Document, EntryQuery,
+    Error, FieldId, FieldKind, Grant, MemoryStore, Mutation, Operation, Origin, PageId, PersonId,
+    Place, Purge, Request, RevertKind, ReviewState, RowId, SectionEdit, SourceId, SourceKind,
+    Target, Template, TextStyle,
 };
+use serde_json::json;
 
 use super::entries;
 use crate::common::*;
@@ -123,6 +125,7 @@ fn revert_undo_redo_and_restore_each_record_a_new_action() {
             kind: RevertKind::Revert,
             copied: Vec::new(),
             passed: Vec::new(),
+            purged: false,
         }
     );
     assert!(
@@ -451,12 +454,16 @@ fn an_agents_changes_wait_for_review_until_the_person_keeps_them() {
             value: Cell::Number(2800.0),
         },
     );
+    assert!(changed.changed.contains(&Changed::Reviews));
     let add = Mutation::AddRow {
         block: budget.table.clone(),
         place: Place::Last,
         cells: Vec::new(),
     };
     let added = budget.act(&scribe, add.clone());
+    for told in [&changed, &added] {
+        assert!(told.changed.contains(&Changed::Reviews));
+    }
     let Some(Created::Row(catering)) = added.created.clone() else {
         panic!("a row")
     };
@@ -554,7 +561,7 @@ fn a_deleted_page_refuses_writes_until_undo() {
     assert_eq!(texts(&mut workspace, &trip), [["Our Plan"]]);
 }
 
-fn removed_source(workspace: &mut Workspace, area: &AreaId, parent: &PageId) -> SourceId {
+fn listed_source(workspace: &mut Workspace, area: &AreaId, parent: &PageId) -> SourceId {
     let add = Mutation::AddSource {
         area: area.clone(),
         parent: Some(parent.clone()),
@@ -564,11 +571,129 @@ fn removed_source(workspace: &mut Workspace, area: &AreaId, parent: &PageId) -> 
     let Created::Source(source) = created(workspace, add) else {
         panic!("a Source")
     };
+    source
+}
+
+fn removed_source(workspace: &mut Workspace, area: &AreaId, parent: &PageId) -> SourceId {
+    let source = listed_source(workspace, area, parent);
     let remove = Mutation::RemoveSource {
         source: source.clone(),
     };
     apply(workspace, remove).unwrap();
     source
+}
+
+struct Subpage {
+    workspace: Workspace,
+    area: AreaId,
+    parent: PageId,
+    page: PageId,
+    source: SourceId,
+}
+
+fn subpage_with_a_source() -> Subpage {
+    let (mut workspace, area, parent) = private_page("Trip");
+    let create = Mutation::CreatePage {
+        id: None,
+        area: area.clone(),
+        parent: Some(parent.clone()),
+        title: "Packing list".into(),
+    };
+    let Created::Page(page) = created(&mut workspace, create) else {
+        panic!("a Page")
+    };
+    section(&mut workspace, &page, None, "Pack shirts");
+    let source = listed_source(&mut workspace, &area, &page);
+    Subpage {
+        workspace,
+        area,
+        parent,
+        page,
+        source,
+    }
+}
+
+fn delete_page(workspace: &mut Workspace, page: &PageId) -> ActionId {
+    let delete = Mutation::DeletePage { page: page.clone() };
+    apply(workspace, delete).unwrap().action
+}
+
+fn placed(workspace: &mut Workspace, area: &AreaId) -> Vec<(SourceId, Option<PageId>, bool)> {
+    let sources = workspace.placed_sources(area).unwrap().into_iter();
+    sources
+        .map(|source| (source.id, source.parent, source.gone))
+        .collect()
+}
+
+#[test]
+fn a_subpage_comes_back_with_its_text_once_its_parent_was_deleted_for_good() {
+    let Subpage {
+        mut workspace,
+        area,
+        parent,
+        page,
+        source,
+    } = subpage_with_a_source();
+    let deleted = delete_page(&mut workspace, &page);
+    delete_page(&mut workspace, &parent);
+    workspace.purge(&owner(), &Purge::Page(parent)).unwrap();
+    workspace.revert(&owner(), &[deleted]).unwrap();
+    let gone = [(source.clone(), Some(page.clone()), true)];
+    for _ in 0..2 {
+        assert_eq!(texts(&mut workspace, &page), [["Pack shirts"]]);
+        assert_eq!(placed(&mut workspace, &area), gone);
+        assert!(workspace.sources(&area).unwrap().is_empty());
+        let rename = Mutation::RenameSource {
+            source: source.clone(),
+            name: "found.txt".into(),
+        };
+        assert_eq!(apply(&mut workspace, rename), Err(Error::NotFound));
+        workspace = Workspace::open(workspace.into_store()).unwrap();
+    }
+
+    let again = delete_page(&mut workspace, &page);
+    workspace.revert(&owner(), &[again]).unwrap();
+    assert_eq!(placed(&mut workspace, &area), gone);
+    let beside = listed_source(&mut workspace, &area, &page);
+    let remove = Mutation::RemoveSource { source };
+    apply(&mut workspace, remove).unwrap();
+    assert_eq!(
+        placed(&mut workspace, &area),
+        [(beside, Some(page.clone()), false)]
+    );
+    delete_page(&mut workspace, &page);
+    workspace.purge(&owner(), &Purge::Page(page)).unwrap();
+    assert_eq!(placed(&mut workspace, &area), []);
+}
+
+#[test]
+fn a_source_deleted_for_good_stays_gone_when_its_page_or_an_earlier_version_comes_back() {
+    let Subpage {
+        mut workspace,
+        area,
+        page,
+        source,
+        ..
+    } = subpage_with_a_source();
+    let then = workspace.history(None, 1).unwrap()[0].id.clone();
+    let deleted = delete_page(&mut workspace, &page);
+    let kept = workspace.version_documents(&page, &then).unwrap();
+    let mut old = Workspace::open(MemoryStore::holding(kept.clone())).unwrap();
+    assert_eq!(old.sources(&area).unwrap()[0].name, "list.txt");
+    let without = kept
+        .into_iter()
+        .filter(|(document, _)| !matches!(document, Document::Source(_)));
+    let mut broken = Workspace::open(MemoryStore::holding(without.collect())).unwrap();
+    assert_eq!(broken.placed_sources(&area), Err(Error::NotFound));
+
+    workspace
+        .purge(&owner(), &Purge::Source(source.clone()))
+        .unwrap();
+    let mut old = workspace.preview(&page, &then).unwrap();
+    let gone = [(source, Some(page), true)];
+    assert_eq!(placed(&mut old, &area), gone);
+    workspace.revert(&owner(), &[deleted]).unwrap();
+    assert_eq!(placed(&mut workspace, &area), gone);
 }
 
 #[test]
@@ -722,6 +847,34 @@ fn reverting_a_style_change_takes_back_only_that_style() {
 }
 
 #[test]
+fn the_versions_of_a_page_begin_with_the_page() {
+    let (mut w, area, _) = private_page("Trip");
+    let costs = table_in_area(&mut w, &area, "Costs");
+    let add = Mutation::AddRow {
+        block: costs.clone(),
+        place: liquid_core::Place::Last,
+        cells: Vec::new(),
+    };
+    let request = liquid_core::Request {
+        actor: scribe(&mut w, liquid_core::Template::CanEdit),
+        origin: liquid_core::Origin::Cli,
+        mutation: add,
+    };
+    w.apply(request).unwrap();
+    let later = page(&mut w, &area, "Later");
+    let show = Mutation::AddTableView {
+        page: later.clone(),
+        after: None,
+        table: costs,
+        title: String::new(),
+        tabs: Vec::new(),
+    };
+    apply(&mut w, show).unwrap();
+    let versions = w.versions(&later).unwrap();
+    assert_eq!(versions.len(), 1);
+}
+
+#[test]
 fn a_changed_row_reads_as_its_table_shows_it() {
     let mut budget = Budget::new();
     let table = budget.table.clone();
@@ -732,9 +885,7 @@ fn a_changed_row_reads_as_its_table_shows_it() {
     budget.set(&groceries, 84.2);
     let mut change = |field: &FieldId, cell: Cell| {
         set_cell(&mut budget.workspace, &table, &groceries, field, cell);
-        let set = budget.workspace.history(None, 1).unwrap().remove(0).id;
-        let changes = budget.workspace.changes(from_ref(&set)).unwrap();
-        (changes[0].before.clone(), changes[0].after.clone())
+        last_change(&mut budget.workspace)
     };
     assert_eq!(
         change(&category, Cell::Select(food)),
@@ -763,13 +914,156 @@ fn a_file_replaced_by_one_of_the_same_name_reads_as_a_change() {
             size: bytes.len() as u64,
         };
         set_cell(workspace, &table, &trip, &files, Cell::Files(vec![report]));
-        let set = workspace.history(None, 1).unwrap().remove(0).id;
-        let change = workspace.changes(from_ref(&set)).unwrap().remove(0);
-        (change.before.unwrap(), change.after.unwrap())
+        last_change(workspace)
     };
     put(b"draft");
     assert_eq!(
         put(b"final"),
-        ("report.pdf".into(), "report.pdf (new file)".into())
+        (
+            Some("report.pdf".into()),
+            Some("report.pdf (new file)".into())
+        )
     );
+}
+
+fn last_change(workspace: &mut Workspace) -> (Option<String>, Option<String>) {
+    let last = workspace.history(None, 1).unwrap().remove(0).id;
+    let change = workspace.changes(from_ref(&last)).unwrap().remove(0);
+    (change.before, change.after)
+}
+
+#[test]
+fn a_changed_field_reads_with_its_kind_and_options() {
+    let mut budget = Budget::new();
+    let table = budget.table.clone();
+    let category = field(&mut budget.workspace, &table, "Category", FieldKind::Select);
+    option(&mut budget.workspace, &table, &category, "Food");
+    option(&mut budget.workspace, &table, &category, "Home");
+    assert_eq!(
+        last_change(&mut budget.workspace),
+        (
+            Some("Category (Select: Food)".into()),
+            Some("Category (Select: Food, Home)".into())
+        )
+    );
+    let to_text = Mutation::SetFieldKind {
+        block: table,
+        field: category,
+        kind: FieldKind::Text,
+    };
+    apply(&mut budget.workspace, to_text).unwrap();
+    assert_eq!(
+        last_change(&mut budget.workspace),
+        (
+            Some("Category (Select: Food, Home)".into()),
+            Some("Category (Text)".into())
+        )
+    );
+}
+
+#[test]
+fn an_agent_does_not_learn_the_title_of_a_linked_row_its_role_hides() {
+    let (mut workspace, tickets) = linked_ticket();
+    let edit = Grant {
+        target: Target::Table(tickets.clone()),
+        allows: EDIT,
+    };
+    let narrow = role(&mut workspace, vec![edit], Vec::new());
+    let actor = scribe(&mut workspace, Template::CanView);
+    allow_role(&mut workspace, narrow);
+    let mut read = |command: &str, args| {
+        let answer = workspace.cli(actor.clone(), command, args);
+        answer.map(|(answer, _)| answer)
+    };
+    let table = json!({"table": tickets.to_string()});
+    let rows = read("table rows", table.clone()).unwrap();
+    let row = &rows["rows"][0]["id"];
+    let set = json!({"table": tickets.to_string(), "row": row, "set": ["Name=Fix it"]});
+    read("row set", set).unwrap();
+    let own = read("history", json!({"mine": true})).unwrap();
+    assert_eq!(own.as_array().unwrap().len(), 1);
+    for answer in [rows, own, read("table read", table).unwrap()] {
+        assert!(!answer.to_string().contains("Launch"), "{answer}");
+    }
+    let whole = read("history", json!({})).unwrap_err();
+    assert_eq!(whole.code, "denied");
+}
+
+fn linked_ticket() -> (Workspace, BlockId) {
+    let (mut workspace, area, _) = private_page("Work");
+    let [tickets, epics] =
+        ["Tickets", "Epics"].map(|name| table_in_area(&mut workspace, &area, name));
+    let named = |w: &mut Workspace, table: &BlockId, name: &str| {
+        let title = w.database(table).unwrap().unwrap().fields[0].id.clone();
+        let made = row(w, table);
+        set_cell(w, table, &made, &title, Cell::Text(name.into()));
+        made
+    };
+    let ticket = named(&mut workspace, &tickets, "Fix login");
+    let epic = named(&mut workspace, &epics, "Launch");
+    let untitled = row(&mut workspace, &epics);
+    let link = field(&mut workspace, &tickets, "Epic", FieldKind::Link);
+    let to = Mutation::SetFieldLink {
+        block: tickets.clone(),
+        field: link.clone(),
+        table: Some(epics.clone()),
+    };
+    apply(&mut workspace, to).unwrap();
+    let both = Cell::Links(vec![epic, untitled]);
+    set_cell(&mut workspace, &tickets, &ticket, &link, both);
+    (workspace, tickets)
+}
+
+#[test]
+fn a_changed_link_reads_as_the_titles_of_the_rows_it_points_to() {
+    let (mut workspace, _) = linked_ticket();
+    assert_eq!(
+        last_change(&mut workspace),
+        (
+            Some("Fix login".into()),
+            Some("Fix login, Launch, Untitled".into())
+        )
+    );
+}
+
+#[test]
+fn a_change_names_the_page_whose_version_brings_it_back() {
+    let mut budget = Budget::new();
+    let groceries = row(&mut budget.workspace, &budget.table.clone());
+    let cell = budget.set(&groceries, 84.2);
+    let page = budget.page.clone();
+    let rename = Mutation::RenamePage {
+        page: page.clone(),
+        title: "Costs".into(),
+    };
+    let renamed = apply(&mut budget.workspace, rename).unwrap().action;
+    let text = budget.typed(0, "Rent");
+    let mut holds = |action: &ActionId| {
+        let held = budget.workspace.page_holding(from_ref(action));
+        held.unwrap()
+    };
+    assert_eq!(holds(&text), Some(page.clone()));
+    assert_eq!(holds(&cell), Some(page.clone()));
+    assert_eq!(holds(&renamed), None);
+    budget.set(&groceries, 90.0);
+    budget.workspace.restore(&owner(), &page, &cell).unwrap();
+    assert_eq!(budget.amounts(), [Cell::Number(84.2)]);
+
+    let area = budget.workspace.areas().unwrap()[0].id.clone();
+    let other = crate::common::page(&mut budget.workspace, &area, "Overview");
+    let shown = Mutation::AddTableView {
+        page: other.clone(),
+        after: None,
+        table: budget.table.clone(),
+        title: String::new(),
+        tabs: Vec::new(),
+    };
+    apply(&mut budget.workspace, shown).unwrap();
+    let delete = |page| Mutation::DeletePage { page };
+    let mut held = Vec::new();
+    for gone in [page, other.clone()] {
+        apply(&mut budget.workspace, delete(gone)).unwrap();
+        held.push(budget.workspace.page_holding(from_ref(&cell)).unwrap());
+    }
+    assert_eq!(held, [Some(other), None]);
 }

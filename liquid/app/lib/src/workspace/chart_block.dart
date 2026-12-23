@@ -126,7 +126,10 @@ class _ChartBlockState() extends NamedBlockState<ChartBlock> {
       final columns = chart?.columns ?? const <BridgeColumn>[];
       final users = await _usersOf(chart?.usedBy ?? const []);
       if (!mounted || read != _reads) return;
-      _sourcesFollowed.sync(answer.follows);
+      _sourcesFollowed.sync([
+        ...answer.follows,
+        if (_panel.isShowing) ...?chart?.usedBy,
+      ]);
       _follow(source);
       setState(() {
         _chart = chart;
@@ -265,6 +268,7 @@ class _ChartBlockState() extends NamedBlockState<ChartBlock> {
       return;
     }
     unawaited(_loadSources());
+    unawaited(_read());
     setState(_panel.show);
   }
 
@@ -356,10 +360,13 @@ class _ChartBlockState() extends NamedBlockState<ChartBlock> {
             height: chartHeight,
             child: switch (chart) {
               null => const SizedBox.shrink(),
-              BridgeChart(source: null) => Center(
-                child: Text(
-                  'Choose its data from a Table, a calculation or a Source',
-                  style: faint,
+              BridgeChart(source: null, :final setup) => Center(
+                child: ValueListenableBuilder(
+                  valueListenable: _state.goneSources,
+                  builder: (context, gone, _) => Text(
+                    gone.contains(setup.source) ? sourceDeletedForGood : 'Choose its data from a Table, a calculation or a Source',
+                    style: faint,
+                  ),
                 ),
               ),
               BridgeChart(:final points) when points.isEmpty => Center(

@@ -14,7 +14,7 @@ import 'package:liquid/src/workspace/workspace_switcher.dart';
 
 import 'chat_kit.dart';
 import 'fake_backend.dart';
-import 'fake_workspace.dart';
+import 'core_workspace.dart';
 import 'focus_kit.dart';
 
 Finder _circle(Finder glyph) =>
@@ -151,7 +151,7 @@ void main() {
       open: null,
       agents: [agentOf('news-bot', title: 'Avalon', thread: 'thread-2')],
     );
-    final workspace = WorkspaceState(FakeWorkspace());
+    final workspace = WorkspaceState(CoreWorkspace().bridge);
     addTearDown(workspace.dispose);
     workspace.open.value = await workspace.start(show: true);
     await pumpApp(

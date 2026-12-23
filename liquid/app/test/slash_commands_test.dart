@@ -8,10 +8,9 @@ import 'package:liquid/src/workspace/formula_field.dart';
 import 'package:liquid/src/workspace/slash_commands.dart';
 import 'package:liquid/src/workspace/table_block.dart';
 import 'package:liquid/src/workspace/whiteboard_block.dart';
-import 'package:liquid/src/workspace/workspace_state.dart';
 
 import 'focus_kit.dart';
-import 'page_kit.dart';
+import 'core_kit.dart';
 
 void main() {
   test('a Conversation is found by what people call it, after the Blocks that '
@@ -33,7 +32,7 @@ void main() {
     expect(labels('').where((label) => label == 'Conversation'), hasLength(1));
   });
 
-  final kit = PageKit(statusBar: true);
+  final kit = CoreKit(statusBar: true);
 
   Future<void> show(WidgetTester tester, List<String> texts) =>
       kit.show(tester, [for (final text in texts) TextPart(text)]);
@@ -72,13 +71,12 @@ void main() {
 
   Finder inTable(Finder matching) => inside(find.byType(TableBlock), matching);
 
-  BridgeView viewAt(int index) => kit.fake.views[kit.page]![index];
+  BridgeView viewAt(int index) => kit.views[index];
 
-  String databaseName(int index) =>
-      kit.fake.databases[viewAt(index).block]!.name;
+  String databaseName(int index) => kit.core.database(viewAt(index).block).name;
 
   int renames() =>
-      kit.fake.applied.where((applied) => applied.kind == .renameView).length;
+      kit.core.applied.where((applied) => applied.kind == .renameView).length;
 
   Future<void> rename(WidgetTester tester, String title) async {
     await kit.workspace.apply(
@@ -125,7 +123,7 @@ void main() {
     expectNone(item('Whiteboard'));
     await key(tester, .enter);
     expect(
-      kit.fake.views[kit.page]!.map((view) => view.kind),
+      kit.views.map((view) => view.kind),
       [BridgeBlockKind.whiteboard, BridgeBlockKind.section],
       reason: 'the line below stays for typing, as other slash Blocks leave it',
     );
@@ -165,18 +163,18 @@ void main() {
       await tester.pump();
       await typeIn(tester, '/');
       await typeIn(tester, 'whiteboard');
-      kit.fake.gatedKinds = {.addWhiteboardBlock};
-      kit.fake.gate = Completer<void>();
+      kit.core.gatedKinds = {.addWhiteboardBlock};
+      kit.core.gate = Completer<void>();
       await key(tester, .enter);
-      kit.fake.gate!.complete();
+      kit.core.gate!.complete();
       await tester.runAsync(() => Future<void>.delayed(.zero));
       kit.workspace.dropPendingPlacements();
       await tester.pump();
       await tester.pump();
       expectOne(find.byType(DrawingFrame));
       expect(FocusManager.instance.primaryFocus?.debugLabel, isNot('Drawing'));
-      kit.fake.gate = null;
-      kit.fake.gatedKinds = null;
+      kit.core.gate = null;
+      kit.core.gatedKinds = null;
     },
   );
 
@@ -188,15 +186,15 @@ void main() {
       await tester.pump();
       await typeIn(tester, '/');
       await typeIn(tester, 'inline');
-      kit.fake.deferReads(.tables);
+      kit.core.deferReads(.tables);
       await key(tester, .enter);
       await tester.runAsync(() => Future<void>.delayed(.zero));
-      expect(kit.fake.deferred, isNotEmpty);
+      expect(kit.core.deferred, isNotEmpty);
       kit.workspace.dropPendingPlacements();
-      for (final release in [...kit.fake.deferred!]) {
+      for (final release in [...kit.core.deferred!]) {
         release.complete();
       }
-      kit.fake.deferredKinds = {};
+      kit.core.deferredKinds = {};
       await tester.runAsync(() => Future<void>.delayed(.zero));
       await tester.pump();
       await tester.pump();

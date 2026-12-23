@@ -13,11 +13,14 @@ pub(crate) const AREAS: &str = "areas";
 pub(crate) const PAGES: &str = "pages";
 pub(crate) const BLOCKS: &str = "blocks";
 pub(crate) const VIEWS: &str = "views";
+pub(crate) const PURGED: &str = "purged";
 pub(crate) const NAME: &str = "name";
 pub(crate) const TITLE: &str = "title";
 pub(crate) const PARENT: &str = "parent";
 pub(crate) const SORT: &str = "sort";
 pub(crate) const DELETED: &str = "deleted";
+pub(crate) const LOST: &str = "lost";
+pub(crate) const UNDONE: &str = "undone";
 pub(crate) const KIND: &str = "kind";
 pub(crate) const TEXT: &str = "text";
 pub(crate) const BLOCK: &str = "block";
@@ -351,7 +354,93 @@ pub(crate) fn mark_deleted(doc: &mut AutoCommit, obj: &ObjId) -> Result<(), Erro
     Ok(doc.put(obj, DELETED, true)?)
 }
 
+pub(crate) fn is_purged(doc: &AutoCommit, map: &str, id: &str) -> bool {
+    child(doc, &ROOT, map)
+        .and_then(|map| child(doc, &map, id))
+        .is_some_and(|entry| string(doc, &entry, PURGED).is_some())
+}
+
+pub(crate) fn mark_purged(doc: &mut AutoCommit, map: &str, id: &str) -> Result<(), Error> {
+    if let Some(map) = child(doc, &ROOT, map)
+        && let Some(entry) = child(doc, &map, id)
+        && string(doc, &entry, PURGED).is_none()
+    {
+        doc.put(&entry, PURGED, "true")?;
+    }
+    Ok(())
+}
+
+pub(crate) fn purged(doc: &AutoCommit, map: &str) -> Vec<String> {
+    placements(doc, map)
+        .into_iter()
+        .map(|(id, _, _)| id)
+        .filter(|id| is_purged(doc, map, id))
+        .collect()
+}
+
+pub(crate) fn children(doc: &AutoCommit, map: &str) -> Vec<(String, ObjId)> {
+    child(doc, &ROOT, map).map_or_else(Vec::new, |map| {
+        let entries = doc.map_range(&map, ..);
+        entries
+            .map(|entry| (entry.key.to_string(), entry.id()))
+            .collect()
+    })
+}
+
+pub(crate) fn holders(doc: &AutoCommit, view: &ObjId) -> Vec<(&'static str, String)> {
+    let joined: Vec<_> = child(doc, view, TABLES).map_or_else(Vec::new, |joined| {
+        let tables = doc.map_range(&joined, ..);
+        tables
+            .map(|table| (TABLES, table.key.to_string()))
+            .collect()
+    });
+    if !joined.is_empty() {
+        return joined;
+    }
+    let shown = [(TABLE, TABLES), (APP, APPS)].into_iter();
+    shown
+        .filter_map(|(key, map)| Some((map, string(doc, view, key)?)))
+        .collect()
+}
+
+pub(crate) fn showing(doc: &AutoCommit, blocks: &HashSet<String>) -> Vec<String> {
+    let shows = |view: &ObjId| {
+        let holders = holders(doc, view);
+        !holders.is_empty() && holders.iter().all(|(_, block)| blocks.contains(block))
+    };
+    let views = children(doc, VIEWS).into_iter();
+    views
+        .filter(|(_, view)| shows(view))
+        .map(|(id, _)| id)
+        .collect()
+}
+
+pub(crate) fn is_lost(doc: &AutoCommit, obj: &ObjId) -> bool {
+    deleted(doc, obj) && matches!(doc.get(obj, LOST), Ok(Some(_)))
+}
+
+pub(crate) fn mark_lost(doc: &mut AutoCommit, obj: &ObjId, lost: bool) -> Result<(), Error> {
+    if lost {
+        doc.put(obj, LOST, true)?;
+    } else {
+        doc.delete(obj, LOST)?;
+    }
+    Ok(doc.put(obj, DELETED, lost)?)
+}
+
+pub(crate) fn mark_undone(doc: &mut AutoCommit, obj: &ObjId) -> Result<(), Error> {
+    doc.put(obj, UNDONE, true)?;
+    mark_deleted(doc, obj)
+}
+
+pub(crate) fn is_undone(doc: &AutoCommit, obj: &ObjId) -> bool {
+    deleted(doc, obj) && matches!(doc.get(obj, UNDONE), Ok(Some(_)))
+}
+
 pub(crate) fn revive(doc: &mut AutoCommit, obj: &ObjId) -> Result<(), Error> {
+    if is_undone(doc, obj) {
+        doc.delete(obj, UNDONE)?;
+    }
     Ok(doc.put(obj, DELETED, false)?)
 }
 
@@ -506,6 +595,15 @@ pub(crate) fn pages(doc: &AutoCommit) -> Vec<PageEntry> {
     }
     let mut tree = Vec::new();
     let mut pending: Vec<PageEntry> = children.remove(&None).unwrap_or_default();
+    let known: HashSet<&PageId> = all.iter().map(|page| &page.id).collect();
+    let lost = all.iter().filter_map(|page| page.parent.as_ref());
+    for parent in lost.filter(|parent| !known.contains(parent)) {
+        let left = children.remove(&Some(parent.to_string()));
+        pending.extend(left.into_iter().flatten().map(|page| PageEntry {
+            parent: None,
+            ..page
+        }));
+    }
     pending.reverse();
     while let Some(entry) = pending.pop() {
         if let Some(mut nested) = children.remove(&Some(entry.id.as_str().to_string())) {

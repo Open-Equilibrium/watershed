@@ -1,8 +1,8 @@
 use std::collections::HashMap;
 
-use automerge::AutoCommit;
 use automerge::ReadDoc;
 use automerge::transaction::Transactable;
+use automerge::{AutoCommit, ROOT};
 use serde::{Deserialize, Serialize};
 
 use crate::MAX_OPTIONS;
@@ -11,8 +11,8 @@ use crate::model::{self, BLOCKS, KIND};
 use crate::store::Store;
 use crate::workspace::Written;
 use crate::{
-    BlockId, BlockKind, Cell, Document, Error, Failure, FieldId, FieldKind, Formula, LineStyle,
-    PageId, RowQuery, SourceId, SourceTable, Used, Value, Workspace,
+    BlockId, BlockKind, Cell, Changed, Document, Error, Failure, FieldId, FieldKind, Formula,
+    LineStyle, PageId, RowQuery, SourceId, SourceTable, Used, Value, Workspace,
 };
 
 const SETUP: &str = "chart";
@@ -240,7 +240,7 @@ pub(crate) fn read<S: Store>(
     }))
 }
 
-const READERS: &str = "readers:";
+pub(crate) const READERS: &str = "readers:";
 
 fn reader_key(reader: &Used) -> String {
     format!("{READERS}{}", calculation::used_key(reader))
@@ -258,7 +258,7 @@ fn reads(formula: &str, page: &PageId, chart: &BlockId) -> bool {
     })
 }
 
-fn chart_references(formula: &str) -> Vec<(PageId, BlockId)> {
+pub(crate) fn chart_references(formula: &str) -> Vec<(PageId, BlockId)> {
     let Ok(parsed) = Formula::parse(formula) else {
         return Vec::new();
     };
@@ -277,30 +277,59 @@ pub(crate) fn readers<S: Store>(
     workspace: &mut Workspace<S>,
     reader: &Used,
     formulas: &[String],
-    add: bool,
-) -> Result<Vec<Document>, Error> {
-    let key = reader_key(reader);
+) -> Result<(Vec<Document>, Vec<Changed>), Error> {
     let mut touched = Vec::new();
+    let mut changed = Vec::new();
     for (page, chart) in formulas
         .iter()
         .flat_map(|formula| chart_references(formula))
     {
-        let Ok(doc) = workspace.doc(&Document::Page(page.clone())) else {
-            continue;
-        };
-        let Some(entry) = model::of_kind(doc, chart.as_str(), BlockKind::Chart) else {
-            continue;
-        };
-        if add {
-            doc.put(&entry, key.as_str(), "")?;
-        } else if doc.get(&entry, key.as_str())?.is_some() {
-            doc.delete(&entry, key.as_str())?;
-        } else {
-            continue;
+        if let Some(document) = link_reader(workspace, reader, &page, &chart, true)? {
+            touched.push(document);
+            changed.push(Changed::Block(page, chart));
         }
-        touched.push(Document::Page(page));
     }
-    Ok(touched)
+    Ok((touched, changed))
+}
+
+pub(crate) fn read_by<S: Store>(
+    workspace: &mut Workspace<S>,
+    reader: &Used,
+    formula: &String,
+    mut written: Written,
+) -> Result<Written, Error> {
+    let (touched, changed) = readers(workspace, reader, std::slice::from_ref(formula))?;
+    written.changed.extend(changed);
+    Ok(written.also(touched))
+}
+
+pub(crate) fn link_reader<S: Store>(
+    workspace: &mut Workspace<S>,
+    reader: &Used,
+    page: &PageId,
+    chart: &BlockId,
+    on: bool,
+) -> Result<Option<Document>, Error> {
+    let key = reader_key(reader);
+    let document = Document::Page(page.clone());
+    let Ok(doc) = workspace.doc(&document) else {
+        return Ok(None);
+    };
+    let entry = model::child(doc, &ROOT, BLOCKS)
+        .and_then(|blocks| model::child(doc, &blocks, chart.as_str()))
+        .filter(|entry| model::string(doc, entry, KIND).as_deref() == Some("chart"));
+    let Some(entry) = entry else {
+        return Ok(None);
+    };
+    if doc.get(&entry, key.as_str())?.is_some() == on {
+        return Ok(None);
+    }
+    if on {
+        doc.put(&entry, key.as_str(), "")?;
+    } else {
+        doc.delete(&entry, key.as_str())?;
+    }
+    Ok(Some(document))
 }
 
 pub(crate) fn users<S: Store>(

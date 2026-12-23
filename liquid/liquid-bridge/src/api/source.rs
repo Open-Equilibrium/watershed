@@ -28,6 +28,7 @@ pub struct BridgeSource {
     pub kind: BridgeSourceKind,
     pub repository: Option<BridgeSourceRepository>,
     pub protected: bool,
+    pub gone: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -122,7 +123,7 @@ const TAB: &str = "View tab";
 impl LiquidWorkspace {
     pub fn sources(&self, area: String) -> Result<Vec<BridgeSource>, String> {
         let area = given(&area, "area")?;
-        self.ask(|workspace| workspace.sources(&area))
+        self.ask(|workspace| workspace.placed_sources(&area))
             .map(Mirror::mirror)
     }
 

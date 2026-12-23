@@ -4,7 +4,7 @@ use automerge::transaction::Transactable;
 use automerge::{AutoCommit, ROOT, ReadDoc, ScalarValueRef, ValueRef};
 use serde::{Deserialize, Serialize};
 
-use crate::model::{self, KIND, NAME, PARENT};
+use crate::model::{self, KIND, NAME, PARENT, PURGED};
 use crate::store::{Store, Write};
 use crate::workspace::Written;
 use crate::{
@@ -20,7 +20,7 @@ const FILE: &str = "file";
 const FOLDER: &str = "folder";
 pub(crate) const REPOSITORY: &str = "repository";
 pub(crate) const REPO_OWNER: &str = "repository-owner";
-const USED: &str = "used:";
+pub(crate) const USED: &str = "used:";
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum SourceKind {
@@ -36,6 +36,7 @@ pub struct SourceEntry {
     pub name: String,
     pub kind: SourceKind,
     pub protected: bool,
+    pub gone: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -58,8 +59,15 @@ pub(crate) fn source_entry(source: &SourceId, name: Option<&str>) -> IndexWrite 
 pub(crate) fn live_ids(doc: &AutoCommit) -> Vec<String> {
     model::sorted(doc, SOURCES)
         .into_iter()
+        .filter(|entry| entry.get(PURGED).is_none())
         .map(|entry| entry.id)
         .collect()
+}
+
+pub(crate) fn split_purged(doc: &AutoCommit) -> (Vec<SourceId>, Vec<SourceId>) {
+    let ids = model::placements(doc, SOURCES).into_iter();
+    ids.map(|(id, _, _)| SourceId::stored(&id))
+        .partition(|id| model::is_purged(doc, SOURCES, id.as_str()))
 }
 
 pub(crate) fn delete_under(doc: &mut AutoCommit, pages: &[PageId]) -> Result<Vec<SourceId>, Error> {
@@ -78,18 +86,30 @@ pub(crate) fn delete_under(doc: &mut AutoCommit, pages: &[PageId]) -> Result<Vec
 
 impl<S: Store> Workspace<S> {
     pub fn sources(&mut self, area: &AreaId) -> Result<Vec<SourceEntry>, Error> {
+        let mut placed = self.placed_sources(area)?;
+        placed.retain(|source| !source.gone);
+        Ok(placed)
+    }
+
+    pub fn placed_sources(&mut self, area: &AreaId) -> Result<Vec<SourceEntry>, Error> {
         let placed = model::sorted(self.doc(&Document::Area(area.clone()))?, SOURCES);
         placed
             .into_iter()
             .map(|entry| {
                 let id = SourceId::stored(&entry.id);
-                let (name, kind) = self.source_content(&id)?;
+                let gone = entry.get(PURGED).is_some();
+                let (name, kind) = if gone {
+                    (String::new(), SourceKind::File)
+                } else {
+                    self.source_content(&id)?
+                };
                 Ok(SourceEntry {
                     id,
                     parent: entry.get(PARENT).map(PageId::stored),
                     name,
                     kind,
                     protected: entry.get(crate::role::PROTECTED) == Some("true"),
+                    gone,
                 })
             })
             .collect()
@@ -310,6 +330,9 @@ impl<S: Store> Workspace<S> {
         let area = self.area_holding_source(source)?;
         let doc = self.doc(&Document::Area(area.clone()))?;
         model::live(doc, SOURCES, source.as_str()).ok_or(Error::NotFound)?;
+        if model::is_purged(doc, SOURCES, source.as_str()) {
+            return Err(Error::NotFound);
+        }
         Ok(area)
     }
 
@@ -375,7 +398,7 @@ impl<S: Store> Workspace<S> {
     }
 
     pub(crate) fn write_remove_source(&mut self, source: &SourceId) -> Result<Written, Error> {
-        let area = self.area_of_source(source)?;
+        let area = self.area_holding_source(source)?;
         let doc = self.doc(&Document::Area(area.clone()))?;
         let entry = model::live(doc, SOURCES, source.as_str()).ok_or(Error::NotFound)?;
         model::mark_deleted(doc, &entry)?;
@@ -410,7 +433,9 @@ impl<S: Store> Workspace<S> {
         let content = self.doc(&Document::Source(source.clone()))?;
         let key = format!("{USED}{block}");
         if used {
-            content.put(ROOT, key, page.as_str())?;
+            if model::string(content, &ROOT, &key).as_deref() != Some(page.as_str()) {
+                content.put(ROOT, key, page.as_str())?;
+            }
         } else if content.get(ROOT, key.as_str())?.is_some() {
             content.delete(ROOT, key)?;
         }

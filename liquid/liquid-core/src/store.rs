@@ -307,12 +307,7 @@ impl Store for MemoryStore {
                 *kept = redacted.clone();
             }
         }
-        let settled: Vec<&ActionId> = commit
-            .redact
-            .iter()
-            .map(|redacted| &redacted.id)
-            .chain(crate::settled(commit.action))
-            .collect();
+        let settled: Vec<&ActionId> = crate::settled(commit.action, &commit.redact).collect();
         self.reviews.retain(|(id, _)| !settled.contains(&id));
         let actions = &self.actions;
         let reverting = crate::reverting(commit.action, |id| {

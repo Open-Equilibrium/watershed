@@ -1308,6 +1308,8 @@ pub struct Applied {
 pub struct Left {
     pub cells: usize,
     pub texts: usize,
+    pub hidden: usize,
+    pub purged: usize,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

@@ -59,6 +59,7 @@ mod repository_link;
 mod review;
 mod revision;
 mod revision_changes;
+mod revision_hidden;
 mod revision_restore;
 mod revision_undo;
 mod role;

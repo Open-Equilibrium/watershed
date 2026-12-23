@@ -431,7 +431,9 @@ impl Walk {
             }
             return;
         }
-        let liquid_core::Left { cells: left, texts } = reverted.unwrap().left;
+        let liquid_core::Left {
+            cells: left, texts, ..
+        } = reverted.unwrap().left;
         assert!(texts == 0 || wanted.rewritten, "{told}: {:#?}", self.told());
         assert!(
             (0..6).any(|way| wanted.leaves(way, left)),

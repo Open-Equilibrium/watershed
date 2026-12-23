@@ -5,6 +5,7 @@ use automerge::{AutoCommit, ChangeHash, ObjType, Prop, ROOT, ReadDoc, Value};
 
 use crate::database::{self, ShownCell};
 use crate::model::{self, AREAS, BLOCKS, KIND, NAME, PAGES, TABLES, TITLE};
+use crate::revision::content_purged;
 use crate::store::Store;
 use crate::workspace::Workspace;
 use crate::{Action, ActionId, BlockId, Document, Error, PageId, RowId, patch};
@@ -232,7 +233,11 @@ fn joined(texts: impl Iterator<Item = String>) -> String {
     shown.join(", ")
 }
 
-fn summary(doc: &AutoCommit, target: &Target) -> Option<Shown> {
+fn summary(
+    doc: &AutoCommit,
+    target: &Target,
+    title: &mut dyn FnMut(&BlockId, &RowId) -> String,
+) -> Option<Shown> {
     let mut cells = Vec::new();
     let (kind, text) = match target {
         Target::Block(block) => {
@@ -262,12 +267,13 @@ fn summary(doc: &AutoCommit, target: &Target) -> Option<Shown> {
         }
         Target::Row(table, row) => {
             object(doc, &[BLOCKS, table, "rows", row])?;
-            cells = database::shown_row(doc, &BlockId::stored(table), row)?;
+            cells = database::shown_row(doc, &BlockId::stored(table), row, title)?;
             ("Row", joined(cells.iter().map(|cell| cell.text.clone())))
         }
         Target::Field(table, field) => {
-            let obj = object(doc, &[BLOCKS, table, "fields", field])?;
-            ("Field", model::string(doc, &obj, NAME).unwrap_or_default())
+            object(doc, &[BLOCKS, table, "fields", field])?;
+            let text = database::shown_field(doc, &BlockId::stored(table), field)?;
+            ("Field", text)
         }
         Target::Table(table) => {
             let obj = object(doc, &[TABLES, table]).or_else(|| object(doc, &[BLOCKS, table]))?;
@@ -287,7 +293,10 @@ impl<S: Store> Workspace<S> {
         document: &Document,
         hash: &ChangeHash,
     ) -> Result<Vec<(Target, Vec<ChangeHash>)>, Error> {
-        let (deps, paths) = paths(self.doc(document)?, hash);
+        let Some(doc) = self.held(document)? else {
+            return Ok(Vec::new());
+        };
+        let (deps, paths) = paths(doc, hash);
         let mut found: Vec<(Target, Vec<ChangeHash>)> = Vec::new();
         let mut seen: HashSet<Target> = HashSet::new();
         for path in paths {
@@ -304,22 +313,37 @@ impl<S: Store> Workspace<S> {
         let actions = self.actions(ids)?;
         let mut changes: Vec<(Option<Shown>, Option<Shown>)> = Vec::new();
         let mut position: HashMap<Target, usize> = HashMap::new();
-        for action in actions.iter().rev() {
+        for action in actions
+            .iter()
+            .rev()
+            .filter(|action| !content_purged(action))
+        {
             for (document, hash) in &action.changes {
-                let found = self.targets(document, hash)?;
+                let mut found = self.targets(document, hash)?;
+                let Some(doc) = self.held(document)? else {
+                    continue;
+                };
+                found.retain(|(target, _)| match target {
+                    Target::Table(table) => !model::is_purged(doc, TABLES, table),
+                    Target::Page(page) => !model::is_purged(doc, PAGES, page),
+                    _ => true,
+                });
                 let Some((_, deps)) = found.first() else {
                     continue;
                 };
-                let doc = self.doc(document)?;
                 let past = doc.fork_at(deps)?;
                 let now = doc.fork_at([*hash])?;
+                let mut title = |table: &BlockId, row: &RowId| match self.row_title(table, row) {
+                    Ok(title) if !title.is_empty() => title,
+                    _ => "Untitled".into(),
+                };
                 for (target, _) in &found {
-                    let after = summary(&now, target);
+                    let after = summary(&now, target, &mut title);
                     if let Some(&index) = position.get(target) {
                         changes[index].1 = after;
                     } else {
                         position.insert(target.clone(), changes.len());
-                        changes.push((summary(&past, target), after));
+                        changes.push((summary(&past, target, &mut title), after));
                     }
                 }
             }
@@ -393,6 +417,7 @@ impl<S: Store> Workspace<S> {
             }
             match &document {
                 Document::Page(_) => {
+                    let untitled = &mut |_: &BlockId, _: &RowId| String::new();
                     let past = doc.fork_at(then)?;
                     let live = |doc: &AutoCommit| -> Vec<String> {
                         model::child(doc, &ROOT, BLOCKS)
@@ -409,7 +434,9 @@ impl<S: Store> Workspace<S> {
                         let target = Target::Block(block.clone());
                         if !now.contains(block) {
                             marks.returning.push(BlockId::stored(block));
-                        } else if summary(&past, &target) != summary(doc, &target) {
+                        } else if summary(&past, &target, untitled)
+                            != summary(doc, &target, untitled)
+                        {
                             marks.changing.push(BlockId::stored(block));
                         }
                     }

@@ -2,7 +2,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use automerge::transaction::Transactable;
-use automerge::{ActorId, AutoCommit, ChangeHash, ROOT};
+use automerge::{ActorId, AutoCommit, ChangeHash, Patch, ROOT};
 
 use crate::app::{AppRuntime, AppRuntimeSource, Hosted};
 use crate::capability::CapabilityRef;
@@ -381,6 +381,28 @@ impl<S: Store> Workspace<S> {
             self.docs.insert(document.clone(), loaded);
         }
         Ok(&mut self.docs.get_mut(document).expect("loaded above").doc)
+    }
+
+    pub(crate) fn held(&mut self, document: &Document) -> Result<Option<&mut AutoCommit>, Error> {
+        match self.doc(document) {
+            Ok(doc) => Ok(Some(doc)),
+            Err(Error::NotFound) => Ok(None),
+            Err(error) => Err(error),
+        }
+    }
+
+    pub(crate) fn patches_of(
+        &mut self,
+        document: &Document,
+        hash: &ChangeHash,
+    ) -> Result<Option<Vec<Patch>>, Error> {
+        let Some(doc) = self.held(document)? else {
+            return Ok(None);
+        };
+        let Some(change) = doc.get_change_by_hash(hash) else {
+            return Ok(None);
+        };
+        Ok(Some(crate::patch::of_change(doc, &change)))
     }
 
     pub(crate) fn permit(&self, actor: &Actor) -> Result<Permission, Error> {

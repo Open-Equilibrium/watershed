@@ -1,11 +1,23 @@
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
 
+import '../../editing/lines.dart';
+import '../../editing/text_change.dart';
 import '../../rust/api/section.dart';
 import '../../rust/api/workspace.dart';
 
 typedef Pos = ({int para, int offset});
+typedef Selection = ({Pos base, Pos extent});
+typedef Marks = Map<BridgeMarkKind, BridgeMark>;
 typedef Span = ({BridgeMark mark, int start, int end});
+typedef Run = ({int start, int end, Marks marks});
 typedef ValueRun = ({int para, int start, int end, String formula});
+typedef LinkRun = ({int para, int start, int end, String url});
+typedef _Held = ({int at, String gone, int came, Marks marks});
+
+const _Held _nothing = (at: 0, gone: '', came: 0, marks: {});
+
+const softBreak = '\u2028';
 
 const growing = {
   BridgeMarkKind.bold,
@@ -27,52 +39,135 @@ const maxIndent = 6;
 bool listed(BridgeTextStyle style) =>
     style == .bullet || style == .numbered || style == .todo || style == .done;
 
-class Para(
-  var String id,
-  var BridgeTextStyle style,
-  var String text,
-  var List<Span> marks,
-) {
-  int indent = 0;
-  double? height;
-  final version = ValueNotifier(0);
+class Para {
+  Para([this.style = .paragraph, this.indent = 0]);
 
-  void changed() => version.value++;
+  Para.of(BridgeParagraph paragraph)
+    : id = paragraph.id,
+      style = paragraph.style,
+      indent = paragraph.indent {
+    for (final run in paragraph.runs) {
+      write(run.text, run.marks);
+    }
+  }
 
-  Map<BridgeMarkKind, BridgeMark> marksAt(int offset) => {
+  String id = '';
+  BridgeTextStyle style;
+  int indent;
+  String text = '';
+  List<Span> marks = [];
+
+  Marks marksAt(int offset) => {
     for (final span in marks)
       if (span.start <= offset && offset < span.end) span.mark.kind: span.mark,
   };
 
-  BridgeParagraph slice(int from, int to) {
-    final runs = <BridgeRun>[];
-    var at = from;
-    while (at < to) {
-      final marks = marksAt(at);
-      var end = at + 1;
-      while (end < to && mapEquals(marksAt(end), marks)) {
-        end++;
+  Iterable<Run> runs(int from, int to) sync* {
+    final cuts = {
+      from,
+      for (final span in marks) ...[span.start, span.end],
+      to,
+    }.where((at) => at >= from && at <= to).toList()..sort();
+    Run? open;
+    for (var i = 0; i + 1 < cuts.length; i++) {
+      final marks = marksAt(cuts[i]);
+      if (open != null && !mapEquals(open.marks, marks)) {
+        yield open;
+        open = null;
       }
-      runs.add(
-        BridgeRun(text: text.substring(at, end), marks: marks.values.toList()),
-      );
-      at = end;
+      open = (start: open?.start ?? cuts[i], end: cuts[i + 1], marks: marks);
     }
-    return BridgeParagraph(id: id, style: style, indent: indent, runs: runs);
+    if (open != null) yield open;
   }
 
-  void cut(BridgeMarkKind kind, int from, int to) {
+  List<Span> spansOf(BridgeMarkKind kind) {
+    final spans = <Span>[];
+    for (final (:start, :end, :marks) in runs(0, text.length)) {
+      final mark = marks[kind];
+      if (mark == null) continue;
+      final last = spans.lastOrNull;
+      if (last != null && last.end == start && last.mark == mark) {
+        spans.last = (mark: mark, start: last.start, end: end);
+      } else {
+        spans.add((mark: mark, start: start, end: end));
+      }
+    }
+    return spans;
+  }
+
+  BridgeParagraph slice(int from, int to) => BridgeParagraph(
+    id: id,
+    style: style,
+    indent: indent,
+    runs: [
+      for (final (:start, :end, :marks) in runs(from, to))
+        BridgeRun(text: text.substring(start, end), marks: [...marks.values]),
+    ],
+  );
+
+  bool same(Para other) {
+    if (other.text != text || other.style != style || other.indent != indent) {
+      return false;
+    }
+    final mine = runs(0, text.length).toList();
+    final theirs = other.runs(0, text.length).toList();
+    return mine.length == theirs.length &&
+        mine.indexed.every((item) {
+          final (:start, :end, :marks) = theirs[item.$1];
+          return item.$2.start == start &&
+              item.$2.end == end &&
+              mapEquals(item.$2.marks, marks);
+        });
+  }
+
+  Para tail(int from) => Para(style, indent)
+    ..text = text.substring(from)
+    ..marks = [
+      for (final (:mark, :start, :end) in marks)
+        if (end > from)
+          (mark: mark, start: start < from ? 0 : start - from, end: end - from),
+    ];
+
+  void cut(int from) {
+    text = text.substring(0, from);
     marks = [
-      for (final span in marks)
-        if (span.mark.kind != kind || span.end <= from || span.start >= to)
-          span
-        else ...[
-          if (span.start < from)
-            (mark: span.mark, start: span.start, end: from),
-          if (span.end > to) (mark: span.mark, start: to, end: span.end),
-        ],
+      for (final (:mark, :start, :end) in marks)
+        if (start < from)
+          (mark: mark, start: start, end: end < from ? end : from),
     ];
   }
+
+  void write(String added, Iterable<BridgeMark> wanted) => join(
+    Para()
+      ..text = added
+      ..marks = [
+        if (added.isNotEmpty)
+          for (final mark in wanted) (mark: mark, start: 0, end: added.length),
+      ],
+  );
+
+  void join(Para next) {
+    final by = text.length;
+    for (final (:mark, :start, :end) in next.marks) {
+      final open = start > 0
+          ? -1
+          : marks.indexWhere((span) => span.end == by && span.mark == mark);
+      final from = open < 0 ? start + by : marks[open].start;
+      final span = (mark: mark, start: from, end: end + by);
+      open < 0 ? marks.add(span) : marks[open] = span;
+    }
+    text += next.text;
+  }
+
+  void unmark(BridgeMarkKind kind, int from, int to) => marks = [
+    for (final span in marks)
+      if (span.mark.kind != kind || span.end <= from || span.start >= to)
+        span
+      else ...[
+        if (span.start < from) (mark: span.mark, start: span.start, end: from),
+        if (span.end > to) (mark: span.mark, start: to, end: span.end),
+      ],
+  ];
 }
 
 BridgeSectionEdit edit(
@@ -81,7 +176,7 @@ BridgeSectionEdit edit(
   int? end,
   String text = '',
   BridgeTextStyle style = .paragraph,
-  List<BridgeMark> marks = const [],
+  Iterable<BridgeMark> marks = const [],
   int level = 0,
 }) => BridgeSectionEdit(
   kind: kind,
@@ -89,324 +184,387 @@ BridgeSectionEdit edit(
   end: end ?? at,
   text: text,
   style: style,
-  marks: marks,
+  marks: [...marks],
   level: level,
 );
 
 class SectionModel(
   List<BridgeParagraph> paragraphs, {
-  required final void Function(List<BridgeSectionEdit> edits) send,
+  required void Function(List<BridgeSectionEdit> edits) send,
 }) extends ChangeNotifier {
   this {
     load(paragraphs);
   }
 
-  List<Para> paras = [];
+  final field = TextEditingController.fromValue(
+    const TextEditingValue(selection: .collapsed(offset: 0)),
+  );
+  final void Function(List<BridgeSectionEdit> edits) _send = send;
+  List<Para> paras = [Para()];
+  _Held? _held;
+  var _depth = 0;
+  var _typing = false;
+  var _quiet = false;
+  var _writing = false;
+  var _restyled = false;
+  var _ended = false;
+  String? _seen;
+  ({List<bool> hidden, List<int> numbers})? _outline;
 
-  ValueRun? valueAt(Pos at) {
-    final para = paras[at.para];
-    if (at.offset < 0 || at.offset >= para.text.length) return null;
-    final formula = para.marksAt(at.offset)[BridgeMarkKind.value]?.formula;
-    if (formula == null) return null;
-    return (
-      para: at.para,
-      start: at.offset,
-      end: at.offset + 1,
-      formula: formula,
-    );
+  bool get writing => _writing;
+  bool get holding => _held != null;
+
+  void write(List<BridgeSectionEdit> edits) {
+    if (_quiet) return;
+    endComposition();
+    _send(edits);
   }
 
-  void load(List<BridgeParagraph> paragraphs) {
-    paras = [
-      for (final paragraph in paragraphs) _para(paragraph),
-      if (paragraphs.isEmpty) Para('', .paragraph, '', []),
-    ];
-    notifyListeners();
+  void endComposition() => change(() {
+    if (_held != null) _ended = true;
+    settle();
+  });
+
+  void _reshaped() {
+    _restyled = true;
+    _outline = null;
   }
 
-  static Para _para(BridgeParagraph paragraph) {
-    final marks = <Span>[];
-    final text = StringBuffer();
-    for (final run in paragraph.runs) {
-      final start = text.length;
-      text.write(run.text);
-      for (final mark in run.marks) {
-        final last = marks.lastIndexWhere((span) => span.mark == mark);
-        if (last >= 0 && marks[last].end == start) {
-          marks[last] = (
-            mark: mark,
-            start: marks[last].start,
-            end: text.length,
-          );
-        } else {
-          marks.add((mark: mark, start: start, end: text.length));
+  T change<T>(T Function() edits) {
+    _depth++;
+    try {
+      return edits();
+    } finally {
+      if (--_depth == 0) {
+        if (!_typing) show();
+        _seen = field.text;
+        if (_ended) _put(field.value.copyWith(composing: .empty));
+        _ended = false;
+        if (_restyled) {
+          _restyled = false;
+          notifyListeners();
         }
       }
     }
-    return Para(paragraph.id, paragraph.style, text.toString(), marks)
-      ..indent = paragraph.indent;
   }
 
-  void adopt(List<BridgeParagraph> paragraphs) {
-    if (!same(paragraphs)) return load(paragraphs);
-    for (final (index, paragraph) in paragraphs.indexed) {
-      paras[index].id = paragraph.id;
+  static String _shown(Iterable<Para> paras) =>
+      paras.map((para) => para.text.replaceAll('\n', softBreak)).join('\n');
+
+  void show() {
+    final text = _shown(paras);
+    if (text != field.text) _put(joined(field.text, field.value, text).value);
+  }
+
+  void _put(TextEditingValue value) {
+    _writing = true;
+    try {
+      field.value = value;
+    } finally {
+      _writing = false;
     }
   }
 
-  bool same(List<BridgeParagraph> paragraphs) {
-    if (paragraphs.length != paras.length) return false;
-    for (var i = 0; i < paras.length; i++) {
-      final other = _para(paragraphs[i]);
-      final mine = paras[i];
-      if (other.text != mine.text ||
-          other.style != mine.style ||
-          other.indent != mine.indent) {
-        return false;
-      }
-      final edges = {
-        for (final span in [...other.marks, ...mine.marks]) ...[
-          span.start,
-          span.end,
-        ],
-      };
-      for (final o in edges) {
-        if (!mapEquals(other.marksAt(o), mine.marksAt(o))) return false;
-      }
-    }
-    return true;
+  @override
+  void dispose() {
+    field.dispose();
+    super.dispose();
   }
 
-  int get length =>
-      flat((para: paras.length - 1, offset: paras.last.text.length));
+  void load(List<BridgeParagraph> paragraphs) {
+    final next = [
+      for (final paragraph in paragraphs) Para.of(paragraph),
+      if (paragraphs.isEmpty) Para(),
+    ];
+    if (_held == null &&
+        next.length == paras.length &&
+        next.indexed.every((item) => item.$2.same(paras[item.$1]))) {
+      for (final (index, para) in next.indexed) {
+        paras[index].id = para.id;
+      }
+      return;
+    }
+    final held = _held;
+    final (:at, :gone, :came, marks: _) = held ?? _nothing;
+    final ids = [for (final para in paras) para.id]
+      ..insertAll(this.at(at).para + 1, [
+        for (final _ in '\n'.allMatches(gone)) '',
+      ]);
+    final (:value, change: mine) = joined(
+      field.text.replaceRange(at, at + came, gone),
+      field.value,
+      _shown(next),
+      change: (
+        start: at,
+        removed: gone,
+        inserted: field.text.substring(at, at + came),
+      ),
+      ids: (ids, [for (final para in next) para.id]),
+    );
+    _held = null;
+    change(() {
+      paras = next;
+      _reshaped();
+      _put(value);
+      if (held != null) typed(mine, held.marks, composing: true);
+    });
+  }
+
+  void typed(TextChange change, Marks marks, {required bool composing}) {
+    final (:start, :removed, :inserted) = change;
+    final end = start + removed.length;
+    if (_held case final held?
+        when end < held.at || start > held.at + held.came) {
+      settle();
+    }
+    final held = _held;
+    final holds = (composing || held != null) && !inserted.contains('\n');
+    if (!holds) settle();
+    _typing = true;
+    _quiet = holds;
+    this.change(() {
+      final a = at(start);
+      var to = delete(a, at(end));
+      for (final (index, line) in inserted.split('\n').indexed) {
+        if (index > 0) to = split(to);
+        to = insert(to, line, held?.marks ?? marks);
+      }
+    });
+    _quiet = _typing = false;
+    if (!holds) return;
+    final from = held == null || start < held.at ? start : held.at;
+    final gone = held?.gone ?? '';
+    final came = held == null ? 0 : held.at - from + held.came;
+    final before = held == null || start >= held.at
+        ? ''
+        : removed.substring(0, held.at - start);
+    final after = held == null
+        ? removed
+        : end > held.at + held.came
+        ? removed.substring(held.at + held.came - start)
+        : '';
+    _held = (
+      at: from,
+      gone: '$before$gone$after',
+      came: came + after.length + inserted.length - removed.length,
+      marks: held?.marks ?? marks,
+    );
+    if (!composing) settle();
+  }
+
+  void settle() {
+    final held = _held;
+    if (held == null) return;
+    _held = null;
+    final (:at, :gone, :came, :marks) = held;
+    if (gone.isEmpty && came == 0) return;
+    final text = _seen!.substring(at, at + came).replaceAll(softBreak, '\n');
+    _send([
+      if (gone.isNotEmpty) edit(.splice, at: at + 1, end: at + 1 + gone.length),
+      if (text.isNotEmpty)
+        edit(.insert, at: at + 1, text: text, marks: marks.values),
+    ]);
+  }
+
+  int get length => flat(end(paras.length - 1));
 
   int flat(Pos at) {
-    var units = 0;
+    var units = 1 + at.offset;
     for (var i = 0; i < at.para; i++) {
       units += 1 + paras[i].text.length;
     }
-    return units + 1 + at.offset;
+    return units;
   }
 
   int marker(int para) => flat((para: para, offset: 0)) - 1;
 
   Pos at(int offset) {
     var left = offset;
-    for (var i = 0; i < paras.length; i++) {
-      if (left <= paras[i].text.length) return (para: i, offset: left);
-      left -= paras[i].text.length + 1;
+    for (final (index, para) in paras.indexed) {
+      if (left <= para.text.length) return (para: index, offset: left);
+      left -= para.text.length + 1;
     }
     return end(paras.length - 1);
   }
 
   Pos end(int para) => (para: para, offset: paras[para].text.length);
 
-  void insert(Pos at, String text, Map<BridgeMarkKind, BridgeMark> wanted) {
-    if (text.isEmpty) return;
-    final para = paras[at.para];
-    final offset = at.offset;
-    final added = text.length;
-    para.text = para.text.replaceRange(offset, offset, text);
-    para.marks = [
-      for (final span in para.marks)
-        if (span.end <= offset)
-          span
-        else if (span.start >= offset)
-          (mark: span.mark, start: span.start + added, end: span.end + added)
-        else
-          (mark: span.mark, start: span.start, end: span.end + added),
-    ];
-    for (final kind in BridgeMarkKind.values) {
-      para.cut(kind, offset, offset + added);
-    }
-    for (final mark in wanted.values) {
-      para.marks.add((mark: mark, start: offset, end: offset + added));
-    }
-    send([
-      edit(.insert, at: flat(at), text: text, marks: wanted.values.toList()),
-    ]);
-    para.changed();
+  ValueRun? valueAt(Pos at) {
+    if (at.offset < 0) return null;
+    final formula = paras[at.para]
+        .marksAt(at.offset)[BridgeMarkKind.value]
+        ?.formula;
+    return formula == null
+        ? null
+        : (
+            para: at.para,
+            start: at.offset,
+            end: at.offset + 1,
+            formula: formula,
+          );
   }
 
-  Pos delete(Pos a, Pos b) {
+  List<LinkRun> linksOf(int para) => [
+    for (final (:mark, :start, :end) in paras[para].spansOf(.link))
+      (para: para, start: start, end: end, url: mark.url!),
+  ];
+
+  LinkRun? linkAt(Pos at) =>
+      linksOf(at.para)
+          .where((link) => link.start <= at.offset && at.offset < link.end)
+          .firstOrNull;
+
+  Pos insert(Pos at, String text, Marks wanted) => change(() {
+    if (text.isEmpty) return at;
+    text = text.replaceAll(softBreak, '\n');
+    final para = paras[at.para];
+    final rest = para.tail(at.offset);
+    para
+      ..cut(at.offset)
+      ..write(text, wanted.values)
+      ..join(rest);
+    write([edit(.insert, at: flat(at), text: text, marks: wanted.values)]);
+    return (para: at.para, offset: at.offset + text.length);
+  });
+
+  Pos delete(Pos a, Pos b) => change(() {
     if (compare(a, b) > 0) (a, b) = (b, a);
     if (compare(a, b) == 0) return a;
-    final from = flat(a);
-    final to = flat(b);
-    final first = paras[a.para];
-    final last = paras[b.para];
-    final tail = last.text.substring(b.offset);
-    final shift = a.offset - b.offset;
-    final tailMarks = [
-      for (final span in last.marks)
-        if (span.end > b.offset)
-          (
-            mark: span.mark,
-            start: (span.start < b.offset ? b.offset : span.start) + shift,
-            end: span.end + shift,
-          ),
-    ];
-    first.marks = [
-      for (final span in first.marks)
-        if (span.start < a.offset)
-          (
-            mark: span.mark,
-            start: span.start,
-            end: span.end < a.offset ? span.end : a.offset,
-          ),
-      ...tailMarks,
-    ];
-    first.text = first.text.substring(0, a.offset) + tail;
-    if (b.para > a.para) paras.removeRange(a.para + 1, b.para + 1);
-    send([edit(.splice, at: from, end: to)]);
-    first.changed();
-    if (b.para > a.para) notifyListeners();
-    return a;
-  }
-
-  Pos split(Pos at, {BridgeTextStyle? style}) {
-    final para = paras[at.para];
-    if (at.offset == 0) {
-      send([edit(.split, at: flat(at), style: .paragraph)]);
-      paras.insert(at.para, Para('', .paragraph, '', [])..indent = para.indent);
-      notifyListeners();
-      return (para: at.para + 1, offset: 0);
+    final gone = edit(.splice, at: flat(a), end: flat(b));
+    final tail = paras[b.para].tail(b.offset);
+    paras[a.para]
+      ..cut(a.offset)
+      ..join(tail);
+    if (b.para > a.para) {
+      paras.removeRange(a.para + 1, b.para + 1);
+      _reshaped();
     }
-    final next = style ?? continued(para.style);
-    send([edit(.split, at: flat(at), style: next)]);
-    final tail = Para('', next, para.text.substring(at.offset), [
-      for (final span in para.marks)
-        if (span.end > at.offset)
-          (
-            mark: span.mark,
-            start:
-                (span.start < at.offset ? at.offset : span.start) - at.offset,
-            end: span.end - at.offset,
-          ),
-    ])..indent = para.indent;
-    para.text = para.text.substring(0, at.offset);
-    para.marks = [
-      for (final span in para.marks)
-        if (span.start < at.offset)
-          (
-            mark: span.mark,
-            start: span.start,
-            end: span.end < at.offset ? span.end : at.offset,
-          ),
-    ];
-    paras.insert(at.para + 1, tail);
-    para.changed();
-    notifyListeners();
-    return (para: at.para + 1, offset: 0);
-  }
+    write([gone]);
+    return a;
+  });
 
-  Pos tail() {
+  Pos split(Pos at, {BridgeTextStyle? style}) => change(() {
+    final para = paras[at.para];
+    final next = at.offset == 0
+        ? BridgeTextStyle.paragraph
+        : style ?? continued(para.style);
+    final made = edit(.split, at: flat(at), style: next);
+    if (at.offset == 0) {
+      paras.insert(at.para, Para(next, para.indent));
+    } else {
+      paras.insert(at.para + 1, para.tail(at.offset)..style = next);
+      para.cut(at.offset);
+    }
+    _reshaped();
+    write([made]);
+    return (para: at.para + 1, offset: 0);
+  });
+
+  Pos tail() => change(() {
     final last = paras.length - 1;
-    if (folded()[last]) {
-      send([edit(.append, at: length, style: .paragraph)]);
-      paras.add(Para('', .paragraph, '', []));
-      notifyListeners();
+    if (hidden[last]) {
+      final made = edit(.append, at: length);
+      paras.add(Para());
+      _reshaped();
+      write([made]);
       return (para: last + 1, offset: 0);
     }
     final at = end(last);
-    return paras[last].text.isEmpty ? at : split(at, style: .paragraph);
-  }
+    return at.offset == 0 ? at : split(at, style: .paragraph);
+  });
 
-  void cut(int para) {
+  void cut(int para) => change(() {
+    endComposition();
     if (para > 0) {
       paras.removeRange(para, paras.length);
     } else if (paras.length > 1) {
       paras.removeAt(0);
     } else {
-      paras = [Para('', .paragraph, '', [])];
+      paras = [Para()];
     }
-    notifyListeners();
-  }
+    _reshaped();
+  });
 
-  void indentTo(int index, int level) {
+  void indentTo(int index, int level) => change(() {
     final para = paras[index];
     if (para.indent == level) return;
     para.indent = level;
-    send([edit(.indent, at: marker(index), level: level)]);
-    para.changed();
-    notifyListeners();
-  }
+    write([edit(.indent, at: marker(index), level: level)]);
+    _reshaped();
+  });
 
-  List<bool> folded() {
-    final hidden = List.filled(paras.length, false);
-    int? fold;
-    for (var index = 0; index < paras.length; index++) {
-      final para = paras[index];
-      if (fold != null && para.indent <= fold) fold = null;
-      hidden[index] = fold != null;
-      if (fold == null && para.style == .folded) {
-        fold = para.indent;
-      }
-    }
-    return hidden;
-  }
-
-  void restyle(int index, BridgeTextStyle style) {
+  void restyle(int index, BridgeTextStyle style) => change(() {
     final para = paras[index];
     if (para.style == style) return;
     para.style = style;
-    send([edit(.style, at: marker(index), style: style)]);
-    para.changed();
-    notifyListeners();
+    write([edit(.style, at: marker(index), style: style)]);
+    _reshaped();
+  });
+
+  List<bool> get hidden => (_outline ??= _outlined()).hidden;
+  List<int> get numbers => (_outline ??= _outlined()).numbers;
+
+  ({List<bool> hidden, List<int> numbers}) _outlined() {
+    final hidden = <bool>[];
+    final numbers = <int>[];
+    final counts = List.filled(maxIndent + 1, 0);
+    int? fold;
+    for (final Para(:style, :indent) in paras) {
+      if (fold != null && indent <= fold) fold = null;
+      hidden.add(fold != null);
+      if (fold == null && style == .folded) fold = indent;
+      counts
+        ..fillRange(indent + 1, counts.length, 0)
+        ..[indent] = style == .numbered ? counts[indent] + 1 : 0;
+      numbers.add(counts[indent]);
+    }
+    return (hidden: hidden, numbers: numbers);
   }
 
-  bool covered(Pos a, Pos b, BridgeMarkKind kind) {
+  Iterable<(int, int, int)> _parts(Pos a, Pos b) sync* {
     if (compare(a, b) > 0) (a, b) = (b, a);
     for (var i = a.para; i <= b.para; i++) {
-      final para = paras[i];
       final from = i == a.para ? a.offset : 0;
-      final to = i == b.para ? b.offset : para.text.length;
-      for (var o = from; o < to; o++) {
-        if (!para.marksAt(o).containsKey(kind)) return false;
-      }
+      final to = i == b.para ? b.offset : paras[i].text.length;
+      if (from < to) yield (i, from, to);
     }
-    return true;
   }
 
-  void mark(Pos a, Pos b, BridgeMark mark, {required bool on}) {
-    if (compare(a, b) > 0) (a, b) = (b, a);
+  bool covered(Pos a, Pos b, BridgeMarkKind kind) => _parts(a, b).every(
+    (part) => paras[part.$1]
+        .runs(part.$2, part.$3)
+        .every((run) => run.marks.containsKey(kind)),
+  );
+
+  void mark(Pos a, Pos b, BridgeMark mark, {required bool on}) =>
+      _mark(a, b, on ? .mark : .unmark, {mark.kind}, [mark]);
+
+  void clear(Pos a, Pos b) => _mark(a, b, .clear, {
+    for (final kind in BridgeMarkKind.values)
+      if (kind != BridgeMarkKind.value) kind,
+  });
+
+  void _mark(
+    Pos a,
+    Pos b,
+    BridgeSectionEditKind how,
+    Set<BridgeMarkKind> kinds, [
+    List<BridgeMark> marks = const [],
+  ]) => change(() {
     final edits = <BridgeSectionEdit>[];
-    for (var i = a.para; i <= b.para; i++) {
-      final para = paras[i];
-      final from = i == a.para ? a.offset : 0;
-      final to = i == b.para ? b.offset : para.text.length;
-      if (from >= to) continue;
-      para.cut(mark.kind, from, to);
-      if (on) para.marks.add((mark: mark, start: from, end: to));
-      final start = flat((para: i, offset: from));
-      edits.add(
-        edit(
-          on ? .mark : .unmark,
-          at: start,
-          end: start + to - from,
-          marks: [mark],
-        ),
-      );
-      para.changed();
-    }
-    if (edits.isNotEmpty) send(edits);
-  }
-
-  void clear(Pos a, Pos b) {
-    if (compare(a, b) > 0) (a, b) = (b, a);
-    final edits = <BridgeSectionEdit>[];
-    for (var i = a.para; i <= b.para; i++) {
-      final para = paras[i];
-      final from = i == a.para ? a.offset : 0;
-      final to = i == b.para ? b.offset : para.text.length;
-      if (from >= to) continue;
-      for (final kind in BridgeMarkKind.values) {
-        para.cut(kind, from, to);
+    for (final (index, from, to) in _parts(a, b)) {
+      final para = paras[index];
+      for (final kind in kinds) {
+        para.unmark(kind, from, to);
       }
-      final start = flat((para: i, offset: from));
-      edits.add(edit(.clear, at: start, end: start + to - from));
-      para.changed();
+      if (how == .mark) {
+        para.marks.add((mark: marks.single, start: from, end: to));
+      }
+      final start = flat((para: index, offset: from));
+      edits.add(edit(how, at: start, end: start + to - from, marks: marks));
     }
-    if (edits.isNotEmpty) send(edits);
-  }
+    if (edits.isEmpty) return;
+    write(edits);
+    _reshaped();
+  });
 }

@@ -3,7 +3,8 @@ use std::collections::{HashMap, HashSet};
 use automerge::legacy::Key;
 
 use crate::database::{CELLS, ROWS};
-use crate::model::{self, BLOCK, BLOCKS, PAGES, SORT, TABLES, TEXT, VIEWS, WRITTEN};
+use crate::model::{self, BLOCK, BLOCKS, DELETED, PAGES, SORT, TABLES, TEXT, VIEWS, WRITTEN};
+use crate::revision_undo::{carrier, reverters};
 use crate::row_page::id_of;
 use crate::store::Store;
 use crate::workspace::Workspace;
@@ -106,7 +107,7 @@ pub struct Version {
 pub(crate) struct RowPage {
     pub(crate) table: BlockId,
     pub(crate) row: RowId,
-    text: Vec<Document>,
+    pub(crate) text: Vec<Document>,
 }
 
 fn typing(action: &Action) -> Option<&BlockId> {
@@ -150,6 +151,13 @@ pub(crate) fn revertable(action: &Action) -> bool {
             | Operation::App { .. }
             | Operation::Revert { .. }
             | Operation::Restore { .. }
+    )
+}
+
+pub(crate) fn content_purged(action: &Action) -> bool {
+    matches!(
+        action.operation,
+        Operation::Purged { .. } | Operation::Revert { purged: true, .. }
     )
 }
 
@@ -260,6 +268,7 @@ impl<S: Store> Workspace<S> {
             .collect();
         let recent = self.reaching(&oldest)?;
         let undone = undone(&recent);
+        let reverters = reverters(&recent);
         let known: HashMap<ActionId, Action> = recent
             .into_iter()
             .chain(listed.iter().cloned())
@@ -329,6 +338,12 @@ impl<S: Store> Workspace<S> {
                 }
                 _ => None,
             };
+            let undone = undone.contains(&action.id);
+            let carried = carrier(&reverters, &action.id);
+            let revertable = !undone
+                && known.get(&carried).is_some_and(|carried| {
+                    revertable(carried) && !carried.changes.is_empty() && self.kept(carried)
+                });
             entries.push(Entry {
                 actions: vec![action.id.clone()],
                 at: action.at,
@@ -339,11 +354,8 @@ impl<S: Store> Workspace<S> {
                 permission: action.permission.clone(),
                 title: self.title(&action.operation, &titles, &mut named),
                 page: page_of(&action),
-                undone: undone.contains(&action.id),
-                revertable: revertable(&action)
-                    && !action.changes.is_empty()
-                    && !undone.contains(&action.id)
-                    && self.kept(&action),
+                undone,
+                revertable,
                 purged,
                 deleted_table,
                 deleted_page,
@@ -361,6 +373,31 @@ impl<S: Store> Workspace<S> {
         Ok(Entries { entries, more })
     }
 
+    pub fn page_holding(&mut self, ids: &[ActionId]) -> Result<Option<PageId>, Error> {
+        let actions = self.actions(ids)?;
+        if let Some(page) = actions.iter().find_map(page_of) {
+            return Ok(Some(page));
+        }
+        let mut changes = actions.iter().flat_map(|action| &action.changes);
+        let Some(table) = changes.find_map(|(document, _)| match document {
+            Document::Table(table) => Some(table),
+            _ => None,
+        }) else {
+            return Ok(None);
+        };
+        let shown = match self.table_views(table) {
+            Err(Error::NotFound) => return Ok(None),
+            shown => shown?,
+        };
+        for (page, _) in shown {
+            match self.area_of(&page) {
+                Err(Error::NotFound) => {}
+                area => return area.map(|_| Some(page)),
+            }
+        }
+        Ok(None)
+    }
+
     pub fn later_change(&mut self, ids: &[ActionId]) -> Result<Option<(ActionId, String)>, Error> {
         let recent = self.reaching(ids)?;
         let Some(oldest) = recent.iter().rposition(|action| ids.contains(&action.id)) else {
@@ -372,12 +409,14 @@ impl<S: Store> Workspace<S> {
             .filter(|action| ids.contains(&action.id))
             .flat_map(|action| &action.changes)
         {
-            let doc = self.doc(document)?;
-            let Some(change) = doc.get_change_by_hash(hash) else {
+            let Some(patches) = self.patches_of(document, hash)? else {
                 continue;
             };
-            let keys = crate::patch::touched(&crate::patch::of_change(doc, &change));
-            undoes.entry(document.clone()).or_default().extend(keys);
+            let keys = crate::patch::touched(&patches);
+            let holders = patches.iter().flat_map(|patch| &patch.path);
+            let holders = holders.map(|(holder, _)| (holder.clone(), DELETED.to_owned()));
+            let undoes = undoes.entry(document.clone()).or_default();
+            undoes.extend(keys.into_iter().chain(holders));
         }
         let later = || {
             let later = recent[..oldest].iter().rev();
@@ -389,11 +428,10 @@ impl<S: Store> Workspace<S> {
                 let Some(keys) = undoes.get(document) else {
                     continue;
                 };
-                let doc = self.doc(document)?;
-                let Some(change) = doc.get_change_by_hash(hash) else {
+                let Some(patches) = self.patches_of(document, hash)? else {
                     continue;
                 };
-                if crate::patch::touched(&crate::patch::of_change(doc, &change))
+                if crate::patch::touched(&patches)
                     .iter()
                     .any(|key| keys.contains(key))
                 {
@@ -960,12 +998,13 @@ impl<S: Store> Workspace<S> {
     }
 
     pub(crate) fn kept(&mut self, action: &Action) -> bool {
-        action.changes.iter().all(|(document, hash)| {
-            self.doc(document)
-                .ok()
-                .and_then(|doc| doc.get_change_meta_by_hash(hash).map(|_| ()))
-                .is_some()
-        })
+        !content_purged(action)
+            && action.changes.iter().all(|(document, hash)| {
+                self.doc(document)
+                    .ok()
+                    .and_then(|doc| doc.get_change_meta_by_hash(hash).map(|_| ()))
+                    .is_some()
+            })
     }
 
     pub(crate) fn part_of(

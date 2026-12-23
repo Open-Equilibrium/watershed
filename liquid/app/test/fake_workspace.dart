@@ -133,7 +133,7 @@ class FakeWorkspace() implements LiquidWorkspace {
       views[page]?.where((view) => view.block == block).firstOrNull?.title,
     BridgeChartSetup(:final source?) => [
       for (final listed in sourceList.values) ...listed,
-    ].where((known) => known.id == source).firstOrNull?.name,
+    ].where((known) => known.id == source && !known.gone).firstOrNull?.name,
     _ => null,
   };
 
@@ -169,7 +169,6 @@ class FakeWorkspace() implements LiquidWorkspace {
   Set<BridgeMutationKind> refuseKinds = {};
   Completer<void>? gate;
   Completer<void>? ackGate;
-  final formulaTables = <String, List<BridgeResource>>{};
   Set<BridgeMutationKind>? gatedKinds;
   Duration Function()? delay;
   final asked = <BridgeQuery>[];
@@ -970,6 +969,7 @@ class FakeWorkspace() implements LiquidWorkspace {
                   kind: source.kind,
                   repository: repositoryTo,
                   protected: source.protected,
+                  gone: source.gone,
                 )
               : source,
       ];
@@ -1094,6 +1094,7 @@ class FakeWorkspace() implements LiquidWorkspace {
           kind: .repository,
           repository: repository,
           protected: false,
+          gone: false,
         ),
     ];
     _sourcesChanged(area);
@@ -1125,6 +1126,7 @@ class FakeWorkspace() implements LiquidWorkspace {
         name: path.split('/').last,
         kind: folder ? .folder : .file,
         protected: false,
+        gone: false,
       ),
     ];
     sourcePaths[id] = path;
@@ -1154,6 +1156,7 @@ class FakeWorkspace() implements LiquidWorkspace {
                 name: name,
                 kind: known.kind,
                 protected: known.protected,
+                gone: known.gone,
               )
             : known,
     ];
@@ -1186,6 +1189,7 @@ class FakeWorkspace() implements LiquidWorkspace {
       name: moved.name,
       kind: moved.kind,
       protected: moved.protected,
+      gone: moved.gone,
     );
     if (after == null) {
       listed.add(placed);

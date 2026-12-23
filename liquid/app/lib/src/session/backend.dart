@@ -11,6 +11,7 @@ import '../rust/api/capabilities.dart';
 import '../rust/api/command_output.dart';
 import '../rust/api/details.dart';
 import '../rust/api/events.dart';
+import '../rust/api/file_database.dart';
 import '../rust/api/files.dart';
 import '../rust/api/git.dart';
 import '../rust/api/github.dart';
@@ -18,6 +19,7 @@ import '../rust/api/github_accounts.dart';
 import '../rust/api/handoff.dart' as handoff;
 import '../rust/api/host_notices.dart';
 import '../rust/api/project_settings.dart';
+import '../rust/api/provider_setup.dart';
 import '../rust/api/scheduled_tasks.dart';
 import '../rust/api/session.dart';
 import '../rust/api/terminal.dart';
@@ -297,6 +299,49 @@ class HostBackend(AgentHost host) {
 
   Future<void> updateProvider(String instance) =>
       _host.updateProvider(instance: instance);
+
+  Stream<BridgeProviderSetup> providerSetup(String instance) => stopOnCancel(
+    _host.providerSetup(instance: instance),
+    () => _host.providerSetupStop(instance: instance),
+  );
+
+  Future<void> installProvider(String instance) =>
+      _host.installProvider(instance: instance);
+
+  Future<void> cancelInstall(String instance, String operation) =>
+      _host.cancelInstall(instance: instance, operation: operation);
+
+  Future<void> startSignIn(String instance, String? method) =>
+      _host.startSignIn(instance: instance, method: method);
+
+  Future<void> acceptSignIn(String instance, String flow, String step) =>
+      _host.acceptSignIn(instance: instance, flow: flow, step: step);
+
+  Future<void> finishSignIn(String instance, BridgeSignInCode code) =>
+      _host.finishSignIn(instance: instance, code: code);
+
+  Future<void> cancelSignIn(String instance, String flow) =>
+      _host.cancelSignIn(instance: instance, flow: flow);
+
+  Future<void> signOut(String instance) => _host.signOut(instance: instance);
+
+  Future<void> addProvider(BridgeNewProvider provider) =>
+      _host.addProvider(provider: provider);
+
+  Future<void> removeProvider(String instance) =>
+      _host.removeProvider(instance: instance);
+
+  Future<void> setProviderEnabled(String instance, {required bool enabled}) =>
+      _host.setProviderEnabled(instance: instance, enabled: enabled);
+
+  Future<void> addProviderModel(String instance, String model) =>
+      _host.addProviderModel(instance: instance, model: model);
+
+  Future<void> removeProviderModel(String instance, String model) =>
+      _host.removeProviderModel(instance: instance, model: model);
+
+  Future<void> unusedHomeRead(String instance) =>
+      _host.unusedHomeRead(instance: instance);
 
   Future<BridgeForceStop> forceStop(String thread) =>
       _host.forceStop(thread: thread);
@@ -703,6 +748,17 @@ class SessionBackend._(final Live<AgentSession> _live, final String id)
       _session.answerSecret(request: request, values: values);
   Future<void> declineSecret(String request) =>
       _session.declineSecret(request: request);
+  Future<BridgeMcpSignInPage> startMcpSignIn(String server) =>
+      _session.startMcpSignIn(server: server);
+  Future<int> finishMcpSignIn(
+    String server,
+    String providerThread,
+    String address,
+  ) => _session.finishMcpSignIn(
+    server: server,
+    providerThread: providerThread,
+    address: address,
+  );
   Future<BridgeStatistics> statistics() => _session.statistics();
   Future<BridgeContext?> context() => _session.context();
   Future<BridgeModelChoice?> model() => _session.model();
@@ -907,6 +963,10 @@ class SessionBackend._(final Live<AgentSession> _live, final String id)
       _session.filesRead(path: path);
   Future<BridgeFileAsset> readAsset(String path) =>
       _session.filesAsset(path: path);
+  Future<BridgeFilePart> readAssetPart(String path, int offset, int length) =>
+      _session.filesAssetPart(path: path, offset: offset, length: length);
+  Future<FileDatabase> openDatabase(String path) =>
+      _session.fileDatabase(path: path);
   Future<void> writeFile(String path, String contents) =>
       _session.filesWrite(path: path, contents: contents);
   Future<BridgeFileShell> fileShell() => _session.fileShell();

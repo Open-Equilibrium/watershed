@@ -21,7 +21,8 @@ import 'page_delete.dart';
 import 'page_icon.dart';
 import 'repository_add_dialog.dart';
 import 'repository_source_actions.dart';
-import 'source_kind.dart' show sourceIcon, sourceListIcon, sourceListName;
+import 'source_kind.dart'
+    show sourceDeletedForGood, sourceIcon, sourceListIcon, sourceListName;
 import 'workspace_general.dart';
 import 'workspace_state.dart';
 
@@ -285,7 +286,7 @@ extension on String {
 
 class const _RowShell({
   required final bool selected,
-  required final VoidCallback onOpen,
+  required final VoidCallback? onOpen,
   final int depth = 0,
   required final List<Widget> children,
 }) extends StatelessWidget {
@@ -299,6 +300,8 @@ class const _RowShell({
       ),
       child: Row(children: children),
     );
+    final onOpen = this.onOpen;
+    if (onOpen == null) return row;
     return Semantics(
       selected: selected,
       child: OpensRow(
@@ -462,6 +465,32 @@ class _AreaState() extends State<_Area> {
     OpenPage? opened,
   ) {
     final key = _key(source.id, inside);
+    if (source.gone) {
+      rows.add(
+        RowMenu(
+          key: ValueKey(key),
+          actions: [
+            RowAction(
+              'Remove Source',
+              () => unawaited(widget.state.removeSource(source.id)),
+              danger: true,
+            ),
+          ],
+          builder: (context, menu, shown) => _SourceRow(
+            name: sourceDeletedForGood,
+            icon: LucideIcons.file,
+            depth: depth,
+            folder: false,
+            expanded: false,
+            selected: false,
+            onOpen: null,
+            onToggle: () {},
+            menu: menu,
+          ),
+        ),
+      );
+      return;
+    }
     if (inside.isEmpty && source.kind == .repository) {
       final unfolded = _expanded.contains('repository:${source.id}');
       rows.add(
@@ -706,7 +735,7 @@ class _AreaState() extends State<_Area> {
           ListenableBuilder(
             listenable: .merge([
               widget.state.pages(widget.area.id),
-              widget.state.sources(widget.area.id),
+              widget.state.placedSources(widget.area.id),
               widget.state.open,
               widget.state.repositoryLists.stuckSources,
             ]),
@@ -720,7 +749,7 @@ class _AreaState() extends State<_Area> {
               final parents = {for (final page in tree) page.id: page.parent};
               final depths = <String, int>{};
               final rows = <Widget>[];
-              final sources = widget.state.sources(widget.area.id).value;
+              final sources = widget.state.placedSources(widget.area.id).value;
               bool shownUnder(String? parent) {
                 for (var at = parent; at != null; at = parents[at]) {
                   if (!_expanded.contains(at)) return false;

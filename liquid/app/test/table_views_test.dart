@@ -9,7 +9,6 @@ import 'package:liquid/src/rust/api/chart.dart';
 import 'package:liquid/src/rust/api/database.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/workspace/table_tabs.dart';
-import 'package:liquid/src/workspace/workspace_state.dart';
 
 import 'fake_workspace.dart' show tabOf;
 import 'focus_kit.dart';
