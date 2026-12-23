@@ -11,6 +11,7 @@ use crate::id::{random_bytes, taken};
 use crate::link_index;
 use crate::model::{self, NAME, OWNER, PAGES, TABLES};
 use crate::order::Order;
+use crate::past::Followed;
 use crate::review::Reviewed;
 use crate::root_map;
 use crate::store::{Store, Write};
@@ -56,6 +57,8 @@ pub struct Workspace<S: Store> {
     resting_bytes: usize,
     pub(crate) uses: u64,
     pub(crate) joined: Vec<crate::joined_query::Held>,
+    pub(crate) zone: crate::Zone,
+    pub(crate) past_limit: usize,
     pub(crate) changes: u64,
 }
 
@@ -69,6 +72,7 @@ pub(crate) struct Loaded {
     pub(crate) databases: HashMap<BlockId, database::Index>,
     pub(crate) fields: Option<(Vec<ChangeHash>, Arc<database::Database>)>,
     pub(crate) added: Vec<&'static str>,
+    pub(crate) past: Option<Followed>,
 }
 
 impl Loaded {
@@ -83,6 +87,7 @@ impl Loaded {
             databases: HashMap::new(),
             fields: None,
             added: Vec::new(),
+            past: None,
         }
     }
 
@@ -259,6 +264,8 @@ impl<S: Store> Workspace<S> {
             resting_bytes: RESTING_BYTES,
             uses: 0,
             joined: Vec::new(),
+            zone: crate::Zone::default(),
+            past_limit: crate::MAX_PAST_BYTES,
             changes: 0,
         })
     }
@@ -391,7 +398,10 @@ impl<S: Store> Workspace<S> {
     fn unkept(&self, mut keep: impl FnMut(&Document) -> bool) -> Vec<Document> {
         let (kept, mut others): (Vec<&Document>, Vec<&Document>) =
             self.docs.keys().partition(|document| {
-                matches!(document, Document::Workspace | Document::Area(_)) || keep(document)
+                let read = |loaded: &Loaded| loaded.past.as_ref().is_some_and(Followed::is_read);
+                matches!(document, Document::Workspace | Document::Area(_))
+                    || self.docs.get(document).is_some_and(read)
+                    || keep(document)
             });
         let kept: HashSet<&BlockId> = kept.into_iter().filter_map(table_of).collect();
         if !kept.is_empty()

@@ -12,7 +12,8 @@ use crate::workspace::{Recorded, header};
 use crate::workspace_index::removed as removed_index;
 use crate::{
     Action, ActionId, Actor, Applied, AreaId, AttachmentId, BlockId, Changed, Document, Error,
-    Found, Mutation, Operation, Origin, PageId, Permission, Purge, SourceId, Workspace, patch,
+    Found, Mutation, Operation, Origin, PageId, Permission, Purge, SourceId, Workspace, clock,
+    patch,
 };
 
 const PAGE: usize = 1_000;
@@ -139,7 +140,9 @@ fn commit_step(
     documents: &mut Vec<Document>,
     recorded: &mut Recorded,
 ) -> Result<(), Error> {
-    let options = CommitOptions::default().with_message(message.to_owned());
+    let options = CommitOptions::default()
+        .with_message(message.to_owned())
+        .with_time(clock::since_epoch().as_secs() as i64);
     let Some(made) = fork.commit_with(options) else {
         return Ok(());
     };
@@ -495,7 +498,11 @@ impl<S: Store> Workspace<S> {
             };
             let doc = self.doc(&kept)?;
             patch::rebuild(doc, &mut fresh)?;
-            let options = || CommitOptions::default().with_message(message.clone());
+            let options = || {
+                CommitOptions::default()
+                    .with_message(message.clone())
+                    .with_time(clock::since_epoch().as_secs() as i64)
+            };
             let made = match fresh.commit_with(options()) {
                 Some(made) => made,
                 None => fresh.empty_change(options()),
@@ -511,6 +518,7 @@ impl<S: Store> Workspace<S> {
             recorded.dropped.push(kept.clone());
             if let Some(loaded) = self.docs.get_mut(&kept) {
                 loaded.doc = fresh;
+                loaded.past = None;
                 loaded.chunks = 1;
                 loaded.bytes = bytes;
                 loaded.uncompressed = uncompressed;

@@ -4,27 +4,34 @@
 // ignore_for_file: invalid_use_of_internal_member, unused_import, unnecessary_import
 
 import '../frb_generated.dart';
+import 'automation.dart';
+import 'database.dart';
+import 'media.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 import 'source.dart';
 import 'workspace.dart';
 
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
 
 class BridgeChart {
   final BridgeChartSetup setup;
   final String? source;
   final List<BridgeChartPoint> points;
+  final BridgeChartAxis? axis;
   final List<BridgeColumn> columns;
   final List<BridgeResource> usedBy;
+  final BridgeDrawnAt? drawnAt;
 
   const BridgeChart({
     required this.setup,
     this.source,
     required this.points,
+    this.axis,
     required this.columns,
     required this.usedBy,
+    this.drawnAt,
   });
 
   @override
@@ -32,8 +39,10 @@ class BridgeChart {
       setup.hashCode ^
       source.hashCode ^
       points.hashCode ^
+      axis.hashCode ^
       columns.hashCode ^
-      usedBy.hashCode;
+      usedBy.hashCode ^
+      drawnAt.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -43,11 +52,90 @@ class BridgeChart {
           setup == other.setup &&
           source == other.source &&
           points == other.points &&
+          axis == other.axis &&
           columns == other.columns &&
-          usedBy == other.usedBy;
+          usedBy == other.usedBy &&
+          drawnAt == other.drawnAt;
+}
+
+class BridgeChartAxis {
+  final BridgeGroupUnit unit;
+  final List<String> steps;
+  final PlatformInt64 undated;
+  final bool cut;
+  final double? even;
+
+  const BridgeChartAxis({
+    required this.unit,
+    required this.steps,
+    required this.undated,
+    required this.cut,
+    this.even,
+  });
+
+  @override
+  int get hashCode =>
+      unit.hashCode ^
+      steps.hashCode ^
+      undated.hashCode ^
+      cut.hashCode ^
+      even.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeChartAxis &&
+          runtimeType == other.runtimeType &&
+          unit == other.unit &&
+          steps == other.steps &&
+          undated == other.undated &&
+          cut == other.cut &&
+          even == other.even;
+}
+
+class BridgeChartEdge {
+  final String? day;
+  final String? field;
+
+  const BridgeChartEdge({this.day, this.field});
+
+  @override
+  int get hashCode => day.hashCode ^ field.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeChartEdge &&
+          runtimeType == other.runtimeType &&
+          day == other.day &&
+          field == other.field;
 }
 
 enum BridgeChartKind { bar, line, pie }
+
+class BridgeChartMoves {
+  final List<BridgeMovedRow> rows;
+  final PlatformInt64 more;
+  final BridgeDrawnAt? drawnAt;
+
+  const BridgeChartMoves({
+    required this.rows,
+    required this.more,
+    this.drawnAt,
+  });
+
+  @override
+  int get hashCode => rows.hashCode ^ more.hashCode ^ drawnAt.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeChartMoves &&
+          runtimeType == other.runtimeType &&
+          rows == other.rows &&
+          more == other.more &&
+          drawnAt == other.drawnAt;
+}
 
 class BridgeChartPoint {
   final String label;
@@ -76,6 +164,12 @@ class BridgeChartSetup {
   final String? group;
   final BridgeChartValue value;
   final String? field;
+  final List<BridgeFilter> filters;
+  final BridgeGroupUnit? unit;
+  final BridgeChartEdge? from;
+  final BridgeChartEdge? to;
+  final bool overTime;
+  final bool even;
 
   const BridgeChartSetup({
     required this.kind,
@@ -86,6 +180,12 @@ class BridgeChartSetup {
     this.group,
     required this.value,
     this.field,
+    this.filters = const [],
+    this.unit,
+    this.from,
+    this.to,
+    this.overTime = false,
+    this.even = false,
   });
 
   @override
@@ -97,7 +197,13 @@ class BridgeChartSetup {
       source.hashCode ^
       group.hashCode ^
       value.hashCode ^
-      field.hashCode;
+      field.hashCode ^
+      filters.hashCode ^
+      unit.hashCode ^
+      from.hashCode ^
+      to.hashCode ^
+      overTime.hashCode ^
+      even.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -111,7 +217,110 @@ class BridgeChartSetup {
           source == other.source &&
           group == other.group &&
           value == other.value &&
-          field == other.field;
+          field == other.field &&
+          filters == other.filters &&
+          unit == other.unit &&
+          from == other.from &&
+          to == other.to &&
+          overTime == other.overTime &&
+          even == other.even;
 }
 
 enum BridgeChartValue { count, sum, average }
+
+class BridgeDrawnAt {
+  final PlatformInt64 days;
+  final PlatformInt64 lastChange;
+
+  const BridgeDrawnAt({required this.days, required this.lastChange});
+
+  @override
+  int get hashCode => days.hashCode ^ lastChange.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeDrawnAt &&
+          runtimeType == other.runtimeType &&
+          days == other.days &&
+          lastChange == other.lastChange;
+}
+
+class BridgeMovedCell {
+  final String field;
+  final BridgeCell before;
+  final BridgeCell after;
+
+  const BridgeMovedCell({
+    required this.field,
+    required this.before,
+    required this.after,
+  });
+
+  @override
+  int get hashCode => field.hashCode ^ before.hashCode ^ after.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeMovedCell &&
+          runtimeType == other.runtimeType &&
+          field == other.field &&
+          before == other.before &&
+          after == other.after;
+}
+
+class BridgeMovedRow {
+  final BridgeLinkedRow row;
+  final BridgeRowTurn turn;
+  final double? before;
+  final double? after;
+  final List<BridgeMovedCell> changes;
+
+  const BridgeMovedRow({
+    required this.row,
+    required this.turn,
+    this.before,
+    this.after,
+    required this.changes,
+  });
+
+  @override
+  int get hashCode =>
+      row.hashCode ^
+      turn.hashCode ^
+      before.hashCode ^
+      after.hashCode ^
+      changes.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeMovedRow &&
+          runtimeType == other.runtimeType &&
+          row == other.row &&
+          turn == other.turn &&
+          before == other.before &&
+          after == other.after &&
+          changes == other.changes;
+}
+
+enum BridgeRowTurn { added, restored, deleted, changed }
+
+class BridgeZoneOffset {
+  final PlatformInt64 from;
+  final PlatformInt64 seconds;
+
+  const BridgeZoneOffset({required this.from, required this.seconds});
+
+  @override
+  int get hashCode => from.hashCode ^ seconds.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeZoneOffset &&
+          runtimeType == other.runtimeType &&
+          from == other.from &&
+          seconds == other.seconds;
+}

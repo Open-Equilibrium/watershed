@@ -64,7 +64,7 @@ Use these names consistently. For behavior see the [topic index](README.md#topic
 - **Formula field** — computed row values. **Link field** — references to rows in a designated Table. **Button field** — Automation trigger without a stored value. **Agent field** — the thread that works on the row, with its state from the agent host; at most one per Table.
 - **Several values** — setting of a Select or Link field whose cells hold any number of its options or rows; the other setting is **one value**.
 - **Total row** — tab footer counting visible rows and aggregating fields. **Calculation Block** — labeled values or formulas in lines.
-- **Chart Block** — bar, line or pie plot of connected Table groups or Calculation lines. **Used by** — list of Tables and Calculation Blocks reading its points.
+- **Chart Block** — bar, line or pie plot of connected Table groups or Calculation lines, or of a Table along time. **Chart over time** — one that shows the rows as they stood at the end of each day, week or month, read from History. **Even pace** — straight line from its first value down to 0 on its last day. **Used by** — list of Tables and Calculation Blocks reading its points.
 - **Media Block** — displayed image or file. **Attachment** — encrypted file parts in the replica deduplicated by SHA-256.
 - **Whiteboard Block** — unbounded canvas. **Drawing** — independently mergeable elements on a Whiteboard or annotated Media Block.
 - **Sticky note** — square with auto-fitting text. **Picture** — aspect-preserving image Attachment. **Shape binding** — arrow endpoint or centered text that moves with a shape.

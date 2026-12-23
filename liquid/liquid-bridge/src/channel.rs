@@ -248,6 +248,13 @@ fn call(
     if request.command == "app render" {
         return workspace.render_for(&actor, &request.args, &mut reader, stop);
     }
+    if request.command == "chart read" {
+        let read = workspace.drawn(|inner| {
+            let asked = inner.workspace.asked_chart(&actor, &request.args);
+            asked.map(Some)
+        });
+        return Ok(read?.map_or(Value::Null, |(named, chart)| named.answer(&chart)));
+    }
     let mut inner = state_of(&workspace.inner).map_err(|error| Failure::new("stopped", error))?;
     let check = inner
         .workspace

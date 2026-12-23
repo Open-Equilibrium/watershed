@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/calculation.dart';
+import 'package:liquid/src/rust/api/chart.dart';
 import 'package:liquid/src/rust/api/database.dart';
 import 'package:liquid/src/rust/api/templates.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
@@ -494,6 +495,39 @@ void _elsewhere() {
       (link.block, link.field, link.link),
       (kit.tickets, kit.id('epic'), kit.id('e1')),
     );
+  });
+
+  testWidgets('a Chart on a row’s Page runs from and to the dates of the row', (
+    tester,
+  ) async {
+    final kit = TicketKit();
+    await kit.showTickets(tester);
+    await kit.openRow(tester, kit.tickets, 't1');
+    final chart = await kit.workspace.apply(
+      mutation(.addChartBlock, page: kit.pageOf('t1')),
+    );
+    await kit.workspace.apply(
+      mutation(
+        .setChart,
+        page: kit.pageOf('t1'),
+        block: chart.block,
+        chart: BridgeChartSetup(
+          kind: .line,
+          table: kit.tickets,
+          value: .count,
+          unit: .day,
+          overTime: true,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tap(tester, find.byKey(const Key('chart data')));
+    await tap(tester, find.byKey(const Key('chart To')));
+    await tap(tester, find.text('Due of this row'));
+    final asked = query(.chart, page: kit.pageOf('t1'), block: chart.block);
+    final drawn = kit.core.now((bridge) => bridge.query(query: asked)).chart!;
+    expect(drawn.setup.to?.field, kit.id('due'));
+    expectOne(find.text('Due of this row'));
   });
 
   testWidgets('the sidebar selects the Table of an open row and counts what is '

@@ -175,6 +175,7 @@ impl<S: Store> Workspace<S> {
 
     pub(crate) fn page_read(&mut self, call: &Call) -> Answer {
         let page = self.any_page_id(call, call.required("page")?)?;
+        let charts = self.charts_listed(&page)?;
         let export = self.export_markdown_as(call.permission, &page, false)?;
         let left_out: Vec<Value> = export
             .left_out
@@ -182,7 +183,12 @@ impl<S: Store> Workspace<S> {
             .map(|left| json!({"kind": left.kind.name(), "name": left.name}))
             .collect();
         let markdown = export.files.first().map_or("", |file| file.text.as_str());
-        Ok(json!({"page": page.to_string(), "markdown": markdown, "left_out": left_out}))
+        Ok(json!({
+            "page": page.to_string(),
+            "markdown": markdown,
+            "left_out": left_out,
+            "charts": charts,
+        }))
     }
 
     pub(crate) fn page_new(&mut self, call: &mut Call) -> Answer {

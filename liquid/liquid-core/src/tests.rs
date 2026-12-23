@@ -84,6 +84,7 @@ mod before;
 mod commands;
 mod growing_markdown;
 mod history_entries;
+mod past;
 mod review_marks;
 mod root_map;
 mod search;
