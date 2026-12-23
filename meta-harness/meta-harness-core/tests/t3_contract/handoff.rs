@@ -8,7 +8,7 @@ fn departed(snapshot: &Snapshot) -> Option<String> {
     }
 }
 
-async fn linked_repos(dir: &Path) -> (PathBuf, PathBuf, Hosts) {
+pub(super) async fn linked_repos(dir: &Path) -> (PathBuf, PathBuf, Hosts) {
     let (origin, url) = shared_remote(dir);
     let repo_a = clone_project(dir, &origin, &url, "repo-a");
     let repo_b = clone_project(dir, &origin, &url, "repo-b");

@@ -1,9 +1,10 @@
 use super::*;
 use meta_harness_core::{
-    AccountRule, AccountRuleKind, BlockState, ForceStopEnd, HostSettingsPatch, ModelAlias,
-    ModelChoice, ModelPrice, ProjectScriptConfig, ProjectSettingsPatch, UsageAnswer,
-    UsagePriceChange, UsageRead, current_period, default_snooze_presets,
+    AccountRule, AccountRuleKind, BlockState, ForceStopEnd, HostSettingsPatch, LimitSourceKind,
+    ModelAlias, ModelChoice, ModelPrice, NewLimitSource, ProjectScriptConfig, ProjectSettingsPatch,
+    UsageAnswer, UsagePriceChange, UsageRead, current_period, default_snooze_presets,
 };
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 pub(super) async fn round_trip(host: &remote::Host, home: &Path) {
     let (_dir, repo, _) = fixture();
@@ -23,8 +24,9 @@ pub(super) async fn empty_usage(host: &remote::Host, home: &Path) {
         }
     }
     custom_prices(host).await;
+    limit_sources(host).await;
     usage_access(host, home).await;
-    assert!(host.use_reset_credit("missing", None).await.is_err());
+    assert!(host.use_reset_credit("missing", None, None).await.is_err());
     for fresh in [false, true] {
         let limits = host.usage_limits(fresh).await.unwrap();
         assert!(
@@ -32,6 +34,48 @@ pub(super) async fn empty_usage(host: &remote::Host, home: &Path) {
             "{limits:?}"
         );
     }
+}
+
+async fn limit_sources(host: &remote::Host) {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}/quota", listener.local_addr().unwrap());
+    let quota = tokio::spawn(async move {
+        loop {
+            let (mut caller, _) = listener.accept().await.unwrap();
+            let mut asked = vec![0; 4096];
+            let read = caller.read(&mut asked).await.unwrap();
+            let asked = String::from_utf8_lossy(&asked[..read]).to_lowercase();
+            let body = if asked.contains("authorization: bearer contract-key") {
+                r#"{"version":1,"accounts":[{"id":"a","label":"Research","windows":[
+                    {"id":"w","kind":"weekly","label":"Weekly","usedPercent":25}]}]}"#
+            } else {
+                "{}"
+            };
+            let length = body.len();
+            let answer = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {length}\r\nConnection: close\r\n\r\n{body}"
+            );
+            caller.write_all(answer.as_bytes()).await.unwrap();
+        }
+    });
+    host.add_limit_source(&NewLimitSource {
+        kind: LimitSourceKind::Http,
+        label: Some("Contract quota".into()),
+        url: url.clone(),
+        key: "contract-key".to_owned().into(),
+    })
+    .await
+    .unwrap();
+    let saved = host.limit_sources().await.unwrap();
+    assert_eq!(saved.len(), 1);
+    assert_eq!((&saved[0].url, saved[0].enabled), (&url, true));
+    let limits = host.usage_limits(true).await.unwrap();
+    let read = limits.iter().find(|entry| entry.source.is_some()).unwrap();
+    assert_eq!(read.provider, "Research", "{:?}", read.limits.notice);
+    assert_eq!(read.limits.windows[0].remaining_percent, 75);
+    host.remove_limit_source(&saved[0].id).await.unwrap();
+    assert!(host.limit_sources().await.unwrap().is_empty());
+    quota.abort();
 }
 
 async fn custom_prices(host: &remote::Host) {

@@ -3,10 +3,12 @@ import 'package:flutter/material.dart';
 import '../choice_rows.dart';
 import '../controls.dart';
 import '../theme/font_probe.dart';
+import '../theme/installed_fonts.dart';
 import '../theme/look.dart';
 import '../theme/text_figures.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'font_menu.dart';
 import 'host_settings_pane.dart';
 import 'setting_menu.dart';
 
@@ -55,7 +57,17 @@ class const LookRows({
   super.key,
   required final Look look,
   required final ValueChanged<Look> onChanged,
-}) extends StatelessWidget {
+}) extends StatefulWidget {
+  @override
+  State<LookRows> createState() => _LookRowsState();
+}
+
+class _LookRowsState() extends State<LookRows> {
+  final _families = InstalledFonts.families();
+
+  Look get look => widget.look;
+  ValueChanged<Look> get onChanged => widget.onChanged;
+
   SettingRow _font(SettingText text, LookFont font) {
     final pick = look.picked(font);
     final title = text.title;
@@ -74,6 +86,8 @@ class const LookRows({
         children: [
           _FamilyField(
             key: Key('$title family'),
+            title: '$title family',
+            families: _families,
             value: pick.family,
             hint: font == .prompt
                 ? look.interfaceFont.isEmpty
@@ -153,6 +167,8 @@ class const LookRows({
               ),
         control: _FamilyField(
           key: const Key('Interface font family'),
+          title: 'Interface font family',
+          families: _families,
           value: look.interfaceFont,
           hint: 'System default',
           monospace: false,
@@ -219,31 +235,84 @@ class _ContrastState() extends State<_Contrast> {
 
 class const _FamilyField({
   super.key,
+  required final String title,
+  required final Future<List<String>?> families,
   required final String value,
   required final String hint,
   required final bool monospace,
   required final ValueChanged<String> onChanged,
-}) extends StatelessWidget {
+}) extends StatefulWidget {
+  @override
+  State<_FamilyField> createState() => _FamilyFieldState();
+}
+
+class _FamilyFieldState() extends State<_FamilyField> {
+  String? _refused;
+
+  bool _proportional(String family) =>
+      family.isNotEmpty && widget.monospace && !FontProbe.monospace(family);
+
   String? _problem(String family) {
     if (family.isEmpty) return null;
     if (family.length > fontFamilyMax || !FontProbe.installed(family)) {
       return 'This font is not installed on this computer.';
     }
-    if (monospace && !FontProbe.monospace(family)) {
+    if (_proportional(family)) {
       return 'Code and terminal need a fixed-width font.';
     }
     return null;
   }
 
+  void _pick(String family) {
+    final refused = _proportional(family) ? family : null;
+    setState(() => _refused = refused);
+    if (refused == null && family != widget.value) widget.onChanged(family);
+  }
+
   @override
-  Widget build(BuildContext context) => SizedBox(
-    width: 200,
-    child: CommitTextField(
-      value: value,
-      hint: hint,
-      validate: _problem,
-      onCommit: onChanged,
-    ),
+  Widget build(BuildContext context) => FutureBuilder(
+    future: widget.families,
+    builder: (context, read) {
+      final families = read.connectionState == .done
+          ? read.data
+          : const <String>[];
+      if (families == null) {
+        return SizedBox(
+          width: 200,
+          child: CommitTextField(
+            value: widget.value,
+            hint: widget.hint,
+            validate: _problem,
+            onCommit: widget.onChanged,
+          ),
+        );
+      }
+      final menu = FontMenu(
+        title: widget.title,
+        families: families,
+        value: widget.value,
+        standard: widget.hint,
+        onChanged: _pick,
+      );
+      final refused = _refused;
+      if (refused == null) return menu;
+      return SizedBox(
+        width: 200,
+        child: Column(
+          crossAxisAlignment: .end,
+          spacing: WsMetrics.space1,
+          children: [
+            menu,
+            Text(
+              '“$refused” isn’t monospace. Code and terminal need a '
+              'fixed-width font, so the current font was kept.',
+              textAlign: .end,
+              style: smallStyle(context.ws.danger),
+            ),
+          ],
+        ),
+      );
+    },
   );
 }
 

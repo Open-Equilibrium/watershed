@@ -18,6 +18,7 @@ import 'usage_credits.dart';
 import 'usage_limits.dart';
 import 'usage_limits_view.dart';
 import 'usage_providers.dart';
+import 'usage_sources.dart';
 
 const _maxBodyHeight = 384.0;
 const _minHeight = 96.0;
@@ -64,7 +65,7 @@ class UsageLimitsPanel(final SessionState state) extends ChangeNotifier {
   bool _covers(HostLimits? limits) {
     final driver = _driver;
     return driver != null &&
-        (limits?.limits.any((entry) => reportsDriver(entry, driver)) ?? false);
+        (limits?.limits.any((entry) => reportsLimits(entry, driver)) ?? false);
   }
 
   bool get offered => _covers(_limits);
@@ -84,7 +85,13 @@ class UsageLimitsPanel(final SessionState state) extends ChangeNotifier {
     final driver = _driver;
     if (opening == null || limits == null || driver == null) return null;
     if (opening.key != _key) return null;
-    final report = limitsReport(limits, driver);
+    final model = thread.model.value;
+    final report = limitsReport(
+      limits,
+      driver,
+      instance: model?.instance,
+      model: model?.model,
+    );
     return report.accounts.isEmpty && report.unread.isEmpty
         ? null
         : (report: report, now: opening.now);
@@ -317,16 +324,25 @@ class const UsageLimitsBanner({
   );
 
   Widget _nameOf(LimitAccount account) => _AccountName(
-    label: _accountLabel(account.driver, account.name, account.redeem.instance),
+    label: switch (account.sourceLabel) {
+      final source? => '$source · ${account.name ?? account.email}',
+      null => _accountLabel(
+        account.driver,
+        account.name,
+        account.redeem.source == null ? account.redeem.instance : '',
+      ),
+    },
     plan: account.plan,
   );
 
   Widget _unreadName(BridgeProviderLimits entry) => _AccountName(
-    label: _accountLabel(
-      entry.account?.driver ?? entry.provider,
-      entry.account?.name,
-      entry.account?.instance ?? entry.provider,
-    ),
+    label: entry.source != null
+        ? hubAccountLabel(entry)
+        : _accountLabel(
+            entry.account?.driver ?? entry.provider,
+            entry.account?.name,
+            entry.account?.instance ?? entry.provider,
+          ),
     plan: entry.account?.plan,
   );
 
@@ -372,7 +388,7 @@ class const UsageLimitsBanner({
         if (account.usageUrl case final url?)
           Align(alignment: .centerLeft, child: _manage(url)),
         if (credits != null && (credits.available > 0 || status != null))
-          for (final choice in resetCreditChoices(credits, now))
+          for (final choice in account.choices(now))
             Wrap(
               spacing: WsMetrics.space3,
               runSpacing: WsMetrics.space1,

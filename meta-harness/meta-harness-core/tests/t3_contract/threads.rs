@@ -352,6 +352,14 @@ pub(super) async fn placement(host: &remote::Host) {
         (links[0].source.as_str(), links[0].pull_request.url.clone()),
         ("manual", url)
     );
+    for watching in [true, false] {
+        let key = links[0].key.clone();
+        project
+            .change(&id, &ThreadChange::WatchPullRequest { key, watching })
+            .await
+            .unwrap();
+        assert_eq!(listed(&project, &id).await.links[0].watching, watching);
+    }
     project
         .change(&id, &ThreadChange::UnlinkPullRequest(links[0].key.clone()))
         .await

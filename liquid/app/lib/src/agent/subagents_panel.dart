@@ -43,7 +43,7 @@ class _SubagentsPanelState() extends State<SubagentsPanel> {
 
   void _toggle(String key, bool open) => setState(() => _open[key] = !open);
 
-  ({String? title, VoidCallback? open})? _remote(BridgeSubagent row) {
+  ({String? title, VoidCallback open})? _remote(BridgeSubagent row) {
     final (environment, thread) = (row.placeEnvironment, row.placeThread);
     if (environment == null || thread == null) return null;
     final state = widget.state;
@@ -53,7 +53,11 @@ class _SubagentsPanelState() extends State<SubagentsPanel> {
           ? null
           : state.listedThread(thread, host)?.thread.title,
       open: host == null
-          ? null
+          ? () => state.sideChats?.openLinkedThread(
+              state.thread.key,
+              environment,
+              thread,
+            )
           : () => unawaited(state.openSource(thread, environment: environment)),
     );
   }
@@ -233,7 +237,7 @@ class const _SubagentRow({
   required final VoidCallback onToggle,
   required final bool stopping,
   required final ValueChanged<SideThreadIntent>? onOpen,
-  required final ({String? title, VoidCallback? open})? remote,
+  required final ({String? title, VoidCallback open})? remote,
   required final VoidCallback? onStop,
 }) extends StatelessWidget {
   @override
@@ -270,8 +274,6 @@ class const _SubagentRow({
           ? open == null
                 ? null
                 : '$title\nOpen subagent'
-          : open == null
-          ? '$title\nLiquid is not connected to ${row.place}.'
           : '$title\nOpen on ${row.place}',
       cursor: open == null
           ? SystemMouseCursors.basic
