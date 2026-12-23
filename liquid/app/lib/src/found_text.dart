@@ -90,6 +90,8 @@ class FoundMarks {
   final Color _color;
   var _seen = 0;
 
+  bool get finding => _found?.pattern != null;
+
   Widget text(TextSpan span, {TextStyle? style}) {
     final found = _found;
     final pattern = found?.pattern;

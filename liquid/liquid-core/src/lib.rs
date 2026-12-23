@@ -37,6 +37,7 @@ mod history;
 mod id;
 mod link_index;
 mod markdown;
+mod markdown_growing;
 mod mcp_value;
 mod model;
 mod mutation;
@@ -145,6 +146,7 @@ pub use markdown::{
     copy as markdown_of, images as markdown_images, parse as parse_markdown,
     paste as pasted_markdown,
 };
+pub use markdown_growing::{GrowingMarkdown, MarkdownPatch};
 pub use model::{
     Area, BlockKind, Code, GRID_COLUMNS, MAX_TILE_ROWS, PageEntry, TableEntry, Tile, View,
 };

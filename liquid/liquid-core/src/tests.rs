@@ -74,6 +74,7 @@ fn text_of<S: Store>(
     Some(lines.join("\n"))
 }
 
+mod growing_markdown;
 mod start;
 mod table_reads;
 

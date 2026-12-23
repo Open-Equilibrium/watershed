@@ -1,5 +1,7 @@
 import '../rust/api/automation.dart';
 import '../rust/api/database.dart';
+import '../rust/api/markdown.dart' show BridgePasted;
+import '../rust/api/section.dart' show BridgeParagraph, BridgeRun;
 import '../rust/api/session.dart' show BridgeModelChoice;
 
 bool sameContent(Object? a, Object? b) {
@@ -44,5 +46,8 @@ List<Object?>? _parts(Object? of) => switch (of) {
     of.files,
     of.links,
   ],
+  BridgePasted() => [(of.kind, of.language, of.text, of.source), of.paragraph],
+  BridgeParagraph() => [(of.id, of.style, of.indent), of.runs],
+  BridgeRun() => [of.text, of.marks],
   _ => null,
 };
