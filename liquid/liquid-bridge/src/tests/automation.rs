@@ -66,6 +66,7 @@ fn an_automation_saved_as_read_keeps_its_linked_rows() {
             name: String::new(),
             page: false,
             shown_id: None,
+            table: None,
         }],
         ..cell(BridgeCellKind::Links)
     };

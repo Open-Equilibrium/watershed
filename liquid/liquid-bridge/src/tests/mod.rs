@@ -32,6 +32,7 @@ mod skills;
 mod source;
 mod space;
 mod stream;
+mod sub_groups;
 mod t3;
 #[cfg(feature = "test-harness")]
 mod test_entry;
