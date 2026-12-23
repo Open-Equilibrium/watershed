@@ -99,3 +99,31 @@ pub(super) async fn answer_and_decline(host: &remote::Host) {
         .unwrap();
     assert_eq!(reply(&wait(&thread, completed(3)).await), "saved");
 }
+
+pub(super) async fn store_pasted_key(host: &remote::Host) {
+    let value = "fake-pasted-key";
+    let store = async || {
+        host.store_pasted_key("thread-not-started", Secret::from(format!("{value}\n")))
+            .await
+            .unwrap()
+            .expect("the pinned T3 keeps pasted keys")
+    };
+    let file = store().await;
+    let (folder, name) = file.rsplit_once(['/', '\\']).unwrap();
+    assert!(
+        folder.replace('\\', "/").ends_with("/secrets/files"),
+        "{file}"
+    );
+    assert!(
+        name.len() == 32 && name.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')),
+        "{file}"
+    );
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), value);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = std::fs::metadata(&file).unwrap().permissions().mode();
+        assert_eq!(mode & 0o777, 0o600);
+    }
+    assert_ne!(store().await, file);
+}

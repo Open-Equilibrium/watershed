@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../controls.dart';
+import '../editing/line_field.dart';
+import '../pasted_keys/key_pastes.dart';
 import '../rust/api/capabilities_area.dart';
 import '../session/agents_state.dart' show HostAgent;
 import '../theme/theme.dart';
@@ -172,17 +174,21 @@ class _DescriptionState() extends State<_Description> {
             child: Text('Description', style: style),
           ),
           Expanded(
-            child: TextField(
-              key: const Key('skill description'),
-              controller: _text,
-              maxLines: null,
-              onChanged: _typed,
-              onTapOutside: (_) => _save(),
-              style: style.copyWith(color: ws.text),
-              decoration: .collapsed(
-                hintText: 'What it does and when to use it',
-                hintStyle: TextStyle(color: ws.textFaint),
-              ).copyWith(isDense: true),
+            child: WithoutKeys(
+              builder: (keys) => TextField(
+                key: const Key('skill description'),
+                controller: _text,
+                maxLines: null,
+                onChanged: _typed,
+                onTapOutside: (_) => _save(),
+                style: style.copyWith(color: ws.text),
+                decoration: .collapsed(
+                  hintText: 'What it does and when to use it',
+                  hintStyle: TextStyle(color: ws.textFaint),
+                ).copyWith(isDense: true),
+                inputFormatters: [keys],
+                contextMenuBuilder: keys.menu,
+              ),
             ),
           ),
         ],
@@ -270,6 +276,7 @@ class const _PlainCode({
 }
 
 class _PlainCodeState() extends State<_PlainCode> {
+  final _focus = FocusNode(debugLabel: 'Capability code');
   TextEditingController? _text;
   String _saved = '';
   Timer? _timer;
@@ -326,6 +333,7 @@ class _PlainCodeState() extends State<_PlainCode> {
   void dispose() {
     _save();
     _text?.dispose();
+    _focus.dispose();
     super.dispose();
   }
 
@@ -340,13 +348,13 @@ class _PlainCodeState() extends State<_PlainCode> {
         color: ws.subtle,
         borderRadius: .circular(WsMetrics.radius),
       ),
-      child: TextField(
+      child: LineField(
         key: const Key('capability code'),
         controller: text,
-        maxLines: null,
+        focusNode: _focus,
+        height: .whole,
         onChanged: _typed,
-        style: codeStyle(context).copyWith(color: ws.text),
-        decoration: const .collapsed(hintText: null),
+        style: codeStyle(context),
       ),
     );
   }
