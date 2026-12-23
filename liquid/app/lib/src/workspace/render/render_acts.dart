@@ -110,9 +110,7 @@ final class RenderActs(
         final box = boxOf(view, label);
         if (!fill(view.input, box, text)) {
           _click(at);
-          if (view.input.labelled(box) case final field?) {
-            view.input.focusOf(field).requestFocus();
-          }
+          aim(view.input, box);
           await _rest(100);
           typeText(text);
         }

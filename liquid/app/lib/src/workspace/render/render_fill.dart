@@ -30,6 +30,12 @@ bool fill(CssInput input, Box named, String text) {
   return true;
 }
 
+void aim(CssInput input, Box named) {
+  if (input.labelled(named) case final field?) {
+    input.focusOf(field).requestFocus();
+  }
+}
+
 String _choice(Box box, String text) {
   final offered = optionsOf(box).where((it) => !it.heading && !it.off);
   final wanted = text.trim().toLowerCase();
