@@ -11,6 +11,7 @@ use tokio::time::{sleep, timeout};
 use super::Shared;
 use super::carry::LAST_RETRY;
 use crate::handoff::Handoff;
+use crate::t3::Client;
 use crate::{hosts, remote, util::TIMEOUT};
 
 const FIRST_RETRY: Duration = Duration::from_secs(1);
@@ -29,29 +30,40 @@ fn departed_in(shell: &Value) -> Departed {
 }
 
 pub(super) async fn keep_told(shared: Arc<Shared>) {
-    let (found, departed) = watch::channel(Departed::new());
-    let following = shared.host.client.follow_shell(|shell| {
+    follow_departed(&shared.host.client, |departed| tell(&shared, departed)).await;
+}
+
+async fn follow_departed<F, Fut>(client: &Client, tell: F)
+where
+    F: FnMut(Departed) -> Fut,
+    Fut: Future<Output = Result<(), String>>,
+{
+    let (found, departed) = watch::channel(None);
+    let following = client.follow_shell(|shell| {
         let now = departed_in(shell);
         found.send_if_modified(|known| {
-            let changed = *known != now;
-            *known = now;
+            let changed = known.as_ref() != Some(&now);
+            *known = Some(now);
             changed
         });
     });
     tokio::select! {
         () = following => {}
-        () = until_told(departed, |departed| tell(&shared, departed)) => {}
+        () = until_told(departed, tell) => {}
     }
 }
 
-async fn until_told<F, Fut>(mut departed: watch::Receiver<Departed>, mut tell: F)
+async fn until_told<F, Fut>(mut departed: watch::Receiver<Option<Departed>>, mut tell: F)
 where
     F: FnMut(Departed) -> Fut,
     Fut: Future<Output = Result<(), String>>,
 {
     let (mut wait, mut said) = (FIRST_RETRY, None);
     loop {
-        let now = departed.borrow_and_update().clone();
+        let now = departed.wait_for(Option::is_some).await;
+        let Some(now) = now.ok().and_then(|now| now.clone()) else {
+            return;
+        };
         let waiting = tell(now).await.err();
         if waiting != said
             && let Some(error) = &waiting
@@ -70,10 +82,14 @@ where
     }
 }
 
+fn moves(departed: &Departed) -> HashMap<String, String> {
+    let moves = departed.iter();
+    let moves = moves.map(|(thread, by)| (thread.clone(), by.handoff_id().to_owned()));
+    moves.collect()
+}
+
 async fn tell(shared: &Shared, departed: Departed) -> Result<(), String> {
-    let handoffs = departed.iter();
-    let handoffs = handoffs.map(|(thread, by)| (thread.clone(), by.handoff_id().to_owned()));
-    let untold = shared.device_threads.untold(&handoffs.collect())?;
+    let untold = shared.device_threads.untold(&moves(&departed))?;
     let telling = untold.into_iter().map(async |thread| {
         let told = timeout(TIMEOUT, free_there(shared, &thread, &departed[&thread])).await;
         let told = told.unwrap_or_else(|_| Err("the other host did not answer in time".to_owned()));
@@ -111,18 +127,57 @@ mod tests {
     use tokio::time::Instant;
 
     use super::*;
+    use crate::device_threads::DeviceThreads;
+    use crate::t3::SHELL;
+    use crate::tests::fake_t3::{Fake, chunk, ok};
+    use crate::tests::{Dir, within};
 
-    fn moved(state: &str) -> Departed {
+    fn shell(state: &str) -> Value {
         let handoff = json!({"state": state, "handoffId": "move", "environmentId": "env-b",
             "label": "B", "threadId": "thread:import:1", "lastError": "refused"});
-        departed_in(&json!({"snapshot": {"threads": [
-            {"id": "stays", "handoff": null}, {"id": "moved", "handoff": handoff}]}}))
+        json!({"snapshot": {"threads": [
+            {"id": "stays", "handoff": null}, {"id": "moved", "handoff": handoff}]}})
+    }
+
+    fn moved(state: &str) -> Departed {
+        departed_in(&shell(state))
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_move_that_was_told_is_not_told_again_after_a_restart() {
+        let dir = Dir::new();
+        let kept = || DeviceThreads::new(&dir, "/opt/mh/bin/meta".into());
+        kept().told("moved", "move").unwrap();
+        let mut listed = shell("departed");
+        listed["kind"] = json!("snapshot");
+        listed["snapshot"]["projects"] = json!([]);
+        let fake = Fake::start(move |tag, _, id| match tag {
+            SHELL => vec![chunk(id, vec![listed.clone()])],
+            _ => vec![ok(id, json!({}))],
+        })
+        .await;
+        let client = fake.client().await;
+        let (threads, looked) = (kept(), watch::channel(None).0);
+        let telling = follow_departed(&client, |departed| {
+            let untold = threads.untold(&moves(&departed)).unwrap();
+            if departed.contains_key("moved") {
+                looked.send_replace(Some(untold));
+            }
+            std::future::ready(Ok(()))
+        });
+        let mut news = looked.subscribe();
+        tokio::select! {
+            () = telling => panic!("the thread list ended"),
+            untold = within("the threads", news.wait_for(Option::is_some)) => {
+                assert!(untold.unwrap().as_ref().unwrap().is_empty(), "it is told again");
+            }
+        }
     }
 
     #[tokio::test(start_paused = true)]
     async fn a_move_is_told_again_after_every_error_until_it_was_heard() {
         assert!(moved("departing").is_empty());
-        let (found, departed) = watch::channel(moved("departed"));
+        let (found, departed) = watch::channel(Some(moved("departed")));
         let (started, tries) = (Instant::now(), RefCell::new(Vec::new()));
         let telling = until_told(departed, |departed: Departed| {
             let mut tries = tries.borrow_mut();
@@ -135,7 +190,7 @@ mod tests {
         });
         let changing = async {
             sleep(Duration::from_secs(3600)).await;
-            found.send_replace(Departed::new());
+            found.send_replace(Some(Departed::new()));
             sleep(Duration::from_secs(1)).await;
             drop(found);
         };

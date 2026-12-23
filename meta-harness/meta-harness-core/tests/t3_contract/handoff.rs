@@ -1088,12 +1088,18 @@ async fn a_failed_carry_whose_one_try_was_cut_short_is_still_tried_once() {
     })
     .await;
     assert!(b.1.agents().await.unwrap().is_empty());
+    settle(
+        "the destination knows that the thread is free",
+        async || {
+            let kept = json_file(&dir.path().join("a/device-threads.json"));
+            (kept["told"].as_object()?.len() == 1).then_some(())
+        },
+    )
+    .await;
     service.stop().await;
     let mut hanging = destination_at(dir.path(), false).await;
     let (a_service, _a) = start_service(&dir.path().join("a")).await;
-    for _ in ["the carry", "the word that no device started the thread"] {
-        tried(&mut hanging).await;
-    }
+    tried(&mut hanging).await;
     a_service.stop().await;
     let mut tries = destination_at(dir.path(), true).await;
 
