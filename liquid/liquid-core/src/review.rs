@@ -252,6 +252,17 @@ impl<S: Store> Workspace<S> {
                         }
                         &showing[table]
                     }
+                    Document::App(app) => {
+                        if !showing.contains_key(app) {
+                            let views = match self.app_views(app) {
+                                Err(Error::NotFound) => Vec::new(),
+                                views => views?,
+                            };
+                            let pages = views.into_iter().map(|(_, page)| page).collect();
+                            showing.insert(app.clone(), pages);
+                        }
+                        &showing[app]
+                    }
                     _ => &[],
                 };
                 for page in shown {
