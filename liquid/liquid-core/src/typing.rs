@@ -37,7 +37,6 @@ pub(crate) struct Held {
     why: Error,
     area: Option<AreaId>,
     tried: Instant,
-    announced: bool,
     told: bool,
 }
 
@@ -373,11 +372,6 @@ impl<S: Store> Workspace<S> {
         !self.held.as_ref().is_some_and(waits)
     }
 
-    pub fn announce_held(&mut self) -> bool {
-        let new = |held: &mut Held| !std::mem::replace(&mut held.announced, true) && !held.told;
-        self.held.as_mut().is_some_and(new)
-    }
-
     pub fn tell_held(&mut self) -> Option<Error> {
         let held = self.held.as_mut()?;
         (!std::mem::replace(&mut held.told, true)).then(|| held.why.clone())
@@ -397,7 +391,10 @@ impl<S: Store> Workspace<S> {
 
     pub(crate) fn resume_typing(&mut self) {
         self.hold(Error::NotFound, None);
-        self.end_typing(None).ok();
+        let failed = self.take_ended();
+        if self.end_typing(None).is_err() {
+            self.ended.extend(failed);
+        }
         let open = self.typing.take();
         if let Some(open) = &open {
             self.close_page(&open.page);
@@ -440,11 +437,13 @@ impl<S: Store> Workspace<S> {
             self.close_page(&page);
             self.area_of(&page).ok()
         });
+        if earlier.is_none() {
+            self.ended.push(Changed::Workspace);
+        }
         self.held = Some(Held {
             why: error.clone(),
             area,
             tried: Instant::now(),
-            announced: earlier.as_ref().is_some_and(|held| held.announced),
             told: earlier.is_some_and(|held| held.told),
         });
         error

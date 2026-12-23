@@ -68,15 +68,8 @@ impl Inner {
 
     fn announce_typing(&mut self) {
         let ended = self.workspace.take_ended();
-        self.tell(&ended);
-        if self.workspace.announce_held() {
-            self.notify(&[Changed::Workspace]);
-        }
-    }
-
-    fn tell(&mut self, changed: &[Changed]) {
-        if !changed.is_empty() {
-            self.notify(changed);
+        if !ended.is_empty() {
+            self.notify(&ended);
         }
     }
 

@@ -83,10 +83,9 @@ impl Desk {
     fn reopened(self) -> Self {
         let mut store = self.w.into_store();
         store.writes_left = None;
-        Self {
-            w: Workspace::open(store).unwrap(),
-            ..self
-        }
+        let w = Workspace::open(store).unwrap();
+        assert!(!w.ended.contains(&Changed::Workspace), "nothing failed");
+        Self { w, ..self }
     }
 }
 
@@ -190,6 +189,28 @@ fn an_end_that_failed_is_made_up_for_by_the_next_key() {
     assert_eq!(desk.text(), "abc");
     desk.w.finish_typing().unwrap();
     assert_eq!((desk.text().as_str(), desk.typed().len()), ("abc", 2));
+}
+
+#[test]
+fn undo_and_redo_wait_for_a_text_that_is_not_stored_yet() {
+    let mut desk = Desk::with("");
+    for name in ["Home", "Work"] {
+        let name = name.into();
+        apply(&mut desk.w, Mutation::RenameWorkspace { name }).unwrap();
+    }
+    desk.w.undo(&owner()).unwrap().unwrap();
+    desk.keys(1, "c");
+    desk.w.store.failing_once = true;
+    desk.w.finish_typing().unwrap_err();
+    for refused in [desk.w.redo(&owner()), desk.w.undo(&owner())] {
+        assert!(matches!(refused, Err(Error::Storage(_))), "{refused:?}");
+        assert_eq!(desk.w.name_and_icon().unwrap().0, "Home");
+    }
+    desk.w.finish_typing().unwrap();
+    assert!(desk.w.redo(&owner()).unwrap().is_none());
+    desk.w.undo(&owner()).unwrap().unwrap();
+    assert_eq!((desk.text().as_str(), desk.typed().len()), ("", 1));
+    assert_eq!(desk.w.name_and_icon().unwrap().0, "Home");
 }
 
 const LOST: &str = "# kept *as is*";
@@ -344,6 +365,7 @@ fn a_draft_that_cannot_be_read_or_committed_stays_and_every_read_works() {
                 ..desk
             };
             desk.now += 60_000;
+            assert!(desk.w.ended.contains(&Changed::Workspace), "it is told");
             assert_eq!(desk.text(), if unread { "one" } else { &text });
             assert!(desk.w.typing_rests_in().is_none());
             if !unread {
@@ -356,6 +378,14 @@ fn a_draft_that_cannot_be_read_or_committed_stays_and_every_read_works() {
             let full = apply(&mut desk.w, rename.clone());
             assert_eq!(full.is_ok(), unread, "{full:?}");
             assert_eq!(desk.w.name_and_icon().unwrap().0 == "Home", unread);
+            let add = Mutation::AddSection {
+                id: None,
+                page: desk.page.clone(),
+                after: None,
+                text: "more".into(),
+            };
+            let refused = apply(&mut desk.w, add);
+            assert!(matches!(refused, Err(Error::Storage(_))), "{refused:?}");
             desk.w.store.device_failing = false;
             desk.w.store.writes_left = None;
             assert!(desk.draft().is_some());
