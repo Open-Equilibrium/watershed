@@ -6,7 +6,7 @@ use serde_json::{Map, Value, json};
 
 use crate::agent::Gate;
 use crate::cli::{Answer, Call, answer, missing, pick, usage};
-use crate::database::{self, Database, Field};
+use crate::database::{self, Database, Field, valid_date};
 use crate::database_query::{Filter, GroupUnit, Match, RowQuery, Sort};
 use crate::mutation::Cells;
 use crate::role::Scope;
@@ -42,8 +42,12 @@ fn cell_of(field: &Field, text: &str) -> Result<Cell, Failure> {
     let wrong = || wrong_value(field, text);
     Ok(match field.kind {
         FieldKind::Text => Cell::Text(text.to_owned()),
-        FieldKind::Date => Cell::Date(text.to_owned()),
-        FieldKind::Number => Cell::Number(text.parse::<f64>().map_err(|_| wrong())?),
+        FieldKind::Date if valid_date(text) => Cell::Date(text.to_owned()),
+        FieldKind::Date => return Err(wrong()),
+        FieldKind::Number => match text.parse::<f64>() {
+            Ok(number) if number.is_finite() => Cell::Number(number),
+            _ => return Err(wrong()),
+        },
         FieldKind::Checkbox => Cell::Checkbox(match text {
             "true" => true,
             "false" => false,
@@ -165,29 +169,40 @@ struct Line {
 }
 
 fn line_from(database: &Database, line: &str) -> Result<Line, Failure> {
-    let line: Value = serde_json::from_str(line).map_err(|_| usage("This is no JSON object."))?;
+    let line: Map<String, Value> =
+        serde_json::from_str(line).map_err(|_| usage("This is no JSON object."))?;
+    if let Some(other) = line
+        .keys()
+        .find(|key| !matches!(key.as_str(), "id" | "cells"))
+    {
+        return Err(usage(format!("A line takes id and cells, not {other}.")));
+    }
     let row = match line.get("id") {
         None => None,
-        Some(id) => {
-            let id = id.as_str().unwrap_or_default();
-            Some(RowId::parse(id).ok_or_else(|| no_row(id))?)
-        }
+        Some(Value::String(id)) => Some(RowId::parse(id).ok_or_else(|| no_row(id))?),
+        Some(_) => return Err(usage("The id of a row is text.")),
     };
-    let cells = line
+    let given = line
         .get("cells")
         .and_then(Value::as_object)
         .ok_or_else(|| usage("A line takes {\"cells\": {field: value}}."))?;
-    let cells = cells
-        .iter()
-        .map(|(name, value)| {
-            let field = field_named(database, name)?;
-            Ok((field.id.clone(), cell_from(field, value)?))
-        })
-        .collect::<Result<_, Failure>>()?;
+    let mut set = HashSet::new();
+    let mut cells = Vec::new();
+    for (name, value) in given {
+        let field = field_named(database, name)?;
+        if !set.insert(&field.id) {
+            return Err(usage(format!("{} is given twice.", field.name)));
+        }
+        cells.push((field.id.clone(), cell_from(field, value)?));
+    }
     Ok(Line { row, cells })
 }
 
-fn lines_of(database: &Database, text: &str) -> Result<Vec<Line>, Failure> {
+fn lines_of<T>(
+    database: &Database,
+    text: &str,
+    mut taken: impl FnMut(Line) -> Result<T, Failure>,
+) -> Result<Vec<T>, Failure> {
     let given: Vec<(usize, &str)> = text
         .lines()
         .enumerate()
@@ -200,10 +215,12 @@ fn lines_of(database: &Database, text: &str) -> Result<Vec<Line>, Failure> {
     given
         .into_iter()
         .map(|(at, line)| {
-            line_from(database, line).map_err(|mut failure| {
-                failure.error = format!("Line {}: {}", at + 1, failure.error);
-                failure
-            })
+            line_from(database, line)
+                .and_then(&mut taken)
+                .map_err(|mut failure| {
+                    failure.error = format!("Line {}: {}", at + 1, failure.error);
+                    failure
+                })
         })
         .collect()
 }
@@ -240,6 +257,13 @@ fn small_enough<'a>(sets: impl Iterator<Item = (usize, &'a Cells)>) -> Result<()
 
 fn no_row(id: &str) -> Failure {
     Failure::new("not_found", format!("No row with the id {id}."))
+}
+
+fn is_known(known: &HashSet<RowId>, row: &RowId) -> Result<(), Failure> {
+    match known.contains(row) {
+        true => Ok(()),
+        false => Err(no_row(row.as_str())),
+    }
 }
 
 fn row_ids(call: &Call) -> Result<Vec<RowId>, Failure> {
@@ -424,7 +448,7 @@ impl<S: Store> Workspace<S> {
             within: None,
             start: window.start,
             limit: window.limit,
-            search: call.text("search").map(str::to_owned),
+            search: call.text("search")?.map(str::to_owned),
             totals,
         };
         let page = self.rows(&table, &query)?;
@@ -457,18 +481,12 @@ impl<S: Store> Workspace<S> {
     pub(crate) fn row_add(&mut self, call: &mut Call) -> Answer {
         let (block, database) = self.table_named(call)?;
         let set = set_cells(&database, call)?;
-        let rows = match call.text("text") {
+        let rows = match call.text("text")? {
             Some(_) if !set.is_empty() => return Err(usage(ONE_WAY)),
-            Some(text) => {
-                let mut rows = Vec::new();
-                for line in lines_of(&database, text)? {
-                    if line.row.is_some() {
-                        return Err(usage("row add makes the ids of its rows itself."));
-                    }
-                    rows.push(line.cells);
-                }
-                rows
-            }
+            Some(text) => lines_of(&database, text, |line| match line.row {
+                Some(_) => Err(usage("row add makes the ids of its rows itself.")),
+                None => Ok(line.cells),
+            })?,
             None => vec![set],
         };
         small_enough(rows.iter().map(|cells| (1, cells)))?;
@@ -503,23 +521,29 @@ impl<S: Store> Workspace<S> {
         let (block, database) = self.table_named(call)?;
         let given = row_ids(call)?;
         let set = set_cells(&database, call)?;
-        let mut sets: Vec<(Vec<RowId>, Cells)> = match call.text("text") {
+        let known = self.known_rows(&block)?;
+        let mut sets: Vec<(Vec<RowId>, Cells)> = match call.text("text")? {
             Some(_) if !given.is_empty() || !set.is_empty() => return Err(usage(ONE_WAY)),
             Some(text) => {
-                let mut sets = Vec::new();
-                for line in lines_of(&database, text)? {
+                let mut named = HashSet::new();
+                lines_of(&database, text, |line| {
                     let row = line
                         .row
                         .ok_or_else(|| usage("Each line of row set takes the id of its row."))?;
-                    sets.push((vec![row], line.cells));
-                }
-                sets
+                    is_known(&known, &row)?;
+                    if !named.insert(row.clone()) {
+                        return Err(usage(format!("The row {row} has a line already.")));
+                    }
+                    Ok((vec![row], line.cells))
+                })?
             }
             None if given.is_empty() => return Err(usage("row set takes at least one row.")),
-            None => vec![(given, set)],
+            None => {
+                given.iter().try_for_each(|row| is_known(&known, row))?;
+                vec![(given, set)]
+            }
         };
         small_enough(sets.iter().map(|(rows, cells)| (rows.len(), cells)))?;
-        self.known_rows(&block, sets.iter().flat_map(|(rows, _)| rows))?;
         if sets.iter().all(|(_, cells)| cells.is_empty()) {
             return Ok(Value::Null);
         }
@@ -540,7 +564,8 @@ impl<S: Store> Workspace<S> {
         if rows.is_empty() {
             return Err(usage("row rm takes at least one row."));
         }
-        self.known_rows(&block, rows.iter())?;
+        let known = self.known_rows(&block)?;
+        rows.iter().try_for_each(|row| is_known(&known, row))?;
         let remove = match only(rows) {
             Ok(row) => Mutation::RemoveRow { block, row },
             Err(rows) => Mutation::RemoveRows { block, rows },
@@ -548,16 +573,8 @@ impl<S: Store> Workspace<S> {
         Ok(answer(&self.write_as(call, remove)?))
     }
 
-    fn known_rows<'a>(
-        &mut self,
-        table: &BlockId,
-        rows: impl Iterator<Item = &'a RowId>,
-    ) -> Result<(), Failure> {
+    fn known_rows(&mut self, table: &BlockId) -> Result<HashSet<RowId>, Failure> {
         let (_, index) = self.table_index(table)?;
-        let known: HashSet<RowId> = index.row_ids().into_iter().collect();
-        let mut missing = rows.filter(|row| !known.contains(*row));
-        missing
-            .next()
-            .map_or(Ok(()), |row| Err(no_row(row.as_str())))
+        Ok(index.row_ids().into_iter().collect())
     }
 }

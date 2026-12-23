@@ -299,13 +299,12 @@ impl LiquidWorkspace {
         out: &mut dyn Write,
         room: u64,
     ) -> Result<Value, Failure> {
-        let under = args.get("under").and_then(Value::as_str);
         let mut changed = Vec::new();
         let under = {
             let mut inner = self
                 .state()
                 .map_err(|error| Failure::new("stopped", error))?;
-            let target = inner.workspace.import_target(&actor, under, &mut changed);
+            let target = inner.workspace.import_target(&actor, args, &mut changed);
             inner.notify(&changed);
             target?
         };

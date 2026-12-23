@@ -45,14 +45,14 @@ impl<S: Store> Workspace<S> {
     pub(crate) fn pages_listed(&mut self, call: &Call) -> Answer {
         let holds = format!("pages lists at most {PAGES_MAX} Pages.");
         let window = call.window("pages", holds, PAGES_MAX, PAGES_DEFAULT)?;
-        let below = match call.text("under") {
+        let below = match call.text("under")? {
             Some(under) => {
                 let under = self.page_id(call, under)?;
                 Some(self.pages_below(&under)?)
             }
             None => None,
         };
-        if let Some(words) = call.text("search") {
+        if let Some(words) = call.text("search")? {
             return self.scanning(|w| w.pages_found(call, words, below.as_ref(), window));
         }
         let mut pages = self.readable_pages(call)?;
@@ -228,7 +228,7 @@ impl<S: Store> Workspace<S> {
         &mut self,
         call: &mut Call,
     ) -> Result<(AreaId, Option<PageId>), Failure> {
-        if let Some(given) = call.text("under") {
+        if let Some(given) = call.text("under")? {
             let page = self.page_id(call, given)?;
             return Ok((self.area_of(&page)?, Some(page)));
         }

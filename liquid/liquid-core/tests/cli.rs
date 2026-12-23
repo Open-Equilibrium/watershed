@@ -398,6 +398,102 @@ fn a_command_is_limited_by_what_it_writes_into_all_its_rows() {
 }
 
 #[test]
+fn every_line_is_checked_before_anything_is_written_or_proposed() {
+    let (mut w, area, _) = private_page("Trip");
+    let table = table_in_area(&mut w, &area, "Costs");
+    field(&mut w, &table, "Due", FieldKind::Date);
+    field(&mut w, &table, "Cost", FieldKind::Number);
+    let rows = added_rows(&mut w, &table, 2);
+    let good = json!({"id": rows[0], "cells": {"Due": "2026-12-24", "Cost": 1}});
+    let second = |line: Value| json!({"table": "Costs", "text": format!("{good}\n\n{line}")});
+    let given = |cells: Value| second(json!({"id": rows[1], "cells": cells}));
+    let one = |set: &str| json!({"table": "Costs", "rows": [rows[1]], "set": [set]});
+    let cases = [
+        (
+            given(json!({"Due": "2026-13-40"})),
+            "bad_value",
+            "Line 3: 2026-13-40 is no value for Due.",
+        ),
+        (
+            given(json!({"Cost": "NaN"})),
+            "bad_value",
+            "Line 3: NaN is no value for Cost.",
+        ),
+        (
+            given(json!({"Cost": "inf"})),
+            "bad_value",
+            "Line 3: inf is no value for Cost.",
+        ),
+        (
+            given(json!({"Cost": {}})),
+            "bad_value",
+            "Line 3: {} is no value for Cost.",
+        ),
+        (given(json!([])), "usage", "Line 3: "),
+        (second(json!({"id": 5, "cells": {}})), "usage", "Line 3: "),
+        (
+            second(json!({"id": null, "cells": {}})),
+            "usage",
+            "Line 3: ",
+        ),
+        (
+            second(json!({"id": rows[1], "cells": {}, "cell": {}})),
+            "usage",
+            "Line 3: ",
+        ),
+        (
+            second(json!({"id": "0".repeat(32), "cells": {}})),
+            "not_found",
+            "Line 3: ",
+        ),
+        (second(good.clone()), "usage", "Line 3: "),
+        (
+            one("Due=tomorrow"),
+            "bad_value",
+            "tomorrow is no value for Due.",
+        ),
+        (one("Cost=NaN"), "bad_value", "NaN is no value for Cost."),
+        (json!({"table": "Costs", "text": 5}), "usage", "text"),
+        (
+            json!({"table": 5, "rows": rows, "set": ["Cost=1"]}),
+            "usage",
+            "table",
+        ),
+    ];
+    let kept = w.rows(&table, &all()).unwrap().rows;
+    for suggests in [false, true] {
+        let actor = match suggests {
+            true => suggests_rows(&mut w, &table),
+            false => scribe(&mut w, Template::CanEdit),
+        };
+        let before = w.history(None, 1_000).unwrap().len();
+        for (args, code, message) in &cases {
+            let failure = w.cli(actor.clone(), "row set", args.clone()).unwrap_err();
+            assert_eq!(failure.code, *code, "{args}: {}", failure.error);
+            assert!(failure.error.contains(message), "{args}: {}", failure.error);
+        }
+        for (command, args) in [
+            ("row add", json!({"table": "Costs", "text": 5})),
+            (
+                "row add",
+                json!({"table": "Costs", "text": "{\"id\":null,\"cells\":{}}"}),
+            ),
+            ("table rows", json!({"table": "Costs", "limit": "3"})),
+            ("table rows", json!({"table": "Costs", "cursor": 3})),
+            ("table rows", json!({"table": "Costs", "search": 3})),
+            ("pages", json!({"under": 3})),
+            ("history", json!({"mine": "yes"})),
+        ] {
+            let failure = w.cli(actor.clone(), command, args.clone()).unwrap_err();
+            assert_eq!(failure.code, "usage", "{command} {args}: {}", failure.error);
+        }
+        assert_eq!(w.history(None, 1_000).unwrap().len(), before);
+        assert!(w.proposals().unwrap().is_empty());
+        assert!(w.rows(&table, &all()).unwrap().rows == kept);
+    }
+}
+
+#[test]
 fn a_table_shows_only_the_fields_an_agent_asks_for_and_names_its_linked_rows() {
     let (mut w, area, _) = private_page("Trip");
     let epics = table_in_area(&mut w, &area, "Epics");
