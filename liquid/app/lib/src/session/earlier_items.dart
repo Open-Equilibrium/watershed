@@ -26,8 +26,9 @@ extension EarlierItems on ThreadSession {
     return earlier.value != .failed;
   }
 
-  void _startsAt(String? cursor) {
+  void _startsAt(String? cursor, int? place) {
     _cursor = cursor;
+    _start = place;
     _late = null;
     earlier.value = cursor == null ? .none : .more;
     if (items.value.isEmpty) unawaited(_readEarlier());
@@ -68,6 +69,7 @@ extension EarlierItems on ThreadSession {
       ..addAll(later);
     _log.addEarlier(views);
     _cursor = page.earlier;
+    _start = page.start;
     _paged = true;
     items.value = _log.items;
   }
@@ -75,9 +77,9 @@ extension EarlierItems on ThreadSession {
   bool _isUnread(BridgeEvent event) {
     final item = event.item;
     if (item == null || _byId.containsKey(item.id)) return false;
-    final oldest = items.value.firstOrNull?.turn;
+    final (place, start) = (event.place, _start);
     return event.kind != .itemStarted ||
-        _cursor != null && oldest != null && (event.turn ?? 0) < oldest;
+        place != null && start != null && place < start;
   }
 
   Future<void> dropEarlier() async {

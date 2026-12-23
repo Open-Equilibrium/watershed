@@ -110,6 +110,7 @@ class ThreadSession._(
   final _requestsById = <String, BridgeRequest>{};
   List<BridgeEvent>? _held;
   String? _cursor;
+  int? _start;
   List<BridgeEvent>? _late;
   var _paged = false;
   int _sequence = 0;
@@ -281,7 +282,7 @@ class ThreadSession._(
 
   void _clear() {
     items.value = Joined(const []);
-    _startsAt(null);
+    _startsAt(null, null);
     requests.value = const [];
     request.value = null;
     secretRequest.value = null;

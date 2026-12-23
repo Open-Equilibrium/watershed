@@ -44,6 +44,9 @@ class _Host(final Random dice) extends FakeSession {
       ? null
       : '${shown.first}';
 
+  int? _start(Iterable<int> shown) =>
+      _before(shown) == null ? null : shown.first;
+
   BridgeSnapshot get now {
     final ids = [...texts.keys];
     final window = _lastOf(ids).firstOrNull ?? 0;
@@ -54,6 +57,7 @@ class _Host(final Random dice) extends FakeSession {
       turns: [...turnList],
       transcript: _read(shown),
       earlier: _before(shown),
+      start: _start(shown),
     );
   }
 
@@ -64,6 +68,7 @@ class _Host(final Random dice) extends FakeSession {
     return BridgeEarlierItems(
       transcript: _read(shown),
       earlier: _before(shown),
+      start: _start(shown),
       sequence: sequence,
     );
   }
@@ -109,6 +114,7 @@ class _Host(final Random dice) extends FakeSession {
         .itemStarted,
         ++sequence,
         turn: turn,
+        place: id,
         item: item(id, .assistantMessage),
       ),
     );

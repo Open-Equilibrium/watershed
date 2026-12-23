@@ -1581,6 +1581,7 @@ class FakeSession({@override var String id = 'thread-1'})
     tools: tools,
     instructions: instructionSources,
     earlier: current.earlier,
+    start: current.start,
   );
 
   final earlierItems = <String, BridgeEarlierItems>{};
@@ -3266,6 +3267,7 @@ BridgeSnapshot snapshotOf({
   List<BridgeInstructionSource> instructions = const [],
   BridgeThreadActivity activity = idleActivity,
   String? earlier,
+  int? start,
 }) => BridgeSnapshot(
   sequence: sequence,
   turns: turns,
@@ -3276,12 +3278,14 @@ BridgeSnapshot snapshotOf({
   instructions: instructions,
   activity: activity,
   earlier: earlier,
+  start: start,
 );
 
 BridgeEvent event(
   BridgeEventKind kind,
   int sequence, {
   int? turn,
+  int? place,
   BridgeItem? item,
   String? text,
   BridgeUsage? usage,
@@ -3292,6 +3296,7 @@ BridgeEvent event(
   kind: kind,
   sequence: sequence,
   turn: turn,
+  place: place,
   item: item,
   text: text,
   usage: usage,

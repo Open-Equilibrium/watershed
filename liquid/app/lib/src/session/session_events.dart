@@ -43,7 +43,7 @@ extension ThreadEvents on ThreadSession {
     _log = ChatLog(_byId.values, snapshot.turns);
     _setTurns(snapshot.turns);
     _status();
-    if (linked == null) _startsAt(snapshot.earlier);
+    if (linked == null) _startsAt(snapshot.earlier, snapshot.start);
   }
 
   ItemView _viewOf(BridgeTranscriptItem read) {
@@ -124,13 +124,13 @@ extension ThreadEvents on ThreadSession {
     }
     if (event.kind == .fellBehind || event.kind == .rolledBack) {
       if (event.snapshot case final snapshot?) {
-        _startOver(snapshot);
+        _startOver(snapshot, (_) => false);
       } else {
         unawaited(_reload());
       }
       return;
     }
-    if (event.sequence <= _sequence && !_newerActivity(event)) return;
+    if (event.sequence <= _sequence) return;
     if (event.kind == .itemCompleted && event.item!.kind == .dynamicToolCall) {
       unawaited(readAgentChanges());
     }
@@ -205,10 +205,6 @@ extension ThreadEvents on ThreadSession {
     _status();
   }
 
-  bool _newerActivity(BridgeEvent event) =>
-      event.kind == .activityChanged &&
-      (event.activity?.revision ?? 0) > activity.value.revision;
-
   List<BridgeTurn> _turnsWith(BridgeEvent event) {
     final byNumber = {
       for (final turn in turns.value) turn.number: turn,
@@ -251,22 +247,22 @@ extension ThreadEvents on ThreadSession {
     });
   }
 
-  void _replay(List<BridgeEvent> held, int after) {
+  void _replay(List<BridgeEvent> held, bool Function(BridgeEvent) isAfter) {
     _held = null;
     for (final event in held) {
-      if (event.sequence > after ||
-          _newerActivity(event) ||
-          event.kind == .agentChanged) {
+      if (isAfter(event) || event.kind == .agentChanged) {
         _receive(event);
+      } else {
+        unawaited(_confirmations.add());
       }
     }
   }
 
-  void _startOver(BridgeSnapshot snapshot) {
+  void _startOver(BridgeSnapshot snapshot, bool Function(BridgeEvent) isAfter) {
     final held = _held ?? const <BridgeEvent>[];
     _reload.settle();
     _restore(snapshot);
-    _replay(held, snapshot.sequence);
+    _replay(held, isAfter);
     unawaited(_turnEndRead());
     unawaited(_state.agents.load());
   }
@@ -277,11 +273,13 @@ extension ThreadEvents on ThreadSession {
     _held ??= [];
     try {
       final snapshot = await session.snapshot();
-      if (!_left && _reload.awaited) _startOver(snapshot);
+      if (!_left && _reload.awaited) {
+        _startOver(snapshot, (event) => event.sequence > snapshot.sequence);
+      }
       return true;
     } on Object catch (error) {
       if (!_left && _reload.awaited) {
-        _replay(_held ?? const [], _sequence);
+        _replay(_held ?? const [], (event) => event.sequence > _sequence);
         _state.notify(.warning, 'Could not reload the Chat: $error');
       }
       return false;
