@@ -4,7 +4,10 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
-use liquid_channel::{Failure, MAX_RENDER_STEPS, MAX_RESPONSE_BYTES, RENDER_WAIT};
+use liquid_channel::{
+    Failure, MAX_RENDER_FILE_BYTES, MAX_RENDER_FILES, MAX_RENDER_STEPS, MAX_RESPONSE_BYTES,
+    RENDER_WAIT,
+};
 use liquid_core::{Actor, AppRender};
 use serde_json::{Value, json};
 
@@ -67,6 +70,60 @@ fn options(args: &Value) -> Result<Value, Failure> {
         "reduced": args["reduced"] == true,
         "do": steps,
     }))
+}
+
+fn given(args: &Value) -> Result<Vec<u64>, Failure> {
+    let plain = |name: &&str| !name.is_empty() && !name.contains('/');
+    let mut names = 0;
+    let steps = args["do"].as_array().into_iter().flatten();
+    for step in steps.filter_map(Value::as_str) {
+        if let Some(asked) = step.strip_prefix("file:") {
+            let given: Vec<&str> = asked.split('>').skip(1).collect();
+            if given.is_empty() || !given.iter().all(plain) {
+                let named = "A file step is file:Label>name, with the name of each file.";
+                return Err(Failure::new("usage", named));
+            }
+            names += given.len();
+        }
+    }
+    let over = |text: &str, limit: usize| {
+        Failure::limit(
+            "limit",
+            format!("{text}: {limit}."),
+            limit,
+            Some("app render"),
+        )
+    };
+    if names > MAX_RENDER_FILES {
+        let most = "One picture takes at most MAX_RENDER_FILES files";
+        return Err(over(most, MAX_RENDER_FILES));
+    }
+    let sizes = args["files"].as_array().into_iter().flatten();
+    let sizes: Vec<u64> = sizes.filter_map(Value::as_u64).collect();
+    if sizes.len() != names {
+        let each = "liq sends one file for each name in a file step.";
+        return Err(Failure::new("usage", each));
+    }
+    if sizes.iter().any(|size| *size > MAX_RENDER_FILE_BYTES) {
+        let most = "A file of a picture has at most MAX_RENDER_FILE_BYTES bytes";
+        return Err(over(most, MAX_RENDER_FILE_BYTES as usize));
+    }
+    Ok(sizes)
+}
+
+fn received(reader: &mut dyn BufRead, sizes: &[u64]) -> Result<Vec<Vec<u8>>, Failure> {
+    let mut files = Vec::new();
+    for &size in sizes {
+        let mut bytes = Vec::new();
+        Read::take(&mut *reader, size)
+            .read_to_end(&mut bytes)
+            .map_err(failed)?;
+        if bytes.len() as u64 != size {
+            return Err(failed("liq ended before the whole file came."));
+        }
+        files.push(bytes);
+    }
+    Ok(files)
 }
 
 struct Lines<R>(R);
@@ -165,27 +222,62 @@ impl LiquidWorkspace {
         &self,
         actor: &Actor,
         args: &Value,
+        reader: &mut dyn BufRead,
         stop: &AtomicBool,
     ) -> Result<Value, Failure> {
-        let (options, program) = (options(args)?, own_program()?);
+        let (options, sizes) = (options(args)?, given(args)?);
+        let program = own_program()?;
         let app = args["app"].as_str().unwrap_or_default();
         let _one = RENDERING
             .try_lock()
             .map_err(|_| Failure::new("busy", "Liquid draws another App right now. Try again."))?;
-        let render = self
+        let mut render = self
             .state()
             .map_err(|error| Failure::new("stopped", error))?
             .workspace
             .app_render(actor, app)?;
+        render.give(received(reader, &sizes)?);
         picture(render, &options, program, RENDER_WAIT, stop)
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use serde_json::json;
+    use liquid_channel::MAX_RENDER_FILE_BYTES;
+    use serde_json::{Value, json};
 
-    use super::options;
+    use super::{given, options, received};
+
+    #[test]
+    fn a_render_takes_one_file_for_each_name_a_step_gives() {
+        let ask = |step: &str, files: Value| {
+            let mut stream = &b"a,bc"[..];
+            let sizes = given(&json!({"do": ["click:Go", step], "files": files}))?;
+            received(&mut stream, &sizes)
+        };
+        let two = "file:Bill>march.csv>april.csv";
+        assert_eq!(ask(two, json!([3, 1])).unwrap(), [&b"a,b"[..], b"c"]);
+        assert!(ask("click:Bill", Value::Null).unwrap().is_empty());
+        let large = json!([MAX_RENDER_FILE_BYTES + 1]);
+        for (step, files, code) in [
+            (two, json!([3]), "usage"),
+            (two, Value::Null, "usage"),
+            ("click:Bill", json!([3]), "usage"),
+            ("file:Bill", json!([]), "usage"),
+            ("file:Bill>", json!([3]), "usage"),
+            ("file:Bill>in/march.csv", json!([3]), "usage"),
+            ("file:Bill>march.csv", json!(["3"]), "usage"),
+            ("file:Bill>march.csv", large, "limit"),
+            (
+                &format!("file:Bill{}", ">a".repeat(21)),
+                json!(vec![1; 21]),
+                "limit",
+            ),
+            ("file:Bill>march.csv", json!([9]), "failed"),
+        ] {
+            assert_eq!(ask(step, files).unwrap_err().code, code, "{step}");
+        }
+    }
 
     #[test]
     fn a_render_takes_only_options_within_their_bounds() {

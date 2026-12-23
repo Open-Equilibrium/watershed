@@ -1,6 +1,7 @@
 use liquid_channel::{
     CLIENT_WAIT, Failure, MAX_REQUEST_BYTES, MAX_RESPONSE_BYTES, Request, Response, usage_line,
 };
+use std::fs::File;
 use std::io::{self, BufRead, Read, Write};
 use std::os::unix::net::UnixStream;
 use std::path::Path;
@@ -51,6 +52,26 @@ pub(super) fn send(path: &Path, request: Request) -> Result<UnixStream, Failure>
         .map_err(failed)?;
     stream.write_all(&line).map_err(failed)?;
     Ok(stream)
+}
+
+pub(super) fn copied(
+    mut stream: &UnixStream,
+    file: File,
+    disk: &Path,
+    bytes: u64,
+) -> Result<(), Failure> {
+    let io_error = |error: io::Error| failed(format!("{}: {error}", disk.display()));
+    let meta = file.metadata().map_err(io_error)?;
+    if !meta.is_file()
+        || meta.len() != bytes
+        || io::copy(&mut file.take(bytes), &mut stream).map_err(io_error)? != bytes
+    {
+        return Err(failed(format!(
+            "{} changed while it was read",
+            disk.display()
+        )));
+    }
+    Ok(())
 }
 
 pub(super) fn too_large(subject: &str, limit: usize) -> Failure {

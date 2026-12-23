@@ -1,8 +1,14 @@
+import 'dart:async';
+import 'dart:collection';
+import 'dart:typed_data';
+
 import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
 
 import '../app_view.dart';
 import '../css/css_box.dart';
+import '../css/css_file_types.dart';
+import '../css/css_files.dart';
 import '../css/css_view.dart';
 import '../css/css_words.dart';
 import 'render_fill.dart';
@@ -12,10 +18,11 @@ const _mouse = PointerDeviceKind.mouse;
 const _longestWait = 10.0;
 const _mostPresses = 100;
 const _repeats = 50;
+const _asks = 60;
 const _above = 200.0;
 const _steps =
     'click:Label, hover:Label, type:Label>text, key:Enter, key:ArrowLeft*3, '
-    'key:Shift+ArrowLeft, hold:ArrowLeft>0.5, drag:Label>40,0, scroll:300, scroll:Label>200 or wait:1';
+    'key:Shift+ArrowLeft, hold:ArrowLeft>0.5, drag:Label>40,0, scroll:300, scroll:Label>200, file:Label>path or wait:1';
 
 typedef Pause = Future<void> Function(Duration time);
 
@@ -25,10 +32,16 @@ Future<void> pauseForReal(Duration time) async {
 }
 
 final class RenderActs {
-  RenderActs(this.view, this.page, {this.pause = pauseForReal})
-    : _app = view.widget.app;
+  RenderActs(
+    this.view,
+    this.page, {
+    this.pause = pauseForReal,
+    Queue<Uint8List>? given,
+  }) : _files = given ?? Queue(),
+       _app = view.widget.app;
 
   final AppView _app;
+  final Queue<Uint8List> _files;
   final CssViewState view;
   final ScrollController page;
   final Pause pause;
@@ -109,8 +122,41 @@ final class RenderActs {
           typeText(text);
         }
         await _rest(150);
+      case 'file':
+        final [label, ...names] = arg.split('>');
+        if (names.length > _files.length) {
+          throw 'Write “file:Label>path”, not “$step”.';
+        }
+        await _choose(label, [
+          for (final name in names) GivenFile(name, _files.removeFirst()),
+        ]);
+        await _rest(150);
       default:
         throw 'Unknown step: $step. Write $_steps.';
+    }
+  }
+
+  Future<void> _choose(String label, List<GivenFile> files) async {
+    final (usual, answer) = (fileDialog, Completer<String?>());
+    fileDialog = (types, {required many}) async {
+      final other = files.where((file) => !takes(types, file.path)).firstOrNull;
+      final wrong = switch (other) {
+        _ when files.length > 1 && !many => '“$label” takes one file.',
+        null => null,
+        final file => '“$label” does not take “${file.path}”.',
+      };
+      answer.complete(wrong);
+      return wrong == null ? files : const [];
+    };
+    try {
+      _click(await _shownAt(label));
+      for (var i = 0; i < _asks && !answer.isCompleted; i++) {
+        await _rest(_repeats);
+      }
+      if (!answer.isCompleted) throw 'A click on “$label” asks for no file.';
+      if (await answer.future case final wrong?) throw wrong;
+    } finally {
+      fileDialog = usual;
     }
   }
 

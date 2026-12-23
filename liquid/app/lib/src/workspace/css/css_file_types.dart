@@ -94,7 +94,32 @@ const _known = {
   'zip': 'application/zip',
 };
 
+const _texts = {'application/json', 'application/xhtml+xml', 'image/svg+xml'};
+
 String typeOf(String name) {
   final dot = name.lastIndexOf('.');
   return dot < 0 ? '' : _known[name.substring(dot + 1).toLowerCase()] ?? '';
+}
+
+bool takes(List<XTypeGroup> types, String name) {
+  if (types.isEmpty) return true;
+  final type = typeOf(name);
+  final ending = name.toLowerCase();
+  return types.any(
+    (group) =>
+        group.extensions!.any(
+          (it) =>
+              ending.endsWith('.$it') || type != '' && typeOf('.$it') == type,
+        ) ||
+        group.mimeTypes!.contains(type) ||
+        group.uniformTypeIdentifiers!.any(
+          (family) =>
+              _families.entries.any(
+                (it) =>
+                    it.value == family &&
+                    type.startsWith(it.key.replaceFirst('*', '')),
+              ) ||
+              family == _families['text/*'] && _texts.contains(type),
+        ),
+  );
 }

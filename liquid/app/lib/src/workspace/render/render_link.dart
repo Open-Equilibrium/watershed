@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:collection';
 import 'dart:convert';
+import 'dart:typed_data';
 
 import '../../rust/api/replica.dart';
 import '../../rust/api/workspace.dart';
@@ -11,6 +12,7 @@ base class RenderLink implements LiquidWorkspace {
   }
 
   final void Function(String line) _ask;
+  final given = Queue<Uint8List>();
   final _files = Completer<String>();
   final _fonts = Queue<Completer<String>>();
   final _views = StreamController<BridgeAppView>();
@@ -18,6 +20,7 @@ base class RenderLink implements LiquidWorkspace {
   void heard(String line) {
     final said = jsonDecode(line) as Map<String, Object?>;
     final text = said['text']! as String;
+    if (said['kind'] == 'file') return given.add(base64Decode(text));
     if (said['kind'] == 'files') return _files.complete(text);
     if (said['kind'] == 'fonts') return _fonts.removeFirst().complete(text);
     final kind = BridgeAppViewKind.values.byName(said['kind']! as String);

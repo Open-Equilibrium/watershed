@@ -50,7 +50,10 @@ fn run(words: &[String]) -> Result<Response, Failure> {
         })?;
     let (mut request, paths) = parse(words, thread)?;
     let picture = match request.command.as_str() {
-        "app render" => Some(picture::target(&mut request.args)?),
+        "app render" => Some((
+            picture::target(&mut request.args)?,
+            picture::given(&mut request.args)?,
+        )),
         _ => None,
     };
     let slow = matches!(
@@ -65,7 +68,13 @@ fn run(words: &[String]) -> Result<Response, Failure> {
         let wait = Some(RENDER_WAIT + CLIENT_WAIT);
         stream.set_read_timeout(wait).map_err(failed)?;
     }
-    if let Some(file) = picture {
+    if let Some((file, given)) = picture {
+        if let Err(error) = picture::send(&stream, given) {
+            return Err(read_response(&mut reader)
+                .ok()
+                .and_then(|refused| refused.error)
+                .unwrap_or(error));
+        }
         return picture::keep(read_response(&mut reader)?, &file);
     }
     if !sources.is_empty() {

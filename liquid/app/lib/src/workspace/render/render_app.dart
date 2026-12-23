@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:flutter/widgets.dart';
 
 import '../app_view.dart';
+import '../css/css_files.dart';
 import 'render_acts.dart';
 import 'render_link.dart';
 import 'render_stage.dart';
@@ -47,7 +48,11 @@ Future<Map<String, Object?>> _drawn(
   );
   runApp(stage);
   final view = await shownView(app);
-  final acts = RenderActs(view, stage.scroll);
+  final acts = RenderActs(view, stage.scroll, given: link.given);
+  fileDialog = (types, {required many}) async {
+    notes.add('a press asked for a file; choose one with file:Label>path');
+    return const [];
+  };
   await acts.act('wait:${options['wait']}');
   for (final step in options['do']! as List) {
     await acts.act('$step');

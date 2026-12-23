@@ -2,14 +2,14 @@
 
 use liquid_bridge::harness::{AGENT_HOST, Host};
 use liquid_channel::{
-    COMMANDS, MAX_IMPORT_FILES, MAX_REQUEST_BYTES, MAX_RESPONSE_BYTES, TOPICS, off_path,
-    socket_path_in, topic_reference,
+    COMMANDS, MAX_IMPORT_FILES, MAX_RENDER_FILE_BYTES, MAX_RENDER_FILES, MAX_REQUEST_BYTES,
+    MAX_RESPONSE_BYTES, TOPICS, off_path, socket_path_in, topic_reference,
 };
 use liquid_core::{
     AgentProfileId, Created, FieldKind, Mutation, Place, Repository, SourceKind, Template,
 };
 use serde_json::{Value, json};
-use std::io::{BufRead, BufReader, Write};
+use std::io::{BufRead, BufReader, Read, Write};
 use std::os::unix::{fs::PermissionsExt, net::UnixListener};
 use std::time::{Duration, Instant};
 use std::{
@@ -423,4 +423,72 @@ fn sources_lists_repository_sources_and_their_view_tabs_and_never_rows() {
     assert_eq!(open["partly"], false);
     assert_eq!(open.as_object().unwrap().len(), 6);
     assert_eq!(tab("branches", "Without")["partly"], true);
+}
+
+#[test]
+fn a_render_step_gives_a_plain_file_by_its_name_and_never_its_path() -> std::io::Result<()> {
+    let home = Home::new();
+    fs::create_dir(home.0.join("in"))?;
+    fs::write(home.0.join("in/march.csv"), "a,b")?;
+    fs::write(home.0.join("in/april.csv"), "c")?;
+    std::os::unix::fs::symlink("march.csv", home.0.join("in/link.csv"))?;
+    let pipe = home.0.join("in/pipe.csv");
+    assert!(Command::new("mkfifo").arg(pipe).status()?.success());
+    let large = fs::File::create(home.0.join("in/large.csv"))?;
+    large.set_len(MAX_RENDER_FILE_BYTES + 1)?;
+    let path = socket_path_in(&home.0);
+    fs::create_dir_all(path.parent().unwrap())?;
+    let listener = UnixListener::bind(path)?;
+
+    let render = "app render A a.png --do";
+    let many = format!("file:Bill{}", ">in/april.csv".repeat(MAX_RENDER_FILES + 1));
+    for (step, code, said) in [
+        ("file:Bill>in", "usage", "in is not a plain file"),
+        ("file:Bill>in/link.csv", "usage", "is not a plain file"),
+        ("file:Bill>in/pipe.csv", "usage", "is not a plain file"),
+        ("file:Bill>/dev/zero", "usage", "is not a plain file"),
+        ("file:Bill>in/none.csv", "usage", "in/none.csv"),
+        ("file:Bill>..", "usage", ".. is not a plain file"),
+        ("file:Bill", "usage", "file:Label>path"),
+        ("file:Bill>in/large.csv", "limit", "MAX_RENDER_FILE_BYTES"),
+        (&many, "limit", "MAX_RENDER_FILES"),
+    ] {
+        let refused = home.call(&format!("{render} {step}"), "", false);
+        assert_eq!(refused["code"], code, "{step}: {refused}");
+        assert!(
+            refused["error"].as_str().unwrap().contains(said),
+            "{refused}"
+        );
+    }
+
+    let peer = std::thread::spawn(move || -> std::io::Result<Value> {
+        let (mut stream, _) = listener.accept()?;
+        let mut reader = BufReader::new(&stream);
+        let request = read_json(&mut reader)?;
+        let mut data = [0; 7];
+        reader.read_exact(&mut data)?;
+        assert_eq!(&data, b"a,bca,b");
+        writeln!(stream, r#"{{"ok":true,"result":{{"picture":"cG5n"}}}}"#)?;
+        let (busy, _) = listener.accept()?;
+        read_json(&mut BufReader::new(&busy))?;
+        writeln!(
+            &busy,
+            r#"{{"ok":false,"error":{{"code":"busy","error":"b"}}}}"#
+        )?;
+        Ok(request)
+    });
+    let steps = "click:Go --do file:Bill>in/march.csv>in/april.csv --do file:Bill>in/march.csv";
+    home.call(&format!("{render} {steps}"), "", true);
+    let refused = home.call(&format!("{render} file:Bill>in/march.csv"), "", false);
+    assert_eq!(refused["code"], "busy");
+    let request = peer.join().unwrap()?;
+    let sent = [
+        "click:Go",
+        "file:Bill>march.csv>april.csv",
+        "file:Bill>march.csv",
+    ];
+    assert_eq!(request["args"]["do"], json!(sent));
+    assert_eq!(request["args"]["files"], json!([3, 1, 3]));
+    assert!(!request.to_string().contains("in/"));
+    Ok(())
 }

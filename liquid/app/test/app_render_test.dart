@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:collection';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -37,6 +38,33 @@ final class _Rendered {
     pause: tester.pump,
   );
 
+  var _turn = 0;
+
+  RenderActs choosing(
+    List<String> texts, {
+    bool many = false,
+    String accept = '',
+  }) => RenderActs(
+    viewIn(WidgetsBinding.instance.rootElement!)!,
+    stage.scroll,
+    given: Queue.of(texts.map(utf8.encode)),
+    pause: (time) async {
+      tell(++_turn, many, accept);
+      await tester.pump(time);
+    },
+  );
+
+  void tell(int ask, bool many, String accept) {
+    final css = {
+      'asks': [
+        [ask, 7, 'choose', many, accept],
+      ],
+    };
+    final frame = {'type': 'frame', 'canvas': null, 'draw': <Object?>[]};
+    final text = jsonEncode({...frame, 'tree': null, 'css': css});
+    lines.add(jsonEncode({'kind': 'tree', 'text': text}));
+  }
+
   Iterable<Map<String, Object?>> events(String on) sync* {
     for (final ask in asks) {
       final [handler, value] = jsonDecode(ask) as List;
@@ -74,7 +102,11 @@ final class _Rendered {
       ]),
       el('div', 9, 4, [el('div', 10, 5, [])]),
       el('div', 12, 6, [el('div', 13, 5, [])]),
-      el('input', 11, 1, [], {'type': 'file', 'aria-label': 'Statement'}),
+      el('input', 11, 7, [], {
+        'type': 'file',
+        'aria-label': 'Statement',
+        'ref': 7,
+      }),
       el('label', 19, 1, [
         'Day',
         el('input', 14, 1, [], {'type': 'date', ..._on('onChange', 8)}),
@@ -120,6 +152,7 @@ final class _Rendered {
             'overflow-x': 'hidden',
             'overflow-y': 'hidden',
           },
+          {..._block, 'width': 100, 'height': 30},
         ],
         'fonts': <Object?>[],
         'version': 1,
@@ -192,6 +225,48 @@ void main() {
       await shown.acts.act(step);
       expect(shown.events('onInput').last['value'], sent, reason: step);
     }
+  });
+
+  testWidgets('a step chooses the files it was given, by their name', (
+    tester,
+  ) async {
+    final shown = _Rendered(tester);
+    await shown.show();
+    final acts = shown.choosing(['a,b', 'c'], many: true, accept: '.csv');
+    await acts.act('file:Statement>march.csv>april.CSV');
+    final files = shown.events('onFiles').single['files']! as List;
+    expect(
+      [for (final file in files.cast<Map>()) (file['name'], file['size'])],
+      [('march.csv', 3), ('april.CSV', 1)],
+    );
+    expect(shown.refused, isEmpty);
+  });
+
+  testWidgets('a file step that cannot choose says why', (tester) async {
+    final shown = _Rendered(tester);
+    await shown.show();
+    for (final (acts, step, hint) in [
+      (shown.choosing([]), 'file:Statement>a.csv', 'file:Label>path'),
+      (shown.choosing(['a']), 'file:Board>a.csv', 'asks for no file'),
+      (shown.choosing(['a', 'b']), 'file:Statement>a>b', 'takes one file'),
+      (
+        shown.choosing(['a'], accept: 'image/*,.csv'),
+        'file:Statement>a.pdf',
+        'does not take “a.pdf”',
+      ),
+    ]) {
+      Object? said;
+      try {
+        await acts.act(step);
+      } on Object catch (error) {
+        said = error;
+      }
+      expect(said, isA<String>().having((it) => it, step, contains(hint)));
+    }
+    expect(
+      shown.events('onFiles').expand((it) => it['files']! as List),
+      isEmpty,
+    );
   });
 
   testWidgets('a step after a crash names what the App failed at', (

@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
+import 'dart:typed_data';
 
 import 'package:file_selector/file_selector.dart';
 
@@ -22,7 +23,14 @@ FileDialog fileDialog = (types, {required many}) async => many
     ? openFiles(acceptedTypeGroups: types)
     : [?await openFile(acceptedTypeGroups: types)];
 
-typedef _Held = ({String path, int size, DateTime changed});
+final class GivenFile extends XFile {
+  GivenFile(super.path, this.bytes);
+
+  final Uint8List bytes;
+  final given = DateTime.now();
+}
+
+typedef _Held = ({XFile file, int size, DateTime changed});
 
 final class CssFiles {
   CssFiles({required this.app, required this.events});
@@ -74,7 +82,7 @@ final class CssFiles {
     } finally {
       _asking = false;
     }
-    final files = await _checked([for (final file in chosen) file.path]);
+    final files = await _checked(chosen);
     if (life != _life) return;
     if (files case (:final notice?, files: _)) app.refused(notice);
     events.send([
@@ -92,10 +100,11 @@ final class CssFiles {
   Json _shown(_Held file) {
     final id = ++_next;
     _held[id] = file;
-    final name = file.path.substring(file.path.lastIndexOf('/') + 1);
+    final path = file.file.path;
+    final name = path.substring(path.lastIndexOf('/') + 1);
     return {
       'id': id,
-      'source': _sources.putIfAbsent(file.path, () => _sources.length),
+      'source': _sources.putIfAbsent(path, () => _sources.length),
       'name': name,
       'size': file.size,
       'type': typeOf(name),
@@ -104,15 +113,15 @@ final class CssFiles {
   }
 
   static Future<({List<_Held> files, String? notice})> _checked(
-    List<String> paths,
+    List<XFile> chosen,
   ) async {
-    if (paths.length > maxFiles) {
+    if (chosen.length > maxFiles) {
       return _refused('An App takes up to $maxFiles files at a time.');
     }
     final files = <_Held>[];
-    for (final path in paths) {
-      final name = path.substring(path.lastIndexOf('/') + 1);
-      final held = await _stat(path);
+    for (final file in chosen) {
+      final name = file.path.substring(file.path.lastIndexOf('/') + 1);
+      final held = await _stat(file);
       if (held == null) return _refused('“$name” is not a file to read.');
       if (held.size > maxFileBytes) {
         return _refused(
@@ -128,10 +137,13 @@ final class CssFiles {
   static ({List<_Held> files, String? notice}) _refused(String notice) =>
       (files: const [], notice: notice);
 
-  static Future<_Held?> _stat(String path) async {
-    final stat = await FileStat.stat(path);
+  static Future<_Held?> _stat(XFile file) async {
+    if (file case GivenFile(:final bytes, :final given)) {
+      return (file: file, size: bytes.length, changed: given);
+    }
+    final stat = await FileStat.stat(file.path);
     if (stat.type != FileSystemEntityType.file) return null;
-    return (path: path, size: stat.size, changed: stat.modified);
+    return (file: file, size: stat.size, changed: stat.modified);
   }
 
   Future<void> read(Object? wanted) async {
@@ -159,11 +171,15 @@ final class CssFiles {
   ) async {
     if (held == null || from > held.size) return null;
     try {
-      if (await _stat(held.path) != held) return null;
-      final file = await File(held.path).open();
+      final wanted = math.min(filePart, held.size - from);
+      if (held.file case GivenFile(:final bytes)) {
+        final part = Uint8List.sublistView(bytes, from, from + wanted);
+        return (bytes: part, more: from + wanted < held.size);
+      }
+      if (await _stat(held.file) != held) return null;
+      final file = await File(held.file.path).open();
       try {
         await file.setPosition(from);
-        final wanted = math.min(filePart, held.size - from);
         final bytes = await file.read(wanted);
         if (bytes.length != wanted) return null;
         return (bytes: bytes, more: from + wanted < held.size);

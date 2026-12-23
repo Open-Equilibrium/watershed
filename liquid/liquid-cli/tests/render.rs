@@ -18,9 +18,13 @@ export default function View() {
   const names = useQuery("names") ?? [];
   const add = useAction("add");
   const [open, setOpen] = useState(false);
+  const [bill, setBill] = useState("");
   return <main>
     <button onClick={() => setOpen(!open)}>Open</button>
     <button onClick={() => add({ name: "Drawn" })}>Add</button>
+    <input type="file" accept=".txt" aria-label="Bill"
+      onChange={async (event) => setBill(await event.target.files[0].text())} />
+    {bill ? <section>{bill}</section> : null}
     {names.map((name) => <section>{name}</section>)}
     {open ? <section>Opened</section> : null}
   </main>;
@@ -302,12 +306,15 @@ fn a_running_liquid_draws_drafts_in_a_second_process_that_never_outlives_it() {
         .unwrap();
     assert_eq!(drawn["width"], (340 + 32) * 2);
     let closed = home.picture("a.png");
+    fs::write(home.0.join("tmp/bill.txt"), "12 euros").unwrap();
+    let given = ["--do", "file:Bill>tmp/bill.txt", "--do", "wait:0.5"];
     let steps = ["--width", "340", "--do", "click:Open", "--do", "click:Add"];
+    let steps = [&steps[..], &given].concat();
     let acted = home.call(&[&["app", "render", draft, "a.png"][..], &steps].concat());
     let acted = acted.unwrap();
     let opened = home.picture("a.png");
     assert_ne!(closed, opened);
-    assert!(acted["height"].as_i64() >= drawn["height"].as_i64().map(|high| high + 800));
+    assert!(acted["height"].as_i64() >= drawn["height"].as_i64().map(|high| high + 1200));
     home.call(&["app", "render", draft, "again.png", "--width", "340"])
         .unwrap();
     assert_eq!(home.picture("again.png"), closed, "a step changed the data");

@@ -113,9 +113,9 @@ Build an App as a draft; a person reviews and applies it in Liquid. Agents never
 1. Make the App on a Page: liq app new <page> <name>. It starts as a small working App; replace its files.
 2. Write each file: liq app draft write <app> <path> --file <file>. Without --file, liq reads the text from stdin.
 3. An existing Table is reached through a connection the App declares (connection() in app.ts): liq app draft connect <app> <alias> <table> binds it in the draft; liq app draft disconnect <app> <alias> removes it. You must be able to read the Table. The check and the apply use the draft's bindings.
-4. liq app check <app>: builds the draft, runs it on test data in a copy and lists the UI with #ids. Never use liq app run while checking: it changes real data.
+4. liq app check <app>: builds the draft, runs it on a copy of the data and lists the UI with #ids. Never use liq app run while checking: it changes real data.
 5. Fix every error it reports, then press through the UI: liq app press <app> \"#<id>\" [--value v].
-6. Look at it: liq app render <app> <file.png> draws the draft as Liquid shows it, after the --do steps. An existing file is replaced only by a new picture.
+6. Look at it: liq app render <app> <file.png> draws the draft as Liquid shows it, after the --do steps. The step \"file:<label>><path>\" chooses a file of yours in a file field. An existing file is replaced only by a new picture.
 7. When a check runs clean: liq app check <app> --done.
 8. liq app draft summary <app> \"<one line>\", then tell the person to review and apply the draft.
 9. To show an App in your reply, put a link to the ref that app new and app read print on a line of its own: [<name>](<ref>). Liquid shows the App live there.

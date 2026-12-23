@@ -338,6 +338,20 @@ void main() {
     () {
       expect(typesOf(''), isEmpty);
       expect(typesOf('*, */, .a/b'), isEmpty);
+      for (final (accept, name, taken) in [
+        ('', 'a.exe', true),
+        ('.csv', 'A.CSV', true),
+        ('.jpg', 'a.jpeg', true),
+        ('image/*', 'a.heic', true),
+        ('text/csv', 'a.csv', true),
+        ('text/*', 'a.json', true),
+        ('.csv, image/*', 'a.pdf', false),
+        ('.csv', 'csv', false),
+        ('image/png', 'png', false),
+        ('text/*', 'a.unknown', false),
+      ]) {
+        expect(takes(typesOf(accept), name), taken, reason: '$accept $name');
+      }
       expect(typeOf('a.b.PNG'), 'image/png');
       expect(typeOf('.hidden'), '');
     },

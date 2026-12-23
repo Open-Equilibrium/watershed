@@ -10,12 +10,12 @@ use crate::api::replica::LiquidWorkspace;
 use crate::render::picture;
 
 const DRAWN: &str = r#"
-read -r options; read -r files; read -r tree
+read -r options; read -r first; read -r second; read -r files; read -r tree
 echo 'flutter: a word of the engine'
 echo '[2,null]'
 read -r after
-case "$options$files$tree" in
-  *'"width":340'*ui.tsx*Add*) said=right;;
+case "$options$first$second$files$tree" in
+  *'"width":340'*'"file"'*'"YSxi"'*'"file"'*'"Yw=="'*ui.tsx*Add*) said=right;;
   *) said=wrong;;
 esac
 printf '{"picture":"cG5n","notes":["%s"]}\n' "$said"
@@ -31,12 +31,13 @@ fn drawn_by(
 ) -> Result<Value, Failure> {
     let mut program = Command::new("/bin/sh");
     program.args(["-c", script]);
-    let render = {
+    let mut render = {
         let mut inner = workspace.state().unwrap();
         let owner = inner.owner();
         inner.workspace.app_render(&owner, app)?
     };
     let options = json!({"width": 340});
+    render.give(vec![b"a,b".to_vec(), b"c".to_vec()]);
     picture(render, &options, program, wait, &AtomicBool::new(stop))
 }
 
@@ -46,7 +47,10 @@ fn a_picture_comes_from_a_second_process_that_is_ended_with_its_answer_or_its_ti
     let start = Instant::now();
     let long = Duration::from_secs(20);
     let drawn = drawn_by(&workspace, &app, DRAWN, long, false).unwrap();
-    assert_eq!(drawn, json!({"picture": "cG5n", "notes": ["right"]}));
+    assert_eq!(
+        drawn,
+        json!({"picture": "cG5n", "notes": ["right"], "on": "the draft's copy, no real data"})
+    );
 
     let refusing = r#"read -r options; echo '{"error":"No element is called “Go”."}'"#;
     let refused = drawn_by(&workspace, &app, refusing, long, false).unwrap_err();
