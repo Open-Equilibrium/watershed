@@ -87,7 +87,7 @@ impl<S: Store> Workspace<S> {
             if let Some(broken) = self.broken_filter(automation, part, &step.only_if)? {
                 return Ok(Some(broken));
             }
-            if let Some(problem) = self.broken_act(table, &step.act)? {
+            if let Some(problem) = self.broken_act(automation, table, &step.act)? {
                 return Ok(Some(Broken {
                     table: table.clone(),
                     part: Part::Step(at + 1),
@@ -98,10 +98,23 @@ impl<S: Store> Workspace<S> {
         Ok(None)
     }
 
-    fn broken_act(&mut self, table: &BlockId, act: &Step) -> Result<Option<Problem>, Error> {
+    fn broken_act(
+        &mut self,
+        automation: &Automation,
+        table: &BlockId,
+        act: &Step,
+    ) -> Result<Option<Problem>, Error> {
         let fields = self.fields_of(table)?;
         if (reads(act).iter()).any(|field| known(&fields, field).is_none()) {
             return Ok(Some(Problem::FieldDeleted));
+        }
+        if let Step::Fill(fill) = act {
+            let database = self.database(table)?.ok_or(Error::NotFound)?;
+            let role = Permission::Role(automation.role.clone());
+            let hidden = self.hidden_fields(&role, table, &database, &[])?;
+            if let Some(field) = fill.read.iter().find(|field| hidden.contains(field)) {
+                return Ok(Some(Problem::Hidden(field.clone())));
+            }
         }
         match self.check_act(table, act) {
             Ok(()) => Ok(None),

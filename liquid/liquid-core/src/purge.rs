@@ -61,9 +61,13 @@ fn mentions(operation: &Operation, mention: Mention) -> bool {
         Operation::Proposed { targets, .. } | Operation::Denied { targets, .. } => {
             targets.iter().any(|target| target == mention.id())
         }
-        Operation::Run { skipped, .. } => skipped
-            .iter()
-            .any(|skip| skip.table.as_str() == mention.id()),
+        Operation::Run {
+            skipped, filled, ..
+        } => {
+            let filled = filled.iter().map(|filled| &filled.table);
+            let mut tables = skipped.iter().map(|skip| &skip.table).chain(filled);
+            tables.any(|table| table.as_str() == mention.id())
+        }
         _ => false,
     }
 }
@@ -85,8 +89,12 @@ fn redacted(
     action
         .heads
         .retain(|(document, _)| !gone.contains(document));
-    if let Operation::Run { skipped, .. } = &mut action.operation {
+    if let Operation::Run {
+        skipped, filled, ..
+    } = &mut action.operation
+    {
         skipped.clear();
+        *filled = None;
     }
     if matches!(action.operation, Operation::Mutation(_)) {
         action

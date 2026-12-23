@@ -34,10 +34,14 @@ mod conversation;
 mod database;
 mod database_query;
 mod drawing;
+mod fill;
+mod fill_run;
+mod fill_trial;
 mod formula;
 mod history;
 mod id;
 mod link_index;
+mod local_model;
 mod markdown;
 mod mcp_value;
 mod model;
@@ -55,6 +59,7 @@ mod revision_restore;
 mod revision_undo;
 mod role;
 mod row_json;
+mod run_history;
 mod search;
 mod section;
 mod section_value;
@@ -135,6 +140,9 @@ pub use drawing::{
     MAX_BOARD_POINTS, MAX_DOC_PAGES, MAX_DRAWING_ELEMENTS, MAX_DRAWING_POINTS, MAX_ELEMENT_TEXT,
     MAX_ELEMENTS, MAX_POINTS, Pen, Shape,
 };
+pub use fill::{Fill, Filled, MAX_LIKE, Unsure};
+pub use fill_run::{AskState, Asking, MAX_FILLED_AT_ONCE, Waiting};
+pub use fill_trial::{MAX_TRIED, MIN_TRIED, Trial, TrialCount};
 pub use formula::{
     Failure, Formula, MAX_FORMULA, MAX_NESTING, MAX_TEXT, Operand, Reference, Resolve, Syntax,
     Value,
@@ -144,6 +152,9 @@ pub use id::{
     ActionId, AgentProfileId, AreaId, AutomationId, BlockId, CliId, ElementId, FieldId, FolderId,
     LineId, OptionId, PageId, ParagraphId, PersonId, ProposalId, RoleId, RowId, SetId, SourceId,
     SourceTabId, TabId, ViewId,
+};
+pub use local_model::{
+    Answer, Ask, Example, LocalModel, ModelFailure, ModelState, Progress, Question,
 };
 pub use markdown::{
     Item as MarkdownItem, Line as MarkdownLine, chat_blocks, chat_task_markers,

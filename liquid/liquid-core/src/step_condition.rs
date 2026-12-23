@@ -1,9 +1,11 @@
+use std::ops::Range;
+
 use serde::{Deserialize, Serialize};
 
 use crate::assign::plain;
-use crate::automation::{Run, tokens};
+use crate::automation::{Course, Given, Run, tokens};
 use crate::calculation::value_of;
-use crate::skipped_step::{SkipReason, StepKind};
+use crate::skipped_step::{SkipReason, StepKind, field_names};
 use crate::store::Store;
 use crate::{
     Automation, AutomationId, AutomationSetup, BlockId, Cell, CellInput, Error, Field, FieldId,
@@ -33,6 +35,7 @@ impl From<Step> for AutomationStep {
 pub struct PlannedStep {
     pub what: String,
     pub skipped: Option<String>,
+    pub waits: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -84,6 +87,7 @@ pub(crate) fn reads(act: &Step) -> Vec<FieldId> {
             used.extend(assign.field.clone());
             used
         }
+        Step::Fill(fill) => fill.read.clone(),
     }
 }
 
@@ -183,32 +187,17 @@ impl<S: Store> Workspace<S> {
         automation: &Automation,
         table: &BlockId,
         row: &RowId,
-        until: usize,
+        part: Range<usize>,
         look: impl FnOnce(&mut Self) -> Result<T, Error>,
     ) -> Result<T, Error> {
-        let mut run = Run::new(automation, table.clone(), row, None);
+        let course = Course::default();
+        let mut run = Run::new(automation, table.clone(), row, Given::Plan, &course);
         let seen = self
             .permitted(automation, table)
-            .and_then(|()| self.take_steps(&mut run, 0..until))
-            .and_then(|()| look(self));
+            .and_then(|()| self.take_steps(&mut run, part))
+            .and_then(|_| look(self));
         self.rollback();
         seen
-    }
-
-    pub(crate) fn starts_agent(
-        &mut self,
-        automation: &Automation,
-        row: &RowId,
-    ) -> Result<bool, Error> {
-        let trigger = automation.setup.trigger.as_ref();
-        let table = trigger.ok_or(Error::NotFound)?.table().clone();
-        match automation.setup.assign_step() {
-            None => Ok(false),
-            Some((_, step)) if step.only_if.is_empty() => Ok(true),
-            Some((at, step)) => self.rehearse(automation, &table, row, at, |this| {
-                Ok(this.unmet(&table, row, &step.only_if)?.is_none())
-            }),
-        }
     }
 
     pub(crate) fn assign_condition(&mut self, setup: &AutomationSetup) -> Result<String, Error> {
@@ -234,6 +223,7 @@ impl<S: Store> Workspace<S> {
             steps.push(PlannedStep {
                 what: self.step_text(&fields, &StepKind::of(&step.act))?,
                 skipped: None,
+                waits: None,
             });
         }
         let broken = self.broken(&automation)?;
@@ -242,13 +232,18 @@ impl<S: Store> Workspace<S> {
             Some(Part::Condition) => 0,
             Some(Part::StepCondition(step) | Part::Step(step)) => step - 1,
         };
-        let mut run = Run::new(&automation, table.clone(), &row, None);
+        let course = Course::default();
+        let mut run = Run::new(&automation, table.clone(), &row, Given::Plan, &course);
         let tried = self
             .permitted(&automation, &table)
             .and_then(|()| self.take_steps(&mut run, 0..until));
         self.rollback();
         for skip in run.skipped {
             steps[skip.step - 1].skipped = Some(skip.reason.text(&fields));
+        }
+        for (step, needs) in run.waiting {
+            let needs = field_names(&fields, &needs);
+            steps[step - 1].waits = Some(format!("depends on what AI fills in for {needs}"));
         }
         Ok(TestPlan {
             title: self.title_for(&automation.role, &table, &row)?,

@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::assign::{MAX_NAME, agent_field, fingerprint, known, on_one_line};
-use crate::automation::{Assigned, Told, encode};
+use crate::automation::{Assigned, Course, Given, Told, encode};
 use crate::skipped_step::{SkipReason, StepKind};
 use crate::store::{Store, Write};
 use crate::{
@@ -67,6 +67,10 @@ struct Kept {
     to: Assign,
     thread: Option<String>,
     cause: Option<ActionId>,
+    #[serde(default)]
+    run: Option<ActionId>,
+    #[serde(default)]
+    from: usize,
     state: StartState,
 }
 
@@ -129,7 +133,7 @@ fn thread_key(host: &str, thread: &str) -> String {
     format!("{THREAD}{}", crate::agent_grant::key(host, thread))
 }
 
-fn interrupted(error: &Error) -> bool {
+pub(crate) fn interrupted(error: &Error) -> bool {
     matches!(
         error,
         Error::Storage(_) | Error::Document(_) | Error::Random
@@ -179,14 +183,12 @@ impl<S: Store> Workspace<S> {
         Ok(found)
     }
 
-    pub(crate) fn ask_start(
+    pub(crate) fn start_write(
         &mut self,
         automation: &Automation,
-        table: &BlockId,
-        row: &RowId,
-        cause: Option<ActionId>,
-        test: bool,
-    ) -> Result<(), Error> {
+        (table, row): (&BlockId, &RowId),
+        course: &Course,
+    ) -> Result<Write, Error> {
         let assign = automation.setup.assigns().ok_or(Error::NotFound)?;
         if assign.task.trim().is_empty() {
             return Err(Error::Refused(
@@ -213,7 +215,7 @@ impl<S: Store> Workspace<S> {
             role: automation.role.clone(),
             name: automation.setup.name.clone(),
             setup,
-            test,
+            test: course.test,
             table: table.clone(),
             row: row.clone(),
             to: Assign {
@@ -221,10 +223,12 @@ impl<S: Store> Workspace<S> {
                 ..assign.clone()
             },
             thread,
-            cause,
+            cause: course.cause.clone(),
+            run: course.run.clone(),
+            from: course.from,
             state: StartState::Asked,
         };
-        self.store.migrate(&[kept.write()?])
+        kept.write()
     }
 
     pub fn confirm_starts(
@@ -291,7 +295,9 @@ impl<S: Store> Workspace<S> {
         }
         Ok(match known(self.meets(&automation.setup, &kept.row))? {
             Some(true) => None,
-            Some(false) if kept.test && self.row_cells(kept)?.is_some() => None,
+            Some(false) if (kept.test || kept.run.is_some()) && self.row_cells(kept)?.is_some() => {
+                None
+            }
             _ => Some("the row no longer meets the conditions".to_owned()),
         })
     }
@@ -299,7 +305,7 @@ impl<S: Store> Workspace<S> {
     fn ordered(&mut self, automation: &Automation, kept: &Kept) -> Result<(String, String), Error> {
         let (table, row) = (&kept.table, &kept.row);
         let (at, step) = automation.setup.assign_step().ok_or(Error::NotFound)?;
-        self.rehearse(automation, table, row, at, |this| {
+        self.rehearse(automation, table, row, kept.from..at, |this| {
             if let Some(reason) = this.unmet(table, row, &step.only_if)? {
                 let fields = this.fields_of(table)?;
                 let what = this.step_text(&fields, &StepKind::of(&step.act))?;
@@ -438,7 +444,14 @@ impl<S: Store> Workspace<S> {
                     worker: worker.clone(),
                 };
                 self.pending = kept.settled(&worker)?;
-                self.run_steps(automation, &kept.row, kept.cause.clone(), Some(&assigned))
+                let course = Course {
+                    run: kept.run.clone(),
+                    from: kept.from,
+                    cause: kept.cause.clone(),
+                    test: kept.test,
+                    ..Course::default()
+                };
+                self.run_steps(automation, &kept.row, &course, Given::Worker(&assigned))
             }
             Err(reason) => Ran {
                 automation: kept.automation.clone(),
@@ -502,10 +515,14 @@ impl<S: Store> Workspace<S> {
             }
             None => Told::default(),
         };
+        let told = Told {
+            cause: kept.cause.clone(),
+            run: kept.run.clone(),
+            ..told
+        };
         self.record_run(
             &kept.automation,
             Permission::Role(kept.role.clone()),
-            kept.cause.clone(),
             touched,
             Vec::new(),
             told,
@@ -550,10 +567,11 @@ impl<S: Store> Workspace<S> {
         };
         let gone = |row: &str| !rows.iter().any(|kept| kept.as_str() == row);
         let mut forgotten = Vec::new();
-        for prefix in [STARTS, ASSIGNED] {
+        for prefix in [STARTS, ASSIGNED, crate::fill_run::PAUSED] {
             let prefix = format!("{prefix}{table} ");
             for (key, _) in self.store.remembered_under(&prefix)? {
-                if gone(&key[prefix.len()..]) {
+                let row = key[prefix.len()..].split(' ').next();
+                if row.is_some_and(gone) {
                     forgotten.push(key);
                 }
             }

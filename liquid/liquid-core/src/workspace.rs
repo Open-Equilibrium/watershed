@@ -34,6 +34,8 @@ pub struct Workspace<S: Store> {
     pub(crate) checks: HashMap<(String, BlockId), crate::app_check::AppCheck>,
     pub(crate) page_bytes: usize,
     pub(crate) pending: Vec<Write>,
+    pub(crate) computer: String,
+    pub(crate) asking: HashMap<String, crate::fill::Asked>,
 }
 
 pub(crate) struct Loaded {
@@ -177,6 +179,8 @@ impl<S: Store> Workspace<S> {
             checks: HashMap::new(),
             page_bytes: crate::MAX_PAGE_BYTES,
             pending: Vec::new(),
+            computer: String::new(),
+            asking: HashMap::new(),
         })
     }
 

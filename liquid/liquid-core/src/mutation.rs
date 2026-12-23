@@ -1144,6 +1144,7 @@ pub enum Changed {
     App(BlockId),
     Automations,
     Starts,
+    Asks,
     Roles,
     Proposals,
     Reviews,

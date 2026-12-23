@@ -161,7 +161,7 @@ fn missing(steps: &[Staged]) -> String {
     format!("{noun} this change {verb} no longer exists.")
 }
 
-fn now_ms() -> i64 {
+pub(crate) fn now_ms() -> i64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default()
@@ -243,6 +243,12 @@ impl<S: Store> Workspace<S> {
             {
                 let when = self.assign_condition(setup)?;
                 summary = format!("{summary}; it {}{when}", self.assign_summary(assign)?);
+            }
+            if let Mutation::CreateAutomation { setup } | Mutation::SetAutomation { setup, .. } =
+                &step.mutation
+                && let Some(filled) = self.fill_summary(setup)?
+            {
+                summary = format!("{summary}; it {filled}");
             }
         }
         let description = match &run {

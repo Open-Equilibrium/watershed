@@ -27,6 +27,10 @@ pub enum Operation {
         skipped: Vec<crate::Skipped>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         stopped: Option<crate::Broken>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        run: Option<ActionId>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        filled: Option<crate::Filled>,
     },
     Revert {
         reverted: Vec<ActionId>,

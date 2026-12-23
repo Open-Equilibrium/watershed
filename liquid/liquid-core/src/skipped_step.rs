@@ -14,6 +14,7 @@ pub enum StepKind {
     Notify,
     AssignThread,
     AssignAgent(String),
+    Fill(Vec<FieldId>),
 }
 
 impl StepKind {
@@ -27,6 +28,7 @@ impl StepKind {
                 Assignee::Thread(_) => Self::AssignThread,
                 Assignee::Agent(agent) => Self::AssignAgent(agent.id.clone()),
             },
+            Step::Fill(fill) => Self::Fill(fill.fill.clone()),
         }
     }
 }
@@ -64,6 +66,21 @@ pub struct SkippedStep {
     pub reason: String,
 }
 
+pub(crate) fn field_names(fields: &[Field], named: &[FieldId]) -> String {
+    let mut names: Vec<_> = named
+        .iter()
+        .map(|field| match known(fields, field) {
+            Some(field) => quoted(&field.name),
+            None => "a deleted field".into(),
+        })
+        .collect();
+    let last = names.pop().unwrap_or_default();
+    match names.is_empty() {
+        true => last,
+        false => format!("{} and {last}", names.join(", ")),
+    }
+}
+
 impl<S: Store> Workspace<S> {
     pub(crate) fn fields_of(&mut self, table: &BlockId) -> Result<Vec<Field>, Error> {
         let doc = self.doc(&Document::Table(table.clone()));
@@ -88,6 +105,7 @@ impl<S: Store> Workspace<S> {
                 Some(name) => format!("assign to {}", quoted(&name)),
                 None => "assign to a persistent agent".into(),
             },
+            StepKind::Fill(filled) => format!("fill in {} with AI", field_names(fields, filled)),
         })
     }
 

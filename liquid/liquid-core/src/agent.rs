@@ -224,6 +224,12 @@ impl<S: Store> Workspace<S> {
                     let field = condition.field.clone();
                     found.extend(self.reads(Root::Field(trigger.table().clone(), field))?);
                 }
+                for field in setup.steps.iter().flat_map(|step| match &step.act {
+                    crate::Step::Fill(fill) => fill.read.clone(),
+                    _ => Vec::new(),
+                }) {
+                    found.extend(self.reads(Root::Field(trigger.table().clone(), field))?);
+                }
                 return Ok(found);
             }
             _ => return Ok(Vec::new()),
@@ -578,11 +584,11 @@ impl<S: Store> Workspace<S> {
             Some(kind) => self.sensitive_in(permission, kind)?,
             None => false,
         };
-        let starts_agents = self.starts_agents(mutation)?;
-        if starts_agents && matches!(mutation, Mutation::SetAutomationOn { on: true, .. }) {
+        let needs_person = self.needs_person(mutation)?;
+        if needs_person && matches!(mutation, Mutation::SetAutomationOn { on: true, .. }) {
             return Err(Error::NotAllowed);
         }
-        Ok(if allows.apply && !sensitive && !starts_agents {
+        Ok(if allows.apply && !sensitive && !needs_person {
             Gate::Apply
         } else {
             Gate::Propose

@@ -7,6 +7,8 @@ use automerge::{AutoCommit, ObjId, ReadDoc};
 use serde::{Deserialize, Serialize};
 
 use crate::Capability::{Apply, Read};
+use crate::fill::{Asked, Fill, Filled};
+use crate::local_model::Answer;
 use crate::model;
 use crate::role::Scope;
 use crate::step_condition::holds;
@@ -72,6 +74,7 @@ pub enum Step {
         message: String,
     },
     Assign(Box<crate::Assign>),
+    Fill(Box<Fill>),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -113,14 +116,24 @@ pub struct LastRun {
     pub assigned: usize,
     #[serde(default)]
     pub skipped: usize,
+    #[serde(default)]
+    pub filled: usize,
+    #[serde(default)]
+    pub unsure: usize,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub run: Option<ActionId>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stopped: Option<Broken>,
 }
 
 #[derive(Default)]
 pub(crate) struct Told {
+    pub(crate) id: Option<ActionId>,
+    pub(crate) cause: Option<ActionId>,
     pub(crate) skipped: Vec<Skipped>,
     pub(crate) stopped: Option<Broken>,
+    pub(crate) run: Option<ActionId>,
+    pub(crate) filled: Option<Filled>,
 }
 
 pub(crate) struct Assigned {
@@ -128,17 +141,45 @@ pub(crate) struct Assigned {
     pub(crate) worker: crate::Worker,
 }
 
+#[derive(Clone, Copy, Default)]
+pub(crate) enum Given<'a> {
+    #[default]
+    Nothing,
+    Plan,
+    Worker(&'a Assigned),
+    Answers(&'a Asked, &'a [Answer]),
+}
+
+pub(crate) enum Halt {
+    Start(usize),
+    Ask(usize, Vec<FieldId>),
+    Open(usize, Vec<FieldId>),
+}
+
+#[derive(Clone, Default)]
+pub(crate) struct Course {
+    pub(crate) run: Option<ActionId>,
+    pub(crate) from: usize,
+    pub(crate) until: Option<usize>,
+    pub(crate) cause: Option<ActionId>,
+    pub(crate) test: bool,
+    pub(crate) alone: bool,
+}
+
 pub(crate) struct Run<'a> {
     automation: &'a Automation,
     table: BlockId,
     row: &'a RowId,
-    assigned: Option<&'a Assigned>,
+    given: Given<'a>,
+    alone: bool,
     notices: Vec<String>,
     changed: Vec<Changed>,
     touched: Vec<Document>,
     writes: Vec<crate::IndexWrite>,
     last: LastRun,
+    filled: Option<Filled>,
     pub(crate) skipped: Vec<Skipped>,
+    pub(crate) waiting: Vec<(usize, Vec<FieldId>)>,
 }
 
 impl<'a> Run<'a> {
@@ -146,23 +187,38 @@ impl<'a> Run<'a> {
         automation: &'a Automation,
         table: BlockId,
         row: &'a RowId,
-        assigned: Option<&'a Assigned>,
+        given: Given<'a>,
+        course: &Course,
     ) -> Self {
+        let earlier = automation.last.clone().filter(|last| last.run.is_some());
+        let earlier = earlier.filter(|last| last.run == course.run);
         Self {
             automation,
             table,
             row,
-            assigned,
+            given,
+            alone: course.alone,
             notices: Vec::new(),
             changed: Vec::new(),
             touched: vec![Document::Workspace],
             writes: Vec::new(),
             last: LastRun {
                 at: now(),
-                ..LastRun::default()
+                ..earlier.unwrap_or_default()
             },
+            filled: None,
             skipped: Vec::new(),
+            waiting: Vec::new(),
         }
+    }
+
+    fn idle(&self) -> bool {
+        self.touched.len() == 1 && self.notices.is_empty() && self.skipped.is_empty()
+    }
+
+    fn touch(&mut self, table: &BlockId) {
+        self.touched.push(Document::Table(table.clone()));
+        self.changed.push(Changed::Table(table.clone()));
     }
 }
 
@@ -264,6 +320,12 @@ impl AutomationSetup {
                         }
                     }
                 }
+                Step::Fill(fill) => {
+                    if removing_field && fill.drop_field(field) {
+                        used = true;
+                        return !fill.read.is_empty() && !fill.fill.is_empty();
+                    }
+                }
             }
             true
         });
@@ -276,6 +338,7 @@ impl AutomationSetup {
                 let text = match &mut step.act {
                     Step::Notify { message } => message,
                     Step::Assign(assign) => &mut assign.task,
+                    Step::Fill(fill) => &mut fill.instruction,
                     _ => continue,
                 };
                 *text = text.replace(&format!("{{{field}}}"), &format!("{{{name}}}"));
@@ -489,6 +552,7 @@ impl<S: Store> Workspace<S> {
                     }
                 }
             }
+            Step::Fill(fill) => self.check_fill(table, fill)?,
         }
         Ok(())
     }
@@ -559,7 +623,7 @@ impl<S: Store> Workspace<S> {
     ) -> Result<Written, Error> {
         self.check(setup)?;
         let mut written = written();
-        let on = setup.assigns().is_none();
+        let on = !setup.asks_first();
         let setup = encode(&self.with_agent_field(setup, &mut written)?)?;
         let doc = self.doc(&Document::Workspace)?;
         let map = model::ensure_map(doc, AUTOMATIONS)?;
@@ -615,7 +679,7 @@ impl<S: Store> Workspace<S> {
             doc.delete(&entry, ATTENTION)?;
         }
         doc.put(&entry, ON, on)?;
-        if on && !stored.on && stored.setup.assigns().is_some() {
+        if on && !stored.on && stored.setup.asks_first() {
             doc.put(&entry, SWITCHED, ActionId::new()?.as_str())?;
         }
         Ok(written)
@@ -657,7 +721,7 @@ impl<S: Store> Workspace<S> {
         let mut needs = vec![(Read, table.clone())];
         for step in &automation.setup.steps {
             match &step.act {
-                Step::Set { .. } => needs.push((Apply, table.clone())),
+                Step::Set { .. } | Step::Fill(_) => needs.push((Apply, table.clone())),
                 Step::AddRow { table: to, .. } => {
                     needs.push((Apply, to.clone()));
                 }
@@ -858,10 +922,11 @@ impl<S: Store> Workspace<S> {
         if !starts_automations(actor) {
             return Vec::new();
         }
-        fired
-            .iter()
-            .flat_map(|(trigger, row)| self.run_triggered(trigger, row, Some(cause)))
-            .collect()
+        let mut ran = self.go_on(fired);
+        for (trigger, row) in fired {
+            ran.extend(self.run_triggered(trigger, row, Some(cause)));
+        }
+        ran
     }
 
     fn run_triggered(
@@ -892,12 +957,23 @@ impl<S: Store> Workspace<S> {
         cause: Option<&ActionId>,
         broken: Result<Option<Broken>, Error>,
     ) -> Option<Ran> {
-        let recorded = match broken {
-            Ok(None) => return None,
-            Ok(Some(broken)) => self.record_stop(automation, cause, &broken),
-            Err(error) => Err(error),
-        };
-        Some(match recorded {
+        match broken {
+            Ok(None) => None,
+            Ok(Some(broken)) => Some(self.stop(automation, cause, &broken)),
+            Err(error) => {
+                self.rollback();
+                Some(failed(automation, error))
+            }
+        }
+    }
+
+    pub(crate) fn stop(
+        &mut self,
+        automation: &Automation,
+        cause: Option<&ActionId>,
+        broken: &Broken,
+    ) -> Ran {
+        match self.record_stop(automation, cause, broken) {
             Ok(reason) => Ran {
                 changed: vec![Changed::Automations],
                 ..failed(automation, Error::Refused(reason))
@@ -906,7 +982,7 @@ impl<S: Store> Workspace<S> {
                 self.rollback();
                 failed(automation, error)
             }
-        })
+        }
     }
 
     fn record_stop(
@@ -915,17 +991,13 @@ impl<S: Store> Workspace<S> {
         cause: Option<&ActionId>,
         broken: &Broken,
     ) -> Result<String, Error> {
-        let told = self.note_stop(automation, broken)?;
+        let told = Told {
+            cause: cause.cloned(),
+            ..self.note_stop(automation, broken)?
+        };
         let role = Permission::Role(automation.role.clone());
         let touched = vec![Document::Workspace];
-        self.record_run(
-            &automation.id,
-            role,
-            cause.cloned(),
-            touched,
-            Vec::new(),
-            told,
-        )?;
+        self.record_run(&automation.id, role, touched, Vec::new(), told)?;
         self.broken_text(broken)
     }
 
@@ -1002,7 +1074,12 @@ impl<S: Store> Workspace<S> {
         let (_, row) = self.test_row(&automation)?;
         let broken = self.broken(&automation);
         let stopped = self.stopped(&automation, None, broken);
-        Ok(stopped.unwrap_or_else(|| self.run_steps(&automation, &row, None, None)))
+        let course = Course {
+            test: true,
+            alone: true,
+            ..Course::default()
+        };
+        Ok(stopped.unwrap_or_else(|| self.run_steps(&automation, &row, &course, Given::Nothing)))
     }
 
     pub(crate) fn test_row(&mut self, automation: &Automation) -> Result<(BlockId, RowId), Error> {
@@ -1025,88 +1102,136 @@ impl<S: Store> Workspace<S> {
         if let Some(stopped) = self.stopped(automation, cause.as_ref(), steps) {
             return stopped;
         }
-        match self.starts_agent(automation, row) {
-            Ok(true) => self.run_start(automation, row, cause, test),
-            Ok(false) => self.run_steps(automation, row, cause, None),
-            Err(error) => failed(automation, error),
-        }
-    }
-
-    fn run_start(
-        &mut self,
-        automation: &Automation,
-        row: &RowId,
-        cause: Option<ActionId>,
-        test: bool,
-    ) -> Ran {
-        let trigger = automation.setup.trigger.as_ref();
-        let table = trigger.map(|trigger| trigger.table().clone());
-        let outcome = table.ok_or(Error::NotFound).and_then(|table| {
-            self.permitted(automation, &table)?;
-            self.ask_start(automation, &table, row, cause, test)
-        });
-        Ran {
-            automation: automation.id.clone(),
-            name: automation.setup.name.clone(),
-            notices: Vec::new(),
-            changed: match outcome {
-                Ok(()) => vec![Changed::Starts],
-                Err(_) => Vec::new(),
-            },
-            outcome: outcome.map(|()| None),
-        }
+        let course = Course {
+            cause,
+            test,
+            ..Course::default()
+        };
+        self.run_steps(automation, row, &course, Given::Nothing)
     }
 
     pub(crate) fn run_steps(
         &mut self,
         automation: &Automation,
         row: &RowId,
-        cause: Option<ActionId>,
-        assigned: Option<&Assigned>,
+        course: &Course,
+        given: Given,
     ) -> Ran {
-        let (notices, changed, outcome) = match self.whole_run(automation, row, cause, assigned) {
-            Ok((action, notices, changed)) => (notices, changed, Ok(Some(action))),
-            Err(error) => {
+        self.run_part(automation, row, course, given)
+            .unwrap_or_else(|error| {
                 self.rollback();
-                (Vec::new(), Vec::new(), Err(error))
-            }
-        };
-        Ran {
-            automation: automation.id.clone(),
-            name: automation.setup.name.clone(),
-            notices,
-            changed,
-            outcome,
-        }
+                failed(automation, error)
+            })
     }
 
-    fn whole_run(
+    fn run_part(
         &mut self,
         automation: &Automation,
         row: &RowId,
-        cause: Option<ActionId>,
-        assigned: Option<&Assigned>,
-    ) -> Result<(ActionId, Vec<String>, Vec<Changed>), Error> {
+        course: &Course,
+        given: Given,
+    ) -> Result<Ran, Error> {
         let trigger = automation.setup.trigger.as_ref();
         let table = trigger.ok_or(Error::NotFound)?.table().clone();
         self.permitted(automation, &table)?;
-        let mut run = Run::new(automation, table, row, assigned);
-        self.take_steps(&mut run, 0..automation.setup.steps.len())?;
-        self.finish_run(run, cause)
+        let mut run = Run::new(automation, table.clone(), row, given, course);
+        let until = course.until.unwrap_or(automation.setup.steps.len());
+        let halt = self.take_steps(&mut run, course.from..until)?;
+        let id = ActionId::new()?;
+        let first = course.run.clone().unwrap_or_else(|| id.clone());
+        let place = (&table, row);
+        let mut refused = None;
+        let mut idle = false;
+        self.end_pause(automation, place);
+        match halt {
+            None => {}
+            Some(Halt::Start(at)) => {
+                let earlier = automation.setup.steps[..at].iter();
+                let filled = earlier
+                    .into_iter()
+                    .any(|step| matches!(step.act, Step::Fill(_)));
+                if !filled {
+                    self.rollback();
+                    self.end_pause(automation, place);
+                }
+                let course = Course {
+                    run: filled.then(|| first.clone()),
+                    from: if filled { at } else { 0 },
+                    ..course.clone()
+                };
+                match self.start_write(automation, place, &course) {
+                    Ok(write) => {
+                        self.pending.push(write);
+                        run.changed.push(Changed::Starts);
+                    }
+                    Err(Error::Refused(reason)) if filled => refused = Some(Error::Refused(reason)),
+                    Err(error) => return Err(error),
+                }
+                if !filled {
+                    run.changed = vec![Changed::Starts];
+                    idle = true;
+                }
+            }
+            Some(Halt::Ask(at, fields)) => {
+                self.mark_waiting(automation, &table, row, &fields)?;
+                run.touch(&table);
+                run.changed.push(Changed::Asks);
+                let course = Course {
+                    from: at,
+                    ..course.clone()
+                };
+                self.pause(automation, place, &course, &first, Vec::new())?;
+            }
+            Some(Halt::Open(at, needs)) => {
+                let course = Course {
+                    from: at,
+                    ..course.clone()
+                };
+                self.pause(automation, place, &course, &first, needs)?;
+            }
+        }
+        let mut ran = Ran {
+            automation: automation.id.clone(),
+            name: automation.setup.name.clone(),
+            notices: Vec::new(),
+            changed: Vec::new(),
+            outcome: Ok(None),
+        };
+        if idle || (course.run.is_some() && run.idle()) {
+            let writes = std::mem::take(&mut self.pending);
+            self.store.migrate(&writes)?;
+            ran.changed = run.changed;
+        } else {
+            let part = (id, first, course.cause.clone());
+            let (action, notices, changed) = self.finish_run(run, part)?;
+            (ran.notices, ran.changed, ran.outcome) = (notices, changed, Ok(Some(action)));
+        }
+        if let Some(refused) = refused {
+            ran.outcome = Err(refused);
+        }
+        Ok(ran)
     }
 
-    pub(crate) fn take_steps(&mut self, run: &mut Run, part: Range<usize>) -> Result<(), Error> {
+    pub(crate) fn take_steps(
+        &mut self,
+        run: &mut Run,
+        part: Range<usize>,
+    ) -> Result<Option<Halt>, Error> {
+        let from = part.start;
         let Run {
             automation,
             table,
             row,
-            assigned,
+            given,
+            alone,
             notices,
             changed,
             touched,
             writes,
             last,
+            filled,
             skipped,
+            waiting,
         } = run;
         let (table, row) = (table.clone(), *row);
         let role = Permission::Role(automation.role.clone());
@@ -1115,7 +1240,21 @@ impl<S: Store> Workspace<S> {
             let triggering = self.database_index(&table)?.1.cells(row).cloned();
             let triggering =
                 triggering.ok_or_else(|| Error::Refused("its row was deleted".into()))?;
-            let started = matches!(step.act, Step::Assign(_)) && assigned.is_some();
+            let started = matches!(step.act, Step::Assign(_)) && matches!(given, Given::Worker(_));
+            if let Step::Fill(fill) = &step.act
+                && self.stop_waiting(&automation.id, (&table, row), Some(&fill.fill))?
+            {
+                touched.push(Document::Table(table.clone()));
+                changed.push(Changed::Table(table.clone()));
+            }
+            let needs = self.still_open(automation, (&table, row), at)?;
+            if !needs.is_empty() && !started {
+                if matches!(given, Given::Plan) {
+                    waiting.push((at + 1, needs));
+                    continue;
+                }
+                return Ok(Some(Halt::Open(at, needs)));
+            }
             if !started && let Some(reason) = self.unmet(&table, row, &step.only_if)? {
                 last.skipped += 1;
                 skipped.push(Skipped {
@@ -1181,8 +1320,11 @@ impl<S: Store> Workspace<S> {
                     last.notified += 1;
                 }
                 Step::Assign(assign) => {
-                    let Some(Assigned { grant, worker }) = assigned else {
-                        continue;
+                    let Assigned { grant, worker } = match given {
+                        Given::Worker(assigned) => *assigned,
+                        Given::Plan => continue,
+                        _ if *alone => continue,
+                        _ => return Ok(Some(Halt::Start(at))),
                     };
                     let field = assign.field.as_ref().ok_or(Error::NotFound)?;
                     let (doc, index) = self.database_index(&table)?;
@@ -1212,16 +1354,41 @@ impl<S: Store> Workspace<S> {
                     }
                     last.assigned += 1;
                 }
+                Step::Fill(fill) => {
+                    let open = self.empty_fields(&table, row, fill)?;
+                    if open.is_empty() {
+                        continue;
+                    }
+                    match given {
+                        Given::Plan => self.mark_waiting(automation, &table, row, &open)?,
+                        Given::Answers(asked, answers) if at == from => {
+                            let wrote = self.write_answers(
+                                automation,
+                                (&table, row),
+                                fill,
+                                asked,
+                                answers,
+                            )?;
+                            last.filled += wrote.fields.len();
+                            last.unsure += wrote.open.len();
+                            *filled = Some(wrote);
+                            touched.push(Document::Table(table.clone()));
+                            changed.push(Changed::Table(table.clone()));
+                        }
+                        _ => return Ok(Some(Halt::Ask(at, open))),
+                    }
+                }
             }
         }
-        Ok(())
+        Ok(None)
     }
 
     fn finish_run(
         &mut self,
-        run: Run,
-        cause: Option<ActionId>,
+        mut run: Run,
+        (id, first, cause): (ActionId, ActionId, Option<ActionId>),
     ) -> Result<(ActionId, Vec<String>, Vec<Changed>), Error> {
+        run.last.run = run.automation.setup.fills().then(|| first.clone());
         let doc = self.doc(&Document::Workspace)?;
         let entry = entry(doc, &run.automation.id)?;
         doc.put(&entry, LAST, encode(&run.last)?)?;
@@ -1229,37 +1396,45 @@ impl<S: Store> Workspace<S> {
         changed.push(Changed::Automations);
         changed.dedup();
         let role = Permission::Role(run.automation.role.clone());
-        let id = &run.automation.id;
         let told = Told {
+            id: Some(id.clone()),
+            cause,
             skipped: run.skipped,
             stopped: None,
+            run: Some(first).filter(|first| *first != id),
+            filled: run.filled,
         };
-        let action = self.record_run(id, role, cause, run.touched, run.writes, told)?;
-        Ok((action, run.notices, changed))
+        let by = &run.automation.id;
+        self.record_run(by, role, run.touched, run.writes, told)?;
+        Ok((id, run.notices, changed))
     }
 
     pub(crate) fn record_run(
         &mut self,
         automation: &AutomationId,
         permission: Permission,
-        cause: Option<ActionId>,
         mut touched: Vec<Document>,
         writes: Vec<crate::IndexWrite>,
         told: Told,
-    ) -> Result<ActionId, Error> {
+    ) -> Result<(), Error> {
         touched.sort_by_key(Document::key);
         touched.dedup();
-        let id = ActionId::new()?;
+        let id = match told.id {
+            Some(id) => id,
+            None => ActionId::new()?,
+        };
         let action = Action {
-            id: id.clone(),
+            id,
             actor: Actor::Automation(automation.clone()),
             origin: Origin::Automation,
             permission,
             operation: Operation::Run {
                 automation: automation.clone(),
-                cause,
+                cause: told.cause,
                 skipped: told.skipped,
                 stopped: told.stopped,
+                run: told.run,
+                filled: told.filled,
             },
             changes: Vec::new(),
             heads: Vec::new(),
@@ -1267,8 +1442,7 @@ impl<S: Store> Workspace<S> {
             approver: None,
             quiet: false,
         };
-        self.record(action, &touched, Vec::new(), writes)?;
-        Ok(id)
+        self.record(action, &touched, Vec::new(), writes)
     }
 
     fn render(
@@ -1337,7 +1511,7 @@ pub(crate) fn field_text(field: &crate::Field, shown: &crate::Row) -> String {
     }
 }
 
-fn failed(automation: &Automation, error: Error) -> Ran {
+pub(crate) fn failed(automation: &Automation, error: Error) -> Ran {
     Ran {
         automation: automation.id.clone(),
         name: automation.setup.name.clone(),

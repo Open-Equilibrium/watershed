@@ -106,6 +106,14 @@ impl AutomationSetup {
             _ => None,
         })
     }
+
+    pub fn fills(&self) -> bool {
+        (self.steps.iter()).any(|step| matches!(step.act, Step::Fill(_)))
+    }
+
+    pub(crate) fn asks_first(&self) -> bool {
+        self.fills() || self.assigns().is_some()
+    }
 }
 
 impl Assign {
@@ -209,25 +217,25 @@ pub(crate) fn known<T>(found: Result<T, Error>) -> Result<Option<T>, Error> {
 
 impl<S: Store> Workspace<S> {
     pub(crate) fn armed(&mut self, automation: &Automation) -> Result<bool, Error> {
-        if automation.setup.assigns().is_none() {
+        if !automation.setup.asks_first() {
             return Ok(true);
         }
         let key = format!("{ARMED}{}", automation.id);
         Ok(self.remembered(&key)?.as_deref() == Some(&fingerprint(automation)?))
     }
 
-    fn assigned_by(&mut self, automation: &AutomationId) -> Result<bool, Error> {
-        Ok(self.automation(automation)?.setup.assigns().is_some())
+    fn asking_first(&mut self, automation: &AutomationId) -> Result<bool, Error> {
+        Ok(self.automation(automation)?.setup.asks_first())
     }
 
-    pub(crate) fn starts_agents(&mut self, mutation: &Mutation) -> Result<bool, Error> {
+    pub(crate) fn needs_person(&mut self, mutation: &Mutation) -> Result<bool, Error> {
         match mutation {
-            Mutation::CreateAutomation { setup } => Ok(setup.assigns().is_some()),
+            Mutation::CreateAutomation { setup } => Ok(setup.asks_first()),
             Mutation::SetAutomation { automation, setup } => {
-                Ok(setup.assigns().is_some() || self.assigned_by(automation)?)
+                Ok(setup.asks_first() || self.asking_first(automation)?)
             }
             Mutation::SetAutomationOn { automation, .. }
-            | Mutation::SetAutomationRole { automation, .. } => self.assigned_by(automation),
+            | Mutation::SetAutomationRole { automation, .. } => self.asking_first(automation),
             _ => Ok(false),
         }
     }
@@ -256,7 +264,7 @@ impl<S: Store> Workspace<S> {
     pub(crate) fn arm(&mut self, automation: &AutomationId, on: bool) -> Result<(), Error> {
         let key = format!("{ARMED}{automation}");
         let stored = self.automation(automation)?;
-        let print = match on && stored.setup.assigns().is_some() {
+        let print = match on && stored.setup.asks_first() {
             true => Some(fingerprint(&stored)?),
             false => None,
         };
@@ -305,7 +313,7 @@ impl<S: Store> Workspace<S> {
         let automation = self.automation(automation)?;
         let (table, row) = self.test_row(&automation)?;
         let (at, _) = automation.setup.assign_step().ok_or(Error::NotFound)?;
-        self.rehearse(&automation, &table, &row, at, |this| {
+        self.rehearse(&automation, &table, &row, 0..at, |this| {
             let title = this.title_for(&automation.role, &table, &row)?;
             Ok((title, this.assign_message(&automation, &table, &row, "")?))
         })
