@@ -390,18 +390,21 @@ impl<S: Store> Workspace<S> {
         }
     }
 
-    fn row_cells(&mut self, kept: &Kept) -> Result<Option<Vec<Cell>>, Error> {
-        let index = known(self.database_index(&kept.table))?;
-        Ok(index
-            .and_then(|(_, index)| index.cells(&kept.row))
-            .map(|cells| cells.values().cloned().collect()))
-    }
-
     fn worker_of(&mut self, kept: &Kept) -> Result<Option<Worker>, Error> {
-        let cells = self.row_cells(kept)?.unwrap_or_default();
-        for cell in cells {
-            if let Cell::Agent(worker) = cell {
-                return Ok(Some(*worker));
+        if let Some(database) = known(self.database(&kept.table))?.flatten()
+            && let Some((_, index)) = known(self.database_index(&kept.table))?
+            && let Some(cells) = index.cells(&kept.row)
+        {
+            let mut held = database
+                .fields
+                .iter()
+                .map(|field| cells.get(field.id.as_str()));
+            let worker = held.find_map(|cell| match cell {
+                Some(Cell::Agent(worker)) => Some(worker.as_ref().clone()),
+                _ => None,
+            });
+            if worker.is_some() {
+                return Ok(worker);
             }
         }
         let stored = self
@@ -412,12 +415,26 @@ impl<S: Store> Workspace<S> {
 
     pub fn send_start(&mut self, id: &str, thread: &str) -> Result<bool, Error> {
         self.advance(id, |kept| {
-            let sends = matches!(kept.state, StartState::Ready | StartState::Sending);
+            let sends = match kept.state {
+                StartState::Ready => true,
+                StartState::Sending => kept.thread.as_deref() == Some(thread),
+                _ => false,
+            };
             if sends {
                 kept.thread = Some(thread.to_owned());
                 kept.state = StartState::Sending;
             }
             sends
+        })
+    }
+
+    pub fn unsend_start(&mut self, id: &str, thread: &str) -> Result<bool, Error> {
+        self.advance(id, |kept| {
+            let sent = kept.state == StartState::Sending && kept.thread.as_deref() == Some(thread);
+            if sent {
+                kept.state = StartState::Ready;
+            }
+            sent
         })
     }
 

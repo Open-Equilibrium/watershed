@@ -707,11 +707,19 @@ fn only_a_persons_change_starts_an_automation() {
         let run = |a: &&liquid_core::Action| matches!(a.operation, Operation::Run { .. });
         kept.iter().filter(run).count()
     };
+    let (t, amount, category) = (b.t.clone(), b.amount.clone(), b.category.clone());
+    let only_amount = |w: &mut Workspace, expected: f64| {
+        let row = w.rows(&t, &all()).unwrap().rows.remove(0);
+        assert_eq!(row.cell(&amount), Some(&Number(expected)));
+        assert_eq!(row.cell(&category), None, "Amount {expected}");
+    };
     let scribe = scribe(&mut b.w, Template::CanManage);
-    let mut liq = |command: &str, args| b.w.cli(scribe.clone(), command, args).unwrap().0;
-    let added = liq("row add", json!({"table": "Expenses", "set": ["Amount=1"]}));
+    let add = json!({"table": "Expenses", "set": ["Amount=1"]});
+    let added = b.w.cli(scribe.clone(), "row add", add).unwrap().0;
+    only_amount(&mut b.w, 1.);
     let set = json!({"table": "Expenses", "row": added["row"], "set": ["Amount=2"]});
-    liq("row set", set);
+    b.w.cli(scribe.clone(), "row set", set).unwrap();
+    only_amount(&mut b.w, 2.);
     assert_eq!(runs(&mut b.w), 0);
     assert!(entries(&mut b.w)[..2].iter().all(|entry| entry.quiet));
 
@@ -726,8 +734,11 @@ fn only_a_persons_change_starts_an_automation() {
     let held = b.w.proposals().unwrap().remove(0).id;
     let approved = b.w.approve(&owner(), &Permission::Owner, &held).unwrap();
     assert!(approved.ran.is_empty());
+    only_amount(&mut b.w, 3.);
     b.w.undo(&owner()).unwrap().unwrap();
+    only_amount(&mut b.w, 2.);
     b.w.redo(&owner()).unwrap().unwrap();
+    only_amount(&mut b.w, 3.);
     assert_eq!(runs(&mut b.w), 0);
 
     let row = RowId::parse(added["row"].as_str().unwrap()).unwrap();

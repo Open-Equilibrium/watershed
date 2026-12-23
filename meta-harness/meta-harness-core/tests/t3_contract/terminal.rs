@@ -67,24 +67,28 @@ pub(super) async fn command_output(thread: &remote::Thread) {
         .unwrap()
         .id;
     let mut output = thread.command_output(command).await.unwrap();
-    let mut shown = None;
-    let mut stopped = false;
+    let mut first = None;
+    let (mut shown, mut running, mut stopped) = (String::new(), true, false);
     tokio::time::timeout(Duration::from_secs(60), async {
         while let Some(frame) = output.recv().await.unwrap() {
             assert!(frame.text.len() <= 1024 * 1024, "{}", frame.text.len());
-            if frame.running && frame.text.contains("line\u{1b}[0m 50000") && !stopped {
-                assert_eq!(frame.kind, CommandOutputKind::Replace);
+            first.get_or_insert(frame.kind);
+            if frame.kind == CommandOutputKind::Replace {
+                shown.clear();
+            }
+            shown.push_str(&frame.text);
+            running = frame.running;
+            if running && shown.contains("line\u{1b}[0m 50000") && !stopped {
                 thread.stop().await.unwrap();
                 stopped = true;
             }
-            shown = Some(frame);
         }
     })
     .await
     .expect("the stream ends with its command");
-    let last = shown.unwrap();
-    assert!(!last.running);
-    assert!(last.text.contains(" 50000"));
+    assert_eq!(first, Some(CommandOutputKind::Replace));
+    assert!(stopped && !running);
+    assert!(shown.contains(" 50000"));
     assert!(thread.command_output(ItemId(u64::MAX)).await.is_err());
 }
 

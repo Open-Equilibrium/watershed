@@ -2,6 +2,7 @@
 
 mod common;
 
+use automerge::AutoCommit;
 use common::*;
 use liquid_core::{
     Access, AgentProfileId, AreaId, Assign, Assignee, Attention, AutomationId, AutomationSetup,
@@ -86,6 +87,23 @@ impl Tickets {
         let mut tickets = Self::new();
         tickets.switch(true);
         tickets
+    }
+
+    fn on_another_device(self) -> Self {
+        let mut here = self.w.into_store();
+        let documents = [
+            Document::Workspace,
+            Document::Area(self.area.clone()),
+            Document::Table(self.table.clone()),
+        ];
+        let documents = documents.map(|document| {
+            let bytes = here.chunks(&document).unwrap().concat();
+            (document, bytes)
+        });
+        Self {
+            w: Workspace::open(MemoryStore::holding(documents.into())).unwrap(),
+            ..self
+        }
     }
 
     fn assign(&self) -> Assign {
@@ -290,6 +308,27 @@ fn a_refused_start_is_asked_for_again_without_the_trigger() {
     );
     assert!(!t.w.retry_start(&start).unwrap());
     assert!(!t.w.retry_start("gone").unwrap());
+}
+
+#[test]
+fn a_start_on_its_way_to_one_thread_is_never_taken_over_by_another() {
+    let mut t = Tickets::on();
+    let start = t.started("t1");
+    assert!(t.w.send_start(&start, "t1").unwrap(), "the same one again");
+    assert!(!t.w.send_start(&start, "t2").unwrap());
+    assert!(!t.w.unsend_start(&start, "t2").unwrap());
+    let known = |t: &mut Tickets| {
+        let kept = t.w.starts().unwrap().remove(0);
+        (kept.state, kept.thread.unwrap())
+    };
+    assert_eq!(known(&mut t), (StartState::Sending, "t1".into()));
+
+    assert!(t.w.unsend_start(&start, "t1").unwrap());
+    assert_eq!(known(&mut t), (StartState::Ready, "t1".into()));
+    assert!(!t.w.unsend_start(&start, "t1").unwrap());
+    assert!(t.w.send_start(&start, "t2").unwrap());
+    t.w.accept_start(&start, None).unwrap().unwrap();
+    assert_eq!(t.worker().unwrap().thread, "t2");
 }
 
 #[test]
@@ -569,6 +608,29 @@ fn the_row_reaches_the_agent_as_data_and_the_task_names_only_fields() {
 }
 
 #[test]
+fn a_task_names_a_field_as_it_is_even_when_the_name_looks_like_a_reference() {
+    let mut t = Tickets::on();
+    let title = t.title.clone();
+    let name = format!("{{{title}}}{{{title}}}");
+    let rename = RenameField {
+        block: t.table.clone(),
+        field: title.clone(),
+        name: name.clone(),
+    };
+    apply(&mut t.w, rename).unwrap();
+    let mut setup = t.setup();
+    let Step::Assign(assign) = &mut setup.steps[0].act else {
+        panic!("the step")
+    };
+    assign.task = format!("{{Compare}} {{{title}}} and {{{title}}}.");
+    t.change(setup);
+    let (_, message) = t.w.test_message(&t.automation.clone()).unwrap();
+    let (_, task) = message.split_once("\nTask\n").unwrap();
+    let field = format!("the field “{name}”");
+    assert_eq!(task, format!("{{Compare}} {field} and {field}."));
+}
+
+#[test]
 fn the_grant_is_what_the_step_shows_and_ends_with_the_thread() {
     let mut t = Tickets::on();
     let outside = area(&mut t.w, "Private");
@@ -635,7 +697,11 @@ fn a_thread_that_goes_on_under_a_step_without_access_loses_its_grant() {
 #[test]
 fn a_role_a_step_grants_stays_and_a_change_of_the_automation_leaves_running_threads_alone() {
     let mut t = Tickets::on();
-    let narrow = role(&mut t.w, vec![], vec![]);
+    let edit_here = Grant {
+        target: Target::Area(t.area.clone()),
+        allows: EDIT,
+    };
+    let narrow = role(&mut t.w, vec![edit_here], vec![]);
     let mut setup = t.setup();
     let Step::Assign(assign) = &mut setup.steps[0].act else {
         panic!("the step")
@@ -654,6 +720,7 @@ fn a_role_a_step_grants_stays_and_a_change_of_the_automation_leaves_running_thre
     apply(&mut t.w, RemoveAutomation { automation }).unwrap();
     let grant = t.w.agent_grants().unwrap().remove(0);
     assert_eq!(grant.state, GrantState::Allowed);
+    assert!(t.agent_adds_a_row("t1"));
 
     apply(&mut t.w, RemoveRole { role: narrow }).unwrap();
     assert!(!t.agent_adds_a_row("t1"));
@@ -720,6 +787,97 @@ fn only_a_person_on_this_device_switches_it_on() {
     let synced = MemoryStore::holding(vec![(Document::Workspace, workspace)]);
     let mut elsewhere = Workspace::open(synced).unwrap();
     assert!(!elsewhere.automations().unwrap()[0].on);
+}
+
+#[test]
+fn what_is_off_on_this_device_stays_off_without_its_agent() {
+    let mut t = Tickets::on().on_another_device();
+    assert!(!t.stored().on);
+    let mut setup = t.stored().setup;
+    setup.steps.remove(0);
+    t.change(setup);
+    assert!(!t.stored().on);
+    assert!(t.press().is_empty());
+    assert_eq!(t.cell(&t.status.clone()), Empty);
+    t.switch(true);
+    assert_eq!(t.press().len(), 1);
+}
+
+#[test]
+fn a_change_that_names_no_agent_field_keeps_the_one_of_the_table() {
+    let mut t = Tickets::on();
+    let field = t.agent_field();
+    let mut setup = t.setup();
+    setup.name = "Hand it over".into();
+    assert_eq!(setup.assigns().unwrap().field, None);
+    t.change(setup);
+    let stored = t.stored();
+    assert_eq!(
+        (stored.on, stored.setup.name),
+        (true, "Hand it over".into())
+    );
+    t.accepted("t1");
+    assert_eq!(t.agent_field(), field);
+    assert_eq!(t.worker().unwrap().thread, "t1");
+}
+
+fn merged_table(mine: &mut MemoryStore, theirs: &mut MemoryStore, table: &Document) -> Vec<u8> {
+    let load =
+        |store: &mut MemoryStore| AutoCommit::load(&store.chunks(table).unwrap().concat()).unwrap();
+    let mut doc = load(mine);
+    doc.merge(&mut load(theirs)).unwrap();
+    doc.save()
+}
+
+#[test]
+fn the_agent_field_that_counts_is_the_same_on_two_devices_that_each_added_one() {
+    let mut t = Tickets::new();
+    let field = t.agent_field();
+    let (automation, plain) = (t.automation.clone(), t.stored().setup);
+    apply(&mut t.w, RemoveAutomation { automation }).unwrap();
+    let remove = RemoveField {
+        block: t.table.clone(),
+        field,
+    };
+    apply(&mut t.w, remove).unwrap();
+    let store = t.w.into_store();
+    let mut devices = [(); 2].map(|()| {
+        let mut w = Workspace::open(store.clone()).unwrap();
+        let setup = Box::new(plain.clone());
+        let Created::Automation(automation) = created(&mut w, CreateAutomation { setup }) else {
+            panic!("an Automation")
+        };
+        let on = SetAutomationOn {
+            automation: automation.clone(),
+            on: true,
+        };
+        apply(&mut w, on).unwrap();
+        w.into_store()
+    });
+    let table = Document::Table(t.table.clone());
+    let [one, other] = &mut devices;
+    let snapshot = merged_table(one, other, &table);
+    let fields = devices.map(|mut device| {
+        let snapshot = snapshot.clone();
+        let document = table.clone();
+        device
+            .migrate(&[Write::Replace { document, snapshot }])
+            .unwrap();
+        let mut w = Workspace::open(device).unwrap();
+        w.press(&owner(), &t.table, &t.row, &t.button).unwrap();
+        let start = w.starts().unwrap().remove(0).id;
+        w.confirm_starts(std::slice::from_ref(&start), &[]).unwrap();
+        w.send_start(&start, "t1").unwrap();
+        let ran = w.accept_start(&start, None).unwrap().unwrap();
+        assert!(ran.outcome.unwrap().is_some());
+        let row = w.rows(&t.table, &all()).unwrap().rows.remove(0);
+        let mut fields = w.database(&t.table).unwrap().unwrap().fields;
+        fields.retain(|field| field.kind == Kind::Agent);
+        assert_eq!(fields.len(), 2);
+        let mut filled = fields.into_iter().map(|field| field.id);
+        filled.position(|field| row.cell(&field).is_some())
+    });
+    assert_eq!(fields, [Some(0), Some(0)]);
 }
 
 #[test]

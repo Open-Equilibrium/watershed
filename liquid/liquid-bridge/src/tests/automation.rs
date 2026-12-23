@@ -457,8 +457,11 @@ fn a_row_is_assigned_once_the_host_took_it() {
         (retried.state, retried.refused),
         (BridgeStartState::Ready, None)
     );
-    let sent = space.send_start(start.id.clone(), "thread-7".into());
-    assert_eq!(sent, Ok(true));
+    let id = || start.id.clone();
+    assert_eq!(space.send_start(id(), "thread-6".into()), Ok(true));
+    assert_eq!(space.send_start(id(), "thread-7".into()), Ok(false));
+    assert_eq!(space.unsend_start(id(), "thread-6".into()), Ok(true));
+    assert_eq!(space.send_start(id(), "thread-7".into()), Ok(true));
     let ran = space.accept_start(start.id.clone()).unwrap().unwrap();
     assert_eq!((ran.failure, ran.action.is_some()), (None, true));
     assert!(space.starts().unwrap().is_empty());
