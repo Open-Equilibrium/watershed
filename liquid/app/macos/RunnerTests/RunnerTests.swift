@@ -277,10 +277,9 @@ class RunnerTests: XCTestCase {
     let told = try sealedPage(
       ["unpack", "disk", "image_size", "archive"],
       #"""
-      const canvas = Object.assign(document.createElement('canvas'), { width: 30, height: 20 });
-      const picture = fromBase64(canvas.toDataURL('image/png').split(',')[1]);
+      const picture = await blank(30, 20);
       const huge = await blank(5000, 5000);
-      report(`${(await createImageBitmap(new Blob([huge]))).width}`);
+      report(toBase64(huge));
       const bytes = zipped([['../notes/a.txt', 'one'], ['b.txt', 'two'], ['c.png', picture], ['d.png', huge],
         ['e.png', picture.slice(0, 40)]]);
       const engine = startArchive({ name: 'a.zip', bytes, size: bytes.length }, tell);
@@ -295,10 +294,14 @@ class RunnerTests: XCTestCase {
         report(`${picture ?? failed ?? atob(content)} ${shown?.naturalWidth}x${shown?.naturalHeight}`);
       }
       """#)
+    let huge = try XCTUnwrap(
+      told.first.flatMap { Data(base64Encoded: $0) }.flatMap(NSBitmapImageRep.init))
+    XCTAssertEqual(huge.pixelsWide, 5000)
+    XCTAssertNotNil(huge.bitmapData)
     XCTAssertEqual(
-      told,
+      Array(told.dropFirst()),
       [
-        "5000", "notes/a.txt 3, b.txt 3 of 5", "two", "true 30x20",
+        "notes/a.txt 3, b.txt 3 of 5", "two", "true 30x20",
         "picture-unreadable undefinedxundefined", "picture-unreadable undefinedxundefined",
         "two undefinedxundefined",
       ])
