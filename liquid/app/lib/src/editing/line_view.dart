@@ -102,15 +102,20 @@ class _LineViewState()
       updateKeepAlive();
     }
     super.build(context);
+    final style = field._style.merge(look.style);
     Widget text = RepaintBoundary(
       child: LineText(
         id: id,
         owner: field,
         map: map,
         wrap: wrap,
-        style: field._style.merge(look.style),
-        direction: look.direction ?? Directionality.of(context),
-        scaler: MediaQuery.textScalerOf(context),
+        child: LineParagraph(
+          text: map.span(style),
+          textDirection: look.direction ?? Directionality.of(context),
+          textScaler: MediaQuery.textScalerOf(context),
+          softWrap: wrap,
+          strutStyle: .fromTextStyle(style, forceStrutHeight: true),
+        ),
       ),
     );
     if (look.frame case final frame?) text = frame(text);

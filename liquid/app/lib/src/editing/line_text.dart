@@ -27,27 +27,14 @@ abstract interface class LineOwner() {
   void removed(RenderLineText text);
 }
 
-class LineText({
+class const LineText({
   super.key,
   required final int id,
   required final LineOwner owner,
   required final LineMap map,
   required final bool wrap,
-  required TextStyle style,
-  required TextDirection direction,
-  required TextScaler scaler,
+  required super.child,
 }) extends SingleChildRenderObjectWidget {
-  this
-    : super(
-        child: _Paragraph(
-          text: map.span(style),
-          textDirection: direction,
-          textScaler: scaler,
-          softWrap: wrap,
-          strutStyle: .fromTextStyle(style, forceStrutHeight: true),
-        ),
-      );
-
   @override
   RenderLineText createRenderObject(BuildContext context) =>
       RenderLineText(id, owner, map, wrap);
@@ -59,7 +46,8 @@ class LineText({
         ..wrap = wrap;
 }
 
-class _Paragraph({
+class LineParagraph({
+  super.key,
   required super.text,
   required super.textDirection,
   required super.textScaler,
