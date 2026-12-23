@@ -22,6 +22,7 @@ mod browser;
 mod calls;
 pub(crate) mod carry;
 pub(crate) mod config;
+mod device_calls;
 pub(crate) mod listener;
 mod preview;
 pub(crate) mod sets;
@@ -107,6 +108,8 @@ struct Shared {
     local_handshakes: Arc<tokio::sync::Semaphore>,
     remote_handshakes: Arc<tokio::sync::Semaphore>,
     detached: std::sync::Mutex<Vec<tokio::task::AbortHandle>>,
+    device_calls: device_calls::DeviceCalls,
+    liq: PathBuf,
 }
 
 impl Service {
@@ -141,6 +144,8 @@ impl Service {
         );
         let name = host.environment_name().await?.to_lowercase();
         let links = Links::new(name.clone(), links_t3, links_home);
+        let liq = format!("liq{}", std::env::consts::EXE_SUFFIX);
+        let liq = config.relay.with_file_name(liq);
         let tools = config::Tools::new(crate::relay::Relay {
             program: config.relay,
             home: config.home.clone(),
@@ -192,6 +197,8 @@ impl Service {
             local_handshakes: Arc::new(tokio::sync::Semaphore::new(HANDSHAKES)),
             remote_handshakes: Arc::new(tokio::sync::Semaphore::new(HANDSHAKES)),
             detached: std::sync::Mutex::default(),
+            device_calls: device_calls::DeviceCalls::default(),
+            liq,
         });
         let remembered = hosts::remote_port(&shared.store.db())?;
         if let Some(port) = remembered
@@ -579,6 +586,19 @@ pub(super) fn keep(threads: &mut Vec<(String, Thread)>, thread: Thread) {
     threads.drain(..excess);
 }
 
+impl Shared {
+    async fn call_device(
+        &self,
+        thread: &str,
+    ) -> Result<Result<device_calls::Line, api::DeviceCallRefusal>, String> {
+        let client = crate::device_threads::device(&self.store.db(), thread)?;
+        Ok(match client {
+            Some(client) => self.device_calls.call(&client, thread).await,
+            None => Err(api::DeviceCallRefusal::NotPassed),
+        })
+    }
+}
+
 struct Session {
     shared: Arc<Shared>,
     client: String,
@@ -655,6 +675,14 @@ impl Session {
         Ok(statuses)
     }
 
+    fn device(&self) -> Result<&str, String> {
+        if self.caller == Caller::Device {
+            Ok(&self.client)
+        } else {
+            Err("Only a paired device can take the calls of a thread.".to_owned())
+        }
+    }
+
     fn setup_client(&self) -> crate::SetupClient {
         crate::SetupClient {
             name: self.client.clone(),
@@ -728,6 +756,11 @@ impl Session {
                 now_ms(),
             )?),
             Call::Hosts(call) => self.hosts_call(call).await,
+            Call::WriteToDeviceLine { connection, data } => {
+                let device = (self.caller == Caller::Device).then_some(self.client.as_str());
+                let written = self.shared.device_calls.write(device, &connection, &data);
+                to(written.await?)
+            }
         }
     }
 
@@ -841,6 +874,11 @@ impl Session {
                 revision: self.shared.store.current()?.revision,
                 reconciled: self.shared.store.reconciled()
                     && self.shared.tools.outcome().landed_everywhere(),
+                liq: self
+                    .shared
+                    .liq
+                    .is_file()
+                    .then(|| self.shared.liq.to_string_lossy().into_owned()),
             }),
             HostCall::Providers => to(host.providers().await?),
             HostCall::EnvironmentName => to(host.environment_name().await?),
@@ -1005,7 +1043,8 @@ impl Session {
             ProjectCall::Threads => to(project.threads().await?),
             ProjectCall::Find => to(()),
             ProjectCall::Start(start) => {
-                let (id, thread) = sets::start(&self.shared, &project, start).await?;
+                let device = start.device_calls.then(|| self.device()).transpose()?;
+                let (id, thread) = sets::start(&self.shared, &project, start, device).await?;
                 if let Some(thread) = thread {
                     self.keep(thread).await;
                 }
@@ -1204,6 +1243,29 @@ impl Session {
                 let (items, relayed) = Credited::new(credit);
                 let _relay = Relay::start(preview::pump(socket, admitted, items));
                 answer(out, id, Value::Null, relayed).await;
+            }
+            Stream::DeviceCalls => {
+                let listening = self.shared.device_calls.listen(self.device()?);
+                let items = unfold(listening, |mut listening| async move {
+                    Some((to(listening.next().await?), listening))
+                });
+                answer(out, id, Value::Null, items).await;
+            }
+            Stream::TakeDeviceCall(connection) => {
+                let line = self.shared.device_calls.take(self.device()?, &connection)?;
+                let (items, relayed) = Credited::new(credit);
+                let _relay = Relay::start(line.pass(items));
+                answer(out, id, Value::Null, relayed).await;
+            }
+            Stream::CallDevice(thread) => {
+                if self.caller != Caller::Local {
+                    return Err(REFUSED_CALL.to_owned());
+                }
+                let called = self.shared.call_device(&thread).await?;
+                let (items, relayed) = Credited::new(credit);
+                let first = to(called.as_ref().map(device_calls::Line::connection))?;
+                let _relay = called.ok().map(|line| Relay::start(line.pass(items)));
+                answer(out, id, first, relayed).await;
             }
             Stream::BrowserTabs { root, id: thread } => {
                 let watch = self.thread(&root, &thread).await?.browser_tabs().await?;

@@ -1051,6 +1051,7 @@ async fn open_agent(
         permissions: agent.permissions,
         message_id: Some(agents::message_id(&agent.id, agent.generation)),
         thread: None,
+        device_calls: false,
         title: Some(agent.title.clone()),
         set: SetChoice::Default,
         changes: Default::default(),

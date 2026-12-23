@@ -19,13 +19,28 @@ pub const API_HEADER: &str = "meta-harness-api";
 
 pub const PAIRING_HEADER: &str = "meta-harness-pairing";
 
-pub const API_VERSION: u32 = 49;
+pub const API_VERSION: u32 = 50;
 
 pub const UNKNOWN_REQUEST: &str = "Meta-Harness does not understand this request";
 
 pub(crate) const PREVIEW_CHUNK: usize = 16 * 1024;
 pub(crate) const PREVIEW_WRITE: usize = 4 * PREVIEW_CHUNK;
 pub(crate) const PREVIEW_QUEUE: usize = 16;
+pub(crate) const DEVICE_WRITE: usize = 64 * 1024;
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+pub struct DeviceCall {
+    pub connection: String,
+    pub thread: String,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum DeviceCallRefusal {
+    NotPassed,
+    Away,
+    Busy,
+}
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
 pub struct Pairing {
@@ -67,6 +82,10 @@ pub(crate) enum Call {
     },
     Config(ConfigCall),
     Agents(AgentsCall),
+    WriteToDeviceLine {
+        connection: String,
+        data: String,
+    },
 }
 
 pub(crate) const MAX_MESSAGE_BYTES: usize = 176 * 1024 * 1024;
@@ -796,6 +815,9 @@ pub(crate) enum Stream {
     AgentAnnouncements,
     ThreadChanges,
     HostNotices,
+    DeviceCalls,
+    TakeDeviceCall(String),
+    CallDevice(String),
     ProviderSetup(String),
     ScheduledTasks,
     Servers {
@@ -879,6 +901,8 @@ pub struct Status {
     pub pid: u32,
     pub revision: u64,
     pub reconciled: bool,
+    #[serde(default)]
+    pub liq: Option<String>,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]

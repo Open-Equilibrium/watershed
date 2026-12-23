@@ -369,6 +369,7 @@ async fn a_host_that_starts_a_requested_thread_under_another_id_is_refused() {
         permissions: crate::Permissions::FullAccess,
         message_id: None,
         thread: Some("thread-0123456789abcdef01234567".to_owned()),
+        device_calls: false,
         title: None,
         set: Default::default(),
         changes: Default::default(),

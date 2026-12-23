@@ -9,6 +9,7 @@ use tokio::sync::{Mutex, Notify};
 use tokio::time::Instant;
 
 use super::{Shared, agents, carry::LAST_RETRY, to, tools};
+use crate::device_threads;
 use crate::instruction_sources::{self, Found};
 use crate::store::{Store, failed};
 use crate::t3::Client;
@@ -90,6 +91,7 @@ impl ThreadSets {
         match (project.is_listed(thread).await, earlier) {
             (Ok(false), _) => {
                 instruction_sources::forget(&store.db(), thread)?;
+                device_threads::forget(&store.db(), thread)?;
                 thread_sets::forget(&store.db(), thread)?;
             }
             (Ok(true), Some(earlier)) => {
@@ -449,8 +451,10 @@ pub(super) async fn start(
     shared: &Shared,
     project: &Project,
     mut start: StartThread,
+    device: Option<&str>,
 ) -> Result<(String, Option<Thread>), String> {
     let (id, left) = project.place(start.thread.as_deref()).await?;
+    device_threads::started(&shared.store.db(), &id, device)?;
     let earlier = earlier(shared, &id, left.as_ref()).await?;
     let changes = std::mem::take(&mut start.changes);
     let turned = changes.servers.clone();
@@ -598,11 +602,13 @@ pub(super) async fn counted(shared: &Shared) -> Result<BTreeMap<String, u64>, St
 
 pub(super) fn removed(store: &Store, thread: &str) -> Result<(), String> {
     instruction_sources::forget(&store.db(), thread)?;
+    device_threads::forget(&store.db(), thread)?;
     thread_sets::drop_removed(&store.db(), thread)
 }
 
 pub(super) fn forget(shared: &Shared, thread: &str) -> Result<(), String> {
     instruction_sources::forget(&shared.store.db(), thread)?;
+    device_threads::forget(&shared.store.db(), thread)?;
     thread_sets::forget(&shared.store.db(), thread)
 }
 

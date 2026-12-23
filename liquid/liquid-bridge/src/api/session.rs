@@ -909,6 +909,7 @@ impl AgentProject {
             permissions: permissions_of(permissions),
             message_id: None,
             thread: Some(thread),
+            device_calls: false,
             title,
             set: choice.to_core()?,
             changes: changes.mirror(),

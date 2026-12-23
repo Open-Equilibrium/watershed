@@ -195,6 +195,7 @@ pub(crate) fn paired(db: &Connection, name: &str) -> Result<bool, String> {
 }
 
 pub(crate) fn revoke(db: &Connection, name: &str) -> Result<bool, String> {
+    crate::device_threads::forget_client(db, name)?;
     db.execute("DELETE FROM host_label WHERE client = ?1", [name])
         .map_err(failed)?;
     let removed = db

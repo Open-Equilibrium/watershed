@@ -9,6 +9,7 @@ const MINUTE: u64 = 60_000;
 fn store() -> Connection {
     let db = Connection::open_in_memory().unwrap();
     db.execute_batch(hosts::SCHEMA).unwrap();
+    db.execute_batch(crate::device_threads::SCHEMA).unwrap();
     db
 }
 

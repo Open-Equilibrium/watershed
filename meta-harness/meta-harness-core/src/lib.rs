@@ -8,6 +8,7 @@ mod composer;
 mod config;
 mod context;
 mod context_record;
+mod device_threads;
 mod event;
 mod git;
 mod handoff;
@@ -37,7 +38,7 @@ pub use agents::{
     NewRoutine,
 };
 pub use annotation::{PreviewAnnotation, PreviewElement, PreviewRect, PreviewStyleChange};
-pub use api::RemoteStatus;
+pub use api::{DeviceCall, DeviceCallRefusal, RemoteStatus};
 pub use attachments::{Attachment, AttachmentKind};
 pub use composer::Outgoing;
 pub use config::{
@@ -129,7 +130,7 @@ pub use host_settings::{
 pub use hosts::{Access, ClientInfo, ClientKind, DEFAULT_REMOTE_PORT, HostList, LinkedHostInfo};
 pub use instruction_sources::{InstructionOrigin, InstructionSource};
 pub use platform::{owner_only, write_atomic};
-pub use remote::LineageChanges;
+pub use remote::{DeviceLine, DeviceWriter, LineageChanges};
 pub use review::ReviewComment;
 pub use service::{CONNECTION_FILE, Service, ServiceConfig, default_home};
 pub use statistics::{ModelUsage, Statistics, ToolCalls, TurnStatistics};

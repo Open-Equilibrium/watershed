@@ -30,10 +30,12 @@ macro_rules! calls {
 }
 
 mod calls;
+mod device_calls;
 mod handles;
 pub(crate) mod preview;
 pub(crate) mod traffic;
 
+pub use device_calls::{DeviceLine, DeviceWriter};
 pub use handles::{Git, Project, Thread};
 pub use preview::Preview;
 use traffic::{Counted, Heard, Line};
@@ -384,7 +386,10 @@ impl Host {
         let (failed, failure) = oneshot::channel();
         let credited = matches!(
             stream,
-            api::Stream::Preview { .. } | api::Stream::BrowserView { .. }
+            api::Stream::Preview { .. }
+                | api::Stream::BrowserView { .. }
+                | api::Stream::TakeDeviceCall(_)
+                | api::Stream::CallDevice(_)
         );
         let (items, receiver) = backlog(MOST_BYTES);
         let waiter = Waiter::Stream {

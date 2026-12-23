@@ -31,6 +31,7 @@ impl Caller {
                         | Call::Thread { .. }
                         | Call::Git { .. }
                         | Call::Agents(_)
+                        | Call::WriteToDeviceLine { .. }
                 ) || matches!(call, Call::Config(call) if !matches!(call, ConfigCall::SetValue { .. } | ConfigCall::SawTools { .. }))
             }
             Self::Host(_) => matches!(

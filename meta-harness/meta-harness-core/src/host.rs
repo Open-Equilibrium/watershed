@@ -923,6 +923,8 @@ pub struct StartThread {
     #[serde(default)]
     pub thread: Option<String>,
     #[serde(default)]
+    pub device_calls: bool,
+    #[serde(default)]
     pub title: Option<String>,
     #[serde(default)]
     pub set: crate::SetChoice,
