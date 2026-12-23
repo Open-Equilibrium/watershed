@@ -132,6 +132,17 @@ pub struct Automation {
     pub came_with: Option<PageId>,
 }
 
+impl Automation {
+    fn check_runs(&self) -> Result<(), Error> {
+        match self.template {
+            Some(_) => Err(Error::Refused(
+                "an Automation in a template runs only in the Pages made from it".into(),
+            )),
+            None => Ok(()),
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Ran {
     pub automation: AutomationId,
@@ -557,12 +568,8 @@ impl<S: Store> Workspace<S> {
     ) -> Result<Written, Error> {
         let stored = self.automation(automation)?;
         let mut written = written();
-        if on && stored.template.is_some() {
-            return Err(Error::Refused(
-                "an Automation in a template runs only in the Pages made from it".into(),
-            ));
-        }
         if on {
+            stored.check_runs()?;
             stored.setup.check_complete()?;
         }
         if on && stored.attention.is_some() {
@@ -637,11 +644,13 @@ impl<S: Store> Workspace<S> {
                     };
                     let from = self.area_of(&template)?;
                     self.require_area(automation, &from, Read)?;
-                    for shown in self.views(&template, 0, usize::MAX)? {
-                        if shown.kind == crate::BlockKind::Database
-                            && self.table_template(&shown.block)?.is_none()
-                        {
-                            needs.push((Apply, shown.block));
+                    for page in self.branch(&from, &template)? {
+                        for shown in self.views(&page, 0, usize::MAX)? {
+                            if shown.kind == crate::BlockKind::Database
+                                && self.table_template(&shown.block)?.is_none()
+                            {
+                                needs.push((Apply, shown.block));
+                            }
                         }
                     }
                 }
@@ -902,6 +911,7 @@ impl<S: Store> Workspace<S> {
     pub fn test(&mut self, actor: &Actor, automation: &AutomationId) -> Result<Ran, Error> {
         self.permit(actor)?;
         let automation = self.automation(automation)?;
+        automation.check_runs()?;
         automation.setup.check_complete()?;
         let (_, row) = self.test_row(&automation)?;
         if automation.setup.assigns().is_some() {
@@ -922,6 +932,7 @@ impl<S: Store> Workspace<S> {
     }
 
     pub(crate) fn test_row(&mut self, automation: &Automation) -> Result<(BlockId, RowId), Error> {
+        automation.check_runs()?;
         let trigger = automation.setup.trigger.as_ref();
         let table = trigger.ok_or(Error::NotFound)?.table().clone();
         self.table_doc(&table)?;

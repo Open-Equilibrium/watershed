@@ -301,10 +301,15 @@ class _AutomationEditorState extends State<AutomationEditor> {
             SecondaryButton(
               label: 'Test',
               icon: LucideIcons.play,
-              onPressed: automation.setup.trigger == null || missing.isNotEmpty
+              onPressed:
+                  template != null ||
+                      automation.setup.trigger == null ||
+                      missing.isNotEmpty
                   ? null
                   : () => unawaited(_test()),
-              disabledReason: missing.isEmpty
+              disabledReason: template != null
+                  ? stays
+                  : missing.isEmpty
                   ? 'Choose a trigger first'
                   : 'Choose ${missingText(missing)} first',
             ),

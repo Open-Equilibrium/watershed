@@ -184,6 +184,19 @@ fn an_automation_of_a_template_never_runs() {
     assert!(own.iter().all(|known| known.came_with.is_none()));
     let refused = r.switch(&own[1], true).unwrap_err();
     assert!(matches!(refused, Error::Refused(_)), "{refused:?}");
+    let epics = r.b.shown(&template, BlockKind::Database);
+    let epics = r.b.linked(&epics).unwrap();
+    let rows = r.b.w.rows(&epics, &all()).unwrap().count;
+    for known in &own {
+        let w = &mut r.b.w;
+        let tried = [
+            w.test(&owner(), &known.id).map(drop),
+            w.test_without_agent(&owner(), &known.id).map(drop),
+            w.test_message(&known.id).map(drop),
+        ];
+        assert_eq!(tried, [(); 3].map(|()| Err(refused.clone())));
+    }
+    assert_eq!(r.b.w.rows(&epics, &all()).unwrap().count, rows);
 
     let mixed = AutomationSetup {
         steps: vec![Step::AddRow {
@@ -242,6 +255,65 @@ fn an_agent_step_forgets_where_and_as_whom_it_ran_and_asks_again() {
     apply(&mut r.b.w, change).unwrap();
     r.switch(&assigns, true).unwrap();
     assert!(r.of(&page)[0].on);
+}
+
+#[test]
+fn an_automation_comes_along_as_can_edit_at_most() {
+    let mut r = Ready::new();
+    let adds = r.b.w.automations().unwrap().pop().unwrap().id;
+    let expected = [
+        (Template::CanManage, Template::CanEdit),
+        (Template::CanEdit, Template::CanEdit),
+        (Template::CanView, Template::CanView),
+    ];
+    for (given, brought) in expected {
+        let role = SetAutomationRole {
+            automation: adds.clone(),
+            role: given.id(),
+        };
+        let _ = apply(&mut r.b.w, role);
+        let template = r.b.save(r.b.whole());
+        let page = r.b.from(&template);
+        for page in [template, page] {
+            assert_eq!(r.of(&page).pop().unwrap().role, brought.id());
+        }
+    }
+}
+
+#[test]
+fn a_page_step_needs_change_rights_on_every_table_its_pages_show() {
+    let mut r = Ready::new();
+    let elsewhere = area(&mut r.b.w, "Sales");
+    let customers = table_in_area(&mut r.b.w, &elsewhere, "Customers");
+    let guide = r.b.guide.clone();
+    let shows = AddTableView {
+        page: guide,
+        after: None,
+        table: customers.clone(),
+        title: String::new(),
+        tabs: Vec::new(),
+    };
+    apply(&mut r.b.w, shows).unwrap();
+    let brief = r.b.save(copied(&[], true));
+    let step = Step::CreatePage {
+        template: brief,
+        area: r.b.area.clone(),
+        parent: None,
+        title: None,
+    };
+    let added = Trigger::RowAdded(r.b.tickets.clone());
+    let id = r.add("Write a brief", added, vec![step]);
+    r.b.w.test(&owner(), &id).unwrap().outcome.unwrap();
+    let protect = ProtectTable {
+        table: customers,
+        roles: Vec::new(),
+    };
+    apply(&mut r.b.w, protect).unwrap();
+    let refused = r.b.w.test(&owner(), &id).unwrap().outcome.unwrap_err();
+    assert!(
+        matches!(&refused, Error::Denied { table, .. } if table == "Customers"),
+        "{refused:?}"
+    );
 }
 
 #[test]
