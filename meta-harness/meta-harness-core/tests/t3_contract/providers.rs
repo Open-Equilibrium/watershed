@@ -1,7 +1,7 @@
 use super::*;
 use meta_harness_core::{
-    InstallPhase, InstanceChange, NewInstance, PastedBack, ProviderSetup, ProviderSignIn,
-    SignInCode, SignInPhase, SignInStep, Watch,
+    InstallPhase, InstanceChange, ModelChoice, NewInstance, PastedBack, ProviderSetup,
+    ProviderSignIn, SignInCode, SignInPhase, SignInStep, Watch,
 };
 use std::os::unix::fs::PermissionsExt;
 
@@ -24,7 +24,7 @@ esac
 
 pub(super) async fn setup(local: &remote::Host, device: &remote::Host, home: &Path) {
     known_commands(local).await;
-    instances(local).await;
+    instances(local, home).await;
     let claude = home.join("signed-out-claude");
     std::fs::write(&claude, SIGNED_OUT_CLAUDE).unwrap();
     std::fs::set_permissions(&claude, std::fs::Permissions::from_mode(0o755)).unwrap();
@@ -68,7 +68,7 @@ async fn known_commands(host: &remote::Host) {
     }
 }
 
-async fn instances(host: &remote::Host) {
+async fn instances(host: &remote::Host, home: &Path) {
     let change = async |change| host.change_provider("pi_second", change).await;
     let new = NewInstance {
         driver: "pi".to_owned(),
@@ -93,25 +93,35 @@ async fn instances(host: &remote::Host) {
     assert_eq!(second().await, None);
     let kept = host.change_provider("codex", InstanceChange::Remove).await;
     assert_refused(kept, "cannot be removed");
-    let model = host.text_generation_model().await.unwrap();
-    let codex = async |on| {
-        let change = InstanceChange::Enable(on);
-        host.change_provider("codex", change).await.unwrap();
+    for instance in ["writer", "stand-in"] {
+        let config = json!({"homePath": home.join(instance), "binaryPath": home.join("no-codex")});
+        let payload = json!({"patch": {}, "providerInstanceMutation": {
+            "operation": "upsert", "instanceId": instance,
+            "instance": {"driver": "codex", "enabled": true, "config": config}}});
+        t3_call(home, "server.updateSettings", payload).await;
+    }
+    let before = host.text_generation_model().await.unwrap().unwrap();
+    let writer = ModelChoice {
+        instance: "writer".to_owned(),
+        ..before.clone()
     };
-    let model = model.expect("T3's default model");
-    assert_eq!(model.instance, "codex");
-    for used in [Some(&model), None] {
+    host.set_text_generation_model(&writer).await.unwrap();
+    let enable = async |on| {
+        let change = InstanceChange::Enable(on);
+        host.change_provider("writer", change).await.unwrap();
+    };
+    for used in [Some(&writer), None] {
         host.set_source_control_writer_model(used).await.unwrap();
         host.set_fallback_model(used).await.unwrap();
-        codex(false).await;
+        enable(false).await;
         let moved = host.text_generation_model().await.unwrap().unwrap();
-        assert_eq!(moved.instance, "claudeAgent");
+        assert_eq!(moved.instance, "stand-in");
         assert_eq!(host.source_control_writer_model().await.unwrap(), None);
         assert_eq!(host.fallback_model().await.unwrap(), None);
-        codex(true).await;
+        enable(true).await;
         assert_eq!(host.text_generation_model().await.unwrap(), Some(moved));
     }
-    host.set_text_generation_model(&model).await.unwrap();
+    host.set_text_generation_model(&before).await.unwrap();
 }
 
 async fn until(
