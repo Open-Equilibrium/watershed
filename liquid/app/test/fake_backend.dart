@@ -82,7 +82,10 @@ mixin CallHooks {
     await _gated(call);
   }
 
+  final reads = <String, int>{};
+
   Future<void> _gated(String call) async {
+    reads.update(call, (count) => count + 1, ifAbsent: () => 1);
     final gate = gates.remove(call);
     if (gate != null) await gate.future;
     if (failures.remove(call) case final error?) throw error;
@@ -1468,6 +1471,8 @@ class FakeSession({@override var String id = 'thread-1'})
   List<BridgeTurn> turnList = [];
   List<BridgeFileChange> changes = [];
   List<BridgeDiffSection> repositoryChanges = [];
+  bool incomplete = false;
+  Set<String> cut = {};
   Map<String, String> patches = {};
   BridgeThreadTools? tools;
   final turned = <Map<String, bool>>[];
@@ -1502,7 +1507,27 @@ class FakeSession({@override var String id = 'thread-1'})
   @override
   bool get refuses => closed || (_host?.closed ?? false);
 
-  void emit(BridgeEvent event) => _events.add(event);
+  void emit(BridgeEvent event) {
+    final ofTurns = const {
+      BridgeEventKind.turnStarted,
+      BridgeEventKind.turnsChanged,
+      BridgeEventKind.turnCompleted,
+      BridgeEventKind.turnAborted,
+    }.contains(event.kind);
+    if (ofTurns) {
+      _events.add(
+        turnsChanged(
+          event.sequence,
+          turnList,
+          order: [for (final turn in turnList) turn.number],
+        ),
+      );
+    }
+    if (event.kind != .turnsChanged) _events.add(event);
+  }
+
+  void tell(BridgeEvent event) => _events.add(event);
+
   void fail(Object error) => _events.addError(error);
 
   @override
@@ -1548,7 +1573,7 @@ class FakeSession({@override var String id = 'thread-1'})
 
   BridgeSnapshot _current({BridgeHandoff? handoff}) => snapshotOf(
     sequence: current.sequence,
-    turns: current.turns,
+    turns: current.turns.isEmpty ? turnList : current.turns,
     transcript: current.transcript,
     requests: current.requests,
     handoff: handoff ?? current.handoff,
@@ -1607,28 +1632,28 @@ class FakeSession({@override var String id = 'thread-1'})
   }
 
   @override
-  Future<List<BridgeDiffSection>> turnChanges(
+  Future<BridgeTurnDiff> turnDiff(
     int from,
     int to, {
     required bool hideWhitespace,
   }) async {
     calls.add('changes $from..$to');
-    return [
-      if (changes.isNotEmpty)
-        BridgeDiffSection(name: '', folder: '', files: changes),
-      ...repositoryChanges,
-    ];
+    return .new(
+      sections: [
+        if (changes.isNotEmpty) .new(name: '', folder: '', files: changes),
+        ...repositoryChanges,
+      ],
+      incomplete: incomplete,
+    );
   }
 
   @override
-  Future<String> turnPatch(
+  Future<BridgeFilePatch> turnPatch(
     int from,
     int to,
     String path, {
     required bool hideWhitespace,
-  }) async {
-    return patches[path] ?? '';
-  }
+  }) async => .new(text: patches[path] ?? '', cut: cut.contains(path));
 
   @override
   Future<String> revert(int turn, {required bool restoreFiles}) async {
@@ -1848,7 +1873,10 @@ class FakeSession({@override var String id = 'thread-1'})
         );
 
   @override
-  Future<List<BridgeRepository>> repositories() async => repositoryList;
+  Future<List<BridgeRepository>> repositories() async {
+    await hook('repositories');
+    return repositoryList;
+  }
 
   @override
   Future<List<BridgeProjectScript>> projectScripts() async => scriptList;
@@ -2386,6 +2414,9 @@ class FakeGit({BridgeGitStatus? status}) with CallHooks implements GitBackend {
   List<BridgeGitProgress> steps = [progressOf(.finished, 'Done')];
   Object? refError;
   List<BridgeFileChange> branchFiles = [];
+  String? mergeBase;
+  bool incomplete = false;
+  Set<String> cut = {};
   BridgeBranchCommits commits = const BridgeBranchCommits(
     commits: [],
     truncated: false,
@@ -2509,15 +2540,31 @@ class FakeGit({BridgeGitStatus? status}) with CallHooks implements GitBackend {
   }
 
   @override
-  Future<List<BridgeFileChange>> uncommittedChanges({
+  Future<BridgeDiffFiles> diffFiles(
+    BridgeDiffSource source, {
     required bool hideWhitespace,
-  }) async => changes;
+  }) async {
+    calls.add('files of ${source.kind.name} ${source.reference}');
+    return .new(
+      files: source.kind == .workingTree ? changes : branchFiles,
+      source: .new(
+        kind: source.kind,
+        reference: source.reference,
+        mergeBase: mergeBase,
+      ),
+      incomplete: incomplete,
+    );
+  }
 
   @override
-  Future<String> uncommittedPatch(
-    String path, {
+  Future<BridgeFilePatch> filePatch(
+    BridgeDiffSource source,
+    BridgeFileChange file, {
     required bool hideWhitespace,
-  }) async => patches[path] ?? '';
+  }) async {
+    calls.add('patch of ${file.path} since ${source.mergeBase}');
+    return .new(text: patches[file.path] ?? '', cut: cut.contains(file.path));
+  }
 
   @override
   Future<BridgeResolvedPullRequest> resolvePullRequest(String reference) async {
@@ -2557,42 +2604,10 @@ class FakeGit({BridgeGitStatus? status}) with CallHooks implements GitBackend {
   }
 
   @override
-  Future<List<BridgeFileChange>> branchChanges({
-    required bool hideWhitespace,
-    String? baseRef,
-  }) async {
-    calls.add('branch changes base=$baseRef');
-    return branchFiles;
-  }
-
-  @override
-  Future<String> branchPatch(
-    String path, {
-    required bool hideWhitespace,
-    String? baseRef,
-  }) async => patches[path] ?? '';
-
-  @override
   Future<BridgeBranchCommits> branchCommits(String? baseRef) async {
     await hook('commits');
     return commits;
   }
-
-  @override
-  Future<List<BridgeFileChange>> commitFiles(
-    String commit, {
-    required bool hideWhitespace,
-  }) async {
-    calls.add('commit files $commit');
-    return branchFiles;
-  }
-
-  @override
-  Future<String> commitPatch(
-    String commit,
-    String path, {
-    required bool hideWhitespace,
-  }) async => patches[path] ?? '';
 
   @override
   Future<BridgePullRequestDetail> pullRequest(int number) async {
@@ -3267,6 +3282,18 @@ BridgeEvent event(
   request: request,
   requestId: requestId,
   activity: activity,
+  turns: const [],
+);
+
+BridgeEvent turnsChanged(
+  int sequence,
+  List<BridgeTurn> turns, {
+  List<int>? order,
+}) => .new(
+  kind: .turnsChanged,
+  sequence: sequence,
+  turns: turns,
+  turnOrder: order == null ? null : .fromList(order),
 );
 
 BridgeItem item(
@@ -3351,6 +3378,7 @@ BridgeTurn turnOf(
   int added = 0,
   int removed = 0,
   bool checkpoint = true,
+  BridgeRevertible? revertible = .files,
   bool repositoriesChanged = false,
   bool retryable = false,
   BridgeQueuedMessage? queued,
@@ -3366,6 +3394,7 @@ BridgeTurn turnOf(
   added: added,
   removed: removed,
   checkpoint: checkpoint,
+  revertible: revertible,
   repositoriesChanged: repositoriesChanged,
   retryable: retryable,
   queued: queued,
@@ -3672,6 +3701,24 @@ List<BridgePasted> plainMarkdown(String text, bool ours) {
     table.clear();
   }
 
+  void flushCode({required bool closed}) {
+    pasted.add(
+      BridgePasted(
+        kind: .code,
+        paragraph: BridgeParagraph(
+          indent: 0,
+          id: '',
+          style: .paragraph,
+          runs: const [],
+        ),
+        language: language,
+        text: code.join('\n'),
+        closed: closed,
+      ),
+    );
+    code.clear();
+  }
+
   BridgePasted line(String text, BridgeTextStyle style) => BridgePasted(
     kind: .paragraph,
     paragraph: BridgeParagraph(
@@ -3697,22 +3744,7 @@ List<BridgePasted> plainMarkdown(String text, bool ours) {
     }
     flushTable();
     if (text.startsWith('```')) {
-      if (fenced) {
-        pasted.add(
-          BridgePasted(
-            kind: .code,
-            paragraph: BridgeParagraph(
-              indent: 0,
-              id: '',
-              style: .paragraph,
-              runs: const [],
-            ),
-            language: language,
-            text: code.join('\n'),
-          ),
-        );
-        code.clear();
-      }
+      if (fenced) flushCode(closed: true);
       if (!fenced) language = text.substring(3).trim();
       fenced = !fenced;
     } else if (fenced) {
@@ -3745,6 +3777,7 @@ List<BridgePasted> plainMarkdown(String text, bool ours) {
       pasted.add(line(text, .paragraph));
     }
   }
+  if (fenced) flushCode(closed: false);
   flushTable();
   return pasted;
 }

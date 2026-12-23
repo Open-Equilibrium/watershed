@@ -24,6 +24,7 @@ mod opening;
 mod private_text;
 mod provider_setup;
 mod reach;
+mod reader;
 mod record;
 mod row_ids;
 mod row_pages;
@@ -40,5 +41,6 @@ mod t3;
 mod templates;
 #[cfg(feature = "test-harness")]
 mod test_entry;
+mod tidy;
 mod values;
 mod workspace;

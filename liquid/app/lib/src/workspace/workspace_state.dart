@@ -24,6 +24,7 @@ import '../session/session_state.dart';
 import '../theme/seam_lights.dart';
 import 'agent_work.dart';
 import 'follow.dart';
+import 'kept_read.dart';
 import 'kept_tabs.dart';
 import 'page_views.dart';
 import 'pending_setup.dart';
@@ -493,9 +494,14 @@ class WorkspaceState(
   final history = ValueNotifier<HistoryShown?>(null);
   final reviews = ValueNotifier<List<BridgePending>>(const []);
 
+  late final _pending = KeptRead(
+    workspace.pendingReader(),
+    (part) => part.pending,
+  );
+
   Future<void> _readReviews() async {
-    final read = await workspace.toReview();
-    if (!_disposed) reviews.value = read;
+    final read = await _pending();
+    if (!_disposed) reviews.value = [...read];
   }
 
   Future<void> keep(List<String> actions) => track(_keep(actions));
@@ -817,6 +823,7 @@ class WorkspaceState(
 
   final _trees = <String, ValueNotifier<List<BridgePage>>>{};
   final _treeReads = <String, Reread>{};
+  final _keptPages = <String, KeptRead<BridgePage>>{};
   final _treeStale = <String>{};
   var _stamp = 0;
   final _touched = <String, int>{};
@@ -1505,6 +1512,12 @@ class WorkspaceState(
     });
   }
 
+  Future<BridgeApp?> agentDraft(BridgeAppEntry app) async {
+    unawaited(_summaries.remove(app.id));
+    final asked = query(.appDraft, page: app.page, block: app.id);
+    return (await read(asked)).app;
+  }
+
   Future<void> _readAutomations() async {
     final answer = await read(query(.automations));
     if (!_disposed) automations.value = answer.automations;
@@ -1682,16 +1695,12 @@ class WorkspaceState(
       return;
     }
     _renamedPages.remove(area);
-    final read = <BridgePage>[];
-    var count = 0;
-    do {
-      final answer = await this.read(
-        query(.pages, area: area, start: read.length),
-      );
-      count = answer.count;
-      if (answer.pages.isEmpty) break;
-      read.addAll(answer.pages);
-    } while (read.length < count);
+    final kept = _keptPages[area] ??= KeptRead(
+      workspace.pagesReader(area: area),
+      (part) => part.pages,
+    );
+    final read = await kept();
+    readSucceeded();
     final sources = await workspace.sources(area: area);
     if (_disposed) return;
     _trees[area]!.value = [

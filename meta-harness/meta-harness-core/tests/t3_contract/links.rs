@@ -30,6 +30,16 @@ fn prompts(view: &LinkedThreadView) -> usize {
         .count()
 }
 
+async fn view_ended(thread: &remote::Thread, environment: &str, subagent: &str) {
+    settle("the open view has ended", async || {
+        let asked = thread.linked_thread_earlier(environment, subagent).await;
+        asked
+            .is_err_and(|error| error.contains("not open"))
+            .then_some(())
+    })
+    .await;
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn a_subagent_on_a_linked_host_is_read_through_the_host_of_its_thread() {
     let dir = tempdir::Dir::new();
@@ -92,7 +102,17 @@ async fn a_subagent_on_a_linked_host_is_read_through_the_host_of_its_thread() {
             .unwrap();
         wait(&own, completed(turn - 1)).await;
     }
-    drop(frames);
+    let mut beside = thread
+        .linked_thread(&studio, &subagent, None)
+        .await
+        .unwrap();
+    let followed = viewed(&mut beside).await;
+    assert_eq!(
+        (prompts(&followed), followed.earlier),
+        (12, EarlierTurns::None)
+    );
+    drop((frames, beside));
+    view_ended(&thread, &studio, &subagent).await;
     let mut frames = thread
         .linked_thread(&studio, &subagent, None)
         .await
@@ -100,6 +120,10 @@ async fn a_subagent_on_a_linked_host_is_read_through_the_host_of_its_thread() {
     let recent = viewed(&mut frames).await;
     assert_eq!((prompts(&recent), recent.earlier), (10, EarlierTurns::More));
     assert_eq!(recent.snapshot.turns.len(), 12);
+    for _ in 0..4 {
+        let other = start("stream 1", Workspace::Checkout, Permissions::FullAccess);
+        project.start(other).await.unwrap();
+    }
     thread
         .linked_thread_earlier(&studio, &subagent)
         .await
@@ -110,11 +134,7 @@ async fn a_subagent_on_a_linked_host_is_read_through_the_host_of_its_thread() {
     let linked = a.hosts().await.unwrap().hosts;
     a.host_remove(&linked[0].name).await.unwrap();
     drop(frames);
-    settle("the open view has ended", async || {
-        let asked = thread.linked_thread_earlier(&studio, &subagent).await;
-        asked.is_err().then_some(())
-    })
-    .await;
+    view_ended(&thread, &studio, &subagent).await;
     let mut frames = thread
         .linked_thread(&studio, &subagent, None)
         .await

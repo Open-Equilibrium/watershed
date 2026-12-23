@@ -187,6 +187,7 @@ impl Mirror<BridgeApplied> for Applied {
             page: None,
             block: None,
             view: None,
+            at: None,
             field: None,
             row: None,
             option: None,
@@ -204,6 +205,11 @@ impl Mirror<BridgeApplied> for Applied {
                 answer.block = Some(block.mirror());
                 answer.view = Some(view.mirror());
             }
+            Some(Created::Caret { block, view, at }) => {
+                answer.block = Some(block.mirror());
+                answer.view = Some(view.mirror());
+                answer.at = i64::try_from(at).ok();
+            }
             Some(Created::Table(block) | Created::Code(block)) => {
                 answer.block = Some(block.mirror());
             }
@@ -216,7 +222,8 @@ impl Mirror<BridgeApplied> for Applied {
             Some(Created::Role(role)) => answer.role = Some(role.mirror()),
             Some(Created::Elements(elements)) => answer.elements = elements.mirror(),
             Some(
-                Created::Source(_)
+                Created::Rows(_)
+                | Created::Source(_)
                 | Created::Sources(_)
                 | Created::SourceTab(_)
                 | Created::Proposal(_)

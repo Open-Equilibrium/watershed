@@ -16,6 +16,7 @@ use crate::message::message;
 use crate::opening::SessionLock;
 use crate::replica_store::Replica;
 use crate::subscriptions::Subscriptions;
+use crate::tidy::Waker;
 
 pub(crate) const STOPPED: &str =
     "the Workspace stopped after an internal error; quit and reopen Liquid";
@@ -29,6 +30,7 @@ pub(crate) struct Inner {
     pub(crate) views: HashMap<BlockId, ViewThread>,
     pub(crate) threads: Vec<JoinHandle<()>>,
     pub(crate) view_owner: HashMap<i64, BlockId>,
+    pub(crate) tidy: Option<Waker>,
     _lock: Option<SessionLock>,
 }
 
@@ -41,6 +43,7 @@ impl Inner {
             views: HashMap::new(),
             threads: Vec::new(),
             view_owner: HashMap::new(),
+            tidy: None,
             _lock: lock,
         }
     }
@@ -268,7 +271,11 @@ impl Drop for LiquidWorkspace {
             return;
         }
         self.channel = None;
-        let views = locked(&self.inner).take_views();
+        let views = {
+            let mut inner = locked(&self.inner);
+            inner.tidy = None;
+            inner.take_views()
+        };
         for view in &views {
             let _ = view.sender.send(ViewMsg::Shutdown);
         }

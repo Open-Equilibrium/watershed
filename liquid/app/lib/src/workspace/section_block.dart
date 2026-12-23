@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 
 import '../after_build.dart';
 import '../menu.dart';
+import '../rust/api/markdown.dart' show BridgePasted;
 import '../rust/api/section.dart';
 import '../rust/api/workspace.dart';
 import '../shortcuts/keymap.dart';
@@ -19,6 +20,7 @@ import 'formula_field.dart';
 import 'formula_references.dart';
 import 'formula_text.dart';
 import 'history_dialog.dart' show LiveFocusNode;
+import 'kept_read.dart';
 import 'media_block.dart';
 import 'page_block.dart';
 import 'page_table_paste.dart';
@@ -73,6 +75,7 @@ class SectionBlockState()
   Timer? _pause;
 
   BlockWatch? _changes;
+  KeptRead<BridgeParagraph>? _kept;
 
   final _rows = GlobalKey<RowOfferState>();
   final _menu = OverlayPortalController();
@@ -119,6 +122,10 @@ class SectionBlockState()
   void _follow(String block) {
     _block = block;
     _changes?.dispose();
+    _kept = KeptRead(
+      _state.workspace.sectionReader(page: _page, block: block),
+      (part) => part.paragraphs,
+    );
     _announced = 0;
     _shown = null;
     _changes = BlockWatch(
@@ -150,6 +157,7 @@ class SectionBlockState()
   void dispose() {
     _pause?.cancel();
     _changes?.dispose();
+    _kept?.dispose();
     widget.views.caret.removeListener(_takeCaret);
     widget.views.state.pendingPlacementsDropped.removeListener(_forgetPending);
     widget.views.ready.removeListener(_readied);
@@ -196,19 +204,20 @@ class SectionBlockState()
     final read = ++_reads;
     final announced = _announced;
     final sent = widget.views.sent(block);
-    final BridgeAnswer answer;
+    final List<BridgeParagraph> stored;
     try {
-      answer = await _state.read(query(.section, page: _page, block: block));
+      stored = await _kept!();
+      _state.readSucceeded();
     } on Object catch (error) {
       _report(error);
       return;
     }
     if (!mounted || read != _reads || !_idle) return;
     if (sent != widget.views.sent(block)) return;
-    if (answer.section.isEmpty) return;
+    if (stored.isEmpty) return;
     _chain = EditChain();
     _shown = math.max(_shown ?? 0, announced);
-    model.load(answer.section);
+    model.load(stored);
     if (!_loaded) setState(() => _loaded = true);
     _loads.value++;
   }
@@ -760,7 +769,7 @@ class SectionBlockState()
       );
     }
     if (items.length > 1 && items.any((item) => item.kind != .paragraph)) {
-      return _pasteBlocks(editor, text);
+      return _pasteBlocks(editor, text, items);
     }
     final page = liquidReference(text.trim())?.page;
     editor.paste(
@@ -776,22 +785,42 @@ class SectionBlockState()
     );
   }
 
-  void _pasteBlocks(SectionEditorState editor, String text) {
-    if (!editor.collapsed) {
-      final (a, b) = editor.ordered;
-      editor.select(model.delete(a, b));
+  void _pasteBlocks(
+    SectionEditorState editor,
+    String text,
+    List<BridgePasted> items,
+  ) {
+    final (a, b) = editor.ordered;
+    final at = model.flat(a);
+    final delete = model.flat(b) - at;
+    final kind = switch (items.last.kind) {
+      .code => BridgeBlockKind.code,
+      .math => BridgeBlockKind.math,
+      _ => BridgeBlockKind.section,
+    };
+    var last = widget.index;
+    for (final (index, item) in items.indexed) {
+      if (item.kind != .paragraph ||
+          index > 0 && items[index - 1].kind != .paragraph) {
+        last++;
+      }
     }
-    var para = editor.caret.para;
-    if (editor.caret.offset > 0) para = model.split(editor.caret).para;
-    final at = model.marker(para);
-    if (at > 0) model.cut(para);
-    final window = widget.index + 1;
     _then((block, view) async {
       final applied = await widget.views.write(
-        mutation(.pasteMarkdown, page: _page, view: view, at: at, text: text),
+        mutation(
+          .pasteMarkdown,
+          page: _page,
+          view: view,
+          at: at,
+          delete: delete,
+          text: text,
+        ),
         [block],
       );
-      widget.views.seekTo(Caret(applied.view!, 0), window: window);
+      widget.views.seekTo(
+        Caret(applied.view!, applied.at!, kind: kind),
+        window: last,
+      );
     });
   }
 

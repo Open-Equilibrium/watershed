@@ -469,6 +469,7 @@ async fn dial(
         let host = host.ok_or(UrlError::UnsupportedUrlScheme)?;
         let address = format!("{host}:{}", uri.port_u16().unwrap_or(80));
         let stream = TcpStream::connect(address).await?;
+        stream.set_nodelay(true)?;
         upgrade(request, stream).await
     })
     .await
@@ -576,7 +577,10 @@ fn deliver(
                     drop(failed.send(BEHIND.to_owned()));
                 }
                 if let Some(out) = out.upgrade() {
-                    let _ = out.send(frame(&api::Request::Cancel { cancel: id }));
+                    let _ = out.send(frame(&api::Request::Cancel {
+                        cancel: id,
+                        behind: true,
+                    }));
                 }
             }
         }
@@ -634,10 +638,10 @@ impl<T> Drop for Stream<T> {
             .as_mut()
             .is_some_and(|w| w.remove(&self.id).is_some());
         if open {
-            let _ = self
-                .link
-                .out
-                .send(frame(&api::Request::Cancel { cancel: self.id }));
+            let _ = self.link.out.send(frame(&api::Request::Cancel {
+                cancel: self.id,
+                behind: false,
+            }));
         }
     }
 }

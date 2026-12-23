@@ -1,7 +1,10 @@
 use std::collections::{HashMap, HashSet};
 
+use automerge::iter::{ListRangeItem, MapRangeItem};
 use automerge::transaction::Transactable;
-use automerge::{AutoCommit, ObjId, ObjType, ReadDoc, ScalarValue, Value};
+use automerge::{
+    AutoCommit, ObjId, ObjType, ReadDoc, ScalarValue, ScalarValueRef, Value, ValueRef,
+};
 
 use crate::{Cell, Error, Field, FieldKind, OptionId, RowId};
 
@@ -174,14 +177,11 @@ fn text(value: &Value<'_>) -> Option<String> {
     }
 }
 
-fn rank_of(value: &Value<'_>) -> i64 {
+fn rank_of(value: &ScalarValueRef<'_>) -> i64 {
     match value {
-        Value::Scalar(value) => match value.as_ref() {
-            ScalarValue::Int(rank) => *rank,
-            ScalarValue::Uint(rank) => *rank as i64,
-            _ => 0,
-        },
-        Value::Object(_) => 0,
+        ScalarValueRef::Int(rank) => *rank,
+        ScalarValueRef::Uint(rank) => *rank as i64,
+        _ => 0,
     }
 }
 
@@ -196,38 +196,40 @@ pub(crate) fn field_of(key: &str) -> &str {
     key.split_once('/').map_or(key, |(field, _)| field)
 }
 
-pub(crate) fn hold(
-    doc: &AutoCommit,
-    cells: &ObjId,
-    key: &str,
-    value: &Value<'_>,
-    list: &ObjId,
-    conflict: bool,
-    held: &mut Vec<Held>,
-) {
-    let (field, keyed) = match key.split_once('/') {
-        Some((field, id)) => (field, Some(id)),
-        None => (key, None),
-    };
-    let mut found: Vec<(i64, String)> = Vec::new();
-    match (keyed, value) {
-        (Some(id), Value::Scalar(_)) => {
-            found.push((rank_of(value), id.to_owned()));
+fn held_of<'a>(held: &'a mut Vec<Held>, field: &str) -> &'a mut Vec<(i64, String)> {
+    let at = held.iter().position(|held| held.field == field);
+    let at = at.unwrap_or_else(|| {
+        held.push(Held {
+            field: field.to_owned(),
+            ids: Vec::new(),
+        });
+        held.len() - 1
+    });
+    &mut held[at].ids
+}
+
+pub(crate) fn add(held: &mut Vec<Held>, field: &str, item: &ListRangeItem<'_>) {
+    if let ValueRef::Scalar(ScalarValueRef::Str(id)) = &item.value {
+        held_of(held, field).push((item.index as i64, id.to_string()));
+    }
+}
+
+pub(crate) fn hold(doc: &AutoCommit, cells: &ObjId, item: &MapRangeItem<'_>, held: &mut Vec<Held>) {
+    if let Some((field, id)) = item.key.split_once('/') {
+        if let ValueRef::Scalar(rank) = &item.value {
+            held_of(held, field).push((rank_of(rank), id.to_owned()));
         }
-        (None, Value::Object(ObjType::List)) => found.extend(listed(doc, list)),
-        (None, _) if conflict => {
-            let all = doc.get_all(cells, key).unwrap_or_default();
+        return;
+    }
+    let found = held_of(held, &item.key);
+    match &item.value {
+        ValueRef::Object(ObjType::List) => found.extend(listed(doc, &item.id())),
+        _ if item.conflict => {
+            let all = doc.get_all(cells, &*item.key).unwrap_or_default();
             found.extend(all.iter().filter_map(|(value, _)| Some((0, text(value)?))));
         }
-        (None, value) => found.extend(text(value).map(|id| (0, id))),
+        ValueRef::Scalar(ScalarValueRef::Str(id)) => found.push((0, id.to_string())),
         _ => {}
-    }
-    match held.iter_mut().find(|held| held.field == field) {
-        Some(held) => held.ids.extend(found),
-        None => held.push(Held {
-            field: field.to_owned(),
-            ids: found,
-        }),
     }
 }
 
@@ -246,7 +248,11 @@ fn keyed(doc: &AutoCommit, cells: &ObjId, field: &str) -> Vec<(i64, String)> {
     let keys = doc.map_range(cells, format!("{field}/")..format!("{field}0"));
     keys.filter_map(|item| {
         let id = item.key.split_once('/')?.1.to_owned();
-        Some((rank_of(&item.value.into_value()), id))
+        let rank = match &item.value {
+            ValueRef::Scalar(rank) => rank_of(rank),
+            ValueRef::Object(_) => 0,
+        };
+        Some((rank, id))
     })
     .collect()
 }

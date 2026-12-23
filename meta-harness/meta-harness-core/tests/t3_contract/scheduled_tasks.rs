@@ -94,8 +94,11 @@ async fn delivered(host: &remote::Host, id: &str, count: usize) -> Vec<WebhookDe
     .await
 }
 
-pub(crate) async fn without_an_agent(host: &remote::Host, home: &Path) {
+#[tokio::test(flavor = "multi_thread")]
+async fn a_webhook_task_runs_without_an_agent_and_changes_afterwards() {
     let dir = tempdir::Dir::new();
+    let home = dir.path().join("t3");
+    let (_, host) = &start_service(&home).await;
     let repo = dir.path().join("triaged");
     seed_repo(&repo);
     let project = host.project(&repo).await.unwrap();
@@ -112,7 +115,7 @@ pub(crate) async fn without_an_agent(host: &remote::Host, home: &Path) {
     let again = host.add_task(webhook(listed.id.clone())).await.unwrap();
     assert_eq!(again, added);
     let id = added.id.as_str();
-    let saved = t3_tasks(home).await;
+    let saved = t3_tasks(&home).await;
     let same = saved.iter().filter(|task| task["title"] == "Triage");
     assert_eq!(same.count(), 1, "a repeated save makes no second task");
     let live = async || {
@@ -231,7 +234,7 @@ pub(crate) async fn without_an_agent(host: &remote::Host, home: &Path) {
     assert_eq!(post(&address, "opened").await, 404);
     assert_eq!(host.task_webhook(id).await.unwrap(), renewed);
     host.change_task(id, TaskChange::Delete).await.unwrap();
-    moved_off_its_thread(host, home, &listed.id).await;
+    moved_off_its_thread(host, &home, &listed.id).await;
 }
 
 async fn moved_off_its_thread(host: &remote::Host, home: &Path, project: &str) {

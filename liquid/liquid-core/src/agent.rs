@@ -15,7 +15,7 @@ use crate::{
     Sensitive, SourceId, TableChange, Template, Workspace, agent_grant, calculation, chart,
 };
 
-const AGENTS: &str = "agents";
+pub(crate) const AGENTS: &str = "agents";
 const ROLE: &str = "role";
 
 pub const LIQUID_AI: &str = "liquid-ai";
@@ -77,7 +77,10 @@ pub(crate) fn scope_of(mutation: &Mutation) -> Option<Scope> {
         | Mutation::SetFieldKind { block: table, .. }
         | Mutation::SetFieldFormat { block: table, .. }
         | Mutation::AddRow { block: table, .. }
+        | Mutation::AddRows { block: table, .. }
         | Mutation::RemoveRow { block: table, .. }
+        | Mutation::RemoveRows { block: table, .. }
+        | Mutation::SetRows { block: table, .. }
         | Mutation::MoveRow { block: table, .. }
         | Mutation::SetCell { block: table, .. }
         | Mutation::SetCells { block: table, .. }
@@ -125,6 +128,7 @@ pub fn sensitive_kind(mutation: &Mutation) -> Option<Sensitive> {
         | Mutation::RemoveField { .. }
         | Mutation::RemoveOption { .. }
         | Mutation::RemoveRow { .. }
+        | Mutation::RemoveRows { .. }
         | Mutation::RemoveSource { .. }
         | Mutation::SetTemplateRemoved { .. }
         | Mutation::RemoveSourceTab { .. } => Sensitive::Deletion,
@@ -507,7 +511,7 @@ impl<S: Store> Workspace<S> {
     ) -> Result<Written, Error> {
         self.role(role)?;
         let doc = self.doc(&Document::Workspace)?;
-        let map = model::ensure_map(doc, AGENTS)?;
+        let map = model::top(doc, AGENTS)?;
         let entry = match model::live_in(doc, &map, profile.as_str()) {
             Some(entry) => entry,
             None => model::insert_in(doc, &map, profile.as_str(), &[])?,

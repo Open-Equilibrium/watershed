@@ -315,7 +315,8 @@ impl<S: Store> Workspace<S> {
                 None
             } else {
                 let filters = member.own_filters(&asked);
-                let gone = self.gone_links(&member.id, &member.database, &filters)?;
+                let links = database_query::asked_links(&member.database, &filters);
+                let gone = self.gone_links(&member.id, links)?;
                 Some((self.table_index(&member.id)?.1.stamp, gone))
             });
         }

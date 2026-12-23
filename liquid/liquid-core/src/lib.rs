@@ -28,6 +28,7 @@ mod cell_writer;
 mod chart;
 mod cli;
 mod cli_page;
+mod cli_search;
 mod cli_table;
 mod cli_view;
 mod clipboard_cells;
@@ -40,6 +41,7 @@ mod copies;
 mod database;
 mod database_query;
 mod drawing;
+mod entry_map;
 mod formula;
 mod found_field;
 mod found_kind;
@@ -54,6 +56,7 @@ mod joined_query;
 mod link_index;
 mod liquid_template;
 mod markdown;
+mod markdown_growing;
 mod mcp_value;
 mod model;
 mod mutation;
@@ -74,6 +77,7 @@ mod revision_changes;
 mod revision_restore;
 mod revision_undo;
 mod role;
+mod root_map;
 mod row_json;
 mod row_page;
 mod search;
@@ -102,6 +106,7 @@ mod template_preview;
 mod template_read;
 mod template_write;
 mod text_diff;
+mod tidy;
 mod total;
 mod typed_text;
 mod values;
@@ -162,6 +167,7 @@ pub use capability_transfer::CapabilityExport;
 pub use chart::{
     Chart, ChartKind, ChartPoint, ChartSetup, ChartSource, ChartValue, MAX_CHART_POINTS,
 };
+pub use cli_search::PageSearch;
 pub use clipboard_cells::{
     Clipboard, MAX_PASTED_BYTES, MAX_PASTED_CELLS, MAX_PASTED_ROWS, holds_cells, read_cells,
 };
@@ -202,6 +208,7 @@ pub use markdown::{
     copy as markdown_of, images as markdown_images, parse as parse_markdown,
     paste as pasted_markdown,
 };
+pub use markdown_growing::{GrowingMarkdown, MarkdownPatch};
 pub use model::{
     Area, BlockKind, Code, GRID_COLUMNS, MAX_TILE_ROWS, PageEntry, TableEntry, Tile, View,
 };
@@ -216,6 +223,7 @@ pub use proposal::{FromTemplate, Proposal, Under};
 pub use repository_link::{GithubView, github_view};
 pub use review::{
     CodeReview, Pending, ReviewMarks, ReviewState, by_agent, reverting, reviewable, settled,
+    targets,
 };
 pub use revision::{Entry, EntryQuery, SAVE_POINT_GAP_MS, TYPING_PAUSE_MS, Version};
 pub use revision_changes::{ObjectChange, VersionMarks};
@@ -226,7 +234,8 @@ pub use role::{
 };
 pub use row_page::RowPlace;
 pub use search::{
-    Found, Hit, INDEX_VERSION, IndexEntry, IndexWrite, block_of, is_chunk_of, search_words,
+    Found, Hit, INDEX_VERSION, IndexEntry, IndexMatch, IndexWrite, block_of, is_chunk_of,
+    search_words,
 };
 pub use section::{Paragraph, Run, SectionEdit, TextMark};
 pub use shown_id::{MAX_PREFIX, NumberedId};
@@ -240,7 +249,8 @@ pub use source_tab::{SourceFilter, SourceList, SourceTab, SourceTabSetup};
 pub use start::{AssignedRow, Order, Start, StartState};
 pub use step_condition::{AutomationStep, PlannedStep, TestPlan};
 pub use store::{
-    Commit, KeptKind, MAX_ARMED, MAX_KEPT_ROWS, MemoryStore, Store, Write, check_kept,
+    Commit, KeptKind, LOOSE_CHUNKS, MAX_ARMED, MAX_KEPT_ROWS, MAX_LOOSE_BYTES, MemoryStore, Store,
+    Write, check_kept,
 };
 pub use tab::{GroupLimit, Layout, MAX_TABS, Tab, TabSetup};
 pub use table_change::{FieldChange, NewOption, RowChange, RowCount, TableChange};
@@ -250,6 +260,7 @@ pub use table_paste::{
 };
 pub use table_range::{CellRange, RangeRow, RangeSummary, RangeTable};
 pub use template::{Copied, CopiedPart};
+pub use tidy::{LooseDocument, PackedDocument};
 pub use total::{FieldTotal, Total};
 pub use typed_text::{Given, Region};
 pub use workspace::{MAX_DEVICE_KEY, MAX_DEVICE_VALUE, MAX_DEVICE_VALUES, Workspace};

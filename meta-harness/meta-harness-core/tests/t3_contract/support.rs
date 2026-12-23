@@ -340,6 +340,14 @@ pub(crate) async fn t3_call(
     tag: &str,
     payload: serde_json::Value,
 ) -> serde_json::Value {
+    t3_calls(home, tag, vec![payload]).await.remove(0)
+}
+
+pub(crate) async fn t3_calls(
+    home: &Path,
+    tag: &str,
+    payloads: Vec<serde_json::Value>,
+) -> Vec<serde_json::Value> {
     use futures_util::{SinkExt, StreamExt};
     use tokio_tungstenite::tungstenite::Message;
     let runtime = json_file(&home.join("t3/userdata/server-runtime.json"));
@@ -357,26 +365,33 @@ pub(crate) async fn t3_call(
     );
     let request = upgrade(&url, token.trim(), &[]);
     let (mut socket, _) = tokio_tungstenite::connect_async(request).await.unwrap();
-    let call = json!({"_tag": "Request", "id": "1", "tag": tag, "payload": payload, "headers": []});
-    socket
-        .send(Message::Text(call.to_string().into()))
-        .await
-        .unwrap();
-    loop {
-        let Message::Text(text) = socket.next().await.unwrap().unwrap() else {
-            continue;
+    let mut answers = Vec::new();
+    for (number, payload) in payloads.into_iter().enumerate() {
+        let id = number.to_string();
+        let call =
+            json!({"_tag": "Request", "id": id, "tag": tag, "payload": payload, "headers": []});
+        socket
+            .send(Message::Text(call.to_string().into()))
+            .await
+            .unwrap();
+        let answer = loop {
+            let Message::Text(text) = socket.next().await.unwrap().unwrap() else {
+                continue;
+            };
+            let received: serde_json::Value = serde_json::from_str(&text).unwrap();
+            let frames = received.as_array().cloned().unwrap_or(vec![received]);
+            let Some(frame) = frames.iter().find(|frame| frame["requestId"] == id) else {
+                continue;
+            };
+            if frame["_tag"] == "Chunk" {
+                break frame["values"][0].clone();
+            }
+            assert_eq!(frame["exit"]["_tag"], "Success", "{tag}: {frame}");
+            break frame["exit"]["value"].clone();
         };
-        let received: serde_json::Value = serde_json::from_str(&text).unwrap();
-        let frames = received.as_array().cloned().unwrap_or(vec![received]);
-        let Some(frame) = frames.iter().find(|frame| frame["requestId"] == "1") else {
-            continue;
-        };
-        if frame["_tag"] == "Chunk" {
-            return frame["values"][0].clone();
-        }
-        assert_eq!(frame["exit"]["_tag"], "Success", "{tag}: {frame}");
-        return frame["exit"]["value"].clone();
+        answers.push(answer);
     }
+    answers
 }
 
 pub(crate) async fn t3_tasks(home: &Path) -> Vec<serde_json::Value> {

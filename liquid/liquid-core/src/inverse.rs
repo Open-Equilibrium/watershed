@@ -4,11 +4,12 @@ use automerge::legacy::{Key, ObjectId, OpId, OpType};
 use automerge::transaction::Transactable;
 use automerge::{AutoCommit, Change, ChangeHash, ObjId, Prop, ROOT, ReadDoc};
 
-use crate::copies::{Copies, Heads, Held, Made, Open, Units, alike, pair_copies, places};
+use crate::copies::{Copies, Heads, Held, Made, Open, Units, alike, fields, pair_copies, places};
 use crate::inverse_read::{Reader, held};
 use crate::inverse_sequence::{Aligned, Rewrite, put};
 use crate::patch::{self, Above, object};
 use crate::{BlockId, CopiedRun, Document, Error, FieldId, database, model, section_value, values};
+use crate::{app_draft, entry_map, root_map};
 
 const MARK: &str = "ai.";
 
@@ -236,7 +237,8 @@ pub(crate) fn restore(
     document: &Document,
     then: Vec<ChangeHash>,
 ) -> Result<Vec<CopiedRun>, Error> {
-    let since = doc.get_changes(&then);
+    let mut since = doc.get_changes(&then);
+    since.retain(|change| !root_map::is_fixed(&change.hash()));
     let heads = (then, doc.get_heads());
     let inverse = Inverse::of(doc, &since, heads, &Copies::none(), &mut Left::new())?;
     let made = inverse.map(|inverse| inverse.write(doc)).ok().transpose()?;
@@ -369,6 +371,22 @@ fn changed_since(
     Ok(Ok(()))
 }
 
+fn is_draft(path: &[Step], key: &str) -> bool {
+    match path {
+        [] => key == app_draft::DRAFT,
+        [Step::Key(map)] => map == app_draft::DRAFTS,
+        _ => false,
+    }
+}
+
+fn stays(map: &ObjId, key: &str) -> bool {
+    if *map == ROOT {
+        root_map::is_name(key)
+    } else {
+        entry_map::NAMES.contains(&key)
+    }
+}
+
 struct Inverse {
     entries: BTreeSet<Vec<String>>,
     maps: Vec<(ObjId, String, Option<Held>)>,
@@ -455,11 +473,15 @@ impl Inverse {
                     Ok(unchanged) => unchanged,
                     Err(open) => return Ok(Err(open)),
                 };
+                let newer_draft = is_draft(&found.path, key) && app_draft::begun_since(doc, &after);
                 if !unchanged {
                     let returned = (was.as_ref(), Some(&before[..]));
-                    if !found.made && alike(doc, returned, (now.as_ref(), None))? {
+                    if !found.made && !newer_draft && alike(doc, returned, (now.as_ref(), None))? {
                         continue;
                     }
+                    return Err(Error::Conflict);
+                }
+                if !found.made && was.is_some() && newer_draft {
                     return Err(Error::Conflict);
                 }
                 if !found.made {
@@ -492,13 +514,26 @@ impl Inverse {
     fn write(self, doc: &mut AutoCommit) -> Result<Made, Error> {
         let mut copies = Made::default();
         for (map, key, value) in self.maps {
+            let shared = match held(doc, &map, &key, None) {
+                Some(Held::Object(_, id)) if stays(&map, &key) => Some(id),
+                _ => None,
+            };
             match value {
+                Some(Held::Object(_, from)) if let Some(shared) = shared => {
+                    refill(doc, &shared, from, &self.before, &mut copies)?;
+                }
                 Some(value) => put(doc, &map, &key, value, &self.before, &mut copies)?,
-                None => {
-                    if doc.get(&map, key.as_str())?.is_some() {
+                None => match shared {
+                    Some(shared) => {
+                        for entry in doc.keys(&shared).collect::<Vec<_>>() {
+                            doc.delete(&shared, entry)?;
+                        }
+                    }
+                    _ if doc.get(&map, key.as_str())?.is_some() => {
                         doc.delete(&map, key.as_str())?;
                     }
-                }
+                    _ => {}
+                },
             }
         }
         for (sequence, rewrite) in self.sequences {
@@ -506,6 +541,31 @@ impl Inverse {
         }
         Ok(copies)
     }
+}
+
+fn refill(
+    doc: &mut AutoCommit,
+    map: &ObjId,
+    from: ObjId,
+    before: &[ChangeHash],
+    copies: &mut Made,
+) -> Result<(), Error> {
+    let was: BTreeMap<String, Held> = fields(doc, &from, Some(before)).into_iter().collect();
+    for gone in doc.keys(map).collect::<Vec<_>>() {
+        if !was.contains_key(&gone) {
+            doc.delete(map, gone)?;
+        }
+    }
+    for (key, value) in was {
+        let now = held(doc, map, &key, None);
+        if !alike(doc, (Some(&value), Some(before)), (now.as_ref(), None))? {
+            put(doc, map, &key, value, before, copies)?;
+        }
+    }
+    if from != *map {
+        copies.0.push((from, map.clone()));
+    }
+    Ok(())
 }
 
 fn walk(

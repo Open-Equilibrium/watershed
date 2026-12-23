@@ -8,7 +8,7 @@ import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/theme/icons.dart';
 import 'package:liquid/src/theme/theme.dart';
 
-import 'capabilities_workspace_fake.dart';
+import 'capabilities_kit.dart';
 import 'fake_backend.dart';
 import 'focus_kit.dart';
 import 'sets_kit.dart';
@@ -38,10 +38,7 @@ void main() {
   }) => kit.show(
     tester,
     session: session,
-    arrange: (api) async {
-      await api.seedSets();
-      api.edited[api.setNamed('Hiring')] = byMara();
-    },
+    arrange: (core) => core.seedSets(),
     seams: CapabilitySeams(
       hosts: () => const ['This Mac', 'Build server'],
       threadsWith: (_) async => threads,
@@ -80,7 +77,9 @@ void main() {
     await tester.sendKeyEvent(.arrowUp);
     await tester.sendKeyEvent(.space);
     await tester.pumpAndSettle();
-    expect(kit.api.calls.last, startsWith('on '));
+    expect(kit.core.setNamed('Hiring').serverIds, [
+      kit.core.idOf('linear.json'),
+    ]);
     expect(
       tester.getSemantics(find.bySemanticsLabel('linear in Hiring')),
       toggled(true),
@@ -140,7 +139,7 @@ void main() {
     expectOne(find.bySemanticsLabel('Everyday, capability set'));
 
     await _more(tester, 'Use No set for new threads');
-    expect(kit.api.calls.last, 'default set null');
+    expect(kit.core.tree.defaultSet, isNull);
     expectOne(find.bySemanticsLabel('Hiring, capability set'));
   });
 
@@ -155,7 +154,6 @@ void main() {
 
     await typeInto(tester, find.byKey(const Key('Name field')), 'Release');
     await tap(tester, create);
-    expect(kit.api.calls.last, 'new set Release');
     expect(
       tester.getSemantics(find.bySemanticsLabel('budget-check in Release')),
       toggled(false),
@@ -172,7 +170,7 @@ void main() {
   ) async {
     final session = SessionState(null);
     await show(tester, session: session);
-    session.agents.list.value = [_hiringScout(kit.api.setNamed('Hiring'))];
+    session.agents.list.value = [_hiringScout(kit.core.setNamed('Hiring').id)];
     await tap(tester, inSidebar('Hiring'));
     expect(_bar(tester), 'Default for Hiring Scout');
 
@@ -184,7 +182,7 @@ void main() {
       ),
     );
     await tap(tester, find.widgetWithText(DangerButton, 'Delete'));
-    expect(kit.api.calls.last, 'delete set Hiring');
+    expect(kit.core.tree.sets.map((set) => set.name), ['Everyday']);
     expectNone(inSidebar('Hiring'));
   });
 
@@ -199,7 +197,7 @@ void main() {
       final session = SessionState(null);
       await show(tester, session: session, threads: threads);
       if (agent) {
-        final hiring = kit.api.setNamed('Hiring');
+        final hiring = kit.core.setNamed('Hiring').id;
         session.agents.list.value = [_hiringScout(hiring)];
       }
       await tap(tester, inSidebar('Hiring'));
@@ -219,7 +217,7 @@ void main() {
         )
         .dy;
     await tap(tester, inSidebar('Hiring'));
-    expect(metaOf(tester), 'Capability set · edited 11:20 by Mara');
+    expect(metaOf(tester), editedByYou('Capability set'));
     final hiring = top('Hiring');
     await tap(tester, inSidebar('calendar'));
     expect(top('calendar'), hiring);

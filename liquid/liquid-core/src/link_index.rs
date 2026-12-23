@@ -1,5 +1,7 @@
+use std::collections::{BTreeSet, HashSet};
+
 use automerge::transaction::Transactable;
-use automerge::{AutoCommit, ObjId, ObjType, ROOT, ReadDoc};
+use automerge::{AutoCommit, ObjId, ROOT, ReadDoc};
 
 use crate::database;
 use crate::model;
@@ -7,24 +9,24 @@ use crate::store::{Store, Write};
 use crate::workspace::Workspace;
 use crate::{BlockId, Document, Error};
 
+pub(crate) const LINKS: &str = "links";
 const LINKERS: &str = "linkers";
 
-fn keys(doc: &AutoCommit, map: &ObjId) -> Vec<String> {
-    doc.map_range(map, ..)
-        .map(|item| item.key.to_string())
-        .collect()
+fn key(target: &BlockId, linker: &BlockId) -> String {
+    format!("{target}/{linker}")
+}
+
+fn by(key: &str) -> Option<&str> {
+    key.split_once('/').map(|(_, linker)| linker)
 }
 
 pub(crate) fn linkers(doc: &AutoCommit, target: &BlockId) -> Vec<BlockId> {
-    let Some(map) = model::child(doc, &ROOT, LINKERS) else {
+    let Some(links) = model::child(doc, &ROOT, LINKS) else {
         return Vec::new();
     };
-    let Some(found) = model::child(doc, &map, target.as_str()) else {
-        return Vec::new();
-    };
-    keys(doc, &found)
-        .iter()
-        .map(|linker| BlockId::stored(linker))
+    let within = format!("{target}/")..format!("{target}0");
+    doc.map_range(&links, within)
+        .filter_map(|item| Some(BlockId::stored(by(&item.key)?)))
         .collect()
 }
 
@@ -33,27 +35,24 @@ pub(crate) fn relink(
     linker: &BlockId,
     targets: &[BlockId],
 ) -> Result<(), Error> {
-    if targets.is_empty() && model::child(doc, &ROOT, LINKERS).is_none() {
-        return Ok(());
+    let links = model::top(doc, LINKS)?;
+    let kept = targets.iter().map(|target| key(target, linker)).collect();
+    let mut held: BTreeSet<String> = doc.keys(&links).collect();
+    held.retain(|key| by(key) == Some(linker.as_str()));
+    reconcile(doc, &links, &held, &kept)
+}
+
+fn reconcile(
+    doc: &mut AutoCommit,
+    links: &ObjId,
+    held: &BTreeSet<String>,
+    kept: &BTreeSet<String>,
+) -> Result<(), Error> {
+    for gone in held.difference(kept) {
+        doc.delete(links, gone.as_str())?;
     }
-    let map = model::ensure_map(doc, LINKERS)?;
-    for target in keys(doc, &map) {
-        let Some(found) = model::child(doc, &map, &target) else {
-            continue;
-        };
-        let kept = targets.iter().any(|known| known.as_str() == target);
-        if !kept && doc.get(&found, linker.as_str())?.is_some() {
-            doc.delete(&found, linker.as_str())?;
-        }
-    }
-    for target in targets {
-        let found = match model::child(doc, &map, target.as_str()) {
-            Some(found) => found,
-            None => doc.put_object(&map, target.as_str(), ObjType::Map)?,
-        };
-        if doc.get(&found, linker.as_str())?.is_none() {
-            doc.put(&found, linker.as_str(), true)?;
-        }
+    for new in kept.difference(held) {
+        doc.put(links, new.as_str(), true)?;
     }
     Ok(())
 }
@@ -68,26 +67,35 @@ impl<S: Store> Workspace<S> {
         relink(self.doc(&Document::Workspace)?, table, &targets)
     }
 
-    pub(crate) fn migrate_links(&mut self) -> Result<(), Error> {
-        if model::child(self.doc(&Document::Workspace)?, &ROOT, LINKERS).is_some() {
-            return Ok(());
-        }
-        let mut edges = Vec::new();
+    pub(crate) fn migrate_links(&mut self) -> Result<bool, Error> {
+        let mut kept = BTreeSet::new();
+        let mut unread = HashSet::new();
         for table in self.every_table()? {
-            let doc = self.doc(&Document::Table(table.id.clone()))?;
-            edges.push((table.id.clone(), database::link_targets(doc, &table.id)?));
+            let document = Document::Table(table.id.clone());
+            let read = self.visiting(document.clone(), |w| {
+                database::link_targets(w.doc(&document)?, &table.id)
+            });
+            match read {
+                Ok(targets) => kept.extend(targets.iter().map(|target| key(target, &table.id))),
+                Err(_) => drop(unread.insert(table.id.to_string())),
+            }
         }
         let doc = self.doc(&Document::Workspace)?;
-        model::ensure_map(doc, LINKERS)?;
-        for (linker, targets) in &edges {
-            relink(doc, linker, targets)?;
+        if doc.get(ROOT, LINKERS)?.is_some() {
+            doc.delete(ROOT, LINKERS)?;
         }
-        let snapshot = doc.save();
-        self.store.migrate(&[Write::Replace {
-            document: Document::Workspace,
-            snapshot,
-        }])?;
-        self.docs.remove(&Document::Workspace);
-        Ok(())
+        let links = model::top(doc, LINKS)?;
+        let mut held: BTreeSet<String> = doc.keys(&links).collect();
+        held.retain(|key| !by(key).is_some_and(|linker| unread.contains(linker)));
+        reconcile(doc, &links, &held, &kept)?;
+        if doc.pending_ops() > 0 {
+            let snapshot = doc.save();
+            self.docs.remove(&Document::Workspace);
+            self.store.migrate(&[Write::Replace {
+                document: Document::Workspace,
+                snapshot,
+            }])?;
+        }
+        Ok(unread.is_empty())
     }
 }

@@ -356,6 +356,36 @@ fn the_history_of_a_row_page_lists_the_row_and_its_text() {
     );
 }
 
+#[test]
+fn an_earlier_version_still_shows_the_rows_its_tables_link_to() {
+    let mut t = tickets();
+    let epics = table_in_area(&mut t.w, &t.area.clone(), "Epics");
+    let title = t.w.database(&epics).unwrap().unwrap().fields[0].id.clone();
+    let exports = row(&mut t.w, &epics);
+    let named = Cell::Text("Reliable exports".into());
+    set_cell(&mut t.w, &epics, &exports, &title, named);
+    let epic = field(&mut t.w, &t.table, "Epic", FieldKind::Link);
+    let to = Mutation::SetFieldLink {
+        block: t.table.clone(),
+        field: epic.clone(),
+        table: Some(epics.clone()),
+    };
+    apply(&mut t.w, to).unwrap();
+    let link = Cell::Links(vec![exports.clone()]);
+    set_cell(&mut t.w, &t.table, &t.row, &epic, link);
+    let then = entries(&mut t.w)[0].actions[0].clone();
+    let renamed = Cell::Text("Exports".into());
+    set_cell(&mut t.w, &epics, &exports, &title, renamed);
+    let page = t.w.row_page(&t.table, &t.row).unwrap();
+    for page in [page, t.board] {
+        let mut old = t.w.preview(&page, &then).unwrap();
+        let rows = old.rows(&t.table, &all()).unwrap().rows;
+        let (field, linked) = &rows[0].links[0];
+        let earlier = (&linked[0].id, linked[0].name.as_str());
+        assert_eq!((field, earlier), (&epic, (&exports, "Reliable exports")));
+    }
+}
+
 fn texts_of(w: &mut Workspace, page: &PageId) -> Vec<String> {
     texts(w, page).concat()
 }
@@ -895,10 +925,10 @@ fn exported_files_and_folders_never_share_a_name_and_links_name_their_page() {
     section(&mut t.w, &login, None, "Steps");
     let (_, view) = section(&mut t.w, &page, None, "");
     let paste = Mutation::PasteMarkdown {
-        id: None,
         page: page.clone(),
         view,
-        at: 0,
+        at: 1,
+        delete: 0,
         text: format!("see [it](liquid://page/{login})"),
     };
     apply(&mut t.w, paste).unwrap();
@@ -911,7 +941,7 @@ fn exported_files_and_folders_never_share_a_name_and_links_name_their_page() {
         "Ticket board/Tasks.md 2/Login.md",
     ];
     assert_eq!(paths, expected);
-    let linked = "# CSV export breaks\n\nsee [it](Login.md)\n\n---\n";
+    let linked = "# CSV export breaks\n\nsee [it](Login.md)\n";
     assert_eq!(all.files[2].text, linked);
     let alone = t.w.export_markdown(&page, false).unwrap();
     assert_eq!(alone.files[0].text, linked);

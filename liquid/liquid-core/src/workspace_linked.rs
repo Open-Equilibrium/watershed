@@ -1,11 +1,11 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
-use crate::database::{Database, Field, Index, Unlinked};
-use crate::database_query::{Gone, GroupUnit, asks_for_links};
+use crate::database::{Field, Index, Unlinked};
+use crate::database_query::{Gone, GroupUnit};
 use crate::grouping::{Group, Places, Positions};
 use crate::store::Store;
-use crate::{BlockId, Cell, Error, FieldKind, Filter, RowId, Workspace};
+use crate::{BlockId, Cell, Error, FieldKind, RowId, Workspace};
 
 impl<S: Store> Workspace<S> {
     fn linking(
@@ -52,6 +52,14 @@ impl<S: Store> Workspace<S> {
         Places::new(field, unit, self.positions(&field.link))
     }
 
+    pub(crate) fn both_places(
+        &self,
+        [group, sub]: [&Field; 2],
+        unit: GroupUnit,
+    ) -> Result<(Places<'_>, Places<'_>), Error> {
+        Ok((self.places(group, unit)?, self.places(sub, unit)?))
+    }
+
     pub(crate) fn name_groups<'a, R: 'a>(
         &mut self,
         grouped: &[&Field],
@@ -88,26 +96,25 @@ impl<S: Store> Workspace<S> {
     pub(crate) fn gone_links<'a>(
         &mut self,
         table: &BlockId,
-        database: &Database,
-        filters: impl IntoIterator<Item = &'a Filter>,
+        fields: impl IntoIterator<Item = &'a Field>,
     ) -> Result<Gone, Error> {
         let mut gone = Gone::default();
-        for filter in filters {
-            if !asks_for_links(database, filter) || gone.knows(&filter.field) {
+        for field in fields {
+            if gone.knows(&field.id) {
                 continue;
             }
-            let (Some(own), target) = self.linking(table, database.field(&filter.field)?)? else {
+            let (Some(own), target) = self.linking(table, field)? else {
                 continue;
             };
             let read = (own.links, target.map(|target| target.members));
-            let known = own.unlinked.get(&filter.field);
+            let known = own.unlinked.get(&field.id);
             let rows = match known.filter(|known| known.read == read) {
                 Some(known) => known.rows.clone(),
                 None => {
                     let live = |id| target.is_some_and(|known| known.positions.contains_key(id));
                     let found = own.entries().filter(|(_, cells)| {
                         matches!(
-                            cells.get(filter.field.as_str()),
+                            cells.get(field.id.as_str()),
                             Some(Cell::Links(linked)) if !linked.iter().any(live)
                         )
                     });
@@ -117,11 +124,11 @@ impl<S: Store> Workspace<S> {
                         rows: Arc::clone(&rows),
                     };
                     let (_, own) = self.table_index(table)?;
-                    own.unlinked.insert(filter.field.clone(), known);
+                    own.unlinked.insert(field.id.clone(), known);
                     rows
                 }
             };
-            gone.add(filter.field.clone(), rows);
+            gone.add(field.id.clone(), rows);
         }
         Ok(gone)
     }

@@ -5,9 +5,10 @@ mod common;
 use automerge::AutoCommit;
 use common::*;
 use liquid_core::{
-    Actor, AgentProfileId, Allows, BlockId, Cell, Document, Error, FieldId, FieldKind, Filter,
-    Grant, Group, GroupLimit, Layout, Match, MemoryStore, Mutation, OptionId, PageId, Permission,
-    Place, Regroup, RowId, Store, SubGrouping, SubGroups, TabId, TabSetup, Target, ViewId, Write,
+    Actor, AgentProfileId, Allows, BlockId, Cell, Created, Document, Error, FieldId, FieldKind,
+    Filter, Grant, Group, GroupLimit, Layout, Match, MemoryStore, Mutation, OptionId, PageId,
+    Permission, Place, Regroup, RowId, Store, SubGrouping, SubGroups, TabId, TabSetup, Target,
+    ViewId, Write,
 };
 use serde_json::{Value, json};
 
@@ -392,6 +393,60 @@ fn rows_group_by_the_rows_they_link_to_in_the_order_of_that_table() {
     apply(&mut b.w, gone).unwrap();
     let expected = [(Empty, None, 2, 2), (sign_in, Some("Sign-in".into()), 1, 1)];
     assert_eq!(shown(&mut b), expected);
+}
+
+#[test]
+fn rows_without_a_live_link_are_known_after_many_rows_changed_at_once() {
+    let mut b = board();
+    for themes in [&[0][..], &[0], &[1], &[]] {
+        b.add(None, themes, &[]);
+    }
+    let (table, epic, rows) = (b.table.clone(), b.epic.clone(), b.rows.clone());
+    let live = b.theme(1);
+    let unlinked = |b: &mut Board| {
+        let mut asked = all();
+        asked.filters = vec![Filter {
+            field: b.epic.clone(),
+            matches: Match::Empty,
+        }];
+        let found = b.w.rows(&b.table, &asked).unwrap().rows;
+        let groups = b.w.groups(&b.table, &all(), &b.epic).unwrap().groups;
+        let none = groups.iter().find(|group| group.value == Empty);
+        assert_eq!(none.map_or(0, |group| group.count), found.len());
+        found.into_iter().map(|row| row.id).collect::<Vec<_>>()
+    };
+    assert_eq!(unlinked(&mut b), rows[3..]);
+    let gone = Mutation::RemoveRows {
+        block: b.epics.clone(),
+        rows: vec![b.themes[0].clone(), b.themes[2].clone()],
+    };
+    let gone = apply(&mut b.w, gone).unwrap().action;
+    assert_eq!(unlinked(&mut b), [&rows[..2], &rows[3..]].concat());
+    let set = Mutation::SetRows {
+        block: table.clone(),
+        sets: vec![
+            (
+                vec![rows[0].clone(), rows[3].clone()],
+                vec![(epic.clone(), live.clone())],
+            ),
+            (vec![rows[2].clone()], vec![(epic.clone(), Empty)]),
+        ],
+    };
+    let set = apply(&mut b.w, set).unwrap().action;
+    assert_eq!(unlinked(&mut b), rows[1..3]);
+    let add = Mutation::AddRows {
+        block: table,
+        rows: vec![vec![(epic, live)], Vec::new()],
+    };
+    let Some(Created::Rows(added)) = apply(&mut b.w, add).unwrap().created else {
+        panic!("two rows");
+    };
+    assert_eq!(unlinked(&mut b), [&rows[1..3], &added[1..]].concat());
+    b.w.revert(&owner(), &[set]).unwrap();
+    let left = [&rows[..2], &rows[3..], &added[1..]].concat();
+    assert_eq!(unlinked(&mut b), left);
+    b.w.revert(&owner(), &[gone]).unwrap();
+    assert_eq!(unlinked(&mut b), [&rows[3..], &added[1..]].concat());
 }
 
 #[test]

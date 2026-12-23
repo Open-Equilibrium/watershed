@@ -8,6 +8,7 @@ use crate::database::Rest;
 use crate::model::{
     self, AREA, BLOCK, BLOCKS, ICON, KIND, NAME, PAGE, SORT, TABLE, TABLES, TEMPLATE, VIEWS,
 };
+use crate::root_map;
 use crate::store::Store;
 use crate::template::{Names, TablePart};
 use crate::workspace::{Workspace, Written};
@@ -273,8 +274,7 @@ impl<S: Store> Workspace<S> {
             }
         }
         for (table, name) in blocks {
-            let mut doc = model::document(&self.device);
-            model::create_maps(&mut doc, &[BLOCKS, VIEWS])?;
+            let mut doc = root_map::document(root_map::TABLE, &self.device);
             let kept = Some(&[][..]);
             let same = Names::default();
             database::copy(self.page_doc(page)?, &table, &mut doc, &table, kept, &same)?;
@@ -282,9 +282,6 @@ impl<S: Store> Workspace<S> {
                 model::insert(&mut doc, VIEWS, view, &[(PAGE, page.as_str())])?;
             }
             let workspace = self.doc(&Document::Workspace)?;
-            if model::child(workspace, &ROOT, TABLES).is_none() {
-                model::create_maps(workspace, &[TABLES])?;
-            }
             let sort = model::sort_at(&model::sorted(workspace, TABLES), Place::Last)?;
             model::insert(
                 workspace,
@@ -309,8 +306,7 @@ impl<S: Store> Workspace<S> {
         id: Option<&BlockId>,
     ) -> Result<TablePart, Error> {
         let id = self.fresh_id(id, Document::Table, BlockId::new)?;
-        let mut doc = model::document(&self.device);
-        model::create_maps(&mut doc, &[BLOCKS, VIEWS])?;
+        let mut doc = root_map::document(root_map::TABLE, &self.device);
         database::create(&mut doc, &id)?;
         Ok(TablePart {
             id,
@@ -348,9 +344,6 @@ impl<S: Store> Workspace<S> {
             pages: _,
         } = part;
         let workspace = self.doc(&Document::Workspace)?;
-        if model::child(workspace, &ROOT, TABLES).is_none() {
-            model::create_maps(workspace, &[TABLES])?;
-        }
         let sort = model::sort_at(&model::sorted(workspace, TABLES), Place::Last)?;
         let mut fields = vec![
             (NAME, name.as_str()),
@@ -646,6 +639,44 @@ impl<S: Store> Workspace<S> {
         };
         database::set_several(doc, index, block, field, several, &live, &left)?;
         Ok(table_changed(block, rest.map(Created::Field)))
+    }
+
+    pub(crate) fn write_row(
+        &mut self,
+        block: &BlockId,
+        place: Place<&RowId>,
+        cells: &[(FieldId, Cell)],
+    ) -> Result<RowId, Error> {
+        let (doc, index) = self.table_index(block)?;
+        let row = database::add_row(doc, index, block, place)?;
+        self.write_cells(block, &row, cells)?;
+        Ok(row)
+    }
+
+    pub(crate) fn write_cells(
+        &mut self,
+        block: &BlockId,
+        row: &RowId,
+        cells: &[(FieldId, Cell)],
+    ) -> Result<(), Error> {
+        for (field, value) in cells {
+            self.write_set_cell(block, row, field, value)?;
+        }
+        Ok(())
+    }
+
+    pub(crate) fn write_remove_rows(
+        &mut self,
+        block: &BlockId,
+        rows: &[RowId],
+    ) -> Result<Written, Error> {
+        let mut written = table_changed(block, None);
+        for row in rows {
+            let (doc, index) = self.table_index(block)?;
+            database::remove_row(doc, index, block, row)?;
+            self.leave_row_page(block, row, &mut written)?;
+        }
+        Ok(written)
     }
 
     pub(crate) fn write_set_cell(

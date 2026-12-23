@@ -19,11 +19,12 @@ import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/settings/host_settings_pane.dart';
 import 'package:liquid/src/workspace/task_field.dart';
 
-import 'capabilities_workspace_fake.dart';
+import 'capabilities_kit.dart';
 import 'chat_kit.dart';
+import 'core_kit.dart';
 import 'fake_backend.dart';
 import 'focus_kit.dart';
-import 'page_kit.dart';
+
 import 'pasted_keys_kit.dart';
 
 typedef _Open = Future<Finder> Function(WidgetTester tester);
@@ -169,7 +170,7 @@ final _leavesKeysOut = <String, _Open>{
     ),
   ),
   'command center': (tester) async {
-    final kit = PageKit();
+    final kit = CoreKit();
     await kit.show(tester, const []);
     await chord(tester, .metaLeft, .keyK);
     return inside(_key('command center'), find.byType(TextField));

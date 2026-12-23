@@ -62,6 +62,35 @@ void main() {
     });
   }
 
+  for (final (row, name) in [('r650', 'far down'), ('gone', 'that is gone')]) {
+    testWidgets('a Table opened on a row $name comes to rest', (tester) async {
+      await kit.show(tester, [
+        TablePart([for (var at = 0; at < 700; at++) namedRow(at)]),
+      ]);
+      final id = row == 'gone' ? row : kit.id(row);
+      kit.core.deferReads(.rows);
+      kit.workspace.openTable(kit.views.single.block, row: id);
+      var rounds = 0;
+      await tester.pump();
+      while (kit.core.deferred!.isNotEmpty && rounds < 30) {
+        rounds++;
+        final reads = [...kit.core.deferred!];
+        kit.core.deferred!.clear();
+        for (final read in reads) {
+          read.complete();
+        }
+        await tester.pump();
+      }
+      expect(rounds, lessThan(30));
+      kit.core.resumeReads();
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Row 650'),
+        row == 'gone' ? findsNothing : findsOneWidget,
+      );
+    });
+  }
+
   testWidgets(
     'a Table without fields still shows its rows and offers + to add one',
     (tester) async {

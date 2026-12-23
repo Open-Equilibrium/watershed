@@ -201,6 +201,8 @@ impl<T> Place<T> {
     }
 }
 
+pub(crate) type Cells = Vec<(FieldId, Cell)>;
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Mutation {
     CreateArea {
@@ -512,9 +514,9 @@ pub enum Mutation {
         page: PageId,
         view: ViewId,
         at: usize,
+        #[serde(default)]
+        delete: usize,
         text: String,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        id: Option<ViewId>,
     },
     SetCodeLanguage {
         page: PageId,
@@ -891,9 +893,17 @@ pub enum Mutation {
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         cells: Vec<(FieldId, Cell)>,
     },
+    AddRows {
+        block: BlockId,
+        rows: Vec<Vec<(FieldId, Cell)>>,
+    },
     RemoveRow {
         block: BlockId,
         row: RowId,
+    },
+    RemoveRows {
+        block: BlockId,
+        rows: Vec<RowId>,
     },
     MoveRow {
         block: BlockId,
@@ -926,6 +936,10 @@ pub enum Mutation {
     },
     ChangeTables {
         tables: Vec<crate::TableChange>,
+    },
+    SetRows {
+        block: BlockId,
+        sets: Vec<(Vec<RowId>, Cells)>,
     },
     SetFirstCell {
         block: BlockId,
@@ -1279,7 +1293,7 @@ impl Mutation {
         }
     }
 
-    pub(crate) fn row(&self) -> Option<(&BlockId, &RowId)> {
+    pub(crate) fn rows(&self) -> Option<(&BlockId, Vec<&RowId>)> {
         match self {
             Self::SetCell { block, row, .. }
             | Self::SetCells { block, row, .. }
@@ -1287,7 +1301,11 @@ impl Mutation {
             | Self::SetFirstCell { block, row, .. }
             | Self::MoveRow { block, row, .. }
             | Self::MoveViewRow { block, row, .. }
-            | Self::RemoveRow { block, row } => Some((block, row)),
+            | Self::RemoveRow { block, row } => Some((block, vec![row])),
+            Self::SetRows { block, sets } => {
+                Some((block, sets.iter().flat_map(|(rows, _)| rows).collect()))
+            }
+            Self::RemoveRows { block, rows } => Some((block, rows.iter().collect())),
             _ => None,
         }
     }
@@ -1330,11 +1348,17 @@ impl Mutation {
                     .collect(),
                 images,
             },
-            Self::PasteMarkdown { page, view, at, .. } => Self::PasteMarkdown {
-                id: None,
+            Self::PasteMarkdown {
                 page,
                 view,
                 at,
+                delete,
+                ..
+            } => Self::PasteMarkdown {
+                page,
+                view,
+                at,
+                delete,
                 text: String::new(),
             },
             Self::CreateApp {
@@ -1394,10 +1418,19 @@ pub struct Request {
 pub enum Created {
     Area(AreaId),
     Page(PageId),
-    Block { block: BlockId, view: ViewId },
+    Block {
+        block: BlockId,
+        view: ViewId,
+    },
+    Caret {
+        block: BlockId,
+        view: ViewId,
+        at: usize,
+    },
     Table(BlockId),
     Field(FieldId),
     Row(RowId),
+    Rows(Vec<RowId>),
     Option(OptionId),
     Tab(TabId),
     Elements(Vec<crate::ElementId>),

@@ -1,13 +1,12 @@
 use std::collections::{HashMap, HashSet};
 
 use automerge::legacy::{Key, ObjectId, OpId, OpType};
-use automerge::transaction::{CommitOptions, Transactable};
 use automerge::{ActorId, AutoCommit, ROOT};
-use sha2::{Digest, Sha256};
 
 use crate::model::{self, BLOCKS, TABLE, TABLES, VIEWS, WRITTEN};
 use crate::numbering;
 use crate::revision::{Part, Parts};
+use crate::root_map;
 use crate::store::Store;
 use crate::workspace::{Loaded, Workspace, Written};
 use crate::{
@@ -20,8 +19,7 @@ const EXCERPT: usize = 200;
 pub(crate) const FIXED: &str = "This Page belongs to a row: it is named by the row's first field and moves, is protected and is deleted with it.";
 
 fn digest(table: &BlockId, row: &RowId) -> [u8; 16] {
-    let hash = Sha256::digest(format!("row-page/{table}/{row}"));
-    std::array::from_fn(|at| hash[at])
+    root_map::seed(&format!("row-page/{table}/{row}"))
 }
 
 pub(crate) fn id_of(table: &BlockId, row: &RowId) -> PageId {
@@ -33,19 +31,9 @@ pub(crate) fn id_of(table: &BlockId, row: &RowId) -> PageId {
 }
 
 fn begin(device: &ActorId, table: &BlockId, row: &RowId) -> Result<Loaded, Error> {
-    let mut doc = model::document(&ActorId::from(&digest(table, row)[..]));
-    doc.put(ROOT, TABLE, table.as_str())?;
-    doc.put(ROOT, ROW, row.as_str())?;
-    model::create_maps(&mut doc, &[BLOCKS, VIEWS])?;
-    let options = CommitOptions::default().with_time(0);
-    let begun = doc
-        .commit_with(options)
-        .and_then(|hash| Some(doc.get_change_by_hash(&hash)?.bytes().into_owned()))
-        .ok_or(Error::NoChange)?;
-    Ok(Loaded {
-        begun: Some(begun),
-        ..Loaded::new(model::written_by(device, doc)?, 0)
-    })
+    let fields = [(TABLE, table.as_str()), (ROW, row.as_str())];
+    let doc = root_map::begin(digest(table, row), &fields, &[BLOCKS, VIEWS])?;
+    Ok(Loaded::new(model::written_by(device, doc)?, 0))
 }
 
 fn ever_written(doc: &mut AutoCommit) -> HashSet<RowId> {
@@ -73,7 +61,7 @@ fn ever_written(doc: &mut AutoCommit) -> HashSet<RowId> {
         .collect()
 }
 
-fn holder(doc: &AutoCommit, page: &PageId) -> Option<(BlockId, RowId)> {
+pub(crate) fn holder(doc: &AutoCommit, page: &PageId) -> Option<(BlockId, RowId)> {
     let table = BlockId::stored(&model::string(doc, &ROOT, TABLE)?);
     let row = RowId::stored(&model::string(doc, &ROOT, ROW)?);
     (id_of(&table, &row) == *page).then_some((table, row))

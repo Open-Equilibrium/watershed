@@ -490,6 +490,44 @@ fn an_added_row_links_to_the_row_that_started_it() {
 }
 
 #[test]
+fn a_run_that_would_copy_too_much_text_changes_nothing_and_says_so() {
+    let mut b = Budget::new();
+    let (to, _) = sheet(&mut b.w, &b.private, "Copies");
+    let targets: Vec<FieldId> = (0..4)
+        .map(|n| field(&mut b.w, &to, &format!("Copy {n}"), Kind::Text))
+        .collect();
+    let copies = |count: usize| {
+        let from = CellInput::Trigger(b.name.clone());
+        let cells = targets.iter().take(count).cloned();
+        Step::AddRow {
+            table: to.clone(),
+            cells: cells.map(|to| (to, from.clone())).collect(),
+        }
+    };
+    let told = |times: usize| notify(&format!("{{{}}}", b.name).repeat(times));
+    let trigger = b.changed(&b.name);
+    let ways = [
+        (vec![copies(3)], true),
+        (vec![copies(4)], false),
+        (vec![copies(2), copies(2)], false),
+        (vec![told(4)], false),
+    ];
+    let r = b.row();
+    let name = b.name.clone();
+    let text = "x".repeat(300 * 1024);
+    for (steps, runs) in ways {
+        let rule = create(&mut b.w, rule(trigger.clone(), vec![], steps)).unwrap();
+        let rows = b.w.rows(&to, &all()).unwrap().count;
+        let ran = b.set(&r, &name, Text(text.clone())).ran.remove(0);
+        assert_eq!(ran.outcome.is_ok(), runs, "{:?}", ran.outcome.err());
+        let added = b.w.rows(&to, &all()).unwrap().count - rows;
+        assert_eq!((added, ran.notices.len()), (usize::from(runs), 0));
+        b.set(&r, &name, Text("short".into()));
+        b.edit(RemoveAutomation { automation: rule });
+    }
+}
+
+#[test]
 fn notices_show_the_names_of_linked_rows() {
     let mut b = Budget::new();
     let (people, name) = sheet(&mut b.w, &b.private, "People");
@@ -842,7 +880,7 @@ fn only_a_persons_change_starts_an_automation() {
     let add = json!({"table": "Expenses", "set": ["Amount=1"]});
     let added = b.w.cli(scribe.clone(), "row add", add).unwrap().0;
     only_amount(&mut b.w, 1.);
-    let set = json!({"table": "Expenses", "row": added["row"], "set": ["Amount=2"]});
+    let set = json!({"table": "Expenses", "rows": [added["row"]], "set": ["Amount=2"]});
     b.w.cli(scribe.clone(), "row set", set).unwrap();
     only_amount(&mut b.w, 2.);
     assert_eq!(runs(&mut b.w), 0);
@@ -854,7 +892,7 @@ fn only_a_persons_change_starts_an_automation() {
     };
     let suggest = role(&mut b.w, vec![suggest], vec![]);
     set_agent_role(&mut b.w, suggest);
-    let set = json!({"table": "Expenses", "row": added["row"], "set": ["Amount=3"]});
+    let set = json!({"table": "Expenses", "rows": [added["row"]], "set": ["Amount=3"]});
     b.w.cli(scribe, "row set", set).unwrap();
     let held = b.w.proposals().unwrap().remove(0).id;
     let approved = b.w.approve(&owner(), &Permission::Owner, &held).unwrap();

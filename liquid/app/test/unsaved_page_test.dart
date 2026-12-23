@@ -2,16 +2,17 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/rust/api/source.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/workspace/page_views.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 
-import 'fake_workspace.dart';
-import 'page_kit.dart';
+import 'core_kit.dart';
+import 'core_workspace.dart';
 
 void main() {
-  late FakeWorkspace fake;
+  late CoreWorkspace core;
   late WorkspaceState state;
   late String area;
   late String first;
@@ -19,20 +20,20 @@ void main() {
   unsavedPageView();
 
   setUp(() async {
-    fake = FakeWorkspace();
-    state = WorkspaceState(fake);
+    core = CoreWorkspace();
+    state = WorkspaceState(core.bridge);
     addTearDown(state.dispose);
     state.open.value = await state.start();
     first = state.open.value!.page;
     await pumpEventQueue();
     area = state.areas.value.single.id;
     await state.readPages(area);
-    fake.applied.clear();
-    fake.asked.clear();
+    core.applied.clear();
+    core.asked.clear();
   });
 
   List<BridgeMutationKind> applied() => [
-    for (final change in fake.applied) change.kind,
+    for (final change in core.applied) change.kind,
   ];
 
   String start({String? parent}) {
@@ -49,8 +50,8 @@ void main() {
     await views.viewAt(0);
     await pumpEventQueue();
     expect((views.count, views.ready.value), (0, true));
-    expect(fake.applied, isEmpty);
-    expect(fake.asked.where((asked) => asked.page == page), isEmpty);
+    expect(core.applied, isEmpty);
+    expect(core.asked.where((asked) => asked.page == page), isEmpty);
     expect(state.recent.value, isNot(contains(page)));
 
     final stored = state.rename(page, 'L');
@@ -61,7 +62,7 @@ void main() {
       BridgeMutationKind.createPage,
       BridgeMutationKind.renamePage,
     ]);
-    final create = fake.applied.first;
+    final create = core.applied.first;
     expect((create.id, create.parent, create.text), (page, first, 'L'));
     expect(state.titleOf(page), 'Li');
     expect(state.recent.value.first, page);
@@ -88,7 +89,7 @@ void main() {
         BridgeMutationKind.createPage,
         BridgeMutationKind.addSection,
       ]);
-      expect(fake.views[page], hasLength(1));
+      expect(core.viewsOf(page), hasLength(1));
     },
   );
 
@@ -99,7 +100,7 @@ void main() {
       await state.apply(mutation(.deletePage, page: first));
       await pumpEventQueue();
       await state.rename(page, 'L');
-      expect(fake.applied.last.parent, isNull);
+      expect(core.applied.last.parent, isNull);
     },
   );
 
@@ -109,7 +110,7 @@ void main() {
     state.notify = (level, text, {undo, open, openLabel}) =>
         sent.add((level, text));
     final page = start();
-    fake.refuseKinds = {.createPage, .addSection};
+    core.refuseKinds = {.createPage, .addSection};
     await expectLater(
       state.apply(mutation(.addSection, page: page, text: 'Pack')),
       throwsA(anything),
@@ -120,9 +121,9 @@ void main() {
         (NoticeLevel.error, 'Liquid did not save this change: refused'),
     ]);
     expect(state.unsaved.holds(page), isTrue);
-    fake.refuseKinds = {};
+    core.refuseKinds = {};
     await state.rename(page, 'Li');
-    expect(fake.applied.last.text, 'Li');
+    expect(core.applied.last.text, 'Li');
   });
 
   test('a Table on an unsaved Page is stored together with the Page, on a '
@@ -130,7 +131,7 @@ void main() {
     final page = start();
     await state.addTable(page);
     expect(applied(), [BridgeMutationKind.createPage]);
-    expect(fake.views[page]!.single.id, fake.applied.single.view);
+    expect(core.viewsOf(page).single.id, core.applied.single.view);
     await state.addTable(first);
     expect(applied().last, BridgeMutationKind.addDatabaseBlock);
   });
@@ -140,23 +141,30 @@ void main() {
     final notices = <String>[];
     state.notify = (_, text, {undo, open, openLabel}) => notices.add(text);
     start(parent: first);
-    await state.importMarkdown(area, parent: first, paths: ['/trips.md']);
+    await state.importMarkdown(
+      area,
+      parent: first,
+      paths: [core.file('trips.md')],
+    );
     final imported = state.open.value!.page;
-    expect(fake.pages[area]!.byTitle('trips').id, imported);
-    expect(fake.pages[area]!.byTitle('trips').parent, first);
+    expect(core.pagesOf(area).byTitle('trips').id, imported);
+    expect(core.pagesOf(area).byTitle('trips').parent, first);
 
     start();
-    await state.addSource(area, path: '/docs/plan.pdf');
-    expect(state.open.value!.source, fake.sourceList[area]!.single.id);
+    await state.addSource(area, path: core.file('plan.pdf'));
+    expect(state.open.value!.source, core.sourcesOf(area).single.id);
     expect(notices, isEmpty);
 
-    await state.addSource(area, path: '/docs/bill.pdf');
+    await state.addSource(area, path: core.file('bill.pdf'));
     expect(notices, ['Added “bill.pdf”.']);
-    expect(state.open.value!.source, fake.sourceList[area]!.first.id);
+    expect(
+      state.open.value!.source,
+      core.sourcesOf(area).byName('plan.pdf').id,
+    );
     expect(applied(), everyElement(BridgeMutationKind.createPage));
 
     final page = start();
-    final adding = state.addSource(area, path: '/docs/list.pdf');
+    final adding = state.addSource(area, path: core.file('list.pdf'));
     state.dropPendingPlacements();
     await adding;
     expect(notices.last, 'Added “list.pdf”.');
@@ -169,35 +177,36 @@ void unsavedPageView() {
       'the Area is read again, and nothing asks for the Page before', (
     tester,
   ) async {
-    final kit = PageKit();
+    final kit = CoreKit();
     await kit.show(tester, const []);
-    final area = kit.fake.areas.single.id;
-    kit.fake.asked.clear();
+    final area = kit.core.areas.single.id;
+    kit.core.asked.clear();
     kit.workspace.newPage(area);
     final page = kit.workspace.open.value!.page;
     await tester.pumpAndSettle();
-    expect(kit.fake.asked.where((asked) => asked.page == page), isEmpty);
-    expect(kit.fake.marksAsked, isNot(contains(page)));
+    expect(kit.core.asked.where((asked) => asked.page == page), isEmpty);
+    expect(
+      kit.core.called('review_marks').map((asked) => asked['page']),
+      isNot(contains(page)),
+    );
 
     final title = find.byKey(const Key('page-title'));
     String shown() => tester.widget<TextField>(title).controller!.text;
-    kit.fake.refuseKinds = {.createPage};
+    kit.core.refuseKinds = {.createPage};
     await tester.enterText(title, 'L');
     await tester.pumpAndSettle();
     expect(shown(), 'L');
     expect(kit.workspace.unsaved.holds(page), isTrue);
 
-    kit.fake
+    kit.core
       ..refuseKinds = {}
       ..gatedKinds = {.createPage}
       ..gate = Completer<void>();
     await tester.enterText(title, 'Lisbon');
-    await kit.fake.apply(
-      mutation: mutation(.setPageIcon, page: kit.page, text: '🌱'),
-    );
+    kit.change(mutation(.setPageIcon, page: kit.page, text: '🌱'));
     await tester.pumpAndSettle();
     expect(shown(), 'Lisbon');
-    kit.fake.gate!.complete();
+    kit.core.gate!.complete();
     await tester.pumpAndSettle();
     expect(shown(), 'Lisbon');
     expect(kit.workspace.titleOf(page), 'Lisbon');
@@ -207,4 +216,9 @@ void unsavedPageView() {
 extension on List<BridgePage> {
   BridgePage byTitle(String title) =>
       singleWhere((page) => page.title == title);
+}
+
+extension on List<BridgeSource> {
+  BridgeSource byName(String name) =>
+      singleWhere((source) => source.name == name);
 }

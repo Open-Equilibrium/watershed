@@ -256,7 +256,7 @@ fn take_set(doc: &mut AutoCommit, set: &TakenSet, host: &str) -> Result<Option<O
     if !set.is_usable() {
         return Ok(None);
     }
-    let sets = model::ensure_map(doc, SETS.map)?;
+    let sets = model::top(doc, SETS.map)?;
     if model::child(doc, &sets, id).is_some() {
         doc.delete(&sets, id)?;
     }

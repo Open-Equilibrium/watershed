@@ -1,5 +1,3 @@
-import 'dart:convert';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/menu.dart';
@@ -8,100 +6,97 @@ import 'package:liquid/src/workspace/app_kit.dart';
 import 'package:liquid/src/workspace/app_page.dart';
 import 'package:liquid/src/workspace/cell_pickers.dart';
 
-import 'fake_workspace.dart';
+import 'core_kit.dart';
 import 'focus_kit.dart';
-import 'page_kit.dart';
 
-Map<String, Object?> el(
-  String type,
-  Map<String, Object?> props, [
-  List<Object?> children = const [],
-]) => {'type': type, 'props': props, 'children': children};
+const _fitness = r"""
+import {
+  Button, Card, Checkbox, DateField, Drawing, Heading, Line, NumberField, Rect,
+  Row, Segments, Select, Stack, Table, Text, TextField, useState,
+} from "liquid:app";
 
-Map<String, Object?> handler(int id) => {'handler': id};
+export default function Fitness() {
+  const [last, setLast] = useState("nothing");
+  const [broken, setBroken] = useState(false);
+  const told = (what) => (value) =>
+    setLast(`${what} ${JSON.stringify(value ?? null)}`);
+  if (broken) throw new Error("the render broke");
+  return (
+    <Stack gap={8}>
+      <Heading>Fitness</Heading>
+      <Card>
+        <Row gap={4}>
+          <Text>Inside</Text>
+        </Row>
+      </Card>
+      <Text color="danger">Total {642} min</Text>
+      <Text>{last}</Text>
+      <Button onPress={told("Add")}>Add</Button>
+      <Button onPress={() => setBroken(true)}>Break</Button>
+      <TextField label="Name" value="" onChange={told("Name")} />
+      <NumberField label="Minutes" value={30} onChange={told("Minutes")} />
+      <Select
+        label="Kind"
+        options={["Run", "Bike"]}
+        value="Run"
+        onChange={told("Kind")}
+      />
+      <Checkbox label="Done" checked={false} onChange={told("Done")} />
+      <Segments options={["All", "Swim"]} value="All" onChange={told("Shown")} />
+      <Table
+        columns={["Date", "Minutes"]}
+        rows={[["Nov 27", 42]]}
+        onRowPress={told("Table row")}
+      />
+      <DateField label="Day" value="2026-11-27" onChange={told("Day")} />
+      <Drawing width={100} height={50}>
+        <Rect x={0} y={0} width={50} height={50} fill="data1" onPress={told("Rect")} />
+        <Line
+          x1={0} y1={0} x2={100} y2={50}
+          label="Trend"
+          stroke="danger"
+          onPress={told("Line")}
+        />
+      </Drawing>
+    </Stack>
+  );
+}
+""";
 
-final kitTree = el(
-  'Stack',
-  {'gap': 8},
-  [
-    el('Heading', {}, ['Fitness']),
-    el('Card', {}, [
-      el(
-        'Row',
-        {'gap': 4},
-        [
-          el('Text', {}, ['Inside']),
-        ],
-      ),
-    ]),
-    el('Text', {'color': 'danger'}, ['Total ', 642, ' min']),
-    el('Button', {'onPress': handler(1)}, ['Add']),
-    el('TextField', {'label': 'Name', 'value': '', 'onChange': handler(2)}),
-    el('NumberField', {
-      'label': 'Minutes',
-      'value': 30,
-      'onChange': handler(3),
-    }),
-    el('Select', {
-      'label': 'Kind',
-      'options': ['Run', 'Bike'],
-      'value': 'Run',
-      'onChange': handler(4),
-    }),
-    el('Checkbox', {'label': 'Done', 'checked': false, 'onChange': handler(5)}),
-    el('Segments', {
-      'options': ['All', 'Swim'],
-      'value': 'All',
-      'onChange': handler(6),
-    }),
-    el('Table', {
-      'columns': ['Date', 'Minutes'],
-      'rows': [
-        ['Nov 27', 42],
-      ],
-      'onRowPress': handler(7),
-    }),
-    el('DateField', {
-      'label': 'Day',
-      'value': '2026-11-27',
-      'onChange': handler(9),
-    }),
-    el(
-      'Drawing',
-      {'width': 100, 'height': 50},
-      [
-        el('Rect', {
-          'x': 0,
-          'y': 0,
-          'width': 50,
-          'height': 50,
-          'fill': 'data1',
-          'onPress': handler(8),
-        }),
-        el('Line', {
-          'x1': 0,
-          'y1': 0,
-          'x2': 100,
-          'y2': 50,
-          'label': 'Trend',
-          'stroke': 'danger',
-          'onPress': handler(10),
-        }),
-      ],
-    ),
-  ],
-);
+const _shapes = r"""
+import { Circle, Drawing, Rect, Stack, Text, useState } from "liquid:app";
+
+export default function Shapes() {
+  const [last, setLast] = useState("nothing");
+  return (
+    <Stack>
+      <Text>{last}</Text>
+      <Drawing width={100} height={50}>
+        <Rect
+          x={0} y={0} width={50} height={50}
+          fill="data1"
+          onPress={() => setLast("Rect")}
+        />
+        <Circle cx={75} cy={25} r={20} fill="data2" onPress={() => setLast("Circle")} />
+      </Drawing>
+    </Stack>
+  );
+}
+""";
+
+Future<CoreKit> _shown(WidgetTester tester, [String ui = _fitness]) async {
+  final kit = CoreKit(statusBar: true);
+  await kit.show(tester, [AppPart('Fitness overview', ui: ui)]);
+  return kit;
+}
 
 void main() {
   testWidgets('the App kit draws its components and sends each event back', (
     tester,
   ) async {
-    final kit = PageKit();
-    await kit.show(tester, [const AppPart('Fitness overview')]);
-    final view = kit.fake.appViews.keys.single;
-    kit.fake.appViews[view]!.add(appTree(kitTree));
-    await tester.pumpAndSettle();
+    final kit = await _shown(tester);
 
+    Future<void> says(String last) => kit.appShows(tester, find.text(last));
     final appKit = find.byType(AppKit);
     expect(find.text('Fitness'), findsOneWidget);
     expect(find.text('Total 642 min'), findsOneWidget);
@@ -109,99 +104,70 @@ void main() {
 
     expect(find.text('Inside'), findsOneWidget);
     await tap(tester, find.text('Add'));
-    expect(kit.fake.appEvents.last, (view, 1, 'null'));
+    await says('Add null');
 
     await tester.enterText(
       find.descendant(of: appKit, matching: find.byType(TextField)).at(0),
       'Walk',
     );
-    expect(kit.fake.appEvents.last, (view, 2, '"Walk"'));
+    await says('Name "Walk"');
 
     await tester.enterText(
       find.descendant(of: appKit, matching: find.byType(TextField)).at(1),
       '45',
     );
-    expect(kit.fake.appEvents.last, (view, 3, '45'));
+    await says('Minutes 45');
 
     await tap(tester, find.text('Run'));
     await tap(
       tester,
       find.descendant(of: find.byType(Menu), matching: find.text('Bike')),
     );
-    expect(kit.fake.appEvents.last, (view, 4, '"Bike"'));
+    await says('Kind "Bike"');
 
     await tap(tester, find.text('Done'));
-    expect(kit.fake.appEvents.last, (view, 5, 'true'));
+    await says('Done true');
 
     await tap(tester, find.text('Swim'));
-    expect(kit.fake.appEvents.last, (view, 6, '"Swim"'));
+    await says('Shown "Swim"');
 
     await tap(tester, find.text('Nov 27'));
-    expect(kit.fake.appEvents.last, (view, 7, '0'));
+    await says('Table row 0');
 
+    await tester.ensureVisible(find.byType(AppDrawing));
+    await tester.pumpAndSettle();
     final drawing = tester.getTopLeft(find.byType(AppDrawing));
     await tester.tapAt(drawing + const Offset(25, 25));
-    expect(kit.fake.appEvents.last, (view, 8, 'null'));
+    await says('Rect null');
     await tester.tapAt(drawing + const Offset(50, 25));
-    expect(kit.fake.appEvents.last, (view, 10, 'null'));
+    await says('Line null');
   });
 
   testWidgets(
     'a pressable Drawing shape takes keyboard focus and presses on Enter or Space',
     (tester) async {
-      final kit = PageKit();
-      await kit.show(tester, [const AppPart('Fitness overview')]);
-      final view = kit.fake.appViews.keys.single;
-      kit.fake.appViews[view]!.add(
-        appTree(
-          el(
-            'Drawing',
-            {'width': 100, 'height': 50},
-            [
-              el('Rect', {
-                'x': 0,
-                'y': 0,
-                'width': 50,
-                'height': 50,
-                'fill': 'data1',
-                'onPress': handler(8),
-              }),
-              el('Circle', {
-                'cx': 75,
-                'cy': 25,
-                'r': 20,
-                'fill': 'data2',
-                'onPress': handler(11),
-              }),
-            ],
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
+      final kit = await _shown(tester, _shapes);
+      Future<void> says(String last) => kit.appShows(tester, find.text(last));
 
       await tabTo(tester, find.byType(AppDrawing));
       expect(find.byKey(const Key('shape focus')), findsOneWidget);
       await tester.sendKeyEvent(.enter);
       await tester.pumpAndSettle();
-      expect(kit.fake.appEvents.last, (view, 8, 'null'));
+      await says('Rect');
 
       await tester.sendKeyEvent(.tab);
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('shape focus')), findsOneWidget);
       await tester.sendKeyEvent(.space);
       await tester.pumpAndSettle();
-      expect(kit.fake.appEvents.last, (view, 11, 'null'));
+      await says('Circle');
     },
   );
 
   testWidgets('a DateField opens the date picker and sends the day picked', (
     tester,
   ) async {
-    final kit = PageKit();
-    await kit.show(tester, [const AppPart('Fitness overview')]);
-    final view = kit.fake.appViews.keys.single;
-    kit.fake.appViews[view]!.add(appTree(kitTree));
-    await tester.pumpAndSettle();
+    final kit = await _shown(tester);
 
     await tap(tester, find.text('Nov 27, 2026'));
     expect(find.byType(DatePicker), findsOneWidget);
@@ -212,17 +178,13 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(DatePicker), findsNothing);
-    expect(kit.fake.appEvents.last, (view, 9, jsonEncode('2026-11-15')));
+    await kit.appShows(tester, find.text('Day "2026-11-15"'));
   });
 
   testWidgets('a DateField opens its picker with the picker’s field focused', (
     tester,
   ) async {
-    final kit = PageKit();
-    await kit.show(tester, [const AppPart('Fitness overview')]);
-    final view = kit.fake.appViews.keys.single;
-    kit.fake.appViews[view]!.add(appTree(kitTree));
-    await tester.pumpAndSettle();
+    await _shown(tester);
 
     await tap(tester, find.text('Nov 27, 2026'));
     expect(
@@ -233,37 +195,21 @@ void main() {
   });
 
   testWidgets('a crash after a tree replaces the App in place', (tester) async {
-    final kit = PageKit(statusBar: true);
-    await kit.show(tester, [const AppPart('Fitness overview')]);
-    final view = kit.fake.appViews.keys.single;
-    kit.fake.appViews[view]!.add(appTree(kitTree));
-    await tester.pumpAndSettle();
+    final kit = await _shown(tester);
     expect(find.text('Total 642 min'), findsOneWidget);
 
-    kit.fake.appViews[view]!.add(appCrashed('the render broke'));
-    await tester.pumpAndSettle();
+    await tap(tester, find.text('Break'));
+    await kit.appShows(tester, find.text('This App could not run.'));
 
-    expect(find.text('This App could not run.'), findsOneWidget);
-    expect(find.text('“the render broke”'), findsOneWidget);
+    expect(find.textContaining('Error: the render broke'), findsOneWidget);
     expect(find.text('Total 642 min'), findsNothing);
   });
 
   testWidgets(
     'Open as page shows the App and its Code, which lists the files',
     (tester) async {
-      final kit = PageKit();
-      await kit.show(tester, [const AppPart('Fitness overview')]);
-      final view = kit.fake.appViews.keys.single;
-      kit.fake.appViews[view]!.add(appTree(kitTree));
-      final block = kit.fake.views[kit.page]!.last;
-      kit.fake.appSources[block.block] = (
-        'app.ts',
-        {
-          'app.ts': 'export default 1;',
-          'ui.tsx': 'export default function Fitness() {}',
-        },
-      );
-      await tester.pumpAndSettle();
+      final kit = await _shown(tester);
+      final block = kit.views.single;
 
       await tap(tester, find.byKey(Key('app more ${block.id}')));
       await tap(
@@ -276,8 +222,6 @@ void main() {
       final open = kit.workspace.open.value;
       expect(open?.app, block.block);
       expect(open?.title, 'Fitness overview');
-      kit.fake.appViews[kit.fake.appViews.keys.last]!.add(appTree(kitTree));
-      await tester.pumpAndSettle();
 
       final header = find.byKey(const Key('app-header'));
       expect(
@@ -294,10 +238,7 @@ void main() {
         of: find.byType(AppPage),
         matching: find.byType(SelectableText),
       );
-      expect(
-        tester.widget<SelectableText>(code).data,
-        'export default function Fitness() {}',
-      );
+      expect(tester.widget<SelectableText>(code).data, _fitness);
     },
   );
 }

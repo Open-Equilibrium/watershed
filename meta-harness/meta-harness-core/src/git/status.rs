@@ -1,9 +1,11 @@
+use std::collections::HashSet;
+
 use serde_json::{Value, json};
 use tokio::sync::mpsc;
 
 use super::read::{count, list, number, optional, optional_count, text, with};
 use super::{Git, next_event};
-use crate::host::each;
+use crate::diff::{DiffFile, DiffFiles, DiffSource, FileChange, FilePatch, known_files, readable};
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct LineCount {
@@ -143,30 +145,63 @@ impl Git {
         Ok(receiver)
     }
 
-    pub async fn branch_diff(
+    pub async fn diff_files(
         &self,
+        source: &DiffSource,
         ignore_whitespace: bool,
-        base_ref: Option<&str>,
-    ) -> Result<String, String> {
-        let source = json!({"sourceKind": "branch-range", "baseRef": base_ref});
-        self.review_diff(source, ignore_whitespace).await
+    ) -> Result<DiffFiles, String> {
+        let listed = with(asked(source)?, json!({"metadataOnly": true}));
+        let tracked = with(listed.clone(), json!({"trackedOnly": true}));
+        let mut whole = self.review(listed.clone(), ignore_whitespace).await?;
+        let mut left = READINGS;
+        let files = loop {
+            if !shown_only_in_part(&whole) {
+                break files(&whole);
+            }
+            let shown = known_files(whole["diff"].as_str().unwrap_or_default());
+            let shown = shown.into_iter().map(|(file, _)| file);
+            if left == 0 {
+                break shown.collect();
+            }
+            left -= 1;
+            let found = files(&self.review(tracked.clone(), ignore_whitespace).await?);
+            if !matches!(source, DiffSource::Commit(_)) {
+                let again = self.review(listed.clone(), ignore_whitespace).await?;
+                if again["diff"] != whole["diff"] {
+                    whole = again;
+                    continue;
+                }
+            }
+            let known: HashSet<String> = found.iter().map(|file| file.path.clone()).collect();
+            let new = shown.filter(|file| !known.contains(&file.path));
+            break found.iter().cloned().chain(new).collect();
+        };
+        Ok(DiffFiles {
+            files,
+            merge_base: optional(&whole["mergeBase"]),
+            incomplete: shown_only_in_part(&whole),
+        })
     }
 
-    pub async fn uncommitted_diff(&self, ignore_whitespace: bool) -> Result<String, String> {
-        let source = json!({"sourceKind": "working-tree"});
-        self.review_diff(source, ignore_whitespace).await
-    }
-
-    pub async fn commit_diff(
+    pub async fn file_patch(
         &self,
+        source: &DiffSource,
+        file: &DiffFile,
         ignore_whitespace: bool,
-        commit: &str,
-    ) -> Result<String, String> {
-        if !matches!(commit.len(), 7..=64) || !commit.bytes().all(|b| b.is_ascii_hexdigit()) {
-            return Err("This is not the ID of a commit.".to_owned());
-        }
-        self.review_diff(json!({"commitSha": commit}), ignore_whitespace)
-            .await
+    ) -> Result<FilePatch, String> {
+        readable(&file.path)?;
+        file.previous_path.as_deref().map_or(Ok(()), readable)?;
+        let kind = match source {
+            DiffSource::WorkingTree => "working-tree",
+            DiffSource::Branch { .. } => "branch-range",
+            DiffSource::Commit(_) => "commit",
+        };
+        let one = with(asked(source)?, json!({"file": file.asked(kind)}));
+        let read = self.review(one, ignore_whitespace).await?;
+        Ok(FilePatch::of(
+            read["diff"].as_str().unwrap_or_default(),
+            read["truncated"] == true,
+        ))
     }
 
     pub async fn branch_commits(&self, base_ref: Option<&str>) -> Result<BranchCommits, String> {
@@ -183,11 +218,46 @@ impl Git {
         })
     }
 
-    async fn review_diff(&self, source: Value, ignore_whitespace: bool) -> Result<String, String> {
+    async fn review(&self, source: Value, ignore_whitespace: bool) -> Result<Value, String> {
         let fields = with(source, json!({"ignoreWhitespace": ignore_whitespace}));
-        let result = self.call("review.getDiffPreview", fields).await?;
-        Ok(each(&result["sources"])
-            .filter_map(|source| source["diff"].as_str())
-            .collect())
+        let mut result = self.call("review.getDiffPreview", fields).await?;
+        Ok(result["sources"]
+            .get_mut(0)
+            .map_or(Value::Null, Value::take))
     }
+}
+
+const READINGS: usize = 3;
+
+fn shown_only_in_part(preview: &Value) -> bool {
+    preview["diff"].is_string() && !preview["files"].is_array()
+}
+
+fn files(preview: &Value) -> Vec<DiffFile> {
+    list(&preview["files"], |file| DiffFile {
+        path: text(&file["path"]),
+        previous_path: optional(&file["previousPath"]),
+        change: FileChange::of(&file["changeType"]),
+        added: count(&file["additions"]),
+        removed: count(&file["deletions"]),
+    })
+}
+
+fn asked(source: &DiffSource) -> Result<Value, String> {
+    Ok(match source {
+        DiffSource::WorkingTree => json!({"sourceKind": "working-tree"}),
+        DiffSource::Branch { base, merge_base } => {
+            let mut asked = json!({"sourceKind": "branch-range", "baseRef": base});
+            if let Some(merge_base) = merge_base {
+                asked["mergeBase"] = json!(merge_base);
+            }
+            asked
+        }
+        DiffSource::Commit(commit) => {
+            if !matches!(commit.len(), 7..=64) || !commit.bytes().all(|b| b.is_ascii_hexdigit()) {
+                return Err("This is not the ID of a commit.".to_owned());
+            }
+            json!({"commitSha": commit})
+        }
+    })
 }
