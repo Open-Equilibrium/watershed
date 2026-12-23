@@ -111,16 +111,15 @@ impl<S: Store> Workspace<S> {
             self.rollback();
             return Err(error);
         }
-        if matches!(mutation, Mutation::SetOutsideRow { .. })
-            && !(matches!(actor, Actor::Person(_)) && approver.is_none())
-        {
+        let by_person = matches!(actor, Actor::Person(_)) && approver.is_none();
+        if matches!(mutation, Mutation::SetOutsideRow { .. }) && !by_person {
             return Err(Error::NotAllowed);
         }
         let released = self.releasing(&mutation)?;
         let arming = self.arming(&actor, approver.as_ref(), &mutation)?;
         let id = ActionId::new()?;
         let leaving = self.leaving(&mutation);
-        let mut written = match self.write(&mutation) {
+        let mut written = match self.write(&mutation, by_person) {
             Ok(written) => written,
             Err(error) => {
                 self.rollback();
@@ -191,7 +190,7 @@ impl<S: Store> Workspace<S> {
             return Err(error);
         }
         self.record(action, &written.touched, Vec::new(), index)?;
-        let ran = self.run_fired(&actor, &fired, &id);
+        let ran = self.run_fired(&actor, &fired, &id, &mut written.changed);
         Ok(Applied {
             action: id,
             created: written.created,

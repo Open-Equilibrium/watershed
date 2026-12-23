@@ -35,26 +35,18 @@ impl Default for Trial {
 }
 
 impl Trial {
-    pub fn add(&mut self, own: &[usize], answers: &[Answer]) -> Result<(), Error> {
-        let mut given = Vec::new();
-        for answer in answers {
-            let chosen = best(&answer.percents);
-            given.push(chosen.map(|(at, percent)| (at, percent, answer.unsure)));
-        }
-        let given: Option<Vec<_>> = given.into_iter().collect();
-        let given = given.filter(|given| given.len() == own.len() && !own.is_empty());
-        let given =
-            given.ok_or_else(|| Error::Refused("the model gave no usable answer".into()))?;
+    pub fn add(&mut self, ask: &Ask, own: &[usize], answers: &[Answer]) -> Result<(), Error> {
+        ask.check(answers)?;
+        let given: Vec<_> = (answers.iter())
+            .filter_map(|answer| best(&answer.percents))
+            .collect();
         self.rows += 1;
         for count in &mut self.counts {
-            let fills = |(_, percent, unsure): &(usize, u8, Option<u8>)| {
-                count.limit.fills(*percent, *unsure)
-            };
+            let fills = |(_, percent): &(usize, u8)| count.limit.fills(*percent);
             if given.iter().any(fills) {
                 count.filled += 1;
             }
-            let wrong =
-                |(given, own): (&(usize, u8, Option<u8>), &usize)| fills(given) && given.0 != *own;
+            let wrong = |(given, own): (&(usize, u8), &usize)| fills(given) && given.0 != *own;
             if given.iter().zip(own).any(wrong) {
                 count.wrong += 1;
             }
@@ -79,7 +71,7 @@ impl<S: Store> Workspace<S> {
         let Some((_, own)) = sorted.into_iter().find(|(known, _)| known == row) else {
             return Ok(None);
         };
-        let asked = self.asked_about(table, row, fill, &fill.fill)?;
+        let asked = self.asked(table, row, fill, &fill.fill)?;
         Ok(Some((asked.ask, own)))
     }
 

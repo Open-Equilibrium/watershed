@@ -24,7 +24,7 @@ fn checked_icon(icon: &str) -> Result<&str, Error> {
 }
 
 impl<S: Store> Workspace<S> {
-    pub(crate) fn write(&mut self, mutation: &Mutation) -> Result<Written, Error> {
+    pub(crate) fn write(&mut self, mutation: &Mutation, by_person: bool) -> Result<Written, Error> {
         match mutation {
             Mutation::CreateArea { name, id } => self.write_create_area(name, id.as_ref()),
             Mutation::RenameArea { area, name } => self.write_rename_area(area, name),
@@ -492,14 +492,14 @@ impl<S: Store> Workspace<S> {
                 let row = database::add_row(doc, index, block, place.as_ref())?;
                 let mut written = table_changed(block, Some(Created::Row(row.clone())));
                 for (field, value) in cells {
-                    written.absorb(self.write_set_cell(block, &row, field, value)?);
+                    written.absorb(self.write_set_cell(block, &row, field, value, by_person)?);
                 }
                 Ok(written)
             }
             Mutation::SetCells { block, row, cells } => {
                 let mut written = table_changed(block, None);
                 for (field, value) in cells {
-                    written.absorb(self.write_set_cell(block, row, field, value)?);
+                    written.absorb(self.write_set_cell(block, row, field, value, by_person)?);
                 }
                 Ok(written)
             }
@@ -510,7 +510,7 @@ impl<S: Store> Workspace<S> {
                 group,
             } => {
                 if let Some((field, value)) = group {
-                    self.write_set_cell(block, row, field, value)?;
+                    self.write_set_cell(block, row, field, value, by_person)?;
                 }
                 let (doc, index) = self.table_index(block)?;
                 database::move_row(doc, index, block, row, place.as_ref())?;
@@ -527,14 +527,14 @@ impl<S: Store> Workspace<S> {
                 row,
                 field,
                 value,
-            } => self.write_set_cell(block, row, field, value),
+            } => self.write_set_cell(block, row, field, value, by_person),
             Mutation::SetFirstCell {
                 block,
                 row,
                 field,
                 kind,
                 value,
-            } => self.write_set_first_cell(block, row, field, *kind, value),
+            } => self.write_set_first_cell(block, row, field, (*kind, by_person), value),
             Mutation::RemoveView { page, view } => self.write_remove_views(page, view, view),
             Mutation::RemoveViews { page, first, last } => {
                 self.write_remove_views(page, first, last)

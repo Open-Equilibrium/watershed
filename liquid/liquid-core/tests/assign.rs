@@ -7,7 +7,7 @@ use liquid_core::{
     Access, AgentProfileId, AreaId, Assign, Assignee, Attention, AutomationId, AutomationSetup,
     BlockId,
     Cell::{self, *},
-    Created, Document, Error, FieldId, FieldKind as Kind, Found, Grant, GrantState, KeptKind,
+    Created, Document, Error, FieldId, FieldKind as Kind, Grant, GrantState, KeptKind,
     MAX_KEPT_ROWS, MemoryStore, ModelPick,
     Mutation::{self, *},
     NamedAgent, NewThread, OptionId, Order, Place, Purge, RoleId, RowId, StartState, Step, Store,
@@ -797,7 +797,12 @@ fn a_row_named_by_a_field_the_role_cannot_read_stays_unnamed() {
 
 fn everything_on(store: &mut MemoryStore) -> Vec<(String, String)> {
     let mut held = store.remembered_under("").unwrap();
-    for kind in [KeptKind::Start, KeptKind::Assigned, KeptKind::Armed] {
+    for kind in [
+        KeptKind::Start,
+        KeptKind::Run,
+        KeptKind::Assigned,
+        KeptKind::Armed,
+    ] {
         held.extend(store.kept_under(kind, "").unwrap());
     }
     held

@@ -13,6 +13,7 @@ use crate::model;
 use crate::role::Scope;
 use crate::step_condition::holds;
 use crate::store::Store;
+use crate::waiting_run::WaitingRun;
 use crate::workspace::Written;
 use crate::{
     Action, ActionId, Actor, AreaId, AutomationId, AutomationStep, BlockId, Broken, Cell, Changed,
@@ -160,13 +161,17 @@ pub(crate) enum Halt {
 
 #[derive(Clone, Default)]
 pub(crate) struct Course {
+    pub(crate) id: Option<String>,
     pub(crate) run: Option<ActionId>,
     pub(crate) from: usize,
     pub(crate) until: Option<usize>,
     pub(crate) cause: Option<ActionId>,
     pub(crate) test: bool,
     pub(crate) alone: bool,
-    pub(crate) once: bool,
+    pub(crate) question: u64,
+    pub(crate) open: Vec<FieldId>,
+    pub(crate) filled: Vec<FieldId>,
+    pub(crate) waited: Option<Box<WaitingRun>>,
 }
 
 pub(crate) struct Run<'a> {
@@ -181,6 +186,7 @@ pub(crate) struct Run<'a> {
     writes: Vec<crate::IndexWrite>,
     last: LastRun,
     filled: Option<Filled>,
+    open: Vec<FieldId>,
     pub(crate) skipped: Vec<Skipped>,
     pub(crate) waiting: Vec<(usize, Vec<FieldId>)>,
 }
@@ -210,6 +216,7 @@ impl<'a> Run<'a> {
                 ..earlier.unwrap_or_default()
             },
             filled: None,
+            open: course.open.clone(),
             skipped: Vec::new(),
             waiting: Vec::new(),
         }
@@ -926,11 +933,20 @@ impl<S: Store> Workspace<S> {
         actor: &Actor,
         fired: &[(Trigger, RowId)],
         cause: &ActionId,
+        changed: &mut Vec<Changed>,
     ) -> Vec<Ran> {
-        if !starts_automations(actor) {
-            return Vec::new();
+        let mut ran = Vec::new();
+        let person = starts_automations(actor);
+        let missed = match person {
+            true => self.go_on(fired, &mut ran).map(|()| false),
+            false => self.anything_waits(fired),
+        };
+        if missed.unwrap_or(true) {
+            changed.push(Changed::Asks);
         }
-        let mut ran = self.go_on(fired);
+        if !person {
+            return ran;
+        }
         for (trigger, row) in fired {
             ran.extend(self.run_triggered(trigger, row, Some(cause)));
         }
@@ -951,7 +967,7 @@ impl<S: Store> Workspace<S> {
                 continue;
             }
             match self.meets(&automation.setup, row) {
-                Ok(true) => ran.push(self.run(&automation, row, cause.cloned(), false)),
+                Ok(true) => ran.extend(self.run(&automation, row, cause.cloned(), false)),
                 Ok(false) => {}
                 Err(error) => ran.push(failed(&automation, error)),
             }
@@ -1070,7 +1086,10 @@ impl<S: Store> Workspace<S> {
         let (_, row) = self.test_row(&automation)?;
         let top = self.broken_condition(&automation);
         let stopped = self.stopped(&automation, None, top);
-        Ok(stopped.unwrap_or_else(|| self.run(&automation, &row, None, true)))
+        Ok(match stopped {
+            Some(stopped) => stopped,
+            None => joined(self.run(&automation, &row, None, true)),
+        })
     }
 
     pub fn test_without_agent(
@@ -1088,7 +1107,10 @@ impl<S: Store> Workspace<S> {
             alone: true,
             ..Course::default()
         };
-        Ok(stopped.unwrap_or_else(|| self.run_steps(&automation, &row, &course, Given::Nothing)))
+        Ok(match stopped {
+            Some(stopped) => stopped,
+            None => joined(self.begin(&automation, &row, &course)),
+        })
     }
 
     pub(crate) fn test_row(&mut self, automation: &Automation) -> Result<(BlockId, RowId), Error> {
@@ -1108,17 +1130,17 @@ impl<S: Store> Workspace<S> {
         row: &RowId,
         cause: Option<ActionId>,
         test: bool,
-    ) -> Ran {
+    ) -> Vec<Ran> {
         let steps = self.broken_step(automation);
         if let Some(stopped) = self.stopped(automation, cause.as_ref(), steps) {
-            return stopped;
+            return vec![stopped];
         }
         let course = Course {
             cause,
             test,
             ..Course::default()
         };
-        self.run_steps(automation, row, &course, Given::Nothing)
+        self.begin(automation, row, &course)
     }
 
     pub(crate) fn run_steps(
@@ -1154,7 +1176,14 @@ impl<S: Store> Workspace<S> {
         let place = (&table, row);
         let mut refused = None;
         let mut idle = false;
-        self.end_pause(automation, place);
+        let mut course = course.clone();
+        course.open.clone_from(&run.open);
+        if let Some(filled) = &run.filled {
+            course.filled.extend(filled.fields.iter().cloned());
+        }
+        if let Some(waited) = &course.waited {
+            self.pending.push(waited.removal());
+        }
         match halt {
             None => {}
             Some(Halt::Start(at)) => {
@@ -1164,7 +1193,6 @@ impl<S: Store> Workspace<S> {
                     .any(|step| matches!(step.act, Step::Fill(_)));
                 if !filled {
                     self.rollback();
-                    self.end_pause(automation, place);
                 }
                 let course = Course {
                     run: filled.then(|| first.clone()),
@@ -1192,14 +1220,14 @@ impl<S: Store> Workspace<S> {
                     from: at,
                     ..course.clone()
                 };
-                self.pause(automation, place, &course, &first, Vec::new())?;
+                self.wait(automation, place, &course, &first, Vec::new())?;
             }
             Some(Halt::Open(at, needs)) => {
                 let course = Course {
                     from: at,
                     ..course.clone()
                 };
-                self.pause(automation, place, &course, &first, needs)?;
+                self.wait(automation, place, &course, &first, needs)?;
             }
         }
         let mut ran = Ran {
@@ -1242,6 +1270,7 @@ impl<S: Store> Workspace<S> {
             writes,
             last,
             filled,
+            open,
             skipped,
             waiting,
         } = run;
@@ -1254,12 +1283,12 @@ impl<S: Store> Workspace<S> {
                 triggering.ok_or_else(|| Error::Refused("its row was deleted".into()))?;
             let started = matches!(step.act, Step::Assign(_)) && matches!(given, Given::Worker(_));
             if let Step::Fill(fill) = &step.act
-                && self.stop_waiting(&automation.id, (&table, row), Some(&fill.fill))?
+                && self.clear_waits(&automation.id, (&table, row), Some(&fill.fill))?
             {
                 touched.push(Document::Table(table.clone()));
                 changed.push(Changed::Table(table.clone()));
             }
-            let needs = self.still_open(automation, (&table, row), at)?;
+            let needs = self.still_open(step, (&table, row), open)?;
             if !needs.is_empty() && !started {
                 if matches!(given, Given::Plan) {
                     waiting.push((at + 1, needs));
@@ -1279,7 +1308,8 @@ impl<S: Store> Workspace<S> {
             }
             match &step.act {
                 Step::Set { field, value } => {
-                    self.write_set_cell(&table, row, field, value)?;
+                    self.write_set_cell(&table, row, field, value, false)?;
+                    open.retain(|open| open != field);
                     last.set += 1;
                     touched.push(Document::Table(table.clone()));
                     changed.push(Changed::Table(table.clone()));
@@ -1295,7 +1325,10 @@ impl<S: Store> Workspace<S> {
                                 triggering.get(from.as_str()).unwrap_or(&Cell::Empty)
                             }
                         };
-                        self.write_set_cell(to, &added, field, value)?;
+                        self.write_set_cell(to, &added, field, value, false)?;
+                    }
+                    if (cells.iter()).any(|(_, input)| matches!(input, CellInput::Trigger(_))) {
+                        self.keep_origin((&table, row), (to, &added))?;
                     }
                     last.added += 1;
                     touched.push(Document::Table(to.clone()));
@@ -1367,12 +1400,12 @@ impl<S: Store> Workspace<S> {
                     last.assigned += 1;
                 }
                 Step::Fill(fill) => {
-                    let open = self.empty_fields(&table, row, fill)?;
-                    if open.is_empty() {
+                    let empty = self.empty_fields(&table, row, fill)?;
+                    if empty.is_empty() {
                         continue;
                     }
                     match given {
-                        Given::Plan => self.mark_waiting(automation, &table, row, &open)?,
+                        Given::Plan => open.extend(empty),
                         Given::Answers(asked, answers) if at == from => {
                             let wrote = self.write_answers(
                                 automation,
@@ -1383,11 +1416,13 @@ impl<S: Store> Workspace<S> {
                             )?;
                             last.filled += wrote.fields.len();
                             last.unsure += wrote.open.len();
+                            open.retain(|open| !wrote.fields.contains(open));
+                            open.extend(wrote.open.iter().cloned());
                             *filled = Some(wrote);
                             touched.push(Document::Table(table.clone()));
                             changed.push(Changed::Table(table.clone()));
                         }
-                        _ => return Ok(Some(Halt::Ask(at, open))),
+                        _ => return Ok(Some(Halt::Ask(at, empty))),
                     }
                 }
             }
@@ -1531,6 +1566,14 @@ pub(crate) fn failed(automation: &Automation, error: Error) -> Ran {
         changed: Vec::new(),
         outcome: Err(error),
     }
+}
+
+fn joined(mut ran: Vec<Ran>) -> Ran {
+    let mut last = ran.remove(ran.len() - 1);
+    for earlier in ran {
+        last.changed.extend(earlier.changed);
+    }
+    last
 }
 
 fn starts_automations(actor: &Actor) -> bool {

@@ -332,7 +332,7 @@ impl<S: Store> Workspace<S> {
         block: &BlockId,
         row: &RowId,
         field: &FieldId,
-        kind: FieldKind,
+        kind: (FieldKind, bool),
         value: &Cell,
     ) -> Result<Written, Error> {
         let (doc, index) = self.table_index(block)?;
@@ -380,6 +380,7 @@ impl<S: Store> Workspace<S> {
         row: &RowId,
         field: &FieldId,
         value: &Cell,
+        by_person: bool,
     ) -> Result<Written, Error> {
         let sized;
         let value = match value {
@@ -408,7 +409,7 @@ impl<S: Store> Workspace<S> {
             }
         }
         let (doc, index) = self.table_index(block)?;
-        database::set_cell(doc, index, block, row, field, value)?;
+        database::set_cell(doc, index, block, row, field, value, by_person)?;
         Ok(table_changed(block, None))
     }
 

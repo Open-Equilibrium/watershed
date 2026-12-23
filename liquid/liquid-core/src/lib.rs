@@ -35,6 +35,7 @@ mod database;
 mod database_query;
 mod drawing;
 mod fill;
+mod fill_queue;
 mod fill_run;
 mod fill_trial;
 mod formula;
@@ -77,6 +78,7 @@ mod store;
 mod tab;
 mod text_diff;
 mod total;
+mod waiting_run;
 mod workspace;
 mod workspace_commit;
 pub use agent::{LIQUID_AI, OTHER_AGENTS, sensitive_kind};
@@ -142,7 +144,8 @@ pub use drawing::{
     MAX_ELEMENTS, MAX_POINTS, Pen, Shape,
 };
 pub use fill::{Fill, Filled, MAX_LIKE, Unsure};
-pub use fill_run::{AskState, Asking, MAX_FILLED_AT_ONCE, OpenRow, Waiting};
+pub use fill_queue::{Decided, Task, Work};
+pub use fill_run::{Asking, MAX_FAILURES, MAX_FILLED_AT_ONCE};
 pub use fill_trial::{MAX_TRIED, MIN_TRIED, Trial, TrialCount};
 pub use formula::{
     Failure, Formula, MAX_FORMULA, MAX_NESTING, MAX_TEXT, Operand, Reference, Resolve, Syntax,
@@ -200,6 +203,7 @@ pub use store::{
 };
 pub use tab::{Layout, MAX_TABS, Tab, TabSetup};
 pub use total::{FieldTotal, Total};
+pub use waiting_run::{AskState, OpenRow, Waiting};
 pub use workspace::{MAX_DEVICE_KEY, MAX_DEVICE_VALUE, MAX_DEVICE_VALUES, Workspace};
 pub use workspace_markdown::{
     Export, LeftOut, MarkdownFile, MarkdownImage, PAGE_LINK, SOURCE_LINK, SourceLink,

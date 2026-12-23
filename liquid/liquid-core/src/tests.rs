@@ -74,6 +74,7 @@ fn text_of<S: Store>(
     Some(lines.join("\n"))
 }
 
+mod fill_model;
 mod start;
 
 #[derive(Default)]
@@ -234,6 +235,9 @@ impl Store for Flaky {
         kind: crate::KeptKind,
         prefix: &str,
     ) -> Result<Vec<(String, String)>, Error> {
+        if self.device_failing {
+            return Err(Error::Storage("disk full".into()));
+        }
         self.inner.kept_under(kind, prefix)
     }
 

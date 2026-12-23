@@ -1,10 +1,10 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use automerge::transaction::Transactable;
 use automerge::{AutoCommit, ObjId, ObjType, ReadDoc, ScalarValue, Value};
 use serde::{Deserialize, Serialize};
 
-use crate::ai_mark::{AiMark, MARK, MarkState, mark_key};
+use crate::ai_mark::{AiMark, MARK, MarkState, NOT_SORTED, mark_key, not_sorted_key};
 use crate::model::{self, BLOCKS, KIND, NAME, SORT};
 use crate::outside_row::{Outside, OutsideState};
 use crate::{BlockId, Cell, Error, FieldId, FieldKind, OptionId, Place, RowId};
@@ -126,6 +126,7 @@ pub(crate) struct Indexed {
     pub(crate) cells: HashMap<String, Cell>,
     pub(crate) marks: HashMap<String, AiMark>,
     pub(crate) outside: Option<OutsideState>,
+    pub(crate) not_sorted: HashSet<String>,
 }
 
 impl Index {
@@ -146,6 +147,7 @@ impl Index {
                     sort: row.sort().unwrap_or_default().to_string(),
                     id: RowId::stored(&row.id),
                     outside: outside_state(&row),
+                    not_sorted: not_sorted(&row),
                     cells,
                     marks,
                 }
@@ -169,6 +171,11 @@ impl Index {
 
     pub(crate) fn marks(&self, row: &RowId) -> Option<&HashMap<String, AiMark>> {
         Some(&self.rows[*self.positions.get(row)?].marks)
+    }
+
+    pub(crate) fn chosen_by_person(&self, row: &RowId, field: &FieldId) -> bool {
+        let at = self.positions.get(row);
+        at.is_some_and(|at| self.rows[*at].chosen_by_person(field).is_some())
     }
 
     pub(crate) fn outside(&self, row: &RowId) -> Option<OutsideState> {
@@ -207,6 +214,7 @@ impl Index {
                 cells: HashMap::new(),
                 marks: HashMap::new(),
                 outside: None,
+                not_sorted: HashSet::new(),
             },
         );
         self.reposition(index);
@@ -242,15 +250,15 @@ impl Index {
             self.reposition(index);
         }
     }
-
-    fn set(&mut self, row: &RowId, field: &FieldId, cell: &Cell) {
-        if let Some(&index) = self.positions.get(row) {
-            self.rows[index].set(field, cell.clone());
-        }
-    }
 }
 
 impl Indexed {
+    pub(crate) fn chosen_by_person(&self, field: &FieldId) -> Option<&Cell> {
+        let field = field.as_str();
+        let own = !self.marks.contains_key(field) && !self.not_sorted.contains(field);
+        self.cells.get(field).filter(|_| own)
+    }
+
     fn set(&mut self, field: &FieldId, value: Cell) {
         self.marks.remove(field.as_str());
         if value == Cell::Empty {
@@ -474,7 +482,7 @@ pub(crate) fn set_kind(
     let key = field_id.as_str();
     let mut fresh = Vec::new();
     if to == FieldKind::Select {
-        let mut seen = std::collections::HashSet::new();
+        let mut seen = HashSet::new();
         for cell in index.rows.iter().filter_map(|row| row.cells.get(key)) {
             let name = display(cell, &names);
             if !name.is_empty() && !by_name.contains_key(&name) && seen.insert(name.clone()) {
@@ -630,7 +638,7 @@ pub(crate) fn remove_option(
         .map(|(row, _)| row.clone())
         .collect();
     for row in holders {
-        set_cell(doc, index, block, &row, field_id, &Cell::Empty)?;
+        set_cell(doc, index, block, &row, field_id, &Cell::Empty, false)?;
     }
     model::mark_deleted(doc, &option_entry)
 }
@@ -785,9 +793,10 @@ pub(crate) fn set_cell(
     row_id: &RowId,
     field_id: &FieldId,
     value: &Cell,
+    by_person: bool,
 ) -> Result<(), Error> {
     check_cell(doc, block, field_id, value)?;
-    write_cell(doc, index, block, row_id, field_id, value)
+    write_cell(doc, index, block, row_id, field_id, value, by_person)
 }
 
 pub(crate) fn set_worker(
@@ -802,7 +811,7 @@ pub(crate) fn set_worker(
         return Err(Error::WrongKind);
     }
     let cell = Cell::Agent(Box::new(worker.clone()));
-    write_cell(doc, index, block, row_id, field_id, &cell)
+    write_cell(doc, index, block, row_id, field_id, &cell, false)
 }
 
 fn write_cell(
@@ -812,12 +821,9 @@ fn write_cell(
     row_id: &RowId,
     field_id: &FieldId,
     value: &Cell,
+    by_person: bool,
 ) -> Result<(), Error> {
     let entry = row(doc, block, row_id)?;
-    let mark = mark_key(field_id);
-    if doc.get(&entry, &mark)?.is_some() {
-        doc.delete(&entry, &mark)?;
-    }
     let cells = map(doc, &entry, CELLS)?;
     let stored = match value {
         Cell::Number(number) => Cell::Number(*number + 0.0),
@@ -826,7 +832,33 @@ fn write_cell(
         value => value.clone(),
     };
     put_cell(doc, &cells, field_id.as_str(), &stored)?;
-    index.set(row_id, field_id, &stored);
+    let Some(&at) = index.positions.get(row_id) else {
+        return Ok(());
+    };
+    let known = &mut index.rows[at];
+    let field = field_id.as_str();
+    let same = match &stored {
+        Cell::Empty => !known.cells.contains_key(field),
+        stored => known.cells.get(field) == Some(stored),
+    };
+    if same && !by_person {
+        return Ok(());
+    }
+    drop_key(doc, &entry, &mark_key(field_id))?;
+    if !by_person && matches!(stored, Cell::Select(_) | Cell::Checkbox(_)) {
+        doc.put(&entry, not_sorted_key(field_id), "1")?;
+        known.not_sorted.insert(field.to_owned());
+    } else if known.not_sorted.remove(field) {
+        drop_key(doc, &entry, &not_sorted_key(field_id))?;
+    }
+    known.set(field_id, stored);
+    Ok(())
+}
+
+fn drop_key(doc: &mut AutoCommit, entry: &ObjId, key: &str) -> Result<(), Error> {
+    if doc.get(entry, key)?.is_some() {
+        doc.delete(entry, key)?;
+    }
     Ok(())
 }
 
@@ -859,6 +891,35 @@ pub(crate) fn set_mark(
     Ok(())
 }
 
+pub(crate) fn drop_revived_waits(
+    restored: &mut AutoCommit,
+    current: &AutoCommit,
+    block: &BlockId,
+) -> Result<(), Error> {
+    let Ok(table) = entry(restored, block) else {
+        return Ok(());
+    };
+    let rows = map(restored, &table, ROWS)?;
+    for listed in model::sorted_in(restored, &rows) {
+        let id = RowId::stored(&listed.id);
+        let now = row(current, block, &id).ok();
+        let row = row(restored, block, &id)?;
+        for (field, stored) in listed.under(MARK) {
+            let key = format!("{MARK}{field}");
+            let stays = now
+                .as_ref()
+                .and_then(|now| model::string(current, now, &key));
+            let mark = serde_json::from_str::<AiMark>(stored);
+            if mark.is_ok_and(|mark| matches!(mark.state, MarkState::Waits { .. }))
+                && stays.as_deref() != Some(stored)
+            {
+                restored.delete(&row, key)?;
+            }
+        }
+    }
+    Ok(())
+}
+
 pub(crate) fn clear_mark(
     doc: &mut AutoCommit,
     index: &mut Index,
@@ -880,7 +941,7 @@ pub(crate) fn set_first_cell(
     block: &BlockId,
     row_id: &RowId,
     field_id: &FieldId,
-    kind: FieldKind,
+    (kind, by_person): (FieldKind, bool),
     value: &Cell,
 ) -> Result<(), Error> {
     let (_, from) = field(doc, block, field_id)?;
@@ -894,7 +955,7 @@ pub(crate) fn set_first_cell(
         return Err(Error::WrongKind);
     }
     set_kind(doc, index, block, field_id, kind)?;
-    set_cell(doc, index, block, row_id, field_id, value)
+    set_cell(doc, index, block, row_id, field_id, value, by_person)
 }
 
 fn put_cell(doc: &mut AutoCommit, cells: &ObjId, field: &str, value: &Cell) -> Result<(), Error> {
@@ -1001,6 +1062,12 @@ pub(crate) fn copy(
         for (field, mark) in marks.iter().filter(|(_, mark)| !mark.open()) {
             put_mark(to, &entry, &FieldId::stored(field), mark)?;
         }
+        for (field, stored) in row.under(NOT_SORTED) {
+            to.put(&entry, not_sorted_key(&FieldId::stored(field)), stored)?;
+        }
+        if let Some(outside) = row.get(OUTSIDE) {
+            to.put(&entry, OUTSIDE, outside)?;
+        }
     }
     Ok(())
 }
@@ -1057,11 +1124,23 @@ fn fields_entry(doc: &AutoCommit, entry: &ObjId, field: &str) -> Option<ObjId> {
     model::child(doc, &model::child(doc, entry, FIELDS)?, field)
 }
 
+fn not_sorted(row: &model::Entry) -> HashSet<String> {
+    let fields = row.under(NOT_SORTED);
+    fields.map(|(field, _)| field.to_owned()).collect()
+}
+
+fn held_cells(stored: &str) -> Option<Vec<(FieldId, Cell)>> {
+    serde_json::from_str(stored).ok()
+}
+
 fn outside_state(row: &model::Entry) -> Option<OutsideState> {
     let stored = row.get(OUTSIDE);
     let read = stored.and_then(|stored| serde_json::from_str::<Outside>(stored).ok());
-    match (row.get(HELD).is_some(), read.map(|outside| outside.state)) {
-        (true, Some(OutsideState::Unchecked)) => Some(OutsideState::Unchecked),
+    let held = row.get(HELD);
+    match (held.is_some(), read.map(|outside| outside.state)) {
+        (true, Some(OutsideState::Unchecked)) if held.and_then(held_cells).is_some() => {
+            Some(OutsideState::Unchecked)
+        }
         (true, _) => Some(OutsideState::Held),
         (false, Some(OutsideState::Passed)) => Some(OutsideState::Passed),
         (false, _) => stored.map(|_| OutsideState::LetThrough),
@@ -1074,7 +1153,7 @@ pub(crate) fn held(doc: &AutoCommit, block: &BlockId, row_id: &RowId) -> Result<
     let entry = row(doc, block, row_id)?;
     let stored = |key| model::string(doc, &entry, key);
     let outside = stored(OUTSIDE).and_then(|stored| serde_json::from_str(&stored).ok());
-    let cells = stored(HELD).and_then(|stored| serde_json::from_str(&stored).ok());
+    let cells = stored(HELD).and_then(|stored| held_cells(&stored));
     Ok((outside, cells))
 }
 

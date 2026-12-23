@@ -1,7 +1,8 @@
 use serde::{Deserialize, Serialize};
 
 use crate::ai_mark::{AiMark, Chance, Choice, MarkState};
-use crate::automation::{MAX_AUTOMATION_TEXT, field_text};
+use crate::assign::digest;
+use crate::automation::{MAX_AUTOMATION_TEXT, encode, field_text};
 use crate::local_model::{Answer, Ask, Example, Question};
 use crate::proposal::now_ms;
 use crate::skipped_step::field_names;
@@ -26,13 +27,13 @@ pub enum Unsure {
 impl Unsure {
     pub const ALL: [Self; 3] = [Self::FillAll, Self::Below60, Self::Below90];
 
-    pub(crate) fn fills(self, percent: u8, unsure: Option<u8>) -> bool {
-        let least = match self {
-            Self::FillAll => return true,
-            Self::Below60 => 60,
-            Self::Below90 => 90,
-        };
-        percent >= least && unsure.is_none_or(|unsure| percent > unsure)
+    pub(crate) fn fills(self, percent: u8) -> bool {
+        percent
+            >= match self {
+                Self::FillAll => 0,
+                Self::Below60 => 60,
+                Self::Below90 => 90,
+            }
     }
 }
 
@@ -63,20 +64,8 @@ pub(crate) struct Asked {
 }
 
 impl Asked {
-    pub(crate) fn same_question(&self, other: &Self) -> bool {
-        self.fields == other.fields
-            && self.ask.row == other.ask.row
-            && self.ask.instruction == other.ask.instruction
-            && self.ask.questions == other.ask.questions
-    }
-
-    pub(crate) fn fits(&self, answers: &[Answer]) -> bool {
-        answers.len() == self.fields.len()
-            && answers.iter().zip(&self.fields).all(|(answer, field)| {
-                answer.percents.len() == field.1.len()
-                    && answer.percents.iter().all(|percent| *percent <= 100)
-                    && answer.unsure.is_none_or(|percent| percent <= 100)
-            })
+    pub(crate) fn print(&self) -> Result<String, Error> {
+        Ok(digest(&encode(&(&self.ask, &self.fields))?))
     }
 }
 
@@ -127,7 +116,7 @@ impl Fill {
             })
             .collect();
         let sure = best(&answer.percents)
-            .filter(|(_, percent)| self.unsure.fills(*percent, answer.unsure))
+            .filter(|(_, percent)| self.unsure.fills(*percent))
             .and_then(|(at, _)| choices.get(at));
         let state = match sure {
             Some(choice) => MarkState::Filled(choice.clone()),
@@ -231,19 +220,6 @@ impl<S: Store> Workspace<S> {
         table: &BlockId,
         row: &RowId,
         fill: &Fill,
-    ) -> Result<Option<Asked>, Error> {
-        let open = self.empty_fields(table, row, fill)?;
-        match open.is_empty() {
-            true => Ok(None),
-            false => self.asked_about(table, row, fill, &open).map(Some),
-        }
-    }
-
-    pub(crate) fn asked_about(
-        &mut self,
-        table: &BlockId,
-        row: &RowId,
-        fill: &Fill,
         about: &[FieldId],
     ) -> Result<Asked, Error> {
         let database = self.database(table)?.ok_or(Error::NotFound)?;
@@ -282,10 +258,7 @@ impl<S: Store> Workspace<S> {
                 return None;
             }
             let of = |(field, choices): &(FieldId, Vec<Choice>)| {
-                if row.marks.contains_key(field.as_str()) {
-                    return None;
-                }
-                let cell = row.cells.get(field.as_str())?;
+                let cell = row.chosen_by_person(field)?;
                 choices.iter().position(|choice| choice.cell() == *cell)
             };
             fields.iter().map(of).collect::<Option<Vec<usize>>>()
@@ -378,7 +351,7 @@ impl<S: Store> Workspace<S> {
             match &state {
                 MarkState::Filled(choice) => {
                     let value: Cell = choice.cell();
-                    self.write_set_cell(table, row, field, &value)?;
+                    self.write_set_cell(table, row, field, &value, false)?;
                     filled.fields.push(field.clone());
                 }
                 _ => filled.open.push(field.clone()),

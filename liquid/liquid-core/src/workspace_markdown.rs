@@ -221,7 +221,7 @@ impl<S: Store> Workspace<S> {
         mutation: &Mutation,
         written: &mut Written,
     ) -> Result<Option<Created>, Error> {
-        let mut done = self.write(mutation)?;
+        let mut done = self.write(mutation, false)?;
         for (document, doc) in done.new.drain(..) {
             self.docs.insert(document, Loaded::new(doc, 0));
         }

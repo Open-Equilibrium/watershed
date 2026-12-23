@@ -1,532 +1,310 @@
-use serde::{Deserialize, Serialize};
+use std::collections::{HashMap, HashSet};
 
 use crate::ai_mark::MarkState;
-use crate::assign::{fingerprint, known};
-use crate::automation::{Course, Given, Told, encode};
-use crate::fill::{Asked, Fill};
+use crate::assign::known;
+use crate::automation::{Course, Given, Told, failed};
+use crate::fill::Asked;
 use crate::local_model::{Answer, Ask};
 use crate::proposal::now_ms;
 use crate::start::interrupted;
 use crate::step_condition::reads;
-use crate::store::{Store, Write};
+use crate::store::Store;
+use crate::waiting_run::{Stage, WaitingRun, fill_at};
 use crate::{
-    ActionId, Actor, Automation, AutomationId, BlockId, Changed, Document, Error, FieldId,
-    Permission, Ran, RoleId, RowId, Step, Trigger, Workspace,
+    ActionId, Actor, Automation, AutomationId, AutomationStep, BlockId, Changed, Document, Error,
+    FieldId, Permission, Ran, RowId, Trigger, Workspace,
 };
 
-pub(crate) const PAUSED: &str = "paused ";
 pub const MAX_FILLED_AT_ONCE: usize = 1_000;
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum AskState {
-    Unconfirmed,
-    Ready,
-    Over,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Waiting {
-    pub id: String,
-    pub automation: AutomationId,
-    pub name: String,
-    pub table: BlockId,
-    pub row: RowId,
-    pub title: String,
-    pub at: i64,
-    pub state: AskState,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct OpenRow {
-    pub automation: AutomationId,
-    pub table: BlockId,
-    pub row: RowId,
-    pub needs: Vec<FieldId>,
-}
+pub const MAX_FAILURES: u32 = 3;
+const MAX_REASON: usize = 500;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Asking {
-    Ask(Ask),
+    Ask(u64, Ask),
     Ran(Box<Ran>),
     Gone,
 }
 
-#[derive(Clone, Serialize, Deserialize)]
-struct Paused {
-    id: String,
-    at: i64,
-    run: ActionId,
-    automation: AutomationId,
-    role: RoleId,
-    name: String,
-    setup: String,
-    test: bool,
-    alone: bool,
-    table: BlockId,
-    row: RowId,
-    cause: Option<ActionId>,
-    next: usize,
-    until: Option<usize>,
-    needs: Vec<FieldId>,
-    confirmed: bool,
-    #[serde(default)]
-    once: bool,
-}
-
-impl Paused {
-    fn key(&self) -> String {
-        key(&self.automation, (&self.table, &self.row))
-    }
-
-    fn write(&self) -> Result<Write, Error> {
-        Ok(Write::Remember {
-            key: self.key(),
-            value: Some(encode(self)?),
-        })
-    }
-
-    fn removal(&self) -> Write {
-        Write::Remember {
-            key: self.key(),
-            value: None,
-        }
-    }
-
-    fn course(&self) -> Course {
-        Course {
-            run: Some(self.run.clone()),
-            from: self.next,
-            until: self.until,
-            cause: self.cause.clone(),
-            test: self.test,
-            alone: self.alone,
-            once: self.once,
-        }
-    }
-
-    fn place(&self) -> (&BlockId, &RowId) {
-        (&self.table, &self.row)
-    }
-}
-
-fn key(automation: &AutomationId, (table, row): (&BlockId, &RowId)) -> String {
-    format!("{PAUSED}{table} {row} {automation}")
-}
-
-fn fill_at(automation: &Automation, at: usize) -> Option<&Fill> {
-    match &automation.setup.steps.get(at)?.act {
-        Step::Fill(fill) => Some(fill),
-        _ => None,
-    }
+enum Way {
+    Free(Option<Box<Ran>>),
+    Assigning,
+    Waiting,
 }
 
 impl<S: Store> Workspace<S> {
-    pub fn set_computer(&mut self, name: &str) {
-        name.clone_into(&mut self.computer);
-    }
-
-    fn paused_under(&mut self, prefix: &str) -> Result<Vec<Paused>, Error> {
-        let stored = self.store.remembered_under(prefix)?;
-        Ok(stored
-            .iter()
-            .filter_map(|(_, stored)| serde_json::from_str(stored).ok())
-            .collect())
-    }
-
-    fn paused(&mut self, id: &str) -> Result<Option<Paused>, Error> {
-        let mut kept = self.paused_under(PAUSED)?.into_iter();
-        Ok(kept.find(|paused| paused.id == id && paused.needs.is_empty()))
-    }
-
-    pub(crate) fn end_pause(&mut self, automation: &Automation, place: (&BlockId, &RowId)) {
-        if automation.setup.fills() {
-            self.pending.push(Write::Remember {
-                key: key(&automation.id, place),
-                value: None,
-            });
-        }
-    }
-
-    pub(crate) fn pause(
-        &mut self,
-        automation: &Automation,
-        (table, row): (&BlockId, &RowId),
-        course: &Course,
-        run: &ActionId,
-        needs: Vec<FieldId>,
-    ) -> Result<(), Error> {
-        let paused = Paused {
-            id: ActionId::new()?.to_string(),
-            at: now_ms(),
-            run: run.clone(),
-            automation: automation.id.clone(),
-            role: automation.role.clone(),
-            name: automation.setup.name.clone(),
-            setup: fingerprint(automation)?,
-            test: course.test,
-            alone: course.alone,
-            table: table.clone(),
-            row: row.clone(),
-            cause: course.cause.clone(),
-            next: course.from,
-            until: course.until,
-            needs,
-            confirmed: course.test || course.run.is_some(),
-            once: course.once,
-        };
-        self.pending.push(paused.write()?);
-        Ok(())
-    }
-
     pub(crate) fn still_open(
         &mut self,
-        automation: &Automation,
+        step: &AutomationStep,
         (table, row): (&BlockId, &RowId),
-        at: usize,
+        open: &[FieldId],
     ) -> Result<Vec<FieldId>, Error> {
-        let step = &automation.setup.steps[at];
+        if open.is_empty() {
+            return Ok(Vec::new());
+        }
         let mut used = reads(&step.act);
         used.extend(step.only_if.iter().map(|condition| condition.field.clone()));
-        let earlier = (0..at).filter_map(|at| fill_at(automation, at));
-        let mut filled: Vec<FieldId> = earlier.flat_map(|fill| fill.fill.clone()).collect();
-        filled.retain(|field| used.contains(field));
-        filled.dedup();
-        if filled.is_empty() {
-            return Ok(filled);
-        }
         let (_, index) = self.database_index(table)?;
-        let marks = index.marks(row).ok_or(Error::NotFound)?;
-        filled.retain(|field| {
-            let mark = marks.get(field.as_str());
-            mark.is_some_and(|mark| mark.open() && mark.automation == automation.id)
-        });
-        Ok(filled)
+        index.cells(row).ok_or(Error::NotFound)?;
+        let mut needs = open.to_vec();
+        needs.retain(|field| used.contains(field) && !index.chosen_by_person(row, field));
+        Ok(needs)
     }
 
-    fn waiting_fields(
-        &mut self,
-        automation: &AutomationId,
-        (table, row): (&BlockId, &RowId),
-    ) -> Result<Vec<FieldId>, Error> {
-        let found = known(self.table_index(table))?;
-        let marks = found.and_then(|(_, index)| index.marks(row));
-        let waits = marks.into_iter().flatten().filter(|(_, mark)| {
-            mark.automation == *automation && matches!(mark.state, MarkState::Waits { .. })
-        });
-        Ok(waits.map(|(field, _)| FieldId::stored(field)).collect())
+    fn ended(&mut self, run: &WaitingRun, outcome: Result<(), Error>) -> Result<Ran, Error> {
+        self.ended_all(std::slice::from_ref(run), outcome)
     }
 
-    pub(crate) fn stop_waiting(
-        &mut self,
-        automation: &AutomationId,
-        place: (&BlockId, &RowId),
-        only: Option<&[FieldId]>,
-    ) -> Result<bool, Error> {
-        let mut fields = self.waiting_fields(automation, place)?;
-        fields.retain(|field| only.is_none_or(|only| only.contains(field)));
-        for field in &fields {
-            let (doc, index) = self.database_index(place.0)?;
-            crate::database::clear_mark(doc, index, place.0, place.1, field)?;
-        }
-        Ok(!fields.is_empty())
-    }
-
-    fn end(&mut self, paused: &Paused) -> Result<Vec<Changed>, Error> {
-        self.pending.push(paused.removal());
-        if !self.stop_waiting(&paused.automation, paused.place(), None)? {
-            let writes = std::mem::take(&mut self.pending);
-            self.store.migrate(&writes)?;
-            return Ok(vec![Changed::Asks]);
-        }
-        let told = Told {
-            cause: paused.cause.clone(),
-            run: Some(paused.run.clone()),
-            ..Told::default()
-        };
-        let role = Permission::Role(paused.role.clone());
-        let touched = vec![Document::Table(paused.table.clone())];
-        self.record_run(&paused.automation, role, touched, Vec::new(), told)?;
-        Ok(vec![Changed::Table(paused.table.clone()), Changed::Asks])
-    }
-
-    fn ended(&mut self, paused: &Paused, outcome: Result<(), Error>) -> Result<Ran, Error> {
-        let changed = self.end(paused).inspect_err(|_| self.rollback())?;
+    fn ended_all(&mut self, runs: &[WaitingRun], outcome: Result<(), Error>) -> Result<Ran, Error> {
         Ok(Ran {
-            automation: paused.automation.clone(),
-            name: paused.name.clone(),
+            automation: runs[0].automation.clone(),
+            name: runs[0].name.clone(),
             notices: Vec::new(),
-            changed,
+            changed: self.end_runs(runs)?,
             outcome: outcome.map(|()| None),
         })
     }
 
-    fn row_exists(&mut self, (table, row): (&BlockId, &RowId)) -> Result<bool, Error> {
-        let found = known(self.table_index(table))?;
-        Ok(found.is_some_and(|(_, index)| index.cells(row).is_some()))
-    }
-
-    fn state_of(&mut self, paused: &Paused) -> Result<Option<AskState>, Error> {
-        let Some(automation) = known(self.automation(&paused.automation))? else {
-            return Ok(Some(AskState::Over));
+    fn end_changed(&mut self, run: &WaitingRun) -> Result<Ran, Error> {
+        let mut same = self.waiting_runs("")?;
+        same.retain(|known| known.automation == run.automation && known.setup == run.setup);
+        let name = &run.name;
+        let told = match same.len() {
+            1 => {
+                let title = known(self.title_for(&run.role, &run.table, &run.row))?;
+                let title = title.filter(|title| !title.is_empty());
+                let row = title.map_or("a row".into(), |title| format!("“{title}”"));
+                format!("“{name}” was changed while {row} waited for AI, so AI left it as it was")
+            }
+            rows => format!(
+                "“{name}” was changed while {rows} rows waited for AI, so AI left them as they were"
+            ),
         };
-        let Some(fill) = fill_at(&automation, paused.next) else {
-            return Ok(Some(AskState::Over));
+        self.ended_all(&same, Err(Error::Refused(told)))
+    }
+
+    pub fn ask(&mut self, id: &str) -> Result<Asking, Error> {
+        match self.waiting_run(id)? {
+            Some(run) => self.take_up(&run),
+            None => Ok(Asking::Gone),
+        }
+    }
+
+    pub(crate) fn take_up(&mut self, run: &WaitingRun) -> Result<Asking, Error> {
+        let ran = |ran| Ok(Asking::Ran(Box::new(ran)));
+        let approved = self.approved(&run.automation)?;
+        match self.stage(run, approved.as_ref())? {
+            Stage::Changed => return ran(self.end_changed(run)?),
+            Stage::Over => return ran(self.ended(run, Ok(()))?),
+            Stage::GoesOn | Stage::Asks => {}
+            _ => return Ok(Asking::Gone),
+        }
+        let automation = approved.ok_or(Error::NotFound)?.automation;
+        if let Some(stopped) = self.unusable(&automation, run)? {
+            return ran(stopped);
+        }
+        let Some(asked) = self.question(&automation, run)? else {
+            return ran(self.resume(&automation, run, Given::Nothing)?);
         };
-        if !self.row_exists(paused.place())? || self.withheld(&paused.table, &paused.row)? {
-            return Ok(Some(AskState::Over));
+        let print = asked.print()?;
+        let mut number = run.question;
+        if run.asked.as_ref() != Some(&print) {
+            let mut run = run.clone();
+            number += 1;
+            run.question = number;
+            run.asked = Some(print);
+            self.store.migrate(&[run.write()?])?;
         }
-        let open = self.empty_fields(&paused.table, &paused.row, fill)?;
-        let waits = self.waiting_fields(&automation.id, paused.place())?;
-        if !open.is_empty() && !open.iter().any(|field| waits.contains(field)) {
-            return Ok(Some(AskState::Over));
-        }
-        if !automation.on && !paused.test && !paused.once {
-            return Ok(None);
-        }
-        Ok(Some(match paused.confirmed {
-            true => AskState::Ready,
-            false => AskState::Unconfirmed,
-        }))
-    }
-
-    pub fn asks(&mut self) -> Result<Vec<Waiting>, Error> {
-        let mut found = Vec::new();
-        for paused in self.paused_under(PAUSED)? {
-            if !paused.needs.is_empty() {
-                continue;
-            }
-            let Some(state) = self.state_of(&paused)? else {
-                continue;
-            };
-            let title = known(self.title_for(&paused.role, &paused.table, &paused.row))?;
-            found.push(Waiting {
-                id: paused.id,
-                automation: paused.automation,
-                name: paused.name,
-                table: paused.table,
-                row: paused.row,
-                title: title.unwrap_or_default(),
-                at: paused.at,
-                state,
-            });
-        }
-        found.sort_by_key(|waiting| waiting.at);
-        Ok(found)
-    }
-
-    pub fn open_rows(&mut self) -> Result<Vec<OpenRow>, Error> {
-        let mut found = Vec::new();
-        for paused in self.paused_under(PAUSED)? {
-            let marks = known(self.table_index(&paused.table))?
-                .and_then(|(_, index)| index.marks(&paused.row));
-            let mut needs = paused.needs;
-            needs.retain(|field| {
-                let mark = marks.and_then(|marks| marks.get(field.as_str()));
-                mark.is_some_and(|mark| mark.state == MarkState::Unsure)
-            });
-            if !needs.is_empty() {
-                found.push(OpenRow {
-                    automation: paused.automation,
-                    table: paused.table,
-                    row: paused.row,
-                    needs,
-                });
-            }
-        }
-        Ok(found)
-    }
-
-    pub fn confirm_asks(
-        &mut self,
-        confirmed: &[String],
-        declined: &[String],
-    ) -> Result<Vec<Changed>, Error> {
-        let mut writes = Vec::new();
-        let mut changed = Vec::new();
-        for mut paused in self.paused_under(PAUSED)? {
-            if !paused.needs.is_empty() {
-                continue;
-            }
-            if declined.contains(&paused.id) {
-                changed.extend(self.end(&paused).inspect_err(|_| self.rollback())?);
-            } else if !paused.confirmed && confirmed.contains(&paused.id) {
-                paused.confirmed = true;
-                writes.push(paused.write()?);
-            }
-        }
-        self.store.migrate(&writes)?;
-        changed.dedup();
-        Ok(changed)
+        Ok(Asking::Ask(number, asked.ask))
     }
 
     fn question(
         &mut self,
         automation: &Automation,
-        paused: &Paused,
+        run: &WaitingRun,
     ) -> Result<Option<Asked>, Error> {
-        let step = &automation.setup.steps[paused.next];
-        let Step::Fill(fill) = &step.act else {
+        let fill = fill_at(automation, run.next).filter(|_| run.needs.is_empty());
+        let Some(fill) = fill else {
             return Ok(None);
         };
-        if self
-            .unmet(&paused.table, &paused.row, &step.only_if)?
-            .is_some()
-        {
+        let open = self.empty_fields(&run.table, &run.row, fill)?;
+        let only_if = &automation.setup.steps[run.next].only_if;
+        if open.is_empty() || self.unmet(&run.table, &run.row, only_if)?.is_some() {
             return Ok(None);
         }
-        self.asked(&paused.table, &paused.row, fill)
+        self.asked(&run.table, &run.row, fill, &open).map(Some)
     }
 
-    pub fn ask(&mut self, id: &str) -> Result<Asking, Error> {
-        self.asking.remove(id);
-        let Some(paused) = self.paused(id)? else {
-            return Ok(Asking::Gone);
-        };
-        match self.state_of(&paused)? {
-            Some(AskState::Ready) => {}
-            Some(AskState::Over) => {
-                return Ok(Asking::Ran(Box::new(self.ended(&paused, Ok(()))?)));
-            }
-            Some(AskState::Unconfirmed) | None => return Ok(Asking::Gone),
+    fn unusable(
+        &mut self,
+        automation: &Automation,
+        run: &WaitingRun,
+    ) -> Result<Option<Ran>, Error> {
+        if self.reverted(&run.first)? {
+            return Ok(Some(self.ended(run, Ok(()))?));
         }
-        let automation = self.automation(&paused.automation)?;
-        if let Some(stopped) = self.unusable(&automation, &paused)? {
-            return Ok(Asking::Ran(Box::new(stopped)));
-        }
-        let Some(asked) = self.question(&automation, &paused)? else {
-            let ran = self.resume(&automation, &paused, Given::Nothing)?;
-            return Ok(Asking::Ran(Box::new(ran)));
-        };
-        let ask = asked.ask.clone();
-        self.asking.insert(id.to_owned(), asked);
-        Ok(Asking::Ask(ask))
-    }
-
-    fn unusable(&mut self, automation: &Automation, paused: &Paused) -> Result<Option<Ran>, Error> {
         if let Some(broken) = self.broken_step(automation)? {
-            let mut changed = self.end(paused).inspect_err(|_| self.rollback())?;
-            let mut stopped = self.stop(automation, paused.cause.as_ref(), &broken);
+            let mut changed = self.end_runs(std::slice::from_ref(run))?;
+            let mut stopped = self.stop(automation, run.cause.as_ref(), &broken);
             changed.append(&mut stopped.changed);
             stopped.changed = changed;
             return Ok(Some(stopped));
         }
-        match self.permitted(automation, &paused.table) {
+        match self.permitted(automation, &run.table) {
             Ok(()) => Ok(None),
             Err(error) if interrupted(&error) => Err(error),
-            Err(error) => Ok(Some(self.ended(paused, Err(error))?)),
+            Err(error) => Ok(Some(self.ended(run, Err(error))?)),
         }
     }
 
-    pub fn answer(&mut self, id: &str, answers: &[Answer]) -> Result<Asking, Error> {
-        let Some(before) = self.asking.remove(id) else {
-            return Ok(Asking::Gone);
+    pub fn answer(
+        &mut self,
+        id: &str,
+        question: u64,
+        answers: &[Answer],
+    ) -> Result<Option<Ran>, Error> {
+        let Some(run) = self.waiting_run(id)?.filter(|run| run.question == question) else {
+            return Ok(None);
         };
-        if !before.fits(answers) {
-            return Err(Error::Refused("the model gave no usable answer".into()));
+        let approved = self.approved(&run.automation)?;
+        if !matches!(self.stage(&run, approved.as_ref())?, Stage::Asks) {
+            return Ok(None);
         }
-        let asked = match self.ask(id)? {
-            Asking::Ask(_) => self.asking.get(id).cloned(),
-            other => return Ok(other),
+        let automation = approved.ok_or(Error::NotFound)?.automation;
+        if let Some(stopped) = self.unusable(&automation, &run)? {
+            return Ok(Some(stopped));
+        }
+        let Some(asked) = self.question(&automation, &run)? else {
+            return Ok(None);
         };
-        let Some(asked) = asked.filter(|asked| asked.same_question(&before)) else {
-            return Ok(match self.asking.get(id) {
-                Some(asked) => Asking::Ask(asked.ask.clone()),
-                None => Asking::Gone,
-            });
+        if run.asked != Some(asked.print()?) {
+            return Ok(None);
+        }
+        asked.ask.check(answers)?;
+        self.resume(&automation, &run, Given::Answers(&asked, answers))
+            .map(Some)
+    }
+
+    pub fn unanswered(&mut self, id: &str, question: u64, reason: &str) -> Result<bool, Error> {
+        let Some(mut run) = self.waiting_run(id)?.filter(|run| run.question == question) else {
+            return Ok(false);
         };
-        self.asking.remove(id);
-        let paused = self.paused(id)?.ok_or(Error::NotFound)?;
-        let automation = self.automation(&paused.automation)?;
-        let ran = self.resume(&automation, &paused, Given::Answers(&asked, answers))?;
-        Ok(Asking::Ran(Box::new(ran)))
+        if run.asked.take().is_none() {
+            return Ok(false);
+        }
+        run.failures += 1;
+        run.at = now_ms();
+        if run.failures >= MAX_FAILURES {
+            run.failed = Some(reason.chars().take(MAX_REASON).collect());
+        }
+        self.store.migrate(&[run.write()?])?;
+        Ok(true)
     }
 
     fn resume(
         &mut self,
         automation: &Automation,
-        paused: &Paused,
+        run: &WaitingRun,
         given: Given,
     ) -> Result<Ran, Error> {
-        let mut course = paused.course();
-        let mut ran = self.run_steps(automation, &paused.row, &course, given);
-        let Err(error) = &ran.outcome else {
-            ran.changed.push(Changed::Asks);
-            return Ok(ran);
-        };
-        if interrupted(error) {
-            return Err(error.clone());
-        }
-        if ran.changed.is_empty() {
-            course.until = Some(paused.next + 1);
-            let only = self.run_steps(automation, &paused.row, &course, given);
+        let mut course = run.course();
+        let mut ran = self.run_steps(automation, &run.row, &course, given);
+        if let Err(error) = &ran.outcome
+            && ran.changed.is_empty()
+        {
+            if interrupted(error) {
+                return Err(error.clone());
+            }
+            course.until = Some(run.next + 1);
+            let only = self.run_steps(automation, &run.row, &course, given);
             ran.changed = match only.outcome {
                 Ok(_) => only.changed,
-                Err(_) => self.end(paused).inspect_err(|_| self.rollback())?,
+                Err(error) if interrupted(&error) => return Err(error),
+                Err(_) => self.end_runs(std::slice::from_ref(run))?,
             };
         }
         ran.changed.push(Changed::Asks);
         Ok(ran)
     }
 
-    pub(crate) fn go_on(&mut self, fired: &[(Trigger, RowId)]) -> Vec<Ran> {
-        let mut rows: Vec<(&BlockId, &RowId)> = Vec::new();
+    pub(crate) fn go_on(
+        &mut self,
+        fired: &[(Trigger, RowId)],
+        ran: &mut Vec<Ran>,
+    ) -> Result<(), Error> {
+        let mut rows: HashMap<&BlockId, HashSet<&RowId>> = HashMap::new();
         for (trigger, row) in fired {
-            if matches!(trigger, Trigger::FieldChanged(..))
-                && !rows.contains(&(trigger.table(), row))
-            {
-                rows.push((trigger.table(), row));
+            if matches!(trigger, Trigger::FieldChanged(..)) {
+                rows.entry(trigger.table()).or_default().insert(row);
             }
         }
-        let mut ran = Vec::new();
-        for (table, row) in rows {
-            let prefix = format!("{PAUSED}{table} {row} ");
-            for paused in self.paused_under(&prefix).unwrap_or_default() {
-                match self.go_on_with(&paused) {
-                    Ok(more) => ran.extend(more),
-                    Err(error) => {
-                        self.rollback();
-                        ran.push(Ran {
-                            automation: paused.automation,
-                            name: paused.name,
-                            notices: Vec::new(),
-                            changed: Vec::new(),
-                            outcome: Err(error),
-                        });
-                    }
+        for (table, rows) in rows {
+            let prefix = match rows.iter().next() {
+                Some(row) if rows.len() == 1 => format!("{table} {row} "),
+                _ => format!("{table} "),
+            };
+            for mut run in self.waiting_runs(&prefix)? {
+                if !rows.contains(&run.row) {
+                    continue;
+                }
+                if run.tries_again() {
+                    self.store.migrate(&[run.write()?])?;
+                }
+                let approved = self.approved(&run.automation)?;
+                if matches!(self.stage(&run, approved.as_ref())?, Stage::GoesOn)
+                    && let Asking::Ran(more) = self.take_up(&run)?
+                {
+                    ran.push(*more);
                 }
             }
         }
-        ran
+        Ok(())
     }
 
-    fn go_on_with(&mut self, paused: &Paused) -> Result<Option<Ran>, Error> {
-        let automation = known(self.automation(&paused.automation))?;
-        let Some(automation) = automation else {
-            return Ok(None);
+    fn way(&mut self, automation: &Automation, row: &RowId) -> Result<Way, Error> {
+        let table = automation.setup.trigger.as_ref().map(Trigger::table);
+        let table = table.ok_or(Error::NotFound)?;
+        let starts = self.starts_of(&automation.id, table, Some(row))?;
+        if starts.iter().any(|(_, again)| !again) {
+            return Ok(Way::Assigning);
+        }
+        let Some(run) = self.run_on(&automation.id, (table, row))? else {
+            return Ok(Way::Free(None));
         };
-        let open = match (paused.needs.is_empty(), fill_at(&automation, paused.next)) {
-            (true, None) => return Ok(None),
-            (true, Some(fill)) => {
-                !(self.empty_fields(&paused.table, &paused.row, fill)?).is_empty()
-            }
-            (false, _) => {
-                let (_, index) = self.table_index(&paused.table)?;
-                let cells = index.cells(&paused.row).ok_or(Error::NotFound)?;
-                (paused.needs.iter()).any(|field| !cells.contains_key(field.as_str()))
-            }
+        let approved = self.approved(&automation.id)?;
+        let ended = match self.stage(&run, approved.as_ref())? {
+            Stage::Changed => self.end_changed(&run)?,
+            Stage::Over => self.ended(&run, Ok(()))?,
+            _ => return Ok(Way::Waiting),
         };
-        if open {
-            return Ok(None);
+        Ok(Way::Free(Some(Box::new(ended))))
+    }
+
+    pub(crate) fn begin(
+        &mut self,
+        automation: &Automation,
+        row: &RowId,
+        course: &Course,
+    ) -> Vec<Ran> {
+        let refused = |this: &mut Self, told: &str| {
+            let table = automation.setup.trigger.as_ref().map(Trigger::table);
+            let title = table.and_then(|table| this.row_title(table, row).ok());
+            let title = title.unwrap_or_default();
+            vec![failed(
+                automation,
+                Error::Refused(format!("“{title}” {told}")),
+            )]
+        };
+        let mut ran = Vec::new();
+        match self.way(automation, row) {
+            Ok(Way::Free(ended)) => ran.extend(ended.map(|ended| *ended)),
+            Ok(Way::Assigning) => return refused(self, "is already being assigned"),
+            Ok(Way::Waiting) if course.cause.is_some() => return ran,
+            Ok(Way::Waiting) => return refused(self, "already waits for AI in this Automation"),
+            Err(error) => return vec![failed(automation, error)],
         }
-        let off = !automation.on && !paused.test;
-        let changed = !paused.needs.is_empty() && fingerprint(&automation)? != paused.setup;
-        if off || changed || self.reverted(&paused.run)? {
-            return Ok(Some(self.ended(paused, Ok(()))?));
-        }
-        if let Some(stopped) = self.unusable(&automation, paused)? {
-            return Ok(Some(stopped));
-        }
-        self.resume(&automation, paused, Given::Nothing).map(Some)
+        ran.push(self.run_steps(automation, row, course, Given::Nothing));
+        ran
     }
 
     pub fn fill_empty_rows(
@@ -563,6 +341,11 @@ impl<S: Store> Workspace<S> {
             (0..automation.setup.steps.len()).filter_map(|at| Some((at, fill_at(automation, at)?)));
         let (at, fill) = fills.next().ok_or(Error::NotFound)?;
         self.permitted(automation, &table)?;
+        let mut waiting = self.waiting_runs(&format!("{table} "))?;
+        waiting.retain(|run| run.automation == automation.id);
+        let starts = self.starts_of(&automation.id, &table, None)?.into_iter();
+        let mut busy: HashSet<RowId> = starts.map(|(row, _)| row).collect();
+        busy.extend(waiting.into_iter().map(|run| run.row));
         let mut found = Vec::new();
         for row in self.table_index(&table)?.1.row_ids() {
             if found.len() == MAX_FILLED_AT_ONCE {
@@ -571,16 +354,31 @@ impl<S: Store> Workspace<S> {
             let open = self.empty_fields(&table, &row, fill)?;
             let only_if = &automation.setup.steps[at].only_if;
             if !open.is_empty()
+                && !busy.contains(&row)
+                && !self.waits_elsewhere(&automation.id, (&table, &row), &open)?
                 && self.meets(&automation.setup, &row)?
                 && self.unmet(&table, &row, only_if)?.is_none()
-                && self
-                    .waiting_fields(&automation.id, (&table, &row))?
-                    .is_empty()
             {
                 found.push((row, at, open));
             }
         }
         Ok(found)
+    }
+
+    fn waits_elsewhere(
+        &mut self,
+        automation: &AutomationId,
+        (table, row): (&BlockId, &RowId),
+        fields: &[FieldId],
+    ) -> Result<bool, Error> {
+        let marks = self.database_index(table)?.1.marks(row);
+        let waits = |field: &FieldId| {
+            let mark = marks.and_then(|marks| marks.get(field.as_str()));
+            mark.is_some_and(|mark| {
+                mark.automation == *automation && matches!(mark.state, MarkState::Waits { .. })
+            })
+        };
+        Ok(fields.iter().any(waits))
     }
 
     fn start_filling(
@@ -597,10 +395,11 @@ impl<S: Store> Workspace<S> {
                 run: Some(id.clone()),
                 from: *at,
                 until: Some(at + 1),
-                once: !automation.on,
                 ..Course::default()
             };
-            self.pause(automation, (&table, row), &course, &id, Vec::new())?;
+            let mut run = WaitingRun::new(automation, (&table, row), &course, &id)?;
+            run.once = !automation.on;
+            self.pending.push(run.write()?);
         }
         let told = Told {
             id: Some(id),

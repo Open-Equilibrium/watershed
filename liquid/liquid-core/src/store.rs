@@ -44,6 +44,7 @@ pub const MAX_ARMED: usize = 10_000;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum KeptKind {
     Start,
+    Run,
     Assigned,
     Armed,
 }
@@ -52,6 +53,7 @@ impl KeptKind {
     pub fn key(self) -> &'static str {
         match self {
             Self::Start => "start",
+            Self::Run => "run",
             Self::Assigned => "assigned",
             Self::Armed => "armed",
         }
@@ -59,8 +61,8 @@ impl KeptKind {
 
     fn room(self) -> Room {
         match self {
-            Self::Start | Self::Assigned => Room {
-                kinds: &[Self::Start, Self::Assigned],
+            Self::Start | Self::Run | Self::Assigned => Room {
+                kinds: &[Self::Start, Self::Run, Self::Assigned],
                 most: MAX_KEPT_ROWS,
                 of: "waiting or assigned rows",
             },

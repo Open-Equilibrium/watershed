@@ -11,7 +11,7 @@ use crate::order::Order;
 use crate::store::{Store, Write};
 use crate::{
     Action, ActionId, Actor, AreaId, BlockId, Changed, Created, Document, Error, INDEX_VERSION,
-    IndexWrite, Operation, Origin, PageId, Permission, PersonId, SourceId, database,
+    IndexWrite, Operation, Origin, PageId, Permission, PersonId, RowId, SourceId, database,
 };
 
 pub const MAX_DEVICE_KEY: usize = 256;
@@ -35,7 +35,7 @@ pub struct Workspace<S: Store> {
     pub(crate) page_bytes: usize,
     pub(crate) pending: Vec<Write>,
     pub(crate) computer: String,
-    pub(crate) asking: HashMap<String, crate::fill::Asked>,
+    pub(crate) failed_checks: HashMap<(BlockId, RowId), u32>,
 }
 
 pub(crate) struct Loaded {
@@ -180,7 +180,7 @@ impl<S: Store> Workspace<S> {
             page_bytes: crate::MAX_PAGE_BYTES,
             pending: Vec::new(),
             computer: String::new(),
-            asking: HashMap::new(),
+            failed_checks: HashMap::new(),
         })
     }
 

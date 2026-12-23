@@ -6,7 +6,7 @@ use crate::skipped_step::{SkipReason, StepKind};
 use crate::store::{KeptKind, Store, Write};
 use crate::{
     ActionId, Actor, AgentProfileId, Assign, Assignee, Automation, AutomationId, BlockId, Broken,
-    Cell, Changed, Document, Error, Permission, Ran, RoleId, RowId, Worker, Workspace,
+    Cell, Changed, Document, Error, FieldId, Permission, Ran, RoleId, RowId, Worker, Workspace,
 };
 
 const THREAD: &str = "thread row ";
@@ -70,6 +70,14 @@ struct Kept {
     run: Option<ActionId>,
     #[serde(default)]
     from: usize,
+    #[serde(default)]
+    waited: Option<String>,
+    #[serde(default)]
+    question: u64,
+    #[serde(default)]
+    open: Vec<FieldId>,
+    #[serde(default)]
+    filled: Vec<FieldId>,
     #[serde(default)]
     outside: bool,
     state: StartState,
@@ -220,6 +228,10 @@ impl<S: Store> Workspace<S> {
             cause: course.cause.clone(),
             run: course.run.clone(),
             from: course.from,
+            waited: course.id.clone(),
+            question: course.question,
+            open: course.open.clone(),
+            filled: course.filled.clone(),
             outside: self.outside(table, row)?.is_some() && !automation.setup.outside,
             state: StartState::Asked,
         };
@@ -244,6 +256,38 @@ impl<S: Store> Workspace<S> {
             }
         }
         self.store.migrate(&writes)
+    }
+
+    pub(crate) fn stopped_starts(
+        &mut self,
+        stops: impl Fn(Option<&String>, Option<&ActionId>) -> bool,
+    ) -> Result<Vec<Write>, Error> {
+        let mut stopped = self.kept_starts()?;
+        stopped.retain(|kept| {
+            kept.state != StartState::Canceled && stops(kept.waited.as_ref(), kept.run.as_ref())
+        });
+        stopped.into_iter().map(Kept::given_up).collect()
+    }
+
+    pub(crate) fn starts_of(
+        &mut self,
+        automation: &AutomationId,
+        table: &BlockId,
+        row: Option<&RowId>,
+    ) -> Result<Vec<(RowId, bool)>, Error> {
+        let kept = self.kept_starts()?.into_iter();
+        Ok(kept
+            .filter(|kept| {
+                kept.automation == *automation
+                    && kept.table == *table
+                    && row.is_none_or(|row| kept.row == *row)
+                    && kept.state != StartState::Canceled
+            })
+            .map(|kept| {
+                let again = matches!(kept.state, StartState::Refused(_)) && kept.waited.is_none();
+                (kept.row, again)
+            })
+            .collect())
     }
 
     pub fn start_outside(&mut self, actor: &Actor, id: &str) -> Result<bool, Error> {
@@ -302,11 +346,11 @@ impl<S: Store> Workspace<S> {
         if let Some(broken) = known(self.broken(automation))?.flatten() {
             return Ok(Some(self.broken_text(&broken)?));
         }
-        Ok(match known(self.meets(&automation.setup, &kept.row))? {
+        let mut setup = automation.setup.clone();
+        let own = |field: &FieldId| kept.test || kept.filled.contains(field);
+        setup.conditions.retain(|condition| !own(&condition.field));
+        Ok(match known(self.meets(&setup, &kept.row))? {
             Some(true) => None,
-            Some(false) if (kept.test || kept.run.is_some()) && self.row_cells(kept)?.is_some() => {
-                None
-            }
             _ => Some("the row no longer meets the conditions".to_owned()),
         })
     }
@@ -456,6 +500,10 @@ impl<S: Store> Workspace<S> {
                 };
                 self.pending = kept.settled(&worker)?;
                 let course = Course {
+                    id: kept.waited.clone(),
+                    question: kept.question,
+                    open: kept.open.clone(),
+                    filled: kept.filled.clone(),
                     run: kept.run.clone(),
                     from: kept.from,
                     cause: kept.cause.clone(),
@@ -576,21 +624,18 @@ impl<S: Store> Workspace<S> {
             Some((_, index)) if !removed => index.rows.iter().map(|row| row.id.clone()).collect(),
             _ => Vec::new(),
         };
-        let gone = |row: &str| !rows.iter().any(|kept| kept.as_str() == row);
+        let gone = |id: &str| {
+            let row = id.split(' ').next().unwrap_or(id);
+            !rows.iter().any(|kept| kept.as_str() == row)
+        };
         let mut forgotten = Vec::new();
         let prefix = format!("{table} ");
-        for kind in [KeptKind::Start, KeptKind::Assigned] {
+        for kind in [KeptKind::Start, KeptKind::Run, KeptKind::Assigned] {
             for (id, _) in self.store.kept_under(kind, &prefix)? {
                 if gone(&id[prefix.len()..]) {
                     let value = None;
                     forgotten.push(Write::Keep { kind, id, value });
                 }
-            }
-        }
-        let paused = format!("{}{prefix}", crate::fill_run::PAUSED);
-        for (key, _) in self.store.remembered_under(&paused)? {
-            if key[paused.len()..].split(' ').next().is_some_and(gone) {
-                forgotten.push(Write::Remember { key, value: None });
             }
         }
         for (key, stored) in self.store.remembered_under(THREAD)? {

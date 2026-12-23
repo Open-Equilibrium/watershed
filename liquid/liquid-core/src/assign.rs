@@ -153,14 +153,12 @@ impl Assign {
 
 pub(crate) fn fingerprint(automation: &Automation) -> Result<String, Error> {
     let setup = encode(&automation.setup)?;
-    let mut hasher = Sha256::new();
-    hasher.update(automation.role.as_str());
-    hasher.update(setup);
-    Ok(hasher
-        .finalize()
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect())
+    Ok(digest(&format!("{}{setup}", automation.role)))
+}
+
+pub(crate) fn digest(text: &str) -> String {
+    let hash = Sha256::digest(text);
+    hash.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
 fn quoted(text: &str) -> String {

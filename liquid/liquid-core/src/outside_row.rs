@@ -1,8 +1,10 @@
 use serde::{Deserialize, Serialize};
 
 use crate::assign::known;
+use crate::fill_run::MAX_FAILURES;
 use crate::local_model::{Answer, Ask, Question};
 use crate::proposal::now_ms;
+use crate::start::interrupted;
 use crate::store::Store;
 use crate::workspace::Written;
 use crate::workspace_commit::Turn;
@@ -42,6 +44,7 @@ pub struct HeldRow {
     pub state: OutsideState,
     pub at: i64,
     pub cells: Vec<(FieldId, Cell)>,
+    pub readable: bool,
 }
 
 fn unreadable() -> Error {
@@ -112,20 +115,38 @@ impl<S: Store> Workspace<S> {
         Ok(row)
     }
 
+    pub(crate) fn keep_origin(
+        &mut self,
+        (table, row): (&BlockId, &RowId),
+        (to, added): (&BlockId, &RowId),
+    ) -> Result<(), Error> {
+        let Some(state) = self.outside(table, row)? else {
+            return Ok(());
+        };
+        let (stamp, _) = database::held(self.table_doc(table)?, table, row)?;
+        let at = stamp.map_or_else(now_ms, |outside| outside.at);
+        let (doc, index) = self.table_index(to)?;
+        database::set_outside(doc, index, to, added, &Outside { state, at })
+    }
+
     pub fn held_rows(&mut self, actor: &Actor, table: &BlockId) -> Result<Vec<HeldRow>, Error> {
         self.permit(actor)?;
         let (doc, index) = self.table_index(table)?;
-        let held = index.rows.iter().filter_map(|row| {
-            let state = row.outside.filter(|state| state.withheld())?;
-            let (outside, cells) = database::held(doc, table, &row.id).ok()?;
-            Some(HeldRow {
+        let mut held = Vec::new();
+        for row in &index.rows {
+            let Some(state) = row.outside.filter(|state| state.withheld()) else {
+                continue;
+            };
+            let (outside, cells) = database::held(doc, table, &row.id)?;
+            held.push(HeldRow {
                 row: row.id.clone(),
                 state,
                 at: outside.map_or(0, |outside| outside.at),
+                readable: cells.is_some(),
                 cells: cells.unwrap_or_default(),
-            })
-        });
-        Ok(held.collect())
+            });
+        }
+        Ok(held)
     }
 
     pub fn unchecked_rows(&mut self) -> Result<Vec<(BlockId, RowId)>, Error> {
@@ -147,6 +168,8 @@ impl<S: Store> Workspace<S> {
                 found.extend(unchecked.map(|row| (table.clone(), row.id.clone())));
             }
         }
+        self.failed_checks.retain(|place, _| found.contains(place));
+        found.sort_by_key(|place| self.failed_checks.get(place).copied().unwrap_or_default());
         Ok(found)
     }
 
@@ -182,14 +205,38 @@ impl<S: Store> Workspace<S> {
         if self.check_ask(table, row)?.as_ref() != Some(ask) {
             return Ok(None);
         }
-        let harmless = match answers {
-            [answer] if answer.percents.len() == 2 => answer.percents[1],
-            _ => return Err(Error::Refused("the model gave no usable answer".into())),
-        };
-        let state = match harmless > HELD_FROM && harmless <= 100 {
+        ask.check(answers)?;
+        let harmless = answers[0].percents[1] > HELD_FROM;
+        let state = match harmless {
             true => OutsideState::Passed,
             false => OutsideState::Held,
         };
+        self.judge(table, row, state).map(Some)
+    }
+
+    pub(crate) fn check_failed(
+        &mut self,
+        table: &BlockId,
+        row: &RowId,
+    ) -> Result<Option<Applied>, Error> {
+        if self.outside(table, row)? != Some(OutsideState::Unchecked) {
+            return Ok(None);
+        }
+        let place = (table.clone(), row.clone());
+        let failures = self.failed_checks.entry(place).or_default();
+        *failures += 1;
+        match *failures >= MAX_FAILURES {
+            true => self.judge(table, row, OutsideState::Held).map(Some),
+            false => Ok(None),
+        }
+    }
+
+    pub(crate) fn judge(
+        &mut self,
+        table: &BlockId,
+        row: &RowId,
+        state: OutsideState,
+    ) -> Result<Applied, Error> {
         let actor = Actor::Person(self.owner().clone());
         self.commit(Turn {
             actor,
@@ -203,7 +250,6 @@ impl<S: Store> Workspace<S> {
             },
             prelude: Written::default(),
         })
-        .map(Some)
     }
 
     pub(crate) fn refuse_withheld(&mut self, table: &BlockId, row: &RowId) -> Result<(), Error> {
@@ -220,14 +266,30 @@ impl<S: Store> Workspace<S> {
         let Mutation::SetOutsideRow { block, row, state } = mutation else {
             return Ok(Vec::new());
         };
-        if state.withheld() {
+        if state.withheld() || !self.withheld(block, row)? {
             return Ok(Vec::new());
         }
-        let cells = database::held(self.table_doc(block)?, block, row)?.1;
-        let changed = cells.into_iter().flatten();
+        let changed = self.releasable(block, row)?.into_iter();
         let changed = changed.map(|(field, _)| Trigger::FieldChanged(block.clone(), field));
         let fired = std::iter::once(Trigger::RowAdded(block.clone())).chain(changed);
         Ok(fired.map(|trigger| (trigger, row.clone())).collect())
+    }
+
+    fn releasable(&mut self, table: &BlockId, row: &RowId) -> Result<Vec<(FieldId, Cell)>, Error> {
+        let held = database::held(self.table_doc(table)?, table, row)?;
+        let mut cells = held.1.ok_or_else(unreadable)?;
+        let (_, index) = self.table_index(table)?;
+        let own = index.cells(row).ok_or(Error::NotFound)?;
+        cells.retain(|(field, value)| *value != Cell::Empty && !own.contains_key(field.as_str()));
+        let mut found = Vec::new();
+        for (field, value) in cells {
+            match self.check_value(table, &field, &value) {
+                Ok(()) => found.push((field, value)),
+                Err(error) if interrupted(&error) => return Err(error),
+                Err(_) => {}
+            }
+        }
+        Ok(found)
     }
 
     pub(crate) fn write_outside(
@@ -248,17 +310,10 @@ impl<S: Store> Workspace<S> {
             Changed::Table(table.clone()),
         );
         if !state.withheld() {
-            let doc = self.table_doc(table)?;
-            let cells = database::held(doc, table, row)?.1.ok_or_else(unreadable)?;
+            let cells = self.releasable(table, row)?;
             database::release(self.table_doc(table)?, table, row)?;
             for (field, value) in cells {
-                let (_, index) = self.table_index(table)?;
-                let own = index.cells(row).ok_or(Error::NotFound)?;
-                if !own.contains_key(field.as_str())
-                    && self.check_value(table, &field, &value).is_ok()
-                {
-                    written.absorb(self.write_set_cell(table, row, &field, &value)?);
-                }
+                written.absorb(self.write_set_cell(table, row, &field, &value, false)?);
             }
         }
         let (doc, index) = self.table_index(table)?;

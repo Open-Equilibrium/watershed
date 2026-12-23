@@ -4,6 +4,7 @@ use automerge::transaction::CommitOptions;
 use automerge::{AutoCommit, ChangeHash};
 
 use crate::revision::{HISTORY_BATCH, revertable, together};
+use crate::run_history::run_of;
 use crate::store::Store;
 use crate::workspace::{Recorded, Workspace, header};
 use crate::{
@@ -170,7 +171,15 @@ impl<S: Store> Workspace<S> {
                 self.docs.remove(document);
             }
         }
-        merged
+        let mut applied = merged?;
+        if kind != RevertKind::Redo {
+            let runs: Vec<&ActionId> = actions.iter().filter_map(run_of).collect();
+            match self.stop_reverted(&runs) {
+                Ok(changed) => applied.changed.extend(changed),
+                Err(_) => applied.changed.push(crate::Changed::Asks),
+            }
+        }
+        Ok(applied)
     }
 
     fn merge_reverts(
@@ -243,6 +252,10 @@ impl<S: Store> Workspace<S> {
                     sections.push((page.clone(), block));
                 }
                 crate::workspace_table::adopt_views(&mut fork, &tables)?;
+                commit_step(&mut fork, message, &document, documents, &mut recorded)?;
+            }
+            if let Document::Table(table) = &document {
+                crate::database::drop_revived_waits(&mut fork, doc, table)?;
                 commit_step(&mut fork, message, &document, documents, &mut recorded)?;
             }
             doc.merge(&mut fork)?;

@@ -3,6 +3,7 @@ use serde::{Deserialize, Serialize};
 use crate::{AutomationId, Cell, FieldId, OptionId};
 
 pub(crate) const MARK: &str = "ai.";
+pub(crate) const NOT_SORTED: &str = "not_sorted.";
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Choice {
@@ -59,4 +60,8 @@ impl AiMark {
 
 pub(crate) fn mark_key(field: &FieldId) -> String {
     format!("{MARK}{field}")
+}
+
+pub(crate) fn not_sorted_key(field: &FieldId) -> String {
+    format!("{NOT_SORTED}{field}")
 }

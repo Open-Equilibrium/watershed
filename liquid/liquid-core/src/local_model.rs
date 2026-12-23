@@ -1,4 +1,10 @@
-#[derive(Clone, Debug, PartialEq, Eq)]
+use serde::Serialize;
+
+use crate::Error;
+
+const WHOLE: usize = 100;
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct Ask {
     pub instruction: String,
     pub row: Vec<(String, String)>,
@@ -6,13 +12,13 @@ pub struct Ask {
     pub questions: Vec<Question>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct Example {
     pub row: Vec<(String, String)>,
     pub answers: Vec<usize>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct Question {
     pub field: String,
     pub options: Vec<String>,
@@ -22,6 +28,26 @@ pub struct Question {
 pub struct Answer {
     pub percents: Vec<u8>,
     pub unsure: Option<u8>,
+}
+
+impl Answer {
+    fn fits(&self, question: &Question) -> bool {
+        let given = || self.percents.iter().chain(&self.unsure);
+        let sum: usize = given().map(|percent| usize::from(*percent)).sum();
+        self.percents.len() == question.options.len()
+            && given().all(|percent| usize::from(*percent) <= WHOLE)
+            && sum.abs_diff(WHOLE) <= given().count()
+    }
+}
+
+impl Ask {
+    pub(crate) fn check(&self, answers: &[Answer]) -> Result<(), Error> {
+        let mut pairs = answers.iter().zip(&self.questions);
+        match answers.len() == self.questions.len() && pairs.all(|(given, to)| given.fits(to)) {
+            true => Ok(()),
+            false => Err(Error::Refused("the model gave no usable answer".into())),
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
