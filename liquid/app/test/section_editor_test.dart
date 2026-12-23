@@ -2,16 +2,18 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/editing/line_text.dart';
 import 'package:liquid/src/rust/api/section.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/theme/theme.dart';
 import 'package:liquid/src/workspace/paste.dart';
 import 'package:liquid/src/workspace/section/section_editor.dart';
 import 'package:liquid/src/workspace/section/section_model.dart';
-import 'package:liquid/src/workspace/section/section_paragraph.dart';
 
 import 'file_clipboard.dart';
 import 'focus_kit.dart';
+import 'line_kit.dart';
+import 'mac_input.dart';
 
 BridgeParagraph paragraph(
   String text, {
@@ -23,6 +25,11 @@ BridgeParagraph paragraph(
   style: style,
   indent: indent,
   runs: [BridgeRun(text: text, marks: marks)],
+);
+
+Widget sectionApp(Widget? body) => MaterialApp(
+  theme: liquidTheme(Brightness.light),
+  home: Scaffold(body: body),
 );
 
 class Section {
@@ -42,20 +49,17 @@ class Section {
 
   Future<SectionEditorState> pump(WidgetTester tester) async {
     await tester.pumpWidget(
-      MaterialApp(
-        theme: liquidTheme(Brightness.light),
-        home: Scaffold(
-          body: SectionEditor(
-            model: model,
-            onBreak: broken.add,
-            onJoinAbove: () {
-              joined++;
-              return true;
-            },
-            onLeave: (by, _) => left.add(by),
-            onLink: opened.add,
-            onReport: reported.add,
-          ),
+      sectionApp(
+        SectionEditor(
+          model: model,
+          onBreak: broken.add,
+          onJoinAbove: () {
+            joined++;
+            return true;
+          },
+          onLeave: left.add,
+          onLink: opened.add,
+          onReport: reported.add,
         ),
       ),
     );
@@ -66,43 +70,12 @@ class Section {
   }
 }
 
-void type(SectionEditorState editor, String text) {
-  final value = editor.currentTextEditingValue!;
-  final at = value.selection.baseOffset;
-  editor.updateEditingValueWithDeltas([
-    TextEditingDeltaInsertion(
-      oldText: value.text,
-      textInserted: text,
-      insertionOffset: at,
-      selection: TextSelection.collapsed(offset: at + text.length),
-      composing: TextRange.empty,
-    ),
-  ]);
-}
+final _keyboards = Expando<MacInput>();
 
-void compose(SectionEditorState editor, String text, {required int from}) {
-  final value = editor.currentTextEditingValue!;
-  final end = value.composing.isValid ? value.composing.end : from;
-  editor.updateEditingValueWithDeltas([
-    TextEditingDeltaReplacement(
-      oldText: value.text,
-      replacementText: text,
-      replacedRange: TextRange(start: from, end: end),
-      selection: TextSelection.collapsed(offset: from + text.length),
-      composing: TextRange(start: from, end: from + text.length),
-    ),
-  ]);
-}
-
-void commit(SectionEditorState editor) {
-  final value = editor.currentTextEditingValue!;
-  editor.updateEditingValueWithDeltas([
-    TextEditingDeltaNonTextUpdate(
-      oldText: value.text,
-      selection: value.selection,
-      composing: TextRange.empty,
-    ),
-  ]);
+Future<void> type(WidgetTester tester, String text) {
+  final system = _keyboards[tester] ??= MacInput(tester);
+  system.hear();
+  return system.type(text);
 }
 
 void main() {
@@ -130,7 +103,7 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
     await tester.pump();
     expect(editor.caret, (para: 1, offset: 0));
-    type(editor, 'x');
+    await type(tester, 'x');
     expect(section.texts, ['Plan', 'x', 'Day']);
   });
 
@@ -140,12 +113,14 @@ void main() {
       final section = Section([paragraph('Text ')]);
       final editor = await section.pump(tester);
       editor.select((para: 0, offset: 5));
-      compose(editor, 'にほんご', from: 5);
+      final system = MacInput(tester)..hear();
+      await system.compose('にほんご');
       await tester.pump();
       section.model.load([paragraph('Remote Text ')]);
       await tester.pump();
-      compose(editor, '日本語', from: 12);
-      commit(editor);
+      system.hear();
+      await system.compose('日本語');
+      await system.confirm();
       await tester.pump();
       expect(section.texts, ['Remote Text 日本語']);
     },
@@ -161,19 +136,11 @@ void main() {
       await tester.sendKeyDownEvent(LogicalKeyboardKey.shift);
       await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
       await tester.sendKeyUpEvent(LogicalKeyboardKey.shift);
-      final value = editor.currentTextEditingValue!;
-      editor.updateEditingValueWithDeltas([
-        TextEditingDeltaNonTextUpdate(
-          oldText: value.text,
-          selection: TextSelection.collapsed(
-            offset: value.selection.extentOffset,
-          ),
-          composing: TextRange.empty,
-        ),
-      ]);
+      final system = MacInput(tester)..hear();
+      await system.confirm();
     }
-    expect(editor.selection.value.base, (para: 0, offset: 1));
-    expect(editor.selection.value.extent, (para: 1, offset: 1));
+    expect(editor.selection.base, (para: 0, offset: 1));
+    expect(editor.selection.extent, (para: 1, offset: 1));
   });
 
   testWidgets('⌘⇧ with a letter belongs to the app, not to the Section', (
@@ -185,7 +152,7 @@ void main() {
     editor.focus.requestFocus();
     await tester.pump();
     editor.select((para: 0, offset: 0), (para: 0, offset: 2));
-    final selected = editor.selection.value;
+    final selected = editor.selection;
     await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
     for (final letter in [
       LogicalKeyboardKey.keyX,
@@ -197,7 +164,7 @@ void main() {
       expect(await tester.sendKeyEvent(letter), isFalse, reason: '$letter');
       await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
       await tester.pumpAndSettle();
-      expect(editor.selection.value, selected);
+      expect(editor.selection, selected);
       expect(section.sent, isEmpty);
     }
     await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
@@ -206,13 +173,13 @@ void main() {
 
   testWidgets('typed Markdown sets a style or a mark', (tester) async {
     final section = Section([paragraph('')]);
-    final editor = await section.pump(tester);
-    type(editor, '#');
-    type(editor, ' ');
+    await section.pump(tester);
+    await type(tester, '#');
+    await type(tester, ' ');
     expect(section.model.paras[0].style, BridgeTextStyle.heading1);
     expect(section.texts, ['']);
     for (final char in 'a **big** day'.split('')) {
-      type(editor, char);
+      await type(tester, char);
     }
     expect(section.texts, ['a big day']);
     final bold = section.model.paras[0].marksAt(2);
@@ -263,7 +230,7 @@ void main() {
     editor.paste('https://loop.microsoft.com/learn', linkTitle: 'Loop');
     expect(section.texts, ['See Loop']);
     expect(linkAt(section, 4)?.url, 'https://loop.microsoft.com/learn');
-    type(editor, '!');
+    await type(tester, '!');
     expect(section.texts, ['See Loop!']);
     expect(linkAt(section, 8), isNull);
     editor.paste(' https://www.example.org/a?b=1 ');
@@ -290,18 +257,9 @@ void main() {
     await tester.tap(find.textContaining('plan', findRichText: true));
     await tester.pump();
     expect(section.opened, isEmpty, reason: 'the text outside the link');
-    final view = tester.state<ParagraphViewState>(find.byType(ParagraphView));
-    final box = view.renderParagraph!;
-    final rect = box
-        .getBoxesForSelection(
-          TextSelection(
-            baseOffset: view.toRendered(11, true),
-            extentOffset: view.toRendered(12, true),
-          ),
-        )
-        .first
-        .toRect();
-    await tester.tapAt(box.localToGlobal(rect.center));
+    final linked = lineField(tester)
+        .rectOf(const TextRange(start: 11, end: 12));
+    await tester.tapAt(linked!.center);
     await tester.pump();
     expect(section.opened, ['https://plan.dev']);
   });
@@ -316,14 +274,16 @@ void main() {
     await section.pump(tester);
     final written = <String>[];
     writeClipboard = (text) async => written.add(text);
+    Offset linked() =>
+        lineField(tester).rectOf(const TextRange(start: 0, end: 4))!.center;
     final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
     await mouse.addPointer(location: Offset.zero);
-    await mouse.moveTo(tester.getCenter(find.byType(RichText).first));
+    await mouse.moveTo(linked());
     await tester.pumpAndSettle();
     expectOne(find.text('https://a.dev'));
     await tap(tester, find.byTooltip('Copy link'));
     expect(written, ['https://a.dev']);
-    await mouse.moveTo(tester.getCenter(find.byType(RichText).first));
+    await mouse.moveTo(linked());
     await tester.pumpAndSettle();
     await tap(tester, find.text('Edit'));
     await tester.enterText(find.byKey(const Key('link title')), 'Guide');
@@ -334,7 +294,7 @@ void main() {
     await tap(tester, find.text('Save'));
     expect(section.texts, ['Guide']);
     expect(linkAt(section, 0)?.url, 'https://b.dev');
-    await mouse.moveTo(tester.getCenter(find.byType(RichText).first));
+    await mouse.moveTo(linked());
     await tester.pumpAndSettle();
     await tap(tester, find.text('Edit'));
     await tap(tester, find.text('Remove link'));
@@ -352,7 +312,7 @@ void main() {
     final editor = await section.pump(tester);
     editor.selectAll();
     await tester.tapAt(
-      tester.getCenter(find.byType(RichText).first),
+      tester.getCenter(find.byType(LineText).first),
       buttons: kSecondaryMouseButton,
     );
     await tester.pumpAndSettle();
@@ -396,12 +356,12 @@ void main() {
         await tester.tap(find.byKey(const Key('toggle')));
         await tester.pump();
         expect(section.model.paras[0].style, BridgeTextStyle.folded);
-        expectOne(find.byType(ParagraphView));
+        expectOne(find.byType(LineText));
         expectOne(find.text('▸'));
         await tester.tap(find.byKey(const Key('toggle')));
         await tester.pump();
         expect(section.model.paras[0].style, BridgeTextStyle.toggle);
-        expect(find.byType(ParagraphView), findsNWidgets(2));
+        expect(find.byType(LineText), findsNWidgets(2));
       },
     );
 
@@ -417,11 +377,11 @@ void main() {
         await tester.pump();
         editor.place(section.model.tail());
         editor.focus.requestFocus();
-        type(editor, 'Next');
+        await type(tester, 'Next');
         await tester.pump();
         expect(section.texts, ['Days', '', 'Next']);
         expect(section.model.paras.last.indent, 0);
-        expect(section.model.folded().last, isFalse);
+        expect(section.model.hidden.last, isFalse);
         expect(editor.caret, (para: 2, offset: 4));
         expect(
           section.sent.map((edit) => edit.kind),
@@ -442,11 +402,11 @@ void main() {
         await tester.pump();
         editor.place(section.model.tail());
         editor.focus.requestFocus();
-        type(editor, 'Next');
+        await type(tester, 'Next');
         await tester.pump();
         expect(section.texts, ['Days', 'Monday', 'Next']);
         expect(section.model.paras.last.indent, 0);
-        expect(section.model.folded().last, isFalse);
+        expect(section.model.hidden.last, isFalse);
         expect(editor.caret, (para: 2, offset: 4));
       },
     );
@@ -493,6 +453,23 @@ void main() {
         (section.sent.single.at, section.sent.single.end),
         (8, 9),
         reason: 'flat offsets count the paragraph marker',
+      );
+    });
+
+    testWidgets('clearing the formatting keeps the value', (tester) async {
+      final section = Section([withValue(after: ' now')]);
+      final editor = await section.pump(tester);
+      editor
+        ..selectAll()
+        ..toggle(BridgeMarkKind.bold)
+        ..clearMarks();
+      final para = section.model.paras.single;
+      expect(
+        [
+          for (final run in para.slice(0, para.text.length).runs)
+            for (final mark in run.marks) mark.kind,
+        ],
+        [BridgeMarkKind.value],
       );
     });
   });

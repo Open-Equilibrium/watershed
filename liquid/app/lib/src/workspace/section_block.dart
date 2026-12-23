@@ -16,6 +16,7 @@ import 'explorer.dart' show untitled;
 import 'formula_field.dart';
 import 'formula_references.dart';
 import 'formula_text.dart';
+import 'history_dialog.dart' show LiveFocusNode;
 import 'media_block.dart';
 import 'page_block.dart';
 import 'page_views.dart';
@@ -61,7 +62,7 @@ class SectionBlockState extends State<SectionBlock>
   late final model = SectionModel(const [], send: _send);
   var _onFirstLine = false;
   final _editor = GlobalKey<SectionEditorState>();
-  final _focus = FocusNode(debugLabel: 'Section');
+  final _focus = LiveFocusNode(debugLabel: 'Section');
 
   String? _block;
   Caret? _wanted;
@@ -160,8 +161,7 @@ class SectionBlockState extends State<SectionBlock>
   bool get _idle =>
       _queue.isEmpty &&
       _writing == null &&
-      (_block == null || widget.views.pending(_block!) == 0) &&
-      editor?.composing == null;
+      (_block == null || widget.views.pending(_block!) == 0);
 
   Future<void> _read() async {
     final block = _block;
@@ -181,7 +181,7 @@ class SectionBlockState extends State<SectionBlock>
     if (sent != widget.views.sent(block)) return;
     if (answer.section.isEmpty) return;
     _chain = EditChain();
-    if (!model.same(answer.section)) model.load(answer.section);
+    model.load(answer.section);
     if (!_loaded) setState(() => _loaded = true);
     _loads.value++;
   }
@@ -310,7 +310,7 @@ class SectionBlockState extends State<SectionBlock>
 
   int get _length => model.flat(model.end(model.paras.length - 1)) - 1;
 
-  void _leave(int by, double? x) {
+  void _leave(int by) {
     final neighbour = widget.views.caretFrom(widget.index + by, by);
     if (neighbour == null) return;
     widget.views.moveCaret(
@@ -678,7 +678,7 @@ class SectionBlockState extends State<SectionBlock>
 
   Future<void> _paste() async {
     final views = widget.views;
-    final at = this.editor?.selection.value;
+    final at = this.editor?.selection;
     final Pasted pasted;
     try {
       pasted = await readClipboard();

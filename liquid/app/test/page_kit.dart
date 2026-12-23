@@ -5,6 +5,7 @@ import 'package:liquid/src/agent/shell.dart';
 import 'package:liquid/src/app.dart';
 import 'package:liquid/src/launch.dart';
 import 'package:liquid/src/media_type.dart';
+import 'package:liquid/src/editing/line_field.dart';
 import 'package:liquid/src/rust/api/calculation.dart';
 import 'package:liquid/src/rust/api/chart.dart';
 import 'package:liquid/src/rust/api/database.dart';
@@ -481,6 +482,10 @@ Finder sectionText(String text) => find.byWidgetPredicate(
 
 SectionEditorState editorOf(WidgetTester tester, int index) =>
     tester.state<SectionEditorState>(section(index));
+
+LineFieldState fieldOf(WidgetTester tester, int index) => tester.state(
+  find.descendant(of: section(index), matching: find.byType(LineField)),
+);
 
 Future<void> place(WidgetTester tester, int index, Pos at) async {
   final editor = editorOf(tester, index);
