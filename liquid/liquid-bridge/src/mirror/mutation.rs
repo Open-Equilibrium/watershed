@@ -151,8 +151,8 @@ impl BridgeMutation {
             AddTableView { page, after, table = block, title = text, tabs: tabs()? }
             SetViewTable { page, view, table = block }
             SetViewTables { page, view, tables: each_given(&self.tables, "table")? }
-            JoinField { page, view, table, field, column }
-            JoinValue { page, view, table, option, value }
+            JoinField { page, view, table = block, field, column }
+            JoinValue { page, view, table = block, option, value }
             NameColumn { page, view, column, name = text }
             ShowColumn { page, view, column, shown: self.on }
             OrderValues { page, view, column, values: each_given(&self.values, "value")? }

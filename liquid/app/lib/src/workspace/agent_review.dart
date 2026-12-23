@@ -285,7 +285,9 @@ Widget reviewedCell(
   final mark = cell ?? review.row(table, row);
   if (mark == null) return child;
   final empty =
-      !fills && kind != .checkbox && (value == null || value.kind == .empty);
+      !fills &&
+      kind != .checkbox &&
+      (value == null || value.kind == .empty || value.text == '');
   final tag = kind == .select && !empty;
   return Tooltip(
     key: ValueKey('review cell $row $field'),
