@@ -34647,10 +34647,12 @@ impl SseDecode for crate::api::templates::BridgeTemplateAutomation {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         let mut var_name = <String>::sse_decode(deserializer);
+        let mut var_brings = <Vec<String>>::sse_decode(deserializer);
         let mut var_staysFor = <Option<String>>::sse_decode(deserializer);
         let mut var_forRows = <bool>::sse_decode(deserializer);
         return crate::api::templates::BridgeTemplateAutomation {
             name: var_name,
+            brings: var_brings,
             stays_for: var_staysFor,
             for_rows: var_forRows,
         };
@@ -34720,6 +34722,7 @@ impl SseDecode for crate::api::templates::BridgeTemplatePreview {
         let mut var_title = <String>::sse_decode(deserializer);
         let mut var_about = <String>::sse_decode(deserializer);
         let mut var_pages = <Vec<String>>::sse_decode(deserializer);
+        let mut var_templates = <Vec<String>>::sse_decode(deserializer);
         let mut var_tables =
             <Vec<crate::api::templates::BridgePreviewTable>>::sse_decode(deserializer);
         let mut var_shared = <Vec<String>>::sse_decode(deserializer);
@@ -34733,6 +34736,7 @@ impl SseDecode for crate::api::templates::BridgeTemplatePreview {
             title: var_title,
             about: var_about,
             pages: var_pages,
+            templates: var_templates,
             tables: var_tables,
             shared: var_shared,
             views: var_views,
@@ -56144,6 +56148,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::templates::BridgeTemplateAuto
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
             self.name.into_into_dart().into_dart(),
+            self.brings.into_into_dart().into_dart(),
             self.stays_for.into_into_dart().into_dart(),
             self.for_rows.into_into_dart().into_dart(),
         ]
@@ -56241,6 +56246,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::templates::BridgeTemplatePrev
             self.title.into_into_dart().into_dart(),
             self.about.into_into_dart().into_dart(),
             self.pages.into_into_dart().into_dart(),
+            self.templates.into_into_dart().into_dart(),
             self.tables.into_into_dart().into_dart(),
             self.shared.into_into_dart().into_dart(),
             self.views.into_into_dart().into_dart(),
@@ -65306,6 +65312,7 @@ impl SseEncode for crate::api::templates::BridgeTemplateAutomation {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <String>::sse_encode(self.name, serializer);
+        <Vec<String>>::sse_encode(self.brings, serializer);
         <Option<String>>::sse_encode(self.stays_for, serializer);
         <bool>::sse_encode(self.for_rows, serializer);
     }
@@ -65351,6 +65358,7 @@ impl SseEncode for crate::api::templates::BridgeTemplatePreview {
         <String>::sse_encode(self.title, serializer);
         <String>::sse_encode(self.about, serializer);
         <Vec<String>>::sse_encode(self.pages, serializer);
+        <Vec<String>>::sse_encode(self.templates, serializer);
         <Vec<crate::api::templates::BridgePreviewTable>>::sse_encode(self.tables, serializer);
         <Vec<String>>::sse_encode(self.shared, serializer);
         <Vec<crate::api::templates::BridgePreviewView>>::sse_encode(self.views, serializer);

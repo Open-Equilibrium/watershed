@@ -136,17 +136,20 @@ class BridgePreviewView {
 
 class BridgeTemplateAutomation {
   final String name;
+  final List<String> brings;
   final String? staysFor;
   final bool forRows;
 
   const BridgeTemplateAutomation({
     required this.name,
+    required this.brings,
     this.staysFor,
     required this.forRows,
   });
 
   @override
-  int get hashCode => name.hashCode ^ staysFor.hashCode ^ forRows.hashCode;
+  int get hashCode =>
+      name.hashCode ^ brings.hashCode ^ staysFor.hashCode ^ forRows.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -154,6 +157,7 @@ class BridgeTemplateAutomation {
       other is BridgeTemplateAutomation &&
           runtimeType == other.runtimeType &&
           name == other.name &&
+          brings == other.brings &&
           staysFor == other.staysFor &&
           forRows == other.forRows;
 }
@@ -266,6 +270,7 @@ class BridgeTemplatePreview {
   final String title;
   final String about;
   final List<String> pages;
+  final List<String> templates;
   final List<BridgePreviewTable> tables;
   final List<String> shared;
   final List<BridgePreviewView> views;
@@ -276,6 +281,7 @@ class BridgeTemplatePreview {
     required this.title,
     required this.about,
     required this.pages,
+    required this.templates,
     required this.tables,
     required this.shared,
     required this.views,
@@ -288,6 +294,7 @@ class BridgeTemplatePreview {
       title.hashCode ^
       about.hashCode ^
       pages.hashCode ^
+      templates.hashCode ^
       tables.hashCode ^
       shared.hashCode ^
       views.hashCode ^
@@ -302,6 +309,7 @@ class BridgeTemplatePreview {
           title == other.title &&
           about == other.about &&
           pages == other.pages &&
+          templates == other.templates &&
           tables == other.tables &&
           shared == other.shared &&
           views == other.views &&

@@ -29462,12 +29462,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   BridgeTemplateAutomation dco_decode_bridge_template_automation(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 3)
-      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
+    if (arr.length != 4)
+      throw Exception('unexpected arr length: expect 4 but see ${arr.length}');
     return BridgeTemplateAutomation(
       name: dco_decode_String(arr[0]),
-      staysFor: dco_decode_opt_String(arr[1]),
-      forRows: dco_decode_bool(arr[2]),
+      brings: dco_decode_list_String(arr[1]),
+      staysFor: dco_decode_opt_String(arr[2]),
+      forRows: dco_decode_bool(arr[3]),
     );
   }
 
@@ -29521,17 +29522,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   BridgeTemplatePreview dco_decode_bridge_template_preview(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 8)
-      throw Exception('unexpected arr length: expect 8 but see ${arr.length}');
+    if (arr.length != 9)
+      throw Exception('unexpected arr length: expect 9 but see ${arr.length}');
     return BridgeTemplatePreview(
       title: dco_decode_String(arr[0]),
       about: dco_decode_String(arr[1]),
       pages: dco_decode_list_String(arr[2]),
-      tables: dco_decode_list_bridge_preview_table(arr[3]),
-      shared: dco_decode_list_String(arr[4]),
-      views: dco_decode_list_bridge_preview_view(arr[5]),
-      automations: dco_decode_list_bridge_preview_automation(arr[6]),
-      board: dco_decode_list_bridge_preview_column(arr[7]),
+      templates: dco_decode_list_String(arr[3]),
+      tables: dco_decode_list_bridge_preview_table(arr[4]),
+      shared: dco_decode_list_String(arr[5]),
+      views: dco_decode_list_bridge_preview_view(arr[6]),
+      automations: dco_decode_list_bridge_preview_automation(arr[7]),
+      board: dco_decode_list_bridge_preview_column(arr[8]),
     );
   }
 
@@ -43109,10 +43111,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_name = sse_decode_String(deserializer);
+    var var_brings = sse_decode_list_String(deserializer);
     var var_staysFor = sse_decode_opt_String(deserializer);
     var var_forRows = sse_decode_bool(deserializer);
     return BridgeTemplateAutomation(
       name: var_name,
+      brings: var_brings,
       staysFor: var_staysFor,
       forRows: var_forRows,
     );
@@ -43182,6 +43186,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_title = sse_decode_String(deserializer);
     var var_about = sse_decode_String(deserializer);
     var var_pages = sse_decode_list_String(deserializer);
+    var var_templates = sse_decode_list_String(deserializer);
     var var_tables = sse_decode_list_bridge_preview_table(deserializer);
     var var_shared = sse_decode_list_String(deserializer);
     var var_views = sse_decode_list_bridge_preview_view(deserializer);
@@ -43193,6 +43198,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       title: var_title,
       about: var_about,
       pages: var_pages,
+      templates: var_templates,
       tables: var_tables,
       shared: var_shared,
       views: var_views,
@@ -58059,6 +58065,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_String(self.name, serializer);
+    sse_encode_list_String(self.brings, serializer);
     sse_encode_opt_String(self.staysFor, serializer);
     sse_encode_bool(self.forRows, serializer);
   }
@@ -58112,6 +58119,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_String(self.title, serializer);
     sse_encode_String(self.about, serializer);
     sse_encode_list_String(self.pages, serializer);
+    sse_encode_list_String(self.templates, serializer);
     sse_encode_list_bridge_preview_table(self.tables, serializer);
     sse_encode_list_String(self.shared, serializer);
     sse_encode_list_bridge_preview_view(self.views, serializer);
