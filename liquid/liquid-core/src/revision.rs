@@ -109,6 +109,11 @@ pub(crate) struct RowPage {
     text: Vec<Document>,
 }
 
+enum Own<'a> {
+    Row(RowPage),
+    Title(&'a PageId, Vec<Document>),
+}
+
 fn typing(action: &Action) -> Option<&BlockId> {
     match &action.operation {
         Operation::Mutation(
@@ -193,8 +198,16 @@ impl<S: Store> Workspace<S> {
     pub fn entries(&mut self, query: &EntryQuery) -> Result<Entries, Error> {
         let (documents, own) = match &query.page {
             Some(page) => {
-                let (documents, own) = self.page_history(page)?;
-                (Some(documents), own)
+                let (mut documents, row) = self.page_history(page)?;
+                let own = match row {
+                    Some(row) => Own::Row(row),
+                    None => {
+                        let content = documents.clone();
+                        documents.push(Document::Area(self.area_of(page)?));
+                        Own::Title(page, content)
+                    }
+                };
+                (Some(documents), Some(own))
             }
             None => (None, None),
         };
@@ -236,7 +249,12 @@ impl<S: Store> Workspace<S> {
                         .as_ref()
                         .is_none_or(|block| self.touches_block(&action, block))
                     && match &own {
-                        Some(own) => self.concerns_row_page(&action, own)?,
+                        Some(Own::Row(own)) => self.concerns_row_page(&action, own)?,
+                        Some(Own::Title(page, content)) => {
+                            let written =
+                                |(document, _): &(Document, _)| content.contains(document);
+                            action.changes.iter().any(written) || self.retitles(&action, page)?
+                        }
                         None => true,
                     };
                 if !shown {

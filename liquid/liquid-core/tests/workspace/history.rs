@@ -874,6 +874,48 @@ fn a_changed_link_reads_as_the_titles_of_the_rows_it_points_to() {
 }
 
 #[test]
+fn a_page_counts_its_renames_as_edits_and_no_other_pages() {
+    let mut budget = Budget::new();
+    let area = budget.workspace.areas().unwrap()[0].id.clone();
+    let other = crate::common::page(&mut budget.workspace, &area, "Trips");
+    let rename = |page: &PageId, title: &str| Mutation::RenamePage {
+        page: page.clone(),
+        title: title.into(),
+    };
+    let page = budget.page.clone();
+    let scribe = budget.agent();
+    let costs = budget.act(&scribe, rename(&page, "Costs")).action;
+    apply(&mut budget.workspace, rename(&other, "Travel")).unwrap();
+    let bills = apply(&mut budget.workspace, rename(&page, "Bills")).unwrap();
+    let undo = budget.workspace.undo(&owner()).unwrap().unwrap();
+    let nested = Mutation::MovePage {
+        page: page.clone(),
+        parent: Some(other),
+        place: Place::Last,
+    };
+    apply(&mut budget.workspace, nested).unwrap();
+
+    let query = |limit| EntryQuery {
+        page: Some(page.clone()),
+        actor: None,
+        origin: None,
+        before: None,
+        block: None,
+        agents: false,
+        to_review: false,
+        limit,
+    };
+    let latest = budget.workspace.entries(&query(3)).unwrap().entries;
+    let shown: Vec<_> = latest.into_iter().map(|entry| entry.actions).collect();
+    assert_eq!(
+        shown,
+        [vec![undo.action], vec![bills.action], vec![costs.clone()]]
+    );
+    let versions = budget.workspace.versions(&page).unwrap();
+    assert!(versions.iter().all(|version| version.after != costs));
+}
+
+#[test]
 fn a_change_names_the_page_whose_version_brings_it_back() {
     let mut budget = Budget::new();
     let groceries = row(&mut budget.workspace, &budget.table.clone());

@@ -7,7 +7,9 @@ use crate::database::{self, ShownCell};
 use crate::model::{self, AREAS, BLOCKS, KIND, NAME, PAGES, TABLES, TITLE};
 use crate::store::Store;
 use crate::workspace::Workspace;
-use crate::{Action, ActionId, BlockId, Document, Error, PageId, RowId, patch};
+use crate::{
+    Action, ActionId, BlockId, Document, Error, Mutation, Operation, PageId, RowId, patch,
+};
 
 const LIMIT: usize = 300;
 const SKIP: &[&str] = &[
@@ -360,6 +362,27 @@ impl<S: Store> Workspace<S> {
                     })
             })
         })
+    }
+
+    pub(crate) fn retitles(&mut self, action: &Action, page: &PageId) -> Result<bool, Error> {
+        match &action.operation {
+            Operation::Mutation(Mutation::RenamePage { page: renamed, .. }) => {
+                return Ok(renamed == page);
+            }
+            Operation::Revert { .. } | Operation::Run { .. } | Operation::App { .. } => {}
+            _ => return Ok(false),
+        }
+        let title = [PAGES, page.as_str(), TITLE];
+        for (document, hash) in &action.changes {
+            if matches!(document, Document::Area(_))
+                && written_paths(self.doc(document)?, hash)
+                    .iter()
+                    .any(|path| path.iter().eq(title.iter()))
+            {
+                return Ok(true);
+            }
+        }
+        Ok(false)
     }
 
     pub(crate) fn touches_row(
