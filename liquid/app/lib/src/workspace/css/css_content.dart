@@ -177,7 +177,7 @@ final class ContentPainter(final BoxMeasure measure) {
           box.style.str('object-fit', 'fill'),
           box,
         ),
-        Paint()..filterQuality = .medium,
+        Paint()..filterQuality = box.style.sampling,
       )
       ..restore();
   }

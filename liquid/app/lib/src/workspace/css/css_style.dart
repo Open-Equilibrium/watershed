@@ -211,6 +211,10 @@ final class CssStyle(final Json map) {
     '${clip.first == 'in' ? (clip[2]! as List)[1] : clip[1]}',
   );
   late final double zoom = n('zoom', 1);
+  late final FilterQuality sampling = switch (str('image-rendering')) {
+    'pixelated' || 'crisp-edges' => .none,
+    _ => .medium,
+  };
   late final bool holds = map['holds'] == true;
   late final bool lays = display.endsWith('flex') || display.endsWith('grid');
   late final bool rtl = str('direction') == 'rtl';

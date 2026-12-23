@@ -83,3 +83,8 @@
 .b { padding: 2px 9px 0 0; border: 0; }
 ---
 <div className="page"><img src="./photo.png" /><img className="b" src="./photo.png" /></div>
+
+=== pixelated paint=2
+.page > * { display: inline-block; vertical-align: top; width: 160px; height: 80px; } .p { image-rendering: pixelated; } .c { image-rendering: crisp-edges; } .in { width: 160px; height: 80px; } .b { background: url("./photo.png") 0 0 / 160px 80px; }
+---
+<div className="page"><img src="./photo.png" alt="" /><img className="p" src="./photo.png" alt="" /><img className="c" src="./photo.png" alt="" /><div className="b" /><div className="b p" /><div className="p"><div className="b in" /></div></div>
