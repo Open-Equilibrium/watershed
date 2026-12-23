@@ -385,7 +385,7 @@ class _WorkspacePageState extends State<WorkspacePage> {
       onPointerDown: (_) => _views.blockRange.value = null,
       child: Stack(
         children: [
-          Offstage(offstage: board != null, child: page),
+          Visibility(visible: board == null, maintainState: true, child: page),
           if (board != null)
             Positioned.fill(
               child: DrawingFullScreen(

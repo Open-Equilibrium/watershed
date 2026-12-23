@@ -32,7 +32,7 @@ class BrowserDefaults {
   factory BrowserDefaults.fromJson(Object? json) {
     if (json is! Map<String, Object?>) return const BrowserDefaults();
     return BrowserDefaults(
-      viewport: _viewportOf(json['viewport']),
+      viewport: viewportFromJson(json['viewport']),
       zoom: switch (json['zoom']) {
         final num zoom when browserZoomLevels.contains(zoom) => zoom.toDouble(),
         _ => 1,
@@ -75,29 +75,10 @@ class BrowserDefaults {
   );
 
   Map<String, Object?> toJson() => {
-    if (viewport case final size?)
-      'viewport': {
-        'width': size.width,
-        'height': size.height,
-        'preset': ?size.preset?.id,
-      },
+    if (viewport case final size?) 'viewport': viewportToJson(size),
     'zoom': zoom,
     'search': search.name,
     'customSearch': customSearch,
     'openLinksInApp': openLinksInApp,
   };
 }
-
-DeviceViewport? _viewportOf(Object? json) => switch (json) {
-  {'width': final int width, 'height': final int height}
-      when deviceViewportFits(width, height) =>
-    (
-      width: width,
-      height: height,
-      preset: devicePresets
-          .where((preset) => preset.id == json['preset'])
-          .firstOrNull,
-      aspectRatio: null,
-    ),
-  _ => null,
-};

@@ -7,7 +7,7 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
 // These functions are ignored (category: IgnoreBecauseExplicitAttribute): `notices_with`
 
 class BridgeForceStop {
@@ -33,11 +33,16 @@ enum BridgeForceStopEnd { stopped, shuttingDown, shared }
 class BridgeHostNotices {
   final BridgeHostPressure? pressure;
   final List<BridgeProviderUpdate> updates;
+  final List<BridgeProviderLabel> providers;
 
-  const BridgeHostNotices({this.pressure, required this.updates});
+  const BridgeHostNotices({
+    this.pressure,
+    required this.updates,
+    this.providers = const [],
+  });
 
   @override
-  int get hashCode => pressure.hashCode ^ updates.hashCode;
+  int get hashCode => pressure.hashCode ^ updates.hashCode ^ providers.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -45,7 +50,8 @@ class BridgeHostNotices {
       other is BridgeHostNotices &&
           runtimeType == other.runtimeType &&
           pressure == other.pressure &&
-          updates == other.updates;
+          updates == other.updates &&
+          providers == other.providers;
 }
 
 class BridgeHostPressure {
@@ -85,6 +91,24 @@ class BridgeHostPressure {
           macAgentBytes == other.macAgentBytes &&
           byCpu == other.byCpu &&
           agents == other.agents;
+}
+
+class BridgeModelLabel {
+  final String id;
+  final String name;
+
+  const BridgeModelLabel({required this.id, required this.name});
+
+  @override
+  int get hashCode => id.hashCode ^ name.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeModelLabel &&
+          runtimeType == other.runtimeType &&
+          id == other.id &&
+          name == other.name;
 }
 
 class BridgePressureAgent {
@@ -136,6 +160,41 @@ class BridgePressureWarning {
           runtimeType == other.runtimeType &&
           kind == other.kind &&
           sinceMs == other.sinceMs;
+}
+
+class BridgeProviderLabel {
+  final String instance;
+  final String driver;
+  final String name;
+  final bool toldApart;
+  final List<BridgeModelLabel> models;
+
+  const BridgeProviderLabel({
+    required this.instance,
+    required this.driver,
+    required this.name,
+    required this.toldApart,
+    required this.models,
+  });
+
+  @override
+  int get hashCode =>
+      instance.hashCode ^
+      driver.hashCode ^
+      name.hashCode ^
+      toldApart.hashCode ^
+      models.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeProviderLabel &&
+          runtimeType == other.runtimeType &&
+          instance == other.instance &&
+          driver == other.driver &&
+          name == other.name &&
+          toldApart == other.toldApart &&
+          models == other.models;
 }
 
 class BridgeProviderUpdate {

@@ -263,7 +263,7 @@ class _RightPanelState extends State<RightPanel> with Listening {
               look: (id) => widget.look(widget.tabs.of(id)!),
               onSelect: _select,
               onClose: _close,
-              onMove: widget.tabs.move,
+              onMove: (id, to) => widget.tabs.move(id, to, picked),
               onKeep: (id) {
                 if (widget.tabs.of(id) case final FilePanelTab tab) {
                   widget.tabs.keep(tab.path);

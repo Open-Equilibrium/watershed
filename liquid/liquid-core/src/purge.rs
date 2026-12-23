@@ -5,6 +5,7 @@ use automerge::transaction::{CommitOptions, Transactable};
 use automerge::{AutoCommit, ROOT, ReadDoc, ScalarValue};
 
 use crate::model::{self, APPS, AREAS, NAME, PAGES, TABLES};
+use crate::revision_undo::commit_step;
 use crate::source::SOURCES;
 use crate::store::{Store, Write};
 use crate::workspace::{Recorded, header};
@@ -215,7 +216,7 @@ impl<S: Store> Workspace<S> {
                 continue;
             };
             let deps = change.deps().to_vec();
-            if patch::touched(&doc.diff(&deps, &[*hash]))
+            if patch::touched(&doc.diff(&deps, [*hash]))
                 .iter()
                 .any(|(_, key)| key == page.as_str())
             {
@@ -227,9 +228,13 @@ impl<S: Store> Workspace<S> {
 
     pub fn purge(&mut self, actor: &Actor, target: &Purge) -> Result<Applied, Error> {
         self.permit(actor)?;
-        let purged = self.purging(actor, target);
+        let mut documents = Vec::new();
+        let purged = self.purging(actor, target, &mut documents);
         if purged.is_err() {
             self.rollback();
+            for document in &documents {
+                self.docs.remove(document);
+            }
             let document = match target {
                 Purge::Page(page) => Document::Page(page.clone()),
                 Purge::Table(table) => Document::Table(table.clone()),
@@ -283,7 +288,12 @@ impl<S: Store> Workspace<S> {
             .collect())
     }
 
-    fn purging(&mut self, actor: &Actor, target: &Purge) -> Result<Applied, Error> {
+    fn purging(
+        &mut self,
+        actor: &Actor,
+        target: &Purge,
+        documents: &mut Vec<Document>,
+    ) -> Result<Applied, Error> {
         let (document, removed) = match target {
             Purge::Page(page) => {
                 self.doc(&Document::Page(page.clone()))?;
@@ -422,6 +432,13 @@ impl<S: Store> Workspace<S> {
             }
             Purge::Source(_) => {}
         }
+        if proposals {
+            touched.push(Document::Workspace);
+        }
+        for document in touched {
+            let doc = self.doc(&document)?;
+            commit_step(doc, &message, &document, documents, &mut recorded)?;
+        }
         let doomed = gone.iter().filter(|kept| removed || **kept != document);
         let doomed: HashSet<Document> = doomed.cloned().collect();
         for gone in &doomed {
@@ -484,14 +501,13 @@ impl<S: Store> Workspace<S> {
             index.extend(self.unindexed_page(page)?);
         }
         if proposals {
-            touched.push(Document::Workspace);
             changed.push(Changed::Proposals);
         }
         let shown: Vec<Document> = action
             .changes
             .iter()
             .map(|(kept, _)| kept.clone())
-            .chain(touched.iter().cloned())
+            .chain(documents.iter().cloned())
             .collect();
         for kept in &shown {
             self.changes_of(kept, &mut changed, &mut index)?;
@@ -510,7 +526,7 @@ impl<S: Store> Workspace<S> {
             changed.push(Changed::App(app.clone()));
             changed.extend(owned.iter().cloned().map(Changed::Table));
         }
-        self.record_with(action, &touched, Vec::new(), index, recorded)?;
+        self.record_with(action, &[], Vec::new(), index, recorded)?;
         changed.dedup();
         Ok(Applied {
             action: id,

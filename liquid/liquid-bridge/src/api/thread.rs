@@ -1,3 +1,6 @@
+use flutter_rust_bridge::frb;
+
+use crate::api::attachments::BridgeAttachment;
 use crate::api::events::{BridgeItem, BridgeRequest, BridgeUsage};
 use crate::api::thread_tools::{BridgeInstructionSource, BridgeThreadTools};
 
@@ -21,6 +24,7 @@ pub enum BridgeTurnStatus {
     Aborted,
 }
 
+#[frb]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeTurn {
     pub number: i64,
@@ -32,6 +36,30 @@ pub struct BridgeTurn {
     pub added: i64,
     pub removed: i64,
     pub checkpoint: bool,
+    #[frb(default = false)]
+    pub repositories_changed: bool,
+    pub retryable: bool,
+    pub queued: Option<BridgeQueuedMessage>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BridgeQueuedSource {
+    User,
+    Routine,
+    Agent,
+    Host,
+    Completion,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeQueuedMessage {
+    pub source: BridgeQueuedSource,
+    pub routine: Option<String>,
+    pub thread: Option<String>,
+    pub environment: Option<String>,
+    pub title: Option<String>,
+    pub files: Vec<BridgeAttachment>,
+    pub has_context: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

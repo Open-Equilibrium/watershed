@@ -12,15 +12,13 @@ Validate orchestration with technical teams first, then adopt the [integrated wo
 
 Follow ADR-0350 for Liquid's agent surface.
 
-- **Browser.** For screen recording, choose between WebKit snapshots and ScreenCaptureKit with macOS Screen Recording permission. Server tabs need downloads, file choosers, popups, sign-in dialogs, load failure pages, keyboard selection, floating preview on panel close and moves between hosts. Browser profiles are a potential feature, not scheduled: they need a WebKit data store per profile, which `webview_flutter` does not offer, so an own or forked plugin.
-- **Right panel.** The Devices tab. Keep panel tabs over a restart, drag several at once, open a subagent beside the Chat and one on another agent host, show file comments between the lines and a Diff over all repositories.
+- **Browser.** For screen recording, choose between WebKit snapshots and ScreenCaptureKit with macOS Screen Recording permission. Browser profiles are a potential feature, not scheduled: they need a WebKit data store per profile, which `webview_flutter` does not offer, so an own or forked plugin.
+- **Right panel.** The Devices tab. T3's read-only view of a subagent on an agent host that Liquid itself is not connected to.
 - **Voice and files.** Add T3's microphone and speech models to composer and annotation editor. Resolve [Office previews](docs/decisions/open-decisions.html#d-123). EPUB, archive and SQLite previews are potential features, not scheduled: each needs a dependency the maintainer approves.
 - **Workflows.** Live updates, a feed with references and linked threads, Needs you shortcuts, external edit warning and remaining Labs settings.
-- **Sidebar.** Supply provider badges plus model and handoff hover details through Meta-Harness.
-- **Scheduled tasks.** Add a task without a persistent agent, choosing its project, model, permissions and worktree; a webhook's recent deliveries, filters and signature, and a new address for it.
+- **Scheduled tasks.** Filters and a signature while adding a routine, an existing thread as destination, and T3's age limit, duplicate and coalescing keys, gate script and task templates.
 - **Link requests.** Answer an agent's request once the host it named is linked, instead of the person telling the agent.
-- **Composer.** Queued messages need their images, source and order from Meta-Harness, and stashing one while it is edited needs to know its attachments. The stash leaves a pending reply, review comments and Browser annotations in the composer.
-- **Chat.** Sound and video. Provider setup banners need installation, authentication and setup fields through service and bridge. Command output needs T3's live stream (`orchestration.subscribeCommandOutput`) and terminal colors, and a failed worktree setup its retry. HTML renders need links, images and `htmlPreviewWidth`. Defer Markdown Mermaid while HTML renders suffice and merman requires unmaintained fonts.
+- **Chat.** Provider setup banners need installation, authentication and setup fields through service and bridge. Tools other than commands need their output through `orchestration.getTurnItem`, which T3 omits from the thread stream. HTML renders need links, images and `htmlPreviewWidth`. Defer Markdown Mermaid while HTML renders suffice and merman requires unmaintained fonts.
 
 ## Review follow-ups
 
@@ -32,7 +30,7 @@ Follow ADR-0350 for Liquid's agent surface.
 
 Complete the [headless service](docs/concept/V-Spec_MetaHarness.html) independently of Liquid.
 
-- Finish CLI run, session, schedule and metrics commands. Complete registry, routing, task and attention state, triggers, event/transcript streams, artifact/log/handoff indexing and queries, configuration proposals, harness approval and question responses and revert for Liquid and BYOA.
+- Complete registry, routing, task and attention state, triggers, event/transcript streams, artifact/log/handoff indexing and queries, configuration proposals and revert for Liquid and BYOA. In `meta`, enter a secret an agent asks for, revert a turn and schedule a task without a persistent agent.
 - With accounts, add Can use/Can edit profile sharing, direct or encrypted relay links and offline moves via sync. Until then retain Tailscale and T3 handoff between responding hosts.
 - Address cross-volume Windows uninstall, children escaping T3's process group and concurrent install/uninstall on one prefix. Verify Windows ACP shutdown with the service. Provide ACP registration without editing T3 settings manually.
 - Exercise a scheduled news feed updating a Liquid database Page under its Role's approval policy.

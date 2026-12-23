@@ -9,6 +9,7 @@ import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'composer_attachments.dart';
 import 'image_viewer.dart';
+import 'media_tile.dart';
 
 class AttachmentStrip extends StatelessWidget {
   const AttachmentStrip({super.key, required this.attachments});
@@ -104,6 +105,19 @@ class _Chip extends StatelessWidget {
                     errorBuilder: (_, _, _) =>
                         Icon(LucideIcons.image, size: 14, color: ws.textMuted),
                   ),
+                ),
+              ),
+            )
+          else if (playableType(item.name, item.mimeType) case final type?)
+            LiquidIconButton(
+              icon: LucideIcons.play,
+              tooltip: 'Play ${item.name}',
+              onPressed: () => unawaited(
+                showMedia(
+                  context,
+                  name: item.name,
+                  type: type,
+                  load: () => attachments.contentOf(item.key),
                 ),
               ),
             )

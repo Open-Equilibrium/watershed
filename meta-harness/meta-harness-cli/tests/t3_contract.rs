@@ -294,3 +294,92 @@ async fn listed(host: &remote::Host) -> Vec<String> {
     let threads = host.threads().await.unwrap();
     threads.into_iter().map(|listed| listed.thread.id).collect()
 }
+
+struct Serving(std::process::Child);
+
+impl Drop for Serving {
+    fn drop(&mut self) {
+        let service = rustix::process::Pid::from_child(&self.0);
+        rustix::process::kill_process(service, rustix::process::Signal::TERM).unwrap();
+        self.0.wait().unwrap();
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_agent_cannot_use_the_commands_that_act_for_a_person() {
+    let (dir, _repo, home) = fixture();
+    let service = Service::start(service_config(&home)).await.unwrap();
+    let unserved = dir.path().join("unserved");
+    let typed = dir.path().join("typed");
+    std::fs::write(&typed, "typed by a person\n").unwrap();
+    let value = || std::fs::File::open(&typed).unwrap();
+    let meta = |args: &[&str], thread: Option<&str>| {
+        let mut command = std::process::Command::new(env!("CARGO_BIN_EXE_meta"));
+        command.args(args).stdin(value());
+        match thread {
+            Some(thread) => command
+                .env("T3CODE_THREAD_ID", thread)
+                .env("META_HARNESS_HOME", &unserved),
+            None => command
+                .env_remove("T3CODE_THREAD_ID")
+                .env("META_HARNESS_HOME", &home),
+        };
+        let done = command.output().unwrap();
+        let mut told = done.stdout;
+        told.extend(done.stderr);
+        (
+            done.status.code(),
+            String::from_utf8_lossy(&told).into_owned(),
+        )
+    };
+    assert_eq!(meta(&["status"], None).0, Some(0));
+    let change = dir.path().join("change.json");
+    let server = r#"{"command": "gh-mcp", "env": {"GITHUB_TOKEN": null}}"#;
+    let text = format!(r#"[{{"mcp_server": {{"name": "github", "server": {server}}}}}]"#);
+    std::fs::write(&change, text).unwrap();
+    let (code, proposal) = meta(&["config", "propose", change.to_str().unwrap()], None);
+    assert_eq!(code, Some(0), "{proposal}");
+    let approve = ["config", "approve", proposal.trim()];
+    let set_env = ["config", "mcp", "set-env", "github", "GITHUB_TOKEN"];
+    for args in [["config", "show"], ["config", "pending"], ["config", "log"]] {
+        assert_eq!(meta(&args, None).0, Some(0), "{args:?}");
+    }
+    let (_, error) = meta(&["config", "revert", "99"], None);
+    assert!(error.contains("no revision 99"), "{error}");
+    for args in [
+        &["run", "Hi", "--model", "scripted/scripted"][..],
+        &["attach", "t"],
+        &["sessions", "answer", "t", "r", "accept"],
+        &["schedule", "list"],
+        &["metrics"],
+        &approve,
+        &["config", "reject", proposal.trim()],
+        &set_env,
+        &["config", "mcp", "set-header", "github", "Authorization"],
+    ] {
+        for thread in [None, Some("thread-1")] {
+            let (code, error) = meta(args, thread);
+            assert_eq!(code, Some(1), "{args:?}");
+            assert!(error.contains("inside an agent's session"), "{error}");
+        }
+    }
+    service.stop().await;
+
+    let serving = std::process::Command::new(env!("CARGO_BIN_EXE_meta"))
+        .arg("serve")
+        .env("META_HARNESS_HOME", &home)
+        .spawn();
+    let _serving = Serving(serving.unwrap());
+    let ready = async {
+        while remote::Host::connect(&home, "contract").await.is_err() {
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+    };
+    tokio::time::timeout(Duration::from_secs(60), ready)
+        .await
+        .unwrap();
+    for args in [&["schedule", "list"][..], &approve, &set_env] {
+        let (code, told) = meta(args, None);
+        assert_eq!(code, Some(0), "{args:?}: {told}");
+    }
+}

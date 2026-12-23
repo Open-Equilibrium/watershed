@@ -511,6 +511,7 @@ class _ChatViewState extends State<ChatView> with Listening<ChatView> {
                 WorkGroup group(List<ItemView> row) => WorkGroup(
                   items: row,
                   root: thread.root,
+                  output: thread.commandOutput,
                   live: live && identical(row.last, last),
                   waiting: waiting,
                 );

@@ -10,6 +10,7 @@ import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'browser_tab.dart';
+import 'browser_unreachable.dart';
 
 const _gap = 12.0;
 const _radius = 12.0;
@@ -162,7 +163,7 @@ class _BrowserMiniPlayerState extends State<BrowserMiniPlayer> {
               ),
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(_radius),
-                child: widget.view ?? BrowserPageView(page: widget.page!),
+                child: widget.view ?? _FloatingPage(page: widget.page!),
               ),
             ),
           ),
@@ -249,4 +250,38 @@ class _BrowserMiniPlayerState extends State<BrowserMiniPlayer> {
       ),
     );
   }
+}
+
+class _FloatingPage extends StatelessWidget {
+  const _FloatingPage({required this.page});
+
+  final BrowserPage page;
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: page,
+    builder: (context, _) {
+      final BrowserStatus(:url, :failure, :loading) = page.status;
+      return Stack(
+        children: [
+          Positioned.fill(child: BrowserPageView(page: page)),
+          if (url != null && failure != null && !loading)
+            Positioned.fill(
+              child: BrowserUnreachable(
+                url: url,
+                failure: failure,
+                onReload: () => unawaited(page.load(url)),
+              ),
+            ),
+          if (page.offers.isNotEmpty)
+            Positioned(
+              left: WsMetrics.space2,
+              right: WsMetrics.space2,
+              bottom: WsMetrics.space2,
+              child: BrowserOffers(page: page),
+            ),
+        ],
+      );
+    },
+  );
 }

@@ -1,6 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/worktree_setup.dart';
+import 'package:liquid/src/controls.dart';
+import 'package:liquid/src/rust/api/events.dart';
+import 'package:liquid/src/rust/api/thread.dart';
 import 'package:liquid/src/rust/api/timeline.dart';
 
 import 'chat_kit.dart';
@@ -183,5 +188,64 @@ void main() {
     await chat.setActivity(_setup(BridgeSetupPhase.running, _checkingOut));
     expectOne(find.text('Check out files'));
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a setup that failed or was stopped runs again on Retry, once at '
+      'a time, and other failures offer none', (tester) async {
+    final chat = await showChat(
+      tester,
+      transcript: [
+        for (final turn in [1, 2, 3, 4]) ...[
+          userMessage(turn, 'Try $turn'),
+          chatItem(
+            item(
+              turn * 10 + 5,
+              turn.isOdd ? BridgeItemKind.error : BridgeItemKind.event,
+              ended: true,
+              event: turn.isOdd
+                  ? null
+                  : const BridgeChatEvent(
+                      kind: BridgeChatEventKind.interrupted,
+                      state: BridgeChatEventState.completed,
+                      from: [],
+                    ),
+            ),
+            turn,
+            turn.isOdd ? 'Failed $turn' : '',
+          ),
+        ],
+      ],
+      turns: [
+        for (final turn in [1, 2, 3, 4])
+          turnOf(turn, status: BridgeTurnStatus.aborted, retryable: turn < 3),
+      ],
+    );
+    final retry = find.text('Retry');
+    expect(retry, findsNWidgets(2));
+    final failed = find.widgetWithText(SecondaryButton, 'Retry');
+    final stopped = find.widgetWithText(GhostButton, 'Retry');
+    List<String> retried() => [
+      for (final call in chat.actions)
+        if (call.startsWith('retry setup')) call,
+    ];
+
+    final held = chat.session.gates['retry setup'] = Completer<void>();
+    await tester.ensureVisible(failed);
+    await tap(tester, failed);
+    await tap(tester, failed);
+    expect(retried(), ['retry setup 1']);
+    held.complete();
+    await tester.pumpAndSettle();
+    await tap(tester, failed);
+    await tester.ensureVisible(stopped);
+    await tap(tester, stopped);
+    expect(retried(), ['retry setup 1', 'retry setup 1', 'retry setup 2']);
+
+    await chat.setTurns([
+      for (final turn in [1, 2, 3, 4])
+        turnOf(turn, status: BridgeTurnStatus.aborted),
+    ]);
+    await tester.pumpAndSettle();
+    expectNone(retry);
   });
 }

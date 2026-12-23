@@ -17,6 +17,7 @@ import '../theme/tokens.g.dart';
 import 'agent_cards.dart';
 import 'beside_chat.dart';
 import 'chat_settings.dart';
+import 'subagent_pane.dart';
 import 'thread_beside.dart';
 
 class SideChat extends ThreadBeside {
@@ -42,9 +43,13 @@ class SideChat extends ThreadBeside {
   }
 }
 
-String sideChatTitle(HostThread? listed) {
+String sideChatTitle(HostThread? listed, {bool subagent = false}) {
   final title = listed?.thread.title ?? '';
-  return title.isEmpty ? newSideChat : title;
+  return title.isNotEmpty
+      ? title
+      : subagent
+      ? newSubagent
+      : newSideChat;
 }
 
 String? sideChatStatus(HostThread? listed) => switch (listed?.thread.state) {
@@ -55,9 +60,15 @@ String? sideChatStatus(HostThread? listed) => switch (listed?.thread.state) {
 };
 
 class SideChatIcon extends StatelessWidget {
-  const SideChatIcon(this.listed, {super.key, required this.color});
+  const SideChatIcon(
+    this.listed, {
+    super.key,
+    required this.color,
+    this.subagent = false,
+  });
 
   final HostThread? listed;
+  final bool subagent;
   final Color color;
 
   @override
@@ -65,7 +76,7 @@ class SideChatIcon extends StatelessWidget {
     final ws = context.ws;
     final status = sideChatStatus(listed);
     final icon = Icon(
-      LucideIcons.messagesSquare,
+      subagent ? LucideIcons.bot : LucideIcons.messagesSquare,
       size: WsMetrics.iconSm,
       color: color,
     );
@@ -102,6 +113,8 @@ class SideChatPane extends StatefulWidget {
     required this.onRun,
     required this.onOpenTerminal,
     required this.onClose,
+    this.subagent = false,
+    this.onBack,
     this.cards,
     this.chatSettings,
     this.openCode,
@@ -115,6 +128,8 @@ class SideChatPane extends StatefulWidget {
   final ValueChanged<String> onRun;
   final ValueChanged<String> onOpenTerminal;
   final VoidCallback onClose;
+  final bool subagent;
+  final VoidCallback? onBack;
   final AgentCards? cards;
   final ChatSettingsController? chatSettings;
   final ValueChanged<String>? openCode;
@@ -148,6 +163,8 @@ class _SideChatPaneState extends State<SideChatPane> with Listening {
   }
 
   void _rebuild() => setState(() {});
+
+  String get _what => widget.subagent ? 'subagent' : 'side chat';
 
   void _changed() {
     _rebuild();
@@ -292,10 +309,14 @@ class _SideChatPaneState extends State<SideChatPane> with Listening {
       action: 'Try again',
       onAction: _side.retry,
     ),
-    ConversationPlace.archived => _state('This side chat is archived.'),
-    ConversationPlace.deleted => _state('This side chat was deleted.'),
+    ConversationPlace.archived => _state('This $_what is archived.'),
+    ConversationPlace.deleted => _state(
+      widget.subagent
+          ? 'This thread is no longer available.'
+          : 'This side chat was deleted.',
+    ),
     ConversationPlace.offline || ConversationPlace.unlinked => _state(
-      'Liquid cannot reach the agent host of this side chat. '
+      'Liquid cannot reach the agent host of this $_what. '
               '${_side.hostProblem ?? ''}'
           .trim(),
     ),
@@ -309,7 +330,13 @@ class _SideChatPaneState extends State<SideChatPane> with Listening {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _header(session),
+          widget.subagent
+              ? SubagentPaneHeader(
+                  side: _side,
+                  onBack: widget.onBack,
+                  onClose: widget.onClose,
+                )
+              : _header(session),
           Expanded(child: _body(session)),
         ],
       ),

@@ -42,7 +42,7 @@ fn begin(device: &ActorId, table: &BlockId, row: &RowId) -> Result<Loaded, Error
         .ok_or(Error::NoChange)?;
     Ok(Loaded {
         begun: Some(begun),
-        ..Loaded::new(doc.with_actor(device.clone()), 0)
+        ..Loaded::new(model::written_by(device, doc)?, 0)
     })
 }
 

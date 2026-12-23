@@ -406,8 +406,8 @@ class NotSetPopup extends StatelessWidget {
               ],
             ),
             Text(
-              'Run this on each agent host and type the value. '
-              'Liquid and the Workspace never see it.',
+              'Run this on each agent host in a terminal outside Liquid and type '
+              'the value. Liquid and the Workspace never see it.',
               style: TextStyle(
                 fontSize: WsMetrics.fsCompact,
                 color: ws.textMuted,

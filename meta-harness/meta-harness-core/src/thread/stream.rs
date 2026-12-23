@@ -3,11 +3,13 @@ use std::collections::HashMap;
 use serde_json::Value;
 
 use super::activity::{activity, may_change};
+use super::queue::position;
 use super::record::{
     at, attached as attached_to, describe, duration, ended, status_of, text_of, turn_of, turns,
     usage_of,
 };
 use super::requests::pending;
+use super::setup::stopped_setup;
 use super::{ChatItem, Snapshot, State, ThreadActivity, ThreadEvent};
 use crate::event::{AgentEvent, ItemDetail, ItemId, RequestId, TurnId};
 use crate::t3::{Change, Projection};
@@ -124,7 +126,14 @@ fn translate(state: &mut State, change: Change) -> Vec<AgentEvent> {
             let was = before.as_ref().and_then(|run| run["status"].as_str());
             let status = payload["status"].as_str();
             if was == status {
-                return Vec::new();
+                let moved = status == Some("queued")
+                    && before
+                        .as_ref()
+                        .is_some_and(|run| position(run) != position(payload));
+                return moved
+                    .then_some(AgentEvent::TurnsChanged)
+                    .into_iter()
+                    .collect();
             }
             match status {
                 Some("starting" | "running")
@@ -160,7 +169,13 @@ fn translate(state: &mut State, change: Change) -> Vec<AgentEvent> {
                 _ => None,
             };
             let Some((kind, detail)) = describe(payload) else {
-                return request.into_iter().collect();
+                let left = before.as_ref().and_then(describe).is_some();
+                return left
+                    .then_some(AgentEvent::RolledBack)
+                    .into_iter()
+                    .chain(stopped_setup(payload).then_some(AgentEvent::TurnsChanged))
+                    .chain(request)
+                    .collect();
             };
             let turn = turn_of(&state.projection, payload);
             let item = item_id(&mut state.items, &payload["id"]);
@@ -219,6 +234,7 @@ fn translate(state: &mut State, change: Change) -> Vec<AgentEvent> {
                     attached,
                 });
             }
+            events.extend(stopped_setup(payload).then_some(AgentEvent::TurnsChanged));
             events.extend(request);
             events
         }

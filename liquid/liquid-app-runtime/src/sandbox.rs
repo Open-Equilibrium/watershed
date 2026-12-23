@@ -1,7 +1,7 @@
 use crate::{AppError, error::worker};
 use std::{path::Path, process::Command};
 
-pub const SEATBELT_PROFILE: &str = "(version 1)\n(deny default)\n(allow process-exec (literal (param \"WORKER\")))\n(allow sysctl-read)\n(allow file-read* (literal \"/\") (literal (param \"WORKER\")) (subpath \"/System\") (subpath \"/usr/lib\"))\n(allow file-map-executable (subpath \"/System\") (subpath \"/usr/lib\"))\n";
+pub const SEATBELT_PROFILE: &str = "(version 1)\n(deny default)\n(allow process-exec (literal (param \"WORKER\")))\n(allow sysctl-read)\n(allow file-read* (literal \"/\") (literal (param \"WORKER\")) (subpath \"/System\") (subpath \"/usr/lib\"))\n(allow file-read* (regex #\"^/private/var/db/timezone/tz/[^/]+/zoneinfo/\" #\"^/usr/share/zoneinfo[.]default/\"))\n(allow file-read-metadata (literal \"/etc\") (literal \"/var\") (literal \"/private/etc/localtime\") (literal \"/private/var/db/timezone/zoneinfo\"))\n(allow file-map-executable (subpath \"/System\") (subpath \"/usr/lib\"))\n";
 
 const SANDBOX_EXEC: &str = "/usr/bin/sandbox-exec";
 

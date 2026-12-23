@@ -40,7 +40,7 @@ pub enum Media {
     File(String),
 }
 
-mod base64_bytes {
+pub(super) mod base64_bytes {
     use base64::Engine as _;
     use base64::engine::general_purpose::STANDARD;
     use serde::{Deserialize, Deserializer, Serializer};
@@ -136,18 +136,7 @@ impl Thread {
             } => json!({"_tag": "attachment", "attachmentId": id, "fileName": name,
                 "mimeType": mime_type, "disposition": "inline"}),
             Media::File(path) => {
-                let folder = self.folder();
-                let inside = std::path::Path::new(path)
-                    .strip_prefix(&folder)
-                    .ok()
-                    .map(|rest| rest.to_string_lossy().into_owned());
-                match inside {
-                    None if std::path::Path::new(path).has_root() => {
-                        json!({"_tag": "media-file", "threadId": self.id, "path": path})
-                    }
-                    inside => json!({"_tag": "workspace-file", "threadId": self.id,
-                        "path": inside.as_deref().unwrap_or(path)}),
-                }
+                json!({"_tag": "media-file", "threadId": self.id, "path": path})
             }
         };
         let fetched = self.client.asset("file", resource).await?;

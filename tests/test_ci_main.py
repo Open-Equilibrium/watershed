@@ -27,7 +27,7 @@ def workflow_results():
     for job, lines in jobs(workflow).items():
         if job in ("links", "runtime"):
             continue
-        for host in (field(lines, "os") or field(lines, "runs-on")).strip("[]").split(", "):
+        for host in (field(lines, "os") or field(lines, "runs-on")).split("[")[-1].split("]")[0].replace('"', "").split(", "):
             name = field(lines, "name").replace("${{ matrix.os }}", host).replace("${{ github.event_name }}", "pull_request")
             ran.append({"name": name, "conclusion": "success"})
             os = {"ubuntu-24.04": "Linux", "xcode-27": "macOS", "windows-2025": "Windows"}[host]
