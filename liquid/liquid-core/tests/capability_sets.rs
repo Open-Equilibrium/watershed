@@ -1,5 +1,7 @@
 #![allow(clippy::unwrap_used)]
 
+#[path = "common/before.rs"]
+mod before;
 mod common;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -206,8 +208,8 @@ fn merged(mut one: MemoryStore, mut other: MemoryStore, area: &Document) -> Work
 fn from_before_sets(mut w: Workspace) -> (MemoryStore, Document) {
     let area = area_document(&mut w);
     let mut store = w.into_store();
-    let mut doc = area_bytes(&mut store, &area);
-    doc.delete(ROOT, "sets").unwrap();
+    let bytes = store.chunks(&area).unwrap().concat();
+    let mut doc = AutoCommit::load(&before::from_before(&bytes, &["sets"])).unwrap();
     (with_area(store, &area, &mut doc), area)
 }
 

@@ -59,7 +59,7 @@ pub use preview::{
     ServerBrowserTabState,
 };
 pub use queue::{QueuedMessage, QueuedSource};
-use record::{active, checkpoints, predecessor, run_id, turns};
+use record::{Kept, active, run_id, turns};
 pub(crate) use record::{describe, duration, failed, usage_of};
 pub use repositories::{ProjectScript, Repository};
 pub use setup::{SetupPhase, SetupScript, SetupStage, SetupStageKind, SetupStatus, WorktreeSetup};
@@ -95,6 +95,14 @@ pub enum TurnStatus {
     Aborted,
 }
 
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Revertible {
+    No,
+    Chat,
+    SharedFolder,
+    Files,
+}
+
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
 pub struct TurnFile {
     pub path: String,
@@ -114,6 +122,8 @@ pub struct Turn {
     pub added: u32,
     pub removed: u32,
     pub checkpoint: bool,
+    #[serde(default)]
+    pub revertible: Option<Revertible>,
     #[serde(default)]
     pub repositories_changed: bool,
     #[serde(default)]
@@ -585,10 +595,26 @@ impl Thread {
             let state = self.state();
             let projection = &state.projection;
             let run = record::run_at(projection, turn)?;
-            let ready = checkpoints(projection, &["ready"]);
-            let checkpoint = ready
-                .get(&predecessor(projection, &ready, turn))
+            let kept = Kept::of(projection);
+            let checkpoint = kept
+                .before(turn)
                 .ok_or_else(|| format!("Turn {turn} has no checkpoint to revert to."))?;
+            if restore_files {
+                let why = match kept.revertible(turn) {
+                    Revertible::Files => None,
+                    Revertible::SharedFolder => Some(
+                        "Files are only restored in a worktree of the thread's own.".to_owned(),
+                    ),
+                    Revertible::No | Revertible::Chat => {
+                        Some(format!("The files from before turn {turn} were not kept."))
+                    }
+                };
+                if let Some(why) = why {
+                    return Err(format!(
+                        "{why} Revert the chat and keep the changes instead."
+                    ));
+                }
+            }
             (
                 checkpoint["scopeId"].clone(),
                 checkpoint["id"].clone(),

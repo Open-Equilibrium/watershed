@@ -673,10 +673,17 @@ void main() {
     expectNone(find.text('Revert files to before this turn…'));
   });
 
-  testWidgets('Edit from here waits for an idle thread, offers the files only '
-      'with a checkpoint, and Cancel keeps the chat', (tester) async {
+  testWidgets('Edit from here waits for an idle thread, offers only what can '
+      'be brought back and says so, and Cancel keeps the chat', (tester) async {
     final session = FakeSession()
-      ..turnList = [turnOf(1), turnOf(2, checkpoint: false)];
+      ..turnList = [
+        turnOf(1, checkpoint: false),
+        turnOf(2, revertible: .chat),
+        turnOf(3, revertible: .no),
+        turnOf(4, revertible: .sharedFolder),
+        turnOf(5, revertible: null),
+        turnOf(6, revertible: null, checkpoint: false),
+      ];
     final state = SessionState(FakeAgentHost(session: session));
     addTearDown(state.dispose);
     await tester.pump();
@@ -698,12 +705,25 @@ void main() {
     expectNone(find.byType(ActionDialog));
 
     state.thread.status.value = RunStatus.idle;
-    await ask(2);
-    expectNone(find.text('Revert files too'));
-    await tap(tester, find.text('Cancel'));
-    await ask(1);
-    expectOne(find.text('Revert files too'));
-    await tap(tester, find.text('Cancel'));
+    for (final (turn, chat, files, said) in [
+      (1, true, true, 'also undoes your own edits'),
+      (2, true, false, 'their state from before this message'),
+      (3, false, false, 'cannot go back to before this message'),
+      (4, true, false, 'only restored in a worktree of the thread’s own'),
+      (5, true, true, 'also undoes your own edits'),
+      (6, true, false, 'Files stay as they are.'),
+    ]) {
+      await ask(turn);
+      final expected = {
+        'Revert and keep changes': chat,
+        'Revert files too': files,
+      };
+      for (final MapEntry(key: label, value: offered) in expected.entries) {
+        expect(find.text(label), offered ? findsOneWidget : findsNothing);
+      }
+      expectOne(find.textContaining(said));
+      await tap(tester, find.text(chat ? 'Cancel' : 'Close'));
+    }
     expect(session.calls.where((call) => call.startsWith('revert')), isEmpty);
   });
 }

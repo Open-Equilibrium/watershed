@@ -13,7 +13,7 @@ use crate::{
     SourceId, Workspace,
 };
 
-const ROLES: &str = "roles";
+pub(crate) const ROLES: &str = "roles";
 const GRANTS: &str = "grants";
 const SENSITIVE: &str = "sensitive";
 pub(crate) const PROTECTED: &str = "protected";
@@ -250,7 +250,7 @@ pub(crate) fn read(doc: &AutoCommit) -> Vec<Role> {
 }
 
 fn put(doc: &mut AutoCommit, role: &RoleId, setup: &RoleSetup) -> Result<(), Error> {
-    let map = model::ensure_map(doc, ROLES)?;
+    let map = model::top(doc, ROLES)?;
     let grants = serde_json::to_string(&setup.grants).map_err(|_| Error::WrongKind)?;
     let sensitive = serde_json::to_string(&setup.sensitive).map_err(|_| Error::WrongKind)?;
     let entry = match model::live_in(doc, &map, role.as_str()) {
@@ -559,7 +559,7 @@ impl<S: Store> Workspace<S> {
         }
         self.role(role)?;
         let doc = self.doc(&Document::Workspace)?;
-        let map = model::ensure_map(doc, ROLES)?;
+        let map = model::top(doc, ROLES)?;
         let entry = model::live_in(doc, &map, role.as_str()).ok_or(Error::NotFound)?;
         model::mark_deleted(doc, &entry)?;
         Ok(written())
