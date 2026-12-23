@@ -177,6 +177,38 @@ fn a_proposal_shows_links_with_the_names_of_before_and_after() {
 }
 
 #[test]
+fn a_proposed_copy_of_a_table_shows_what_it_adds() {
+    let mut crew = Crew::new(&["Mara", "Jonas"]);
+    let friends = crew.befriended(0, &[&crew.rows[1]]).mutation;
+    apply(&mut crew.workspace, friends).unwrap();
+    let copy = Staged::of(Mutation::DuplicateTable {
+        page: new_page(&mut crew.workspace).1,
+        after: None,
+        table: crew.table.clone(),
+        name: "Friends of friends".into(),
+        tabs: Vec::new(),
+        id: None,
+    });
+    let proposal = crew.proposed(vec![copy]);
+    let proposed = crew.workspace.proposed_changes(&proposal.id).unwrap();
+    let shown = proposed.changes.iter();
+    let shown = shown.map(|change| (change.before.as_deref(), change.after.as_deref()));
+    let mut told: Vec<_> = shown.collect();
+    told.sort_unstable();
+    assert_eq!(
+        told,
+        [
+            (None, Some("")),
+            (None, Some("Friends (Link: Friends of friends)")),
+            (None, Some("Friends of friends")),
+            (None, Some("Jonas")),
+            (None, Some("Mara, Jonas")),
+            (None, Some("Name (Text)")),
+        ]
+    );
+}
+
+#[test]
 fn looking_at_a_proposal_keeps_the_index_of_its_table_exact() {
     let mut crew = Crew::new(&["Mara", "Jonas", "Ida"]);
     let gone = Mutation::RemoveRow {

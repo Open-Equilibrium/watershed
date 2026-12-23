@@ -558,8 +558,12 @@ impl<S: Store> Workspace<S> {
         target: &Target,
         names: &mut HashMap<NameKey, String>,
     ) -> Result<Option<Shown>, Error> {
+        let doc = match self.doc(document) {
+            Err(Error::NotFound) => return Ok(None),
+            doc => doc?,
+        };
         let mut unread = Vec::new();
-        let shown = summary(self.doc(document)?, target, &mut |named| {
+        let shown = summary(doc, target, &mut |named| {
             let key = key_of(&named);
             let known = names.get(&key).cloned();
             known.unwrap_or_else(|| {
