@@ -299,8 +299,21 @@ class CoreKit({final bool statusBar = false}) {
 
   void _fill(String table, TablePart part) {
     _keepLoaded(BridgeResource(kind: .table, block: table));
-    final ids = _setFields(table, part.fields);
+    final ids = _setFields(table, [
+      for (final field in part.fields)
+        if (field.kind != .id) field,
+    ]);
     addRows(table, part.rows, ids);
+    for (final field in part.fields.where((field) => field.kind == .id)) {
+      ids[field.id] = change(
+        mutation(
+          .addIdField,
+          block: table,
+          text: field.name,
+          prefix: field.prefix,
+        ),
+      ).field!;
+    }
     ids.forEach((name, id) => _ids.putIfAbsent(name, () => id));
   }
 

@@ -1,7 +1,8 @@
 use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 
 use automerge::transaction::Transactable;
-use automerge::{ActorId, AutoCommit, ROOT};
+use automerge::{ActorId, AutoCommit, ChangeHash, ROOT};
 
 use crate::app::{AppRuntime, AppRuntimeSource, Hosted};
 use crate::capability::CapabilityRef;
@@ -36,7 +37,9 @@ pub struct Workspace<S: Store> {
     pub(crate) checks: HashMap<(String, BlockId), crate::app_check::AppCheck>,
     pub(crate) page_bytes: usize,
     pub(crate) row_pages: HashMap<PageId, (BlockId, RowId)>,
+    pub(crate) told: HashSet<ActionId>,
     pub(crate) pending: Vec<Write>,
+    pub(crate) joined: Vec<crate::joined_query::Held>,
 }
 
 pub(crate) struct Loaded {
@@ -45,6 +48,7 @@ pub(crate) struct Loaded {
     pub(crate) bytes: usize,
     pub(crate) order: Option<Order>,
     pub(crate) databases: HashMap<BlockId, database::Index>,
+    pub(crate) fields: Option<(Vec<ChangeHash>, Arc<database::Database>)>,
     pub(crate) begun: Option<Vec<u8>>,
 }
 
@@ -56,6 +60,7 @@ impl Loaded {
             bytes: 0,
             order: None,
             databases: HashMap::new(),
+            fields: None,
             begun: None,
         }
     }
@@ -189,7 +194,9 @@ impl<S: Store> Workspace<S> {
             checks: HashMap::new(),
             page_bytes: crate::MAX_PAGE_BYTES,
             row_pages: HashMap::new(),
+            told: HashSet::new(),
             pending: Vec::new(),
+            joined: Vec::new(),
         })
     }
 
@@ -307,6 +314,11 @@ impl<S: Store> Workspace<S> {
         for table in others {
             self.docs.remove(&Document::Table(table));
         }
+        let docs = &self.docs;
+        self.joined.retain(|held| {
+            let mut members = held.plan.members.iter();
+            members.all(|member| docs.contains_key(&Document::Table(member.id.clone())))
+        });
     }
 
     pub(crate) fn visiting<T, E>(
@@ -411,6 +423,14 @@ impl<S: Store> Workspace<S> {
         match (self.area_of_row_page(page), unread) {
             (Err(Error::NotFound), Some(error)) => Err(error),
             (found, _) => found,
+        }
+    }
+
+    pub(crate) fn page_lives(&mut self, page: &PageId) -> Result<bool, Error> {
+        match self.area_of(page) {
+            Ok(_) => Ok(true),
+            Err(Error::NotFound) => Ok(false),
+            Err(unreadable) => Err(unreadable),
         }
     }
 

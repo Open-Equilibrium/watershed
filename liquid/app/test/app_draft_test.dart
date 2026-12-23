@@ -4,6 +4,7 @@ import 'package:liquid/src/rust/api/workspace.dart';
 
 import 'core_kit.dart';
 import 'focus_kit.dart';
+import 'seam_kit.dart';
 
 String _code(String tables) =>
     '''
@@ -36,6 +37,7 @@ Future<_DraftKit> _openDraft(
   WidgetTester tester, {
   bool connects = false,
   bool dropsHabits = false,
+  bool byAgent = false,
 }) async {
   final kit = _DraftKit();
   await kit.show(tester, [
@@ -52,7 +54,17 @@ Future<_DraftKit> _openDraft(
   kit.core.person({
     'AddRow': {'block': habits.id, 'place': 'Last', 'cells': <Object>[]},
   });
-  kit.draft('notes.ts', 'export const swims = false;');
+  const change = 'export const swims = false;';
+  if (byAgent) {
+    kit.core.allowAgent();
+    kit.core.agent('app draft write', {
+      'app': kit.block,
+      'path': 'notes.ts',
+      'text': change,
+    });
+  } else {
+    kit.draft('notes.ts', change);
+  }
   if (connects) {
     final workouts = kit.core.tables.firstWhere(
       (table) => table.name == 'Workouts',
@@ -62,7 +74,7 @@ Future<_DraftKit> _openDraft(
       'table': workouts.id,
     });
   }
-  kit.check();
+  if (!byAgent) kit.check();
   kit.core.applied.clear();
   await tester.pumpAndSettle();
   return kit;
@@ -84,6 +96,17 @@ Future<void> _hover(WidgetTester tester, String text) async {
 }
 
 void main() {
+  for (final byAgent in [true, false]) {
+    testWidgets('a draft by ${byAgent ? 'an agent' : 'a person'} shows '
+        '${byAgent ? 'the' : 'no'} Light seam', (tester) async {
+      await _openDraft(tester, byAgent: byAgent);
+      expect(
+        seamOver(find.byKey(const Key('app draft'))),
+        byAgent ? findsOneWidget : findsNothing,
+      );
+    });
+  }
+
   testWidgets('Review changes lists the connections the draft changes', (
     tester,
   ) async {

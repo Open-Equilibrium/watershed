@@ -6,6 +6,7 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/database.dart';
 import 'package:liquid/src/rust/api/history.dart';
+import 'package:liquid/src/rust/api/joined.dart';
 import 'package:liquid/src/rust/api/replica.dart';
 import 'package:liquid/src/rust/api/section.dart';
 import 'package:liquid/src/rust/api/source.dart';
@@ -241,6 +242,8 @@ class CoreWorkspace() implements CoreCalls {
   final failures = <String, String>{};
   final answers = <String, Object?>{};
   final unknown = <String, String?>{};
+  final otherIds = <String, BridgeCell>{};
+  bool closedTables = false;
   @override
   Completer<void>? uploadGate;
   String? refuse;
@@ -330,11 +333,34 @@ class CoreWorkspace() implements CoreCalls {
         }
       }
     }
+    if (answer case BridgeAnswer(:final rows) when otherIds.isNotEmpty) {
+      for (final BridgeRow(:id, :cells) in rows) {
+        final at = cells.indexWhere((cell) => cell.value.kind == .id);
+        if (otherIds[id] case final other? when at >= 0) {
+          cells[at] = BridgeFieldCell(field: cells[at].field, value: other);
+        }
+      }
+    }
     if (deferredKinds.contains(query.kind)) {
       final release = Completer<void>();
       deferred!.add(release);
       await release.future;
     }
+    if (answer case BridgeAnswer(
+      joined: BridgeJoinedTables(:final tables, :final columns),
+    ) when closedTables) {
+      return _Joined(
+            BridgeJoinedTables(
+              tables: tables,
+              columns: columns,
+              incomplete: true,
+            ),
+          )
+          as T;
+    }
     return answer;
   }
 }
+
+class _Joined(@override final BridgeJoinedTables joined) extends Fake
+    implements BridgeAnswer;

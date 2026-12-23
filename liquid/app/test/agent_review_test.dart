@@ -19,20 +19,8 @@ const _everything = BridgeAllows(
   manage: true,
 );
 
-class _Reviewed({super.statusBar}) extends CoreKit {
-  String get table =>
-      core.tables.firstWhere((table) => table.name == 'Expenses').id;
-
-  List<BridgePending> get pending => core.now((bridge) => bridge.toReview());
-
-  Finder row(String name) => find.byKey(ValueKey('row ${id(name)}'));
-
-  Finder cellMark(String row, String field) =>
-      find.byKey(ValueKey('review cell ${id(row)} ${id(field)}'));
-
-  @override
-  Future<void> add(List<Part> parts) async {
-    await super.add(parts);
+extension AgentAtWork on CoreKit {
+  void letAgentDelete() {
     final deletes = change(
       mutation(
         .createRole,
@@ -46,6 +34,24 @@ class _Reviewed({super.statusBar}) extends CoreKit {
     final agent = core.bridge.builtInAgent();
     change(mutation(.setAgentRole, agent: agent, role: deletes.role));
     core.allowAgent(role: deletes.role!);
+  }
+}
+
+class ReviewedKit({super.statusBar}) extends CoreKit {
+  String get table =>
+      core.tables.firstWhere((table) => table.name == 'Expenses').id;
+
+  List<BridgePending> get pending => core.now((bridge) => bridge.toReview());
+
+  Finder row(String name) => find.byKey(ValueKey('row ${id(name)}'));
+
+  Finder cellMark(String row, String field) =>
+      find.byKey(ValueKey('review cell ${id(row)} ${id(field)}'));
+
+  @override
+  Future<void> add(List<Part> parts) async {
+    await super.add(parts);
+    letAgentDelete();
   }
 
   Object? agent(String command, Map<String, Object?> args) =>
@@ -72,8 +78,8 @@ class _Reviewed({super.statusBar}) extends CoreKit {
   }
 }
 
-Future<_Reviewed> _reviewedTwoViews(WidgetTester tester) async {
-  final kit = _Reviewed();
+Future<ReviewedKit> _reviewedTwoViews(WidgetTester tester) async {
+  final kit = ReviewedKit();
   await kit.show(tester, [const TextPart('Groceries'), TablePart(expenses)]);
   kit
     ..change(
@@ -87,7 +93,7 @@ Future<_Reviewed> _reviewedTwoViews(WidgetTester tester) async {
 void main() {
   testWidgets('an agent’s changes are marked on the Page, stepped through on '
       'the review bar and kept', (tester) async {
-    final kit = _Reviewed();
+    final kit = ReviewedKit();
     await kit.show(tester, [const TextPart('Groceries'), TablePart(expenses)]);
     kit.agent('row rm', {'table': kit.table, 'row': kit.id('r2')});
     final block = kit.newApp().block;
@@ -149,7 +155,7 @@ void main() {
 
   testWidgets('the review popup opens under the current change and waits at '
       'the Page foot while the change is out of view', (tester) async {
-    final kit = _Reviewed();
+    final kit = ReviewedKit();
     await kit.show(tester, [
       const TextPart('Groceries'),
       TablePart(expenses),
@@ -179,7 +185,7 @@ void main() {
       'review popup without reading the Page’s View windows over and over', (
     tester,
   ) async {
-    final kit = _Reviewed();
+    final kit = ReviewedKit();
     await kit.show(tester, const [TextPart('')]);
     for (var paste = 0; paste < 5; paste++) {
       final last = kit.change(
@@ -256,7 +262,7 @@ void main() {
   testWidgets('hovering a changed Block shows what changed it and when', (
     tester,
   ) async {
-    final kit = _Reviewed();
+    final kit = ReviewedKit();
     await kit.show(tester, const [TextPart('Groceries')]);
     final made = kit.newApp().id;
     await tester.pumpAndSettle();
@@ -271,7 +277,7 @@ void main() {
 
   testWidgets('Revert on the review bar reverts the shown change, and a '
       'refused one says why', (tester) async {
-    final kit = _Reviewed(statusBar: true);
+    final kit = ReviewedKit(statusBar: true);
     await kit.show(tester, [TablePart(expenses)]);
     final before = kit.amountOf('r1');
     kit.amount('r1', '90');
@@ -307,7 +313,7 @@ void main() {
   testWidgets('the sidebar counts each Page’s changes to review', (
     tester,
   ) async {
-    final kit = _Reviewed();
+    final kit = ReviewedKit();
     await kit.show(tester, [TablePart(expenses)]);
     kit
       ..amount('r1', '90')
@@ -328,7 +334,7 @@ void main() {
   testWidgets('a Page an agent created says so and is kept from its banner', (
     tester,
   ) async {
-    final kit = _Reviewed();
+    final kit = ReviewedKit();
     await kit.show(tester, const [TextPart('Budget')]);
     final made = kit.agent('page new', {'title': 'Vendors'}) as Map;
     kit.workspace.open.value = OpenPage(
@@ -347,7 +353,7 @@ void main() {
 
   testWidgets('History filters to agents and to what is left to review, and '
       'keeps an entry', (tester) async {
-    final kit = _Reviewed();
+    final kit = ReviewedKit();
     await kit.show(tester, [TablePart(expenses)]);
     kit
       ..change(mutation(.renamePage, page: kit.page, text: 'Budget'))

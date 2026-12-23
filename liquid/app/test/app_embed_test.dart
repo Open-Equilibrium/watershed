@@ -10,6 +10,7 @@ import 'package:liquid/src/workspace/workspace_state.dart';
 
 import 'fake_backend.dart';
 import 'repository_kit.dart';
+import 'seam_kit.dart';
 
 void main() {
   setUp(() => ChatMarkdown.read = (text) => plainMarkdown(text, true));
@@ -97,6 +98,40 @@ void main() {
     await tester.pumpAndSettle();
     expect(workspace.open.value?.app, habits);
     expect(workspace.open.value?.review, isTrue);
+  });
+
+  testWidgets('a linked App carries the Light seam while its draft waits and '
+      'a neutral frame once it is applied', (tester) async {
+    core.person({
+      'DiscardAppDraft': {'page': page, 'block': habits},
+    });
+    core
+      ..allowAgent()
+      ..agent('app draft write', {
+        'app': habits,
+        'path': 'notes.ts',
+        'text': 'export const drafted = true;',
+      });
+    await show(tester, '[Habits](liquid://page/$page/$habits)');
+    final embed = find.byKey(ValueKey('app embed $habits'));
+    Color frame() =>
+        ((tester.widget<Container>(embed).decoration! as BoxDecoration).border!
+                as Border)
+            .top
+            .color;
+    expect(seamOver(embed), findsOneWidget);
+    expect(frame().a, 0);
+    expect(
+      tester.getRect(find.byKey(ValueKey('app embed open $habits'))).right,
+      moreOrLessEquals(tester.getRect(embed).right - 5, epsilon: 1),
+    );
+
+    core.person({
+      'DiscardAppDraft': {'page': page, 'block': habits},
+    });
+    await tester.pumpAndSettle();
+    expect(seamOver(embed), findsNothing);
+    expect(frame(), tester.element(embed).ws.border);
   });
 
   testWidgets('a linked App shows once the App list has it and turns back '

@@ -14,8 +14,15 @@ BridgeField _field(
   String name,
   BridgeFieldKind kind, {
   List<BridgeOption> options = const [],
-}) =>
-    BridgeField(id: id, name: name, kind: kind, options: options, formula: '');
+  String prefix = '',
+}) => BridgeField(
+  id: id,
+  name: name,
+  kind: kind,
+  options: options,
+  formula: '',
+  prefix: prefix,
+);
 
 BridgeRow _row(String id, String title, {String? due}) => BridgeRow(
   id: id,
@@ -86,6 +93,7 @@ class TicketKit() extends CoreKit {
     WidgetTester tester, {
     BridgeLayout layout = .table,
     Map<String, String> written = const {},
+    bool numbered = false,
   }) async {
     _written = written;
     final due = DateTime.now().toIso8601String().substring(0, 10);
@@ -93,6 +101,7 @@ class TicketKit() extends CoreKit {
       TablePart(
         name: 'Tickets',
         fields: [
+          if (numbered) _field('id', 'ID', .id, prefix: 'APP'),
           _field('title', 'Title', .text),
           _field('status', 'Status', .select, options: const [_open, _done]),
           _field('due', 'Due', .date),

@@ -3,7 +3,9 @@
 mod common;
 
 use common::*;
-use liquid_core::{Actor, FieldKind, Grant, Mutation, Repository, Target, Template};
+use liquid_core::{
+    Actor, AgentProfileId, FieldKind, Grant, Mutation, Place, Repository, Target, Template,
+};
 use serde_json::{Value, json};
 
 #[test]
@@ -109,4 +111,113 @@ fn liq_refuses_with_a_code_an_agent_can_act_on_and_changes_nothing() {
     let (own, _) = w.cli(actor, "proposals", json!({})).unwrap();
     let (none, _) = w.cli(other, "proposals", json!({})).unwrap();
     assert_eq!((&own[0]["id"], none), (&answer["proposal"], json!([])));
+}
+
+#[test]
+fn liq_names_a_row_by_its_id() {
+    let (mut w, area, page) = private_page("Requests");
+    let table = table_in_area(&mut w, &area, "Requests");
+    let closed = table_in_area(&mut w, &area, "Contracts");
+    for (table, prefix) in [(&table, "APP"), (&closed, "LAW")] {
+        let numbered = Mutation::AddIdField {
+            block: table.clone(),
+            place: Place::First,
+            name: "ID".into(),
+            prefix: prefix.into(),
+            numbers: None,
+        };
+        apply(&mut w, numbered).unwrap();
+    }
+    let first = row(&mut w, &table);
+    let second = row(&mut w, &table);
+    row(&mut w, &closed);
+    let numbered = w.database(&table).unwrap().unwrap().fields[0].id.clone();
+    for prefix in ["APP1", "APP"] {
+        let renamed = Mutation::SetPrefix {
+            block: table.clone(),
+            field: numbered.clone(),
+            prefix: prefix.into(),
+        };
+        apply(&mut w, renamed).unwrap();
+    }
+    let grants = vec![Grant {
+        target: Target::Table(table.clone()),
+        allows: EDIT,
+    }];
+    let narrow = role(&mut w, grants, Vec::new());
+    allow_role(&mut w, narrow);
+    let actor = w
+        .agent_actor(
+            "desk",
+            "t",
+            Some(&AgentProfileId::new("scribe")),
+            &mut vec![],
+        )
+        .unwrap();
+    let mut run = |command: &str, args: Value| {
+        w.cli(actor.clone(), command, args)
+            .map(|(answer, _)| answer)
+            .map_err(|failure| failure.code)
+    };
+    let read = run("table read", json!({"table": "Requests"})).unwrap();
+    assert_eq!(
+        (&read["fields"][0]["kind"], &read["fields"][0]["prefix"]),
+        (&json!("id"), &json!("APP"))
+    );
+    let set = json!({"table": "Requests", "row": "app 2", "set": ["Name=Quotes"]});
+    assert!(run("row set", set).unwrap()["action"].is_string());
+    for wanted in ["ID=APP-2", "ID=2", "ID=APP-02", "ID=APP1-2"] {
+        let rows = json!({"table": "Requests", "where": [wanted]});
+        let rows = run("table rows", rows).unwrap();
+        assert_eq!(rows["count"], 1, "{wanted}");
+        assert_eq!(rows["rows"][0]["id"], json!(second.to_string()));
+        assert_eq!(rows["rows"][0]["cells"]["ID"], "APP-2");
+    }
+    let refused = [
+        (
+            "table rows",
+            json!({"table": "Requests", "where": ["ID=LAW-1"]}),
+            "bad_value",
+        ),
+        (
+            "row set",
+            json!({"table": "Requests", "row": "APP-2", "set": ["ID=APP-9"]}),
+            "unsupported",
+        ),
+        (
+            "row rm",
+            json!({"table": "Requests", "row": "APP-3"}),
+            "not_found",
+        ),
+        (
+            "row rm",
+            json!({"table": "Requests", "row": "LAW-1"}),
+            "not_found",
+        ),
+        (
+            "row rm",
+            json!({"table": "Requests", "row": "2"}),
+            "not_found",
+        ),
+        ("page read", json!({"page": "LAW-1"}), "not_found"),
+    ];
+    for (command, args, code) in refused {
+        assert_eq!(
+            run(command, args.clone()).unwrap_err(),
+            code,
+            "{command} {args}"
+        );
+    }
+    for named in ["APP-2", "app1-2", second.as_str()] {
+        let read = run("page read", json!({"page": named})).unwrap();
+        assert!(
+            read["markdown"].as_str().unwrap().contains("Quotes"),
+            "{named}: {read}"
+        );
+    }
+    run("row rm", json!({"table": "Requests", "row": "APP-2"})).unwrap();
+    let left = w.rows(&table, &all()).unwrap().rows;
+    let left: Vec<_> = left.into_iter().map(|row| row.id).collect();
+    assert_eq!(left, [first]);
+    drop(page);
 }

@@ -57,6 +57,7 @@ class const SectionEditor({
   final bool Function()? onJoinAbove,
   final void Function(int para)? onBreak,
   final void Function(int para)? onSlash,
+  final VoidCallback? onTyped,
   final void Function(int para, BridgeBlockKind kind)? onTurnInto,
   final KeyEventResult Function(KeyEvent event)? onKey,
   final void Function(String url)? onLink,
@@ -183,7 +184,8 @@ class SectionEditorState() extends State<SectionEditor> {
   void selectAll() =>
       select((para: 0, offset: 0), model.end(model.paras.length - 1));
 
-  Rect? caretRect() => _field?.caretRect;
+  Rect? caretRect([Pos? at]) =>
+      at == null ? _field?.caretRect : _field?.rectAt(model.flat(at) - 1);
 
   void _settle({bool inside = true}) {
     final changed = _inside != inside || _pending != null;
@@ -200,6 +202,7 @@ class SectionEditorState() extends State<SectionEditor> {
     if (model.holding && !_composing) {
       model.settle();
       _shortcut();
+      widget.onTyped?.call();
       return;
     }
     if (now.selection == before.selection) return;
@@ -284,7 +287,10 @@ class SectionEditorState() extends State<SectionEditor> {
     _last = _text.value;
     _settle();
     widget.onMove?.call();
-    if (inserted.isNotEmpty && !_composing) _shortcut();
+    if (inserted.isNotEmpty && !_composing) {
+      _shortcut();
+      widget.onTyped?.call();
+    }
   }
 
   void typeText(String text) =>
@@ -427,7 +433,7 @@ class SectionEditorState() extends State<SectionEditor> {
     select(model.insert(a, text, {..._marks(a, a), .link: mark}));
   }
 
-  void _setLink(Pos a, Pos b, String old, LinkChoice choice) {
+  void setLink(Pos a, Pos b, String old, LinkChoice choice) {
     if (choice.url.isEmpty) {
       return model.mark(a, b, BridgeMark(kind: .link, url: old), on: false);
     }
@@ -502,7 +508,7 @@ class SectionEditorState() extends State<SectionEditor> {
       select(span.$1, span.$2);
       _pasteLink(choice.url);
     } else {
-      _setLink(span.$1, span.$2, run.url, choice);
+      setLink(span.$1, span.$2, run.url, choice);
     }
     focus.requestFocus();
   }

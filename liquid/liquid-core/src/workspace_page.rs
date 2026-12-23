@@ -46,6 +46,7 @@ pub(crate) fn add_view(
         title: String::new(),
         kind,
         tabs: Vec::new(),
+        joined: None,
         tile: None,
     };
     order.insert(sort, placed);

@@ -301,6 +301,7 @@ class const DialogHeader({
   required final List<Widget> actions,
   required final VoidCallback onClose,
   final VoidCallback? onBack,
+  final String backTo = 'All Automations',
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
@@ -314,9 +315,8 @@ class const DialogHeader({
         children: [
           if (onBack case final back?)
             LiquidIconButton(
-              key: const Key('automations back'),
               icon: LucideIcons.arrowLeft,
-              tooltip: 'All Automations',
+              tooltip: backTo,
               onPressed: back,
             ),
           Expanded(

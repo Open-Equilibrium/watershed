@@ -68,6 +68,17 @@ BridgeCell cell(
   worker: worker,
 );
 
+BridgeCell idCell(String prefix, int number, {bool shared = false}) =>
+    BridgeCell(
+      kind: .id,
+      text: '$prefix-${number == 0 ? '…' : number}',
+      number: number.toDouble(),
+      checked: false,
+      files: const [],
+      links: const [],
+      shared: shared,
+    );
+
 const expenseFields = [
   BridgeField(id: 'name', name: 'Name', kind: .text, options: [], formula: ''),
   BridgeField(id: 'date', name: 'Date', kind: .date, options: [], formula: ''),
@@ -173,7 +184,11 @@ Future<void> place(WidgetTester tester, int index, Pos at) async {
   await tester.pump();
 }
 
+void strike(WidgetTester tester, String typed) {
+  (macOf(tester)..hear()).type(typed);
+}
+
 Future<void> typeIn(WidgetTester tester, String typed) async {
-  await (macOf(tester)..hear()).type(typed);
+  strike(tester, typed);
   await tester.pumpAndSettle();
 }
