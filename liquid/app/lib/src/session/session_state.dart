@@ -45,6 +45,7 @@ import 'git_state.dart';
 import 'github_remote.dart';
 import 'issue_branch.dart';
 import 'recent_searches.dart';
+import 'reads.dart';
 import 'review_drafts.dart';
 import 'sidebar_settings.dart';
 

@@ -333,6 +333,12 @@ async fn lineage_watches_wake_for_their_own_family_only_and_share_one_stream() {
     for changes in [&mut first, &mut second] {
         within("the own subagent", changes.changed()).await.unwrap();
     }
+    drop(first);
+    let related = shell("sibling", "root", "Newer".to_owned());
+    fake.push(SHELL, vec![updated(related)]);
+    within("the news of the watch that stays", second.changed())
+        .await
+        .unwrap();
     assert_eq!(fake.payloads(SHELL).len(), 1);
 }
 

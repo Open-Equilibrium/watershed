@@ -47,7 +47,12 @@ class ThreadSession._(
   final queued = ValueNotifier<List<BridgeTurn>>(const []);
   final savingQueued = ValueNotifier<Set<int>>(const {});
   final turns = ValueNotifier<List<BridgeTurn>>(const []);
-  final statistics = ValueNotifier<BridgeStatistics?>(null);
+  late final statistics = WatchedValue<BridgeStatistics?>(
+    null,
+    onWatched: () {
+      unawaited(_statisticsRead.again());
+    },
+  );
   final statisticsProblem = ValueNotifier<({String title, String text})?>(null);
   final contextWindow = ValueNotifier<BridgeContext?>(null);
   final servers = ValueNotifier<List<BridgeLocalServer>>(const []);
@@ -104,9 +109,12 @@ class ThreadSession._(
   int _applied = 0;
   int _confirmed = 0;
   bool _confirming = false;
-  int _turnReads = 0;
+  bool _changesOwed = false;
+  late final _statisticsRead = OwedRead(_readStatistics, owed: true);
+  late final _usageRead = OwedRead(_readUsage);
+  late final _turnEndRead = OwedRead(_readTurnEnd);
+  late final _reload = OwedRead(_readSnapshot);
   int _titleReads = 0;
-  int _reloads = 0;
 
   SessionBackend? get session => _session;
 
@@ -205,8 +213,8 @@ class ThreadSession._(
       _end(error);
       return false;
     }
-    unawaited(readStatistics());
-    unawaited(readChanges());
+    unawaited(readUsage());
+    _refreshChanges();
     unawaited(_follow(next));
     unawaited(_readAgent());
     unawaited(tools.read());
@@ -310,13 +318,13 @@ class ThreadSession._(
     if (!_left) _state.notify(.warning, text);
   }
 
-  Future<void> _fill<T>(
+  Future<bool> _fill<T>(
     String what,
     Future<T> Function() read,
     ValueNotifier<T> into,
   ) => _read(what, read, (value) => into.value = value);
 
-  Future<void> _read<T>(
+  Future<bool> _read<T>(
     String what,
     Future<T> Function() read,
     void Function(T value) set,
@@ -324,8 +332,10 @@ class ThreadSession._(
     try {
       final value = await read();
       if (!_left) set(value);
+      return true;
     } on Object catch (error) {
       _warn('Could not read $what: $error');
+      return false;
     }
   }
 
@@ -343,7 +353,7 @@ class ThreadSession._(
     state.status.addListener(() {
       final scope = diff.scope.value;
       if (scope is UncommittedChanges || scope is BranchChanges) {
-        unawaited(readChanges());
+        _refreshChanges();
       }
     });
     return state;

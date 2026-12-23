@@ -18,6 +18,7 @@ Follow ADR-0350 for Liquid's agent surface.
 - **File editor.** Lay a file out line by line. Today every key colors the whole file and lays it out twice as one paragraph: 118 ms per key at 5,000 lines (158 kB).
 - **Workflows.** Live updates, a feed with references and linked threads, Needs you shortcuts, external edit warning and remaining Labs settings.
 - **Scheduled tasks.** Filters and a signature while adding a routine, an existing thread as destination, and T3's age limit, duplicate and coalescing keys, gate script and task templates.
+- **Long threads.** Open a thread as a window of its newest part and load older parts on demand. Then measure remote transfer again before deciding on compression: today it would cut a typical hour from 1.28 MB to 0.34 MB, but 94 % of those bytes are opening one long thread and the first thread list, and it needs a dependency and leaves message sizes as a signal.
 - **Link requests.** Answer an agent's request once the host it named is linked, instead of the person telling the agent.
 - **Chat.** Provider setup banners need installation, authentication and setup fields through service and bridge. Tools other than commands need their output through `orchestration.getTurnItem`, which T3 omits from the thread stream. HTML renders need links, images and `htmlPreviewWidth`. Defer Markdown Mermaid while HTML renders suffice and merman requires unmaintained fonts.
 

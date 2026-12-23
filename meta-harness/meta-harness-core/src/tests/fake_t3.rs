@@ -156,9 +156,13 @@ impl Fake {
         self.log.lock().unwrap().latest[tag].clone()
     }
 
+    pub fn interrupts(&self, id: &str) -> bool {
+        self.log.lock().unwrap().interrupts.iter().any(|i| i == id)
+    }
+
     pub async fn interrupted(&self, id: &str) {
         until(format!("an interrupt of request {id}"), || {
-            self.log.lock().unwrap().interrupts.iter().any(|i| i == id)
+            self.interrupts(id)
         })
         .await;
     }
