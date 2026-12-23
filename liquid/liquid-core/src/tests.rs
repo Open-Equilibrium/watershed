@@ -624,6 +624,33 @@ fn an_unreadable_area_does_not_hide_a_page_in_another_area() {
     .unwrap();
 }
 
+#[test]
+fn an_undo_that_cannot_read_an_area_keeps_every_view_connected() {
+    let mut workspace = Workspace::create(PersonId::new("benni"), Flaky::default()).unwrap();
+    let (area, page) = new_page(&mut workspace);
+    let table = new_table(&mut workspace, &area, "Costs");
+    let add = Mutation::AddTableView {
+        page: page.clone(),
+        after: None,
+        table: table.clone(),
+        title: String::new(),
+        tabs: Vec::new(),
+    };
+    let Created::Block { view, .. } = created(&mut workspace, add) else {
+        panic!("a View")
+    };
+    apply(&mut workspace, Mutation::RemoveView { page, view }).unwrap();
+    let mut store = workspace.into_store();
+    store.unreadable = Some(Document::Area(area));
+    let mut workspace = Workspace::open(store).unwrap();
+    let owner = Actor::Person(PersonId::new("benni"));
+    let refused = workspace.undo(&owner);
+    assert!(matches!(refused, Err(Error::Storage(_))), "{refused:?}");
+    workspace.store.unreadable = None;
+    workspace.undo(&owner).unwrap().unwrap();
+    assert_eq!(workspace.table_views(&table).unwrap().len(), 1);
+}
+
 fn saved<S: Store>(workspace: &mut Workspace<S>, document: &Document) -> Vec<u8> {
     workspace.docs.get_mut(document).unwrap().doc.save()
 }

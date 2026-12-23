@@ -9,7 +9,7 @@ use crate::capability::CapabilityRef;
 use crate::history::Header;
 use crate::id::{random_bytes, taken};
 use crate::link_index;
-use crate::model::{self, NAME, OWNER, PAGES, TABLES};
+use crate::model::{self, AREAS, NAME, OWNER, PAGES, TABLES};
 use crate::order::Order;
 use crate::review::Reviewed;
 use crate::root_map;
@@ -321,7 +321,7 @@ impl<S: Store> Workspace<S> {
 
     pub(crate) fn table_name(&mut self, table: &BlockId) -> Result<Option<String>, Error> {
         let doc = self.doc(&Document::Workspace)?;
-        Ok(model::live(doc, TABLES, table.as_str())
+        Ok(model::shown(doc, TABLES, table.as_str())
             .map(|entry| model::string(doc, &entry, NAME).unwrap_or_default()))
     }
 
@@ -547,6 +547,11 @@ impl<S: Store> Workspace<S> {
             (Err(Error::NotFound), Some(error)) => Err(error),
             (found, _) => found,
         }
+    }
+
+    pub(crate) fn area_lives(&mut self, area: &AreaId) -> Result<bool, Error> {
+        let workspace = self.doc(&Document::Workspace)?;
+        Ok(model::live(workspace, AREAS, area.as_str()).is_some())
     }
 
     pub(crate) fn page_lives(&mut self, page: &PageId) -> Result<bool, Error> {

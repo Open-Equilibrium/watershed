@@ -3,12 +3,16 @@ use std::collections::{HashMap, HashSet};
 use automerge::legacy::Key;
 
 use crate::database::{CELLS, ROWS};
-use crate::model::{self, BLOCK, BLOCKS, DELETED, PAGES, SORT, TABLES, TEXT, VIEWS, WRITTEN};
+use crate::model::{
+    self, AREA, AREAS, BLOCK, BLOCKS, DELETED, PAGES, SORT, TABLES, TEXT, VIEWS, WRITTEN,
+};
 use crate::revision_undo::{carrier, reverters};
 use crate::row_page::id_of;
+use crate::source::SOURCES;
 use crate::store::Store;
 use crate::values::field_of;
 use crate::workspace::Workspace;
+use crate::workspace_index::row_key;
 use crate::workspace_index::{page_entry, table_entry, unindexed};
 use crate::{
     Action, ActionId, Actor, BlockId, BlockKind, Changed, Document, Error, FieldId, IndexWrite,
@@ -334,7 +338,7 @@ impl<S: Store> Workspace<S> {
             };
             let deleted_source = match &action.operation {
                 Operation::Mutation(Mutation::RemoveSource { source })
-                    if self.area_of_source(source).is_err()
+                    if matches!(self.area_of_source(source), Err(Error::NotFound))
                         && self
                             .any_source_name(source)
                             .is_some_and(|name| !name.is_empty()) =>
@@ -448,12 +452,10 @@ impl<S: Store> Workspace<S> {
             let undoes = undoes.entry(document.clone()).or_default();
             undoes.extend(keys.into_iter().chain(holders));
         }
-        let later = || {
-            let later = recent[..oldest].iter().rev();
-            later.filter(|action| !ids.contains(&action.id))
-        };
-        let standing = crate::revision_undo::left_standing(later());
-        for action in later().filter(|action| standing.contains(&action.id)) {
+        let standing = crate::revision_undo::left_standing(&recent[..oldest]);
+        let later = recent[..oldest].iter().rev();
+        let later = later.filter(|action| !ids.contains(&action.id));
+        for action in later.filter(|action| standing.contains(&action.id)) {
             for (document, hash) in &action.changes {
                 let Some(keys) = undoes.get(document) else {
                     continue;
@@ -1104,7 +1106,17 @@ impl<S: Store> Workspace<S> {
                 .collect()
         };
         Ok(match document {
-            Document::Workspace => Some(Part::Entries(under(TABLES))),
+            Document::Workspace => {
+                let (mut entries, areas) = (under(TABLES), under(AREAS));
+                if !areas.is_empty() {
+                    let tables = model::children(doc, TABLES).into_iter();
+                    entries.extend(tables.filter_map(|(id, table)| {
+                        let area = model::string(doc, &table, AREA)?;
+                        areas.contains(&area).then_some(id)
+                    }));
+                }
+                Some(Part::Entries(entries))
+            }
             Document::Area(_) => paths
                 .iter()
                 .all(|path| path.first().is_some_and(|key| key == PAGES))
@@ -1175,9 +1187,13 @@ impl<S: Store> Workspace<S> {
                 Document::Table(table) if let Some(Part::Rows { rows, .. }) = part => {
                     if self.table_name(table)?.is_some() {
                         let (_, index) = self.table_index(table)?;
-                        let written = index.named(rows).into_iter().filter(|row| row.written);
-                        let pages = written.map(|row| id_of(table, &row.id).to_string());
-                        ids.extend(pages.map(|page| (crate::Found::Page, page)));
+                        for row in index.named(rows) {
+                            ids.insert((crate::Found::Row, row_key(table, &row.id)));
+                            if row.written {
+                                let page = id_of(table, &row.id).to_string();
+                                ids.insert((crate::Found::Page, page));
+                            }
+                        }
                     }
                 }
                 Document::Page(page) => {
@@ -1199,7 +1215,7 @@ impl<S: Store> Workspace<S> {
                         }
                     }
                 }
-                Document::Area(area) => {
+                Document::Area(area) if self.area_lives(area)? => {
                     for page in self.pages(area)? {
                         if holds(part, page.id.as_str()) {
                             ids.insert((crate::Found::Page, page.id.to_string()));
@@ -1209,7 +1225,7 @@ impl<S: Store> Workspace<S> {
                     ids.extend(sources.into_iter().map(|id| (crate::Found::Source, id)));
                 }
                 Document::Table(table) => ids.extend(self.row_keys(table)?),
-                Document::App(_) | Document::Source(_) | Document::Code(_) => {}
+                Document::Area(_) | Document::App(_) | Document::Source(_) | Document::Code(_) => {}
                 Document::Workspace => {
                     for table in self.every_table()? {
                         if holds(part, table.id.as_str()) {
@@ -1328,6 +1344,9 @@ impl<S: Store> Workspace<S> {
             }
             Document::Area(area) => {
                 changed.extend([Changed::Pages(area.clone()), Changed::Templates]);
+                if !self.area_lives(area)? {
+                    return Ok(());
+                }
                 for page in self.pages(area)? {
                     if holds(part, page.id.as_str()) {
                         index.push(page_entry(&page.id, &page.title));
@@ -1339,9 +1358,8 @@ impl<S: Store> Workspace<S> {
                 }
             }
             Document::Source(source) => {
-                if let Ok(area) = self.area_holding_source(source) {
-                    changed.push(Changed::Pages(area));
-                }
+                let area = self.area_holding(SOURCES, source.as_str())?;
+                changed.extend(area.map(Changed::Pages));
                 index.push(self.source_index(source));
             }
             Document::Page(page) => {

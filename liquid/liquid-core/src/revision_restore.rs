@@ -60,11 +60,11 @@ struct Step {
     at: i64,
     actor: Actor,
     begun: bool,
-    there: bool,
+    there: Option<bool>,
 }
 
 fn grouped(mut steps: Vec<Step>) -> Vec<Version> {
-    steps.retain(|step| step.there);
+    steps.retain(|step| step.there == Some(true));
     let begun = steps.iter().rposition(|step| step.begun);
     steps.truncate(begun.map_or(0, |last| last + 1));
     let mut versions = Vec::new();
@@ -97,13 +97,15 @@ fn heads_of(action: &Action, document: &Document) -> Option<Vec<ChangeHash>> {
 
 type RowThen = (BlockId, RowId, Vec<(FieldId, Cell)>);
 
-fn hide(doc: &mut AutoCommit, views: &[String]) -> Result<(), Error> {
+fn hide(doc: &mut AutoCommit, views: Vec<String>) -> Result<Vec<String>, Error> {
+    let mut hidden = Vec::new();
     for view in views {
-        if let Some(shown) = model::live(doc, model::VIEWS, view) {
+        if let Some(shown) = model::live(doc, model::VIEWS, &view) {
             model::mark_lost(doc, &shown, true)?;
+            hidden.push(view);
         }
     }
-    Ok(())
+    Ok(hidden)
 }
 
 impl<S: Store> Workspace<S> {
@@ -207,15 +209,17 @@ impl<S: Store> Workspace<S> {
         Ok(tables)
     }
 
-    fn present(&mut self, action: &Action, documents: &[Document]) -> bool {
-        action.changes.iter().all(|(document, hash)| {
-            !documents.contains(document)
-                || self
-                    .doc(document)
-                    .ok()
-                    .and_then(|doc| doc.get_change_meta_by_hash(hash).map(|_| ()))
-                    .is_some()
-        })
+    fn present(&mut self, action: &Action, shown: &Document) -> Result<bool, Error> {
+        for (_, hash) in action.changes.iter().filter(|(on, _)| on == shown) {
+            let known = match self.doc(shown) {
+                Err(Error::NotFound) => false,
+                doc => doc?.get_change_meta_by_hash(hash).is_some(),
+            };
+            if !known {
+                return Ok(false);
+            }
+        }
+        Ok(true)
     }
 
     pub fn versions(&mut self, page: &PageId) -> Result<Vec<Version>, Error> {
@@ -242,7 +246,7 @@ impl<S: Store> Workspace<S> {
             };
             before = Some(last.id.clone());
             for action in listed {
-                if !self.present(&action, std::slice::from_ref(&shown)) {
+                if !self.present(&action, &shown)? {
                     break 'pages;
                 }
                 let written = heads_of(&action, &shown).is_some();
@@ -257,11 +261,13 @@ impl<S: Store> Workspace<S> {
                         at: action.at,
                         actor: action.actor.clone(),
                         begun: concerned,
-                        there: of_row.is_none(),
+                        there: of_row.is_none().then_some(true),
                     });
                 }
                 if written {
-                    steps[owned..].iter_mut().for_each(|step| step.there = true);
+                    for step in &mut steps[owned..] {
+                        step.there.get_or_insert(true);
+                    }
                     owned = steps.len();
                     waiting = steps.len();
                 }
@@ -270,7 +276,7 @@ impl<S: Store> Workspace<S> {
                     if let Some(heads) = heads_of(&action, &document) {
                         let doc = self.doc(&document)?;
                         let there = model::has_all(doc, &heads)
-                            && database::row_existed(doc, table, row, &heads);
+                            .then(|| database::row_existed(doc, table, row, &heads));
                         steps[waiting..]
                             .iter_mut()
                             .for_each(|step| step.there = there);
@@ -362,9 +368,10 @@ impl<S: Store> Workspace<S> {
             return Err(Error::Purged);
         }
         let then = doc.fork_at(&heads)?;
-        Ok(database::row_exists(&then, &table, &row)
-            .is_ok()
-            .then_some(then))
+        match database::row_exists(&then, &table, &row) {
+            Err(Error::NotFound) => Ok(None),
+            found => found.map(|_| Some(then)),
+        }
     }
 
     fn row_at(&mut self, page: &PageId, to: &ActionId) -> Result<RowThen, Error> {
@@ -496,8 +503,7 @@ impl<S: Store> Workspace<S> {
                 _ => Vec::new(),
             };
             copied.extend(inverse::restore(doc, (&document, &Gone::new()), target)?);
-            hide(doc, &hidden)?;
-            hides.extend(hidden);
+            hides.extend(hide(doc, hidden)?);
             touched.push(document);
         }
         if touched.is_empty() {
@@ -548,13 +554,21 @@ impl<S: Store> Workspace<S> {
         let left: Vec<Document> = row_pages.difference(&now).cloned().collect();
         lost.extend(self.connections_of(&left)?);
         linked.extend(now.difference(&row_pages).cloned());
-        let mut connected = self.live_connections(&linked, &Parts::new())?;
         let mut came = self.app_documents()?;
         came.retain(|app| !known.contains(app));
         came.extend(returned);
         let mut live = pages.into_iter().map(Document::Page).collect();
-        connected.extend(self.lost_views(&came, &mut live, &Parts::new())?);
+        let waiting = self.lost_views(&came, &mut live, &Parts::new())?;
+        linked.extend(
+            live.iter()
+                .filter(|kept| !linked.contains(kept))
+                .cloned()
+                .collect::<Vec<_>>(),
+        );
         touched.extend(live);
+        let mut connected = self.live_connections(&linked, &Parts::new())?;
+        connected.extend(waiting);
+        let read_otherwise = connection::read_otherwise(&connected, &lost);
         let waiting = self.views_on(&linked)?;
         let left = waiting.left(|(_, view)| hides.contains(view));
         let kept: HashSet<&Connection> = connected.iter().collect();
@@ -564,6 +578,7 @@ impl<S: Store> Workspace<S> {
         touched.extend(unlinked);
         touched.extend(linked);
         linked_changes.extend(came);
+        linked_changes.extend(read_otherwise);
         linked_changes.extend(self.refresh_section_values(&mut touched, None)?);
         touched.sort_by_key(Document::key);
         touched.dedup();
@@ -700,8 +715,9 @@ impl<S: Store> Workspace<S> {
         loop {
             let mut linked = Vec::new();
             for document in documents {
-                let Ok(doc) = self.doc(&document) else {
-                    continue;
+                let doc = match self.doc(&document) {
+                    Err(Error::NotFound) => continue,
+                    doc => doc?,
                 };
                 let mut then = match targets.get(&document) {
                     Some(heads) if model::has_all(doc, heads) => doc.fork_at(heads)?,
@@ -712,7 +728,7 @@ impl<S: Store> Workspace<S> {
                     Document::Page(_) => {
                         let at = then.get_heads();
                         let hidden = lost_views(&then, &at, &gone);
-                        hide(&mut then, &hidden)?;
+                        hide(&mut then, hidden)?;
                     }
                     Document::Area(_) => {
                         for source in &purged {

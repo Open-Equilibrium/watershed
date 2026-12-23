@@ -1369,6 +1369,22 @@ pub(crate) fn row_exists(doc: &AutoCommit, block: &BlockId, row_id: &RowId) -> R
     row(doc, block, row_id).map(|_| ())
 }
 
+pub(crate) fn shows_field(
+    doc: &AutoCommit,
+    block: &BlockId,
+    field: &str,
+    option: Option<&str>,
+) -> bool {
+    let fields = entry(doc, block).and_then(|entry| map(doc, &entry, FIELDS));
+    let Some(field) = (fields.ok()).and_then(|fields| model::live_in(doc, &fields, field)) else {
+        return false;
+    };
+    option.is_none_or(|option| {
+        let options = model::child(doc, &field, OPTIONS);
+        options.is_some_and(|options| model::live_in(doc, &options, option).is_some())
+    })
+}
+
 pub(crate) fn row_existed(
     doc: &AutoCommit,
     block: &BlockId,

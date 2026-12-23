@@ -4,7 +4,7 @@ use automerge::transaction::Transactable;
 use automerge::{AutoCommit, ROOT, ReadDoc, ScalarValueRef, ValueRef};
 use serde::{Deserialize, Serialize};
 
-use crate::model::{self, KIND, NAME, PARENT, PURGED};
+use crate::model::{self, AREAS, KIND, NAME, PURGED};
 use crate::root_map;
 use crate::store::{Store, Write};
 use crate::workspace::Written;
@@ -75,7 +75,7 @@ pub(crate) fn split_purged(doc: &AutoCommit) -> (Vec<SourceId>, Vec<SourceId>) {
 pub(crate) fn delete_under(doc: &mut AutoCommit, pages: &[PageId]) -> Result<Vec<SourceId>, Error> {
     let under = |parent: &str| pages.iter().any(|page| page.as_str() == parent);
     let mut gone = model::sorted(doc, SOURCES);
-    gone.retain(|source| source.get(PARENT).is_some_and(under));
+    gone.retain(|source| source.get(model::PARENT).is_some_and(under));
     for source in &gone {
         let entry = model::live(doc, SOURCES, &source.id).ok_or(Error::NotFound)?;
         model::mark_deleted(doc, &entry)?;
@@ -94,10 +94,14 @@ impl<S: Store> Workspace<S> {
     }
 
     pub fn placed_sources(&mut self, area: &AreaId) -> Result<Vec<SourceEntry>, Error> {
-        let placed = model::sorted(self.doc(&Document::Area(area.clone()))?, SOURCES);
+        let doc = self.doc(&Document::Area(area.clone()))?;
+        let placed = model::sorted(doc, SOURCES).into_iter();
+        let placed: Vec<_> = placed
+            .map(|entry| (model::parent_of(doc, &entry).map(PageId::stored), entry))
+            .collect();
         placed
             .into_iter()
-            .map(|entry| {
+            .map(|(parent, entry)| {
                 let id = SourceId::stored(&entry.id);
                 let gone = entry.get(PURGED).is_some();
                 let (name, kind) = if gone {
@@ -107,7 +111,7 @@ impl<S: Store> Workspace<S> {
                 };
                 Ok(SourceEntry {
                     id,
-                    parent: entry.get(PARENT).map(PageId::stored),
+                    parent,
                     name,
                     kind,
                     protected: entry.get(crate::role::PROTECTED) == Some("true"),
@@ -317,19 +321,14 @@ impl<S: Store> Workspace<S> {
     }
 
     pub(crate) fn area_holding_source(&mut self, source: &SourceId) -> Result<AreaId, Error> {
-        for area in model::areas(self.doc(&Document::Workspace)?) {
-            let doc = self.doc(&Document::Area(area.id.clone()))?;
-            if let Some(map) = model::child(doc, &ROOT, SOURCES)
-                && model::child(doc, &map, source.as_str()).is_some()
-            {
-                return Ok(area.id);
-            }
-        }
-        Err(Error::NotFound)
+        self.area_holding(SOURCES, source.as_str())?
+            .ok_or(Error::NotFound)
     }
 
     pub(crate) fn area_of_source(&mut self, source: &SourceId) -> Result<AreaId, Error> {
         let area = self.area_holding_source(source)?;
+        let doc = self.doc(&Document::Workspace)?;
+        model::live(doc, AREAS, area.as_str()).ok_or(Error::NotFound)?;
         let doc = self.doc(&Document::Area(area.clone()))?;
         model::live(doc, SOURCES, source.as_str()).ok_or(Error::NotFound)?;
         if model::is_purged(doc, SOURCES, source.as_str()) {
@@ -405,6 +404,7 @@ impl<S: Store> Workspace<S> {
         let entry = model::live(doc, SOURCES, source.as_str()).ok_or(Error::NotFound)?;
         model::mark_deleted(doc, &entry)?;
         let mut written = Written::pages(&area);
+        written.index.push(source_entry(source, None));
         self.grants_left(&[Target::Source(source.clone())], &mut written)?;
         Ok(written)
     }

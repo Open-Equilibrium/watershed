@@ -18,6 +18,8 @@ mod stays;
 mod tables;
 mod titles;
 mod undo;
+mod undo_areas;
+mod undo_counts;
 mod undo_steps;
 
 use common::*;
