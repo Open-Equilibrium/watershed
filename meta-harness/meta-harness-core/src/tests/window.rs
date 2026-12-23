@@ -1,267 +1,31 @@
-use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use futures_util::FutureExt;
 use serde_json::{Value, json};
-use tokio_tungstenite::tungstenite::Message;
+use tokio::sync::mpsc;
+use tokio::task::JoinHandle;
 
-use super::fake_t3::{Fake, chunk, ok};
 use super::linked_model::Chance;
-use super::thread::{RECORDS, SUBSCRIBE, attach, event, projection, run};
-use super::until;
+use super::thread::attach;
+use super::{until, within};
 use crate::backlog;
-use crate::event::AgentEvent;
+use crate::event::{AgentEvent, PendingRequest};
+use crate::harness::there::{Asked, SETUP, Staged, There, WINDOW, act, at, is_hidden};
 use crate::service::sets::{set_missing, tell_missing};
-use crate::thread::{Snapshot, Thread, ThreadEvent};
+use crate::thread::{EarlierItems, Reach, Snapshot, Thread, ThreadActivity, ThreadEvent, Turn};
 use crate::{ChatItem, ItemId};
 
-const WINDOW: usize = 6;
-const PAGE: usize = 4;
-const TURN: u64 = 1_000;
-const SETUP: &str = "subscribeWorktreeSetup";
-
-#[derive(Default)]
-struct There {
-    sequence: u64,
-    runs: Vec<Value>,
-    items: Vec<Value>,
-    messages: Vec<Value>,
-    requests: Vec<Value>,
-    checkpoints: Vec<Value>,
-    wholes: usize,
-    size: usize,
-    stream: String,
-    unread: Option<Gate>,
-    unsent: Option<tokio::sync::mpsc::UnboundedSender<Message>>,
-    setup: Option<Value>,
-}
-
-struct Gate {
-    read: tokio::sync::mpsc::UnboundedSender<()>,
-    go: std::sync::mpsc::Receiver<()>,
-}
-
-fn at(seconds: usize) -> String {
-    format!(
-        "2026-11-15T10:{:02}:{:02}.000Z",
-        seconds / 60 % 60,
-        seconds % 60
-    )
-}
-
-fn is_hidden(run: &Value) -> bool {
-    run["status"] == "rolled_back"
-}
-
-impl There {
-    fn new() -> Self {
-        let mut there = Self {
-            size: WINDOW,
-            ..Self::default()
-        };
-        there.items.extend((1..=5).map(|n| {
-            json!({"id": format!("source-{n}"), "threadId": "source", "type": "command_execution",
-                "status": "completed", "ordinal": n, "runId": "source-run", "output": "from the source"})
-        }));
-        there
-    }
-
-    fn own(&self) -> impl DoubleEndedIterator<Item = &Value> {
-        self.items
-            .iter()
-            .filter(|item| item["threadId"] != "source")
-    }
-
-    fn visible(&self) -> Vec<Value> {
-        let hidden = |item: &&Value| {
-            let mut runs = self.runs.iter();
-            runs.any(|run| run["id"] == item["runId"] && is_hidden(run))
-        };
-        let rows = self.items.iter().filter(|item| !hidden(item)).map(|item| {
-            let local = item["threadId"] != "source";
-            json!({"visibility": if local { "local" } else { "inherited" }, "item": item})
-        });
-        rows.collect()
-    }
-
-    fn records(&self) -> Value {
-        projection(json!({"runs": self.runs, "runtimeRequests": self.requests,
-            "checkpoints": self.checkpoints}))
-    }
-
-    fn whole(&self) -> Value {
-        let mut projection = self.records();
-        projection["messages"] = json!(self.messages);
-        projection["turnItems"] = json!(self.own().collect::<Vec<_>>());
-        projection["visibleTurnItems"] = json!(self.visible());
-        json!({"kind": "snapshot", "snapshotSequence": self.sequence, "projection": projection})
-    }
-
-    fn page(&self, end: usize, size: usize) -> (Vec<Value>, Value) {
-        let rows = self.visible();
-        let from = end.min(rows.len()).saturating_sub(size);
-        let cursor = (from > 0).then(|| rows[from]["item"]["ordinal"].to_string());
-        (rows[from..end].to_vec(), json!(cursor))
-    }
-
-    fn window(&self) -> Value {
-        let (rows, cursor) = self.page(self.visible().len(), self.size);
-        let asked = |item: &Value| {
-            let mut requests = self.requests.iter();
-            requests.any(|asked| asked["id"] == item["requestId"] && asked["status"] == "pending")
-        };
-        let shown = |item: &Value| rows.iter().any(|row| row["item"]["id"] == item["id"]);
-        let own: Vec<_> = self.own().filter(|item| shown(item)).collect();
-        let retained = self.own().filter(|item| !shown(item) && asked(item));
-        let items: Vec<_> = own.iter().copied().chain(retained).collect();
-        let runs = self.runs.iter().filter(|run| {
-            own.iter().any(|item| item["runId"] == run["id"]) || Some(*run) == self.runs.last()
-        });
-        let runs: Vec<_> = runs.collect();
-        let of_run = |record: &&Value| runs.iter().any(|run| run["id"] == record["runId"]);
-        let mut projection = self.records();
-        projection["runs"] = json!(runs);
-        projection["runtimeRequests"] = json!(self.requests);
-        projection["checkpoints"] =
-            json!(self.checkpoints.iter().filter(of_run).collect::<Vec<_>>());
-        projection["messages"] = json!(self.messages.iter().filter(of_run).collect::<Vec<_>>());
-        projection["turnItems"] = json!(items);
-        projection["visibleTurnItems"] = json!(rows);
-        let running = self.own().filter(|item| item["status"] == "running");
-        let nodes = running.filter_map(|item| {
-            let id = item["id"].as_str()?.strip_prefix("turn-item:")?;
-            Some(json!({"id": format!("node:{id}"), "status": "running"}))
-        });
-        projection["nodes"] = nodes.collect();
-        json!({"kind": "snapshot", "snapshotSequence": self.sequence, "projection": projection,
-            "hasMoreHistory": cursor.is_string(), "historyCursor": cursor,
-            "latestLocalTurnOrdinal": self.own().last().map(|item| item["ordinal"].clone())})
-    }
-
-    fn history(&self, asked: &str) -> Value {
-        let asked = asked.split_once("/history?cursor=").unwrap().1;
-        let (cursor, view) = asked.split_once('&').unwrap_or((asked, ""));
-        let after: u64 = cursor.parse().unwrap();
-        let rows = self.visible();
-        let end = rows.partition_point(|row| row["item"]["ordinal"].as_u64() < Some(after));
-        let (mut rows, cursor) = self.page(end, PAGE);
-        if !view.is_empty() {
-            rows.retain(|row| row["item"]["type"] != "command_execution");
-        }
-        json!({"snapshotSequence": self.sequence, "items": rows, "nextCursor": cursor,
-            "hasMoreHistory": cursor.is_string()})
-    }
-
-    fn told(&mut self, kind: &str, record: &Value) -> Value {
-        self.sequence += 1;
-        event(self.sequence, kind, record.clone())
-    }
-
-    fn begin(&mut self) -> Vec<Value> {
-        let number = self.runs.len() + 1;
-        let mut events = Vec::new();
-        if number > 1 {
-            events.extend(self.finish(number - 2, "completed"));
-        }
-        let message = json!({"id": format!("m{number}"), "role": "user", "runId": format!("r{number}"),
-            "text": format!("ask {number}"), "createdAt": at(number)});
-        let run = run(
-            &format!("r{number}"),
-            number as u64,
-            "running",
-            &format!("m{number}"),
-        );
-        self.messages.push(message.clone());
-        self.runs.push(run.clone());
-        events.push(self.told("message.updated", &message));
-        events.push(self.told("run.created", &run));
-        let mut asked = self.fresh(number - 1, "user_message", "completed");
-        asked["messageId"] = message["id"].clone();
-        asked["text"] = message["text"].clone();
-        events.push(self.put(asked));
-        events
-    }
-
-    fn finish(&mut self, run: usize, status: &str) -> Option<Value> {
-        if is_hidden(&self.runs[run]) {
-            return None;
-        }
-        self.runs[run]["status"] = json!(status);
-        self.runs[run]["completedAt"] = json!(at(run));
-        let run = self.runs[run].clone();
-        Some(self.told("run.updated", &run))
-    }
-
-    fn fresh(&self, run: usize, kind: &str, status: &str) -> Value {
-        let id = &self.runs[run]["id"];
-        let of_run = self.own().filter(|item| item["runId"] == *id);
-        let last = of_run.filter_map(|item| item["ordinal"].as_u64()).max();
-        let ordinal = last.unwrap_or((run as u64 + 1) * TURN) + 1;
-        json!({"id": format!("turn-item:provider:i{ordinal}"), "input": format!("make {ordinal}"), "threadId": "thread-1", "runId": id, "type": kind,
-            "ordinal": ordinal, "status": status, "startedAt": at(ordinal as usize % 60)})
-    }
-
-    fn put(&mut self, item: Value) -> Value {
-        match self
-            .items
-            .iter_mut()
-            .find(|known| known["id"] == item["id"])
-        {
-            Some(known) => *known = item.clone(),
-            None => {
-                let after = |other: &Value| {
-                    other["threadId"] != "source"
-                        && other["ordinal"].as_u64() > item["ordinal"].as_u64()
-                };
-                let place = self.items.iter().position(after);
-                self.items
-                    .insert(place.unwrap_or(self.items.len()), item.clone());
-            }
-        }
-        self.told("turn-item.updated", &item)
-    }
-
-    fn command(&mut self, run: usize, status: &str) -> Value {
-        let item = self.fresh(run, "command_execution", status);
-        self.put(item)
-    }
-
-    fn end(&mut self, id: &Value, exit: i64) -> Value {
-        let mut item = self
-            .items
-            .iter()
-            .find(|item| item["id"] == *id)
-            .unwrap()
-            .clone();
-        item["status"] = json!("completed");
-        item["completedAt"] = json!(at(59));
-        item["exitCode"] = json!(exit);
-        item["output"] = json!(format!("ended with {exit}"));
-        self.put(item)
-    }
-
-    fn ask(&mut self, run: usize) -> Vec<Value> {
-        let mut item = self.fresh(run, "approval_request", "running");
-        let request =
-            json!({"id": format!("q-{}", item["id"].as_str().unwrap()), "status": "pending"});
-        item["requestId"] = request["id"].clone();
-        item["requestKind"] = json!("command");
-        self.requests.push(request.clone());
-        vec![
-            self.told("runtime-request.updated", &request),
-            self.put(item),
-        ]
-    }
-
-    fn undo(&mut self) -> Option<Value> {
-        let run = self.runs.iter().rposition(|run| !is_hidden(run))?;
-        self.finish(run, "rolled_back")
-    }
-}
-
 struct Host {
-    there: Arc<Mutex<There>>,
-    fake: Fake,
+    t3: Staged,
     thread: Thread,
+}
+
+impl std::ops::Deref for Host {
+    type Target = Staged;
+
+    fn deref(&self) -> &Staged {
+        &self.t3
+    }
 }
 
 impl Host {
@@ -272,56 +36,9 @@ impl Host {
     }
 
     async fn attach(there: There) -> Self {
-        let there = Arc::new(Mutex::new(there));
-        let (asked, paged) = (there.clone(), there.clone());
-        let fake = Fake::start_with_pages(
-            move |tag, payload, id| {
-                let mut there = asked.lock().unwrap();
-                match tag {
-                    SUBSCRIBE if payload["acceptBoundedSnapshot"] == true => {
-                        id.clone_into(&mut there.stream);
-                        vec![chunk(id, vec![there.window()])]
-                    }
-                    SUBSCRIBE => {
-                        there.wholes += 1;
-                        let whole = chunk(id, vec![there.whole()]);
-                        match there.unsent.take() {
-                            Some(unsent) => {
-                                unsent.send(whole).unwrap();
-                                Vec::new()
-                            }
-                            None => vec![whole],
-                        }
-                    }
-                    RECORDS => vec![ok(id, there.records())],
-                    "orchestration.getTurnItem" => {
-                        let mut items = there.own();
-                        let item = items.find(|item| item["id"] == payload["itemId"]);
-                        vec![ok(id, json!({"item": item}))]
-                    }
-                    SETUP if there.setup.is_some() => vec![chunk(id, vec![json!(there.setup)])],
-                    _ => vec![ok(id, json!({}))],
-                }
-            },
-            move |path| {
-                let mut there = paged.lock().unwrap();
-                let page = there.history(path);
-                let gate = there.unread.take();
-                drop(there);
-                if let Some(gate) = gate {
-                    gate.read.send(()).unwrap();
-                    gate.go.recv().unwrap();
-                }
-                page
-            },
-        )
-        .await;
-        let thread = attach(&fake).await;
-        Self {
-            there,
-            fake,
-            thread,
-        }
+        let t3 = Staged::start(there).await;
+        let thread = attach(&t3.fake).await;
+        Self { t3, thread }
     }
 
     async fn settled(&self) {
@@ -331,27 +48,22 @@ impl Host {
             (there.sequence, shown.count())
         };
         until(format!("event {sequence} and every prompt"), || {
-            let now = self.thread.snapshot();
-            let known = now.turns.iter().filter(|turn| !turn.prompt.is_empty());
-            now.sequence == sequence && known.count() == prompts
+            let turns = self.thread.snapshot().turns;
+            let known = turns.iter().filter(|turn| !turn.prompt.is_empty());
+            self.thread.applied() == sequence && known.count() == prompts
         })
         .await;
     }
 
     async fn tell(&self, change: impl FnOnce(&mut There) -> Vec<Value>) {
-        {
-            let mut there = self.there.lock().unwrap();
-            for told in change(&mut there) {
-                self.fake.answer(chunk(&there.stream, vec![told]));
-            }
-        }
+        self.change(change);
+        self.send(usize::MAX);
         self.settled().await;
     }
 
     async fn complete(&self) -> Snapshot {
-        let mut snapshot = self.thread.snapshot();
-        self.thread.complete(&mut snapshot, Some(0)).await.unwrap();
-        snapshot
+        let whole = self.thread.snapshot_through(&Reach::Start);
+        within("the whole thread", whole).await.unwrap()
     }
 
     async fn unwindowed(&self) -> Self {
@@ -382,59 +94,195 @@ fn plain(items: &[ChatItem]) -> Vec<Value> {
     items.iter().map(bare).collect()
 }
 
-struct Shown {
-    items: Vec<ChatItem>,
-    events: backlog::Receiver<ThreadEvent>,
-    whole: bool,
+struct View {
+    item: ChatItem,
+    read_at: u64,
 }
 
-impl Shown {
-    async fn of(host: &Host, whole: bool) -> Self {
-        let (mut snapshot, events) = host.thread.subscribe();
-        if whole {
-            host.thread.complete(&mut snapshot, Some(0)).await.unwrap();
-        }
-        while let Some(cursor) = &snapshot.earlier
-            && snapshot.transcript.is_empty()
+type Opening = JoinHandle<Result<(Snapshot, backlog::Receiver<ThreadEvent>), String>>;
+
+#[derive(Default)]
+struct Client {
+    views: Vec<View>,
+    turns: Vec<Turn>,
+    requests: Vec<PendingRequest>,
+    activity: ThreadActivity,
+    sequence: u64,
+    cursor: Option<String>,
+    start: Option<u64>,
+    reach: Reach,
+    events: Option<backlog::Receiver<ThreadEvent>>,
+    opening: Option<Opening>,
+    page: Option<JoinHandle<Result<EarlierItems, String>>>,
+    late: Vec<ThreadEvent>,
+    reload: Option<JoinHandle<Result<Snapshot, String>>>,
+    reloads_again: bool,
+    held: Vec<ThreadEvent>,
+}
+
+async fn finished<T>(task: &mut Option<JoinHandle<Result<T, String>>>, wait: bool) -> Option<T> {
+    if !wait && !task.as_ref()?.is_finished() {
+        return None;
+    }
+    let done = within("an answer", task.take()?).await;
+    Some(done.unwrap().unwrap())
+}
+
+impl Client {
+    fn open(&mut self, host: &Host) {
+        let (thread, reach) = (host.thread.clone(), self.reach.clone());
+        self.events = None;
+        self.opening = Some(tokio::spawn(async move {
+            thread.subscribe_through(&reach).await
+        }));
+    }
+
+    fn restore(&mut self, snapshot: Snapshot) {
+        let items = snapshot.transcript.into_iter();
+        self.views = items.map(|item| View { item, read_at: 0 }).collect();
+        (self.turns, self.requests) = (snapshot.turns, snapshot.requests);
+        (self.activity, self.sequence) = (snapshot.activity, snapshot.sequence);
+        (self.cursor, self.start) = (snapshot.earlier, snapshot.start);
+        (self.page, self.late) = (None, Vec::new());
+    }
+
+    fn read_page(&mut self, host: &Host) {
+        if self.page.is_none()
+            && self.opening.is_none()
+            && self.reload.is_none()
+            && let Some(cursor) = self.cursor.clone()
         {
-            let page = host.thread.earlier(cursor).await.unwrap();
-            (snapshot.transcript, snapshot.earlier) = (page.items, page.cursor);
-        }
-        Self {
-            items: snapshot.transcript,
-            events,
-            whole,
+            let thread = host.thread.clone();
+            self.page = Some(tokio::spawn(
+                async move { Ok(thread.earlier(&cursor).await?.0) },
+            ));
         }
     }
 
-    async fn catch_up(&mut self, host: &Host) {
-        while let Some(told) = self.events.recv().now_or_never() {
-            match told.map(|told| told.event) {
-                None | Some(AgentEvent::RolledBack) => *self = Self::of(host, self.whole).await,
-                Some(event) => self.take_in(event),
+    fn reload(&mut self, host: &Host) {
+        if self.reload.is_some() {
+            self.reloads_again = true;
+            return;
+        }
+        let (thread, reach) = (host.thread.clone(), self.reach.clone());
+        self.reload = Some(tokio::spawn(async move {
+            thread.snapshot_through(&reach).await
+        }));
+    }
+
+    fn drop_pages(&mut self, host: &Host) {
+        self.reach = Reach::Window;
+        self.page = None;
+        self.reload(host);
+    }
+
+    async fn take_answers(&mut self, host: &Host, wait: bool) {
+        if let Some((snapshot, events)) = finished(&mut self.opening, wait).await {
+            (self.reload, self.reloads_again) = (None, false);
+            self.held.clear();
+            self.restore(snapshot);
+            self.events = Some(events);
+        }
+        if let Some(snapshot) = finished(&mut self.reload, wait).await {
+            let sequence = snapshot.sequence;
+            self.restore(snapshot);
+            for event in std::mem::take(&mut self.held) {
+                if event.sequence > sequence {
+                    self.take_in(host, event);
+                }
+            }
+            if std::mem::take(&mut self.reloads_again) {
+                self.reload(host);
+            }
+        }
+        if let Some(page) = finished(&mut self.page, wait).await {
+            self.reach = page.from.map_or(self.reach.clone(), Reach::Item);
+            let known = |item: &ChatItem| self.views.iter().any(|view| view.item.id == item.id);
+            let unknown = page.items.into_iter().filter(|item| !known(item));
+            let read_at = page.sequence;
+            let views: Vec<_> = unknown.map(|item| View { item, read_at }).collect();
+            self.views.splice(..0, views);
+            (self.cursor, self.start) = (page.cursor, page.start);
+            for event in std::mem::take(&mut self.late) {
+                if event.sequence > read_at {
+                    self.take_in(host, event);
+                }
+            }
+        }
+        if self.views.is_empty() {
+            self.read_page(host);
+        }
+    }
+
+    fn catch_up(&mut self, host: &Host, count: usize) {
+        for _ in 0..count {
+            match self
+                .events
+                .as_mut()
+                .map(|events| events.recv().now_or_never())
+            {
+                Some(Some(Some(told))) => self.receive(host, told),
+                Some(Some(None)) => self.open(host),
+                Some(None) | None => return,
             }
         }
     }
 
-    fn take_in(&mut self, event: AgentEvent) {
-        let items = &mut self.items;
-        fn find(items: &mut [ChatItem], id: ItemId) -> Option<&mut ChatItem> {
-            items.iter_mut().find(|item| item.id == id)
+    fn receive(&mut self, host: &Host, told: ThreadEvent) {
+        if self.reload.is_some() && told.event != AgentEvent::RolledBack {
+            self.held.push(told);
+        } else {
+            self.take_in(host, told);
         }
-        match event {
+    }
+
+    fn is_unread(&self, event: &AgentEvent) -> bool {
+        let (item, place) = match event {
+            AgentEvent::ItemStarted { item, place, .. } => (item, Some(place)),
+            AgentEvent::ItemUpdated { item, .. }
+            | AgentEvent::ContentDelta { item, .. }
+            | AgentEvent::ItemCompleted { item, .. } => (item, None),
+            _ => return false,
+        };
+        !self.views.iter().any(|view| view.item.id == *item)
+            && place.is_none_or(|place| Some(*place) < self.start)
+    }
+
+    fn take_in(&mut self, host: &Host, told: ThreadEvent) {
+        if told.event == AgentEvent::RolledBack {
+            return self.reload(host);
+        }
+        if told.sequence <= self.sequence {
+            return;
+        }
+        if self.is_unread(&told.event) {
+            if self.page.is_some() {
+                self.late.push(told);
+            }
+            return;
+        }
+        let sequence = told.sequence;
+        let mut views = self.views.iter_mut();
+        let mut view = move |id: ItemId| {
+            let view = views.find(|view| view.item.id == id && sequence > view.read_at);
+            view.map(|view| &mut view.item)
+        };
+        match told.event {
             AgentEvent::ItemStarted {
                 turn,
                 item,
+                place: _,
                 kind,
                 detail,
                 at_ms,
                 attached,
             } => {
-                assert!(find(items, item).is_none(), "{item:?} started twice");
-                if !self.whole && items[0].turn.0 > turn.0 {
+                let known = self.views.iter().find(|view| view.item.id == item);
+                if let Some(view) = known {
+                    assert!(sequence <= view.read_at, "{item:?} started twice");
                     return;
                 }
-                items.push(ChatItem {
+                let item = ChatItem {
                     id: item,
                     turn,
                     kind,
@@ -444,19 +292,20 @@ impl Shown {
                     duration_ms: None,
                     at_ms,
                     attached,
-                });
+                };
+                self.views.push(View { item, read_at: 0 });
             }
             AgentEvent::ItemUpdated {
                 item,
                 detail,
                 attached,
             } => {
-                if let Some(item) = find(items, item) {
+                if let Some(item) = view(item) {
                     (item.detail, item.attached) = (detail, attached);
                 }
             }
             AgentEvent::ContentDelta { item, delta } => {
-                if let Some(item) = find(items, item) {
+                if let Some(item) = view(item) {
                     item.text += &delta;
                 }
             }
@@ -469,29 +318,70 @@ impl Shown {
                 attached,
                 ..
             } => {
-                if let Some(item) = find(items, item) {
+                if let Some(item) = view(item) {
                     (item.text, item.status) = (text, Some(status));
                     (item.duration_ms, item.at_ms) = (duration_ms, at_ms);
                     item.attached = attached;
                 }
             }
+            AgentEvent::TurnsChanged { turns, order } => {
+                for turn in turns {
+                    match self.turns.iter_mut().find(|old| old.number == turn.number) {
+                        Some(old) => *old = turn,
+                        None => self.turns.push(turn),
+                    }
+                }
+                if let Some(order) = order {
+                    let mut old = std::mem::take(&mut self.turns);
+                    let turn =
+                        |number| Some(old.remove(old.iter().position(|t| t.number == number)?));
+                    self.turns = order.into_iter().filter_map(turn).collect();
+                }
+            }
+            AgentEvent::ActivityChanged { activity } => self.activity = *activity,
+            AgentEvent::RequestOpened { request } => {
+                self.requests.retain(|asked| asked.id != request.id);
+                self.requests.push(request);
+            }
+            AgentEvent::RequestResolved { request } => {
+                self.requests.retain(|asked| asked.id != request);
+            }
             _ => {}
         }
     }
 
-    fn assert_true(&self, whole: &[ChatItem], when: &str) {
-        for item in &self.items {
-            let now = whole.iter().find(|now| now.id == item.id);
-            assert_eq!(now, Some(item), "{when}");
+    fn is_waiting(&self) -> bool {
+        self.opening.is_some() || self.page.is_some() || self.reload.is_some()
+    }
+
+    fn assert_true(&self, whole: &Snapshot, when: &str) {
+        let shown: Vec<_> = self.views.iter().map(|view| view.item.clone()).collect();
+        let now = in_order(Snapshot {
+            sequence: whole.sequence,
+            transcript: shown,
+            turns: self.turns.clone(),
+            requests: self.requests.clone(),
+            activity: self.activity.clone(),
+            ..whole.clone()
+        });
+        let first = self.views.first().map(|view| view.item.id);
+        let all = &whole.transcript;
+        let from = all.iter().position(|item| Some(item.id) == first);
+        let from = if self.cursor.is_none() { Some(0) } else { from };
+        let all = &all[from.unwrap_or(all.len())..];
+        for (shown, item) in now.transcript.iter().zip(all) {
+            assert_eq!(shown, item, "{when}");
         }
-        let first = self.items.first().map(|first| first.id);
-        let from = whole.iter().position(|item| Some(item.id) == first);
-        for item in &whole[from.unwrap_or(whole.len())..] {
-            assert!(self.items.contains(item), "{when}: {item:?} is not shown");
-        }
-        if self.whole {
-            assert_eq!(self.items.len(), whole.len(), "{when}");
-        }
+        assert_eq!(now.transcript.len(), all.len(), "{when}");
+        assert_eq!(now.turns, whole.turns, "{when}");
+        let asked = |asked: &[PendingRequest]| -> Vec<_> {
+            asked
+                .iter()
+                .map(|asked| (asked.id.clone(), asked.turn))
+                .collect()
+        };
+        assert_eq!(asked(&now.requests), asked(&whole.requests), "{when}");
+        assert_eq!(now.activity, whole.activity, "{when}");
     }
 }
 
@@ -504,9 +394,9 @@ fn in_order(mut snapshot: Snapshot) -> Snapshot {
     snapshot
 }
 
-async fn assert_same(host: &Host, when: &str) -> Vec<ChatItem> {
+async fn assert_same(host: &Host, when: &str) -> Snapshot {
     let there = host.unwindowed().await;
-    let mut then = in_order(there.thread.snapshot());
+    let then = in_order(there.thread.snapshot());
     until(format!("what is open: {when}"), || {
         let now = in_order(host.thread.snapshot());
         now.requests == then.requests && now.activity.background == then.activity.background
@@ -519,76 +409,98 @@ async fn assert_same(host: &Host, when: &str) -> Vec<ChatItem> {
         assert_eq!(shown, item, "{when}");
     }
     assert_eq!(shown.len(), true_items.len(), "{when}");
-    then.activity.revision = now.activity.revision;
     assert_eq!(now.activity, then.activity, "{when}");
     assert_eq!(now.turns, then.turns, "{when}");
     let (statistics, record) = (host.thread.statistics(), host.thread.record());
     assert_eq!(statistics.await, there.thread.statistics().await, "{when}");
     assert_eq!(record.await, there.thread.record().await, "{when}");
-    now.transcript
+    now
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_window_with_its_pages_is_the_whole_thread_whatever_happens() {
-    for seed in 0..12 {
+async fn a_client_shows_what_t3_holds_whatever_is_told_during_its_reads() {
+    for seed in (0..20).chain([181, 188, 238]) {
         let mut chance = Chance(seed);
         let mut there = There::new();
         for _ in 0..1 + chance.below(6) {
             there.begin();
             let run = there.runs.len() - 1;
             for _ in 0..chance.below(5) {
-                there.command(run, ["running", "completed"][chance.below(2)]);
+                match chance.below(4) {
+                    0 => _ = there.command(run, "running"),
+                    1 => _ = there.answer(run),
+                    2 if chance.below(3) == 0 => _ = there.ask(run),
+                    _ => _ = there.command(run, "completed"),
+                }
             }
         }
-        let host = Host::open(there).await;
-        let mut shown = [Shown::of(&host, true).await, Shown::of(&host, false).await];
-        for step in 0..16 {
-            let when = format!("seed {seed}, step {step}");
-            let act = chance.below(9);
-            let some = chance.below(1_000);
-            host.tell(|there| {
-                let newest = there.runs.len() - 1;
-                let running: Vec<Value> = there
-                    .own()
-                    .filter(|item| item["status"] == "running")
-                    .map(|item| item["id"].clone())
-                    .collect();
-                match act {
-                    0 => there.begin(),
-                    1 => there.undo().into_iter().collect(),
-                    2 => vec![there.command(some % (newest + 1), "running")],
-                    3 => vec![there.command(some % (newest + 1), "completed")],
-                    4 => there.ask(some % (newest + 1)),
-                    5 | 6 if !running.is_empty() => {
-                        let id = &running[some % running.len()];
-                        let mut events = Vec::new();
-                        let name = format!("q-{}", id.as_str().unwrap());
-                        if let Some(asked) = there.requests.iter_mut().find(|r| r["id"] == *name) {
-                            asked["status"] = json!("resolved");
-                            let asked = asked.clone();
-                            events.push(there.told("runtime-request.updated", &asked));
-                        }
-                        events.push(there.end(id, some as i64 % 2));
-                        events
+        let host = Host::attach(there).await;
+        let mut pages = host.hold_pages();
+        let mut waiting: Vec<Asked> = Vec::new();
+        let mut drops = 0;
+        let mut clients = [Client::default(), Client::default()];
+        for client in &mut clients {
+            client.open(&host);
+        }
+        for round in 0..6 {
+            let when = format!("seed {seed}, round {round}");
+            for _ in 0..24 {
+                waiting.extend(std::iter::from_fn(|| pages.try_recv().ok()));
+                let some = chance.below(1_000);
+                let client = &mut clients[some % 2];
+                match chance.below(24) {
+                    0..=7 => host.change(|there| act(there, chance.below(12), some)),
+                    8..=10 => host.send(1 + some % 3),
+                    11 | 12 => client.read_page(&host),
+                    13 | 14 if !waiting.is_empty() => {
+                        let at = some % waiting.len();
+                        host.read(&mut waiting[at]);
                     }
-                    _ => vec![there.command(newest, "completed")],
+                    15 | 16 if !waiting.is_empty() => {
+                        host.answer(waiting.swap_remove(some % waiting.len()));
+                    }
+                    17 | 18 => client.catch_up(&host, some % 6),
+                    19 | 20 => client.take_answers(&host, false).await,
+                    21 if some.is_multiple_of(5) => client.drop_pages(&host),
+                    22 if some.is_multiple_of(5) => client.reload(&host),
+                    23 if some.is_multiple_of(7) && host.there.lock().unwrap().windows > drops => {
+                        drops += 1;
+                        host.fake.drop_connection();
+                    }
+                    _ => tokio::time::sleep(Duration::from_millis(1)).await,
                 }
-            })
-            .await;
-            if act == 7 {
-                host.fake.drop_connection();
-                for shown in &mut shown {
-                    while shown.events.recv().await.is_some() {}
+            }
+            let mut settled = async || {
+                loop {
+                    host.send(usize::MAX);
+                    waiting.extend(std::iter::from_fn(|| pages.try_recv().ok()));
+                    for asked in waiting.drain(..) {
+                        host.answer(asked);
+                    }
+                    let is_settled = {
+                        let there = host.there.lock().unwrap();
+                        there.windows > drops && host.thread.applied() == there.sequence
+                    };
+                    for client in &mut clients {
+                        client.catch_up(&host, usize::MAX);
+                        client.take_answers(&host, false).await;
+                    }
+                    if is_settled && !clients.iter().any(Client::is_waiting) {
+                        break;
+                    }
+                    tokio::time::sleep(Duration::from_millis(1)).await;
                 }
-                host.settled().await;
-            }
-            for shown in &mut shown {
-                shown.catch_up(&host).await;
-            }
+            };
+            within(&when, settled()).await;
+            host.there.lock().unwrap().asked = None;
+            within(&when, settled()).await;
             let whole = assert_same(&host, &when).await;
-            for shown in &shown {
-                shown.assert_true(&whole, &when);
+            within(&when, settled()).await;
+            for client in &clients {
+                client.assert_true(&whole, &when);
             }
+            assert_eq!(host.there.lock().unwrap().windows, drops + 1, "{when}");
+            pages = host.hold_pages();
         }
     }
 }
@@ -608,20 +520,19 @@ fn long(turns: usize, commands: usize) -> There {
 async fn a_page_holds_what_happened_while_it_was_read() {
     let host = Host::open(long(4, 3)).await;
     let cursor = host.thread.snapshot().earlier.unwrap();
-    let (read, mut was_read) = tokio::sync::mpsc::unbounded_channel();
-    let (go, may_go) = std::sync::mpsc::channel();
-    host.there.lock().unwrap().unread = Some(Gate { read, go: may_go });
+    let mut pages = host.hold_pages();
     let news = async {
-        was_read.recv().await.unwrap();
+        let mut asked = within("the page", pages.recv()).await.unwrap();
+        host.read(&mut asked);
         host.tell(|there| {
             let known = json!("turn-item:provider:i2003");
             vec![there.end(&known, 1), there.command(1, "completed")]
         })
         .await;
-        go.send(()).unwrap();
+        host.answer(asked);
     };
     let (page, ()) = tokio::join!(host.thread.earlier(&cursor), news);
-    let page = page.unwrap();
+    let page = page.unwrap().0;
     let ended: Vec<_> = page
         .items
         .iter()
@@ -637,25 +548,120 @@ async fn a_page_holds_what_happened_while_it_was_read() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_thread_is_read_from_the_turn_a_client_names() {
+async fn what_is_written_while_an_older_message_is_read_belongs_to_it() {
+    let mut there = long(1, 0);
+    there.deltas = true;
+    there.answer(0);
+    there.write("one ");
+    for _ in 0..WINDOW {
+        there.command(0, "completed");
+    }
+    let t3 = Staged::start(there).await;
+    let mut pages = t3.hold_pages();
+    let thread = attach(&t3.fake).await;
+    let host = Host { t3, thread };
+    let mut asked = within("the page", pages.recv()).await.unwrap();
+    host.read(&mut asked);
+    host.change(|there| there.write("two "));
+    host.send(1);
+    let sequence = host.there.lock().unwrap().sequence;
+    until("the text".to_owned(), || host.thread.applied() == sequence).await;
+    host.there.lock().unwrap().asked = None;
+    host.answer(asked);
+    host.settled().await;
+    let written = async || {
+        let whole = host.complete().await.transcript;
+        whole
+            .iter()
+            .map(|item| item.text.clone())
+            .collect::<Vec<_>>()
+    };
+    assert!(written().await.contains(&"one two ".to_owned()));
+    host.tell(|there| there.write("three ")).await;
+    assert!(written().await.contains(&"one two three ".to_owned()));
+    assert_eq!(host.there.lock().unwrap().windows, 1);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_page_from_an_old_cursor_hides_nothing_between_it_and_the_window() {
+    let mut there = long(2, 0);
+    there.deltas = true;
+    there.answer(1);
+    there.write("one ");
+    there.begin();
+    for _ in 0..WINDOW {
+        there.command(2, "completed");
+    }
+    let t3 = Staged::start(there).await;
+    let mut pages = t3.hold_pages();
+    let thread = attach(&t3.fake).await;
+    let host = Host { t3, thread };
+    let recall = within("the first page", pages.recv()).await.unwrap();
+    let old = async {
+        let asked = within("the old page", pages.recv()).await.unwrap();
+        host.answer(asked);
+    };
+    let (page, ()) = tokio::join!(host.thread.earlier("2001"), old);
+    page.unwrap();
+    host.there.lock().unwrap().asked = None;
+    host.answer(recall);
+    host.settled().await;
+    host.tell(|there| there.write("two ")).await;
+    assert_eq!(host.there.lock().unwrap().windows, 1);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_item_only_a_page_brings_is_told_to_everyone_who_holds_its_turn() {
+    let host = Host::open(long(4, 3)).await;
+    let (snapshot, mut events) = host.thread.subscribe_through(&Reach::Window).await.unwrap();
+    let cursor = snapshot.earlier.unwrap();
+    let read = host.thread.earlier(&cursor).await.unwrap().0;
+    host.change(|there| vec![there.command(1, "completed")]);
+    let page = host.thread.earlier(&cursor).await.unwrap().0;
+    let known = |item: &ItemId| read.items.iter().any(|read| read.id == *item);
+    let new = page.items.iter().map(|item| item.id);
+    let new: Vec<_> = new.filter(|item| !known(item)).collect();
+    host.send(1);
+    host.settled().await;
+    let mut started = Vec::new();
+    while let Some(told) = events.recv().now_or_never() {
+        if let AgentEvent::ItemStarted { item, .. } = told.unwrap().event {
+            started.push(item);
+        }
+    }
+    assert_eq!((started.len(), started), (1, new));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_thread_is_read_from_the_item_a_client_names() {
     let host = Host::open(long(8, 3)).await;
     let whole = plain(&host.complete().await.transcript);
     let window = plain(&host.thread.snapshot().transcript);
     let mut lengths = Vec::new();
-    for turn in (0..=8).rev() {
-        let mut read = host.thread.snapshot();
-        host.thread.complete(&mut read, Some(turn)).await.unwrap();
+    let first = "turn-item:provider:i";
+    let reaches = [Reach::Window]
+        .into_iter()
+        .chain(
+            (1..=8)
+                .rev()
+                .map(|turn| Reach::Item(format!("{first}{turn}001"))),
+        )
+        .chain([Reach::Item("source-1".to_owned()), Reach::Start]);
+    for reach in reaches {
+        let read = host.thread.snapshot_through(&reach).await.unwrap();
         let shown = plain(&read.transcript);
-        assert!(whole.ends_with(&shown), "from turn {turn}");
-        let left = &whole[..whole.len() - shown.len()];
-        let starts_later = |item: &Value| item["turn"].as_u64() < Some(turn);
-        assert!(left.iter().all(starts_later), "from turn {turn}");
-        assert_eq!(read.earlier.is_none(), left.is_empty(), "from turn {turn}");
+        assert!(whole.ends_with(&shown), "{reach:?}");
+        assert_eq!(
+            read.earlier.is_none(),
+            shown.len() == whole.len(),
+            "{reach:?}"
+        );
         lengths.push(shown.len());
     }
     assert!(lengths[0] < whole.len() && lengths[0] >= window.len());
     assert!(lengths.is_sorted());
-    assert_eq!(lengths[8], whole.len());
+    assert_eq!(lengths.last(), Some(&whole.len()));
+    assert!(lengths[8] < whole.len());
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -728,8 +734,8 @@ async fn statistics_read_a_long_thread_only_once() {
 async fn statistics_count_again_what_changed_while_the_thread_was_read() {
     let host = Host::open(long(4, 3)).await;
     let calls = async || host.thread.statistics().await.unwrap().tools[0].succeeded;
-    let (unsent, mut whole) = tokio::sync::mpsc::unbounded_channel();
-    host.there.lock().unwrap().unsent = Some(unsent);
+    let (unsent, mut whole) = mpsc::unbounded_channel();
+    host.there.lock().unwrap().held_whole = Some(unsent);
     let change = async {
         let whole = whole.recv().await.unwrap();
         host.tell(|there| vec![there.command(0, "completed")]).await;
@@ -747,11 +753,11 @@ async fn a_message_told_above_the_window_is_not_sent_again() {
     steer["messageId"] = json!("steer");
     steer["text"] = json!("go on");
     there.put(steer);
-    let (read, mut was_read) = tokio::sync::mpsc::unbounded_channel();
-    let (go, may_go) = std::sync::mpsc::channel();
-    there.unread = Some(Gate { read, go: may_go });
+    let (asked, mut pages) = mpsc::unbounded_channel();
+    there.asked = Some(asked);
     let host = Host::attach(there).await;
-    was_read.recv().await.unwrap();
+    let asked = within("the page", pages.recv()).await.unwrap();
+    host.there.lock().unwrap().asked = None;
     let sent = || {
         let dispatched = host.fake.payloads("orchestration.dispatchCommand");
         let ids = dispatched.iter().map(|sent| sent["messageId"].clone());
@@ -761,23 +767,59 @@ async fn a_message_told_above_the_window_is_not_sent_again() {
     assert_eq!(sent(), Vec::<Value>::new());
     host.thread.send_once("new", "go on", true).await.unwrap();
     assert_eq!(sent(), ["new"]);
-    go.send(()).unwrap();
+    host.answer(asked);
 }
 
-#[test]
-fn a_missing_set_is_told_after_the_turn_that_lost_it_once_that_is_read() {
-    let told = |turns: &[u64], reaches_start| {
-        let item = |turn: &u64| ChatItem {
-            id: ItemId(*turn),
-            ..set_missing(*turn)
-        };
-        let mut items: Vec<_> = turns.iter().map(item).collect();
-        tell_missing(&mut items, reaches_start, 4);
-        let notice = set_missing(4).id;
-        items.iter().position(|item| item.id == notice)
-    };
-    assert_eq!(told(&[3, 4, 5], false), Some(2));
-    assert_eq!(told(&[5, 6], false), None);
-    assert_eq!(told(&[5, 6], true), Some(0));
-    assert_eq!(told(&[], false), None);
+#[tokio::test(flavor = "multi_thread")]
+async fn a_missing_set_is_told_once_after_the_turn_that_lost_it() {
+    let host = Host::open(long(6, 3)).await;
+    let notice = |item: &ChatItem| item.id == set_missing(0).id;
+    for lost in 0..=6 {
+        let snapshot = host.thread.snapshot();
+        let (mut items, mut cursor) = (snapshot.transcript, snapshot.earlier);
+        tell_missing(&mut items, false, u64::MAX, lost);
+        while let Some(from) = cursor {
+            let (mut page, later) = host.thread.earlier(&from).await.unwrap();
+            tell_missing(&mut page.items, page.cursor.is_none(), later, lost);
+            items.splice(..0, page.items);
+            cursor = page.cursor;
+        }
+        let told: Vec<_> = (0..items.len()).filter(|at| notice(&items[*at])).collect();
+        let own = |item: &&ChatItem| item.turn.0 <= lost && !notice(item);
+        assert_eq!(
+            told,
+            [items.iter().filter(own).count()],
+            "lost in turn {lost}"
+        );
+    }
+    let mut nothing = Vec::new();
+    tell_missing(&mut nothing, false, u64::MAX, 4);
+    assert!(nothing.is_empty());
+    tell_missing(&mut nothing, true, u64::MAX, 4);
+    assert_eq!(nothing.len(), 1);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_sign_in_goes_to_the_provider_thread_that_asked_last_whatever_is_read_after_it() {
+    let mut there = long(5, 3);
+    for (run, provider) in [(0, "first"), (2, "last")] {
+        let mut asked = there.fresh(run, "system_notice", "completed");
+        asked["mcpSignIn"] = json!({"server": "Linear"});
+        asked["providerThreadId"] = json!(provider);
+        there.put(asked);
+    }
+    let host = Host::open(there).await;
+    for _ in 0..2 {
+        let mut cursor = host.thread.snapshot().earlier;
+        while let Some(from) = cursor {
+            cursor = host.thread.earlier(&from).await.unwrap().0.cursor;
+        }
+        host.thread.start_mcp_sign_in("Linear").await.unwrap_err();
+    }
+    let asked = host.fake.payloads("provider.mcpSignIn.start");
+    let threads: Vec<_> = asked
+        .iter()
+        .map(|asked| &asked["providerThreadId"])
+        .collect();
+    assert_eq!(threads, ["last", "last"]);
 }

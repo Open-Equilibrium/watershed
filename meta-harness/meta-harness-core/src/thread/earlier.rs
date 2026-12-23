@@ -7,14 +7,18 @@ use super::record::{
     at, attached, describe, duration, ended, mcp_sign_in, status_of, text_of, turn_of,
 };
 use super::setup::stopped_setup;
-use super::stream::{chat_item, item_id, remembered};
+use super::stream::{chat_item, is_known, item_id, place_of, remembered, snapshot, tell_now};
 use super::{ChatItem, Snapshot, State, Thread, subscribe};
 use crate::event::AgentEvent;
 use crate::statistics::Work;
-use crate::t3::{Client, Pause, Projection, items_of};
+use crate::t3::{Client, Pause, Projection, grown, items_of};
 use crate::util::lock;
 
-const ITEM: &str = "turn-item.updated";
+pub(super) const ITEM: &str = "turn-item.updated";
+const MOST_READS: usize = 5;
+const CATCH_UP: std::time::Duration = std::time::Duration::from_secs(1);
+const UNSETTLED: &str = "The thread changed too often while it was read. Try again.";
+const MOST_UNHELD: usize = 4096;
 const RECORDS: [&str; 8] = [
     "attempts",
     "checkpointScopes",
@@ -31,6 +35,17 @@ pub struct EarlierItems {
     pub items: Vec<ChatItem>,
     pub cursor: Option<String>,
     pub sequence: u64,
+    pub from: Option<String>,
+    pub start: Option<u64>,
+}
+
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, Default, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum Reach {
+    #[default]
+    Window,
+    Item(String),
+    Start,
 }
 
 #[derive(Default)]
@@ -54,7 +69,15 @@ struct Counted {
 pub(super) struct Reads {
     running: usize,
     late: HashMap<String, (u64, Value)>,
-    passed: Vec<Value>,
+    pub unheld: Vec<(u64, Value)>,
+    passed: HashMap<String, Value>,
+    starts: HashMap<String, Start>,
+}
+
+#[derive(Clone, Copy)]
+struct Start {
+    place: u64,
+    turn: u64,
 }
 
 struct Reading<'a>(&'a Mutex<State>);
@@ -80,12 +103,8 @@ fn ordinal(item: &Value) -> Option<u64> {
     item["ordinal"].as_u64()
 }
 
-fn asks(item: &Value) -> bool {
-    item["secretStatus"] == "pending"
-        || matches!(
-            item["type"].as_str(),
-            Some("approval_request" | "user_input_request")
-        ) && !ended(item)
+fn is_open(item: &Value) -> bool {
+    item["inherited"] != true && (item["secretStatus"] == "pending" || !ended(item))
 }
 
 impl Edge {
@@ -117,6 +136,10 @@ impl Edge {
             work: None,
             recalled: false,
         }
+    }
+
+    pub fn start(&self) -> Option<u64> {
+        self.cursor.is_some().then_some(self.floor)
     }
 
     fn is_recalled(&self) -> bool {
@@ -175,29 +198,37 @@ pub(super) fn beyond(state: &mut State, event: &Value, sequence: u64) -> Option<
         return None;
     }
     state.edge.missed = sequence;
+    if is_known(state, &item["id"], sequence) {
+        return Some(Vec::new());
+    }
     let mut held = state.projection.turn_items.iter();
-    if held.any(|held| held["id"] == item["id"]) {
-        return None;
+    if let Some(held) = held.find(|held| held["id"] == item["id"]) {
+        let (held, told) = (text_of(held), text_of(item));
+        let is_older = is_open(item) && told.len() < held.len() && held.starts_with(&*told);
+        return is_older.then(Vec::new);
     }
     let id = item["id"].as_str()?;
-    let known = state.items.contains_key(id);
-    let new = !known && place >= state.edge.passed;
-    if asks(item) || new && !ended(item) {
-        return None;
+    if is_open(item) {
+        if !state.items.contains_key(id) && place >= state.edge.passed {
+            return None;
+        }
+        remembered(state, vec![item.clone()], None);
+        return Some(Vec::new());
     }
     if state.reads.running > 0 {
         let late = (sequence, item.clone());
         state.reads.late.insert(id.to_owned(), late);
     }
-    let told = (known || new) && state.projection.visible(item);
-    Some(if told {
-        news(state, item, new)
-    } else {
-        Vec::new()
-    })
+    Some(news(state, item))
 }
 
-fn news(state: &mut State, item: &Value, new: bool) -> Vec<AgentEvent> {
+pub(super) fn news(state: &mut State, item: &Value) -> Vec<AgentEvent> {
+    let new = !state
+        .items
+        .contains_key(item["id"].as_str().unwrap_or_default());
+    if new && ordinal(item) < Some(state.edge.passed) || !state.projection.visible(item) {
+        return Vec::new();
+    }
     let Some((kind, detail)) = describe(item) else {
         return Vec::new();
     };
@@ -208,6 +239,7 @@ fn news(state: &mut State, item: &Value, new: bool) -> Vec<AgentEvent> {
         AgentEvent::ItemStarted {
             turn,
             item: id,
+            place: place_of(item),
             kind,
             detail,
             at_ms: at(item),
@@ -272,27 +304,59 @@ fn say(projection: &mut Projection, items: &[Value]) {
     projection.said.extend(said);
 }
 
-fn is_open(item: &Value) -> bool {
-    item["inherited"] != true && (asks(item) || !ended(item))
+fn grows(delta: &Value) -> &Value {
+    match &delta["mirrorItemId"] {
+        Value::Null => &delta["id"],
+        mirror => mirror,
+    }
 }
 
-fn hold(state: &Mutex<State>, since: u64, items: Vec<Value>) -> bool {
-    let state = &mut *lock(state);
-    if state.edge.since != since {
+pub(super) fn keep_unheld(state: &mut State, delta: &Value, sequence: u64) -> bool {
+    let mut held = state.projection.turn_items.iter();
+    let item = grows(delta);
+    if state.edge.is_recalled()
+        || state.reads.unheld.len() == MOST_UNHELD
+        || held.any(|held| held["id"] == *item)
+    {
         return false;
     }
-    say(&mut state.projection, &items);
-    let mut open = Vec::new();
-    for item in items {
-        let late = item["id"].as_str().and_then(|id| state.reads.late.get(id));
-        let item = late.map_or(item, |(_, late)| late.clone());
-        let mut held = state.projection.turn_items.iter();
-        if is_open(&item) && !held.any(|held| held["id"] == item["id"]) {
-            open.push(item);
+    state.reads.unheld.push((sequence, delta.clone()));
+    true
+}
+
+fn grow(item: &mut Value, unheld: &[(u64, Value)], sequence: Option<u64>) {
+    for (told, delta) in unheld {
+        if Some(*told) > sequence
+            && *grows(delta) == item["id"]
+            && let Some(more) = grown(item, delta, &delta["occurredAt"])
+        {
+            *item = more;
         }
     }
-    remembered(state, open);
-    true
+}
+
+fn hold(state: &mut State, mut items: Vec<Value>, sequence: Option<u64>) {
+    say(&mut state.projection, &items);
+    for item in items.iter_mut().filter(|item| is_open(item)) {
+        grow(item, &state.reads.unheld, sequence);
+    }
+    let held = held(&state.projection);
+    let late = |id: &str| state.reads.late.get(id).map(|(sequence, _)| *sequence);
+    items.retain(|item| {
+        let id = item["id"].as_str().unwrap_or_default();
+        is_open(item)
+            && !state.is_to_come(item)
+            && !held.contains_key(id)
+            && late(id).is_none_or(|late| Some(late) <= sequence)
+    });
+    remembered(state, items, sequence);
+}
+
+fn held(projection: &Projection) -> HashMap<&str, &Value> {
+    let items = projection.turn_items.iter();
+    items
+        .filter_map(|item| Some((item["id"].as_str()?, item)))
+        .collect()
 }
 
 async fn recall(client: &Client, thread: &str, state: &Mutex<State>) -> Result<(), String> {
@@ -301,22 +365,37 @@ async fn recall(client: &Client, thread: &str, state: &Mutex<State>) -> Result<(
         let edge = &lock(state).edge;
         (edge.since, edge.cursor.clone(), edge.running.clone())
     };
+    let hold = |items, sequence| {
+        let state = &mut *lock(state);
+        let is_current = state.edge.since == since;
+        if is_current {
+            hold(state, items, sequence);
+        }
+        is_current
+    };
     while let Some(from) = cursor {
         let page = page(client, thread, &from, Some("conversation")).await?;
+        if page.sequence < since {
+            return Err(UNSETTLED.to_owned());
+        }
         cursor = page.cursor;
-        if !hold(state, since, page.items) {
+        if !hold(page.items, Some(page.sequence)) {
             return Ok(());
         }
         for item in std::mem::take(&mut running) {
             let asked = json!({"threadId": thread, "itemId": item});
             let mut read = client.call("orchestration.getTurnItem", asked).await?;
-            if read["item"].is_object() && !hold(state, since, vec![read["item"].take()]) {
+            if read["item"].is_object() && !hold(vec![read["item"].take()], None) {
                 return Ok(());
             }
         }
     }
-    let edge = &mut lock(state).edge;
+    let state = &mut *lock(state);
+    let edge = &mut state.edge;
     edge.recalled |= edge.since == since;
+    if edge.recalled {
+        state.reads.unheld.clear();
+    }
     Ok(())
 }
 
@@ -342,99 +421,79 @@ impl Thread {
         }
     }
 
-    pub(crate) async fn earlier(&self, cursor: &str) -> Result<EarlierItems, String> {
+    pub(crate) async fn earlier(&self, cursor: &str) -> Result<(EarlierItems, u64), String> {
         let _reading = Reading::start(&self.state);
-        let mut page = page(&self.client, &self.id, cursor, None).await?;
-        if page.sequence < self.state().edge.since {
-            page = self::page(&self.client, &self.id, cursor, None).await?;
-        }
-        let state = &mut *self.state();
-        say(&mut state.projection, &page.items);
-        let own = |item: &&Value| item["inherited"] != true;
-        let lowest = page.items.iter().filter(own).filter_map(ordinal).min();
-        let bottom = lowest.filter(|_| page.cursor.is_some()).unwrap_or_default();
-        for item in page
-            .items
-            .iter_mut()
-            .filter(|item| item["inherited"] != true)
-        {
-            let late = item["id"].as_str().and_then(|id| state.reads.late.get(id));
-            let mut held = state.projection.turn_items.iter();
-            if let Some((_, late)) = late.filter(|(sequence, _)| *sequence > page.sequence) {
-                *item = late.clone();
-            } else if let Some(held) = held.find(|held| held["id"] == item["id"]) {
-                *item = held.clone();
+        for _ in 0..MOST_READS {
+            let page = page(&self.client, &self.id, cursor, None).await?;
+            self.catch_up(&[&page]).await;
+            let state = &mut *self.state();
+            if page.sequence >= state.edge.since {
+                return Ok(lay(state, cursor, page));
             }
         }
-        let new = state.reads.late.values().filter(|(sequence, item)| {
-            let place = ordinal(item);
-            *sequence > page.sequence
-                && place >= Some(bottom)
-                && place < Some(state.edge.passed)
-                && !page.items.iter().any(|known| known["id"] == item["id"])
-        });
-        let new: Vec<Value> = new.map(|(_, item)| item.clone()).collect();
-        for item in new {
-            let after = page
-                .items
-                .iter()
-                .position(|other| ordinal(other) > ordinal(&item));
-            page.items.insert(after.unwrap_or(page.items.len()), item);
-        }
-        state.edge.passed = state.edge.passed.min(bottom);
-        for item in &page.items {
-            if item["type"] == "command_execution" || mcp_sign_in(item).is_some() {
-                state.reads.pass(item);
-            }
-        }
-        let items = page.items.iter();
-        let items = items
-            .filter(|item| item["inherited"] == true || state.projection.visible(item))
-            .filter_map(|item| {
-                chat_item(&state.projection, &mut state.items, state.forgotten, item)
-            })
-            .collect();
-        page.items.retain(|item| {
-            let mut held = state.projection.turn_items.iter();
-            item["inherited"] != true
-                && stopped_setup(item)
-                && !held.any(|held| held["id"] == item["id"])
-        });
-        if !page.items.is_empty() {
-            remembered(state, page.items);
-        }
-        Ok(EarlierItems {
-            items,
-            cursor: page.cursor,
-            sequence: state.sequence,
-        })
+        Err(UNSETTLED.to_owned())
     }
 
-    pub(crate) async fn complete(
+    pub(super) async fn read_through<T>(
         &self,
-        snapshot: &mut Snapshot,
-        through: Option<u64>,
-    ) -> Result<(), String> {
-        let Some(through) = through else {
-            return Ok(());
+        reach: &Reach,
+        done: impl FnOnce(&mut State, Snapshot) -> T,
+    ) -> Result<T, String> {
+        let _reading = Reading::start(&self.state);
+        for _ in 0..MOST_READS {
+            let (since, mut cursor, mut reached) = {
+                let state = self.state();
+                let (since, cursor) = (state.edge.since, state.edge.cursor.clone());
+                (since, cursor, state.shows(reach))
+            };
+            let mut pages = Vec::new();
+            while let Some(from) = cursor.take_if(|_| !reached) {
+                let page = page(&self.client, &self.id, &from, None).await?;
+                reached = page.items.iter().any(|item| is_at(reach, item));
+                cursor.clone_from(&page.cursor);
+                pages.push((from, page));
+            }
+            self.catch_up(&pages.iter().map(|(_, page)| page).collect::<Vec<_>>())
+                .await;
+            let state = &mut *self.state();
+            if state.edge.since != since || pages.iter().any(|(_, page)| page.sequence < since) {
+                continue;
+            }
+            let pages = pages.into_iter();
+            let pages: Vec<_> = pages
+                .map(|(from, page)| lay(state, &from, page).0)
+                .collect();
+            let mut whole = snapshot(state);
+            if let Some(last) = pages.last() {
+                whole.start = last.start;
+            }
+            let pages = pages.into_iter().map(|page| page.items);
+            let newest = std::mem::take(&mut whole.transcript);
+            whole.transcript = pages.rev().flatten().chain(newest).collect();
+            whole.earlier = cursor;
+            return Ok(done(state, whole));
+        }
+        Err(UNSETTLED.to_owned())
+    }
+
+    async fn catch_up(&self, pages: &[&Page]) {
+        let moved = self.state().moved.clone();
+        let is_ahead = || {
+            let state = self.state();
+            let mut rows = pages.iter().flat_map(|page| &page.items);
+            rows.any(|item| state.is_to_come(item))
         };
-        let reaches = |items: &[ChatItem]| items.iter().any(|item| item.turn.0 < through);
-        let mut pages: Vec<Vec<ChatItem>> = Vec::new();
-        while let Some(cursor) = &snapshot.earlier
-            && !reaches(pages.last().unwrap_or(&snapshot.transcript))
-        {
-            let page = self.earlier(cursor).await?;
-            snapshot.earlier = page.cursor;
-            pages.push(page.items);
-        }
-        if pages.is_empty() {
-            return Ok(());
-        }
-        pages.reverse();
-        let newest = std::mem::take(&mut snapshot.transcript);
-        snapshot.transcript = pages.into_iter().flatten().chain(newest).collect();
-        snapshot.turns = self.turns();
-        Ok(())
+        let caught_up = async {
+            loop {
+                let mut next = std::pin::pin!(moved.notified());
+                next.as_mut().enable();
+                if !is_ahead() {
+                    return;
+                }
+                next.await;
+            }
+        };
+        let _ = tokio::time::timeout(CATCH_UP, caught_up).await;
     }
 
     pub async fn record(&self) -> Result<Value, String> {
@@ -467,16 +526,153 @@ impl Thread {
     }
 }
 
+impl State {
+    fn is_to_come(&self, item: &Value) -> bool {
+        let id = item["id"].as_str().unwrap_or_default();
+        is_own(item)
+            && ordinal(item) >= Some(self.edge.passed)
+            && !self.items.contains_key(id)
+            && self.projection.visible(item)
+            && describe(item).is_some()
+    }
+
+    fn shows(&self, reach: &Reach) -> bool {
+        let own = self.projection.turn_items.iter();
+        let own = own.filter(|item| !self.edge.is_above(item));
+        *reach == Reach::Window
+            || self
+                .projection
+                .inherited
+                .iter()
+                .chain(own)
+                .any(|item| is_at(reach, item))
+    }
+
+    fn start_of(&self, cursor: &str) -> Option<Start> {
+        if self.edge.cursor.as_deref() != Some(cursor) {
+            return self.reads.starts.get(cursor).copied();
+        }
+        let own = self.projection.turn_items.iter();
+        let own = own.filter(|item| !self.edge.is_above(item) && self.projection.visible(item));
+        let shown = self.projection.inherited.iter().chain(own);
+        let turns = shown.map(|item| turn_of(&self.projection, item).0);
+        Some(Start {
+            place: self.edge.floor,
+            turn: turns.min().unwrap_or(u64::MAX),
+        })
+    }
+}
+
+fn is_at(reach: &Reach, item: &Value) -> bool {
+    matches!(reach, Reach::Item(id) if item["id"].as_str() == Some(id))
+}
+
+fn is_own(item: &Value) -> bool {
+    item["inherited"] != true
+}
+
+fn lay(state: &mut State, cursor: &str, page: Page) -> (EarlierItems, u64) {
+    let Page {
+        sequence,
+        items: mut rows,
+        cursor: next,
+    } = page;
+    say(&mut state.projection, &rows);
+    let from = rows.first().and_then(|item| item["id"].as_str());
+    let from = from.map(str::to_owned);
+    let places = || rows.iter().filter(|item| is_own(item)).filter_map(ordinal);
+    let start = state.start_of(cursor).unwrap_or(Start {
+        place: places().max().map_or(0, |place| place + 1),
+        turn: 0,
+    });
+    let bottom = match next {
+        Some(_) => places().min().unwrap_or(start.place),
+        None => 0,
+    };
+
+    let held = held(&state.projection);
+    let late = &state.reads.late;
+    let late = late.iter().filter(|(_, (late, _))| *late > sequence);
+    let mut newer: HashMap<&str, &Value> = late.map(|(id, (_, item))| (&**id, item)).collect();
+    newer.extend(held);
+    let mut open = Vec::new();
+    for item in rows.iter_mut().filter(|item| is_own(item)) {
+        if is_open(item) {
+            grow(item, &state.reads.unheld, Some(sequence));
+        }
+        let id = item["id"].as_str().unwrap_or_default();
+        if let Some(newer) = newer.remove(id) {
+            *item = newer.clone();
+        } else if is_open(item) || stopped_setup(item) {
+            open.push(item.clone());
+        }
+    }
+    let within =
+        |item: &&Value| ordinal(item).is_some_and(|place| (bottom..start.place).contains(&place));
+    for item in newer.into_values().filter(within) {
+        let mut others = rows.iter();
+        let after = others.position(|other| is_own(other) && ordinal(other) > ordinal(item));
+        rows.insert(after.unwrap_or(rows.len()), item.clone());
+    }
+    remembered(state, open, Some(sequence));
+    let is_new = |item: &&Value| {
+        let id = item["id"].as_str().unwrap_or_default();
+        is_own(item) && !state.items.contains_key(id)
+    };
+    let new: Vec<_> = rows.iter().filter(is_new).cloned().collect();
+    let new = new.iter().flat_map(|item| news(state, item)).collect();
+    tell_now(state, new);
+
+    if start.place >= state.edge.passed {
+        state.edge.passed = state.edge.passed.min(bottom);
+    }
+    state.reads.pass(&rows);
+    let shown = rows.iter();
+    let shown = shown.filter(|item| !is_own(item) || state.projection.visible(item));
+    let items: Vec<_> = shown
+        .filter_map(|item| chat_item(&state.projection, &mut state.items, state.forgotten, item))
+        .collect();
+    if let Some(next) = &next {
+        let turns = items.iter().map(|item| item.turn.0);
+        let turn = turns.fold(start.turn, u64::min);
+        let start = Start {
+            place: bottom,
+            turn,
+        };
+        state.reads.starts.insert(next.clone(), start);
+    }
+    let page = EarlierItems {
+        items,
+        start: next.is_some().then_some(bottom),
+        cursor: next,
+        sequence: state.clock,
+        from,
+    };
+    (page, start.turn)
+}
+
 impl Reads {
-    fn pass(&mut self, item: &Value) {
-        if !self.passed.iter().any(|known| known["id"] == item["id"]) {
-            let kept = ["id", "threadId", "type", "providerThreadId", "mcpSignIn"];
-            let kept = kept.map(|key| (key.to_owned(), item[key].clone()));
-            self.passed.push(Value::Object(kept.into_iter().collect()));
+    fn pass(&mut self, items: &[Value]) {
+        for item in items {
+            if item["type"] == "command_execution" || mcp_sign_in(item).is_some() {
+                let kept = [
+                    "id",
+                    "threadId",
+                    "type",
+                    "providerThreadId",
+                    "mcpSignIn",
+                    "ordinal",
+                    "inherited",
+                ];
+                let kept = kept.map(|key| (key.to_owned(), item[key].clone()));
+                let id = item["id"].as_str().unwrap_or_default().to_owned();
+                self.passed
+                    .insert(id, Value::Object(kept.into_iter().collect()));
+            }
         }
     }
 
     pub fn passed(&self) -> impl Iterator<Item = &Value> {
-        self.passed.iter()
+        self.passed.values()
     }
 }

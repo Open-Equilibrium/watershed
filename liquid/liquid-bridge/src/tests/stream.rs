@@ -37,6 +37,7 @@ fn started(item: u64) -> ThreadEvent {
     ev(AgentEvent::ItemStarted {
         turn: TurnId(1),
         item: ItemId(item),
+        place: 1,
         kind: ItemKind::CommandExecution,
         detail: ItemDetail::None,
         at_ms: None,
@@ -133,13 +134,26 @@ fn deltas_before_during_and_after_a_recovery_snapshot_stay_apart() {
     let credit = Credit::default();
     let mut outbox = Outbox::default();
     outbox.admit(delta_at(1, "A"), &credit);
-    credit.begin_snapshot();
-    outbox.admit(delta_at(2, "B"), &credit);
-    credit.end_snapshot(Some(2));
+    let read = credit.read(
+        || {
+            outbox.admit(delta_at(2, "B"), &credit);
+            Ok(2)
+        },
+        |sequence| *sequence,
+    );
+    assert_eq!(read, Ok(2));
     outbox.admit(delta_at(3, "C"), &credit);
+    for later in [5, 7] {
+        credit
+            .read(|| Ok(later), |sequence| *sequence)
+            .expect("read");
+    }
+    for (sequence, text) in [(4, "D"), (5, "E"), (6, "F"), (7, "G"), (8, "H"), (9, "I")] {
+        outbox.admit(delta_at(sequence, text), &credit);
+    }
     let pending = outbox.pending.iter();
     let pending: Vec<_> = pending.filter_map(|event| event.text.as_deref()).collect();
-    assert_eq!(pending, ["A", "B", "C"]);
+    assert_eq!(pending, ["A", "B", "CDE", "FG", "HI"]);
 }
 
 #[test]

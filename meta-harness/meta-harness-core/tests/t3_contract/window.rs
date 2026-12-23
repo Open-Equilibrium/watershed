@@ -197,12 +197,14 @@ async fn a_long_thread_opens_as_a_window_and_its_pages_hold_the_rest() {
 
 async fn assert_pages_are_the_thread(thread: &remote::Thread) {
     let whole = thread.snapshot().await.unwrap();
-    let (window, _events) = thread.subscribe_through(None).await.unwrap();
+    let (window, _events) = thread.subscribe_through(&Reach::Window).await.unwrap();
     let mut pages = vec![window.transcript.clone()];
     let mut cursor = window.earlier.clone();
+    let mut from_first = None;
     while let Some(from) = cursor {
         let page = thread.earlier(&from).await.unwrap();
-        assert_eq!(page.sequence, window.sequence);
+        assert!(page.sequence >= window.sequence);
+        from_first = from_first.or(page.from);
         pages.push(page.items);
         cursor = page.cursor;
     }
@@ -214,12 +216,11 @@ async fn assert_pages_are_the_thread(thread: &remote::Thread) {
     );
     assert_eq!(window.turns, whole.turns);
 
-    let oldest = pages[1].iter().map(|item| item.turn.0).min().unwrap();
-    let again = thread.snapshot_through(Some(oldest)).await.unwrap();
+    let reach = Reach::Item(from_first.unwrap());
+    let again = thread.snapshot_through(&reach).await.unwrap();
     assert!(whole.transcript.ends_with(&again.transcript));
-    let left = whole.transcript.len() - again.transcript.len();
-    let mut left = whole.transcript[..left].iter();
-    assert!(left.all(|item| item.turn.0 < oldest));
+    let read = pages[0].len() + pages[1].len();
+    assert_eq!(again.transcript.len(), read);
 }
 
 async fn shown(thread: &remote::Thread) -> Value {
@@ -251,7 +252,7 @@ async fn what_waits_for_a_person_above_the_window_is_asked_when_it_opens() {
             .await
             .unwrap();
         wait(&thread, completed(1)).await;
-        let (_, mut events) = thread.subscribe_through(None).await.unwrap();
+        let (_, mut events) = thread.subscribe_through(&Reach::Window).await.unwrap();
         tell(&thread, script).await;
         let mut requests = Vec::new();
         let mut steps = 0;
@@ -273,13 +274,18 @@ async fn what_waits_for_a_person_above_the_window_is_asked_when_it_opens() {
     let host = remote::Host::connect(&home, "again").await.unwrap();
     let project = host.project(&repo).await.unwrap();
     for (thread, requests) in asked {
-        let opened = std::time::Instant::now();
         let thread = project.open(&thread).await.unwrap();
-        let mut known = thread.requests().await.unwrap();
+        let (snapshot, mut events) = thread.subscribe_through(&Reach::Window).await.unwrap();
+        let mut known = snapshot.requests;
         while known.is_empty() {
-            assert!(opened.elapsed() < std::time::Duration::from_secs(20));
-            tokio::time::sleep(std::time::Duration::from_millis(5)).await;
-            known = thread.requests().await.unwrap();
+            let wait = std::time::Duration::from_secs(20);
+            let told = tokio::time::timeout(wait, events.recv()).await.unwrap();
+            let told = told.unwrap().unwrap();
+            if let AgentEvent::RequestOpened { request } = told.event
+                && told.sequence > snapshot.sequence
+            {
+                known.push(request);
+            }
         }
         assert_eq!(known, requests);
         thread.stop().await.unwrap();

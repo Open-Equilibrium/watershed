@@ -178,6 +178,7 @@ impl Shown {
             AgentEvent::ItemStarted {
                 turn,
                 item,
+                place: _,
                 kind,
                 detail,
                 at_ms,
@@ -461,7 +462,7 @@ async fn a_thread_someone_came_back_to_waits_its_full_time_after_a_loss() {
         t3.write("thread-0", "Hello");
         let thread = host.call("thread-0").await;
         settled("the message", || {
-            thread.snapshot().sequence == t3.threads.lock().unwrap()["thread-0"].sequence
+            thread.applied() == t3.threads.lock().unwrap()["thread-0"].sequence
         })
         .await;
         assert!(host.resume("thread-0", &mut shown).await);
@@ -485,7 +486,7 @@ async fn a_lost_client_gets_what_it_missed_although_another_one_looked_and_left(
     host.t3.grow("thread-0", " again");
     host.holds(&["thread-0"]).await;
     let thread = host.call("thread-0").await;
-    settled("the text", || thread.snapshot().sequence == 3).await;
+    settled("the text", || thread.applied() == 3).await;
     assert!(host.resume("thread-0", &mut lost).await);
     lost.assert_same(&thread, &["Hello again".to_owned()], "after the loss");
 }
@@ -533,7 +534,7 @@ async fn nothing_is_recorded_once_no_client_can_come_back_for_it() {
     let growing = async || {
         t3.grow("thread-0", " more");
         let sequence = t3.threads.lock().unwrap()["thread-0"].sequence;
-        settled("the text", || thread.snapshot().sequence == sequence).await;
+        settled("the text", || thread.applied() == sequence).await;
         thread.recorded().is_some()
     };
     assert!(growing().await);
@@ -653,7 +654,7 @@ impl Model {
             settled(&format!("the threads {when}"), || {
                 let held = self.host.held();
                 held.iter()
-                    .all(|thread| thread.snapshot().sequence == sequences[thread.id()])
+                    .all(|thread| thread.applied() == sequences[thread.id()])
             })
             .await;
             let mut ended = Vec::new();

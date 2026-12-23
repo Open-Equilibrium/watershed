@@ -2,6 +2,7 @@ use std::collections::HashMap;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
+use futures_util::future::BoxFuture;
 use futures_util::{SinkExt, StreamExt};
 use serde_json::{Value, json};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -52,32 +53,37 @@ pub struct Fake {
     stop: Arc<Notify>,
 }
 
-type Pages = dyn Fn(&str) -> Value + Send + Sync;
+type Pages = dyn Fn(String) -> BoxFuture<'static, Value> + Send + Sync;
 
 async fn serve(mut connection: TcpStream, socket: String, page: &Pages) {
-    let mut head = [0; 4096];
-    let length = connection.peek(&mut head).await.unwrap();
-    let head = String::from_utf8_lossy(&head[..length]).into_owned();
-    let asked = head.split(' ').nth(1).unwrap_or_default();
+    let mut head = Vec::new();
+    while !head.ends_with(b"\r\n\r\n") {
+        match connection.read_u8().await {
+            Ok(byte) => head.push(byte),
+            Err(_) => return,
+        }
+    }
+    let asked = String::from_utf8_lossy(&head);
+    let asked = asked.split(' ').nth(1).unwrap_or_default().to_owned();
     if asked.starts_with("/ws") {
         let mut behind = TcpStream::connect(socket).await.unwrap();
+        behind.write_all(&head).await.unwrap();
         let _ = tokio::io::copy_bidirectional(&mut connection, &mut behind).await;
         return;
     }
-    let body = tokio::task::block_in_place(|| page(asked)).to_string();
+    let body = page(asked).await.to_string();
     let answer = format!(
         "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
         body.len()
     );
-    let _ = connection.read(&mut [0; 4096]).await;
-    connection.write_all(answer.as_bytes()).await.unwrap();
+    let _ = connection.write_all(answer.as_bytes()).await;
     let _ = connection.shutdown().await;
 }
 
 impl Fake {
     pub async fn start_with_pages(
         answer: impl Fn(&str, &Value, &str) -> Vec<Message> + Send + 'static,
-        page: impl Fn(&str) -> Value + Send + Sync + 'static,
+        page: impl Fn(String) -> BoxFuture<'static, Value> + Send + Sync + 'static,
     ) -> Self {
         let mut fake = Self::start(answer).await;
         let front = TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -181,7 +187,7 @@ impl Fake {
         }
     }
 
-    pub async fn client(&self) -> Client {
+    pub(crate) async fn client(&self) -> Client {
         Client::connect(&self.origin, || Box::pin(async { Ok("token".to_owned()) }))
             .await
             .unwrap()

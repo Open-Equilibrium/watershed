@@ -4,7 +4,7 @@ use std::sync::{Arc, Mutex};
 
 use futures_util::FutureExt;
 use serde_json::{Value, json};
-use tokio::sync::watch;
+use tokio::sync::{Notify, watch};
 use tokio::task::JoinHandle;
 
 use crate::backlog::{self, MOST_BYTES, backlog};
@@ -50,7 +50,7 @@ pub use details::{
     Schedule, ScheduleKind, UsageLimits, UsageWindow,
 };
 pub(crate) use details::{editor_ids, routine};
-pub use earlier::EarlierItems;
+pub use earlier::{EarlierItems, Reach};
 pub use lineage::{Group, Lineage, LineageRow, Relation};
 pub use linked::{
     EarlierTurns, LinkedThreadFailure, LinkedThreadFrame, LinkedThreadProblem, LinkedThreadView,
@@ -166,11 +166,15 @@ pub struct Snapshot {
     pub point: Option<StreamPoint>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub earlier: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub start: Option<u64>,
 }
 
 struct State {
     projection: Projection,
     sequence: u64,
+    clock: u64,
+    moved: Arc<Notify>,
     items: HashMap<String, ItemId>,
     forgotten: u64,
     subscribers: Vec<backlog::Sender<ThreadEvent>>,
@@ -190,6 +194,8 @@ impl State {
         Self {
             projection,
             sequence,
+            clock: sequence,
+            moved: Arc::default(),
             items: HashMap::new(),
             forgotten: 0,
             subscribers: Vec::new(),
@@ -401,6 +407,27 @@ impl Thread {
         opened(&mut state, snapshot)
     }
 
+    pub(crate) async fn subscribe_through(
+        &self,
+        reach: &Reach,
+    ) -> Result<(Snapshot, backlog::Receiver<ThreadEvent>), String> {
+        self.read_through(reach, opened).await
+    }
+
+    pub(crate) async fn resume_through(
+        &self,
+        since: &StreamPoint,
+        reach: &Reach,
+    ) -> Result<(Resumed, backlog::Receiver<ThreadEvent>), String> {
+        let (resumed, events) = self.resume(since);
+        if *reach == Reach::Window || matches!(resumed, Resumed::Missed { .. }) {
+            return Ok((resumed, events));
+        }
+        drop(events);
+        let (whole, events) = self.subscribe_through(reach).await?;
+        Ok((Resumed::Snapshot(Box::new(whole)), events))
+    }
+
     pub(crate) fn resume(&self, since: &StreamPoint) -> (Resumed, backlog::Receiver<ThreadEvent>) {
         let mut state = self.state();
         state.watch.came_back();
@@ -425,6 +452,15 @@ impl Thread {
 
     pub fn snapshot(&self) -> Snapshot {
         snapshot(&mut self.state())
+    }
+
+    pub(crate) async fn snapshot_through(&self, reach: &Reach) -> Result<Snapshot, String> {
+        self.read_through(reach, |_, snapshot| snapshot).await
+    }
+
+    #[cfg(test)]
+    pub(crate) fn applied(&self) -> u64 {
+        self.state().sequence
     }
 
     pub fn requests(&self) -> Vec<PendingRequest> {

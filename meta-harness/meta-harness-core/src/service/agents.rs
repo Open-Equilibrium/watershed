@@ -1044,8 +1044,7 @@ async fn open_agent(
     let handoff = match &agent.previous {
         Some(previous) if project.is_listed(previous).await? => {
             let old = project.open(previous).await?;
-            let mut whole = old.snapshot();
-            old.complete(&mut whole, Some(0)).await?;
+            let whole = old.snapshot_through(&crate::Reach::Start).await?;
             Some(handoff::render(&old.branch(), &whole.transcript))
         }
         _ => None,

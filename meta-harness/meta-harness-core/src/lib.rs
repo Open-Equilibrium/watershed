@@ -12,6 +12,9 @@ mod diff;
 mod event;
 mod git;
 mod handoff;
+#[cfg(any(test, feature = "test-harness"))]
+#[allow(clippy::unwrap_used)]
+pub mod harness;
 mod host;
 mod host_settings;
 mod hosts;
@@ -148,12 +151,12 @@ pub use thread::{
     CompactFirst, Delivery, EarlierItems, EarlierTurns, FileShell, Group, HostResources,
     LimitPause, Lineage, LineageRow, LinkedThreadFailure, LinkedThreadFrame, LinkedThreadProblem,
     LinkedThreadView, LocalServer, MAX_BROWSER_FILE_BYTES, MAX_BROWSER_FILES, McpSignInPage, Pace,
-    ProjectScript, PromptSuggestion, QueuedMessage, QueuedSource, Relation, RemoteOpenTarget,
-    Repository, Resumed, Revertible, RunPhase, RunStatus, Schedule, ScheduleKind, ServerBrowserTab,
-    ServerBrowserTabState, SetupPhase, SetupScript, SetupStage, SetupStageKind, SetupStatus,
-    Snapshot, StreamPoint, SubagentAsk, SubagentRow, SubagentState, TerminalEvent, ThreadActivity,
-    ThreadEvent, ThreadFailure, Turn, TurnFile, TurnStatus, UsageLimits, UsageWindow,
-    WorktreeSetup,
+    ProjectScript, PromptSuggestion, QueuedMessage, QueuedSource, Reach, Relation,
+    RemoteOpenTarget, Repository, Resumed, Revertible, RunPhase, RunStatus, Schedule, ScheduleKind,
+    ServerBrowserTab, ServerBrowserTabState, SetupPhase, SetupScript, SetupStage, SetupStageKind,
+    SetupStatus, Snapshot, StreamPoint, SubagentAsk, SubagentRow, SubagentState, TerminalEvent,
+    ThreadActivity, ThreadEvent, ThreadFailure, Turn, TurnFile, TurnStatus, UsageLimits,
+    UsageWindow, WorktreeSetup,
 };
 pub use thread_placement::Placement;
 pub use thread_reference::ThreadReference;

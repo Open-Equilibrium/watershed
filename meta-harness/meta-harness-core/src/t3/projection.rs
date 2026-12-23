@@ -90,8 +90,19 @@ impl Projection {
             (&mut self.subagents, whole.subagents),
             (&mut self.context_transfers, whole.context_transfers),
         ] {
-            for record in std::mem::replace(list, whole) {
-                upsert(list, record);
+            let held = std::mem::replace(list, whole);
+            let places = list.iter().enumerate();
+            let places: HashMap<_, _> = places
+                .filter_map(|(at, record)| Some((record["id"].as_str()?.to_owned(), at)))
+                .collect();
+            for mut record in held {
+                match record["id"].as_str().and_then(|id| places.get(id)) {
+                    Some(&at) => {
+                        keep_known(&mut record, &mut list[at]);
+                        list[at] = record;
+                    }
+                    None => list.push(record),
+                }
             }
         }
     }
@@ -102,6 +113,13 @@ impl Projection {
 
     pub fn read_at(&mut self, event: &str, id: &Value) -> Option<u64> {
         find(self.list(event)?, id)?[READ_AT].as_u64()
+    }
+
+    pub fn hold(&mut self, mut item: Value, read_at: Option<u64>) {
+        if let (Some(fields), Some(sequence)) = (item.as_object_mut(), read_at) {
+            fields.insert(READ_AT.to_owned(), sequence.into());
+        }
+        self.turn_items.push(item);
     }
 
     pub fn older(&mut self, page: &mut Value, sequence: u64) -> Self {
@@ -311,18 +329,15 @@ impl Projection {
             }
             "provider-turn.updated" => {
                 let update = upsert(&mut self.provider_turns, payload);
-                let turn = &mut self.provider_turns[update.index];
-                if turn["tokenUsage"].is_null()
-                    && let Some(mut before) = update.before
-                {
-                    turn["tokenUsage"] = take(&mut before, "tokenUsage");
+                if let Some(mut before) = update.before {
+                    keep_known(&mut self.provider_turns[update.index], &mut before);
                 }
                 return Change::ProviderTurn(update.index);
             }
             "subagent.updated" => {
                 let update = upsert(&mut self.subagents, payload);
                 if let Some(mut before) = update.before {
-                    keep_omitted(&mut self.subagents[update.index], &mut before);
+                    keep_known(&mut self.subagents[update.index], &mut before);
                 }
                 return Change::Other;
             }
@@ -356,11 +371,13 @@ impl Projection {
         let mirror = &delta["mirrorItemId"];
         let mirror_at = present(&delta["mirrorUpdatedAt"], at);
         let (message, item, item_at) = match delta["target"].as_str()? {
-            "message" => (
-                Some(position(&self.messages, &delta["id"])?),
-                mirror,
-                mirror_at,
-            ),
+            "message" => {
+                let message = position(&self.messages, &delta["id"]);
+                if message.is_none() && mirror.is_null() {
+                    return None;
+                }
+                (message, mirror, mirror_at)
+            }
             "plan" => (None, mirror, mirror_at),
             "turn-item" if mirror.is_null() => (None, &delta["id"], at),
             _ => return None,
@@ -416,14 +433,20 @@ impl Projection {
         let at = present(&delta["updatedAt"], &delta["occurredAt"]);
         let item = |id: &Value, at: &Value| {
             let kind = "turn-item.updated";
-            grown(&self.turn_items, id, delta, at)
+            grown(find(&self.turn_items, id)?, delta, at)
                 .map(|item| json!({"type": kind, "payload": item}))
         };
         let mut events = Vec::new();
         match delta["target"].as_str()? {
             "message" => {
-                let message = grown(&self.messages, &delta["id"], delta, at)?;
-                events.push(json!({"type": "message.updated", "payload": message}));
+                let message = find(&self.messages, &delta["id"]);
+                if message.is_none() && delta["mirrorItemId"].is_null() {
+                    return None;
+                }
+                if let Some(message) = message {
+                    let message = grown(message, delta, at)?;
+                    events.push(json!({"type": "message.updated", "payload": message}));
+                }
             }
             "turn-item" => events.push(item(&delta["id"], at)?),
             "plan" => {}
@@ -502,6 +525,13 @@ pub(crate) fn items_of(mut rows: Vec<Value>) -> Vec<Value> {
             .is_some()
     });
     rows
+}
+
+fn keep_known(record: &mut Value, before: &mut Value) {
+    if record["tokenUsage"].is_null() && !before["tokenUsage"].is_null() {
+        record["tokenUsage"] = take(before, "tokenUsage");
+    }
+    keep_omitted(record, before);
 }
 
 fn keep_omitted(agent: &mut Value, before: &mut Value) {
@@ -584,16 +614,22 @@ fn present<'a>(value: &'a Value, otherwise: &'a Value) -> &'a Value {
     if value.is_null() { otherwise } else { value }
 }
 
-fn grown(list: &[Value], id: &Value, delta: &Value, at: &Value) -> Option<Value> {
-    let mut record = find(list, id)?.clone();
+pub fn grown(record: &Value, delta: &Value, at: &Value) -> Option<Value> {
+    let mut record = record.clone();
     let field = if record["type"] == "proposed_plan" {
         "markdown"
     } else {
         "text"
     };
     let mut text = record[field].as_str()?.to_owned();
-    text.truncate(utf16_end(&text, delta["offset"].as_u64()?)?);
-    text.push_str(delta["chunk"].as_str()?);
+    let (end, chunk) = (
+        utf16_end(&text, delta["offset"].as_u64()?)?,
+        delta["chunk"].as_str()?,
+    );
+    if !text[end..].starts_with(chunk) {
+        text.truncate(end);
+        text.push_str(chunk);
+    }
     record[field] = text.into();
     record["updatedAt"] = at.clone();
     if delta["done"] == true {

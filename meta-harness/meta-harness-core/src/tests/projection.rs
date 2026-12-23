@@ -44,6 +44,29 @@ fn an_earlier_page_fills_what_a_live_update_of_a_subagent_left_out() {
 }
 
 #[test]
+fn completed_records_keep_what_live_ones_leave_out() {
+    let mut projection = Projection::from_snapshot(json!({
+        "subagents": [{"id": "s1", "result": null, "resultOmitted": true, "progress": "2"}],
+        "providerTurns": [{"id": "t1", "status": "completed", "tokenUsage": null}],
+    }));
+    projection.complete(json!({
+        "subagents": [{"id": "s0"}, {"id": "s1", "result": "Done", "progress": "1"}],
+        "providerTurns": [{"id": "t1", "status": "running", "tokenUsage": {"inputTokens": 7}}],
+    }));
+    assert_eq!(
+        projection.subagents,
+        [
+            json!({"id": "s0"}),
+            json!({"id": "s1", "result": "Done", "progress": "2"}),
+        ]
+    );
+    assert_eq!(
+        projection.provider_turns,
+        [json!({"id": "t1", "status": "completed", "tokenUsage": {"inputTokens": 7}})]
+    );
+}
+
+#[test]
 fn a_body_stays_marked_as_left_out_until_a_page_brings_it() {
     let mut projection = Projection::default();
     let left_out = json!({"id": "s1", "result": null, "resultOmitted": true});

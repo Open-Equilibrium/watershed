@@ -15,12 +15,14 @@ pub struct BridgeSnapshot {
     pub instructions: Vec<BridgeInstructionSource>,
     pub activity: crate::api::timeline::BridgeThreadActivity,
     pub earlier: Option<String>,
+    pub start: Option<i64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeEarlierItems {
     pub transcript: Vec<BridgeTranscriptItem>,
     pub earlier: Option<String>,
+    pub start: Option<i64>,
     pub sequence: i64,
 }
 

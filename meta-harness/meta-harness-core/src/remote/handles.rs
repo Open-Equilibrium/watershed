@@ -18,11 +18,11 @@ use crate::{
     LineComment, LineCount, Lineage, LineageChanges, LinkedThreadFrame, Listing, LocalServer,
     Media, ModelChoice, Outgoing, PendingRequest, Permissions, ProjectScript, ProviderLimits,
     PullRequestAction, PullRequestActivity, PullRequestArtifacts, PullRequestAt, PullRequestDetail,
-    PullRequestDiff, PullRequestEdit, PullRequestListing, PullRequestQuery, PullRequestStack, Refs,
-    RemoteBranches, Repository, RequestId, ResolvedPullRequest, Resumed, ReviewGuideState,
-    ReviewThread, ReviewVerdict, ReviewerCandidate, ServerBrowserTab, SetChoice, Snapshot,
-    StartThread, Statistics, StreamPoint, TerminalEvent, ThreadChange, ThreadComment, ThreadEvent,
-    ThreadSummary, ToolChanges, Turn, TurnDiff, TurnFile, UsageLimits, Watch,
+    PullRequestDiff, PullRequestEdit, PullRequestListing, PullRequestQuery, PullRequestStack,
+    Reach, Refs, RemoteBranches, Repository, RequestId, ResolvedPullRequest, Resumed,
+    ReviewGuideState, ReviewThread, ReviewVerdict, ReviewerCandidate, ServerBrowserTab, SetChoice,
+    Snapshot, StartThread, Statistics, StreamPoint, TerminalEvent, ThreadChange, ThreadComment,
+    ThreadEvent, ThreadSummary, ToolChanges, Turn, TurnDiff, TurnFile, UsageLimits, Watch,
 };
 
 fn text_path(path: &Path) -> Result<String, String> {
@@ -171,10 +171,10 @@ impl Thread {
     }
 
     streams! {
-        subscribe_through(through: Option<u64>) -> (Snapshot, Stream<ThreadEvent>) =>
-            stream Subscribe { through };
-        resume(since: &StreamPoint, through: Option<u64>) -> (Resumed, Stream<ThreadEvent>) =>
-            stream Resume { since: since.clone(), through };
+        subscribe_through(reach: &Reach) -> (Snapshot, Stream<ThreadEvent>) =>
+            stream Subscribe { reach: reach.clone() };
+        resume(since: &StreamPoint, reach: &Reach) -> (Resumed, Stream<ThreadEvent>) =>
+            stream Resume { since: since.clone(), reach: reach.clone() };
         servers() -> Watch<Vec<LocalServer>> => watch Servers {};
         automations() -> Watch<Vec<Automation>> => watch Automations {};
         lineage_changes() -> LineageChanges => changes LineageChanges {};
@@ -191,11 +191,11 @@ impl Thread {
     }
 
     pub async fn subscribe(&self) -> Result<(Snapshot, Stream<ThreadEvent>), String> {
-        self.subscribe_through(Some(0)).await
+        self.subscribe_through(&Reach::Start).await
     }
 
     pub async fn snapshot(&self) -> Result<Snapshot, String> {
-        self.snapshot_through(Some(0)).await
+        self.snapshot_through(&Reach::Start).await
     }
 
     pub async fn fork(&self, turn: u64, thread: Option<String>) -> Result<String, String> {
@@ -228,7 +228,7 @@ impl Thread {
         title() -> String => ThreadCall::Title;
         worktree() -> Option<PathBuf> => ThreadCall::Worktree;
         ended() -> bool => ThreadCall::Ended;
-        snapshot_through(through: Option<u64>) -> Snapshot => ThreadCall::Snapshot { through };
+        snapshot_through(reach: &Reach) -> Snapshot => ThreadCall::Snapshot { reach: reach.clone() };
         earlier(cursor: &str) -> EarlierItems => ThreadCall::Earlier(cursor.to_owned());
         requests() -> Vec<PendingRequest> => ThreadCall::Requests;
         turns() -> Vec<Turn> => ThreadCall::Turns;

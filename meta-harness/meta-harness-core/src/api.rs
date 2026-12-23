@@ -362,7 +362,7 @@ pub(crate) enum ThreadCall {
     Worktree,
     Ended,
     Snapshot {
-        through: Option<u64>,
+        reach: crate::Reach,
     },
     Earlier(String),
     Requests,
@@ -810,13 +810,13 @@ pub(crate) enum Stream {
     Subscribe {
         root: String,
         id: String,
-        through: Option<u64>,
+        reach: crate::Reach,
     },
     Resume {
         root: String,
         id: String,
         since: crate::StreamPoint,
-        through: Option<u64>,
+        reach: crate::Reach,
     },
     AgentAnnouncements,
     ThreadChanges,

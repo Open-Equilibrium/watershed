@@ -52,6 +52,7 @@ pub(crate) fn event(kind: BridgeEventKind, sequence: i64) -> BridgeEvent {
         kind,
         sequence,
         turn: None,
+        place: None,
         item: None,
         text: None,
         usage: None,
@@ -359,11 +360,13 @@ impl From<ThreadEvent> for BridgeEvent {
             AgentEvent::ItemStarted {
                 turn,
                 item: id,
+                place,
                 kind,
                 detail,
                 at_ms,
                 attached,
             } => BridgeEvent {
+                place: Some(int(place)),
                 item: Some(item(id, kind, &detail, None, (None, at_ms), attached)),
                 ..with(BridgeEventKind::ItemStarted, Some(turn.0))
             },
@@ -440,6 +443,7 @@ pub(crate) fn snapshot(snapshot: Snapshot) -> BridgeSnapshot {
         instructions: snapshot.instructions.mirror(),
         activity: snapshot.activity.mirror(),
         earlier: snapshot.earlier,
+        start: snapshot.start.map(int),
     }
 }
 
@@ -447,6 +451,7 @@ pub(crate) fn earlier_items(page: EarlierItems) -> BridgeEarlierItems {
     BridgeEarlierItems {
         transcript: page.items.into_iter().map(transcript_item).collect(),
         earlier: page.cursor,
+        start: page.start.map(int),
         sequence: int(page.sequence),
     }
 }

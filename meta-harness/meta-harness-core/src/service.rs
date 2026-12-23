@@ -1095,8 +1095,9 @@ impl Session {
                 .input(root, id, &connection)?
                 .send(&message)
                 .await?),
-            ThreadCall::Snapshot { through } => {
-                sets::described(&self.shared, &thread, thread.snapshot(), through).await
+            ThreadCall::Snapshot { reach } => {
+                let snapshot = thread.snapshot_through(&reach).await?;
+                sets::described(&self.shared, &thread, snapshot).await
             }
             ThreadCall::Earlier(cursor) => sets::page(&self.shared, &thread, &cursor).await,
             ThreadCall::Requests => to(thread.requests()),
@@ -1140,12 +1141,12 @@ impl Session {
             Stream::Subscribe {
                 root,
                 id: thread,
-                through,
+                reach,
             } => {
                 let (followed, _watching) = self.watch(&root, &thread, leaving).await?;
-                let (snapshot, events) = followed.subscribe();
+                let (snapshot, events) = followed.subscribe_through(&reach).await?;
                 let items = thread_items(events, self.shared.announced.subscribe());
-                let snapshot = sets::described(&self.shared, &followed, snapshot, through).await?;
+                let snapshot = sets::described(&self.shared, &followed, snapshot).await?;
                 drop(followed);
                 answer(out, id, snapshot, items).await;
             }
@@ -1153,16 +1154,15 @@ impl Session {
                 root,
                 id: thread,
                 since,
-                through,
+                reach,
             } => {
                 let (followed, _watching) = self.watch(&root, &thread, leaving).await?;
-                let (resumed, events) = followed.resume(&since);
+                let (resumed, events) = followed.resume_through(&since, &reach).await?;
                 let items = thread_items(events, self.shared.announced.subscribe());
                 let resumed = match resumed {
                     Resumed::Missed { .. } => to(resumed)?,
                     Resumed::Snapshot(snapshot) => {
-                        let snapshot =
-                            sets::described(&self.shared, &followed, *snapshot, through).await?;
+                        let snapshot = sets::described(&self.shared, &followed, *snapshot).await?;
                         json!({"snapshot": snapshot})
                     }
                 };
