@@ -9,14 +9,9 @@ const browserProfilesNeed =
     'Browser profiles and Incognito need macOS 14 or later.';
 
 @immutable
-class BrowserProfile {
-  const BrowserProfile(this.id, this.name);
-
+class const BrowserProfile(final String id, final String name) {
   static const standard = BrowserProfile('default', 'Default');
   static const incognito = BrowserProfile('incognito', 'Incognito');
-
-  final String id;
-  final String name;
 }
 
 final _ownId = RegExp(
@@ -24,13 +19,11 @@ final _ownId = RegExp(
 );
 
 @immutable
-class BrowserProfiles {
-  const BrowserProfiles({
-    this.own = const [],
-    this._start = 'default',
-    this.leaving = const [],
-  });
-
+class const BrowserProfiles({
+  final List<BrowserProfile> own = const [],
+  final String _start = 'default',
+  final List<String> leaving = const [],
+}) {
   factory BrowserProfiles.fromJson(Object? json) {
     if (json is! Map<String, Object?>) return const BrowserProfiles();
     final own = <String, BrowserProfile>{};
@@ -64,18 +57,11 @@ class BrowserProfiles {
         : name.substring(0, browserProfileNameMax).trim();
   }
 
-  final List<BrowserProfile> own;
-  final String _start;
-  final List<String> leaving;
-
-  List<BrowserProfile> get kept => [
-    BrowserProfile.standard,
-    if (supported.value) ...own,
-  ];
+  List<BrowserProfile> get kept => [.standard, if (supported.value) ...own];
 
   List<BrowserProfile> get all => [
-    BrowserProfile.standard,
-    if (supported.value) ...[BrowserProfile.incognito, ...own],
+    .standard,
+    if (supported.value) ...[.incognito, ...own],
   ];
 
   String get start => kept.any((profile) => profile.id == _start)
@@ -147,7 +133,7 @@ class BrowserProfiles {
   };
 }
 
-abstract final class BrowserProfileData {
+abstract final class BrowserProfileData() {
   static const _native = MethodChannel('liquid/browser');
 
   static Future<void> clear(String profile) =>

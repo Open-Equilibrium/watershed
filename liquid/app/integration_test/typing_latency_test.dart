@@ -1,15 +1,11 @@
 import 'dart:convert';
 import 'dart:io';
-import 'dart:ui';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
-import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated_io.dart'
-    show ExternalLibrary;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:liquid/src/rust/api/replica.dart';
-import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/rust/frb_generated.dart';
 import 'package:liquid/src/theme/theme.dart';
 import 'package:liquid/src/workspace/page_view.dart';
@@ -23,14 +19,14 @@ const keystrokes = 300;
 
 void main() {
   final binding = IntegrationTestWidgetsFlutterBinding.ensureInitialized();
-  binding.framePolicy = LiveTestWidgetsFlutterBindingFramePolicy.fullyLive;
+  binding.framePolicy = .fullyLive;
 
   testWidgets('typing in a long Page', (tester) async {
     preventAppNap();
     tester.testTextInput.register();
     final stem = RustLib.kDefaultExternalLibraryLoaderConfig.stem;
     await RustLib.init(
-      externalLibrary: ExternalLibrary.open(
+      externalLibrary: .open(
         '@executable_path/../Frameworks/$stem.framework/$stem',
       ),
     );
@@ -43,7 +39,7 @@ void main() {
     for (var index = 0; index < blocks; index++) {
       final added = await state.apply(
         mutation(
-          BridgeMutationKind.addSection,
+          .addSection,
           page: open.page,
           after: after,
           text: 'Paragraph $index of a long Page, written to fill it.',
@@ -53,7 +49,7 @@ void main() {
     }
     await tester.pumpWidget(
       MaterialApp(
-        theme: liquidTheme(Brightness.light),
+        theme: liquidTheme(.light),
         home: Scaffold(
           body: WorkspacePage(state: state, open: open),
         ),
@@ -79,7 +75,7 @@ void main() {
       tester.testTextInput.updateEditingValue(
         TextEditingValue(
           text: typed,
-          selection: TextSelection.collapsed(offset: typed.length),
+          selection: .collapsed(offset: typed.length),
         ),
       );
       await SchedulerBinding.instance.endOfFrame;

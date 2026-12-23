@@ -11,32 +11,34 @@ import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 
 String fieldKindName(BridgeFieldKind kind) => switch (kind) {
-  BridgeFieldKind.text => 'Text',
-  BridgeFieldKind.number => 'Number',
-  BridgeFieldKind.select => 'Select',
-  BridgeFieldKind.date => 'Date',
-  BridgeFieldKind.checkbox => 'Checkbox',
-  BridgeFieldKind.file => 'File',
-  BridgeFieldKind.formula => 'Formula',
-  BridgeFieldKind.button => 'Button',
-  BridgeFieldKind.link => 'Link',
+  .text => 'Text',
+  .number => 'Number',
+  .select => 'Select',
+  .date => 'Date',
+  .checkbox => 'Checkbox',
+  .file => 'File',
+  .formula => 'Formula',
+  .button => 'Button',
+  .link => 'Link',
 };
 
 IconData fieldKindIcon(BridgeFieldKind kind) => switch (kind) {
-  BridgeFieldKind.text => LucideIcons.text,
-  BridgeFieldKind.number => LucideIcons.hash,
-  BridgeFieldKind.select => LucideIcons.circleChevronDown,
-  BridgeFieldKind.date => LucideIcons.calendar,
-  BridgeFieldKind.checkbox => LucideIcons.squareCheck,
-  BridgeFieldKind.file => LucideIcons.paperclip,
-  BridgeFieldKind.formula => LucideIcons.functionSquare,
-  BridgeFieldKind.link => LucideIcons.link,
-  BridgeFieldKind.button => LucideIcons.mousePointerClick,
+  .text => LucideIcons.text,
+  .number => LucideIcons.hash,
+  .select => LucideIcons.circleChevronDown,
+  .date => LucideIcons.calendar,
+  .checkbox => LucideIcons.squareCheck,
+  .file => LucideIcons.paperclip,
+  .formula => LucideIcons.functionSquare,
+  .link => LucideIcons.link,
+  .button => LucideIcons.mousePointerClick,
 };
 
-class FieldPanel extends StatefulWidget {
-  const FieldPanel({super.key, required this.onAdd, required this.onClose});
-
+class const FieldPanel({
+  super.key,
+  required final Future<void> Function(String name, BridgeFieldKind kind) onAdd,
+  required final VoidCallback onClose,
+}) extends StatefulWidget {
   static const _rowHeight = WsMetrics.rowMenu;
   static const _labelHeight = 22.0;
 
@@ -47,14 +49,11 @@ class FieldPanel extends StatefulWidget {
       _labelHeight +
       BridgeFieldKind.values.length * _rowHeight;
 
-  final Future<void> Function(String name, BridgeFieldKind kind) onAdd;
-  final VoidCallback onClose;
-
   @override
   State<FieldPanel> createState() => _FieldPanelState();
 }
 
-class _FieldPanelState extends State<FieldPanel> {
+class _FieldPanelState() extends State<FieldPanel> {
   final _name = TextEditingController();
   late final _focus = FocusNode(
     debugLabel: 'Field name',
@@ -93,7 +92,7 @@ class _FieldPanelState extends State<FieldPanel> {
     count: BridgeFieldKind.values.length,
     chosen: BridgeFieldKind.values.indexOf(_kind),
     onChoose: (index) => setState(() => _kind = BridgeFieldKind.values[index]),
-    onTake: (index) => unawaited(_add(BridgeFieldKind.values[index])),
+    onTake: (index) => unawaited(_add(.values[index])),
     field: _name,
     onEscape: widget.onClose,
     width: 250,
@@ -116,9 +115,9 @@ class _FieldPanelState extends State<FieldPanel> {
           MenuWidget(
             Container(
               height: FieldPanel._rowHeight,
-              margin: const EdgeInsets.all(WsMetrics.space1),
-              padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space3),
-              alignment: Alignment.centerLeft,
+              margin: const .all(WsMetrics.space1),
+              padding: const .symmetric(horizontal: WsMetrics.space3),
+              alignment: .centerLeft,
               decoration: roundedBox(
                 ws.card,
                 border: ws.focus,
@@ -129,7 +128,7 @@ class _FieldPanelState extends State<FieldPanel> {
                 focusNode: _focus,
                 selectAllOnFocus: false,
                 style: uiStyle(ws.text),
-                decoration: InputDecoration.collapsed(
+                decoration: .collapsed(
                   hintText: 'Field name',
                   hintStyle: TextStyle(color: ws.textFaint),
                 ),
@@ -143,24 +142,14 @@ class _FieldPanelState extends State<FieldPanel> {
   }
 }
 
-class FieldPanelPortal extends StatelessWidget {
-  const FieldPanelPortal({
-    super.key,
-    required this.panel,
-    required this.plus,
-    required this.anchor,
-    required this.onAdd,
-    required this.child,
-  });
-
-  final OverlayPortalController panel;
-  final LayerLink plus;
-  final Rect? anchor;
-
-  final Future<void> Function(String name, BridgeFieldKind kind) onAdd;
-
-  final Widget child;
-
+class const FieldPanelPortal({
+  super.key,
+  required final OverlayPortalController panel,
+  required final LayerLink plus,
+  required final Rect? anchor,
+  required final Future<void> Function(String name, BridgeFieldKind kind) onAdd,
+  required final Widget child,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => OverlayPortal.overlayChildLayoutBuilder(
     controller: panel,
@@ -171,12 +160,12 @@ class FieldPanelPortal extends StatelessWidget {
       final room = menuRoom(at, info.overlaySize, FieldPanel.height, gap: gap);
       final up = room.up;
       return Align(
-        alignment: Alignment.topLeft,
+        alignment: .topLeft,
         child: CompositedTransformFollower(
           link: plus,
           showWhenUnlinked: false,
-          targetAnchor: up ? Alignment.topRight : Alignment.bottomRight,
-          followerAnchor: up ? Alignment.bottomRight : Alignment.topRight,
+          targetAnchor: up ? .topRight : .bottomRight,
+          followerAnchor: up ? .bottomRight : .topRight,
           offset: Offset(0, up ? -gap : gap),
           child: ConstrainedBox(
             constraints: BoxConstraints(
@@ -197,18 +186,12 @@ class FieldPanelPortal extends StatelessWidget {
   );
 }
 
-class AddField extends StatelessWidget {
-  const AddField({
-    super.key,
-    required this.plus,
-    required this.panel,
-    required this.onTap,
-  });
-
-  final LayerLink plus;
-  final OverlayPortalController panel;
-  final VoidCallback onTap;
-
+class const AddField({
+  super.key,
+  required final LayerLink plus,
+  required final OverlayPortalController panel,
+  required final VoidCallback onTap,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => CompositedTransformTarget(
     link: plus,
@@ -219,7 +202,7 @@ class AddField extends StatelessWidget {
         label: 'Add field',
         child: GestureDetector(
           key: const Key('add field'),
-          behavior: HitTestBehavior.opaque,
+          behavior: .opaque,
           onTap: onTap,
           child: Center(
             child: Icon(

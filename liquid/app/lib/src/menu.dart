@@ -11,9 +11,7 @@ import 'theme/icons.dart';
 import 'theme/theme.dart';
 import 'theme/tokens.g.dart';
 
-sealed class MenuEntry {
-  const MenuEntry();
-}
+sealed class const MenuEntry();
 
 final class MenuRow extends MenuEntry {
   const MenuRow({
@@ -85,35 +83,23 @@ final class MenuRow extends MenuEntry {
   final String? submenuLabel;
 }
 
-final class MenuHeading extends MenuEntry {
-  const MenuHeading(this.text);
+final class const MenuHeading(final String text) extends MenuEntry;
 
-  final String text;
-}
+final class const MenuDivider() extends MenuEntry;
 
-final class MenuDivider extends MenuEntry {
-  const MenuDivider();
-}
+final class const MenuWidget(final Widget child) extends MenuEntry;
 
-final class MenuWidget extends MenuEntry {
-  const MenuWidget(this.child);
-
-  final Widget child;
-}
-
-class Menu extends StatefulWidget {
-  const Menu({
-    super.key,
-    required this.entries,
-    this.width,
-    this.framed = true,
-    this.keys,
-    this.highlight,
-    this.onHighlight,
-    this.fromChecked = false,
-    this.onLeave,
-  });
-
+class const Menu({
+  super.key,
+  required final List<MenuEntry> entries,
+  final double? width,
+  final bool framed = true,
+  final bool? keys,
+  final int? highlight,
+  final ValueChanged<int>? onHighlight,
+  final bool fromChecked = false,
+  final VoidCallback? onLeave,
+}) extends StatefulWidget {
   static const _headingHeight =
       WsMetrics.space3 + WsMetrics.lhSmallDense + WsMetrics.space1;
   static const _dividerHeight = 2 * _dividerGap + 1;
@@ -132,31 +118,17 @@ class Menu extends StatefulWidget {
     return height;
   }
 
-  final List<MenuEntry> entries;
-  final double? width;
-  final bool framed;
-  final bool? keys;
-
-  final int? highlight;
-  final ValueChanged<int>? onHighlight;
-  final bool fromChecked;
-  final VoidCallback? onLeave;
-
   @override
   State<Menu> createState() => _MenuState();
 }
 
-final class _Shown {
-  const _Shown(this.entry, this.top, {this.child = false});
+final class const _Shown(
+  final MenuEntry entry,
+  final int top, {
+  final bool child = false,
+});
 
-  final MenuEntry entry;
-
-  final int top;
-
-  final bool child;
-}
-
-class _MenuState extends State<Menu> {
+class _MenuState() extends State<Menu> {
   late final _focus = FocusNode(debugLabel: 'Menu', onKeyEvent: _key);
   final _rows = <int, GlobalKey>{};
   final _opened = <int>{};
@@ -254,9 +226,7 @@ class _MenuState extends State<Menu> {
         if (mounted && context != null) {
           Scrollable.ensureVisible(
             context,
-            alignmentPolicy: down
-                ? ScrollPositionAlignmentPolicy.keepVisibleAtEnd
-                : ScrollPositionAlignmentPolicy.keepVisibleAtStart,
+            alignmentPolicy: down ? .keepVisibleAtEnd : .keepVisibleAtStart,
           );
         }
       });
@@ -315,29 +285,29 @@ class _MenuState extends State<Menu> {
   }
 
   KeyEventResult _key(FocusNode _, KeyEvent event) {
-    if (!_keyed || event is KeyUpEvent) return KeyEventResult.ignored;
+    if (!_keyed || event is KeyUpEvent) return .ignored;
     switch (event.logicalKey) {
-      case LogicalKeyboardKey.arrowDown:
+      case .arrowDown:
         _move(_step(1));
-      case LogicalKeyboardKey.arrowUp:
+      case .arrowUp:
         _move(_step(-1));
-      case LogicalKeyboardKey.home:
+      case .home:
         _move(_edge(last: false));
-      case LogicalKeyboardKey.end:
+      case .end:
         _move(_edge(last: true));
-      case LogicalKeyboardKey.arrowRight:
+      case .arrowRight:
         _expand();
-      case LogicalKeyboardKey.arrowLeft:
+      case .arrowLeft:
         _collapse();
-      case LogicalKeyboardKey.enter || LogicalKeyboardKey.numpadEnter:
+      case .enter || .numpadEnter:
         final at = _at;
         if (event is! KeyRepeatEvent && at != null && at < _shown.length) {
           _activate(at);
         }
       default:
-        return KeyEventResult.ignored;
+        return .ignored;
     }
-    return KeyEventResult.handled;
+    return .handled;
   }
 
   Widget _row(
@@ -359,7 +329,7 @@ class _MenuState extends State<Menu> {
         if (_actionable(index)) _hover(index);
       },
       child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
+        behavior: .opaque,
         onTap: row.onTap ?? (submenu == null ? null : () => _toggle(top)),
         child: Opacity(
           opacity: enabled ? 1 : 0.45,
@@ -369,7 +339,7 @@ class _MenuState extends State<Menu> {
             constraints: row.wrap
                 ? const BoxConstraints(minHeight: WsMetrics.rowMenu)
                 : null,
-            padding: EdgeInsets.only(
+            padding: .only(
               left: menuInset + (child ? WsMetrics.space5 : 0),
               right: menuInset,
               top: row.wrap ? WsMetrics.space2 : 0,
@@ -378,8 +348,8 @@ class _MenuState extends State<Menu> {
             decoration: highlighted
                 ? BoxDecoration(
                     color: ws.glassHighlight,
-                    border: Border.all(color: ws.glassHighlightRim),
-                    borderRadius: BorderRadius.circular(WsMetrics.radius),
+                    border: .all(color: ws.glassHighlightRim),
+                    borderRadius: .circular(WsMetrics.radius),
                   )
                 : null,
             child: Row(
@@ -446,7 +416,7 @@ class _MenuState extends State<Menu> {
     final label = Text(
       row.label!,
       maxLines: 1,
-      overflow: TextOverflow.ellipsis,
+      overflow: .ellipsis,
       style: uiStyle(color),
     );
     final detail = row.detail;
@@ -463,7 +433,7 @@ class _MenuState extends State<Menu> {
             child: Text(
               detail,
               maxLines: 1,
-              overflow: TextOverflow.ellipsis,
+              overflow: .ellipsis,
               style: smallStyle(ws.textFaint),
             ),
           ),
@@ -475,8 +445,8 @@ class _MenuState extends State<Menu> {
   Widget _wrapped(BuildContext context, MenuRow row) {
     final ws = context.ws;
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: .start,
+      mainAxisSize: .min,
       children: [
         Text(
           row.label!,
@@ -499,12 +469,12 @@ class _MenuState extends State<Menu> {
   Widget build(BuildContext context) {
     final ws = context.ws;
     final list = Padding(
-      padding: const EdgeInsets.all(WsMetrics.space2),
+      padding: const .all(WsMetrics.space2),
       child: LayoutBuilder(
         builder: (context, constraints) {
           final column = Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: .min,
+            crossAxisAlignment: .stretch,
             children: [
               for (final (index, shown) in _shown.indexed)
                 KeyedSubtree(
@@ -517,7 +487,7 @@ class _MenuState extends State<Menu> {
                       child: shown.child,
                     ),
                     MenuHeading(:final text) => Padding(
-                      padding: const EdgeInsets.fromLTRB(
+                      padding: const .fromLTRB(
                         menuInset,
                         WsMetrics.space3,
                         menuInset,
@@ -535,7 +505,7 @@ class _MenuState extends State<Menu> {
                     ),
                     MenuWidget(:final child) => child,
                     MenuDivider() => Padding(
-                      padding: const EdgeInsets.symmetric(
+                      padding: const .symmetric(
                         vertical: Menu._dividerGap,
                         horizontal: WsMetrics.space1,
                       ),
@@ -583,19 +553,12 @@ Future<T?> showContextMenu<T>(
   return chosen;
 }
 
-class _MenuRoute<T> extends PopupRoute<T> {
-  _MenuRoute({
-    required this.at,
-    required this.width,
-    required this.entries,
-    required this.listenable,
-  });
-
-  final Offset at;
-  final double width;
-  final List<MenuEntry> Function(ValueChanged<T> choose) entries;
-  final Listenable? listenable;
-
+class _MenuRoute<T>({
+  required final Offset at,
+  required final double width,
+  required final List<MenuEntry> Function(ValueChanged<T> choose) entries,
+  required final Listenable? listenable,
+}) extends PopupRoute<T> {
   @override
   Color? get barrierColor => null;
 
@@ -606,7 +569,7 @@ class _MenuRoute<T> extends PopupRoute<T> {
   String? get barrierLabel => null;
 
   @override
-  Duration get transitionDuration => Duration.zero;
+  Duration get transitionDuration => .zero;
 
   @override
   Widget buildPage(
@@ -614,16 +577,15 @@ class _MenuRoute<T> extends PopupRoute<T> {
     Animation<double> animation,
     Animation<double> secondaryAnimation,
   ) => Material(
-    type: MaterialType.transparency,
+    type: .transparency,
     child: CustomSingleChildLayout(
       delegate: _MenuPlacement(at),
       child: CallbackShortcuts(
         bindings: {
-          const Keys(LogicalKeyboardKey.escape).activator: () =>
-              Navigator.of(context).pop(),
+          const Keys(.escape).activator: () => Navigator.of(context).pop(),
         },
         child: ListenableBuilder(
-          listenable: listenable ?? Listenable.merge(const []),
+          listenable: listenable ?? .merge(const []),
           builder: (context, _) => Menu(
             width: width,
             entries: entries((value) => Navigator.of(context).pop(value)),
@@ -634,15 +596,11 @@ class _MenuRoute<T> extends PopupRoute<T> {
   );
 }
 
-class _MenuPlacement extends SingleChildLayoutDelegate {
-  _MenuPlacement(this.at, {this.margin = 0});
-
-  final Offset at;
-  final double margin;
-
+class _MenuPlacement(final Offset at, {final double margin = 0})
+    extends SingleChildLayoutDelegate {
   @override
   BoxConstraints getConstraintsForChild(BoxConstraints constraints) =>
-      constraints.loosen().deflate(EdgeInsets.symmetric(vertical: margin));
+      constraints.loosen().deflate(.symmetric(vertical: margin));
 
   @override
   Offset getPositionForChild(Size size, Size childSize) => Offset(
@@ -655,53 +613,32 @@ class _MenuPlacement extends SingleChildLayoutDelegate {
       old.at != at || old.margin != margin;
 }
 
-class MenuButton<T> extends StatefulWidget {
-  const MenuButton({
-    super.key,
-    required this.entries,
-    this.onSelected,
-    this.child,
-    this.icon,
-    this.trigger,
-    this.tooltip,
-    this.semanticsLabel,
-    this.enabled = true,
-    this.width = WsMetrics.widthMenu,
-    this.end = false,
-    this.listenable,
-    this.controller,
-    this.onOpen,
-    this.onClose,
-    this.group,
-    this.above = false,
-    this.beside = false,
-    this.fromChecked = false,
-  });
-
-  final bool above;
-  final bool beside;
-  final bool fromChecked;
-  final Widget? child;
-  final IconData? icon;
-  final Object? group;
-  final Widget Function(VoidCallback? open)? trigger;
-  final List<MenuEntry> Function(ValueChanged<T> choose) entries;
-  final ValueChanged<T>? onSelected;
-  final String? tooltip;
-  final String? semanticsLabel;
-  final bool enabled;
-  final double width;
-  final bool end;
-  final Listenable? listenable;
-  final OverlayPortalController? controller;
-  final VoidCallback? onOpen;
-  final VoidCallback? onClose;
-
+class const MenuButton<T>({
+  super.key,
+  required final List<MenuEntry> Function(ValueChanged<T> choose) entries,
+  final ValueChanged<T>? onSelected,
+  final Widget? child,
+  final IconData? icon,
+  final Widget Function(VoidCallback? open)? trigger,
+  final String? tooltip,
+  final String? semanticsLabel,
+  final bool enabled = true,
+  final double width = WsMetrics.widthMenu,
+  final bool end = false,
+  final Listenable? listenable,
+  final OverlayPortalController? controller,
+  final VoidCallback? onOpen,
+  final VoidCallback? onClose,
+  final Object? group,
+  final bool above = false,
+  final bool beside = false,
+  final bool fromChecked = false,
+}) extends StatefulWidget {
   @override
   State<MenuButton<T>> createState() => MenuButtonState<T>();
 }
 
-class MenuButtonState<T> extends State<MenuButton<T>> {
+class MenuButtonState<T>() extends State<MenuButton<T>> {
   final _own = OverlayPortalController();
   final _trigger = FocusNode(debugLabel: 'Menu button');
   FocusNode? _returnTo;
@@ -752,7 +689,7 @@ class MenuButtonState<T> extends State<MenuButton<T>> {
       );
     } else {
       final tap = GestureDetector(
-        behavior: HitTestBehavior.opaque,
+        behavior: .opaque,
         onTap: onTap,
         child: widget.child,
       );
@@ -771,9 +708,9 @@ class MenuButtonState<T> extends State<MenuButton<T>> {
       height: Menu.heightOf(widget.entries(_choose)),
       onTapOutside: (_) => hide(),
       menu: (_) => CallbackShortcuts(
-        bindings: {const Keys(LogicalKeyboardKey.escape).activator: hide},
+        bindings: {const Keys(.escape).activator: hide},
         child: ListenableBuilder(
-          listenable: widget.listenable ?? Listenable.merge(const []),
+          listenable: widget.listenable ?? .merge(const []),
           builder: (context, _) => Menu(
             width: widget.width,
             entries: widget.entries(_choose),
@@ -802,55 +739,27 @@ class MenuButtonState<T> extends State<MenuButton<T>> {
   );
 }
 
-class AnchoredMenu extends StatefulWidget {
-  const AnchoredMenu({
-    super.key,
-    this.controller,
-    required this.menu,
-    required this.child,
-    this.height,
-    this.gap = WsMetrics.space1,
-    this.onTapOutside,
-    this.end = false,
-    this.beside,
-    this.width,
-    this.minLeft = 0,
-    this.group,
-    this.within,
-    this.above = false,
-  });
-
-  final Object? group;
-
-  final Object? within;
-
-  final bool above;
-
-  final bool end;
-
-  final double? beside;
-
-  final double? width;
-
-  final double minLeft;
-
-  final OverlayPortalController? controller;
-
-  final WidgetBuilder menu;
-
-  final Widget child;
-
-  final double? height;
-
-  final double gap;
-
-  final TapRegionCallback? onTapOutside;
-
+class const AnchoredMenu({
+  super.key,
+  final OverlayPortalController? controller,
+  required final WidgetBuilder menu,
+  required final Widget child,
+  final double? height,
+  final double gap = WsMetrics.space1,
+  final TapRegionCallback? onTapOutside,
+  final bool end = false,
+  final double? beside,
+  final double? width,
+  final double minLeft = 0,
+  final Object? group,
+  final Object? within,
+  final bool above = false,
+}) extends StatefulWidget {
   @override
   State<AnchoredMenu> createState() => _AnchoredMenuState();
 }
 
-class _AnchoredMenuState extends State<AnchoredMenu> {
+class _AnchoredMenuState() extends State<AnchoredMenu> {
   late final _menu = widget.controller ?? (OverlayPortalController()..show());
 
   @override
@@ -867,11 +776,9 @@ class _AnchoredMenuState extends State<AnchoredMenu> {
         final window = info.overlaySize;
         final up = menuRoom(anchor, window, height, gap: gap).up;
         Widget shown = Material(
-          type: MaterialType.transparency,
+          type: .transparency,
           child: CallbackShortcuts(
-            bindings: {
-              const Keys(LogicalKeyboardKey.escape).activator: _menu.hide,
-            },
+            bindings: {const Keys(.escape).activator: _menu.hide},
             child: TextFieldTapRegion(child: menu(context)),
           ),
         );
@@ -937,7 +844,7 @@ class _AnchoredMenuState extends State<AnchoredMenu> {
           child: ConstrainedBox(
             constraints: BoxConstraints(
               maxHeight: height == null
-                  ? double.infinity
+                  ? .infinity
                   : math.max(0, window.height - 2 * WsMetrics.space1),
             ),
             child: shown,
@@ -954,28 +861,16 @@ class _AnchoredMenuState extends State<AnchoredMenu> {
 const menuInset = 10.0;
 const _labelShare = 0.6;
 
-final class Picker {
-  const Picker({
-    required this.count,
-    required this.chosen,
-    required this.onChoose,
-    required this.onTake,
-    this.before = const {},
-    this.width,
-    this.field,
-    this.onEscape,
-  });
-
-  final int count;
-  final int chosen;
-  final ValueChanged<int> onChoose;
-  final ValueChanged<int> onTake;
-  final Map<int, MenuEntry> before;
-  final double? width;
-
-  final TextEditingController? field;
-  final VoidCallback? onEscape;
-
+final class const Picker({
+  required final int count,
+  required final int chosen,
+  required final ValueChanged<int> onChoose,
+  required final ValueChanged<int> onTake,
+  final Map<int, MenuEntry> before = const {},
+  final double? width,
+  final TextEditingController? field,
+  final VoidCallback? onEscape,
+}) {
   int get _at => chosen.clamp(0, count == 0 ? 0 : count - 1);
 
   bool get _chorded =>
@@ -985,34 +880,34 @@ final class Picker {
       HardwareKeyboard.instance.isMetaPressed;
 
   KeyEventResult key(KeyEvent event) {
-    if (event is KeyUpEvent) return KeyEventResult.ignored;
+    if (event is KeyUpEvent) return .ignored;
     if (field case final text? when !text.value.composing.isCollapsed) {
-      return KeyEventResult.ignored;
+      return .ignored;
     }
-    if (event.logicalKey == LogicalKeyboardKey.escape) {
+    if (event.logicalKey == .escape) {
       if (onEscape case final close?) {
         close();
-        return KeyEventResult.handled;
+        return .handled;
       }
-      return KeyEventResult.ignored;
+      return .ignored;
     }
-    if (count == 0) return KeyEventResult.ignored;
+    if (count == 0) return .ignored;
     final at = _at;
     switch (event.logicalKey) {
-      case LogicalKeyboardKey.arrowDown when !_chorded:
+      case .arrowDown when !_chorded:
         onChoose((at + 1) % count);
-      case LogicalKeyboardKey.arrowUp when !_chorded:
+      case .arrowUp when !_chorded:
         onChoose((at - 1 + count) % count);
-      case LogicalKeyboardKey.home when !_chorded:
+      case .home when !_chorded:
         onChoose(0);
-      case LogicalKeyboardKey.end when !_chorded:
+      case .end when !_chorded:
         onChoose(count - 1);
-      case LogicalKeyboardKey.enter || LogicalKeyboardKey.numpadEnter:
+      case .enter || .numpadEnter:
         if (event is! KeyRepeatEvent) onTake(at);
       default:
-        return KeyEventResult.ignored;
+        return .ignored;
     }
-    return KeyEventResult.handled;
+    return .handled;
   }
 
   Menu menu(
@@ -1042,36 +937,22 @@ final class Picker {
   }
 }
 
-class ChoiceList extends StatefulWidget {
-  const ChoiceList({
-    super.key,
-    required this.count,
-    required this.itemBuilder,
-    required this.onChoose,
-    this.headings = const {},
-    this.header,
-    this.initial = 0,
-    this.resetOn,
-  });
-
-  final int count;
-  final Widget Function(BuildContext context, int index, bool chosen)
-  itemBuilder;
-  final ValueChanged<int> onChoose;
-
-  final Map<int, String> headings;
-
-  final Widget? header;
-
-  final int initial;
-
-  final Object? resetOn;
-
+class const ChoiceList({
+  super.key,
+  required final int count,
+  required final Widget Function(BuildContext context, int index, bool chosen)
+  itemBuilder,
+  required final ValueChanged<int> onChoose,
+  final Map<int, String> headings = const {},
+  final Widget? header,
+  final int initial = 0,
+  final Object? resetOn,
+}) extends StatefulWidget {
   @override
   State<ChoiceList> createState() => _ChoiceListState();
 }
 
-class _ChoiceListState extends State<ChoiceList> {
+class _ChoiceListState() extends State<ChoiceList> {
   late final _focus = FocusNode(
     debugLabel: 'Choices',
     onKeyEvent: (_, event) => _picker.key(event),
@@ -1116,11 +997,11 @@ class _ChoiceListState extends State<ChoiceList> {
   Widget build(BuildContext context) => Focus(
     focusNode: _focus,
     child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      crossAxisAlignment: .stretch,
       children: [
         ?widget.header,
         _picker.menu(
-          (index, take) => MenuRow.custom(
+          (index, take) => .custom(
             child: widget.itemBuilder(context, index, index == _chosen),
             onTap: take,
           ),
@@ -1148,7 +1029,7 @@ Widget choiceMenu(List<(String, bool, VoidCallback)> choices) => FloatingPanel(
                 child: Text(
                   label,
                   maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+                  overflow: .ellipsis,
                   style: TextStyle(fontSize: WsMetrics.fsUi, color: ws.text),
                 ),
               ),

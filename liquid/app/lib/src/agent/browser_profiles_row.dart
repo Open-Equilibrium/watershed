@@ -19,16 +19,11 @@ const browserProfilesText = SettingText(
   'Profiles separate cookies and logins. Incognito data is cleared when the app closes.',
 );
 
-class BrowserProfilesRow extends StatelessWidget {
-  const BrowserProfilesRow({
-    super.key,
-    required this.settings,
-    required this.tell,
-  });
-
-  final ChatSettingsController settings;
-  final void Function(NoticeLevel level, String text) tell;
-
+class const BrowserProfilesRow({
+  super.key,
+  required final ChatSettingsController settings,
+  required final void Function(NoticeLevel level, String text) tell,
+}) extends StatelessWidget {
   Future<void> _clear(BuildContext context, BrowserProfile profile) async {
     final BrowserProfile(:id, :name) = profile;
     final confirmed = await showDialog<bool>(
@@ -47,9 +42,9 @@ class BrowserProfilesRow extends StatelessWidget {
     if (confirmed != true) return;
     try {
       await BrowserProfileData.clear(id);
-      tell(NoticeLevel.info, 'Cleared $name’s cookies and cache');
+      tell(.info, 'Cleared $name’s cookies and cache');
     } on PlatformException {
-      tell(NoticeLevel.error, 'Could not clear $name’s data');
+      tell(.error, 'Could not clear $name’s data');
     }
   }
 
@@ -95,7 +90,7 @@ class BrowserProfilesRow extends StatelessWidget {
         children: [
           for (final (index, profile) in profiles.kept.indexed)
             Container(
-              padding: const EdgeInsets.symmetric(
+              padding: const .symmetric(
                 horizontal: WsMetrics.space4,
                 vertical: WsMetrics.space2,
               ),
@@ -149,9 +144,7 @@ class BrowserProfilesRow extends StatelessWidget {
                 Text(name, style: uiStyle(ws.text)),
               if (starts)
                 Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: WsMetrics.space2,
-                  ),
+                  padding: const .symmetric(horizontal: WsMetrics.space2),
                   decoration: roundedBox(null, border: ws.borderStrong),
                   child: Text('Default', style: smallStyle(ws.textMuted)),
                 ),
@@ -193,17 +186,15 @@ class BrowserProfilesRow extends StatelessWidget {
   }
 }
 
-class _RemoveDialog extends StatefulWidget {
-  const _RemoveDialog(this.settings, this.profile);
-
-  final ChatSettingsController settings;
-  final BrowserProfile profile;
-
+class const _RemoveDialog(
+  final ChatSettingsController settings,
+  final BrowserProfile profile,
+) extends StatefulWidget {
   @override
   State<_RemoveDialog> createState() => _RemoveDialogState();
 }
 
-class _RemoveDialogState extends State<_RemoveDialog> {
+class _RemoveDialogState() extends State<_RemoveDialog> {
   var _removing = false;
   var _failed = false;
 

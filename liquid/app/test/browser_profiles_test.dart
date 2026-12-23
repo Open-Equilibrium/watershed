@@ -128,7 +128,7 @@ void main() {
       find.widgetWithText(TextField, 'New profile'),
       'Ana',
     );
-    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.testTextInput.receiveAction(.done);
     await tester.pumpAndSettle();
     expect(names(profiles()).last, 'Ana');
 
@@ -141,7 +141,7 @@ void main() {
     expect(calls, [('clearProfile', 'default')]);
     await tap(tester, find.byTooltip('Default options'));
     expectNone(find.text('Remove profile and data'));
-    await key(tester, LogicalKeyboardKey.escape);
+    await key(tester, .escape);
 
     refused = {'clearProfile', 'deleteProfile'};
     await choose('Work', 'Remove profile and data');

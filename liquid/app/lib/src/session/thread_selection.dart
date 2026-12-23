@@ -7,7 +7,7 @@ typedef ThreadRef = ({String? address, String id});
 ThreadRef refOf(HostThread listed) =>
     (address: listed.address, id: listed.thread.id);
 
-class ThreadSelection extends ChangeNotifier {
+class ThreadSelection() extends ChangeNotifier {
   final _refs = <ThreadRef>{};
   ThreadRef? _anchor;
 

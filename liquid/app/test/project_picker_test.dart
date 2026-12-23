@@ -21,7 +21,7 @@ void main() {
   late String pickedFolder;
 
   setUp(() {
-    folders = Directory.systemTemp.createTempSync('liquid-picker');
+    folders = .systemTemp.createTempSync('liquid-picker');
     pickedFolder = '/work/three';
     SourcePlatform.pickFolder = () async => pickedFolder;
     host = FakeAgentHost()
@@ -137,9 +137,7 @@ Future<void> chooseNewThread(WidgetTester tester, String label) async {
 
 const studioAddress = 'ws://studio.local:3774';
 
-class GatedSettingsFile extends SettingsFile {
-  GatedSettingsFile(super.file);
-
+class GatedSettingsFile(super.file) extends SettingsFile {
   Completer<void>? gate;
 
   @override
@@ -148,9 +146,7 @@ class GatedSettingsFile extends SettingsFile {
   }
 }
 
-class OrderedSettingsFile extends SettingsFile {
-  OrderedSettingsFile(super.file);
-
+class OrderedSettingsFile(super.file) extends SettingsFile {
   int _inFlight = 0;
   int maxInFlight = 0;
   Map<String, Object?>? landed;

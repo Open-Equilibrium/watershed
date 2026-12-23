@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:ui' as ui;
 
-import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -17,7 +16,7 @@ import 'focus_kit.dart';
 
 BridgeBrowserViewItem message(Map<String, Object?> json) =>
     BridgeBrowserViewItem(
-      kind: BridgeBrowserViewKind.message,
+      kind: .message,
       frame: Uint8List(0),
       message: jsonEncode(json),
       code: 0,
@@ -34,8 +33,8 @@ Map<String, Object?> control(String controller, {bool canOperate = true}) => {
 List<BridgeBrowserViewItem> frameFor(String controller) => [
   message({'type': 'viewport', 'width': 800, 'height': 600}),
   BridgeBrowserViewItem(
-    kind: BridgeBrowserViewKind.frame,
-    frame: Uint8List.fromList([1]),
+    kind: .frame,
+    frame: .fromList([1]),
     message: '',
     code: 0,
   ),
@@ -123,7 +122,7 @@ void main() {
       find.byKey(const Key('server browser address')),
       'example.com',
     );
-    await tester.testTextInput.receiveAction(TextInputAction.go);
+    await tester.testTextInput.receiveAction(.go);
     await tester.pumpAndSettle();
     expect(session.browserInputs.where((input) => input['type'] != 'resize'), [
       {'type': 'takeControl'},
@@ -174,7 +173,7 @@ void main() {
     final center = tester.getCenter(
       find.byKey(const Key('server browser frame')),
     );
-    final trackpad = TestPointer(2, PointerDeviceKind.trackpad);
+    final trackpad = TestPointer(2, .trackpad);
     await tester.sendEventToBinding(trackpad.panZoomStart(center));
     await tester.sendEventToBinding(
       trackpad.panZoomUpdate(center, pan: const Offset(0, -30)),
@@ -219,7 +218,7 @@ void main() {
     await show(tester, browserTabOf('t1', url: 'https://a.dev/'));
     await hear(tester, [message(control('you'))]);
     await tester.tap(find.byKey(const Key('server browser frame')));
-    await tester.sendKeyEvent(LogicalKeyboardKey.keyQ);
+    await tester.sendKeyEvent(.keyQ);
     await tester.pumpAndSettle();
     final keys = session.browserInputs.where((input) => input['type'] == 'key');
     expect(keys.map((key) => (key['action'], key['code'])), [
@@ -254,7 +253,7 @@ void main() {
       browserTabOf(
         't1',
         url: 'https://a.dev:8443/x',
-        state: BridgeServerBrowserTabState.failed,
+        state: .failed,
         failureCode: -101,
         failure: 'ERR_CONNECTION_RESET',
         download: download,
@@ -477,22 +476,22 @@ void main() {
         session.browserInputs.where((input) => input['type'] == 'selectMenu');
     await hear(tester, [menu('m1')]);
     session.browserInputs.clear();
-    await key(tester, LogicalKeyboardKey.arrowDown);
-    await key(tester, LogicalKeyboardKey.enter);
+    await key(tester, .arrowDown);
+    await key(tester, .enter);
     expect(session.browserInputs, [
       {'type': 'selectMenu', 'id': 'm1', 'index': 2},
     ]);
     await hear(tester, [menu('m2')]);
-    await key(tester, LogicalKeyboardKey.keyB);
-    await key(tester, LogicalKeyboardKey.keyB);
-    await key(tester, LogicalKeyboardKey.enter);
+    await key(tester, .keyB);
+    await key(tester, .keyB);
+    await key(tester, .enter);
     expect(chosen().last['index'], 3);
     await hear(tester, [menu('m3')]);
     session.browserInputs.clear();
-    await key(tester, LogicalKeyboardKey.escape);
+    await key(tester, .escape);
     expectNone(find.text('Black'));
     expect(session.browserInputs, isEmpty);
-    await key(tester, LogicalKeyboardKey.keyQ);
+    await key(tester, .keyQ);
     expect(session.browserInputs.map((input) => input['code']), [
       'KeyQ',
       'KeyQ',
@@ -506,10 +505,10 @@ void main() {
     await hear(tester, [...frameFor('you')]);
     final address = find.byKey(const Key('server browser address'));
     await typeInto(tester, address, 'b.dev');
-    await tester.testTextInput.receiveAction(TextInputAction.go);
+    await tester.testTextInput.receiveAction(.go);
     await tester.pumpAndSettle();
     session.browserInputs.clear();
-    await key(tester, LogicalKeyboardKey.keyQ);
+    await key(tester, .keyQ);
     expect(session.browserInputs.map((input) => input['code']), [
       'KeyQ',
       'KeyQ',
@@ -520,10 +519,10 @@ void main() {
     );
     await tester.pumpAndSettle();
     await typeInto(tester, address, 'half typed');
-    await key(tester, LogicalKeyboardKey.escape);
+    await key(tester, .escape);
     expectOne(find.widgetWithText(TextField, 'https://a.dev/'));
     session.browserInputs.clear();
-    await chord(tester, LogicalKeyboardKey.metaLeft, LogicalKeyboardKey.keyR);
+    await chord(tester, .metaLeft, .keyR);
     expect(
       session.browserInputs.map((input) => input['code'] ?? input['type']),
       ['MetaLeft', 'reload', 'MetaLeft'],

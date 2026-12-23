@@ -19,18 +19,12 @@ import 'catalog_dialogs.dart';
 import 'entry_menus.dart';
 import 'server_row.dart';
 
-class SetPage extends StatelessWidget {
-  const SetPage({
-    super.key,
-    required this.caps,
-    required this.set,
-    required this.agents,
-  });
-
-  final CapabilitiesState caps;
-  final BridgeCapabilitySet set;
-  final List<HostAgent> agents;
-
+class const SetPage({
+  super.key,
+  required final CapabilitiesState caps,
+  required final BridgeCapabilitySet set,
+  required final List<HostAgent> agents,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => AreaPage(
     header: AreaHeader(
@@ -152,7 +146,7 @@ class SetPage extends StatelessWidget {
         ),
       ],
       ..._grouped(
-        BridgeFolderKind.skill,
+        .skill,
         tree.skills,
         (skill) => skill.folder,
         (skill, indented) =>
@@ -166,7 +160,7 @@ class SetPage extends StatelessWidget {
     return [
       if (servers.isNotEmpty) const _Heading('MCP servers'),
       ..._grouped(
-        BridgeFolderKind.mcpServer,
+        .mcpServer,
         servers,
         (server) => server.folder,
         (server, indented) => ServerRow(
@@ -181,17 +175,10 @@ class SetPage extends StatelessWidget {
   }
 }
 
-class _Heading extends StatelessWidget {
-  const _Heading(this.text);
-
-  final String text;
-
+class const _Heading(final String text) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(
-      top: WsMetrics.space3,
-      bottom: WsMetrics.space1,
-    ),
+    padding: const .only(top: WsMetrics.space3, bottom: WsMetrics.space1),
     child: Semantics(
       header: true,
       child: Text(

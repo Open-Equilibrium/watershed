@@ -8,19 +8,17 @@ import '../rust/api/source.dart';
 import '../theme/theme.dart';
 
 @immutable
-class IssueFilters {
-  const IssueFilters({
-    this.state = 'open',
-    this.involvement = 'all',
-    this.labels = const [],
-    this.assignee,
-    this.sort = 'updated',
-    this.hidden = const [],
-    this.query = '',
-    this.shown = const {},
-    this.host,
-  });
-
+class const IssueFilters({
+  final String state = 'open',
+  final String involvement = 'all',
+  final List<String> labels = const [],
+  final String? assignee,
+  final String sort = 'updated',
+  final List<String> hidden = const [],
+  final String query = '',
+  final Map<String, String> shown = const {},
+  final String? host,
+}) {
   factory IssueFilters.fromJson(Map<String, Object?> json) {
     String pick(String key, Set<String> allowed, String fallback) =>
         switch (json[key]) {
@@ -63,16 +61,6 @@ class IssueFilters {
       },
     );
   }
-
-  final String state;
-  final String involvement;
-  final List<String> labels;
-  final String? assignee;
-  final String sort;
-  final List<String> hidden;
-  final String query;
-  final Map<String, String> shown;
-  final String? host;
 
   String shownLabel(String value) => shown[value] ?? escapeHidden(value);
 
@@ -159,7 +147,7 @@ BridgeSourceTabSetup sourceTabSetupOf(IssueFilters filters) =>
       order: const [],
     );
 
-IssueFilters _filtersOf(Object? json) => IssueFilters.fromJson(switch (json) {
+IssueFilters _filtersOf(Object? json) => .fromJson(switch (json) {
   final Map<Object?, Object?> map => {
     for (final MapEntry(:key, :value) in map.entries)
       if (key case final String name) name: value,
@@ -167,8 +155,8 @@ IssueFilters _filtersOf(Object? json) => IssueFilters.fromJson(switch (json) {
   _ => const {},
 });
 
-class IssueViews extends ValueNotifier<List<IssueView>> {
-  IssueViews() : super(const []);
+class IssueViews() extends ValueNotifier<List<IssueView>> {
+  this : super(const []);
 
   Future<void> Function(Map<String, Object?> json)? saveTo;
 
@@ -241,23 +229,17 @@ String escapeHidden(String text) => text.replaceAllMapped(
       '<U+${match[0]!.runes.first.toRadixString(16).toUpperCase().padLeft(4, '0')}>',
 );
 
-class IssueViewNameDialog extends StatefulWidget {
-  const IssueViewNameDialog({
-    super.key,
-    required this.title,
-    required this.initial,
-    this.renaming,
-  });
-
-  final String title;
-  final String initial;
-  final String? renaming;
-
+class const IssueViewNameDialog({
+  super.key,
+  required final String title,
+  required final String initial,
+  final String? renaming,
+}) extends StatefulWidget {
   @override
   State<IssueViewNameDialog> createState() => _IssueViewNameDialogState();
 }
 
-class _IssueViewNameDialogState extends State<IssueViewNameDialog> {
+class _IssueViewNameDialogState() extends State<IssueViewNameDialog> {
   late final _name = TextEditingController(text: widget.initial);
   String? _problem;
 

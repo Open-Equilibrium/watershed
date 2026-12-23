@@ -8,33 +8,25 @@ import '../theme/tokens.g.dart';
 BoxDecoration floatingBox(WsPalette ws) =>
     roundedBox(ws.card, border: ws.border).copyWith(boxShadow: ws.shadow);
 
-class PageCard extends StatelessWidget {
-  const PageCard({
-    super.key,
-    required this.label,
-    required this.text,
-    this.title,
-    this.body = const [],
-    this.actions = const [],
-  });
-
-  final String label;
-  final String text;
-  final Widget? title;
-  final List<Widget> body;
-  final List<Widget> actions;
-
+class const PageCard({
+  super.key,
+  required final String label,
+  required final String text,
+  final Widget? title,
+  final List<Widget> body = const [],
+  final List<Widget> actions = const [],
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
     return Semantics(
       label: label,
       child: Container(
-        padding: const EdgeInsets.all(WsMetrics.space3),
+        padding: const .all(WsMetrics.space3),
         decoration: floatingBox(ws),
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: .stretch,
+          mainAxisSize: .min,
           spacing: WsMetrics.space2,
           children: [
             ?title,
@@ -47,7 +39,7 @@ class PageCard extends StatelessWidget {
             ...body,
             if (actions.isNotEmpty)
               Row(
-                mainAxisAlignment: MainAxisAlignment.end,
+                mainAxisAlignment: .end,
                 spacing: WsMetrics.space2,
                 children: actions,
               ),
@@ -58,20 +50,13 @@ class PageCard extends StatelessWidget {
   }
 }
 
-class FileChooserCard extends StatelessWidget {
-  const FileChooserCard({
-    super.key,
-    required this.chooser,
-    required this.busy,
-    required this.onCancel,
-    required this.onChoose,
-  });
-
-  final ServerFileChooser chooser;
-  final bool busy;
-  final VoidCallback onCancel;
-  final VoidCallback onChoose;
-
+class const FileChooserCard({
+  super.key,
+  required final ServerFileChooser chooser,
+  required final bool busy,
+  required final VoidCallback onCancel,
+  required final VoidCallback onChoose,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     const sending = 'The files are on their way.';
@@ -96,20 +81,13 @@ class FileChooserCard extends StatelessWidget {
   }
 }
 
-class DownloadCard extends StatelessWidget {
-  const DownloadCard({
-    super.key,
-    required this.text,
-    this.saving = false,
-    required this.onSave,
-    required this.onClose,
-  });
-
-  final String text;
-  final bool saving;
-  final VoidCallback onSave;
-  final VoidCallback onClose;
-
+class const DownloadCard({
+  super.key,
+  required final String text,
+  final bool saving = false,
+  required final VoidCallback onSave,
+  required final VoidCallback onClose,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => PageCard(
     label: 'Browser download',

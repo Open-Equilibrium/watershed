@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../controls.dart';
 import '../session/session_state.dart';
@@ -11,7 +10,7 @@ import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'failures.dart';
 
-class PullRequestEdit extends ChangeNotifier {
+class PullRequestEdit() extends ChangeNotifier {
   final text = TextEditingController();
   ({String from, String to})? _saved;
   bool _editing = false;
@@ -67,32 +66,19 @@ class PullRequestEdit extends ChangeNotifier {
   }
 }
 
-class PullRequestText extends StatelessWidget {
-  const PullRequestText({
-    super.key,
-    required this.state,
-    required this.edit,
-    required this.text,
-    required this.canEdit,
-    required this.shown,
-    required this.fieldLabel,
-    required this.failure,
-    required this.write,
-    required this.onSaved,
-    this.multiline = false,
-  });
-
-  final SessionState state;
-  final PullRequestEdit edit;
-  final String text;
-  final bool canEdit;
-  final Widget shown;
-  final String fieldLabel;
-  final String failure;
-  final bool multiline;
-  final Future<void> Function(String text) write;
-  final Future<void> Function() onSaved;
-
+class const PullRequestText({
+  super.key,
+  required final SessionState state,
+  required final PullRequestEdit edit,
+  required final String text,
+  required final bool canEdit,
+  required final Widget shown,
+  required final String fieldLabel,
+  required final String failure,
+  required final Future<void> Function(String text) write,
+  required final Future<void> Function() onSaved,
+  final bool multiline = false,
+}) extends StatelessWidget {
   void _save() => unawaited(edit.save(this));
 
   @override
@@ -104,8 +90,8 @@ class PullRequestText extends StatelessWidget {
   Widget _field(BuildContext context) {
     final field = CallbackShortcuts(
       bindings: {
-        const Keys(LogicalKeyboardKey.escape).activator: edit.cancel,
-        const SingleActivator(LogicalKeyboardKey.enter, meta: true): _save,
+        const Keys(.escape).activator: edit.cancel,
+        const SingleActivator(.enter, meta: true): _save,
       },
       child: Semantics(
         label: fieldLabel,
@@ -127,12 +113,12 @@ class PullRequestText extends StatelessWidget {
     ];
     return multiline
         ? Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+            crossAxisAlignment: .stretch,
             spacing: WsMetrics.space2,
             children: [
               field,
               Row(
-                mainAxisAlignment: MainAxisAlignment.end,
+                mainAxisAlignment: .end,
                 spacing: WsMetrics.space2,
                 children: buttons,
               ),
@@ -151,7 +137,7 @@ class PullRequestText extends StatelessWidget {
     final saving = Text('Saving...', style: smallStyle(context.ws.textMuted));
     if (multiline) {
       return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+        crossAxisAlignment: .stretch,
         spacing: WsMetrics.space2,
         children: [
           shown,
@@ -159,7 +145,7 @@ class PullRequestText extends StatelessWidget {
             saving
           else if (canEdit)
             Align(
-              alignment: Alignment.centerLeft,
+              alignment: .centerLeft,
               child: GhostButton(
                 label: 'Edit description',
                 onPressed: () => edit.begin(text),
@@ -169,7 +155,7 @@ class PullRequestText extends StatelessWidget {
       );
     }
     return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: .start,
       spacing: WsMetrics.space1,
       children: [
         Flexible(child: shown),

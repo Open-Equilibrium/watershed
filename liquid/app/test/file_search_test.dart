@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/file_picker.dart';
 import 'package:liquid/src/agent/project_search.dart';
@@ -12,7 +11,7 @@ import 'focus_kit.dart';
 Future<void> _pump(WidgetTester tester, Widget dialog) async {
   await tester.pumpWidget(
     MaterialApp(
-      theme: liquidTheme(Brightness.light),
+      theme: liquidTheme(.light),
       home: Scaffold(body: dialog),
     ),
   );
@@ -47,7 +46,7 @@ void main() {
       expectOne(find.text('main.dart'));
       expectNone(find.text('util.dart'));
 
-      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.sendKeyEvent(.enter);
       await tester.pumpAndSettle();
       expect(opened, 'lib/main.dart');
     },

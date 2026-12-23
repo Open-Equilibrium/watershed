@@ -10,9 +10,12 @@ String projectName(String root) =>
         .pathSegments
         .lastWhere((part) => part.isNotEmpty, orElse: () => '/');
 
-class ProjectList {
-  ProjectList({this.first, Iterable<String> remembered = const [], this.file})
-    : _remembered = [...remembered] {
+class ProjectList({
+  final String? first,
+  Iterable<String> remembered = const [],
+  final SettingsFile? file,
+}) {
+  this : _remembered = [...remembered] {
     roots.value = _merged();
   }
 
@@ -29,8 +32,6 @@ class ProjectList {
     );
   }
 
-  final String? first;
-  final SettingsFile? file;
   final List<String> _remembered;
 
   final roots = ValueNotifier<List<String>>(const []);

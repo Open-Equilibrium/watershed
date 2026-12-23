@@ -448,3 +448,15 @@ pub fn entries<S: Store>(w: &mut liquid_core::Workspace<S>) -> Vec<Entry> {
     };
     w.entries(&query).unwrap().entries
 }
+
+pub fn texts(workspace: &mut Workspace, page: &PageId) -> Vec<Vec<String>> {
+    workspace
+        .views(page, 0, usize::MAX)
+        .unwrap()
+        .into_iter()
+        .map(|view| match view.kind {
+            liquid_core::BlockKind::Section => paragraphs(workspace, page, &view.block).unwrap(),
+            kind => vec![format!("{kind:?}")],
+        })
+        .collect()
+}

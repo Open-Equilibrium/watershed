@@ -4,7 +4,6 @@ import 'package:flutter/foundation.dart';
 
 import '../diff/diff_settings.dart';
 import '../rust/api/conversation.dart';
-import '../rust/api/workspace.dart';
 import '../session/session_state.dart';
 import '../workspace/workspace_state.dart';
 import 'agent_cards.dart';
@@ -15,29 +14,17 @@ export 'thread_beside.dart' show ConversationPlace, hostGrace;
 
 const _titleRunes = 250;
 
-class ConversationBlocks {
-  ConversationBlocks({
-    required this.main,
-    required this.onDiff,
-    required this.onHosts,
-    required this.onRun,
-    required this.onTerminal,
-    required this.diffSettings,
-    this.cards,
-    this.chatSettings,
-    this.openCode,
-  });
-
-  final SessionState main;
-  final AgentCards? cards;
-  final ChatSettingsController? chatSettings;
-  final ValueChanged<String>? openCode;
-  final ValueChanged<int> onDiff;
-  final VoidCallback onHosts;
-  final ValueChanged<String> onRun;
-  final ValueChanged<String> onTerminal;
-  final DiffSettingsController diffSettings;
-
+class ConversationBlocks({
+  required final SessionState main,
+  required final ValueChanged<int> onDiff,
+  required final VoidCallback onHosts,
+  required final ValueChanged<String> onRun,
+  required final ValueChanged<String> onTerminal,
+  required final DiffSettingsController diffSettings,
+  final AgentCards? cards,
+  final ChatSettingsController? chatSettings,
+  final ValueChanged<String>? openCode,
+}) {
   final _held = <(String, String), ConversationBlockSession>{};
   Future<bool>? _listing;
 
@@ -48,7 +35,7 @@ class ConversationBlocks {
     WorkspaceState workspace,
     String page,
     String block,
-  ) => _held[(page, block)] ??= ConversationBlockSession._(
+  ) => _held[(page, block)] ??= ._(
     main,
     workspace,
     page,
@@ -60,7 +47,7 @@ class ConversationBlocks {
   bool shows(HostThread listed) => _held.values.any(
     (held) =>
         held.visible &&
-        held.place == ConversationPlace.shown &&
+        held.place == .shown &&
         held.isAt((environment: listed.environment, thread: listed.thread.id)),
   );
 
@@ -72,20 +59,14 @@ class ConversationBlocks {
   }
 }
 
-class ConversationBlockSession extends ThreadBeside {
-  ConversationBlockSession._(
-    SessionState main,
-    this.workspace,
-    this.page,
-    this.block,
-    Future<bool> Function() list,
-    VoidCallback done,
-  ) : super(main, list, done);
-
-  final WorkspaceState workspace;
-  final String page;
-  final String block;
-
+class ConversationBlockSession._(
+  super.main,
+  final WorkspaceState workspace,
+  final String page,
+  final String block,
+  super.list,
+  super.done,
+) extends ThreadBeside {
   BridgeConversation? _record;
   var _fresh = false;
   var _reads = 0;
@@ -104,7 +85,7 @@ class ConversationBlockSession extends ThreadBeside {
   Future<void> read() async {
     final read = ++_reads;
     final answer = await workspace.read(
-      query(BridgeQueryKind.conversation, page: page, block: block),
+      query(.conversation, page: page, block: block),
     );
     if (closed || read != _reads) return;
     _record = answer.conversation;
@@ -146,7 +127,7 @@ class ConversationBlockSession extends ThreadBeside {
     try {
       await workspace.apply(
         mutation(
-          BridgeMutationKind.setConversation,
+          .setConversation,
           page: page,
           block: block,
           conversation: next,
@@ -203,7 +184,7 @@ class ConversationBlockSession extends ThreadBeside {
       workspace
           .apply(
             mutation(
-              BridgeMutationKind.followConversationTitle,
+              .followConversationTitle,
               page: page,
               block: block,
               text: title,
@@ -215,5 +196,4 @@ class ConversationBlockSession extends ThreadBeside {
   }
 }
 
-String _clipped(String title) =>
-    String.fromCharCodes(title.runes.take(_titleRunes));
+String _clipped(String title) => .fromCharCodes(title.runes.take(_titleRunes));

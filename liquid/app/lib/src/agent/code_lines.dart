@@ -1,12 +1,12 @@
 import 'package:flutter/painting.dart';
 
-class CodeLines {
-  CodeLines(
-    this.text, {
-    required this.style,
-    this.scaler = TextScaler.noScaling,
-    this.width,
-  }) {
+class CodeLines(
+  final String text, {
+  required final TextStyle style,
+  final TextScaler scaler = .noScaling,
+  final double? width,
+}) {
+  this {
     final columns = _columns;
     var from = 0;
     while (true) {
@@ -21,10 +21,6 @@ class CodeLines {
 
   static final _wide = RegExp(r'[^\x20-\x7e]');
 
-  final String text;
-  final TextStyle style;
-  final TextScaler scaler;
-  final double? width;
   late final double _row = _heightOfRow();
   final starts = <int>[];
   final tops = <double>[0];
@@ -101,8 +97,8 @@ class CodeLines {
 
   TextPainter _painter(String line) => TextPainter(
     text: TextSpan(text: line, style: style),
-    textDirection: TextDirection.ltr,
+    textDirection: .ltr,
     textScaler: scaler,
-    strutStyle: StrutStyle.fromTextStyle(style, forceStrutHeight: true),
+    strutStyle: .fromTextStyle(style, forceStrutHeight: true),
   );
 }

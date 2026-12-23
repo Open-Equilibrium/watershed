@@ -95,6 +95,7 @@ fn every_kind_of_cell_comes_back_as_it_was_set() {
         links: vec![BridgeLinkedRow {
             id: lisbon.clone(),
             name: name.into(),
+            page: false,
         }],
         ..cell(BridgeCellKind::Links)
     };

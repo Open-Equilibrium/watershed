@@ -4,7 +4,7 @@ extension _TableBlockTabs on _TableBlockState {
   void _toggleFold(BridgeCell value) {
     final shut = folds(_tab, value);
     _edit(
-      BridgeMutationKind.setTabFolded,
+      .setTabFolded,
       (now) => folds(now, value) == shut
           ? copiedTab(now, folded: foldedToggled(now, value))
           : now,
@@ -14,7 +14,7 @@ extension _TableBlockTabs on _TableBlockState {
   BridgeTab get _tab {
     final tabs = widget.view.tabs;
     final tab = tabs.byId(_tabId) ?? tabs.firstOrNull;
-    return tab == null ? tabOfLayout(BridgeLayout.table) : _shown(tab);
+    return tab == null ? tabOfLayout(.table) : _shown(tab);
   }
 
   BridgeTab _shown(BridgeTab tab) => _pendingTab(tab).value;
@@ -25,9 +25,7 @@ extension _TableBlockTabs on _TableBlockState {
     final (state, page, view) = (_state, _page, widget.view.id);
     return PendingSetup(state, 'tab/$view/${tab.id}', tab, tab, () async {
       for (var start = 0; ; start += window) {
-        final read = await state.read(
-          query(BridgeQueryKind.views, page: page, start: start),
-        );
+        final read = await state.read(query(.views, page: page, start: start));
         final found = read.views.where((kept) => kept.id == view).firstOrNull;
         if (found?.tabs.byId(tab.id) case final stored?) return stored;
         if (read.views.length < window) throw 'its tab is gone';
@@ -112,10 +110,8 @@ extension _TableBlockTabs on _TableBlockState {
     view: widget.view.id,
     tab: tab ?? _tab.id,
     text: text ?? setup?.name,
-    field: kind == BridgeMutationKind.setTabDate
-        ? setup?.date
-        : field ?? setup?.group,
-    layout: setup?.layout ?? BridgeLayout.table,
+    field: kind == .setTabDate ? setup?.date : field ?? setup?.group,
+    layout: setup?.layout ?? .table,
     sorts: setup?.sorts ?? const [],
     filters: setup?.filters ?? const [],
     groupUnit: setup?.groupUnit,
@@ -130,7 +126,7 @@ extension _TableBlockTabs on _TableBlockState {
     try {
       final added = await _table.write(
         _tabWrite(
-          BridgeMutationKind.addTab,
+          .addTab,
           after: after ?? widget.view.tabs.lastOrNull?.id,
           tabs: [tab],
         ),
@@ -148,7 +144,7 @@ extension _TableBlockTabs on _TableBlockState {
       final next = at > 0 ? tabs[at - 1] : tabs.elementAtOrNull(at + 1);
       if (next != null) _select(next.id);
     }
-    final remove = _tabWrite(BridgeMutationKind.removeTab, tab: id);
+    final remove = _tabWrite(.removeTab, tab: id);
     unawaited(_state.settled.then((_) => _write(remove)));
   }
 
@@ -157,22 +153,15 @@ extension _TableBlockTabs on _TableBlockState {
     active: _tab.id,
     onSelect: _select,
     onAdd: (layout) => unawaited(_addTab(tabOfLayout(layout))),
-    onRename: (tab, name) => _edit(
-      BridgeMutationKind.renameTab,
-      (now) => copiedTab(now, name: name),
-      tab: tab,
-    ),
-    onLayout: (tab, layout) => _edit(
-      BridgeMutationKind.setTabLayout,
-      (now) => copiedTab(now, layout: layout),
-      tab: tab,
-    ),
+    onRename: (tab, name) =>
+        _edit(.renameTab, (now) => copiedTab(now, name: name), tab: tab),
+    onLayout: (tab, layout) =>
+        _edit(.setTabLayout, (now) => copiedTab(now, layout: layout), tab: tab),
     onDuplicate: (tab) => unawaited(
       _addTab(_tabs.firstWhere((shown) => shown.id == tab), after: tab),
     ),
     onDelete: _deleteTab,
-    onMove: (tab, after) => _setQuery(
-      _tabWrite(BridgeMutationKind.moveTab, tab: tab, after: after),
-    ),
+    onMove: (tab, after) =>
+        _setQuery(_tabWrite(.moveTab, tab: tab, after: after)),
   );
 }

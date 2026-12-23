@@ -117,7 +117,7 @@ void main() {
       expect(popup.asking, Uri.parse('https://a.dev/'));
       expect(popup.relayPort, 5173);
       popup
-        ..place = popup.window ? BrowserPlace.window : null
+        ..place = popup.window ? .window : null
         ..remote = true;
     });
     asked['asking'] = 'https://a.dev/';
@@ -176,7 +176,7 @@ void main() {
       'was opened with letter for letter and can close itself', () async {
     late BrowserEngine opened;
     engine.requests.listen((request) {
-      final popup = (request as BrowserPopup)..place = BrowserPlace.tab;
+      final popup = (request as BrowserPopup)..place = .tab;
       opened = popup.engine((_, {finished = false}) {});
     });
     const url = 'https://id.dev/%7eada';

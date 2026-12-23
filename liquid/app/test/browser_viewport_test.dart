@@ -40,7 +40,7 @@ void main() {
     drag(west, const Offset(200, 0), (768, 1366));
     drag(east, const Offset(-60, 0), (964, 1366));
     drag(east, const Offset(30, 0), (1054, 1366));
-    drag(DeviceResizeEdge.south, const Offset(0, -60), (1024, 1306));
+    drag(.south, const Offset(0, -60), (1024, 1306));
     for (final (edge, dx) in [(east, 50.0), (west, -50.0)]) {
       drag(
         edge,

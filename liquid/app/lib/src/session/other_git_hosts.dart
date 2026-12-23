@@ -1,7 +1,8 @@
 import '../settings_file.dart';
 
-class OtherGitHosts extends SavedSettings<Set<String>> {
-  OtherGitHosts([Set<String> value = const {}, SettingsFile? file])
+class OtherGitHosts([Set<String> value = const {}, SettingsFile? file])
+    extends SavedSettings<Set<String>> {
+  this
     : super(
         value,
         file == null ? null : (hosts) => file.save({'hosts': hosts.toList()}),

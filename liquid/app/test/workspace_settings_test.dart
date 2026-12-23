@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'focus_kit.dart';
@@ -25,7 +24,7 @@ void main() {
       find.byKey(const Key('settings workspace name')),
       'Home',
     );
-    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.testTextInput.receiveAction(.done);
     await tester.pumpAndSettle();
     expect(kit.fake.name, 'Home');
 
@@ -33,13 +32,13 @@ void main() {
     await tap(tester, find.byKey(Key('area menu ${area.id}')));
     await tap(tester, find.byKey(Key('rename ${area.id}')));
     await tester.enterText(find.byKey(const Key('rename name')), 'Travel');
-    await key(tester, LogicalKeyboardKey.enter);
+    await key(tester, .enter);
     expect(kit.fake.areas.single.name, 'Travel');
     expectOne(inSettings(find.text('Travel')));
 
     await tap(tester, find.byKey(const Key('new area')));
     await tester.enterText(find.byKey(const Key('rename name')), 'Work');
-    await key(tester, LogicalKeyboardKey.enter);
+    await key(tester, .enter);
     expect([for (final area in kit.fake.areas) area.name], ['Travel', 'Work']);
   });
 
@@ -48,7 +47,7 @@ void main() {
     await tap(tester, find.byTooltip('New Page or Source').first);
     await tap(tester, find.byKey(const Key('rename area')));
     await tester.enterText(find.byKey(const Key('rename name')), 'Notes');
-    await key(tester, LogicalKeyboardKey.enter);
+    await key(tester, .enter);
     expect(kit.fake.areas.single.name, 'Notes');
   });
 }

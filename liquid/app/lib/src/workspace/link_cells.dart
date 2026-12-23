@@ -6,6 +6,7 @@ import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'formula_text.dart';
+import 'row_page_mark.dart';
 
 List<Suggestion> linkedSuggestions(BridgeDatabase database) => [
   for (final field in database.fields)
@@ -16,11 +17,11 @@ List<Suggestion> linkedSuggestions(BridgeDatabase database) => [
     ),
 ];
 
-class LinkChips extends StatelessWidget {
-  const LinkChips({super.key, required this.links});
-
-  final List<BridgeLinkedRow> links;
-
+class const LinkChips({
+  super.key,
+  required final List<BridgeLinkedRow> links,
+  final ValueChanged<String>? onOpen,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
@@ -29,39 +30,60 @@ class LinkChips extends StatelessWidget {
       runSpacing: WsMetrics.space1,
       children: [
         for (final link in links)
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space2),
-            decoration: roundedBox(ws.subtle),
-            child: Text(
-              link.name,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: compactStyle(ws.text),
+          _opened(
+            link,
+            Container(
+              padding: const .symmetric(horizontal: WsMetrics.space2),
+              decoration: roundedBox(ws.subtle),
+              child: Row(
+                mainAxisSize: .min,
+                children: [
+                  if (link.page) ...[
+                    const RowPageMark(size: 12),
+                    const SizedBox(width: WsMetrics.space1),
+                  ],
+                  Flexible(
+                    child: Text(
+                      link.name,
+                      maxLines: 1,
+                      overflow: .ellipsis,
+                      style: compactStyle(ws.text),
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
       ],
     );
   }
+
+  Widget _opened(BridgeLinkedRow link, Widget chip) => switch (onOpen) {
+    final open? => Semantics(
+      link: true,
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        child: GestureDetector(
+          key: ValueKey('linked ${link.id}'),
+          onTap: () => open(link.id),
+          child: chip,
+        ),
+      ),
+    ),
+    null => chip,
+  };
 }
 
 typedef LinkChoice = ({String id, String name});
 
-class LinkPicker extends StatelessWidget {
-  const LinkPicker({
-    super.key,
-    required this.heading,
-    required this.choices,
-    required this.chosen,
-    required this.onChoose,
-    this.onChangeTable,
-  });
-
-  final String heading;
-  final List<LinkChoice> choices;
-  final Set<String> chosen;
-  final ValueChanged<String> onChoose;
-  final VoidCallback? onChangeTable;
-
+class const LinkPicker({
+  super.key,
+  required final String heading,
+  required final List<LinkChoice> choices,
+  required final Set<String> chosen,
+  required final ValueChanged<String> onChoose,
+  final VoidCallback? onChangeTable,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Menu(
     width: 280,

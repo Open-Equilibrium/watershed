@@ -42,7 +42,7 @@ extension SessionLifecycle on SessionState {
   void discardDraft(ThreadSession draft) {
     final content = composerDrafts.take(draftOfThread(draft.key));
     threadUndo.offer(
-      Undoable.discard,
+      .discard,
       draft,
       () async =>
           _drafts.contains(draft) &&
@@ -218,7 +218,7 @@ extension SessionLifecycle on SessionState {
       on = host ?? answering;
       key = _keyOn(on, id);
     } on Object catch (error) {
-      notify(NoticeLevel.error, '$openFailure: $error');
+      notify(.error, '$openFailure: $error');
       return false;
     }
     if (!inMain && _openBeside(_listedAt(key))) {

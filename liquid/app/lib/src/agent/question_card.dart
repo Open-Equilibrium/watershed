@@ -16,17 +16,16 @@ import 'read_delay.dart';
 
 const _advanceDelay = Duration(milliseconds: 200);
 
-class QuestionCard extends StatefulWidget {
-  const QuestionCard({super.key, required this.request, required this.thread});
-
-  final BridgeRequest request;
-  final ThreadSession thread;
-
+class const QuestionCard({
+  super.key,
+  required final BridgeRequest request,
+  required final ThreadSession thread,
+}) extends StatefulWidget {
   @override
   State<QuestionCard> createState() => _QuestionCardState();
 }
 
-class _QuestionCardState extends State<QuestionCard> with ReadDelay {
+class _QuestionCardState() extends State<QuestionCard> with ReadDelay {
   int _index = 0;
 
   final _chosen = <String, List<String>>{};
@@ -136,8 +135,8 @@ class _QuestionCardState extends State<QuestionCard> with ReadDelay {
         : 'Submit answer';
     return CallbackShortcuts(
       bindings: keys.bind({
-        Command.answer: () => decided(_primary),
-        Command.dismissQuestion: _dismiss,
+        .answer: () => decided(_primary),
+        .dismissQuestion: _dismiss,
       }),
       child: Focus(
         focusNode: _card,
@@ -145,9 +144,9 @@ class _QuestionCardState extends State<QuestionCard> with ReadDelay {
         child: InputCard(
           ring: ws.borderStrong,
           composer: true,
-          padding: const EdgeInsets.all(WsMetrics.space4),
+          padding: const .all(WsMetrics.space4),
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+            crossAxisAlignment: .stretch,
             children: [
               Row(
                 children: [
@@ -156,7 +155,7 @@ class _QuestionCardState extends State<QuestionCard> with ReadDelay {
                       question.header,
                       style: Theme.of(context).textTheme.labelMedium,
                       maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
+                      overflow: .ellipsis,
                     ),
                   ),
                   if (count > 1)
@@ -176,7 +175,7 @@ class _QuestionCardState extends State<QuestionCard> with ReadDelay {
               Expanded(
                 child: SingleChildScrollView(
                   child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    crossAxisAlignment: .stretch,
                     children: [
                       Text(
                         question.question,
@@ -202,7 +201,7 @@ class _QuestionCardState extends State<QuestionCard> with ReadDelay {
                             onEditingComplete: () {},
                             onChanged: (value) =>
                                 setState(() => _typed[question.id] = value),
-                            decoration: InputDecoration.collapsed(
+                            decoration: .collapsed(
                               hintText: question.options.isEmpty
                                   ? 'Type your answer'
                                   : 'Type your own answer, or leave this blank to use the selected option',
@@ -225,7 +224,7 @@ class _QuestionCardState extends State<QuestionCard> with ReadDelay {
                   const Spacer(),
                   PrimaryButton(
                     label: label,
-                    shortcut: keys.label(Command.answer),
+                    shortcut: keys.label(.answer),
                     onPressed: ready ? () => decided(_primary) : null,
                     disabledReason: _last
                         ? 'Answer every question first'
@@ -241,46 +240,38 @@ class _QuestionCardState extends State<QuestionCard> with ReadDelay {
   }
 }
 
-class _Option extends StatelessWidget {
-  const _Option({
-    required this.label,
-    required this.description,
-    required this.multi,
-    required this.chosen,
-    required this.onTap,
-  });
-
-  final String label;
-  final String? description;
-  final bool multi;
-  final bool chosen;
-  final VoidCallback onTap;
-
+class const _Option({
+  required final String label,
+  required final String? description,
+  required final bool multi,
+  required final bool chosen,
+  required final VoidCallback onTap,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
     final text = description;
     return InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(WsMetrics.radius),
+      borderRadius: .circular(WsMetrics.radius),
       child: Container(
-        padding: const EdgeInsets.symmetric(
+        padding: const .symmetric(
           horizontal: WsMetrics.space2,
           vertical: WsMetrics.space1,
         ),
         decoration: roundedBox(chosen ? ws.selected : null),
         child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: .start,
           children: [
             Container(
               width: 14,
               height: 14,
-              margin: const EdgeInsets.only(top: 2),
+              margin: const .only(top: 2),
               decoration: BoxDecoration(
-                shape: multi ? BoxShape.rectangle : BoxShape.circle,
-                borderRadius: multi ? BorderRadius.circular(3) : null,
+                shape: multi ? .rectangle : .circle,
+                borderRadius: multi ? .circular(3) : null,
                 color: chosen ? ws.accent : null,
-                border: Border.all(color: ws.borderStrong),
+                border: .all(color: ws.borderStrong),
               ),
               child: !chosen
                   ? null
@@ -291,7 +282,7 @@ class _Option extends StatelessWidget {
                         width: 6,
                         height: 6,
                         decoration: BoxDecoration(
-                          shape: BoxShape.circle,
+                          shape: .circle,
                           color: ws.onAccent,
                         ),
                       ),
@@ -300,7 +291,7 @@ class _Option extends StatelessWidget {
             const SizedBox(width: WsMetrics.space3),
             Expanded(
               child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+                crossAxisAlignment: .start,
                 children: [
                   Text(
                     label,

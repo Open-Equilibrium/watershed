@@ -48,7 +48,7 @@ Future<void> _pump(
 }) async {
   await tester.pumpWidget(
     MaterialApp(
-      theme: liquidTheme(Brightness.light),
+      theme: liquidTheme(.light),
       home: Scaffold(
         body: Row(
           children: [
@@ -87,7 +87,7 @@ Future<void> rightClick(WidgetTester tester, Finder target) async {
   await tester.pumpAndSettle();
 }
 
-class _Reads extends FileFind {
+class _Reads() extends FileFind {
   List<String> texts = const [];
 
   @override
@@ -179,7 +179,7 @@ void main() {
       ]) {
         expect(find.text(entry), findsOneWidget, reason: entry);
       }
-      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.sendKeyEvent(.escape);
       await tester.pumpAndSettle();
       await menu('Open');
       await menu('Reveal in Finder');
@@ -220,7 +220,7 @@ void main() {
     final files = FilesController();
     await _pump(tester, remote, files, local: false);
     await rightClick(tester, find.text('README.md'));
-    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.sendKeyEvent(.escape);
     await tester.pumpAndSettle();
     await _pump(tester, local, files);
     await tester.pumpAndSettle();
@@ -263,7 +263,7 @@ void main() {
     expectNone(find.text('Open'));
     expectNone(find.text('Reveal in Finder'));
     expectNone(find.text('Open with'));
-    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.sendKeyEvent(.escape);
     await tester.pumpAndSettle();
 
     await tap(tester, find.text('My Notes.md'));
@@ -333,8 +333,8 @@ void main() {
     }
 
     await tap(tester, find.text('a.md'));
-    await pick('c.md', LogicalKeyboardKey.shiftLeft);
-    await pick('b.md', LogicalKeyboardKey.metaLeft);
+    await pick('c.md', .shiftLeft);
+    await pick('b.md', .metaLeft);
     await dragFrom('c.md');
     await dragFrom('c.md');
     await dragFrom('d.md');
@@ -585,7 +585,7 @@ void main() {
           .map((scrollable) => scrollable.position)
           .firstWhere(
             (position) =>
-                position.axis == Axis.vertical && position.maxScrollExtent > 0,
+                position.axis == .vertical && position.maxScrollExtent > 0,
           );
       final row = 2 * WsMetrics.lhMono;
       expect(position.pixels, moreOrLessEquals(119 * row, epsilon: 1));
@@ -664,10 +664,10 @@ void main() {
     final page = (await tester.runAsync(() {
       final drawn = Completer<ui.Image>();
       ui.decodeImageFromPixels(
-        Uint8List.fromList(List.filled(4 * 4, 255)),
+        .fromList(.filled(4 * 4, 255)),
         2,
         2,
-        ui.PixelFormat.rgba8888,
+        .rgba8888,
         drawn.complete,
       );
       return drawn.future;
@@ -680,7 +680,7 @@ void main() {
     final session = FakeSession()
       ..assets['Rental.pdf'] = BridgeFileAsset(
         mimeType: 'application/pdf',
-        bytes: Uint8List.fromList('%PDF-1.4'.codeUnits),
+        bytes: .fromList('%PDF-1.4'.codeUnits),
       );
     final files = FilesController();
     await _pump(tester, session, files);
@@ -795,9 +795,9 @@ void main() {
     Future<void> openFind() async {
       focus.requestFocus();
       await tester.pump();
-      await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
-      await tester.sendKeyEvent(LogicalKeyboardKey.keyF);
-      await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
+      await tester.sendKeyDownEvent(.metaLeft);
+      await tester.sendKeyEvent(.keyF);
+      await tester.sendKeyUpEvent(.metaLeft);
       await tester.pumpAndSettle();
     }
 
@@ -887,9 +887,9 @@ void main() {
     expectNone(find.text('needle'));
     focus.requestFocus();
     await tester.pump();
-    await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
-    await tester.sendKeyEvent(LogicalKeyboardKey.keyF);
-    await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
+    await tester.sendKeyDownEvent(.metaLeft);
+    await tester.sendKeyEvent(.keyF);
+    await tester.sendKeyUpEvent(.metaLeft);
     await tester.pumpAndSettle();
     await tester.enterText(
       find.byKey(const Key('document find field')),
@@ -912,7 +912,7 @@ void main() {
     addTearDown(reads.dispose);
     await tester.pumpWidget(
       MaterialApp(
-        theme: liquidTheme(Brightness.light),
+        theme: liquidTheme(.light),
         home: Scaffold(
           body: FileTable(
             name: 'a.csv',
@@ -1032,7 +1032,7 @@ void main() {
     expectNone(find.byKey(const Key('diff-comment-field')));
 
     await select(0, 3);
-    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.sendKeyEvent(.escape);
     await tester.pumpAndSettle();
     expectNone(find.text('Quote'));
   });
@@ -1157,21 +1157,21 @@ void main() {
       await show(tester, []);
       Future<void> type(String at, String what) async {
         final offset = text.text.indexOf(at);
-        text.selection = TextSelection.collapsed(offset: offset);
+        text.selection = .collapsed(offset: offset);
         await tester.pumpAndSettle();
         tester.testTextInput.updateEditingValue(
           text.value.copyWith(
             text: text.text.replaceRange(offset, offset, what),
-            selection: TextSelection.collapsed(offset: offset + what.length),
+            selection: .collapsed(offset: offset + what.length),
           ),
         );
         await tester.pumpAndSettle(const Duration(milliseconds: 600));
       }
 
       Future<void> redo() async {
-        await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+        await tester.sendKeyDownEvent(.shiftLeft);
         await undo(tester);
-        await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+        await tester.sendKeyUpEvent(.shiftLeft);
         await tester.pumpAndSettle();
       }
 
@@ -1210,7 +1210,7 @@ void main() {
       await undo(tester);
       expect(tester.widget<TextField>(box).controller!.text, isEmpty);
       expect(text.text, states.last);
-    }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+    }, variant: TargetPlatformVariant.only(.macOS));
 
     testWidgets('let the caret, typing and a selection pass them', (
       tester,
@@ -1218,22 +1218,19 @@ void main() {
       await show(tester, [comment(2, 3, 'Why?')]);
       await tester.tapAt(tester.getTopLeft(block) - const Offset(-4, 14));
       await tester.pumpAndSettle();
-      await key(tester, LogicalKeyboardKey.arrowDown);
+      await key(tester, .arrowDown);
       expect(caretLine(), 4);
-      await key(tester, LogicalKeyboardKey.arrowDown);
+      await key(tester, .arrowDown);
       expect(caretLine(), 5);
       final after = text.selection.extentOffset;
       tester.testTextInput.updateEditingValue(
-        text.value.replaced(TextRange.collapsed(after), 'x'),
+        text.value.replaced(.collapsed(after), 'x'),
       );
       await tester.pumpAndSettle();
       expect(text.text.split('\n')[4], contains('x'));
 
       final from = tester.getTopLeft(block) - const Offset(-1, 14);
-      final drag = await tester.startGesture(
-        from,
-        kind: PointerDeviceKind.mouse,
-      );
+      final drag = await tester.startGesture(from, kind: .mouse);
       await tester.pump(const Duration(milliseconds: 50));
       await drag.moveTo(from + const Offset(0, 8));
       await drag.moveTo(under(tester, 14));
@@ -1258,8 +1255,7 @@ void main() {
       final at = tester.getTopLeft(block);
       final below = find.byKey(const Key('file editor 2'));
       final before = tester.getTopLeft(editor).dx;
-      final wheel = TestPointer(1, PointerDeviceKind.mouse)
-        ..hover(under(tester, 14));
+      final wheel = TestPointer(1, .mouse)..hover(under(tester, 14));
       await tester.sendEventToBinding(wheel.scroll(const Offset(120, 0)));
       await tester.pumpAndSettle();
       expect(tester.getTopLeft(editor).dx, lessThan(before - 50));

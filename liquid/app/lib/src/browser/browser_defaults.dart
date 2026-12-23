@@ -5,32 +5,25 @@ import 'browser_engine.dart';
 import 'browser_profiles.dart';
 import 'browser_viewport.dart';
 
-enum SearchEngine {
+enum SearchEngine(final String label, final String template) {
   duckduckgo('DuckDuckGo', duckDuckGoSearch),
   google('Google', 'https://www.google.com/search?q=%s'),
   bing('Bing', 'https://www.bing.com/search?q=%s'),
   brave('Brave Search', 'https://search.brave.com/search?q=%s'),
   kagi('Kagi', 'https://kagi.com/search?q=%s'),
   ecosia('Ecosia', 'https://www.ecosia.org/search?q=%s'),
-  custom('Custom', '');
-
-  const SearchEngine(this.label, this.template);
-
-  final String label;
-  final String template;
+  custom('Custom', ''),
 }
 
 @immutable
-class BrowserDefaults {
-  const BrowserDefaults({
-    this.viewport,
-    this.zoom = 1,
-    this.search = SearchEngine.duckduckgo,
-    this.customSearch = '',
-    this.openLinksInApp = false,
-    this.profiles = const BrowserProfiles(),
-  });
-
+class const BrowserDefaults({
+  final DeviceViewport? viewport,
+  final double zoom = 1,
+  final SearchEngine search = .duckduckgo,
+  final String customSearch = '',
+  final bool openLinksInApp = false,
+  final BrowserProfiles profiles = const BrowserProfiles(),
+}) {
   factory BrowserDefaults.fromJson(Object? json) {
     if (json is! Map<String, Object?>) return const BrowserDefaults();
     return BrowserDefaults(
@@ -39,26 +32,17 @@ class BrowserDefaults {
         final num zoom when browserZoomLevels.contains(zoom) => zoom.toDouble(),
         _ => 1,
       },
-      search:
-          SearchEngine.values.asNameMap()[json['search']] ??
-          SearchEngine.duckduckgo,
+      search: .values.asNameMap()[json['search']] ?? .duckduckgo,
       customSearch: switch (json['customSearch']) {
         final String template => template,
         _ => '',
       },
       openLinksInApp: json['openLinksInApp'] == true,
-      profiles: BrowserProfiles.fromJson(json['profiles']),
+      profiles: .fromJson(json['profiles']),
     );
   }
 
-  final DeviceViewport? viewport;
-  final double zoom;
-  final SearchEngine search;
-  final String customSearch;
-  final bool openLinksInApp;
-  final BrowserProfiles profiles;
-
-  String get searchTemplate => search != SearchEngine.custom
+  String get searchTemplate => search != .custom
       ? search.template
       : isSearchTemplate(customSearch)
       ? customSearch

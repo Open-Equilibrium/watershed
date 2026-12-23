@@ -8,9 +8,9 @@ void main() {
   final kit = PageKit(statusBar: true);
 
   Future<void> shifted(WidgetTester tester, LogicalKeyboardKey key) async {
-    await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.sendKeyDownEvent(.shiftLeft);
     await tester.sendKeyEvent(key);
-    await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.sendKeyUpEvent(.shiftLeft);
     await tester.pump();
   }
 
@@ -29,9 +29,9 @@ void main() {
       final views = kit.workspace.currentPage.value!;
       final ids = blocks();
       await place(tester, 0, (para: 0, offset: 4));
-      await shifted(tester, LogicalKeyboardKey.arrowDown);
+      await shifted(tester, .arrowDown);
       expect(views.blockRange.value, (anchor: ids[0], extent: ids[1]));
-      await key(tester, LogicalKeyboardKey.backspace);
+      await key(tester, .backspace);
       await tester.pumpAndSettle();
       expect(kit.fake.sectionsOf(kit.page), [
         ['Later'],
@@ -53,14 +53,14 @@ void main() {
     final written = <String>[];
     writeClipboard = (text) async => written.add(text);
     await place(tester, 0, (para: 0, offset: 4));
-    await shifted(tester, LogicalKeyboardKey.arrowDown);
-    await shifted(tester, LogicalKeyboardKey.arrowDown);
-    await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
-    await tester.sendKeyEvent(LogicalKeyboardKey.keyC);
-    await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
+    await shifted(tester, .arrowDown);
+    await shifted(tester, .arrowDown);
+    await tester.sendKeyDownEvent(.metaLeft);
+    await tester.sendKeyEvent(.keyC);
+    await tester.sendKeyUpEvent(.metaLeft);
     await tester.pump();
     expect(written, ['Plan\n\nLater']);
-    await key(tester, LogicalKeyboardKey.escape);
+    await key(tester, .escape);
     expect(views.blockRange.value, isNull);
     expect(ids.length, 3);
   });

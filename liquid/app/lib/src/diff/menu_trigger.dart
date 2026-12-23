@@ -4,27 +4,26 @@ import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 
-class MenuTrigger extends StatelessWidget {
-  const MenuTrigger(this.label, {super.key, this.weight});
-
-  final String label;
-  final FontWeight? weight;
-
+class const MenuTrigger(
+  final String label, {
+  super.key,
+  final FontWeight? weight,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
     return Container(
       height: 28,
-      padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space3),
+      padding: const .symmetric(horizontal: WsMetrics.space3),
       decoration: roundedBox(null, border: ws.borderStrong),
       child: Row(
-        mainAxisSize: MainAxisSize.min,
+        mainAxisSize: .min,
         children: [
           Flexible(
             child: Text(
               label,
               maxLines: 1,
-              overflow: TextOverflow.ellipsis,
+              overflow: .ellipsis,
               style: Theme.of(context).textTheme.labelMedium
                   ?.copyWith(fontWeight: weight),
             ),

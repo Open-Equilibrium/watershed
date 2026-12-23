@@ -17,20 +17,13 @@ DeviceViewport responsiveDeviceViewport(Size panel, {double zoom = 1}) => (
   aspectRatio: null,
 );
 
-class DeviceViewportFrame extends StatelessWidget {
-  const DeviceViewportFrame({
-    super.key,
-    required this.viewport,
-    required this.zoom,
-    required this.onChanged,
-    required this.child,
-  });
-
-  final DeviceViewport viewport;
-  final double zoom;
-  final ValueChanged<DeviceViewport> onChanged;
-  final Widget child;
-
+class const DeviceViewportFrame({
+  super.key,
+  required final DeviceViewport viewport,
+  required final double zoom,
+  required final ValueChanged<DeviceViewport> onChanged,
+  required final Widget child,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, box) {

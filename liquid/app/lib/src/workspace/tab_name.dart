@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../after_build.dart';
 
@@ -34,17 +33,14 @@ mixin TabName<T extends StatefulWidget> on State<T> {
   Widget nameEditor(Key key, TextStyle style) => SizedBox(
     width: 120,
     child: CallbackShortcuts(
-      bindings: {
-        const SingleActivator(LogicalKeyboardKey.escape): () =>
-            _finish(keep: false),
-      },
+      bindings: {const SingleActivator(.escape): () => _finish(keep: false)},
       child: TextField(
         key: key,
         controller: _name,
         focusNode: _focus,
         onSubmitted: (_) => _finish(),
         style: style,
-        decoration: const InputDecoration.collapsed(hintText: ''),
+        decoration: const .collapsed(hintText: ''),
       ),
     ),
   );
@@ -73,7 +69,7 @@ mixin TabName<T extends StatefulWidget> on State<T> {
     },
     builder: (context, _, _) => Draggable<String>(
       data: id,
-      axis: Axis.horizontal,
+      axis: .horizontal,
       feedback: Material(color: Colors.transparent, child: shown),
       childWhenDragging: Opacity(opacity: 0.4, child: shown),
       child: child,

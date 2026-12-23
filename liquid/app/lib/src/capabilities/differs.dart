@@ -16,17 +16,17 @@ List<String> _lines(String text) {
 
 List<DiffLine> _textDiff(String ours, String theirs) {
   final all = matchedLines(
-    [for (final line in _lines(ours)) DiffLine(DiffKind.removed, line)],
-    [for (final line in _lines(theirs)) DiffLine(DiffKind.added, line)],
+    [for (final line in _lines(ours)) DiffLine(.removed, line)],
+    [for (final line in _lines(theirs)) DiffLine(.added, line)],
   );
   bool changed(int index) =>
-      index >= 0 && index < all.length && all[index].kind != DiffKind.context;
+      index >= 0 && index < all.length && all[index].kind != .context;
   final shown = <DiffLine>[];
   var gap = false;
   for (final (index, line) in all.indexed) {
     if (changed(index) || changed(index - 1) || changed(index + 1)) {
       if (gap && shown.isNotEmpty) {
-        shown.add(const DiffLine(DiffKind.hunk, '⋯'));
+        shown.add(const DiffLine(.hunk, '⋯'));
       }
       gap = false;
       shown.add(line);
@@ -43,7 +43,7 @@ List<DiffLine> compactDiff(Object? ours, Object? theirs) {
       return [
         for (final path in {...?ours?.keys, ...?theirs?.keys})
           if (ours?[path] != theirs?[path]) ...[
-            DiffLine(DiffKind.hunk, path),
+            DiffLine(.hunk, path),
             ..._textDiff(ours?[path] ?? '', theirs?[path] ?? ''),
           ],
       ];
@@ -52,12 +52,11 @@ List<DiffLine> compactDiff(Object? ours, Object? theirs) {
   return _textDiff(ours is String ? ours : '', theirs is String ? theirs : '');
 }
 
-class CompactDiff extends StatelessWidget {
-  const CompactDiff({super.key, required this.lines, required this.host});
-
-  final List<DiffLine> lines;
-  final String host;
-
+class const CompactDiff({
+  super.key,
+  required final List<DiffLine> lines,
+  required final String host,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
@@ -70,18 +69,18 @@ class CompactDiff extends StatelessWidget {
       container: true,
       label: 'Differences, Workspace then $host',
       child: Container(
-        margin: const EdgeInsets.only(top: WsMetrics.space2),
-        clipBehavior: Clip.antiAlias,
+        margin: const .only(top: WsMetrics.space2),
+        clipBehavior: .antiAlias,
         decoration: BoxDecoration(
           color: ws.recess,
-          borderRadius: BorderRadius.circular(WsMetrics.radius),
-          border: Border.all(color: ws.border),
+          borderRadius: .circular(WsMetrics.radius),
+          border: .all(color: ws.border),
         ),
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+          crossAxisAlignment: .stretch,
           children: [
             Container(
-              padding: const EdgeInsets.symmetric(
+              padding: const .symmetric(
                 horizontal: WsMetrics.space3,
                 vertical: WsMetrics.space1,
               ),
@@ -106,61 +105,51 @@ class CompactDiff extends StatelessWidget {
   Widget _line(BuildContext context, DiffLine line) {
     final ws = context.ws;
     final (sign, fill) = switch (line.kind) {
-      DiffKind.removed => ('−', ws.diffDel),
-      DiffKind.added => ('+', ws.diffAdd),
+      .removed => ('−', ws.diffDel),
+      .added => ('+', ws.diffAdd),
       _ => (' ', null),
     };
     final style = monoStyle(context).copyWith(fontSize: WsMetrics.fsSmall);
     return Container(
       color: fill,
-      padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space3),
+      padding: const .symmetric(horizontal: WsMetrics.space3),
       child: Text.rich(
         TextSpan(
           children: [
             TextSpan(
-              text: line.kind == DiffKind.hunk ? '' : '$sign ',
+              text: line.kind == .hunk ? '' : '$sign ',
               style: TextStyle(
-                fontWeight: fill == null ? null : FontWeight.w700,
+                fontWeight: fill == null ? null : .w700,
                 color: fill == null ? ws.textMuted : ws.text,
               ),
             ),
             TextSpan(
               text: line.text,
-              style: line.kind == DiffKind.hunk
-                  ? TextStyle(color: ws.textMuted)
-                  : null,
+              style: line.kind == .hunk ? TextStyle(color: ws.textMuted) : null,
             ),
           ],
         ),
         style: style,
         softWrap: false,
-        overflow: TextOverflow.fade,
+        overflow: .fade,
       ),
     );
   }
 }
 
-class PopupKey extends StatefulWidget {
-  const PopupKey({
-    super.key,
-    required this.label,
-    required this.onPressed,
-    this.focusNode,
-    this.semanticsLabel,
-    this.primary = false,
-  });
-
-  final String label;
-  final VoidCallback onPressed;
-  final FocusNode? focusNode;
-  final String? semanticsLabel;
-  final bool primary;
-
+class const PopupKey({
+  super.key,
+  required final String label,
+  required final VoidCallback onPressed,
+  final FocusNode? focusNode,
+  final String? semanticsLabel,
+  final bool primary = false,
+}) extends StatefulWidget {
   @override
   State<PopupKey> createState() => _PopupKeyState();
 }
 
-class _PopupKeyState extends State<PopupKey> {
+class _PopupKeyState() extends State<PopupKey> {
   final _own = FocusNode();
 
   @override
@@ -189,18 +178,12 @@ class _PopupKeyState extends State<PopupKey> {
   }
 }
 
-class PopupTitle extends StatelessWidget {
-  const PopupTitle(
-    this.text, {
-    super.key,
-    required this.icon,
-    required this.color,
-  });
-
-  final String text;
-  final IconData icon;
-  final Color color;
-
+class const PopupTitle(
+  final String text, {
+  super.key,
+  required final IconData icon,
+  required final Color color,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Row(
     spacing: WsMetrics.space2,
@@ -225,26 +208,16 @@ TextStyle popupText(BuildContext context, {bool small = false}) => TextStyle(
   fontSize: small ? WsMetrics.fsSmall : WsMetrics.fsCompact,
 );
 
-class DiffersPopup extends StatelessWidget {
-  const DiffersPopup({
-    super.key,
-    required this.item,
-    required this.ours,
-    required this.differs,
-    required this.others,
-    required this.first,
-    required this.onTakeOver,
-    required this.onOverwrite,
-  });
-
-  final String item;
-  final Object? ours;
-  final List<HostState> differs;
-  final List<String> others;
-  final FocusNode first;
-  final void Function(HostState host) onTakeOver;
-  final void Function(HostState host) onOverwrite;
-
+class const DiffersPopup({
+  super.key,
+  required final String item,
+  required final Object? ours,
+  required final List<HostState> differs,
+  required final List<String> others,
+  required final FocusNode first,
+  required final void Function(HostState host) onTakeOver,
+  required final void Function(HostState host) onOverwrite,
+}) extends StatelessWidget {
   Object? _theirs(HostState host) =>
       hostVersion((host.state as Differs).report);
 
@@ -254,7 +227,7 @@ class DiffersPopup extends StatelessWidget {
     if (ours == null && differs.length == 1) {
       final host = differs.single;
       return Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: .start,
         children: [
           PopupTitle(
             '$item is only on ${host.name}',
@@ -274,7 +247,7 @@ class DiffersPopup extends StatelessWidget {
       final host = differs.single;
       final theirs = _theirs(host);
       return Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: .start,
         children: [
           PopupTitle(
             theirs == null
@@ -297,7 +270,7 @@ class DiffersPopup extends StatelessWidget {
       );
     }
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: .start,
       children: [
         PopupTitle(
           '${differs.length} agent hosts have a different $item',
@@ -310,13 +283,13 @@ class DiffersPopup extends StatelessWidget {
             explicitChildNodes: true,
             label: host.name,
             child: Container(
-              margin: const EdgeInsets.only(top: WsMetrics.space3),
-              padding: const EdgeInsets.only(top: WsMetrics.space2),
+              margin: const .only(top: WsMetrics.space3),
+              padding: const .only(top: WsMetrics.space2),
               decoration: BoxDecoration(
                 border: Border(top: BorderSide(color: context.ws.border)),
               ),
               child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+                crossAxisAlignment: .start,
                 children: [
                   Text.rich(
                     TextSpan(
@@ -356,7 +329,7 @@ class DiffersPopup extends StatelessWidget {
 
   Widget _keys(HostState host, {required bool remove, FocusNode? first}) =>
       Padding(
-        padding: const EdgeInsets.only(top: WsMetrics.space2),
+        padding: const .only(top: WsMetrics.space2),
         child: Wrap(
           spacing: WsMetrics.space1,
           children: [
@@ -377,40 +350,31 @@ class DiffersPopup extends StatelessWidget {
       );
 
   Widget _note(BuildContext context, String text) => Padding(
-    padding: const EdgeInsets.only(top: WsMetrics.space2),
+    padding: const .only(top: WsMetrics.space2),
     child: Text(text, style: popupText(context, small: true)),
   );
 }
 
-class FailedPopup extends StatelessWidget {
-  const FailedPopup({
-    super.key,
-    required this.item,
-    required this.failed,
-    required this.having,
-    required this.first,
-    required this.onRetry,
-    required this.onAgentHosts,
-  });
-
-  final String item;
-  final List<HostState> failed;
-  final List<String> having;
-  final FocusNode first;
-  final void Function(HostState host) onRetry;
-  final VoidCallback? onAgentHosts;
-
+class const FailedPopup({
+  super.key,
+  required final String item,
+  required final List<HostState> failed,
+  required final List<String> having,
+  required final FocusNode first,
+  required final void Function(HostState host) onRetry,
+  required final VoidCallback? onAgentHosts,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: .start,
       children: [
         for (final (index, host) in failed.indexed)
           Padding(
-            padding: EdgeInsets.only(top: index == 0 ? 0 : WsMetrics.space3),
+            padding: .only(top: index == 0 ? 0 : WsMetrics.space3),
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+              crossAxisAlignment: .start,
               children: [
                 PopupTitle(
                   '${host.name} could not write $item',
@@ -428,16 +392,16 @@ class FailedPopup extends StatelessWidget {
                 if ((host.state as Failed).message case final message
                     when message.isNotEmpty)
                   Container(
-                    width: double.infinity,
-                    margin: const EdgeInsets.only(top: WsMetrics.space2),
-                    padding: const EdgeInsets.symmetric(
+                    width: .infinity,
+                    margin: const .only(top: WsMetrics.space2),
+                    padding: const .symmetric(
                       horizontal: WsMetrics.space2,
                       vertical: WsMetrics.space1,
                     ),
                     decoration: BoxDecoration(
                       color: ws.recess,
-                      borderRadius: BorderRadius.circular(WsMetrics.radius),
-                      border: Border.all(color: ws.border),
+                      borderRadius: .circular(WsMetrics.radius),
+                      border: .all(color: ws.border),
                     ),
                     child: Text(
                       message,
@@ -446,7 +410,7 @@ class FailedPopup extends StatelessWidget {
                     ),
                   ),
                 Padding(
-                  padding: const EdgeInsets.only(top: WsMetrics.space2),
+                  padding: const .only(top: WsMetrics.space2),
                   child: Wrap(
                     spacing: WsMetrics.space1,
                     children: [

@@ -6,39 +6,32 @@ import '../theme/tokens.g.dart';
 import '../workspace/page_view.dart' show pageTitleTop;
 import 'area_header.dart';
 
-class AreaPage extends StatelessWidget {
-  const AreaPage({
-    super.key,
-    required this.header,
-    required this.title,
-    required this.children,
-    this.muted = false,
-  });
-
-  final AreaHeader header;
-  final String title;
-  final bool muted;
-  final List<Widget> children;
-
+class const AreaPage({
+  super.key,
+  required final AreaHeader header,
+  required final String title,
+  required final List<Widget> children,
+  final bool muted = false,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
+    crossAxisAlignment: .stretch,
     children: [
       header,
       Expanded(
         child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(
+          padding: const .fromLTRB(
             40,
             pageTitleTop,
             WsMetrics.reviewMargin,
             WsMetrics.space8,
           ),
           child: Align(
-            alignment: Alignment.topCenter,
+            alignment: .topCenter,
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: readingWidth),
               child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
+                crossAxisAlignment: .stretch,
                 children: [
                   Text(
                     title,
@@ -56,27 +49,18 @@ class AreaPage extends StatelessWidget {
   );
 }
 
-class AreaBar extends StatelessWidget {
-  const AreaBar({
-    super.key,
-    required this.leading,
-    required this.line,
-    this.action,
-  });
-
-  final Widget leading;
-  final List<(String, bool)> line;
-  final Widget? action;
-
+class const AreaBar({
+  super.key,
+  required final Widget leading,
+  required final List<(String, bool)> line,
+  final Widget? action,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
     return Container(
       constraints: const BoxConstraints(minHeight: 40),
-      margin: const EdgeInsets.only(
-        top: WsMetrics.space3,
-        bottom: WsMetrics.space4,
-      ),
+      margin: const .only(top: WsMetrics.space3, bottom: WsMetrics.space4),
       padding: const EdgeInsetsDirectional.only(
         start: WsMetrics.space3,
         end: WsMetrics.space1,
@@ -85,7 +69,7 @@ class AreaBar extends StatelessWidget {
       ),
       decoration: roundedBox(ws.hoverCard),
       child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: .start,
         spacing: 10 - buttonPadding,
         children: [
           SizedBox(
@@ -94,10 +78,10 @@ class AreaBar extends StatelessWidget {
           ),
           Expanded(
             child: Wrap(
-              alignment: WrapAlignment.spaceBetween,
-              runAlignment: WrapAlignment.center,
+              alignment: .spaceBetween,
+              runAlignment: .center,
               spacing: WsMetrics.space3,
-              crossAxisAlignment: WrapCrossAlignment.center,
+              crossAxisAlignment: .center,
               children: [
                 Container(
                   constraints: const BoxConstraints(
@@ -107,7 +91,7 @@ class AreaBar extends StatelessWidget {
                     start: buttonPadding,
                   ),
                   child: Align(
-                    alignment: AlignmentDirectional.centerStart,
+                    alignment: .centerStart,
                     widthFactor: 1,
                     heightFactor: 1,
                     child: _text(ws),

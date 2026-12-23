@@ -21,32 +21,19 @@ import 'session_title.dart';
 import 'side_row.dart';
 import 'thread_menu.dart';
 
-class SessionHeader extends StatelessWidget {
-  const SessionHeader({
-    super.key,
-    required this.state,
-    required this.card,
-    required this.toggleFocus,
-    required this.onDetails,
-    required this.panels,
-    required this.onPanel,
-    required this.onFind,
-    required this.onNewThread,
-    required this.onMove,
-    required this.onProjectSettings,
-  });
-
-  final SessionState state;
-  final CardVisibility card;
-  final FocusNode toggleFocus;
-  final VoidCallback onDetails;
-  final RightPanels panels;
-  final VoidCallback onPanel;
-  final VoidCallback onFind;
-  final VoidCallback onNewThread;
-  final void Function(HostThread listed) onMove;
-  final void Function(ProjectPlace project) onProjectSettings;
-
+class const SessionHeader({
+  super.key,
+  required final SessionState state,
+  required final CardVisibility card,
+  required final FocusNode toggleFocus,
+  required final VoidCallback onDetails,
+  required final RightPanels panels,
+  required final VoidCallback onPanel,
+  required final VoidCallback onFind,
+  required final VoidCallback onNewThread,
+  required final void Function(HostThread listed) onMove,
+  required final void Function(ProjectPlace project) onProjectSettings,
+}) extends StatelessWidget {
   String get _project {
     final root = _folder(state);
     return root == null || state.isNoProjectRoot(root)
@@ -70,23 +57,20 @@ class SessionHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     final ws = context.ws;
     Widget chip(String text) => Container(
-      margin: const EdgeInsets.only(left: WsMetrics.space3),
-      padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space2),
+      margin: const .only(left: WsMetrics.space3),
+      padding: const .symmetric(horizontal: WsMetrics.space2),
       decoration: roundedBox(null, border: ws.borderStrong),
       child: Text(
         text,
         maxLines: 1,
-        overflow: TextOverflow.ellipsis,
+        overflow: .ellipsis,
         style: smallStyle(ws.textMuted),
       ),
     );
     return Container(
       key: const Key('session-header'),
       height: WsMetrics.rowHeader,
-      padding: const EdgeInsets.only(
-        left: WsMetrics.space7,
-        right: WsMetrics.space5,
-      ),
+      padding: const .only(left: WsMetrics.space7, right: WsMetrics.space5),
       child: Row(
         children: [
           Expanded(
@@ -94,7 +78,7 @@ class SessionHeader extends StatelessWidget {
               children: [
                 Flexible(
                   child: ListenableBuilder(
-                    listenable: Listenable.merge([
+                    listenable: .merge([
                       state.startRoot,
                       state.thread.sessionTitle,
                     ]),
@@ -132,7 +116,7 @@ class SessionHeader extends StatelessWidget {
           ListenableBuilder(
             listenable: panels,
             builder: (context, _) => CommandHint(
-              command: Command.rightPanel,
+              command: .rightPanel,
               child: LiquidIconButton(
                 key: const Key('right panel toggle'),
                 icon: LucideIcons.panelRight,
@@ -154,21 +138,15 @@ class SessionHeader extends StatelessWidget {
 String? _folder(SessionState state) =>
     state.thread.session == null ? state.startRoot.value : state.thread.root;
 
-class _ProjectName extends StatelessWidget {
-  const _ProjectName({required this.name, required this.onNewThread});
-
-  final String name;
-  final VoidCallback? onNewThread;
-
+class const _ProjectName({
+  required final String name,
+  required final VoidCallback? onNewThread,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
-    Widget text(Color color) => Text(
-      name,
-      maxLines: 1,
-      overflow: TextOverflow.ellipsis,
-      style: smallStyle(color),
-    );
+    Widget text(Color color) =>
+        Text(name, maxLines: 1, overflow: .ellipsis, style: smallStyle(color));
     final onNewThread = this.onNewThread;
     if (onNewThread == null) return text(ws.textMuted);
     return ChromeButton(
@@ -184,11 +162,8 @@ class _ProjectName extends StatelessWidget {
   }
 }
 
-class _ThreadMenu extends StatelessWidget {
-  const _ThreadMenu({required this.header});
-
-  final SessionHeader header;
-
+class const _ThreadMenu({required final SessionHeader header})
+    extends StatelessWidget {
   SessionState get _state => header.state;
 
   List<RowAction?> _actions(BuildContext context) {
@@ -224,7 +199,7 @@ class _ThreadMenu extends StatelessWidget {
   Widget build(BuildContext context) => GitStatusBuilder(
     state: _state,
     builder: (git) => ListenableBuilder(
-      listenable: Listenable.merge([
+      listenable: .merge([
         git.running,
         _state.thread.status,
         _state.recent,
@@ -256,24 +231,18 @@ class _ThreadMenu extends StatelessWidget {
   );
 }
 
-class _DetailsButton extends StatelessWidget {
-  const _DetailsButton({
-    required this.card,
-    required this.focus,
-    required this.onPressed,
-  });
-
-  final CardVisibility card;
-  final FocusNode focus;
-  final VoidCallback onPressed;
-
+class const _DetailsButton({
+  required final CardVisibility card,
+  required final FocusNode focus,
+  required final VoidCallback onPressed,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: card,
     builder: (context, _) => TapRegion(
       groupId: cardTapGroup,
       child: CommandHint(
-        command: Command.sessionDetails,
+        command: .sessionDetails,
         child: LiquidIconButton(
           key: const Key('session-card-toggle'),
           icon: LucideIcons.slidersHorizontal,
@@ -287,12 +256,11 @@ class _DetailsButton extends StatelessWidget {
   );
 }
 
-class CommandHint extends StatelessWidget {
-  const CommandHint({super.key, required this.command, required this.child});
-
-  final Command command;
-  final Widget child;
-
+class const CommandHint({
+  super.key,
+  required final Command command,
+  required final Widget child,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final keys = Keymap.of(context);
@@ -303,7 +271,7 @@ class CommandHint extends StatelessWidget {
       return child;
     }
     return Stack(
-      clipBehavior: Clip.none,
+      clipBehavior: .none,
       children: [
         child,
         Positioned(top: -11, right: -14, child: KeyBadge(label)),

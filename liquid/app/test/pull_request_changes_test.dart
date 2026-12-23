@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/pull_request_review.dart';
 import 'package:liquid/src/agent/pull_request_tab.dart';
@@ -122,7 +121,7 @@ void main() {
         title: 'Add a better feature',
         can: abilitiesOf(edit: true),
       );
-    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.testTextInput.receiveAction(.done);
     await tester.pumpAndSettle();
     expect(shown.notice.value?.text, contains('The title could not be saved'));
     expectOne(field);
@@ -132,7 +131,7 @@ void main() {
     expectNone(field);
     expectOne(find.text('Add a better feature'));
     await tap(tester, find.byTooltip('Edit title'));
-    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.sendKeyEvent(.escape);
     await tester.pumpAndSettle();
     expectNone(field);
   });
@@ -287,7 +286,7 @@ void main() {
     await tester.pumpAndSettle();
     expectOne(find.text('No label matches that.'));
     git.failures['setPullRequestLabels'] = StateError('no');
-    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.sendKeyEvent(.escape);
     await tester.pumpAndSettle();
     expect(shown.notice.value?.text, startsWith('Could not put docs on'));
   });
@@ -375,7 +374,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 260));
     await tester.pumpAndSettle();
     expectOne(find.textContaining('the host search failed'));
-    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.sendKeyEvent(.escape);
     await tester.pumpAndSettle();
     expect(git.calls.last, 'pr 7 ask user:u9');
   });

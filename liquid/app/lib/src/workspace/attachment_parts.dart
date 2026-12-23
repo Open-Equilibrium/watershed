@@ -7,13 +7,10 @@ const _kept = 8;
 
 typedef AttachmentRead = Future<Uint8List> Function(int start, int length);
 
-class AttachmentParts {
-  AttachmentParts({required this.size, required this.read});
-
-  final int size;
-
-  final AttachmentRead read;
-
+class AttachmentParts({
+  required final int size,
+  required final AttachmentRead read,
+}) {
   final _parts = <int, Uint8List>{};
 
   Future<Uint8List> bytes(int start, int length) async {
