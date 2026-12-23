@@ -5,7 +5,7 @@ use automerge::{AutoCommit, ChangeHash, ObjType, Prop, ROOT, ReadDoc, Value};
 
 use crate::database::{self, Named};
 use crate::dry_run::{Staged, Staging};
-use crate::model::{self, AREAS, BLOCKS, KIND, NAME, PAGES, TABLES, TITLE};
+use crate::model::{self, AREAS, BLOCKS, KIND, NAME, PAGES, SORT, TABLES, TITLE};
 use crate::store::Store;
 use crate::workspace::Workspace;
 use crate::{
@@ -358,6 +358,25 @@ fn targets(
     (deps, found.collect())
 }
 
+fn in_shown_order(doc: &AutoCommit, mut found: Vec<Target>) -> Vec<Target> {
+    found.sort_by_cached_key(|target| {
+        let (rank, path) = match target {
+            Target::Table(table) => (0, vec![TABLES, table]),
+            Target::Field(table, field) => (1, vec![BLOCKS, table, "fields", field]),
+            Target::Row(table, row) => (2, vec![BLOCKS, table, "rows", row]),
+            Target::Block(block) => (0, vec![BLOCKS, block]),
+            Target::Page(page) => (0, vec![PAGES, page]),
+            Target::Area(area) => (0, vec![AREAS, area]),
+        };
+        let mut steps = path.iter();
+        let entry = steps.try_fold(ROOT, |obj, key| model::child(doc, &obj, key));
+        let sort = entry.and_then(|entry| model::string(doc, &entry, SORT));
+        let id = path.last().map(|id| (*id).to_owned());
+        (rank, sort, id)
+    });
+    found
+}
+
 type NameKey = (BlockId, Option<String>, Option<RowId>);
 
 fn key_of(named: &Named) -> NameKey {
@@ -477,6 +496,7 @@ impl<S: Store> Workspace<S> {
         }
         let past = doc.fork_at(&deps)?;
         let now = doc.fork_at([hash])?;
+        let found = in_shown_order(&now, found);
         let mut failed = Ok(());
         let mut name = |named: Named| {
             self.change_name(&named).unwrap_or_else(|error| {
@@ -535,7 +555,8 @@ impl<S: Store> Workspace<S> {
                 hash,
             } in &mut staged.documents
             {
-                for target in targets(document, doc, hash).1 {
+                let (_, found) = targets(document, doc, hash);
+                for target in in_shown_order(doc, found) {
                     let shown = summary(doc, &target, &mut name);
                     after.push((document.clone(), target, shown));
                 }
