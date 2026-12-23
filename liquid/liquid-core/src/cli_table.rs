@@ -417,7 +417,7 @@ impl<S: Store> Workspace<S> {
         if shown.title().is_none_or(|title| hidden.contains(&title.id)) {
             return Ok(titled);
         }
-        for (row, LinkedRow { name, .. }) in self.row_names(table, None)? {
+        for (row, LinkedRow { name, .. }) in self.row_names(call.permission, table, None)? {
             let only = !titled.contains_key(&name);
             titled.insert(name, only.then_some(row));
         }
@@ -629,8 +629,7 @@ impl<S: Store> Workspace<S> {
             search: call.text("search")?.map(str::to_owned),
             totals,
         };
-        let mut page = self.rows(&table, &query)?;
-        self.withhold_links(call.permission, &mut page.rows)?;
+        let page = self.rows_for(call.permission, &table, &query)?;
         let rows = page.rows.iter().map(|row| row_json(&table, &fields, row));
         let mut listed = json!({
             "rows": rows.collect::<Vec<_>>(),

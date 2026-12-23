@@ -16,9 +16,9 @@ use crate::workspace_index::removed;
 use crate::workspace_page::fresh_view;
 use crate::{
     Actor, Applied, AreaId, BlockId, BlockKind, Cell, Changed, ChartSource, Created, Document,
-    Error, FieldId, FieldKind, Formula, Layout, Media, Mutation, Origin, PageId, Place, Request,
-    RowId, TabSetup, Target, ValueChange, ViewId, calculation, chart, connection, database,
-    link_index, numbering, tab, values,
+    Error, FieldId, FieldKind, Formula, Layout, Media, Mutation, Origin, PageId, Permission, Place,
+    Request, RowId, TabSetup, Target, ValueChange, ViewId, calculation, chart, connection,
+    database, link_index, numbering, tab, values,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -584,7 +584,7 @@ impl<S: Store> Workspace<S> {
         let live = |id: &str| known.as_ref().is_none_or(|known| known.contains(id));
         let (_, index) = self.table_index(table)?;
         let mut found = database::surplus(index, &database, field, &live, (start, limit))?;
-        self.link_names(table, &mut found.shown)?;
+        self.link_names(&Permission::Owner, table, &mut found.shown)?;
         Ok(found)
     }
 

@@ -252,7 +252,7 @@ impl<S: Store> Workspace<S> {
             .find(|kept| kept.row().is_some_and(of_row));
         let (thread, id) = match earlier {
             Some(kept) if !matches!(kept.state, StartState::Refused(_)) => {
-                let title = self.shown_title(table, row)?;
+                let title = self.shown_title(&Permission::Owner, table, row)?;
                 let busy = format!("“{title}” is already being assigned");
                 return Err(Error::Refused(busy));
             }
@@ -634,7 +634,7 @@ impl<S: Store> Workspace<S> {
             return Ok(None);
         };
         (row.table, row.row) = self.living(&row.table, &row.row)?;
-        let title = known(self.shown_title(&row.table, &row.row))?;
+        let title = known(self.shown_title(&Permission::Owner, &row.table, &row.row))?;
         Ok(title.map(|title| {
             row.title = on_one_line(&title, MAX_NAME);
             row
@@ -671,7 +671,7 @@ impl<S: Store> Workspace<S> {
                 What::Comment { .. } => continue,
             };
             if row.0 == *table && rows.contains(&row.1) {
-                let title = self.shown_title(table, &row.1)?;
+                let title = self.shown_title(&Permission::Owner, table, &row.1)?;
                 return Err(Error::Refused(format!(
                     "An agent is being {how} “{title}”. Move it once the agent has started, or cancel the start."
                 )));

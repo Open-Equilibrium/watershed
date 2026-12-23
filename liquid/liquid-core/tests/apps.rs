@@ -178,6 +178,73 @@ fn connections_need_both_app_and_table_access_and_denials_only_disclose_the_alia
 }
 
 #[test]
+fn an_app_reads_a_row_moved_out_of_its_reach_like_a_deleted_one() {
+    let source = HABITS.replace(
+        r#"db.table("tasks").list().length"#,
+        r#"[db.table("tasks").list(), db.table("tasks").list({ filter: { Ticket: null } })]"#,
+    );
+    let (mut w, area, p) = app_workspace();
+    let (app, _) = create_app(&mut w, &p, &source);
+    let [epics, tickets, requests] =
+        ["Epics", "Tickets", "Requests"].map(|name| table_in_area(&mut w, &area, name));
+    let link = field(&mut w, &epics, "Ticket", FieldKind::Link);
+    let bind = Mutation::BindAppConnection {
+        page: p.clone(),
+        block: app.clone(),
+        alias: "tasks".into(),
+        table: epics.clone(),
+    };
+    let target = Mutation::SetFieldLink {
+        block: epics.clone(),
+        field: link.clone(),
+        table: Some(tickets.clone()),
+    };
+    for step in [bind, target] {
+        apply(&mut w, step).unwrap();
+    }
+    let ticket = row(&mut w, &tickets);
+    let epic = row(&mut w, &epics);
+    let held = liquid_core::Cell::Links(vec![ticket.clone()]);
+    set_cell(&mut w, &epics, &epic, &link, held);
+    let reads = [&epics, &tickets].map(|table| Target::Table(table.clone()));
+    let own = Target::App {
+        app: app.clone(),
+        actions: None,
+    };
+    let grants = reads.into_iter().chain([own]).map(|target| Grant {
+        target,
+        allows: Allows {
+            read: true,
+            ..Allows::default()
+        },
+    });
+    let role = role(&mut w, grants.collect(), Vec::new());
+    let call = AppCall {
+        permission: Permission::Role(role),
+        ..owner_call()
+    };
+    let read = |w: &mut Workspace| w.run_query(&p, &app, &call, "peek").unwrap().value;
+    let before = read(&mut w);
+    let moving = Mutation::MoveRows {
+        from: tickets.clone(),
+        rows: vec![ticket.clone()],
+        to: requests,
+        fields: Vec::new(),
+        apart: false,
+    };
+    let action = apply(&mut w, moving).unwrap().action;
+    let moved = read(&mut w);
+    assert_ne!(moved, before);
+    w.revert(&owner(), &[action]).unwrap();
+    let removing = Mutation::RemoveRow {
+        block: tickets,
+        row: ticket,
+    };
+    apply(&mut w, removing).unwrap();
+    assert_eq!(moved, read(&mut w));
+}
+
+#[test]
 fn a_row_an_app_adds_gets_the_next_number_and_the_app_reads_it() {
     let source = HABITS
         .replace(

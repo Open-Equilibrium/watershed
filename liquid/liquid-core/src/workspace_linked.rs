@@ -4,18 +4,20 @@ use std::sync::Arc;
 use crate::database::{Field, Index, Unlinked};
 use crate::database_query::{Gone, GroupUnit};
 use crate::grouping::{Group, Places, Positions};
+use crate::role::Scope;
 use crate::store::Store;
-use crate::{BlockId, Cell, Error, FieldKind, RowId, Workspace};
+use crate::{BlockId, Cell, Error, FieldKind, Permission, RowId, Workspace};
 
 impl<S: Store> Workspace<S> {
     fn linking(
         &mut self,
+        reader: &Permission,
         table: &BlockId,
         field: &Field,
     ) -> Result<(Option<&Index>, Option<&Index>), Error> {
         let mut target = field.link.as_ref();
         if let Some(linked) = target
-            && !self.read_target(linked)?
+            && !self.read_target(reader, linked)?
         {
             target = None;
         }
@@ -24,7 +26,23 @@ impl<S: Store> Workspace<S> {
         Ok((self.held_index(table), target))
     }
 
-    pub(crate) fn read_target(&mut self, target: &BlockId) -> Result<bool, Error> {
+    pub(crate) fn shows_table(
+        &mut self,
+        reader: &Permission,
+        table: &BlockId,
+    ) -> Result<bool, Error> {
+        if matches!(reader, Permission::Owner) {
+            return Ok(true);
+        }
+        let scope = Scope::Table(table.clone());
+        Ok(self.permission_allows(reader, &scope)?.read)
+    }
+
+    pub(crate) fn read_target(
+        &mut self,
+        reader: &Permission,
+        target: &BlockId,
+    ) -> Result<bool, Error> {
         if self.database(target)?.is_none() {
             return Ok(false);
         }
@@ -35,7 +53,7 @@ impl<S: Store> Workspace<S> {
         }
         let mut away = HashMap::new();
         for (table, rows) in moved {
-            if self.database(&table)?.is_none() {
+            if self.database(&table)?.is_none() || !self.shows_table(reader, &table)? {
                 continue;
             }
             let known = &self.table_index(&table)?.1.positions;
@@ -52,9 +70,14 @@ impl<S: Store> Workspace<S> {
         Ok(true)
     }
 
-    pub(crate) fn read_linked(&mut self, table: &BlockId, grouped: &[&Field]) -> Result<(), Error> {
+    pub(crate) fn read_linked(
+        &mut self,
+        reader: &Permission,
+        table: &BlockId,
+        grouped: &[&Field],
+    ) -> Result<(), Error> {
         for target in grouped.iter().filter_map(|field| field.link.as_ref()) {
-            self.read_target(target)?;
+            self.read_target(reader, target)?;
         }
         self.table_index(table)?;
         Ok(())
@@ -83,15 +106,17 @@ impl<S: Store> Workspace<S> {
 
     pub(crate) fn name_groups<'a, R: 'a>(
         &mut self,
+        reader: &Permission,
         grouped: &[&Field],
         groups: impl Iterator<Item = &'a mut Group<R>>,
     ) -> Result<(), Error> {
         let targets = grouped.iter().filter_map(|field| field.link.as_ref());
-        self.name_linked(&targets.collect::<Vec<_>>(), groups)
+        self.name_linked(reader, &targets.collect::<Vec<_>>(), groups)
     }
 
     pub(crate) fn name_linked<'a, R: 'a>(
         &mut self,
+        reader: &Permission,
         targets: &[&BlockId],
         groups: impl Iterator<Item = &'a mut Group<R>>,
     ) -> Result<(), Error> {
@@ -106,7 +131,7 @@ impl<S: Store> Workspace<S> {
         }
         let mut names = HashMap::new();
         for target in targets {
-            names.extend(self.row_names(target, Some(&rows))?);
+            names.extend(self.row_names(reader, target, Some(&rows))?);
         }
         for (row, linked) in groups {
             *linked = names.get(&row).cloned();
@@ -116,6 +141,7 @@ impl<S: Store> Workspace<S> {
 
     pub(crate) fn gone_links<'a>(
         &mut self,
+        reader: &Permission,
         table: &BlockId,
         fields: impl IntoIterator<Item = &'a Field>,
     ) -> Result<Gone, Error> {
@@ -124,7 +150,7 @@ impl<S: Store> Workspace<S> {
             if gone.knows(&field.id) {
                 continue;
             }
-            let (Some(own), target) = self.linking(table, field)? else {
+            let (Some(own), target) = self.linking(reader, table, field)? else {
                 continue;
             };
             let read = (own.links, target.map(|target| target.members));
@@ -163,7 +189,7 @@ impl<S: Store> Workspace<S> {
             return Ok(None);
         }
         let mut live = HashSet::new();
-        let (Some(own), Some(target)) = self.linking(table, field)? else {
+        let (Some(own), Some(target)) = self.linking(&Permission::Owner, table, field)? else {
             return Ok(Some(live));
         };
         for (_, cells) in own.entries() {

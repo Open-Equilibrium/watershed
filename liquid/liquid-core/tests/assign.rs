@@ -1051,6 +1051,66 @@ fn delete_for_good_leaves_nothing_of_an_assigned_row_on_the_device() {
 }
 
 #[test]
+fn a_linked_row_moved_out_of_reach_of_the_role_is_named_nowhere_in_a_start() {
+    let mut t = Tickets::new();
+    let (table, ticket) = (t.table.clone(), t.row.clone());
+    let people = table_in_area(&mut t.w, &t.area, "People");
+    let private = area(&mut t.w, "Private");
+    let private = table_in_area(&mut t.w, &private, "Former people");
+    let person = row(&mut t.w, &people);
+    let name = t.w.database(&people).unwrap().unwrap().fields[0].id.clone();
+    set_cell(&mut t.w, &people, &person, &name, Text("Mia Berg".into()));
+    let first = AddField {
+        block: table.clone(),
+        place: Place::First,
+        name: "Reporter".into(),
+        kind: Kind::Link,
+    };
+    let Created::Field(link) = created(&mut t.w, first) else {
+        panic!("a field")
+    };
+    let to = SetFieldLink {
+        block: table.clone(),
+        field: link.clone(),
+        table: Some(people.clone()),
+    };
+    apply(&mut t.w, to).unwrap();
+    set_cell(
+        &mut t.w,
+        &table,
+        &ticket,
+        &link,
+        Links(vec![person.clone()]),
+    );
+    let only_here = Grant {
+        target: Target::Area(t.area.clone()),
+        allows: EDIT,
+    };
+    let narrow = role(&mut t.w, vec![only_here], vec![]);
+    let automation = t.automation.clone();
+    let limit = SetAutomationRole {
+        automation: automation.clone(),
+        role: narrow,
+    };
+    apply(&mut t.w, limit).unwrap();
+    let before = t.w.test_message(&automation).unwrap();
+    assert_eq!(before.0, "Mia Berg");
+    assert!(before.1.contains("Mia Berg"));
+
+    let moving = MoveRows {
+        from: people,
+        rows: vec![person],
+        to: private,
+        fields: Vec::new(),
+        apart: false,
+    };
+    apply(&mut t.w, moving).unwrap();
+    let after = t.w.test_message(&automation).unwrap();
+    assert_eq!(after.0, "");
+    assert!(!after.1.contains("Mia Berg"), "{}", after.1);
+}
+
+#[test]
 fn delete_for_good_of_a_deleted_table_forgets_its_starts_and_threads() {
     let mut t = Tickets::on();
     t.accepted("t1");

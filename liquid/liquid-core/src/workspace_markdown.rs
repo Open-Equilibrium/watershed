@@ -953,8 +953,7 @@ impl<S: Store> Workspace<S> {
         };
         let mut at = HashMap::new();
         let mut rows = Vec::new();
-        let mut read = self.rows(table, &query)?.rows;
-        self.withhold_links(by, &mut read)?;
+        let read = self.rows_for(by, table, &query)?.rows;
         for row in read {
             at.insert(row.id.clone(), rows.len());
             rows.push(

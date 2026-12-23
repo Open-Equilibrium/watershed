@@ -7,7 +7,8 @@ use crate::database::{Database, Index, NumberStyle};
 use crate::database_query::{self, Gone, QueryRow, fulfils, matches};
 use crate::joined::{self, Joined, JoinedTables, Member, Rank, table_column};
 use crate::{
-    BlockId, Cell, FieldId, FieldKind, Filter, Match, OptionId, Row, RowId, RowQuery, Sort,
+    BlockId, Cell, FieldId, FieldKind, Filter, Match, OptionId, Permission, Row, RowId, RowQuery,
+    Sort,
 };
 
 pub(crate) const HELD: usize = 4;
@@ -31,6 +32,7 @@ pub struct JoinedRows {
 
 #[derive(PartialEq, Eq)]
 pub(crate) struct Sources {
+    pub(crate) reader: Permission,
     pub(crate) title: String,
     pub(crate) stored: Option<Arc<Joined>>,
     pub(crate) members: Vec<Member>,

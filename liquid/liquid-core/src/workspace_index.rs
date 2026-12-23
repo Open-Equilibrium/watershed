@@ -6,8 +6,8 @@ use crate::store::Store;
 use crate::workspace::{Workspace, Written};
 use crate::{
     BlockId, BlockKind, Cell, Changed, Created, Document, Error, Field, FieldId, Found, Hit,
-    INDEX_VERSION, IndexEntry, IndexMatch, IndexWrite, Mutation, PageId, RowId, SourceId, ViewId,
-    database, model, search_words,
+    INDEX_VERSION, IndexEntry, IndexMatch, IndexWrite, Mutation, PageId, Permission, RowId,
+    SourceId, ViewId, database, model, search_words,
 };
 
 pub(crate) fn row_key(table: &BlockId, row: &RowId) -> String {
@@ -401,7 +401,7 @@ impl<S: Store> Workspace<S> {
         let live: Vec<&FieldId> = database.fields.iter().map(|field| &field.id).collect();
         let (_, index) = self.table_index(table)?;
         let mut rows = database_query::search_rows(index, &live, only);
-        self.link_names(table, &mut rows)?;
+        self.link_names(&Permission::Owner, table, &mut rows)?;
         let mut writes: Vec<IndexWrite> = rows
             .iter()
             .map(|row| {

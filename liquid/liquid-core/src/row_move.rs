@@ -20,7 +20,7 @@ use crate::workspace_markdown::PAGE_LINK;
 use crate::workspace_table::table_changed;
 use crate::{
     BlockId, Cell, Changed, Copied, Created, Document, Error, Field, FieldId, FieldKind, OptionId,
-    PageId, Place, RowId, RowPlace, TextMark, TextStyle, ViewId,
+    PageId, Permission, Place, RowId, RowPlace, TextMark, TextStyle, ViewId,
 };
 
 pub const MAX_MOVED_ROWS: usize = 1_000;
@@ -674,7 +674,7 @@ impl<S: Store> Workspace<S> {
         let kept = indexed.kept.clone();
         let shown_id = indexed.shown_id(source);
         let mut shown = indexed.stored_row();
-        self.link_names(from, std::slice::from_mut(&mut shown))?;
+        self.link_names(&Permission::Owner, from, std::slice::from_mut(&mut shown))?;
 
         let mut cells = Vec::new();
         let mut left = Vec::new();

@@ -1578,8 +1578,7 @@ impl<S: Store> Workspace<S> {
         let database = self.database(table)?.ok_or(Error::NotFound)?;
         let hidden = self.hidden_fields(role, table, &database, &[])?;
         let mut shown = self.calculated_row(table, row)?;
-        self.link_names(table, std::slice::from_mut(&mut shown))?;
-        self.withhold_links(role, std::slice::from_mut(&mut shown))?;
+        self.link_names(role, table, std::slice::from_mut(&mut shown))?;
         for field in &database.fields {
             let Some(text) = values.get_mut(field.id.as_str()) else {
                 continue;

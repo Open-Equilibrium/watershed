@@ -602,9 +602,7 @@ impl<'a, S: Store> Access<'a, S> {
         let database = self.database(table)?;
         let row = RowId::stored(text_of(request, "id")?);
         self.workspace.table_doc(table)?;
-        let mut shown = self.workspace.calculated_row(table, &row)?;
-        self.workspace
-            .withhold_links(self.permission, [&mut shown])?;
+        let shown = self.workspace.calculated_row(table, &row)?;
         let hidden = self.hidden(table, &database)?;
         Ok(json!({"rows": [row_json_of(&database, &shown, &hidden)]}))
     }
@@ -637,9 +635,7 @@ impl<'a, S: Store> Access<'a, S> {
             search: None,
             totals: Vec::new(),
         };
-        let mut page = self.workspace.rows(table, &query)?;
-        self.workspace
-            .withhold_links(self.permission, &mut page.rows)?;
+        let page = self.workspace.rows_for(self.permission, table, &query)?;
         let rows: Vec<Value> = page
             .rows
             .iter()

@@ -7,7 +7,7 @@ use crate::store::Store;
 use crate::workspace::Workspace;
 use crate::{
     BlockId, Cell, Document, Error, Field, FieldId, FieldKind, FieldMove, MAX_MOVED_ROWS, OptionId,
-    RowId, Worker,
+    Permission, RowId, Worker,
 };
 
 type Matching = Vec<(FieldId, FieldMove)>;
@@ -212,7 +212,7 @@ impl<S: Store> Workspace<S> {
         let named = |database: &Database| database.title().map(|title| title.name.clone());
         let title = OfferedTitle {
             name: named(&source).unwrap_or_default(),
-            shown: self.shown_title(from, &rows[0])?,
+            shown: self.shown_title(&Permission::Owner, from, &rows[0])?,
             into: named(&target).unwrap_or_default(),
         };
         let mut fields = Vec::new();
@@ -341,7 +341,7 @@ impl<S: Store> Workspace<S> {
         for row in rows {
             shown.push(index.at(row).ok_or(Error::NotFound)?.stored_row());
         }
-        self.link_names(table, &mut shown)?;
+        self.link_names(&Permission::Owner, table, &mut shown)?;
         Ok(shown)
     }
 
@@ -355,7 +355,10 @@ impl<S: Store> Workspace<S> {
             let id = index.at(&row).ok_or(Error::NotFound)?.shown_id(&database);
             match id {
                 Some(id) => Ok(id.to_string()),
-                None => Ok(format!("“{}”", self.shown_title(&table, &row)?)),
+                None => Ok(format!(
+                    "“{}”",
+                    self.shown_title(&Permission::Owner, &table, &row)?
+                )),
             }
         });
         name.ok()

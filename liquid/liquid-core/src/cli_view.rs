@@ -280,9 +280,7 @@ impl<S: Store> Workspace<S> {
                 .sorts
                 .push(sorted_by(&plan.database, field, descending)?);
         }
-        let mut read = self.planned_rows(&plan, &page, &query)?;
-        let found = read.rows.iter_mut().map(|found| &mut found.row);
-        self.withhold_links(call.permission, found)?;
+        let read = self.planned_rows(&plan, &page, &query)?;
         let groups = groups.each_ref().map(|group| {
             let group = group.as_ref();
             group.filter(|group| **group != table_column())

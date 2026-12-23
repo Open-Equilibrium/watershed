@@ -268,9 +268,14 @@ impl<S: Store> Workspace<S> {
         Ok(())
     }
 
-    pub(crate) fn shown_title(&mut self, table: &BlockId, row: &RowId) -> Result<String, Error> {
+    pub(crate) fn shown_title(
+        &mut self,
+        reader: &Permission,
+        table: &BlockId,
+        row: &RowId,
+    ) -> Result<String, Error> {
         let database = self.database(table)?.ok_or(Error::NotFound)?;
-        let shown = self.shown_row(table, row)?;
+        let shown = self.shown_row(reader, table, row)?;
         Ok(database
             .title()
             .map(|field| field_text(field, &shown))
@@ -291,13 +296,18 @@ impl<S: Store> Workspace<S> {
         let hidden = self.hidden_fields(&role, table, &database, &[])?;
         match database.title() {
             Some(first) if hidden.contains(&first.id) => Ok(String::new()),
-            _ => Ok(on_one_line(&self.shown_title(table, row)?, MAX_NAME)),
+            _ => Ok(on_one_line(&self.shown_title(&role, table, row)?, MAX_NAME)),
         }
     }
 
-    fn shown_row(&mut self, table: &BlockId, row: &RowId) -> Result<Row, Error> {
+    fn shown_row(
+        &mut self,
+        reader: &Permission,
+        table: &BlockId,
+        row: &RowId,
+    ) -> Result<Row, Error> {
         let mut shown = self.calculated_row(table, row)?;
-        self.link_names(table, std::slice::from_mut(&mut shown))?;
+        self.link_names(reader, table, std::slice::from_mut(&mut shown))?;
         Ok(shown)
     }
 
@@ -322,8 +332,7 @@ impl<S: Store> Workspace<S> {
         let database = self.database(table)?.ok_or(Error::NotFound)?;
         let role = Permission::Role(automation.role.clone());
         let hidden = self.hidden_fields(&role, table, &database, &[])?;
-        let mut shown = self.shown_row(table, row)?;
-        self.withhold_links(&role, std::slice::from_mut(&mut shown))?;
+        let shown = self.shown_row(&role, table, row)?;
         let name = self.table_name(table)?.unwrap_or_default();
         let mut text = format!(
             "{DATA_NOTE}\n\nRow\nTable: {} ({table})\nRow: {row}\n",
