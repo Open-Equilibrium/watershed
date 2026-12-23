@@ -239,11 +239,40 @@ impl<S: Store> Workspace<S> {
         }
         let tables = self.migrate_each(&pages, Self::migrate_tables);
         let sections = self.migrate_each(&pages, Self::migrate_sections);
-        for table in self.every_table()? {
-            pages.extend(self.written_row_pages(&table.id)?);
-        }
+        let rows = self.pages_beside_the_live(&mut pages)?;
         let entries = self.migrate_each(&pages, Self::migrate_entries);
-        Ok(tables && sections && entries)
+        Ok(tables && sections && rows && entries)
+    }
+
+    fn pages_beside_the_live(&mut self, pages: &mut Vec<PageId>) -> Result<bool, Error> {
+        for area in self.all_areas()? {
+            let doc = self.doc(&Document::Area(area.id))?;
+            for (page, _, deleted) in model::placements(doc, model::PAGES) {
+                let page = PageId::stored(&page);
+                let document = Document::Page(page.clone());
+                if deleted && !self.store.chunks(&document)?.is_empty() {
+                    pages.push(page);
+                }
+            }
+        }
+        let mut complete = true;
+        let doc = self.doc(&Document::Workspace)?;
+        for (table, _, deleted) in model::placements(doc, model::TABLES) {
+            let table = BlockId::stored(&table);
+            let held = self.visiting(Document::Table(table.clone()), |w| {
+                let mut held = w.pages_of_gone_rows(&table)?;
+                if !deleted {
+                    held.extend(w.written_row_pages(&table)?);
+                }
+                Ok(held)
+            });
+            match held {
+                Ok(held) => pages.extend(held),
+                Err(Error::NotFound) if deleted => {}
+                Err(_) => complete = false,
+            }
+        }
+        Ok(complete)
     }
 
     fn migrate_each(
