@@ -47,7 +47,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -1958664599;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 2111621818;
 
 // Section: executor
 
@@ -24512,17 +24512,16 @@ fn wire__crate__api__replica__LiquidWorkspace_version_marks_impl(
         },
     )
 }
-fn wire__crate__api__replica__LiquidWorkspace_versions_impl(
-    port_: flutter_rust_bridge::for_generated::MessagePort,
+fn wire__crate__api__replica__LiquidWorkspace_versions_reader_impl(
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
     rust_vec_len_: i32,
     data_len_: i32,
-) {
-    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
         flutter_rust_bridge::for_generated::TaskInfo {
-            debug_name: "LiquidWorkspace_versions",
-            port: Some(port_),
-            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+            debug_name: "LiquidWorkspace_versions_reader",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
         },
         move || {
             let message = unsafe {
@@ -24539,27 +24538,27 @@ fn wire__crate__api__replica__LiquidWorkspace_versions_impl(
             >>::sse_decode(&mut deserializer);
             let api_page = <String>::sse_decode(&mut deserializer);
             deserializer.end();
-            move |context| {
-                transform_result_sse::<_, String>((move || {
-                    let mut api_that_guard = None;
-                    let decode_indices_ =
-                        flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![
-                            flutter_rust_bridge::for_generated::LockableOrderInfo::new(
-                                &api_that, 0, false,
-                            ),
-                        ]);
-                    for i in decode_indices_ {
-                        match i {
-                            0 => api_that_guard = Some(api_that.lockable_decode_sync_ref()),
-                            _ => unreachable!(),
-                        }
+            transform_result_sse::<_, String>((move || {
+                let mut api_that_guard = None;
+                let decode_indices_ =
+                    flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![
+                        flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                            &api_that, 0, false,
+                        ),
+                    ]);
+                for i in decode_indices_ {
+                    match i {
+                        0 => api_that_guard = Some(api_that.lockable_decode_sync_ref()),
+                        _ => unreachable!(),
                     }
-                    let api_that_guard = api_that_guard.unwrap();
-                    let output_ok =
-                        crate::api::replica::LiquidWorkspace::versions(&*api_that_guard, api_page)?;
-                    std::result::Result::Ok(output_ok)
-                })())
-            }
+                }
+                let api_that_guard = api_that_guard.unwrap();
+                let output_ok = crate::api::replica::LiquidWorkspace::versions_reader(
+                    &*api_that_guard,
+                    api_page,
+                )?;
+                std::result::Result::Ok(output_ok)
+            })())
         },
     )
 }
@@ -24687,6 +24686,38 @@ fn wire__crate__api__linked_thread__bridge_linked_thread_frame_default_impl(
                 transform_result_sse::<_, ()>((move || {
                     let output_ok =
                         Ok::<_, ()>(crate::api::linked_thread::BridgeLinkedThreadFrame::default())?;
+                    std::result::Result::Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
+fn wire__crate__api__reader__bridge_part_default_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "bridge_part_default",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, ()>((move || {
+                    let output_ok = Ok::<_, ()>(crate::api::reader::BridgePart::default())?;
                     std::result::Result::Ok(output_ok)
                 })())
             }
@@ -31199,6 +31230,7 @@ impl SseDecode for crate::api::reader::BridgePart {
         let mut var_paragraphs =
             <Vec<crate::api::section::BridgeParagraph>>::sse_decode(deserializer);
         let mut var_pending = <Vec<crate::api::history::BridgePending>>::sse_decode(deserializer);
+        let mut var_versions = <Vec<crate::api::history::BridgeVersion>>::sse_decode(deserializer);
         return crate::api::reader::BridgePart {
             at: var_at,
             removed: var_removed,
@@ -31206,6 +31238,7 @@ impl SseDecode for crate::api::reader::BridgePart {
             pages: var_pages,
             paragraphs: var_paragraphs,
             pending: var_pending,
+            versions: var_versions,
         };
     }
 }
@@ -44124,12 +44157,6 @@ fn pde_ffi_dispatcher_primary_impl(
             rust_vec_len,
             data_len,
         ),
-        455 => wire__crate__api__replica__LiquidWorkspace_versions_impl(
-            port,
-            ptr,
-            rust_vec_len,
-            data_len,
-        ),
         456 => wire__crate__api__drawing__bridge_binding_default_impl(
             port,
             ptr,
@@ -44154,42 +44181,45 @@ fn pde_ffi_dispatcher_primary_impl(
             rust_vec_len,
             data_len,
         ),
-        460 => wire__crate__api__project_settings__bridge_project_settings_patch_default_impl(
+        460 => {
+            wire__crate__api__reader__bridge_part_default_impl(port, ptr, rust_vec_len, data_len)
+        }
+        461 => wire__crate__api__project_settings__bridge_project_settings_patch_default_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        461 => wire__crate__api__session__bridge_thread_placement_default_impl(
+        462 => wire__crate__api__session__bridge_thread_placement_default_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        462 => wire__crate__api__session__bridge_thread_signals_default_impl(
+        463 => wire__crate__api__session__bridge_thread_signals_default_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        463 => wire__crate__api__thread_tools__bridge_tool_changes_default_impl(
+        464 => wire__crate__api__thread_tools__bridge_tool_changes_default_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        464 => {
+        465 => {
             wire__crate__api__events__bridge_usage_default_impl(port, ptr, rust_vec_len, data_len)
         }
-        466 => {
+        467 => {
             wire__crate__api__browser__browser_keep_download_impl(port, ptr, rust_vec_len, data_len)
         }
-        470 => wire__crate__api__hosts__forget_agent_host_impl(port, ptr, rust_vec_len, data_len),
-        472 => wire__crate__api__hosts__pair_agent_host_impl(port, ptr, rust_vec_len, data_len),
-        474 => {
+        471 => wire__crate__api__hosts__forget_agent_host_impl(port, ptr, rust_vec_len, data_len),
+        473 => wire__crate__api__hosts__pair_agent_host_impl(port, ptr, rust_vec_len, data_len),
+        475 => {
             wire__crate__api__hosts__reach_local_agent_host_impl(port, ptr, rust_vec_len, data_len)
         }
-        475 => {
+        476 => {
             wire__crate__api__hosts__reach_remote_agent_host_impl(port, ptr, rust_vec_len, data_len)
         }
         _ => unreachable!(),
@@ -44234,13 +44264,18 @@ fn pde_ffi_dispatcher_sync_impl(
             rust_vec_len,
             data_len,
         ),
-        465 => wire__crate__api__browser__browser_download_name_impl(ptr, rust_vec_len, data_len),
-        467 => wire__crate__api__session__call_unanswered_impl(ptr, rust_vec_len, data_len),
-        468 => wire__crate__api__markdown__chat_markdown_impl(ptr, rust_vec_len, data_len),
-        469 => wire__crate__api__markdown__chat_markdown_tasks_impl(ptr, rust_vec_len, data_len),
-        471 => wire__crate__api__markdown__markdown_of_impl(ptr, rust_vec_len, data_len),
-        473 => wire__crate__api__markdown__pasted_markdown_impl(ptr, rust_vec_len, data_len),
-        476 => wire__crate__api__command_output__stored_output_impl(ptr, rust_vec_len, data_len),
+        455 => wire__crate__api__replica__LiquidWorkspace_versions_reader_impl(
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
+        466 => wire__crate__api__browser__browser_download_name_impl(ptr, rust_vec_len, data_len),
+        468 => wire__crate__api__session__call_unanswered_impl(ptr, rust_vec_len, data_len),
+        469 => wire__crate__api__markdown__chat_markdown_impl(ptr, rust_vec_len, data_len),
+        470 => wire__crate__api__markdown__chat_markdown_tasks_impl(ptr, rust_vec_len, data_len),
+        472 => wire__crate__api__markdown__markdown_of_impl(ptr, rust_vec_len, data_len),
+        474 => wire__crate__api__markdown__pasted_markdown_impl(ptr, rust_vec_len, data_len),
+        477 => wire__crate__api__command_output__stored_output_impl(ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -51576,6 +51611,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::reader::BridgePart {
             self.pages.into_into_dart().into_dart(),
             self.paragraphs.into_into_dart().into_dart(),
             self.pending.into_into_dart().into_dart(),
+            self.versions.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -62823,6 +62859,7 @@ impl SseEncode for crate::api::reader::BridgePart {
         <Vec<crate::api::workspace::BridgePage>>::sse_encode(self.pages, serializer);
         <Vec<crate::api::section::BridgeParagraph>>::sse_encode(self.paragraphs, serializer);
         <Vec<crate::api::history::BridgePending>>::sse_encode(self.pending, serializer);
+        <Vec<crate::api::history::BridgeVersion>>::sse_encode(self.versions, serializer);
     }
 }
 
