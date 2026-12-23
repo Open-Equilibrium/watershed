@@ -25353,6 +25353,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  BridgeHiddenGroup dco_decode_bridge_hidden_group(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 2)
+      throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
+    return BridgeHiddenGroup(
+      field: dco_decode_String(arr[0]),
+      value: dco_decode_bridge_cell(arr[1]),
+    );
+  }
+
+  @protected
   BridgeHistory dco_decode_bridge_history(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
@@ -27765,8 +27777,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   BridgeQuery dco_decode_bridge_query(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 20)
-      throw Exception('unexpected arr length: expect 20 but see ${arr.length}');
+    if (arr.length != 21)
+      throw Exception('unexpected arr length: expect 21 but see ${arr.length}');
     return BridgeQuery(
       kind: dco_decode_bridge_query_kind(arr[0]),
       area: dco_decode_opt_String(arr[1]),
@@ -27788,6 +27800,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       several: dco_decode_bool(arr[17]),
       step: dco_decode_opt_String(arr[18]),
       sub: dco_decode_opt_box_autoadd_bridge_sub_grouping(arr[19]),
+      emptyGroups: dco_decode_opt_box_autoadd_bool(arr[20]),
     );
   }
 
@@ -29304,8 +29317,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   BridgeTab dco_decode_bridge_tab(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 15)
-      throw Exception('unexpected arr length: expect 15 but see ${arr.length}');
+    if (arr.length != 17)
+      throw Exception('unexpected arr length: expect 17 but see ${arr.length}');
     return BridgeTab(
       id: dco_decode_String(arr[0]),
       name: dco_decode_String(arr[1]),
@@ -29322,6 +29335,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       subGroup: dco_decode_opt_String(arr[12]),
       subFolded: dco_decode_list_bridge_cell(arr[13]),
       limits: dco_decode_list_bridge_group_limit(arr[14]),
+      emptyGroups: dco_decode_opt_box_autoadd_bool(arr[15]),
+      hidden: dco_decode_list_bridge_hidden_group(arr[16]),
     );
   }
 
@@ -31121,6 +31136,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     return (raw as List<dynamic>)
         .map(dco_decode_bridge_handoff_option)
         .toList();
+  }
+
+  @protected
+  List<BridgeHiddenGroup> dco_decode_list_bridge_hidden_group(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_bridge_hidden_group).toList();
   }
 
   @protected
@@ -38088,6 +38109,16 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  BridgeHiddenGroup sse_decode_bridge_hidden_group(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_field = sse_decode_String(deserializer);
+    var var_value = sse_decode_bridge_cell(deserializer);
+    return BridgeHiddenGroup(field: var_field, value: var_value);
+  }
+
+  @protected
   BridgeHistory sse_decode_bridge_history(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_entries = sse_decode_list_bridge_entry(deserializer);
@@ -41154,6 +41185,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_several = sse_decode_bool(deserializer);
     var var_step = sse_decode_opt_String(deserializer);
     var var_sub = sse_decode_opt_box_autoadd_bridge_sub_grouping(deserializer);
+    var var_emptyGroups = sse_decode_opt_box_autoadd_bool(deserializer);
     return BridgeQuery(
       kind: var_kind,
       area: var_area,
@@ -41175,6 +41207,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       several: var_several,
       step: var_step,
       sub: var_sub,
+      emptyGroups: var_emptyGroups,
     );
   }
 
@@ -42930,6 +42963,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_subGroup = sse_decode_opt_String(deserializer);
     var var_subFolded = sse_decode_list_bridge_cell(deserializer);
     var var_limits = sse_decode_list_bridge_group_limit(deserializer);
+    var var_emptyGroups = sse_decode_opt_box_autoadd_bool(deserializer);
+    var var_hidden = sse_decode_list_bridge_hidden_group(deserializer);
     return BridgeTab(
       id: var_id,
       name: var_name,
@@ -42946,6 +42981,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       subGroup: var_subGroup,
       subFolded: var_subFolded,
       limits: var_limits,
+      emptyGroups: var_emptyGroups,
+      hidden: var_hidden,
     );
   }
 
@@ -45464,6 +45501,20 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var ans_ = <BridgeHandoffOption>[];
     for (var idx_ = 0; idx_ < len_; ++idx_) {
       ans_.add(sse_decode_bridge_handoff_option(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  List<BridgeHiddenGroup> sse_decode_list_bridge_hidden_group(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <BridgeHiddenGroup>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_bridge_hidden_group(deserializer));
     }
     return ans_;
   }
@@ -54327,6 +54378,16 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_bridge_hidden_group(
+    BridgeHiddenGroup self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.field, serializer);
+    sse_encode_bridge_cell(self.value, serializer);
+  }
+
+  @protected
   void sse_encode_bridge_history(BridgeHistory self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_list_bridge_entry(self.entries, serializer);
@@ -56516,6 +56577,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_bool(self.several, serializer);
     sse_encode_opt_String(self.step, serializer);
     sse_encode_opt_box_autoadd_bridge_sub_grouping(self.sub, serializer);
+    sse_encode_opt_box_autoadd_bool(self.emptyGroups, serializer);
   }
 
   @protected
@@ -57918,6 +57980,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_opt_String(self.subGroup, serializer);
     sse_encode_list_bridge_cell(self.subFolded, serializer);
     sse_encode_list_bridge_group_limit(self.limits, serializer);
+    sse_encode_opt_box_autoadd_bool(self.emptyGroups, serializer);
+    sse_encode_list_bridge_hidden_group(self.hidden, serializer);
   }
 
   @protected
@@ -59925,6 +59989,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_i_32(self.length, serializer);
     for (final item in self) {
       sse_encode_bridge_handoff_option(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_list_bridge_hidden_group(
+    List<BridgeHiddenGroup> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_bridge_hidden_group(item, serializer);
     }
   }
 

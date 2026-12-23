@@ -1508,6 +1508,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeHandoffState dco_decode_bridge_handoff_state(dynamic raw);
 
   @protected
+  BridgeHiddenGroup dco_decode_bridge_hidden_group(dynamic raw);
+
+  @protected
   BridgeHistory dco_decode_bridge_history(dynamic raw);
 
   @protected
@@ -2908,6 +2911,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<BridgeHandoffOption> dco_decode_list_bridge_handoff_option(dynamic raw);
+
+  @protected
+  List<BridgeHiddenGroup> dco_decode_list_bridge_hidden_group(dynamic raw);
 
   @protected
   List<BridgeHit> dco_decode_list_bridge_hit(dynamic raw);
@@ -5946,6 +5952,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  BridgeHiddenGroup sse_decode_bridge_hidden_group(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   BridgeHistory sse_decode_bridge_history(SseDeserializer deserializer);
 
   @protected
@@ -7842,6 +7853,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<BridgeHandoffOption> sse_decode_list_bridge_handoff_option(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<BridgeHiddenGroup> sse_decode_list_bridge_hidden_group(
     SseDeserializer deserializer,
   );
 
@@ -11821,6 +11837,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_bridge_hidden_group(
+    BridgeHiddenGroup self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_bridge_history(BridgeHistory self, SseSerializer serializer);
 
   @protected
@@ -14337,6 +14359,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_bridge_handoff_option(
     List<BridgeHandoffOption> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_bridge_hidden_group(
+    List<BridgeHiddenGroup> self,
     SseSerializer serializer,
   );
 
