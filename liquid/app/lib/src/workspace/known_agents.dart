@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
 
 import '../rust/api/automation.dart';
 import '../rust/api/comment.dart';
@@ -21,7 +21,19 @@ class KnownAgents(final LiquidWorkspace _workspace, final SessionState _session)
   var _loaded = false;
   var _disposed = false;
 
-  bool get neverReached => _loaded && value == null;
+  List<String> unknownIn(TextEditingValue written) {
+    if (!_loaded) return const [];
+    final known = [...?value?.agents.map((agent) => agent.name)];
+    final end = written.selection.isCollapsed ? written.selection.end : -1;
+    final before = end < 0 ? '' : written.text.substring(0, end);
+    return [
+      for (final name in mentionedNames(text: written.text))
+        if (!known.contains(name) &&
+            !(before.endsWith('@$name') &&
+                known.any((agent) => agent.startsWith(name))))
+          name,
+    ];
+  }
 
   BridgeKnownAgents? get value => _listed ?? _known;
 

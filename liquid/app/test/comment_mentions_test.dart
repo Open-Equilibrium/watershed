@@ -173,30 +173,43 @@ void main() {
     expect(kept(), ['reviewer']);
   });
 
-  testWidgets('a name is said to be unknown only while no agent of this '
-      'computer was ever known, and the comment is sent all the same', (
-    tester,
-  ) async {
+  testWidgets('the names nobody here has are said below the box, and the '
+      'comment is sent all the same', (tester) async {
     final kit = _Asking();
     await kit.open(tester, away: true);
-    final unknown = find.text(
-      'No agent called @builder is known on this computer',
-    );
-    await tester.enterText(_box, 'mail me@builder');
-    await tester.pumpAndSettle();
-    expect(find.textContaining('No agent called'), findsNothing);
-    await tester.enterText(_box, 'fix it, @builder');
-    await tester.pumpAndSettle();
-    expect(unknown, findsOneWidget);
+    Future<void> says(String written, String? names) async {
+      await tester.enterText(_box, written);
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining('No agent called'),
+        names == null ? findsNothing : findsOneWidget,
+        reason: written,
+      );
+      if (names == null) return;
+      final told = 'No agent called $names is known on this computer';
+      expect(find.text(told), findsOneWidget, reason: written);
+    }
+
+    await says('mail me@builder', null);
+    await says('fix it, @builder', '@builder');
     await kit.say(tester, '@builder fix the export');
     expect(kit.commentsOn(kit.ticket), hasLength(1));
-    expect(unknown, findsNothing);
+    expect(find.textContaining('No agent called'), findsNothing);
 
     await kit.session.addHost(null, kit.host);
     await tester.pumpAndSettle();
-    await tester.enterText(_box, '@nobody');
-    await tester.pumpAndSettle();
-    expect(find.textContaining('No agent called'), findsNothing);
+    await says('fix it, @builder', null);
+    await says('ask @bui', null);
+    await says('ask @bui now', '@bui');
+    await says('ask @bulider', '@bulider');
+    await says('@media and @media', '@media');
+    await says(
+      '@media, @builder, @bulider or @josé',
+      '@media, @bulider or @josé',
+    );
+    await kit.say(tester, '@bulider fix the export');
+    expect(kit.commentsOn(kit.ticket), hasLength(2));
+    expect(kit.sent, isEmpty);
   });
 
   testWidgets('a comment in any script is sent and asks the agent it names', (
@@ -204,12 +217,14 @@ void main() {
   ) async {
     final kit = _Asking();
     await kit.open(tester);
-    await kit.say(tester, 'สวัสดี@builder ช่วยแก้');
+    await kit.say(tester, 'जी@builder देखो');
     expect(kit.commentsOn(kit.ticket), hasLength(1));
     expect(kit.sent, isEmpty);
-    await kit.say(tester, 'जी @builder देखो');
-    expect(kit.commentsOn(kit.ticket), hasLength(2));
-    expect(kit.sent, hasLength(1));
+    for (final text in ['สวัสดี@builderช่วยแก้', '请@builder看']) {
+      kit.host.session.calls.clear();
+      await kit.say(tester, text);
+      expect(kit.sent, hasLength(1), reason: text);
+    }
   });
 
   testWidgets('a comment that names nobody, and an edited one, start nobody', (

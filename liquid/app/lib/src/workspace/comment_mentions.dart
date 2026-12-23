@@ -138,12 +138,14 @@ class const UnknownAgent({
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: .merge([known, text]),
     builder: (context, _) {
-      final name = known.neverReached ? mentionedName(text: text.text) : null;
-      if (name == null) return const SizedBox.shrink();
+      final names = [for (final name in known.unknownIn(text.value)) '@$name'];
+      if (names.isEmpty) return const SizedBox.shrink();
+      final last = names.removeLast();
+      final all = [if (names.isNotEmpty) names.join(', '), last].join(' or ');
       return Padding(
         padding: const .only(top: WsMetrics.space1),
         child: Text(
-          'No agent called @$name is known on this computer',
+          'No agent called $all is known on this computer',
           style: smallStyle(context.ws.textFaint),
         ),
       );

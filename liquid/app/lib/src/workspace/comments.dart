@@ -127,7 +127,9 @@ class PageComments(final WorkspaceState state, final String page)
   }
 
   Future<bool> add(String text, {String? to}) => _write(() async {
-    if (mentionedName(text: text) != null) await state.rowAgents?.known.save();
+    if (mentionedNames(text: text).isNotEmpty) {
+      await state.rowAgents?.known.save();
+    }
     if (state.unsaved.holds(page)) await state.unsaved.store(page);
     return state.edited(
       state.workspace.mention(page: page, text: text, answers: to),
