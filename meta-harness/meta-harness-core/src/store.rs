@@ -136,21 +136,7 @@ impl Store {
     }
 
     pub fn catalog(&self) -> Result<Catalog, String> {
-        let db = self.db();
-        let Current { blocks, sets, .. } = current(&db)?;
-        let values = values::load(&db)?;
-        let seen = server_tools::all(&db, &blocks, &values)?;
-        let limited = sets.as_ref().map(Sets::limited_servers).unwrap_or_default();
-        let mut direct = limited.clone();
-        direct.retain(|name, _| seen.get(name).is_some_and(|seen| seen.signs_in));
-        Ok(Catalog {
-            blocks,
-            values,
-            limited: limited.into_keys().collect(),
-            direct,
-            sets: sets.is_some(),
-            managed: tools::load(&db)?,
-        })
+        catalog(&self.db())
     }
 
     pub fn offered(&self) -> Result<Offered, String> {
@@ -267,13 +253,14 @@ impl Store {
         Ok(plan.report(base.revision, base.values, || BlockState::Pending))
     }
 
-    pub fn apply(
+    pub fn apply_placed(
         &self,
         workspace: &Follows,
         wanted: &Blocks,
         sets: Option<&Sets>,
         [overwrite, leave]: [&[Block]; 2],
         write: impl Fn(&Blocks) -> Result<(), String>,
+        placed: impl FnOnce(&Catalog) -> Managed,
     ) -> Result<ApplyReport, String> {
         desired::check(workspace, overwrite, leave)?;
         check_blocks(wanted)?;
@@ -315,6 +302,7 @@ impl Store {
                 write(&base.blocks)?;
                 self.set_reconciled(true);
             }
+            tools::save(&tx, &placed(&catalog(&tx)?))?;
             tx.commit().map_err(failed)?;
             return Ok(plan.report(base.revision, base.values, || BlockState::Applied));
         }
@@ -326,7 +314,10 @@ impl Store {
         let summary = format!("Apply the Workspace {}", workspace.name);
         let recorded = file(&tx, &client, &summary, &Proposed::Changes(changes))
             .and_then(|number| record(&tx, &client, number, base.revision, &plan.target, &write))
-            .and_then(|current| tx.commit().map_err(failed).map(|()| current));
+            .and_then(|current| {
+                tools::save(&tx, &placed(&catalog(&tx)?))?;
+                tx.commit().map_err(failed).map(|()| current)
+            });
         Ok(match self.settle(recorded, || write(&base.blocks)) {
             Ok(current) => plan.report(current.revision, current.values, || BlockState::Applied),
             Err(error) => plan.report(base.revision, base.values, || {
@@ -492,6 +483,23 @@ pub(crate) fn current(db: &Connection) -> Result<Current, String> {
         values: values::load(db)?.keys(&blocks),
         sets: followed_sets(db)?,
         blocks,
+    })
+}
+
+fn catalog(db: &Connection) -> Result<Catalog, String> {
+    let Current { blocks, sets, .. } = current(db)?;
+    let values = values::load(db)?;
+    let seen = server_tools::all(db, &blocks, &values)?;
+    let limited = sets.as_ref().map(Sets::limited_servers).unwrap_or_default();
+    let mut direct = limited.clone();
+    direct.retain(|name, _| seen.get(name).is_some_and(|seen| seen.signs_in));
+    Ok(Catalog {
+        blocks,
+        values,
+        limited: limited.into_keys().collect(),
+        direct,
+        sets: sets.is_some(),
+        managed: tools::load(db)?,
     })
 }
 

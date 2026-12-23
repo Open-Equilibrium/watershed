@@ -15,6 +15,36 @@ use crate::{
     calculation, chart, conversation, database, drawing, total,
 };
 
+#[cfg(test)]
+thread_local! {
+    pub(crate) static SCHEMAS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+fn fill_groups(
+    groups: &mut [database_query::Group],
+    fill: impl FnOnce(&mut Vec<database::Row>) -> Result<(), Error>,
+) -> Result<(), Error> {
+    let counts: Vec<usize> = groups.iter().map(|group| group.rows.len()).collect();
+    let mut rows: Vec<database::Row> = groups
+        .iter_mut()
+        .flat_map(|group| std::mem::take(&mut group.rows))
+        .collect();
+    if rows.is_empty() {
+        return Ok(());
+    }
+    fill(&mut rows)?;
+    let mut rows = rows.into_iter();
+    for (group, count) in groups.iter_mut().zip(counts) {
+        group.rows = rows.by_ref().take(count).collect();
+    }
+    Ok(())
+}
+
+fn also(uses: Vec<Used>, more: Vec<Used>) -> Vec<Used> {
+    let all: BTreeSet<Used> = uses.into_iter().chain(more).collect();
+    all.into_iter().collect()
+}
+
 impl<S: Store> Workspace<S> {
     pub fn areas(&mut self) -> Result<Vec<Area>, Error> {
         let doc = self.doc(&Document::Workspace)?;
@@ -127,6 +157,8 @@ impl<S: Store> Workspace<S> {
         let Some(name) = self.table_name(table)? else {
             return Ok(None);
         };
+        #[cfg(test)]
+        SCHEMAS.set(SCHEMAS.get() + 1);
         let Some(read) = self.table_setup(table)? else {
             return Ok(None);
         };
@@ -196,17 +228,7 @@ impl<S: Store> Workspace<S> {
         if formulas.is_empty() {
             return Ok(Vec::new());
         }
-        let query = database_query::RowQuery {
-            sorts: Vec::new(),
-            filters: Vec::new(),
-            unit: database_query::GroupUnit::default(),
-            within: None,
-            start: 0,
-            limit: usize::MAX,
-            search: None,
-            totals: Vec::new(),
-        };
-        let rows = self.rows(table, &query)?.rows;
+        let (rows, _) = self.columns(table, &formulas)?;
         Ok(formulas
             .into_iter()
             .filter_map(|field| {
@@ -279,14 +301,18 @@ impl<S: Store> Workspace<S> {
         if self.needs_filled(table, &database, query)? {
             return self.formula_page(table, &database, query);
         }
+        let filled = self.totals_filled(table, &database, &query.totals)?;
         let (_, index) = self.table_index(table)?;
         let mut rows = database_query::rows(index, &database, query)?;
-        rows.uses = self.fill_rows(table, &mut rows.rows)?;
-        if !query.totals.is_empty() {
-            let all = self.all_rows(table, &database, query, true)?;
-            rows.totals = crate::total::compute(&all.rows, &database.fields, &query.totals);
-            rows.uses = all.uses;
+        let mut uses = Vec::new();
+        if filled {
+            let (all, used) = self.formula_rows(table, &database, query, None)?;
+            rows.totals = total::compute(&all, &database.fields, &query.totals);
+            uses = used;
+        } else if !query.totals.is_empty() {
+            rows.totals = database_query::totals(index, &database, query);
         }
+        rows.uses = also(uses, self.fill_rows(table, &mut rows.rows)?);
         Ok(rows)
     }
 
@@ -312,28 +338,34 @@ impl<S: Store> Workspace<S> {
     ) -> Result<database_query::Groups, Error> {
         let database = self.database(table)?.ok_or(Error::NotFound)?;
         let query = &database_query::checked(&database, query)?;
-        let computed = self.needs_filled(table, &database, query)?
+        let by_formula = self.needs_filled(table, &database, query)?
             || database_query::is_formula(&database, field);
-        if computed || !query.totals.is_empty() {
-            let (rows, uses) = if computed {
-                self.formula_rows(table, &database, query)?
-            } else {
-                let all = self.all_rows(table, &database, query, query.limit > 0)?;
-                (all.rows, all.uses)
-            };
-            let groups = database_query::groups(&database, query, field, rows)?;
+        if by_formula || self.totals_filled(table, &database, &query.totals)? {
+            let mut query = query.clone();
+            if !by_formula && query.limit == 0 {
+                query.sorts.clear();
+            }
+            let (rows, mut uses) = self.formula_rows(table, &database, &query, Some(field))?;
+            let mut groups = database_query::groups(&database, &query, field, rows)?;
+            fill_groups(&mut groups, |rows| {
+                if query.limit == usize::MAX {
+                    return self.link_names(table, rows);
+                }
+                let (whole, used) = self.whole_rows(table, &database, rows)?;
+                *rows = whole;
+                uses = also(std::mem::take(&mut uses), used);
+                Ok(())
+            })?;
             return Ok(database_query::Groups { groups, uses });
         }
         let (_, index) = self.table_index(table)?;
         let mut groups = database_query::indexed_groups(index, &database, query, field)?;
-        let mut uses = BTreeSet::new();
-        for group in &mut groups {
-            uses.extend(self.fill_rows(table, &mut group.rows)?);
-        }
-        Ok(database_query::Groups {
-            groups,
-            uses: uses.into_iter().collect(),
-        })
+        let mut uses = Vec::new();
+        fill_groups(&mut groups, |rows| {
+            uses = self.fill_rows(table, rows)?;
+            Ok(())
+        })?;
+        Ok(database_query::Groups { groups, uses })
     }
 
     fn table_fields(&mut self, table: &BlockId) -> Result<Vec<Field>, Error> {
@@ -347,7 +379,7 @@ impl<S: Store> Workspace<S> {
         table: &BlockId,
         rows: &mut [database::Row],
     ) -> Result<Vec<Used>, Error> {
-        let uses = calculation::fill(self, table, rows)?;
+        let uses = calculation::fill(self, table, rows, None)?;
         self.link_names(table, rows)?;
         Ok(uses)
     }
@@ -360,30 +392,36 @@ impl<S: Store> Workspace<S> {
         let Some(database) = self.database(table)? else {
             return Ok(());
         };
-        let mut names: HashMap<BlockId, HashMap<RowId, LinkedRow>> = HashMap::new();
         for field in database
             .fields
             .iter()
             .filter(|field| field.kind == FieldKind::Link)
         {
-            let linked = |row: &database::Row| matches!(row.cell(&field.id), Some(Cell::Links(_)));
-            if !rows.iter().any(linked) {
+            let unnamed = |row: &database::Row| row.links.iter().all(|(id, _)| *id != field.id);
+            let linked: Vec<RowId> = rows
+                .iter()
+                .filter(|row| unnamed(row))
+                .filter_map(|row| match row.cell(&field.id) {
+                    Some(Cell::Links(linked)) => Some(linked),
+                    _ => None,
+                })
+                .flatten()
+                .cloned()
+                .collect();
+            if linked.is_empty() {
                 continue;
             }
-            if let Some(target) = &field.link
-                && !names.contains_key(target)
-            {
-                let found = self.row_names(target)?;
-                names.insert(target.clone(), found);
-            }
-            let known = field.link.as_ref().and_then(|target| names.get(target));
-            for row in rows.iter_mut() {
+            let known = match &field.link {
+                Some(target) => self.row_names(target, Some(&linked))?,
+                None => HashMap::new(),
+            };
+            for row in rows.iter_mut().filter(|row| unnamed(row)) {
                 let Some(Cell::Links(linked)) = row.cell(&field.id).cloned() else {
                     continue;
                 };
                 let shown: Vec<LinkedRow> = linked
                     .iter()
-                    .filter_map(|id| known?.get(id).cloned())
+                    .filter_map(|id| known.get(id).cloned())
                     .collect();
                 row.cells
                     .retain(|(id, _)| *id != field.id || !shown.is_empty());
@@ -399,6 +437,7 @@ impl<S: Store> Workspace<S> {
     pub(crate) fn row_names(
         &mut self,
         table: &BlockId,
+        rows: Option<&[RowId]>,
     ) -> Result<HashMap<RowId, LinkedRow>, Error> {
         let Some(database) = self.database(table)? else {
             return Ok(HashMap::new());
@@ -411,19 +450,13 @@ impl<S: Store> Workspace<S> {
         let shown = |row: &database::Row, field: Option<&Field>| {
             field.and_then(|field| Some(row.cell(&field.id)?.text(field)))
         };
-        let all = database_query::RowQuery {
-            sorts: Vec::new(),
-            filters: Vec::new(),
-            unit: database_query::GroupUnit::default(),
-            within: None,
-            start: 0,
-            limit: usize::MAX,
-            search: None,
-            totals: Vec::new(),
-        };
+        let read: Vec<&FieldId> = title
+            .iter()
+            .chain(&numbered)
+            .map(|field| &field.id)
+            .collect();
         let (_, index) = self.database_index(table)?;
-        let rows = database_query::rows(index, &database, &all)?.rows;
-        Ok(rows
+        Ok(database_query::search_rows(index, &read, rows)
             .into_iter()
             .map(|row| {
                 let linked = LinkedRow {
@@ -444,7 +477,29 @@ impl<S: Store> Workspace<S> {
         query: &database_query::RowQuery,
     ) -> Result<bool, Error> {
         Ok(database_query::by_formula(database, query)
-            || self.asks_for_gone_links(table, database, &query.filters)?)
+            || self.gone_links(table, database_query::asked_links(database, &query.filters))?)
+    }
+
+    fn totals_filled(
+        &mut self,
+        table: &BlockId,
+        database: &Database,
+        totals: &[total::FieldTotal],
+    ) -> Result<bool, Error> {
+        Ok(total::over_formula(database, totals)
+            || self.gone_links(table, total::links(database, totals))?)
+    }
+
+    pub(crate) fn columns(
+        &mut self,
+        table: &BlockId,
+        fields: &[FieldId],
+    ) -> Result<(Vec<database::Row>, Vec<Used>), Error> {
+        let (_, index) = self.table_index(table)?;
+        let fields_read: Vec<&FieldId> = fields.iter().collect();
+        let mut rows = database_query::search_rows(index, &fields_read, None);
+        let uses = calculation::fill(self, table, &mut rows, Some(fields))?;
+        Ok((rows, uses))
     }
 
     fn formula_rows(
@@ -452,15 +507,37 @@ impl<S: Store> Workspace<S> {
         table: &BlockId,
         database: &Database,
         query: &database_query::RowQuery,
+        grouped: Option<&FieldId>,
     ) -> Result<(Vec<database::Row>, Vec<Used>), Error> {
-        let mut stored = query.clone();
-        stored
-            .filters
+        let mut read = total::fields(&query.totals);
+        read.extend(database_query::compared(query).chain(grouped).cloned());
+        let read: Vec<FieldId> = database
+            .fields
+            .iter()
+            .map(|field| &field.id)
+            .filter(|field| query.limit == usize::MAX || read.contains(field))
+            .cloned()
+            .collect();
+        let mut all = database_query::RowQuery {
+            sorts: Vec::new(),
+            ..query.clone()
+        };
+        all.filters
             .retain(|filter| !database_query::asks_for_links(database, filter));
-        let all = self.all_rows(table, database, &stored, false)?;
+        let (_, index) = self.database_index(table)?;
+        let mut rows = database_query::columns(index, database, &all, &read);
+        let uses = calculation::fill(self, table, &mut rows, Some(&read))?;
+        let asked = database_query::asked_links(database, &query.filters);
+        if asked
+            .chain(total::links(database, &query.totals))
+            .next()
+            .is_some()
+        {
+            self.link_names(table, &mut rows)?;
+        }
         Ok((
-            database_query::matching(database, query, all.rows.into_iter()),
-            all.uses,
+            database_query::matching(database, query, rows.into_iter()),
+            uses,
         ))
     }
 
@@ -470,22 +547,46 @@ impl<S: Store> Workspace<S> {
         database: &Database,
         query: &database_query::RowQuery,
     ) -> Result<database_query::Rows, Error> {
-        let (rows, uses) = self.formula_rows(table, database, query)?;
-        let totals = if query.totals.is_empty() {
-            Vec::new()
-        } else {
-            total::compute(&rows, &database.fields, &query.totals)
-        };
+        let (mut rows, uses) = self.formula_rows(table, database, query, None)?;
+        let (count, totals) = (
+            rows.len(),
+            total::compute(&rows, &database.fields, &query.totals),
+        );
+        if query.limit == usize::MAX {
+            rows.drain(..count.min(query.start));
+            self.link_names(table, &mut rows)?;
+            return Ok(database_query::Rows {
+                count,
+                rows,
+                totals,
+                uses,
+            });
+        }
+        let window = count.min(query.start)..count.min(query.start.saturating_add(query.limit));
+        let (shown, of_shown) = self.whole_rows(table, database, &rows[window])?;
         Ok(database_query::Rows {
-            count: rows.len(),
-            rows: rows
-                .into_iter()
-                .skip(query.start)
-                .take(query.limit)
-                .collect(),
+            count,
+            rows: shown,
             totals,
-            uses,
+            uses: also(uses, of_shown),
         })
+    }
+
+    fn whole_rows(
+        &mut self,
+        table: &BlockId,
+        database: &Database,
+        rows: &[database::Row],
+    ) -> Result<(Vec<database::Row>, Vec<Used>), Error> {
+        let ids: Vec<RowId> = rows.iter().map(|row| row.id.clone()).collect();
+        let live: Vec<&FieldId> = database.fields.iter().map(|field| &field.id).collect();
+        let (_, index) = self.database_index(table)?;
+        let mut whole = database_query::search_rows(index, &live, Some(&ids));
+        let uses = self.fill_rows(table, &mut whole)?;
+        let whole: HashMap<&RowId, &database::Row> =
+            whole.iter().map(|row| (&row.id, row)).collect();
+        let shown = ids.iter().filter_map(|id| whole.get(id).copied().cloned());
+        Ok((shown.collect(), uses))
     }
 
     pub(crate) fn all_rows(

@@ -48,6 +48,7 @@ mod joined_query;
 mod link_index;
 mod liquid_template;
 mod markdown;
+mod markdown_growing;
 mod mcp_value;
 mod model;
 mod mutation;
@@ -183,6 +184,7 @@ pub use markdown::{
     copy as markdown_of, images as markdown_images, parse as parse_markdown,
     paste as pasted_markdown,
 };
+pub use markdown_growing::{GrowingMarkdown, MarkdownPatch};
 pub use model::{
     Area, BlockKind, Code, GRID_COLUMNS, MAX_TILE_ROWS, PageEntry, TableEntry, Tile, View,
 };
@@ -196,6 +198,7 @@ pub use proposal::{FromTemplate, Proposal, Under};
 pub use repository_link::{GithubView, github_view};
 pub use review::{
     CodeReview, Pending, ReviewMarks, ReviewState, by_agent, reverting, reviewable, settled,
+    targets,
 };
 pub use revision::{Entry, EntryQuery, SAVE_POINT_GAP_MS, TYPING_PAUSE_MS, Version};
 pub use revision_changes::{ObjectChange, VersionMarks};

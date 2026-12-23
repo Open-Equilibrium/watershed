@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/history.dart';
@@ -91,6 +93,23 @@ Future<ReviewedKit> _reviewedTwoViews(WidgetTester tester) async {
 }
 
 void main() {
+  testWidgets('a burst of changes to review reads the marks once more', (
+    tester,
+  ) async {
+    final kit = ReviewedKit();
+    await kit.show(tester, [TablePart(expenses)]);
+    final held = kit.core.holds['review_marks'] = Completer();
+    kit.core.calls.clear();
+    for (var amount = 91; amount <= 96; amount++) {
+      kit.amount('r1', '$amount');
+      await tester.pump();
+    }
+    expect(kit.core.called('review_marks'), hasLength(1));
+    held.complete();
+    await tester.pumpAndSettle();
+    expect(kit.core.called('review_marks'), hasLength(2));
+  });
+
   testWidgets('an agent’s changes are marked on the Page, stepped through on '
       'the review bar and kept', (tester) async {
     final kit = ReviewedKit();

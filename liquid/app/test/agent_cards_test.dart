@@ -302,6 +302,16 @@ void main() {
     );
   });
 
+  testWidgets('starting asks every App for its draft and runs none', (
+    tester,
+  ) async {
+    final chat = await _chat(tester, before: (core) => core.drafts(_thread));
+    expectOne(find.text('Apply as v2'));
+    final asked = chat.core.asked.map((query) => query.kind);
+    expect(asked, contains(BridgeQueryKind.appDraft));
+    expect(asked, isNot(contains(BridgeQueryKind.app)));
+  });
+
   testWidgets(
     'Discard asks in the shared dialog, and Apply as v2 applies the draft as the next version',
     (tester) async {

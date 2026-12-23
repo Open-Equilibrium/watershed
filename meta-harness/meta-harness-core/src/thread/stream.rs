@@ -1,17 +1,17 @@
 use std::collections::HashMap;
 
 use serde_json::Value;
+use tokio::time::Instant;
 
 use super::activity::{activity, may_change};
-use super::queue::position;
 use super::record::{
     at, attached as attached_to, describe, duration, ended, status_of, text_of, turn_of, turns,
     usage_of,
 };
 use super::requests::pending;
 use super::setup::stopped_setup;
-use super::{ChatItem, Snapshot, State, ThreadActivity, ThreadEvent};
-use crate::event::{AgentEvent, ItemDetail, ItemId, RequestId, TurnId};
+use super::{ChatItem, Snapshot, State, ThreadActivity, ThreadEvent, Turn};
+use crate::event::{AgentEvent, ItemDetail, ItemId, PendingRequest, RequestId, TurnId};
 use crate::t3::{Change, Projection};
 use crate::util::json_size;
 
@@ -26,6 +26,7 @@ pub(super) fn restore(state: &mut State, snapshot: &mut Value) {
     state.projection = Projection::from_snapshot(snapshot["projection"].take());
     state.sequence = snapshot["snapshotSequence"].as_u64().unwrap_or_default();
     state.subscribers.clear();
+    state.told = None;
     state.metadata += 1;
     state.around.return_compaction();
     state.around.weigh(&state.projection);
@@ -81,23 +82,76 @@ fn changed(state: &mut State, change: Change) {
         Change::Message(_) | Change::Grown { .. } => state.around.holds_setup(),
         Change::Checkpoint => false,
     };
-    let mut events = translate(state, change);
+    let turns = match &change {
+        Change::Run(_) | Change::Message(true) => changed_turns(state, false),
+        Change::Checkpoint => changed_turns(state, true),
+        Change::TurnItem(update) if stopped_setup(&state.projection.turn_items[update.index]) => {
+            changed_turns(state, false)
+        }
+        _ => None,
+    };
+    let mut events: Vec<_> = turns.into_iter().collect();
+    events.extend(translate(state, change));
     if recheck {
         events.extend(reconsider(state));
     }
-    tell(state, &events);
+    tell(state, events);
+}
+
+fn changed_turns(state: &mut State, always: bool) -> Option<AgentEvent> {
+    if !followed(state, Instant::now()) {
+        return None;
+    }
+    let now = turns(&state.projection);
+    let told = &mut state.told.as_mut()?.turns;
+    let known: HashMap<u64, &Turn> = told.iter().map(|turn| (turn.number, turn)).collect();
+    let changed: Vec<_> = now
+        .iter()
+        .filter(|turn| known.get(&turn.number) != Some(turn))
+        .cloned()
+        .collect();
+    let added = changed
+        .iter()
+        .map(|turn| turn.number)
+        .filter(|number| !known.contains_key(number));
+    let order = (!told
+        .iter()
+        .map(|turn| turn.number)
+        .chain(added)
+        .eq(now.iter().map(|turn| turn.number)))
+    .then(|| now.iter().map(|turn| turn.number).collect());
+    let tells = always || order.is_some() || !changed.is_empty();
+    *told = now;
+    tells.then_some(AgentEvent::TurnsChanged {
+        turns: changed,
+        order,
+    })
+}
+
+pub(super) fn followed(state: &mut State, now: Instant) -> bool {
+    state
+        .subscribers
+        .retain(|subscriber| !subscriber.is_closed());
+    if state.subscribers.is_empty() && !state.watch.needed(now) {
+        state.told = None;
+    }
+    state.told.is_some()
 }
 
 pub(super) fn refresh(state: &mut State) {
-    let events: Vec<AgentEvent> = reconsider(state).into_iter().collect();
-    tell(state, &events);
+    let events = reconsider(state).into_iter().collect();
+    tell(state, events);
 }
 
 fn reconsider(state: &mut State) -> Option<AgentEvent> {
     state.around.weigh(&state.projection);
-    if state.subscribers.is_empty() {
+    if !followed(state, Instant::now()) {
         return None;
     }
+    activity_news(state)
+}
+
+fn activity_news(state: &mut State) -> Option<AgentEvent> {
     update_activity(state).then(|| AgentEvent::ActivityChanged {
         activity: Box::new(state.activity.clone()),
     })
@@ -126,15 +180,15 @@ fn update_activity(state: &mut State) -> bool {
     changed
 }
 
-fn tell(state: &mut State, events: &[AgentEvent]) {
-    if state.subscribers.is_empty() {
+fn tell(state: &mut State, events: Vec<AgentEvent>) {
+    if events.is_empty() || !followed(state, Instant::now()) {
         return;
     }
     let sequence = state.sequence;
-    let events = events.iter().cloned().map(|event| {
-        let told = ThreadEvent { sequence, event };
-        let bytes = json_size(&told);
-        (told, bytes)
+    let events = events.into_iter().map(|event| {
+        let event = ThreadEvent { sequence, event };
+        let bytes = json_size(&event);
+        (event, bytes)
     });
     let events: Vec<_> = events.collect();
     state.subscribers.retain(|subscriber| {
@@ -144,25 +198,25 @@ fn tell(state: &mut State, events: &[AgentEvent]) {
         }
         keeps_up
     });
+    if let Some(told) = &mut state.told {
+        events
+            .into_iter()
+            .for_each(|(event, bytes)| told.record(event, bytes));
+    }
 }
 
 fn translate(state: &mut State, change: Change) -> Vec<AgentEvent> {
     match change {
         Change::Run(update) => {
             let payload = &state.projection.runs[update.index];
-            let before = update.before;
             let turn = TurnId(payload["ordinal"].as_u64().unwrap_or_default());
-            let was = before.as_ref().and_then(|run| run["status"].as_str());
+            let was = update
+                .before
+                .as_ref()
+                .and_then(|run| run["status"].as_str());
             let status = payload["status"].as_str();
             if was == status {
-                let moved = status == Some("queued")
-                    && before
-                        .as_ref()
-                        .is_some_and(|run| position(run) != position(payload));
-                return moved
-                    .then_some(AgentEvent::TurnsChanged)
-                    .into_iter()
-                    .collect();
+                return Vec::new();
             }
             match status {
                 Some("starting" | "running")
@@ -179,7 +233,7 @@ fn translate(state: &mut State, change: Change) -> Vec<AgentEvent> {
                     checkpoint: Some(turn.0.to_string()),
                 }],
                 Some("rolled_back") => vec![AgentEvent::RolledBack],
-                _ => vec![AgentEvent::TurnsChanged],
+                _ => Vec::new(),
             }
         }
         Change::TurnItem(update) => {
@@ -202,7 +256,6 @@ fn translate(state: &mut State, change: Change) -> Vec<AgentEvent> {
                 return left
                     .then_some(AgentEvent::RolledBack)
                     .into_iter()
-                    .chain(stopped_setup(payload).then_some(AgentEvent::TurnsChanged))
                     .chain(request)
                     .collect();
             };
@@ -263,7 +316,6 @@ fn translate(state: &mut State, change: Change) -> Vec<AgentEvent> {
                     attached,
                 });
             }
-            events.extend(stopped_setup(payload).then_some(AgentEvent::TurnsChanged));
             events.extend(request);
             events
         }
@@ -290,7 +342,6 @@ fn translate(state: &mut State, change: Change) -> Vec<AgentEvent> {
                 _ => Vec::new(),
             }
         }
-        Change::Checkpoint => vec![AgentEvent::TurnsChanged],
         Change::RuntimeRequest(update) => {
             let payload = &state.projection.runtime_requests[update.index];
             let before = update.before;
@@ -313,15 +364,25 @@ fn translate(state: &mut State, change: Change) -> Vec<AgentEvent> {
                 Vec::new()
             }
         }
-        Change::Message(true) => vec![AgentEvent::TurnsChanged],
         Change::Thread => vec![AgentEvent::ThreadChanged],
-        Change::Message(false) | Change::Grown { .. } | Change::Other => Vec::new(),
+        Change::Checkpoint | Change::Message(_) | Change::Grown { .. } | Change::Other => {
+            Vec::new()
+        }
     }
+}
+
+pub(super) fn requests(projection: &Projection) -> Vec<PendingRequest> {
+    projection
+        .turn_items
+        .iter()
+        .filter_map(|item| pending(projection, item))
+        .collect()
 }
 
 pub(super) fn snapshot(state: &mut State) -> Snapshot {
     let sequence = state.sequence;
-    update_activity(state);
+    let news = activity_news(state).into_iter().collect();
+    tell(state, news);
     let State {
         projection,
         items,
@@ -356,14 +417,11 @@ pub(super) fn snapshot(state: &mut State) -> Snapshot {
         sequence,
         turns: turns(projection),
         transcript,
-        requests: projection
-            .turn_items
-            .iter()
-            .filter_map(|item| pending(projection, item))
-            .collect(),
+        requests: requests(projection),
         handoff: serde_json::from_value(projection.thread["handoff"].clone()).ok(),
         tools: None,
         instructions: Vec::new(),
         activity: state.activity.clone(),
+        point: None,
     }
 }

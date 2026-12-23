@@ -335,6 +335,9 @@ impl<'a> Asked<'a> {
                 let summary = workspace.app_summary(&self.page()?, &self.block()?)?;
                 answer.app = Some(summary.mirror());
             }
+            Kind::AppDraft => {
+                answer.app = workspace.agent_draft(&self.block()?)?.map(Mirror::mirror);
+            }
             Kind::Roles => (answer.count, answer.roles) = self.part(workspace.roles()?),
             Kind::Proposals => {
                 for proposal in workspace.proposals()? {

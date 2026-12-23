@@ -1,15 +1,18 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicU64, Ordering};
 
+use automerge::iter::{DocItem, DocObjItem, MapRangeItem};
 use automerge::transaction::Transactable;
-use automerge::{AutoCommit, ObjId, ObjType, ReadDoc, ScalarValue, Value};
+use automerge::{
+    AutoCommit, ObjId, ObjType, ReadDoc, ScalarValue, ScalarValueRef, Value, ValueRef,
+};
 use serde::{Deserialize, Serialize};
 
 use crate::model::{self, BLOCKS, KIND, NAME, SORT, WRITTEN};
 use crate::numbering::{self, GIVEN, NUMBER, PREFIX};
 use crate::shown_id::{self, MAX_NUMBER, NumberedId};
 use crate::template::{Kept, Names};
-use crate::values::{self, Shape};
+use crate::values::{self, Held, Shape};
 use crate::{BlockId, Cell, Error, FieldId, FieldKind, OptionId, Place, RowId};
 
 const DATABASE: &str = "database";
@@ -195,14 +198,16 @@ impl Row {
     }
 
     pub(crate) fn number(&self, field: &FieldId) -> Option<f64> {
-        match self.cell(field) {
-            Some(Cell::Number(number)) => Some(*number),
-            Some(_) => None,
-            None => match self.computed(field)? {
-                crate::Value::Number(number) => Some(*number),
-                _ => None,
-            },
+        number(self.cell(field), self.computed(field))
+    }
+}
+
+pub(crate) fn number(cell: Option<&Cell>, computed: Option<&crate::Value>) -> Option<f64> {
+    match (cell, computed) {
+        (Some(Cell::Number(number)), _) | (None, Some(crate::Value::Number(number))) => {
+            Some(*number)
         }
+        _ => None,
     }
 }
 
@@ -233,12 +238,8 @@ impl Index {
         let shapes = shapes(doc, &map(doc, &entry, FIELDS)?);
         let rows_map = map(doc, &entry, ROWS)?;
         let number_key = numbering::number_key(doc, &entry);
-        let rows = model::sorted_in(doc, &rows_map)
-            .into_iter()
-            .map(|row| Indexed::read(doc, &rows_map, &row, &shapes, &number_key))
-            .collect();
         let mut index = Self {
-            rows,
+            rows: Walk::rows(doc, &rows_map, &shapes, &number_key),
             positions: HashMap::new(),
             stamp: stamp(),
             ids: Vec::new(),
@@ -441,6 +442,141 @@ impl Index {
     }
 }
 
+#[cfg(test)]
+thread_local! {
+    pub(crate) static ROWS_SOUGHT: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+#[derive(Clone)]
+enum Part {
+    Rows,
+    Row(usize),
+    Cells(usize),
+    Values(usize, String),
+}
+
+struct Walk<'a> {
+    doc: &'a AutoCommit,
+    shapes: &'a HashMap<String, Shape>,
+    parts: HashMap<ObjId, Part>,
+    rows: Vec<(model::Entry, Cells)>,
+}
+
+impl<'a> Walk<'a> {
+    fn rows(
+        doc: &'a AutoCommit,
+        rows: &ObjId,
+        shapes: &'a HashMap<String, Shape>,
+        number_key: &str,
+    ) -> Vec<Indexed> {
+        let mut walk = Self {
+            doc,
+            shapes,
+            parts: HashMap::from([(rows.clone(), Part::Rows)]),
+            rows: Vec::new(),
+        };
+        let mut within = None;
+        for DocObjItem { obj, item } in doc.iter_at(rows, None) {
+            if within.as_ref().is_none_or(|(known, _)| *known != obj) {
+                let part = walk.part(&obj);
+                within = Some((obj, part));
+            }
+            match (within.as_ref().and_then(|(_, part)| part.as_ref()), item) {
+                (Some(Part::Values(row, field)), DocItem::List(item)) => {
+                    values::add(&mut walk.rows[*row].1.held, field, &item);
+                }
+                (Some(part), DocItem::Map(item)) => {
+                    if let Some((obj, _)) = &within {
+                        walk.entry(obj, part, &item);
+                    }
+                }
+                _ => {}
+            }
+        }
+        let mut rows: Vec<Indexed> = walk
+            .rows
+            .into_iter()
+            .filter(|(row, _)| row.is_live())
+            .map(|(row, cells)| Indexed::of(&row, cells.read(shapes), number_key))
+            .collect();
+        rows.sort_by(|one, other| (&one.sort, &one.id).cmp(&(&other.sort, &other.id)));
+        rows
+    }
+
+    fn part(&self, obj: &ObjId) -> Option<Part> {
+        let part = self.parts.get(obj)?;
+        match part {
+            Part::Cells(row) if !self.rows[*row].0.is_live() => None,
+            part => Some(part.clone()),
+        }
+    }
+
+    fn entry(&mut self, obj: &ObjId, part: &Part, item: &MapRangeItem<'a>) {
+        match part {
+            Part::Rows if matches!(item.value, ValueRef::Object(ObjType::Map)) => {
+                self.parts.insert(item.id(), Part::Row(self.rows.len()));
+                self.rows
+                    .push((model::Entry::new(&item.key), Cells::default()));
+            }
+            Part::Row(row) if item.key == CELLS => {
+                if matches!(item.value, ValueRef::Object(_)) {
+                    self.parts.insert(item.id(), Part::Cells(*row));
+                }
+            }
+            Part::Row(row) => self.rows[*row].0.take(&item.key, &item.value),
+            Part::Cells(row) => {
+                let listed = matches!(item.value, ValueRef::Object(ObjType::List));
+                if listed && self.shapes.get(&*item.key).is_some_and(Shape::holds_values) {
+                    let values = Part::Values(*row, item.key.to_string());
+                    self.parts.insert(item.id(), values);
+                } else {
+                    self.rows[*row].1.take(self.doc, obj, self.shapes, item);
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+#[derive(Default)]
+struct Cells {
+    read: HashMap<String, Cell>,
+    held: Vec<Held>,
+}
+
+impl Cells {
+    fn take(
+        &mut self,
+        doc: &AutoCommit,
+        cells: &ObjId,
+        shapes: &HashMap<String, Shape>,
+        item: &MapRangeItem<'_>,
+    ) {
+        let field = values::field_of(&item.key);
+        let Some(shape) = shapes.get(field) else {
+            return;
+        };
+        if shape.holds_values() {
+            values::hold(doc, cells, item, &mut self.held);
+        } else if field == item.key
+            && let Some(cell) = cell(doc, shape.kind, item)
+        {
+            self.read.insert(field.to_string(), cell);
+        }
+    }
+
+    fn read(mut self, shapes: &HashMap<String, Shape>) -> HashMap<String, Cell> {
+        for held in self.held {
+            let field = held.field().to_owned();
+            let cell = held.cell(&shapes[&field]);
+            if cell != Cell::Empty {
+                self.read.insert(field, cell);
+            }
+        }
+        self.read
+    }
+}
+
 impl Indexed {
     fn read(
         doc: &AutoCommit,
@@ -449,9 +585,13 @@ impl Indexed {
         shapes: &HashMap<String, Shape>,
         number_key: &str,
     ) -> Self {
+        Self::of(row, cells(doc, rows, &row.id, shapes), number_key)
+    }
+
+    fn of(row: &model::Entry, cells: HashMap<String, Cell>, number_key: &str) -> Self {
         Self {
             sort: row.sort().unwrap_or_default().to_string(),
-            cells: cells(doc, rows, &row.id, shapes),
+            cells,
             id: RowId::stored(&row.id),
             number: row
                 .get(number_key)
@@ -1729,65 +1869,45 @@ fn cells(
     row: &str,
     shapes: &HashMap<String, Shape>,
 ) -> HashMap<String, Cell> {
+    #[cfg(test)]
+    ROWS_SOUGHT.with(|count| count.set(count.get() + 1));
     let Some(cells) = model::child(doc, rows, row).and_then(|row| model::child(doc, &row, CELLS))
     else {
         return HashMap::new();
     };
-    let mut read = HashMap::new();
-    let mut held = Vec::new();
+    let mut found = Cells::default();
     for item in doc.map_range(&cells, ..) {
-        let Some(shape) = shapes.get(values::field_of(&item.key)) else {
-            continue;
-        };
-        let (key, id, conflict) = (item.key.to_string(), item.id(), item.conflict);
-        let value = item.value.into_value();
-        if !shape.holds_values() && key.contains('/') {
-            continue;
+        found.take(doc, &cells, shapes, &item);
+    }
+    found.read(shapes)
+}
+
+fn cell(doc: &AutoCommit, kind: FieldKind, item: &MapRangeItem<'_>) -> Option<Cell> {
+    Some(match (kind, &item.value) {
+        (FieldKind::File, ValueRef::Object(ObjType::List)) => {
+            let files: Vec<_> = doc
+                .list_range(item.id(), ..MAX_FILES)
+                .filter(|item| matches!(item.value, ValueRef::Object(ObjType::Map)))
+                .filter_map(|item| model::file(doc, &item.id()))
+                .collect();
+            return (!files.is_empty()).then_some(Cell::Files(files));
         }
-        if shape.holds_values() {
-            values::hold(doc, &cells, &key, &value, &id, conflict, &mut held);
-            continue;
-        }
-        let value = match value {
-            Value::Scalar(value) => value,
-            Value::Object(ObjType::List) if shape.kind == FieldKind::File => {
-                let files: Vec<_> = (0..doc.length(&id).min(MAX_FILES))
-                    .filter_map(|at| match doc.get(&id, at) {
-                        Ok(Some((Value::Object(ObjType::Map), entry))) => model::file(doc, &entry),
-                        _ => None,
-                    })
-                    .collect();
-                if !files.is_empty() {
-                    read.insert(key, Cell::Files(files));
-                }
-                continue;
-            }
-            Value::Object(_) => continue,
-        };
-        let cell = match (shape.kind, value.as_ref()) {
-            (FieldKind::Text, ScalarValue::Str(text)) => Cell::Text(text.to_string()),
-            (FieldKind::Number, ScalarValue::F64(number)) => Cell::Number(*number),
-            (FieldKind::Date, ScalarValue::Str(date)) if valid_date(date) => {
+        (kind, ValueRef::Scalar(value)) => match (kind, value) {
+            (FieldKind::Text, ScalarValueRef::Str(text)) => Cell::Text(text.to_string()),
+            (FieldKind::Number, ScalarValueRef::F64(number)) => Cell::Number(*number),
+            (FieldKind::Date, ScalarValueRef::Str(date)) if valid_date(date) => {
                 Cell::Date(date.to_string())
             }
-            (FieldKind::Checkbox, ScalarValue::Boolean(ticked)) => Cell::Checkbox(*ticked),
-            (FieldKind::Agent, ScalarValue::Str(stored)) => match serde_json::from_str(stored) {
-                Ok(worker) => Cell::Agent(worker),
-                Err(_) => continue,
-            },
-            (FieldKind::Number | FieldKind::Date | FieldKind::Checkbox, ScalarValue::Str(text)) => {
-                Cell::Text(text.to_string())
+            (FieldKind::Checkbox, ScalarValueRef::Boolean(ticked)) => Cell::Checkbox(*ticked),
+            (FieldKind::Agent, ScalarValueRef::Str(stored)) => {
+                Cell::Agent(serde_json::from_str(stored).ok()?)
             }
-            _ => continue,
-        };
-        read.insert(key, cell);
-    }
-    for held in held {
-        let field = held.field().to_owned();
-        let cell = held.cell(&shapes[&field]);
-        if cell != Cell::Empty {
-            read.insert(field, cell);
-        }
-    }
-    read
+            (
+                FieldKind::Number | FieldKind::Date | FieldKind::Checkbox,
+                ScalarValueRef::Str(text),
+            ) => Cell::Text(text.to_string()),
+            _ => return None,
+        },
+        _ => return None,
+    })
 }

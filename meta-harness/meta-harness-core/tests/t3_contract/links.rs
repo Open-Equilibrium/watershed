@@ -100,6 +100,10 @@ async fn a_subagent_on_a_linked_host_is_read_through_the_host_of_its_thread() {
     let recent = viewed(&mut frames).await;
     assert_eq!((prompts(&recent), recent.earlier), (10, EarlierTurns::More));
     assert_eq!(recent.snapshot.turns.len(), 12);
+    for _ in 0..4 {
+        let other = start("stream 1", Workspace::Checkout, Permissions::FullAccess);
+        project.start(other).await.unwrap();
+    }
     thread
         .linked_thread_earlier(&studio, &subagent)
         .await

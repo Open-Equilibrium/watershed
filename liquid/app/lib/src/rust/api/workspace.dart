@@ -1327,6 +1327,7 @@ enum BridgeQueryKind {
   proposals,
   agentRoles,
   agentGrants,
+  appDraft,
   idAtEnd,
   idOffer,
 }

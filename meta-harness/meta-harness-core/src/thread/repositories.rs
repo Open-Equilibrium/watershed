@@ -29,39 +29,6 @@ pub struct ProjectScript {
     pub command: String,
 }
 
-#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
-pub struct TurnDiff {
-    pub diff: String,
-    #[serde(default)]
-    pub repositories: Vec<RepositoryDiff>,
-}
-
-#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
-pub struct RepositoryDiff {
-    pub name: String,
-    pub repository_path: String,
-    pub relative_path: String,
-    pub diff: String,
-}
-
-pub(super) fn turn_diff(result: &Value) -> TurnDiff {
-    let text = |value: &Value| value.as_str().unwrap_or_default().to_owned();
-    TurnDiff {
-        diff: text(&result["diff"]),
-        repositories: result["repositories"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .map(|repository| RepositoryDiff {
-                name: text(&repository["name"]),
-                repository_path: text(&repository["repositoryPath"]),
-                relative_path: text(&repository["relativePath"]),
-                diff: text(&repository["diff"]),
-            })
-            .collect(),
-    }
-}
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Scope {
     pub name: String,

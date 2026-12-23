@@ -7,7 +7,9 @@ use serde_json::{Value, json};
 use super::{Shared, sets, to, tools};
 use crate::api::ConfigCall;
 use crate::config::versions::Registry;
-use crate::config::{ApplyReport, BlockKind, BlockState, Blocks, Homes, Person, Proposed};
+use crate::config::{
+    ApplyReport, BlockKind, BlockState, Blocks, Catalog, Homes, Managed, Person, Proposed,
+};
 use crate::host::provider_instances::save_instance;
 use crate::relay::Relay;
 use crate::store::Store;
@@ -64,6 +66,24 @@ impl Tools {
             outcome.failure = Some(WAITING.to_owned());
         }
         self.look(store, homes, t3).await
+    }
+
+    pub async fn apply(
+        &self,
+        store: &Store,
+        homes: &Homes,
+        t3: &Client,
+        record: impl FnOnce(&dyn Fn(&Catalog) -> Managed) -> Result<ApplyReport, String>,
+    ) -> Result<(ApplyReport, Outcome), String> {
+        let config = t3.call("server.getConfig", json!({})).await;
+        let report = record(&|catalog| match &config {
+            Ok(config) => {
+                let placement = catalog.placed_in(&config["settings"], &self.relay);
+                catalog.held_until_taken(&placement.managed)
+            }
+            Err(_) => catalog.managed.clone(),
+        })?;
+        Ok((report, self.push(store, homes, t3).await))
     }
 
     pub async fn look(&self, store: &Store, homes: &Homes, t3: &Client) -> Outcome {
@@ -148,12 +168,7 @@ async fn place(
     let catalog = store.catalog()?;
     let placement = catalog.placed_in(settings, relay);
     if !placement.patch.is_empty() {
-        let mut either = catalog.managed;
-        let placed = placement.managed.clone();
-        either.servers.extend(placed.servers);
-        either.skills.extend(placed.skills);
-        either.relayed.retain(|name| placed.relayed.contains(name));
-        store.hold(&either)?;
+        store.hold(&catalog.held_until_taken(&placement.managed))?;
         t3.call("server.updateSettings", json!({"patch": placement.patch}))
             .await
             .map_err(|error| catalog.values.hide_in(error))?;
@@ -215,6 +230,17 @@ impl Shared {
             .await;
         self.thread_sets.wake();
         outcome
+    }
+
+    async fn apply_tools(
+        &self,
+        record: impl FnOnce(&dyn Fn(&Catalog) -> Managed) -> Result<ApplyReport, String>,
+    ) -> Result<(ApplyReport, Outcome), String> {
+        let _edits = self.host.provider_edits().await;
+        let (homes, client) = (&self.homes, &self.host.client);
+        let applied = self.tools.apply(&self.store, homes, client, record).await?;
+        self.thread_sets.wake();
+        Ok(applied)
     }
 
     pub(super) async fn settle_threads(&self) {
@@ -292,14 +318,12 @@ pub(super) async fn call(shared: &Shared, client: &str, call: ConfigCall) -> Res
             overwrite,
             leave,
         } => {
-            let report = store.apply(
-                &workspace,
-                &blocks,
-                sets.as_deref(),
-                [&overwrite, &leave],
-                write,
-            )?;
-            let outcome = shared.push_tools().await;
+            let (taken, choices) = (sets.as_deref(), [&overwrite[..], &leave]);
+            let (report, outcome) = shared
+                .apply_tools(|placed| {
+                    store.apply_placed(&workspace, &blocks, taken, choices, write, placed)
+                })
+                .await?;
             if sets.is_some() {
                 shared.settle_threads().await;
             }
