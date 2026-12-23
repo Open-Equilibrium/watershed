@@ -11,27 +11,18 @@ import 'statistics_chart.dart';
 
 const _valueWidth = 110.0;
 
-class StatisticsRow extends StatefulWidget {
-  const StatisticsRow({
-    super.key,
-    required this.label,
-    required this.value,
-    this.bar,
-    this.tip,
-  });
-
-  final String label;
-  final Widget value;
-
-  final Widget? bar;
-
-  final List<String>? tip;
-
+class const StatisticsRow({
+  super.key,
+  required final String label,
+  required final Widget value,
+  final Widget? bar,
+  final List<String>? tip,
+}) extends StatefulWidget {
   @override
   State<StatisticsRow> createState() => _StatisticsRowState();
 }
 
-class _StatisticsRowState extends State<StatisticsRow> {
+class _StatisticsRowState() extends State<StatisticsRow> {
   bool _hovered = false;
   bool _focused = false;
   final _tip = GlobalKey<TooltipState>();
@@ -52,12 +43,12 @@ class _StatisticsRowState extends State<StatisticsRow> {
     final small = smallStyle(ws.text, WsMetrics.fwRegular);
     final value = DefaultTextStyle.merge(
       maxLines: 1,
-      overflow: TextOverflow.ellipsis,
+      overflow: .ellipsis,
       softWrap: false,
       style: small.copyWith(
         fontWeight: WsMetrics.fwMedium,
         color: ws.text,
-        fontFeatures: const [FontFeature.tabularFigures()],
+        fontFeatures: const [.tabularFigures()],
       ),
       child: widget.value,
     );
@@ -68,7 +59,7 @@ class _StatisticsRowState extends State<StatisticsRow> {
       },
       child: Container(
         height: 24,
-        padding: const EdgeInsets.symmetric(horizontal: 10),
+        padding: const .symmetric(horizontal: 10),
         decoration: roundedBox(
           (_hovered || _focused) && tip != null ? ws.hover : null,
         ),
@@ -80,7 +71,7 @@ class _StatisticsRowState extends State<StatisticsRow> {
               child: Text(
                 widget.label,
                 maxLines: 1,
-                overflow: TextOverflow.ellipsis,
+                overflow: .ellipsis,
                 style: small.copyWith(color: ws.textFaint),
               ),
             ),
@@ -90,7 +81,7 @@ class _StatisticsRowState extends State<StatisticsRow> {
               const Spacer(),
             SizedBox(
               width: _valueWidth,
-              child: Align(alignment: Alignment.centerRight, child: value),
+              child: Align(alignment: .centerRight, child: value),
             ),
           ],
         ),
@@ -126,11 +117,8 @@ class _StatisticsRowState extends State<StatisticsRow> {
   }
 }
 
-class ContextRow extends StatelessWidget {
-  const ContextRow({super.key, required this.window});
-
-  final BridgeContext window;
-
+class const ContextRow({super.key, required final BridgeContext window})
+    extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
@@ -173,6 +161,5 @@ class ContextRow extends StatelessWidget {
   }
 }
 
-bool turnRuns(SessionState state) => state.thread.turns.value.any(
-  (turn) => turn.status == BridgeTurnStatus.running,
-);
+bool turnRuns(SessionState state) =>
+    state.thread.turns.value.any((turn) => turn.status == .running);

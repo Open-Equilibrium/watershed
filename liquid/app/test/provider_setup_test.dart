@@ -3,7 +3,6 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/link_address.dart';
@@ -39,11 +38,8 @@ BridgeSetupOffer _offer({
   canSignOut: canSignOut,
 );
 
-final _notInstalled = _offer(
-  installed: false,
-  missing: BridgeSetupNeed.install,
-);
-final _signedOut = _offer(missing: BridgeSetupNeed.signIn);
+final _notInstalled = _offer(installed: false, missing: .install);
+final _signedOut = _offer(missing: .signIn);
 final _signedIn = _offer(signedIn: true);
 
 BridgeProviderStatus _status(
@@ -60,7 +56,7 @@ BridgeProviderStatus _status(
   driver: driver,
   name: name,
   enabled: enabled,
-  status: BridgeProviderStatusKey.warning,
+  status: .warning,
   headline: 'Needs attention',
   setup: setup,
   customModels: models,
@@ -76,7 +72,7 @@ BridgeProviderSetup _installs(
 }) => BridgeProviderSetup(
   install: BridgeProviderInstall(
     phase: phase,
-    operation: phase == BridgeInstallPhase.idle ? null : 'op-1',
+    operation: phase == .idle ? null : 'op-1',
     downloadedBytes: done,
     totalBytes: total,
     message: message,
@@ -100,14 +96,14 @@ BridgeProviderSetup _signs(
 );
 
 BridgeProviderSetup _waits(BridgeSignInStep? step, {String? message}) =>
-    _signs(BridgeSignInPhase.waiting, step: step, message: message);
+    _signs(.waiting, step: step, message: message);
 
 BridgeSignInStep _browser({
   bool consent = false,
   String url = _signInPage,
   BridgePastedBack? paste,
 }) => BridgeSignInStep(
-  kind: BridgeSignInStepKind.browser,
+  kind: .browser,
   id: 'step-1',
   url: url,
   consent: consent,
@@ -164,7 +160,7 @@ void main() {
 
   Future<void> press(WidgetTester tester, Finder target) async {
     await tabTo(tester, target);
-    await key(tester, LogicalKeyboardKey.enter);
+    await key(tester, .enter);
   }
 
   Finder button(String label) => find.widgetWithText(SecondaryButton, label);
@@ -194,21 +190,17 @@ void main() {
       expect(host.calls, contains('install codex'));
       await now(
         tester,
-        _installs(
-          BridgeInstallPhase.downloading,
-          done: 12345678,
-          total: 40000000,
-        ),
+        _installs(.downloading, done: 12345678, total: 40000000),
       );
       expectOne(find.text('Downloading 12.3 MB of 40.0 MB.'));
       expectNone(find.text('Install Codex'));
-      await now(tester, _installs(BridgeInstallPhase.extracting));
+      await now(tester, _installs(.extracting));
       expectOne(find.text('Extracting Codex.'));
-      await now(tester, _installs(BridgeInstallPhase.verifying));
+      await now(tester, _installs(.verifying));
       expectOne(find.text('Checking Codex.'));
 
       host.providerStatusList = [_status(_signedOut)];
-      await now(tester, _installs(BridgeInstallPhase.succeeded));
+      await now(tester, _installs(.succeeded));
       expect(host.refreshedProviders, ['codex']);
       expect(changes, 1);
       expectOne(find.text('Sign in on Mac mini.'));
@@ -220,17 +212,14 @@ void main() {
     ) async {
       await show(tester, [
         _status(_notInstalled),
-      ], setup: _installs(BridgeInstallPhase.downloading, done: 1000000));
+      ], setup: _installs(.downloading, done: 1000000));
       expectOne(find.text('Downloading 1.0 MB.'));
       await tap(tester, find.text('Cancel installation'));
       expect(host.calls, contains('cancel install codex op-1'));
-      await now(tester, _installs(BridgeInstallPhase.cancelled));
+      await now(tester, _installs(.cancelled));
       expectOne(find.text('Retry installation'));
 
-      await now(
-        tester,
-        _installs(BridgeInstallPhase.failed, message: 'npm: no space left'),
-      );
+      await now(tester, _installs(.failed, message: 'npm: no space left'));
       expectOne(find.text('npm: no space left'));
       await tap(tester, find.text('Retry installation'));
       expect(host.calls, contains('install codex'));
@@ -240,7 +229,7 @@ void main() {
         'installation', (tester) async {
       await show(tester, [
         _status(_notInstalled),
-      ], setup: _installs(BridgeInstallPhase.succeeded));
+      ], setup: _installs(.succeeded));
       expect(host.refreshedProviders, ['codex']);
       expectOne(find.text('Not installed.'));
       await tap(tester, find.text('Install Codex'));
@@ -261,7 +250,7 @@ void main() {
       await tester.pumpAndSettle();
       expectOne(find.text('Could not install Codex: the connection was lost'));
       expect(enabled(tester, 'Install Codex on Mac mini'), isTrue);
-      await now(tester, _installs(BridgeInstallPhase.extracting));
+      await now(tester, _installs(.extracting));
       expectNone(find.textContaining('Could not install'));
     });
 
@@ -288,12 +277,12 @@ void main() {
     ], setup: _installs(_idleInstall));
     await press(tester, button('Install Codex'));
     expect(host.calls, contains('install codex'));
-    await now(tester, _installs(BridgeInstallPhase.downloading));
+    await now(tester, _installs(.downloading));
     await press(tester, button('Cancel installation'));
     expect(host.calls, contains('cancel install codex op-1'));
 
     host.providerStatusList = [_status(_signedOut)];
-    await now(tester, _installs(BridgeInstallPhase.succeeded));
+    await now(tester, _installs(.succeeded));
     await now(
       tester,
       _signs(
@@ -306,7 +295,7 @@ void main() {
     );
     await press(tester, button('Provider default'));
     expectOne(find.text('Device code').hitTestable());
-    await key(tester, LogicalKeyboardKey.escape);
+    await key(tester, .escape);
     await press(tester, button('Sign in'));
     expect(host.calls, contains('sign in codex'));
     await now(tester, _waits(_browser()));
@@ -318,10 +307,10 @@ void main() {
     expect(host.calls, contains('cancel sign-in codex flow-1'));
 
     host.providerStatusList = [_status(_signedIn)];
-    await now(tester, _signs(BridgeSignInPhase.succeeded));
+    await now(tester, _signs(.succeeded));
     await press(tester, button('Sign out'));
     expectOne(find.text('Sign out of Codex on Mac mini?'));
-    await key(tester, LogicalKeyboardKey.enter);
+    await key(tester, .enter);
     expect(host.calls, contains('sign out codex'));
     await press(tester, button('Add…'));
     expectOne(find.text('Add instance'));
@@ -383,7 +372,7 @@ void main() {
       await show(tester, [_status(_signedOut)], setup: _signs(_idleSignIn));
       await tap(tester, find.text('Sign in'));
       expect(host.calls, contains('sign in codex'));
-      await now(tester, _signs(BridgeSignInPhase.starting));
+      await now(tester, _signs(.starting));
       expectOne(find.text('Starting sign-in…'));
       await now(tester, _waits(_browser()));
       expectOne(find.text('Finish signing in in your browser.'));
@@ -401,10 +390,10 @@ void main() {
       expect(copiedLink, _signInPage);
       expect(host.calls.where((call) => call.startsWith('accept')), isEmpty);
 
-      await now(tester, _signs(BridgeSignInPhase.verifying));
+      await now(tester, _signs(.verifying));
       expectOne(find.text('Checking your account…'));
       host.providerStatusList = [_status(_signedIn)];
-      await now(tester, _signs(BridgeSignInPhase.succeeded));
+      await now(tester, _signs(.succeeded));
       expect(host.refreshedProviders, ['codex']);
       expect(changes, 1);
       expectOne(find.text('Signed in.'));
@@ -433,7 +422,7 @@ void main() {
         [_status(_signedOut)],
         setup: _waits(
           const BridgeSignInStep(
-            kind: BridgeSignInStepKind.deviceCode,
+            kind: .deviceCode,
             url: 'https://auth.example.com/device',
             code: 'WDJB-MJHT',
             consent: false,
@@ -477,10 +466,7 @@ void main() {
         tester,
         [_status(_signedOut)],
         setup: _waits(
-          const BridgeSignInStep(
-            kind: BridgeSignInStepKind.unsafeLink,
-            consent: false,
-          ),
+          const BridgeSignInStep(kind: .unsafeLink, consent: false),
         ),
       );
       expectOne(find.text(refused));
@@ -495,7 +481,7 @@ void main() {
         'next to the page', (tester) async {
       await show(tester, [
         _status(_signedOut),
-      ], setup: _waits(_browser(paste: BridgePastedBack.code)));
+      ], setup: _waits(_browser(paste: .code)));
       final field = find.widgetWithText(TextField, 'Paste the code');
       expect(tester.widget<TextField>(field).obscureText, isTrue);
       expectOne(find.text('Never paste a password or a key.'));
@@ -525,7 +511,7 @@ void main() {
     ) async {
       await show(tester, [
         _status(_signedOut),
-      ], setup: _waits(_browser(paste: BridgePastedBack.address)));
+      ], setup: _waits(_browser(paste: .address)));
       const landed = 'http://localhost:1455/auth/callback?code=c1';
       await tester.enterText(
         find.widgetWithText(
@@ -534,7 +520,7 @@ void main() {
         ),
         landed,
       );
-      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.testTextInput.receiveAction(.done);
       await tester.pumpAndSettle();
       expect(
         host.calls,
@@ -547,37 +533,30 @@ void main() {
     ) async {
       await show(tester, [
         _status(_signedOut),
-      ], setup: _waits(_browser(paste: BridgePastedBack.code)));
+      ], setup: _waits(_browser(paste: .code)));
       final field = find.widgetWithText(TextField, 'Paste the code');
       await tester.enterText(field, 'one#time');
       await now(
         tester,
         _signs(
-          BridgeSignInPhase.waiting,
+          .waiting,
           flow: 'flow-2',
-          step: _browser(paste: BridgePastedBack.code),
+          step: _browser(paste: .code),
         ),
       );
       final next = tester.widget<TextField>(field).controller!;
       expect(next.text, isEmpty);
       await tester.enterText(field, 'two#time');
-      await now(tester, _signs(BridgeSignInPhase.cancelled, flow: null));
+      await now(tester, _signs(.cancelled, flow: null));
       expect(next.text, isEmpty);
       expect(find.byType(TextField), findsNothing);
     });
 
     testWidgets('that asks for a password or key has no field and names the '
         'command instead', (tester) async {
-      await show(
-        tester,
-        [_status(_signedOut)],
-        setup: _waits(
-          const BridgeSignInStep(
-            kind: BridgeSignInStepKind.typed,
-            consent: false,
-          ),
-        ),
-      );
+      await show(tester, [
+        _status(_signedOut),
+      ], setup: _waits(const BridgeSignInStep(kind: .typed, consent: false)));
       expectOne(find.text('This sign-in cannot finish in Liquid.'));
       expectOne(find.textContaining('Liquid has no field for'));
       expectOne(find.text('codex login'));
@@ -589,14 +568,9 @@ void main() {
     testWidgets('that failed or expired tells why and can be tried again', (
       tester,
     ) async {
-      await show(
-        tester,
-        [_status(_signedOut)],
-        setup: _signs(
-          BridgeSignInPhase.failed,
-          message: 'The sign-in link expired.',
-        ),
-      );
+      await show(tester, [
+        _status(_signedOut),
+      ], setup: _signs(.failed, message: 'The sign-in link expired.'));
       expectOne(find.text('The sign-in link expired.'));
       host.failures['startSignIn'] = 'offline';
       await tap(tester, find.text('Retry sign-in'));
@@ -619,7 +593,7 @@ void main() {
         tester,
         [_status(_signedOut)],
         setup: _signs(
-          BridgeSignInPhase.waiting,
+          .waiting,
           flow: null,
           message: 'Sign-in is in progress in another client.',
         ),
@@ -647,13 +621,9 @@ void main() {
     testWidgets('finished while the page was closed is read once it opens', (
       tester,
     ) async {
-      await show(tester, [
-        _status(_signedOut),
-      ], setup: _signs(BridgeSignInPhase.succeeded));
+      await show(tester, [_status(_signedOut)], setup: _signs(.succeeded));
       expect(host.refreshedProviders, ['codex']);
-      await show(tester, [
-        _status(_signedIn),
-      ], setup: _signs(BridgeSignInPhase.succeeded));
+      await show(tester, [_status(_signedIn)], setup: _signs(.succeeded));
       expect(host.refreshedProviders, ['codex']);
     });
 
@@ -910,7 +880,7 @@ void main() {
       expectOne(find.text('gpt-6-preview'));
       await tap(tester, find.text('Add custom model'));
       await typeInto(tester, find.byType(TextField), ' gpt-7 ');
-      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.testTextInput.receiveAction(.done);
       await tester.pumpAndSettle();
       expect(host.calls, contains('add model codex gpt-7'));
       expect(find.byType(TextField), findsNothing);
@@ -968,7 +938,7 @@ void main() {
           name: 'Claude',
         ),
       ];
-      bench.host.setUpNow(instance, _signs(BridgeSignInPhase.succeeded));
+      bench.host.setUpNow(instance, _signs(.succeeded));
       await tester.pumpAndSettle();
       expectNone(find.textContaining('Claude is not signed in on '));
     });

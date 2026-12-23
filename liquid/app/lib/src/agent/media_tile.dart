@@ -38,36 +38,30 @@ Future<void> showMedia(
   ),
 );
 
-class _MediaPlayer extends StatefulWidget {
-  const _MediaPlayer({
-    required this.name,
-    required this.type,
-    required this.load,
-  });
-
-  final String name;
-  final String type;
-  final LoadMedia load;
-
+class const _MediaPlayer({
+  required final String name,
+  required final String type,
+  required final LoadMedia load,
+}) extends StatefulWidget {
   @override
   State<_MediaPlayer> createState() => _MediaPlayerState();
 }
 
-class _MediaPlayerState extends State<_MediaPlayer> {
+class _MediaPlayerState() extends State<_MediaPlayer> {
   late var _bytes = widget.load();
 
   @override
   Widget build(BuildContext context) => FutureBuilder(
     future: _bytes,
     builder: (context, loaded) {
-      if (loaded.connectionState != ConnectionState.done) {
+      if (loaded.connectionState != .done) {
         return const Center(child: LoadingRow());
       }
       final bytes = loaded.data;
       if (bytes == null) {
         return Center(
           child: Row(
-            mainAxisSize: MainAxisSize.min,
+            mainAxisSize: .min,
             spacing: WsMetrics.space2,
             children: [
               Text(
@@ -89,25 +83,18 @@ class _MediaPlayerState extends State<_MediaPlayer> {
   );
 }
 
-class MediaTile extends StatefulWidget {
-  const MediaTile({
-    super.key,
-    required this.name,
-    required this.type,
-    required this.load,
-    required this.onDownload,
-  });
-
-  final String name;
-  final String type;
-  final LoadMedia load;
-  final VoidCallback onDownload;
-
+class const MediaTile({
+  super.key,
+  required final String name,
+  required final String type,
+  required final LoadMedia load,
+  required final VoidCallback onDownload,
+}) extends StatefulWidget {
   @override
   State<MediaTile> createState() => _MediaTileState();
 }
 
-class _MediaTileState extends State<MediaTile> {
+class _MediaTileState() extends State<MediaTile> {
   var _playing = false;
 
   bool get _sound => widget.type.startsWith('audio/');
@@ -136,7 +123,7 @@ class _MediaTileState extends State<MediaTile> {
     label: 'Play ${widget.name}',
     excludeSemantics: true,
     child: InkWell(
-      borderRadius: BorderRadius.circular(WsMetrics.radius),
+      borderRadius: .circular(WsMetrics.radius),
       onTap: _play,
       child: child,
     ),
@@ -148,7 +135,7 @@ class _MediaTileState extends State<MediaTile> {
     final name = Text(
       widget.name,
       maxLines: 1,
-      overflow: TextOverflow.ellipsis,
+      overflow: .ellipsis,
       style: compactStyle(ws.text),
     );
     if (!_sound) {
@@ -158,7 +145,7 @@ class _MediaTileState extends State<MediaTile> {
           decoration: roundedBox(ws.hover),
           child: _button(
             child: Padding(
-              padding: const EdgeInsets.all(WsMetrics.space2),
+              padding: const .all(WsMetrics.space2),
               child: Column(
                 children: [
                   Expanded(
@@ -180,22 +167,22 @@ class _MediaTileState extends State<MediaTile> {
       constraints: const BoxConstraints(maxWidth: 576),
       decoration: roundedBox(ws.hover),
       child: Column(
-        mainAxisSize: MainAxisSize.min,
+        mainAxisSize: .min,
         children: [
           Row(
-            mainAxisSize: MainAxisSize.min,
+            mainAxisSize: .min,
             children: [
               Flexible(
                 child: _playing
                     ? Padding(
-                        padding: const EdgeInsets.all(WsMetrics.space2),
+                        padding: const .all(WsMetrics.space2),
                         child: name,
                       )
                     : _button(
                         child: Padding(
-                          padding: const EdgeInsets.all(WsMetrics.space2),
+                          padding: const .all(WsMetrics.space2),
                           child: Row(
-                            mainAxisSize: MainAxisSize.min,
+                            mainAxisSize: .min,
                             spacing: WsMetrics.space2,
                             children: [
                               Icon(

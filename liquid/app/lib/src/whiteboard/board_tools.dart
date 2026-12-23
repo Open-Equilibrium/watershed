@@ -45,21 +45,18 @@ const _zoomLabelWidth = 44.0;
 typedef _Options = (List<Widget>, ValueChanged<String>?);
 
 IconData penIcon(BridgePen pen) => switch (pen) {
-  BridgePen.ball => LucideIcons.pencil,
-  BridgePen.brush => LucideIcons.brush,
-  BridgePen.fountain || BridgePen.highlighter => LucideIcons.pen,
+  .ball => LucideIcons.pencil,
+  .brush => LucideIcons.brush,
+  .fountain || .highlighter => LucideIcons.pen,
 };
 
-class BoardToolBars extends StatefulWidget {
-  const BoardToolBars({super.key, required this.board});
-
-  final BoardController board;
-
+class const BoardToolBars({super.key, required final BoardController board})
+    extends StatefulWidget {
   @override
   State<BoardToolBars> createState() => _BoardToolBarsState();
 }
 
-class _BoardToolBarsState extends State<BoardToolBars> {
+class _BoardToolBarsState() extends State<BoardToolBars> {
   BoardTool? _variantsOf;
   var _inkOpen = false;
 
@@ -115,8 +112,8 @@ class _BoardToolBarsState extends State<BoardToolBars> {
         for (final element in elements)
           changeOf(
             element,
-            frame: width != null && element.kind == BridgeElementKind.text
-                ? Rect.fromLTWH(
+            frame: width != null && element.kind == .text
+                ? .fromLTWH(
                     element.x,
                     element.y,
                     element.w,
@@ -140,12 +137,12 @@ class _BoardToolBarsState extends State<BoardToolBars> {
   Widget build(BuildContext context) {
     final mouse = RendererBinding.instance.mouseTracker;
     return ListenableBuilder(
-      listenable: Listenable.merge([boardTools, board, mouse]),
+      listenable: .merge([boardTools, board, mouse]),
       builder: (context, _) {
         final pointer = mouse.mouseIsConnected;
         final (options, ink) = _options(context, pointer);
         return Column(
-          mainAxisSize: MainAxisSize.min,
+          mainAxisSize: .min,
           children: [
             if (_inkOpen && ink != null) ...[
               _InkPicker(
@@ -162,18 +159,18 @@ class _BoardToolBarsState extends State<BoardToolBars> {
               const SizedBox(height: WsMetrics.space2),
             ],
             Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: .min,
+              crossAxisAlignment: .start,
               children: [
                 if (_variantsOf case final tool?) ...[
                   Padding(
-                    padding: EdgeInsets.only(
+                    padding: .only(
                       left:
                           WsMetrics.space1 +
-                          WsMetrics.rowMenu * (tool == BoardTool.pen ? 1 : 3),
+                          WsMetrics.rowMenu * (tool == .pen ? 1 : 3),
                       bottom: WsMetrics.space2,
                     ),
-                    child: tool == BoardTool.pen
+                    child: tool == .pen
                         ? _penVariants(context)
                         : _eraserVariants(),
                   ),
@@ -181,50 +178,45 @@ class _BoardToolBarsState extends State<BoardToolBars> {
                 _Bar(
                   key: const Key('whiteboard tools'),
                   children: [
-                    _tool(BoardTool.lasso, LucideIcons.lasso, 'Lasso', pointer),
+                    _tool(.lasso, LucideIcons.lasso, 'Lasso', pointer),
                     if (board.pages?.hasText ?? false)
                       _tool(
-                        BoardTool.selectText,
+                        .selectText,
                         LucideIcons.textCursor,
                         'Select text',
                         pointer,
                       ),
                     _tool(
-                      BoardTool.pen,
+                      .pen,
                       penIcon(boardTools.pen),
                       'Pen',
                       pointer,
-                      onPressed: () => _press(BoardTool.pen),
+                      onPressed: () => _press(.pen),
                     ),
                     _tool(
-                      BoardTool.highlighter,
+                      .highlighter,
                       LucideIcons.highlighter,
                       'Highlighter',
                       pointer,
                     ),
                     _tool(
-                      BoardTool.eraser,
+                      .eraser,
                       boardTools.wholeEraser
                           ? LucideIcons.trash
                           : LucideIcons.eraser,
                       'Eraser',
                       pointer,
-                      onPressed: () => _press(BoardTool.eraser),
+                      onPressed: () => _press(.eraser),
                     ),
+                    _tool(.shape, LucideIcons.shapes, 'Shape', pointer),
+                    _tool(.text, LucideIcons.type, 'Text', pointer),
                     _tool(
-                      BoardTool.shape,
-                      LucideIcons.shapes,
-                      'Shape',
-                      pointer,
-                    ),
-                    _tool(BoardTool.text, LucideIcons.type, 'Text', pointer),
-                    _tool(
-                      BoardTool.note,
+                      .note,
                       LucideIcons.stickyNote,
                       'Sticky note',
                       pointer,
                     ),
-                    _tool(BoardTool.hand, LucideIcons.hand, 'Hand', pointer),
+                    _tool(.hand, LucideIcons.hand, 'Hand', pointer),
                     const _Separator(),
                     Segments<bool>(
                       key: const Key('whiteboard style'),
@@ -319,17 +311,12 @@ class _BoardToolBarsState extends State<BoardToolBars> {
     void pickTool(String color) =>
         tools.update(() => tools.colors[tool] = color);
     switch (tool) {
-      case BoardTool.pen ||
-          BoardTool.highlighter ||
-          BoardTool.shape ||
-          BoardTool.text:
-        final palette = tool == BoardTool.highlighter
-            ? highlightColors
-            : inkColors;
-        final sizes = tool == BoardTool.text ? _textSizes : _widths;
+      case .pen || .highlighter || .shape || .text:
+        final palette = tool == .highlighter ? highlightColors : inkColors;
+        final sizes = tool == .text ? _textSizes : _widths;
         return (
           [
-            if (tool == BoardTool.shape) ...[
+            if (tool == .shape) ...[
               for (final (kind, icon, name, key) in const [
                 (
                   ShapeKind.snap,
@@ -360,7 +347,7 @@ class _BoardToolBarsState extends State<BoardToolBars> {
           ],
           (color) => tools.keepInk(tool, color),
         );
-      case BoardTool.eraser:
+      case .eraser:
         return (
           [
             Segments<bool>(
@@ -375,7 +362,7 @@ class _BoardToolBarsState extends State<BoardToolBars> {
           ],
           null,
         );
-      case BoardTool.note:
+      case .note:
         return (
           _swatches(
             context,
@@ -386,9 +373,9 @@ class _BoardToolBarsState extends State<BoardToolBars> {
           ),
           null,
         );
-      case BoardTool.lasso:
+      case .lasso:
         return _selectionOptions(context, board.selection);
-      case BoardTool.hand || BoardTool.selectText:
+      case .hand || .selectText:
         return (const [], null);
     }
   }
@@ -401,28 +388,20 @@ class _BoardToolBarsState extends State<BoardToolBars> {
     final first = selection.first;
     final shapes = [
       for (final element in selection)
-        if (element.kind == BridgeElementKind.shape ||
-            element.kind == BridgeElementKind.stroke)
-          element,
+        if (element.kind == .shape || element.kind == .stroke) element,
     ];
-    final notes = selection.every(
-      (element) => element.kind == BridgeElementKind.note,
-    );
+    final notes = selection.every((element) => element.kind == .note);
     final texts = [
       for (final element in selection)
-        if (element.kind == BridgeElementKind.text) element,
+        if (element.kind == .text) element,
     ];
     final lines = [
       for (final element in shapes)
-        if (element.kind == BridgeElementKind.shape &&
-            element.shape == BridgeShape.line)
-          element,
+        if (element.kind == .shape && element.shape == .line) element,
     ];
     final strokes = [
       for (final element in selection)
-        if (element.kind == BridgeElementKind.stroke &&
-            element.pen != BridgePen.highlighter)
-          element,
+        if (element.kind == .stroke && element.pen != .highlighter) element,
     ];
     void pickSelected(String color) => _edit(selection, color: color);
     return (
@@ -540,12 +519,11 @@ class _BoardToolBarsState extends State<BoardToolBars> {
   );
 }
 
-class ZoomBar extends StatelessWidget {
-  const ZoomBar({super.key, required this.board, required this.size});
-
-  final BoardController board;
-  final Size Function() size;
-
+class const ZoomBar({
+  super.key,
+  required final BoardController board,
+  required final Size Function() size,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: board,
@@ -562,7 +540,7 @@ class ZoomBar extends StatelessWidget {
           width: _zoomLabelWidth,
           child: Text(
             '${(board.zoom * 100).round()} %',
-            textAlign: TextAlign.center,
+            textAlign: .center,
             style: compactStyle(context.ws.textMuted),
           ),
         ),
@@ -577,20 +555,19 @@ class ZoomBar extends StatelessWidget {
   );
 }
 
-class _Variants extends StatelessWidget {
-  const _Variants({super.key, required this.choices, this.footer});
-
-  final List<Widget> choices;
-  final Widget? footer;
-
+class const _Variants({
+  super.key,
+  required final List<Widget> choices,
+  final Widget? footer,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => FloatingPanel(
-    padding: const EdgeInsets.all(WsMetrics.space3),
+    padding: const .all(WsMetrics.space3),
     child: Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: .min,
+      crossAxisAlignment: .start,
       children: [
-        Row(mainAxisSize: MainAxisSize.min, children: choices),
+        Row(mainAxisSize: .min, children: choices),
         if (footer case final footer?) ...[
           const SizedBox(height: WsMetrics.space3),
           footer,
@@ -600,20 +577,13 @@ class _Variants extends StatelessWidget {
   );
 }
 
-class _Choice extends StatelessWidget {
-  const _Choice({
-    super.key,
-    required this.icon,
-    required this.label,
-    required this.on,
-    required this.onTap,
-  });
-
-  final IconData icon;
-  final String label;
-  final bool on;
-  final VoidCallback onTap;
-
+class const _Choice({
+  super.key,
+  required final IconData icon,
+  required final String label,
+  required final bool on,
+  required final VoidCallback onTap,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
@@ -624,15 +594,15 @@ class _Choice extends StatelessWidget {
       label: label,
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(WsMetrics.radius),
+        borderRadius: .circular(WsMetrics.radius),
         child: Container(
-          padding: const EdgeInsets.symmetric(
+          padding: const .symmetric(
             horizontal: WsMetrics.space3,
             vertical: WsMetrics.space2,
           ),
           decoration: roundedBox(on ? ws.accentSubtle : null),
           child: Column(
-            mainAxisSize: MainAxisSize.min,
+            mainAxisSize: .min,
             children: [
               Icon(icon, size: WsMetrics.iconMd, color: color),
               const SizedBox(height: WsMetrics.space1),
@@ -648,17 +618,15 @@ class _Choice extends StatelessWidget {
   }
 }
 
-class _InkPicker extends StatefulWidget {
-  const _InkPicker({required this.onPick, required this.onClose});
-
-  final ValueChanged<String> onPick;
-  final VoidCallback onClose;
-
+class const _InkPicker({
+  required final ValueChanged<String> onPick,
+  required final VoidCallback onClose,
+}) extends StatefulWidget {
   @override
   State<_InkPicker> createState() => _InkPickerState();
 }
 
-class _InkPickerState extends State<_InkPicker> {
+class _InkPickerState() extends State<_InkPicker> {
   final _hex = TextEditingController();
   String? _error;
 
@@ -682,22 +650,22 @@ class _InkPickerState extends State<_InkPicker> {
   Widget build(BuildContext context) => Focus(
     canRequestFocus: false,
     onKeyEvent: (_, event) {
-      if (event.logicalKey != LogicalKeyboardKey.escape) {
-        return KeyEventResult.ignored;
+      if (event.logicalKey != .escape) {
+        return .ignored;
       }
       if (event is KeyDownEvent) widget.onClose();
-      return KeyEventResult.handled;
+      return .handled;
     },
     child: FloatingPanel(
       key: const Key('custom colors'),
-      padding: const EdgeInsets.all(WsMetrics.space3),
+      padding: const .all(WsMetrics.space3),
       child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: .min,
+        crossAxisAlignment: .start,
         children: [
           for (final row in [_customGrid.take(6), _customGrid.skip(6)])
             Row(
-              mainAxisSize: MainAxisSize.min,
+              mainAxisSize: .min,
               children: [
                 for (final hex in row)
                   _Swatch(
@@ -732,44 +700,32 @@ class _InkPickerState extends State<_InkPicker> {
   );
 }
 
-class _Bar extends StatelessWidget {
-  const _Bar({super.key, required this.children});
-
-  final List<Widget> children;
-
+class const _Bar({super.key, required final List<Widget> children})
+    extends StatelessWidget {
   @override
   Widget build(BuildContext context) => FloatingPanel(
-    padding: const EdgeInsets.all(WsMetrics.space1),
-    child: Row(mainAxisSize: MainAxisSize.min, children: children),
+    padding: const .all(WsMetrics.space1),
+    child: Row(mainAxisSize: .min, children: children),
   );
 }
 
-class _Separator extends StatelessWidget {
-  const _Separator();
-
+class const _Separator() extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Container(
     width: 1,
     height: WsMetrics.lhUi,
-    margin: const EdgeInsets.symmetric(horizontal: WsMetrics.space1),
+    margin: const .symmetric(horizontal: WsMetrics.space1),
     color: context.ws.border,
   );
 }
 
-class _Swatch extends StatelessWidget {
-  const _Swatch({
-    super.key,
-    required this.label,
-    required this.color,
-    required this.onTap,
-    this.on = false,
-  });
-
-  final String label;
-  final Color color;
-  final bool on;
-  final VoidCallback onTap;
-
+class const _Swatch({
+  super.key,
+  required final String label,
+  required final Color color,
+  required final VoidCallback onTap,
+  final bool on = false,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
@@ -778,8 +734,8 @@ class _Swatch extends StatelessWidget {
       height: WsMetrics.iconMd,
       decoration: BoxDecoration(
         color: color,
-        shape: BoxShape.circle,
-        border: Border.all(color: ws.border),
+        shape: .circle,
+        border: .all(color: ws.border),
       ),
     );
     return Semantics(
@@ -796,16 +752,13 @@ class _Swatch extends StatelessWidget {
             child: on
                 ? Container(
                     decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      border: Border.all(
-                        color: ws.text,
-                        width: WsMetrics.focusWidth,
-                      ),
+                      shape: .circle,
+                      border: .all(color: ws.text, width: WsMetrics.focusWidth),
                     ),
                     child: Container(
-                      padding: const EdgeInsets.all(WsMetrics.focusWidth),
+                      padding: const .all(WsMetrics.focusWidth),
                       decoration: BoxDecoration(
-                        shape: BoxShape.circle,
+                        shape: .circle,
                         color: ws.surface,
                       ),
                       child: dot,

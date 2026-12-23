@@ -22,28 +22,20 @@ import 'provider_updates.dart';
 import 'source_control_pane.dart' show sourceControlWriterModelText;
 import 'tool_approvals_section.dart';
 
-class ProvidersPane extends HostPane {
-  const ProvidersPane({
-    super.key,
-    required super.host,
-    this.updates,
-    this.onAccess,
-    this.onChanged,
-    this.place = 'this agent host',
-    this.reveal,
-  });
-
-  final Listenable? updates;
-  final ValueChanged<String>? onAccess;
-  final VoidCallback? onChanged;
-  final String place;
-  final String? reveal;
-
+class const ProvidersPane({
+  super.key,
+  required super.host,
+  final Listenable? updates,
+  final ValueChanged<String>? onAccess,
+  final VoidCallback? onChanged,
+  final String place = 'this agent host',
+  final String? reveal,
+}) extends HostPane {
   @override
   State<ProvidersPane> createState() => _ProvidersPaneState();
 }
 
-class _ProvidersPaneState extends HostPaneState<ProvidersPane> {
+class _ProvidersPaneState() extends HostPaneState<ProvidersPane> {
   List<BridgeProviderStatus>? _statuses;
   final _access = <String, bool>{};
   final _refused = <String, String>{};
@@ -305,14 +297,13 @@ class _ProvidersPaneState extends HostPaneState<ProvidersPane> {
   );
 }
 
-class _TextGenerationRow extends HostPane {
-  const _TextGenerationRow({super.key, required super.host});
-
+class const _TextGenerationRow({super.key, required super.host})
+    extends HostPane {
   @override
   State<_TextGenerationRow> createState() => _TextGenerationRowState();
 }
 
-class _TextGenerationRowState extends HostModelRowState<_TextGenerationRow> {
+class _TextGenerationRowState() extends HostModelRowState<_TextGenerationRow> {
   static const _default = BridgeModelChoice(
     instance: 'codex',
     model: 'gpt-6-luna',
@@ -333,7 +324,7 @@ class _TextGenerationRowState extends HostModelRowState<_TextGenerationRow> {
 
   @override
   Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
+    crossAxisAlignment: .start,
     children: [
       SettingRow.text(
         textGenerationText,
@@ -364,50 +355,34 @@ class _TextGenerationRowState extends HostModelRowState<_TextGenerationRow> {
   );
 }
 
-class _ProviderStatusRow extends StatelessWidget {
-  const _ProviderStatusRow({
-    super.key,
-    required this.host,
-    required this.status,
-    required this.access,
-    required this.onAccess,
-    required this.onUpdated,
-    required this.place,
-    required this.problem,
-    required this.reset,
-    required this.onChanged,
-    required this.onEnabled,
-    required this.onRemove,
-    required this.onModel,
-    required this.onUnusedRead,
-  });
-
-  final HostBackend host;
-  final Future<void> Function() onUpdated;
-  final BridgeProviderStatus status;
-  final bool access;
-  final ValueChanged<bool> onAccess;
-  final String place;
-  final String? problem;
-  final List<String> reset;
-  final Future<void> Function() onChanged;
-  final ValueChanged<bool> onEnabled;
-  final VoidCallback onRemove;
-  final void Function(String model, {required bool added}) onModel;
-  final VoidCallback onUnusedRead;
-
+class const _ProviderStatusRow({
+  super.key,
+  required final HostBackend host,
+  required final BridgeProviderStatus status,
+  required final bool access,
+  required final ValueChanged<bool> onAccess,
+  required final Future<void> Function() onUpdated,
+  required final String place,
+  required final String? problem,
+  required final List<String> reset,
+  required final Future<void> Function() onChanged,
+  required final ValueChanged<bool> onEnabled,
+  required final VoidCallback onRemove,
+  required final void Function(String model, {required bool added}) onModel,
+  required final VoidCallback onUnusedRead,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
     final dot = switch (status.status) {
-      BridgeProviderStatusKey.ready => ws.success,
-      BridgeProviderStatusKey.warning => ws.warning,
-      BridgeProviderStatusKey.error => ws.danger,
-      BridgeProviderStatusKey.disabled => ws.textFaint,
-      BridgeProviderStatusKey.neutral => ws.textMuted,
+      .ready => ws.success,
+      .warning => ws.warning,
+      .error => ws.danger,
+      .disabled => ws.textFaint,
+      .neutral => ws.textMuted,
     };
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: .start,
       spacing: WsMetrics.space2,
       children: [
         Row(
@@ -439,7 +414,7 @@ class _ProviderStatusRow extends StatelessWidget {
           spacing: WsMetrics.space2,
           children: [
             DecoratedBox(
-              decoration: BoxDecoration(color: dot, shape: BoxShape.circle),
+              decoration: BoxDecoration(color: dot, shape: .circle),
               child: const SizedBox.square(dimension: 6),
             ),
             Text(status.headline),
@@ -493,7 +468,7 @@ class _ProviderStatusRow extends StatelessWidget {
               Expanded(
                 child: ExcludeSemantics(
                   child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                    crossAxisAlignment: .start,
                     children: [
                       const Text('Usage access'),
                       Text(

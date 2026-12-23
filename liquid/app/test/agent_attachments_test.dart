@@ -59,8 +59,7 @@ void main() {
     resizeImages: () => resizeImages,
   );
 
-  MediaSource file(String name, int size) =>
-      MediaSource.bytes(name, Uint8List(size));
+  MediaSource file(String name, int size) => .bytes(name, Uint8List(size));
 
   group('composer attachments', () {
     test('an image is fitted before it is uploaded, as the setting says, and '
@@ -214,7 +213,7 @@ void main() {
 
       drafts.moveTo(thread1);
       final reading = drafts.attachments.add(
-        Future.value([MediaSource.file('notes.txt', path, 3)]),
+        Future.value([.file('notes.txt', path, 3)]),
         'host-a',
       );
       drafts.moveTo(thread2);
@@ -393,9 +392,9 @@ void main() {
 
         await chat.state.openThread('thread-2', root: acmeRoot);
         if (elsewhere) {
-          await chat.press(LogicalKeyboardKey.enter, option: true);
+          await chat.press(.enter, option: true);
         } else {
-          await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+          await tester.runAsync(() => Future<void>.delayed(.zero));
           await tester.tap(find.byTooltip('Submit message'));
         }
         expect(sends(chat), isEmpty);

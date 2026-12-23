@@ -1,10 +1,9 @@
 import 'dart:async';
 
-class ProjectHandles<P> {
-  ProjectHandles({required this.open, required this.dispose});
-
-  final Future<P> Function(String root) open;
-  final Future<void> Function(P handle) dispose;
+class ProjectHandles<P>({
+  required final Future<P> Function(String root) open,
+  required final Future<void> Function(P handle) dispose,
+}) {
   final _handles = <String, Future<P>>{};
   final _users = <Future<P>, int>{};
   final _dropped = <Future<P>>{};

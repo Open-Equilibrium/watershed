@@ -12,12 +12,11 @@ import 'host_settings_pane.dart';
 import 'number_field.dart';
 import 'snooze_options.dart';
 
-class ThreadsPane extends StatelessWidget {
-  const ThreadsPane({super.key, required this.host, this.onSaved});
-
-  final HostBackend host;
-  final VoidCallback? onSaved;
-
+class const ThreadsPane({
+  super.key,
+  required final HostBackend host,
+  final VoidCallback? onSaved,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => HostSettingsPane(
     host: host,
@@ -26,7 +25,7 @@ class ThreadsPane extends StatelessWidget {
     builder: (context, settings, save) {
       final days = settings.settleAfterDays;
       return Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: .start,
         children: [
           const SettingsSectionTitle('New threads'),
           _FallbackModelRow(host: host),
@@ -70,7 +69,7 @@ class ThreadsPane extends StatelessWidget {
                         settleAfterOff: false,
                         snoozePresets: sortSnoozePresets(
                           defaultSnoozePresets,
-                          DateTime.now(),
+                          .now(),
                         ),
                       ),
                     ),
@@ -226,14 +225,12 @@ class ThreadsPane extends StatelessWidget {
   );
 }
 
-class _FallbackModelRow extends HostPane {
-  const _FallbackModelRow({required super.host});
-
+class const _FallbackModelRow({required super.host}) extends HostPane {
   @override
   State<_FallbackModelRow> createState() => _FallbackModelRowState();
 }
 
-class _FallbackModelRowState extends HostModelRowState<_FallbackModelRow> {
+class _FallbackModelRowState() extends HostModelRowState<_FallbackModelRow> {
   @override
   String get what => 'fallback model';
 
@@ -246,7 +243,7 @@ class _FallbackModelRowState extends HostModelRowState<_FallbackModelRow> {
 
   @override
   Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
+    crossAxisAlignment: .start,
     children: [
       SettingRow.text(
         fallbackModelText,
@@ -273,17 +270,14 @@ class _FallbackModelRowState extends HostModelRowState<_FallbackModelRow> {
   );
 }
 
-class LabsPane extends StatelessWidget {
-  const LabsPane({super.key, required this.host});
-
-  final HostBackend host;
-
+class const LabsPane({super.key, required final HostBackend host})
+    extends StatelessWidget {
   @override
   Widget build(BuildContext context) => HostSettingsPane(
     host: host,
     title: 'Labs',
     builder: (context, settings, save) => Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: .start,
       children: [
         const SettingsSectionTitle('Beta'),
         switchSetting(

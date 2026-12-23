@@ -15,20 +15,13 @@ import '../workspace/workspace_state.dart';
 import 'conversation_block.dart';
 import 'conversation_blocks.dart';
 
-class OpenItemPage extends StatelessWidget {
-  const OpenItemPage({
-    super.key,
-    required this.open,
-    required this.workspace,
-    required this.sessions,
-    this.conversations,
-  });
-
-  final OpenPage? open;
-  final WorkspaceState? workspace;
-  final SessionState? sessions;
-  final ConversationBlocks? conversations;
-
+class const OpenItemPage({
+  super.key,
+  required final OpenPage? open,
+  required final WorkspaceState? workspace,
+  required final SessionState? sessions,
+  final ConversationBlocks? conversations,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final open = this.open;

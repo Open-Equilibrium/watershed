@@ -20,21 +20,16 @@ import 'sidebar_rows.dart';
 
 const _blocked = 'Take over a host’s configuration first';
 
-class CapabilitiesSidebar extends StatefulWidget {
-  const CapabilitiesSidebar({
-    super.key,
-    required this.caps,
-    this.agents = const [],
-  });
-
-  final CapabilitiesState caps;
-  final List<HostAgent> agents;
-
+class const CapabilitiesSidebar({
+  super.key,
+  required final CapabilitiesState caps,
+  final List<HostAgent> agents = const [],
+}) extends StatefulWidget {
   @override
   State<CapabilitiesSidebar> createState() => _CapabilitiesSidebarState();
 }
 
-class _CapabilitiesSidebarState extends State<CapabilitiesSidebar> {
+class _CapabilitiesSidebarState() extends State<CapabilitiesSidebar> {
   final _nodes = <String, FocusNode>{};
   final _scroll = ScrollController();
   var _under = false;
@@ -69,24 +64,24 @@ class _CapabilitiesSidebarState extends State<CapabilitiesSidebar> {
     CapabilityRow row,
     KeyEvent event,
   ) {
-    if (event is KeyUpEvent) return KeyEventResult.ignored;
+    if (event is KeyUpEvent) return .ignored;
     switch (event.logicalKey) {
-      case LogicalKeyboardKey.arrowDown:
+      case .arrowDown:
         _move(rows, row, 1);
-      case LogicalKeyboardKey.arrowUp:
+      case .arrowUp:
         _move(rows, row, -1);
-      case LogicalKeyboardKey.enter || LogicalKeyboardKey.space:
+      case .enter || .space:
         _open(row);
-      case LogicalKeyboardKey.arrowRight when row.unfolds:
+      case .arrowRight when row.unfolds:
         _toggle(row, open: true);
-      case LogicalKeyboardKey.arrowLeft when row.unfolds && row.open:
+      case .arrowLeft when row.unfolds && row.open:
         _toggle(row, open: false);
-      case LogicalKeyboardKey.arrowLeft when row.parent != null:
+      case .arrowLeft when row.parent != null:
         _node(row.parent!).requestFocus();
       default:
-        return KeyEventResult.ignored;
+        return .ignored;
     }
-    return KeyEventResult.handled;
+    return .handled;
   }
 
   EntryMenu? _menu(BridgeCapabilityTree tree, CapabilityRow row) {
@@ -205,7 +200,7 @@ class _CapabilitiesSidebarState extends State<CapabilitiesSidebar> {
   Widget build(BuildContext context) {
     final ws = context.ws;
     return ListenableBuilder(
-      listenable: Listenable.merge([
+      listenable: .merge([
         _caps.tree,
         _caps.selected,
         _caps.notes,
@@ -222,7 +217,7 @@ class _CapabilitiesSidebarState extends State<CapabilitiesSidebar> {
             section.map((row) => _row(tree, all, row));
         final foot = _caps.seams.sidebarFoot();
         return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+          crossAxisAlignment: .stretch,
           children: [
             Expanded(
               child: NotificationListener<ScrollMetricsNotification>(
@@ -230,14 +225,14 @@ class _CapabilitiesSidebarState extends State<CapabilitiesSidebar> {
                 child: ClipRect(
                   clipper: const SideReach(),
                   child: Material(
-                    type: MaterialType.transparency,
+                    type: .transparency,
                     child: Semantics(
                       label: 'Capabilities',
                       container: true,
                       explicitChildNodes: true,
                       child: ListView(
                         controller: _scroll,
-                        clipBehavior: Clip.none,
+                        clipBehavior: .none,
                         children: [
                           _top(),
                           _heading(

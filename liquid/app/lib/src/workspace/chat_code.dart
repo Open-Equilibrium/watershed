@@ -7,19 +7,13 @@ import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'paste.dart' show writeClipboard;
 
-class ChatCodeScope extends InheritedWidget {
-  const ChatCodeScope({
-    super.key,
-    required this.wrap,
-    required this.onRun,
-    required this.onError,
-    required super.child,
-  });
-
-  final bool wrap;
-  final ValueChanged<String> onRun;
-  final ValueChanged<String> onError;
-
+class const ChatCodeScope({
+  super.key,
+  required final bool wrap,
+  required final ValueChanged<String> onRun,
+  required final ValueChanged<String> onError,
+  required super.child,
+}) extends InheritedWidget {
   static ChatCodeScope? of(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<ChatCodeScope>();
 
@@ -43,25 +37,18 @@ String? shellCommand(String language, String code) {
   return runs ? command : null;
 }
 
-class ChatCode extends StatefulWidget {
-  const ChatCode({
-    super.key,
-    required this.code,
-    required this.language,
-    required this.runnable,
-    required this.child,
-  });
-
-  final String code;
-  final String language;
-  final bool runnable;
-  final Widget child;
-
+class const ChatCode({
+  super.key,
+  required final String code,
+  required final String language,
+  required final bool runnable,
+  required final Widget child,
+}) extends StatefulWidget {
   @override
   State<ChatCode> createState() => _ChatCodeState();
 }
 
-class _ChatCodeState extends State<ChatCode> {
+class _ChatCodeState() extends State<ChatCode> {
   bool? _chosen;
 
   @override
@@ -72,7 +59,7 @@ class _ChatCodeState extends State<ChatCode> {
         ? shellCommand(widget.language, widget.code)
         : null;
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      crossAxisAlignment: .stretch,
       children: [
         Row(
           children: [
@@ -80,7 +67,7 @@ class _ChatCodeState extends State<ChatCode> {
               child: Text(
                 widget.language,
                 maxLines: 1,
-                overflow: TextOverflow.ellipsis,
+                overflow: .ellipsis,
                 style: smallStyle(context.ws.textMuted),
               ),
             ),
@@ -108,7 +95,7 @@ class _ChatCodeState extends State<ChatCode> {
           widget.child
         else
           SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
+            scrollDirection: .horizontal,
             child: widget.child,
           ),
       ],

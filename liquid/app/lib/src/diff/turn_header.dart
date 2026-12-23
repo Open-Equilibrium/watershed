@@ -11,46 +11,24 @@ import '../theme/tokens.g.dart';
 import '../session/turn_scope.dart';
 import 'menu_trigger.dart';
 
-class TurnHeader extends StatelessWidget {
-  const TurnHeader({
-    super.key,
-    required this.menuKey,
-    required this.turns,
-    required this.scope,
-    required this.allLines,
-    required this.repository,
-    required this.onSelect,
-    required this.onRevert,
-    this.baseRef,
-    this.repositories,
-    required this.commits,
-    required this.commitsProblem,
-    required this.commitUrl,
-    required this.onOpenUrl,
-    required this.listenable,
-    required this.onMenu,
-  });
-
-  final Widget? baseRef;
-  final Widget? repositories;
-  final ValueGetter<BridgeBranchCommits?> commits;
-  final ValueGetter<String?> commitsProblem;
-  final String? commitUrl;
-  final ValueChanged<String> onOpenUrl;
-  final Listenable listenable;
-  final VoidCallback onMenu;
-
-  final GlobalKey<MenuButtonState<DiffScope>> menuKey;
-  final List<BridgeTurn> turns;
-  final DiffScope scope;
-
-  final ({int added, int removed})? allLines;
-
-  final bool repository;
-  final ValueChanged<DiffScope> onSelect;
-
-  final VoidCallback? onRevert;
-
+class const TurnHeader({
+  super.key,
+  required final GlobalKey<MenuButtonState<DiffScope>> menuKey,
+  required final List<BridgeTurn> turns,
+  required final DiffScope scope,
+  required final ({int added, int removed})? allLines,
+  required final bool repository,
+  required final ValueChanged<DiffScope> onSelect,
+  required final VoidCallback? onRevert,
+  final Widget? baseRef,
+  final Widget? repositories,
+  required final ValueGetter<BridgeBranchCommits?> commits,
+  required final ValueGetter<String?> commitsProblem,
+  required final String? commitUrl,
+  required final ValueChanged<String> onOpenUrl,
+  required final Listenable listenable,
+  required final VoidCallback onMenu,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final label = switch (scope) {
@@ -64,7 +42,7 @@ class TurnHeader extends StatelessWidget {
     return Wrap(
       spacing: WsMetrics.space3,
       runSpacing: WsMetrics.space2,
-      crossAxisAlignment: WrapCrossAlignment.center,
+      crossAxisAlignment: .center,
       children: [
         _menu(context, label),
         if (scope case OneCommit(:final short)) _commit(context, short),
@@ -87,7 +65,7 @@ class TurnHeader extends StatelessWidget {
       style: monoStyle(context).copyWith(
         fontSize: WsMetrics.fsSmall,
         color: ws.textMuted,
-        decoration: commitUrl == null ? null : TextDecoration.underline,
+        decoration: commitUrl == null ? null : .underline,
       ),
     );
     if (commitUrl case final url?) {

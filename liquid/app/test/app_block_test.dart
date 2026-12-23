@@ -1,6 +1,4 @@
-import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/menu.dart';
@@ -23,7 +21,7 @@ void main() {
     ]);
     final table = kit.fake.databases.keys.single;
     final view = kit.fake.views[kit.page]!.last;
-    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    final mouse = await tester.createGesture(kind: .mouse);
     await mouse.addPointer(
       location: tester.getCenter(find.byKey(ValueKey(view.id))),
     );
@@ -58,7 +56,7 @@ void main() {
       tester,
       find.descendant(of: find.byType(Menu), matching: find.text('Expenses')),
     );
-    final bind = kit.applied(BridgeMutationKind.bindAppConnection).single;
+    final bind = kit.applied(.bindAppConnection).single;
     expect(
       (bind.block, bind.text, bind.table),
       (view.block, 'workouts', table),
@@ -71,12 +69,12 @@ void main() {
 
     await tap(tester, find.byKey(const Key('disconnect workouts')));
     await tester.pumpAndSettle();
-    expect(kit.applied(BridgeMutationKind.unbindAppConnection), hasLength(1));
+    expect(kit.applied(.unbindAppConnection), hasLength(1));
     expect(
       find.descendant(of: dialog, matching: find.text('Not connected')),
       findsOneWidget,
     );
-    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.sendKeyEvent(.escape);
     await tester.pumpAndSettle();
     expect(dialog, findsNothing);
     await mouse.removePointer();

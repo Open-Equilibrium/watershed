@@ -4,11 +4,8 @@ import 'dart:io';
 import 'package:liquid/src/shortcuts/keymap.dart';
 import 'package:liquid/src/shortcuts/shortcut_store.dart';
 
-class FakeHost implements LiquidKeyHost {
-  FakeHost({this.available = true});
-
-  @override
-  final bool available;
+class FakeHost({@override final bool available = true})
+    implements LiquidKeyHost {
   final calls = <bool>[];
   Object? failure;
 
@@ -22,10 +19,8 @@ class FakeHost implements LiquidKeyHost {
   }
 }
 
-class MemoryStore extends ShortcutStore {
-  MemoryStore([this.saved]) : super(File('unused'));
-
-  ShortcutSettings? saved;
+class MemoryStore([var ShortcutSettings? saved]) extends ShortcutStore {
+  this : super(File('unused'));
 
   @override
   Future<ShortcutSettings?> load() async => saved;

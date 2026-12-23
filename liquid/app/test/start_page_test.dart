@@ -377,13 +377,13 @@ void main() {
       expectMark('Claude Opus 5.5', 'Claude');
       await tap(tester, find.text('Claude Opus 5.5'));
       expectNone(find.text('GPT-6'));
-      await press(LogicalKeyboardKey.arrowLeft);
+      await press(.arrowLeft);
       expect(searching(), isFalse);
-      await press(LogicalKeyboardKey.arrowRight);
+      await press(.arrowRight);
       expect(searching(), isTrue);
-      await press(LogicalKeyboardKey.arrowLeft);
-      await press(LogicalKeyboardKey.arrowDown);
-      await press(LogicalKeyboardKey.enter);
+      await press(.arrowLeft);
+      await press(.arrowDown);
+      await press(.enter);
       expectOne(find.text('GPT-6'));
       expect(searching(), isTrue);
 
@@ -410,7 +410,7 @@ void main() {
   ) async {
     final defaults = ChatSettings(
       newThreadModel: choiceOf('claude-sonnet-5-5'),
-      newThreadPermissions: BridgePermissions.auto,
+      newThreadPermissions: .auto,
     );
     for (final (providers, model) in [
       (null, 'claude-sonnet-5-5'),
@@ -581,7 +581,7 @@ void main() {
       expectOne(inSettings(find.text('Run tests')));
       await tester.enterText(search, 'billing');
       await tester.pumpAndSettle();
-      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.sendKeyEvent(.escape);
       await tester.pumpAndSettle();
       expectOne(inSettings(find.text('Fix the login')));
     });
@@ -617,7 +617,7 @@ void main() {
       await show(tester);
       await openSettings(tester, 'Threads');
       await tester.enterText(setting('auto-settle-days'), '120');
-      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.testTextInput.receiveAction(.done);
       await tester.pumpAndSettle();
       expectOne(inSettings(find.text('Enter a number from 1 to 90')));
       expect(project.calls, isNot(contains('host settings')));
@@ -707,7 +707,7 @@ void main() {
           driver: 'claudeAgent',
           name: 'Claude',
           enabled: true,
-          status: BridgeProviderStatusKey.ready,
+          status: .ready,
           headline: 'Authenticated as ada@example.com · Subscription',
           version: 'v2.1.0',
         ),
@@ -716,7 +716,7 @@ void main() {
           driver: 'codex',
           name: 'Codex',
           enabled: false,
-          status: BridgeProviderStatusKey.disabled,
+          status: .disabled,
           headline: 'Disabled',
         ),
       ];
@@ -753,7 +753,7 @@ void main() {
           driver: 'claudeAgent',
           name: 'Claude Work',
           enabled: true,
-          status: BridgeProviderStatusKey.ready,
+          status: .ready,
           headline: 'Authenticated',
           usageAccess: true,
         ),
@@ -762,7 +762,7 @@ void main() {
           driver: 'devin',
           name: 'Devin',
           enabled: true,
-          status: BridgeProviderStatusKey.ready,
+          status: .ready,
           headline: 'Authenticated',
         ),
       ];

@@ -5,7 +5,8 @@ import '../session/backend.dart';
 import '../session/model_favorites.dart';
 import 'host_settings_pane.dart';
 
-abstract class HostModelRowState<W extends HostPane> extends HostPaneState<W> {
+abstract class HostModelRowState<W extends HostPane>()
+    extends HostPaneState<W> {
   List<BridgeProvider>? providers;
   List<BridgeModelFavorite> favorites = const [];
   BridgeModelChoice? choice;

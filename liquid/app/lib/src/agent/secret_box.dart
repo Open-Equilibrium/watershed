@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 
-class SecretInput {
+class SecretInput() {
   final controller = TextEditingController();
   final focus = FocusNode();
 
@@ -18,30 +18,18 @@ class SecretInput {
   }
 }
 
-class SecretBox extends StatelessWidget {
-  const SecretBox(
-    this.input, {
-    super.key,
-    required this.label,
-    this.hint,
-    this.prefix,
-    this.secret = true,
-    this.shown = false,
-    this.trailing,
-    this.onChanged,
-    this.onSubmitted,
-  });
-
-  final SecretInput input;
-  final String label;
-  final String? hint;
-  final String? prefix;
-  final bool secret;
-  final bool shown;
-  final Widget? trailing;
-  final ValueChanged<String>? onChanged;
-  final ValueChanged<String>? onSubmitted;
-
+class const SecretBox(
+  final SecretInput input, {
+  super.key,
+  required final String label,
+  final String? hint,
+  final String? prefix,
+  final bool secret = true,
+  final bool shown = false,
+  final Widget? trailing,
+  final ValueChanged<String>? onChanged,
+  final ValueChanged<String>? onSubmitted,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
@@ -52,7 +40,7 @@ class SecretBox extends StatelessWidget {
         children: [
           if (prefix case final prefix?)
             Container(
-              padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space3),
+              padding: const .symmetric(horizontal: WsMetrics.space3),
               decoration: BoxDecoration(
                 border: Border(right: BorderSide(color: ws.border)),
               ),
@@ -63,7 +51,7 @@ class SecretBox extends StatelessWidget {
             ),
           Expanded(
             child: Padding(
-              padding: EdgeInsets.symmetric(
+              padding: .symmetric(
                 horizontal: prefix == null
                     ? WsMetrics.space3
                     : WsMetrics.space2,
@@ -76,11 +64,11 @@ class SecretBox extends StatelessWidget {
                   obscureText: secret && !shown,
                   enableSuggestions: !secret,
                   autocorrect: false,
-                  textInputAction: TextInputAction.done,
+                  textInputAction: .done,
                   style: uiStyle(ws.text),
                   decoration: InputDecoration(
                     isCollapsed: true,
-                    border: InputBorder.none,
+                    border: .none,
                     hintText: hint,
                     hintStyle: uiStyle(ws.textPlaceholder),
                   ),

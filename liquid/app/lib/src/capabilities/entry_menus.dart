@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../menu.dart';
-import '../rust/api/capabilities_area.dart';
 import '../rust/api/capability_sets.dart';
 import '../session/agents_state.dart' show HostAgent;
 import '../theme/icons.dart';
@@ -36,8 +35,8 @@ MenuRow _row(
 
 BridgeFolderKind? folderKindOf(CapabilityItem item) => switch (item.kind) {
   _ when !item.inSets => null,
-  BridgeCapabilityKind.skill => BridgeFolderKind.skill,
-  _ => BridgeFolderKind.mcpServer,
+  .skill => .skill,
+  _ => .mcpServer,
 };
 
 MenuRow _moveToFolder(
@@ -50,7 +49,7 @@ MenuRow _moveToFolder(
 ) {
   final folders = caps.tree.value?.foldersOf(kind) ?? const [];
   void move(String? folder) => unawaited(caps.moveToFolder(item, kind, folder));
-  return MenuRow.submenu(
+  return .submenu(
     icon: LucideIcons.folder,
     label: 'Move to folder',
     submenu: [
@@ -81,9 +80,9 @@ EntryMenu? itemMenu(
 ) {
   if (!item.ours) return null;
   final noun = switch (item.kind) {
-    BridgeCapabilityKind.instruction => 'instruction',
-    BridgeCapabilityKind.skill => 'skill',
-    BridgeCapabilityKind.mcpServer => 'MCP server',
+    .instruction => 'instruction',
+    .skill => 'skill',
+    .mcpServer => 'MCP server',
     _ => 'file',
   };
   void history() => caps.workspace.history.value = item.page
@@ -91,15 +90,14 @@ EntryMenu? itemMenu(
       : (block: item.id, name: item.name, page: null);
   final kind = folderKindOf(item);
   return (choose) => [
-    if (item.skill case final skill?
-        when item.kind == BridgeCapabilityKind.skill)
+    if (item.skill case final skill? when item.kind == .skill)
       _row(
         choose,
         LucideIcons.plus,
         'Add file…',
         () => unawaited(addFileAsked(context, caps, skill)),
       ),
-    if (item.kind != BridgeCapabilityKind.instruction)
+    if (item.kind != .instruction)
       _row(
         choose,
         LucideIcons.pencil,
@@ -115,7 +113,7 @@ EntryMenu? itemMenu(
         kind,
         caps.tree.value?.folderOf(item.id),
       ),
-    if (item.kind == BridgeCapabilityKind.mcpServer)
+    if (item.kind == .mcpServer)
       if (caps.asJson.value == item.id)
         _row(
           choose,
@@ -224,14 +222,7 @@ EntryMenu? cliMenu(
       'Edit…',
       () => unawaited(cliAsked(context, caps, cli)),
     ),
-    _moveToFolder(
-      context,
-      caps,
-      choose,
-      cli.id,
-      BridgeFolderKind.cli,
-      cli.folder,
-    ),
+    _moveToFolder(context, caps, choose, cli.id, .cli, cli.folder),
     const MenuDivider(),
     _row(
       choose,
@@ -280,7 +271,7 @@ List<MenuEntry> newSkillMenu(
     choose,
     LucideIcons.folder,
     'New folder…',
-    () => unawaited(newFolderAsked(context, caps, BridgeFolderKind.skill)),
+    () => unawaited(newFolderAsked(context, caps, .skill)),
   ),
 ];
 

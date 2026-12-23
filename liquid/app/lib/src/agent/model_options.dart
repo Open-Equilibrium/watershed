@@ -23,7 +23,10 @@ const _reasoningIds = {
 
 const _defaultVariant = 't3:default';
 
-enum ModelSpeed { fast, ultrafast }
+enum ModelSpeed() {
+  fast,
+  ultrafast,
+}
 
 extension ModelOptionTraits on BridgeModelOption {
   bool get isReasoning =>
@@ -59,11 +62,11 @@ extension ModelOptionTraits on BridgeModelOption {
 
   ModelSpeed? speedAt(int index) => switch (choices[index]) {
     'default' => null,
-    'ultrafast' => ModelSpeed.ultrafast,
-    'fast' || 'priority' => ModelSpeed.fast,
+    'ultrafast' => .ultrafast,
+    'fast' || 'priority' => .fast,
     _ => switch (labels[index]) {
-      'Fast' => ModelSpeed.fast,
-      'Ultrafast' => ModelSpeed.ultrafast,
+      'Fast' => .fast,
+      'Ultrafast' => .ultrafast,
       _ => null,
     },
   };
@@ -113,15 +116,12 @@ extension ModelTraits on BridgeModel {
   }
 }
 
-class SpeedBolt extends StatelessWidget {
-  const SpeedBolt(this.speed, {super.key});
-
-  final ModelSpeed speed;
-
+class const SpeedBolt(final ModelSpeed speed, {super.key})
+    extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final bolt = Icon(LucideIcons.zap, size: 12, color: context.ws.textMuted);
-    return speed == ModelSpeed.fast
+    return speed == .fast
         ? bolt
         : SizedBox(
             width: 15,
@@ -136,16 +136,11 @@ class SpeedBolt extends StatelessWidget {
   }
 }
 
-class ModelTraitsLabel extends StatelessWidget {
-  const ModelTraitsLabel({
-    super.key,
-    required this.model,
-    required this.choice,
-  });
-
-  final BridgeModel model;
-  final BridgeModelChoice choice;
-
+class const ModelTraitsLabel({
+  super.key,
+  required final BridgeModel model,
+  required final BridgeModelChoice choice,
+}) extends StatelessWidget {
   static const _maxWidth = 96.0;
 
   @override
@@ -177,12 +172,12 @@ class ModelTraitsLabel extends StatelessWidget {
       child: Text(
         shown,
         maxLines: 1,
-        overflow: TextOverflow.ellipsis,
+        overflow: .ellipsis,
         style: TextStyle(color: ws.textFaint, fontSize: size),
       ),
     );
     return Row(
-      mainAxisSize: MainAxisSize.min,
+      mainAxisSize: .min,
       spacing: WsMetrics.space2,
       children: [
         if (word != null) text(word, WsMetrics.fsCompact),
@@ -195,25 +190,18 @@ class ModelTraitsLabel extends StatelessWidget {
   }
 }
 
-class ModelOptionsColumn extends StatefulWidget {
-  const ModelOptionsColumn({
-    super.key,
-    required this.model,
-    required this.choice,
-    required this.onChanged,
-    required this.onLeave,
-  });
-
-  final BridgeModel? model;
-  final BridgeModelChoice? choice;
-  final ValueChanged<BridgeModelChoice> onChanged;
-  final VoidCallback onLeave;
-
+class const ModelOptionsColumn({
+  super.key,
+  required final BridgeModel? model,
+  required final BridgeModelChoice? choice,
+  required final ValueChanged<BridgeModelChoice> onChanged,
+  required final VoidCallback onLeave,
+}) extends StatefulWidget {
   @override
   State<ModelOptionsColumn> createState() => ModelOptionsColumnState();
 }
 
-class ModelOptionsColumnState extends State<ModelOptionsColumn> {
+class ModelOptionsColumnState() extends State<ModelOptionsColumn> {
   static const headerHeight = 44.0;
 
   final _nodes = <String, FocusNode>{};
@@ -280,30 +268,24 @@ class ModelOptionsColumnState extends State<ModelOptionsColumn> {
     if (node == null) return;
     node.requestFocus();
     if (node.context case final context?) {
-      Scrollable.ensureVisible(
-        context,
-        alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
-      );
-      Scrollable.ensureVisible(
-        context,
-        alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtStart,
-      );
+      Scrollable.ensureVisible(context, alignmentPolicy: .keepVisibleAtEnd);
+      Scrollable.ensureVisible(context, alignmentPolicy: .keepVisibleAtStart);
     }
   }
 
   KeyEventResult _key(FocusNode _, KeyEvent event) {
-    if (event is KeyUpEvent) return KeyEventResult.ignored;
+    if (event is KeyUpEvent) return .ignored;
     final rows = _rows;
     final at = rows.indexWhere((row) => _nodes[row]?.hasPrimaryFocus ?? false);
-    if (at < 0) return KeyEventResult.ignored;
+    if (at < 0) return .ignored;
     switch (event.logicalKey) {
-      case LogicalKeyboardKey.arrowDown:
+      case .arrowDown:
         _focus(rows[(at + 1).clamp(0, rows.length - 1)]);
-      case LogicalKeyboardKey.arrowUp:
+      case .arrowUp:
         _focus(rows[(at - 1).clamp(0, rows.length - 1)]);
-      case LogicalKeyboardKey.arrowLeft:
+      case .arrowLeft:
         widget.onLeave();
-      case LogicalKeyboardKey.arrowRight:
+      case .arrowRight:
         _menus[rows[at]]?.currentState?.show();
       default:
         final typed = event.character?.trim().toLowerCase() ?? '';
@@ -312,7 +294,7 @@ class ModelOptionsColumnState extends State<ModelOptionsColumn> {
             keyboard.isControlPressed ||
             keyboard.isAltPressed ||
             keyboard.isMetaPressed) {
-          return KeyEventResult.ignored;
+          return .ignored;
         }
         final levels = _levels;
         for (var step = 1; step <= rows.length; step++) {
@@ -320,19 +302,19 @@ class ModelOptionsColumnState extends State<ModelOptionsColumn> {
           if (next < levels.length &&
               levels[next].$2.toLowerCase().startsWith(typed)) {
             _focus(rows[next]);
-            return KeyEventResult.handled;
+            return .handled;
           }
         }
-        return KeyEventResult.ignored;
+        return .ignored;
     }
-    return KeyEventResult.handled;
+    return .handled;
   }
 
   Widget _header(BuildContext context) {
     final ws = context.ws;
     return Container(
       height: headerHeight,
-      margin: const EdgeInsets.symmetric(horizontal: WsMetrics.space4),
+      margin: const .symmetric(horizontal: WsMetrics.space4),
       decoration: ruledBox(ws),
       child: Row(
         spacing: WsMetrics.space3,
@@ -345,9 +327,9 @@ class ModelOptionsColumnState extends State<ModelOptionsColumn> {
           Expanded(
             child: Text(
               widget.model?.chipName ?? '',
-              textAlign: TextAlign.end,
+              textAlign: .end,
               maxLines: 1,
-              overflow: TextOverflow.ellipsis,
+              overflow: .ellipsis,
               style: smallStyle(ws.textMuted),
             ),
           ),
@@ -479,7 +461,7 @@ class ModelOptionsColumnState extends State<ModelOptionsColumn> {
     final reasoning = widget.model?.reasoning;
     final others = _others;
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      crossAxisAlignment: .stretch,
       children: [
         _header(context),
         Expanded(
@@ -488,9 +470,9 @@ class ModelOptionsColumnState extends State<ModelOptionsColumn> {
             skipTraversal: true,
             onKeyEvent: _key,
             child: SingleChildScrollView(
-              padding: const EdgeInsets.all(WsMetrics.space2),
+              padding: const .all(WsMetrics.space2),
               child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
+                crossAxisAlignment: .stretch,
                 spacing: 2,
                 children: [
                   if (reasoning != null && choice != null)
@@ -502,7 +484,7 @@ class ModelOptionsColumnState extends State<ModelOptionsColumn> {
                     for (final option in others) _optionRow(option, choice),
                   if (choice == null || (reasoning == null && others.isEmpty))
                     Padding(
-                      padding: const EdgeInsets.all(WsMetrics.space3),
+                      padding: const .all(WsMetrics.space3),
                       child: Text(
                         'No effort levels',
                         style: compactStyle(ws.textMuted),
@@ -518,25 +500,19 @@ class ModelOptionsColumnState extends State<ModelOptionsColumn> {
   }
 }
 
-class _DefaultMark extends StatelessWidget {
-  const _DefaultMark();
-
+class const _DefaultMark() extends StatelessWidget {
   @override
   Widget build(BuildContext context) =>
       Text('Default', style: smallStyle(context.ws.textFaint));
 }
 
-class _NamedValue extends StatelessWidget {
-  const _NamedValue(this.name, this.value);
-
-  final String name;
-  final String value;
-
+class const _NamedValue(final String name, final String value)
+    extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: .start,
       children: [
         Text(name, style: smallStyle(ws.textMuted)),
         Text(value, style: compactStyle(ws.text)),
@@ -545,18 +521,12 @@ class _NamedValue extends StatelessWidget {
   }
 }
 
-class _OptionRow extends StatelessWidget {
-  const _OptionRow({
-    super.key,
-    required this.focusNode,
-    required this.onTap,
-    required this.child,
-  });
-
-  final FocusNode focusNode;
-  final VoidCallback? onTap;
-  final Widget child;
-
+class const _OptionRow({
+  super.key,
+  required final FocusNode focusNode,
+  required final VoidCallback? onTap,
+  required final Widget child,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
@@ -566,12 +536,12 @@ class _OptionRow extends StatelessWidget {
         focusNode: focusNode,
         focusColor: ws.glassHighlight,
         hoverColor: ws.glassHighlight,
-        borderRadius: BorderRadius.circular(WsMetrics.radius),
+        borderRadius: .circular(WsMetrics.radius),
         onTap: onTap,
         child: Container(
           constraints: const BoxConstraints(minHeight: WsMetrics.rowMenu),
-          alignment: Alignment.centerLeft,
-          padding: const EdgeInsets.symmetric(
+          alignment: .centerLeft,
+          padding: const .symmetric(
             horizontal: WsMetrics.space3,
             vertical: WsMetrics.space1,
           ),
@@ -582,20 +552,13 @@ class _OptionRow extends StatelessWidget {
   }
 }
 
-class ModelPickerFooter extends StatelessWidget {
-  const ModelPickerFooter({
-    super.key,
-    required this.model,
-    required this.choice,
-    required this.onChanged,
-    this.permissions,
-  });
-
-  final BridgeModel? model;
-  final BridgeModelChoice? choice;
-  final ValueChanged<BridgeModelChoice> onChanged;
-  final Widget? permissions;
-
+class const ModelPickerFooter({
+  super.key,
+  required final BridgeModel? model,
+  required final BridgeModelChoice? choice,
+  required final ValueChanged<BridgeModelChoice> onChanged,
+  final Widget? permissions,
+}) extends StatelessWidget {
   List<Widget> _speed(BridgeModelOption option, BridgeModelChoice choice) {
     final value = option.valueIn(choice);
     void pick(String next) => onChanged(option.picked(choice, next));
@@ -604,7 +567,7 @@ class ModelPickerFooter extends StatelessWidget {
         for (final on in const [false, true])
           _Segment(
             label: on ? 'Fast' : 'Standard',
-            icon: on ? const SpeedBolt(ModelSpeed.fast) : null,
+            icon: on ? const SpeedBolt(.fast) : null,
             selected: on == (value == 'true'),
             onTap: () => pick('$on'),
           ),
@@ -651,7 +614,7 @@ class ModelPickerFooter extends StatelessWidget {
     ];
     if (controls.isEmpty && permissions == null) return const SizedBox.shrink();
     return Container(
-      padding: const EdgeInsets.symmetric(
+      padding: const .symmetric(
         horizontal: WsMetrics.space4,
         vertical: WsMetrics.space3,
       ),
@@ -676,34 +639,22 @@ class ModelPickerFooter extends StatelessWidget {
   }
 }
 
-class _SegmentGroup extends StatelessWidget {
-  const _SegmentGroup(this.children);
-
-  final List<Widget> children;
-
+class const _SegmentGroup(final List<Widget> children) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.all(2),
+    padding: const .all(2),
     decoration: roundedBox(context.ws.glassHighlight),
     child: Wrap(children: children),
   );
 }
 
-class _Segment extends StatelessWidget {
-  const _Segment({
-    required this.label,
-    required this.selected,
-    required this.onTap,
-    this.icon,
-    this.description = '',
-  });
-
-  final String label;
-  final String description;
-  final bool selected;
-  final VoidCallback onTap;
-  final Widget? icon;
-
+class const _Segment({
+  required final String label,
+  required final bool selected,
+  required final VoidCallback onTap,
+  final Widget? icon,
+  final String description = '',
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
@@ -714,15 +665,15 @@ class _Segment extends StatelessWidget {
         shortcuts: activateKeys,
         child: InkWell(
           key: Key('segment $label'),
-          borderRadius: BorderRadius.circular(WsMetrics.radius),
+          borderRadius: .circular(WsMetrics.radius),
           focusColor: ws.glassHighlightRim,
           onTap: onTap,
           child: Container(
             constraints: const BoxConstraints(minHeight: 24),
-            padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space3),
+            padding: const .symmetric(horizontal: WsMetrics.space3),
             decoration: selected ? roundedBox(ws.glassHighlightRim) : null,
             child: Row(
-              mainAxisSize: MainAxisSize.min,
+              mainAxisSize: .min,
               spacing: WsMetrics.space1,
               children: [
                 ?icon,

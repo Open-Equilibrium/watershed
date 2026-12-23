@@ -4,23 +4,13 @@ import 'package:flutter/services.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 
-class ReorderableBlock extends StatelessWidget {
-  const ReorderableBlock({
-    super.key,
-    required this.id,
-    required this.onDrop,
-    required this.onStep,
-    required this.child,
-  });
-
-  final String id;
-
-  final void Function(String dragged, String target) onDrop;
-
-  final void Function(String id, int step) onStep;
-
-  final Widget child;
-
+class const ReorderableBlock({
+  super.key,
+  required final String id,
+  required final void Function(String dragged, String target) onDrop,
+  required final void Function(String id, int step) onStep,
+  required final Widget child,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => DragTarget<String>(
     onWillAcceptWithDetails: (details) => details.data != id,
@@ -39,17 +29,15 @@ class ReorderableBlock extends StatelessWidget {
   );
 }
 
-class _Handle extends StatefulWidget {
-  const _Handle({required this.id, required this.onStep});
-
-  final String id;
-  final void Function(String id, int step) onStep;
-
+class const _Handle({
+  required final String id,
+  required final void Function(String id, int step) onStep,
+}) extends StatefulWidget {
   @override
   State<_Handle> createState() => _HandleState();
 }
 
-class _HandleState extends State<_Handle> {
+class _HandleState() extends State<_Handle> {
   final _focus = FocusNode(debugLabel: 'block handle');
   bool _hovered = false;
 
@@ -61,16 +49,16 @@ class _HandleState extends State<_Handle> {
 
   KeyEventResult _key(FocusNode node, KeyEvent event) {
     if (event is! KeyDownEvent && event is! KeyRepeatEvent) {
-      return KeyEventResult.ignored;
+      return .ignored;
     }
     final step = switch (event.logicalKey) {
-      LogicalKeyboardKey.arrowUp => -1,
-      LogicalKeyboardKey.arrowDown => 1,
+      .arrowUp => -1,
+      .arrowDown => 1,
       _ => 0,
     };
-    if (step == 0) return KeyEventResult.ignored;
+    if (step == 0) return .ignored;
     widget.onStep(widget.id, step);
-    return KeyEventResult.handled;
+    return .handled;
   }
 
   @override
@@ -82,7 +70,7 @@ class _HandleState extends State<_Handle> {
       onFocusChange: (_) => setState(() {}),
       child: GestureDetector(
         key: Key('block-handle-${widget.id}'),
-        behavior: HitTestBehavior.opaque,
+        behavior: .opaque,
         onTap: () => _focus.requestFocus(),
         child: SizedBox(
           width: 12,

@@ -2,24 +2,18 @@ import 'package:flutter/material.dart';
 
 import 'theme/theme.dart';
 
-class FoundPlace {
+class FoundPlace() {
   final key = GlobalKey();
-  TextRange range = TextRange.empty;
+  TextRange range = .empty;
 }
 
-class FoundText extends InheritedWidget {
-  const FoundText({
-    super.key,
-    required this.pattern,
-    required this.active,
-    required this.place,
-    required super.child,
-  });
-
-  final RegExp? pattern;
-  final int? active;
-  final FoundPlace place;
-
+class const FoundText({
+  super.key,
+  required final RegExp? pattern,
+  required final int? active,
+  required final FoundPlace place,
+  required super.child,
+}) extends InheritedWidget {
   static FoundText? of(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<FoundText>();
 
@@ -81,10 +75,8 @@ TextSpan markedText(
   return marked(span);
 }
 
-class FoundMarks {
-  FoundMarks(BuildContext context)
-    : _found = FoundText.of(context),
-      _color = context.ws.warning;
+class FoundMarks(BuildContext context) {
+  this : _found = FoundText.of(context), _color = context.ws.warning;
 
   final FoundText? _found;
   final Color _color;

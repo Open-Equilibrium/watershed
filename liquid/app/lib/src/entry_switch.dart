@@ -1,25 +1,19 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import 'controls.dart';
 import 'theme/theme.dart';
 import 'theme/tokens.g.dart';
 
-class SwitchMark extends StatelessWidget {
-  const SwitchMark({super.key, required this.on});
-
-  final bool on;
-
+class const SwitchMark({super.key, required final bool on})
+    extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
     return Container(
       width: 30,
       height: 18,
-      padding: const EdgeInsets.all(3),
-      alignment: on
-          ? AlignmentDirectional.centerEnd
-          : AlignmentDirectional.centerStart,
+      padding: const .all(3),
+      alignment: on ? .centerEnd : .centerStart,
       decoration: ShapeDecoration(
         color: on ? ws.accent : ws.borderStrong,
         shape: const StadiumBorder(),
@@ -27,30 +21,21 @@ class SwitchMark extends StatelessWidget {
       child: Container(
         width: 12,
         height: 12,
-        decoration: BoxDecoration(color: ws.surface, shape: BoxShape.circle),
+        decoration: BoxDecoration(color: ws.surface, shape: .circle),
       ),
     );
   }
 }
 
-class EntryLine extends StatelessWidget {
-  const EntryLine({
-    super.key,
-    this.icon,
-    required this.name,
-    this.title,
-    this.trailing,
-    this.indented = false,
-    this.inset = 0,
-  });
-
-  final IconData? icon;
-  final String name;
-  final Widget? title;
-  final Widget? trailing;
-  final bool indented;
-  final double inset;
-
+class const EntryLine({
+  super.key,
+  final IconData? icon,
+  required final String name,
+  final Widget? title,
+  final Widget? trailing,
+  final bool indented = false,
+  final double inset = 0,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
@@ -73,39 +58,25 @@ class EntryLine extends StatelessWidget {
   }
 }
 
-class EntrySwitch extends StatefulWidget {
-  const EntrySwitch({
-    super.key,
-    this.icon,
-    required this.name,
-    this.title,
-    required this.label,
-    required this.on,
-    required this.onChanged,
-    this.note,
-    this.focusNode,
-    this.indented = false,
-    this.inset = 0,
-    this.markOnly = false,
-  });
-
-  final IconData? icon;
-  final String name;
-  final Widget? title;
-  final String label;
-  final bool on;
-  final ValueChanged<bool>? onChanged;
-  final String? note;
-  final FocusNode? focusNode;
-  final bool indented;
-  final double inset;
-  final bool markOnly;
-
+class const EntrySwitch({
+  super.key,
+  final IconData? icon,
+  required final String name,
+  final Widget? title,
+  required final String label,
+  required final bool on,
+  required final ValueChanged<bool>? onChanged,
+  final String? note,
+  final FocusNode? focusNode,
+  final bool indented = false,
+  final double inset = 0,
+  final bool markOnly = false,
+}) extends StatefulWidget {
   @override
   State<EntrySwitch> createState() => _EntrySwitchState();
 }
 
-class _EntrySwitchState extends State<EntrySwitch> {
+class _EntrySwitchState() extends State<EntrySwitch> {
   var _focused = false;
   var _hovered = false;
 
@@ -135,12 +106,12 @@ class _EntrySwitchState extends State<EntrySwitch> {
         child: FocusableActionDetector(
           enabled: enabled,
           focusNode: widget.focusNode,
-          mouseCursor: enabled ? SystemMouseCursors.click : MouseCursor.defer,
+          mouseCursor: enabled ? SystemMouseCursors.click : .defer,
           onShowHoverHighlight: (hovered) => setState(() => _hovered = hovered),
           onFocusChange: (focused) => setState(() => _focused = focused),
           shortcuts: const {
-            SingleActivator(LogicalKeyboardKey.space): ActivateIntent(),
-            SingleActivator(LogicalKeyboardKey.enter): ActivateIntent(),
+            SingleActivator(.space): ActivateIntent(),
+            SingleActivator(.enter): ActivateIntent(),
           },
           actions: {
             ActivateIntent: CallbackAction<ActivateIntent>(
@@ -148,7 +119,7 @@ class _EntrySwitchState extends State<EntrySwitch> {
             ),
           },
           child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
+            behavior: .opaque,
             onTap: enabled ? _flip : null,
             child: FocusRing(
               shown: _focused && !floating,
@@ -156,7 +127,7 @@ class _EntrySwitchState extends State<EntrySwitch> {
               child: DecoratedBox(
                 decoration: BoxDecoration(
                   color: lit ? ws.glassHighlight : null,
-                  border: Border.all(
+                  border: .all(
                     color: lit ? ws.glassHighlightRim : Colors.transparent,
                   ),
                   borderRadius: round,
@@ -170,7 +141,7 @@ class _EntrySwitchState extends State<EntrySwitch> {
                         indented: widget.indented,
                         inset: widget.inset,
                         trailing: Row(
-                          mainAxisSize: MainAxisSize.min,
+                          mainAxisSize: .min,
                           spacing: 10,
                           children: [
                             if (widget.note case final note?)

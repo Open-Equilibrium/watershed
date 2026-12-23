@@ -733,7 +733,7 @@ void main() {
     expectOne(find.byTooltip('Unlink from this thread'));
     await tap(tester, find.byKey(const Key('issue linked threads')));
     expectOne(find.text('Fix the crash'));
-    await tester.tapAt(Offset.zero);
+    await tester.tapAt(.zero);
     await tester.pumpAndSettle();
     git.issueThreadList = [];
     await tap(tester, find.byTooltip('Unlink from this thread'));
@@ -858,7 +858,7 @@ void main() {
     await tap(tester, find.text('Crash on start'));
     await tap(tester, find.byKey(const Key('issue labels')));
     expectOne(find.text('The labels could not be read'));
-    await tester.tapAt(Offset.zero);
+    await tester.tapAt(.zero);
     await tester.pumpAndSettle();
     await tap(tester, find.byKey(const Key('issue labels')));
     expect(git.calls.where((call) => call.startsWith('candidates')).length, 2);

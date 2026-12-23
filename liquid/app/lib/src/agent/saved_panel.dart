@@ -1,5 +1,3 @@
-import 'package:flutter/widgets.dart' show Axis;
-
 import '../browser/browser_engine.dart';
 import '../browser/browser_pages.dart';
 import '../browser/browser_viewport.dart';
@@ -32,7 +30,7 @@ SavedPanel? savedPanel(PanelTabs tabs, BrowserPages pages) => tabs.all.isEmpty
                   'first': tab.first,
                   'terminals': tab.terminals,
                   'active': tab.active,
-                  if (tab.split == Axis.vertical) 'vertical': true,
+                  if (tab.split == .vertical) 'vertical': true,
                 },
               },
             },
@@ -91,9 +89,7 @@ PanelTab? _tabOf(
           },
           zoom: zoom.toDouble(),
           viewport: viewportFromJson(json['viewport']),
-          appearance:
-              BrowserAppearance.values.asNameMap()[json['appearance']] ??
-              BrowserAppearance.system,
+          appearance: .values.asNameMap()[json['appearance']] ?? .system,
         ));
       }
       return BrowserPanelTab(page);
@@ -113,7 +109,7 @@ PanelTab? _tabOf(
         first,
         terminals,
         terminals.contains(active) ? active! as String : terminals.last,
-        split: json['vertical'] == true ? Axis.vertical : Axis.horizontal,
+        split: json['vertical'] == true ? .vertical : .horizontal,
       );
   }
   return switch (PanelKind.values.asNameMap()[json['kind']]) {

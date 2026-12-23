@@ -7,8 +7,8 @@ import 'fake_backend.dart';
 import 'focus_kit.dart';
 import 'page_kit.dart';
 
-class _Folders extends ThreadFolders {
-  _Folders() : super('/threads');
+class _Folders() extends ThreadFolders {
+  this : super('/threads');
 
   @override
   Future<String> create() async => '/threads/2026-12-19 1126';

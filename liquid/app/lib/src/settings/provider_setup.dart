@@ -14,27 +14,19 @@ import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'setting_menu.dart';
 
-class ProviderSetupLines extends StatefulWidget {
-  const ProviderSetupLines({
-    super.key,
-    required this.host,
-    required this.status,
-    required this.offer,
-    required this.place,
-    required this.onChanged,
-  });
-
-  final HostBackend host;
-  final BridgeProviderStatus status;
-  final BridgeSetupOffer offer;
-  final String place;
-  final Future<void> Function() onChanged;
-
+class const ProviderSetupLines({
+  super.key,
+  required final HostBackend host,
+  required final BridgeProviderStatus status,
+  required final BridgeSetupOffer offer,
+  required final String place,
+  required final Future<void> Function() onChanged,
+}) extends StatefulWidget {
   @override
   State<ProviderSetupLines> createState() => _ProviderSetupLinesState();
 }
 
-class _ProviderSetupLinesState extends State<ProviderSetupLines> {
+class _ProviderSetupLinesState() extends State<ProviderSetupLines> {
   StreamSubscription<BridgeProviderSetup>? _following;
   BridgeProviderSetup? _setup;
   String? _lost;
@@ -93,12 +85,12 @@ class _ProviderSetupLinesState extends State<ProviderSetupLines> {
   void _shown(BridgeProviderSetup setup) {
     final before = _setup;
     final installed =
-        setup.install?.phase == BridgeInstallPhase.succeeded &&
-        before?.install?.phase != BridgeInstallPhase.succeeded &&
+        setup.install?.phase == .succeeded &&
+        before?.install?.phase != .succeeded &&
         !_offer.installed;
     final signedIn =
-        setup.signIn?.phase == BridgeSignInPhase.succeeded &&
-        before?.signIn?.phase != BridgeSignInPhase.succeeded &&
+        setup.signIn?.phase == .succeeded &&
+        before?.signIn?.phase != .succeeded &&
         (before != null || !_offer.signedIn);
     if (_pasteOf(setup) != _pasteOf(before)) _pasted.clear();
     setState(() {
@@ -211,7 +203,7 @@ class _ProviderSetupLinesState extends State<ProviderSetupLines> {
 
   @override
   Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
+    crossAxisAlignment: .start,
     spacing: WsMetrics.space2,
     children: [
       if (_lost case final lost?)
@@ -237,7 +229,7 @@ class _ProviderSetupLinesState extends State<ProviderSetupLines> {
   List<Widget> _installation(BridgeProviderInstall? install) {
     final phase = switch (install?.phase) {
       null => BridgeInstallPhase.idle,
-      BridgeInstallPhase.succeeded when !_finishing => BridgeInstallPhase.idle,
+      .succeeded when !_finishing => BridgeInstallPhase.idle,
       final phase => phase,
     };
     final running = switch (phase) {
@@ -314,19 +306,15 @@ class _ProviderSetupLinesState extends State<ProviderSetupLines> {
   }
 
   List<Widget> _account(BridgeProviderSignIn? signIn) {
-    final phase = signIn?.phase ?? BridgeSignInPhase.idle;
+    final phase = signIn?.phase ?? .idle;
     final active = switch (phase) {
-      BridgeSignInPhase.starting ||
-      BridgeSignInPhase.waiting ||
-      BridgeSignInPhase.verifying => true,
+      .starting || .waiting || .verifying => true,
       _ => false,
     };
     final flow = signIn?.flow;
     final step = active ? signIn?.step : null;
     final signedIn =
-        _offer.signedIn ||
-        (phase == BridgeSignInPhase.succeeded &&
-            _offer.missing != BridgeSetupNeed.signIn);
+        _offer.signedIn || (phase == .succeeded && _offer.missing != .signIn);
     final outside = !active && !signedIn && !_offer.canSignIn;
     final methods = signIn?.methods ?? const <BridgeSignInMethod>[];
     final method = methods.where((known) => known.id == _method).firstOrNull;
@@ -334,13 +322,12 @@ class _ProviderSetupLinesState extends State<ProviderSetupLines> {
       _SetupLine(
         title: 'Account',
         text: switch (phase) {
-          BridgeSignInPhase.starting => signIn?.message ?? 'Starting sign-in…',
-          BridgeSignInPhase.verifying => 'Checking your account…',
-          BridgeSignInPhase.waiting when flow == null =>
+          .starting => signIn?.message ?? 'Starting sign-in…',
+          .verifying => 'Checking your account…',
+          .waiting when flow == null =>
             signIn?.message ?? 'Sign-in is in progress in another client.',
-          BridgeSignInPhase.waiting => switch (step?.kind) {
-            BridgeSignInStepKind.typed || BridgeSignInStepKind.unsafeLink =>
-              'This sign-in cannot finish in Liquid.',
+          .waiting => switch (step?.kind) {
+            .typed || .unsafeLink => 'This sign-in cannot finish in Liquid.',
             _ => 'Finish signing in in your browser.',
           },
           _ when signedIn => 'Signed in.',
@@ -391,8 +378,7 @@ class _ProviderSetupLinesState extends State<ProviderSetupLines> {
               focusable: true,
               label: signedIn
                   ? 'Change account'
-                  : phase == BridgeSignInPhase.failed ||
-                        phase == BridgeSignInPhase.cancelled
+                  : phase == .failed || phase == .cancelled
                   ? 'Retry sign-in'
                   : 'Sign in',
               semanticsLabel: signedIn
@@ -426,17 +412,16 @@ class _ProviderSetupLinesState extends State<ProviderSetupLines> {
         ],
       ),
       if (step != null) ..._step(step, flow),
-      if (signIn?.message case final message?
-          when phase == BridgeSignInPhase.failed)
+      if (signIn?.message case final message? when phase == .failed)
         WarningNotice(message, danger: true),
     ];
   }
 
   List<Widget> _step(BridgeSignInStep step, String? flow) {
-    if (step.kind == BridgeSignInStepKind.unsafeLink) {
+    if (step.kind == .unsafeLink) {
       return const [WarningNotice(unsafeSignInLink, danger: true)];
     }
-    if (step.kind == BridgeSignInStepKind.typed) {
+    if (step.kind == .typed) {
       return [
         _OnHost(
           lead:
@@ -472,19 +457,19 @@ class _ProviderSetupLinesState extends State<ProviderSetupLines> {
   }
 
   Widget _pasteBack(String flow, String step, BridgePastedBack paste) => Row(
-    crossAxisAlignment: CrossAxisAlignment.start,
+    crossAxisAlignment: .start,
     spacing: WsMetrics.space3,
     children: [
       Expanded(
         child: PastedBackField(
           label: switch (paste) {
-            BridgePastedBack.code => 'Paste the code',
-            BridgePastedBack.address =>
+            .code => 'Paste the code',
+            .address =>
               'If the final localhost page does not load, paste its full '
                   'URL here.',
           },
           controller: _pasted,
-          code: paste == BridgePastedBack.code,
+          code: paste == .code,
           onSubmitted: () => unawaited(_finish(flow, step, paste)),
         ),
       ),
@@ -532,24 +517,18 @@ String _downloading(BridgeProviderInstall install) {
   };
 }
 
-class _SetupLine extends StatelessWidget {
-  const _SetupLine({
-    required this.title,
-    required this.text,
-    required this.actions,
-  });
-
-  final String title;
-  final String text;
-  final List<Widget> actions;
-
+class const _SetupLine({
+  required final String title,
+  required final String text,
+  required final List<Widget> actions,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Row(
     spacing: WsMetrics.space3,
     children: [
       Expanded(
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: .start,
           children: [
             Text(title),
             Semantics(
@@ -564,22 +543,15 @@ class _SetupLine extends StatelessWidget {
   );
 }
 
-class _OnHost extends StatelessWidget {
-  const _OnHost({
-    required this.lead,
-    required this.command,
-    required this.onError,
-    this.copyLabel = 'Copy command',
-  });
-
-  final String lead;
-  final String? command;
-  final String copyLabel;
-  final ValueChanged<String> onError;
-
+class const _OnHost({
+  required final String lead,
+  required final String? command,
+  required final ValueChanged<String> onError,
+  final String copyLabel = 'Copy command',
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
+    crossAxisAlignment: .start,
     children: [
       Text(lead, style: smallStyle(context.ws.textMuted)),
       if (command case final command?)

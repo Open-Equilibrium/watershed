@@ -12,20 +12,13 @@ import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 
-class McpSignInNotice extends StatelessWidget {
-  const McpSignInNotice({
-    super.key,
-    required this.state,
-    required this.asked,
-    required this.text,
-    required this.warning,
-  });
-
-  final SessionState state;
-  final BridgeMcpSignIn asked;
-  final String text;
-  final bool warning;
-
+class const McpSignInNotice({
+  super.key,
+  required final SessionState state,
+  required final BridgeMcpSignIn asked,
+  required final String text,
+  required final bool warning,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: state.mcpSignedIn,
@@ -58,7 +51,7 @@ class McpSignInNotice extends StatelessWidget {
   Widget _card(BuildContext context) {
     final ws = context.ws;
     return Container(
-      padding: const EdgeInsets.all(WsMetrics.space4),
+      padding: const .all(WsMetrics.space4),
       decoration: roundedBox(ws.card, border: ws.border),
       child: Row(
         spacing: WsMetrics.space3,
@@ -66,7 +59,7 @@ class McpSignInNotice extends StatelessWidget {
           Icon(LucideIcons.plug, size: WsMetrics.iconSm, color: ws.textMuted),
           Expanded(
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+              crossAxisAlignment: .start,
               children: [
                 Text(
                   'Sign in to ${asked.server}',
@@ -111,22 +104,16 @@ class McpSignInNotice extends StatelessWidget {
   }
 }
 
-class _McpSignInDialog extends StatefulWidget {
-  const _McpSignInDialog({
-    required this.state,
-    required this.thread,
-    required this.asked,
-  });
-
-  final SessionState state;
-  final ThreadSession thread;
-  final BridgeMcpSignIn asked;
-
+class const _McpSignInDialog({
+  required final SessionState state,
+  required final ThreadSession thread,
+  required final BridgeMcpSignIn asked,
+}) extends StatefulWidget {
   @override
   State<_McpSignInDialog> createState() => _McpSignInDialogState();
 }
 
-class _McpSignInDialogState extends State<_McpSignInDialog> {
+class _McpSignInDialogState() extends State<_McpSignInDialog> {
   final _address = TextEditingController();
   BridgeMcpSignInPage? _page;
   String? _problem;
@@ -186,10 +173,7 @@ class _McpSignInDialogState extends State<_McpSignInDialog> {
     }
     if (!mounted) return;
     if (done) {
-      widget.state.notify(
-        NoticeLevel.info,
-        'Signed in to ${widget.asked.server}',
-      );
+      widget.state.notify(.info, 'Signed in to ${widget.asked.server}');
       Navigator.of(context).pop();
       return;
     }

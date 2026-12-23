@@ -8,7 +8,7 @@ import 'citation_text.dart';
 
 const hostGrace = Duration(seconds: 5);
 
-enum ConversationPlace {
+enum ConversationPlace() {
   loading,
   shown,
   failed,
@@ -18,8 +18,12 @@ enum ConversationPlace {
   unlinked,
 }
 
-abstract class ThreadBeside extends ChangeNotifier {
-  ThreadBeside(this.main, this._list, this._done) {
+abstract class ThreadBeside(
+  final SessionState main,
+  final Future<bool> Function() _list,
+  final VoidCallback _done,
+) extends ChangeNotifier {
+  this {
     main.recent.addListener(sync);
     main.hostProblems.addListener(sync);
     _moves = main.threadMoves.listen((move) {
@@ -27,9 +31,6 @@ abstract class ThreadBeside extends ChangeNotifier {
     });
   }
 
-  final SessionState main;
-  final Future<bool> Function() _list;
-  final VoidCallback _done;
   late final StreamSubscription<ThreadMove> _moves;
 
   final _viewers = <Object, bool>{};
@@ -127,7 +128,7 @@ abstract class ThreadBeside extends ChangeNotifier {
     final at = conversation;
     if (at == null) {
       startDraft();
-      return ConversationPlace.shown;
+      return .shown;
     }
     final host = main.hostIn(at.environment)?.host;
     final follows = _bound != null && !_bound!.draft && isAt(_bound!.key);
@@ -141,15 +142,15 @@ abstract class ThreadBeside extends ChangeNotifier {
     if (listed == null) {
       if (!_checked) {
         unawaited(_recheck());
-        return follows ? _shown : ConversationPlace.loading;
+        return follows ? _shown : .loading;
       }
       drop();
-      return ConversationPlace.deleted;
+      return .deleted;
     }
     _checked = false;
     if (listed.thread.archived) {
       drop();
-      return ConversationPlace.archived;
+      return .archived;
     }
     if (!follows) {
       final session = open();
@@ -161,21 +162,21 @@ abstract class ThreadBeside extends ChangeNotifier {
   ConversationPlace get _shown {
     final thread = _bound!;
     return thread.session != null
-        ? ConversationPlace.shown
+        ? .shown
         : thread.openFailed.value
-        ? ConversationPlace.failed
-        : ConversationPlace.loading;
+        ? .failed
+        : .loading;
   }
 
   ConversationPlace _withoutHost() {
     drop();
-    if (hostProblem != null) return ConversationPlace.offline;
-    if (_waited) return ConversationPlace.unlinked;
+    if (hostProblem != null) return .offline;
+    if (_waited) return .unlinked;
     _grace ??= Timer(hostGrace, () {
       _waited = true;
       sync();
     });
-    return ConversationPlace.loading;
+    return .loading;
   }
 
   Future<void> _recheck() async {
@@ -189,7 +190,7 @@ abstract class ThreadBeside extends ChangeNotifier {
   @protected
   SessionState open() {
     if (_session case final session?) return session;
-    final session = _session = SessionState.beside(main);
+    final session = _session = .beside(main);
     session.composerDrafts.createWith(
       (value) => CitationText.fromValue(
         value,

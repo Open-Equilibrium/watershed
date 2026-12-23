@@ -57,23 +57,17 @@ List<BridgeProviderStatus> addableProviders(
     if (status.instance == status.driver && status.driver != _registry) status,
 ];
 
-class AddProviderDialog extends StatefulWidget {
-  const AddProviderDialog({
-    super.key,
-    required this.statuses,
-    required this.place,
-    required this.onAdd,
-  });
-
-  final List<BridgeProviderStatus> statuses;
-  final String place;
-  final Future<void> Function(BridgeNewProvider provider) onAdd;
-
+class const AddProviderDialog({
+  super.key,
+  required final List<BridgeProviderStatus> statuses,
+  required final String place,
+  required final Future<void> Function(BridgeNewProvider provider) onAdd,
+}) extends StatefulWidget {
   @override
   State<AddProviderDialog> createState() => _AddProviderDialogState();
 }
 
-class _AddProviderDialogState extends State<AddProviderDialog> {
+class _AddProviderDialogState() extends State<AddProviderDialog> {
   late final _drivers = addableProviders(widget.statuses);
   late final _taken = {for (final status in widget.statuses) status.instance};
   late var _driver = _drivers.first;
@@ -250,23 +244,17 @@ class _AddProviderDialogState extends State<AddProviderDialog> {
   );
 }
 
-class CustomModels extends StatefulWidget {
-  const CustomModels({
-    super.key,
-    required this.models,
-    required this.onAdd,
-    required this.onRemove,
-  });
-
-  final List<String> models;
-  final ValueChanged<String> onAdd;
-  final ValueChanged<String> onRemove;
-
+class const CustomModels({
+  super.key,
+  required final List<String> models,
+  required final ValueChanged<String> onAdd,
+  required final ValueChanged<String> onRemove,
+}) extends StatefulWidget {
   @override
   State<CustomModels> createState() => _CustomModelsState();
 }
 
-class _CustomModelsState extends State<CustomModels> {
+class _CustomModelsState() extends State<CustomModels> {
   var _adding = false;
 
   void _add(String text) {
@@ -279,7 +267,7 @@ class _CustomModelsState extends State<CustomModels> {
   Widget build(BuildContext context) => Wrap(
     spacing: WsMetrics.space2,
     runSpacing: WsMetrics.space2,
-    crossAxisAlignment: WrapCrossAlignment.center,
+    crossAxisAlignment: .center,
     children: [
       if (widget.models.isNotEmpty) ...[
         Text('Custom models', style: smallStyle(context.ws.textMuted)),

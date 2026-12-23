@@ -87,12 +87,12 @@ int? lineNumberOf(DiffLine line) => line.newNumber ?? line.oldNumber;
 
 String _markerOf(List<DiffLine> selected) {
   final kind = selected.first.kind;
-  if (kind != DiffKind.added && kind != DiffKind.removed) return '';
+  if (kind != .added && kind != .removed) return '';
   return selected.every((line) => line.kind == kind) ? _signOf(kind) : '';
 }
 
 String _signOf(DiffKind kind) => switch (kind) {
-  DiffKind.added => '+',
-  DiffKind.removed => '-',
-  DiffKind.context || DiffKind.hunk => ' ',
+  .added => '+',
+  .removed => '-',
+  .context || .hunk => ' ',
 };

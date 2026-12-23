@@ -31,24 +31,15 @@ Future<bool> openedInBrowser(String url) async {
   }
 }
 
-class SignInPage extends StatelessWidget {
-  const SignInPage({
-    super.key,
-    required this.url,
-    required this.open,
-    required this.onOpen,
-    required this.copy,
-    required this.onError,
-    this.disabledReason,
-  });
-
-  final String url;
-  final String open;
-  final VoidCallback? onOpen;
-  final Future<void> Function() copy;
-  final ValueChanged<String> onError;
-  final String? disabledReason;
-
+class const SignInPage({
+  super.key,
+  required final String url,
+  required final String open,
+  required final VoidCallback? onOpen,
+  required final Future<void> Function() copy,
+  required final ValueChanged<String> onError,
+  final String? disabledReason,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Row(
     spacing: WsMetrics.space2,
@@ -68,22 +59,14 @@ class SignInPage extends StatelessWidget {
   );
 }
 
-class PastedBackField extends StatelessWidget {
-  const PastedBackField({
-    super.key,
-    required this.label,
-    required this.controller,
-    this.code = false,
-    this.enabled = true,
-    this.onSubmitted,
-  });
-
-  final String label;
-  final TextEditingController controller;
-  final bool code;
-  final bool enabled;
-  final VoidCallback? onSubmitted;
-
+class const PastedBackField({
+  super.key,
+  required final String label,
+  required final TextEditingController controller,
+  final bool code = false,
+  final bool enabled = true,
+  final VoidCallback? onSubmitted,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => TextField(
     controller: controller,
@@ -91,7 +74,7 @@ class PastedBackField extends StatelessWidget {
     obscureText: code,
     autocorrect: false,
     enableSuggestions: false,
-    keyboardType: code ? null : TextInputType.url,
+    keyboardType: code ? null : .url,
     inputFormatters: [LengthLimitingTextInputFormatter(_pastedLength)],
     onSubmitted: (_) => onSubmitted?.call(),
     decoration: InputDecoration(

@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/workspace/code_block.dart';
@@ -22,7 +21,7 @@ void main() {
 
   TextEditingValue valueOf(String text, [int? offset]) => TextEditingValue(
     text: text,
-    selection: TextSelection.collapsed(offset: offset ?? text.length),
+    selection: .collapsed(offset: offset ?? text.length),
   );
 
   Future<void> input(WidgetTester tester, TextEditingValue value) async {
@@ -33,9 +32,7 @@ void main() {
   Future<void> caretInCode(WidgetTester tester, int offset) async {
     await tester.tap(code);
     await tester.pump();
-    codeField(tester).controller!.selection = TextSelection.collapsed(
-      offset: offset,
-    );
+    codeField(tester).controller!.selection = .collapsed(offset: offset);
     await tester.pump();
   }
 
@@ -43,7 +40,7 @@ void main() {
     await kit.show(tester, [const CodePart('if (total) {\n  return 0;')]);
     await caretInCode(tester, 24);
 
-    await key(tester, LogicalKeyboardKey.enter);
+    await key(tester, .enter);
     expect(codeOf(0), 'if (total) {\n  return 0;\n  ');
     await input(tester, valueOf('if (total) {\n  return 0;\n  }', 28));
     expect(codeOf(0), 'if (total) {\n  return 0;\n  }');
@@ -53,12 +50,12 @@ void main() {
       extentOffset: 28,
     );
     await tester.pump();
-    await key(tester, LogicalKeyboardKey.tab);
+    await key(tester, .tab);
     expect(codeOf(0), 'if (total) {\n    return 0;\n    }');
-    await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
-    await key(tester, LogicalKeyboardKey.tab);
-    await key(tester, LogicalKeyboardKey.tab);
-    await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.sendKeyDownEvent(.shiftLeft);
+    await key(tester, .tab);
+    await key(tester, .tab);
+    await tester.sendKeyUpEvent(.shiftLeft);
     expect(codeOf(0), 'if (total) {\nreturn 0;\n}');
     expect(codeField(tester).focusNode!.hasFocus, isTrue, reason: 'no move');
   });
@@ -69,7 +66,7 @@ void main() {
     await typeInto(tester, find.byKey(const Key('language search')), 'type');
     expectOne(find.text('TypeScript'));
     expectNone(find.text('Rust'));
-    await key(tester, LogicalKeyboardKey.enter);
+    await key(tester, .enter);
 
     final block = kit.fake.views[kit.page]![0].block;
     expect(kit.fake.languages[block], 'typescript');
@@ -104,10 +101,10 @@ void main() {
     (tester) async {
       await kit.show(tester, [const TextPart('Intro'), const CodePart('a\nb')]);
       await caretInCode(tester, 3);
-      await key(tester, LogicalKeyboardKey.arrowRight);
+      await key(tester, .arrowRight);
       expect(kinds(), [BridgeBlockKind.section, BridgeBlockKind.code]);
 
-      await key(tester, LogicalKeyboardKey.arrowDown);
+      await key(tester, .arrowDown);
       expect(kinds(), [
         BridgeBlockKind.section,
         BridgeBlockKind.code,
@@ -123,7 +120,7 @@ void main() {
       'one above', (tester) async {
     await kit.show(tester, [const TextPart('Intro'), const CodePart('')]);
     await caretInCode(tester, 0);
-    await key(tester, LogicalKeyboardKey.backspace);
+    await key(tester, .backspace);
 
     expect(kinds(), [BridgeBlockKind.section]);
     expect(kit.fake.sectionsOf(kit.page), [
@@ -138,15 +135,15 @@ void main() {
     (tester) async {
       await kit.show(tester, [const TextPart('Intro'), const CodePart('')]);
       await caretInCode(tester, 0);
-      kit.fake.deferReads(BridgeQueryKind.section);
-      await key(tester, LogicalKeyboardKey.backspace);
+      kit.fake.deferReads(.section);
+      await key(tester, .backspace);
       await tester.tap(find.byKey(const Key('page-title')));
       await tester.pump();
       for (final read in [...kit.fake.deferred!]) {
         read.complete();
       }
       await tester.pumpAndSettle();
-      expect(kit.applied(BridgeMutationKind.turnIntoText), hasLength(1));
+      expect(kit.applied(.turnIntoText), hasLength(1));
       expectNone(find.byType(CodeBlock));
     },
   );
@@ -166,7 +163,7 @@ void main() {
       await tap(tester, find.byKey(const Key('page-title')));
       final before = page.pixels;
 
-      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await tester.sendKeyEvent(.arrowDown);
       for (var frame = 0; frame < 5; frame++) {
         await tester.pump();
         expect(page.pixels, before, reason: 'frame $frame');
@@ -181,6 +178,6 @@ void main() {
     await kit.show(tester, [
       CodePart([for (var line = 0; line < 60; line++) 'line $line'].join('\n')),
     ]);
-    await kit.expectCaretInViewAtBothEnds(tester, code, BridgeBlockKind.code);
+    await kit.expectCaretInViewAtBothEnds(tester, code, .code);
   });
 }

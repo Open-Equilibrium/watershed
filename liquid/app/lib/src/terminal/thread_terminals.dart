@@ -3,18 +3,12 @@ import 'package:flutter/foundation.dart';
 import '../session/backend.dart';
 import 'thread_terminal.dart';
 
-class ThreadTerminals {
-  ThreadTerminals(
-    this._session, {
-    required this.onError,
-    required this.onExit,
-    this.running,
-  });
-
-  final SessionBackend _session;
-  final ValueChanged<String> onError;
-  final ValueChanged<String> onExit;
-  final Future<bool>? Function(String id)? running;
+class ThreadTerminals(
+  final SessionBackend _session, {
+  required final ValueChanged<String> onError,
+  required final ValueChanged<String> onExit,
+  final Future<bool>? Function(String id)? running,
+}) {
   final _live = <String, ThreadTerminal>{};
 
   ThreadTerminal of(String id) => _live[id] ??= ThreadTerminal(

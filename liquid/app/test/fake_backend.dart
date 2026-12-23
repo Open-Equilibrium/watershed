@@ -47,10 +47,7 @@ String _attached(List<BridgeAttachment> attachments) => attachments.isEmpty
     ? ''
     : ' attachments=${attachments.map((a) => a.id).join(',')}';
 
-class CallLog with ListMixin<String> {
-  CallLog(this._closed);
-
-  final bool Function() _closed;
+class CallLog(final bool Function() _closed) with ListMixin<String> {
   final _calls = <String>[];
 
   @override
@@ -98,7 +95,7 @@ BridgeHostSettings fakeHostSettings({
   settleAfterDays: 7,
   keepPullRequests: false,
   startFromRemote: true,
-  writingMode: BridgeWritingMode.repoConventions,
+  writingMode: .repoConventions,
   customInstructions: '',
   followTemplates: true,
   snoozePresets: defaultSnoozePresets,
@@ -108,11 +105,11 @@ BridgeHostSettings fakeHostSettings({
   ghqCloneLayout: false,
   threadTitleInstructions: '',
   worktreesDirectory: '',
-  worktreeSubmodules: BridgeWorktreeSubmodules.inherit,
-  branchNamingMode: BridgeBranchNamingMode.static_,
+  worktreeSubmodules: .inherit,
+  branchNamingMode: .static_,
   branchNamePrefix: 't3',
   branchNameInstructions: '',
-  worktreeKeepWhen: BridgeKeepWhen.uncommittedChanges,
+  worktreeKeepWhen: .uncommittedChanges,
   worktreeAfter: BridgeRetention(enabled: false, days: 0),
   worktreeSettledAfter: BridgeRetention(enabled: false, days: 0),
   worktreeOnDelete: worktreeOnDelete,
@@ -120,17 +117,17 @@ BridgeHostSettings fakeHostSettings({
   worktreeUnchanged: false,
   worktreePolicyOverrides: worktreePolicyOverrides,
   workflows: true,
-  mergeMethod: BridgeDefaultMergeMethod.lastSelected,
+  mergeMethod: .lastSelected,
   removeAgentCredits: false,
   gitFetchSeconds: 30,
   continueAfterRestarts: true,
   keepAwake: true,
 );
 
-class FakeAgentHost with CallHooks implements HostBackend {
-  FakeAgentHost({FakeSession? session, FakeGit? git})
-    : session = session ?? FakeSession(),
-      gitBackend = git ?? FakeGit();
+class FakeAgentHost({FakeSession? session, FakeGit? git})
+    with CallHooks
+    implements HostBackend {
+  this : session = session ?? FakeSession(), gitBackend = git ?? FakeGit();
 
   FakeSession session;
   final sessions = <String, FakeSession>{};
@@ -327,7 +324,7 @@ class FakeAgentHost with CallHooks implements HostBackend {
   }
 
   BridgeGitHubStatus githubStatusValue = const BridgeGitHubStatus(
-    state: BridgeGitHubState.signedIn,
+    state: .signedIn,
     login: 'akim',
   );
   final lookups = <String, BridgeGitHubRepositoryLookup>{};
@@ -347,7 +344,7 @@ class FakeAgentHost with CallHooks implements HostBackend {
     calls.add('lookup $repository');
     return lookups[repository] ??
         const BridgeGitHubRepositoryLookup(
-          reason: BridgeReadProblem.notFound,
+          reason: .notFound,
           detail: 'HTTP 404: Not Found',
         );
   }
@@ -438,8 +435,8 @@ class FakeAgentHost with CallHooks implements HostBackend {
     int? snoozedUntilMs,
   ) => placementOf(
     pinned: switch (change) {
-      BridgeThreadChange.pin => true,
-      BridgeThreadChange.unpin => false,
+      .pin => true,
+      .unpin => false,
       _ => placement.pinned,
     },
     pinOrderKey: placement.pinOrderKey,
@@ -448,12 +445,12 @@ class FakeAgentHost with CallHooks implements HostBackend {
     sentMs: placement.sentMs,
     working: placement.working,
     settled: switch (change) {
-      BridgeThreadChange.settle => true,
-      BridgeThreadChange.unsettle => false,
+      .settle => true,
+      .unsettle => false,
       _ => placement.settled,
     },
     settledMs: placement.settledMs,
-    snoozedUntilMs: change == BridgeThreadChange.unsnooze
+    snoozedUntilMs: change == .unsnooze
         ? null
         : snoozedUntilMs ?? placement.snoozedUntilMs,
     raisedHand: placement.raisedHand,
@@ -713,9 +710,7 @@ class FakeAgentHost with CallHooks implements HostBackend {
   ) async {
     calls.add('usage ${daysOf(period)} ${how.name}');
     await hook('usage');
-    return how == BridgeUsageRead.provisional
-        ? usageSummary
-        : usageFollowUp ?? usageSummary;
+    return how == .provisional ? usageSummary : usageFollowUp ?? usageSummary;
   }
 
   @override
@@ -737,10 +732,7 @@ class FakeAgentHost with CallHooks implements HostBackend {
       const BridgeProjectSettings(
         actions: [],
         autoPull: false,
-        file: BridgeProjectFile(
-          status: BridgeProjectFileStatus.missing,
-          actions: [],
-        ),
+        file: BridgeProjectFile(status: .missing, actions: []),
       );
 
   @override
@@ -830,8 +822,7 @@ class FakeAgentHost with CallHooks implements HostBackend {
   @override
   Stream<BridgeEvent> agentAnnouncements() => announcements.stream;
 
-  void announceAgentChange() =>
-      announcements.add(event(BridgeEventKind.agentChanged, 0));
+  void announceAgentChange() => announcements.add(event(.agentChanged, 0));
 
   final threadNews = StreamController<BridgeEvent>.broadcast(sync: true);
 
@@ -878,7 +869,7 @@ class FakeAgentHost with CallHooks implements HostBackend {
     calls.add('edit $id');
     taskEdits.add(edit);
     await hook('editScheduledTask');
-    return edit.schedule?.kind == BridgeScheduleKind.webhook
+    return edit.schedule?.kind == .webhook
         ? 'http://127.0.0.1:3773/api/hooks/$id/secret'
         : null;
   }
@@ -897,9 +888,7 @@ class FakeAgentHost with CallHooks implements HostBackend {
     await hook('addScheduledTask');
     return BridgeAddedRoutine(
       id: 'task-8',
-      webhook: schedule.kind == BridgeScheduleKind.webhook
-          ? await taskWebhook('task-8')
-          : null,
+      webhook: schedule.kind == .webhook ? await taskWebhook('task-8') : null,
     );
   }
 
@@ -1034,7 +1023,7 @@ class FakeAgentHost with CallHooks implements HostBackend {
       _asked('unusedHomeRead', 'read unused home $instance');
 
   BridgeForceStop forceStopped = const BridgeForceStop(
-    end: BridgeForceStopEnd.stopped,
+    end: .stopped,
     sharedWith: 0,
   );
 
@@ -1096,7 +1085,7 @@ class FakeAgentHost with CallHooks implements HostBackend {
 
   void announceThreads(List<BridgeThreadSummary> threads) {
     threadList = threads;
-    threadNews.add(event(BridgeEventKind.threadsChanged, 0));
+    threadNews.add(event(.threadsChanged, 0));
   }
 
   Map<String, List<BridgeThreadMatch>> matches = {};
@@ -1233,7 +1222,7 @@ class FakeAgentHost with CallHooks implements HostBackend {
       (option) => option.environmentId == environment,
     );
     final answer = BridgeHandoff(
-      state: BridgeHandoffState.departing,
+      state: .departing,
       handoffId: 'handoff-1',
       environmentId: environment,
       label: option.label,
@@ -1343,11 +1332,11 @@ class FakeAgentHost with CallHooks implements HostBackend {
     await hook('agentRoutineAdd');
     calls.add(
       'agent routine $name $title ${schedule.kind.name}'
-      '${delivery == BridgeDelivery.queue ? '' : ' ${delivery.name}'}',
+      '${delivery == .queue ? '' : ' ${delivery.name}'}',
     );
     return BridgeAddedRoutine(
       id: 'task-9',
-      webhook: schedule.kind == BridgeScheduleKind.webhook
+      webhook: schedule.kind == .webhook
           ? 'http://127.0.0.1:3773/api/hooks/task-9/secret'
           : null,
     );
@@ -1380,7 +1369,7 @@ BridgeAgent agentOf(
   List<String>? threads,
   int? nextRunMs,
   String? set,
-  BridgePermissions permissions = BridgePermissions.supervised,
+  BridgePermissions permissions = .supervised,
 }) => BridgeAgent(
   id: 'agent-$name',
   setId: set,
@@ -1402,13 +1391,11 @@ BridgeAgent agentOf(
   nextRunMs: nextRunMs,
 );
 
-class FakeSession with CallHooks, HeldOpen implements SessionBackend {
-  FakeSession({this.id = 'thread-1'});
-
+class FakeSession({@override var String id = 'thread-1'})
+    with CallHooks, HeldOpen
+    implements SessionBackend {
   BridgeHandoff? handoff;
 
-  @override
-  String id;
   final _events = StreamController<BridgeEvent>.broadcast();
   BridgeSnapshot current = snapshotOf();
   List<BridgeTurn> turnList = [];
@@ -1705,9 +1692,7 @@ class FakeSession with CallHooks, HeldOpen implements SessionBackend {
     await hook('setTools');
     calls.add('tools ${choice.id ?? choice.kind.name}');
     tools = BridgeThreadTools(
-      kind: choice.kind == BridgeSetChoiceKind.oneSet
-          ? BridgeThreadSetKind.oneSet
-          : BridgeThreadSetKind.noSet,
+      kind: choice.kind == .oneSet ? .oneSet : .noSet,
       setId: choice.id,
       changes: changes,
       pending: false,
@@ -2243,16 +2228,14 @@ class FakeSession with CallHooks, HeldOpen implements SessionBackend {
       calls.add(['open path $path $editor', if (reveal) 'reveal'].join(' '));
 }
 
-class FakeGit with CallHooks implements GitBackend {
-  FakeGit({BridgeGitStatus? status}) : current = status ?? gitStatusOf();
+class FakeGit({BridgeGitStatus? status}) with CallHooks implements GitBackend {
+  this : current = status ?? gitStatusOf();
   BridgeGitStatus current;
   final statuses = StreamController<BridgeGitStatus>.broadcast();
   List<BridgeRef> refList = [refOf('main', current: true, isDefault: true)];
   List<BridgeFileChange> changes = [];
   Map<String, String> patches = {};
-  List<BridgeGitProgress> steps = [
-    progressOf(BridgeGitProgressKind.finished, 'Done'),
-  ];
+  List<BridgeGitProgress> steps = [progressOf(.finished, 'Done')];
   Object? refError;
   List<BridgeFileChange> branchFiles = [];
   BridgeBranchCommits commits = const BridgeBranchCommits(
@@ -2951,7 +2934,7 @@ BridgeModelChoice choiceOf(String model) => BridgeModelChoice(
   values: const [],
 );
 
-class FakeConfigurationChanges implements ConfigurationChanges {
+class FakeConfigurationChanges() implements ConfigurationChanges {
   @override
   List<BridgeConfigChange> get changes => const [];
 }
@@ -3153,7 +3136,7 @@ BridgeItem item(
   BridgeSteer? steer,
   bool warning = false,
   String? routine,
-  BridgeOpening opening = BridgeOpening.none,
+  BridgeOpening opening = .none,
   BridgeHtmlRender? render,
   String? sent,
   bool declined = false,
@@ -3198,17 +3181,11 @@ BridgeTaskStep step(String text, BridgeStepStatus status) =>
 BridgeTranscriptItem chatItem(BridgeItem item, int turn, String text) =>
     BridgeTranscriptItem(item: item, turn: turn, text: text);
 
-BridgeTranscriptItem userMessage(int turn, String text) => chatItem(
-  item(turn * 10 + 1, BridgeItemKind.userMessage, ended: true),
-  turn,
-  text,
-);
+BridgeTranscriptItem userMessage(int turn, String text) =>
+    chatItem(item(turn * 10 + 1, .userMessage, ended: true), turn, text);
 
-BridgeTranscriptItem reply(int turn, String text) => chatItem(
-  item(turn * 10 + 2, BridgeItemKind.assistantMessage, ended: true),
-  turn,
-  text,
-);
+BridgeTranscriptItem reply(int turn, String text) =>
+    chatItem(item(turn * 10 + 2, .assistantMessage, ended: true), turn, text);
 
 BridgeUsage usage(int input, int output) => BridgeUsage(
   input: input,
@@ -3220,7 +3197,7 @@ BridgeUsage usage(int input, int output) => BridgeUsage(
 
 BridgeTurn turnOf(
   int number, {
-  BridgeTurnStatus status = BridgeTurnStatus.completed,
+  BridgeTurnStatus status = .completed,
   String prompt = '',
   int files = 0,
   int added = 0,
@@ -3302,7 +3279,7 @@ BridgeStatistics statisticsOf({List<BridgeTurnStatistics> turns = const []}) =>
 
 BridgeFileChange fileOf(
   String path, {
-  BridgeChangeStatus status = BridgeChangeStatus.modified,
+  BridgeChangeStatus status = .modified,
   int added = 1,
   int removed = 0,
 }) => BridgeFileChange(
@@ -3515,7 +3492,7 @@ BridgePullRequestDetail pullRequestDetailOf({
   resolve: true,
 );
 
-Uint32List plainMarkdownTasks(String text) => Uint32List.fromList([
+Uint32List plainMarkdownTasks(String text) => .fromList([
   for (final marker in RegExp(
     r'^[ \t]*[-*+][ \t]+(\[)[ xX]\]',
     multiLine: true,
@@ -3533,11 +3510,11 @@ List<BridgePasted> plainMarkdown(String text, bool ours) {
     if (table.isEmpty) return;
     pasted.add(
       BridgePasted(
-        kind: BridgePastedKind.table,
+        kind: .table,
         paragraph: BridgeParagraph(
           indent: 0,
           id: '',
-          style: BridgeTextStyle.paragraph,
+          style: .paragraph,
           runs: const [],
         ),
         language: '',
@@ -3548,7 +3525,7 @@ List<BridgePasted> plainMarkdown(String text, bool ours) {
   }
 
   BridgePasted line(String text, BridgeTextStyle style) => BridgePasted(
-    kind: BridgePastedKind.paragraph,
+    kind: .paragraph,
     paragraph: BridgeParagraph(
       indent: 0,
       id: '',
@@ -3575,11 +3552,11 @@ List<BridgePasted> plainMarkdown(String text, bool ours) {
       if (fenced) {
         pasted.add(
           BridgePasted(
-            kind: BridgePastedKind.code,
+            kind: .code,
             paragraph: BridgeParagraph(
               indent: 0,
               id: '',
-              style: BridgeTextStyle.paragraph,
+              style: .paragraph,
               runs: const [],
             ),
             language: language,
@@ -3593,27 +3570,22 @@ List<BridgePasted> plainMarkdown(String text, bool ours) {
     } else if (fenced) {
       code.add(text);
     } else if (text.startsWith('- [ ] ') || text.startsWith('- [x] ')) {
-      pasted.add(
-        line(
-          text.substring(6),
-          text[3] == 'x' ? BridgeTextStyle.done : BridgeTextStyle.todo,
-        ),
-      );
+      pasted.add(line(text.substring(6), text[3] == 'x' ? .done : .todo));
     } else if (text.startsWith('- ')) {
-      pasted.add(line(text.substring(2), BridgeTextStyle.bullet));
+      pasted.add(line(text.substring(2), .bullet));
     } else if (RegExp(r'^\[(.+)\]\((\S+)\)$').firstMatch(text)
         case final link?) {
       pasted.add(
         BridgePasted(
-          kind: BridgePastedKind.paragraph,
+          kind: .paragraph,
           paragraph: BridgeParagraph(
             indent: 0,
             id: '',
-            style: BridgeTextStyle.paragraph,
+            style: .paragraph,
             runs: [
               BridgeRun(
                 text: link[1]!,
-                marks: [BridgeMark(kind: BridgeMarkKind.link, url: link[2])],
+                marks: [BridgeMark(kind: .link, url: link[2])],
               ),
             ],
           ),
@@ -3622,7 +3594,7 @@ List<BridgePasted> plainMarkdown(String text, bool ours) {
         ),
       );
     } else if (text.trim().isNotEmpty) {
-      pasted.add(line(text, BridgeTextStyle.paragraph));
+      pasted.add(line(text, .paragraph));
     }
   }
   flushTable();
@@ -3669,7 +3641,7 @@ BridgeServerBrowserTab browserTabOf(
   String tab, {
   String? url,
   String? title,
-  BridgeServerBrowserTabState state = BridgeServerBrowserTabState.ready,
+  BridgeServerBrowserTabState state = .ready,
   bool agent = false,
   String? reveal,
   bool revealForce = false,
@@ -3725,13 +3697,9 @@ BridgeGitHubAccountHost accountHostOf({
   String? environmentVariable,
   List<BridgeAccountOverride> overrides = const [],
   List<BridgeAccountCandidate> candidates = const [
+    BridgeAccountCandidate(kind: .owner, name: 'acme', account: 'home'),
     BridgeAccountCandidate(
-      kind: BridgeAccountRuleKind.owner,
-      name: 'acme',
-      account: 'home',
-    ),
-    BridgeAccountCandidate(
-      kind: BridgeAccountRuleKind.repository,
+      kind: .repository,
       name: 'acme/api',
       account: 'home',
     ),

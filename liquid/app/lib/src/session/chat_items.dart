@@ -6,34 +6,19 @@ import '../rust/api/thread.dart';
 import '../rust/api/timeline.dart';
 import 'session_statistics.dart';
 
-class ItemView {
-  ItemView({
-    required this.id,
-    required this.kind,
-    required this.turn,
-    this.turnEnd,
-    this.routine,
-    this.requestId,
-    this.messageId,
-    this.warning = false,
-    this.opening = BridgeOpening.none,
-    this.freshSession = false,
-  });
-
-  final int id;
-  final BridgeItemKind kind;
-
-  final int turn;
-
-  final BridgeTurn? turnEnd;
-
-  final String? routine;
-  String? requestId;
+class ItemView({
+  required final int id,
+  required final BridgeItemKind kind,
+  required final int turn,
+  final BridgeTurn? turnEnd,
+  final String? routine,
+  var String? requestId,
+  final String? messageId,
+  final bool warning = false,
+  final BridgeOpening opening = .none,
+  final bool freshSession = false,
+}) {
   BridgeMcpSignIn? mcpSignIn;
-  final String? messageId;
-  final bool warning;
-  final BridgeOpening opening;
-  final bool freshSession;
   final ValueNotifier<String> text = ValueNotifier('');
 
   final ValueNotifier<ItemFacts> facts = ValueNotifier(noFacts);
@@ -79,20 +64,26 @@ class ItemView {
     );
     outcome.value = (
       state: item.declined
-          ? StepStatus.declined
+          ? .declined
           : item.stopped
-          ? StepStatus.stopped
+          ? .stopped
           : item.failed
-          ? StepStatus.failed
-          : StepStatus.completed,
+          ? .failed
+          : .completed,
       durationMs: item.durationMs,
     );
   }
 
-  StepStatus get state => outcome.value?.state ?? StepStatus.running;
+  StepStatus get state => outcome.value?.state ?? .running;
 }
 
-enum StepStatus { running, completed, failed, declined, stopped }
+enum StepStatus() {
+  running,
+  completed,
+  failed,
+  declined,
+  stopped,
+}
 
 typedef ItemOutcome = ({StepStatus state, int? durationMs});
 
@@ -119,12 +110,7 @@ const ItemFacts noFacts = (
 const idleActivity = BridgeThreadActivity(background: []);
 
 @immutable
-class SessionTotals {
-  const SessionTotals({this.input = 0, this.output = 0});
-
-  final int input;
-  final int output;
-
+class const SessionTotals({final int input = 0, final int output = 0}) {
   SessionTotals add(BridgeUsage usage) => SessionTotals(
     input: input + promptTokens(usage),
     output: output + usage.output,

@@ -25,7 +25,7 @@ RepositoryColumn _column(
 }) => (id: id, label: label, width: width, sortable: sortable);
 
 List<RepositoryColumn> columnsOf(BridgeSourceList list) => switch (list) {
-  BridgeSourceList.pullRequests => [
+  .pullRequests => [
     _column('title', 'Title', 0, sortable: true),
     _column('number', '#', 64, sortable: true),
     _column('status', 'Status', 160),
@@ -38,7 +38,7 @@ List<RepositoryColumn> columnsOf(BridgeSourceList list) => switch (list) {
     _column('labels', 'Labels', 160),
     _column('created', 'Created', 96),
   ],
-  BridgeSourceList.issues => [
+  .issues => [
     _column('title', 'Title', 0, sortable: true),
     _column('number', '#', 72, sortable: true),
     _column('labels', 'Labels', 160),
@@ -50,7 +50,7 @@ List<RepositoryColumn> columnsOf(BridgeSourceList list) => switch (list) {
     _column('created', 'Created', 96),
     _column('closed', 'Closed', 96),
   ],
-  BridgeSourceList.branches => [
+  .branches => [
     _column('title', 'Branch', 0, sortable: true),
     _column('checks', 'Checks', 120),
     _column('pull request', 'Pull request', 200),
@@ -93,14 +93,10 @@ Widget repositoryCell(
 }) {
   final ws = context.ws;
   final muted = compactStyle(ws.textMuted);
-  Widget text(String value, [TextStyle? style]) => Text(
-    value,
-    maxLines: 1,
-    overflow: TextOverflow.ellipsis,
-    style: style ?? muted,
-  );
+  Widget text(String value, [TextStyle? style]) =>
+      Text(value, maxLines: 1, overflow: .ellipsis, style: style ?? muted);
   Widget glyph(IconData icon, Color color, String label) => Row(
-    mainAxisSize: MainAxisSize.min,
+    mainAxisSize: .min,
     spacing: WsMetrics.space1,
     children: [
       Icon(icon, size: WsMetrics.iconSm, color: color),
@@ -116,7 +112,7 @@ Widget repositoryCell(
         Flexible(child: text(row.title, uiStyle(ws.text))),
         if (row case RemoteBranchRow(:final branch) when branch.default_)
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space2),
+            padding: const .symmetric(horizontal: WsMetrics.space2),
             decoration: roundedBox(ws.subtle),
             child: text('Default'),
           ),
@@ -200,7 +196,7 @@ Widget _checks(WsPalette ws, String? state) {
     _ => 'Pending',
   };
   return Row(
-    mainAxisSize: MainAxisSize.min,
+    mainAxisSize: .min,
     spacing: WsMetrics.space1,
     children: [
       Icon(icon, size: WsMetrics.iconSm, color: color),

@@ -7,9 +7,9 @@ import 'sync.dart';
 
 const _patience = Duration(seconds: 2);
 
-class ServerVersions extends HostReadings<BridgeVersions> {
-  ServerVersions(CapabilitiesSync sync, {super.clock})
-    : super(sync, 'versions', const Duration(minutes: 10));
+class ServerVersions(CapabilitiesSync sync, {super.clock})
+    extends HostReadings<BridgeVersions> {
+  this : super(sync, 'versions', const Duration(minutes: 10));
 
   @override
   Future<BridgeVersions> read(String? address, String? environment) =>

@@ -55,7 +55,7 @@ SettingRow _menuSetting(
   required VoidCallback onReset,
   required List<MenuEntry> Function(ValueChanged<VoidCallback> choose) entries,
   Widget? below,
-}) => SettingRow.text(
+}) => .text(
   text,
   reset: isDefault
       ? null
@@ -138,19 +138,17 @@ List<Widget> browserRows(
     _menuSetting(
       searchEngineText,
       shown: value.search.label,
-      isDefault:
-          value.search == SearchEngine.duckduckgo && value.customSearch.isEmpty,
+      isDefault: value.search == .duckduckgo && value.customSearch.isEmpty,
       resetLabel: 'Reset search engine to default',
-      onReset: () => onChanged(
-        value.copyWith(search: SearchEngine.duckduckgo, customSearch: ''),
-      ),
+      onReset: () =>
+          onChanged(value.copyWith(search: .duckduckgo, customSearch: '')),
       entries: (choose) => choiceRows(
         [for (final engine in SearchEngine.values) (engine, engine.label)],
         value.search,
         (engine) => choose(() => onChanged(value.copyWith(search: engine))),
       ),
     ),
-    if (value.search == SearchEngine.custom)
+    if (value.search == .custom)
       SettingRow.text(
         customSearchText,
         below: CommitTextField(
@@ -182,12 +180,10 @@ List<Widget> browserRows(
   ];
 }
 
-class _ViewportSize extends StatelessWidget {
-  const _ViewportSize({required this.viewport, required this.onChanged});
-
-  final DeviceViewport viewport;
-  final ValueChanged<DeviceViewport?> onChanged;
-
+class const _ViewportSize({
+  required final DeviceViewport viewport,
+  required final ValueChanged<DeviceViewport?> onChanged,
+}) extends StatelessWidget {
   void _resize(int width, int height) =>
       onChanged(withSize(viewport, width, height));
 

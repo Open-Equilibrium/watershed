@@ -17,19 +17,22 @@ import '../workspace/markdown_view.dart';
 import '../workspace/paste.dart' show writeClipboard;
 import 'plan_text.dart';
 
-enum _PlanAction { copy, download, save }
+enum _PlanAction() {
+  copy,
+  download,
+  save,
+}
 
-class PlanCard extends StatefulWidget {
-  const PlanCard({super.key, required this.text, required this.state});
-
-  final String text;
-  final SessionState state;
-
+class const PlanCard({
+  super.key,
+  required final String text,
+  required final SessionState state,
+}) extends StatefulWidget {
   @override
   State<PlanCard> createState() => _PlanCardState();
 }
 
-class _PlanCardState extends State<PlanCard> with Copied {
+class _PlanCardState() extends State<PlanCard> with Copied {
   static const _foldedHeight = 416.0;
 
   late var _plan = PlanText(widget.text);
@@ -55,7 +58,7 @@ class _PlanCardState extends State<PlanCard> with Copied {
       final path = await ExportPlatform.saveLocation(plan.fileName);
       if (path != null) await ExportPlatform.write(path, plan.exported);
     } on Object catch (error) {
-      state.notify(NoticeLevel.error, 'Could not save plan: $error');
+      state.notify(.error, 'Could not save plan: $error');
     }
   }
 
@@ -67,7 +70,7 @@ class _PlanCardState extends State<PlanCard> with Copied {
     try {
       folder = (await session.fileShell()).folder;
     } on Object catch (error) {
-      state.notify(NoticeLevel.error, 'Could not save plan: $error');
+      state.notify(.error, 'Could not save plan: $error');
       return;
     }
     if (!mounted) return;
@@ -114,10 +117,10 @@ class _PlanCardState extends State<PlanCard> with Copied {
     final ws = context.ws;
     final folds = _plan.folds;
     return Container(
-      padding: const EdgeInsets.all(WsMetrics.space4),
+      padding: const .all(WsMetrics.space4),
       decoration: roundedBox(ws.subtle),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+        crossAxisAlignment: .stretch,
         spacing: WsMetrics.space2,
         children: [
           Row(
@@ -139,28 +142,27 @@ class _PlanCardState extends State<PlanCard> with Copied {
                 tooltip: 'Plan actions',
                 end: true,
                 onSelected: (action) => switch (action) {
-                  _PlanAction.copy => unawaited(
+                  .copy => unawaited(
                     copying(
                       writeClipboard(_plan.exported),
-                      onError: (text) =>
-                          widget.state.notify(NoticeLevel.error, text),
+                      onError: (text) => widget.state.notify(.error, text),
                     ),
                   ),
-                  _PlanAction.download => unawaited(_download()),
-                  _PlanAction.save => unawaited(_save()),
+                  .download => unawaited(_download()),
+                  .save => unawaited(_save()),
                 },
                 entries: (choose) => [
                   MenuRow(
                     label: copied ? 'Copied!' : 'Copy to clipboard',
-                    onTap: () => choose(_PlanAction.copy),
+                    onTap: () => choose(.copy),
                   ),
                   MenuRow(
                     label: 'Download as markdown',
-                    onTap: () => choose(_PlanAction.download),
+                    onTap: () => choose(.download),
                   ),
                   MenuRow(
                     label: 'Save to workspace',
-                    onTap: () => choose(_PlanAction.save),
+                    onTap: () => choose(.save),
                   ),
                 ],
               ),
@@ -180,28 +182,19 @@ class _PlanCardState extends State<PlanCard> with Copied {
   }
 }
 
-class _SavePlanDialog extends StatefulWidget {
-  const _SavePlanDialog({
-    required this.state,
-    required this.session,
-    required this.folder,
-    required this.path,
-    required this.contents,
-    required this.onPath,
-  });
-
-  final SessionState state;
-  final SessionBackend session;
-  final String folder;
-  final String path;
-  final String contents;
-  final ValueChanged<String> onPath;
-
+class const _SavePlanDialog({
+  required final SessionState state,
+  required final SessionBackend session,
+  required final String folder,
+  required final String path,
+  required final String contents,
+  required final ValueChanged<String> onPath,
+}) extends StatefulWidget {
   @override
   State<_SavePlanDialog> createState() => _SavePlanDialogState();
 }
 
-class _SavePlanDialogState extends State<_SavePlanDialog> {
+class _SavePlanDialogState() extends State<_SavePlanDialog> {
   late final _path = TextEditingController(text: widget.path);
   var _saving = false;
 
@@ -219,11 +212,11 @@ class _SavePlanDialogState extends State<_SavePlanDialog> {
     try {
       await widget.session.writeFile(path, widget.contents);
     } on Object catch (error) {
-      state.notify(NoticeLevel.error, 'Could not save plan: $error');
+      state.notify(.error, 'Could not save plan: $error');
       if (mounted) setState(() => _saving = false);
       return;
     }
-    state.notify(NoticeLevel.info, 'Plan saved to workspace: $path');
+    state.notify(.info, 'Plan saved to workspace: $path');
     if (mounted) Navigator.of(context).pop();
   }
 

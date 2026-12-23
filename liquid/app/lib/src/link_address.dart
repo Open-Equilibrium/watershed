@@ -5,12 +5,11 @@ import 'theme/icons.dart';
 import 'theme/theme.dart';
 import 'theme/tokens.g.dart';
 
-class LinkAddress extends StatelessWidget {
-  const LinkAddress({super.key, required this.url, required this.onOpen});
-
-  final String url;
-  final VoidCallback? onOpen;
-
+class const LinkAddress({
+  super.key,
+  required final String url,
+  required final VoidCallback? onOpen,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
@@ -18,16 +17,15 @@ class LinkAddress extends StatelessWidget {
     final shown = host.isEmpty ? url : host;
     final open = onOpen;
     final content = Row(
-      mainAxisSize: MainAxisSize.min,
+      mainAxisSize: .min,
       children: [
         Flexible(
           child: Text(
             shown,
-            style: uiStyle(ws.text, WsMetrics.fwMedium).copyWith(
-              decoration: open == null
-                  ? TextDecoration.none
-                  : TextDecoration.underline,
-            ),
+            style: uiStyle(
+              ws.text,
+              WsMetrics.fwMedium,
+            ).copyWith(decoration: open == null ? .none : .underline),
           ),
         ),
         if (open != null)
@@ -46,7 +44,7 @@ class LinkAddress extends StatelessWidget {
       builder: (_, _, focused) => FocusRing(
         shown: focused,
         shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.all(Radius.circular(WsMetrics.radius)),
+          borderRadius: .all(.circular(WsMetrics.radius)),
         ),
         child: content,
       ),

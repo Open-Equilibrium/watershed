@@ -38,23 +38,17 @@ mixin Copied<T extends StatefulWidget> on State<T> {
   }
 }
 
-class CopyButton extends StatefulWidget {
-  const CopyButton({
-    super.key,
-    required this.label,
-    required this.copy,
-    required this.onError,
-  });
-
-  final String label;
-  final Future<void> Function() copy;
-  final ValueChanged<String>? onError;
-
+class const CopyButton({
+  super.key,
+  required final String label,
+  required final Future<void> Function() copy,
+  required final ValueChanged<String>? onError,
+}) extends StatefulWidget {
   @override
   State<CopyButton> createState() => _CopyButtonState();
 }
 
-class _CopyButtonState extends State<CopyButton> with Copied {
+class _CopyButtonState() extends State<CopyButton> with Copied {
   @override
   Widget build(BuildContext context) => LiquidIconButton(
     icon: copied ? LucideIcons.check : LucideIcons.copy,

@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/chat_item.dart';
 import 'package:liquid/src/controls.dart';
@@ -39,7 +38,7 @@ void main() {
         chatItem(
           item(
             11,
-            BridgeItemKind.systemNotice,
+            .systemNotice,
             ended: true,
             warning: !requested,
             mcpSignIn: BridgeMcpSignIn(
@@ -178,7 +177,7 @@ void main() {
     await tester.tap(find.text('Sign in'));
     await tester.pump(const Duration(milliseconds: 300));
     expectOne(find.text('Starting the sign-in…'));
-    await key(tester, LogicalKeyboardKey.escape);
+    await key(tester, .escape);
     await tester.pumpAndSettle();
     gate.complete();
     await tester.pumpAndSettle();

@@ -6,16 +6,11 @@ import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'session_card_rows.dart';
 
-class RepositoriesSection extends StatelessWidget {
-  const RepositoriesSection({
-    super.key,
-    required this.repositories,
-    required this.divided,
-  });
-
-  final List<BridgeRepository> repositories;
-  final bool divided;
-
+class const RepositoriesSection({
+  super.key,
+  required final List<BridgeRepository> repositories,
+  required final bool divided,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => CardSection(
     divided: divided,
@@ -33,11 +28,8 @@ class RepositoriesSection extends StatelessWidget {
   );
 }
 
-class _RepositoryRow extends StatelessWidget {
-  const _RepositoryRow({required this.repository});
-
-  final BridgeRepository repository;
-
+class const _RepositoryRow({required final BridgeRepository repository})
+    extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
@@ -53,19 +45,10 @@ class _RepositoryRow extends StatelessWidget {
       children: [
         Icon(LucideIcons.folderGit, size: 16, color: ws.textFaint),
         Flexible(
-          child: Text(
-            repository.name,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-          ),
+          child: Text(repository.name, maxLines: 1, overflow: .ellipsis),
         ),
         Flexible(
-          child: Text(
-            branch,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: muted,
-          ),
+          child: Text(branch, maxLines: 1, overflow: .ellipsis, style: muted),
         ),
         if (pull != null) Text('#$pull', style: muted),
         if (changed) ...[

@@ -3,7 +3,6 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../format.dart';
-import '../rust/api/events.dart';
 import '../rust/api/timeline.dart';
 import '../session/session_state.dart';
 import '../rust/api/markdown.dart';
@@ -47,16 +46,13 @@ List<InlineSpan> _inlineMarkdown(
   return spans;
 }
 
-class ReasoningRow extends StatefulWidget {
-  const ReasoningRow({super.key, required this.item});
-
-  final ItemView item;
-
+class const ReasoningRow({super.key, required final ItemView item})
+    extends StatefulWidget {
   @override
   State<ReasoningRow> createState() => _ReasoningRowState();
 }
 
-class _ReasoningRowState extends State<ReasoningRow> {
+class _ReasoningRowState() extends State<ReasoningRow> {
   var _open = false;
 
   @override
@@ -64,12 +60,12 @@ class _ReasoningRowState extends State<ReasoningRow> {
     final ws = context.ws;
     final muted = compactStyle(ws.textMuted);
     return ListenableBuilder(
-      listenable: Listenable.merge([widget.item.text, widget.item.outcome]),
+      listenable: .merge([widget.item.text, widget.item.outcome]),
       builder: (context, _) {
         final value = widget.item.text.value;
         if (value.trim().isEmpty) return const SizedBox.shrink();
         return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+          crossAxisAlignment: .stretch,
           children: [
             WorkLine(
               icon: LucideIcons.brain,
@@ -77,9 +73,7 @@ class _ReasoningRowState extends State<ReasoningRow> {
               onTap: () => setState(() => _open = !_open),
               label: _open
                   ? Text(
-                      widget.item.state == StepStatus.running
-                          ? 'Thinking'
-                          : 'Thought',
+                      widget.item.state == .running ? 'Thinking' : 'Thought',
                       style: muted,
                     )
                   : Text.rich(
@@ -87,7 +81,7 @@ class _ReasoningRowState extends State<ReasoningRow> {
                         children: _inlineMarkdown(context, value, muted),
                       ),
                       maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
+                      overflow: .ellipsis,
                     ),
             ),
             if (_open) _Details(child: MarkdownView(text: value, chat: true)),
@@ -98,26 +92,16 @@ class _ReasoningRowState extends State<ReasoningRow> {
   }
 }
 
-class WorkLine extends StatelessWidget {
-  const WorkLine({
-    super.key,
-    required this.icon,
-    required this.label,
-    this.color,
-    this.trailing = const [],
-    this.semantics,
-    this.open = false,
-    this.onTap,
-  });
-
-  final IconData icon;
-  final Widget label;
-  final Color? color;
-  final List<Widget> trailing;
-  final String? semantics;
-  final bool open;
-  final VoidCallback? onTap;
-
+class const WorkLine({
+  super.key,
+  required final IconData icon,
+  required final Widget label,
+  final Color? color,
+  final List<Widget> trailing = const [],
+  final String? semantics,
+  final bool open = false,
+  final VoidCallback? onTap,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final row = ConstrainedBox(
@@ -147,7 +131,7 @@ class WorkLine extends StatelessWidget {
       button: true,
       expanded: open,
       child: InkWell(
-        borderRadius: BorderRadius.circular(WsMetrics.radius),
+        borderRadius: .circular(WsMetrics.radius),
         onTap: onTap,
         child: row,
       ),
@@ -155,14 +139,10 @@ class WorkLine extends StatelessWidget {
   }
 }
 
-class _Details extends StatelessWidget {
-  const _Details({required this.child});
-
-  final Widget child;
-
+class const _Details({required final Widget child}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(
+    padding: const .only(
       left: WsMetrics.iconMd + WsMetrics.space3,
       top: WsMetrics.space1,
       bottom: WsMetrics.space3,
@@ -174,27 +154,19 @@ class _Details extends StatelessWidget {
 String _spoken(String label, bool failed) =>
     failed ? '$label, tool call failed' : label;
 
-class WorkGroup extends StatefulWidget {
-  const WorkGroup({
-    super.key,
-    required this.items,
-    required this.output,
-    this.root,
-    this.live = false,
-    this.waiting = false,
-  });
-
-  final List<ItemView> items;
-  final OpenOutput output;
-  final String? root;
-  final bool live;
-  final bool waiting;
-
+class const WorkGroup({
+  super.key,
+  required final List<ItemView> items,
+  required final OpenOutput output,
+  final String? root,
+  final bool live = false,
+  final bool waiting = false,
+}) extends StatefulWidget {
   @override
   State<WorkGroup> createState() => _WorkGroupState();
 }
 
-class _WorkGroupState extends State<WorkGroup> {
+class _WorkGroupState() extends State<WorkGroup> {
   static const _areaHeight = 288.0;
 
   var _open = false;
@@ -222,18 +194,17 @@ class _WorkGroupState extends State<WorkGroup> {
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: Listenable.merge([
+    listenable: .merge([
       for (final item in widget.items) ...[
         item.outcome,
         item.facts,
-        if (item.kind == BridgeItemKind.reasoning) item.text,
+        if (item.kind == .reasoning) item.text,
       ],
     ]),
     builder: (context, _) {
       final shown = [
         for (final item in widget.items)
-          if (item.kind != BridgeItemKind.reasoning ||
-              item.text.value.trim().isNotEmpty)
+          if (item.kind != .reasoning || item.text.value.trim().isNotEmpty)
             item,
       ];
       if (!widget.live) {
@@ -245,15 +216,14 @@ class _WorkGroupState extends State<WorkGroup> {
       }
       if (shown.isEmpty) return const ThinkingRow();
       final running = shown.reversed
-          .where((item) => item.state == StepStatus.running)
+          .where((item) => item.state == .running)
           .firstOrNull;
       final latest = running ?? shown.last;
-      if (latest.state == StepStatus.failed) {
+      if (latest.state == .failed) {
         return _opening(shown, [ThinkingRow(open: _open, onTap: _toggle)]);
       }
       final active =
-          running != null ||
-          (latest.state == StepStatus.completed && !widget.waiting);
+          running != null || (latest.state == .completed && !widget.waiting);
       return _opening(
         shown,
         _live(shown, latest, active),
@@ -262,8 +232,7 @@ class _WorkGroupState extends State<WorkGroup> {
     },
   );
 
-  Widget _row(ItemView item, {bool sole = false}) =>
-      item.kind == BridgeItemKind.reasoning
+  Widget _row(ItemView item, {bool sole = false}) => item.kind == .reasoning
       ? ReasoningRow(key: ValueKey(item.id), item: item)
       : ToolRow(
           key: ValueKey(item.id),
@@ -276,7 +245,7 @@ class _WorkGroupState extends State<WorkGroup> {
   Widget _header(List<ItemView> shown) {
     final label = summaryOf(shown);
     final last = shown.reversed
-        .where((item) => item.kind != BridgeItemKind.reasoning)
+        .where((item) => item.kind != .reasoning)
         .firstOrNull;
     final failed = last != null && stepFailed(last);
     return WorkLine(
@@ -291,12 +260,12 @@ class _WorkGroupState extends State<WorkGroup> {
 
   List<Widget> _live(List<ItemView> shown, ItemView latest, bool active) {
     final thought = shown.reversed
-        .where((item) => item.kind == BridgeItemKind.reasoning)
+        .where((item) => item.kind == .reasoning)
         .firstOrNull;
     final said = _open || thought == null
         ? ''
         : liveThought(thought.text.value);
-    final thinking = latest.kind == BridgeItemKind.reasoning;
+    final thinking = latest.kind == .reasoning;
     final label = thinking && said.isNotEmpty
         ? (active ? 'Thinking' : 'Thought')
         : stepLabel(latest, root: widget.root, live: true, active: active);
@@ -316,7 +285,7 @@ class _WorkGroupState extends State<WorkGroup> {
         onTap: _toggle,
         label: _text(label),
         trailing: [
-          if (latest.state == StepStatus.running)
+          if (latest.state == .running)
             Icon(LucideIcons.loader, size: 14, color: context.ws.textFaint),
         ],
       ),
@@ -326,13 +295,13 @@ class _WorkGroupState extends State<WorkGroup> {
   Widget _text(String text, {int lines = 1}) => Text(
     text,
     maxLines: lines,
-    overflow: TextOverflow.ellipsis,
+    overflow: .ellipsis,
     style: compactStyle(context.ws.textMuted),
   );
 
   Widget _opening(List<ItemView> shown, List<Widget> closed, {Widget? after}) =>
       Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+        crossAxisAlignment: .stretch,
         children: [
           ...closed,
           if (_open)
@@ -349,7 +318,7 @@ class _WorkGroupState extends State<WorkGroup> {
                 child: ListView.builder(
                   controller: _area,
                   shrinkWrap: true,
-                  padding: const EdgeInsets.only(left: WsMetrics.space4),
+                  padding: const .only(left: WsMetrics.space4),
                   itemCount: shown.length,
                   itemBuilder: (context, index) => _row(shown[index]),
                 ),
@@ -360,18 +329,12 @@ class _WorkGroupState extends State<WorkGroup> {
       );
 }
 
-class ThinkingRow extends StatelessWidget {
-  const ThinkingRow({
-    super.key,
-    this.label = 'Thinking',
-    this.open = false,
-    this.onTap,
-  });
-
-  final String label;
-  final bool open;
-  final VoidCallback? onTap;
-
+class const ThinkingRow({
+  super.key,
+  final String label = 'Thinking',
+  final bool open = false,
+  final VoidCallback? onTap,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => WorkLine(
     icon: LucideIcons.brain,
@@ -381,25 +344,18 @@ class ThinkingRow extends StatelessWidget {
   );
 }
 
-class ToolRow extends StatefulWidget {
-  const ToolRow({
-    super.key,
-    required this.item,
-    required this.output,
-    this.root,
-    this.sole = false,
-  });
-
-  final ItemView item;
-  final OpenOutput output;
-  final String? root;
-  final bool sole;
-
+class const ToolRow({
+  super.key,
+  required final ItemView item,
+  required final OpenOutput output,
+  final String? root,
+  final bool sole = false,
+}) extends StatefulWidget {
   @override
   State<ToolRow> createState() => _ToolRowState();
 }
 
-class _ToolRowState extends State<ToolRow> {
+class _ToolRowState() extends State<ToolRow> {
   var _open = false;
 
   @override
@@ -408,7 +364,7 @@ class _ToolRowState extends State<ToolRow> {
     final item = widget.item;
     final muted = smallStyle(ws.textMuted);
     return ListenableBuilder(
-      listenable: Listenable.merge([item.outcome, item.facts]),
+      listenable: .merge([item.outcome, item.facts]),
       builder: (context, _) {
         final label = widget.sole
             ? soleStepLabel(item, root: widget.root)
@@ -417,10 +373,10 @@ class _ToolRowState extends State<ToolRow> {
         final failed = stepFailed(item);
         final duration = item.outcome.value?.durationMs;
         final plainCommand =
-            item.kind == BridgeItemKind.commandExecution &&
+            item.kind == .commandExecution &&
             item.facts.value.used?.label == null;
         return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+          crossAxisAlignment: .stretch,
           children: [
             WorkLine(
               icon: stepIcon(item),
@@ -431,7 +387,7 @@ class _ToolRowState extends State<ToolRow> {
               label: Text(
                 label,
                 maxLines: 1,
-                overflow: TextOverflow.ellipsis,
+                overflow: .ellipsis,
                 style: plainCommand
                     ? monoStyle(context, color: ws.textMuted)
                     : compactStyle(ws.textMuted),
@@ -441,7 +397,7 @@ class _ToolRowState extends State<ToolRow> {
                   Text(word, style: muted),
                 if (duration != null)
                   Text(formatDuration(duration), style: muted),
-                if (item.state == StepStatus.running)
+                if (item.state == .running)
                   Icon(LucideIcons.loader, size: 14, color: ws.textFaint),
               ],
             ),
@@ -460,7 +416,7 @@ class _ToolRowState extends State<ToolRow> {
       for (final file in used?.files ?? const <String>[])
         relativePath(file, widget.root),
     ];
-    final about = item.kind == BridgeItemKind.commandExecution
+    final about = item.kind == .commandExecution
         ? '\$ $target'
         : files.isEmpty
         ? target
@@ -468,7 +424,7 @@ class _ToolRowState extends State<ToolRow> {
     return ValueListenableBuilder(
       valueListenable: item.text,
       builder: (context, output, _) => Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: .start,
         spacing: WsMetrics.space2,
         children: [
           if (target.isNotEmpty || files.isNotEmpty)
@@ -476,9 +432,9 @@ class _ToolRowState extends State<ToolRow> {
           if (output.trim().isNotEmpty)
             StoredCommandOutput(
               output,
-              resizable: item.kind == BridgeItemKind.commandExecution,
+              resizable: item.kind == .commandExecution,
             )
-          else if (item.kind == BridgeItemKind.commandExecution)
+          else if (item.kind == .commandExecution)
             LiveCommandOutput(() => widget.output(item.id))
           else if (item.outcome.value != null)
             const OutputNote('No output.'),

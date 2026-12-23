@@ -3,20 +3,14 @@ import 'package:flutter/material.dart';
 import '../controls.dart';
 import '../menu.dart';
 
-class SettingMenu extends StatelessWidget {
-  const SettingMenu({
-    super.key,
-    required this.title,
-    required this.shown,
-    required this.entries,
-    this.disabledReason,
-  });
-
-  final String title;
-  final String shown;
-  final String? disabledReason;
-  final List<MenuEntry> Function(ValueChanged<VoidCallback> choose) entries;
-
+class const SettingMenu({
+  super.key,
+  required final String title,
+  required final String shown,
+  required final List<MenuEntry> Function(ValueChanged<VoidCallback> choose)
+  entries,
+  final String? disabledReason,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => MenuButton<VoidCallback>(
     width: 240,

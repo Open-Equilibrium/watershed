@@ -11,33 +11,22 @@ import 'armed_action.dart';
 import 'failures.dart';
 import 'pull_request_review.dart';
 
-class PullRequestApprove extends StatefulWidget {
-  const PullRequestApprove({
-    super.key,
-    required this.state,
-    required this.git,
-    required this.detail,
-    required this.activity,
-    required this.head,
-    required this.drafting,
-    required this.onFinish,
-    required this.refresh,
-  });
-
-  final SessionState state;
-  final GitBackend git;
-  final BridgePullRequestDetail detail;
-  final BridgePullRequestActivity? activity;
-  final String? head;
-  final bool drafting;
-  final VoidCallback onFinish;
-  final Future<void> Function() refresh;
-
+class const PullRequestApprove({
+  super.key,
+  required final SessionState state,
+  required final GitBackend git,
+  required final BridgePullRequestDetail detail,
+  required final BridgePullRequestActivity? activity,
+  required final String? head,
+  required final bool drafting,
+  required final VoidCallback onFinish,
+  required final Future<void> Function() refresh,
+}) extends StatefulWidget {
   @override
   State<PullRequestApprove> createState() => _PullRequestApproveState();
 }
 
-class _PullRequestApproveState extends State<PullRequestApprove> {
+class _PullRequestApproveState() extends State<PullRequestApprove> {
   ({String? head, BridgePullRequestActivity? read})? _approved;
 
   Future<void> _approve(String? head) async {
@@ -47,11 +36,11 @@ class _PullRequestApproveState extends State<PullRequestApprove> {
       () async {
         await git.submitPullRequestReview(
           detail.number,
-          BridgeReviewVerdict.approve,
+          .approve,
           '',
           expectedHeadSha: head,
         );
-        state.notify(NoticeLevel.info, 'Review submitted');
+        state.notify(.info, 'Review submitted');
       },
     );
     if (sent && mounted) {
@@ -75,20 +64,20 @@ class _PullRequestApproveState extends State<PullRequestApprove> {
     }
     final held = _approved;
     final approved =
-        review == ViewerReview.approved ||
+        review == .approved ||
         held != null &&
             held.head == widget.head &&
             identical(held.read, widget.activity);
     final note = detail.may.approvalAdvisory ? approvalNote : null;
     if (approved) {
       final badge = Container(
-        padding: const EdgeInsets.symmetric(
+        padding: const .symmetric(
           horizontal: WsMetrics.space2,
           vertical: WsMetrics.space1,
         ),
         decoration: roundedBox(ws.subtle),
         child: Row(
-          mainAxisSize: MainAxisSize.min,
+          mainAxisSize: .min,
           spacing: WsMetrics.space1,
           children: [
             Icon(LucideIcons.check, size: 14, color: ws.success),

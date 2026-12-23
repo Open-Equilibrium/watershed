@@ -5,9 +5,9 @@ import '../rust/api/thread_tools.dart';
 import 'host_readings.dart';
 import 'sync.dart';
 
-class ServerToolLists extends HostReadings<List<BridgeServerTools>> {
-  ServerToolLists(CapabilitiesSync sync, {super.clock})
-    : super(sync, 'tools of the MCP servers', const Duration(seconds: 30));
+class ServerToolLists(CapabilitiesSync sync, {super.clock})
+    extends HostReadings<List<BridgeServerTools>> {
+  this : super(sync, 'tools of the MCP servers', const Duration(seconds: 30));
 
   final _looking = <String>{};
   final _problems = <String, String>{};

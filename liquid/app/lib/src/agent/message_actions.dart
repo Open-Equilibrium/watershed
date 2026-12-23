@@ -9,25 +9,18 @@ import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 
-class HoverActions extends StatefulWidget {
-  const HoverActions({
-    super.key,
-    required this.end,
-    required this.message,
-    required this.actions,
-    this.alwaysVisible = false,
-  });
-
-  final bool end;
-  final Widget message;
-  final List<Widget> actions;
-  final bool alwaysVisible;
-
+class const HoverActions({
+  super.key,
+  required final bool end,
+  required final Widget message,
+  required final List<Widget> actions,
+  final bool alwaysVisible = false,
+}) extends StatefulWidget {
   @override
   State<HoverActions> createState() => _HoverActionsState();
 }
 
-class _HoverActionsState extends State<HoverActions> {
+class _HoverActionsState() extends State<HoverActions> {
   bool _hovered = false;
 
   @override
@@ -35,9 +28,7 @@ class _HoverActionsState extends State<HoverActions> {
     onEnter: (_) => setState(() => _hovered = true),
     onExit: (_) => setState(() => _hovered = false),
     child: Column(
-      crossAxisAlignment: widget.end
-          ? CrossAxisAlignment.end
-          : CrossAxisAlignment.start,
+      crossAxisAlignment: widget.end ? .end : .start,
       children: [
         widget.message,
         Opacity(
@@ -45,8 +36,8 @@ class _HoverActionsState extends State<HoverActions> {
           child: IgnorePointer(
             ignoring: !_hovered && !widget.alwaysVisible,
             child: Wrap(
-              alignment: widget.end ? WrapAlignment.end : WrapAlignment.start,
-              crossAxisAlignment: WrapCrossAlignment.center,
+              alignment: widget.end ? .end : .start,
+              crossAxisAlignment: .center,
               children: widget.actions,
             ),
           ),
@@ -56,11 +47,8 @@ class _HoverActionsState extends State<HoverActions> {
   );
 }
 
-class CopyMessage extends StatelessWidget {
-  const CopyMessage(this.text, {super.key});
-
-  final String text;
-
+class const CopyMessage(final String text, {super.key})
+    extends StatelessWidget {
   @override
   Widget build(BuildContext context) => LiquidIconButton(
     icon: LucideIcons.copy,
@@ -69,11 +57,8 @@ class CopyMessage extends StatelessWidget {
   );
 }
 
-class CopyPromptLink extends StatelessWidget {
-  const CopyPromptLink(this.link, {super.key});
-
-  final String link;
-
+class const CopyPromptLink(final String link, {super.key})
+    extends StatelessWidget {
   @override
   Widget build(BuildContext context) => LiquidIconButton(
     icon: LucideIcons.link,
@@ -82,32 +67,28 @@ class CopyPromptLink extends StatelessWidget {
   );
 }
 
-class OpenAutomation extends StatelessWidget {
-  const OpenAutomation({super.key, required this.onOpen});
-
-  final VoidCallback onOpen;
-
+class const OpenAutomation({super.key, required final VoidCallback onOpen})
+    extends StatelessWidget {
   @override
   Widget build(BuildContext context) => InkWell(
     onTap: onOpen,
-    borderRadius: BorderRadius.circular(WsMetrics.radius),
+    borderRadius: .circular(WsMetrics.radius),
     child: Text('Open automation', style: smallStyle(context.ws.textMuted)),
   );
 }
 
-class MessageTime extends StatelessWidget {
-  const MessageTime(this.atMs, {super.key, required this.now});
-
-  final int atMs;
-  final DateTime now;
-
+class const MessageTime(
+  final int atMs, {
+  super.key,
+  required final DateTime now,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final at = DateTime.fromMillisecondsSinceEpoch(atMs);
     return Tooltip(
       message: formatFullTime(at),
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space2),
+        padding: const .symmetric(horizontal: WsMetrics.space2),
         child: Text(
           formatDayAware(at, now),
           style: smallStyle(context.ws.textMuted),
