@@ -122,7 +122,9 @@ fn an_app_an_agent_adds_or_drafts_is_marked_on_its_page() {
     assert_eq!(latest(&mut s, &pages), drafted);
     s.w.keep(&owner(), &[added, drafted]).unwrap();
     assert!(s.w.to_review().unwrap().is_empty());
-    assert!(s.w.review_marks(&s.page).unwrap().blocks.is_empty());
+    for page in &pages {
+        assert!(s.w.review_marks(page).unwrap().blocks.is_empty());
+    }
 }
 
 #[test]

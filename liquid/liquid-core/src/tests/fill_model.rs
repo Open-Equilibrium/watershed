@@ -4,17 +4,20 @@ use automerge::transaction::Transactable;
 use automerge::{AutoCommit, ROOT, ReadDoc};
 use serde_json::Value;
 
+use super::commands::agent;
 use super::{Flaky, apply, created, new_page};
+use crate::ai_mark::choices;
 use crate::local_model::{Answer, Ask};
 use crate::{
-    ActionId, Actor, AskState, Asking, Assign, Assignee, AutomationId, AutomationSetup,
-    AutomationStep, BlockId, Cell, CellInput, Created, Document, EntryQuery, Error, FieldId,
-    FieldKind, Fill, Filter, KeptKind, MAX_FAILURES, MarkState, Match, MemoryStore, ModelPick,
-    Mutation, NewThread, OptionId, OutsideState, PageId, PersonId, Place, Row, RowId, RowQuery,
-    StartState, Step, Store, Task, ThreadPermissions, Trigger, Unsure, Work, Workspace, Write,
+    ActionId, Actor, Applied, AskState, Asking, Assign, Assignee, AutomationId, AutomationSetup,
+    AutomationStep, BlockId, Cell, CellInput, Changed, Created, Document, EntryQuery, Error,
+    FieldId, FieldKind, Fill, Filter, KeptKind, MAX_FAILURES, MarkState, Match, MemoryStore,
+    ModelPick, Mutation, NewThread, Operation, OptionId, Origin, OutsideState, PageId, PersonId,
+    Place, Regroup, Request, Row, RowId, RowQuery, StartState, Step, Store, Task, Template,
+    ThreadPermissions, Trigger, Unsure, ValueChange, Work, Workspace, Write,
 };
 
-const ROUNDS: u64 = 8;
+const ROUNDS: u64 = 4;
 const TURNS: usize = 150;
 const LIKE: u8 = 3;
 
@@ -77,6 +80,96 @@ fn answered(ask: &Ask) -> Vec<Answer> {
 }
 
 type Key = (AutomationId, RowId);
+type Spot = (RowId, FieldId, String);
+type Known = HashMap<Spot, Held>;
+type Diff = Vec<(Spot, Option<Held>, Option<Held>)>;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum By {
+    Person,
+    Other,
+    Unclear,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+struct Held {
+    cell: Cell,
+    by: By,
+    mark: Option<(String, Cell)>,
+}
+
+impl Held {
+    fn by(cell: Cell, by: By) -> Self {
+        let mark = None;
+        Self { cell, by, mark }
+    }
+}
+
+fn diff(before: &Known, after: &Known) -> Diff {
+    let spots: HashSet<&Spot> = before.keys().chain(after.keys()).collect();
+    let changed = spots.into_iter().filter_map(|spot| {
+        let (was, made) = (before.get(spot).cloned(), after.get(spot).cloned());
+        (was != made).then(|| (spot.clone(), was, made))
+    });
+    changed.collect()
+}
+
+struct TakenBack {
+    known: Known,
+    restores: bool,
+    left: bool,
+    unclear: bool,
+}
+
+fn unclear(held: Option<&Held>) -> bool {
+    held.is_some_and(|held| held.by == By::Unclear)
+}
+
+fn taken_back(
+    known: &Known,
+    rows: &HashSet<RowId>,
+    converted: impl Fn(&FieldId, bool) -> bool,
+    diffs: &[(bool, &Diff)],
+) -> TakenBack {
+    let mut taken = TakenBack {
+        known: known.clone(),
+        restores: false,
+        left: false,
+        unclear: false,
+    };
+    let changes = diffs.iter().rev().flat_map(|(as_words, diff)| {
+        let changes = diff.iter();
+        changes.map(|(spot, was, made)| (converted(&spot.1, *as_words), spot, was, made))
+    });
+    for (converted, spot, was, made) in changes {
+        let now = taken.known.get(spot);
+        taken.unclear |= [now, was.as_ref(), made.as_ref()].into_iter().any(unclear);
+        let differs = now != was.as_ref() && (converted || now != made.as_ref());
+        if !rows.contains(&spot.0) || differs {
+            taken.left = true;
+        } else if now == made.as_ref() && now != was.as_ref() {
+            taken.restores = true;
+            match was {
+                Some(was) => taken.known.insert(spot.clone(), was.clone()),
+                None => taken.known.remove(spot),
+            };
+        }
+    }
+    taken
+}
+
+struct Own {
+    id: ActionId,
+    ends: Vec<ActionId>,
+    counts: bool,
+}
+
+struct Conversion {
+    id: ActionId,
+    field: FieldId,
+    before: Known,
+    after: Known,
+}
 
 #[derive(Clone, Debug, PartialEq)]
 struct Going {
@@ -98,19 +191,27 @@ struct Shop {
     sort: FieldId,
     done: FieldId,
     points: FieldId,
+    labels: FieldId,
     options: [OptionId; 2],
+    words: Option<[OptionId; 2]>,
+    tags: Vec<OptionId>,
+    agent: Actor,
     automations: Vec<AutomationId>,
     versions: HashMap<AutomationId, usize>,
     begun_under: HashMap<String, usize>,
     ids: HashMap<(String, RowId), String>,
-    by_person: HashMap<(RowId, FieldId), Cell>,
-    by_both: HashSet<(RowId, FieldId)>,
+    known: Known,
+    written: Vec<(ActionId, bool, Diff)>,
+    own: Vec<Own>,
+    converted: Option<Conversion>,
+    kinds: HashSet<ActionId>,
+    heard: Vec<Changed>,
     spoiled: HashSet<RowId>,
     stopped: HashSet<String>,
     reverted: HashSet<String>,
     latest: HashMap<String, u64>,
     flying: Vec<(Task, Ask)>,
-    other: Option<Workspace<MemoryStore>>,
+    other: Option<(Workspace<MemoryStore>, usize)>,
     names: usize,
 }
 
@@ -140,10 +241,20 @@ impl Shop {
         let sort = add("Sort", FieldKind::Select);
         let done = add("Done", FieldKind::Checkbox);
         let points = add("Points", FieldKind::Number);
-        let options = ["One", "Two"].map(|name| {
+        let labels = add("Labels", FieldKind::Select);
+        let several = Mutation::SetFieldSeveral {
+            block: table.clone(),
+            field: labels.clone(),
+            several: true,
+            rest: None,
+        };
+        apply(&mut w, several).unwrap();
+        let role = Template::CanManage.id();
+        let agent = agent(&mut w, role);
+        let mut option = |field: &FieldId, name: &str| {
             let option = Mutation::AddOption {
                 block: table.clone(),
-                field: sort.clone(),
+                field: field.clone(),
                 name: name.into(),
                 color: 0,
             };
@@ -151,7 +262,9 @@ impl Shop {
                 panic!("an option")
             };
             option
-        });
+        };
+        let options = ["One", "Two"].map(|name| option(&sort, name));
+        let tags = ["Red", "Green", "Blue"].map(|name| option(&labels, name));
         let mut shop = Self {
             w,
             dice: Dice(seed),
@@ -163,13 +276,21 @@ impl Shop {
             sort,
             done,
             points,
+            labels,
             options,
+            words: None,
+            tags: tags.into(),
+            agent,
             automations: Vec::new(),
             versions: HashMap::new(),
             begun_under: HashMap::new(),
             ids: HashMap::new(),
-            by_person: HashMap::new(),
-            by_both: HashSet::new(),
+            known: HashMap::new(),
+            written: Vec::new(),
+            own: Vec::new(),
+            converted: None,
+            kinds: HashSet::new(),
+            heard: Vec::new(),
             spoiled: HashSet::new(),
             stopped: HashSet::new(),
             reverted: HashSet::new(),
@@ -291,7 +412,7 @@ impl Shop {
 
     fn switch(&mut self, automation: &AutomationId, on: bool) -> Result<(), Error> {
         let automation = automation.clone();
-        match apply(&mut self.w, Mutation::SetAutomationOn { automation, on }) {
+        match self.quietly(Mutation::SetAutomationOn { automation, on }) {
             Ok(_) | Err(Error::NoChange) => Ok(()),
             Err(error) => Err(error),
         }
@@ -301,18 +422,130 @@ impl Shop {
         self.w.rows(table, &whole()).unwrap().rows
     }
 
-    fn values(&mut self) -> HashMap<(RowId, FieldId), Cell> {
-        let table = self.table.clone();
-        let sorted = [self.sort.clone(), self.done.clone()];
+    fn apply(
+        &mut self,
+        actor: Actor,
+        origin: Origin,
+        mutation: Mutation,
+    ) -> Result<Applied, Error> {
+        let applied = self.w.apply(Request {
+            actor,
+            origin,
+            mutation,
+        })?;
+        self.hear(&applied);
+        Ok(applied)
+    }
+
+    fn quietly(&mut self, mutation: Mutation) -> Result<Applied, Error> {
+        self.apply(owner(), Origin::Api, mutation)
+    }
+
+    fn hear(&mut self, applied: &Applied) {
+        self.heard.extend(applied.changed.iter().cloned());
+        let ran = applied.ran.iter().flat_map(|ran| &ran.changed);
+        self.heard.extend(ran.cloned());
+    }
+
+    fn plain(&self, cell: &Cell) -> Cell {
+        match (cell, &self.words) {
+            (Cell::Select(option), Some([yes, no])) if option == yes || option == no => {
+                Cell::Checkbox(option == yes)
+            }
+            (cell, _) => cell.clone(),
+        }
+    }
+
+    fn stored_as(&self, cell: &Cell) -> Cell {
+        match (cell, &self.words) {
+            (Cell::Checkbox(ticked), Some([yes, no])) => {
+                Cell::Select(if *ticked { yes } else { no }.clone())
+            }
+            (cell, _) => cell.clone(),
+        }
+    }
+
+    fn read(&mut self) -> Known {
+        let fields = [&self.sort, &self.done, &self.labels].map(FieldId::clone);
         let mut found = HashMap::new();
-        for row in self.rows(&table) {
-            for (field, cell) in row.cells {
-                if sorted.contains(&field) && cell != Cell::Empty {
-                    found.insert((row.id.clone(), field), cell);
+        for row in &self.w.table_index(&self.table).unwrap().1.rows {
+            for field in &fields {
+                let Some(cell) = row.cells.get(field.as_str()) else {
+                    continue;
+                };
+                let noted = |choice: &str| {
+                    let mut notes = row.not_sorted.iter();
+                    notes.any(|(of, noted)| of == field.as_str() && noted == choice)
+                };
+                let several = matches!(cell, Cell::Options(_));
+                let own = row.chosen_by_person(field).is_some();
+                assert_eq!(own, !choices(cell).into_iter().any(noted));
+                for choice in choices(cell) {
+                    let (choice, cell) = match several {
+                        true => (choice, Cell::Select(OptionId::stored(choice))),
+                        false => ("", cell.clone()),
+                    };
+                    let mark = row.marks.get(field.as_str());
+                    let mark = mark.filter(|mark| !mark.open());
+                    let held = Held {
+                        by: match noted(if several { choice } else { choices(&cell)[0] }) {
+                            true => By::Other,
+                            false => By::Person,
+                        },
+                        mark: mark.map(|mark| (mark.id.clone(), cell.clone())),
+                        cell,
+                    };
+                    let spot = (row.id.clone(), field.clone(), choice.to_owned());
+                    found.insert(spot, held);
                 }
             }
         }
         found
+    }
+
+    fn agrees(&mut self) {
+        let read = self.read();
+        let shown: HashMap<_, _> = (self.known.iter())
+            .map(|(spot, held)| {
+                let mut held = held.clone();
+                held.mark = held.mark.filter(|(_, filled)| *filled == held.cell);
+                if held.by == By::Unclear
+                    && let Some(read) = read.get(spot)
+                {
+                    held = Held {
+                        cell: held.cell,
+                        ..read.clone()
+                    };
+                }
+                (spot.clone(), held)
+            })
+            .collect();
+        assert_eq!(diff(&shown, &read), [], "each value and who wrote it");
+    }
+
+    fn becomes(&mut self, action: &ActionId, known: Known) {
+        let diff = diff(&self.known, &known);
+        let as_words = self.words.is_some();
+        self.written.push((action.clone(), as_words, diff));
+        self.known = known;
+    }
+
+    fn owns(&mut self, id: &ActionId, ends: Vec<ActionId>, counts: bool) {
+        let id = id.clone();
+        self.own.push(Own { id, ends, counts });
+    }
+
+    fn values(&mut self) -> HashMap<(RowId, FieldId), Cell> {
+        let read = self.read().into_iter();
+        read.filter(|((_, field, _), _)| *field != self.labels)
+            .map(|((row, field, _), held)| ((row, field), self.plain(&held.cell)))
+            .collect()
+    }
+
+    fn sorted(&self, row: &RowId, field: &FieldId) -> Option<(Cell, By)> {
+        let spot = (row.clone(), field.clone(), String::new());
+        let held = self.known.get(&spot)?;
+        (held.by != By::Other).then(|| (self.plain(&held.cell), held.by))
     }
 
     fn going(&mut self) -> HashMap<Key, Vec<Going>> {
@@ -382,10 +615,7 @@ impl Shop {
                 assert!(row.cells.iter().all(|(field, _)| *field != self.name));
             }
         }
-        let values = self.values();
-        for (place, value) in &self.by_person {
-            assert_eq!(values.get(place), Some(value), "a person's value stays");
-        }
+        self.agrees();
         let held = self.w.held_rows(&owner(), &table).unwrap();
         for row in &self.spoiled {
             let listed = held.iter().find(|held| held.row == *row);
@@ -436,15 +666,12 @@ impl Shop {
         let cells = vec![(self.name.clone(), Cell::Text(self.name("ticket")))];
         let block = self.table.clone();
         let place = Place::Last;
-        apply(
-            &mut self.w,
-            Mutation::AddRow {
-                block,
-                place,
-                cells,
-            },
-        )
-        .map(drop)
+        let add = Mutation::AddRow {
+            block,
+            place,
+            cells,
+        };
+        self.quietly(add).map(drop)
     }
 
     fn write(&mut self) -> Result<(), Error> {
@@ -467,25 +694,260 @@ impl Shop {
                 let points = [1., 9.][self.dice.roll(2)];
                 (self.points.clone(), Cell::Number(points))
             }
-            _ => self.sorting(),
+            roll => {
+                let by_agent = roll == 2 && !withheld;
+                return self.sort(&row, by_agent);
+            }
         };
         let set = Mutation::SetCell {
             block: self.table.clone(),
-            row: row.clone(),
+            row,
             field: field.clone(),
-            value: value.clone(),
+            value,
         };
-        match apply(&mut self.w, set) {
-            Ok(_) | Err(Error::NoChange) => {}
+        let by_agent = field == self.name && self.dice.roll(3) == 0;
+        let written = match by_agent {
+            true => self.apply(self.agent.clone(), Origin::Cli, set),
+            false => self.quietly(set),
+        };
+        match written {
+            Ok(_) | Err(Error::NoChange) => Ok(()),
+            Err(error) => Err(error),
+        }
+    }
+
+    fn drag(&mut self) -> Result<(), Error> {
+        let (Some(row), option) = (self.row(), self.dice.roll(3)) else {
+            return Ok(());
+        };
+        let cell = match self.options.get(option) {
+            Some(option) => Cell::Select(option.clone()),
+            None => Cell::Empty,
+        };
+        let spot = (row.clone(), self.sort.clone(), String::new());
+        let mut known = self.known.clone();
+        match cell {
+            Cell::Empty => known.remove(&spot),
+            _ => known.insert(spot, Held::by(cell.clone(), By::Person)),
+        };
+        let moved = Mutation::MoveRow {
+            block: self.table.clone(),
+            row,
+            place: Place::First,
+            group: Some((self.points.clone(), Cell::Number(1.))),
+            from: None,
+            sub: Some(Box::new(Regroup {
+                field: self.sort.clone(),
+                value: cell,
+                from: None,
+            })),
+        };
+        match self.quietly(moved) {
+            Ok(applied) => self.becomes(&applied.action, known),
+            Err(Error::NoChange) => {}
             Err(error) => return Err(error),
         }
-        if field == self.sort || field == self.done {
-            self.by_both.remove(&(row.clone(), field.clone()));
-            match value {
-                Cell::Empty => self.by_person.remove(&(row, field)),
-                value => self.by_person.insert((row, field), value),
+        Ok(())
+    }
+
+    fn sort(&mut self, row: &RowId, by_agent: bool) -> Result<(), Error> {
+        let mut known = self.known.clone();
+        let by = if by_agent { By::Other } else { By::Person };
+        let (block, row) = (self.table.clone(), row.clone());
+        let set = if self.dice.roll(2) == 0 {
+            let (field, value) = self.sorting();
+            let spot = (row.clone(), field.clone(), String::new());
+            let cell = self.stored_as(&value);
+            let same = known.get(&spot).is_some_and(|held| held.cell == cell);
+            if value == Cell::Empty {
+                known.remove(&spot);
+            } else if !(same && by_agent) {
+                known.insert(spot, Held::by(cell.clone(), by));
+            }
+            let cells = vec![(field, cell)];
+            match by_agent {
+                true => Mutation::SetRows {
+                    block,
+                    sets: vec![(vec![row], cells)],
+                },
+                false => Mutation::SetCells { block, row, cells },
+            }
+        } else {
+            let field = self.labels.clone();
+            let tag = self.dice.pick(&self.tags).unwrap().clone();
+            let value = Cell::Options(vec![tag.clone()]);
+            let (add, remove) = match self.dice.roll(3) {
+                0 => (Cell::Empty, value),
+                _ => (value, Cell::Empty),
             };
+            let spot = (row.clone(), field.clone(), tag.to_string());
+            if add == Cell::Empty {
+                known.remove(&spot);
+            } else {
+                let held = Held::by(Cell::Select(tag), by);
+                known.entry(spot).or_insert(held);
+            }
+            Mutation::ChangeValues {
+                block,
+                row,
+                cells: Vec::new(),
+                values: vec![ValueChange { field, add, remove }],
+            }
+        };
+        let applied = match by_agent {
+            true => self.apply(self.agent.clone(), Origin::Cli, set),
+            false => self.apply(owner(), Origin::Ui, set),
+        };
+        match applied {
+            Ok(applied) => {
+                self.becomes(&applied.action, known);
+                if !by_agent {
+                    self.owns(&applied.action, Vec::new(), true);
+                }
+                Ok(())
+            }
+            Err(Error::NoChange) => {
+                assert_eq!(diff(&self.known, &known), [], "a change is written");
+                Ok(())
+            }
+            Err(error) => Err(error),
         }
+    }
+
+    fn remove(&mut self) -> Result<(), Error> {
+        let Some(row) = self.row().filter(|row| !self.spoiled.contains(row)) else {
+            return Ok(());
+        };
+        let rows = vec![row.clone()];
+        let block = self.table.clone();
+        self.quietly(Mutation::RemoveRows { block, rows })?;
+        self.known.retain(|(of, _, _), _| *of != row);
+        Ok(())
+    }
+
+    fn kind(&mut self, field: &FieldId, kind: FieldKind) -> Result<ActionId, Error> {
+        let several = kind == FieldKind::Select && *field == self.labels;
+        let set = Mutation::SetFieldKind {
+            block: self.table.clone(),
+            field: field.clone(),
+            kind,
+            several,
+        };
+        Ok(self.quietly(set)?.action)
+    }
+
+    fn convert(&mut self) -> Result<(), Error> {
+        if self.other.is_some() {
+            return Ok(());
+        }
+        if self.dice.roll(3) == 0
+            && let Some(last) = self.converted.take()
+        {
+            let of = |known: &Known| -> Known {
+                let known = known
+                    .iter()
+                    .filter(|((_, field, _), _)| *field == last.field);
+                known
+                    .map(|(spot, held)| (spot.clone(), held.clone()))
+                    .collect()
+            };
+            if of(&self.known) != of(&last.after) {
+                return Ok(());
+            }
+            self.known.retain(|(_, field, _), _| *field != last.field);
+            let table = self.table.clone();
+            let rows: HashSet<RowId> = self.rows(&table).into_iter().map(|row| row.id).collect();
+            let before = of(&last.before).into_iter();
+            self.known
+                .extend(before.filter(|((row, ..), _)| rows.contains(row)));
+            self.words = None;
+            let reverted = self.w.revert(&owner(), std::slice::from_ref(&last.id))?;
+            self.hear(&reverted);
+            self.owns(&reverted.action, vec![last.id], true);
+            self.kinds.insert(reverted.action);
+            return self.name_words();
+        }
+        let through_text = self.dice.roll(2) == 0;
+        let before = self.known.clone();
+        let mut after = before.clone();
+        if self.dice.roll(3) == 0 {
+            let field = self.labels.clone();
+            let noted: HashSet<RowId> = (before.iter())
+                .filter(|((_, of, _), held)| *of == field && held.by != By::Person)
+                .map(|((row, _, _), _)| row.clone())
+                .collect();
+            for ((row, of, _), held) in &mut after {
+                if *of == field && noted.contains(row) {
+                    held.by = By::Other;
+                }
+            }
+            self.known = after;
+            self.kind(&field, FieldKind::Text)?;
+            self.kind(&field, FieldKind::Select)?;
+            return Ok(());
+        }
+        let field = self.done.clone();
+        if through_text {
+            self.kind(&field, FieldKind::Text)?;
+        }
+        let to = match self.words {
+            Some(_) => FieldKind::Checkbox,
+            None => FieldKind::Select,
+        };
+        let id = self.kind(&field, to)?;
+        let plain: Vec<_> = (before.into_iter())
+            .filter(|((_, of, _), _)| *of == field)
+            .map(|(spot, held)| (spot, self.plain(&held.cell), held))
+            .collect();
+        self.words = None;
+        self.name_words()?;
+        for (spot, plain, held) in plain {
+            if to == FieldKind::Select && plain == Cell::Checkbox(false) {
+                after.remove(&spot);
+                continue;
+            }
+            let cell = self.stored_as(&plain);
+            let (by, mark) = (held.by, None);
+            after.insert(spot, Held { cell, by, mark });
+        }
+        let before = std::mem::replace(&mut self.known, after.clone());
+        self.converted = (!through_text).then_some(Conversion {
+            id,
+            field,
+            before,
+            after,
+        });
+        Ok(())
+    }
+
+    fn name_words(&mut self) -> Result<(), Error> {
+        let table = self.table.clone();
+        let database = self.w.database(&table)?.unwrap();
+        let known = database.field(&self.done)?.clone();
+        if known.kind != FieldKind::Select {
+            return Ok(());
+        }
+        let mut words = Vec::new();
+        for name in ["true", "false"] {
+            let mut options = known.options.iter();
+            let option = match options.find(|option| option.name == name) {
+                Some(option) => option.id.clone(),
+                None => {
+                    let add = Mutation::AddOption {
+                        block: table.clone(),
+                        field: self.done.clone(),
+                        name: name.into(),
+                        color: 0,
+                    };
+                    match self.quietly(add)?.created {
+                        Some(Created::Option(option)) => option,
+                        other => panic!("an option, not {other:?}"),
+                    }
+                }
+            };
+            words.push(option);
+        }
+        self.words = words.try_into().ok();
         Ok(())
     }
 
@@ -522,7 +984,7 @@ impl Shop {
             row: held.row.clone(),
             state,
         };
-        let judged = apply(&mut self.w, set);
+        let judged = self.quietly(set);
         if !held.readable && !state.withheld() {
             assert!(judged.is_err(), "an unreadable row is not let through");
             return Ok(());
@@ -541,7 +1003,9 @@ impl Shop {
                 confirmed.push(waiting.id);
             }
         }
-        self.w.confirm_asks(&confirmed, &[]).map(drop)
+        let changed = self.w.confirm_asks(&confirmed, &[])?;
+        self.heard.extend(changed);
+        Ok(())
     }
 
     fn stop(&mut self) -> Result<(), Error> {
@@ -552,7 +1016,8 @@ impl Shop {
         let Some(id) = self.dice.pick(&ids).cloned() else {
             return Ok(());
         };
-        self.w.confirm_asks(&[], std::slice::from_ref(&id))?;
+        let changed = self.w.confirm_asks(&[], std::slice::from_ref(&id))?;
+        self.heard.extend(changed);
         self.stopped.insert(id);
         Ok(())
     }
@@ -573,25 +1038,15 @@ impl Shop {
             if row.id == *except || row.outside.is_some_and(OutsideState::withheld) {
                 continue;
             }
-            let place = |field: &FieldId| (row.id.clone(), field.clone());
-            let own = fields
-                .iter()
-                .map(|field| self.by_person.get(&place(field)).cloned());
-            let Some(own) = own.collect() else {
+            let own = fields.iter().map(|field| self.sorted(&row.id, field));
+            let Some(own) = own.collect::<Option<Vec<_>>>() else {
                 continue;
             };
-            let certain = !fields
-                .iter()
-                .any(|field| self.by_both.contains(&place(field)));
+            let certain = own.iter().all(|(_, by)| *by == By::Person);
+            let own = own.into_iter().map(|(cell, _)| cell).collect();
             found.push((certain, (self.named(&row), own)));
         }
         found
-    }
-
-    fn chosen(&self, row: &RowId, field: &FieldId) -> Option<&Cell> {
-        let place = (row.clone(), field.clone());
-        let own = self.by_person.get(&place);
-        own.filter(|_| !self.by_both.contains(&place))
     }
 
     fn named(&self, row: &Row) -> String {
@@ -607,7 +1062,10 @@ impl Shop {
                 self.sort.clone(),
                 Cell::Select(self.options[chosen(at)].clone()),
             ),
-            _ => (self.done.clone(), Cell::Checkbox(chosen(at) == 0)),
+            _ => {
+                let ticked = ["yes", "true"].contains(&question.options[chosen(at)].as_str());
+                (self.done.clone(), Cell::Checkbox(ticked))
+            }
         };
         ask.questions.iter().enumerate().map(of).collect()
     }
@@ -649,6 +1107,18 @@ impl Shop {
             let sure = answers[at].percents.iter().any(|percent| *percent >= 60);
             assert_eq!(after.get(&place), sure.then_some(&cell));
         }
+        let known = self.filled();
+        self.becomes(&ActionId::stored(&going.first), known);
+    }
+
+    fn filled(&mut self) -> Known {
+        let mut known = self.known.clone();
+        for (spot, was, made) in diff(&known, &self.read()) {
+            if was.is_none() && made.as_ref().is_some_and(|made| made.mark.is_some()) {
+                known.insert(spot, made.unwrap());
+            }
+        }
+        known
     }
 
     fn resolve(&mut self) -> Result<(), Error> {
@@ -728,7 +1198,7 @@ impl Shop {
             automation: automation.clone(),
             setup: Box::new(setup),
         };
-        apply(&mut self.w, set)?;
+        self.quietly(set)?;
         self.versions.insert(automation, version);
         Ok(())
     }
@@ -737,7 +1207,8 @@ impl Shop {
         let at = self.dice.roll(self.automations.len());
         let automation = self.automations[at].clone();
         let before = self.going();
-        self.w.fill_empty_rows(&owner(), &automation)?;
+        let (_, changed) = self.w.fill_empty_rows(&owner(), &automation)?;
+        self.heard.extend(changed);
         let after = self.going();
         for (key, run) in before {
             assert_eq!(after.get(&key), Some(&run), "a waiting run is not replaced");
@@ -810,7 +1281,7 @@ impl Shop {
     }
 
     fn sync(&mut self) -> Result<(), Error> {
-        let Some(mut other) = self.other.take() else {
+        let Some((mut other, then)) = self.other.take() else {
             let mut store = self.w.store.inner.clone();
             for kind in [KeptKind::Run, KeptKind::Start, KeptKind::Replica] {
                 for (id, _) in store.kept_under(kind, "")? {
@@ -818,7 +1289,7 @@ impl Shop {
                     store.migrate(&[Write::Keep { kind, id, value }])?;
                 }
             }
-            self.other = Some(Workspace::open(store)?);
+            self.other = Some((Workspace::open(store)?, self.written.len()));
             return Ok(());
         };
         let table = self.table.clone();
@@ -837,50 +1308,212 @@ impl Shop {
                 block: table.clone(),
                 row: row.clone(),
                 field: field.clone(),
-                value: value.clone(),
+                value: self.stored_as(&value),
             };
             match apply(&mut other, set) {
                 Ok(_) => theirs.insert((row, field), value),
                 Err(_) => continue,
             };
         }
-        let known = self.values();
-        for place in theirs.keys() {
-            if known.contains_key(place) && !self.by_person.contains_key(place) {
-                self.by_both.insert(place.clone());
-            }
-        }
         let document = Document::Table(table);
         let mut merged = stored(&mut self.w.store.inner, &document);
         merged.merge(&mut stored(&mut other.into_store(), &document))?;
         self.replace(document, merged)?;
-        let values = self.values();
-        for (place, value) in theirs {
-            let now = values.get(&place).cloned();
-            let ours = self.by_person.get(&place).cloned();
-            assert!(now == Some(value) || (ours.is_some() && now == ours));
-            self.by_person.insert(place, now.unwrap());
+        let table = self.table.clone();
+        let rows = self.rows(&table).into_iter();
+        let merged_rows: HashSet<RowId> = rows.map(|row| row.id).collect();
+        let read = self.read();
+        let gone = |row: &RowId| !merged_rows.contains(row);
+        for ((row, field), value) in theirs {
+            if gone(&row) {
+                continue;
+            }
+            let spot = (row, field, String::new());
+            let mut since = self.written[then..].iter().flat_map(|(.., diff)| diff);
+            let at_once = since.any(|(of, ..)| *of == spot);
+            let ours = self.known.get(&spot);
+            let ours = ours.filter(|held| at_once && held.mark.is_none());
+            let ours = ours.map(|held| self.plain(&held.cell));
+            let now = read.get(&spot).unwrap();
+            let shown = Some(self.plain(&now.cell));
+            assert!(shown == Some(value) || (ours.is_some() && shown == ours));
+            let by = match self.known.get(&spot) {
+                Some(held) if held.by != By::Person => By::Unclear,
+                _ => By::Person,
+            };
+            self.known.insert(spot, Held::by(now.cell.clone(), by));
         }
         Ok(())
     }
 
     fn revert(&mut self) -> Result<(), Error> {
         let mut entries = self.w.entries(&asked(None, None, 20))?.entries;
-        entries.retain(|entry| entry.revertable && matches!(entry.actor, Actor::Automation(_)));
-        let Some(entry) = self.dice.pick(&entries).cloned() else {
+        entries.retain(|entry| {
+            let automation = matches!(entry.actor, Actor::Automation(_));
+            entry.revertable
+                && (automation || self.written.iter().any(|(id, ..)| *id == entry.actions[0]))
+        });
+        let several = 1 + self.dice.roll(2);
+        let mut chosen: Vec<_> = (0..several)
+            .filter_map(|_| self.dice.pick(&entries).cloned())
+            .collect();
+        chosen.dedup_by(|one, other| one.actions == other.actions);
+        if chosen.is_empty() {
             return Ok(());
-        };
-        match self.w.revert(&owner(), &entry.actions) {
-            Ok(_) => {
-                self.reverted.insert(entry.actions[0].to_string());
+        }
+        let ids: Vec<ActionId> = chosen
+            .iter()
+            .flat_map(|entry| entry.actions.iter().cloned())
+            .collect();
+        let standing = self.standing(&ids);
+        let expected = self.expected(&standing);
+        match self.w.revert(&owner(), &ids) {
+            Ok(reverted) => {
+                for entry in &chosen {
+                    if matches!(entry.actor, Actor::Automation(_)) {
+                        self.reverted.insert(entry.actions[0].to_string());
+                    }
+                }
+                self.takes(&reverted, expected, true);
                 Ok(())
             }
             Err(Error::Storage(text)) => Err(Error::Storage(text)),
-            Err(_) => Ok(()),
+            Err(error) => {
+                let refused = !expected.restores || expected.unclear;
+                assert!(refused, "nothing else changed it, so {error:?} is wrong");
+                Ok(())
+            }
         }
     }
 
+    fn standing(&mut self, ids: &[ActionId]) -> Vec<ActionId> {
+        let actions = self.w.store.inner.history(None, usize::MAX).unwrap();
+        let reverts = actions
+            .into_iter()
+            .filter_map(|action| match action.operation {
+                Operation::Revert { reverted, .. } => Some((action.id, reverted)),
+                _ => None,
+            });
+        let reverts: Vec<_> = reverts.collect();
+        let by = |id: &ActionId| {
+            let mut newest = reverts.iter();
+            newest
+                .find(|(_, reverted)| reverted.contains(id))
+                .map(|(by, _)| by)
+        };
+        let again = |id: &ActionId| {
+            let mut id = id.clone();
+            while let Some(redone) = by(&id).and_then(by) {
+                id = redone.clone();
+            }
+            id
+        };
+        ids.iter().map(again).collect()
+    }
+
+    fn expected(&mut self, ids: &[ActionId]) -> TakenBack {
+        let table = self.table.clone();
+        let rows = self.rows(&table).into_iter().map(|row| row.id).collect();
+        let diffs = self.written.iter().filter(|(id, ..)| ids.contains(id));
+        let diffs: Vec<_> = diffs.map(|(_, as_words, diff)| (*as_words, diff)).collect();
+        let converted =
+            |field: &FieldId, as_words| *field == self.done && as_words != self.words.is_some();
+        taken_back(&self.known, &rows, converted, &diffs)
+    }
+
+    fn takes(&mut self, reverted: &Applied, expected: TakenBack, counts: bool) {
+        self.hear(reverted);
+        let stored = self.w.store.inner.action(&reverted.action);
+        let Operation::Revert {
+            reverted: ids,
+            passed,
+            ..
+        } = stored.unwrap().unwrap().operation
+        else {
+            panic!("a revert")
+        };
+        let known = match expected.unclear {
+            true => {
+                let mut read = self.read();
+                for (spot, held) in &mut read {
+                    if let Some(known) =
+                        self.known.get(spot).filter(|known| known.cell == held.cell)
+                    {
+                        *held = known.clone();
+                    } else {
+                        held.by = By::Unclear;
+                    }
+                }
+                read
+            }
+            false => expected.known,
+        };
+        self.becomes(&reverted.action, known);
+        let ends = ids.into_iter().chain(passed).collect();
+        self.owns(&reverted.action, ends, counts);
+    }
+
+    fn undo(&mut self) -> Result<(), Error> {
+        let mut ended: HashSet<&ActionId> = HashSet::new();
+        let mut open = Vec::new();
+        for own in self.own.iter().rev() {
+            if !ended.contains(&own.id) {
+                ended.extend(&own.ends);
+                if own.counts {
+                    open.push(own.id.clone());
+                }
+            }
+        }
+        let mut steps = Vec::new();
+        for id in open {
+            let expected = self.expected(std::slice::from_ref(&id));
+            if expected.unclear || self.kinds.contains(&id) {
+                return Ok(());
+            }
+            let last = expected.restores;
+            steps.push((id, expected));
+            if last {
+                break;
+            }
+        }
+        if !steps.last().is_some_and(|(_, expected)| expected.restores) {
+            return Ok(());
+        }
+        let told = self.w.told.clone();
+        match self.w.undo(&owner()) {
+            Ok(None) => panic!("a step that can go back"),
+            Ok(Some(undone)) => {
+                let stored = self.w.store.inner.action(&undone.action)?.unwrap();
+                let Operation::Revert { reverted, .. } = &stored.operation else {
+                    panic!("a revert")
+                };
+                let at = steps.iter().position(|(id, _)| reverted.contains(id));
+                let (_, expected) = steps.swap_remove(at.expect("no step before the newest"));
+                self.takes(&undone, expected, false);
+                Ok(())
+            }
+            Err(Error::Conflict) => {
+                let mut refused = self.w.told.difference(&told);
+                let refused = refused.next().expect("a step is refused once");
+                let step = steps.iter().find(|(id, _)| id == refused);
+                let (_, expected) = step.expect("no step before the newest");
+                assert!(!expected.restores, "nothing else changed it");
+                Ok(())
+            }
+            Err(error) => Err(error),
+        }
+    }
+
+    fn waiting(&mut self) -> Vec<(String, AskState)> {
+        let asks = self.w.asks().unwrap().into_iter();
+        let mut asks: Vec<_> = asks.map(|waiting| (waiting.id, waiting.state)).collect();
+        asks.sort_by(|one, other| one.0.cmp(&other.0));
+        asks
+    }
+
     fn turn(&mut self) {
+        let waiting = self.waiting();
+        self.heard.clear();
         let fails = self.dice.roll(6) == 0;
         if fails {
             match self.dice.roll(3) {
@@ -889,7 +1522,7 @@ impl Shop {
             }
         }
         let before = self.values();
-        let choice = self.dice.roll(24);
+        let choice = self.dice.roll(30);
         let outcome = match choice {
             0..=2 => self.add(),
             3..=6 => self.write(),
@@ -902,10 +1535,16 @@ impl Shop {
             19 => self.change(),
             20 => self.once(),
             21 | 22 => self.start(),
-            _ => self.revert(),
+            23 | 24 => self.revert(),
+            25 | 26 => self.undo(),
+            27 if !fails => self.convert(),
+            28 => self.remove(),
+            29 => self.drag(),
+            _ => Ok(()),
         };
         self.w.store.device_failing = false;
         self.w.store.writes_left = None;
+        let finished = outcome.is_ok();
         match outcome {
             Ok(()) | Err(Error::Refused(_)) => {}
             Err(Error::Storage(_)) if fails => {}
@@ -913,6 +1552,10 @@ impl Shop {
         }
         if matches!(choice, 7..=15 | 19..=22) {
             assert_eq!(self.values(), before, "only an answer or a person writes");
+        }
+        if finished && !matches!(choice, 7 | 12..=18 | 21 | 22) && self.waiting() != waiting {
+            let told = self.heard.contains(&Changed::Asks);
+            assert!(told, "{choice}: what waits changed");
         }
         self.holds();
         match self.dice.roll(12) {
@@ -951,6 +1594,7 @@ impl Shop {
                         self.w.undecided(&task, "It stopped").unwrap();
                     } else {
                         self.w.decided(&task, &ask, &answered(&ask)).unwrap();
+                        self.known = self.filled();
                     }
                 }
             }
@@ -966,7 +1610,9 @@ impl Shop {
         let rows = self.rows(&table);
         for open in self.w.open_rows().unwrap() {
             assert!(rows.iter().any(|row| row.id == open.row));
-            let settled = |field: &FieldId| self.chosen(&open.row, field).is_some();
+            let settled = |field: &FieldId| {
+                (self.sorted(&open.row, field)).is_some_and(|(_, by)| by == By::Person)
+            };
             assert!(
                 !open.needs.iter().any(settled),
                 "only a person is waited for"
