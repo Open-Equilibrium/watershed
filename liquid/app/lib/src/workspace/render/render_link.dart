@@ -3,8 +3,12 @@ import 'dart:collection';
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:flutter/widgets.dart';
+
 import '../../rust/api/replica.dart';
 import '../../rust/api/workspace.dart';
+
+const _rounds = 8;
 
 base class RenderLink(
   Stream<String> lines,
@@ -18,6 +22,7 @@ base class RenderLink(
   final _files = Completer<String>();
   final _fonts = Queue<Completer<String>>();
   final _views = StreamController<BridgeAppView>();
+  int _sent = 0;
 
   void heard(String line) {
     final said = jsonDecode(line) as Map<String, Object?>;
@@ -32,6 +37,10 @@ base class RenderLink(
   void _ended() {
     const gone = 'Liquid closed the App.';
     if (!_files.isCompleted) return _files.completeError(gone);
+    for (final fonts in _fonts) {
+      fonts.completeError(gone);
+    }
+    _fonts.clear();
     _views.add(const BridgeAppView(kind: .crashed, text: gone));
   }
 
@@ -48,7 +57,19 @@ base class RenderLink(
     required int view,
     required int handlerId,
     required String value,
-  }) async => _ask('[$handlerId,$value]');
+  }) async {
+    _sent++;
+    _ask('[$handlerId,$value]');
+  }
+
+  Future<void> answered() async {
+    for (var round = 0; round < _rounds; round++) {
+      final sent = _sent;
+      await appFonts(page: '', block: '', files: const [], held: const []);
+      await WidgetsBinding.instance.endOfFrame;
+      if (sent == _sent) return;
+    }
+  }
 
   @override
   Future<String> appFiles({required String page, required String block}) =>

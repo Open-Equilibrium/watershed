@@ -53,9 +53,9 @@ Future<Map<String, Object?>> _drawn(
     notes.add('a press asked for a file; choose one with file:Label>path');
     return const [];
   };
-  await acts.act('wait:${options['wait']}');
-  for (final step in options['do']! as List) {
+  for (final step in ['wait:${options['wait']}', ...options['do']! as List]) {
     await acts.act('$step');
+    await link.answered();
   }
   if (app.error case final error?) throw 'The App failed: $error';
   await WidgetsBinding.instance.endOfFrame;

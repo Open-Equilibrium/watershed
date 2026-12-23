@@ -14,7 +14,8 @@ final class LabWorkspace._(final Process _server) extends RenderLink {
   final frames = <int>[];
   final active = Stopwatch()..start();
   Map<String, Object?> style = const {};
-  Completer<void> answered = Completer();
+  Completer<void> heardAgain = Completer();
+  int turns = 0;
 
   static Future<LabWorkspace> start(String folder) async {
     final program = Platform.environment['APP_LAB']!;
@@ -29,12 +30,14 @@ final class LabWorkspace._(final Process _server) extends RenderLink {
   void heard(String line) {
     active.reset();
     super.heard(line);
-    final text = (jsonDecode(line) as Map<String, Object?>)['text']! as String;
+    final said = jsonDecode(line) as Map<String, Object?>;
+    final text = said['text']! as String;
+    if (said['kind'] != 'fonts') turns++;
     if (text.startsWith('{"canvas":')) {
       final frame = jsonDecode(text) as Map<String, Object?>;
       if (frame['canvas'] case final int canvas) frames.add(canvas);
     }
-    if (!answered.isCompleted) answered.complete();
+    if (!heardAgain.isCompleted) heardAgain.complete();
   }
 
   @override
@@ -46,6 +49,7 @@ final class LabWorkspace._(final Process _server) extends RenderLink {
     if (handlerId == 0 && value.startsWith('{"op":"style"')) {
       style = jsonDecode(value) as Map<String, Object?>;
     }
+    turns++;
     active.reset();
     return super.sendAppEvent(view: view, handlerId: handlerId, value: value);
   }

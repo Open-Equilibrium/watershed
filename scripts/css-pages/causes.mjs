@@ -113,10 +113,10 @@ function paintCauses(spots, elements) {
 export function causesOf(result, reference) {
   if (result.refused) return [{ at: -1, name: `refused while drawing: ${result.refused.split("\n")[0]}` }];
   if (result.failed) return [{ at: -1, name: `failed: ${result.failed}` }];
-  const elements = read(reference);
+  const elements = read(reference), said = (result.said ?? []).map(line => ({ at: -1, name: `said while drawing: ${line.split("\n")[0]}` }));
   place(elements, result.boxes);
   const paint = paintCauses(result.spots, elements);
   const flat = flatly(join(dirname(reference), "flat", `${basename(reference)}.txt`)), asFlat = new Set(result.flat);
   place(elements, result.boxes.filter((_, index) => !asFlat.has(index)));
-  return [...asFlat.size > 0 ? [{ at: result.boxes[result.flat[0]].at, name: FLAT }] : [], ...layoutCauses(elements, flat), ...paint];
+  return [...asFlat.size > 0 ? [{ at: result.boxes[result.flat[0]].at, name: FLAT }] : [], ...layoutCauses(elements, flat), ...paint, ...said];
 }

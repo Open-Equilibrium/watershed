@@ -135,6 +135,7 @@ class CssPages(unittest.TestCase):
         self.assertEqual(node(causes, given)[0], [])
         flat.write_text("# 390\np 0 0 100 21 | 0 0 60 20\n")
         self.assertEqual(node(causes, given), [[0], ["laid out as on a 1x screen", "text width: Ahem"]])
+        self.assertEqual(node(causes.replace("spots: []", 'spots: [], said: ["cut\\nshort"]'), given)[1][-1], "said while drawing: cut")
 
     def test_peeling_takes_only_what_is_refused(self):
         peel = READ + '''import { writeFileSync } from "node:fs"; import { peeled } from "./scripts/css-pages/peel.mjs"; const made = [];

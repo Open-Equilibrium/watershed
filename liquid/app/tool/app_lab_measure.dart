@@ -66,10 +66,10 @@ Future<List<double>> _answers(
 }) async {
   final times = <double>[];
   for (var turn = 0; turn < _turns; turn++) {
-    workspace.answered = Completer();
+    workspace.heardAgain = Completer();
     final watch = Stopwatch()..start();
     ask(turn);
-    await workspace.answered.future.timeout(
+    await workspace.heardAgain.future.timeout(
       const Duration(seconds: 1),
       onTimeout: () {},
     );

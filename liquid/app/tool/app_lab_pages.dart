@@ -53,11 +53,13 @@ Future<_Json> _judged(_Json job) async {
   final [width, theme] = '${job['shot']}'.split('-');
   final want = await _read('${job['want']}');
   final watch = Stopwatch()..start();
+  final said = <String>{};
   final (_Shot got, _Json? look) = switch (job['app']) {
     final String app => await _draw(
       app,
       double.parse(width),
       dark: theme == 'dark',
+      refused: said.add,
     ),
     _ => (await _read('${job['got']}'), null),
   };
@@ -138,6 +140,7 @@ Future<_Json> _judged(_Json job) async {
     'elements': [want.page.elements.length, got.page.elements.length],
     'spots': spots,
     'look': ?look,
+    if (said.isNotEmpty) 'said': [...said],
     if (stats.isNotEmpty) 'stats': stats,
     'ms': [drew, watch.elapsedMilliseconds - drew],
   };
@@ -309,9 +312,10 @@ Future<(_Shot, _Json)> _draw(
   String folder,
   double width, {
   required bool dark,
+  required void Function(String) refused,
 }) async {
   final workspace = await LabWorkspace.start(folder);
-  final app = AppView(workspace, page: '', block: '', refused: (_) {});
+  final app = AppView(workspace, page: '', block: '', refused: refused);
   try {
     app.open();
     final frame = GlobalKey();
@@ -360,7 +364,10 @@ Future<void> _rest(
     if (app.error case final error?) throw 'The App failed: $error';
     final calm = workspace.active.elapsedMilliseconds > _calm;
     if (!calm || view.scene.relayout) continue;
-    if (pictured() || waited.elapsedMilliseconds > 4000) return;
+    if (!pictured() && waited.elapsedMilliseconds <= 4000) continue;
+    final turns = workspace.turns;
+    await workspace.answered();
+    if (turns == workspace.turns && !view.scene.relayout) return;
   }
 }
 

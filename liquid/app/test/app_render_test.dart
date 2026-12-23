@@ -333,6 +333,34 @@ void main() {
     }
   });
 
+  testWidgets('a step ends once the App has answered all it was sent', (
+    tester,
+  ) async {
+    final (asks, lines) = (<String>[], StreamController<String>());
+    final link = RenderLink(lines.stream, asks.add);
+    var done = false;
+    Future<void> send() => link.sendAppEvent(view: 1, handlerId: 1, value: '0');
+    void answer() => lines.add(
+      jsonEncode({
+        'kind': 'fonts',
+        'text': jsonEncode({'key': '', 'fonts': <String>[]}),
+      }),
+    );
+    await send();
+    unawaited(link.answered().then((_) => done = true));
+    await tester.pump(const Duration(seconds: 5));
+    expect((asks.length, done), (2, false));
+    await send();
+    answer();
+    await tester.pump();
+    await tester.pump();
+    expect((asks.length, done), (4, false));
+    answer();
+    await tester.pump();
+    await tester.pump();
+    expect((asks.length, done), (4, true));
+  });
+
   testWidgets('the picture holds the whole App and names what overflows', (
     tester,
   ) async {
