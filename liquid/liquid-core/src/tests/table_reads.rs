@@ -1,7 +1,9 @@
 use super::*;
 use crate::database_query::COPIED;
 use crate::workspace_read::SCHEMAS;
-use crate::{Cell, FieldId, FieldTotal, Filter, GroupUnit, Match, RowId, RowQuery, Sort, Total};
+use crate::{
+    Cell, FieldId, FieldTotal, Filter, GroupUnit, Match, RowId, RowQuery, Sort, SubGrouping, Total,
+};
 
 const ROWS: usize = 120;
 
@@ -135,7 +137,7 @@ impl Tasks {
             sorts: Vec::new(),
             filters: Vec::new(),
             unit: GroupUnit::default(),
-            within: None,
+            within: Vec::new(),
             start: 40,
             limit: 10,
             search: None,
@@ -244,6 +246,35 @@ fn a_window_copies_its_own_cells_and_names_only() {
         ..window
     };
     assert_eq!(tasks.copied(&both), ROWS + shown);
+}
+
+#[test]
+fn a_board_split_by_a_formula_copies_the_cells_of_its_cards_only() {
+    let mut tasks = tasks();
+    let table = tasks.tasks.clone();
+    let one = RowQuery {
+        start: 0,
+        limit: 1,
+        ..tasks.window()
+    };
+    let split = |tasks: &mut Tasks, by: &FieldId, sub: &FieldId| {
+        let sub = SubGrouping {
+            field: sub.clone(),
+            folded: Vec::new(),
+            hidden: Vec::new(),
+            most: 3,
+        };
+        COPIED.set(0);
+        let found = tasks.workspace.sub_groups(&table, &one, by, &sub).unwrap();
+        let cells = found.subs.iter().flat_map(|sub| &sub.cells);
+        let cards = cells.map(|cell| cell.rows.len()).sum::<usize>();
+        assert_eq!((cards, found.left), (3, 47));
+        COPIED.get()
+    };
+    let (hours, cost) = (tasks.hours.clone(), tasks.cost.clone());
+    let cards = 3 * 3 + 3;
+    assert_eq!(split(&mut tasks, &hours, &hours), cards);
+    assert_eq!(split(&mut tasks, &hours, &cost), ROWS + cards);
 }
 
 #[test]
@@ -374,7 +405,7 @@ fn a_window_shows_what_a_whole_read_shows_there() {
                 limit: 1,
                 ..window
             };
-            for by in [&tasks.hours, &labels] {
+            for by in [&tasks.hours, &labels, &who] {
                 let (parts, wholes) = (groups(&few, by), groups(&whole, by));
                 assert!(wholes.len() > 1 || lone);
                 assert_eq!(parts.len(), wholes.len());
@@ -388,6 +419,44 @@ fn a_window_shows_what_a_whole_read_shows_there() {
                     assert_eq!((part.count, &part.totals), (all.count, &all.totals));
                     check(&all.rows, &all.totals);
                 }
+            }
+            for (by, sub) in [
+                (&tasks.hours, &labels),
+                (&labels, &who),
+                (&who, &tasks.cost),
+                (&tasks.cost, &tasks.hours),
+            ] {
+                let mut split = |limit| {
+                    let query = RowQuery {
+                        limit,
+                        totals: Vec::new(),
+                        ..whole.clone()
+                    };
+                    let sub = SubGrouping {
+                        field: sub.clone(),
+                        folded: Vec::new(),
+                        hidden: Vec::new(),
+                        most: usize::MAX,
+                    };
+                    tasks
+                        .workspace
+                        .sub_groups(&table, &query, by, &sub)
+                        .unwrap()
+                };
+                let (parts, wholes) = (split(1), split(usize::MAX));
+                assert_eq!(parts.groups, wholes.groups);
+                assert_eq!(parts.subs.len(), wholes.subs.len());
+                let mut held = 0;
+                for (part, all) in parts.subs.iter().zip(&wholes.subs) {
+                    assert_eq!(part.group, all.group);
+                    for (part, all) in part.cells.iter().zip(&all.cells) {
+                        assert_eq!((part.at, part.count), (all.at, all.count));
+                        assert_eq!(all.count, all.rows.len());
+                        assert_eq!(part.rows, all.rows[..1]);
+                        held += all.count;
+                    }
+                }
+                assert!(held >= all.count);
             }
         }
     }

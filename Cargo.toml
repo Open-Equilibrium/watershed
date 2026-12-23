@@ -26,6 +26,7 @@ automerge = { version = "=0.13.0", default-features = false }
 # Attachment bytes in Meta-Harness's JSON socket messages, at the version tungstenite already locks.
 base64 = "=0.23.1"
 flutter_rust_bridge = "=2.13.0"
+flate2 = { version = "=1.1.10", default-features = false, features = ["zlib-rs"] }
 getrandom = { version = "=0.4.4", default-features = false, features = ["std"] }
 jiff = "=1.1.1"
 keyring = "=4.2.0"

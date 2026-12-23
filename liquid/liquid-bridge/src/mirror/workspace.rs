@@ -222,7 +222,8 @@ impl Mirror<BridgeApplied> for Applied {
             Some(Created::Role(role)) => answer.role = Some(role.mirror()),
             Some(Created::Elements(elements)) => answer.elements = elements.mirror(),
             Some(
-                Created::Source(_)
+                Created::Rows(_)
+                | Created::Source(_)
                 | Created::Sources(_)
                 | Created::SourceTab(_)
                 | Created::Proposal(_)

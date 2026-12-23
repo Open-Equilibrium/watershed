@@ -88,6 +88,8 @@ class FoundMarks(BuildContext context) {
   var _seen = 0;
 
   bool get finding => _found?.pattern != null;
+  bool reveals(Widget shown) =>
+      shown.key != null && shown.key == _found?.place.key;
 
   Widget text(TextSpan span, {TextStyle? style}) {
     final found = _found;
