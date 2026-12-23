@@ -12,7 +12,7 @@ import 'package:liquid/src/rust/api/thread_tools.dart';
 import 'capabilities_connected_kit.dart';
 import 'capabilities_host_fake.dart';
 import 'capabilities_workspace_fake.dart';
-import 'focus_kit.dart' show expectNone, expectOne;
+import 'focus_kit.dart' show codeIn, enterCode, expectNone, expectOne;
 
 const _id = 'github.json';
 const _pinned =
@@ -162,10 +162,7 @@ void main() {
     await open(tester);
     await choose(tester, 'Edit as JSON');
     expectNone(_target);
-    expect(
-      tester.widget<TextField>(_code).controller!.text,
-      startsWith('{"command":"gh"'),
-    );
+    expect(codeIn(tester, _code).text, startsWith('{"command":"gh"'));
     await choose(tester, 'Edit as form');
     expectOne(_target);
   });
@@ -179,7 +176,7 @@ void main() {
     );
     expectNone(_target);
     expectOne(find.text('1 error'));
-    await tester.enterText(_code, githubJson);
+    await enterCode(tester, _code, githubJson);
     await settle(tester);
     expectNone(find.text('1 error'));
     expectOne(_code);

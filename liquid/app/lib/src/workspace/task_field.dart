@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../menu.dart';
+import '../pasted_keys/key_pastes.dart';
 import '../rust/api/database.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
@@ -127,18 +128,22 @@ class _TaskFieldState() extends State<TaskField> {
       child: Container(
         padding: const .all(WsMetrics.space3),
         decoration: roundedBox(ws.subtle, border: ws.border),
-        child: TextField(
-          controller: widget.controller,
-          focusNode: _focus,
-          minLines: 3,
-          maxLines: 10,
-          maxLength: widget.longest,
-          maxLengthEnforcement: .enforced,
-          style: uiStyle(ws.text),
-          decoration: .collapsed(
-            hintText: widget.hint,
-            hintStyle: TextStyle(color: ws.textFaint),
-          ).copyWith(counterText: ''),
+        child: WithoutKeys(
+          builder: (keys) => TextField(
+            controller: widget.controller,
+            focusNode: _focus,
+            contextMenuBuilder: keys.menu,
+            inputFormatters: [keys],
+            minLines: 3,
+            maxLines: 10,
+            maxLength: widget.longest,
+            maxLengthEnforcement: .enforced,
+            style: uiStyle(ws.text),
+            decoration: .collapsed(
+              hintText: widget.hint,
+              hintStyle: TextStyle(color: ws.textFaint),
+            ).copyWith(counterText: ''),
+          ),
         ),
       ),
     );

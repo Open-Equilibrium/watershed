@@ -1947,6 +1947,7 @@ class _AgentShellState() extends State<AgentShell> with Listening {
                                 composerFocus: _composerFocus,
                                 chatSettings: _chatSettings,
                                 shown: _threadShows,
+                                openFile: _openFile,
                               ),
                             ),
                             cards: _cards,

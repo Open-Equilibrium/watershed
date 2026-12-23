@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../controls.dart';
+import '../pasted_keys/key_pastes.dart';
 import '../rust/api/session.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
@@ -97,16 +98,20 @@ class _ReviewCommentBoxState() extends State<ReviewCommentBox> {
             Semantics(
               label: 'Comment on lines ${widget.rangeLabel}',
               textField: true,
-              child: TextField(
-                key: const Key('diff-comment-field'),
-                controller: _text,
-                autofocus: true,
-                minLines: 2,
-                maxLines: 6,
-                decoration: const InputDecoration(
-                  hintText: 'Add a comment…',
-                  isDense: true,
-                  border: .none,
+              child: WithoutKeys(
+                builder: (keys) => TextField(
+                  key: const Key('diff-comment-field'),
+                  controller: _text,
+                  autofocus: true,
+                  minLines: 2,
+                  maxLines: 6,
+                  decoration: const InputDecoration(
+                    hintText: 'Add a comment…',
+                    isDense: true,
+                    border: .none,
+                  ),
+                  inputFormatters: [keys],
+                  contextMenuBuilder: keys.menu,
                 ),
               ),
             ),

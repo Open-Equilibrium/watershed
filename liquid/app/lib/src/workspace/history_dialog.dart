@@ -5,6 +5,7 @@ import 'package:intl/intl.dart';
 
 import '../after_build.dart';
 import '../controls.dart';
+import '../editing/line_field.dart' show inTextField;
 import '../menu.dart';
 import '../rust/api/history.dart';
 import '../theme/icons.dart';
@@ -827,9 +828,7 @@ class _HistoryAction<T extends Intent>(
   bool isEnabled(T intent) {
     if (!active()) return false;
     final focus = primaryFocus;
-    final typing =
-        focus?.context?.findAncestorWidgetOfExactType<EditableText>() != null;
-    return !typing || focus is LiveFocusNode;
+    return !inTextField(focus?.context) || focus is LiveFocusNode;
   }
 
   @override

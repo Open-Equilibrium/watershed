@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart';
 
+import '../editing/line_field.dart';
 import '../session/chat_items.dart';
 import 'composer_attachments.dart';
 
@@ -45,6 +46,9 @@ class PromptHistory() {
 }
 
 bool caretOnEdgeLine(FocusNode? field, {required bool first}) {
+  if (LineFieldState.of(field?.context) case final lines?) {
+    return lines.caretOnEdgeLine(first: first);
+  }
   final editor = field?.context?.findAncestorStateOfType<EditableTextState>();
   if (editor == null) return false;
   final selection = editor.textEditingValue.selection;

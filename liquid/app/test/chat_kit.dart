@@ -247,19 +247,15 @@ class ChatBench(
   Finder inComposer(Finder finder) =>
       find.descendant(of: composer, matching: finder);
 
-  TextEditingController get draft =>
-      tester.widget<TextField>(composer).controller!;
+  TextEditingController get draft => textIn(tester, composer).controller;
 
-  bool get composerFocused => tester
-      .widget<EditableText>(inComposer(find.byType(EditableText)))
-      .focusNode
-      .hasFocus;
+  bool get composerFocused => textIn(tester, composer).focus.hasFocus;
 
   SendButton get submitButton =>
       tester.widget<SendButton>(find.byType(SendButton));
 
   Future<void> type(String text) async {
-    await tester.enterText(composer, text);
+    await writeIn(tester, composer, text);
     await tester.pumpAndSettle();
   }
 
