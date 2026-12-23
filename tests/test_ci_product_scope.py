@@ -28,10 +28,11 @@ CASES = (
     ({"tooling", "installer"}, "meta-harness/install.sh scripts/package-meta-harness.mjs scripts/package_meta_harness.py "
                                "tests/test_meta_harness_install.py"),
     (LIQUID, "liquid/liquid-core/src/lib.rs liquid/liquid-core/README.md liquid/liquid-bridge/rust-toolchain.toml "
-             "liquid/liquid-app-runtime/src/sdk.js liquid/liquid-cli/skills/liquid-apps/SKILL.md"),
-    ({"tooling", "rust", "macos_app"}, "liquid/liquid-cli/src/main.rs"),
+             "liquid/liquid-cli/skills/liquid-apps/SKILL.md"),
+    ({"tooling", "rust", "macos_app", "meta_harness"}, "liquid/liquid-cli/src/main.rs"),
     ({"tooling", "rust", "meta_harness"}, "meta-harness/meta-harness-cli/src/main.rs"),
-    (LIQUID | {"meta_harness"}, "meta-harness/meta-harness-core/src/lib.rs shared/visible-text/src/lib.rs"),
+    (LIQUID | {"meta_harness"}, "meta-harness/meta-harness-core/src/lib.rs shared/visible-text/src/lib.rs "
+                               "liquid/liquid-channel/src/lib.rs liquid/liquid-app-runtime/src/sdk.js"),
     (EVERY, "meta-harness/t3.lock Cargo.lock rust-toolchain.toml package.json .github/workflows/ci.yml "
             "scripts/run-python.mjs scripts/ci-product-scope.mjs scripts/gate.mjs scripts/new.py scripts/check-new.mjs "
             "AGENTS.md.old .codex-tools/helper.mjs src/page.md.rs liquid-tools/helper.mjs"),

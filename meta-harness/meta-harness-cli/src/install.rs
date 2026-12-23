@@ -5,6 +5,7 @@ use meta_harness_core::{default_home, t3_version};
 use crate::login;
 use crate::{USAGE, ignore_missing};
 
+const PROGRAMS: [&str; 2] = ["liq", "meta"];
 const NOTICES: [&str; 3] = ["LICENSE", "LICENSE-t3code", "THIRD_PARTY_NOTICES.md"];
 const MOVE_TRIES: u32 = 60;
 const MOVE_WAIT: std::time::Duration = std::time::Duration::from_millis(500);
@@ -31,7 +32,7 @@ pub fn install_files(
     if target != platform {
         return Err(format!("download is for {target}, not {platform}"));
     }
-    let meta = format!("meta{}", std::env::consts::EXE_SUFFIX);
+    let programs = PROGRAMS.map(executable);
     let source_lib = bundle.join("lib").join("meta-harness");
     let t3: Vec<PathBuf> = std::fs::read_dir(&source_lib)
         .map_err(|_| format!("download lacks lib/meta-harness for {platform}"))?
@@ -47,8 +48,9 @@ pub fn install_files(
     let [t3_source] = &t3[..] else {
         return Err(format!("download lacks one T3 Code folder for {platform}"));
     };
-    for needed in [bundle.join("bin").join(&meta)]
-        .into_iter()
+    for needed in programs
+        .iter()
+        .map(|program| bundle.join("bin").join(program))
         .chain(NOTICES.iter().map(|name| bundle.join(name)))
     {
         if !needed.is_file() {
@@ -90,29 +92,12 @@ pub fn install_files(
     let stage = lib.join(format!(".{}.install", name.to_string_lossy()));
     let _ = std::fs::remove_dir_all(&stage);
     copy_tree(t3_source, &stage)?;
-    let program = bin.join(&meta);
-    let previous = bin.join(format!("{meta}.old"));
-    let kept = program.exists();
-    if kept {
-        let _ = std::fs::remove_file(&previous);
-        std::fs::rename(&program, &previous).map_err(|e| {
-            let _ = std::fs::remove_dir_all(&stage);
-            format!(
-                "Could not move the running {} aside: {e}",
-                program.display()
-            )
-        })?;
-    }
-    let restore = |error: String| {
-        let _ = std::fs::remove_dir_all(&stage);
-        if kept {
-            let _ = std::fs::remove_file(&program);
-            let _ = std::fs::rename(&previous, &program);
+    let mut placed = Vec::new();
+    for name in &programs {
+        if let Err(error) = place(&bundle.join("bin").join(name), &bin, name, &mut placed) {
+            return Err(put_back(&stage, &placed, error));
         }
-        error
-    };
-    std::fs::copy(bundle.join("bin").join(&meta), &program)
-        .map_err(|e| restore(format!("Could not install {}: {e}", program.display())))?;
+    }
     let installed = lib.join(name);
     let aside = lib.join(format!(".{}.old", name.to_string_lossy()));
     let _ = std::fs::remove_dir_all(&aside);
@@ -121,21 +106,26 @@ pub fn install_files(
         while let Err(error) = std::fs::rename(&installed, &aside) {
             tries += 1;
             if tries >= MOVE_TRIES {
-                return Err(restore(format!(
-                    "The running Meta-Harness still holds {} ({error}), so nothing was \
+                return Err(put_back(
+                    &stage,
+                    &placed,
+                    format!(
+                        "The running Meta-Harness still holds {} ({error}), so nothing was \
                      replaced. Stop it with `meta service uninstall` and install again.",
-                    installed.display()
-                )));
+                        installed.display()
+                    ),
+                ));
             }
             std::thread::sleep(MOVE_WAIT);
         }
     }
     if let Err(error) = std::fs::rename(&stage, &installed) {
         let _ = std::fs::rename(&aside, &installed);
-        return Err(restore(format!(
-            "Could not place {}: {error}",
-            installed.display()
-        )));
+        return Err(put_back(
+            &stage,
+            &placed,
+            format!("Could not place {}: {error}", installed.display()),
+        ));
     }
     for notice in NOTICES {
         std::fs::copy(bundle.join(notice), share.join(notice))
@@ -154,7 +144,48 @@ pub fn install_files(
             let _ = std::fs::remove_dir_all(&old);
         }
     }
-    Ok(program)
+    Ok(bin.join(executable("meta")))
+}
+
+fn executable(name: &str) -> String {
+    format!("{name}{}", std::env::consts::EXE_SUFFIX)
+}
+
+struct Placed {
+    program: PathBuf,
+    previous: Option<PathBuf>,
+}
+
+fn place(from: &Path, bin: &Path, name: &str, placed: &mut Vec<Placed>) -> Result<(), String> {
+    let (program, old) = (bin.join(name), bin.join(format!("{name}.old")));
+    let kept = program.exists();
+    if kept {
+        let _ = std::fs::remove_file(&old);
+        std::fs::rename(&program, &old).map_err(|e| {
+            format!(
+                "Could not move the running {} aside: {e}",
+                program.display()
+            )
+        })?;
+    }
+    placed.push(Placed {
+        program: program.clone(),
+        previous: kept.then_some(old),
+    });
+    std::fs::copy(from, &program)
+        .map(|_| ())
+        .map_err(|e| format!("Could not install {}: {e}", program.display()))
+}
+
+fn put_back(stage: &Path, placed: &[Placed], error: String) -> String {
+    let _ = std::fs::remove_dir_all(stage);
+    for Placed { program, previous } in placed {
+        let _ = std::fs::remove_file(program);
+        if let Some(previous) = previous {
+            let _ = std::fs::rename(previous, program);
+        }
+    }
+    error
 }
 
 fn copy_tree(from: &Path, to: &Path) -> Result<(), String> {
@@ -310,9 +341,7 @@ fn install_with(
 }
 
 pub(crate) fn install_service(home: PathBuf) -> Result<(), String> {
-    let program = prefix()?
-        .join("bin")
-        .join(format!("meta{}", std::env::consts::EXE_SUFFIX));
+    let program = prefix()?.join("bin").join(executable("meta"));
     let plan = login::Plan::new(program, home, |name| std::env::var(name).ok())?;
     login::Manager::current()?.install(&plan, run_step)?;
     println!("Installed the Meta-Harness login service.");
@@ -406,8 +435,9 @@ fn remove_installation(prefix: &Path) -> Result<(), String> {
         ignore_missing(std::fs::remove_dir_all(&folder))
             .map_err(|e| format!("Could not remove {}: {e}", folder.display()))?;
     }
-    let program = format!("meta{}", std::env::consts::EXE_SUFFIX);
-    for name in [program.clone(), format!("{program}.old")] {
+    let programs = PROGRAMS.map(executable);
+    let old = programs.iter().map(|program| format!("{program}.old"));
+    for name in programs.iter().cloned().chain(old) {
         let path = prefix.join("bin").join(&name);
         let removed = std::fs::remove_file(&path).or_else(|error| {
             let aside = std::env::temp_dir()
@@ -457,12 +487,15 @@ mod tests {
     fn install_refuses_data_in_the_installation_and_replaces_an_older_t3() {
         let root = Dir::new();
         let bundle = root.join("bundle");
-        let meta = format!("meta{}", std::env::consts::EXE_SUFFIX);
+        let meta = executable("meta");
         put(
             bundle.join("lib/meta-harness/t3-0.1.11-test-x64/index.html"),
             "t3",
         );
         put(bundle.join("bin").join(&meta), "new meta");
+        let liq = executable("liq");
+        assert!(install_files(&bundle, &root.join("whole"), "test-x64", &[]).is_err());
+        put(bundle.join("bin").join(&liq), "new liq");
         for notice in NOTICES {
             put(bundle.join(notice), notice);
         }
@@ -485,15 +518,33 @@ mod tests {
             read(install_files(&bundle, &prefix, "test-x64", &[]).unwrap()),
             "new meta"
         );
+        assert_eq!(read(prefix.join("bin").join(&liq)), "new liq");
         assert!(!prefix.join("lib/meta-harness/t3-0.1.9-test-x64").exists());
+    }
+
+    #[test]
+    fn a_program_that_cannot_be_installed_leaves_every_old_one_in_place() {
+        let root = Dir::new();
+        let bin = root.join("bin");
+        put(bin.join("liq"), "old liq");
+        put(bin.join("meta"), "old meta");
+        put(root.join("new"), "new liq");
+        let mut placed = Vec::new();
+        place(&root.join("new"), &bin, "liq", &mut placed).unwrap();
+        assert_eq!(read(bin.join("liq")), "new liq");
+        let failed = place(&root.join("missing"), &bin, "meta", &mut placed).unwrap_err();
+        put_back(&root.join("stage"), &placed, failed);
+        assert_eq!(read(bin.join("liq")), "old liq");
+        assert_eq!(read(bin.join("meta")), "old meta");
     }
 
     #[test]
     fn uninstall_never_removes_data_or_a_folder_in_the_program_s_place() {
         let prefix = Dir::new();
-        let program = format!("meta{}", std::env::consts::EXE_SUFFIX);
+        let program = executable("meta");
         put(prefix.join("bin").join(&program), "meta");
         put(prefix.join("bin").join(format!("{program}.old")), "old");
+        put(prefix.join("bin").join(executable("liq")), "liq");
         remove_installation(&prefix).unwrap();
         assert!(!prefix.exists());
         let kept = prefix
@@ -522,9 +573,7 @@ mod tests {
     fn uninstall_keeps_a_data_folder_inside_the_installation_and_otherwise_removes_all_but_data() {
         let root = Dir::new();
         let prefix = root.join("prefix");
-        let program = prefix
-            .join("bin")
-            .join(format!("meta{}", std::env::consts::EXE_SUFFIX));
+        let program = prefix.join("bin").join(executable("meta"));
         put(&program, "meta");
         put(prefix.join("lib/meta-harness/t3/t3"), "t3");
         let manager = login::Manager::systemd(&root.join("config"));
@@ -574,9 +623,10 @@ mod tests {
     fn a_windows_download_stops_the_task_installs_then_starts_the_service_or_the_old_task() {
         let root = Dir::new();
         let bundle = root.join("bundle");
-        let meta = format!("meta{}", std::env::consts::EXE_SUFFIX);
+        let meta = executable("meta");
         put(bundle.join("lib/meta-harness/t3-0.1.11-win32-x64/t3"), "t3");
         put(bundle.join("bin").join(&meta), "meta");
+        put(bundle.join("bin").join(executable("liq")), "liq");
         for notice in NOTICES {
             put(bundle.join(notice), notice);
         }

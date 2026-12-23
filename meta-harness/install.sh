@@ -77,7 +77,7 @@ set -- "$bundle"/lib/meta-harness/t3-*-"$platform"
 [ "$#" -eq 1 ] && [ -d "$1" ] || fail "download lacks one T3 Code folder for $platform"
 t3_source=$1
 t3_name=${t3_source##*/}
-for relative in bin/meta "lib/meta-harness/$t3_name/t3" LICENSE LICENSE-t3code THIRD_PARTY_NOTICES.md; do
+for relative in bin/liq bin/meta "lib/meta-harness/$t3_name/t3" LICENSE LICENSE-t3code THIRD_PARTY_NOTICES.md; do
     [ -f "$bundle/$relative" ] || fail "download lacks $relative"
 done
 
@@ -92,10 +92,11 @@ case "$data/" in
 esac
 t3_stage=$lib/.$t3_name.install.$$
 meta_stage=$bin/.meta.install.$$
+liq_stage=$bin/.liq.install.$$
 cleanup() {
     status=$?
     rm -rf -- "$t3_stage"
-    rm -f -- "$meta_stage"
+    rm -f -- "$meta_stage" "$liq_stage"
     exit "$status"
 }
 trap cleanup EXIT
@@ -104,10 +105,12 @@ trap 'exit 1' HUP INT TERM
 mkdir -p -- "$lib" "$bin" "$share"
 cp -R "$t3_source" "$t3_stage"
 cp "$bundle/bin/meta" "$meta_stage"
-chmod 755 "$meta_stage"
+cp "$bundle/bin/liq" "$liq_stage"
+chmod 755 "$meta_stage" "$liq_stage"
 
 rm -rf -- "$lib/$t3_name"
 mv -- "$t3_stage" "$lib/$t3_name"
+mv -f -- "$liq_stage" "$bin/liq"
 mv -f -- "$meta_stage" "$bin/meta"
 for old in "$lib"/t3-*; do
     if [ -d "$old" ] && [ "$old" != "$lib/$t3_name" ]; then

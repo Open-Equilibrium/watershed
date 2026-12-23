@@ -352,8 +352,9 @@ class CiWorkflowContractTest(unittest.TestCase):
                 "1|build -p liquid-app-runtime --features worker,unconfined-for-tests --locked",
                 f"1|{nextest} --workspace --all-features",
                 f"1|llvm-cov report --fail-under-lines 85 --ignore-filename-regex {EXCLUSIONS} --show-missing-lines"]))
+            liq = "|build --locked -p liquid-cli"
             worker = "|build --locked -p liquid-app-runtime --features worker,unconfined-for-tests"
-            self.assertEqual(gate("windows"), (0, [f"|{nextest} -p meta-harness-core"]))
+            self.assertEqual(gate("windows"), (0, [liq, f"|{nextest} -p meta-harness-core"]))
             self.assertEqual(gate("flutter"), (0, [worker, "|test --concurrency=3 test"]))
             for suite in ("coverage", "windows"):
                 self.assertNotEqual(gate(suite, STUB_FAIL="nextest")[0], 0)
@@ -422,7 +423,7 @@ class CiWorkflowContractTest(unittest.TestCase):
             self.assertEqual(gate("flutter", GATE_BASE="HEAD~1"), (0, [worker, "|test --concurrency=3 test/a_test.dart"]))
             commit("liquid/app/test/a_test.dart", "scripts/check-new.mjs")
             self.assertEqual(gate("flutter", GATE_BASE="HEAD~1"), (0, [worker, "|test --concurrency=3 test"]))
-            self.assertEqual(gate("windows", GATE_BASE="HEAD~1"), (0, [f"|{nextest} -p meta-harness-core"]))
+            self.assertEqual(gate("windows", GATE_BASE="HEAD~1"), (0, [liq, f"|{nextest} -p meta-harness-core"]))
 
     def test_runs_cover_main_pull_requests_and_requests_and_supersede_stale_ones(self) -> None:
         workflow = workflow_text()

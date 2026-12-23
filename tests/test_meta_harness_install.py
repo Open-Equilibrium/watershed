@@ -25,10 +25,12 @@ class Distribution(unittest.TestCase):
         self.meta = self.root / "meta"
         self.meta.write_text('#!/bin/sh\necho "$0 $*" >> "$HOME/log"\nexit ${STATUS:-0}\n')
         self.meta.chmod(0o755)
+        self.liq = self.root / "liq"
+        self.liq.write_bytes(b"liq")
         self.out = self.root / "download"
 
     def package(self, target, folder):
-        return subprocess.run(["node", "scripts/package-meta-harness.mjs", "--meta", self.meta, "--t3", folder,
+        return subprocess.run(["node", "scripts/package-meta-harness.mjs", "--meta", self.meta, "--liq", self.liq, "--t3", folder,
                                "--platform", target, "--output", self.out], text=True, capture_output=True, timeout=60)
 
     def unpack(self, target):
@@ -59,7 +61,7 @@ class Distribution(unittest.TestCase):
         bundle = self.root / name
         lib = f"lib/meta-harness/{folder.name}"
         expected = {p.name: p.read_bytes() for p in NOTICES}
-        expected.update({"bin/meta" + suffix: self.meta.read_bytes(), f"{lib}/{program.name}": b"program",
+        expected.update({"bin/meta" + suffix: self.meta.read_bytes(), "bin/liq" + suffix: b"liq", f"{lib}/{program.name}": b"program",
                          "bundle-info": f"{VERSION}\n{target}\n".encode()})
         shutil.unpack_archive(archive, self.root, **({} if windows else {"filter": "data"}))
         if windows:
@@ -67,7 +69,7 @@ class Distribution(unittest.TestCase):
         else:
             expected.update({"install.sh": Path("meta-harness/install.sh").read_bytes(), lib + "/helper": b"program"})
             self.assertEqual(os.readlink(bundle / lib / "helper"), "t3")
-            for path in ["install.sh", "bin/meta", lib + "/t3"]:
+            for path in ["install.sh", "bin/liq", "bin/meta", lib + "/t3"]:
                 self.assertTrue(os.access(bundle / path, os.X_OK))
         self.assertEqual({p.as_posix(): data[0] for p, data in snapshot(bundle).items() if data}, expected)
         return bundle
@@ -114,6 +116,7 @@ class Distribution(unittest.TestCase):
         lib = prefix / "lib/meta-harness"
         (lib / f"t3-{T3}-{HOST}").rename(lib / "t3-old")
         (bundle / "bin/meta").write_bytes(self.meta.read_bytes() + b"\n")
+        (bundle / "bin/liq").write_bytes(b"new liq")
         if os.geteuid() != 0:
             (prefix / "bin").chmod(0o555)
             self.addCleanup((prefix / "bin").chmod, 0o755)
@@ -126,6 +129,8 @@ class Distribution(unittest.TestCase):
         self.assertEqual([p.name for p in lib.iterdir()], [f"t3-{T3}-{HOST}"])
         self.assertEqual(os.readlink(next(lib.glob("*/helper"))), "t3")
         self.assertTrue(os.access(next(lib.glob("*/t3")), os.X_OK))
+        self.assertEqual((prefix / "bin/liq").read_bytes(), b"new liq")
+        self.assertEqual(sorted(p.name for p in (prefix / "bin").iterdir()), ["liq", "meta"])
         failed = install(status="1")
         self.assertNotEqual(failed.returncode, 0)
         self.assertIn("--no-service", failed.stderr)
