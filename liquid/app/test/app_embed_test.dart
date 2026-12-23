@@ -122,6 +122,10 @@ void main() {
             .color;
     expect(seamOver(embed), findsOneWidget);
     expect(frame().a, 0);
+    expect(
+      tester.getRect(find.byKey(const ValueKey('app embed open app1'))).right,
+      moreOrLessEquals(tester.getRect(embed).right - 5, epsilon: 1),
+    );
 
     kit.fake.appSummaries['app1'] = const BridgeApp(
       actions: [],

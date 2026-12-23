@@ -128,24 +128,30 @@ class _LiveAppState extends State<_LiveApp> {
                 spacing: WsMetrics.space2,
                 children: [
                   Icon(LucideIcons.appWindow, size: 14, color: ws.textMuted),
-                  Flexible(
-                    child: Text(
-                      app.name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontWeight: FontWeight.w600),
+                  Expanded(
+                    child: Row(
+                      spacing: WsMetrics.space2,
+                      children: [
+                        Flexible(
+                          child: Text(
+                            app.name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontWeight: FontWeight.w600),
+                          ),
+                        ),
+                        if (_pageTitle case final title?)
+                          Flexible(
+                            child: Text(
+                              '· $title',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(color: ws.textMuted),
+                            ),
+                          ),
+                      ],
                     ),
                   ),
-                  if (_pageTitle case final title?)
-                    Flexible(
-                      child: Text(
-                        '· $title',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(color: ws.textMuted),
-                      ),
-                    ),
-                  const Spacer(),
                   if (_draft != null)
                     Text(
                       'Draft to review',
