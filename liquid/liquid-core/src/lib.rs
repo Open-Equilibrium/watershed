@@ -110,7 +110,7 @@ pub use capability::{
 pub use capability_folder::{CapabilityFolder, CliEntry, FolderItem, FolderKind};
 pub use capability_sent::{CapabilityKind, CapabilityName, ForHost, SentCapabilities};
 pub use capability_set::{CapabilitySet, ExportedSet};
-pub use capability_taken::{TakenSet, TakenSets, cut_name, unlike};
+pub use capability_taken::{TakenOver, TakenSet, TakenSets, cut_name, unlike};
 pub use capability_tools::{MAX_TOOLS, ToolChoice};
 pub use capability_transfer::CapabilityExport;
 pub use chart::{
@@ -177,7 +177,9 @@ pub use source_file::{
 pub use source_repository::Repository;
 pub use source_tab::{SourceFilter, SourceList, SourceTab, SourceTabSetup};
 pub use start::{AssignedRow, Order, Start, StartState};
-pub use store::{Commit, MemoryStore, Store, Write};
+pub use store::{
+    Commit, KeptKind, MAX_ARMED, MAX_KEPT_ROWS, MemoryStore, Store, Write, check_kept,
+};
 pub use tab::{Layout, MAX_TABS, Tab, TabSetup};
 pub use total::{FieldTotal, Total};
 pub use workspace::{MAX_DEVICE_KEY, MAX_DEVICE_VALUE, MAX_DEVICE_VALUES, Workspace};

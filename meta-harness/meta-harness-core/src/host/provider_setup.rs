@@ -421,7 +421,7 @@ async fn opened(t3: &Client, tag: &str, instance: &str) -> Result<(Value, Subscr
 
 fn why(failure: Failure) -> String {
     match failure {
-        Failure::Refused(why) => why,
+        Failure::Refused(why, _) => why,
         Failure::ConnectionLost => "T3 ended the provider's setup status.".to_owned(),
     }
 }
@@ -446,13 +446,13 @@ async fn keep(
                 tell(&state);
             }
         }
-        Err(Failure::Refused(_)) => std::future::pending().await,
+        Err(Failure::Refused(..)) => std::future::pending().await,
         Err(Failure::ConnectionLost) => {}
     }
 }
 
 fn rebuilding<T>(half: &Result<T, Failure>) -> bool {
-    matches!(half, Err(Failure::Refused(why)) if why == REBUILT)
+    matches!(half, Err(Failure::Refused(why, _)) if why == REBUILT)
 }
 
 pub(crate) async fn follow(
@@ -471,7 +471,7 @@ pub(crate) async fn follow(
         tokio::time::sleep(REBUILD_PAUSE).await;
     };
     let (installs, auths) = match (installs, auths) {
-        (Err(Failure::Refused(_)), Err(failure))
+        (Err(Failure::Refused(..)), Err(failure))
         | (Err(failure @ Failure::ConnectionLost), _)
         | (_, Err(failure @ Failure::ConnectionLost)) => return Err(why(failure)),
         halves => halves,

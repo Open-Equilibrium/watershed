@@ -1,6 +1,8 @@
 use std::fmt;
 
-use meta_harness_core::{ModelAlias, ModelPrice, UsageAnswer, UsagePriceChange, current_period};
+use meta_harness_core::{
+    ModelAlias, ModelPrice, NewLimitSource, Secret, UsageAnswer, UsagePriceChange, current_period,
+};
 
 use crate::api::details::BridgeUsageLimits;
 use crate::api::session::{AgentHost, run};
@@ -174,6 +176,7 @@ pub struct BridgeProviderLimits {
     pub provider: String,
     pub limits: BridgeUsageLimits,
     pub account: Option<BridgeLimitsAccount>,
+    pub source: Option<BridgeLimitSource>,
 }
 
 impl fmt::Debug for BridgeProviderLimits {
@@ -195,6 +198,7 @@ pub struct BridgeLimitsAccount {
     pub workspace_id: Option<String>,
     pub accent_color: Option<String>,
     pub credential_fingerprint: Option<String>,
+    pub endpoint: Option<String>,
     pub checked_at_ms: Option<i64>,
     pub quiet: bool,
     pub zero_spend_cap: bool,
@@ -206,6 +210,50 @@ impl fmt::Debug for BridgeLimitsAccount {
     fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
         out.debug_struct("BridgeLimitsAccount")
             .field("driver", &self.driver)
+            .finish_non_exhaustive()
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BridgeLimitSourceKind {
+    CliProxy,
+    Http,
+}
+
+#[derive(Clone, PartialEq, Eq)]
+pub struct BridgeLimitSource {
+    pub id: String,
+    pub kind: BridgeLimitSourceKind,
+    pub label: String,
+    pub origin: Option<String>,
+    pub endpoint: Option<String>,
+    pub failed: bool,
+    pub account: Option<String>,
+    pub instance: Option<String>,
+    pub models: Option<Vec<String>>,
+}
+
+#[derive(Clone, PartialEq, Eq)]
+pub struct BridgeSavedLimitSource {
+    pub id: String,
+    pub kind: BridgeLimitSourceKind,
+    pub label: Option<String>,
+    pub url: String,
+    pub enabled: bool,
+}
+
+impl fmt::Debug for BridgeLimitSource {
+    fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
+        out.debug_struct("BridgeLimitSource")
+            .field("kind", &self.kind)
+            .finish_non_exhaustive()
+    }
+}
+
+impl fmt::Debug for BridgeSavedLimitSource {
+    fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
+        out.debug_struct("BridgeSavedLimitSource")
+            .field("kind", &self.kind)
             .finish_non_exhaustive()
     }
 }
@@ -277,7 +325,34 @@ impl AgentHost {
         &self,
         instance: String,
         credit_id: Option<String>,
+        source: Option<String>,
     ) -> Result<BridgeResetCreditUse, String> {
-        run(self.host.use_reset_credit(&instance, credit_id.as_deref())).map(Mirror::mirror)
+        run(self
+            .host
+            .use_reset_credit(&instance, credit_id.as_deref(), source.as_deref()))
+        .map(Mirror::mirror)
+    }
+
+    pub fn limit_sources(&self) -> Result<Vec<BridgeSavedLimitSource>, String> {
+        run(self.host.limit_sources()).map(Mirror::mirror)
+    }
+
+    pub fn add_limit_source(
+        &self,
+        kind: BridgeLimitSourceKind,
+        label: Option<String>,
+        url: String,
+        key: String,
+    ) -> Result<(), String> {
+        run(self.host.add_limit_source(&NewLimitSource {
+            kind: kind.mirror(),
+            label,
+            url,
+            key: Secret::from(key),
+        }))
+    }
+
+    pub fn remove_limit_source(&self, id: String) -> Result<(), String> {
+        run(self.host.remove_limit_source(&id))
     }
 }

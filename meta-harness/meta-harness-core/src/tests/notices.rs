@@ -1,11 +1,11 @@
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 use serde_json::{Value, json};
-use tokio::sync::mpsc::Receiver;
 
 use super::fake_t3::{Fake, chunk, fail, ok};
 use super::thread::{SUBSCRIBE, event, follow, follow_answering, projection, run};
 use super::{until, within};
+use crate::backlog::Receiver;
 use crate::thread::Thread;
 use crate::{
     AgentEvent, CompactFirst, Outgoing, PromptSuggestion, SetupPhase, SetupStageKind, SetupStatus,

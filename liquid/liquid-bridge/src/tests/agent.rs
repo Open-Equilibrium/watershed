@@ -690,6 +690,8 @@ fn the_details_card_reads_and_acts_on_a_session_through_the_bridge() {
             .is_empty()
     );
     session.usage_limits().expect("usage limits");
+    let sources = session.source_limits().expect("no usage providers");
+    assert!(sources.is_empty());
 
     let fork_id = fresh_thread();
     session.fork(1, fork_id.clone()).expect("forked");

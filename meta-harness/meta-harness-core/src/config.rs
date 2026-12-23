@@ -33,7 +33,9 @@ pub(crate) use homes::{Homes, provider_instances, sign_out_codex};
 pub(crate) use instance_homes::Person;
 pub use instance_homes::UnusedHome;
 pub use server_tools::{ServerTool, ServerTools, ToolChoice};
-pub use sets::{CapabilitySet, HostSets, Sent, SentBlock, SetChoice, Sets, ToolChanges};
+pub use sets::{
+    CapabilitySet, HostSets, Sent, SentBlock, SetChoice, Sets, TakenBlock, ToolChanges,
+};
 pub(crate) use tools::{Catalog, Managed};
 pub(crate) use values::HostValues;
 pub use values::{ValueKeys, ValueKind};

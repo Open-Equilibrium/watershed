@@ -10,7 +10,7 @@ import 'paste.dart' show writeClipboard;
 class const ChatCodeScope({
   super.key,
   required final bool wrap,
-  required final ValueChanged<String> onRun,
+  final ValueChanged<String>? onRun,
   required final ValueChanged<String> onError,
   required super.child,
 }) extends InheritedWidget {
@@ -77,11 +77,11 @@ class _ChatCodeState() extends State<ChatCode> {
               on: wrapped,
               onPressed: () => setState(() => _chosen = !wrapped),
             ),
-            if (scope != null && command != null)
+            if ((scope?.onRun, command) case (final run?, final command?))
               LiquidIconButton(
                 icon: LucideIcons.play,
                 tooltip: 'Run in terminal',
-                onPressed: () => scope.onRun(command),
+                onPressed: () => run(command),
               ),
             CopyButton(
               label: 'Copy code',

@@ -470,4 +470,23 @@ void main() {
     final terminal = tester.widget<TerminalView>(find.byType(TerminalView));
     expect(terminal.focusNode!.hasFocus, isTrue);
   });
+
+  testWidgets('a Browser tab that plays sound is muted on the tab, and any '
+      'from its menu', (tester) async {
+    final chat = await showChat(tester);
+    await chat.openPanel('Browser');
+    await chat.browseTo('localhost:3000');
+    final page = chat.engines.single;
+    expectNone(find.byTooltip('Mute tab'));
+    page.sound(on: true);
+    await tester.pumpAndSettle();
+    await tap(tester, find.byTooltip('Mute tab'));
+    expect(page.mutes, [true]);
+    expectOne(find.byTooltip('Unmute tab'));
+    page.sound(on: false);
+    await tester.pumpAndSettle();
+    expectNone(find.byTooltip('Unmute tab'));
+    await menuOf(tester, chat.tab('localhost:3000'), 'Unmute tab');
+    expect(page.mutes, [true, false]);
+  });
 }

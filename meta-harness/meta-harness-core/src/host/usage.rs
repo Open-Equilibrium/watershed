@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use super::Host;
+use super::limit_sources::{self, LimitSource};
 use super::provider_instances::{provider_of, save_instance, stored_instance};
 use crate::git::text;
 use crate::store::now_ms;
@@ -169,6 +170,8 @@ pub struct ProviderLimits {
     pub limits: UsageLimits,
     #[serde(default)]
     pub account: LimitsAccount,
+    #[serde(default)]
+    pub source: Option<LimitSource>,
 }
 
 impl std::fmt::Debug for ProviderLimits {
@@ -190,6 +193,8 @@ pub struct LimitsAccount {
     pub workspace_id: Option<String>,
     pub accent_color: Option<String>,
     pub credential_fingerprint: Option<String>,
+    #[serde(default)]
+    pub endpoint: Option<String>,
     pub checked_at_ms: Option<u64>,
     pub quiet: bool,
     pub zero_spend_cap: bool,
@@ -256,8 +261,9 @@ impl Host {
         &self,
         instance: &str,
         credit_id: Option<&str>,
+        source: Option<&str>,
     ) -> Result<ResetCreditUse, String> {
-        use_reset_credit(&self.client, instance, credit_id).await
+        use_reset_credit(&self.client, instance, credit_id, source).await
     }
 }
 
@@ -273,7 +279,9 @@ pub(crate) async fn read_limits(
         )
         .await?;
     let config = client.call("server.getConfig", json!({})).await?;
-    Ok(host_limits(&config, now_ms))
+    let mut limits = host_limits(&config, now_ms);
+    limits.extend(limit_sources::limits(client, &config, now_ms).await);
+    Ok(limits)
 }
 
 pub(crate) fn host_limits(config: &Value, now_ms: u64) -> Vec<ProviderLimits> {
@@ -293,12 +301,13 @@ pub(crate) fn host_limits(config: &Value, now_ms: u64) -> Vec<ProviderLimits> {
                     .to_owned(),
                 limits: usage_limits(config, instance, now_ms)?,
                 account: account(provider, instance),
+                source: None,
             })
         })
         .collect()
 }
 
-fn owned(value: &Value) -> Option<String> {
+pub(crate) fn owned(value: &Value) -> Option<String> {
     value
         .as_str()
         .map(str::trim)
@@ -328,6 +337,7 @@ fn account(provider: &Value, instance: &str) -> LimitsAccount {
         workspace_id: owned(&auth["workspaceId"]),
         accent_color: owned(&provider["accentColor"]),
         credential_fingerprint: owned(&limits["credentialFingerprint"]),
+        endpoint: owned(&auth["endpoint"]),
         checked_at_ms: millis(&limits["checkedAt"]),
         quiet: unavailable["reason"] == "unsupported"
             && (unavailable["message"].is_null() || !limits["externalUsage"].is_null()),
@@ -337,7 +347,7 @@ fn account(provider: &Value, instance: &str) -> LimitsAccount {
     }
 }
 
-fn reset_credits(credits: &Value) -> Option<ResetCredits> {
+pub(crate) fn reset_credits(credits: &Value) -> Option<ResetCredits> {
     Some(ResetCredits {
         available: credits["availableCount"].as_u64()?,
         next_expires_at_ms: millis(&credits["nextExpiresAt"]),
@@ -528,8 +538,12 @@ pub(crate) async fn use_reset_credit(
     client: &Client,
     instance: &str,
     credit_id: Option<&str>,
+    source: Option<&str>,
 ) -> Result<ResetCreditUse, String> {
-    let mut input = json!({"instanceId": instance});
+    let mut input = match source {
+        Some(source) => json!({"sourceId": source, "accountId": instance}),
+        None => json!({"instanceId": instance}),
+    };
     if let Some(credit) = credit_id {
         input["creditId"] = json!(credit);
     }

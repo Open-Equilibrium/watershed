@@ -8,6 +8,7 @@ use serde_json::{Value, json};
 
 mod attachments;
 pub(crate) mod github_accounts;
+pub(crate) mod limit_sources;
 pub(crate) mod model_fallback;
 pub(crate) mod notices;
 pub(crate) mod project_settings;
@@ -50,7 +51,7 @@ pub struct Host {
     server: tokio::sync::Mutex<Server>,
     pub(crate) client: Client,
     origin: String,
-    account_edits: tokio::sync::Mutex<()>,
+    settings_edits: tokio::sync::Mutex<()>,
     provider_edits: tokio::sync::Mutex<()>,
     sign_ins: provider_setup::SignIns,
 }
@@ -70,7 +71,7 @@ impl Host {
             origin: server.origin.clone(),
             server: tokio::sync::Mutex::new(server),
             client,
-            account_edits: tokio::sync::Mutex::default(),
+            settings_edits: tokio::sync::Mutex::default(),
             provider_edits: tokio::sync::Mutex::default(),
             sign_ins: provider_setup::SignIns::default(),
         })
@@ -843,6 +844,10 @@ pub enum ThreadChange {
         url: String,
     },
     UnlinkPullRequest(crate::PullRequestKey),
+    WatchPullRequest {
+        key: crate::PullRequestKey,
+        watching: bool,
+    },
     Undo {
         action: Undoable,
         before: Placement,
@@ -1287,6 +1292,13 @@ impl Project {
                 let mut command = key.link_fields();
                 command["type"] = json!("thread.pull-request.unlink");
                 command["threadId"] = json!(thread);
+                command
+            }
+            ThreadChange::WatchPullRequest { key, watching } => {
+                let mut command = key.link_fields();
+                command["type"] = json!("thread.pull-request.watch");
+                command["threadId"] = json!(thread);
+                command["watching"] = json!(watching);
                 command
             }
         };

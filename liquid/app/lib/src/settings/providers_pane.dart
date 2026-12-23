@@ -16,6 +16,7 @@ import '../theme/tokens.g.dart';
 import 'host_model_row.dart';
 import 'host_pages.dart' show fallbackModelText;
 import 'host_settings_pane.dart';
+import 'limit_sources_section.dart';
 import 'provider_instances.dart';
 import 'provider_setup.dart';
 import 'provider_updates.dart';
@@ -290,6 +291,7 @@ class _ProvidersPaneState() extends HostPaneState<ProvidersPane> {
             onPressed: () => _add(statuses),
           ),
         ),
+      LimitSourcesSection(host: widget.host),
       _TextGenerationRow(key: _textGeneration, host: widget.host),
       ToolApprovalsSection(host: widget.host),
       ProviderUpdatesFold(host: widget.host),
@@ -501,6 +503,7 @@ const textGenerationText = SettingText(
 
 const providersTexts = [
   addProviderText,
+  limitSourcesText,
   textGenerationText,
   toolApprovalsText,
   autoUpdateProvidersText,
