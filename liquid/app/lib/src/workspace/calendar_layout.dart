@@ -10,6 +10,7 @@ import '../rust/api/workspace.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'agent_review.dart';
 import 'cell_values.dart';
 import 'card_layout.dart';
 import 'joined_data.dart';
@@ -199,7 +200,6 @@ class _CalendarLayoutState() extends CardLayoutState<CalendarLayout> {
     final text = _chipText(row);
     Widget face({bool lifted = false}) => Container(
       height: 20,
-      margin: const .only(top: 2),
       padding: const .symmetric(horizontal: WsMetrics.space2),
       alignment: .centerLeft,
       decoration: BoxDecoration(
@@ -226,6 +226,8 @@ class _CalendarLayoutState() extends CardLayoutState<CalendarLayout> {
         ],
       ),
     );
+    Widget spaced(Widget chip) =>
+        Padding(padding: const .only(top: 2), child: chip);
     return Draggable<BridgeRow>(
       data: row,
       onDragStarted: joined == null
@@ -234,16 +236,27 @@ class _CalendarLayoutState() extends CardLayoutState<CalendarLayout> {
       onDragEnd: joined == null ? null : (_) => setState(() => _dragged = null),
       feedback: Material(
         color: Colors.transparent,
-        child: SizedBox(width: 140, child: face(lifted: true)),
+        child: SizedBox(width: 140, child: spaced(face(lifted: true))),
       ),
-      childWhenDragging: Opacity(opacity: 0.4, child: face()),
+      childWhenDragging: Opacity(opacity: 0.4, child: spaced(face())),
       child: GestureDetector(
         behavior: .opaque,
         onTap: () {
           _listed = null;
           showRow(rowKey(row));
         },
-        child: focusable(row, face(), listed: listed),
+        child: focusable(
+          row,
+          spaced(
+            reviewedCard(
+              context,
+              row.table ?? widget.data.block,
+              row.id,
+              face(),
+            ),
+          ),
+          listed: listed,
+        ),
       ),
     );
   }

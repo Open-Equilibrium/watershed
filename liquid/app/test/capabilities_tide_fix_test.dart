@@ -189,6 +189,7 @@ void main() {
     expect(markedForTide(tester), 'def main():');
     expect(checks.isHeldBack('f1'), isTrue);
     expect(checks.holdReason('f1'), 'Not sent until kept');
+    expect(find.byKey(const Key('code seam')), findsOneWidget);
     expect(
       find.bySemanticsLabel('Review Tide’s change 1 of 1'),
       findsOneWidget,
@@ -212,6 +213,7 @@ void main() {
     expect(checked.last, fixed);
     expect(checks.isHeldBack('f1'), isFalse);
     expect(checks.holdReason('f1'), isNull);
+    expect(find.byKey(const Key('code seam')), findsNothing);
     expect(find.byKey(const Key('code review')), findsNothing);
     expect(markedForTide(tester), isEmpty);
     expect(tester.takeAnnouncements().map((said) => said.message), [

@@ -13,6 +13,7 @@ import '../rust/api/capabilities.dart';
 import '../rust/api/replica.dart';
 import '../text.dart';
 import '../theme/icons.dart';
+import '../theme/light_seam.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import '../workspace/code_block.dart';
@@ -692,6 +693,24 @@ class _CodeEditorState() extends State<CodeEditor> {
           padding: const EdgeInsetsDirectional.only(start: _lane),
           child: field,
         ),
+        if (review != null && changed != null)
+          PositionedDirectional(
+            start: _lane,
+            end: 0,
+            top: 0,
+            bottom: 0,
+            child: LightSeam(
+              key: const Key('code seam'),
+              lights: review.state.seamLights,
+              change: review.change,
+              radius: 1,
+              room: const .symmetric(
+                horizontal: WsMetrics.space2,
+                vertical: WsMetrics.space1,
+              ),
+              child: const SizedBox.expand(),
+            ),
+          ),
         if (review != null && changed != null)
           PositionedDirectional(
             start: _lane,

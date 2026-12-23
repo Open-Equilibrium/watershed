@@ -8,6 +8,7 @@ import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'agent_cell.dart';
+import 'agent_review.dart';
 import 'cell_values.dart';
 import 'card_layout.dart';
 import 'joined_data.dart';
@@ -303,7 +304,10 @@ class _BoardLayoutState() extends CardLayoutState<BoardLayout> {
       key: const Key('board card'),
       behavior: .opaque,
       onTap: () => showRow(rowKey(row)),
-      child: focusable(row, face()),
+      child: focusable(
+        row,
+        reviewedCard(context, row.table ?? data.block, row.id, face()),
+      ),
     );
     if (openRow == rowKey(row)) {
       shown = withPopover(row, shown);
