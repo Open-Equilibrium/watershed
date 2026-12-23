@@ -33,7 +33,7 @@ class const LineText({
   required final LineOwner owner,
   required final LineMap map,
   required final bool wrap,
-  required LineParagraph super.child,
+  required super.child,
 }) extends SingleChildRenderObjectWidget {
   @override
   RenderLineText createRenderObject(BuildContext context) =>
