@@ -247,6 +247,10 @@ pub(crate) enum HostCall {
         data: String,
     },
     DiscardAttachment(String),
+    StorePastedKey {
+        thread: String,
+        value: Secret,
+    },
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]

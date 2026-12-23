@@ -11,10 +11,10 @@ import '../session/backend.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'file_editor.dart';
 import 'file_find.dart';
 import 'file_password.dart';
 import 'file_preview.dart';
-import 'file_text.dart';
 import 'file_tree.dart' show baseName;
 import 'preview_failure.dart';
 import 'sealed_engine.dart';
@@ -479,13 +479,14 @@ class const _ArchiveFile({
         if (size > _textBytes)
           const PreviewNotice('Preview limited to the first 1 MB.'),
         Expanded(
-          child: FileText(
+          child: FileEditor(
             path: path,
             text: text,
             line: null,
             opens: 0,
-            wrap: wrap,
             find: find,
+            wrap: wrap,
+            readOnly: true,
           ),
         ),
       ],
