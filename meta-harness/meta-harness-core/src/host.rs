@@ -1143,8 +1143,8 @@ impl Project {
             .await
     }
 
-    pub(crate) fn holds(&self, thread: &Thread) -> bool {
-        thread.root == self.root
+    pub(crate) fn root(&self) -> &str {
+        &self.root
     }
 
     pub async fn move_thread(&self, thread: &str, root: Option<&str>) -> Result<(), String> {

@@ -1,5 +1,5 @@
-use std::collections::VecDeque;
-use std::time::{Duration, Instant};
+use std::collections::{VecDeque, vec_deque};
+use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 
@@ -30,7 +30,6 @@ pub(super) struct Told {
     recent: VecDeque<(ThreadEvent, usize)>,
     held: usize,
     pub turns: Vec<Turn>,
-    left: Option<Instant>,
 }
 
 impl Told {
@@ -43,20 +42,11 @@ impl Told {
             recent: VecDeque::new(),
             held: 0,
             turns,
-            left: None,
         }
     }
 
     pub fn point(&self) -> StreamPoint {
         self.point.clone()
-    }
-
-    pub fn needed(&mut self, watched: bool, now: Instant) -> bool {
-        if watched {
-            self.left = None;
-            return true;
-        }
-        now.duration_since(*self.left.get_or_insert(now)) < RESUME
     }
 
     pub fn record(&mut self, event: &ThreadEvent) {
@@ -71,14 +61,21 @@ impl Told {
         }
     }
 
-    pub fn missed(&self, since: &StreamPoint) -> Option<(Vec<ThreadEvent>, usize)> {
+    fn since(&self, since: &StreamPoint) -> Option<vec_deque::Iter<'_, (ThreadEvent, usize)>> {
         if since.stream != self.point.stream {
             return None;
         }
         let missed = usize::try_from(self.point.count.checked_sub(since.count)?).ok()?;
-        let missed = self.recent.range(self.recent.len().checked_sub(missed)?..);
-        let size = missed.clone().map(|(_, size)| size).sum();
-        Some((missed.map(|(event, _)| event.clone()).collect(), size))
+        Some(self.recent.range(self.recent.len().checked_sub(missed)?..))
+    }
+
+    pub fn size_since(&self, since: &StreamPoint) -> Option<usize> {
+        Some(self.since(since)?.map(|(_, size)| size).sum())
+    }
+
+    pub fn missed(&self, since: &StreamPoint) -> Option<(Vec<ThreadEvent>, StreamPoint)> {
+        let events = self.since(since)?.map(|(event, _)| event.clone());
+        Some((events.collect(), self.point()))
     }
 }
 

@@ -1,105 +1,186 @@
-use std::time::Instant;
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex, MutexGuard, Weak};
+
+use tokio::sync::{Notify, OwnedMutexGuard};
+use tokio::time::Instant;
 
 use crate::Thread;
-use crate::thread::RESUME;
-use crate::util::IDLE;
+use crate::thread::{Held, Leaving, Watching};
+use crate::util::lock;
 
-const FOLLOWED: usize = 32;
+const WAITING: usize = 32;
 const RESTING: usize = 3;
 
-struct Entry {
-    thread: Thread,
-    left: Option<Instant>,
-    lost: bool,
-}
+type Turn = tokio::sync::Mutex<()>;
 
-impl Entry {
-    fn look(&mut self, now: Instant) {
-        if self.thread.watched() {
-            (self.left, self.lost) = (None, false);
-        } else if self.thread.resumes() {
-            self.left.get_or_insert(now);
-        }
-    }
-
-    fn waits(&self, now: Instant) -> bool {
-        let wait = if self.lost { RESUME } else { IDLE };
-        self.left.is_some_and(|left| now < left + wait)
-    }
+#[derive(Clone, Default)]
+pub(crate) struct Followed {
+    threads: Arc<Mutex<Threads>>,
+    turns: Arc<Mutex<HashMap<String, Weak<Turn>>>>,
+    left: Arc<Notify>,
 }
 
 #[derive(Default)]
-pub(crate) struct Followed {
-    threads: Vec<Entry>,
+struct Threads {
+    by_use: Vec<Thread>,
     clients: usize,
 }
 
-impl Followed {
-    pub(crate) fn join(&mut self) {
-        self.clients += 1;
-    }
-
-    pub(crate) fn leave(&mut self, now: Instant) -> bool {
-        self.clients = self.clients.saturating_sub(1);
-        self.threads.retain(|entry| !entry.thread.ended());
-        for entry in &mut self.threads {
-            entry.look(now);
-            entry.lost |= entry.waits(now);
-        }
-        self.trim(now);
-        self.threads.iter().any(|entry| entry.waits(now))
-    }
-
-    pub(crate) fn find(&mut self, matches: impl Fn(&Thread) -> bool) -> Option<Thread> {
+impl Threads {
+    fn used(&mut self, root: &str, id: &str) -> Option<&Thread> {
         let at = self
-            .threads
+            .by_use
             .iter()
-            .position(|entry| matches(&entry.thread))?;
-        let entry = self.threads.remove(at);
-        let thread = entry.thread.clone();
-        self.threads.push(entry);
-        Some(thread)
+            .position(|thread| thread.id() == id && thread.root == root)?;
+        self.by_use[at..].rotate_left(1);
+        self.by_use.last()
     }
 
-    pub(crate) fn keep(&mut self, thread: Thread, now: Instant) {
-        self.forget(thread.id());
-        self.threads.push(Entry {
-            thread,
-            left: None,
-            lost: false,
+    fn trim(&mut self, now: Instant) -> Option<Instant> {
+        let mut waiting = WAITING;
+        let mut resting = if self.clients == 0 { 0 } else { RESTING };
+        let mut next: Option<Instant> = None;
+        self.by_use.reverse();
+        self.by_use.retain(|thread| {
+            let places = match thread.held(now) {
+                Held::Watched => return true,
+                Held::Until(end) => {
+                    next = Some(next.map_or(end, |next| next.min(end)));
+                    &mut waiting
+                }
+                Held::Resting => &mut resting,
+            };
+            let stays = *places > 0;
+            *places -= usize::from(stays);
+            stays
         });
-        self.trim(now);
+        self.by_use.reverse();
+        next
+    }
+}
+
+pub(crate) struct Client(Followed);
+
+impl Drop for Client {
+    fn drop(&mut self) {
+        let mut threads = self.0.threads();
+        threads.clients -= 1;
+        threads.trim(Instant::now());
+        drop(threads);
+        self.0.left.notify_one();
+    }
+}
+
+impl Followed {
+    fn threads(&self) -> MutexGuard<'_, Threads> {
+        lock(&self.threads)
     }
 
-    pub(crate) fn forget(&mut self, id: &str) {
-        self.threads.retain(|entry| entry.thread.id() != id);
+    pub(crate) fn join(&self) -> Client {
+        self.threads().clients += 1;
+        Client(self.clone())
     }
 
-    pub(crate) fn forget_ended(&mut self, id: &str) {
-        self.threads
-            .retain(|entry| entry.thread.id() != id || !entry.thread.ended());
+    pub(crate) async fn thread(
+        &self,
+        root: &str,
+        id: &str,
+        open: impl Future<Output = Result<Thread, String>>,
+    ) -> Result<Thread, String> {
+        self.take(root, id, open, Thread::clone).await
     }
 
-    pub(crate) fn trim(&mut self, now: Instant) {
-        for entry in &mut self.threads {
-            entry.look(now);
+    pub(crate) async fn watch(
+        &self,
+        root: &str,
+        id: &str,
+        leaving: Leaving,
+        open: impl Future<Output = Result<Thread, String>>,
+    ) -> Result<(Thread, Watching), String> {
+        self.take(root, id, open, |thread| {
+            (
+                thread.clone(),
+                thread.watch(leaving.clone(), self.left.clone()),
+            )
+        })
+        .await
+    }
+
+    async fn take<T>(
+        &self,
+        root: &str,
+        id: &str,
+        open: impl Future<Output = Result<Thread, String>>,
+        take: impl Fn(&Thread) -> T,
+    ) -> Result<T, String> {
+        let held = || self.threads().used(root, id).map(&take);
+        if let Some(taken) = held() {
+            return Ok(taken);
         }
-        let rests = |entry: &Entry| !entry.waits(now) && !entry.thread.watched();
-        let allowed = if self.clients == 0 { 0 } else { RESTING };
-        let resting = self.threads.iter().filter(|entry| rests(entry)).count();
-        let mut excess = resting.saturating_sub(allowed);
-        self.threads.retain(|entry| {
-            let goes = excess > 0 && rests(entry);
-            excess -= usize::from(goes);
-            !goes
-        });
-        let most = FOLLOWED * self.clients.max(1);
-        self.threads
-            .drain(..self.threads.len().saturating_sub(most));
+        let _turn = self.turn(id).await;
+        if let Some(taken) = held() {
+            return Ok(taken);
+        }
+        Ok(self.keep(open.await?, take))
+    }
+
+    pub(crate) async fn turn(&self, id: &str) -> OwnedMutexGuard<()> {
+        let turn = {
+            let mut turns = lock(&self.turns);
+            turns.retain(|_, turn| turn.strong_count() > 0);
+            let turn = turns
+                .get(id)
+                .and_then(Weak::upgrade)
+                .unwrap_or_else(Arc::default);
+            turns.insert(id.to_owned(), Arc::downgrade(&turn));
+            turn
+        };
+        turn.lock_owned().await
+    }
+
+    pub(crate) fn keep<T>(&self, thread: Thread, take: impl Fn(&Thread) -> T) -> T {
+        self.forget_ended(thread.id());
+        let mut threads = self.threads();
+        let taken = match threads.used(&thread.root, thread.id()) {
+            Some(held) => take(held),
+            None => {
+                let taken = take(&thread);
+                threads.by_use.push(thread);
+                taken
+            }
+        };
+        threads.trim(Instant::now());
+        taken
+    }
+
+    pub(crate) fn forget(&self, id: &str) {
+        self.threads().by_use.retain(|thread| thread.id() != id);
+    }
+
+    pub(crate) fn forget_ended(&self, id: &str) {
+        self.threads()
+            .by_use
+            .retain(|thread| thread.id() != id || !thread.ended());
+    }
+
+    pub(crate) async fn tidy(self) {
+        loop {
+            let next = self.threads().trim(Instant::now());
+            let deadline = async {
+                match next {
+                    Some(next) => tokio::time::sleep_until(next).await,
+                    None => std::future::pending().await,
+                }
+            };
+            tokio::select! {
+                () = deadline => {}
+                () = self.left.notified() => {}
+            }
+        }
     }
 
     #[cfg(test)]
-    pub(crate) fn ids(&self) -> Vec<&str> {
-        self.threads.iter().map(|entry| entry.thread.id()).collect()
+    pub(crate) fn held(&self) -> Vec<Thread> {
+        self.threads().by_use.clone()
     }
 }

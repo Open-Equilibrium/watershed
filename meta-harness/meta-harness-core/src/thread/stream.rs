@@ -1,7 +1,7 @@
 use std::collections::HashMap;
-use std::time::Instant;
 
 use serde_json::Value;
+use tokio::time::Instant;
 
 use super::activity::{activity, may_change};
 use super::record::{
@@ -10,7 +10,6 @@ use super::record::{
 };
 use super::requests::pending;
 use super::setup::stopped_setup;
-use super::told::Told;
 use super::{ChatItem, Snapshot, State, ThreadActivity, ThreadEvent, Turn};
 use crate::event::{AgentEvent, ItemDetail, ItemId, PendingRequest, RequestId, TurnId};
 use crate::t3::{Change, Projection};
@@ -99,7 +98,7 @@ fn changed(state: &mut State, change: Change) {
 }
 
 fn changed_turns(state: &mut State, always: bool) -> Option<AgentEvent> {
-    if !followed(state) {
+    if !followed(state, Instant::now()) {
         return None;
     }
     let now = turns(&state.projection);
@@ -128,13 +127,11 @@ fn changed_turns(state: &mut State, always: bool) -> Option<AgentEvent> {
     })
 }
 
-fn followed(state: &mut State) -> bool {
+pub(super) fn followed(state: &mut State, now: Instant) -> bool {
     state
         .subscribers
         .retain(|subscriber| !subscriber.is_closed());
-    let watched = !state.subscribers.is_empty();
-    let needed = |told: &mut Told| told.needed(watched, Instant::now());
-    if !state.told.as_mut().is_some_and(needed) {
+    if state.subscribers.is_empty() && !state.watch.needed(now) {
         state.told = None;
     }
     state.told.is_some()
@@ -147,7 +144,7 @@ pub(super) fn refresh(state: &mut State) {
 
 fn reconsider(state: &mut State) -> Option<AgentEvent> {
     state.around.weigh(&state.projection);
-    if !followed(state) {
+    if !followed(state, Instant::now()) {
         return None;
     }
     activity_news(state)
@@ -182,6 +179,9 @@ fn update_activity(state: &mut State) -> bool {
 }
 
 fn tell(state: &mut State, events: Vec<AgentEvent>) {
+    if !events.is_empty() {
+        followed(state, Instant::now());
+    }
     let sequence = state.sequence;
     for event in events {
         let event = ThreadEvent { sequence, event };

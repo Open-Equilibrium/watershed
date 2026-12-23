@@ -3,7 +3,6 @@ use std::net::IpAddr;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::time::Instant;
 
 use base64::Engine as _;
 use futures_util::stream::{BoxStream, unfold};
@@ -35,7 +34,7 @@ use crate::api::{
 use crate::config::{Homes, provider_instances};
 use crate::hosts::{self, Access, Links};
 use crate::store::{Store, now_ms};
-use crate::thread::Resumed;
+use crate::thread::{Leaving, Resumed, Watching};
 use crate::thread_list::ThreadLedger;
 
 use crate::remote::traffic::{Counted, Heard, Line};
@@ -108,7 +107,7 @@ struct Shared {
     local_handshakes: Arc<tokio::sync::Semaphore>,
     remote_handshakes: Arc<tokio::sync::Semaphore>,
     detached: std::sync::Mutex<Vec<tokio::task::AbortHandle>>,
-    followed: std::sync::Mutex<followed::Followed>,
+    followed: followed::Followed,
     listed: Mutex<ThreadLedger>,
 }
 
@@ -197,7 +196,7 @@ impl Service {
             local_handshakes: Arc::new(tokio::sync::Semaphore::new(HANDSHAKES)),
             remote_handshakes: Arc::new(tokio::sync::Semaphore::new(HANDSHAKES)),
             detached: std::sync::Mutex::default(),
-            followed: std::sync::Mutex::default(),
+            followed: followed::Followed::default(),
             listed: Mutex::default(),
         });
         let remembered = hosts::remote_port(&shared.store.db())?;
@@ -213,6 +212,7 @@ impl Service {
             shared.stopping.clone(),
         ));
         agents::start_all(&shared);
+        carry::detach(&shared, shared.followed.clone().tidy());
         carry::resume(&shared);
         carry::detach(&shared, agents::keep_listed(shared.clone()));
         carry::detach(&shared, sets::keep(shared.clone()));
@@ -345,9 +345,8 @@ async fn serve(
                 previews: preview::Previews::default(),
                 viewers: browser::Viewers::default(),
             });
-            crate::util::lock(&shared.followed).join();
+            let _client = shared.followed.join();
             converse(socket, session, owner, ends, revocations).await;
-            leave(&shared);
         }
         Some(Admission::Paired(token, access)) => {
             let answer = serde_json::to_string(&api::Pairing {
@@ -361,6 +360,12 @@ async fn serve(
         }
         None => {}
     }
+}
+
+struct Running {
+    task: AbortHandle,
+    credit: Arc<Credit>,
+    leaving: Leaving,
 }
 
 async fn converse(
@@ -381,8 +386,7 @@ async fn converse(
             }
         }
     });
-    let mut streams: HashMap<u64, AbortHandle> = HashMap::new();
-    let mut credits: HashMap<u64, Arc<Credit>> = HashMap::new();
+    let mut streams: HashMap<u64, Running> = HashMap::new();
     let requests = Arc::new(tokio::sync::Semaphore::new(REQUESTS));
     loop {
         let heard = tokio::select! {
@@ -419,8 +423,7 @@ async fn converse(
                 continue;
             }
         };
-        streams.retain(|_, task| !task.is_finished());
-        credits.retain(|id, _| streams.contains_key(id));
+        streams.retain(|_, stream| !stream.task.is_finished());
         match request {
             api::Request::Call { id, call } => {
                 let Ok(permit) = requests.clone().try_acquire_owned() else {
@@ -441,44 +444,40 @@ async fn converse(
                     break;
                 };
                 let (session, out) = (session.clone(), out.clone());
-                let credit = Credit::new();
-                credits.insert(id, credit.clone());
+                let (credit, leaving) = (Credit::new(), Leaving::default());
+                let (given, left) = (credit.clone(), leaving.clone());
                 let task = tasks.spawn(async move {
                     let _permit = permit;
-                    if let Err(error) = session.stream(id, stream, &out, credit).await {
+                    if let Err(error) = session.stream(id, stream, &out, given, left).await {
                         let _ = out.send(frame_of(&Reply::Error { id, error })).await;
                     }
                 });
-                if let Some(earlier) = streams.insert(id, task) {
-                    earlier.abort();
+                let running = Running {
+                    task,
+                    credit,
+                    leaving,
+                };
+                if let Some(earlier) = streams.insert(id, running) {
+                    earlier.leaving.on_purpose();
+                    earlier.task.abort();
                 }
             }
-            api::Request::Cancel { cancel } => {
-                if let Some(task) = streams.remove(&cancel) {
-                    task.abort();
+            api::Request::Cancel { cancel, behind } => {
+                if let Some(stream) = streams.remove(&cancel) {
+                    if !behind {
+                        stream.leaving.on_purpose();
+                    }
+                    stream.task.abort();
                 }
             }
             api::Request::Credit { credit: id } => {
-                if let Some(credit) = credits.get(&id) {
-                    credit.give_back();
+                if let Some(stream) = streams.get(&id) {
+                    stream.credit.give_back();
                 }
             }
         }
     }
     tasks.shutdown().await;
-}
-
-fn leave(shared: &Arc<Shared>) {
-    if !crate::util::lock(&shared.followed).leave(Instant::now()) {
-        return;
-    }
-    let shared = Arc::downgrade(shared);
-    tokio::spawn(async move {
-        tokio::time::sleep(crate::thread::RESUME).await;
-        if let Some(shared) = shared.upgrade() {
-            crate::util::lock(&shared.followed).trim(Instant::now());
-        }
-    });
 }
 
 fn frame_of(reply: &Reply) -> Message {
@@ -581,17 +580,21 @@ impl Session {
 
     async fn thread(&self, root: &str, id: &str) -> Result<Thread, String> {
         let project = self.project(root).await?;
-        let holds = |thread: &Thread| thread.id() == id && project.holds(thread);
-        if let Some(thread) = self.followed().find(holds) {
-            return Ok(thread);
-        }
-        let thread = project.open(id).await?;
-        self.followed().keep(thread.clone(), Instant::now());
-        Ok(thread)
+        let followed = &self.shared.followed;
+        followed.thread(project.root(), id, project.open(id)).await
     }
 
-    fn followed(&self) -> std::sync::MutexGuard<'_, followed::Followed> {
-        crate::util::lock(&self.shared.followed)
+    async fn watch(
+        &self,
+        root: &str,
+        id: &str,
+        leaving: Leaving,
+    ) -> Result<(Thread, Watching), String> {
+        let project = self.project(root).await?;
+        let followed = &self.shared.followed;
+        followed
+            .watch(project.root(), id, leaving, project.open(id))
+            .await
     }
 
     async fn git(&self, checkout: &Checkout) -> Result<crate::Git, String> {
@@ -874,26 +877,28 @@ impl Session {
             ProjectCall::Start(start) => {
                 let (id, thread) = sets::start(&self.shared, &project, start).await?;
                 if let Some(thread) = thread {
-                    self.followed().keep(thread, Instant::now());
+                    self.shared.followed.keep(thread, |_| ());
                 }
                 to(id)
             }
             ProjectCall::Open(id) => {
-                self.followed().forget_ended(&id);
+                self.shared.followed.forget_ended(&id);
                 to(self.thread(root, &id).await.map(|_| ())?)
             }
             ProjectCall::OnlyThreadInWorktree(thread) => {
                 to(project.only_thread_in_worktree(&thread).await?)
             }
             ProjectCall::Delete { thread, worktree } => {
-                self.followed().forget(&thread.id);
+                let _turn = self.shared.followed.turn(&thread.id).await;
                 project.delete(&thread, worktree).await?;
+                self.shared.followed.forget(&thread.id);
                 to(sets::removed(&self.shared.store, &thread.id)?)
             }
             ProjectCall::DeleteUnused(thread) => {
+                let _turn = self.shared.followed.turn(&thread).await;
                 let deleted = project.delete_unused(&thread).await?;
                 if deleted {
-                    self.followed().forget(&thread);
+                    self.shared.followed.forget(&thread);
                     sets::removed(&self.shared.store, &thread)?;
                 }
                 to(deleted)
@@ -993,16 +998,18 @@ impl Session {
         stream: Stream,
         out: &mpsc::Sender<Message>,
         credit: Arc<Credit>,
+        leaving: Leaving,
     ) -> Result<(), String> {
         if !self.caller.streams() {
             return Err(REFUSED_CALL.to_owned());
         }
         match stream {
             Stream::Subscribe { root, id: thread } => {
-                let followed = self.thread(&root, &thread).await?;
+                let (followed, _watching) = self.watch(&root, &thread, leaving).await?;
                 let (snapshot, events) = followed.subscribe();
                 let items = thread_items(events, self.shared.announced.subscribe());
                 let snapshot = sets::described(&self.shared, &followed, snapshot).await?;
+                drop(followed);
                 answer(out, id, snapshot, items).await;
             }
             Stream::Resume {
@@ -1010,7 +1017,7 @@ impl Session {
                 id: thread,
                 since,
             } => {
-                let followed = self.thread(&root, &thread).await?;
+                let (followed, _watching) = self.watch(&root, &thread, leaving).await?;
                 let (resumed, events) = followed.resume(&since);
                 let items = thread_items(events, self.shared.announced.subscribe());
                 let resumed = match resumed {
@@ -1019,6 +1026,7 @@ impl Session {
                         json!({"snapshot": sets::described(&self.shared, &followed, *snapshot).await?})
                     }
                 };
+                drop(followed);
                 answer(out, id, resumed, items).await;
             }
             Stream::AgentAnnouncements => {
@@ -1046,7 +1054,9 @@ impl Session {
                 answer(out, id, to(watch.current())?, watch_items(watch)).await;
             }
             Stream::LineageChanges { root, id: thread } => {
-                let changes = self.thread(&root, &thread).await?.lineage_changes().await?;
+                let (followed, _watching) = self.watch(&root, &thread, leaving).await?;
+                let changes = followed.lineage_changes().await?;
+                drop(followed);
                 answer(out, id, Value::Null, watch_items(changes)).await;
             }
             Stream::GitWatch(checkout) => {

@@ -1,4 +1,4 @@
-use std::time::Instant;
+use std::sync::Arc;
 
 use crate::api::ThreadCall;
 use serde_json::{Value, json};
@@ -8,9 +8,7 @@ use tokio_tungstenite::tungstenite::Message;
 use super::fake_t3::{Fake, chunk, fail, ok};
 use super::within;
 use crate::event::{AgentEvent, ItemDetail, ItemKind, ItemStatus, RequestId};
-use crate::service::followed::Followed;
-use crate::thread::{RESUME, Resumed, StreamPoint, Thread, ThreadEvent};
-use crate::util::IDLE;
+use crate::thread::{Leaving, Resumed, StreamPoint, Thread, ThreadEvent};
 use crate::{ModelChoice, Permissions};
 
 pub(super) const SUBSCRIBE: &str = "orchestration.subscribeThread";
@@ -43,11 +41,8 @@ pub(super) fn run(id: &str, ordinal: u64, status: &str, message: &str) -> Value 
 }
 
 pub(super) async fn attach(fake: &Fake) -> Thread {
-    attach_as(fake.client().await, "thread-1").await
-}
-
-async fn attach_as(client: crate::t3::Client, id: &str) -> Thread {
-    Thread::follow(client, id.to_owned(), "/repo".to_owned())
+    let client = fake.client().await;
+    Thread::follow(client, "thread-1".to_owned(), "/repo".to_owned())
         .await
         .unwrap()
 }
@@ -109,65 +104,6 @@ pub(super) fn command(fake: &Fake) -> Value {
     command
 }
 
-#[tokio::test(flavor = "multi_thread")]
-async fn a_client_keeps_the_threads_it_watches_and_only_the_last_few_it_left() {
-    let snapshot =
-        json!({"kind": "snapshot", "snapshotSequence": 1, "projection": projection(json!({}))});
-    let fake = Fake::start(move |tag, _, id| match tag {
-        SUBSCRIBE => vec![chunk(id, vec![snapshot.clone()])],
-        _ => vec![ok(id, json!({}))],
-    })
-    .await;
-    let client = fake.client().await;
-    let start = Instant::now();
-    let mut followed = Followed::default();
-    followed.join();
-    let mut watched = Vec::new();
-    let mut left = String::new();
-    for n in 0..12 {
-        let thread = attach_as(client.clone(), &format!("thread-{n}")).await;
-        match n {
-            1 => watched.push(thread.subscribe().1),
-            2 => {
-                left = fake.request_id(SUBSCRIBE);
-                drop(thread.subscribe());
-            }
-            _ => {}
-        }
-        followed.keep(thread, start);
-    }
-    assert_eq!(
-        followed.ids(),
-        ["thread-1", "thread-2", "thread-9", "thread-10", "thread-11"],
-        "a watch that ends may be a connection that breaks"
-    );
-    followed.trim(start + IDLE);
-    assert_eq!(
-        followed.ids(),
-        ["thread-1", "thread-9", "thread-10", "thread-11"]
-    );
-    within(
-        "the end of the thread that was left",
-        fake.interrupted(&left),
-    )
-    .await;
-
-    followed.join();
-    watched.clear();
-    followed.leave(start);
-    let opened = attach_as(client.clone(), "thread-12").await;
-    followed.keep(opened, start);
-    assert_eq!(
-        followed.ids(),
-        ["thread-1", "thread-10", "thread-11", "thread-12"],
-        "a lost connection may come back for what it watched"
-    );
-    followed.leave(start);
-    assert_eq!(followed.ids(), ["thread-1"]);
-    followed.trim(start + RESUME);
-    assert!(followed.ids().is_empty());
-}
-
 fn missed(resumed: Resumed) -> (Vec<ThreadEvent>, StreamPoint) {
     match resumed {
         Resumed::Missed { events, point } => (events, point),
@@ -186,6 +122,7 @@ async fn a_client_that_comes_back_gets_what_it_missed_and_nothing_else() {
         .collect();
     let runs = json!([run("r", 1, "running", "m")]);
     let (fake, thread) = follow(projection(json!({"runs": runs, "turnItems": written})), 0).await;
+    let _watching = thread.watch(Leaving::default(), Arc::default());
     let (snapshot, mut events) = thread.subscribe();
     let mut point = snapshot.point.clone().expect("a stream has a point");
     let reply = |sequence, text: &str| {
@@ -199,18 +136,27 @@ async fn a_client_that_comes_back_gets_what_it_missed_and_nothing_else() {
     let first = until_sequence(&fake, &mut events, 2).await;
     point.count += first.len() as u64 + 1;
     drop(events);
+    let left = point.count;
+    let (_, mut other) = thread.subscribe();
+    let captured = event(5, "checkpoint.captured", json!({"id": "captured"}));
     fake.push(
         SUBSCRIBE,
-        vec![reply(3, "One two"), reply(4, "One two three")],
+        vec![reply(3, "One two"), reply(4, "One two three"), captured],
     );
-    let (_, mut other) = thread.subscribe();
-    until_sequence(&fake, &mut other, 5).await;
+    let mut heard = Vec::new();
+    while heard
+        .last()
+        .is_none_or(|told: &ThreadEvent| told.sequence < 5)
+    {
+        heard.push(within("the event", other.recv()).await.unwrap());
+    }
 
     let (resumed, mut events) = thread.resume(&point);
     let sent = json!(resumed).to_string().len();
     let whole = json!(snapshot).to_string().len();
     assert!(sent < 1_000 && whole > 200_000, "{sent} of {whole} bytes");
     let (told, point) = missed(resumed);
+    assert_eq!(told, heard);
     let texts: Vec<_> = told
         .iter()
         .filter_map(|told| match &told.event {
@@ -219,6 +165,8 @@ async fn a_client_that_comes_back_gets_what_it_missed_and_nothing_else() {
         })
         .collect();
     assert_eq!(texts, [(3, " two"), (4, " three")]);
+    assert_eq!(told.last().map(|told| told.sequence), Some(5));
+    assert_eq!(point.count, left + told.len() as u64);
     let (told, _) = missed(thread.resume(&point).0);
     assert_eq!(told, []);
 
@@ -234,8 +182,12 @@ async fn a_client_that_comes_back_gets_what_it_missed_and_nothing_else() {
     };
     let ahead = StreamPoint {
         count: point.count + 1_000,
-        ..point
+        ..point.clone()
     };
+    for _ in 0..3 {
+        drop(thread.resume(&point));
+    }
+    assert_eq!(thread.listeners(), 3, "two listen and one just left");
     for since in [unknown, ahead] {
         let Resumed::Snapshot(now) = thread.resume(&since).0 else {
             panic!("{since:?} names nothing the host told")
@@ -244,10 +196,23 @@ async fn a_client_that_comes_back_gets_what_it_missed_and_nothing_else() {
     }
 }
 
+#[tokio::test]
+async fn a_thread_nobody_listens_to_records_nothing_not_even_its_text() {
+    let runs = json!([run("r", 1, "running", "m")]);
+    let items = json!([written("t", "reasoning", "Hm")]);
+    let (fake, thread) = follow(projection(json!({"runs": runs, "turnItems": items})), 0).await;
+    drop(thread.subscribe());
+    assert!(thread.recorded().is_some());
+    fake.push(SUBSCRIBE, vec![delta(1, "turn-item", "t", 2, ", so")]);
+    super::until("the text".to_owned(), || thread.snapshot().sequence == 1).await;
+    assert_eq!(thread.recorded(), None);
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn a_client_away_for_too_long_a_text_gets_the_thread_as_it_is() {
     let runs = json!([run("r", 1, "running", "m")]);
     let (fake, thread) = follow(projection(json!({"runs": runs})), 0).await;
+    let _watching = thread.watch(Leaving::default(), Arc::default());
     let (snapshot, events) = thread.subscribe();
     let point = snapshot.point.expect("a stream has a point");
     drop(events);
@@ -480,7 +445,7 @@ async fn the_end_of_a_turn_tells_that_turn_alone_with_the_totals_of_its_checkpoi
     );
 }
 
-fn delta(sequence: u64, target: &str, id: &str, offset: usize, chunk: &str) -> Value {
+pub(super) fn delta(sequence: u64, target: &str, id: &str, offset: usize, chunk: &str) -> Value {
     json!({"kind": "text-delta", "sequence": sequence, "target": target, "id": id,
         "offset": offset, "chunk": chunk, "occurredAt": "2026-11-15T10:00:05.000Z"})
 }
@@ -492,7 +457,7 @@ fn with(mut delta: Value, more: Value) -> Value {
     delta
 }
 
-fn written(id: &str, kind: &str, text: &str) -> Value {
+pub(super) fn written(id: &str, kind: &str, text: &str) -> Value {
     let field = if kind == "proposed_plan" {
         "markdown"
     } else {

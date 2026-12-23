@@ -210,7 +210,7 @@ async fn preview_service(listener: TcpListener, ended: mpsc::UnboundedSender<u64
                 id,
                 ok: json!(null),
             },
-            api::Request::Cancel { cancel } => {
+            api::Request::Cancel { cancel, .. } => {
                 let _ = ended.send(cancel);
                 continue;
             }

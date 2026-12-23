@@ -33,6 +33,7 @@ mod timeline_event;
 mod told;
 mod tool_use;
 mod turn_diff;
+mod watching;
 
 pub use activity::{BackgroundKind, BackgroundTask, LimitPause, RunPhase, ThreadActivity};
 pub(crate) use browser_files::Form;
@@ -56,9 +57,11 @@ pub use setup::{SetupPhase, SetupScript, SetupStage, SetupStageKind, SetupStatus
 use stream::{apply, requests, restore, snapshot};
 pub use subagents::{SubagentAsk, SubagentRow, SubagentState};
 pub use terminal::TerminalEvent;
+#[cfg(test)]
 pub(crate) use told::RESUME;
 use told::Told;
 pub use told::{Resumed, StreamPoint};
+pub(crate) use watching::{Held, Leaving, Watching};
 mod preview;
 
 fn decode<T: serde::de::DeserializeOwned>(value: Value) -> Result<T, String> {
@@ -146,6 +149,7 @@ struct State {
     items: HashMap<String, ItemId>,
     subscribers: Vec<mpsc::Sender<ThreadEvent>>,
     told: Option<Told>,
+    watch: watching::Watch,
     ended: bool,
     metadata: u64,
     lineage: watch::Sender<()>,
@@ -187,10 +191,19 @@ pub struct Thread {
 
 fn attend(state: &mut State) -> mpsc::Receiver<ThreadEvent> {
     let (sender, receiver) = mpsc::channel(BACKLOG);
+    state.subscribers.retain(|sender| !sender.is_closed());
     if !state.ended {
         state.subscribers.push(sender);
     }
     receiver
+}
+
+fn opened(state: &mut State, mut snapshot: Snapshot) -> (Snapshot, mpsc::Receiver<ThreadEvent>) {
+    let told = state
+        .told
+        .get_or_insert_with(|| Told::new(snapshot.turns.clone()));
+    snapshot.point = Some(told.point());
+    (snapshot, attend(state))
 }
 
 async fn subscribe(client: &Client, thread: &str, deltas: bool) -> Result<Subscription, String> {
@@ -215,6 +228,7 @@ impl Thread {
             items: HashMap::new(),
             subscribers: Vec::new(),
             told: None,
+            watch: watching::Watch::default(),
             ended: false,
             metadata: 0,
             lineage: watch::Sender::new(()),
@@ -319,39 +333,26 @@ impl Thread {
 
     pub fn subscribe(&self) -> (Snapshot, mpsc::Receiver<ThreadEvent>) {
         let mut state = self.state();
-        let mut snapshot = snapshot(&mut state);
-        let told = state
-            .told
-            .get_or_insert_with(|| Told::new(snapshot.turns.clone()));
-        snapshot.point = Some(told.point());
-        (snapshot, attend(&mut state))
+        let snapshot = snapshot(&mut state);
+        opened(&mut state, snapshot)
     }
 
     pub(crate) fn resume(&self, since: &StreamPoint) -> (Resumed, mpsc::Receiver<ThreadEvent>) {
         let mut state = self.state();
-        let missed = state.told.as_ref().and_then(|told| {
-            let (events, size) = told.missed(since)?;
-            Some((events, size, told.point()))
-        });
-        if let Some((events, size, point)) = missed
-            && (size <= LIGHT || size <= told::size(&snapshot(&mut state)))
+        state.watch.came_back();
+        let size = |state: &State| state.told.as_ref()?.size_since(since);
+        let whole = size(&state)
+            .is_none_or(|size| size > LIGHT)
+            .then(|| snapshot(&mut state));
+        let fits = |size| whole.as_ref().is_none_or(|whole| size <= told::size(whole));
+        if size(&state).is_some_and(fits)
+            && let Some((events, point)) = state.told.as_ref().and_then(|told| told.missed(since))
         {
             return (Resumed::Missed { events, point }, attend(&mut state));
         }
-        drop(state);
-        let (snapshot, events) = self.subscribe();
-        (Resumed::Snapshot(Box::new(snapshot)), events)
-    }
-
-    pub(crate) fn resumes(&self) -> bool {
-        let state = self.state();
-        !state.ended && state.told.is_some()
-    }
-
-    pub(crate) fn watched(&self) -> bool {
-        let state = self.state();
-        state.lineage.receiver_count() > 0
-            || state.subscribers.iter().any(|sender| !sender.is_closed())
+        let whole = whole.unwrap_or_else(|| snapshot(&mut state));
+        let (whole, events) = opened(&mut state, whole);
+        (Resumed::Snapshot(Box::new(whole)), events)
     }
 
     pub fn ended(&self) -> bool {

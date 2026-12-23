@@ -14,6 +14,7 @@ mod config;
 mod details;
 mod diff;
 pub(crate) mod fake_t3;
+mod followed;
 mod git;
 mod github_accounts;
 mod handoff;
