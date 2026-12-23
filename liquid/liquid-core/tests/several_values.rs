@@ -1565,3 +1565,55 @@ fn a_link_cell_whose_rows_are_all_gone_counts_as_empty_until_one_returns() {
     t.w.revert(&owner(), &[gone]).unwrap();
     agrees(&mut t, &[2]);
 }
+
+#[test]
+fn a_view_over_several_tables_counts_a_link_cell_whose_rows_are_all_gone_as_empty() {
+    let mut b = both();
+    let home = area(&mut b.t.w, "Epics");
+    let epics = table_in_area(&mut b.t.w, &home, "Epics");
+    let login = row(&mut b.t.w, &epics);
+    let ticket_epic = linked(&mut b.t, "Epic", &epics);
+    b.t.table = b.requests.clone();
+    let request_epic = linked(&mut b.t, "Epic", &epics);
+    let (tickets, requests) = (b.t.rows.clone(), b.requests.clone());
+    let own = b.t.w.view(&b.page, &b.view).unwrap().unwrap().block;
+    for (table, row, field) in [
+        (&own, &tickets[0], &ticket_epic),
+        (&requests, &b.row, &request_epic),
+    ] {
+        set_cell(&mut b.t.w, table, row, field, Links(vec![login.clone()]));
+    }
+    let shown =
+        b.t.w
+            .joined_tables(&Permission::Owner, &b.page, &b.view)
+            .unwrap();
+    let epic = shown.columns.iter().find(|c| c.field.name == "Epic");
+    let epic = epic.unwrap().field.id.clone();
+    let mut found = |t: &mut Tickets, matches: Match| {
+        let mut query = all();
+        query.filters = vec![Filter {
+            field: epic.clone(),
+            matches,
+        }];
+        let shown =
+            t.w.joined_rows(&Permission::Owner, &b.page, &b.view, &query);
+        let shown = shown.unwrap();
+        assert_eq!(shown.count, shown.rows.len());
+        let rows = shown.rows.into_iter().map(|row| row.row.id);
+        rows.collect::<Vec<_>>()
+    };
+    let linking = vec![tickets[0].clone(), b.row.clone()];
+    let every = vec![tickets[0].clone(), tickets[1].clone(), b.row.clone()];
+    for _ in 0..2 {
+        assert_eq!(found(&mut b.t, Match::NotEmpty), linking);
+        assert_eq!(found(&mut b.t, Match::Empty), every[1..2]);
+        let gone = Mutation::RemoveRow {
+            block: epics.clone(),
+            row: login.clone(),
+        };
+        let gone = apply(&mut b.t.w, gone).unwrap().action;
+        assert_eq!(found(&mut b.t, Match::NotEmpty), []);
+        assert_eq!(found(&mut b.t, Match::Empty), every);
+        b.t.w.revert(&owner(), &[gone]).unwrap();
+    }
+}

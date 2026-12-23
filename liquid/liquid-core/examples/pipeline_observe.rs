@@ -124,6 +124,8 @@ const OPENED_ROWS: usize = 10_000;
 const OPENINGS: usize = 21;
 const WRITTEN_PAGES: usize = 1_000;
 const LABELS: usize = 12;
+const EPICS: usize = 200;
+const FILTERED: usize = 501;
 
 fn tickets() -> (Workspace<MemoryStore>, BlockId, Vec<Field>) {
     let mut workspace = Workspace::create(PersonId::new("observer"), MemoryStore::default())
@@ -270,6 +272,104 @@ fn open_table() {
     observe_openings(workspace, &block, &fields[1].id, &with_pages, true);
 }
 
+fn open_links() {
+    let (mut workspace, block, fields) = tickets();
+    add_tickets(&mut workspace, &block, &fields, |i| {
+        Cell::Select(fields[1].options[i % 3].id.clone())
+    });
+    let home = page(&mut workspace);
+    let add = Mutation::AddDatabaseBlock {
+        id: None,
+        page: home,
+        after: None,
+        name: "Epics".into(),
+        layout: liquid_core::Layout::Table,
+    };
+    let Some(Created::Block { block: epics, .. }) = workspace
+        .apply(request(add))
+        .expect("the fixture creates a Table")
+        .created
+    else {
+        panic!("a Table")
+    };
+    let mut linked = Vec::new();
+    for _ in 0..EPICS {
+        let add = Mutation::AddRow {
+            block: epics.clone(),
+            place: Place::Last,
+            cells: Vec::new(),
+        };
+        let Some(Created::Row(row)) = workspace
+            .apply(request(add))
+            .expect("the fixture creates a row")
+            .created
+        else {
+            panic!("a row")
+        };
+        linked.push(row);
+    }
+    let add = Mutation::AddField {
+        block: block.clone(),
+        place: Place::Last,
+        name: "Epic".into(),
+        kind: FieldKind::Link,
+    };
+    let Some(Created::Field(epic)) = workspace
+        .apply(request(add))
+        .expect("the fixture creates a field")
+        .created
+    else {
+        panic!("a field")
+    };
+    let to = Mutation::SetFieldLink {
+        block: block.clone(),
+        field: epic.clone(),
+        table: Some(epics),
+    };
+    workspace
+        .apply(request(to))
+        .expect("the field links to the Epics");
+    let everything = RowQuery {
+        limit: OPENED_ROWS,
+        ..window(0)
+    };
+    let rows = workspace
+        .rows(&block, &everything)
+        .expect("the Table reads")
+        .rows;
+    for (i, row) in rows.into_iter().enumerate() {
+        let set = Mutation::SetCell {
+            block: block.clone(),
+            row: row.id,
+            field: epic.clone(),
+            value: Cell::Links(vec![linked[i % EPICS].clone()]),
+        };
+        workspace
+            .apply(request(set))
+            .expect("the fixture links a row");
+    }
+    for (name, field) in [("a select field", &fields[1].id), ("a Link field", &epic)] {
+        let query = RowQuery {
+            filters: vec![Filter {
+                field: field.clone(),
+                matches: Match::NotEmpty,
+            }],
+            ..window(0)
+        };
+        let mut taken = Vec::new();
+        for _ in 0..FILTERED {
+            let start = Instant::now();
+            let shown = workspace.rows(&block, &query).expect("the Table reads");
+            taken.push(start.elapsed());
+            assert_eq!(shown.count, OPENED_ROWS);
+        }
+        summary(
+            &format!("100 of the {OPENED_ROWS} rows whose cell in {name} is not empty"),
+            taken,
+        );
+    }
+}
+
 fn window(start: usize) -> RowQuery {
     RowQuery {
         unit: liquid_core::GroupUnit::default(),
@@ -327,6 +427,9 @@ fn main() {
     }
     if std::env::args().any(|arg| arg == "--table") {
         return open_table();
+    }
+    if std::env::args().any(|arg| arg == "--links") {
+        return open_links();
     }
     if std::env::args().any(|arg| arg == "--labels") {
         open_labels(1);
