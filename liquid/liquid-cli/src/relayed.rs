@@ -12,7 +12,7 @@ use crate::protocol::{Connection, failed};
 
 const DEVICE_THREADS: &str = "device-threads.json";
 const MOST_STATE: u64 = 64 * 1024;
-const PART: usize = 64 * 1024;
+const PART: usize = 4 * 1024;
 const SILENCE: Duration = Duration::from_secs(40);
 const AWAY: &str = "Liquid on the device that started this thread cannot be reached. Nothing was \
      changed; try again when Liquid is open there.";
@@ -39,11 +39,12 @@ pub(super) fn open(thread: &str) -> Result<Option<Connection>, Failure> {
     let (Some(meta), Some(threads)) = (kept["meta"].as_str(), kept["threads"].as_object()) else {
         return Err(unreadable(&"it is damaged"));
     };
+    let here = |calls: &Value| calls == "here" || calls == "freed";
     let tied = match threads.get(thread) {
-        Some(calls) if calls == "here" => return Ok(None),
+        Some(calls) if here(calls) => return Ok(None),
         Some(calls) if calls.get("device").is_some() => true,
         Some(_) => return Err(no_access()),
-        None if threads.values().all(|calls| calls == "here") => return Ok(None),
+        None if kept["linked"] != true && threads.values().all(here) => return Ok(None),
         None => false,
     };
     called(Path::new(meta), thread, tied, SILENCE)
@@ -158,6 +159,32 @@ mod tests {
     use std::time::Instant;
 
     use super::*;
+
+    fn program(name: &str, script: &str) -> (PathBuf, PathBuf) {
+        let home = std::env::temp_dir().join(format!("liq-{name}-{}", std::process::id()));
+        std::fs::create_dir_all(&home).unwrap();
+        let meta = home.join("meta");
+        std::fs::write(&meta, script).unwrap();
+        std::fs::set_permissions(&meta, std::fs::Permissions::from_mode(0o755)).unwrap();
+        (home, meta)
+    }
+
+    #[test]
+    fn a_meta_that_passes_a_long_request_on_slowly_is_not_silent() {
+        let slowly = concat!(
+            "#!/bin/sh\necho '{\"state\":\"open\"}'\nat=0\n",
+            "while [ $at -lt 24 ]; do dd bs=4096 count=1 of=/dev/null 2> /dev/null\n",
+            "sleep 0.1; at=$((at + 1)); done\nexec cat > /dev/null\n",
+        );
+        let (home, meta) = program("slow", slowly);
+        let opened = called(&meta, "thread", true, Duration::from_millis(700));
+        let mut open = opened.unwrap().unwrap();
+        let started = Instant::now();
+        let long = vec![b'x'; 192 * 1024];
+        assert!(open.writer.write_all(&long).is_ok());
+        assert!(started.elapsed() > Duration::from_secs(1));
+        std::fs::remove_dir_all(&home).unwrap();
+    }
 
     #[test]
     fn a_meta_that_falls_silent_is_ended_and_leaves_no_process() {

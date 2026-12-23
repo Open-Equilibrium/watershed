@@ -301,12 +301,16 @@ fn device_thread() -> Value {
 
 impl Home {
     fn meta(&self, script: &str, threads: &Value) {
+        self.linked_meta(script, threads, false);
+    }
+
+    fn linked_meta(&self, script: &str, threads: &Value, linked: bool) {
         let folder = self.0.join(".meta-harness");
         let meta = folder.join("meta program");
         fs::create_dir_all(&folder).unwrap();
         fs::write(&meta, format!("#!/bin/sh\ntouch ran\n{script}\n")).unwrap();
         fs::set_permissions(&meta, fs::Permissions::from_mode(0o755)).unwrap();
-        let kept = json!({"meta": meta, "threads": threads});
+        let kept = json!({"meta": meta, "linked": linked, "threads": threads});
         fs::write(folder.join("device-threads.json"), kept.to_string()).unwrap();
     }
 
@@ -355,7 +359,7 @@ fn only_a_thread_that_surely_belongs_here_reaches_the_liquid_of_this_computer() 
         home.ran()
     };
     let endless = format!(
-        "printf '{{\"state\":\"not_passed\"'; yes | head -c {}",
+        r#"printf '{{"state":"busy"'; head -c {} /dev/zero | tr '\0' ' '; echo '}}'"#,
         65 * 1024
     );
     let other = json!({"other": {"device": {"client": "phone", "since_ms": 1}}});
@@ -383,6 +387,11 @@ fn only_a_thread_that_surely_belongs_here_reaches_the_liquid_of_this_computer() 
             "unanswered",
             "unanswered",
         ),
+        (
+            r#"echo '{"state":"open"}'; read -r asked; printf '{"ok":true,"result":"\303'"#,
+            "unanswered",
+            "unanswered",
+        ),
     ] {
         for (threads, code) in [(&device_thread(), tied), (&other, untied)] {
             home.meta(script, threads);
@@ -391,10 +400,12 @@ fn only_a_thread_that_surely_belongs_here_reaches_the_liquid_of_this_computer() 
     }
     home.meta(r#"echo '{"state":"not_passed"}'"#, &device_thread());
     refused("failed");
-    for known in ["refused", "moved", "something newer"] {
+    for known in ["refused", "something newer"] {
         home.meta("exit 1", &json!({"thread": known}));
         assert!(!refused("no_access"), "{known}: known without meta");
     }
+    home.linked_meta(r#"echo '{"state":"refused"}'"#, &json!({}), true);
+    assert!(refused("no_access"), "a linked host asks about each thread");
     let file = home.0.join(".meta-harness/device-threads.json");
     for damaged in ["", "{}", "{\"meta\":\"/meta\",\"threads\":{"] {
         fs::write(&file, damaged).unwrap();
@@ -407,7 +418,7 @@ fn only_a_thread_that_surely_belongs_here_reaches_the_liquid_of_this_computer() 
 
     local.set_nonblocking(false).unwrap();
     let peer = std::thread::spawn(move || {
-        for _ in 0..4 {
+        for _ in 0..5 {
             let (mut stream, _) = local.accept().unwrap();
             read_json(&mut BufReader::new(&stream)).unwrap();
             writeln!(stream, "{{\"ok\":true,\"result\":\"here\"}}").unwrap();
@@ -421,7 +432,8 @@ fn only_a_thread_that_surely_belongs_here_reaches_the_liquid_of_this_computer() 
     let mut known = other.clone();
     known["thread"] = json!("here");
     for (threads, asked) in [
-        (&json!({"else": "here"}), false),
+        (&json!({"else": "here", "arrived": "freed"}), false),
+        (&json!({"thread": "freed", "else": "refused"}), false),
         (&known, false),
         (&other, true),
     ] {

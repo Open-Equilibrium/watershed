@@ -20,26 +20,20 @@ pub(super) fn failed(error: impl std::fmt::Display) -> Failure {
     Failure::new("failed", error.to_string())
 }
 
-fn answer(reader: &mut impl BufRead) -> Result<String, Failure> {
-    let mut line = String::new();
-    reader
-        .take(MAX_RESPONSE_BYTES as u64 + 1)
-        .read_line(&mut line)
-        .map_err(failed)?;
-    if line.len() > MAX_RESPONSE_BYTES {
-        return Err(too_large("An answer", MAX_RESPONSE_BYTES));
-    }
-    Ok(line)
-}
-
 impl Connection {
     pub(super) fn answer(&mut self) -> Result<String, Failure> {
-        let line = answer(&mut self.reader)?;
-        if line.ends_with('\n') {
-            Ok(line)
-        } else {
-            Err((self.unanswered)())
+        let mut line = Vec::new();
+        (&mut self.reader)
+            .take(MAX_RESPONSE_BYTES as u64 + 1)
+            .read_until(b'\n', &mut line)
+            .map_err(failed)?;
+        if line.len() > MAX_RESPONSE_BYTES {
+            return Err(too_large("An answer", MAX_RESPONSE_BYTES));
         }
+        if !line.ends_with(b"\n") {
+            return Err((self.unanswered)());
+        }
+        String::from_utf8(line).map_err(failed)
     }
 
     pub(super) fn response(&mut self) -> Result<Response, Failure> {
