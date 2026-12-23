@@ -79,17 +79,14 @@ void main() {
 
     await input(tester, valueOf('let xy = 1;\nlet y = 2;', 6));
     expect(line(0).map.text, 'let xy = 1;');
-    expect(
-      line(0).map.span(const TextStyle(), (_, _) {}).children,
-      hasLength(1),
-    );
+    expect(line(0).map.span(const TextStyle(), (_) {}).children, hasLength(1));
     expect(field.linesLaidOut, laidOut + 1, reason: 'only the line typed in');
 
     await tap(tester, find.text('Plain text'));
     await typeInto(tester, find.byKey(const Key('language search')), 'rust');
     await key(tester, .enter);
     for (final at in [0, 1]) {
-      final shown = line(at).map.span(const TextStyle(), (_, _) {}).children!;
+      final shown = line(at).map.span(const TextStyle(), (_) {}).children!;
       expect(shown.length, greaterThan(1));
     }
   });

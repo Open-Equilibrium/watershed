@@ -353,6 +353,95 @@ void main() {
     await mouse.removePointer();
   });
 
+  testWidgets('hovering a link shows the link as it is now, wherever its '
+      'Paragraph is', (tester) async {
+    BridgeParagraph linked(String url) => paragraph(
+      'Docs',
+      marks: [BridgeMark(kind: .link, url: url)],
+    );
+    final section = Section([paragraph('Plan'), linked('https://a.dev')]);
+    final editor = await section.pump(tester);
+    final mouse = await tester.createGesture(kind: .mouse);
+    await mouse.addPointer(location: .zero);
+    Future<void> hover(int para) async {
+      final start = section.model.marker(para);
+      await mouse.moveTo(
+        lineField(tester)
+            .rectOf(TextRange(start: start, end: start + 4))!
+            .center,
+      );
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> leave() async {
+      await mouse.moveTo(.zero);
+      await tester.pumpAndSettle(const Duration(seconds: 1));
+    }
+
+    await hover(1);
+    expectOne(find.text('https://a.dev'));
+    await leave();
+    section.model.load([paragraph('Plan'), linked('https://b.dev')]);
+    await tester.pump();
+    await hover(1);
+    expectOne(find.text('https://b.dev'));
+    await leave();
+    editor.select((para: 0, offset: 4));
+    await tester.sendKeyEvent(.enter);
+    await tester.pump();
+    await hover(2);
+    await tap(tester, find.text('Edit'));
+    await tap(tester, find.text('Remove link'));
+    expect(section.texts, ['Plan', '', 'Docs']);
+    expect(section.model.linksOf(2), isEmpty);
+    await mouse.removePointer();
+  });
+
+  testWidgets('a link that goes away under the pointer closes its card', (
+    tester,
+  ) async {
+    final section = Section([
+      paragraph(
+        'Docs',
+        marks: [BridgeMark(kind: .link, url: 'https://a.dev')],
+      ),
+    ]);
+    await section.pump(tester);
+    final mouse = await tester.createGesture(kind: .mouse);
+    await mouse.addPointer(location: .zero);
+    final at = lineField(tester)
+        .rectOf(const TextRange(start: 0, end: 4))!
+        .center;
+    await mouse.moveTo(at);
+    await tester.pumpAndSettle();
+    section.model.load([paragraph('Other')]);
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('https://a.dev'), findsNothing);
+    await mouse.removePointer();
+  });
+
+  testWidgets('a Section that closes under the pointer on its link raises no '
+      'error', (tester) async {
+    final section = Section([
+      paragraph(
+        'Docs',
+        marks: [BridgeMark(kind: .link, url: 'https://a.dev')],
+      ),
+    ]);
+    await section.pump(tester);
+    final mouse = await tester.createGesture(kind: .mouse);
+    await mouse.addPointer(location: .zero);
+    await mouse.moveTo(
+      lineField(tester).rectOf(const TextRange(start: 0, end: 4))!.center,
+    );
+    await tester.pumpAndSettle();
+    expectOne(find.text('https://a.dev'));
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 1));
+    expect(tester.takeException(), isNull);
+    await mouse.removePointer();
+  });
+
   testWidgets('a right click offers Add link… and Clear formatting', (
     tester,
   ) async {

@@ -22,7 +22,7 @@ void main() {
     LineLooks? look,
     LineHistory? history,
     void Function(TextChange, TextEditingValue)? onEdit,
-    void Function(Object, bool)? onHover,
+    ValueChanged<Object?>? onHover,
     ValueChanged<Object>? onTag,
     bool Function(Offset)? onDrag,
     ValueChanged<Offset>? onMenu,
@@ -103,7 +103,7 @@ void main() {
         .chip(0, SizedBox.square(dimension: 10), tag: 'icon'),
         LinePiece(4, _faint, 'link'),
       ]),
-      onHover: (tag, over) => heard.add('$tag $over'),
+      onHover: (tag) => heard.add('over $tag'),
       onTag: (tag) => heard.add('$tag'),
     );
     final rect = field.rectOf(const TextRange(start: 4, end: 8))!;
@@ -112,7 +112,7 @@ void main() {
     await mouse.addPointer(location: .zero);
     await mouse.moveTo(rect.center);
     await mouse.moveTo(rect.centerRight + const Offset(20, 0));
-    expect(heard, ['link true', 'link false']);
+    expect(heard, ['over link', 'over null']);
     await mouse.removePointer();
     heard.clear();
     await tester.tapAt(rect.center);

@@ -199,7 +199,7 @@ class LineMap(LineLook look, final String text) {
     return column;
   }
 
-  TextSpan span(TextStyle style, void Function(Object tag, bool over) hover) =>
+  TextSpan span(TextStyle style, void Function(PointerEvent event) hover) =>
       TextSpan(
         style: style,
         children: [
@@ -217,14 +217,8 @@ class LineMap(LineLook look, final String text) {
                 mouseCursor: piece.tag == null
                     ? .defer
                     : SystemMouseCursors.click,
-                onEnter: switch (piece.tag) {
-                  final tag? => (_) => hover(tag, true),
-                  null => null,
-                },
-                onExit: switch (piece.tag) {
-                  final tag? => (_) => hover(tag, false),
-                  null => null,
-                },
+                onEnter: piece.tag == null ? null : hover,
+                onExit: piece.tag == null ? null : hover,
               ),
         ],
       );

@@ -130,6 +130,7 @@ class SectionEditorState() extends State<SectionEditor> {
   void initState() {
     super.initState();
     model.addListener(_redraw);
+    model.addListener(_relink);
     _text.addListener(_moved);
     focus.addListener(_redraw);
   }
@@ -144,6 +145,7 @@ class SectionEditorState() extends State<SectionEditor> {
   void dispose() {
     model
       ..removeListener(_redraw)
+      ..removeListener(_relink)
       ..settle();
     _text.removeListener(_moved);
     focus.removeListener(_redraw);
@@ -515,16 +517,25 @@ class SectionEditorState() extends State<SectionEditor> {
     setState(() => _hovered = link);
   }
 
-  void _pointed(Object tag, bool over) {
-    if (tag is! LinkRun) return;
-    if (!over) return _leaveLink();
+  void _pointed(Object? tag) {
+    if (tag is! LinkRun) return _leaveLink();
     if (_rectOf(tag.para, tag.start, tag.end) case final rect?) {
       _hover((tag, rect));
     }
   }
 
+  void _relink() {
+    final run = _hovered?.$1;
+    if (run != null &&
+        (run.para >= model.paras.length ||
+            !model.linksOf(run.para).contains(run))) {
+      _hover(null);
+    }
+  }
+
   void _leaveLink() {
     _unhover?.cancel();
+    if (!mounted) return;
     _unhover = Timer(const Duration(milliseconds: 300), () => _hover(null));
   }
 

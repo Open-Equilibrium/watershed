@@ -65,7 +65,7 @@ class const LineField({
   final List<LineMark> marks = const [],
   final LineHistory? history,
   final void Function(TextChange change, TextEditingValue before)? onEdit,
-  final void Function(Object tag, bool over)? onHover,
+  final ValueChanged<Object?>? onHover,
   final ValueChanged<Object>? onTag,
   final bool Function(Offset global)? onDrag,
   final ValueChanged<Offset>? onMenu,
@@ -167,7 +167,12 @@ class LineFieldState()
   @override
   ViewportOffset? get sideways => _sideways;
 
-  void hovered(Object tag, bool over) => widget.onHover?.call(tag, over);
+  void hovered(PointerEvent event) {
+    if (!mounted) return;
+    widget.onHover?.call(
+      event is PointerEnterEvent ? _tagAt(event.position) : null,
+    );
+  }
 
   @override
   void initState() {
