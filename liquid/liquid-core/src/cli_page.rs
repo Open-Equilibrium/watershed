@@ -1,7 +1,10 @@
-use liquid_channel::{CODE_LINK, Failure};
+use std::collections::{HashMap, HashSet};
+
+use liquid_channel::{CODE_LINK, Failure, PAGES_DEFAULT, PAGES_MAX};
 use serde_json::{Value, json};
 
 use crate::cli::{Answer, Call, answer, pick};
+use crate::model::{PAGES, live};
 use crate::role::Scope;
 use crate::store::Store;
 use crate::{
@@ -10,6 +13,18 @@ use crate::{
 };
 
 const PRIVATE_AREA: &str = "Private";
+
+pub(crate) fn page_json(area: &AreaId, page: &PageEntry) -> Value {
+    let mut entry = json!({
+        "id": page.id.to_string(),
+        "title": page.title,
+        "area": area.to_string(),
+    });
+    if let Some(parent) = &page.parent {
+        entry["parent"] = json!(parent.to_string());
+    }
+    entry
+}
 
 impl<S: Store> Workspace<S> {
     pub(crate) fn readable_pages(
@@ -39,16 +54,74 @@ impl<S: Store> Workspace<S> {
     }
 
     pub(crate) fn pages_listed(&mut self, call: &Call) -> Answer {
-        let pages = self.readable_pages(call, |_| true)?.into_iter();
-        let listed = pages.map(|(area, page)| {
-            json!({
-                "id": page.id.to_string(),
-                "title": page.title,
-                "parent": page.parent.map(|parent| parent.to_string()),
-                "area": area.to_string(),
-            })
+        if let Some(mut search) = self.page_search(call.actor, call.args)? {
+            loop {
+                if let Some(answer) = self.search_on(&mut search)? {
+                    return Ok(answer);
+                }
+            }
+        }
+        let holds = format!("pages lists at most {PAGES_MAX} Pages.");
+        let window = call.window("pages", holds, PAGES_MAX, PAGES_DEFAULT)?;
+        let below = self.below(call)?;
+        let wanted = |page: &PageEntry| below.as_ref().is_none_or(|below| below.contains(&page.id));
+        let pages = self.readable_pages(call, wanted)?;
+        let shown = pages.iter().skip(window.start).take(window.limit);
+        let mut listed = json!({
+            "pages": shown.map(|(area, page)| page_json(area, page)).collect::<Vec<_>>(),
+            "count": pages.len(),
         });
-        Ok(listed.collect())
+        window.mark(&mut listed, window.end() < pages.len());
+        Ok(listed)
+    }
+
+    pub(crate) fn below(&mut self, call: &Call) -> Result<Option<HashSet<PageId>>, Failure> {
+        let Some(under) = call.text("under")? else {
+            return Ok(None);
+        };
+        let under = self.page_id(call, under)?;
+        self.pages_below(&under).map(Some)
+    }
+
+    pub(crate) fn listed_area(&mut self, page: &PageId) -> Result<Option<AreaId>, Failure> {
+        for area in self.areas()? {
+            let doc = self.doc(&Document::Area(area.id.clone()))?;
+            if live(doc, PAGES, page.as_str()).is_some() {
+                return Ok(Some(area.id));
+            }
+        }
+        Ok(None)
+    }
+
+    fn pages_below(&mut self, page: &PageId) -> Result<HashSet<PageId>, Failure> {
+        let area = self.area_of(page)?;
+        let mut children: HashMap<PageId, Vec<PageId>> = HashMap::new();
+        for page in self.pages(&area)? {
+            if let Some(parent) = page.parent {
+                children.entry(parent).or_default().push(page.id);
+            }
+        }
+        let mut below = HashSet::new();
+        let mut open = vec![page.clone()];
+        while let Some(page) = open.pop() {
+            for child in children.remove(&page).unwrap_or_default() {
+                below.insert(child.clone());
+                open.push(child);
+            }
+        }
+        Ok(below)
+    }
+
+    pub(crate) fn row_page_json(&mut self, page: &PageId) -> Result<Option<Value>, Failure> {
+        let Some(table) = self.live_row_page(page)? else {
+            return Ok(None);
+        };
+        let title = self.row_page_title(page)?.unwrap_or_default();
+        Ok(Some(json!({
+            "id": page.to_string(),
+            "title": title,
+            "table": table.to_string(),
+        })))
     }
 
     pub(crate) fn page_id(&mut self, call: &Call, given: &str) -> Result<PageId, Failure> {
@@ -114,7 +187,7 @@ impl<S: Store> Workspace<S> {
 
     pub(crate) fn page_new(&mut self, call: &mut Call) -> Answer {
         let title = call.required("title")?.to_owned();
-        let template = match call.text("template") {
+        let template = match call.text("template")? {
             Some(given) => Some(self.template_id(call, given)?),
             None => None,
         };
@@ -185,7 +258,7 @@ impl<S: Store> Workspace<S> {
         &mut self,
         call: &mut Call,
     ) -> Result<(AreaId, Option<PageId>), Failure> {
-        if let Some(given) = call.text("under") {
+        if let Some(given) = call.text("under")? {
             let page = self.page_id(call, given)?;
             return Ok((self.area_of(&page)?, Some(page)));
         }

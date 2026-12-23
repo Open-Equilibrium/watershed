@@ -59,6 +59,7 @@ pub struct Workspace<S: Store> {
     resting_bytes: usize,
     pub(crate) uses: u64,
     pub(crate) joined: Vec<crate::joined_query::Held>,
+    pub(crate) changes: u64,
 }
 
 pub(crate) struct Loaded {
@@ -264,6 +265,7 @@ impl<S: Store> Workspace<S> {
             resting_bytes: RESTING_BYTES,
             uses: 0,
             joined: Vec::new(),
+            changes: 0,
         })
     }
 

@@ -123,7 +123,7 @@ pub(crate) fn copy(
                     Value::Scalar(scalar) => {
                         let value = renamed(&scalar, names);
                         if let Some(value) = numbering::copied(source, from, &key, value) {
-                            target.put(to, key.as_str(), value)?;
+                            target.put(to, crate::tab::copied(key, names), value)?;
                         }
                     }
                 }

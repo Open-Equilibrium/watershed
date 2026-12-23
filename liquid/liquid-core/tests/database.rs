@@ -352,6 +352,7 @@ fn rows_keep_their_cells_through_moves_deletion_and_conversion() {
             place: Place::After(ids[199].clone()),
             group: None,
             from: None,
+            sub: None,
         },
     )
     .unwrap();
@@ -428,10 +429,10 @@ fn filters_and_totals_use_the_whole_result_before_paging_and_grouping() {
         values(&page.totals),
         [5., 1., 4., -1., 4., 7., 1.75, 7.].map(Value::Number)
     );
-    q.within = Some(Filter {
+    q.within = vec![Filter {
         field: twice.clone(),
         matches: Match::Above(Number(0.)),
-    });
+    }];
     q.sorts = [twice.clone(), amount.clone()]
         .map(|field| Sort {
             field,
@@ -457,10 +458,10 @@ fn filters_and_totals_use_the_whole_result_before_paging_and_grouping() {
             (&Number(8.), 1, 1, &Value::Number(8.))
         ]
     );
-    q.within = Some(Filter {
+    q.within = vec![Filter {
         field: amount,
         matches: Match::Below(Number(-1.)),
-    });
+    }];
     assert_eq!(values(&w.rows(&t, &q).unwrap().totals), [Value::Blank]);
 }
 

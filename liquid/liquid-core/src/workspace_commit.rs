@@ -39,15 +39,25 @@ pub(crate) fn trigger(
             })
             .collect::<Vec<_>>()
     };
+    let added = |block: &BlockId, row: &RowId, cells: &[(FieldId, Cell)]| {
+        let mut fired = vec![(crate::Trigger::RowAdded(block.clone()), row.clone())];
+        fired.extend(changed(block, row, cells));
+        fired
+    };
     match (mutation, created) {
         (
             Mutation::AddRow { block, cells, .. } | Mutation::AddViewRow { block, cells, .. },
             Some(Created::Row(row)),
-        ) => {
-            let mut fired = vec![(crate::Trigger::RowAdded(block.clone()), row.clone())];
-            fired.extend(changed(block, row, cells));
-            fired
-        }
+        ) => added(block, row, cells),
+        (Mutation::AddRows { block, rows }, Some(Created::Rows(made))) => made
+            .iter()
+            .zip(rows)
+            .flat_map(|(row, cells)| added(block, row, cells))
+            .collect(),
+        (Mutation::SetRows { block, sets }, _) => sets
+            .iter()
+            .flat_map(|(rows, cells)| rows.iter().flat_map(|row| changed(block, row, cells)))
+            .collect(),
         (Mutation::SetCells { block, row, cells }, _) => changed(block, row, cells),
         (
             Mutation::ChangeValues {
@@ -72,24 +82,21 @@ pub(crate) fn trigger(
             }
             | Mutation::SetFirstCell {
                 block, row, field, ..
-            }
-            | Mutation::MoveRow {
-                block,
-                row,
-                group: Some((field, _)),
-                ..
-            }
-            | Mutation::MoveViewRow {
-                block,
-                row,
-                group: Some((field, _)),
-                ..
             },
             _,
         ) => vec![(
             crate::Trigger::FieldChanged(block.clone(), field.clone()),
             row.clone(),
         )],
+        (Mutation::MoveRow { block, row, .. } | Mutation::MoveViewRow { block, row, .. }, _) => {
+            let fields = mutation.regrouped().into_iter();
+            fields
+                .map(|(field, ..)| {
+                    let changed = crate::Trigger::FieldChanged(block.clone(), field.clone());
+                    (changed, row.clone())
+                })
+                .collect()
+        }
         _ => Vec::new(),
     }
 }
@@ -291,6 +298,7 @@ impl<S: Store> Workspace<S> {
         index: Vec<IndexWrite>,
         recorded: Recorded,
     ) -> Result<(), Error> {
+        self.changes += 1;
         let elapsed = clock::since_epoch();
         action.at = elapsed.as_millis() as i64;
         for (document, doc) in new {

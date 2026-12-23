@@ -38,61 +38,30 @@ extension _TableBlockEdits on _TableBlockState {
     if (target == null || dragged == null || _rows.keyAt(rowIndex) == line) {
       return;
     }
-    if (_joinedNow case final data?) {
-      return _movedInView(data, dragged, rowIndex, line: line);
-    }
-    final grouped = _grouping;
-    final value = _valueAt(rowIndex);
-    final from = _groupNamed(line);
-    final regroup =
-        grouped != null && value != null && _leaves(line, dragged, value);
-    if (regroup && _groupRefusal(line, value) != null) return;
+    final data = _dataNow;
+    final changes = switch (_groupsAt(rowIndex)) {
+      final onto? => _regroupings(line, dragged, onto),
+      null => const <Regrouping>[],
+    };
+    if (data.refusalOf(dragged, changes) != null) return;
     try {
       final after = rowIndex == 0 ? null : await _rows.load(rowIndex - 1);
-      final moves = _liveSorts.isEmpty && after?.id != dragged.id;
-      if (!moves) {
-        if (regroup) await _regroup(dragged, grouped, value, from);
-        return;
+      final stays = after != null && rowKey(after) == rowKey(dragged);
+      if (_liveSorts.isNotEmpty || stays) {
+        await data.regroup(dragged, changes);
+      } else {
+        await data.move(dragged, after: after, changes: changes);
       }
-      await _write(
-        _table.change(
-          .moveRow,
-          row: dragged.id,
-          after: after?.id,
-          field: regroup ? grouped.id : null,
-          cell: regroup ? value : null,
-          from: regroup && grouped.several ? from : null,
-        ),
-      );
     } on Object catch (_) {}
   }
 
-  Future<void> _regroup(
-    BridgeRow row,
-    BridgeField field,
-    BridgeCell group,
-    BridgeCell? from,
-  ) => field.several
-      ? _data(
-          _database!,
-          _cells.numbers,
-          _cells.days,
-        ).regroup(row, field, group, from: from)
-      : _setCell(row, field, group);
-
-  Future<void> _groupDropped(String line, BridgeCell value) async {
-    final grouped = _grouping;
+  Future<void> _groupDropped(String line, RowGroup onto) async {
     final dragged = _rowNamed(line);
-    if (grouped == null || dragged == null) return;
-    if (_groupRefusal(line, value) != null) return;
-    final from = _groupNamed(line);
-    if (_joinedNow case final data?) {
-      data.regroup(dragged, grouped, value, from: from).ignore();
-      return;
-    }
-    if (!_leaves(line, dragged, value)) return;
+    if (dragged == null) return;
+    final changes = _regroupings(line, dragged, onto, inside: true);
+    if (_dataNow.refusalOf(dragged, changes) != null) return;
     try {
-      await _regroup(dragged, grouped, value, from);
+      await _dataNow.regroup(dragged, changes);
     } on Object catch (_) {}
   }
 

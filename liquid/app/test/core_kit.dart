@@ -300,10 +300,13 @@ class CoreKit({final bool statusBar = false}) {
 
   void _fill(String table, TablePart part) {
     _keepLoaded(BridgeResource(kind: .table, block: table));
-    final ids = _setFields(table, [
-      for (final field in part.fields)
-        if (field.kind != .id) field,
-    ]);
+    final ids = {
+      ..._ids,
+      ..._setFields(table, [
+        for (final field in part.fields)
+          if (field.kind != .id) field,
+      ]),
+    };
     addRows(table, part.rows, ids);
     for (final field in part.fields.where((field) => field.kind == .id)) {
       ids[field.id] = change(

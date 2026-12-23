@@ -629,7 +629,7 @@ impl<'a, S: Store> Access<'a, S> {
             sorts,
             filters,
             unit: GroupUnit::default(),
-            within: None,
+            within: Vec::new(),
             start: start as usize,
             limit,
             search: None,

@@ -111,6 +111,9 @@ impl Inner {
     }
 
     pub(crate) fn notify(&mut self, changed: &[Changed]) {
+        if let Some(waker) = self.tidy.as_ref().filter(|_| !changed.is_empty()) {
+            let _ = waker.send(());
+        }
         for change in changed {
             self.subscriptions.notify(BridgeResource::of(change));
             if let Changed::Block(_, block) | Changed::App(block) = change

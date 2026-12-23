@@ -306,6 +306,11 @@ impl Entry {
             .filter_map(move |(field, value)| Some((field.strip_prefix(prefix)?, value.as_str())))
     }
 
+    pub(crate) fn fields(&self) -> impl Iterator<Item = (&str, &str)> {
+        let fields = self.fields.iter();
+        fields.map(|(field, value)| (field.as_str(), value.as_str()))
+    }
+
     pub(crate) fn sort(&self) -> Option<&str> {
         crate::sort_key::usable(self.get(SORT))
     }

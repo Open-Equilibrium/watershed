@@ -238,7 +238,7 @@ impl<S: Store> Workspace<S> {
         let AppEntry {
             page, id: block, ..
         } = self.app_pick(call)?;
-        if call.is_set("done") {
+        if call.is_set("done")? {
             let (actions, presses) = self
                 .checks
                 .get(&(thread.clone(), block.clone()))
@@ -283,7 +283,7 @@ impl<S: Store> Workspace<S> {
             .trim_start_matches('#')
             .parse()
             .map_err(|_| usage("An element is #id, as app check lists it."))?;
-        let value = call.text("value").map(str::to_owned);
+        let value = call.text("value")?.map(str::to_owned);
         let session = self.checks.get_mut(&(thread, block)).ok_or_else(no_check)?;
         session.press(handler, value)?;
         Ok(session.report())

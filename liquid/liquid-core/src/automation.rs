@@ -1,9 +1,12 @@
 use std::collections::HashMap;
 use std::ops::Range;
+use std::rc::Rc;
 
 use automerge::transaction::Transactable;
 use automerge::{AutoCommit, ObjId, ReadDoc};
 use serde::{Deserialize, Serialize};
+
+use liquid_channel::MAX_CHANGE_BYTES;
 
 use crate::Capability::{Apply, Read};
 use crate::clock;
@@ -21,9 +24,9 @@ use crate::waiting_run::WaitingRun;
 use crate::workspace::Written;
 use crate::{
     Action, ActionId, Actor, AreaId, AutomationId, AutomationStep, BlockId, Broken, Cell, Changed,
-    Created, Document, Error, FieldId, FieldKind, Filter, Match, Mutation, Operation, OptionId,
-    Origin, OutsideState, PageId, Permission, Place, RowId, Skipped, StepKind, ValueChange,
-    Workspace, database,
+    Created, Document, Error, FieldId, FieldKind, Filter, Limit, Match, Mutation, Operation,
+    OptionId, Origin, OutsideState, PageId, Permission, Place, RowId, Skipped, StepKind,
+    ValueChange, Workspace, database,
 };
 
 pub(crate) const AUTOMATIONS: &str = "automations";
@@ -40,7 +43,7 @@ pub const MAX_CONDITIONS: usize = 20;
 pub const MAX_STEPS: usize = 20;
 pub const MAX_AUTOMATION_TEXT: usize = 1_000;
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Trigger {
     RowAdded(BlockId),
     FieldChanged(BlockId, FieldId),
@@ -205,6 +208,7 @@ pub(crate) struct Run<'a> {
     open: Vec<FieldId>,
     pub(crate) skipped: Vec<Skipped>,
     pub(crate) waiting: Vec<(usize, Vec<FieldId>)>,
+    room: usize,
 }
 
 impl<'a> Run<'a> {
@@ -235,6 +239,7 @@ impl<'a> Run<'a> {
             open: course.open.clone(),
             skipped: Vec::new(),
             waiting: Vec::new(),
+            room: MAX_CHANGE_BYTES,
         }
     }
 
@@ -566,6 +571,24 @@ pub(crate) fn check_condition(database: &Database, condition: &Filter) -> Result
             Err(Error::WrongKind)
         }
         _ => Ok(()),
+    }
+}
+
+#[derive(Default)]
+struct Triggered(HashMap<Trigger, Rc<[Automation]>>);
+
+impl Triggered {
+    fn by<S: Store>(
+        &mut self,
+        workspace: &mut Workspace<S>,
+        trigger: &Trigger,
+    ) -> Rc<[Automation]> {
+        if let Some(known) = self.0.get(trigger) {
+            return known.clone();
+        }
+        let automations: Rc<[Automation]> = workspace.triggered(trigger).into();
+        self.0.insert(trigger.clone(), automations.clone());
+        automations
     }
 }
 
@@ -1113,13 +1136,15 @@ impl<S: Store> Workspace<S> {
     }
 
     pub(crate) fn stays_quiet(&mut self, actor: &Actor, fired: &[(Trigger, RowId)]) -> bool {
-        !starts_automations(actor)
-            && fired.iter().any(|(trigger, row)| {
-                self.triggered(trigger).iter().any(|automation| {
+        !starts_automations(actor) && {
+            let mut known = Triggered::default();
+            fired.iter().any(|(trigger, row)| {
+                known.by(self, trigger).iter().any(|automation| {
                     self.broken_condition(automation) == Ok(None)
                         && self.meets(&automation.setup, row) == Ok(true)
                 })
             })
+        }
     }
 
     pub(crate) fn run_fired(
@@ -1142,29 +1167,35 @@ impl<S: Store> Workspace<S> {
         if !person {
             return ran;
         }
+        let mut known = Triggered::default();
         for (trigger, row) in fired {
-            ran.extend(self.run_triggered(trigger, row, Some(cause)));
+            let automations = known.by(self, trigger);
+            let here = self.run_triggered(&automations, row, Some(cause));
+            if !here.is_empty() {
+                known = Triggered::default();
+            }
+            ran.extend(here);
         }
         ran
     }
 
     fn run_triggered(
         &mut self,
-        trigger: &Trigger,
+        automations: &[Automation],
         row: &RowId,
         cause: Option<&ActionId>,
     ) -> Vec<Ran> {
         let mut ran = Vec::new();
-        for automation in self.triggered(trigger) {
-            let top = self.broken_condition(&automation);
-            if let Some(stopped) = self.stopped(&automation, cause, top) {
+        for automation in automations {
+            let top = self.broken_condition(automation);
+            if let Some(stopped) = self.stopped(automation, cause, top) {
                 ran.push(stopped);
                 continue;
             }
             match self.meets(&automation.setup, row) {
-                Ok(true) => ran.extend(self.run(&automation, row, cause.cloned(), false)),
+                Ok(true) => ran.extend(self.run(automation, row, cause.cloned(), false)),
                 Ok(false) => {}
-                Err(error) => ran.push(failed(&automation, error)),
+                Err(error) => ran.push(failed(automation, error)),
             }
         }
         ran
@@ -1272,7 +1303,8 @@ impl<S: Store> Workspace<S> {
         index.cells(row).ok_or(Error::NotFound)?;
         self.refuse_withheld(table, row)?;
         let trigger = Trigger::Clicked(table.clone(), field.clone());
-        Ok(self.run_triggered(&trigger, row, None))
+        let automations = self.triggered(&trigger);
+        Ok(self.run_triggered(&automations, row, None))
     }
 
     pub fn test(&mut self, actor: &Actor, automation: &AutomationId) -> Result<Ran, Error> {
@@ -1471,6 +1503,7 @@ impl<S: Store> Workspace<S> {
             open,
             skipped,
             waiting,
+            room,
         } = run;
         let (table, row) = (table.clone(), *row);
         let role = Permission::Role(automation.role.clone());
@@ -1540,7 +1573,11 @@ impl<S: Store> Workspace<S> {
                         let value = match input {
                             CellInput::Value(value) => value,
                             CellInput::Trigger(from) => {
-                                triggering.get(from.as_str()).unwrap_or(&Cell::Empty)
+                                let copied = triggering.get(from.as_str());
+                                if let Some(Cell::Text(text)) = copied {
+                                    spend(room, text)?;
+                                }
+                                copied.unwrap_or(&Cell::Empty)
                             }
                             CellInput::TriggerRow => {
                                 self.check_links(to, field, &table)?;
@@ -1596,6 +1633,7 @@ impl<S: Store> Workspace<S> {
                                 Some(Cell::Text(text)) if !text.is_empty() => Some(text.as_str()),
                                 _ => None,
                             });
+                    spend(room, title.unwrap_or_default())?;
                     let mut written =
                         self.create_page_from(area, parent.as_ref(), template, title, None)?;
                     self.mark_row_pages(&mut written)?;
@@ -1612,7 +1650,7 @@ impl<S: Store> Workspace<S> {
                     made.push((create, written));
                 }
                 Step::Notify { message } => {
-                    notices.push(self.render(&role, &table, row, message)?);
+                    notices.push(self.render(&role, &table, row, message, room)?);
                     last.notified += 1;
                 }
                 Step::Assign(assign) => {
@@ -1756,6 +1794,7 @@ impl<S: Store> Workspace<S> {
         table: &BlockId,
         row: &RowId,
         message: &str,
+        room: &mut usize,
     ) -> Result<String, Error> {
         let mut values: HashMap<_, _> = tokens(message).map(|id| (id, String::new())).collect();
         if values.is_empty() {
@@ -1773,6 +1812,9 @@ impl<S: Store> Workspace<S> {
                 true => "hidden".to_owned(),
                 false => field_text(field, &shown),
             };
+        }
+        for token in tokens(message) {
+            spend(room, values.get(token).map_or("", String::as_str))?;
         }
         Ok(fill(message, |id| {
             values.get(id).cloned().unwrap_or_default()
@@ -1812,6 +1854,14 @@ fn joined(mut ran: Vec<Ran>) -> Ran {
         last.changed.extend(earlier.changed);
     }
     last
+}
+
+fn spend(room: &mut usize, text: &str) -> Result<(), Error> {
+    *room = room.checked_sub(text.len()).ok_or(Error::Limit(Limit {
+        name: "MAX_CHANGE_BYTES",
+        value: MAX_CHANGE_BYTES,
+    }))?;
+    Ok(())
 }
 
 fn starts_automations(actor: &Actor) -> bool {

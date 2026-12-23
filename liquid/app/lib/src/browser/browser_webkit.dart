@@ -9,6 +9,7 @@ import 'browser_engine.dart';
 import 'browser_failure.dart';
 import 'browser_pick.dart';
 import 'browser_pick_script.dart';
+import 'keep_download.dart';
 
 BrowserEngine webKitBrowserEngine(BrowserReport report, String profile) =>
     WebKitBrowserEngine(report, profile);
@@ -229,13 +230,7 @@ class WebKitBrowserEngine._(
         'file': final String file,
         'name': final String name,
       }:
-        try {
-          return BrowserSaved(
-            await browserKeepDownload(file: file, name: name),
-          );
-        } on Object catch (error) {
-          return BrowserSaveFailed(browserDownloadName(name: name), '$error');
-        }
+        return keepDownload(file, browserDownloadName(name: name));
       default:
         return null;
     }

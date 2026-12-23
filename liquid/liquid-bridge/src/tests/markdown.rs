@@ -99,6 +99,23 @@ fn records_sent_over_an_import_limit_are_refused_naming_it_and_keep_no_image() {
             (rest, picture),
         ]
     };
+    let deep = |folders: usize| {
+        let path = |file: usize| format!("{file}/{}a.md", "b/".repeat(folders));
+        let header = move |file| json!({"kind": "markdown", "path": path(file), "bytes": 0});
+        (0..11)
+            .map(move |file| (header(file), ""))
+            .collect::<Vec<_>>()
+    };
+    let from = format!("{}.md", "a".repeat(4_000));
+    let many: String = (0..2_200).map(|n| format!("![]({n}.png)\n")).collect();
+    let asking = vec![
+        (
+            json!({"kind": "markdown", "path": from, "bytes": many.len()}),
+            many.as_str(),
+        ),
+        (json!({"kind": "end"}), ""),
+        (json!({"kind": "end"}), ""),
+    ];
     let probe = Space::new("markdown-limits-probe");
     let small = probe.add_bytes(picture.into()).unwrap();
     let files = MAX_IMPORT_FILES as u64;
@@ -115,6 +132,24 @@ fn records_sent_over_an_import_limit_are_refused_naming_it_and_keep_no_image() {
             MAX_IMPORT_IMAGES,
             MAX_IMPORT_TEXT,
             "Liquid imports at most 64 MiB of Markdown at once (MAX_IMPORT_TEXT).",
+        ),
+        (
+            deep(2_044),
+            MAX_IMPORT_IMAGES,
+            20_000,
+            "Liquid imports at most 20000 Pages at once, folders included (MAX_IMPORT_PAGES).",
+        ),
+        (
+            deep(2_050),
+            MAX_IMPORT_IMAGES,
+            4_096,
+            "A path in an import has at most 4096 bytes (MAX_IMPORT_PATH).",
+        ),
+        (
+            asking,
+            MAX_IMPORT_IMAGES,
+            8 << 20,
+            "These Markdown files name more images than Liquid can ask for at once (MAX_RESPONSE_BYTES).",
         ),
         (
             first(image("b.png", MAX_IMPORT_IMAGE + 1)),

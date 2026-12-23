@@ -1013,6 +1013,7 @@ fn every_way_back_to_the_field_finds_its_numbers_and_a_prefix_of_its_own() {
                 place: Place::First,
                 group: None,
                 from: None,
+                sub: None,
             };
             from_elsewhere(&mut t.w, moved);
             if taken {
@@ -1047,6 +1048,7 @@ fn numbers_start_over_only_when_the_field_was_undone() {
         place: Place::First,
         group: None,
         from: None,
+        sub: None,
     };
     apply(&mut t.w, moved.clone()).unwrap();
     give_ids(&mut t.w, &t.table, "APP");
@@ -1097,10 +1099,10 @@ fn an_id_narrows_a_group_under_any_way_to_write_it() {
     set_prefix(&mut t.w, &t.table, &field, "APP");
     let mut within = |matches: Match| {
         let query = liquid_core::RowQuery {
-            within: Some(Filter {
+            within: vec![Filter {
                 field: field.clone(),
                 matches,
-            }),
+            }],
             ..all()
         };
         let rows = t.w.rows(&t.table, &query).unwrap().rows;
@@ -1229,6 +1231,7 @@ impl Model {
                 place: Place::First,
                 group: None,
                 from: None,
+                sub: None,
             }),
             6 => row(dice).map(|row| Mutation::RemoveRow { block, row }),
             7 => id.map(|field| Mutation::RemoveField {

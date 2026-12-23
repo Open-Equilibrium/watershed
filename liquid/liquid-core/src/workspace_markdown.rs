@@ -232,6 +232,7 @@ struct Node {
 
 fn tree(files: &[MarkdownFile]) -> BTreeMap<String, Node> {
     let mut nodes = BTreeMap::new();
+    let mut counts: HashMap<String, usize> = HashMap::new();
     for (index, file) in files.iter().enumerate() {
         let key = key(&file.path);
         let mut parts: Vec<&str> = key.split('/').collect();
@@ -248,12 +249,12 @@ fn tree(files: &[MarkdownFile]) -> BTreeMap<String, Node> {
             });
         }
         let mut free = key.clone();
-        let mut count = 1;
+        let count = counts.entry(key.clone()).or_insert(1);
         while nodes
             .get(&free)
             .is_some_and(|node: &Node| node.file.is_some())
         {
-            count += 1;
+            *count += 1;
             free = format!("{key} {count}");
         }
         let node = nodes.entry(free).or_insert_with(|| Node {
@@ -391,7 +392,7 @@ impl<S: Store> Workspace<S> {
                     self.write_lines(page, &mut after, &mut lines, &mut import.written)?;
                     continue;
                 }
-                Item::Code { language, text } => {
+                Item::Code { language, text, .. } => {
                     self.write_lines(page, &mut after, &mut lines, &mut import.written)?;
                     let (block, view) =
                         self.text_block(page, after.as_ref(), Some(&language), &text)?;
@@ -846,6 +847,7 @@ impl<S: Store> Workspace<S> {
                     items.push(Item::Code {
                         language: code.language,
                         text: code.text,
+                        closed: true,
                     });
                 }
             }
@@ -934,7 +936,7 @@ impl<S: Store> Workspace<S> {
             sorts: Vec::new(),
             filters: Vec::new(),
             unit: crate::GroupUnit::default(),
-            within: None,
+            within: Vec::new(),
             start: 0,
             limit: usize::MAX,
             search: None,
@@ -978,7 +980,7 @@ impl<S: Store> Workspace<S> {
             sorts: Vec::new(),
             filters: Vec::new(),
             unit: crate::GroupUnit::default(),
-            within: None,
+            within: Vec::new(),
             start: 0,
             limit: usize::MAX,
             search: None,

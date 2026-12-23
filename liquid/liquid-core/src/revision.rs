@@ -186,8 +186,8 @@ pub(crate) fn quoted(name: &str) -> String {
 fn purged_title(kind: &str) -> &'static str {
     match kind {
         "EditText" | "AddSection" | "EditSection" | "BreakSection" | "JoinSection" => "Edited text",
-        "SetCell" | "SetCells" | "ChangeValues" | "AddRow" | "RemoveRow" | "MoveRow"
-        | "AddViewRow" | "MoveViewRow" => "Changed rows",
+        "SetCell" | "SetCells" | "SetRows" | "ChangeValues" | "AddRow" | "AddRows"
+        | "RemoveRow" | "RemoveRows" | "MoveRow" | "AddViewRow" | "MoveViewRow" => "Changed rows",
         "AddSource"
         | "RenameSource"
         | "RemoveSource"
@@ -791,6 +791,9 @@ impl<S: Store> Workspace<S> {
                 | Mutation::SetTabFilter { page: on, .. }
                 | Mutation::SetTabTotal { page: on, .. }
                 | Mutation::SetTabFolded { page: on, .. }
+                | Mutation::SetTabSubGroup { page: on, .. }
+                | Mutation::SetTabSubFolded { page: on, .. }
+                | Mutation::SetTabLimit { page: on, .. }
                 | Mutation::MoveTab { page: on, .. }
                 | Mutation::RemoveTab { page: on, .. }
                 | Mutation::RenameView { page: on, .. }
@@ -860,6 +863,16 @@ impl<S: Store> Workspace<S> {
                 }
                 Mutation::RemoveRow { block, .. } => {
                     format!("Deleted a row of {}", table(self, block))
+                }
+                Mutation::AddRows { block, rows } => {
+                    format!("Added {} rows to {}", rows.len(), table(self, block))
+                }
+                Mutation::SetRows { block, sets } => {
+                    let rows: usize = sets.iter().map(|(rows, _)| rows.len()).sum();
+                    format!("Changed {rows} rows of {}", table(self, block))
+                }
+                Mutation::RemoveRows { block, rows } => {
+                    format!("Deleted {} rows of {}", rows.len(), table(self, block))
                 }
                 Mutation::MoveRow { block, .. } | Mutation::MoveViewRow { block, .. } => {
                     format!("Moved a row of {}", table(self, block))
@@ -1036,12 +1049,14 @@ impl<S: Store> Workspace<S> {
         }
         match &action.operation {
             Operation::Mutation(mutation) => {
-                if let Some((table, row)) = mutation.row() {
-                    return Ok(*table == own.table && *row == own.row);
+                if let Some((table, rows)) = mutation.rows() {
+                    return Ok(*table == own.table && rows.contains(&&own.row));
                 }
                 if matches!(
                     mutation,
-                    Mutation::AddRow { .. } | Mutation::AddViewRow { .. }
+                    Mutation::AddRow { .. }
+                        | Mutation::AddRows { .. }
+                        | Mutation::AddViewRow { .. }
                 ) {
                     return self.adds_row(action, &own.table, &own.row);
                 }
@@ -1319,8 +1334,9 @@ impl<S: Store> Workspace<S> {
     ) -> Result<Vec<IndexWrite>, Error> {
         let mut index = self.row_writes(table, Some(rows))?;
         if named {
+            let changed = rows.iter().cloned().collect();
             for linker in self.link_dependents(table)? {
-                let linking = self.linking_rows(&linker, table, Some(rows))?;
+                let linking = self.linking_rows(&linker, table, Some(&changed))?;
                 index.extend(self.row_writes(&linker, Some(&linking))?);
             }
         }
