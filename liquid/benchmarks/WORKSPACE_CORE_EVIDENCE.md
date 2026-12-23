@@ -53,6 +53,8 @@ Typing in the app, on 2026-12-23, runs of 300 keystrokes in one session, profile
 | `4265f761b` | 16.8 / 16.8 | 17.7 / 18.3 | 18.1 / 19.4 | 0.32 / 0.51 and 0.35 / 0.64 |
 | `3626cb718` | 16.9 / 16.8 | 17.6 / 17.7 | 17.7 / 18.1 | 0.27 / 0.46 and 0.30 / 0.67 |
 
+After the merge of its base `0c744b659`, one run each that day, load average 8 to 10: median, p95 and max 16.8, 17.6 and 18.1 ms at `290379adc`; 16.9, 17.6 and 18.8 ms at `0c744b659`.
+
 The median of 2.1 ms below was measured with the display off, so compare it with neither. That the display explains the difference is likely but not tested; p99 and maximum agree.
 
 Typing in the app, on 2026-12-22 at `1f8b5f172`, **display off**, one run of 300 keystrokes, profile build, load average about 15: a keystroke's frame was built after a median 2.1 ms, p99 18.2 ms and max 19.6 ms; frames waited a median 0.21 ms after their vsync, p95 0.65 ms; rasterizing took a median 0.41 ms, p99 0.62 ms and max 1.3 ms over 849 frames.
