@@ -248,7 +248,6 @@ void _search() {
       final state = SessionState(host);
       await state.loadStart();
       final core = CoreWorkspace();
-      addTearDown(core.dispose);
       final workspace = WorkspaceState(core.bridge);
       addTearDown(workspace.dispose);
       workspace.open.value = await workspace.start(show: true);
@@ -312,6 +311,7 @@ void _search() {
         if (!read.isCompleted) read.complete();
       }
     }
+    kit.core.deferredKinds = {};
     await tester.pumpAndSettle();
   }
 
