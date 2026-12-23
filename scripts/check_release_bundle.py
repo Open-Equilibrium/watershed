@@ -3,7 +3,8 @@ import sys
 from pathlib import Path
 
 BRIDGE = b"frb_get_rust_content_hash"
-TEST_ENTRY = (b"liquid_test_", b"liquid-bridge/src/harness")
+TEST_ENTRY = (b"liquid_test_", b"liquid-bridge/src/harness", b"liquid-bridge\\src\\harness")
+NATIVE = (b"\x7fELF", b"MZ", b"\xca\xfe\xba\xbe", b"\xca\xfe\xba\xbf", b"\xcf\xfa\xed\xfe", b"\xce\xfa\xed\xfe")
 
 
 def found(path, needles):
@@ -14,9 +15,14 @@ def found(path, needles):
             return [needle for needle in needles if content.find(needle) >= 0]
 
 
+def native(path):
+    with path.open("rb") as file:
+        return file.read(4).startswith(NATIVE)
+
+
 def problems(bundle):
     files = [path for path in sorted(bundle.rglob("*")) if path.is_file() and not path.is_symlink()]
-    if not any(found(path, [BRIDGE]) for path in files):
+    if not any(native(path) and found(path, [BRIDGE]) for path in files):
         return [f"{bundle} holds no Liquid bridge library"]
     return [f"{path} holds the test entry: {needle.decode()}"
             for path in files for needle in found(path, TEST_ENTRY)]
