@@ -413,7 +413,11 @@ class const ActionDialog({
     if (main == null ||
         event is! KeyDownEvent ||
         event.logicalKey != .enter ||
-        (field == null ? inTextField(focus) : field.maxLines != 1)) {
+        (field == null
+            ? inTextField(focus) ||
+                  focus != null &&
+                      Actions.maybeFind<ActivateIntent>(focus) != null
+            : field.maxLines != 1)) {
       return .ignored;
     }
     main();
