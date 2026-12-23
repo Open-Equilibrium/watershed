@@ -2,6 +2,7 @@ use std::collections::HashMap;
 use std::ops::{Deref, DerefMut};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread::JoinHandle;
+use std::time::{Duration, Instant};
 
 use liquid_core::{
     Actor, AppCall, Applied, BlockId, Changed, Error, Mutation, Origin, Permission, Ran, Request,
@@ -21,6 +22,8 @@ use crate::tidy::Waker;
 pub(crate) const STOPPED: &str =
     "the Workspace stopped after an internal error; quit and reopen Liquid";
 
+const RETRY: Duration = Duration::from_secs(1);
+
 pub(crate) const READ_ONLY: &str = "a version is read-only";
 
 pub(crate) struct Inner {
@@ -32,12 +35,19 @@ pub(crate) struct Inner {
     pub(crate) view_owner: HashMap<i64, BlockId>,
     pub(crate) tidy: Option<Waker>,
     pub(crate) typing: Option<Waker>,
+    typing_tried: Option<Instant>,
+    typing_told: bool,
+    pub(crate) unsaved: Option<String>,
     _lock: Option<SessionLock>,
 }
 
 impl Inner {
     pub(crate) fn new(workspace: Workspace<Replica>, lock: Option<SessionLock>) -> Self {
+        let unsaved = workspace.typing_held().cloned().map(message);
         Self {
+            typing_tried: None,
+            typing_told: unsaved.is_some(),
+            unsaved,
             workspace,
             subscriptions: Subscriptions::default(),
             runner: false,
@@ -54,12 +64,41 @@ impl Inner {
         Actor::Person(self.workspace.owner().clone())
     }
 
-    pub(crate) fn finish_typing(&mut self) -> Result<(), String> {
-        let changed = self.workspace.finish_typing().map_err(message)?;
-        if !changed.is_empty() {
-            self.notify(&changed);
+    pub(crate) fn finish_typing(&mut self) -> Result<(), Error> {
+        let finished = self.workspace.finish_typing();
+        self.typing_tried = finished.is_err().then(Instant::now);
+        match finished {
+            Ok(changed) => {
+                (self.typing_told, self.unsaved) = (false, None);
+                self.tell(&changed);
+                Ok(())
+            }
+            Err(error) => {
+                self.tell_held();
+                Err(error)
+            }
         }
-        Ok(())
+    }
+
+    fn tell_held(&mut self) {
+        if let Some(why) = self.workspace.typing_held().cloned()
+            && !std::mem::replace(&mut self.typing_told, true)
+        {
+            self.unsaved = Some(message(why));
+            self.notify(&[Changed::Workspace]);
+        }
+    }
+
+    pub(crate) fn try_finish_typing(&mut self) {
+        if self.typing_tried.is_none_or(|at| at.elapsed() >= RETRY) {
+            self.finish_typing().ok();
+        }
+    }
+
+    fn tell(&mut self, changed: &[Changed]) {
+        if !changed.is_empty() {
+            self.notify(changed);
+        }
     }
 
     pub(crate) fn owner_call(&self) -> AppCall {
@@ -71,8 +110,12 @@ impl Inner {
     }
 
     pub(crate) fn settle<T: Settles>(&mut self, outcome: Result<T, Error>) -> Result<T, Error> {
-        if let Ok(done) = &outcome {
-            self.notify(&done.changes());
+        let ended = self.workspace.take_ended();
+        self.tell(&ended);
+        match &outcome {
+            Ok(done) => self.notify(&done.changes()),
+            Err(error) if self.workspace.typing_held() == Some(error) => self.unsaved = None,
+            Err(_) => {}
         }
         self.release_unfollowed();
         outcome
@@ -115,7 +158,7 @@ pub(crate) fn locked<T>(shared: &Mutex<T>) -> MutexGuard<'_, T> {
 
 pub(crate) fn state_of(shared: &Arc<Mutex<Inner>>) -> Result<State<'_>, String> {
     let mut state = open_state(shared)?;
-    state.finish_typing()?;
+    state.try_finish_typing();
     Ok(state)
 }
 
@@ -170,7 +213,9 @@ impl LiquidWorkspace {
         if self.read_only {
             return Err(Error::Refused(READ_ONLY.into()));
         }
-        self.state().map_err(Error::Storage)
+        let mut state = open_state(&self.inner).map_err(Error::Storage)?;
+        state.finish_typing().ok();
+        Ok(state)
     }
 
     pub(crate) fn ask<T>(
@@ -247,11 +292,13 @@ impl LiquidWorkspace {
             mutation,
         };
         let applied = inner.workspace.type_into(request);
-        if resting
-            && inner.workspace.typing_rests_in().is_some()
-            && let Some(waker) = &inner.typing
-        {
-            let _ = waker.send(());
+        inner.tell_held();
+        match &inner.typing {
+            Some(waker) if resting && inner.workspace.typing_rests_in().is_some() => {
+                let _ = waker.send(());
+            }
+            Some(_) => {}
+            None => drop(inner.finish_typing()),
         }
         inner.settle(applied)
     }

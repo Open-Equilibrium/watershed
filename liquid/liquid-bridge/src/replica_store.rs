@@ -8,10 +8,23 @@ pub(crate) enum Replica {
     Disk(Sqlite),
     Version(Box<MemoryStore>),
     Closed,
+    #[cfg(test)]
+    Failing(Sqlite, std::sync::Arc<std::sync::atomic::AtomicBool>),
 }
 
 fn closed() -> Error {
     Error::Storage("the Liquid replica is closed".into())
+}
+
+#[cfg(test)]
+fn full_or<T>(
+    full: &std::sync::atomic::AtomicBool,
+    write: impl FnOnce() -> Result<T, Error>,
+) -> Result<T, Error> {
+    if full.load(std::sync::atomic::Ordering::SeqCst) {
+        return Err(Error::Storage("the disk is full".into()));
+    }
+    write()
 }
 
 macro_rules! each {
@@ -20,6 +33,8 @@ macro_rules! each {
             Replica::Disk($store) => $call,
             Replica::Version($store) => $call,
             Replica::Closed => Err(closed()),
+            #[cfg(test)]
+            Replica::Failing($store, _) => $call,
         }
     };
 }
@@ -32,6 +47,8 @@ impl Store for Replica {
     fn commit(&mut self, commit: &Commit<'_>) -> Result<(), Error> {
         match self {
             Self::Disk(store) => store.commit(commit),
+            #[cfg(test)]
+            Self::Failing(store, full) => full_or(full, || store.commit(commit)),
             Self::Version(_) => Err(Error::NotAllowed),
             Self::Closed => Err(closed()),
         }
@@ -44,6 +61,8 @@ impl Store for Replica {
     fn migrate(&mut self, writes: &[Write]) -> Result<(), Error> {
         match self {
             Self::Disk(store) => store.migrate(writes),
+            #[cfg(test)]
+            Self::Failing(store, full) => full_or(full, || store.migrate(writes)),
             Self::Version(_) => Err(Error::NotAllowed),
             Self::Closed => Err(closed()),
         }
@@ -57,6 +76,8 @@ impl Store for Replica {
     ) -> Result<bool, Error> {
         match self {
             Self::Disk(store) => store.replace(document, chunks, snapshot),
+            #[cfg(test)]
+            Self::Failing(store, _) => store.replace(document, chunks, snapshot),
             Self::Version(_) => Ok(false),
             Self::Closed => Err(closed()),
         }
@@ -69,6 +90,8 @@ impl Store for Replica {
     fn tidy(&mut self) -> Result<bool, Error> {
         match self {
             Self::Disk(store) => store.tidy(),
+            #[cfg(test)]
+            Self::Failing(store, _) => store.tidy(),
             Self::Version(_) => Ok(false),
             Self::Closed => Err(closed()),
         }

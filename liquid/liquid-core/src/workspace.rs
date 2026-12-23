@@ -14,7 +14,7 @@ use crate::order::Order;
 use crate::review::Reviewed;
 use crate::root_map;
 use crate::store::{Store, Write};
-use crate::typing::Typing;
+use crate::typing::{Held, Typing};
 use crate::{
     Action, ActionId, Actor, AreaId, BlockId, Changed, Created, Document, Error, INDEX_VERSION,
     IndexWrite, Operation, Origin, PageId, Permission, PersonId, RowId, SourceId, database,
@@ -54,6 +54,8 @@ pub struct Workspace<S: Store> {
     pub(crate) told: HashSet<ActionId>,
     pub(crate) pending: Vec<Write>,
     pub(crate) typing: Option<Typing>,
+    pub(crate) held: Option<Held>,
+    pub(crate) ended: Vec<Changed>,
     pub(crate) reviewed: Reviewed,
     resting_bytes: usize,
     pub(crate) uses: u64,
@@ -259,6 +261,8 @@ impl<S: Store> Workspace<S> {
             told: HashSet::new(),
             pending: Vec::new(),
             typing: None,
+            held: None,
+            ended: Vec::new(),
             reviewed: Reviewed::default(),
             resting_bytes: RESTING_BYTES,
             uses: 0,
@@ -272,8 +276,7 @@ impl<S: Store> Workspace<S> {
         let owner = model::string(this.doc(&Document::Workspace)?, &ROOT, OWNER)
             .ok_or_else(|| Error::Document("the Workspace document names no owner".into()))?;
         this.owner = PersonId::new(owner);
-        this.resume_typing().ok();
-        this.scanning(Self::ensure_index).ok();
+        this.resume_typing();
         this.drop_hostless_agent_grants().ok();
         this.deny_hostless_proposals().ok();
         Ok(this)
@@ -305,6 +308,8 @@ impl<S: Store> Workspace<S> {
     pub fn replace_store(&mut self, store: S) -> S {
         self.docs.clear();
         self.typing = None;
+        self.held = None;
+        self.ended.clear();
         self.joined.clear();
         self.reviewed = Reviewed::default();
         std::mem::replace(&mut self.store, store)
@@ -486,6 +491,7 @@ impl<S: Store> Workspace<S> {
             };
             loaded.added = root_map::complete(&mut loaded.doc, root_map::names(document))?;
             self.docs.insert(document.clone(), loaded);
+            self.show_draft(document);
         }
         self.uses += 1;
         let loaded = self.docs.get_mut(document).expect("loaded above");

@@ -3,13 +3,14 @@ use std::time::Duration;
 use automerge::transaction::Transactable;
 use serde::{Deserialize, Serialize};
 
+use crate::role::{Protection, Scope};
 use crate::section::SectionEdit;
 use crate::store::{KeptKind, Store, Write};
-use crate::workspace::{Workspace, Written};
+use crate::workspace::{Loaded, Workspace, Written};
 use crate::workspace_commit::{Stamp, Turn};
 use crate::{
-    ActionId, Applied, BlockId, Changed, Created, Document, Error, Left, Mutation, Origin, PageId,
-    Permission, Request, TextMark, clock,
+    Action, ActionId, Applied, AreaId, BlockId, Changed, Created, Document, Error, Left, Mutation,
+    Operation, Origin, PageId, Permission, Request, TextMark, clock,
 };
 
 const REST_MS: i64 = 1_000;
@@ -26,8 +27,12 @@ pub(crate) struct Typing {
     edits: Vec<SectionEdit>,
     pub(crate) began: i64,
     pub(crate) last: i64,
-    #[serde(skip)]
-    failed: bool,
+}
+
+#[derive(Debug)]
+pub(crate) struct Held {
+    why: Error,
+    area: Option<AreaId>,
 }
 
 fn units(text: &str) -> usize {
@@ -137,12 +142,28 @@ impl Typing {
             edits: Vec::new(),
             began: now,
             last: now,
-            failed: false,
         };
         for edit in edits {
             typing.add(edit);
         }
         Ok(typing.fits().then_some(typing))
+    }
+
+    fn unread(draft: &str) -> Result<Self, Error> {
+        let now = clock::now_ms();
+        let text = SectionEdit::Splice {
+            at: 1,
+            delete: 0,
+            insert: draft.to_owned(),
+        };
+        Ok(Self {
+            id: ActionId::new()?,
+            page: PageId::stored(""),
+            block: BlockId::stored(""),
+            edits: vec![text],
+            began: now,
+            last: now,
+        })
     }
 
     fn add(&mut self, edit: &SectionEdit) {
@@ -161,8 +182,7 @@ impl Typing {
 
     fn joined(&self, next: &Self, edits: &[SectionEdit]) -> Option<Self> {
         let rested = next.last - self.last;
-        if self.failed
-            || (&self.page, &self.block) != (&next.page, &next.block)
+        if (&self.page, &self.block) != (&next.page, &next.block)
             || !(0..=REST_MS).contains(&rested)
             || next.last - self.began >= LONGEST_MS
         {
@@ -181,12 +201,26 @@ impl Typing {
     }
 
     fn text(&self) -> String {
-        let inserted = |edit: &SectionEdit| match edit {
-            SectionEdit::Splice { insert, .. } => insert.clone(),
-            SectionEdit::Insert { text, .. } => text.clone(),
-            _ => String::new(),
-        };
-        self.edits.iter().map(inserted).collect()
+        let mut own: Vec<(usize, u16)> = Vec::new();
+        for edit in &self.edits {
+            let (at, delete, insert) = match edit {
+                SectionEdit::Splice { at, delete, insert } => (*at, *delete, insert),
+                SectionEdit::Insert { at, text, .. } => (*at, 0, text),
+                _ => continue,
+            };
+            let end = at.saturating_add(delete);
+            let added = units(insert);
+            own.retain(|(place, _)| !(at..end).contains(place));
+            for (place, _) in &mut own {
+                if *place >= end {
+                    *place = *place - delete + added;
+                }
+            }
+            own.extend((at..).zip(insert.encode_utf16()));
+            own.sort_unstable_by_key(|(place, _)| *place);
+        }
+        let units: Vec<u16> = own.into_iter().map(|(_, unit)| unit).collect();
+        String::from_utf16_lossy(&units)
     }
 }
 
@@ -212,34 +246,52 @@ impl<S: Store> Workspace<S> {
         let Some(next) = next else {
             return self.apply_apart(request);
         };
+        if self.held.is_some()
+            && let Err(why) = self.end_typing(None)
+        {
+            return match &self.typing {
+                Some(open) if open.page == next.page => Err(why),
+                _ => self.apply(request),
+            };
+        }
         let joined = self
             .typing
             .as_ref()
             .and_then(|open| open.joined(&next, edits));
-        let mut changed = Vec::new();
+        let mut kept = false;
         let typing = match joined {
             Some(joined) => joined,
             None => {
-                changed = self.finish_typing()?;
-                self.admit(&request.mutation)?;
-                if !self.takes_typing(&next.page)? {
-                    let mut applied = self.apply(request)?;
-                    applied.changed.extend(changed);
-                    return Ok(applied);
+                kept = matches!(self.follows(&next, &request.mutation), Ok(true));
+                self.end_typing(kept.then_some(&next))?;
+                if !kept {
+                    self.admit(&request.mutation)?;
+                    if !self.takes_typing(&next.page)? {
+                        return self.apply(request);
+                    }
                 }
                 next
             }
         };
-        if let Err(error) = self.write_key(&typing, edits) {
+        let written = self.write_key(&typing, edits).and_then(|()| match kept {
+            true => Ok(()),
+            false => self.store.migrate(&[keep(Some(typing.draft()))]),
+        });
+        if let Err(error) = written {
             self.untype(&typing.page);
-            if let Some(mut open) = self.typing.take_if(|open| !open.failed) {
-                let again = self.write_edit_section(&open.page, &open.block, &open.edits);
-                open.failed = again.is_err();
-                self.typing = Some(open);
+            if kept {
+                self.store.migrate(&[keep(None)])?;
+            }
+            if let Some(open) = &self.typing {
+                let (page, block, edits) =
+                    (open.page.clone(), open.block.clone(), open.edits.clone());
+                if let Err(error) = self.write_edit_section(&page, &block, &edits) {
+                    self.hold(error);
+                }
             }
             return Err(error);
         }
-        changed.push(Changed::Block(typing.page.clone(), typing.block.clone()));
+        let changed = vec![Changed::Block(typing.page.clone(), typing.block.clone())];
         let action = typing.id.clone();
         self.typing = Some(typing);
         Ok(Applied {
@@ -252,17 +304,32 @@ impl<S: Store> Workspace<S> {
     }
 
     fn apply_apart(&mut self, request: Request) -> Result<Applied, Error> {
-        let changed = self.finish_typing()?;
-        let mut applied = self.apply(request)?;
-        applied.changed.extend(changed);
-        Ok(applied)
+        self.end_typing(None).ok();
+        self.apply(request)
     }
 
     fn takes_typing(&mut self, page: &PageId) -> Result<bool, Error> {
         self.page_doc(page)?;
+        let typed = self.typing.as_ref().is_some_and(|open| open.page == *page);
         let loaded = self.docs.get(&Document::Page(page.clone()));
-        let room = self.page_bytes.saturating_sub(4 * MOST_BYTES);
-        Ok(loaded.is_some_and(|loaded| loaded.rests() && loaded.bytes <= room))
+        let room = self.page_bytes.saturating_sub(8 * MOST_BYTES);
+        Ok(loaded.is_some_and(|loaded| (typed || loaded.rests()) && loaded.bytes <= room))
+    }
+
+    fn follows(&mut self, next: &Typing, mutation: &Mutation) -> Result<bool, Error> {
+        let Some(open) = &self.typing else {
+            return Ok(false);
+        };
+        let elsewhere = open.page != next.page;
+        self.admit(mutation)?;
+        if !self.takes_typing(&next.page)? {
+            return Ok(false);
+        }
+        let written = self.write_key(next, &next.edits);
+        if elsewhere {
+            self.untype(&next.page);
+        }
+        written.map(|()| true)
     }
 
     fn write_key(&mut self, typing: &Typing, edits: &[SectionEdit]) -> Result<(), Error> {
@@ -271,7 +338,7 @@ impl<S: Store> Workspace<S> {
         if self.page_doc(&typing.page)?.pending_ops() == before {
             return Err(Error::NoChange);
         }
-        self.store.migrate(&[keep(Some(typing.draft()))])
+        Ok(())
     }
 
     fn untype(&mut self, page: &PageId) {
@@ -281,25 +348,125 @@ impl<S: Store> Workspace<S> {
     }
 
     pub fn typing_rests_in(&self) -> Option<Duration> {
-        let open = self.typing.as_ref().filter(|open| !open.failed)?;
+        let open = self.typing.as_ref().filter(|_| self.held.is_none())?;
+        let now = clock::now_ms();
+        if now < open.last {
+            return Some(Duration::ZERO);
+        }
         let until = (open.last + REST_MS).min(open.began + LONGEST_MS);
-        let left = (until - clock::now_ms()).clamp(0, REST_MS);
-        Some(Duration::from_millis(left.unsigned_abs()))
+        Some(Duration::from_millis((until - now).max(0).unsigned_abs()))
+    }
+
+    pub fn typing_held(&self) -> Option<&Error> {
+        self.held.as_ref().map(|held| &held.why)
+    }
+
+    pub fn take_ended(&mut self) -> Vec<Changed> {
+        std::mem::take(&mut self.ended)
     }
 
     pub fn finish_typing(&mut self) -> Result<Vec<Changed>, Error> {
-        let Some(mut typing) = self.typing.take() else {
-            return Ok(Vec::new());
-        };
-        self.record_typing(&typing).inspect_err(|_| {
-            typing.failed = true;
-            self.typing = Some(typing);
-        })
+        self.end_typing(None)?;
+        Ok(self.take_ended())
     }
 
-    fn record_typing(&mut self, typing: &Typing) -> Result<Vec<Changed>, Error> {
+    pub(crate) fn resume_typing(&mut self) {
+        self.hold(Error::NotFound);
+        self.end_typing(None).ok();
+        let open = self.typing.take();
+        if let Some(open) = &open {
+            self.close_page(&open.page);
+        }
+        self.scanning(Self::ensure_index).ok();
+        if let Some(open) = &open {
+            self.close_page(&open.page);
+        }
+        self.typing = open;
+    }
+
+    fn end_typing(&mut self, next: Option<&Typing>) -> Result<(), Error> {
+        let held = self.held.take().is_some();
+        if held && self.typing.is_none() {
+            match self.read_draft() {
+                Ok(draft) => self.typing = draft,
+                Err(error) => return Err(self.hold(error)),
+            }
+        }
+        if let Some(typing) = self.typing.take() {
+            if held {
+                self.close_page(&typing.page);
+            }
+            if let Err(error) = self.record_typing(&typing, next, held) {
+                self.typing = Some(typing);
+                return Err(self.hold(error));
+            }
+        }
+        Ok(())
+    }
+
+    fn hold(&mut self, error: Error) -> Error {
+        let page = self.typing.as_ref().map(|open| open.page.clone());
+        let area = page.and_then(|page| {
+            self.close_page(&page);
+            self.area_of(&page).ok()
+        });
+        self.held = Some(Held {
+            why: error.clone(),
+            area,
+        });
+        error
+    }
+
+    pub(crate) fn refused_by_draft<'a>(
+        &mut self,
+        operation: &Operation,
+        mut documents: impl Iterator<Item = &'a Document>,
+    ) -> Option<Error> {
+        let (held, open) = (self.held.as_ref()?, self.typing.as_ref()?);
+        let (why, area, page) = (held.why.clone(), held.area.clone(), open.page.clone());
+        let document = Document::Page(page.clone());
+        let moved = matches!(operation, Operation::Mutation(Mutation::MovePage { page: moved, .. }) if *moved == page);
+        let touched = moved || documents.any(|one| *one == document);
+        (touched || self.area_of(&page).ok() != area).then_some(why)
+    }
+
+    fn read_draft(&mut self) -> Result<Option<Typing>, Error> {
+        let draft = self.store.kept(KeptKind::Typing, DRAFT)?;
+        let read = |draft: String| match serde_json::from_str(&draft) {
+            Ok(typing) => Ok(typing),
+            Err(_) => Typing::unread(&draft),
+        };
+        draft.map(read).transpose()
+    }
+
+    pub(crate) fn show_draft(&mut self, document: &Document) {
+        let open = self.typing.as_ref().filter(|_| self.held.is_some());
+        let Some(open) = open.filter(|open| *document == Document::Page(open.page.clone())) else {
+            return;
+        };
+        let (page, block, edits) = (open.page.clone(), open.block.clone(), open.edits.clone());
+        if self.write_edit_section(&page, &block, &edits).is_err() {
+            self.untype(&page);
+        } else if let Some(loaded) = self.docs.get_mut(document) {
+            loaded.doc.commit();
+        }
+    }
+
+    fn record_typing(
+        &mut self,
+        typing: &Typing,
+        next: Option<&Typing>,
+        held: bool,
+    ) -> Result<(), Error> {
         self.untype(&typing.page);
-        self.pending.push(keep(None));
+        let overtaken = held
+            && self
+                .store
+                .history(None, 1)?
+                .iter()
+                .any(|newest| newest.at > typing.last);
+        let next = next.map(Typing::draft);
+        self.pending.push(keep(next.clone()));
         let turn = Turn {
             actor: crate::Actor::Person(self.owner().clone()),
             origin: Origin::Ui,
@@ -315,7 +482,11 @@ impl<S: Store> Workspace<S> {
         let stamp = Stamp {
             id: typing.id.clone(),
             began: typing.began,
-            at: typing.last,
+            at: if overtaken {
+                clock::now_ms()
+            } else {
+                typing.last
+            },
         };
         match self.commit_stamped(turn, Some(stamp)) {
             Ok(applied) => {
@@ -324,81 +495,108 @@ impl<S: Store> Workspace<S> {
                 if let Some(at) = changed.iter().position(|one| *one == told) {
                     changed.remove(at);
                 }
-                Ok(changed)
+                self.ended.extend(changed);
+                Ok(())
             }
             Err(error) => {
-                self.pending.clear();
+                self.rollback();
                 match error {
-                    Error::Storage(_) if self.page_doc(&typing.page).is_ok() => Err(error),
-                    _ => self.recover(&typing.text()),
+                    Error::Storage(_) | Error::Random => Err(error),
+                    _ => self.recover(typing, next),
                 }
             }
         }
     }
 
-    fn recover(&mut self, text: &str) -> Result<Vec<Changed>, Error> {
+    fn recover(&mut self, typing: &Typing, next: Option<String>) -> Result<(), Error> {
+        let text = typing.text();
         if text.is_empty() {
-            self.store.migrate(&[keep(None)])?;
-            return Ok(Vec::new());
+            return self.store.migrate(&[keep(next)]);
         }
-        let mut changed = Vec::new();
-        let mut done = |w: &mut Self, mutation| {
-            let applied = w.apply(Request {
-                actor: crate::Actor::Person(w.owner().clone()),
-                origin: Origin::Ui,
-                mutation,
-            })?;
-            changed.extend(applied.changed);
-            applied.created.ok_or(Error::NotFound)
-        };
-        let name = || RECOVERED.to_owned();
-        let area = match self.areas()?.into_iter().next() {
-            Some(area) => area.id,
-            None => match done(
-                self,
-                Mutation::CreateArea {
-                    id: None,
-                    name: name(),
-                },
-            )? {
-                Created::Area(area) => area,
-                _ => return Err(Error::NotFound),
-            },
-        };
-        let page = Mutation::CreatePage {
-            id: None,
-            area,
-            parent: None,
-            title: name(),
-            table: None,
-        };
-        let Created::Page(page) = done(self, page)? else {
-            return Err(Error::NotFound);
-        };
-        self.pending.push(keep(None));
-        let section = Mutation::AddSection {
-            id: None,
-            page,
-            after: None,
-            text: text.to_owned(),
-        };
-        let added = done(self, section);
-        self.pending.clear();
-        added?;
-        Ok(changed)
+        let recovered =
+            self.write_recovered(&typing.page, &text)
+                .and_then(|(mutation, written)| {
+                    let Some(Created::Page(page)) = &written.created else {
+                        return Err(Error::NotFound);
+                    };
+                    let mut index = self.index_writes(&mutation, &written, None)?;
+                    index.extend(self.page_text(page)?);
+                    self.pending.push(keep(next));
+                    let action = Action {
+                        id: ActionId::new()?,
+                        actor: crate::Actor::Person(self.owner().clone()),
+                        origin: Origin::Ui,
+                        permission: Permission::Owner,
+                        operation: Operation::Mutation(mutation),
+                        changes: Vec::new(),
+                        heads: Vec::new(),
+                        at: 0,
+                        began: None,
+                        approver: None,
+                        quiet: false,
+                    };
+                    self.record(action, &written.touched, Vec::new(), index)?;
+                    Ok(written.changed)
+                });
+        match recovered {
+            Ok(changed) => {
+                self.ended.extend(changed);
+                Ok(())
+            }
+            Err(error) => {
+                self.rollback();
+                Err(error)
+            }
+        }
     }
 
-    pub(crate) fn resume_typing(&mut self) -> Result<(), Error> {
-        let Some(draft) = self.store.kept(KeptKind::Typing, DRAFT)? else {
-            return Ok(());
-        };
-        match serde_json::from_str::<Typing>(&draft) {
-            Ok(mut typing) => {
-                typing.failed = true;
-                self.typing = Some(typing);
-                self.finish_typing().map(drop)
+    fn write_recovered(&mut self, from: &PageId, text: &str) -> Result<(Mutation, Written), Error> {
+        let mut written = Written::default();
+        let (area, held) = match self.rights_of(from) {
+            Ok(Some(rights)) => rights,
+            Err(Error::Storage(error)) => return Err(Error::Storage(error)),
+            _ => {
+                let area = AreaId::new()?;
+                written.absorb(self.write_create_area(RECOVERED, Some(&area))?);
+                self.begin(&mut written);
+                (area, Protection::owner_only())
             }
-            Err(_) => self.recover(&draft).map(drop),
+        };
+        let page = PageId::new()?;
+        written.absorb(self.write_create_page(&area, None, RECOVERED, Some(&page))?);
+        self.begin(&mut written);
+        let scope = Scope::Page(page.clone());
+        let rights = self.protect_as(&scope, &held);
+        written.absorb(rights.or_else(|_| self.set_protected(&scope, true))?);
+        written.touched.push(Document::Workspace);
+        written.absorb(self.write_add_section(&page, None, text, None)?);
+        written.touched.push(Document::Page(page.clone()));
+        written.created = Some(Created::Page(page.clone()));
+        let mutation = Mutation::CreatePage {
+            id: Some(page),
+            area,
+            parent: None,
+            title: RECOVERED.to_owned(),
+            table: None,
+        };
+        Ok((mutation, written))
+    }
+
+    fn rights_of(&mut self, page: &PageId) -> Result<Option<(AreaId, Protection)>, Error> {
+        let area = self.area_of(page)?;
+        if !self.areas()?.iter().any(|one| one.id == area) {
+            return Ok(None);
+        }
+        let held = match self.table_of_row_page(page)? {
+            Some(table) => self.table_protection(&table)?,
+            None => self.page_protection(&area, page)?,
+        };
+        Ok(Some((area, held)))
+    }
+
+    fn begin(&mut self, written: &mut Written) {
+        for (document, doc) in written.new.drain(..) {
+            self.docs.insert(document, Loaded::new(doc, 0));
         }
     }
 }

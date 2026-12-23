@@ -85,6 +85,8 @@ fn a_page_nothing_follows_leaves_memory_after_each_call() {
         .unwrap();
     let loaded = || space.is_loaded(&space.page_id());
     space.find(query!(Areas));
+    assert!(!loaded(), "after the end of typing");
+    space.make(mutation!(AddSection, page = &space.page, text = "Braga"));
     assert!(!loaded(), "after a write");
     let views = BridgeResource {
         page: Some(space.page.clone()),

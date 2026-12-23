@@ -209,7 +209,7 @@ impl LiquidWorkspace {
         Ok(Self::around(Inner::new(workspace, None), true))
     }
 
-    fn around(inner: Inner, read_only: bool) -> Self {
+    pub(crate) fn around(inner: Inner, read_only: bool) -> Self {
         let mut workspace = Self::shared(Arc::new(Mutex::new(inner)));
         workspace.read_only = read_only;
         workspace.owns_threads = true;

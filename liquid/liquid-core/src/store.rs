@@ -38,6 +38,17 @@ pub enum Write {
     },
 }
 
+impl Write {
+    pub(crate) fn document(&self) -> Option<&Document> {
+        match self {
+            Self::Append { document, .. }
+            | Self::Replace { document, .. }
+            | Self::Remove { document } => Some(document),
+            Self::Forget { .. } | Self::Remember { .. } | Self::Keep { .. } => None,
+        }
+    }
+}
+
 pub const MAX_KEPT_ROWS: usize = 100_000;
 pub const MAX_ARMED: usize = 10_000;
 

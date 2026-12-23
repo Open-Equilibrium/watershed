@@ -312,13 +312,27 @@ impl<S: Store> Workspace<S> {
         index: Vec<IndexWrite>,
         recorded: Recorded,
     ) -> Result<(), Error> {
-        debug_assert!(self.typing.is_none(), "typing is finished before a write");
+        debug_assert!(
+            self.typing.is_none() || self.held.is_some(),
+            "typing is finished before a write"
+        );
         self.changes += 1;
         if action.at == 0 {
             action.at = clock::now_ms();
         }
         for (document, doc) in new {
             self.docs.insert(document, Loaded::new(doc, 0));
+        }
+        let merged = recorded.merged.iter().map(|(document, ..)| document);
+        let written = recorded.writes.iter().filter_map(Write::document);
+        let named = touched.iter().chain(&recorded.dropped).chain(merged);
+        if let Some(error) = self.refused_by_draft(&action.operation, named.clone().chain(written))
+        {
+            self.rollback();
+            for document in named {
+                self.docs.remove(document);
+            }
+            return Err(error);
         }
         self.release_absent_apps();
         let message = header(&action);

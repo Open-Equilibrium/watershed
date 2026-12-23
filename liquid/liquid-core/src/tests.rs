@@ -101,6 +101,7 @@ struct Flaky {
     failing: bool,
     writes_left: Option<usize>,
     failing_once: bool,
+    read_fails_in: Option<usize>,
     index_failing: bool,
     indexed_failing: bool,
     history_failing: bool,
@@ -118,6 +119,18 @@ struct Flaky {
 }
 
 impl Flaky {
+    fn read(&mut self) -> Result<(), Error> {
+        let Some(left) = &mut self.read_fails_in else {
+            return Ok(());
+        };
+        if *left > 0 {
+            *left -= 1;
+            return Ok(());
+        }
+        self.read_fails_in = None;
+        Err(Error::Storage("a read failed".into()))
+    }
+
     fn write(&mut self) -> Result<(), Error> {
         if std::mem::take(&mut self.failing_once) {
             return Err(Error::Storage("disk busy".into()));
@@ -136,6 +149,7 @@ impl Flaky {
 impl Store for Flaky {
     fn chunks(&mut self, document: &Document) -> Result<Vec<Vec<u8>>, Error> {
         self.chunk_reads += 1;
+        self.read()?;
         let once = self.unreadable_once.take_if(|known| known == document);
         if once.is_some() || self.unreadable.as_ref() == Some(document) {
             return Err(Error::Storage("unreadable".into()));
@@ -297,6 +311,7 @@ impl Store for Flaky {
         if self.device_failing {
             return Err(Error::Storage("disk full".into()));
         }
+        self.read()?;
         self.inner.kept(kind, id)
     }
 

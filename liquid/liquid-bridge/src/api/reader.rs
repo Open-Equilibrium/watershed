@@ -52,7 +52,7 @@ impl BridgeReader {
         let mut inner = open_state(&shared)?;
         let typing = inner.workspace.typing_rests_in().is_some();
         if !(typing && matches!(*given, Given::Section(..))) {
-            inner.finish_typing()?;
+            inner.try_finish_typing();
         }
         let changes = inner.subscriptions.changes();
         let workspace = &mut inner.workspace;

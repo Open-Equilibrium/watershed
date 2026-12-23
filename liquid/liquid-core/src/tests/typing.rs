@@ -1,6 +1,8 @@
+use std::time::Duration;
+
 use super::*;
 use crate::SectionEdit::{Insert, Splice};
-use crate::{KeptKind, Operation, SectionEdit, TextMark};
+use crate::{Changed, KeptKind, Operation, SectionEdit, TextMark};
 
 fn owner() -> Actor {
     Actor::Person(PersonId::new("benni"))
@@ -130,15 +132,17 @@ fn a_stop_at_any_write_loses_and_doubles_no_key() {
     let texts = ["|", "a|", "ab|", "a|", "a🙂|", "ca🙂|", "cda🙂|"];
     let mut stops = 0;
     for crash in [true, false] {
-        for left in 0.. {
+        for left in 0..20 {
+            assert!(left < 19, "all six keys fit in so many writes");
             let mut desk = Desk::with("|");
             desk.w.store.writes_left = Some(left);
             let mut kept = 0;
             for edit in &edits {
-                if desk.key(edit.clone()).is_err() {
-                    break;
+                match desk.key(edit.clone()) {
+                    Ok(_) => kept += 1,
+                    Err(Error::Storage(_)) => break,
+                    Err(error) => panic!("{edit:?}: {error:?}"),
                 }
-                kept += 1;
             }
             let done = desk.w.finish_typing().is_ok() && kept == edits.len();
             stops += usize::from(!done);
@@ -160,7 +164,7 @@ fn a_stop_at_any_write_loses_and_doubles_no_key() {
             }
         }
     }
-    assert_eq!(stops, 16);
+    assert_eq!(stops, 14);
 }
 
 #[test]
@@ -183,31 +187,664 @@ fn an_end_that_failed_is_made_up_for_by_the_next_key() {
     assert_eq!((desk.text().as_str(), desk.typed().len()), ("abc", 2));
 }
 
-#[test]
-fn a_draft_whose_page_is_unreadable_comes_back_as_a_page_of_its_own() {
-    for spoiled in [true, false] {
-        let mut desk = Desk::with("");
-        desk.keys(1, "# kept *as is*");
-        let mut store = desk.w.into_store();
-        let document = Document::Page(desk.page.clone());
-        if spoiled {
-            store.inner.spoil(&document);
-        } else {
-            store.unreadable = Some(document);
+const LOST: &str = "# kept *as is*";
+const RECOVERED: &str = "Recovered text";
+
+fn pages(w: &mut Workspace<Flaky>) -> Vec<(AreaId, PageId, String)> {
+    let mut found = Vec::new();
+    for area in w.areas().unwrap() {
+        for page in w.pages(&area.id).unwrap_or_default() {
+            found.push((area.id.clone(), page.id, page.title));
         }
-        let mut w = Workspace::open(store).unwrap();
-        let area = w.areas().unwrap()[0].id.clone();
-        let pages = w.pages(&area).unwrap();
-        let found = pages.iter().find(|page| page.title == "Recovered text");
-        let page = found.unwrap().id.clone();
-        let shown = w.views(&page, 0, 10).unwrap();
-        let text = text_of(&mut w, &page, &shown[0].block).unwrap();
-        assert_eq!(text, "# kept *as is*");
-        assert_eq!(w.store.kept(KeptKind::Typing, "section").unwrap(), None);
-        let count = pages.len();
-        let mut w = Workspace::open(w.into_store()).unwrap();
-        assert_eq!(w.pages(&area).unwrap().len(), count);
     }
+    found
+}
+
+fn recovered(w: &mut Workspace<Flaky>) -> Vec<(AreaId, PageId, String)> {
+    let mut found = pages(w);
+    found.retain(|(_, _, title)| title == RECOVERED);
+    for (_, page, text) in &mut found {
+        let shown = w.views(page, 0, 10).unwrap();
+        let [view] = &shown[..] else {
+            panic!("{shown:?}")
+        };
+        *text = text_of(w, page, &view.block).unwrap();
+    }
+    found
+}
+
+fn keep_raw(store: &mut Flaky, value: &str) {
+    let raw = crate::Write::Keep {
+        kind: KeptKind::Typing,
+        id: "section".into(),
+        value: Some(value.into()),
+    };
+    store.inner.migrate(&[raw]).unwrap();
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Damage {
+    Page,
+    Area,
+    Draft,
+}
+
+fn readers(w: &mut Workspace<Flaky>, page: &PageId, agents: &[Actor]) -> Vec<bool> {
+    let may = |agent: &Actor| {
+        let permission = w.authority(agent).unwrap();
+        let scope = crate::role::Scope::Page(page.clone());
+        w.permission_allows(&permission, &scope).unwrap().read
+    };
+    agents.iter().map(may).collect()
+}
+
+#[test]
+fn a_draft_that_fits_nowhere_comes_back_where_only_readers_of_its_page_can_read() {
+    for damage in [Damage::Page, Damage::Area, Damage::Draft] {
+        for protected in [true, false] {
+            let mut desk = Desk::with("");
+            let shared = desk.w.areas().unwrap().remove(0).id;
+            let (private, page) = new_page(&mut desk.w);
+            (desk.block, _) = add_text(&mut desk.w, &page, None, "");
+            desk.page = page.clone();
+            let targets = [
+                crate::Target::Area(shared),
+                crate::Target::Area(private.clone()),
+                crate::Target::Page(page.clone()),
+                crate::Target::Workspace,
+            ];
+            let roles = targets.map(|target| commands::role(&mut desk.w, vec![target]));
+            if protected {
+                let guard = Mutation::ProtectPage {
+                    page: page.clone(),
+                    roles: vec![roles[2].clone()],
+                };
+                apply(&mut desk.w, guard).unwrap();
+            }
+            let agents =
+                roles.map(|role| commands::agent_in(&mut desk.w, role.as_str(), role.clone()));
+            let before = readers(&mut desk.w, &page, &agents);
+            assert_eq!(before, [false, true, true, true]);
+            desk.keys(1, LOST);
+            let mut store = desk.w.into_store();
+            match damage {
+                Damage::Page => store.inner.spoil(&Document::Page(page.clone())),
+                Damage::Area => store.inner.spoil(&Document::Area(private.clone())),
+                Damage::Draft => keep_raw(&mut store, LOST),
+            }
+            let mut w = Workspace::open(store).unwrap();
+            let [(area, copy, text)] = &recovered(&mut w)[..] else {
+                panic!("one Page after {damage:?}")
+            };
+            assert_eq!(text, LOST);
+            let known = damage == Damage::Page;
+            assert_eq!(*area == private, known, "{damage:?}");
+            let now = readers(&mut w, copy, &agents);
+            assert_eq!(now, [false, known, known, true], "{damage:?} {protected}");
+            let entries = w.pages(area).unwrap();
+            let entry = entries.iter().find(|entry| entry.id == *copy).unwrap();
+            assert_eq!(entry.protected, protected || !known, "{damage:?}");
+            assert_eq!(w.search("kept", crate::Found::Text, 9).unwrap().len(), 1);
+            assert_eq!(w.store.kept(KeptKind::Typing, "section").unwrap(), None);
+            if damage != Damage::Area {
+                w.undo(&owner()).unwrap().unwrap();
+                assert_eq!(recovered(&mut w), []);
+            }
+        }
+    }
+}
+
+#[test]
+fn an_erased_text_does_not_come_back_and_a_lost_page_keeps_no_deletion() {
+    let whole = "one two";
+    let cases: [(&[SectionEdit], &str); 5] = [
+        (&[letters(1, 0, "ab"), letters(1, 2, "")], ""),
+        (&[letters(4, 3, "")], ""),
+        (&[letters(4, 0, "a🙂b"), letters(5, 3, "")], "a"),
+        (&[letters(4, 0, "abc"), letters(5, 2, "x")], "ax"),
+        (&[letters(4, 2, "ab"), letters(4, 2, "cd")], "cd"),
+    ];
+    for (edits, left) in cases {
+        let mut desk = Desk::with(whole);
+        for edit in edits {
+            desk.key(edit.clone()).unwrap();
+        }
+        assert_eq!(desk.typed(), [], "{edits:?}");
+        let mut store = desk.w.into_store();
+        store.inner.spoil(&Document::Page(desk.page));
+        let mut w = Workspace::open(store).unwrap();
+        let texts: Vec<String> = recovered(&mut w).into_iter().map(|one| one.2).collect();
+        let wanted: &[&str] = if left.is_empty() { &[] } else { &[left] };
+        assert_eq!(texts, wanted, "{edits:?}");
+        assert!(w.typing_held().is_none());
+    }
+}
+
+#[test]
+fn a_draft_that_cannot_be_read_or_committed_stays_and_every_read_works() {
+    for deletes in [true, false] {
+        for unread in [true, false] {
+            let mut desk = Desk::with("one");
+            let edit = letters(1, usize::from(deletes), if deletes { "" } else { "x" });
+            desk.key(edit).unwrap();
+            let text = desk.text();
+            let mut store = desk.w.into_store();
+            if unread {
+                store.device_failing = true;
+            } else {
+                store.writes_left = Some(0);
+            }
+            let mut desk = Desk {
+                w: Workspace::open(store).unwrap(),
+                ..desk
+            };
+            desk.now += 60_000;
+            assert_eq!(desk.text(), if unread { "one" } else { &text });
+            assert!(desk.w.typing_rests_in().is_none());
+            if !unread {
+                let full = desk.key(letters(1, 0, "y"));
+                assert!(matches!(full, Err(Error::Storage(_))), "{full:?}");
+            }
+            let rename = Mutation::RenameWorkspace {
+                name: "Home".into(),
+            };
+            let full = apply(&mut desk.w, rename.clone());
+            assert_eq!(full.is_ok(), unread, "{full:?}");
+            assert_eq!(desk.w.name_and_icon().unwrap().0 == "Home", unread);
+            desk.w.store.device_failing = false;
+            desk.w.store.writes_left = None;
+            assert!(desk.draft().is_some());
+            desk.key(letters(1, 0, "y")).unwrap();
+            assert_eq!(desk.text(), format!("y{text}"));
+            desk.w.finish_typing().unwrap();
+            if !unread {
+                apply(&mut desk.w, rename).unwrap();
+            }
+            assert_eq!(recovered(&mut desk.w), []);
+        }
+    }
+}
+
+fn typed_on_a_page_the_disk_cannot_read() -> (Desk, AreaId, PageId, BlockId) {
+    let mut desk = Desk::with("one");
+    let area = desk.w.areas().unwrap()[0].id.clone();
+    let other = commands::page_in(&mut desk.w, &area, "Other");
+    let (there, _) = add_text(&mut desk.w, &other, None, "");
+    desk.keys(4, " two");
+    let mut store = desk.w.into_store();
+    store.unreadable = Some(Document::Page(desk.page.clone()));
+    let desk = Desk {
+        w: Workspace::open(store).unwrap(),
+        ..desk
+    };
+    (desk, area, other, there)
+}
+
+#[test]
+fn a_held_draft_refuses_only_what_touches_its_page() {
+    let (mut desk, area, other, there) = typed_on_a_page_the_disk_cannot_read();
+    let draft = desk.draft();
+    let page = desk.page.clone();
+    let table = commands::table_on(&mut desk.w, &other, "Costs");
+    let rename = Mutation::RenameDatabase {
+        block: table,
+        name: "Bills".into(),
+    };
+    apply(&mut desk.w, rename).unwrap();
+    let refused = [
+        Mutation::DeletePage { page: page.clone() },
+        Mutation::MovePage {
+            page: page.clone(),
+            parent: None,
+            place: crate::Place::Last,
+        },
+        Mutation::AddSection {
+            id: None,
+            page: page.clone(),
+            after: None,
+            text: String::new(),
+        },
+    ];
+    for mutation in refused {
+        let named = format!("{mutation:?}");
+        let refused = apply(&mut desk.w, mutation);
+        assert!(matches!(refused, Err(Error::Storage(_))), "{named}");
+        assert_eq!(desk.w.pages(&area).unwrap().len(), 2, "{named}");
+    }
+    let all = desk.w.store.history(None, usize::MAX).unwrap();
+    let made = all.iter().rev().filter(|action| {
+        matches!(
+            &action.operation,
+            Operation::Mutation(Mutation::CreateArea { .. } | Mutation::CreatePage { .. })
+        )
+    });
+    let made: Vec<ActionId> = made.take(2).map(|action| action.id.clone()).collect();
+    for made in made {
+        let refused = desk.w.revert(&owner(), &[made]);
+        refused.expect_err("its Page and Area are not taken away");
+        assert_eq!(desk.w.pages(&area).unwrap().len(), 2);
+    }
+    let (block, at) = (desk.block.clone(), desk.typed().len());
+    (desk.page, desk.block) = (other, there);
+    desk.keys(1, "abc");
+    assert_eq!((desk.text().as_str(), desk.typed().len()), ("abc", at + 3));
+    assert_eq!(desk.draft(), draft, "the one draft is not written over");
+    desk.w.store.unreadable = None;
+    desk.w.finish_typing().unwrap();
+    assert_eq!(text_of(&mut desk.w, &page, &block).unwrap(), "one two");
+    let last = desk.typed().pop().unwrap();
+    assert_eq!(last.began, Some(1_000_100));
+}
+
+#[test]
+fn a_draft_committed_after_other_actions_keeps_history_versions_and_undo_in_order() {
+    let mut desk = Desk::with("one");
+    let page = desk.page.clone();
+    let table = commands::table_on(&mut desk.w, &page, "Costs");
+    let row = || Mutation::AddRow {
+        block: table.clone(),
+        place: crate::Place::Last,
+        cells: Vec::new(),
+    };
+    let an_hour_ago = crate::clock::now_ms() - 3_600_000;
+    desk.now = an_hour_ago;
+    desk.keys(4, " two");
+    let mut store = desk.w.into_store();
+    store.unreadable = Some(Document::Page(page.clone()));
+    let mut w = Workspace::open(store).unwrap();
+    let between = apply(&mut w, row()).unwrap().action;
+    w.store.unreadable = None;
+    w.finish_typing().unwrap();
+    let state = |w: &mut Workspace<Flaky>| {
+        let text = text_of(w, &page, &desk.block).unwrap();
+        (text, w.rows(&table, &row_query()).unwrap().rows.len())
+    };
+    assert_eq!(state(&mut w), ("one two".into(), 1));
+    let all = w.store.history(None, 2).unwrap();
+    assert_eq!(
+        (all[0].began, &all[1].id),
+        (Some(an_hour_ago + 100), &between)
+    );
+    assert!(
+        all[0].at >= all[1].at,
+        "the newest Action is not the older one"
+    );
+    let versions = w.versions(&page).unwrap();
+    assert!(versions.is_sorted_by(|newer, older| newer.at >= older.at));
+    w.undo(&owner()).unwrap().unwrap();
+    assert_eq!(state(&mut w), ("one".into(), 1));
+    w.undo(&owner()).unwrap().unwrap();
+    assert_eq!(state(&mut w), ("one".into(), 0));
+    w.redo(&owner()).unwrap().unwrap();
+    w.redo(&owner()).unwrap().unwrap();
+    assert_eq!(state(&mut w), ("one two".into(), 1));
+}
+
+#[test]
+fn a_page_that_cannot_be_read_for_a_moment_keeps_its_draft() {
+    let mut desk = Desk::with("one");
+    desk.key(letters(1, 1, "")).unwrap();
+    let mut store = desk.w.into_store();
+    store.unreadable = Some(Document::Page(desk.page.clone()));
+    let mut w = Workspace::open(store).unwrap();
+    assert!(matches!(w.typing_held(), Some(Error::Storage(_))));
+    w.store.unreadable = None;
+    w.finish_typing().unwrap();
+    assert_eq!(text_of(&mut w, &desk.page, &desk.block).unwrap(), "ne");
+}
+
+#[test]
+fn a_clock_set_back_ends_the_rest_at_once() {
+    let mut desk = Desk::with("");
+    desk.now = crate::clock::now_ms() + 3_600_000;
+    desk.keys(1, "a");
+    assert_eq!(desk.w.typing_rests_in(), Some(Duration::ZERO));
+}
+
+#[test]
+fn what_an_ended_stretch_changed_is_told_even_if_the_next_write_fails() {
+    let mut desk = Desk::with("");
+    desk.keys(1, "ab");
+    let mut store = desk.w.into_store();
+    store.inner.spoil(&Document::Page(desk.page));
+    store.writes_left = Some(0);
+    let mut w = Workspace::open(store).unwrap();
+    w.store.writes_left = None;
+    let refused = w.type_into(Request {
+        actor: owner(),
+        origin: Origin::Ui,
+        mutation: Mutation::DeletePage {
+            page: PageId::stored("nowhere"),
+        },
+    });
+    assert_eq!(refused.unwrap_err(), Error::NotFound);
+    let area = pages(&mut w)[0].0.clone();
+    assert!(w.take_ended().contains(&Changed::Pages(area)));
+    assert_eq!(w.take_ended(), []);
+}
+
+struct Told {
+    page: PageId,
+    block: BlockId,
+    text: Vec<char>,
+}
+
+struct Model {
+    w: Option<Workspace<Flaky>>,
+    now: i64,
+    pages: Vec<Told>,
+    lost: Vec<PageId>,
+    unreadable: bool,
+    recovered: Vec<String>,
+    name: String,
+    letters: u32,
+    full: bool,
+    refused: usize,
+    shown_held: usize,
+}
+
+impl Model {
+    fn new() -> Self {
+        let mut w = Workspace::create(PersonId::new("benni"), Flaky::default()).unwrap();
+        apply(&mut w, name("0")).unwrap();
+        let mut model = Self {
+            w: Some(w),
+            now: 1_000_000,
+            pages: Vec::new(),
+            lost: Vec::new(),
+            unreadable: false,
+            recovered: Vec::new(),
+            name: "0".into(),
+            letters: 0x4E00,
+            full: false,
+            refused: 0,
+            shown_held: 0,
+        };
+        model.add_page();
+        model.add_page();
+        model
+    }
+
+    fn w(&mut self) -> &mut Workspace<Flaky> {
+        self.w.as_mut().unwrap()
+    }
+
+    fn add_page(&mut self) {
+        let (_, page) = new_page(self.w());
+        let (block, _) = add_text(self.w(), &page, None, "");
+        self.pages.push(Told {
+            page,
+            block,
+            text: Vec::new(),
+        });
+    }
+
+    fn key(&mut self, dice: &mut wander::Dice) {
+        let on = usize::from(dice.below(8) == 0);
+        let told = &self.pages[on];
+        let end = told.text.len();
+        let at = if dice.below(6) == 0 {
+            dice.below(end + 1)
+        } else {
+            end
+        };
+        let delete = if dice.below(3) == 0 { at.min(1) } else { 0 };
+        let from = at - delete;
+        let insert = (delete == 0).then(|| char::from_u32(self.letters).unwrap());
+        self.letters += 1;
+        let text = insert.map(String::from).unwrap_or_default();
+        let request = Request {
+            actor: owner(),
+            origin: Origin::Ui,
+            mutation: Mutation::EditSection {
+                page: told.page.clone(),
+                block: told.block.clone(),
+                edits: vec![letters(1 + from, delete, &text)],
+            },
+        };
+        let now = self.now;
+        match self.w().type_at(request, now) {
+            Ok(_) => drop(self.pages[on].text.splice(from..from + delete, insert)),
+            Err(Error::NoChange) if delete == 0 && insert.is_none() => {}
+            Err(error) => self.refuse(&error),
+        }
+    }
+
+    fn refuse(&mut self, error: &Error) {
+        assert!(matches!(error, Error::Storage(_)), "{error:?}");
+        self.refused += 1;
+    }
+
+    fn rename(&mut self, to: usize) {
+        self.w().finish_typing().ok();
+        match apply(self.w(), name(&to.to_string())) {
+            Ok(_) => self.name = to.to_string(),
+            Err(Error::NoChange) => {}
+            Err(error) => self.refuse(&error),
+        }
+    }
+
+    fn reopen(&mut self, spoil: bool) {
+        let mut store = self.w.take().unwrap().into_store();
+        store.read_fails_in = None;
+        store.unreadable = None;
+        self.unreadable &= !spoil;
+        if self.unreadable {
+            store.unreadable = Some(Document::Page(self.pages[0].page.clone()));
+        }
+        if spoil {
+            self.spoil(&mut store);
+        }
+        self.w = Some(Workspace::open(store).unwrap());
+    }
+
+    fn spoil(&mut self, store: &mut Flaky) {
+        let told = self.pages.remove(0);
+        let mut without = Flaky {
+            inner: store.inner.clone(),
+            ..Flaky::default()
+        };
+        let draft = without.kept(KeptKind::Typing, "section").unwrap();
+        let of = |draft: &String| draft.contains(told.page.as_str());
+        if draft.as_ref().is_some_and(of) {
+            let none = crate::Write::Keep {
+                kind: KeptKind::Typing,
+                id: "section".into(),
+                value: None,
+            };
+            without.migrate(&[none]).unwrap();
+            let mut w = Workspace::open(without).unwrap();
+            let base = text_of(&mut w, &told.page, &told.block).unwrap();
+            let new = told.text.iter().filter(|one| !base.contains(**one));
+            let new: String = new.collect();
+            if !new.is_empty() {
+                self.recovered.push(new);
+            }
+        }
+        store.inner.spoil(&Document::Page(told.page.clone()));
+        self.lost.push(told.page);
+    }
+
+    fn check(&mut self, step: &str) {
+        self.w().store.read_fails_in = None;
+        self.w().finish_typing().ok();
+        let held = self.w().typing_held().is_some();
+        assert!(
+            !held || self.full || self.unreadable,
+            "{step}: a working disk holds no draft"
+        );
+        let blocked = self.unreadable && self.w().store.unreadable.is_some();
+        self.shown_held += usize::from(held);
+        for at in 0..self.pages.len() {
+            let (page, block) = (self.pages[at].page.clone(), self.pages[at].block.clone());
+            if blocked && at == 0 && !self.w().is_loaded(&page) {
+                continue;
+            }
+            let text = text_of(self.w(), &page, &block).unwrap();
+            assert_eq!(text, String::from_iter(&self.pages[at].text), "{step}");
+        }
+        assert_eq!(self.w().name_and_icon().unwrap().0, self.name, "{step}");
+        let all = crate::EntryQuery {
+            limit: 20,
+            ..query()
+        };
+        self.w().entries(&all).unwrap();
+        let found = recovered(self.w());
+        let mut texts: Vec<_> = found.into_iter().map(|one| one.2).collect();
+        let mut wanted = self.recovered.clone();
+        if held && texts.len() < wanted.len() {
+            wanted.pop();
+        }
+        texts.sort();
+        wanted.sort();
+        assert_eq!(texts, wanted, "{step}");
+    }
+}
+
+impl Model {
+    fn state(&mut self) -> (Vec<String>, String) {
+        let at: Vec<_> = self
+            .pages
+            .iter()
+            .map(|one| (one.page.clone(), one.block.clone()))
+            .collect();
+        let text = |(page, block): &(PageId, BlockId)| text_of(self.w(), page, block).unwrap();
+        let texts = at.iter().map(text).collect();
+        (texts, self.w().name_and_icon().unwrap().0)
+    }
+
+    fn step_back_and_forth(&mut self, steps: usize) -> usize {
+        let mut states = vec![self.state()];
+        for _ in 0..steps {
+            if self.w().undo(&owner()).unwrap().is_none() {
+                break;
+            }
+            if self.pages.iter().any(|one| {
+                let w = self.w.as_mut().unwrap();
+                !w.page_lives(&one.page).unwrap() || text_of(w, &one.page, &one.block).is_none()
+            }) {
+                self.w().redo(&owner()).unwrap().unwrap();
+                break;
+            }
+            states.push(self.state());
+        }
+        let stepped = states.len() - 1;
+        for state in states.into_iter().rev().skip(1) {
+            self.w().redo(&owner()).unwrap().unwrap();
+            assert_eq!(self.state(), state);
+        }
+        stepped
+    }
+}
+
+fn name(to: &str) -> Mutation {
+    Mutation::RenameWorkspace { name: to.into() }
+}
+
+fn query() -> crate::EntryQuery {
+    crate::EntryQuery {
+        page: None,
+        actor: None,
+        origin: None,
+        before: None,
+        block: None,
+        agents: false,
+        to_review: false,
+        limit: 1_000,
+    }
+}
+
+#[test]
+fn no_order_of_failures_loses_doubles_or_hides_what_was_acknowledged() {
+    let (mut refused, mut held, mut recovered, mut stepped) = (0, 0, 0, 0);
+    for seed in 0..30 {
+        let mut dice = wander::Dice(seed);
+        let mut model = Model::new();
+        for at in 0..60 {
+            model.now += [50, 100, 100, 100, 1_500][dice.below(5)];
+            if dice.below(8) == 0 {
+                model.full = !model.full;
+            }
+            let left = model.full.then(|| dice.below(3));
+            model.w().store.writes_left = left;
+            model.w().store.read_fails_in = (dice.below(4) == 0).then(|| dice.below(6));
+            let kind = dice.below(21);
+            let step = format!("seed {seed}, step {at}, kind {kind}");
+            match kind {
+                0 => model.rename(at),
+                1 => model.reopen(false),
+                2 => {
+                    model.w().finish_typing().ok();
+                    model.reopen(false);
+                }
+                3 => {
+                    model.w().store.writes_left = None;
+                    model.reopen(true);
+                    model.w().finish_typing().unwrap();
+                    model.add_page();
+                    model.full = false;
+                }
+                4 => {
+                    let now = model.w().docs.keys().cloned().collect::<Vec<_>>();
+                    let pages = now
+                        .into_iter()
+                        .filter(|one| matches!(one, Document::Page(_)));
+                    for page in pages {
+                        if model.w().typing.is_none() {
+                            model.w().docs.remove(&page);
+                        }
+                    }
+                }
+                20 if model.unreadable => {
+                    model.unreadable = false;
+                    model.w().store.unreadable = None;
+                }
+                20 => {
+                    model.unreadable = true;
+                    model.reopen(false);
+                }
+                _ => model.key(&mut dice),
+            }
+            if dice.below(3) == 0 {
+                model.check(&step);
+            }
+        }
+        (model.full, model.unreadable) = (false, false);
+        model.w().store.writes_left = None;
+        model.w().store.unreadable = None;
+        model.check(&format!("seed {seed}, end"));
+        stepped += model.step_back_and_forth(8);
+        model.reopen(false);
+        model.check(&format!("seed {seed}, reopened"));
+        refused += model.refused;
+        held += model.shown_held;
+        recovered += model.recovered.len();
+    }
+    assert!(
+        refused > 25 && held > 25 && recovered > 12 && stepped > 75,
+        "{refused} {held} {recovered} {stepped}"
+    );
+}
+
+#[test]
+fn a_key_that_ends_a_stretch_waits_for_one_write() {
+    let mut desk = Desk::with("one");
+    let area = desk.w.areas().unwrap()[0].id.clone();
+    let other = commands::page_in(&mut desk.w, &area, "Other");
+    let (there, _) = add_text(&mut desk.w, &other, None, "");
+    desk.keys(1, "ab");
+    desk.w.store.writes_left = Some(1);
+    desk.key(letters(6, 0, "!")).unwrap();
+    assert_eq!((desk.text().as_str(), desk.typed().len()), ("abone!", 1));
+    let (page, block) = (desk.page.clone(), desk.block.clone());
+    (desk.page, desk.block) = (other, there);
+    desk.w.store.writes_left = Some(1);
+    desk.key(letters(1, 0, "x")).unwrap();
+    assert_eq!((desk.text().as_str(), desk.typed().len()), ("x", 2));
+    let mut desk = desk.reopened();
+    assert_eq!((desk.text().as_str(), desk.typed().len()), ("x", 3));
+    (desk.page, desk.block) = (page, block);
+    assert_eq!(desk.text(), "abone!");
 }
 
 #[test]
@@ -253,7 +890,11 @@ fn a_stretch_ends_with_its_place_a_rest_ten_seconds_or_four_kilobytes() {
         desk.typed().len()
     };
     assert_eq!(ended(&|desk| desk.keys(3, "c")), 1);
-    assert_eq!(ended(&|desk| drop(desk.key(letters(3, 1, "")))), 1);
+    let after = |desk: &mut Desk| {
+        desk.key(letters(3, 1, "")).unwrap();
+        assert_eq!(desk.text(), "abne two");
+    };
+    assert_eq!(ended(&after), 1);
     assert_eq!(ended(&|desk| desk.keys(6, "c")), 2);
     let rest = |ms: i64| {
         move |desk: &mut Desk| {
@@ -396,17 +1037,7 @@ fn joined_typing_reads_and_undoes_like_one_action_per_key() {
         pair.shown();
         pair.both(|desk, _| desk.w.finish_typing().unwrap());
         let entries = |desk: &mut Desk| {
-            let all = crate::EntryQuery {
-                page: None,
-                actor: None,
-                origin: None,
-                before: None,
-                block: None,
-                agents: false,
-                to_review: false,
-                limit: 1_000,
-            };
-            let entries = desk.w.entries(&all).unwrap().entries;
+            let entries = desk.w.entries(&query()).unwrap().entries;
             let line = |entry: &crate::Entry| (entry.title.clone(), entry.undone, entry.revertable);
             entries.iter().map(line).collect::<Vec<_>>()
         };

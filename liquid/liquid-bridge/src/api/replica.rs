@@ -21,7 +21,7 @@ use crate::threads;
 use super::automation::BridgeRan;
 use super::workspace::{
     BridgeAnswer, BridgeAppView, BridgeApplied, BridgeChange, BridgeMutation, BridgeMutationKind,
-    BridgeQuery, BridgeResource,
+    BridgeQuery, BridgeQueryKind, BridgeResource,
 };
 
 #[flutter_rust_bridge::frb(opaque)]
@@ -154,7 +154,10 @@ impl LiquidWorkspace {
     pub fn query(&self, query: BridgeQuery) -> Result<BridgeAnswer, String> {
         let asked = Asked::new(&query)?;
         let mut inner = self.state()?;
-        let answer = asked.answer(&mut inner.workspace, self.registry.as_deref());
+        let mut answer = asked.answer(&mut inner.workspace, self.registry.as_deref());
+        if let (BridgeQueryKind::Workspace, Ok(answer)) = (query.kind, &mut answer) {
+            answer.unsaved = inner.unsaved.take();
+        }
         inner.release_unfollowed();
         answer
     }

@@ -303,7 +303,7 @@ impl<S: Store> Workspace<S> {
             written.absorb(self.write_delete_table(table)?);
         }
         for (table, held) in &protected {
-            written.absorb(self.protect_as(table, held)?);
+            written.absorb(self.protect_as(&crate::role::Scope::Table(table.clone()), held)?);
         }
         Ok(written)
     }
