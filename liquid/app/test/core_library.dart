@@ -10,7 +10,6 @@ import 'package:liquid/src/rust/api/media.dart';
 import 'package:liquid/src/rust/api/replica.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/rust/frb_generated.dart';
-import 'package:liquid/src/rust/frb_generated.io.dart';
 
 const _asset = 'package:liquid/src/rust/frb_generated.io.dart';
 const _answerWithin = Duration(seconds: 30);
@@ -107,7 +106,7 @@ class CoreLibrary._() {
       api: _Api(
         this,
         handler: handler,
-        wire: RustLibWire.fromExternalLibrary(library),
+        wire: .fromExternalLibrary(library),
         generalizedFrbRustBinding: binding,
         portManager: PortManager(binding, handler),
       ),

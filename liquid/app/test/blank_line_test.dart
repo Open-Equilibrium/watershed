@@ -1,5 +1,3 @@
-import 'dart:typed_data';
-
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/workspace/paste.dart';
@@ -38,7 +36,7 @@ void main() {
     '/calc': (.calculation, (tester) => slash(tester, 'calc')),
     'a pasted picture': (
       .media,
-      (tester) => paste(tester, Pasted(image: Uint8List.fromList([137, 80]))),
+      (tester) => paste(tester, Pasted(image: .fromList([137, 80]))),
     ),
   };
 
