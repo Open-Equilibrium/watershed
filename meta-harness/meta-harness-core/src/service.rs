@@ -914,7 +914,8 @@ impl Session {
                 instance,
                 operation,
             } => to(host.cancel_install(&instance, &operation).await?),
-            HostCall::StartSignIn { instance, method } => to(host
+            HostCall::StartSignIn { instance, method } => to(self
+                .shared
                 .start_sign_in(&instance, method.as_deref(), &self.setup_client())
                 .await?),
             HostCall::AcceptSignIn {

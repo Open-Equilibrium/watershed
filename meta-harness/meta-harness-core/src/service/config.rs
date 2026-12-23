@@ -5,12 +5,14 @@ use std::time::Duration;
 use serde_json::{Value, json};
 
 use super::{Shared, sets, to, tools};
+use crate::SetupClient;
 use crate::api::ConfigCall;
 use crate::config::versions::Registry;
 use crate::config::{
     ApplyReport, BlockKind, BlockState, Blocks, Catalog, Homes, Managed, Person, Proposed,
 };
 use crate::host::provider_instances::save_instance;
+use crate::host::provider_setup;
 use crate::relay::Relay;
 use crate::store::Store;
 use crate::t3::Client;
@@ -145,7 +147,8 @@ impl Tools {
         };
         let (moved, mut failures) = homes.settle(store, &self.person, &instances);
         for (instance, entry) in moved {
-            match save_instance(t3, json!({}), "upsert", &instance, Some(entry.clone())).await {
+            let save = save_instance(t3, json!({}), "upsert", &instance, Some(entry.clone()));
+            match provider_setup::replace(t3, &instance, save).await {
                 Ok(()) => drop(instances.insert(instance, entry)),
                 Err(error) => failures.push(error),
             }
@@ -250,17 +253,32 @@ impl Shared {
         }
     }
 
+    async fn look_at_tools(&self) {
+        let landed = self.tools.outcome().failure.is_none();
+        let client = &self.host.client;
+        self.tools.look(&self.store, &self.homes, client).await;
+        if !landed {
+            self.thread_sets.wake();
+        }
+    }
+
     pub(super) async fn keep_tools(&self) {
         let look = async || {
             let _edits = self.host.provider_edits().await;
-            let landed = self.tools.outcome().failure.is_none();
-            let client = &self.host.client;
-            self.tools.look(&self.store, &self.homes, client).await;
-            if !landed {
-                self.thread_sets.wake();
-            }
+            self.look_at_tools().await;
         };
         self.tools.keep(LOOK, look).await;
+    }
+
+    pub(super) async fn start_sign_in(
+        &self,
+        instance: &str,
+        method: Option<&str>,
+        client: &SetupClient,
+    ) -> Result<(), String> {
+        let _edits = self.host.provider_edits().await;
+        self.look_at_tools().await;
+        self.host.start_sign_in(instance, method, client).await
     }
 
     pub(super) async fn check_versions(&self) {
