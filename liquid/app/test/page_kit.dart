@@ -44,6 +44,8 @@ class const TextPart(
 class const TablePart(
   final List<BridgeRow> rows, {
   final List<BridgeField> fields = expenseFields,
+  final String name = 'Expenses',
+  final String? hidden,
 }) extends Part;
 
 class const CodePart(final String code) extends Part;

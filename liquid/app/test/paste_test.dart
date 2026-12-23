@@ -6,17 +6,15 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/workspace/paste.dart';
 
-import 'page_kit.dart';
+import 'core_kit.dart';
 
 void main() {
-  final kit = PageKit();
+  final kit = CoreKit();
   var clipboard = const Pasted();
 
   setUp(() => readClipboard = () async => clipboard);
 
-  List<BridgeBlockKind> kinds() => [
-    for (final view in kit.fake.views[kit.page]!) view.kind,
-  ];
+  List<BridgeBlockKind> kinds() => [for (final view in kit.views) view.kind];
 
   Future<void> paste(WidgetTester tester, int index, int offset) async {
     await tester.tap(section(index));
@@ -108,9 +106,12 @@ void main() {
       BridgeBlockKind.media,
       BridgeBlockKind.section,
     ]);
-    expect(kit.fake.textsOf(kit.page), ['The castle:', 'After']);
-    final media = kit.fake.views[kit.page]![1].block;
-    expect(kit.fake.media[media]!.name, 'Pasted image.png');
+    expect(kit.core.textsOf(kit.page), ['The castle:', 'After']);
+    final media = kit.views[1].block;
+    expect(
+      kit.core.ask(.media, page: kit.page, block: media).media!.name,
+      'Pasted image.png',
+    );
   });
 
   testWidgets('⌘V with code below a line with text adds a Code Block', (
@@ -120,8 +121,8 @@ void main() {
     clipboard = const Pasted(code: 'share()');
     await paste(tester, 0, 13);
     expect(kinds(), [BridgeBlockKind.section, BridgeBlockKind.code]);
-    expect(kit.fake.textsOf(kit.page), ['Shares round:']);
-    expect(kit.fake.texts[kit.fake.views[kit.page]![1].block], 'share()');
+    expect(kit.core.textsOf(kit.page), ['Shares round:']);
+    expect(kit.codeText(kit.views[1].block), 'share()');
   });
 
   testWidgets('a click during the clipboard read still pastes the code Block', (
@@ -141,6 +142,6 @@ void main() {
     read.complete(const Pasted(code: 'share()'));
     await tester.pumpAndSettle();
     expect(kinds(), [BridgeBlockKind.section, BridgeBlockKind.code]);
-    expect(kit.fake.textsOf(kit.page), ['Shares round:']);
+    expect(kit.core.textsOf(kit.page), ['Shares round:']);
   });
 }

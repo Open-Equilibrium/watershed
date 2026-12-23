@@ -12,7 +12,7 @@ import 'package:liquid/src/workspace/markdown_view.dart';
 
 import 'fake_backend.dart';
 import 'focus_kit.dart';
-import 'page_kit.dart';
+import 'core_kit.dart';
 
 const _delivered =
     'Kept out of chat, in private files this agent’s commands can read for 24 hours';
@@ -336,7 +336,7 @@ void main() {
       addTearDown(state.dispose);
       await tester.pump();
       await state.openThread('thread-1', root: acmeRoot);
-      await PageKit().show(tester, [], session: state);
+      await CoreKit().show(tester, [], session: state);
 
       expect(find.text('Save securely'), findsOneWidget);
       expect(find.text('Waiting for input'), findsOneWidget);

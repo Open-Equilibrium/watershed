@@ -6,10 +6,10 @@ import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/theme/icons.dart';
 
 import 'fake_backend.dart';
-import 'page_kit.dart';
+import 'core_kit.dart';
 
 void main() {
-  final kit = PageKit();
+  final kit = CoreKit();
 
   Finder softStart(String text) => find.ancestor(
     of: find.descendant(of: find.byType(Sidebar), matching: find.text(text)),

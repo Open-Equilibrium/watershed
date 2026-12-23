@@ -26,12 +26,11 @@ import 'package:liquid/src/workspace/command_center.dart';
 import 'package:liquid/src/workspace/page_view.dart';
 import 'package:liquid/src/workspace/repository_menus.dart';
 import 'package:liquid/src/workspace/repository_rows.dart';
-import 'package:liquid/src/workspace/workspace_state.dart';
 
 import 'fake_backend.dart';
 import 'focus_kit.dart';
 import 'issues_page_test.dart' show detailOf, issueOf;
-import 'page_kit.dart';
+import 'core_kit.dart';
 import 'repository_kit.dart';
 
 final _issue = issueOf(number: 97, title: 'CSV export breaks on commas');
@@ -44,7 +43,7 @@ const _branch = BridgeRemoteBranch(
 );
 
 void main() {
-  final kit = PageKit();
+  final kit = CoreKit();
   late FakeAgentHost host;
   late SessionState session;
 
@@ -69,15 +68,17 @@ void main() {
           : widget.properties.label!,
   ];
 
+  final pageIds = <String, String>{};
+
   Future<void> page(WidgetTester tester, String title) async {
-    await kit.workspace.apply(
+    final made = await kit.workspace.apply(
       mutation(
         .createPage,
         area: kit.workspace.areas.value.first.id,
         text: title,
-        id: 'page-$title',
       ),
     );
+    pageIds[title] = made.page!;
     await tester.pumpAndSettle();
   }
 
@@ -106,6 +107,8 @@ void main() {
     if (pages.isNotEmpty) await tap(tester, row(pages.first));
   }
 
+  late String source;
+
   Future<FakeGit> showSource(WidgetTester tester) async {
     final git = FakeGit()..issueDetails['97'] = detailOf(summary: _issue);
     host = FakeAgentHost(git: git)
@@ -116,22 +119,21 @@ void main() {
     session = SessionState(host);
     addTearDown(session.dispose);
     await tester.pump();
-    await kit.show(
-      tester,
-      const [],
-      session: session,
-      before: () => kit.fake
-        ..areas.add(const BridgeArea(id: repositoryArea, name: 'Library'))
-        ..pages[repositoryArea] = []
-        ..sourceList[repositoryArea] = const [watershedSource],
+    await kit.show(tester, const [], session: session);
+    [source] = kit.core.now(
+      (bridge) => bridge.addRepositories(
+        area: kit.core.areas.single.id,
+        repositories: const [watershedRepository],
+      ),
     );
+    await tester.pumpAndSettle();
     return git;
   }
 
   Future<String> openSource(WidgetTester tester) async {
-    kit.workspace.open.value = const .repository(
-      repositoryArea,
-      repositorySource,
+    kit.workspace.open.value = .repository(
+      kit.core.areas.single.id,
+      source,
       .issues,
     );
     await tester.pumpAndSettle();
@@ -192,21 +194,21 @@ void main() {
     String thread, {
     String on = fakeEnvironment,
   }) async {
-    kit.fake
-      ..agentGrants = [
-        BridgeAgentGrant(
-          host: on,
-          thread: thread,
-          profile: 'agent-scribe',
-          state: .requested,
-        ),
-      ]
-      ..announce(const BridgeResource(kind: .workspace));
-    await tester.pumpAndSettle();
+    if (kit.core.grants.any(
+      (grant) => grant.host == on && grant.thread == thread,
+    )) {
+      kit.core.allowAgent(thread: thread, host: on);
+      kit.core.now(
+        (bridge) => bridge.revokeAgentGrant(host: on, thread: thread),
+      );
+      await tester.pumpAndSettle();
+    }
     expect(
-      session.notice.value?.text,
-      'The agent wants to work in your Workspace',
+      () => kit.core.agent('help', {}, thread: thread, host: on),
+      throwsStateError,
     );
+    await tester.pumpAndSettle();
+    expect(session.notice.value?.text, 'Tide wants to work in your Workspace');
   }
 
   bool library(WidgetTester tester) =>
@@ -276,6 +278,8 @@ void main() {
   testWidgets('a found message opens its thread from a Page and jumps to the '
       'text; ⌘F and ⌘Z act on the tab that shows', (tester) async {
     await show(tester, ['Plan']);
+    await kit.workspace.setPageIcon(pageIds['Plan']!, '🌱');
+    await tester.pumpAndSettle();
     for (final thread in host.sessions.values) {
       thread.current = snapshotOf(
         transcript: [chatItem(item(1, .userMessage), 1, 'wait and retry')],
@@ -300,12 +304,12 @@ void main() {
     await tap(tester, find.text('Settle thread'));
     await press(tester, .keyZ);
     expect(host.calls, contains('undo settle thread-1'));
-    expect(kit.fake.undos, 0);
+    expect(kit.core.called('undo'), isEmpty);
     await tap(tester, row('Fix login'), buttons: kSecondaryButton);
     await tap(tester, find.text('Settle thread'));
     await key(tester, .arrowDown);
     await press(tester, .keyZ);
-    expect(kit.fake.undos, 1);
+    expect(kit.core.called('undo'), hasLength(1));
 
     await tester.enterText(find.byKey(const Key('thread-search')), 'retry');
     await tester.pump(const Duration(seconds: 1));
@@ -333,32 +337,36 @@ void main() {
       await tap(tester, find.text('Settle thread'));
     }
 
+    final chat = kit.change(
+      mutation(
+        .addConversationBlock,
+        page: pageIds['Plan'],
+        conversation: const BridgeConversationThread(
+          environment: fakeEnvironment,
+          thread: 'thread-2',
+          title: 'Add tests',
+        ),
+      ),
+    );
     Future<void> edit(BridgeMutationKind kind) async {
       await kit.workspace.apply(
-        mutation(kind, page: 'page-Plan', block: 'chat', text: 'Map'),
+        mutation(kind, page: pageIds['Plan'], block: chat.block, text: 'Map'),
       );
       await tester.pumpAndSettle();
     }
 
-    kit.fake.conversations['chat'] = const BridgeConversation(
-      thread: BridgeConversationThread(
-        environment: 'env-mac',
-        thread: 'thread-2',
-        title: 'Add tests',
-      ),
-    );
     await settle();
     await edit(.followConversationTitle);
     await press(tester, .keyZ);
     expect(host.calls, contains('undo settle thread-1'));
-    expect(kit.fake.undos, 0);
+    expect(kit.core.called('undo'), isEmpty);
 
     host.calls.clear();
     await settle();
     await edit(.renamePage);
     await press(tester, .keyZ);
     expect(host.calls, isNot(contains('undo settle thread-1')));
-    expect(kit.fake.undos, 1);
+    expect(kit.core.called('undo'), hasLength(1));
   }, variant: TargetPlatformVariant.only(.macOS));
 
   testWidgets('one list holds Pages and threads, and selecting a tab brings '
@@ -764,7 +772,7 @@ void main() {
     await tap(tester, tab('Notes'), buttons: kSecondaryButton);
     await tap(tester, find.text('Close others'));
     expect(bar(tester), ['[Notes]']);
-    expect(kit.workspace.open.value?.page, 'page-Notes');
+    expect(kit.workspace.open.value?.page, pageIds['Notes']);
   }, variant: TargetPlatformVariant.only(.macOS));
 
   testWidgets('⌃Tab and ⌥⌘→ step through the tabs, also in a thread, and ⌘⇧] '
@@ -814,7 +822,7 @@ void main() {
     }
     await drag.up();
     await tester.pumpAndSettle();
-    expect(kit.workspace.open.value?.page, 'page-Plan');
+    expect(kit.workspace.open.value?.page, pageIds['Plan']);
     expect([
       for (final title in ['Notes', 'Ideas', 'Plan'])
         tester.getCenter(tab(title)).dx,
@@ -876,7 +884,9 @@ void main() {
     double width() => tester.getSize(tabs().first).width;
     expect(width(), WsMetrics.widthTab);
     for (final title in pages.skip(1)) {
-      kit.workspace.openAside!(() => kit.workspace.openPageById('page-$title'));
+      kit.workspace.openAside!(
+        () => kit.workspace.openPageById(pageIds[title]!),
+      );
       await tester.pumpAndSettle();
     }
     expect(width(), WsMetrics.widthTabMin);

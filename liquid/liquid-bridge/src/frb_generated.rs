@@ -30438,12 +30438,14 @@ impl SseDecode for crate::api::history::BridgeReverted {
         let mut var_purged = <bool>::sse_decode(deserializer);
         let mut var_laterAction = <Option<String>>::sse_decode(deserializer);
         let mut var_laterTitle = <Option<String>>::sse_decode(deserializer);
+        let mut var_page = <Option<String>>::sse_decode(deserializer);
         return crate::api::history::BridgeReverted {
             action: var_action,
             conflict: var_conflict,
             purged: var_purged,
             later_action: var_laterAction,
             later_title: var_laterTitle,
+            page: var_page,
         };
     }
 }
@@ -49024,6 +49026,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::history::BridgeReverted {
             self.purged.into_into_dart().into_dart(),
             self.later_action.into_into_dart().into_dart(),
             self.later_title.into_into_dart().into_dart(),
+            self.page.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -58193,6 +58196,7 @@ impl SseEncode for crate::api::history::BridgeReverted {
         <bool>::sse_encode(self.purged, serializer);
         <Option<String>>::sse_encode(self.later_action, serializer);
         <Option<String>>::sse_encode(self.later_title, serializer);
+        <Option<String>>::sse_encode(self.page, serializer);
     }
 }
 

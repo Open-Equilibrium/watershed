@@ -5,13 +5,13 @@ import 'package:liquid/src/menu.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 
 import 'focus_kit.dart';
-import 'page_kit.dart';
+import 'core_kit.dart';
 
 void main() {
   testWidgets('Connections… binds a Table to an alias, and Remove unbinds it', (
     tester,
   ) async {
-    final kit = PageKit();
+    final kit = CoreKit();
     await kit.show(tester, [
       const TablePart([]),
       const AppPart(
@@ -19,8 +19,8 @@ void main() {
         connections: [BridgeAppConnection(alias: 'workouts', table: null)],
       ),
     ]);
-    final table = kit.fake.databases.keys.single;
-    final view = kit.fake.views[kit.page]!.last;
+    final table = kit.core.tables.single.id;
+    final view = kit.views.last;
     final mouse = await tester.createGesture(kind: .mouse);
     await mouse.addPointer(
       location: tester.getCenter(find.byKey(ValueKey(view.id))),
