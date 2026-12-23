@@ -12,7 +12,7 @@ use crate::{
     PageId, Place, Reference, Resolve, RowId, SourceId, SourceTable, Value, Workspace,
 };
 
-const LINES: &str = "lines";
+pub(crate) const LINES: &str = "lines";
 const LABEL: &str = "label";
 const FORMULA: &str = "formula";
 

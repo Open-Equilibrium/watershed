@@ -42,6 +42,7 @@ mod history;
 mod id;
 mod inverse;
 mod inverse_sequence;
+mod inverse_staying;
 mod joined;
 mod joined_query;
 mod link_index;

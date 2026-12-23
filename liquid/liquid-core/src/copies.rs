@@ -279,7 +279,7 @@ impl Copies {
         (at < copy.count).then(|| ObjId::Id(copy.from + at, copy.by.clone(), 0))
     }
 
-    fn line(&self, id: ObjId) -> impl Iterator<Item = ObjId> {
+    pub(crate) fn line(&self, id: ObjId) -> impl Iterator<Item = ObjId> {
         std::iter::successors(Some(id), |id| self.from(id))
     }
 

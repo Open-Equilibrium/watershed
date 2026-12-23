@@ -1308,6 +1308,7 @@ pub struct Applied {
 pub struct Left {
     pub cells: usize,
     pub texts: usize,
+    pub blocks: usize,
     pub hidden: usize,
     pub purged: usize,
 }

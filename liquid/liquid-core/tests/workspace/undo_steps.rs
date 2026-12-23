@@ -413,6 +413,7 @@ impl Guest {
 const NOTHING: Left = Left {
     cells: 0,
     texts: 0,
+    blocks: 0,
     hidden: 0,
     purged: 0,
 };

@@ -6,6 +6,7 @@ use automerge::{AutoCommit, Change, ChangeHash, ROOT};
 use crate::connection::{self, Connection};
 use crate::copies::{Copies, Open};
 use crate::inverse::{self, Gone, Taken};
+use crate::inverse_staying::Others;
 use crate::model::{self, APPS, AREAS, PAGES, TABLES, VIEWS};
 use crate::revision::{Part, Parts, batch_after, revertable, together};
 use crate::revision_hidden::by;
@@ -32,6 +33,7 @@ struct Past {
     followed: usize,
     copies: HashMap<Document, Copies>,
     stands: Vec<Copied>,
+    others: HashMap<Document, Vec<ChangeHash>>,
 }
 
 impl Past {
@@ -75,6 +77,17 @@ impl Past {
             copies.follow_newer(run);
         }
         self.stands.extend(stands);
+    }
+
+    fn others_than(&self, group: &[Action], since: usize) -> HashMap<Document, Vec<ChangeHash>> {
+        let mut others: HashMap<Document, Vec<ChangeHash>> = HashMap::new();
+        let later = self.actions[..since].iter();
+        for action in later.filter(|later| group.iter().all(|kept| by(kept) != by(later))) {
+            for (document, change) in &action.changes {
+                others.entry(document.clone()).or_default().push(*change);
+            }
+        }
+        others
     }
 
     fn pass(&mut self) {
@@ -212,6 +225,7 @@ impl<S: Store> Workspace<S> {
         let since = past.actions.iter().rposition(oldest).unwrap_or(0);
         let others = self.others_since(actor, &stepped, &past.actions[..since])?;
         let purged = self.staying_gone(actions, &stepped)?;
+        past.others = past.others_than(&replayed, since);
         let id = ActionId::new()?;
         let passed = past.passed.clone();
         let action = |copied| Action {
@@ -633,7 +647,7 @@ impl<S: Store> Workspace<S> {
     ) -> Result<TakenIn, Error> {
         loop {
             past.follow();
-            match self.taken_back(actions, &past.copies, documents, parts)? {
+            match self.taken_back(actions, past, documents, parts)? {
                 Ok((touched, mut taken)) => {
                     if !self.written(&touched) {
                         let unwritten = taken.unwritten();
@@ -654,7 +668,7 @@ impl<S: Store> Workspace<S> {
     fn taken_back(
         &mut self,
         actions: &[Action],
-        copies: &HashMap<Document, Copies>,
+        past: &Past,
         documents: &[Document],
         parts: &Parts,
     ) -> Result<Result<TakenIn, OpenIn>, Error> {
@@ -667,8 +681,11 @@ impl<S: Store> Workspace<S> {
             let gone = self.gone_from(document)?;
             let doc = self.doc(document)?;
             let changes = loaded_changes(doc, &oldest_first(actions.iter(), document))?;
-            let copies = copies.get(document).unwrap_or(&none);
-            let taken = match inverse::take_back(doc, (document, &gone), &changes, copies)? {
+            let others = past.others.get(document).map_or(&[][..], Vec::as_slice);
+            let others = Others::of(doc, others);
+            let copies = past.copies.get(document).unwrap_or(&none);
+            let taken = inverse::take_back(doc, (document, &gone), &changes, (&others, copies))?;
+            let taken = match taken {
                 Ok(taken) => taken,
                 Err(open) => return Ok(Err((document.clone(), open))),
             };
@@ -676,6 +693,7 @@ impl<S: Store> Workspace<S> {
             all.changed |= taken.changed;
             all.left.cells += taken.left.cells;
             all.left.texts += taken.left.texts;
+            all.left.blocks += taken.left.blocks;
             if let Document::Page(page) = document {
                 let migrated = match parts.get(document) {
                     Some(Part::Texts(blocks)) => section::migrate_texts(doc, blocks)?,

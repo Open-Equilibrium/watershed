@@ -6,13 +6,14 @@ use automerge::{AutoCommit, Change, ChangeHash, ObjId, Prop, ROOT, ReadDoc};
 
 use crate::copies::{Copies, Heads, Held, Made, Open, Units, alike, pair_copies, places};
 use crate::inverse_sequence::{Aligned, Rewrite, put};
+use crate::inverse_staying::{Others, Staying};
 use crate::patch::{self, object};
 use crate::source::SOURCES;
 use crate::{Copied, Document, Error, connection, database, link_index, model, section_value};
 
 const MARK: &str = "ai.";
 
-type Settled<T> = Result<Result<T, Open>, Error>;
+pub(crate) type Settled<T> = Result<Result<T, Open>, Error>;
 
 pub(crate) type Gone = HashSet<(&'static str, String)>;
 
@@ -52,7 +53,7 @@ struct Touched {
     keys: BTreeSet<String>,
 }
 
-fn held(doc: &AutoCommit, map: &ObjId, key: &str, heads: Heads) -> Option<Held> {
+pub(crate) fn held(doc: &AutoCommit, map: &ObjId, key: &str, heads: Heads) -> Option<Held> {
     let found = match heads {
         Some(heads) => doc.get_at(map, key, heads),
         None => doc.get(map, key),
@@ -64,7 +65,7 @@ fn held(doc: &AutoCommit, map: &ObjId, key: &str, heads: Heads) -> Option<Held> 
     })
 }
 
-fn by_key(doc: &AutoCommit, map: &ObjId, key: &str, heads: Heads) -> Option<ObjId> {
+pub(crate) fn by_key(doc: &AutoCommit, map: &ObjId, key: &str, heads: Heads) -> Option<ObjId> {
     match held(doc, map, key, heads)? {
         Held::Object(_, id) => Some(id),
         Held::Scalar(_) => None,
@@ -176,6 +177,23 @@ fn touched(doc: &AutoCommit, changes: &[Change]) -> BTreeMap<ObjId, Touched> {
     all
 }
 
+fn entries_in(touched: &BTreeMap<ObjId, Touched>) -> BTreeSet<(String, String)> {
+    let mut entries = BTreeSet::new();
+    for found in touched.values() {
+        let mut path = entry_of(&found.path).into_iter();
+        match (path.next(), path.next()) {
+            (Some(map), Some(id)) => {
+                entries.insert((map, id));
+            }
+            (Some(map), None) => {
+                entries.extend(found.keys.iter().map(|id| (map.clone(), id.clone())));
+            }
+            _ => {}
+        }
+    }
+    entries
+}
+
 fn runs(changes: &[Change]) -> Vec<&[Change]> {
     let mut runs = Vec::new();
     let mut first = 0;
@@ -216,7 +234,7 @@ pub(crate) fn take_back(
     doc: &mut AutoCommit,
     (document, gone): (&Document, &Gone),
     changes: &[Change],
-    copies: &Copies,
+    (others, copies): (&Others, &Copies),
 ) -> Settled<Taken> {
     let start = doc.get_heads();
     let mut taken = Taken::default();
@@ -226,11 +244,25 @@ pub(crate) fn take_back(
     for run in runs.iter().rev().filter(|run| !run[0].deps().is_empty()) {
         let heads = (run[0].deps().to_vec(), vec![run[run.len() - 1].hash()]);
         let inverse = if taken.copied.is_empty() {
-            Inverse::of(doc, (document, gone), run, heads, copies, &mut left)?
+            Inverse::of(
+                doc,
+                (document, gone),
+                run,
+                heads,
+                (others, copies),
+                &mut left,
+            )?
         } else {
             let mut copies = copies.clone();
             taken.copied.iter().for_each(|run| copies.follow_newer(run));
-            Inverse::of(doc, (document, gone), run, heads, &copies, &mut left)?
+            Inverse::of(
+                doc,
+                (document, gone),
+                run,
+                heads,
+                (others, &copies),
+                &mut left,
+            )?
         };
         let inverse = match inverse {
             Ok(inverse) => inverse,
@@ -238,6 +270,7 @@ pub(crate) fn take_back(
         };
         entries.extend(inverse.entries.iter().cloned());
         taken.left.texts += inverse.texts;
+        taken.left.blocks += inverse.blocks;
         taken
             .copied
             .extend(inverse.write(doc, gone)?.noted(document));
@@ -284,7 +317,7 @@ pub(crate) fn restore(
         (document, gone),
         &since,
         heads,
-        &Copies::none(),
+        (&Others::default(), &Copies::none()),
         &mut Left::new(),
     )?;
     let made = inverse
@@ -382,6 +415,7 @@ fn changed_since(
 struct Inverse {
     entries: BTreeSet<Vec<String>>,
     texts: usize,
+    blocks: usize,
     maps: Vec<(ObjId, String, Option<Held>)>,
     sequences: Vec<(ObjId, Rewrite)>,
     before: Vec<ChangeHash>,
@@ -394,14 +428,33 @@ impl Inverse {
         (document, gone): (&Document, &Gone),
         changes: &[Change],
         (before, after): (Vec<ChangeHash>, Vec<ChangeHash>),
-        copies: &Copies,
+        (others, copies): (&Others, &Copies),
         left: &mut Left,
     ) -> Settled<Self> {
         let mut touched = touched(doc, changes);
+        let staying = Staying::of(
+            doc,
+            document,
+            &entries_in(&touched),
+            (&before, &after),
+            (others, copies),
+        )?;
+        let staying = match staying {
+            Ok(staying) => staying,
+            Err(open) => return Ok(Err(open)),
+        };
         touched.retain(|_, found| {
             found
                 .keys
                 .retain(|key| !stays(document, gone, &found.path, key));
+            let path = entry_of(&found.path);
+            if let [map, rest @ ..] = &path[..] {
+                match rest {
+                    [] => found.keys.retain(|id| !staying.holds(map, id)),
+                    [id, ..] if staying.holds(map, id) => return false,
+                    _ => {}
+                }
+            }
             !found.keys.is_empty() || found.items && !stays(document, gone, &found.path, "")
         });
         let mut aligned: HashMap<&ObjId, Aligned> = HashMap::new();
@@ -430,8 +483,9 @@ impl Inverse {
         if let Err(open) = changed_since(doc, &touched, heads, copies, left)? {
             return Ok(Err(open));
         }
-        let mut entries = BTreeSet::new();
-        let mut maps = Vec::new();
+        let blocks = staying.blocks();
+        let mut entries = staying.paths();
+        let mut maps = staying.maps;
         for (id, found) in touched.iter().filter(|(_, found)| !found.keys.is_empty()) {
             if idle.iter().any(|path| found.path.starts_with(path)) {
                 continue;
@@ -483,7 +537,7 @@ impl Inverse {
             }
         }
         let mut texts = 0;
-        let mut sequences = Vec::new();
+        let mut sequences = staying.sequences;
         for (id, found) in &touched {
             if found.items
                 && !found.made
@@ -501,6 +555,7 @@ impl Inverse {
         Ok(Ok(Self {
             entries,
             texts,
+            blocks,
             maps,
             sequences,
             before,

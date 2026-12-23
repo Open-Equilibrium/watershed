@@ -12,6 +12,7 @@ mod purged_links;
 mod revert;
 mod row_ids;
 mod row_pages;
+mod stays;
 mod tables;
 mod titles;
 mod undo;
