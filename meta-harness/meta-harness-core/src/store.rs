@@ -13,6 +13,7 @@ use crate::config::{
     instance_homes, json, server_tools, sets, shared, tools, values, versions,
 };
 use crate::thread_sets::{self, Binding, Offered};
+use crate::{CarriedTools, ToolChanges};
 
 const SCHEMA: &str = "
 CREATE TABLE IF NOT EXISTS revision (number INTEGER PRIMARY KEY, blocks TEXT NOT NULL);
@@ -172,6 +173,36 @@ impl Store {
         thread_sets::set(&tx, thread, binding.as_ref())?;
         tx.commit().map_err(failed)?;
         Ok(binding)
+    }
+
+    pub(crate) fn arrive(
+        &self,
+        thread: &str,
+        turn: u64,
+        mut carried: CarriedTools,
+        adopting: bool,
+    ) -> Result<Option<Binding>, String> {
+        let mut db = self.db();
+        let tx = db.transaction().map_err(failed)?;
+        let (blocks, follows) = (current(&tx)?.blocks, desired::follows(&tx)?);
+        let ToolChanges { skills, servers } = &mut carried.changes;
+        skills.retain(|name, _| blocks.skills.contains_key(name));
+        servers.retain(|name, _| blocks.mcp_servers.contains_key(name));
+        let offered = offered(&tx)?;
+        let workspace = follows.as_ref().map(|follows| follows.workspace.as_str());
+        let copy = thread_sets::bound(&tx, thread)?;
+        thread_sets::drop_copy(&tx, thread)?;
+        let own = thread_sets::bound(&tx, thread)?.is_some();
+        if let Some(copy) = copy.filter(|_| !own) {
+            carried.ceilings.extend(copy.ceilings);
+        }
+        thread_sets::arrive(&tx, &offered, workspace, thread, turn, carried)?;
+        if adopting && !own {
+            thread_sets::mark_copy(&tx, thread)?;
+        }
+        let bound = thread_sets::bound(&tx, thread)?;
+        tx.commit().map_err(failed)?;
+        Ok(bound)
     }
 
     pub fn server_tools(&self) -> Result<BTreeMap<String, ServerTools>, String> {

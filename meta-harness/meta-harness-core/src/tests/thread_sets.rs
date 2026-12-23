@@ -1576,6 +1576,49 @@ async fn a_switch_uses_one_state_of_the_host_whenever_the_host_moves_meanwhile()
     assert!(refused > 0, "no move came after the first read");
 }
 
+#[test]
+fn a_thread_arrives_in_one_state_of_the_host_whenever_the_host_moves_meanwhile() {
+    let state = |workspace| {
+        let studio = Studio::of(workspace, &[("mail", "m1", "gh")]);
+        studio.set("s1", &[("mail", ToolChoice::ReadOnly)])
+    };
+    let arrived = |moves_before: usize| {
+        let (_dir, store) = opened();
+        let store = Arc::new(store);
+        state("north").apply(&store, &[]);
+        let (moved, reads) = (Dir::new(), Arc::new(AtomicUsize::new(0)));
+        let south = Store::open(&moved.join("south.sqlite")).unwrap();
+        state("south").apply(&south, &[]);
+        let sets = load_sets(&south.db()).unwrap().unwrap();
+        let (follows, read) = (south.follows().unwrap().unwrap(), reads.clone());
+        *store.meanwhile.lock().unwrap() = Some(Box::new(move |db| {
+            if read.fetch_add(1, Ordering::SeqCst) == moves_before {
+                save_sets(db, &sets).unwrap();
+                crate::config::desired::follow(db, &follows).unwrap();
+            }
+        }));
+        let carried = CarriedTools {
+            workspace: "north".to_owned(),
+            set: Some("s1".to_owned()),
+            changes: changes(&[], &[("mail", true)]),
+            ceilings: Ceilings::default(),
+        };
+        let bound = store.arrive(THREAD, 1, carried, false).unwrap();
+        *store.meanwhile.lock().unwrap() = None;
+        (reads.load(Ordering::SeqCst), bound)
+    };
+    let (_, on_south) = arrived(0);
+    assert_eq!(on_south.as_ref().and_then(|bound| bound.set.clone()), None);
+    for before in 1.. {
+        let (reads, bound) = arrived(before);
+        if reads <= before {
+            assert_eq!(bound.unwrap().set.as_deref(), Some("s1"));
+            break;
+        }
+        assert_eq!(bound, on_south, "moved before read {before}");
+    }
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn the_first_sets_bind_existing_threads_and_agents_to_the_default_once() {
     let none = || row("none", json!({}), Value::Null);

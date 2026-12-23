@@ -11,7 +11,7 @@ use tokio::time::Instant;
 use super::{Shared, agents, carry, carry::LAST_RETRY, to, tools};
 use crate::device_threads::{Pairing, Starting};
 use crate::instruction_sources::{self, Found};
-use crate::store::{Store, failed};
+use crate::store::Store;
 use crate::t3::Client;
 use crate::thread_sets::{self, Binding, MARK, Offered};
 use crate::util::TIMEOUT;
@@ -575,31 +575,12 @@ pub(super) fn carried(shared: &Shared, thread: &str) -> Result<Option<CarriedToo
 pub(super) async fn arrive(
     shared: &Shared,
     thread: &Thread,
-    mut carried: CarriedTools,
+    carried: CarriedTools,
     adopting: bool,
 ) -> Result<Option<String>, String> {
-    let (current, follows) = (shared.store.current()?, shared.store.follows()?);
-    let ToolChanges { skills, servers } = &mut carried.changes;
-    skills.retain(|name, _| current.blocks.skills.contains_key(name));
-    servers.retain(|name, _| current.blocks.mcp_servers.contains_key(name));
-    let offered = offered(shared)?;
-    let workspace = follows.as_ref().map(|follows| follows.workspace.as_str());
     let (id, turn) = (thread.id(), thread.snapshot().turns.len() as u64);
     begun(shared, thread, id).await?;
-    let mut db = shared.store.db();
-    let tx = db.transaction().map_err(failed)?;
-    let copy = thread_sets::bound(&tx, id)?;
-    thread_sets::drop_copy(&tx, id)?;
-    let own = thread_sets::bound(&tx, id)?.is_some();
-    if let Some(copy) = copy.filter(|_| !own) {
-        carried.ceilings.extend(copy.ceilings);
-    }
-    thread_sets::arrive(&tx, &offered, workspace, id, turn, carried)?;
-    if adopting && !own {
-        thread_sets::mark_copy(&tx, id)?;
-    }
-    let bound = thread_sets::bound(&tx, id)?;
-    tx.commit().map_err(failed)?;
+    let bound = shared.store.arrive(id, turn, carried, adopting)?;
     shared.thread_sets.wake();
     Ok(bound.and_then(|bound| bound.set))
 }
