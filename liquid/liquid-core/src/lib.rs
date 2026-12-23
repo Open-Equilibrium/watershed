@@ -26,6 +26,7 @@ mod capability_transfer;
 mod chart;
 mod cli;
 mod cli_comment;
+mod cli_move;
 mod cli_page;
 mod cli_table;
 mod cli_view;

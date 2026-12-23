@@ -37,6 +37,10 @@ impl From<Error> for Failure {
             Error::Conflict | Error::Changed => {
                 Failure::new("conflict", "A later change got there first.")
             }
+            Error::MovedSince(since) => Failure::new(
+                "conflict",
+                format!("The row in {} was changed or moved since.", since.table),
+            ),
             Error::Limit(limit) => Failure::limit(
                 "limit",
                 format!("{} is reached: it allows {}.", limit.name, limit.value),
@@ -304,6 +308,7 @@ impl<S: Store> Workspace<S> {
             "row add" => self.row_add(call),
             "row set" => self.row_set(call),
             "row rm" => self.row_rm(call),
+            "row move" => self.row_move(call),
             "proposals" => self.proposals_listed(call),
             "history" => self.history_listed(call),
             "apps" => self.apps_listed(call),

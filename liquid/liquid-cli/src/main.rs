@@ -120,7 +120,8 @@ fn parse(words: &[String], thread: String) -> Result<(Request, Vec<&str>), Failu
                 args["text"] = text_input(last)?.into();
                 continue;
             }
-            "set" | "where" | "sort" => json!(all),
+            "set" | "where" | "sort" | "map" | "add" | "leave-out" => json!(all),
+            "row" | "page" if command.name == "row move" => json!(all),
             "limit" => json!(
                 last.map(str::parse::<u64>)
                     .transpose()

@@ -58,6 +58,8 @@ commands! {
     "row add" => " <table> [--set field=value]...", ["table"], ["set"], [];
     "row set" => " <table> <row> [--set field=value]...", ["table", "row"], ["set"], [];
     "row rm" => " <table> <row>", ["table", "row"], [], [];
+    "row move" => " --row <row>... --to <table> [--map field=field]... [--add field]... [--page field]... [--leave-out field]... [--without-history] [--dry-run]",
+        [], ["row", "to", "map", "add", "page", "leave-out"], ["without-history", "dry-run"];
     "proposals" => "", [], [], [];
     "history" => " [--mine] [--limit n]", [], ["limit"], ["mine"];
     "apps" => "", [], [], [];
@@ -110,6 +112,7 @@ Rows are read with table rows (filters, sorts, a limit and a cursor) and changed
 A row can have a Page of its own with more text: table rows then gives its id as \"page\", and page read takes that id or the row's id. \"comments\" counts the open comments on a row. A row Page belongs to its row: it has no title of its own and is not listed by pages.
 table rows returns a cursor while more rows remain: pass it back as --cursor to read the next page.
 A Table can give its rows IDs such as APP-142 (a field of the kind id, which cannot be set): use one wherever a command takes a row or a row's Page.
+row move takes rows of one Table to another and always waits for the person. A row keeps its ID, its Page and the links to it. Try it with --dry-run first: it tells where each field goes. A field goes into one of the same kind (--map), a new one (--add), the row's Page (--page) or nowhere (--leave-out). In another area, --without-history leaves the comments and earlier versions behind.
 A Table's fields are named by their name or id in --set field=value and --where field=value.
 table read <table> returns its fields (name, kind, the prefix of an id, the option names of a select, and the formula text where there is one) and the Views that show it.
 A View can show the rows of several Tables. view rows <view> reads them as its tab does, also for a View of one Table: each row names its table and its cells by column. Change a row with row set in its own table. incomplete is true when the View has Tables you may not read: their rows, counts and names are left out.

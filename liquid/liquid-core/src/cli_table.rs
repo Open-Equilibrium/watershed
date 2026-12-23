@@ -66,7 +66,7 @@ fn row_json(table: &BlockId, database: &Database, row: &Row, hidden: &[FieldId])
     listed
 }
 
-fn field_named<'a>(database: &'a Database, name: &str) -> Result<&'a Field, Failure> {
+pub(crate) fn field_named<'a>(database: &'a Database, name: &str) -> Result<&'a Field, Failure> {
     database
         .fields
         .iter()

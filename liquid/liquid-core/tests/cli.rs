@@ -4,8 +4,8 @@ mod common;
 
 use common::*;
 use liquid_core::{
-    Actor, AgentProfileId, Created, FieldKind, Grant, Mutation, PageId, Place, Repository, Target,
-    Template,
+    Actor, AgentProfileId, Allows, Cell, Created, FieldKind, Grant, Mutation, PageId, Permission,
+    Place, Repository, Target, Template,
 };
 use serde_json::{Value, json};
 
@@ -346,4 +346,96 @@ fn an_agent_that_can_comment_reads_answers_and_resolves_and_changes_nothing_else
         let failure = say(command, args.clone()).unwrap_err();
         assert_eq!(failure.code, code, "{command} {args}");
     }
+}
+
+#[test]
+fn an_agent_proposes_a_move_and_learns_nothing_of_a_table_it_may_not_open() {
+    let (mut w, area, page) = private_page("Support");
+    let tickets = table_in_area(&mut w, &area, "Tickets");
+    let requests = table_in_area(&mut w, &area, "Requests");
+    let points = field(&mut w, &tickets, "Points", FieldKind::Number);
+    field(&mut w, &tickets, "Notes", FieldKind::Text);
+    field(&mut w, &tickets, "Internal", FieldKind::Text);
+    field(&mut w, &requests, "Weight", FieldKind::Number);
+    let ids = Mutation::AddIdField {
+        block: tickets.clone(),
+        place: Place::Last,
+        name: "ID".into(),
+        prefix: "APP".into(),
+        numbers: None,
+    };
+    apply(&mut w, ids).unwrap();
+    let title = w.database(&tickets).unwrap().unwrap();
+    let title = title.title().unwrap().id.clone();
+    let id = row(&mut w, &tickets);
+    set_cell(&mut w, &tickets, &id, &title, Cell::Text("Exports".into()));
+    set_cell(&mut w, &tickets, &id, &points, Cell::Number(5.0));
+    let own = w.row_page(&tickets, &id).unwrap();
+    section(&mut w, &own, None, "Steps");
+    let (epics, _) = table(&mut w, &page, "Epics");
+    let link = field(&mut w, &epics, "Ticket", FieldKind::Link);
+    let target = Mutation::SetFieldLink {
+        block: epics.clone(),
+        field: link.clone(),
+        table: Some(tickets.clone()),
+    };
+    apply(&mut w, target).unwrap();
+    let epic = row(&mut w, &epics);
+    set_cell(&mut w, &epics, &epic, &link, Cell::Links(vec![id.clone()]));
+    let actor = scribe(&mut w, Template::CanEdit);
+
+    let moving = |dry: bool| {
+        json!({"row": ["APP-1"], "to": "Requests", "map": ["Points=Weight"],
+            "leave-out": ["Internal"], "dry-run": dry})
+    };
+    let (planned, _) = w.cli(actor.clone(), "row move", moving(true)).unwrap();
+    assert_eq!(
+        planned["fields"],
+        json!([
+            {"field": "Points", "goes": "field", "to": "Weight"},
+            {"field": "Notes", "goes": "page"},
+            {"field": "Internal", "goes": "left_out"},
+        ])
+    );
+    assert_eq!(planned["another_area"], json!(false));
+    let asked = w.cli(actor.clone(), "row move", moving(false)).unwrap().0;
+    assert!(asked["proposal"].is_string());
+    let proposal = w.proposals().unwrap().remove(0).id;
+    w.approve(&owner(), &Permission::Owner, &proposal).unwrap();
+    for named in ["APP-1", id.as_str(), own.as_str()] {
+        let read = w.cli(actor.clone(), "page read", json!({"page": named}));
+        assert_eq!(read.unwrap().0["page"], own.to_string(), "{named}");
+    }
+    let board = |w: &mut Workspace| {
+        let read = w.cli(
+            actor.clone(),
+            "page read",
+            json!({"page": page.to_string()}),
+        );
+        read.unwrap().0["markdown"].to_string()
+    };
+    assert!(board(&mut w).contains("Exports"));
+
+    let on = [&tickets, &epics].map(|table| Target::Table(table.clone()));
+    let on = on.into_iter().chain([Target::Page(page.clone())]);
+    let reads = on.map(|target| Grant {
+        target,
+        allows: Allows {
+            read: true,
+            ..Allows::default()
+        },
+    });
+    let narrow = role(&mut w, reads.collect(), Vec::new());
+    allow_role(&mut w, narrow);
+    for named in ["APP-1", id.as_str(), own.as_str()] {
+        let read = w.cli(actor.clone(), "page read", json!({"page": named}));
+        let failure = read.unwrap_err();
+        assert_eq!(failure.code, "not_found", "{named}");
+        assert!(!failure.error.contains("Requests"), "{named}");
+    }
+    let shown = board(&mut w);
+    assert!(
+        shown.contains("Ticket") && !shown.contains("Exports"),
+        "{shown}"
+    );
 }
