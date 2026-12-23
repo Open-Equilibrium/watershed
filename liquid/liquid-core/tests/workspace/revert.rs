@@ -37,7 +37,7 @@ struct Walk {
     pages: [PageId; 2],
     sections: [BlockId; 2],
     table: BlockId,
-    rows: [RowId; 2],
+    rows: [RowId; 3],
     amount: FieldId,
     links: FieldId,
     app: BlockId,
@@ -79,7 +79,7 @@ impl Walk {
             table: Some(table.clone()),
         };
         apply(&mut workspace, link).unwrap();
-        let rows = [row(&mut workspace, &table), row(&mut workspace, &table)];
+        let rows = [(); 3].map(|()| row(&mut workspace, &table));
         let (app, _) = create_app(&mut workspace, &first, SOURCE);
         Self {
             workspace,
@@ -114,6 +114,7 @@ impl Walk {
         }
         let mut slots = Slots::new();
         for row in self.workspace.rows(&self.table, &all()).unwrap().rows {
+            slots.insert(row.id.to_string(), "there".into());
             for field in [&self.amount, &self.links] {
                 if let Some(cell) = row.cell(field) {
                     slots.insert(format!("{} {field}", row.id), format!("{cell:?}"));
@@ -169,15 +170,15 @@ impl Walk {
         let app = self.app.clone();
         let path = ["x", "y"][self.steps.below(2)].to_owned();
         let value = ["1", "2"][self.steps.below(2)].to_owned();
-        match self.steps.below(16) {
+        match self.steps.below(22) {
             0..=7 => self.edit(which),
             8 => Mutation::RenamePage { page, title: value },
-            9 => {
+            9 | 16..=19 => {
                 let numbers = [Cell::Number(1.0), Cell::Number(2.0), Cell::Empty];
                 self.cell(self.amount.clone(), &numbers)
             }
             10 => {
-                let [one, two] = self.rows.clone();
+                let [one, two, _] = self.rows.clone();
                 let rows = [vec![one.clone()], vec![two.clone()], vec![one, two]];
                 self.cell(self.links.clone(), &rows.map(Cell::Links))
             }
@@ -204,6 +205,10 @@ impl Walk {
                 page: first,
                 block: app,
                 summary: value,
+            },
+            20 | 21 => Mutation::RemoveRow {
+                block: self.table.clone(),
+                row: self.rows[2].clone(),
             },
             _ => Mutation::DiscardAppDraft {
                 page: first,
@@ -407,18 +412,31 @@ impl Walk {
             .collect();
         let before = (self.shown(), self.exact());
         let told = format!("revert {group:?}");
-        let wanted = Wanted::of(&self.entries, &group, &before.0);
+        let table = key(&Document::Table(self.table.clone()));
+        let wanted = Wanted::of(&self.entries, &group, &before.0, (&table, &self.rows));
         let reverted = self.workspace.revert(&owner(), &ids);
         if let Err(error) = &reverted {
             let all = self.told();
             assert_eq!(self.exact(), before.1, "{told} {error:?}: {all:#?}");
             match error {
-                Error::Conflict => assert!(wanted.clash || wanted.gone, "{told}: {all:#?}"),
+                Error::Conflict => {
+                    let left = wanted.left.iter().any(|left| !left.is_empty());
+                    let left = left || !wanted.hidden.is_empty();
+                    let clash = wanted.clash || wanted.gone || left && wanted.nothing;
+                    assert!(clash, "{told}: {all:#?}");
+                }
                 Error::NoChange => assert!(wanted.nothing, "{told}: {all:#?}"),
                 other => panic!("{told}: {other:?}: {all:#?}"),
             }
             return;
         }
+        let left = reverted.unwrap().left.cells;
+        assert!(
+            (0..4).any(|way| wanted.leaves(way, left)),
+            "{told}: {left} left instead of {:?}: {:#?}",
+            wanted.left,
+            self.told()
+        );
         let app = key(&Document::App(self.app.clone()));
         let mut slots = vec![before.0[&app].slots.get("draft").cloned()];
         slots.extend(wanted.ways.iter().take(2).map(|way| {
@@ -453,16 +471,25 @@ impl Walk {
 struct Wanted {
     ways: Vec<Held>,
     later: HashSet<char>,
+    left: Vec<BTreeSet<String>>,
+    hidden: BTreeSet<String>,
     clash: bool,
     gone: bool,
     nothing: bool,
 }
 
 impl Wanted {
-    fn of(entries: &[Entry], group: &BTreeSet<usize>, now: &Held) -> Self {
+    fn of(
+        entries: &[Entry],
+        group: &BTreeSet<usize>,
+        now: &Held,
+        (table, rows): (&str, &[RowId]),
+    ) -> Self {
         let mut wanted = Self {
             ways: vec![now.clone(); 4],
             later: HashSet::new(),
+            left: vec![BTreeSet::new(); 4],
+            hidden: BTreeSet::new(),
             clash: false,
             gone: false,
             nothing: false,
@@ -493,6 +520,13 @@ impl Wanted {
                     let before = &entries[first].before[document];
                     let after = &entries[last].after[document];
                     let mut shown = wanted.ways[way][document].clone();
+                    for held in [before, after, &shown] {
+                        let absent = rows
+                            .iter()
+                            .map(ToString::to_string)
+                            .filter(|row| document == table && !held.slots.contains_key(row));
+                        wanted.hidden.extend(absent);
+                    }
                     wanted.take_back(way, (before, after), &mut shown);
                     wanted.ways[way].insert(document.clone(), shown);
                 }
@@ -574,13 +608,39 @@ impl Wanted {
             if was == made {
                 continue;
             }
-            if now.slots.get(key) != made {
+            if let Some((row, _)) = key.split_once(' ') {
+                if !after.slots.contains_key(row) || before.slots.contains_key(row) {
+                    let row = now.slots.contains_key(row);
+                    if row && now.slots.get(key) != made && now.slots.get(key) == was {
+                        continue;
+                    }
+                    let there = row && now.slots.get(key) == made;
+                    if !there || self.left[way].contains(key) {
+                        self.left[way].insert(key.clone());
+                        continue;
+                    }
+                }
+            } else if now.slots.get(key) != made {
                 self.clash = true;
                 continue;
             }
             now.slots.remove(key);
             now.slots.extend(was.map(|was| (key.clone(), was.clone())));
         }
+        let there: HashSet<String> = now.slots.keys().cloned().collect();
+        let row = |key: &str| key.split_once(' ').map(|(row, _)| row.to_owned());
+        now.slots
+            .retain(|key, _| row(key).is_none_or(|row| there.contains(&row)));
+    }
+
+    fn hides(&self, key: &str) -> bool {
+        let row = key.split_once(' ').map(|(row, _)| row);
+        row.is_some_and(|row| self.hidden.contains(row))
+    }
+
+    fn leaves(&self, way: usize, left: usize) -> bool {
+        let known = self.left[way].iter().filter(|key| !self.hides(key)).count();
+        (known..=known + 2 * self.hidden.len()).contains(&left)
     }
 
     fn met(&self, now: &Held, held: &Held, told: &str) {
@@ -606,7 +666,7 @@ impl Wanted {
             for key in keys {
                 let value = shown.slots.get(key);
                 let met = ways.iter().any(|way| way.slots.get(key) == value);
-                assert!(met, "{key} is {value:?}: {told}");
+                assert!(met || self.hides(key), "{key} is {value:?}: {told}");
             }
         }
     }

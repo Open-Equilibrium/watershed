@@ -307,6 +307,7 @@ impl<S: Store> Workspace<S> {
             created: None,
             changed,
             ran: Vec::new(),
+            left: crate::Left::default(),
         })
     }
 

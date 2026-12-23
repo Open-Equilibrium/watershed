@@ -697,6 +697,99 @@ fn a_persons_own_steps_on_one_cell_and_on_a_new_paragraph_go_back_one_by_one() {
     }
 }
 
+#[test]
+fn cells_changed_since_stay_while_the_others_of_a_step_go_back() {
+    let (mut workspace, _, page) = private_page("Trip");
+    let (table, _) = table(&mut workspace, &page, "Costs");
+    let fields =
+        ["One", "Two", "Three"].map(|name| field(&mut workspace, &table, name, FieldKind::Number));
+    let rows = [row(&mut workspace, &table), row(&mut workspace, &table)];
+    let agent = scribe(&mut workspace, Template::CanManage);
+    let number = |row: usize, field: usize, value: f64| Mutation::SetCell {
+        block: table.clone(),
+        row: rows[row].clone(),
+        field: fields[field].clone(),
+        value: Cell::Number(value),
+    };
+    let by_agent = |workspace: &mut Workspace, mutation| {
+        let request = Request {
+            actor: agent.clone(),
+            origin: Origin::Cli,
+            mutation,
+        };
+        workspace.apply(request).unwrap().action
+    };
+    let shown = |workspace: &mut Workspace| -> Vec<Vec<Option<f64>>> {
+        let read = workspace.rows(&table, &all()).unwrap().rows;
+        let cells = read.iter().map(|row| {
+            let cells = fields.iter().map(|field| match row.cell(field) {
+                Some(Cell::Number(value)) => Some(*value),
+                _ => None,
+            });
+            cells.collect()
+        });
+        cells.collect()
+    };
+    let three = [0, 1, 2].map(|field| {
+        let set = number(0, field, 1.0);
+        apply(&mut workspace, set).unwrap().action
+    });
+    by_agent(&mut workspace, number(0, 0, 5.0));
+    let none = vec![None; 3];
+    let reverted = workspace.revert(&owner(), &three).unwrap();
+    assert_eq!(reverted.left.cells, 1);
+    assert_eq!(
+        shown(&mut workspace),
+        [vec![Some(5.0), None, None], none.clone()]
+    );
+    let undone = workspace.undo(&owner()).unwrap().unwrap();
+    assert_eq!(undone.left.cells, 0);
+    let back = vec![Some(5.0), Some(1.0), Some(1.0)];
+    assert_eq!(shown(&mut workspace), [back, none.clone()]);
+    workspace.redo(&owner()).unwrap().unwrap();
+    by_agent(&mut workspace, number(0, 1, 7.0));
+    let undone = workspace.undo(&owner()).unwrap().unwrap();
+    assert_eq!(undone.left.cells, 1);
+    let mixed = vec![Some(5.0), Some(7.0), Some(1.0)];
+    assert_eq!(shown(&mut workspace), [mixed.clone(), none.clone()]);
+
+    let alone = apply(&mut workspace, number(0, 2, 2.0)).unwrap().action;
+    by_agent(&mut workspace, number(0, 2, 3.0));
+    let refused = workspace.revert(&owner(), std::slice::from_ref(&alone));
+    assert_eq!(refused, Err(Error::Conflict));
+
+    let below = apply(&mut workspace, number(1, 0, 1.0)).unwrap().action;
+    let above = apply(&mut workspace, number(0, 0, 6.0)).unwrap().action;
+    let delete = Mutation::RemoveRow {
+        block: table.clone(),
+        row: rows[1].clone(),
+    };
+    let deleted = apply(&mut workspace, delete).unwrap().action;
+    let reverted = workspace.revert(&owner(), &[below, above]).unwrap();
+    assert_eq!(reverted.left.cells, 1);
+    workspace.revert(&owner(), &[deleted]).unwrap();
+    let first = vec![Some(5.0), Some(7.0), Some(3.0)];
+    let second = vec![Some(1.0), None, None];
+    assert_eq!(shown(&mut workspace), [first.clone(), second]);
+
+    let set = apply(&mut workspace, number(1, 1, 1.0)).unwrap().action;
+    let away = |workspace: &mut Workspace| {
+        let delete = Mutation::RemoveRow {
+            block: table.clone(),
+            row: rows[1].clone(),
+        };
+        apply(workspace, delete).unwrap().action
+    };
+    let gone = away(&mut workspace);
+    let back = workspace.revert(&owner(), &[set, gone]).unwrap().action;
+    let gone = away(&mut workspace);
+    let hidden = workspace.revert(&owner(), &[back, gone]).unwrap().action;
+    let above = apply(&mut workspace, number(0, 0, 8.0)).unwrap().action;
+    let reverted = workspace.revert(&owner(), &[hidden, above]).unwrap();
+    assert_eq!(reverted.left.cells, 0);
+    assert_eq!(shown(&mut workspace), [first]);
+}
+
 struct Line {
     workspace: Workspace,
     page: PageId,

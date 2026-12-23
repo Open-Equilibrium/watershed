@@ -9,7 +9,7 @@ use crate::revision::{Part, Parts, batch_after, revertable, together};
 use crate::store::Store;
 use crate::workspace::Workspace;
 use crate::{
-    Action, ActionId, Actor, Applied, BlockId, Document, Error, Mutation, Operation, Origin,
+    Action, ActionId, Actor, Applied, BlockId, Document, Error, Left, Mutation, Operation, Origin,
     PageId, Permission, RevertKind, section,
 };
 
@@ -208,10 +208,12 @@ impl<S: Store> Workspace<S> {
             self.take_back(actions, past, &stepped, &parts)
                 .and_then(|(touched, taken)| {
                     if !taken.changed && kind == RevertKind::Revert {
-                        return Err(Error::NoChange);
+                        return Err(taken.unwritten());
                     }
                     self.refuse_repository_clash(&repositories)?;
-                    self.settle(action(taken.copied), &stepped, touched, before, &parts)
+                    let left = Left { cells: taken.left };
+                    let action = action(taken.copied);
+                    self.settle((action, left), &stepped, touched, before, &parts)
                 });
         if written.is_err() {
             self.rollback();
@@ -257,6 +259,7 @@ impl<S: Store> Workspace<S> {
             };
             all.copied.extend(taken.copied);
             all.changed |= taken.changed;
+            all.left += taken.left;
             if let Document::Page(page) = document {
                 let migrated = match parts.get(document) {
                     Some(Part::Texts(blocks)) => section::migrate_texts(doc, blocks)?,
@@ -284,7 +287,7 @@ impl<S: Store> Workspace<S> {
         if self.written(&touched) {
             Ok(Some((touched, all)))
         } else {
-            Err(Error::NoChange)
+            Err(all.unwritten())
         }
     }
 
@@ -297,7 +300,7 @@ impl<S: Store> Workspace<S> {
 
     fn settle(
         &mut self,
-        action: Action,
+        (action, left): (Action, Left),
         documents: &[Document],
         mut touched: Vec<Document>,
         before: HashSet<(crate::Found, String)>,
@@ -315,6 +318,7 @@ impl<S: Store> Workspace<S> {
             created: None,
             changed,
             ran: Vec::new(),
+            left,
         })
     }
 

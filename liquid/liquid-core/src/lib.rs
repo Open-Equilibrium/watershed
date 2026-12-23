@@ -148,7 +148,7 @@ pub use model::{
     Area, BlockKind, Code, GRID_COLUMNS, MAX_TILE_ROWS, PageEntry, TableEntry, Tile, View,
 };
 pub use mutation::{
-    Actor, Applied, Cell, Changed, Created, Error, FieldKind, Limit, Mutation, Origin, Place,
+    Actor, Applied, Cell, Changed, Created, Error, FieldKind, Left, Limit, Mutation, Origin, Place,
     Request, TextStyle,
 };
 pub use private_text::{MAX_PRIVATE_TEXT, PrivateText, PrivateTextStore};

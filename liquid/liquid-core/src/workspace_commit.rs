@@ -184,6 +184,7 @@ impl<S: Store> Workspace<S> {
             created: written.created,
             changed: written.changed,
             ran,
+            left: crate::Left::default(),
         })
     }
 

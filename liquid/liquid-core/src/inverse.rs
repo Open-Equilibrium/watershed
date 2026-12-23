@@ -7,7 +7,9 @@ use automerge::{AutoCommit, Change, ChangeHash, ObjId, Prop, ROOT, ReadDoc};
 use crate::copies::{Copies, Heads, Held, Made, Units, alike, pair_copies, places};
 use crate::inverse_sequence::{Aligned, Rewrite, put};
 use crate::patch::object;
-use crate::{Copied, Document, Error, section_value};
+use crate::{Copied, Document, Error, database, model, section_value};
+
+const MARK: &str = "ai.";
 
 #[derive(Clone, PartialEq)]
 enum Step {
@@ -164,6 +166,17 @@ fn runs(changes: &[Change]) -> Vec<&[Change]> {
 pub(crate) struct Taken {
     pub(crate) copied: Vec<Copied>,
     pub(crate) changed: bool,
+    pub(crate) left: usize,
+}
+
+impl Taken {
+    pub(crate) fn unwritten(&self) -> Error {
+        if self.left > 0 {
+            Error::Conflict
+        } else {
+            Error::NoChange
+        }
+    }
 }
 
 pub(crate) fn take_back(
@@ -174,16 +187,17 @@ pub(crate) fn take_back(
 ) -> Result<Option<Taken>, Error> {
     let start = doc.get_heads();
     let mut taken = Taken::default();
+    let mut left = Left::new();
     let mut entries: BTreeSet<Vec<String>> = BTreeSet::new();
     let runs = runs(changes);
     for run in runs.iter().rev() {
         let heads = (run[0].deps().to_vec(), vec![run[run.len() - 1].hash()]);
         let inverse = if taken.copied.is_empty() {
-            Inverse::of(doc, run, heads, copies)?
+            Inverse::of(doc, run, heads, copies, &mut left)?
         } else {
             let mut copies = copies.clone();
             taken.copied.iter().for_each(|run| copies.follow(run));
-            Inverse::of(doc, run, heads, &copies)?
+            Inverse::of(doc, run, heads, &copies, &mut left)?
         };
         let Some(inverse) = inverse else {
             return Ok(None);
@@ -200,6 +214,7 @@ pub(crate) fn take_back(
         taken.changed =
             taken.changed || !alike(doc, (was.as_ref(), Some(&start)), (now.as_ref(), None))?;
     }
+    taken.left = left.values().filter(|shown| **shown).count();
     Ok(Some(taken))
 }
 
@@ -227,9 +242,90 @@ pub(crate) fn restore(
 ) -> Result<Vec<Copied>, Error> {
     let since = doc.get_changes(&then);
     let heads = (then, doc.get_heads());
-    let inverse = Inverse::of(doc, &since, heads, &Copies::none())?;
+    let inverse = Inverse::of(doc, &since, heads, &Copies::none(), &mut Left::new())?;
     let made = inverse.map(|inverse| inverse.write(doc)).transpose()?;
     Ok(made.unwrap_or_default().noted(document))
+}
+
+type Cell = (String, String);
+type Left = BTreeMap<Cell, bool>;
+
+fn cell(path: &[Step], key: &str) -> Option<Cell> {
+    let (field, row) = match path {
+        [row @ .., Step::Key(cells)] if row.len() == 4 && cells == database::CELLS => (key, row),
+        row => (key.strip_prefix(MARK)?, row),
+    };
+    let [
+        Step::Key(blocks),
+        Step::Key(_),
+        Step::Key(rows),
+        Step::Key(row),
+    ] = row
+    else {
+        return None;
+    };
+    (blocks == model::BLOCKS && rows == database::ROWS).then(|| (row.clone(), field.to_owned()))
+}
+
+fn changed_since(
+    doc: &AutoCommit,
+    touched: &BTreeMap<ObjId, Touched>,
+    (before, after): (&[ChangeHash], &[ChangeHash]),
+    copies: &Copies,
+    left: &mut Left,
+) -> Result<(), Error> {
+    for (id, found) in touched.iter().filter(|(_, found)| !found.made) {
+        for key in &found.keys {
+            let Some((row, field)) = cell(&found.path, key) else {
+                continue;
+            };
+            let (was, made) = (
+                held(doc, id, key, Some(before)),
+                held(doc, id, key, Some(after)),
+            );
+            let path = &found.path[..4];
+            if by_keys(doc, path, None).is_none() {
+                continue;
+            }
+            if alike(
+                doc,
+                (was.as_ref(), Some(before)),
+                (made.as_ref(), Some(after)),
+            )? {
+                continue;
+            }
+            let lives = |heads| {
+                let row = by_keys(doc, path, heads);
+                let deleted = row.and_then(|row| held(doc, &row, model::DELETED, heads));
+                deleted == Some(Held::Scalar(false.into()))
+            };
+            let mark = format!("{MARK}{field}");
+            let parts = |heads| {
+                let Some(row) = by_keys(doc, path, heads) else {
+                    return [None, None];
+                };
+                let cells = by_key(doc, &row, database::CELLS, heads);
+                [
+                    cells.and_then(|cells| held(doc, &cells, &field, heads)),
+                    held(doc, &row, &mark, heads),
+                ]
+            };
+            let (then, there) = (lives(Some(before)), lives(None));
+            let gone = then && lives(Some(after)) && !there;
+            let (mut changed, mut back) = (gone, !gone);
+            let now = parts(None);
+            for (was, now) in parts(Some(before)).iter().zip(&now) {
+                back = back && alike(doc, (was.as_ref(), Some(before)), (now.as_ref(), None))?;
+            }
+            for (made, now) in parts(Some(after)).iter().zip(&now) {
+                changed |= !unchanged(doc, (made.as_ref(), after), now.as_ref(), copies)?;
+            }
+            if changed && !back {
+                left.insert((row, field), then || there);
+            }
+        }
+    }
+    Ok(())
 }
 
 struct Inverse {
@@ -245,6 +341,7 @@ impl Inverse {
         changes: &[Change],
         (before, after): (Vec<ChangeHash>, Vec<ChangeHash>),
         copies: &Copies,
+        left: &mut Left,
     ) -> Result<Option<Self>, Error> {
         let mut touched = touched(doc, changes);
         touched.retain(|_, found| {
@@ -273,6 +370,8 @@ impl Inverse {
             return Ok(None);
         }
         let idle = idle(doc, &touched, (&before, &after), &aligned)?;
+        let heads = (&before[..], &after[..]);
+        changed_since(doc, &touched, heads, copies, left)?;
         let mut entries = BTreeSet::new();
         let mut maps = Vec::new();
         for (id, found) in touched.iter().filter(|(_, found)| !found.keys.is_empty()) {
@@ -288,6 +387,9 @@ impl Inverse {
                 continue;
             };
             for key in &found.keys {
+                if cell(&found.path, key).is_some_and(|cell| left.contains_key(&cell)) {
+                    continue;
+                }
                 if idle.contains(&under(&found.path, key)) {
                     continue;
                 }

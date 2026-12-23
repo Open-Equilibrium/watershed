@@ -281,6 +281,7 @@ impl<S: Store> Workspace<S> {
             created: Some(Created::Proposal(proposal.id)),
             changed: vec![Changed::Proposals],
             ran: Vec::new(),
+            left: crate::Left::default(),
         })
     }
 
@@ -412,6 +413,7 @@ impl<S: Store> Workspace<S> {
             created: None,
             changed: vec![Changed::Proposals],
             ran: Vec::new(),
+            left: crate::Left::default(),
         })
     }
 }

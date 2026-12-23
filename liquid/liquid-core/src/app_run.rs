@@ -351,6 +351,7 @@ impl<S: Store> Workspace<S> {
             created: None,
             changed,
             ran,
+            left: crate::Left::default(),
         }))
     }
 }

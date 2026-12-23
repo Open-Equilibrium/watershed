@@ -339,6 +339,94 @@ fn an_undo_past_many_steps_without_effect_reads_the_history_once() {
 }
 
 #[test]
+fn a_cell_and_the_mark_beside_it_stay_together_when_one_of_them_was_changed_since() {
+    let owner = Actor::Person(PersonId::new("benni"));
+    let mut workspace = Workspace::create(PersonId::new("benni"), MemoryStore::default()).unwrap();
+    let (_, page) = new_page(&mut workspace);
+    let table = Mutation::AddDatabaseBlock {
+        id: None,
+        page,
+        after: None,
+        name: "Costs".into(),
+        layout: Layout::Table,
+    };
+    let Created::Block { block: table, .. } = created(&mut workspace, table) else {
+        panic!("a Table")
+    };
+    let fields = ["One", "Two", "Three"].map(|name| {
+        let add = Mutation::AddField {
+            block: table.clone(),
+            place: Place::Last,
+            name: name.into(),
+            kind: FieldKind::Checkbox,
+        };
+        let Created::Field(field) = created(&mut workspace, add) else {
+            panic!("a field")
+        };
+        field
+    });
+    let add = Mutation::AddRow {
+        block: table.clone(),
+        place: Place::Last,
+        cells: Vec::new(),
+    };
+    let Created::Row(row) = created(&mut workspace, add) else {
+        panic!("a row")
+    };
+    let document = Document::Table(table.clone());
+    let entry = |workspace: &mut Workspace<MemoryStore>| {
+        let doc = workspace.doc(&document).unwrap();
+        let path = ["blocks", table.as_str(), "rows", row.as_str()];
+        let mut path = path.iter();
+        path.try_fold(ROOT, |map, key| crate::model::child(doc, &map, key))
+            .unwrap()
+    };
+    let mark = |field: &crate::FieldId| format!("ai.{field}");
+    let set = |field: &crate::FieldId, value| Mutation::SetCell {
+        block: table.clone(),
+        row: row.clone(),
+        field: field.clone(),
+        value: crate::Cell::Checkbox(value),
+    };
+    let run = fields.each_ref().map(|field| {
+        let row = entry(&mut workspace);
+        let doc = workspace.doc(&document).unwrap();
+        doc.put(&row, mark(field), "made").unwrap();
+        apply(&mut workspace, set(field, true)).unwrap().action
+    });
+    apply(&mut workspace, set(&fields[0], false)).unwrap();
+    let held = entry(&mut workspace);
+    let doc = workspace.doc(&document).unwrap();
+    doc.delete(&held, mark(&fields[1])).unwrap();
+    let add = Mutation::AddRow {
+        block: table.clone(),
+        place: Place::Last,
+        cells: Vec::new(),
+    };
+    apply(&mut workspace, add).unwrap();
+    let reverted = workspace.revert(&owner, &run).unwrap();
+    assert_eq!(reverted.left.cells, 2);
+    let held = entry(&mut workspace);
+    let doc = workspace.doc(&document).unwrap();
+    let marked = fields
+        .each_ref()
+        .map(|field| crate::model::string(doc, &held, &mark(field)).is_some());
+    assert_eq!(marked, [true, false, false]);
+    let database = workspace.rows(&table, &row_query()).unwrap();
+    let shown = fields
+        .each_ref()
+        .map(|field| database.rows[0].cell(field).cloned());
+    assert_eq!(
+        shown,
+        [
+            Some(crate::Cell::Checkbox(false)),
+            Some(crate::Cell::Checkbox(true)),
+            None
+        ]
+    );
+}
+
+#[test]
 fn a_restore_that_fails_after_its_patches_leaves_the_page_as_it_was() {
     let mut workspace = Workspace::create(PersonId::new("benni"), Flaky::default()).unwrap();
     let (_, page) = new_page(&mut workspace);

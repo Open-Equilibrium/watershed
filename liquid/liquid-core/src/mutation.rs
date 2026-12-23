@@ -1151,6 +1151,12 @@ pub struct Applied {
     pub created: Option<Created>,
     pub changed: Vec<Changed>,
     pub ran: Vec<crate::Ran>,
+    pub left: Left,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Left {
+    pub cells: usize,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

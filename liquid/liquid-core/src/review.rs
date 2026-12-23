@@ -280,6 +280,7 @@ impl<S: Store> Workspace<S> {
             created: None,
             changed: vec![crate::Changed::Reviews],
             ran: Vec::new(),
+            left: crate::Left::default(),
         })
     }
 }
