@@ -23171,8 +23171,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   BridgeAnswer dco_decode_bridge_answer(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 38)
-      throw Exception('unexpected arr length: expect 38 but see ${arr.length}');
+    if (arr.length != 39)
+      throw Exception('unexpected arr length: expect 39 but see ${arr.length}');
     return BridgeAnswer(
       formulas: dco_decode_list_bridge_computed(arr[0]),
       areas: dco_decode_list_bridge_area(arr[1]),
@@ -23197,21 +23197,22 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       tables: dco_decode_list_bridge_table(arr[20]),
       shown: dco_decode_list_bridge_shown(arr[21]),
       icon: dco_decode_opt_String(arr[22]),
-      lines: dco_decode_list_bridge_line(arr[23]),
-      totals: dco_decode_list_bridge_computed(arr[24]),
-      chart: dco_decode_opt_box_autoadd_bridge_chart(arr[25]),
-      conversation: dco_decode_opt_box_autoadd_bridge_conversation(arr[26]),
-      follows: dco_decode_list_bridge_resource(arr[27]),
-      automations: dco_decode_list_bridge_workspace_automation(arr[28]),
-      roles: dco_decode_list_bridge_role(arr[29]),
-      allows: dco_decode_list_bridge_role_allows(arr[30]),
-      dependents: dco_decode_list_bridge_dependent(arr[31]),
-      apps: dco_decode_list_bridge_app_entry(arr[32]),
-      app: dco_decode_opt_box_autoadd_bridge_app(arr[33]),
-      proposals: dco_decode_list_bridge_proposal(arr[34]),
-      agentRoles: dco_decode_list_bridge_agent_role(arr[35]),
-      agentGrants: dco_decode_list_bridge_agent_grant(arr[36]),
-      idOffer: dco_decode_opt_box_autoadd_bridge_id_offer(arr[37]),
+      unsaved: dco_decode_opt_String(arr[23]),
+      lines: dco_decode_list_bridge_line(arr[24]),
+      totals: dco_decode_list_bridge_computed(arr[25]),
+      chart: dco_decode_opt_box_autoadd_bridge_chart(arr[26]),
+      conversation: dco_decode_opt_box_autoadd_bridge_conversation(arr[27]),
+      follows: dco_decode_list_bridge_resource(arr[28]),
+      automations: dco_decode_list_bridge_workspace_automation(arr[29]),
+      roles: dco_decode_list_bridge_role(arr[30]),
+      allows: dco_decode_list_bridge_role_allows(arr[31]),
+      dependents: dco_decode_list_bridge_dependent(arr[32]),
+      apps: dco_decode_list_bridge_app_entry(arr[33]),
+      app: dco_decode_opt_box_autoadd_bridge_app(arr[34]),
+      proposals: dco_decode_list_bridge_proposal(arr[35]),
+      agentRoles: dco_decode_list_bridge_agent_role(arr[36]),
+      agentGrants: dco_decode_list_bridge_agent_grant(arr[37]),
+      idOffer: dco_decode_opt_box_autoadd_bridge_id_offer(arr[38]),
     );
   }
 
@@ -35468,6 +35469,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_tables = sse_decode_list_bridge_table(deserializer);
     var var_shown = sse_decode_list_bridge_shown(deserializer);
     var var_icon = sse_decode_opt_String(deserializer);
+    var var_unsaved = sse_decode_opt_String(deserializer);
     var var_lines = sse_decode_list_bridge_line(deserializer);
     var var_totals = sse_decode_list_bridge_computed(deserializer);
     var var_chart = sse_decode_opt_box_autoadd_bridge_chart(deserializer);
@@ -35511,6 +35513,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       tables: var_tables,
       shown: var_shown,
       icon: var_icon,
+      unsaved: var_unsaved,
       lines: var_lines,
       totals: var_totals,
       chart: var_chart,
@@ -51930,6 +51933,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_list_bridge_table(self.tables, serializer);
     sse_encode_list_bridge_shown(self.shown, serializer);
     sse_encode_opt_String(self.icon, serializer);
+    sse_encode_opt_String(self.unsaved, serializer);
     sse_encode_list_bridge_line(self.lines, serializer);
     sse_encode_list_bridge_computed(self.totals, serializer);
     sse_encode_opt_box_autoadd_bridge_chart(self.chart, serializer);

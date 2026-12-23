@@ -91,6 +91,7 @@ class BridgeAnswer {
   final List<BridgeTable> tables;
   final List<BridgeShown> shown;
   final String? icon;
+  final String? unsaved;
   final List<BridgeLine> lines;
   final List<BridgeComputed> totals;
   final BridgeChart? chart;
@@ -131,6 +132,7 @@ class BridgeAnswer {
     required this.tables,
     required this.shown,
     this.icon,
+    this.unsaved,
     required this.lines,
     required this.totals,
     this.chart,
@@ -173,6 +175,7 @@ class BridgeAnswer {
       tables.hashCode ^
       shown.hashCode ^
       icon.hashCode ^
+      unsaved.hashCode ^
       lines.hashCode ^
       totals.hashCode ^
       chart.hashCode ^
@@ -217,6 +220,7 @@ class BridgeAnswer {
           tables == other.tables &&
           shown == other.shown &&
           icon == other.icon &&
+          unsaved == other.unsaved &&
           lines == other.lines &&
           totals == other.totals &&
           chart == other.chart &&
