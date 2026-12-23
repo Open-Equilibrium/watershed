@@ -16,6 +16,7 @@ use super::styles::{Match, Origin, Styles};
 use super::tokens::{Scanner, print};
 use super::value::Metrics;
 use super::variables::Variables;
+use super::work::Work;
 use crate::error::{limit, run};
 use crate::{AppError, MAX_CSS_EFFECTS, MAX_VIEW_DEPTH, MAX_VIEW_NODES, MAX_WORKER_RESPONSE_BYTES};
 use serde::Deserialize;
@@ -130,6 +131,7 @@ pub struct Pass<'s, 't> {
     live: usize,
 }
 
+#[cfg(test)]
 pub fn style(styles: &Styles, root: &Json, around: &Surroundings) -> Result<Json, AppError> {
     style_after(styles, root, around, None)
 }
@@ -140,8 +142,32 @@ pub fn style_after(
     around: &Surroundings,
     moves: Option<(&mut Moves, f64)>,
 ) -> Result<Json, AppError> {
+    passed(styles, root, around, moves, &mut Work::default()).map(|(tree, _)| tree)
+}
+
+pub fn style_alone(
+    styles: &Styles,
+    root: &Json,
+    work: &mut Work,
+) -> Result<(Json, usize), AppError> {
+    let around = Surroundings {
+        theme: [("text".to_owned(), "#000".to_owned())].into(),
+        ..Surroundings::default()
+    };
+    passed(styles, root, &around, None, work)
+}
+
+fn passed(
+    styles: &Styles,
+    root: &Json,
+    around: &Surroundings,
+    moves: Option<(&mut Moves, f64)>,
+    work: &mut Work,
+) -> Result<(Json, usize), AppError> {
     let page = json!({"type": "html", "props": {}, "children": [root]});
-    let elements = Elements::new(&page, around);
+    let mut elements = Elements::new(&page, around);
+    elements.work.follow(work);
+    let elements = elements;
     let mut pass = Pass {
         styles,
         elements: &elements,
@@ -183,13 +209,15 @@ pub fn style_after(
         )));
     }
     elements.work.check()?;
+    work.follow(&elements.work);
+    let effects = pass.effects;
     let canvases = std::mem::take(&mut pass.canvases);
     if let Some((moves, now)) = moves {
         glide(&mut pass, &mut tree, &base, moves, now);
     }
     let fonts: Vec<_> = styles.defined.fonts.iter().map(Descriptors::json).collect();
     tree["css"] = json!({"styles": pass.table, "scale": around.scale, "fonts": fonts, "canvases": [canvases.maps, canvases.places], "notes": pass.notes});
-    Ok(tree)
+    Ok((tree, effects))
 }
 
 #[derive(Default)]

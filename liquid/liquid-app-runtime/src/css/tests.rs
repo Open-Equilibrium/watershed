@@ -539,7 +539,7 @@ fn colours_inline_styles_and_files_are_checked() {
     );
     let drawing =
         parse_svg("<svg viewBox='0 0 2 2'><path d='M0 0' stroke-width='2'/></svg>").unwrap();
-    assert_eq!(drawing["children"][0]["props"]["strokeWidth"], "2");
+    assert_eq!(drawing.0["children"][0]["props"]["strokeWidth"], "2");
     assert!(
         parse_svg("<svg><script/></svg>")
             .unwrap_err()

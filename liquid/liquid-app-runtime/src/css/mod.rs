@@ -39,11 +39,14 @@ mod tests;
 use serde_json::{Map, Value};
 
 pub use assets::{check as check_asset, is_asset};
-pub use cascade::{Surroundings, page, style, style_after};
+#[cfg(test)]
+pub use cascade::style;
+pub use cascade::{Surroundings, page, style_after, style_alone};
 pub use gliding::Moves;
 pub use media::Screen;
 pub use styles::Styles;
 pub use svg::parse as parse_svg;
+pub use work::Work;
 
 pub fn inline(name: &str, text: &str) -> Result<Option<String>, String> {
     let mut scanner = tokens::Scanner::new(text);

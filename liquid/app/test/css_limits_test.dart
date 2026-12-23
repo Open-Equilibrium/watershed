@@ -206,7 +206,7 @@ void main() {
       ),
       'no step': (const [0], const <int>[]),
       'times that fall': (const [0, 2, 1], const [0, 0]),
-      'a time beyond every number': (const [0, double.infinity], const [0]),
+      'a time beyond every number': (const [0, '1e999'], const [0]),
       'a time too few': (const [0, 1], const [0, 0]),
       'a late start': (const [1, 2], const [0]),
       'a style that is not in the table': (const [0, 1], const [9]),

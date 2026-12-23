@@ -37,7 +37,8 @@ Map<String, String> filesOf(Case item) {
     ])
       if (name == 'Ahem.ttf' || whole.contains(name))
         name: base64Encode(File(path).readAsBytesSync()),
-    if (whole.contains('icon.svg')) 'icon.svg': text('$folder/icon.svg'),
+    for (final name in const ['icon.svg', 'styled.svg', 'sized.svg'])
+      if (whole.contains(name)) name: text('$folder/$name'),
     'app.ts':
         'import { app } from "liquid:app";\n'
         'export default app({ tables: {}, queries: {}, actions: {} });',

@@ -18,7 +18,7 @@ const COMMON = words("ref className style id title role tabIndex key hidden auto
 const EVENTS = words("onClick onDoubleClick onPointerDown onPointerMove onPointerUp onPointerCancel onPointerEnter onPointerLeave onKeyDown onKeyUp onChange onInput onFocus onBlur onWheel onSubmit onMouseDown onMouseMove onMouseUp onMouseEnter onMouseLeave onScroll onTransitionEnd onAnimationStart onAnimationIteration onAnimationEnd onReset onInvalid onToggle onClose onCancel onSelect onPaste");
 const SENDS = "type name value disabled form formAction formNoValidate";
 const PROPS = {
-  a: words("href target rel hrefLang type name"), img: words("src alt width height"), canvas: words("width height draw animate"), label: words("htmlFor"), time: words("dateTime"),
+  a: words("href target rel hrefLang type name"), img: words("src alt width height loading decoding"), canvas: words("width height draw animate"), label: words("htmlFor"), time: words("dateTime"),
   input: words(`${SENDS} checked defaultValue defaultChecked placeholder min max step pattern required readOnly multiple minLength maxLength size list autoComplete accept`),
   textarea: words("value defaultValue placeholder rows cols wrap name disabled required readOnly minLength maxLength form autoComplete"),
   select: words("value defaultValue name disabled required multiple size form autoComplete"),

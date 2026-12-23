@@ -60,17 +60,16 @@ pub struct View {
     began: Instant,
 }
 
-fn places(node: &Value, drawn: bool, next: &mut u32, made: &mut Vec<Option<u32>>) {
-    made.push((!drawn).then_some(*next));
-    *next += u32::from(!drawn);
-    let drawn = drawn || node["type"] == "img";
+fn places(node: &Value, next: &mut u32, made: &mut Vec<Option<u32>>) {
+    made.push(Some(*next));
+    *next += 1;
     let children = node["children"].as_array().into_iter().flatten();
     let elements = children.filter(|child| {
         let tag = child["type"].as_str();
         tag.is_some_and(|tag| !is_part(tag))
     });
     for child in elements {
-        places(child, drawn, next, made);
+        places(child, next, made);
     }
 }
 
@@ -281,14 +280,14 @@ impl View {
         tree["timers"] = self.timers.clone();
         tree::check(&tree)?;
         tree.as_object_mut().map(|tree| tree.remove("timers"));
-        self.look.embed(&mut tree, 1)?;
+        self.look.embed(&mut tree)?;
         let mut page = Page {
             version: self.version + 1,
             turn: self.rendered,
             places: Vec::with_capacity(MAX_VIEW_NODES),
         };
         page.places.push(None);
-        places(&tree, false, &mut 0, &mut page.places);
+        places(&tree, &mut 0, &mut page.places);
         let before = self.pages.back();
         if self.moved || before.is_some_and(|before| before.places != page.places) {
             let around = std::mem::take(&mut self.around);

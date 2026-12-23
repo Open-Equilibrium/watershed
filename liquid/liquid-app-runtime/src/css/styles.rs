@@ -85,6 +85,34 @@ impl Styles {
         Ok(styles)
     }
 
+    pub fn for_a_file(path: &str, rules: &str) -> Result<Self, AppError> {
+        let styles = Self::new(&[(path, rules)])?;
+        let gated = |(agent, rule): &&(bool, Rule)| !agent && !rule.terms.gates.is_empty();
+        let gated = styles
+            .rules
+            .iter()
+            .find(gated)
+            .map(|(_, rule)| rule.place());
+        let link = styles.urls.first().map(|(_, place)| place.clone());
+        let Defined {
+            keyframes, fonts, ..
+        } = &styles.defined;
+        let refused = [
+            (gated, "@media and @container"),
+            (link, "url() of a file"),
+            (keyframes.first().map(|_| path.to_owned()), "@keyframes"),
+            (fonts.first().map(|font| font.place.clone()), "@font-face"),
+        ];
+        for (place, what) in refused {
+            if let Some(place) = place {
+                return Err(build(format!(
+                    "{place}: {what} does not work in the <style> of an SVG file; write the drawing as <svg> in the App and its rules in a stylesheet of the App"
+                )));
+            }
+        }
+        Ok(styles)
+    }
+
     pub fn learn(&mut self, files: &BTreeMap<String, String>) -> Result<(), AppError> {
         for (index, font) in self.defined.fonts.iter_mut().enumerate() {
             for source in std::mem::take(&mut font.sources) {

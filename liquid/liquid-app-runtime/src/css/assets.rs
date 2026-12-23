@@ -43,7 +43,7 @@ pub fn decode(text: &str) -> Option<Vec<u8>> {
 pub fn check(name: &str, text: &str) -> Result<(), String> {
     let kind = extension(name);
     if kind == "svg" {
-        return super::svg::parse(text).map(|_| ());
+        return super::svg::parse(text).map(drop);
     }
     let bytes = decode(text).ok_or_else(|| format!("a .{kind} file is stored as base64 text"))?;
     if is_font(name) {

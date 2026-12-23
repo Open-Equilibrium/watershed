@@ -46,11 +46,12 @@ pub const ELEMENTS: &[&str] = &[
 pub const WORDED: &[&str] = &["text", "tspan", "textPath"];
 const SKIPPED: &[&str] = &["title", "desc", "metadata"];
 
-pub fn parse(source: &str) -> Result<Json, String> {
+pub fn parse(source: &str) -> Result<(Json, String), String> {
     let mut reader = Reader {
         source,
         at: 0,
         nodes: 0,
+        rules: String::new(),
     };
     loop {
         reader.space();
@@ -67,13 +68,14 @@ pub fn parse(source: &str) -> Result<Json, String> {
     if root["type"] != "svg" {
         return Err("it has no <svg> element".into());
     }
-    Ok(root)
+    Ok((root, reader.rules))
 }
 
 struct Reader<'s> {
     source: &'s str,
     at: usize,
     nodes: usize,
+    rules: String,
 }
 
 impl<'s> Reader<'s> {
@@ -85,9 +87,35 @@ impl<'s> Reader<'s> {
         self.at += self.rest().len() - self.rest().trim_start().len();
     }
 
+    fn line(&self) -> usize {
+        self.source[..self.at].matches('\n').count() + 1
+    }
+
     fn fail<T>(&self, message: impl std::fmt::Display) -> Result<T, String> {
-        let line = self.source[..self.at].matches('\n').count() + 1;
-        Err(format!("line {line}: {message}"))
+        Err(format!("line {}: {message}", self.line()))
+    }
+
+    fn look(&mut self) -> Result<(), String> {
+        let missing = self.line() - 1 - self.rules.matches('\n').count();
+        self.rules.extend(std::iter::repeat_n('\n', missing));
+        loop {
+            let rest = self.rest();
+            let end = rest.find('<').unwrap_or(rest.len());
+            self.rules += &entities(&rest[..end]);
+            self.at += end;
+            if self.rest().starts_with("<![CDATA[") {
+                self.at += "<![CDATA[".len();
+                let plain = self.past("]]>")?;
+                self.rules += plain;
+            } else if self.rest().starts_with("<!--") {
+                self.past("-->")?;
+            } else if self.rest().starts_with("</style") {
+                self.past(">")?;
+                return Ok(());
+            } else {
+                return self.fail("<style> is not closed, or holds an element");
+            }
+        }
     }
 
     fn past(&mut self, end: &str) -> Result<&'s str, String> {
@@ -121,7 +149,8 @@ impl<'s> Reader<'s> {
         self.at += 1;
         let start = self.at;
         let kind = self.name();
-        let skipped = SKIPPED.contains(&kind) || kind.contains(':');
+        let looks = kind == "style";
+        let skipped = looks || SKIPPED.contains(&kind) || kind.contains(':');
         if !skipped && !ELEMENTS.contains(&kind) {
             self.at = start;
             return self.fail(format!(
@@ -173,6 +202,9 @@ impl<'s> Reader<'s> {
             }
         }
         refused(kind, &props).map_or(Ok(()), |problem| self.fail(problem))?;
+        if looks {
+            return self.look().map(|()| None);
+        }
         let mut children = Vec::new();
         loop {
             let text = match self.rest().find('<') {
