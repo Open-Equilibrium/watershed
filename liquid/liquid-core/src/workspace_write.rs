@@ -384,6 +384,13 @@ impl<S: Store> Workspace<S> {
                 layout,
                 id,
             } => self.write_add_database_block(page, after.as_ref(), name, *layout, id.as_ref()),
+            Mutation::PasteTable {
+                page,
+                after,
+                name,
+                change,
+                id,
+            } => self.write_paste_table((page, after.as_ref()), name, change, id.as_ref()),
             Mutation::DuplicateTable {
                 page,
                 after,

@@ -734,7 +734,9 @@ impl<S: Store> Workspace<S> {
                 | Mutation::OrderValues { page: on, .. } => {
                     format!("Changed a Block on {}", page(on))
                 }
-                Mutation::AddDatabaseBlock { name, .. } | Mutation::CreateTable { name, .. } => {
+                Mutation::AddDatabaseBlock { name, .. }
+                | Mutation::PasteTable { name, .. }
+                | Mutation::CreateTable { name, .. } => {
                     format!("Created the Table {}", quoted(name))
                 }
                 Mutation::DuplicateTable { table: from, .. } => {

@@ -210,6 +210,9 @@ impl<S: Store> Workspace<S> {
     pub(crate) fn derived_reads(&mut self, mutation: &Mutation) -> Result<Vec<Scope>, Error> {
         let root = match mutation {
             Mutation::ChangeTables { tables } => return self.change_reads(tables),
+            Mutation::PasteTable { change, .. } => {
+                return self.change_reads(std::slice::from_ref(change));
+            }
             Mutation::SetViewTables { page, view, tables } => {
                 let known = self
                     .view(page, view)?

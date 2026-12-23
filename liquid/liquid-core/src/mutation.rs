@@ -690,6 +690,14 @@ pub enum Mutation {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         id: Option<ViewId>,
     },
+    PasteTable {
+        page: PageId,
+        after: Option<ViewId>,
+        name: String,
+        change: crate::TableChange,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        id: Option<ViewId>,
+    },
     DuplicateTable {
         page: PageId,
         after: Option<ViewId>,
@@ -1212,6 +1220,7 @@ impl Mutation {
             | Self::EditDrawing { page, .. }
             | Self::AddDatabaseBlock { page, .. }
             | Self::DuplicateTable { page, .. }
+            | Self::PasteTable { page, .. }
             | Self::AddTableView { page, .. }
             | Self::RenameView { page, .. }
             | Self::SetViewTable { page, .. }
@@ -1290,6 +1299,19 @@ impl Mutation {
                     .into_iter()
                     .map(crate::TableChange::recorded)
                     .collect(),
+            },
+            Self::PasteTable {
+                page,
+                after,
+                name,
+                change,
+                id,
+            } => Self::PasteTable {
+                page,
+                after,
+                name,
+                change: change.recorded(),
+                id,
             },
             Self::ImportMarkdown {
                 area,

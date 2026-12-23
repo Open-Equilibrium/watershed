@@ -61,6 +61,7 @@ mod numbering;
 mod order;
 mod paste_fit;
 mod paste_questions;
+mod pasted_table;
 mod patch;
 mod private_text;
 mod proposal;
@@ -209,6 +210,7 @@ pub use mutation::{
     Regroup, Request, TextStyle, ValueChange,
 };
 pub use numbering::IdOffer;
+pub use pasted_table::MadeTable;
 pub use private_text::{MAX_PRIVATE_TEXT, PrivateText, PrivateTextStore};
 pub use proposal::{FromTemplate, Proposal, Under};
 pub use repository_link::{GithubView, github_view};

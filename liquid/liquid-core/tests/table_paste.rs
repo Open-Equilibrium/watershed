@@ -778,3 +778,43 @@ fn a_summary_counts_the_cells_and_adds_up_their_numbers() {
     assert_eq!(summary.cells, 6);
     assert_eq!((summary.sum, summary.average), (Some(3.0), Some(1.5)));
 }
+
+#[test]
+fn cells_pasted_into_a_page_make_a_table_there_in_one_step() {
+    let mut s = sheet(&[("Customer", FieldKind::Link)], 1);
+    let area = s.area.clone();
+    let page = page(&mut s.w, &area, "Notes");
+    let make = |s: &mut Sheet, clipboard: &Clipboard| {
+        let ui = liquid_core::Origin::Ui;
+        let place = (&page, None);
+        let made =
+            s.w.paste_table(owner(), ui, place, "Table", clipboard, &region());
+        let made = made.unwrap();
+        let Some(Created::Block { block, .. }) = made.applied.created else {
+            panic!("{made:?}");
+        };
+        s.table = block;
+        made.rows
+    };
+    let text = "No.\tDay\tState\tOpen\n00123\t20.04.2026\tPaid\t5%\n00124\t21.04.2026\tPaid\t\n\
+        00125\t22.04.2026\tPaid\t7%\n";
+    assert_eq!(make(&mut s, &copied(text)), 3);
+    let kinds = [
+        ("No.", FieldKind::Text),
+        ("Day", FieldKind::Date),
+        ("State", FieldKind::Select),
+        ("Open", FieldKind::Number),
+    ];
+    assert_eq!(s.names(), kinds.map(|(name, kind)| (name.to_owned(), kind)));
+    assert_eq!(s.texts()[1], ["00124", "2026-04-21", "Paid", ""]);
+    let tables = s.w.every_table().unwrap().len();
+    s.w.undo(&owner()).unwrap().unwrap();
+    assert_eq!(s.w.every_table().unwrap().len(), tables - 1);
+    s.w.redo(&owner()).unwrap().unwrap();
+    assert_eq!(s.texts()[2], ["00125", "2026-04-22", "Paid", "0.07"]);
+
+    assert_eq!(make(&mut s, &copied("a\tb\nc\td\n")), 2);
+    let names = s.names().into_iter().map(|(name, _)| name);
+    assert_eq!(names.collect::<Vec<_>>(), ["Name", "Column 2"]);
+    assert_eq!(s.texts(), [["a", "b"], ["c", "d"]]);
+}
