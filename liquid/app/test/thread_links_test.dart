@@ -13,13 +13,11 @@ import 'package:liquid/src/links/incoming_links.dart';
 import 'package:liquid/src/links/thread_link.dart';
 import 'package:liquid/src/rust/api/thread.dart';
 import 'package:liquid/src/session/session_state.dart';
-import 'package:liquid/src/workspace/markdown_view.dart';
 import 'package:liquid/src/workspace/section/section_links.dart';
 
 import 'chat_kit.dart';
 import 'fake_backend.dart';
 import 'focus_kit.dart';
-import 'core_kit.dart';
 
 String linkTo(String environment, String thread, [String? message]) =>
     threadLinkOf((environment: environment, thread: thread, message: message))!;
@@ -31,7 +29,7 @@ BridgeTranscriptItem prompt(int turn, String text) => chatItem(
 );
 
 void main() {
-  setUp(() => ChatMarkdown.read = fakeMarkdown);
+  setUp(readPlainMarkdown);
   tearDown(() => askedLink.value = null);
 
   test('a thread link carries ids only and reads back', () {

@@ -1,7 +1,21 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/agent/layout_settings.dart';
+import 'package:liquid/src/agent/shell.dart';
+import 'package:liquid/src/app.dart';
+import 'package:liquid/src/launch.dart';
+import 'package:liquid/src/notifications/notification_settings.dart';
+import 'package:liquid/src/session/session_state.dart';
+import 'package:liquid/src/shortcuts/shortcut_store.dart';
+import 'package:liquid/src/theme/theme.dart';
+import 'package:liquid/src/whiteboard/board_controller.dart';
+import 'package:liquid/src/workspace/page_views.dart';
+import 'package:liquid/src/workspace/pdf_pages.dart';
+import 'package:liquid/src/workspace/table_block.dart';
+import 'package:liquid/src/workspace/whiteboard_block.dart';
 import 'package:liquid/src/media_type.dart';
 import 'package:liquid/src/rust/api/calculation.dart';
 import 'package:liquid/src/rust/api/chart.dart';
@@ -17,14 +31,17 @@ import 'package:liquid/src/workspace/workspace_state.dart';
 
 import 'core_library.dart';
 import 'core_workspace.dart';
+import 'focus_kit.dart';
 import 'page_kit.dart';
 
 export 'package:liquid/src/workspace/workspace_state.dart' show mutation, newId;
 
-export 'page_kit.dart' hide PageKit;
+export 'page_kit.dart';
 
-class CoreKit({super.statusBar}) extends PageKit {
+class CoreKit({final bool statusBar = false}) {
   late CoreWorkspace core;
+  late WorkspaceState workspace;
+  late String page;
   final _ids = <String, String>{};
   final _made = Map<TablePart, String>.identity();
 
@@ -35,7 +52,95 @@ class CoreKit({super.statusBar}) extends PageKit {
 
   String? _known(String? name) => _ids[name] ?? name;
 
-  @override
+  Future<void> show(
+    WidgetTester tester,
+    List<Part> parts, {
+    bool app = false,
+    bool fresh = false,
+    SessionState? session,
+    ShortcutController? shortcuts,
+    void Function()? before,
+    bool settle = true,
+    bool pdfRenderer = false,
+    Map<String, String> device = const {},
+    LayoutSettingsController? layout,
+    NotificationSettingsController? notifications,
+  }) async {
+    await tester.binding.setSurfaceSize(const Size(1400, 900));
+    if (!pdfRenderer) {
+      PdfPages.opener = (_) async => throw const PdfUnreadable();
+      PdfPages.rangedOpener = (_, _) async => throw const PdfUnreadable();
+    }
+    final bridge = connect(device);
+    before?.call();
+    workspace = WorkspaceState(bridge);
+    workspace.open.value = await workspace.start(
+      show: session == null || parts.isNotEmpty,
+    );
+    if (session == null || parts.isNotEmpty) {
+      page = workspace.open.value!.page;
+      await add(parts);
+      if (!fresh) {
+        workspace.open.value = OpenPage(workspace.open.value!.area, page);
+      }
+    }
+    await tester.pumpWidget(
+      app
+          ? LiquidApp(
+              launch: ValueNotifier(Launch(SessionState(null), problem: null)),
+              workspace: workspace,
+            )
+          : MaterialApp(
+              theme: liquidTheme(.light),
+              home: AgentShell(
+                state: session ?? (statusBar ? SessionState(null) : null),
+                workspace: workspace,
+                shortcuts: shortcuts,
+                layout: layout,
+                notifications: notifications,
+              ),
+            ),
+    );
+    if (settle) {
+      await tester.pumpAndSettle();
+    } else {
+      await tester.pump();
+    }
+    addTearDown(workspace.dispose);
+  }
+
+  static Rect _caretOf(WidgetTester tester, Finder block) {
+    final field = tester.state<EditableTextState>(
+      find.descendant(of: block, matching: find.byType(EditableText)),
+    );
+    final caret = field.renderEditable.getLocalRectForCaret(
+      TextPosition(offset: field.widget.controller.selection.extentOffset),
+    );
+    return caret.shift(field.renderEditable.localToGlobal(.zero));
+  }
+
+  Future<void> expectCaretInViewAtBothEnds(
+    WidgetTester tester,
+    Finder block,
+    BridgeBlockKind kind,
+  ) async {
+    final views = workspace.currentPage.value!;
+    final view = views.at(0)!.id;
+    for (final offset in [caretEnd, 0]) {
+      views.moveCaret(Caret(view, offset, kind: kind));
+      await tester.pumpAndSettle();
+      final caret = kind == .code
+          ? linesIn(tester, block).caretRect!
+          : _caretOf(tester, block);
+      final bounds = tester.getRect(
+        find.byWidgetPredicate(
+          (widget) => widget is CustomScrollView && widget.controller != null,
+        ),
+      );
+      expect(caret.top >= bounds.top && caret.bottom <= bounds.bottom, isTrue);
+    }
+  }
+
   LiquidWorkspace connect(Map<String, String> device) {
     SectionMarkdown.read = (text, ours) =>
         pastedMarkdown(text: text, ours: ours);
@@ -54,7 +159,6 @@ class CoreKit({super.statusBar}) extends PageKit {
   void _keepLoaded(BridgeResource resource) =>
       _kept.add(follow(core.bridge, resource).listen((_) {}));
 
-  @override
   Future<void> add(List<Part> parts) async {
     _keepLoaded(BridgeResource(kind: .views, page: page));
     String? after;
@@ -88,6 +192,18 @@ class CoreKit({super.statusBar}) extends PageKit {
     _kept.clear();
     core.applied.clear();
     core.asked.clear();
+  }
+
+  Finder inTable(Finder finder) =>
+      find.descendant(of: find.byType(TableBlock), matching: finder);
+
+  BoardController boardOf(WidgetTester tester) {
+    final block = tester.widget<DrawingFrame>(
+      find.byType(DrawingFrame, skipOffstage: false).first,
+    );
+    final board = block.views.boardFor(block.view);
+    block.views.releaseBoard(block.view);
+    return board;
   }
 
   Future<void> appShows(WidgetTester tester, Finder shown) async {
@@ -384,11 +500,9 @@ class CoreKit({super.statusBar}) extends PageKit {
     return ids;
   }
 
-  @override
   Iterable<BridgeMutation> applied(BridgeMutationKind kind) =>
       core.applied.where((applied) => applied.kind == kind);
 
-  @override
   List<String> get texts => core.textsOf(page);
 
   List<BridgeView> get views => core.viewsOf(page);
@@ -404,7 +518,6 @@ class CoreKit({super.statusBar}) extends PageKit {
   String mathText(String block) =>
       core.ask(.math, page: page, block: block).text!;
 
-  @override
   String blockAt(int index) => views[index].block;
 }
 
