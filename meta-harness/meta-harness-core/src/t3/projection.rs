@@ -25,6 +25,8 @@ pub(crate) struct Projection {
     #[serde(skip_serializing, rename = "visibleTurnItems")]
     pub inherited: Vec<Value>,
     #[serde(skip)]
+    pub said: HashMap<String, String>,
+    #[serde(skip)]
     lengths: HashMap<Place, usize>,
 }
 
@@ -69,6 +71,29 @@ impl Projection {
             serde_json::from_value(snapshot).expect("projection lists contain JSON values");
         projection.inherited = inherited(std::mem::take(&mut projection.inherited));
         projection
+    }
+
+    pub fn complete(&mut self, records: Value) {
+        let mut whole = Self::from_snapshot(records);
+        let newest = self.runs.iter().filter_map(|run| run["ordinal"].as_u64());
+        let newest = newest.max();
+        whole.runs.retain(|run| run["ordinal"].as_u64() <= newest);
+        let settled = |request: &Value| request["status"] != "pending";
+        whole.runtime_requests.retain(settled);
+        for (list, whole) in [
+            (&mut self.runs, whole.runs),
+            (&mut self.attempts, whole.attempts),
+            (&mut self.provider_turns, whole.provider_turns),
+            (&mut self.runtime_requests, whole.runtime_requests),
+            (&mut self.checkpoints, whole.checkpoints),
+            (&mut self.scopes, whole.scopes),
+            (&mut self.subagents, whole.subagents),
+            (&mut self.context_transfers, whole.context_transfers),
+        ] {
+            for record in std::mem::replace(list, whole) {
+                upsert(list, record);
+            }
+        }
     }
 
     pub fn items(&self) -> impl Iterator<Item = &Value> {
@@ -437,7 +462,8 @@ impl Projection {
             .messages
             .iter()
             .filter_map(|m| Some((m["id"].as_str()?, m["text"].as_str()?)));
-        items.chain(messages).collect()
+        let said = self.said.iter().map(|(id, text)| (&**id, &**text));
+        said.chain(items).chain(messages).collect()
     }
 
     pub fn run(&self, id: &Value) -> Option<&Value> {
@@ -459,13 +485,20 @@ impl Projection {
 }
 
 fn inherited(mut rows: Vec<Value>) -> Vec<Value> {
+    rows.retain(|row| row["visibility"] != "local");
+    items_of(rows)
+}
+
+pub(crate) fn items_of(mut rows: Vec<Value>) -> Vec<Value> {
     rows.retain_mut(|row| {
-        if row["visibility"] == "local" {
-            return false;
-        }
+        let local = row["visibility"] == "local";
         *row = take(row, "item");
         row.as_object_mut()
-            .map(|item| item.insert("inherited".to_owned(), true.into()))
+            .map(|item| {
+                if !local {
+                    item.insert("inherited".to_owned(), true.into());
+                }
+            })
             .is_some()
     });
     rows

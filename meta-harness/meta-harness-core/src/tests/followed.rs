@@ -8,8 +8,8 @@ use tokio::sync::mpsc;
 use tokio::task::AbortHandle;
 use tokio::time::Instant;
 
-use super::fake_t3::{Fake, chunk};
-use super::thread::{SUBSCRIBE, delta, event, projection, run, written};
+use super::fake_t3::{Fake, chunk, ok};
+use super::thread::{RECORDS, SUBSCRIBE, delta, event, projection, run, written};
 use crate::backlog;
 use crate::event::AgentEvent;
 use crate::service::followed::{Client, Followed};
@@ -86,6 +86,9 @@ impl T3 {
         let threads = Arc::new(Mutex::new(served));
         let asked = threads.clone();
         let fake = Fake::start(move |tag, payload, id| {
+            if tag == RECORDS {
+                return vec![ok(id, json!({}))];
+            }
             if tag != SUBSCRIBE {
                 return Vec::new();
             }

@@ -524,7 +524,7 @@ pub(super) async fn arrive(
     servers.retain(|name, _| current.blocks.mcp_servers.contains_key(name));
     let offered = offered(shared)?;
     let workspace = follows.as_ref().map(|follows| follows.workspace.as_str());
-    let (id, turn) = (thread.id(), thread.snapshot().turns.len() as u64);
+    let (id, turn) = (thread.id(), thread.turns().len() as u64);
     begun(shared, thread, id).await?;
     let mut db = shared.store.db();
     let tx = db.transaction().map_err(failed)?;
@@ -629,6 +629,7 @@ pub(super) async fn described(
     thread: &Thread,
     mut snapshot: Snapshot,
 ) -> Result<Value, String> {
+    thread.complete(&mut snapshot).await?;
     let bound = thread_sets::bound(&shared.store.db(), thread.id())?;
     snapshot.tools = offered(shared)?.shown(bound.as_ref(), &thread.tools());
     if let Some(turn) = thread_sets::notice(&shared.store.db(), thread.id())? {

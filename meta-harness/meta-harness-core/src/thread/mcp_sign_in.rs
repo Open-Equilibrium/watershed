@@ -65,7 +65,7 @@ impl Thread {
 
     fn mcp_sign_ins(&self, server: &str) -> Vec<String> {
         let state = self.state();
-        let items = state.projection.turn_items.iter();
+        let items = state.reads.passed().chain(&state.projection.turn_items);
         items
             .filter(|item| mcp_sign_in(item).is_some_and(|asked| asked.server == server))
             .filter_map(|item| item["providerThreadId"].as_str().map(str::to_owned))

@@ -4,7 +4,8 @@ use std::sync::{Arc, Mutex};
 
 use futures_util::{SinkExt, StreamExt};
 use serde_json::{Value, json};
-use tokio::net::TcpListener;
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::{Notify, mpsc};
 use tokio_tungstenite::accept_async;
 use tokio_tungstenite::tungstenite::Message;
@@ -51,7 +52,47 @@ pub struct Fake {
     stop: Arc<Notify>,
 }
 
+type Pages = dyn Fn(&str) -> Value + Send + Sync;
+
+async fn serve(mut connection: TcpStream, socket: String, page: &Pages) {
+    let mut head = [0; 4096];
+    let length = connection.peek(&mut head).await.unwrap();
+    let head = String::from_utf8_lossy(&head[..length]).into_owned();
+    let asked = head.split(' ').nth(1).unwrap_or_default();
+    if asked.starts_with("/ws") {
+        let mut behind = TcpStream::connect(socket).await.unwrap();
+        let _ = tokio::io::copy_bidirectional(&mut connection, &mut behind).await;
+        return;
+    }
+    let body = page(asked).to_string();
+    let answer = format!(
+        "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
+        body.len()
+    );
+    let _ = connection.read(&mut [0; 4096]).await;
+    connection.write_all(answer.as_bytes()).await.unwrap();
+    let _ = connection.shutdown().await;
+}
+
 impl Fake {
+    pub async fn start_with_pages(
+        answer: impl Fn(&str, &Value, &str) -> Vec<Message> + Send + 'static,
+        page: impl Fn(&str) -> Value + Send + Sync + 'static,
+    ) -> Self {
+        let mut fake = Self::start(answer).await;
+        let front = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let behind = fake.origin.replace("http://", "");
+        fake.origin = format!("http://{}", front.local_addr().unwrap());
+        let page: Arc<Pages> = Arc::new(page);
+        tokio::spawn(async move {
+            while let Ok((connection, _)) = front.accept().await {
+                let (behind, page) = (behind.clone(), page.clone());
+                tokio::spawn(async move { serve(connection, behind, &*page).await });
+            }
+        });
+        fake
+    }
+
     pub async fn start(
         answer: impl Fn(&str, &Value, &str) -> Vec<Message> + Send + 'static,
     ) -> Self {

@@ -43,7 +43,64 @@ pub struct Statistics {
     pub ended_ms: Option<u64>,
 }
 
-pub(crate) fn statistics(projection: &Projection) -> Statistics {
+#[derive(Debug, Clone, Default)]
+pub(crate) struct Work {
+    tools: Vec<ToolCalls>,
+    response_ms: HashMap<String, u64>,
+}
+
+impl Work {
+    pub fn add(&mut self, item: &Value) {
+        let Some((_, ItemDetail::Tool { name, .. })) = describe(item) else {
+            return;
+        };
+        let calls = named(&mut self.tools, name);
+        match item["status"].as_str() {
+            Some("completed" | "failed") if failed(item) => calls.failed += 1,
+            Some("completed") => calls.succeeded += 1,
+            Some("cancelled" | "interrupted") => calls.cancelled += 1,
+            _ => calls.open += 1,
+        }
+        if let Some(ms) = duration(item) {
+            calls.duration_ms = Some(calls.duration_ms.unwrap_or_default() + ms);
+            let response = match item["providerTurnId"].as_str() {
+                Some(turn) => turn.to_owned(),
+                None => item["id"].to_string(),
+            };
+            let longest = self.response_ms.entry(response).or_default();
+            *longest = (*longest).max(ms);
+        }
+    }
+
+    fn ended(&mut self) {
+        for calls in &mut self.tools {
+            calls.cancelled += std::mem::take(&mut calls.open);
+        }
+    }
+}
+
+fn named(tools: &mut Vec<ToolCalls>, name: String) -> &mut ToolCalls {
+    let index = tools.iter().position(|calls| calls.name == name);
+    let index = index.unwrap_or_else(|| {
+        tools.push(ToolCalls {
+            name,
+            ..ToolCalls::default()
+        });
+        tools.len() - 1
+    });
+    &mut tools[index]
+}
+
+pub(crate) fn statistics<'a>(
+    projection: &Projection,
+    mut work: HashMap<String, Work>,
+    items: impl Iterator<Item = &'a Value>,
+) -> Statistics {
+    for item in items {
+        if let Some(run) = item["runId"].as_str() {
+            work.entry(run.to_owned()).or_default().add(item);
+        }
+    }
     let mut models = Vec::new();
     let mut tools: Vec<ToolCalls> = Vec::new();
     let mut turns = Vec::new();
@@ -68,12 +125,6 @@ pub(crate) fn statistics(projection: &Projection) -> Statistics {
             provider_turns.entry(run).or_default().push(turn);
         }
     }
-    let mut items: HashMap<&str, Vec<&Value>> = HashMap::new();
-    for item in &projection.turn_items {
-        if let Some(run) = item["runId"].as_str() {
-            items.entry(run).or_default().push(item);
-        }
-    }
     let prompts = projection.prompts();
     for run in visible {
         let run_id = run["id"].as_str().unwrap_or_default();
@@ -90,42 +141,18 @@ pub(crate) fn statistics(projection: &Projection) -> Statistics {
                 add(&mut models, model, usage);
             }
         }
-        let mut response_ms: HashMap<String, u64> = HashMap::new();
-        let mut had_tools = false;
-        let mut failures = 0;
-        for item in items.get(run_id).into_iter().flatten() {
-            let Some((_, ItemDetail::Tool { name, .. })) = describe(item) else {
-                continue;
-            };
-            had_tools = true;
-            let calls = match tools.iter().position(|t| t.name == name) {
-                Some(index) => &mut tools[index],
-                None => {
-                    tools.push(ToolCalls {
-                        name,
-                        ..ToolCalls::default()
-                    });
-                    tools.last_mut().expect("just pushed")
-                }
-            };
-            match item["status"].as_str() {
-                Some("completed" | "failed") if failed(item) => {
-                    calls.failed += 1;
-                    failures += 1;
-                }
-                Some("completed") => calls.succeeded += 1,
-                Some("cancelled" | "interrupted") => calls.cancelled += 1,
-                _ if running => calls.open += 1,
-                _ => calls.cancelled += 1,
-            }
-            if let Some(ms) = duration(item) {
-                calls.duration_ms = Some(calls.duration_ms.unwrap_or_default() + ms);
-                let response = match item["providerTurnId"].as_str() {
-                    Some(turn) => turn.to_owned(),
-                    None => item["id"].to_string(),
-                };
-                let longest = response_ms.entry(response).or_default();
-                *longest = (*longest).max(ms);
+        let mut done = work.remove(run_id).unwrap_or_default();
+        if !running {
+            done.ended();
+        }
+        for calls in &done.tools {
+            let total = named(&mut tools, calls.name.clone());
+            total.succeeded += calls.succeeded;
+            total.failed += calls.failed;
+            total.cancelled += calls.cancelled;
+            total.open += calls.open;
+            if let Some(ms) = calls.duration_ms {
+                total.duration_ms = Some(total.duration_ms.unwrap_or_default() + ms);
             }
         }
         turns.push(TurnStatistics {
@@ -138,8 +165,9 @@ pub(crate) fn statistics(projection: &Projection) -> Statistics {
             started_ms: millis(&run["startedAt"]),
             ended_ms: millis(&run["completedAt"]),
             models: turn_models,
-            tool_ms: (!response_ms.is_empty() || !had_tools).then(|| response_ms.values().sum()),
-            failed: failures,
+            tool_ms: (!done.response_ms.is_empty() || done.tools.is_empty())
+                .then(|| done.response_ms.values().sum()),
+            failed: done.tools.iter().map(|calls| calls.failed).sum(),
         });
     }
     sort_models(&mut models);

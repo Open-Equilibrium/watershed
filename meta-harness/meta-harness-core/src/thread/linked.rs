@@ -8,6 +8,7 @@ use serde_json::{Value, json};
 use tokio::sync::{mpsc, oneshot};
 use tokio::time::Instant;
 
+use super::earlier::Edge;
 use super::record::{ended, turns};
 use super::requests::pending;
 use super::stream::{apply, item_id, restore, snapshot};
@@ -471,7 +472,8 @@ impl Reader {
     }
 
     fn restore(&mut self, message: &mut Value) -> News {
-        restore(&mut self.state, message);
+        restore(&mut self.state, message, Value::Null);
+        self.state.edge = Edge::default();
         self.state.projection.arrange();
         self.changes = attended(&mut self.state);
         let partial = message["hasMoreHistory"] == true || message["historyCursor"].is_string();

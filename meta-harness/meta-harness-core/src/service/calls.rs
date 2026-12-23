@@ -13,11 +13,11 @@ pub(super) async fn thread_call(thread: &Thread, call: ThreadCall) -> Result<Val
         ThreadCall::Worktree => to(thread.worktree()),
         ThreadCall::Ended => to(thread.ended()),
         ThreadCall::Turns => to(thread.turns()),
-        ThreadCall::Statistics => to(thread.statistics()),
+        ThreadCall::Statistics => to(thread.statistics().await?),
         ThreadCall::Context => to(thread.context()),
         ThreadCall::Model => to(thread.model()),
         ThreadCall::Permissions => to(thread.permissions()),
-        ThreadCall::Record => to(thread.record()),
+        ThreadCall::Record => to(thread.record().await?),
         ThreadCall::TurnFiles => to(thread.turn_files()),
         ThreadCall::Send {
             text,

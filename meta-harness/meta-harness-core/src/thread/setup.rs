@@ -205,7 +205,7 @@ fn followed_up(projection: &Projection) -> Option<u64> {
         .filter(|run| !told.iter().any(|(id, _)| **id == run["userMessageId"]))
         .map(|run| millis(&run["requestedAt"]));
     let sent: Vec<Option<u64>> = told.iter().map(|(_, at)| *at).chain(queued).collect();
-    if sent.len() > 1 {
+    if sent.len() > 1 || projection.runs.len() > 1 {
         sent.into_iter().flatten().max()
     } else {
         None

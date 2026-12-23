@@ -1,5 +1,6 @@
 use super::*;
 use serde_json::Value;
+use std::collections::BTreeSet;
 
 const RECORDS: [&str; 13] = [
     "attempts",
@@ -76,7 +77,7 @@ fn joined(read: &Read) -> Vec<Value> {
 async fn a_long_thread_opens_as_a_window_and_its_pages_hold_the_rest() {
     let dir = tempdir::Dir::new();
     let home = dir.path().join("home");
-    let (_service, host) = start_service(&home).await;
+    let (service, host) = start_service(&home).await;
     let repo = dir.path().join("repo");
     seed_repo(&repo);
     let project = host.project(&repo).await.unwrap();
@@ -166,4 +167,39 @@ async fn a_long_thread_opens_as_a_window_and_its_pages_hold_the_rest() {
     wait(&fork, completed(1)).await;
     let forked = read(&home, fork.id()).await;
     assert_eq!(joined(&forked), rows(&forked.whole["projection"]));
+
+    wait(&thread, |s| {
+        s.turns.last().is_some_and(|turn| turn.ended_ms.is_some())
+    })
+    .await;
+    let known = [shown(&thread).await, shown(&fork).await];
+    service.stop().await;
+    let (_service, host) = start_service(&home).await;
+    let project = host.project(&repo).await.unwrap();
+    let fork = project.open(fork.id()).await.unwrap();
+    let thread = project.open(thread.id()).await.unwrap();
+    let now = [shown(&thread).await, shown(&fork).await];
+    for (now, known) in now.iter().zip(&known) {
+        assert_eq!(now["turns"], known["turns"]);
+        assert_eq!(now["statistics"], known["statistics"]);
+        let items = |shown: &Value| shown["items"].as_array().unwrap().clone();
+        let gone = items(known)
+            .into_iter()
+            .filter(|item| !items(now).contains(item));
+        assert_eq!(gone.collect::<Vec<_>>(), Vec::<Value>::new());
+        assert_eq!(items(now).len(), items(known).len());
+    }
+    assert_eq!(thread.revert(3, false).await.unwrap(), "steps 5");
+    wait(&thread, |s| s.turns.len() == 1).await;
+}
+
+async fn shown(thread: &remote::Thread) -> Value {
+    let snapshot = thread.snapshot().await.unwrap();
+    let items = snapshot.transcript.iter().map(|item| {
+        let mut item = json!(item);
+        item["id"].take();
+        item.to_string()
+    });
+    let items: BTreeSet<_> = items.collect();
+    json!({"items": items, "turns": snapshot.turns, "statistics": thread.statistics().await.unwrap()})
 }

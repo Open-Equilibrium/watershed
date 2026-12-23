@@ -4,6 +4,7 @@ use serde_json::Value;
 use tokio::time::Instant;
 
 use super::activity::{activity, may_change};
+use super::earlier::{Edge, beyond};
 use super::record::{
     at, attached as attached_to, describe, duration, ended, status_of, text_of, turn_of, turns,
     usage_of,
@@ -22,8 +23,17 @@ pub(super) fn item_id(items: &mut HashMap<String, ItemId>, forgotten: u64, id: &
         .or_insert(next)
 }
 
-pub(super) fn restore(state: &mut State, snapshot: &mut Value) {
+pub(super) fn restore(state: &mut State, snapshot: &mut Value, records: Value) {
+    state.edge = Edge::of(snapshot);
+    let said = state.projection.prompts().into_iter();
+    let said = said.map(|(id, text)| (id.to_owned(), text.to_owned()));
+    let said = said.collect();
     state.projection = Projection::from_snapshot(snapshot["projection"].take());
+    state.projection.said = said;
+    state.projection.complete(records);
+    if state.edge.cursor.is_some() {
+        state.projection.arrange();
+    }
     state.sequence = snapshot["snapshotSequence"].as_u64().unwrap_or_default();
     state.subscribers.clear();
     state.told = None;
@@ -56,6 +66,10 @@ pub(super) fn apply(state: &mut State, message: &mut Value) -> bool {
     };
     state.sequence = sequence;
     for event in events {
+        if let Some(events) = beyond(state, &event, sequence) {
+            tell(state, events);
+            continue;
+        }
         let change = state.projection.apply(event);
         changed(state, change);
     }
@@ -387,31 +401,16 @@ pub(super) fn snapshot(state: &mut State) -> Snapshot {
         projection,
         items,
         forgotten,
+        edge,
         ..
     } = state;
+    let own = projection.turn_items.iter();
+    let own = own.filter(|item| !edge.is_above(item) && projection.visible(item));
     let transcript = projection
         .inherited
         .iter()
-        .chain(
-            projection
-                .turn_items
-                .iter()
-                .filter(|item| projection.visible(item)),
-        )
-        .filter_map(|item| {
-            let (kind, detail) = describe(item)?;
-            Some(ChatItem {
-                id: item_id(items, *forgotten, &item["id"]),
-                turn: turn_of(projection, item),
-                kind,
-                detail,
-                text: text_of(item).into_owned(),
-                status: ended(item).then(|| status_of(item)),
-                duration_ms: duration(item),
-                at_ms: at(item),
-                attached: attached_to(item),
-            })
-        })
+        .chain(own)
+        .filter_map(|item| chat_item(projection, items, *forgotten, item))
         .collect();
     Snapshot {
         sequence,
@@ -423,5 +422,39 @@ pub(super) fn snapshot(state: &mut State) -> Snapshot {
         instructions: Vec::new(),
         activity: state.activity.clone(),
         point: None,
+        earlier: edge.cursor.clone(),
     }
+}
+
+pub(super) fn chat_item(
+    projection: &Projection,
+    items: &mut HashMap<String, ItemId>,
+    forgotten: u64,
+    item: &Value,
+) -> Option<ChatItem> {
+    let (kind, detail) = describe(item)?;
+    Some(ChatItem {
+        id: item_id(items, forgotten, &item["id"]),
+        turn: turn_of(projection, item),
+        kind,
+        detail,
+        text: text_of(item).into_owned(),
+        status: ended(item).then(|| status_of(item)),
+        duration_ms: duration(item),
+        at_ms: at(item),
+        attached: attached_to(item),
+    })
+}
+
+pub(super) fn remembered(state: &mut State, open: Vec<Value>) {
+    let asked = open.iter();
+    let asked = asked.filter_map(|item| pending(&state.projection, item));
+    let mut events: Vec<_> = asked
+        .map(|request| AgentEvent::RequestOpened { request })
+        .collect();
+    state.projection.turn_items.extend(open);
+    state.projection.arrange();
+    events.extend(changed_turns(state, false));
+    events.extend(reconsider(state));
+    tell(state, events);
 }

@@ -12,6 +12,7 @@ use crate::thread::{Leaving, Resumed, StreamPoint, Thread, ThreadEvent};
 use crate::{ModelChoice, Permissions};
 
 pub(super) const SUBSCRIBE: &str = "orchestration.subscribeThread";
+pub(super) const RECORDS: &str = "orchestration.getThreadProjection";
 const COMMAND: &str = "orchestration.dispatchCommand";
 
 pub(super) fn projection(records: Value) -> Value {
@@ -60,6 +61,7 @@ pub(super) async fn follow_answering(
         json!({"kind": "snapshot", "snapshotSequence": sequence, "projection": projection});
     let fake = Fake::start(move |tag, payload, id| match tag {
         SUBSCRIBE => vec![chunk(id, vec![snapshot.clone()])],
+        RECORDS => vec![ok(id, json!({}))],
         _ => answer(tag, payload, id),
     })
     .await;
@@ -314,11 +316,11 @@ async fn live_changes_become_the_agent_events_liquid_shows() {
             event(25, "thread.metadata-updated", json!({"id": "thread-1", "title": "Renamed",
                 "runtimeMode": "full-access", "branch": "main", "worktreePath": null})),
             event(26, "thread.pull-request-link-updated", json!({"host": "github", "repository": "o/r",
-                "number": 7, "title": "First"})),
+                "number": 7})),
             event(27, "thread.pull-request-link-updated", json!({"host": "github", "repository": "o/r",
-                "number": 8, "title": "Second"})),
+                "number": 8, "watch": {}})),
             event(28, "thread.pull-request-link-updated", json!({"host": "github", "repository": "o/r",
-                "number": 7, "title": "Renamed PR"})),
+                "number": 7, "watch": {}})),
             event(29, "run.updated", json!({"id": "r2", "ordinal": 2, "status": "completed",
                 "completedAt": "2026-11-15T10:03:00.000Z"})),
             event(30, "turn-item.updated", json!({"id": "late", "runId": "r3", "type": "assistant_message",
@@ -327,7 +329,8 @@ async fn live_changes_become_the_agent_events_liquid_shows() {
         ],
     );
     let seen = until_sequence(&fake, &mut events, 32).await;
-    let mut seen = json!(seen);
+    let known = |event: &&AgentEvent| !matches!(event, AgentEvent::ActivityChanged { .. });
+    let mut seen = json!(seen.iter().filter(known).collect::<Vec<_>>());
     for told in seen.as_array_mut().unwrap() {
         for turn in told
             .pointer_mut("/TurnsChanged/turns")
@@ -376,9 +379,10 @@ async fn live_changes_become_the_agent_events_liquid_shows() {
         ])
     );
     assert_eq!(thread.title(), "Renamed");
-    let pulls = thread.record()["thread"]["pullRequests"].clone();
-    assert_eq!(pulls.as_array().map(Vec::len), Some(2));
-    assert_eq!(pulls[0]["title"], "Renamed PR");
+    let watched = thread.snapshot().activity.background.into_iter();
+    let watched: Vec<_> = watched.filter_map(|task| task.label).collect();
+    let watching = [7, 8].map(|number| format!("Watching pull request #{number}"));
+    assert_eq!(watched, watching);
 }
 
 #[tokio::test]
