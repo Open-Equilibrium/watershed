@@ -669,6 +669,11 @@ abstract class AgentSession implements RustOpaqueInterface {
     String? through,
   });
 
+  Future<void> linkedThreadApplied({
+    required PlatformInt64 view,
+    required PlatformInt64 applied,
+  });
+
   Future<void> linkedThreadEarlier({
     required String environment,
     required String thread,
