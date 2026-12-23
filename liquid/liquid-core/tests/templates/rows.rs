@@ -75,6 +75,25 @@ fn the_pages_of_the_rows_come_along_and_point_at_what_is_new() {
 }
 
 #[test]
+fn a_link_to_a_row_nobody_wrote_about_leads_to_the_row_of_the_copy() {
+    let mut b = Board::new();
+    let ticket = b.ticket();
+    let about = b.w.row_page(&b.tickets, &ticket).unwrap();
+    let page = b.page.clone();
+    link_to(&mut b.w, &page, &about);
+    let template = b.save(b.whole());
+    let made = b.from(&template);
+    for copy in [template, made] {
+        let own = b.shown(&copy, BlockKind::Database);
+        let row = b.w.row_page(&own, &ticket).unwrap();
+        let links = b.links(&copy);
+        assert!(links.contains(&row.to_string()));
+        assert!(!links.contains(&about.to_string()));
+        assert!(b.w.written_row_pages(&own).unwrap().is_empty());
+    }
+}
+
+#[test]
 fn rows_that_stay_out_leave_their_pages_out() {
     let mut b = Board::new();
     b.written_ticket();

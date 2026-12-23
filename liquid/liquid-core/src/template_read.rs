@@ -133,16 +133,6 @@ fn name_views(names: &mut Names, views: &[View]) -> Result<(), Error> {
     Ok(())
 }
 
-fn name_rows(names: &mut Names, table: &BlockId, rows: &[RowShown]) -> Result<(), Error> {
-    let copy = BlockId::stored(&names.of(table.as_str()));
-    for shown in rows {
-        let page = id_of(&copy, &shown.row);
-        names.set(shown.page.as_str(), page.as_str());
-        name_views(names, &shown.views)?;
-    }
-    Ok(())
-}
-
 pub(crate) struct Chosen {
     origins: BTreeMap<String, String>,
     pub(crate) tables: Vec<(BlockId, bool)>,
@@ -165,6 +155,7 @@ struct Group {
     brought: HashMap<PageId, PageId>,
     far: HashSet<PageId>,
     rows: Vec<Vec<RowShown>>,
+    row_ids: Vec<Vec<RowId>>,
 }
 
 impl Group {
@@ -297,7 +288,7 @@ impl<S: Store> Workspace<S> {
         let mut names = Names::default();
         names.block(table)?;
         let rows = self.rows_shown(table)?;
-        name_rows(&mut names, table, &rows)?;
+        self.name_rows(&mut names, table, &rows)?;
         let threads = Threads::Kept;
         let mut part = self.table_part(table, Some(&[]), &rows, threads, &names)?;
         part.name = name.to_owned();
@@ -395,17 +386,35 @@ impl<S: Store> Workspace<S> {
             names.block(table)?;
         }
         for (table, kept) in &chosen.tables {
-            let shown = match kept {
-                true => self.rows_shown(table)?,
-                false => {
-                    names.without_rows(table);
-                    Vec::new()
-                }
-            };
-            name_rows(names, table, &shown)?;
+            let mut shown = Vec::new();
+            let mut ids = Vec::new();
+            if *kept {
+                shown = self.rows_shown(table)?;
+                ids = self.name_rows(names, table, &shown)?;
+            } else {
+                names.without_rows(table);
+            }
             group.rows.push(shown);
+            group.row_ids.push(ids);
         }
         Ok(())
+    }
+
+    fn name_rows(
+        &mut self,
+        names: &mut Names,
+        table: &BlockId,
+        shown: &[RowShown],
+    ) -> Result<Vec<RowId>, Error> {
+        let copy = BlockId::stored(&names.of(table.as_str()));
+        let rows = self.table_index(table)?.1.row_ids();
+        for row in &rows {
+            names.set(id_of(table, row).as_str(), id_of(&copy, row).as_str());
+        }
+        for shown in shown {
+            name_views(names, &shown.views)?;
+        }
+        Ok(rows)
     }
 
     fn read_group(
@@ -416,12 +425,13 @@ impl<S: Store> Workspace<S> {
         threads: Threads,
     ) -> Result<(), Error> {
         let mut origins = chosen.origins.clone();
-        for ((table, _), rows) in chosen.tables.iter().zip(&group.rows) {
+        for ((table, _), rows) in chosen.tables.iter().zip(&group.row_ids) {
             let held = chosen.origins.iter();
             for (origin, _) in held.filter(|(_, copy)| *copy == table.as_str()) {
                 let origin = BlockId::stored(origin);
-                let page = |row: &RowShown| id_of(&origin, &row.row).to_string();
-                origins.extend(rows.iter().map(|row| (page(row), row.page.to_string())));
+                let page = |table, row| id_of(table, row).to_string();
+                let rows = rows.iter();
+                origins.extend(rows.map(|row| (page(&origin, row), page(table, row))));
             }
         }
         let origin_names = names.with_origins(&origins);

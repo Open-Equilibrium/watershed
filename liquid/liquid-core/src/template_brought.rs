@@ -307,11 +307,10 @@ impl<S: Store> Workspace<S> {
             taken.originals.insert(origin.to_owned(), copy.to_owned());
             let (origin, copy) = (BlockId::stored(origin), BlockId::stored(copy));
             if self.table_name(&copy)?.is_some() {
-                for page in self.written_row_pages(&copy)? {
-                    if let Some((_, row)) = self.row_of(&page)? {
-                        let original = id_of(&origin, &row).to_string();
-                        taken.originals.insert(original, page.to_string());
-                    }
+                for row in self.table_index(&copy)?.1.row_ids() {
+                    let original = id_of(&origin, &row).to_string();
+                    let copy = id_of(&copy, &row).to_string();
+                    taken.originals.insert(original, copy);
                 }
             }
         }
@@ -334,6 +333,8 @@ impl<S: Store> Workspace<S> {
         for (table, rows) in self.copied_tables(with)? {
             if rows {
                 pages.extend(self.written_row_pages(&table)?);
+                let rows = self.every_row_page(&table)?;
+                things.extend(rows.iter().map(PageId::to_string));
             }
             things.insert(table.to_string());
         }

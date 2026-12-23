@@ -492,7 +492,7 @@ impl Walk {
             }
             4 => {
                 let from = self.any_page(&state, |_, _| true);
-                let to = self.any_page(&state, |_, page| !page.title.is_empty());
+                let to = self.any_page(&state, |_, _| true);
                 if let (Some(from), Some(to)) = (from, to) {
                     link_to(&mut self.w, &from, &to);
                 }
@@ -522,7 +522,7 @@ impl Walk {
         for _ in 0..=self.random.below(2) {
             let template = self.any_page(state, |_, page| page.template && usable(page));
             let Some(template) = template else { return };
-            let parent = self.any_page(state, |_, page| !page.title.is_empty());
+            let parent = self.any_page(state, |_, _| true);
             let parent = parent.filter(|_| self.random.below(3) == 0);
             let area = match &parent {
                 Some(parent) => state.pages[parent.as_str()].area.clone(),
@@ -911,10 +911,17 @@ fn check(before: &State, after: &State, copy: &Copy, root: &str, expected: &Expe
             assert_eq!(after.tables[made].makes, makes, "what {from} makes");
         }
     }
-    for table in after.tables.values() {
+    for (id, table) in &after.tables {
         for (template, area, parent) in &table.makes {
             assert!(after.pages[template].template, "{template} is a template");
-            let above = parent.as_ref().map(|parent| &after.pages[parent].area);
+            let dead = |page: &String| {
+                let table = before.row_table(page);
+                !before.pages.contains_key(page)
+                    || table.is_some_and(|table| !after.tables.contains_key(table))
+            };
+            let kept = before.tables.contains_key(id);
+            let parent = parent.as_ref().filter(|parent| !kept || !dead(parent));
+            let above = parent.map(|parent| &after.pages[parent].area);
             assert!(above.is_none_or(|above| above == area), "beside its parent");
         }
     }
