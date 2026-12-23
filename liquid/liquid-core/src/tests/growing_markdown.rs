@@ -1,4 +1,7 @@
+use pulldown_cmark::Parser;
+
 use crate::markdown::Item;
+use crate::markdown_growing::coarse;
 use crate::{GrowingMarkdown, MarkdownPatch, chat_blocks};
 
 struct Dice(u64);
@@ -226,4 +229,40 @@ fn a_late_link_changes_only_the_blocks_that_name_it() {
         .map(|patch| (patch.at, patch.removed, patch.items.len()))
         .collect();
     assert_eq!(places, [(1, 1, 1)]);
+}
+
+#[test]
+fn a_new_label_is_compared_only_with_labels_like_it() {
+    let mut growing = GrowingMarkdown::default();
+    for at in 0..2_000 {
+        growing.add(&format!("[a{at}] and [note {at}]\n\n"));
+    }
+    let parsed = growing.labels.parsed;
+    assert!(parsed < 4_000 * 40, "{parsed} for 4,000 labels");
+}
+
+#[test]
+fn equal_labels_are_always_compared() {
+    let mut labels = Vec::new();
+    for ch in '\0'..=char::MAX {
+        let lower: String = ch.to_lowercase().collect();
+        let upper: String = ch.to_uppercase().collect();
+        let folded: String = upper.chars().flat_map(char::to_lowercase).collect();
+        if lower != upper {
+            labels.extend([ch.to_string(), lower, upper, folded]);
+        }
+    }
+    assert!(labels.len() > 10_000);
+    let lines: Vec<String> = labels
+        .iter()
+        .enumerate()
+        .map(|(at, label)| format!("[{label}]: <{at}>\n\n"))
+        .collect();
+    let text = lines.concat();
+    let parser = Parser::new(&text);
+    let first = parser.reference_definitions();
+    for label in &labels {
+        let equal: usize = first.get(label).unwrap().dest.parse().unwrap();
+        assert_eq!(coarse(label), coarse(&labels[equal]), "{label:?}");
+    }
 }

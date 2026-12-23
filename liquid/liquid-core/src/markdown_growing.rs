@@ -24,11 +24,13 @@ struct Label {
 }
 
 #[derive(Default)]
-struct Labels {
+pub(crate) struct Labels {
     all: Vec<Label>,
     numbers: HashMap<String, Option<usize>>,
-    numbered: String,
+    numbered: HashMap<String, String>,
     open: Vec<(usize, usize)>,
+    #[cfg(test)]
+    pub(crate) parsed: usize,
 }
 
 #[derive(Default)]
@@ -41,7 +43,7 @@ pub struct GrowingMarkdown {
     items: usize,
     cut: usize,
     tail: Vec<Item>,
-    labels: Labels,
+    pub(crate) labels: Labels,
     #[cfg(test)]
     pub(crate) parsed: usize,
 }
@@ -59,21 +61,36 @@ struct Parsed {
     named: Vec<(usize, usize)>,
 }
 
+pub(crate) fn coarse(label: &str) -> String {
+    label
+        .chars()
+        .flat_map(char::to_lowercase)
+        .flat_map(char::to_uppercase)
+        .flat_map(char::to_lowercase)
+        .collect()
+}
+
 impl Labels {
     fn number(&mut self, label: &str) -> Option<usize> {
         if let Some(number) = self.numbers.get(label) {
             return *number;
         }
-        let (next, end) = (self.all.len(), self.numbered.len());
-        self.numbered.push_str(&format!("[{label}]: <{next}>\n\n"));
-        let number = Parser::new_ext(&self.numbered, options())
+        let next = self.all.len();
+        let numbered = self.numbered.entry(coarse(label)).or_default();
+        let end = numbered.len();
+        numbered.push_str(&format!("[{label}]: <{next}>\n\n"));
+        #[cfg(test)]
+        {
+            self.parsed += numbered.len();
+        }
+        let number = Parser::new_ext(numbered, options())
             .reference_definitions()
             .get(label)
             .and_then(|first| first.dest.parse().ok());
         if number == Some(next) {
             self.all.push(Label::default());
         } else {
-            self.numbered.truncate(end);
+            numbered.truncate(end);
         }
         self.numbers.insert(label.to_string(), number);
         number
