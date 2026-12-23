@@ -83,7 +83,10 @@ fn computed(
 fn the_history_tells_what_reading_all_of_it_tells() {
     let mut wandered = 0;
     let (mut undone, mut kept, mut cut, mut refused) = (0, 0, 0, 0);
-    for seed in 100..110 {
+    let mut seeds = 100..160;
+    while (seeds.start < 110 || wandered < 5)
+        && let Some(seed) = seeds.next()
+    {
         let mut wander = Wander::new(seed);
         for step in 0..150 {
             wander.step();

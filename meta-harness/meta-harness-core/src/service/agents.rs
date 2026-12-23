@@ -1225,6 +1225,44 @@ async fn watch(shared: Arc<Shared>, id: String) {
     }
 }
 
+pub(crate) struct Over {
+    pub(crate) ended: Option<u64>,
+    full: bool,
+    lost: bool,
+}
+
+pub(crate) async fn until_over(
+    thread: &Thread,
+    mut events: crate::backlog::Receiver<crate::ThreadEvent>,
+) -> Over {
+    let mut over = Over {
+        ended: None,
+        full: filled(thread),
+        lost: false,
+    };
+    let mut gone = std::pin::pin!(thread.gone());
+    while !over.full && over.ended.is_none() && !thread.deleted() {
+        let event = tokio::select! {
+            event = events.recv() => event,
+            () = &mut gone => {
+                over.lost = true;
+                break;
+            }
+        };
+        let Some(event) = event else {
+            break;
+        };
+        match event.event {
+            AgentEvent::TurnCompleted { turn, .. } | AgentEvent::TurnAborted { turn, .. } => {
+                over.ended = Some(turn.0);
+            }
+            AgentEvent::ModelRequestCompleted { .. } => over.full = filled(thread),
+            _ => {}
+        }
+    }
+    over
+}
+
 async fn follow(shared: &Shared, id: &str) -> Result<(), String> {
     loop {
         if arrived_unheard(shared, id).await? {
@@ -1238,7 +1276,7 @@ async fn follow(shared: &Shared, id: &str) -> Result<(), String> {
             current(shared, &agent).await?
         };
         crate::util::lock(&shared.agents.followed).insert(id.to_owned(), thread.clone());
-        let (_, mut events) = thread.subscribe();
+        let (_, events) = thread.subscribe();
         if thread.idle() {
             let _serial = shared.agents.serial.lock().await;
             let agent = agents::get(&shared.store.db(), &shared.home, id)?;
@@ -1246,29 +1284,11 @@ async fn follow(shared: &Shared, id: &str) -> Result<(), String> {
                 notice(shared, &agent, &thread, last_turn(&thread)).await?;
             }
         }
-        let mut full = filled(&thread);
-        let (mut ended, mut lost) = (None, false);
-        let mut gone = std::pin::pin!(thread.gone());
-        while !full && ended.is_none() && !thread.deleted() {
-            let event = tokio::select! {
-                event = events.recv() => event,
-                () = &mut gone => {
-                    lost = true;
-                    break;
-                }
-            };
-            let Some(event) = event else {
-                break;
-            };
-            match event.event {
-                AgentEvent::TurnCompleted { turn, .. } | AgentEvent::TurnAborted { turn, .. } => {
-                    ended = Some(turn.0);
-                }
-                AgentEvent::ModelRequestCompleted { .. } => full = filled(&thread),
-                _ => {}
-            }
-        }
-        drop(events);
+        let Over {
+            ended,
+            mut full,
+            lost,
+        } = until_over(&thread, events).await;
         if lost || thread.deleted() {
             continue;
         }
