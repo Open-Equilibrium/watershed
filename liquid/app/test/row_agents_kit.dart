@@ -44,7 +44,9 @@ BridgeStart startOf(
   String? refused,
   BridgeStartState? state,
   String host = desk,
+  bool outside = false,
 }) => BridgeStart(
+  outside: outside,
   id: 'm-$row',
   automation: 'a1',
   name: 'Assign a ticket',

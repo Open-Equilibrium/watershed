@@ -73,6 +73,13 @@ int shownUsage(int remaining) => usageShownAsUsed ? 100 - remaining : remaining;
 
 String get shownUsageWord => usageShownAsUsed ? 'used' : 'left';
 
+String dayAndClock(DateTime at) {
+  final now = DateTime.now();
+  final today = (at.year, at.month, at.day) == (now.year, now.month, now.day);
+  final day = today ? 'today' : '${shortMonth(at)} ${at.day}, ${at.year}';
+  return '$day ${formatClock(at)}';
+}
+
 String formatClock(DateTime at) {
   final minute = at.minute.toString().padLeft(2, '0');
   if (clockIs24Hour) return '${at.hour.toString().padLeft(2, '0')}:$minute';

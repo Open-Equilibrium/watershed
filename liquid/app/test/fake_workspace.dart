@@ -11,6 +11,7 @@ import 'package:liquid/src/rust/api/chart.dart';
 import 'package:liquid/src/rust/api/conversation.dart';
 import 'package:liquid/src/rust/api/database.dart';
 import 'package:liquid/src/rust/api/history.dart';
+import 'package:liquid/src/rust/api/local_model.dart';
 import 'package:liquid/src/rust/api/media.dart';
 import 'package:liquid/src/rust/api/replica.dart';
 import 'package:liquid/src/rust/api/role.dart';
@@ -22,6 +23,7 @@ import 'package:liquid/src/rust/api/section.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 
 part 'fake_workspace_blocks.dart';
+part 'fake_workspace_model.dart';
 part 'fake_workspace_pages.dart';
 part 'fake_workspace_queries.dart';
 part 'fake_workspace_roles.dart';
@@ -71,7 +73,7 @@ BridgeAllows _allowing({bool apply = false}) => BridgeAllows(
   manage: false,
 );
 
-class FakeWorkspace implements LiquidWorkspace {
+class FakeWorkspace with _FakeModel implements LiquidWorkspace {
   @override
   bool isDisposed = false;
 
@@ -1261,6 +1263,7 @@ class FakeWorkspace implements LiquidWorkspace {
     if (isDisposed) throw StateError('RustArc used after disposed');
   }
 
+  @override
   void announce(BridgeResource resource) => _changed(resource);
 
   void _changed(BridgeResource resource) {

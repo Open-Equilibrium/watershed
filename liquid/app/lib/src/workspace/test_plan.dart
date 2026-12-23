@@ -35,7 +35,11 @@ class TestPlanSteps extends StatelessWidget {
                 SizedBox(
                   width: 64,
                   child: Text(
-                    step.skipped == null ? 'Runs' : 'Skipped',
+                    step.skipped != null
+                        ? 'Skipped'
+                        : step.waits != null
+                        ? 'Then'
+                        : 'Runs',
                     style: TextStyle(
                       color: step.skipped == null ? ws.text : ws.textMuted,
                       fontWeight: WsMetrics.fwMedium,
@@ -46,7 +50,7 @@ class TestPlanSteps extends StatelessWidget {
                   child: Text(
                     [
                       'Step ${index + 1}, ${step.what}',
-                      ?step.skipped,
+                      ?step.skipped ?? step.waits,
                     ].join(': '),
                     style: TextStyle(
                       color: step.skipped == null ? ws.text : ws.textMuted,

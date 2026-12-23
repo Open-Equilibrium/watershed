@@ -11,15 +11,21 @@ bool sameContent(Object? a, Object? b) {
 
 List<Object?>? _parts(Object? of) => switch (of) {
   final List<Object?> items => items,
-  BridgeAutomationSetup() => [of.name, of.trigger, of.conditions, of.steps],
+  BridgeAutomationSetup() => [
+    (of.name, of.trigger, of.outside),
+    of.conditions,
+    of.steps,
+  ],
   BridgeStep() => [
     (of.kind, of.field, of.table, of.message),
     (of.template, of.area, of.parent),
     of.value,
     of.cells,
     of.assign,
+    of.fill,
     of.onlyIf,
   ],
+  BridgeFill() => [(of.instruction, of.like, of.unsure), of.read, of.fill],
   BridgeAssign() => [(of.host, of.hostName, of.agent, of.task), of.thread],
   BridgeNewThread() => [
     (of.root, of.project, of.permissions, of.role, of.area),

@@ -779,7 +779,8 @@ class _RunsAsState extends State<RunsAs> {
     return [
       ('Read', table),
       for (final step in setup.steps)
-        if (step.kind == BridgeStepKind.set_)
+        if (step.kind == BridgeStepKind.set_ ||
+            step.kind == BridgeStepKind.fill)
           ('Apply', table)
         else if (step.kind == BridgeStepKind.addRow && step.table != null)
           ('Apply', step.table!),

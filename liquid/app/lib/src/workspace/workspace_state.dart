@@ -24,6 +24,7 @@ import '../theme/seam_lights.dart';
 import 'agent_work.dart';
 import 'follow.dart';
 import 'kept_tabs.dart';
+import 'local_model.dart';
 import 'page_views.dart';
 import 'pending_setup.dart';
 import 'repository_rows.dart';
@@ -423,6 +424,8 @@ class WorkspaceState {
   final starts = ValueNotifier<List<BridgeStart>>(const []);
 
   RowAgents? rowAgents;
+
+  late final localModel = LocalModelState(this);
 
   void Function(String automation)? showAutomation;
 
@@ -1051,6 +1054,15 @@ class WorkspaceState {
       const BridgeResource(kind: BridgeResourceKind.starts),
       _Reread(_readStarts),
     );
+    unawaited(localModel.offers.read());
+    _listen(
+      const BridgeResource(kind: BridgeResourceKind.localModel),
+      _Reread(localModel.readModel),
+    );
+    _listen(
+      const BridgeResource(kind: BridgeResourceKind.asks),
+      _Reread(localModel.readAsks),
+    );
     _listen(
       const BridgeResource(kind: BridgeResourceKind.roles),
       _Reread(_readRoles),
@@ -1520,6 +1532,7 @@ class WorkspaceState {
     tables.dispose();
     automations.dispose();
     starts.dispose();
+    localModel.dispose();
     roles.dispose();
     agentRoles.dispose();
     apps.dispose();

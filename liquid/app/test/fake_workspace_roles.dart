@@ -10,7 +10,7 @@ extension _FakeRoles on FakeWorkspace {
           BridgeWorkspaceAutomation(
             id: id,
             setup: setup,
-            on_: true,
+            on_: setup.steps.every((step) => step.fill == null),
             owner: setup.trigger?.table,
             role: canEdit,
           ),

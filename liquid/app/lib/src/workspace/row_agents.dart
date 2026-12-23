@@ -22,6 +22,7 @@ class ManyRows {
 }
 
 enum RowStage {
+  asks,
   starting,
   waiting,
   canceling,
@@ -72,6 +73,7 @@ class RowWork {
   String get hostName => worker?.hostName ?? start!.to.hostName;
 
   bool get busy => switch (stage) {
+    RowStage.asks ||
     RowStage.starting ||
     RowStage.waiting ||
     RowStage.canceling ||
@@ -195,7 +197,9 @@ class RowAgents extends ChangeNotifier {
 
   Iterable<BridgeStart> get _unconfirmed => _starts.where(
     (start) =>
-        start.state == BridgeStartState.asked && !_settling.contains(start.id),
+        start.state == BridgeStartState.asked &&
+        !start.outside &&
+        !_settling.contains(start.id),
   );
 
   void _confirm() {
@@ -795,6 +799,7 @@ class RowAgents extends ChangeNotifier {
     switch (start.state) {
       BridgeStartState.refused => RowStage.refused,
       BridgeStartState.canceled => RowStage.canceling,
+      BridgeStartState.asked when start.outside => RowStage.asks,
       _ when connected(start.to.host) => RowStage.starting,
       _ => RowStage.waiting,
     },

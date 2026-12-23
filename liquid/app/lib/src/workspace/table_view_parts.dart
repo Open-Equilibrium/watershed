@@ -129,8 +129,10 @@ class MoreMenu extends StatefulWidget {
     required this.items,
     this.plain = const [],
     this.visible = true,
+    this.width = 220,
   });
 
+  final double width;
   final List<(IconData, String, VoidCallback)> plain;
   final List<(IconData, String, VoidCallback)> items;
   final bool visible;
@@ -178,7 +180,7 @@ class _MoreMenuState extends State<MoreMenu> {
         end: true,
         icon: LucideIcons.ellipsis,
         tooltip: 'More actions',
-        width: 220,
+        width: widget.width,
         entries: (_) => entries,
         onOpen: _changed,
         onClose: _changed,

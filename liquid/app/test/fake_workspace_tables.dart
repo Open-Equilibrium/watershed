@@ -9,6 +9,11 @@ BridgeRow _withCell(BridgeRow row, String field, BridgeCell cell) => BridgeRow(
       BridgeFieldCell(field: field, value: cell),
   ],
   computed: row.computed,
+  marks: [
+    for (final mark in row.marks)
+      if (mark.field != field) mark,
+  ],
+  outside: row.outside,
 );
 
 extension _FakeTables on FakeWorkspace {
@@ -200,9 +205,10 @@ extension _FakeTables on FakeWorkspace {
             .where((kept) => kept.field == mutation.field)
             .firstOrNull
             ?.value;
-        if (cell.kind == BridgeCellKind.empty
-            ? stored == null
-            : stored == cell) {
+        if (table[at].marks.every((mark) => mark.field != mutation.field) &&
+            (cell.kind == BridgeCellKind.empty
+                ? stored == null
+                : stored == cell)) {
           throw 'the write changes nothing';
         }
         table[at] = _withCell(table[at], mutation.field!, cell);

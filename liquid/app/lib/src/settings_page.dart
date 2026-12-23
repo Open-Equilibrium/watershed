@@ -6,6 +6,7 @@ import 'appearance.dart';
 import 'settings/client_pages.dart';
 import 'settings/host_pages.dart';
 import 'settings/host_settings_pane.dart';
+import 'agent/local_model_pane.dart' show localModelTexts;
 import 'settings/look_rows.dart';
 import 'settings/projects_pane.dart';
 import 'settings/providers_pane.dart';
@@ -27,6 +28,7 @@ enum SettingsSection {
   chat('Chat'),
   diffs('Diffs & pull requests'),
   shortcuts('Shortcuts'),
+  localModel('Local model'),
   providers('Providers'),
   threads('Threads'),
   roles('Roles'),
@@ -52,6 +54,7 @@ const _groups = [
       SettingsSection.chat,
       SettingsSection.diffs,
       SettingsSection.shortcuts,
+      SettingsSection.localModel,
     ],
   ),
   (
@@ -82,6 +85,7 @@ const _settingTexts = {
     SettingText(timeFormatTitle, timeFormatNote),
     SettingText(usageConsumedTitle, usageConsumedNote),
   ],
+  SettingsSection.localModel: localModelTexts,
   SettingsSection.providers: providersTexts,
   SettingsSection.threads: threadsTexts,
   SettingsSection.sourceControl: sourceControlTexts,
@@ -116,6 +120,7 @@ class SettingsPage extends StatefulWidget {
     this.archive,
     this.roles,
     this.scheduledTasks,
+    this.localModel,
   });
 
   final ShortcutController shortcuts;
@@ -144,6 +149,7 @@ class SettingsPage extends StatefulWidget {
   final Widget? archive;
   final Widget? roles;
   final Widget? scheduledTasks;
+  final Widget? localModel;
 
   @override
   State<SettingsPage> createState() => _SettingsPageState();
@@ -188,6 +194,7 @@ class _SettingsPageState extends State<SettingsPage> {
       null => null,
     },
     SettingsSection.shortcuts => ShortcutsPane(shortcuts: widget.shortcuts),
+    SettingsSection.localModel => widget.localModel,
     SettingsSection.providers => widget.providers,
     SettingsSection.threads => widget.threads,
     SettingsSection.roles => widget.roles,
