@@ -38,7 +38,11 @@ void main() {
       () => nativeDrop(tester, 'performOperation', [file.path]),
     );
     final attached = find.text('notes.txt');
-    await pumpUntil(tester, () => attached.evaluate().isNotEmpty);
+    await answer(
+      tester,
+      'The dropped file',
+      () => attached.evaluate().isNotEmpty,
+    );
     await tester.pumpAndSettle();
     expectNone(overlay);
     expectOne(attached);
@@ -90,7 +94,11 @@ void main() {
       await tester.sendKeyEvent(.keyV);
       await tester.sendKeyUpEvent(.metaLeft);
     });
-    await pumpUntil(tester, () => find.text('notes.txt').evaluate().isNotEmpty);
+    await answer(
+      tester,
+      'The pasted file',
+      () => find.text('notes.txt').evaluate().isNotEmpty,
+    );
     await tester.pumpAndSettle();
     expect(
       chat.state.composerDrafts.attachments.items.map((item) => item.name),

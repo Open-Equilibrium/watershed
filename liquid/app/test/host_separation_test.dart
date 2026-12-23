@@ -97,8 +97,11 @@ Future<_TwoHosts> _show(WidgetTester tester, [_Fill? fill]) async {
   final there = _hostWith(fill, _remote);
   final chat = await showChat(
     tester,
-    threads: [threadOf('thread-1', title: 'Fix login')],
-    prepare: (host) => fill?.call(host, 'here'),
+    threads: [threadOf('thread-1', title: 'Work here', worktree: '/work/tree')],
+    prepare: (host) {
+      host.onlyInWorktree = true;
+      fill?.call(host, 'here');
+    },
   );
   await chat.state.addHost(_remote, there);
   await tester.pumpAndSettle();
@@ -289,7 +292,7 @@ void main() {
           chat.tester,
           find.descendant(
             of: find.byType(ThreadsSection),
-            matching: find.text('Work $_remote'),
+            matching: find.text('Work ${chat.state.thread.address ?? 'here'}'),
           ),
           buttons: kSecondaryButton,
         );
@@ -520,7 +523,16 @@ void main() {
         if (action.inThread) expectNone(find.byType(Dialog));
       }
 
-      final (switched, there) = await show();
+      final hosts = await _show(tester, action.fill);
+      final _TwoHosts(chat: switched, :there) = hosts;
+      await action.show(switched);
+      await hosts.releaseAcross(action.button);
+      expect(switched.state.thread.session, same(there.session));
+      expect(action.reached(there), 0, reason: 'switched to remote');
+      if (!action.inThread) await key(tester, .escape);
+      expectNone(find.byType(Dialog));
+
+      await action.show(switched);
       await tester.tap(action.button);
       await switched.state.openThread('thread-1', root: acmeRoot);
       await tester.pumpAndSettle();

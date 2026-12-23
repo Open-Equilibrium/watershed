@@ -80,6 +80,9 @@ libc = "=0.2.191"
 debug = "line-tables-only"
 incremental = false
 
+[profile.dev.package.automerge]
+opt-level = 1
+
 # Unoptimized, a hostile App font reaches the check's deadline before its memory cap.
 [profile.dev.package]
 font-types.opt-level = 2

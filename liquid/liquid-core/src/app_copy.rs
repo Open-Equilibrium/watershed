@@ -37,7 +37,7 @@ pub(crate) struct CopySource {
 
 impl CopySource {
     pub(crate) fn open(self) -> Result<AppCopy, Error> {
-        let mut fork = Workspace::open(MemoryStore::holding(self.documents))?;
+        let mut fork = Workspace::open_unsearched(MemoryStore::holding(self.documents))?;
         fork.set_app_runtime(self.runtime);
         Ok(AppCopy {
             fork,

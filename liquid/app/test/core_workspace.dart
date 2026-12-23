@@ -14,6 +14,7 @@ import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 
 import 'core_library.dart';
+import 'focus_kit.dart';
 
 const canManage = '00000000000000000000000000000001';
 const canEdit = '00000000000000000000000000000002';
@@ -173,13 +174,11 @@ class CoreWorkspace() implements CoreCalls {
   List<BridgeTable> get tables => ask(.tables).tables;
 
   Future<void> shows(WidgetTester tester, Finder shown) async {
-    final waited = Stopwatch()..start();
-    while (shown.evaluate().isEmpty) {
-      if (waited.elapsed > const Duration(seconds: 20)) break;
-      sleep(const Duration(milliseconds: 2));
+    await answer(tester, 'What the App shows', () {
       CoreLibrary.instance.deliver();
-      await tester.pumpAndSettle();
-    }
+      return shown.evaluate().isNotEmpty;
+    });
+    await tester.pumpAndSettle();
     expect(shown, findsWidgets);
   }
 

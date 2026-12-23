@@ -383,7 +383,11 @@ jobs:
           cache="liquid/app/.dart_tool/hooks_runner/shared/libghostty/build/ghostty-source-${GHOSTTY_COMMIT:0:12}"
           rm -rf "$cache" && mkdir -p "$cache"
           git init -q "$cache"
-          git -C "$cache" fetch --depth 1 https://github.com/ghostty-org/ghostty.git "$GHOSTTY_COMMIT"
+          for attempt in 1 2 3; do
+            git -C "$cache" fetch --depth 1 https://github.com/ghostty-org/ghostty.git "$GHOSTTY_COMMIT" && break
+            test "$attempt" -lt 3
+            sleep 30
+          done
           git -C "$cache" checkout -q FETCH_HEAD
           test "$(git -C "$cache" rev-parse HEAD)" = "$GHOSTTY_COMMIT"
           # Ghostty's Zig packages come from hosts such as Codeberg; fetching them here retries an

@@ -271,11 +271,22 @@ impl<S: Store> Workspace<S> {
     }
 
     pub fn open(store: S) -> Result<Self, Error> {
+        Self::opened(store, Self::ensure_index)
+    }
+
+    pub fn open_unsearched(store: S) -> Result<Self, Error> {
+        Self::opened(store, |w| w.migrate_content().map(drop))
+    }
+
+    fn opened(
+        store: S,
+        prepare: impl FnOnce(&mut Self) -> Result<(), Error>,
+    ) -> Result<Self, Error> {
         let mut this = Self::with(store, PersonId::new(""))?;
         let owner = model::string(this.doc(&Document::Workspace)?, &ROOT, OWNER)
             .ok_or_else(|| Error::Document("the Workspace document names no owner".into()))?;
         this.owner = PersonId::new(owner);
-        this.scanning(Self::ensure_index).ok();
+        this.scanning(prepare).ok();
         this.drop_hostless_agent_grants().ok();
         this.deny_hostless_proposals().ok();
         Ok(this)
