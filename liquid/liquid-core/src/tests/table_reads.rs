@@ -1,5 +1,6 @@
 use super::*;
 use crate::database_query::COPIED;
+use crate::workspace_read::SCHEMAS;
 use crate::{Cell, FieldId, FieldTotal, Filter, GroupUnit, Match, RowId, RowQuery, Sort, Total};
 
 const ROWS: usize = 120;
@@ -190,6 +191,36 @@ fn a_window_copies_its_own_cells_and_names_only() {
 }
 
 #[test]
+fn groups_read_the_fields_of_their_tables_once() {
+    let mut tasks = tasks();
+    let table = tasks.tasks.clone();
+    let window = RowQuery {
+        start: 0,
+        totals: vec![Tasks::sum(&tasks.cost)],
+        ..tasks.window()
+    };
+    let mut read = |by: &FieldId, limit| {
+        let query = RowQuery {
+            limit,
+            ..window.clone()
+        };
+        tasks.workspace.groups(&table, &query, by).unwrap();
+        SCHEMAS.set(0);
+        let groups = tasks.workspace.groups(&table, &query, by).unwrap();
+        assert!(groups.len() >= 50);
+        SCHEMAS.get()
+    };
+    let empty = read(&tasks.hours, 0);
+    assert!(empty < 4, "{empty} for groups without rows");
+    for by in [&tasks.hours, &tasks.cost] {
+        for limit in [2, usize::MAX] {
+            let shown = read(by, limit);
+            assert!(shown < 8, "{shown} for {limit} rows");
+        }
+    }
+}
+
+#[test]
 fn a_window_shows_what_a_whole_read_shows_there() {
     let mut tasks = tasks();
     let table = tasks.tasks.clone();
@@ -256,10 +287,10 @@ fn a_window_shows_what_a_whole_read_shows_there() {
                 limit: 1,
                 ..window
             };
-            for (part, all) in groups(&few, &mut tasks)
-                .iter()
-                .zip(groups(&whole, &mut tasks))
-            {
+            let (parts, wholes) = (groups(&few, &mut tasks), groups(&whole, &mut tasks));
+            assert!(wholes.len() > 1);
+            assert_eq!(parts.len(), wholes.len());
+            for (part, all) in parts.iter().zip(wholes) {
                 let end = all.rows.len().min(2);
                 assert_eq!(part.rows, all.rows[end.min(1)..end]);
                 assert_eq!((part.count, &part.totals), (all.count, &all.totals));

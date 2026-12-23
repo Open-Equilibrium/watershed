@@ -13,6 +13,31 @@ use crate::{
     calculation, chart, conversation, database, drawing, total,
 };
 
+#[cfg(test)]
+thread_local! {
+    pub(crate) static SCHEMAS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+fn fill_groups(
+    groups: &mut [database_query::Group],
+    fill: impl FnOnce(&mut Vec<database::Row>) -> Result<(), Error>,
+) -> Result<(), Error> {
+    let counts: Vec<usize> = groups.iter().map(|group| group.rows.len()).collect();
+    let mut rows: Vec<database::Row> = groups
+        .iter_mut()
+        .flat_map(|group| std::mem::take(&mut group.rows))
+        .collect();
+    if rows.is_empty() {
+        return Ok(());
+    }
+    fill(&mut rows)?;
+    let mut rows = rows.into_iter();
+    for (group, count) in groups.iter_mut().zip(counts) {
+        group.rows = rows.by_ref().take(count).collect();
+    }
+    Ok(())
+}
+
 impl<S: Store> Workspace<S> {
     pub fn areas(&mut self) -> Result<Vec<Area>, Error> {
         let doc = self.doc(&Document::Workspace)?;
@@ -119,6 +144,8 @@ impl<S: Store> Workspace<S> {
         let Some(name) = self.table_name(table)? else {
             return Ok(None);
         };
+        #[cfg(test)]
+        SCHEMAS.set(SCHEMAS.get() + 1);
         let read = database::read(self.doc(&Document::Table(table.clone()))?, table)?;
         Ok(read.map(|database| database::Database { name, ..database }))
     }
@@ -251,21 +278,23 @@ impl<S: Store> Workspace<S> {
             }
             let (rows, _) = self.formula_rows(table, &database, &query, Some(field))?;
             let mut groups = database_query::groups(&database, &query, field, rows)?;
-            for group in &mut groups {
+            fill_groups(&mut groups, |rows| {
                 if query.limit == usize::MAX {
-                    self.link_names(table, &mut group.rows)?;
+                    self.link_names(table, rows)?;
                 } else {
-                    group.rows = self.whole_rows(table, &database, &group.rows)?.0;
+                    *rows = self.whole_rows(table, &database, rows)?.0;
                 }
-            }
+                Ok(())
+            })?;
             return Ok(groups);
         }
         let (doc, index) = self.table_index(table)?;
         let mut groups =
             database_query::indexed_groups(doc, index, table, &database, query, field)?;
-        for group in &mut groups {
-            self.fill_rows(table, &mut group.rows)?;
-        }
+        fill_groups(&mut groups, |rows| {
+            self.fill_rows(table, rows)?;
+            Ok(())
+        })?;
         Ok(groups)
     }
 
