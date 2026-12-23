@@ -1046,6 +1046,7 @@ class BridgeProposal {
   final PlatformInt64 at;
   final String description;
   final String? template;
+  final String? title;
   final String? area;
 
   const BridgeProposal({
@@ -1057,6 +1058,7 @@ class BridgeProposal {
     required this.at,
     required this.description,
     this.template,
+    this.title,
     this.area,
   });
 
@@ -1070,6 +1072,7 @@ class BridgeProposal {
       at.hashCode ^
       description.hashCode ^
       template.hashCode ^
+      title.hashCode ^
       area.hashCode;
 
   @override
@@ -1085,6 +1088,7 @@ class BridgeProposal {
           at == other.at &&
           description == other.description &&
           template == other.template &&
+          title == other.title &&
           area == other.area;
 }
 

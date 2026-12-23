@@ -441,11 +441,18 @@ class BridgeStepCell {
   final String field;
   final BridgeCell? value;
   final String? from;
+  final bool fromRow;
 
-  const BridgeStepCell({required this.field, this.value, this.from});
+  const BridgeStepCell({
+    required this.field,
+    this.value,
+    this.from,
+    this.fromRow = false,
+  });
 
   @override
-  int get hashCode => field.hashCode ^ value.hashCode ^ from.hashCode;
+  int get hashCode =>
+      field.hashCode ^ value.hashCode ^ from.hashCode ^ fromRow.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -454,7 +461,8 @@ class BridgeStepCell {
           runtimeType == other.runtimeType &&
           field == other.field &&
           value == other.value &&
-          from == other.from;
+          from == other.from &&
+          fromRow == other.fromRow;
 }
 
 enum BridgeStepKind { set_, addRow, createPage, notify, assign }

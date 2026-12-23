@@ -28777,6 +28777,7 @@ impl SseDecode for crate::api::workspace::BridgeProposal {
         let mut var_at = <i64>::sse_decode(deserializer);
         let mut var_description = <String>::sse_decode(deserializer);
         let mut var_template = <Option<String>>::sse_decode(deserializer);
+        let mut var_title = <Option<String>>::sse_decode(deserializer);
         let mut var_area = <Option<String>>::sse_decode(deserializer);
         return crate::api::workspace::BridgeProposal {
             id: var_id,
@@ -28787,6 +28788,7 @@ impl SseDecode for crate::api::workspace::BridgeProposal {
             at: var_at,
             description: var_description,
             template: var_template,
+            title: var_title,
             area: var_area,
         };
     }
@@ -31072,10 +31074,12 @@ impl SseDecode for crate::api::automation::BridgeStepCell {
         let mut var_field = <String>::sse_decode(deserializer);
         let mut var_value = <Option<crate::api::database::BridgeCell>>::sse_decode(deserializer);
         let mut var_from = <Option<String>>::sse_decode(deserializer);
+        let mut var_fromRow = <bool>::sse_decode(deserializer);
         return crate::api::automation::BridgeStepCell {
             field: var_field,
             value: var_value,
             from: var_from,
+            from_row: var_fromRow,
         };
     }
 }
@@ -47134,6 +47138,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::workspace::BridgeProposal {
             self.at.into_into_dart().into_dart(),
             self.description.into_into_dart().into_dart(),
             self.template.into_into_dart().into_dart(),
+            self.title.into_into_dart().into_dart(),
             self.area.into_into_dart().into_dart(),
         ]
         .into_dart()
@@ -50187,6 +50192,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::automation::BridgeStepCell {
             self.field.into_into_dart().into_dart(),
             self.value.into_into_dart().into_dart(),
             self.from.into_into_dart().into_dart(),
+            self.from_row.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -56900,6 +56906,7 @@ impl SseEncode for crate::api::workspace::BridgeProposal {
         <i64>::sse_encode(self.at, serializer);
         <String>::sse_encode(self.description, serializer);
         <Option<String>>::sse_encode(self.template, serializer);
+        <Option<String>>::sse_encode(self.title, serializer);
         <Option<String>>::sse_encode(self.area, serializer);
     }
 }
@@ -58562,6 +58569,7 @@ impl SseEncode for crate::api::automation::BridgeStepCell {
         <String>::sse_encode(self.field, serializer);
         <Option<crate::api::database::BridgeCell>>::sse_encode(self.value, serializer);
         <Option<String>>::sse_encode(self.from, serializer);
+        <bool>::sse_encode(self.from_row, serializer);
     }
 }
 
