@@ -8,7 +8,6 @@ use crate::joined::table_column;
 use crate::joined_query::{Plan, Source};
 use crate::role::Scope;
 use crate::row_json::{cell_json, value_json};
-use crate::row_page::id_of;
 use crate::store::Store;
 use crate::{
     BlockKind, Document, Error, FieldId, JoinedColumn, JoinedRow, PageId, TabSetup, ViewId,
@@ -111,7 +110,7 @@ fn row_listed(plan: &Plan, member: &Source, group: Option<&FieldId>, row: &Joine
             .map_or(Value::Null, |cell| cell_json(field, &cell));
     }
     if row.row.page {
-        listed["page"] = json!(id_of(&member.id, &row.row.id).to_string());
+        listed["page"] = json!(row.row.page_in(&member.id).to_string());
     }
     if !hidden.is_empty() {
         listed["hidden"] = json!(hidden);

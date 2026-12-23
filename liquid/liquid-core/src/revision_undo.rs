@@ -7,9 +7,8 @@ use crate::connection::{self, Connection};
 use crate::copies::{Copies, Open};
 use crate::inverse::{self, Gone, Taken};
 use crate::model::{self, APPS, AREAS, PAGES, TABLES, VIEWS};
-use crate::revision::{Part, Parts, batch_after, revertable, together};
+use crate::revision::{Listed, Part, Parts, batch_after, revertable, together};
 use crate::revision_hidden::by;
-use crate::row_page::id_of;
 use crate::source::SOURCES;
 use crate::store::Store;
 use crate::workspace::{Workspace, Written};
@@ -289,7 +288,7 @@ impl<S: Store> Workspace<S> {
                     Some(Part::Rows { rows, .. }) => {
                         let (_, index) = self.database_index(table)?;
                         let written = index.named(rows).into_iter().filter(|row| row.written);
-                        shown.extend(written.map(|row| Document::Page(id_of(table, &row.id))));
+                        shown.extend(written.map(|row| Document::Page(row.page_in(table))));
                     }
                     _ => shown.extend(self.held_row_pages(table)?),
                 },
@@ -301,8 +300,8 @@ impl<S: Store> Workspace<S> {
 
     fn held_row_pages(&mut self, table: &BlockId) -> Result<Vec<Document>, Error> {
         let (_, index) = self.database_index(table)?;
-        let rows = index.written_rows();
-        Ok(rows.map(|row| Document::Page(id_of(table, row))).collect())
+        let pages = index.written_pages(table);
+        Ok(pages.map(Document::Page).collect())
     }
 
     pub(crate) fn live_row_pages(
@@ -715,7 +714,7 @@ impl<S: Store> Workspace<S> {
         &mut self,
         (action, left): (Action, Left),
         written: Written,
-        before: HashSet<(crate::Found, String)>,
+        before: Listed,
         parts: &Parts,
     ) -> Result<Applied, Error> {
         let mut touched = written.touched;

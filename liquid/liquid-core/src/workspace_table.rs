@@ -323,11 +323,8 @@ impl<S: Store> Workspace<S> {
         let database = self.database(table)?.ok_or(Error::NotFound)?;
         let index = self.table_index(table)?.1;
         let rows = index.row_ids();
-        let written_rows: Vec<RowId> = index.written_rows().cloned().collect();
-        let own: Vec<PageId> = written_rows
-            .iter()
-            .map(|row| crate::row_page::id_of(table, row))
-            .collect();
+        let pages: Vec<PageId> = index.pages(table).collect();
+        let own: Vec<PageId> = index.written_pages(table).collect();
         let mut over = self.joined_views(table)?;
         over.extend(shown.iter().cloned());
         over.sort_unstable();
@@ -358,14 +355,16 @@ impl<S: Store> Workspace<S> {
             rows.iter()
                 .map(|row| removed(Found::Row, &row_key(table, row))),
         );
-        written.index.extend(self.uncommented_rows(table, &rows)?);
+        for page in &pages {
+            written.index.extend(self.uncommented(page)?);
+        }
         self.table_deleted(table, &database, &mut written)?;
         self.grants_left(&[Target::Table(table.clone())], &mut written)?;
         let (touched, changed) =
             connection::disconnect(self, connection::of_table(table, &database.fields))?;
         written.changed.extend(changed);
-        for row in &written_rows {
-            self.leave_row_page(table, row, &mut written)?;
+        for page in &own {
+            self.leave_row_page(page, &mut written)?;
         }
         written = written.also(touched);
         for (page, view) in shown {

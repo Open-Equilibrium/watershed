@@ -7,13 +7,12 @@ use automerge::{ActorId, AutoCommit, ObjId, ROOT, ReadDoc};
 use crate::database_query::civil_from_days;
 use crate::markdown::{Item, Line};
 use crate::model::{self, TEXT};
-use crate::row_page::id_of;
 use crate::store::Store;
 use crate::workspace::{Loaded, Workspace, Written};
 use crate::workspace_index::removed;
 use crate::{
     Actor, BlockId, Changed, CommentId, Created, Document, Error, Found, IndexEntry, IndexWrite,
-    Mutation, PageId, RowId, TextStyle, database,
+    Mutation, PageId, TextStyle, database,
 };
 
 pub const MAX_COMMENT: usize = 10_000;
@@ -280,7 +279,7 @@ impl<S: Store> Workspace<S> {
             return Ok(());
         }
         for row in rows {
-            row.comments = commented.open(&id_of(table, &row.id));
+            row.comments = commented.open(&row.page_in(table));
         }
         Ok(())
     }
@@ -288,21 +287,6 @@ impl<S: Store> Workspace<S> {
     pub(crate) fn uncommented(&mut self, page: &PageId) -> Result<Vec<IndexWrite>, Error> {
         let held = self.commented()?.on(page).iter();
         Ok(held.map(|id| removed(Found::Comment, id)).collect())
-    }
-
-    pub(crate) fn uncommented_rows(
-        &mut self,
-        table: &BlockId,
-        rows: &[RowId],
-    ) -> Result<Vec<IndexWrite>, Error> {
-        if self.commented()?.held.is_empty() {
-            return Ok(Vec::new());
-        }
-        let mut writes = Vec::new();
-        for row in rows {
-            writes.extend(self.uncommented(&id_of(table, row))?);
-        }
-        Ok(writes)
     }
 
     pub(crate) fn comment_writes(
@@ -342,8 +326,9 @@ impl<S: Store> Workspace<S> {
 
     pub(crate) fn row_comments(&mut self, table: &BlockId) -> Result<Vec<IndexWrite>, Error> {
         let mut writes = Vec::new();
-        for row in self.table_index(table)?.1.row_ids() {
-            writes.extend(self.comment_writes(&id_of(table, &row), None)?);
+        let pages: Vec<PageId> = self.table_index(table)?.1.pages(table).collect();
+        for page in pages {
+            writes.extend(self.comment_writes(&page, None)?);
         }
         Ok(writes)
     }

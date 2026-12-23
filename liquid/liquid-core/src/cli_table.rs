@@ -9,7 +9,6 @@ use crate::database::{self, Database, Field};
 use crate::database_query::{Filter, GroupUnit, Match, RowQuery, Sort};
 use crate::role::Scope;
 use crate::row_json::row_fields;
-use crate::row_page::id_of;
 use crate::store::Store;
 use crate::{
     BlockId, Cell, Created, Document, FieldId, FieldKind, Mutation, PageId, Place, Row, RowId,
@@ -56,7 +55,7 @@ fn row_json(table: &BlockId, database: &Database, row: &Row, hidden: &[FieldId])
     let (cells, withheld) = row_fields(database, row, hidden);
     let mut listed = json!({"id": row.id.to_string(), "cells": cells});
     if row.page {
-        listed["page"] = json!(id_of(table, &row.id).to_string());
+        listed["page"] = json!(row.page_in(table).to_string());
     }
     if row.comments > 0 {
         listed["comments"] = json!(row.comments);

@@ -1,7 +1,6 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use crate::database_query;
-use crate::row_page::id_of;
 use crate::store::Store;
 use crate::workspace::{Workspace, Written};
 use crate::{
@@ -30,16 +29,6 @@ fn row_text(fields: &[Field], row: &database::Row) -> String {
         })
         .collect::<Vec<_>>()
         .join(", ")
-}
-
-pub(crate) fn found_page(found: Found, id: &str) -> Option<PageId> {
-    match found {
-        Found::Page => Some(PageId::stored(id)),
-        Found::Row => id
-            .split_once('/')
-            .map(|(table, row)| id_of(&BlockId::stored(table), &RowId::stored(row))),
-        _ => None,
-    }
 }
 
 pub(crate) fn page_entry(page: &PageId, title: &str) -> IndexWrite {
@@ -390,25 +379,7 @@ impl<S: Store> Workspace<S> {
 
     pub fn written_row_pages(&mut self, table: &BlockId) -> Result<Vec<PageId>, Error> {
         let (_, index) = self.table_index(table)?;
-        Ok(index.written_rows().map(|row| id_of(table, row)).collect())
-    }
-
-    pub(crate) fn row_keys(&mut self, table: &BlockId) -> Result<Vec<(Found, String)>, Error> {
-        if self.table_name(table)?.is_none() {
-            return Ok(Vec::new());
-        }
-        let (_, index) = self.table_index(table)?;
-        let mut keys: Vec<(Found, String)> = index
-            .row_ids()
-            .iter()
-            .map(|row| (Found::Row, row_key(table, row)))
-            .collect();
-        keys.extend(
-            index
-                .written_rows()
-                .map(|row| (Found::Page, id_of(table, row).to_string())),
-        );
-        Ok(keys)
+        Ok(index.written_pages(table).collect())
     }
 
     pub(crate) fn link_dependents(&mut self, table: &BlockId) -> Result<Vec<BlockId>, Error> {

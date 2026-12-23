@@ -2,13 +2,12 @@ use std::collections::{HashMap, HashSet};
 
 use automerge::legacy::Key;
 
-use crate::database::{CELLS, ROWS};
+use crate::database::{CELLS, Indexed, ROWS};
 use crate::model::{self, BLOCK, BLOCKS, DELETED, PAGES, SORT, TABLES, TEXT, VIEWS, WRITTEN};
 use crate::revision_undo::{carrier, reverters};
-use crate::row_page::id_of;
 use crate::store::Store;
 use crate::workspace::Workspace;
-use crate::workspace_index::{found_page, page_entry, row_key, table_entry, unindexed};
+use crate::workspace_index::{page_entry, row_key, table_entry, unindexed};
 use crate::{
     Action, ActionId, Actor, BlockId, BlockKind, Changed, Document, Error, FieldId, IndexWrite,
     Mutation, Operation, Origin, PageId, Permission, Purge, RevertKind, RowId, SourceId, View,
@@ -50,6 +49,29 @@ pub(crate) enum Part {
 }
 
 pub(crate) type Parts = HashMap<Document, Part>;
+
+#[derive(Default)]
+pub(crate) struct Listed {
+    ids: HashSet<(crate::Found, String)>,
+    pages: HashSet<PageId>,
+}
+
+impl Listed {
+    fn page(&mut self, page: PageId) {
+        self.ids.insert((crate::Found::Page, page.to_string()));
+        self.pages.insert(page);
+    }
+
+    fn row(&mut self, table: &BlockId, row: &Indexed) {
+        let key = row_key(table, &row.id);
+        self.ids.insert((crate::Found::Row, key));
+        if row.written {
+            self.page(row.page_in(table));
+        } else {
+            self.pages.insert(row.page_in(table));
+        }
+    }
+}
 
 fn holds(part: Option<&Part>, id: &str) -> bool {
     match part {
@@ -1111,8 +1133,8 @@ impl<S: Store> Workspace<S> {
         &mut self,
         documents: &[Document],
         parts: &Parts,
-    ) -> Result<HashSet<(crate::Found, String)>, Error> {
-        let mut ids = HashSet::new();
+    ) -> Result<Listed, Error> {
+        let mut held = Listed::default();
         for document in documents {
             let part = parts.get(document);
             if matches!(part, Some(Part::Texts(_))) {
@@ -1123,11 +1145,7 @@ impl<S: Store> Workspace<S> {
                     if self.table_name(table)?.is_some() {
                         let (_, index) = self.table_index(table)?;
                         for row in index.named(rows) {
-                            ids.insert((crate::Found::Row, row_key(table, &row.id)));
-                            if row.written {
-                                let page = id_of(table, &row.id).to_string();
-                                ids.insert((crate::Found::Page, page));
-                            }
+                            held.row(table, row);
                         }
                     }
                 }
@@ -1141,10 +1159,12 @@ impl<S: Store> Workspace<S> {
                             | BlockKind::Code
                             | BlockKind::Math
                             | BlockKind::Conversation => {
-                                ids.insert((crate::Found::Text, view.block.to_string()));
+                                held.ids
+                                    .insert((crate::Found::Text, view.block.to_string()));
                             }
                             BlockKind::Media => {
-                                ids.insert((crate::Found::Media, view.block.to_string()));
+                                held.ids
+                                    .insert((crate::Found::Media, view.block.to_string()));
                             }
                             _ => {}
                         }
@@ -1153,13 +1173,14 @@ impl<S: Store> Workspace<S> {
                 Document::Area(area) => {
                     for page in self.pages(area)? {
                         if holds(part, page.id.as_str()) {
-                            ids.insert((crate::Found::Page, page.id.to_string()));
+                            held.page(page.id);
                         }
                     }
                     let sources = crate::source::live_ids(self.doc(document)?);
-                    ids.extend(sources.into_iter().map(|id| (crate::Found::Source, id)));
+                    held.ids
+                        .extend(sources.into_iter().map(|id| (crate::Found::Source, id)));
                 }
-                Document::Table(table) => ids.extend(self.row_keys(table)?),
+                Document::Table(table) => self.hold_rows(table, &mut held)?,
                 Document::App(_)
                 | Document::Source(_)
                 | Document::Code(_)
@@ -1167,14 +1188,23 @@ impl<S: Store> Workspace<S> {
                 Document::Workspace => {
                     for table in self.tables()? {
                         if holds(part, table.id.as_str()) {
-                            ids.insert((crate::Found::Table, table.id.to_string()));
-                            ids.extend(self.row_keys(&table.id)?);
+                            held.ids.insert((crate::Found::Table, table.id.to_string()));
+                            self.hold_rows(&table.id, &mut held)?;
                         }
                     }
                 }
             }
         }
-        Ok(ids)
+        Ok(held)
+    }
+
+    fn hold_rows(&mut self, table: &BlockId, held: &mut Listed) -> Result<(), Error> {
+        if self.table_name(table)?.is_some() {
+            for row in &self.table_index(table)?.1.rows {
+                held.row(table, row);
+            }
+        }
+        Ok(())
     }
 
     pub(crate) fn reread(&mut self, document: &Document, part: Option<&Part>) -> Result<(), Error> {
@@ -1199,7 +1229,7 @@ impl<S: Store> Workspace<S> {
     pub(crate) fn reindex(
         &mut self,
         documents: &[Document],
-        before: HashSet<(crate::Found, String)>,
+        before: Listed,
         parts: &Parts,
     ) -> Result<(Vec<Changed>, Vec<IndexWrite>), Error> {
         let mut changed = Vec::new();
@@ -1213,26 +1243,21 @@ impl<S: Store> Workspace<S> {
             changed.push(Changed::Capabilities);
         }
         let after = self.indexed(documents, parts)?;
-        for (found, id) in before.difference(&after) {
+        for (found, id) in before.ids.difference(&after.ids) {
             index.extend(unindexed(&mut self.store, *found, id)?);
             if *found == crate::Found::Page {
                 index.extend(self.unindexed_page(&PageId::stored(id))?);
             }
         }
-        for (found, id) in after.difference(&before) {
+        for (found, id) in after.ids.difference(&before.ids) {
             if *found == crate::Found::Page {
                 index.extend(self.page_text(&PageId::stored(id))?);
             }
         }
-        let pages = |held: &HashSet<(crate::Found, String)>| -> HashSet<PageId> {
-            let pages = held.iter().filter_map(|(found, id)| found_page(*found, id));
-            pages.collect()
-        };
-        let (before, after) = (pages(&before), pages(&after));
-        for page in before.difference(&after) {
+        for page in before.pages.difference(&after.pages) {
             index.extend(self.uncommented(page)?);
         }
-        for page in after.difference(&before) {
+        for page in after.pages.difference(&before.pages) {
             index.extend(self.comment_writes(page, None)?);
         }
         changed.dedup();

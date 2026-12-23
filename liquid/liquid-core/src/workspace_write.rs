@@ -601,12 +601,12 @@ impl<S: Store> Workspace<S> {
                 Ok(table_changed(block, None))
             }
             Mutation::RemoveRow { block, row } => {
+                let page = self.row_page(block, row)?;
                 let (doc, index) = self.table_index(block)?;
                 database::remove_row(doc, index, block, row)?;
                 let mut written = table_changed(block, None);
-                self.leave_row_page(block, row, &mut written)?;
-                let comments = self.uncommented_rows(block, std::slice::from_ref(row))?;
-                written.index.extend(comments);
+                self.leave_row_page(&page, &mut written)?;
+                written.index.extend(self.uncommented(&page)?);
                 Ok(written)
             }
             Mutation::SetCell {

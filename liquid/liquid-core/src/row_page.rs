@@ -4,6 +4,7 @@ use automerge::legacy::{Key, ObjectId, OpId, OpType};
 use automerge::transaction::Transactable;
 use automerge::{ActorId, AutoCommit, ROOT};
 
+use crate::database::{Index, Indexed};
 use crate::model::{self, BLOCKS, TABLE, TABLES, VIEWS, WRITTEN};
 use crate::numbering;
 use crate::revision::{Part, Parts};
@@ -11,7 +12,7 @@ use crate::store::Store;
 use crate::workspace::{Loaded, Workspace, Written};
 use crate::{
     AreaId, BlockId, BlockKind, Changed, Dependent, Document, Error, FieldId, Mutation, PageId,
-    RowId, Used, chart, database,
+    Row, RowId, Used, chart, database,
 };
 
 const ROW: &str = "row";
@@ -22,7 +23,7 @@ fn digest(table: &BlockId, row: &RowId) -> [u8; 16] {
     crate::id::digest(&format!("row-page/{table}/{row}"))
 }
 
-pub(crate) fn id_of(table: &BlockId, row: &RowId) -> PageId {
+fn id_of(table: &BlockId, row: &RowId) -> PageId {
     let hex: String = digest(table, row)
         .iter()
         .map(|byte| format!("{byte:02x}"))
@@ -79,6 +80,29 @@ fn holder(doc: &AutoCommit, page: &PageId) -> Option<(BlockId, RowId)> {
     let table = BlockId::stored(&model::string(doc, &ROOT, TABLE)?);
     let row = RowId::stored(&model::string(doc, &ROOT, ROW)?);
     (id_of(&table, &row) == *page).then_some((table, row))
+}
+
+impl Row {
+    pub(crate) fn page_in(&self, table: &BlockId) -> PageId {
+        id_of(table, &self.id)
+    }
+}
+
+impl Indexed {
+    pub(crate) fn page_in(&self, table: &BlockId) -> PageId {
+        id_of(table, &self.id)
+    }
+}
+
+impl Index {
+    pub(crate) fn pages(&self, table: &BlockId) -> impl Iterator<Item = PageId> {
+        self.rows.iter().map(|row| row.page_in(table))
+    }
+
+    pub(crate) fn written_pages(&self, table: &BlockId) -> impl Iterator<Item = PageId> {
+        let written = self.rows.iter().filter(|row| row.written);
+        written.map(|row| row.page_in(table))
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -215,8 +239,9 @@ impl<S: Store> Workspace<S> {
         for table in self.tables()? {
             let found = self.visiting(Document::Table(table.id.clone()), |w| {
                 let (_, index) = w.table_index(&table.id)?;
-                let mut rows = index.entries().map(|(row, _)| row);
-                Ok(rows.find(|row| id_of(&table.id, row) == *page).cloned())
+                let mut rows = index.rows.iter();
+                let named = rows.find(|row| row.page_in(&table.id) == *page);
+                Ok(named.map(|row| row.id.clone()))
             });
             match found {
                 Ok(Some(row)) => return Ok(Some((table.id, row))),
@@ -259,7 +284,7 @@ impl<S: Store> Workspace<S> {
             .map(|row| {
                 let title =
                     first.and_then(|first| Some(row.cells.get(first.id.as_str())?.text(first)));
-                (id_of(table, &row.id), title.unwrap_or_default())
+                (row.page_in(table), title.unwrap_or_default())
             })
             .collect())
     }
@@ -432,13 +457,11 @@ impl<S: Store> Workspace<S> {
 
     pub(crate) fn leave_row_page(
         &mut self,
-        table: &BlockId,
-        row: &RowId,
+        page: &PageId,
         written: &mut Written,
     ) -> Result<(), Error> {
-        let page = id_of(table, row);
         match self.doc(&Document::Page(page.clone())) {
-            Ok(_) => self.leave_page(&page, written),
+            Ok(_) => self.leave_page(page, written),
             Err(Error::NotFound) => Ok(()),
             Err(error) => Err(error),
         }
@@ -490,8 +513,7 @@ impl<S: Store> Workspace<S> {
         added.sort();
         documents.extend(added.into_iter().map(Document::Comments));
         if self.table_name(table)?.is_some() {
-            let rows = self.table_index(table)?.1.row_ids();
-            let live: HashSet<PageId> = rows.iter().map(|row| id_of(table, row)).collect();
+            let live: HashSet<PageId> = self.table_index(table)?.1.pages(table).collect();
             documents.retain(|document| match document {
                 Document::Page(page) | Document::Comments(page) => !live.contains(page),
                 _ => true,
