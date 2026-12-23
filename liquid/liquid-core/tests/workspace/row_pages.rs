@@ -1,7 +1,7 @@
 use liquid_core::{
     ActionId, AgentProfileId, AreaId, BlockId, Cell, ChartKind, ChartSetup, ChartSource,
-    ChartValue, Dependent, Document, EntryQuery, Error, FieldId, FieldKind, Filter, Found, Grant,
-    Match, MemoryStore, Mutation, Origin, PageId, Permission, Place, Purge, Request, RowId,
+    ChartValue, Copied, Dependent, Document, EntryQuery, Error, FieldId, FieldKind, Filter, Found,
+    Grant, Match, MemoryStore, Mutation, Origin, PageId, Permission, Place, Purge, Request, RowId,
     RowPlace, RowVersion, Store, Target, Template, Write,
 };
 
@@ -216,6 +216,7 @@ fn a_row_page_cannot_be_treated_as_a_page_of_the_explorer() {
             id: None,
             page: page.clone(),
             template: false,
+            with: Copied::default(),
         },
         Mutation::ProtectPage {
             page: page.clone(),
@@ -236,6 +237,7 @@ fn an_id_an_ordinary_page_holds_is_never_a_row_page() {
     let mut t = tickets();
     let page = t.w.row_page(&t.table, &t.row).unwrap();
     let take = Mutation::CreatePage {
+        table: None,
         id: Some(page.clone()),
         area: t.area.clone(),
         parent: None,
@@ -507,6 +509,7 @@ fn a_row_page_saved_as_a_template_takes_the_name_of_the_row() {
         id: None,
         page,
         template: true,
+        with: Copied::default(),
     };
     apply(&mut t.w, template).unwrap();
     let made =
@@ -863,6 +866,7 @@ fn exported_files_and_folders_never_share_a_name_and_links_name_their_page() {
     };
     apply(&mut t.w, table).unwrap();
     let under = Mutation::CreatePage {
+        table: None,
         id: None,
         area: t.area.clone(),
         parent: Some(t.board.clone()),

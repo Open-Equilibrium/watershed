@@ -379,6 +379,7 @@ class const _FieldRow({
                         data: data,
                         clash: clash,
                         to: _field.kind,
+                        several: _field.several,
                         onChange: _write,
                       ),
                 ],
@@ -579,6 +580,7 @@ class const _ConversionBox({
   required final JoinedData data,
   required final _Clash clash,
   required final BridgeFieldKind to,
+  required final bool several,
   required final ValueChanged<BridgeMutation> onChange,
 }) extends StatefulWidget {
   @override
@@ -606,6 +608,7 @@ class _ConversionBoxState() extends State<_ConversionBox> {
           block: _table,
           field: _field.id,
           fieldKind: widget.to,
+          several: widget.several,
         ),
       );
       if (mounted) setState(() => _told = answer.conversion);
@@ -694,6 +697,7 @@ class _ConversionBoxState() extends State<_ConversionBox> {
                               .setFieldKind,
                               field: _field.id,
                               fieldKind: widget.to,
+                              on: widget.several,
                             ),
                       ),
               ),

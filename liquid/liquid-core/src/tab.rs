@@ -9,7 +9,7 @@ use crate::{
 
 pub const MAX_TABS: usize = 50;
 
-const TABS: &str = "tabs";
+pub(crate) const TABS: &str = "tabs";
 const LAYOUT: &str = "layout";
 const GROUP: &str = "group";
 const DATE: &str = "date";
@@ -208,8 +208,8 @@ pub(crate) fn live(database: &Database, setup: &TabSetup) -> TabSetup {
         filters: setup
             .filters
             .iter()
+            .map(|filter| crate::database_query::trimmed(database, filter))
             .filter(|filter| !gone(crate::database_query::check_filter(database, filter)))
-            .cloned()
             .collect(),
         totals: setup
             .totals

@@ -28,7 +28,9 @@ extension _TableBlockTitle on _TableBlockState {
   }
 
   Future<void> _deleteView() async {
-    if (_overTables) return widget.views.removeBlock(widget.view);
+    if (_overTables || _tableDeleted) {
+      return widget.views.removeBlock(widget.view);
+    }
     final view = titled(widget.view.title);
     final chosen = await showDialog<LastView>(
       context: context,

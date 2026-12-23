@@ -575,7 +575,7 @@ class SectionBlockState()
         ? slashCommandsFor(
             text.substring(1),
             templates: [
-              for (final (_, template) in _state.templates)
+              for (final template in _state.templates.listed)
                 if (template.id != _page) template,
             ],
             blank: _onFirstLine && (widget.views.count ?? 0) <= 1,
@@ -642,7 +642,7 @@ class SectionBlockState()
     }
     TableChoice? picked;
     if (choice.block == .database) {
-      picked = await pickTable(context, _state, choice.layout);
+      picked = await pickTable(context, _state, choice.layout, page: _page);
       if (picked == null || !mounted) return;
     }
     final id = newId();
@@ -807,7 +807,7 @@ class SectionBlockState()
 
   Future<void> _openFormula(_FormulaEdit shown) async {
     final opening = _formulaOpening = Object();
-    _formulaRefs ??= await loadFormulaReferences(_state);
+    _formulaRefs ??= await loadFormulaReferences(_state, page: _page);
     if (!mounted || _formulaOpening != opening) return;
     _formulaOpening = null;
     _formulaShown.value = shown;

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/rust/api/automation.dart';
 import 'package:liquid/src/rust/api/database.dart';
 import 'package:liquid/src/rust/api/role.dart';
 import 'package:liquid/src/rust/api/section.dart';
@@ -107,6 +108,73 @@ Future<CoreKit> revertDialog(
 }
 
 void main() {
+  Future<CoreKit> shownRun(
+    WidgetTester tester, {
+    bool typeChanged = false,
+  }) async {
+    final kit = CoreKit();
+    await kit.show(tester, [TablePart(expenses)]);
+    final (table, amount) = (kit.core.tables.single.id, kit.id('amount'));
+    final setup = flagLarge(
+      table,
+      field: amount,
+      steps: [
+        const BridgeStep(kind: .notify, cells: [], message: 'Large'),
+        BridgeStep(
+          kind: .notify,
+          cells: const [],
+          message: 'Paid',
+          onlyIf: [
+            BridgeFilter(
+              field: kit.id('name'),
+              matches: .is_,
+              value: cell(.text, text: 'Rent'),
+            ),
+          ],
+        ),
+      ],
+    );
+    kit.change(mutation(.createAutomation, automationSetup: setup));
+    if (typeChanged) {
+      kit.change(
+        mutation(.setFieldKind, block: table, field: amount, fieldKind: .text),
+      );
+    }
+    kit.change(
+      mutation(
+        .setCell,
+        block: table,
+        row: kit.id(expenses.first.id),
+        field: amount,
+        cell: typeChanged
+            ? cell(.text, text: '600')
+            : cell(.number, number: 600),
+      ),
+    );
+    await tap(tester, find.byKey(const Key('sidebar history')));
+    return kit;
+  }
+
+  testWidgets('a stopped run says why', (tester) async {
+    await shownRun(tester, typeChanged: true);
+    expectOne(
+      find.text(
+        'Its steps changed nothing: its condition uses “Amount”, whose type '
+        'was changed',
+      ),
+    );
+  });
+
+  testWidgets('a run says which of its steps it skipped and why', (
+    tester,
+  ) async {
+    await shownRun(tester);
+    expectOne(inHistory(find.textContaining('skipped 1 step')));
+    expectOne(
+      find.text('Step 2, show a notification: only if “Name” is “Rent”'),
+    );
+  });
+
   testWidgets(
     'an approved Proposal names its agent for you and the person who approved it',
     (tester) async {

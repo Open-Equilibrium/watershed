@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../menu.dart';
 import '../rust/api/database.dart';
+import '../rust/api/templates.dart';
 import '../rust/api/workspace.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
@@ -123,7 +124,7 @@ const drawCommand = SlashCommand(
 
 List<SlashCommand> slashCommandsFor(
   String query, {
-  List<BridgePage> templates = const [],
+  List<BridgeTemplateEntry> templates = const [],
   bool blank = false,
 }) {
   final typed = query.toLowerCase();

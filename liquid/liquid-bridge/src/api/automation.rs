@@ -3,6 +3,7 @@ use flutter_rust_bridge::frb;
 use super::database::{BridgeCell, BridgeFilter};
 use super::replica::LiquidWorkspace;
 use super::session::{BridgeModelChoice, BridgePermissions};
+use super::templates::BridgeMissing;
 use crate::given::given;
 use crate::message::message;
 use crate::mirror::Mirror;
@@ -25,17 +26,21 @@ pub struct BridgeTrigger {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BridgeStepKind {
     Set,
+    Change,
     AddRow,
     CreatePage,
     Notify,
     Assign,
 }
 
+#[frb]
 #[derive(Debug, Clone, PartialEq)]
 pub struct BridgeStepCell {
     pub field: String,
     pub value: Option<BridgeCell>,
     pub from: Option<String>,
+    #[frb(default = false)]
+    pub from_row: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -52,6 +57,7 @@ pub struct BridgeNewThread {
     pub permissions: BridgePermissions,
     pub role: Option<String>,
     pub area: Option<String>,
+    pub ask_access: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -124,6 +130,7 @@ pub struct BridgeStep {
     pub kind: BridgeStepKind,
     pub field: Option<String>,
     pub value: Option<BridgeCell>,
+    pub remove: Option<BridgeCell>,
     pub table: Option<String>,
     pub cells: Vec<BridgeStepCell>,
     pub message: Option<String>,
@@ -133,6 +140,8 @@ pub struct BridgeStep {
     #[frb(default = false)]
     pub row: bool,
     pub assign: Option<BridgeAssign>,
+    #[frb(default = "const []")]
+    pub only_if: Vec<BridgeFilter>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -172,6 +181,9 @@ pub struct BridgeLastRun {
     pub kept: i64,
     #[frb(default = 0)]
     pub assigned: i64,
+    #[frb(default = 0)]
+    pub skipped: i64,
+    pub stopped: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -183,6 +195,9 @@ pub struct BridgeWorkspaceAutomation {
     pub last: Option<BridgeLastRun>,
     pub owner: Option<String>,
     pub role: String,
+    pub template: Option<String>,
+    pub came_with: Option<String>,
+    pub missing: Vec<BridgeMissing>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -194,7 +209,26 @@ pub struct BridgeRan {
     pub failure: Option<String>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgePlannedStep {
+    pub what: String,
+    pub skipped: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeTestPlan {
+    pub title: String,
+    pub steps: Vec<BridgePlannedStep>,
+    pub failure: Option<String>,
+}
+
 impl LiquidWorkspace {
+    pub fn test_plan(&self, automation: String) -> Result<BridgeTestPlan, String> {
+        let automation = given(&automation, "automation")?;
+        self.ask(|workspace| workspace.test_plan(&automation))
+            .map(Mirror::mirror)
+    }
+
     pub fn starts(&self) -> Result<Vec<BridgeStart>, String> {
         self.ask(|workspace| workspace.starts()).map(Mirror::mirror)
     }

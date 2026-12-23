@@ -13,6 +13,8 @@ BridgeAssign assignOf({
   String? role,
   String? area,
   String? effort,
+  bool askAccess = false,
+  String root = '/work/acme-api',
 }) => BridgeAssign(
   host: host,
   hostName: 'This Mac',
@@ -20,8 +22,8 @@ BridgeAssign assignOf({
   thread: agent
       ? null
       : BridgeNewThread(
-          root: '/work/acme-api',
-          project: 'acme-api',
+          root: root,
+          project: root.isEmpty ? '' : 'acme-api',
           model: BridgeModelChoice(
             instance: 'claude',
             model: 'opus',
@@ -32,6 +34,7 @@ BridgeAssign assignOf({
           permissions: permissions,
           role: role,
           area: area,
+          askAccess: askAccess,
         ),
   task: task,
 );

@@ -1157,6 +1157,7 @@ impl Model {
                     area: self.area.clone(),
                     parent: parent.filter(|_| choice > 0),
                     title: title.clone(),
+                    table: None,
                 };
                 let applied = self.act("create page", &owner(), create);
                 let Some(Created::Page(page)) = applied.created else {

@@ -117,6 +117,7 @@ fn deleting_a_deleted_page_for_good_deletes_the_sources_under_it_too() {
     for _ in 0..3 {
         sources.push(add(&mut w, &parent, &path));
         let nested = Mutation::CreatePage {
+            table: None,
             id: None,
             area: area.clone(),
             parent: Some(parent),

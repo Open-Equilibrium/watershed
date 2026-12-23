@@ -1,11 +1,12 @@
 use serde::{Deserialize, Serialize};
 
 use crate::assign::{MAX_NAME, agent_field, fingerprint, known, on_one_line};
-use crate::automation::{Assigned, encode};
+use crate::automation::{Assigned, Told, encode};
+use crate::skipped_step::{SkipReason, StepKind};
 use crate::store::{KeptKind, Store, Write};
 use crate::{
-    ActionId, AgentProfileId, Assign, Assignee, Automation, AutomationId, BlockId, Cell, Changed,
-    Document, Error, Permission, Ran, RoleId, RowId, Worker, Workspace,
+    ActionId, AgentProfileId, Assign, Assignee, Automation, AutomationId, BlockId, Broken, Cell,
+    Changed, Document, Error, Permission, Ran, RoleId, RowId, Worker, Workspace,
 };
 
 const THREAD: &str = "thread row ";
@@ -256,22 +257,55 @@ impl<S: Store> Workspace<S> {
             Some(automation) if !kept.test && !automation.on => {
                 Some("the Automation was turned off".to_owned())
             }
-            Some(automation) => match known(self.meets(&automation.setup, &kept.row))? {
-                Some(true) => self.denial(automation, &kept)?,
-                Some(false) if kept.test && self.has_row(&kept)? => {
-                    self.denial(automation, &kept)?
-                }
-                _ => Some("the row no longer meets the conditions".to_owned()),
+            Some(automation) => match self.denial(automation, &kept)? {
+                Some(denied) => Some(denied),
+                None => self.unfit(automation, &kept)?,
             },
         };
-        match (automation, stale) {
-            (Some(automation), None) => {
-                order.message =
-                    self.assign_message(&automation, &kept.table, &kept.row, &kept.id)?;
-            }
-            (_, reason) => order.stale = reason,
+        let (Some(automation), None) = (automation, &stale) else {
+            order.stale = stale;
+            return Ok(Some(order));
+        };
+        match self.ordered(&automation, &kept) {
+            Ok((title, message)) => (order.title, order.message) = (title, message),
+            Err(error) if interrupted(&error) => return Err(error),
+            Err(Error::Refused(reason)) => order.stale = Some(reason),
+            Err(_) => order.stale = Some("a step before it cannot run".into()),
         }
         Ok(Some(order))
+    }
+
+    fn unfit(&mut self, automation: &Automation, kept: &Kept) -> Result<Option<String>, Error> {
+        if let Some(broken) = known(self.broken(automation))?.flatten() {
+            return Ok(Some(self.broken_text(&broken)?));
+        }
+        Ok(match known(self.meets(&automation.setup, &kept.row))? {
+            Some(true) => None,
+            Some(false) if kept.test && self.has_row(kept)? => None,
+            _ => Some("the row no longer meets the conditions".to_owned()),
+        })
+    }
+
+    fn ordered(&mut self, automation: &Automation, kept: &Kept) -> Result<(String, String), Error> {
+        let (table, row) = (&kept.table, &kept.row);
+        let (at, step) = automation.setup.assign_step().ok_or(Error::NotFound)?;
+        self.rehearse(automation, table, row, at, |this| {
+            if let Some(reason) = this.unmet(table, row, &step.only_if)? {
+                let fields = this.fields_of(table)?;
+                let what = this.step_text(&fields, &StepKind::of(&step.act))?;
+                let does = match reason {
+                    SkipReason::NotMet(_) => "runs",
+                    SkipReason::FormulaError(_) => "was skipped:",
+                };
+                let reason = reason.text(&fields);
+                return Err(Error::Refused(format!("“{what}” {does} {reason}")));
+            }
+            let title = this.title_for(&automation.role, table, row)?;
+            Ok((
+                title,
+                this.assign_message(automation, table, row, &kept.id)?,
+            ))
+        })
     }
 
     fn denial(&mut self, automation: &Automation, kept: &Kept) -> Result<Option<String>, Error> {
@@ -402,8 +436,17 @@ impl<S: Store> Workspace<S> {
         {
             current = None;
         }
-        let mut ran = match &current {
-            Some(automation) => {
+        let broken = match &current {
+            Some(automation) => known(self.broken(automation))?.flatten(),
+            None => None,
+        };
+        let ready = match (&current, &broken) {
+            (None, _) => Err("the Automation changed while the agent started".to_owned()),
+            (Some(_), Some(broken)) => Err(self.broken_text(broken)?),
+            (Some(automation), None) => Ok(automation),
+        };
+        let mut ran = match ready {
+            Ok(automation) => {
                 let assigned = Assigned {
                     grant: grant.cloned(),
                     worker: worker.clone(),
@@ -411,30 +454,39 @@ impl<S: Store> Workspace<S> {
                 self.pending = kept.settled(&worker)?;
                 self.run_steps(automation, &kept.row, kept.cause.clone(), Some(&assigned))
             }
-            None => Ran {
+            Err(reason) => Ran {
                 automation: kept.automation.clone(),
                 name: kept.name.clone(),
                 notices: Vec::new(),
                 changed: Vec::new(),
-                outcome: Err(Error::Refused(
-                    "the Automation changed while the agent started".into(),
-                )),
+                outcome: Err(Error::Refused(reason)),
             },
         };
         if let Err(error) = &ran.outcome {
             if interrupted(error) {
                 return Err(error.clone());
             }
-            ran.changed.extend(self.record_worker(&kept, &worker)?);
+            let stopped = current.as_ref().zip(broken.as_ref());
+            ran.changed
+                .extend(self.record_worker(&kept, &worker, stopped)?);
         }
         ran.changed.push(Changed::Starts);
         Ok(Some(ran))
     }
 
-    fn record_worker(&mut self, kept: &Kept, worker: &Worker) -> Result<Vec<Changed>, Error> {
+    fn record_worker(
+        &mut self,
+        kept: &Kept,
+        worker: &Worker,
+        stopped: Option<(&Automation, &Broken)>,
+    ) -> Result<Vec<Changed>, Error> {
         self.pending = kept.settled(worker)?;
-        match self.write_worker(kept, worker) {
-            Ok(()) => Ok(vec![Changed::Table(kept.table.clone())]),
+        match self.write_worker(kept, worker, stopped) {
+            Ok(()) => {
+                let mut changed = vec![Changed::Table(kept.table.clone())];
+                changed.extend(stopped.map(|_| Changed::Automations));
+                Ok(changed)
+            }
             Err(error) => {
                 self.rollback();
                 if interrupted(&error) {
@@ -446,17 +498,31 @@ impl<S: Store> Workspace<S> {
         }
     }
 
-    fn write_worker(&mut self, kept: &Kept, worker: &Worker) -> Result<(), Error> {
+    fn write_worker(
+        &mut self,
+        kept: &Kept,
+        worker: &Worker,
+        stopped: Option<(&Automation, &Broken)>,
+    ) -> Result<(), Error> {
         let database = self.database(&kept.table)?.ok_or(Error::NotFound)?;
         let field = agent_field(&database).ok_or(Error::NotFound)?;
         let (doc, index) = self.database_index(&kept.table)?;
         crate::database::set_worker(doc, index, &kept.table, &kept.row, &field, worker)?;
+        let mut touched = vec![Document::Table(kept.table.clone())];
+        let told = match stopped {
+            Some((automation, broken)) => {
+                touched.push(Document::Workspace);
+                self.note_stop(automation, broken)?
+            }
+            None => Told::default(),
+        };
         self.record_run(
             &kept.automation,
             Permission::Role(kept.role.clone()),
             kept.cause.clone(),
-            vec![Document::Table(kept.table.clone())],
+            touched,
             Vec::new(),
+            told,
         )?;
         Ok(())
     }

@@ -167,90 +167,96 @@ class _AutomationsDialogState() extends State<AutomationsDialog> {
     );
     return ValueListenableBuilder(
       valueListenable: _state.automations,
-      builder: (context, automations, _) => Column(
-        mainAxisSize: .min,
-        crossAxisAlignment: .stretch,
-        children: [
-          DialogHeader(
-            title: const Text('Automations'),
-            actions: [
-              PrimaryButton(
-                label: 'New Automation',
-                onPressed: () => unawaited(_create()),
-              ),
-            ],
-            onClose: widget.onClose,
-          ),
-          Flexible(
-            child: ListView(
-              shrinkWrap: true,
-              padding: const .fromLTRB(
-                WsMetrics.space7,
-                WsMetrics.space2,
-                WsMetrics.space7,
-                WsMetrics.space6,
-              ),
-              children: [
-                row([
-                  Text('Name', style: head),
-                  Text('Belongs to', style: head),
-                  Text('When', style: head),
-                  Text('Runs as', style: head),
-                  Text('Status', style: head),
-                ]),
-                for (final automation in automations)
-                  row(
-                    key: Key('automation ${automation.id}'),
-                    onTap: () => setState(() => _open = automation.id),
-                    [
-                      text(titled(automation.setup.name)),
-                      Row(
-                        children: [
-                          if (automation.owner != null) ...[
-                            Icon(
-                              LucideIcons.table,
-                              size: 14,
-                              color: ws.textFaint,
-                            ),
-                            const SizedBox(width: WsMetrics.space2),
-                          ],
-                          Flexible(
-                            child: text(switch (automation.owner) {
-                              final owner? => tableName(_state, owner),
-                              null => 'Workspace',
-                            }),
-                          ),
-                        ],
-                      ),
-                      text(
-                        whenText(
-                          _state,
-                          automation.setup.trigger,
-                          _databases[automation.setup.trigger?.table],
-                        ),
-                        color: ws.textMuted,
-                      ),
-                      text(
-                        _state.roleName(automation.role),
-                        color: ws.textMuted,
-                      ),
-                      AutomationStatus(automation: automation),
-                    ],
-                  ),
-                if (automations.isEmpty)
-                  Padding(
-                    padding: const .all(WsMetrics.space5),
-                    child: Text(
-                      'No Automations yet. An Automation runs when a row is '
-                      'added, a field changes or a button is clicked.',
-                      style: TextStyle(color: ws.textFaint),
-                    ),
-                  ),
+      builder: (context, every, _) {
+        final automations = [
+          for (final automation in every)
+            if (automation.template == null) automation,
+        ];
+        return Column(
+          mainAxisSize: .min,
+          crossAxisAlignment: .stretch,
+          children: [
+            DialogHeader(
+              title: const Text('Automations'),
+              actions: [
+                PrimaryButton(
+                  label: 'New Automation',
+                  onPressed: () => unawaited(_create()),
+                ),
               ],
+              onClose: widget.onClose,
             ),
-          ),
-        ],
-      ),
+            Flexible(
+              child: ListView(
+                shrinkWrap: true,
+                padding: const .fromLTRB(
+                  WsMetrics.space7,
+                  WsMetrics.space2,
+                  WsMetrics.space7,
+                  WsMetrics.space6,
+                ),
+                children: [
+                  row([
+                    Text('Name', style: head),
+                    Text('Belongs to', style: head),
+                    Text('When', style: head),
+                    Text('Runs as', style: head),
+                    Text('Status', style: head),
+                  ]),
+                  for (final automation in automations)
+                    row(
+                      key: Key('automation ${automation.id}'),
+                      onTap: () => setState(() => _open = automation.id),
+                      [
+                        text(titled(automation.setup.name)),
+                        Row(
+                          children: [
+                            if (automation.owner != null) ...[
+                              Icon(
+                                LucideIcons.table,
+                                size: 14,
+                                color: ws.textFaint,
+                              ),
+                              const SizedBox(width: WsMetrics.space2),
+                            ],
+                            Flexible(
+                              child: text(switch (automation.owner) {
+                                final owner? => tableName(_state, owner),
+                                null => 'Workspace',
+                              }),
+                            ),
+                          ],
+                        ),
+                        text(
+                          whenText(
+                            _state,
+                            automation.setup.trigger,
+                            _databases[automation.setup.trigger?.table],
+                          ),
+                          color: ws.textMuted,
+                        ),
+                        text(
+                          _state.roleName(automation.role),
+                          color: ws.textMuted,
+                        ),
+                        AutomationStatus(automation: automation),
+                      ],
+                    ),
+                  if (automations.isEmpty)
+                    Padding(
+                      padding: const .all(WsMetrics.space5),
+                      child: Text(
+                        'No Automations yet. An Automation runs when a row is '
+                        'added, a field changes or a button is clicked.',
+                        style: TextStyle(color: ws.textFaint),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ],
+        );
+      },
     );
   }
 }

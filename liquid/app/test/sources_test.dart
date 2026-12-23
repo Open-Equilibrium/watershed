@@ -80,8 +80,7 @@ Future<void> settle(WidgetTester tester) async {
 }
 
 Future<void> addFrom(WidgetTester tester, String key) async {
-  await tester.tap(find.byTooltip('New Page or Source').first);
-  await settle(tester);
+  await areaMenu(tester);
   await tester.tap(find.byKey(const Key('add source')));
   await settle(tester);
   await tester.tap(find.byKey(Key(key)));

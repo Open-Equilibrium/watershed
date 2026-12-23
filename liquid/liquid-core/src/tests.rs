@@ -33,6 +33,7 @@ fn new_page<S: Store>(workspace: &mut Workspace<S>) -> (AreaId, PageId) {
     let Created::Page(page) = created(
         workspace,
         Mutation::CreatePage {
+            table: None,
             id: None,
             area: area.clone(),
             parent: None,
@@ -75,6 +76,7 @@ fn text_of<S: Store>(
 }
 
 mod start;
+mod template;
 
 #[derive(Default)]
 struct Flaky {
@@ -524,6 +526,7 @@ fn an_unreadable_area_does_not_hide_a_page_in_another_area() {
     let Created::Page(page) = created(
         &mut workspace,
         Mutation::CreatePage {
+            table: None,
             id: None,
             area,
             parent: None,
@@ -1532,7 +1535,10 @@ fn a_database_block_from_before_tables_opens_as_a_table_view_with_its_rows() {
     )
     .unwrap();
     let old = BlockId::stored("old-trips");
-    crate::database::copy(&table_doc, &table, &mut doc, &old).unwrap();
+    let mut names = crate::template::Names::default();
+    names.set(table.as_str(), old.as_str());
+    let kept = Some(&[][..]);
+    crate::database::copy(&table_doc, &table, &mut doc, &old, kept, &names).unwrap();
     let entry = model::live(&doc, BLOCKS, old.as_str()).unwrap();
     doc.put(&entry, NAME, "Trips").unwrap();
     model::insert(
@@ -1619,7 +1625,9 @@ fn copy_database(
         &automerge::ActorId::random(),
     )
     .unwrap();
-    crate::database::copy(&table_doc, table, page, table).unwrap();
+    let kept = Some(&[][..]);
+    let same = crate::template::Names::default();
+    crate::database::copy(&table_doc, table, page, table, kept, &same).unwrap();
     let entry = model::live(page, BLOCKS, table.as_str()).unwrap();
     page.put(&entry, NAME, name).unwrap();
     model::insert(page, VIEWS, view, &[(BLOCK, table.as_str()), (SORT, sort)]).unwrap();
@@ -2057,6 +2065,7 @@ fn a_migrated_section_follows_a_legacy_database_on_a_later_page() {
     let Created::Page(second) = created(
         &mut workspace,
         Mutation::CreatePage {
+            table: None,
             id: None,
             area,
             parent: None,
@@ -2717,6 +2726,7 @@ fn an_unknown_block_keeps_its_kind_name_through_copies_templates_duplication_res
     let Created::Page(target) = created(
         &mut workspace,
         Mutation::CreatePage {
+            table: None,
             id: None,
             area: area.clone(),
             parent: None,
@@ -2762,6 +2772,7 @@ fn an_unknown_block_keeps_its_kind_name_through_copies_templates_duplication_res
             id: None,
             page: page.clone(),
             template: false,
+            with: Default::default(),
         },
     );
     let Created::Page(copied_page) = duplicate else {
@@ -2978,6 +2989,7 @@ fn a_create_under_a_given_id_makes_that_id_once_and_otherwise_changes_nothing() 
     let (area, page) = new_page(&mut workspace);
     let id = PageId::parse("0123456789abcdef0123456789abcdef").unwrap();
     let create = |title: &str| Mutation::CreatePage {
+        table: None,
         area: area.clone(),
         parent: None,
         title: title.into(),
@@ -3025,6 +3037,7 @@ fn a_duplicate_or_import_that_fails_leaves_no_page_behind() {
     let duplicate = Mutation::DuplicatePage {
         page,
         template: false,
+        with: Default::default(),
         id: None,
     };
     let import = Mutation::ImportMarkdown {
@@ -3543,6 +3556,7 @@ fn varied() -> Varied {
             row: rent.clone(),
             place: Place::Last,
             group: None,
+            from: None,
         },
         Mutation::AddRow {
             block: costs.clone(),
@@ -3597,6 +3611,7 @@ fn varied() -> Varied {
             title: "Porto".into(),
         },
         Mutation::CreatePage {
+            table: None,
             id: None,
             area,
             parent: None,
@@ -3681,6 +3696,52 @@ fn undo_and_redo_leave_the_search_index_and_the_rows_as_a_fresh_read_finds_them(
         workspace.redo(&owner).unwrap().unwrap();
         assert_eq!(&agrees(&mut workspace, "one more redo"), state);
     }
+}
+
+#[test]
+fn a_template_with_the_pages_of_its_rows_is_indexed_as_a_fresh_read_finds_it() {
+    let owner = Actor::Person(PersonId::new("benni"));
+    let Varied {
+        mut workspace,
+        mutations,
+    } = varied();
+    let (Mutation::EditSection { page, .. }, Mutation::SetCell { block, row, .. }) =
+        (&mutations[0], &mutations[2])
+    else {
+        panic!("a Page and a cell")
+    };
+    let about = workspace.row_page(block, row).unwrap();
+    add_text(&mut workspace, &about, None, "Contract");
+    let part = |part| crate::CopiedPart { part, rows: true };
+    let tables = workspace.tables().unwrap().into_iter();
+    let with = crate::Copied {
+        tables: tables.map(|table| part(table.id)).collect(),
+        ..crate::Copied::default()
+    };
+    let save = Mutation::DuplicatePage {
+        id: None,
+        page: page.clone(),
+        template: true,
+        with,
+    };
+    let area = workspace.area_of(page).unwrap();
+    let Created::Page(template) = created(&mut workspace, save) else {
+        panic!("a Page")
+    };
+    let mut states = vec![agrees(&mut workspace, "the template")];
+    let make = Mutation::CreatePageFrom {
+        title: None,
+        id: None,
+        area,
+        parent: None,
+        template,
+    };
+    apply(&mut workspace, make).unwrap();
+    states.push(agrees(&mut workspace, "a Page from it"));
+    workspace.undo(&owner).unwrap().unwrap();
+    assert_eq!(agrees(&mut workspace, "undoing it"), states[0]);
+    workspace.redo(&owner).unwrap().unwrap();
+    assert_eq!(agrees(&mut workspace, "redoing it"), states[1]);
 }
 
 #[test]
@@ -3840,6 +3901,7 @@ fn the_newest_entries_are_read_without_the_whole_history() {
     let (area, _) = new_page(&mut workspace);
     for number in 0..300 {
         let add = Mutation::CreatePage {
+            table: None,
             id: None,
             area: area.clone(),
             parent: None,
@@ -4309,6 +4371,38 @@ fn a_page_a_new_index_could_not_read_still_leaves_a_deleted_table() {
     assert_eq!(shown.shows(), tables[2..3]);
 }
 
+#[test]
+fn a_view_come_back_without_a_live_table_reads_as_no_table_and_can_be_removed() {
+    let mut shown = view_over(2);
+    let (page, view) = (shown.page.clone(), shown.view.clone());
+    shown.choose(&shown.tables.clone()).unwrap();
+    let remove = Mutation::RemoveView {
+        page: page.clone(),
+        view: view.clone(),
+    };
+    let removed = apply(&mut shown.workspace, remove.clone()).unwrap().action;
+    for table in shown.tables.clone() {
+        shown.delete(&table).unwrap();
+    }
+    let owner = Actor::Person(PersonId::new("benni"));
+    shown.workspace.revert(&owner, &[removed]).unwrap();
+    let views = |shown: &mut Shown| shown.workspace.views(&page, 0, usize::MAX).unwrap().len();
+    let hidden = views(&mut shown);
+    let document = Document::Page(page.clone());
+    let doc = shown.workspace.doc(&document).unwrap();
+    let all = crate::model::child(doc, &automerge::ROOT, crate::model::VIEWS).unwrap();
+    let object = crate::model::child(doc, &all, view.as_str()).unwrap();
+    crate::model::mark_lost(doc, &object, false).unwrap();
+    shown.workspace.reread(&document, None).unwrap();
+    assert_eq!(views(&mut shown), hidden + 1);
+    let read = shown
+        .workspace
+        .joined_tables(&Permission::Owner, &page, &view);
+    let read = read.unwrap();
+    assert!(read.tables.is_empty() && !read.incomplete);
+    apply(&mut shown.workspace, remove).unwrap();
+}
+
 struct Chance(u64);
 
 impl Chance {
@@ -4613,25 +4707,12 @@ fn undoing_beside_another_device_takes_back_only_the_steps_made_here() {
 
 #[test]
 fn a_new_table_is_undone_and_comes_back() {
-    let mut workspace = Workspace::create(PersonId::new("benni"), MemoryStore::default()).unwrap();
-    let (area, _) = new_page(&mut workspace);
-    let mut add = |name: &str| {
-        let table = Mutation::CreateTable {
-            area: area.clone(),
-            name: name.into(),
-            id: None,
-        };
-        created(&mut workspace, table);
-    };
-    add("Trips");
-    add("Expenses");
+    let mut shown = view_over(2);
     let owner = Actor::Person(PersonId::new("benni"));
-    let live = |workspace: &mut Workspace<MemoryStore>| -> Vec<String> {
-        let tables = workspace.tables().unwrap().into_iter();
-        tables.map(|table| table.name).collect()
-    };
-    workspace.undo(&owner).unwrap().unwrap();
-    assert_eq!(live(&mut workspace), ["Trips"]);
-    workspace.redo(&owner).unwrap().unwrap();
-    assert_eq!(live(&mut workspace), ["Trips", "Expenses"]);
+    let tables = shown.live();
+    apply_undo(&mut shown.workspace);
+    apply_undo(&mut shown.workspace);
+    assert_eq!(shown.live(), shown.tables[..1]);
+    shown.workspace.redo(&owner).unwrap();
+    assert_eq!(shown.live(), tables);
 }
