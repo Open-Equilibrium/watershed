@@ -6,12 +6,16 @@ import 'composer_attachments.dart';
 
 class PromptHistory() {
   ({int item, String prompt})? _at;
+  var _isAtOldest = false;
+
+  bool get isAtOldest => _isAtOldest;
 
   String? step(
     List<ItemView> items, {
     required bool back,
     required String typed,
   }) {
+    _isAtOldest = false;
     final prompts = _promptsOf(items);
     final at = _at?.prompt == typed ? _at : null;
     var index = -1;
@@ -23,7 +27,10 @@ class PromptHistory() {
     }
     if (index < 0 && (typed.isNotEmpty || !back)) return null;
     final next = back ? (index < 0 ? prompts.length : index) - 1 : index + 1;
-    if (next < 0) return null;
+    if (next < 0) {
+      _isAtOldest = true;
+      return null;
+    }
     _at = next < prompts.length ? prompts[next] : null;
     return _at?.prompt ?? '';
   }

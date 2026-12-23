@@ -49,6 +49,7 @@ impl Thread {
                 .turn_items
                 .iter()
                 .chain(&projection.inherited)
+                .chain(state.reads.passed())
                 .find(|record| record["type"] == "command_execution" && record["id"].as_str() == id)
                 .map(|record| json!({"threadId": record["threadId"], "itemId": record["id"]}))
         }
