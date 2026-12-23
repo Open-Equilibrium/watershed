@@ -233,9 +233,17 @@ async fn a_thread_and_its_copies_use_only_the_tools_their_set_gives() {
 
     let known: Vec<String> = listed(&contract.host).await;
     tell(&hiring, "spawn-silent").await;
-    let now = listed(&contract.host).await;
-    let silent = now.iter().find(|id| !known.contains(id)).unwrap();
-    let silent = project.open(silent).await.unwrap();
+    let created = async {
+        loop {
+            let now = listed(&contract.host).await;
+            if let Some(new) = now.into_iter().find(|id| !known.contains(id)) {
+                return new;
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+    };
+    let silent = soon("the created thread in the list", created).await;
+    let silent = project.open(&silent).await.unwrap();
     tell(&silent, "tools").await;
     contract
         .uses(true, NOTHING, "a created thread without a known parent")
@@ -373,16 +381,19 @@ async fn a_program_beside_a_thread_reaches_the_device_that_started_it() {
     let call = soon("the call", calls.recv()).await.unwrap().unwrap();
     assert_eq!(call.thread, thread);
     assert!(laptop.take_device_call(&call.connection).await.is_err());
-    let mut line = device.take_device_call(&call.connection).await.unwrap();
+    let taken = device.take_device_call(&call.connection);
+    let mut line = soon("the taken call", taken).await.unwrap();
     let state = soon("the state", heard.next_line()).await.unwrap();
     assert_eq!(state.as_deref(), Some(r#"{"state":"open"}"#));
     asks.write_all(b"asked\n").await.unwrap();
-    assert_eq!(line.read().await.unwrap().as_deref(), Some(&b"asked\n"[..]));
+    let asked = soon("the request", line.read()).await.unwrap();
+    assert_eq!(asked.as_deref(), Some(&b"asked\n"[..]));
     line.write(b"answered\n").await.unwrap();
     drop(line);
     let answer = soon("the answer", heard.next_line()).await.unwrap();
     assert_eq!(answer.as_deref(), Some("answered"));
-    assert_eq!(heard.next_line().await.unwrap(), None);
+    let more = soon("the end of the answer", heard.next_line()).await;
+    assert_eq!(more.unwrap(), None);
     let ended = soon("the end", program.wait()).await.unwrap();
     assert!(ended.success());
     let quiet = Duration::from_millis(300);
