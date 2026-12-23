@@ -146,6 +146,8 @@ impl BridgeMutation {
                 page, view, tab, field, value: cell()?,
                 rows: self.limit.map(limited).transpose()?
             }
+            SetTabEmptyGroups { page, view, tab, shown: self.on }
+            SetTabHidden { page, view, tab, field, value: cell()?, hidden: self.on }
             MoveTab { page, view, tab, after }
             RemoveTab { page, view, tab }
             TurnIntoCode { page, view, at: at()?, id }

@@ -74,6 +74,7 @@ pub(crate) struct Places<'a> {
     linked: Vec<Positions<'a>>,
     values: Vec<Cell>,
     known: HashMap<String, usize>,
+    empty: bool,
 }
 
 impl<'a> Places<'a> {
@@ -81,6 +82,7 @@ impl<'a> Places<'a> {
         field: &Field,
         unit: GroupUnit,
         linked: Vec<Positions<'a>>,
+        empty: Option<bool>,
     ) -> Result<Self, Error> {
         let values = match field.kind {
             FieldKind::Checkbox => vec![Cell::Checkbox(false), Cell::Checkbox(true)],
@@ -97,13 +99,21 @@ impl<'a> Places<'a> {
             _ => return Err(Error::WrongKind),
         };
         let options = field.options.iter().map(|option| option.id.to_string());
-        Ok(Self {
+        let mut places = Self {
             kind: field.kind,
             unit,
-            linked,
             values,
             known: options.zip(1..).collect(),
-        })
+            empty: empty.unwrap_or(field.kind != FieldKind::Link),
+            linked,
+        };
+        if places.empty && field.kind == FieldKind::Link {
+            let rows: Vec<&RowId> = places.linked.iter().flat_map(|rows| rows.keys()).collect();
+            for row in rows {
+                places.place(row.as_str(), || Cell::Links(vec![row.clone()]));
+            }
+        }
+        Ok(places)
     }
 
     fn hold(&mut self, cell: Option<&Cell>, held: &mut Vec<usize>) {
@@ -209,7 +219,10 @@ impl<'a, T> Tallies<'a, T> {
 
     fn order(&self) -> Vec<usize> {
         let mut order = self.places.order();
-        order.retain(|&at| self.groups[at].value != Cell::Empty || self.groups[at].count > 0);
+        order.retain(|&at| {
+            let group = &self.groups[at];
+            group.count > 0 || self.places.empty && group.value != Cell::Empty
+        });
         order
     }
 }
@@ -269,7 +282,6 @@ pub(crate) fn sub_groups<'c, T: Copy>(
     }
     let across = groups.order();
     let mut down = subs.order();
-    down.retain(|&at| subs.groups[at].count > 0);
     if down
         .first()
         .is_some_and(|&at| subs.groups[at].value == Cell::Empty)

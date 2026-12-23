@@ -207,6 +207,7 @@ impl<S: Store> Workspace<S> {
                 limit: 0,
                 search: None,
                 totals: Vec::new(),
+                empty_groups: setup.empty_groups,
             };
             let found = self.planned_groups(&plan, page, &query, &field.id)?;
             let left = found.groups.len().saturating_sub(GROUPS_MAX);
@@ -265,6 +266,7 @@ impl<S: Store> Workspace<S> {
             limit: window.limit,
             search: None,
             totals: Vec::new(),
+            empty_groups: None,
         };
         let mut query = usable(&plan.database, shown);
         for pair in call.strings("where")? {

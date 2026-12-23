@@ -24,6 +24,8 @@ const TOTALS: &str = "totals";
 const SUB_GROUP: &str = "sub-group";
 const SUB_FOLDED: &str = "sub-folded";
 const LIMIT: &str = "limit/";
+const HIDDEN: &str = "hidden/";
+const EMPTY_GROUPS: &str = "empty-groups";
 const MAX_LIMIT: u32 = 100_000;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -60,6 +62,12 @@ pub struct GroupLimit {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HiddenGroup {
+    pub field: FieldId,
+    pub value: Cell,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TabSetup {
     pub name: String,
     pub layout: Layout,
@@ -80,6 +88,10 @@ pub struct TabSetup {
     pub sub_folded: Vec<Cell>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub limits: Vec<GroupLimit>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub empty_groups: Option<bool>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub hidden: Vec<HiddenGroup>,
 }
 
 impl TabSetup {
@@ -104,10 +116,15 @@ impl TabSetup {
             sub_group: None,
             sub_folded: Vec::new(),
             limits: Vec::new(),
+            empty_groups: None,
+            hidden: Vec::new(),
         }
     }
 
     pub(crate) fn set_group(&mut self, group: Option<&FieldId>) {
+        if self.group.as_ref() != group {
+            self.empty_groups = None;
+        }
         self.group = group.cloned();
         if self.sub_group == self.group {
             self.sub_group = None;
@@ -124,6 +141,19 @@ impl TabSetup {
         }));
     }
 
+    pub(crate) fn set_hidden(&mut self, field: &FieldId, value: &Cell, hidden: bool) {
+        let group = HiddenGroup {
+            field: field.clone(),
+            value: value.clone(),
+        };
+        self.hidden.retain(|known| *known != group);
+        if hidden {
+            self.hidden.push(group);
+        } else {
+            self.folded.retain(|known| known != value);
+        }
+    }
+
     pub(crate) fn limit(&self, field: &FieldId, value: &Cell) -> Option<u32> {
         let mut limits = self.limits.iter();
         let known = limits.find(|known| known.field == *field && known.value == *value);
@@ -131,12 +161,17 @@ impl TabSetup {
     }
 }
 
-fn limit_key(limit: &GroupLimit) -> Result<String, Error> {
-    Ok(format!("{LIMIT}{}/{}", limit.field, encode(&limit.value)?))
+fn group_key(kind: &str, field: &FieldId, value: &Cell) -> Result<String, Error> {
+    Ok(format!("{kind}{field}/{}", encode(value)?))
+}
+
+fn stored_group(kind: &str, key: &str) -> Option<(FieldId, Cell)> {
+    let (field, value) = key.strip_prefix(kind)?.split_once('/')?;
+    Some((FieldId::stored(field), stored(Some(value))?))
 }
 
 pub(crate) fn copied(key: String, names: &Names) -> String {
-    if key.starts_with(LIMIT) {
+    if key.starts_with(LIMIT) || key.starts_with(HIDDEN) {
         names.within(&key)
     } else {
         key
@@ -144,12 +179,14 @@ pub(crate) fn copied(key: String, names: &Names) -> String {
 }
 
 fn stored_limit((key, rows): (&str, &str)) -> Option<GroupLimit> {
-    let (field, value) = key.strip_prefix(LIMIT)?.split_once('/')?;
-    Some(GroupLimit {
-        field: FieldId::stored(field),
-        value: stored(Some(value))?,
-        rows: rows.parse().ok()?,
-    })
+    let (field, value) = stored_group(LIMIT, key)?;
+    let rows = rows.parse().ok()?;
+    Some(GroupLimit { field, value, rows })
+}
+
+fn stored_hidden((key, _): (&str, &str)) -> Option<HiddenGroup> {
+    let (field, value) = stored_group(HIDDEN, key)?;
+    Some(HiddenGroup { field, value })
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -179,6 +216,8 @@ pub(crate) fn read(doc: &AutoCommit, view: &ObjId, id: &str) -> Vec<Tab> {
                     sub_group: entry.get(SUB_GROUP).map(FieldId::stored),
                     sub_folded: stored(entry.get(SUB_FOLDED)).unwrap_or_default(),
                     limits: entry.fields().filter_map(stored_limit).collect(),
+                    empty_groups: stored(entry.get(EMPTY_GROUPS)),
+                    hidden: entry.fields().filter_map(stored_hidden).collect(),
                 },
             })
             .collect()
@@ -255,14 +294,16 @@ pub(crate) fn live(database: &Database, setup: &TabSetup) -> TabSetup {
     let group = setup.group.clone().filter(|group| !gone(field(group)));
     let sub_group = setup.sub_group.clone();
     let sub_group = sub_group.filter(|sub| !gone(field(sub)) && Some(sub) != group.as_ref());
-    let stands = |limit: &&GroupLimit| {
-        database
-            .field(&limit.field)
-            .is_ok_and(|field| match &limit.value {
-                Cell::Select(value) => field.options.iter().any(|known| known.id == *value),
-                _ => true,
-            })
+    let stands = |field: &FieldId, value: &Cell| {
+        database.field(field).is_ok_and(|field| match value {
+            Cell::Select(value) => field.options.iter().any(|known| known.id == *value),
+            _ => true,
+        })
     };
+    let limits = setup.limits.iter();
+    let limits = limits.filter(|limit| stands(&limit.field, &limit.value));
+    let hidden = setup.hidden.iter();
+    let hidden = hidden.filter(|group| stands(&group.field, &group.value));
     TabSetup {
         folded: if group.is_some() {
             setup.folded.clone()
@@ -276,7 +317,8 @@ pub(crate) fn live(database: &Database, setup: &TabSetup) -> TabSetup {
             Vec::new()
         },
         sub_group,
-        limits: setup.limits.iter().filter(stands).cloned().collect(),
+        limits: limits.cloned().collect(),
+        hidden: hidden.cloned().collect(),
         date: setup.date.clone().filter(|date| !gone(field(date))),
         week: setup.week,
         cards: setup.cards.as_ref().map(|cards| {
@@ -398,6 +440,9 @@ pub(crate) fn check(
     if !kept(|a, b| a.sub_folded == b.sub_folded) {
         check_values(after.sub_folded.iter())?;
     }
+    if !kept(|a, b| a.hidden == b.hidden) {
+        check_values(after.hidden.iter().map(|group| &group.value))?;
+    }
     if !kept(|a, b| a.limits == b.limits) {
         check_values(after.limits.iter().map(|limit| &limit.value))?;
         for limit in &after.limits {
@@ -506,17 +551,29 @@ fn write(
     for limit in was.iter().chain(&after.limits) {
         let known = |limits: &[GroupLimit]| limits.contains(limit);
         match (known(was), known(&after.limits)) {
-            (false, _) => doc.put(entry, limit_key(limit)?, limit.rows.to_string())?,
-            (true, false) if after.limit(&limit.field, &limit.value).is_none() => {
-                doc.delete(entry, limit_key(limit)?)?;
+            (false, _) => {
+                let key = group_key(LIMIT, &limit.field, &limit.value)?;
+                doc.put(entry, key, limit.rows.to_string())?;
             }
+            (true, false) if after.limit(&limit.field, &limit.value).is_none() => {
+                doc.delete(entry, group_key(LIMIT, &limit.field, &limit.value)?)?;
+            }
+            _ => {}
+        }
+    }
+    let was = before.map_or(&[][..], |before| &before.hidden);
+    for group in was.iter().chain(&after.hidden) {
+        let key = group_key(HIDDEN, &group.field, &group.value)?;
+        match (was.contains(group), after.hidden.contains(group)) {
+            (false, _) => doc.put(entry, key, "true")?,
+            (true, false) => doc.delete(entry, key)?,
             _ => {}
         }
     }
     Ok(())
 }
 
-fn values(setup: &TabSetup) -> Result<[(&'static str, Option<String>); 13], Error> {
+fn values(setup: &TabSetup) -> Result<[(&'static str, Option<String>); 14], Error> {
     let id = |field: &Option<FieldId>| field.as_ref().map(|field| field.as_str().to_string());
     Ok([
         (NAME, Some(setup.name.clone())),
@@ -561,6 +618,10 @@ fn values(setup: &TabSetup) -> Result<[(&'static str, Option<String>); 13], Erro
             (!setup.sub_folded.is_empty())
                 .then(|| encode(&setup.sub_folded))
                 .transpose()?,
+        ),
+        (
+            EMPTY_GROUPS,
+            setup.empty_groups.as_ref().map(encode).transpose()?,
         ),
     ])
 }

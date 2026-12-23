@@ -6,9 +6,9 @@ use automerge::AutoCommit;
 use common::*;
 use liquid_core::{
     Actor, AgentProfileId, Allows, BlockId, Cell, Created, Document, Error, FieldId, FieldKind,
-    Filter, Grant, Group, GroupLimit, Layout, Match, MemoryStore, Mutation, OptionId, PageId,
-    Permission, Place, Regroup, RowId, Store, SubGrouping, SubGroups, TabId, TabSetup, Target,
-    ViewId, Write,
+    Filter, Grant, Group, GroupLimit, HiddenGroup, Layout, Match, MemoryStore, Mutation, OptionId,
+    PageId, Permission, Place, Regroup, RowId, RowQuery, Store, SubGrouping, SubGroups, TabId,
+    TabSetup, Target, ViewId, Write,
 };
 use serde_json::{Value, json};
 
@@ -144,6 +144,37 @@ impl Board {
             value: value.clone(),
             rows,
         })
+    }
+
+    fn empty_groups(&mut self, shown: bool) {
+        self.set(|page, view, tab| Mutation::SetTabEmptyGroups {
+            page,
+            view,
+            tab,
+            shown,
+        })
+        .unwrap();
+    }
+
+    fn hide(&mut self, field: &FieldId, value: &Cell, hidden: bool) -> Result<(), Error> {
+        self.set(|page, view, tab| Mutation::SetTabHidden {
+            page,
+            view,
+            tab,
+            field: field.clone(),
+            value: value.clone(),
+            hidden,
+        })
+    }
+
+    fn counted(&mut self, field: &FieldId, empty_groups: Option<bool>) -> Vec<(String, usize)> {
+        let query = RowQuery {
+            empty_groups,
+            limit: 0,
+            ..all()
+        };
+        let groups = self.w.groups(&self.table, &query, field).unwrap().groups;
+        groups.iter().map(|group| self.head(group)).collect()
     }
 
     fn state(&self, at: usize) -> Cell {
@@ -393,6 +424,112 @@ fn rows_group_by_the_rows_they_link_to_in_the_order_of_that_table() {
     apply(&mut b.w, gone).unwrap();
     let expected = [(Empty, None, 2, 2), (sign_in, Some("Sign-in".into()), 1, 1)];
     assert_eq!(shown(&mut b), expected);
+}
+
+#[test]
+fn a_group_shows_without_rows_when_asked_for() {
+    let mut b = board();
+    b.add(Some(0), &[0], &[]);
+    b.add(Some(0), &[], &[]);
+    let (epic, status) = (b.epic.clone(), b.status.clone());
+    let names = |rows: [usize; 4]| {
+        let names = ["None", "Import and export", "Sign-in", "Unused"].into_iter();
+        let shown = names.zip(rows).map(|(name, rows)| (name.to_string(), rows));
+        shown.collect::<Vec<_>>()
+    };
+    let used = names([1, 1, 0, 0])[..2].to_vec();
+    assert_eq!(b.counted(&epic, None), used);
+    assert_eq!(b.counted(&epic, Some(false)), used);
+    assert_eq!(b.counted(&epic, Some(true)), names([1, 1, 0, 0]));
+    let states = ["Backlog", "In progress", "Done"].map(String::from);
+    let states: Vec<_> = states.into_iter().zip([2, 0, 0]).collect();
+    assert_eq!(b.counted(&status, None), states);
+    assert_eq!(b.counted(&status, Some(false)), states[..1]);
+
+    let query = RowQuery {
+        empty_groups: Some(true),
+        ..all()
+    };
+    let split =
+        b.w.sub_groups(&b.table, &query, &epic, &open(&status))
+            .unwrap();
+    let heads: Vec<_> = split.groups.iter().map(|group| b.head(group)).collect();
+    assert_eq!(heads, names([1, 1, 0, 0]));
+    assert_eq!(split.subs.len(), 1);
+
+    let gone = Mutation::RemoveRow {
+        block: b.epics.clone(),
+        row: b.themes[2].clone(),
+    };
+    apply(&mut b.w, gone).unwrap();
+    assert_eq!(b.counted(&epic, Some(true)), names([1, 1, 0, 0])[..3]);
+}
+
+#[test]
+fn a_tab_shows_empty_groups_until_it_groups_by_another_field() {
+    let mut b = board();
+    b.add(Some(0), &[0], &[]);
+    let (epic, status) = (b.epic.clone(), b.status.clone());
+    b.group(&epic).unwrap();
+    assert_eq!(b.setup().empty_groups, None);
+    b.empty_groups(true);
+    assert_eq!(b.group(&epic), Err(Error::NoChange));
+    assert_eq!(b.setup().empty_groups, Some(true));
+    let asked = json!({"table": b.table.to_string()});
+    let read = b.w.cli(owner(), "table read", asked).unwrap().0;
+    let rows = read["boards"][0]["groups"].as_array().unwrap().iter();
+    let rows: Vec<_> = rows.map(|group| group["rows"].as_u64().unwrap()).collect();
+    assert_eq!(rows, [1, 0, 0]);
+    b.group(&status).unwrap();
+    assert_eq!(b.setup().empty_groups, None);
+}
+
+#[test]
+fn a_hidden_group_belongs_to_its_field_and_two_people_hide_two_at_once() {
+    let mut b = board();
+    let (epic, status) = (b.epic.clone(), b.status.clone());
+    let (import, sign_in) = (b.theme(0), b.theme(1));
+    let group = |field: &FieldId, value: &Cell| HiddenGroup {
+        field: field.clone(),
+        value: value.clone(),
+    };
+    b.group(&epic).unwrap();
+    assert_eq!(
+        b.hide(&epic, &Options(Vec::new()), true),
+        Err(Error::WrongKind)
+    );
+    let (mut b, mut other) = b.apart();
+    b.hide(&epic, &import, true).unwrap();
+    assert_eq!(b.hide(&epic, &import, true), Err(Error::NoChange));
+    assert_eq!(b.setup().hidden, [group(&epic, &import)]);
+    other.hide(&epic, &sign_in, true).unwrap();
+    let mut b = b.joined(other);
+    b.hide(&epic, &Empty, true).unwrap();
+    b.group(&status).unwrap();
+    let hidden = b.setup().hidden;
+    let three = [&import, &sign_in, &Empty].map(|value| group(&epic, value));
+    assert_eq!(hidden.len(), 3);
+    assert!(three.iter().all(|group| hidden.contains(group)));
+    for value in [&import, &sign_in, &Empty] {
+        b.hide(&epic, value, false).unwrap();
+    }
+    assert_eq!(b.setup().hidden, []);
+}
+
+#[test]
+fn a_group_shown_again_is_no_longer_folded() {
+    let mut b = board();
+    let (status, doing) = (b.status.clone(), b.state(1));
+    let folded = [b.state(0), doing.clone()];
+    b.set(|page, view, tab| Mutation::SetTabFolded {
+        page,
+        view,
+        tab,
+        folded: folded.to_vec(),
+    })
+    .unwrap();
+    b.hide(&status, &doing, false).unwrap();
+    assert_eq!(b.setup().folded, folded[..1]);
 }
 
 #[test]
@@ -748,5 +885,6 @@ fn liq_tells_what_each_column_of_a_board_holds_and_its_limit() {
     let epics = json!([{"value": null, "rows": 1}, {"value": theme_id, "rows": 2}]);
     let whole = shown(&b, "Epic", Value::Null, epics);
     assert_eq!(read(&mut b, owner()), whole);
+    b.empty_groups(true);
     assert_eq!(read(&mut b, scribe), json!([]));
 }

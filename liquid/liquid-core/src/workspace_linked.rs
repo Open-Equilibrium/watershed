@@ -48,16 +48,23 @@ impl<S: Store> Workspace<S> {
         indexes.map(|index| &index.positions).collect()
     }
 
-    pub(crate) fn places(&self, field: &Field, unit: GroupUnit) -> Result<Places<'_>, Error> {
-        Places::new(field, unit, self.positions(&field.link))
+    pub(crate) fn places(
+        &self,
+        field: &Field,
+        unit: GroupUnit,
+        empty: Option<bool>,
+    ) -> Result<Places<'_>, Error> {
+        Places::new(field, unit, self.positions(&field.link), empty)
     }
 
     pub(crate) fn both_places(
         &self,
         [group, sub]: [&Field; 2],
         unit: GroupUnit,
+        empty: Option<bool>,
     ) -> Result<(Places<'_>, Places<'_>), Error> {
-        Ok((self.places(group, unit)?, self.places(sub, unit)?))
+        let sub = self.places(sub, unit, Some(false))?;
+        Ok((self.places(group, unit, empty)?, sub))
     }
 
     pub(crate) fn name_groups<'a, R: 'a>(

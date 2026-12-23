@@ -233,6 +233,7 @@ fn change(workspace: &mut Workspace<Flaky>, dice: &mut Dice, known: &Known) -> O
         limit: 50,
         search: None,
         totals: Vec::new(),
+        empty_groups: None,
     };
     let rows: Vec<RowId> = workspace
         .rows(&table, &everything)

@@ -108,7 +108,7 @@ impl<S: Store> Workspace<S> {
         let query = &database_query::usable(&plan.database, query.clone());
         let at = self.held_answer(plan, page, query, &[field])?;
         let held = &self.joined[at];
-        let places = self.joined_places(plan, field, query.unit)?;
+        let places = self.joined_places(plan, field, query.unit, query.empty_groups)?;
         let cells = held.grouped().map(|([cell], pick)| (cell, pick));
         let buckets = grouping::groups(places, query, cells);
         let read = held.uses.clone();
@@ -161,8 +161,8 @@ impl<S: Store> Workspace<S> {
         let at = self.held_answer(&plan, page, query, &[field, &sub.field])?;
         let held = &self.joined[at];
         let places = (
-            self.joined_places(&plan, field, query.unit)?,
-            self.joined_places(&plan, &sub.field, query.unit)?,
+            self.joined_places(&plan, field, query.unit, query.empty_groups)?,
+            self.joined_places(&plan, &sub.field, query.unit, Some(false))?,
         );
         let found = grouping::sub_groups(places, query.limit, sub, held.grouped());
         let read = held.uses.clone();
@@ -180,9 +180,10 @@ impl<S: Store> Workspace<S> {
         plan: &Plan,
         column: &FieldId,
         unit: GroupUnit,
+        empty: Option<bool>,
     ) -> Result<Places<'_>, Error> {
-        let targets = plan.linked(column);
-        Places::new(plan.database.field(column)?, unit, self.positions(targets))
+        let targets = self.positions(plan.linked(column));
+        Places::new(plan.database.field(column)?, unit, targets, empty)
     }
 
     fn name_joined<'a>(
@@ -433,6 +434,7 @@ impl<S: Store> Workspace<S> {
             limit: usize::MAX,
             search: None,
             totals: Vec::new(),
+            empty_groups: None,
         };
         let database = self.database(table)?.ok_or(Error::NotFound)?;
         let all = self.all_rows(table, &database, &plain, false)?;

@@ -634,6 +634,7 @@ impl<'a, S: Store> Access<'a, S> {
             limit,
             search: None,
             totals: Vec::new(),
+            empty_groups: None,
         };
         let page = self.workspace.rows(table, &query)?;
         let rows: Vec<Value> = page

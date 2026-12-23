@@ -342,7 +342,7 @@ impl<S: Store> Workspace<S> {
                     query.sorts.clear();
                 }
                 let (rows, mut uses) = self.formula_rows(table, &database, &query, &grouped)?;
-                let places = self.places(grouped[0], query.unit)?;
+                let places = self.places(grouped[0], query.unit, query.empty_groups)?;
                 let mut groups = database_query::groups(&database, &query, field, places, rows);
                 fill_groups(&mut groups, |rows| {
                     let used = self.completed(table, &database, query.limit, rows)?;
@@ -355,7 +355,7 @@ impl<S: Store> Workspace<S> {
                 let gone = self.gone_links(table, links)?;
                 let index = self.held_index(table).ok_or(Error::NotFound)?;
                 let rows = database_query::matching(&database, query, &gone, index.rows.iter());
-                let places = self.places(grouped[0], query.unit)?;
+                let places = self.places(grouped[0], query.unit, query.empty_groups)?;
                 let mut groups = database_query::groups(&database, query, field, places, rows);
                 let mut uses = Vec::new();
                 fill_groups(&mut groups, |rows| {
@@ -382,7 +382,7 @@ impl<S: Store> Workspace<S> {
         let asked = (field, sub);
         let mut found = if database_query::computes(&database, query, &grouped) {
             let (rows, uses) = self.formula_rows(table, &database, query, &grouped)?;
-            let places = self.both_places(grouped, query.unit)?;
+            let places = self.both_places(grouped, query.unit, query.empty_groups)?;
             let (found, mut rows) =
                 database_query::sub_groups(&database, query.limit, asked, places, &rows);
             let used = self.completed(table, &database, query.limit, &mut rows)?;
@@ -390,7 +390,7 @@ impl<S: Store> Workspace<S> {
         } else {
             let links = database_query::asked_links(&database, query.asked());
             let gone = self.gone_links(table, links)?;
-            let places = self.both_places(grouped, query.unit)?;
+            let places = self.both_places(grouped, query.unit, query.empty_groups)?;
             let index = self.held_index(table).ok_or(Error::NotFound)?;
             let rows = database_query::matching(&database, query, &gone, index.rows.iter());
             let (found, mut rows) =

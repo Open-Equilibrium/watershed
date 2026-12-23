@@ -903,6 +903,7 @@ impl<S: Store> Workspace<S> {
             limit: usize::MAX,
             search: None,
             totals: Vec::new(),
+            empty_groups: None,
         };
         let read = self.planned_rows(&plan, page, &all)?;
         let mut rows = vec![
@@ -947,6 +948,7 @@ impl<S: Store> Workspace<S> {
             limit: usize::MAX,
             search: None,
             totals: Vec::new(),
+            empty_groups: None,
         };
         let mut at = HashMap::new();
         let mut rows = Vec::new();

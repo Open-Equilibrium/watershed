@@ -445,6 +445,20 @@ pub enum Mutation {
         value: Cell,
         rows: Option<u32>,
     },
+    SetTabEmptyGroups {
+        page: PageId,
+        view: ViewId,
+        tab: TabId,
+        shown: bool,
+    },
+    SetTabHidden {
+        page: PageId,
+        view: ViewId,
+        tab: TabId,
+        field: FieldId,
+        value: Cell,
+        hidden: bool,
+    },
     MoveTab {
         page: PageId,
         view: ViewId,
@@ -1193,6 +1207,8 @@ impl Mutation {
             | Self::SetTabSubGroup { page, .. }
             | Self::SetTabSubFolded { page, .. }
             | Self::SetTabLimit { page, .. }
+            | Self::SetTabEmptyGroups { page, .. }
+            | Self::SetTabHidden { page, .. }
             | Self::MoveTab { page, .. }
             | Self::RemoveTab { page, .. }
             | Self::TurnIntoCode { page, .. }

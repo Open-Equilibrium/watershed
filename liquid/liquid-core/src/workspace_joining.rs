@@ -550,6 +550,7 @@ impl<S: Store> Workspace<S> {
             limit: 0,
             search: None,
             totals: Vec::new(),
+            empty_groups: None,
         };
         let plan = self.joined_plan(&Permission::Owner, page, view)?;
         let count = self.planned_rows(&plan, page, &every)?.count;
@@ -787,6 +788,16 @@ fn owned(setup: &TabSetup, table: &BlockId, columns: &[JoinedColumn]) -> TabSetu
                     field: field(&limit.field)?,
                     value: cell(&limit.value)?,
                     rows: limit.rows,
+                })
+            })
+            .collect(),
+        hidden: setup
+            .hidden
+            .iter()
+            .filter_map(|group| {
+                Some(crate::HiddenGroup {
+                    field: field(&group.field)?,
+                    value: cell(&group.value)?,
                 })
             })
             .collect(),

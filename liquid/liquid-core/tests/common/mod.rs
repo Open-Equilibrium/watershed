@@ -45,6 +45,7 @@ pub fn all() -> RowQuery {
         limit: usize::MAX,
         search: None,
         totals: Vec::new(),
+        empty_groups: None,
     }
 }
 

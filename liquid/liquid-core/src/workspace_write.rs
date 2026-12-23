@@ -773,6 +773,22 @@ impl<S: Store> Workspace<S> {
             } => self.write_tab(page, view, tab, |setup| {
                 setup.set_limit(field, value, *rows)
             }),
+            Mutation::SetTabEmptyGroups {
+                page,
+                view,
+                tab,
+                shown,
+            } => self.write_tab(page, view, tab, |setup| setup.empty_groups = Some(*shown)),
+            Mutation::SetTabHidden {
+                page,
+                view,
+                tab,
+                field,
+                value,
+                hidden,
+            } => self.write_tab(page, view, tab, |setup| {
+                setup.set_hidden(field, value, *hidden)
+            }),
             Mutation::MoveTab {
                 page,
                 view,

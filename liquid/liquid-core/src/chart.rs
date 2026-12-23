@@ -485,6 +485,7 @@ pub(crate) fn every_row(setup: &ChartSetup) -> RowQuery {
         limit: usize::MAX,
         search: None,
         totals: Vec::new(),
+        empty_groups: None,
     }
 }
 
