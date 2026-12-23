@@ -53,6 +53,7 @@ BridgeCell? _firstValue(BridgeField field) => switch (field.kind) {
     final option? => textValue(.select, option.id),
     null => null,
   },
+  .checkbox => checkedValue(false),
   _ => textValue(.text, ''),
 };
 

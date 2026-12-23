@@ -19,7 +19,7 @@ import 'core_library.dart';
 import 'core_workspace.dart';
 import 'page_kit.dart';
 
-export 'package:liquid/src/workspace/workspace_state.dart' show mutation;
+export 'package:liquid/src/workspace/workspace_state.dart' show mutation, newId;
 
 export 'page_kit.dart' hide PageKit;
 
@@ -225,6 +225,13 @@ class CoreKit({super.statusBar}) extends PageKit {
           ),
         ),
       );
+      final drawn = core
+          .ask(.drawing, page: page, block: added.block)
+          .drawing!
+          .elements;
+      for (final (index, element) in drawn.indexed) {
+        _ids['element $index'] = element.id!;
+      }
     }
     return added.view!;
   }
@@ -400,3 +407,18 @@ class CoreKit({super.statusBar}) extends PageKit {
   @override
   String blockAt(int index) => views[index].block;
 }
+
+BridgeTab tabOf(
+  BridgeLayout layout, {
+  required String name,
+  List<BridgeSort> sorts = const [],
+}) => BridgeTab(
+  id: '',
+  name: name,
+  layout: layout,
+  week: false,
+  sorts: sorts,
+  filters: const [],
+  folded: const [],
+  totals: const [],
+);

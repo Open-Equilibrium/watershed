@@ -9,7 +9,7 @@ import 'package:liquid/src/settings_page.dart';
 import 'package:liquid/src/workspace/field_panel.dart' show fieldKindName;
 import 'package:liquid/src/workspace/section/section_model.dart';
 
-import 'automations_test.dart' show flagLarge;
+import 'automations_test.dart' show addAutomation;
 import 'core_kit.dart';
 import 'focus_kit.dart';
 
@@ -128,8 +128,7 @@ void main() {
     final kit = CoreKit();
     await kit.show(tester, [TablePart(expenses)]);
     final table = kit.core.tables.single.id;
-    final setup = flagLarge(table, field: kit.id('amount'));
-    kit.change(mutation(.createAutomation, automationSetup: setup));
+    addAutomation(kit, 'Flag expenses');
     kit.core
       ..allowAgent()
       ..agent('row set', {
