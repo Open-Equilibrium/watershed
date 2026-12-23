@@ -27,6 +27,7 @@ import 'browser_device_frame.dart';
 import 'browser_device_handles.dart';
 import 'browser_device_toolbar.dart';
 import 'browser_empty.dart';
+import 'browser_page_cards.dart';
 import 'browser_unreachable.dart';
 import 'browser_toolbar.dart';
 import 'browser_zoom.dart';
@@ -37,6 +38,9 @@ const _noSession =
 void _closeOn(SessionBackend relay) =>
     unawaited(relay.previewClose().catchError((Object _) {}));
 
+const _moveHint =
+    'Opening it in the agent host’s browser, which reaches its network';
+
 const browserInspectHint =
     "Inspect this page from Safari's Develop menu. Turn the menu on in "
     'Safari Settings › Advanced.';
@@ -44,51 +48,32 @@ const browserInspectHint =
 void _endPickLater(BrowserPage page) =>
     unawaited(Future.microtask(page.cancelPick));
 
-class FocusBrowserAddressIntent extends Intent {
-  const FocusBrowserAddressIntent();
-}
+class const FocusBrowserAddressIntent() extends Intent;
 
-class BrowserTab extends StatefulWidget {
-  const BrowserTab({
-    super.key,
-    required this.page,
-    required this.remote,
-    this.relay,
-    required this.history,
-    required this.servers,
-    required this.onError,
-    required this.onInfo,
-    required this.onOpenInBrowser,
-    required this.onAnnotate,
-    this.saveCapture = saveBrowserCapture,
-    this.onAttach,
-    this.onReveal,
-    this.onFloat,
-    this.onMoveToServer,
-    this.defaults = const BrowserDefaults(),
-  });
-
-  final BrowserPage page;
-  final bool remote;
-  final SessionBackend? relay;
-  final BrowserHistory history;
-  final ValueListenable<List<BridgeLocalServer>> servers;
-  final ValueChanged<String> onError;
-  final ValueChanged<String> onInfo;
-  final ValueChanged<Uri> onOpenInBrowser;
-  final ValueChanged<BrowserPickSubmitted> onAnnotate;
-  final Future<String> Function(Uint8List png, Uri url) saveCapture;
-  final ValueChanged<String>? onAttach;
-  final ValueChanged<String>? onReveal;
-  final VoidCallback? onFloat;
-  final VoidCallback? onMoveToServer;
-  final BrowserDefaults defaults;
-
+class const BrowserTab({
+  super.key,
+  required final BrowserPage page,
+  required final bool remote,
+  final SessionBackend? relay,
+  required final BrowserHistory history,
+  required final ValueListenable<List<BridgeLocalServer>> servers,
+  required final ValueChanged<String> onError,
+  required final ValueChanged<String> onInfo,
+  required final ValueChanged<Uri> onOpenInBrowser,
+  required final ValueChanged<BrowserPickSubmitted> onAnnotate,
+  final Future<String> Function(Uint8List png, Uri url) saveCapture =
+      saveBrowserCapture,
+  final ValueChanged<String>? onAttach,
+  final ValueChanged<String>? onReveal,
+  final VoidCallback? onFloat,
+  final VoidCallback? onMoveToServer,
+  final BrowserDefaults defaults = const BrowserDefaults(),
+}) extends StatefulWidget {
   @override
   State<BrowserTab> createState() => _BrowserTabState();
 }
 
-class _BrowserTabState extends State<BrowserTab> {
+class _BrowserTabState() extends State<BrowserTab> {
   final _address = TextEditingController();
   final _focus = FocusNode(debugLabel: 'browser address');
   final _findText = TextEditingController();
@@ -165,6 +150,7 @@ class _BrowserTabState extends State<BrowserTab> {
     try {
       await relay.previewOpen(address.port);
     } catch (error) {
+      if (page.unloadedUrl != null) page.allowRelay(null);
       widget.onError('Could not open $address: $error');
       return;
     }
@@ -193,7 +179,7 @@ class _BrowserTabState extends State<BrowserTab> {
         !status.loading &&
         status.failure == null &&
         (url.isScheme('http') || url.isScheme('https'))) {
-      widget.history.visit(url, status.title, DateTime.now());
+      widget.history.visit(url, status.title, .now());
     }
     setState(() {});
   }
@@ -204,26 +190,35 @@ class _BrowserTabState extends State<BrowserTab> {
 
   bool _viaRelay(Uri address) => widget.remote && browserIsLoopback(address);
 
+  bool _mayLoad(Uri address) =>
+      !_viaRelay(address) || widget.page.mayRelay(address);
+
   void _resume({required bool relayChanged}) {
     _handedOver = widget.page.unloadedUrl;
     final url = _status.url;
-    if (url == null || (_viaRelay(url) && widget.relay == null)) return;
+    if (url == null || !_mayLoad(url)) return;
+    if (_viaRelay(url) && widget.relay == null) return;
     if (widget.page.unloadedUrl != null || (relayChanged && _viaRelay(url))) {
-      _open(url);
+      _load(url);
     }
   }
 
   void _open(Uri address) {
-    if (!_viaRelay(address)) {
-      unawaited(widget.page.load(address));
-      return;
-    }
-    final relay = widget.relay;
-    if (relay == null) {
+    final relayed = _viaRelay(address);
+    if (relayed && widget.relay == null) {
       widget.onError(_noSession);
       return;
     }
-    unawaited(_openRelay(relay, address));
+    widget.page.allowRelay(relayed ? address : null);
+    _load(address);
+  }
+
+  void _load(Uri address) {
+    if (_viaRelay(address)) {
+      if (widget.relay case final relay?) unawaited(_openRelay(relay, address));
+    } else {
+      unawaited(widget.page.load(address));
+    }
   }
 
   void _openFind() {
@@ -273,17 +268,17 @@ class _BrowserTabState extends State<BrowserTab> {
 
   void _press(BrowserShortcut shortcut) {
     switch (shortcut) {
-      case BrowserShortcut.zoomIn:
+      case .zoomIn:
         unawaited(widget.page.zoomIn());
-      case BrowserShortcut.zoomOut:
+      case .zoomOut:
         unawaited(widget.page.zoomOut());
-      case BrowserShortcut.resetZoom:
+      case .resetZoom:
         unawaited(widget.page.resetZoom());
-      case BrowserShortcut.find:
+      case .find:
         _openFind();
-      case BrowserShortcut.reload:
-        if (_status.url != null) _refresh();
-      case BrowserShortcut.address:
+      case .reload:
+        if (_status.url != null) _reload();
+      case .address:
         _focusAddress();
     }
   }
@@ -298,13 +293,15 @@ class _BrowserTabState extends State<BrowserTab> {
 
   Future<void> _hardReload() async {
     final BrowserTab(:page, :relay) = widget;
+    final url = _status.url;
+    if (url != null && relay != null && _viaRelay(url)) page.allowRelay(url);
     await page.clearCache();
     if (!mounted ||
         !identical(page, widget.page) ||
         !identical(relay, widget.relay)) {
       return;
     }
-    _refresh();
+    _reload();
   }
 
   String? _captured;
@@ -368,6 +365,7 @@ class _BrowserTabState extends State<BrowserTab> {
   void _closeFind() {
     setState(() => _finding = false);
     unawaited(widget.page.closeFind());
+    unawaited(widget.page.focus());
   }
 
   void _search(String query) => unawaited(widget.page.search(query));
@@ -383,14 +381,25 @@ class _BrowserTabState extends State<BrowserTab> {
     unawaited(widget.page.reload());
   }
 
+  void _reload() {
+    final url = _status.url;
+    if (url != null &&
+        _mayLoad(url) &&
+        (_viaRelay(url) || _status.failure != null)) {
+      _load(url);
+    } else if (widget.page.unloadedUrl == null) {
+      unawaited(widget.page.reload());
+    }
+  }
+
   KeyEventResult _key(FocusNode node, KeyEvent event) {
-    if (event is! KeyDownEvent ||
-        event.logicalKey != LogicalKeyboardKey.escape) {
-      return KeyEventResult.ignored;
+    if (event is! KeyDownEvent || event.logicalKey != .escape) {
+      return .ignored;
     }
     _showPageAddress();
     _focus.unfocus();
-    return KeyEventResult.handled;
+    unawaited(widget.page.focus());
+    return .handled;
   }
 
   @override
@@ -427,11 +436,11 @@ class _BrowserTabState extends State<BrowserTab> {
           ...Fixed.browserFind.bind([_openFind]),
           if (url != null) ...Fixed.browserReload.bind([_refresh]),
           if (widget.page.picking)
-            const SingleActivator(LogicalKeyboardKey.escape): () =>
+            const SingleActivator(.escape): () =>
                 unawaited(widget.page.cancelPick()),
         },
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+          crossAxisAlignment: .stretch,
           children: [
             Stack(
               children: [
@@ -450,7 +459,10 @@ class _BrowserTabState extends State<BrowserTab> {
                   focus: _focus,
                   onKeyEvent: _key,
                   onError: widget.onError,
-                  navigate: _open,
+                  navigate: (url) {
+                    _open(url);
+                    unawaited(widget.page.focus());
+                  },
                   search: widget.defaults.searchTemplate,
                   listenable: widget.page,
                   actions: [
@@ -583,12 +595,26 @@ class _BrowserTabState extends State<BrowserTab> {
                     )
                   else
                     _page(viewport),
+                  if (url != null &&
+                      widget.page.unloadedUrl != null &&
+                      !_mayLoad(url))
+                    Positioned.fill(
+                      child: BrowserWaiting(url: url, onOpen: () => _open(url)),
+                    ),
                   if (url != null && failure != null && !loading)
                     Positioned.fill(
                       child: BrowserUnreachable(
                         url: url,
                         failure: failure,
                         onReload: _refresh,
+                        move: switch (widget.onMoveToServer) {
+                          final move? => (
+                            label: openInServerBrowser,
+                            hint: _moveHint,
+                            run: move,
+                          ),
+                          null => null,
+                        },
                       ),
                     ),
                   Positioned(
@@ -632,6 +658,13 @@ class _BrowserTabState extends State<BrowserTab> {
                         ),
                         onCancel: () => unawaited(widget.page.cancelPick()),
                       ),
+                    ),
+                  if (widget.page.offers.isNotEmpty)
+                    Positioned(
+                      left: WsMetrics.space2,
+                      right: WsMetrics.space2,
+                      top: WsMetrics.space2,
+                      child: BrowserOffers(page: widget.page),
                     ),
                   if (_captured case final path?)
                     Positioned(
@@ -680,15 +713,13 @@ class _BrowserTabState extends State<BrowserTab> {
   }
 }
 
-class _LoadingLine extends StatelessWidget {
-  const _LoadingLine();
-
+class const _LoadingLine() extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final still = MediaQuery.disableAnimationsOf(context);
     return TweenAnimationBuilder<double>(
       tween: Tween<double>(begin: still ? 0.9 : 0.04, end: 0.9),
-      duration: still ? Duration.zero : const Duration(milliseconds: 5300),
+      duration: still ? .zero : const Duration(milliseconds: 5300),
       curve: const Cubic(0.1, 0.5, 0.2, 1),
       builder: (context, value, _) => LinearProgressIndicator(
         key: const Key('browser progress'),
@@ -705,22 +736,37 @@ const openInServerBrowser = "Open in the agent host's browser";
 
 const browserSeparateNote = 'This page is open in a separate preview window.';
 
-class BrowserPageView extends StatelessWidget {
-  const BrowserPageView({super.key, required this.page});
+class const BrowserOffers({super.key, required final BrowserPage page})
+    extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: .stretch,
+    spacing: WsMetrics.space2,
+    children: [
+      for (final offer in page.offers)
+        DownloadCard(
+          key: ObjectKey(offer),
+          text: 'The page wants to download ${offer.name}.',
+          onSave: () => unawaited(page.save(offer)),
+          onClose: () => page.drop(offer),
+        ),
+    ],
+  );
+}
 
-  final BrowserPage page;
-
+class const BrowserPageView({super.key, required final BrowserPage page})
+    extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: page,
     builder: (context, _) => page.separate
         ? Center(
             child: Column(
-              mainAxisSize: MainAxisSize.min,
+              mainAxisSize: .min,
               children: [
                 Text(
                   browserSeparateNote,
-                  textAlign: TextAlign.center,
+                  textAlign: .center,
                   style: TextStyle(color: context.ws.textMuted),
                 ),
                 const SizedBox(height: WsMetrics.space2),

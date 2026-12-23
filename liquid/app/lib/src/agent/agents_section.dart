@@ -18,25 +18,18 @@ import 'session_menus.dart';
 import 'side_row.dart';
 import 'thread_card.dart';
 
-class AgentsSection extends StatefulWidget {
-  const AgentsSection({
-    super.key,
-    required this.state,
-    this.onShow,
-    this.onMove,
-    this.underRow = false,
-  });
-
-  final SessionState state;
-  final VoidCallback? onShow;
-  final void Function(HostThread listed)? onMove;
-  final bool underRow;
-
+class const AgentsSection({
+  super.key,
+  required final SessionState state,
+  final VoidCallback? onShow,
+  final void Function(HostThread listed)? onMove,
+  final bool underRow = false,
+}) extends StatefulWidget {
   @override
   State<AgentsSection> createState() => _AgentsSectionState();
 }
 
-class _AgentsSectionState extends State<AgentsSection> {
+class _AgentsSectionState() extends State<AgentsSection> {
   var _hovered = false;
 
   AgentsState get agents => widget.state.agents;
@@ -44,7 +37,7 @@ class _AgentsSectionState extends State<AgentsSection> {
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: Listenable.merge([
+      listenable: .merge([
         agents.list,
         agents.open,
         agents.composing,
@@ -53,7 +46,7 @@ class _AgentsSectionState extends State<AgentsSection> {
         widget.state.thread.status,
       ]),
       builder: (context, _) => Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+        crossAxisAlignment: .stretch,
         children: [
           MouseRegion(
             onEnter: (_) => setState(() => _hovered = true),
@@ -120,7 +113,7 @@ class _AgentRow extends StatelessWidget {
         : RunStatus.idle;
     if (status != RunStatus.idle) return statusLabel(context, status);
     if (hosted!.agent.nextRunMs case final next?) {
-      return ('next ${nextRun(next, DateTime.now())}', context.ws.textFaint);
+      return ('next ${nextRun(next, .now())}', context.ws.textFaint);
     }
     return null;
   }
@@ -196,7 +189,7 @@ class _AgentRow extends StatelessWidget {
             ),
             name: agent.named ? agent.title : 'New agent',
             trailing: Stack(
-              alignment: Alignment.centerRight,
+              alignment: .centerRight,
               children: [
                 Opacity(
                   opacity: shown ? 0 : 1,
@@ -207,7 +200,7 @@ class _AgentRow extends StatelessWidget {
                           height: 7,
                           decoration: BoxDecoration(
                             color: ws.accent,
-                            shape: BoxShape.circle,
+                            shape: .circle,
                           ),
                         )
                       : Text(
@@ -225,19 +218,12 @@ class _AgentRow extends StatelessWidget {
   }
 }
 
-class _Row extends StatelessWidget {
-  const _Row({
-    required this.selected,
-    required this.leading,
-    required this.name,
-    required this.trailing,
-  });
-
-  final bool selected;
-  final Widget leading;
-  final String name;
-  final Widget trailing;
-
+class const _Row({
+  required final bool selected,
+  required final Widget leading,
+  required final String name,
+  required final Widget trailing,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
@@ -247,7 +233,7 @@ class _Row extends StatelessWidget {
         color: selected ? ws.hover : null,
         shape: sideRowShape,
       ),
-      padding: const EdgeInsets.symmetric(horizontal: sideInset),
+      padding: const .symmetric(horizontal: sideInset),
       child: Row(
         children: [
           SizedBox.square(
@@ -259,7 +245,7 @@ class _Row extends StatelessWidget {
             child: Text(
               name,
               maxLines: 1,
-              overflow: TextOverflow.ellipsis,
+              overflow: .ellipsis,
               style: TextStyle(color: selected ? ws.text : ws.textMuted),
             ),
           ),
@@ -270,12 +256,8 @@ class _Row extends StatelessWidget {
   }
 }
 
-class AgentIcon extends StatelessWidget {
-  const AgentIcon({super.key, this.title, this.icon = ''});
-
-  final String? title;
-  final String icon;
-
+class const AgentIcon({super.key, final String? title, final String icon = ''})
+    extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
@@ -283,10 +265,10 @@ class AgentIcon extends StatelessWidget {
     return Container(
       width: 20,
       height: 20,
-      alignment: Alignment.center,
+      alignment: .center,
       decoration: BoxDecoration(
         color: emoji ? ws.accentSubtle : ws.accent,
-        shape: BoxShape.circle,
+        shape: .circle,
       ),
       child: emoji
           ? PageIcon(icon, size: WsMetrics.fsSmall)

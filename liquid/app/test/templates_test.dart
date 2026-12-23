@@ -1,6 +1,5 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/sidebar.dart';
 import 'package:liquid/src/controls.dart';
@@ -32,14 +31,14 @@ const _brings = BridgeTemplatePreview(
   ],
   shared: ['Customers'],
   views: [
-    BridgePreviewView(name: '', layout: BridgeLayout.board, by: 'Status'),
-    BridgePreviewView(name: 'Open', layout: BridgeLayout.table),
+    BridgePreviewView(name: '', layout: .board, by: 'Status'),
+    BridgePreviewView(name: 'Open', layout: .table),
     BridgePreviewView(name: 'Load', by: 'Person'),
   ],
   automations: [
     BridgePreviewAutomation(
       name: 'Assign a ticket',
-      missing: [BridgeMissing.project, BridgeMissing.access],
+      missing: [.project, .access],
     ),
   ],
   board: [
@@ -127,7 +126,7 @@ void main() {
     expect(again.id, isNot(made.id));
     expect(
       kit.fake.applied
-          .where((m) => m.kind == BridgeMutationKind.createPageFrom)
+          .where((m) => m.kind == .createPageFrom)
           .map((m) => (m.area, m.template)),
       [(area, template.id), (area, template.id)],
     );
@@ -143,11 +142,11 @@ void main() {
     kit.workspace.open.value = OpenPage(area, page);
     await tester.pumpAndSettle();
     await place(tester, 0, (para: 0, offset: 4));
-    await key(tester, LogicalKeyboardKey.enter);
+    await key(tester, .enter);
     await typeIn(tester, '/');
     await typeIn(tester, 'weekly');
     expect(find.text('Template'), findsWidgets);
-    await key(tester, LogicalKeyboardKey.enter);
+    await key(tester, .enter);
     await tester.pumpAndSettle();
     expect(kit.fake.inserted.single.$1, page);
     expect(kit.fake.inserted.single.$3, template.id);
@@ -185,7 +184,7 @@ void main() {
 
     await tap(tester, find.byKey(const Key('make from template')));
     expectNone(find.byKey(const Key('template picker')));
-    final made = kit.applied(BridgeMutationKind.createPageFrom).single;
+    final made = kit.applied(.createPageFrom).single;
     expect((made.area, made.template), (area, 'board'));
     expect(kit.workspace.open.value?.page, made.id);
     expectOne(find.text('Made “Ticket board” with 2 Tables and 1 Automation'));
@@ -206,10 +205,10 @@ void main() {
     await typeInto(tester, search, 'nothing like it');
     expectOne(find.text('No template found'));
     await typeInto(tester, search, '');
-    await key(tester, LogicalKeyboardKey.arrowUp);
-    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await key(tester, .arrowUp);
+    await tester.testTextInput.receiveAction(.done);
     await tester.pumpAndSettle();
-    final made = kit.applied(BridgeMutationKind.createPageFrom).single;
+    final made = kit.applied(.createPageFrom).single;
     expect(made.template, isNot('board'));
   });
 
@@ -222,7 +221,7 @@ void main() {
     await kit.workspace.templates.save(kit.page, nothingCopied);
     await tester.pumpAndSettle();
 
-    await chord(tester, LogicalKeyboardKey.metaLeft, LogicalKeyboardKey.keyK);
+    await chord(tester, .metaLeft, .keyK);
     await tester.enterText(find.byType(TextField).last, '>New Page from');
     await tester.pumpAndSettle();
     expectNone(
@@ -235,12 +234,10 @@ void main() {
     await tap(tester, find.byKey(const Key('show removed')));
     await tap(tester, find.byKey(const ValueKey('pick board')));
     await tap(tester, find.byKey(const Key('bring back template')));
-    expect(
-      kit
-          .applied(BridgeMutationKind.setTemplateRemoved)
-          .map((change) => change.on_),
-      [true, false],
-    );
+    expect(kit.applied(.setTemplateRemoved).map((change) => change.on_), [
+      true,
+      false,
+    ]);
     expectOne(find.byKey(const Key('make from template')));
   });
 
@@ -248,7 +245,7 @@ void main() {
       'it', (tester) async {
     final area = await withBoard(tester);
     await rowMenu(tester, 'Ticket board', 'Edit template');
-    final edited = kit.applied(BridgeMutationKind.editTemplate).single;
+    final edited = kit.applied(.editTemplate).single;
     expect((edited.template, edited.area), ('board', area));
     expect(kit.workspace.open.value?.page, edited.id);
     expectOne(find.byKey(const Key('template line')));
@@ -278,7 +275,7 @@ void main() {
     await rowMenu(tester, 'Ticket board', 'Save as template');
     for (final said in [
       'Only this Page shows it',
-      'Tickets link to it',
+      'Tickets use it',
       '2 other Pages show it',
       'Nothing is copied',
     ]) {
@@ -311,7 +308,7 @@ void main() {
 
     expectWanted(kit.fake.copiesAsked.last);
     await tap(tester, find.byKey(const Key('keep template')));
-    final saved = kit.applied(BridgeMutationKind.duplicatePage).single;
+    final saved = kit.applied(.duplicatePage).single;
     expect(saved.on_, true);
     expectWanted(saved.copied!);
     expect(kit.workspace.open.value?.page, saved.id);
@@ -331,7 +328,7 @@ void main() {
     expectNone(find.text('The same Table'));
     await tap(tester, find.byKey(const ValueKey('rows t1')));
     await tap(tester, find.byKey(const Key('keep template')));
-    final saved = kit.applied(BridgeMutationKind.duplicatePage).single;
+    final saved = kit.applied(.duplicatePage).single;
     expect(saved.copied!.parts, [
       const BridgeCopiedPart(id: 't1', app: false, rows: true),
     ]);
@@ -355,10 +352,7 @@ void main() {
       ),
     );
     kit.fake.announce(
-      BridgeResource(
-        kind: BridgeResourceKind.pages,
-        area: kit.fake.pages.keys.single,
-      ),
+      BridgeResource(kind: .pages, area: kit.fake.pages.keys.single),
     );
     await tester.pumpAndSettle();
     await tap(tester, inSidebar('Invoice'));
@@ -372,7 +366,7 @@ void main() {
     expectOne(find.text('1 other Page shows it'));
     await tap(tester, find.text('Its own copy'));
     await tap(tester, find.byKey(const Key('keep template')));
-    final changed = kit.applied(BridgeMutationKind.setTemplateTables).single;
+    final changed = kit.applied(.setTemplateTables).single;
     expect(changed.page, own);
     expect(changed.copied!.parts.single.id, 't3');
   });
@@ -396,10 +390,7 @@ void main() {
           id: 'a1',
           setup: const BridgeAutomationSetup(
             name: 'Assign a ticket',
-            trigger: BridgeTrigger(
-              kind: BridgeTriggerKind.rowAdded,
-              table: 'own',
-            ),
+            trigger: BridgeTrigger(kind: .rowAdded, table: 'own'),
             conditions: [],
             steps: [],
           ),
@@ -410,8 +401,8 @@ void main() {
           missing: const [],
         ),
       )
-      ..announce(const BridgeResource(kind: BridgeResourceKind.tables))
-      ..announce(const BridgeResource(kind: BridgeResourceKind.automations));
+      ..announce(const BridgeResource(kind: .tables))
+      ..announce(const BridgeResource(kind: .automations));
     await tester.pumpAndSettle();
     final templates = kit.workspace.templates;
     final all = kit.workspace.tables.value;

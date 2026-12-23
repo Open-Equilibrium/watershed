@@ -3,17 +3,12 @@ import 'package:flutter/foundation.dart';
 import '../format.dart';
 import 'session_state.dart';
 
-enum Undoable {
+enum Undoable(final String _done, final String _thing) {
   settle('Settled', 'thread'),
   snooze('Snoozed', 'thread'),
   unpin('Unpinned', 'thread'),
   archive('Archived', 'thread'),
   discard('Discarded', 'draft');
-
-  const Undoable(this._done, this._thing);
-
-  final String _done;
-  final String _thing;
 
   String done(int count) => '$_done ${plural(count, _thing)}';
 
@@ -27,10 +22,7 @@ typedef _Offer = ({
   VoidCallback? kept,
 });
 
-class ThreadUndo extends ChangeNotifier {
-  ThreadUndo(this._state);
-
-  final SessionState _state;
+class ThreadUndo(final SessionState _state) extends ChangeNotifier {
   final _offers = <_Offer>[];
   Notice? _shown;
 
@@ -79,7 +71,7 @@ class ThreadUndo extends ChangeNotifier {
     final latest = _latest;
     if (latest.isNotEmpty) {
       _shown = _state.notify(
-        NoticeLevel.info,
+        .info,
         latest.first.action.done(latest.length),
         undo: undoLatest,
       );
@@ -97,7 +89,7 @@ class ThreadUndo extends ChangeNotifier {
       for (final offer in latest) _undo(offer),
     ]);
     final undone = outcomes.where((outcome) => outcome).length;
-    if (undone > 0) _state.notify(NoticeLevel.info, action.undone(undone));
+    if (undone > 0) _state.notify(.info, action.undone(undone));
   }
 
   Future<bool> _undo(_Offer offer) async {
@@ -112,9 +104,9 @@ class ThreadUndo extends ChangeNotifier {
       problem = '$error';
     }
     if (problem == null) return true;
-    _state.notify(NoticeLevel.error, switch (offer.action) {
-      Undoable.snooze => 'Failed to wake thread: $problem',
-      Undoable.discard => 'Failed to restore draft: $problem',
+    _state.notify(.error, switch (offer.action) {
+      .snooze => 'Failed to wake thread: $problem',
+      .discard => 'Failed to restore draft: $problem',
       final action => 'Failed to undo ${action.name}: $problem',
     });
     return false;

@@ -2,9 +2,7 @@ import '../../rust/api/source.dart';
 import '../../session/session_state.dart';
 import '../../workspace/workspace_state.dart';
 
-sealed class TabPlace {
-  const TabPlace();
-
+sealed class const TabPlace() {
   static TabPlace? of(Map<String, Object?> kept) {
     String? text(String key) => switch (kept[key]) {
       final String value when value.isNotEmpty => value,
@@ -13,20 +11,30 @@ sealed class TabPlace {
     final area = text('area') ?? '';
     if (text('app') case final app?) {
       return switch (text('page')) {
-        final page? => PagePlace(OpenPage.app(page, app, text('title') ?? '')),
+        final page? => PagePlace(.app(page, app, text('title') ?? '')),
         null => null,
       };
     }
-    if (text('page') case final page?) return PagePlace(OpenPage(area, page));
+    if (text('page') case final page?) {
+      return PagePlace(switch ((text('table'), text('row'))) {
+        (final table?, final row?) => .rowPage(
+          area,
+          page,
+          table: table,
+          row: row,
+        ),
+        _ => OpenPage(area, page),
+      });
+    }
     if (text('table') case final table?) {
-      return PagePlace(OpenPage.table(table));
+      return PagePlace(.table(table));
     }
     if (text('source') case final source?) {
       final list = BridgeSourceList.values.asNameMap()[kept['list']];
       return PagePlace(
         list == null
-            ? OpenPage.source(area, source, inside: text('inside') ?? '')
-            : OpenPage.repository(area, source, list),
+            ? .source(area, source, inside: text('inside') ?? '')
+            : .repository(area, source, list),
       );
     }
     if (text('thread') case final thread?) {
@@ -49,9 +57,7 @@ sealed class TabPlace {
   Map<String, Object?> get kept;
 }
 
-class NewPlace extends TabPlace {
-  const NewPlace();
-
+class const NewPlace() extends TabPlace {
   @override
   String get id => 'new';
 
@@ -59,13 +65,14 @@ class NewPlace extends TabPlace {
   Map<String, Object?> get kept => const {'new': 'tab'};
 }
 
-class PagePlace extends TabPlace {
-  const PagePlace(this.open);
-
-  final OpenPage open;
-
-  PagePlace get again =>
-      open.fresh ? PagePlace(OpenPage(open.area, open.page)) : this;
+class const PagePlace(final OpenPage open) extends TabPlace {
+  PagePlace get again => switch (open) {
+    OpenPage(fresh: false) => this,
+    OpenPage(rowOf: final table?, :final row?) => PagePlace(
+      .rowPage(open.area, open.page, table: table, row: row),
+    ),
+    _ => PagePlace(OpenPage(open.area, open.page)),
+  };
 
   @override
   String get id => switch (open) {
@@ -90,19 +97,22 @@ class PagePlace extends TabPlace {
       'list': ?list?.name,
       if (inside.isNotEmpty) 'inside': inside,
     },
-    OpenPage(:final page, :final area) => {'page': page, 'area': area},
+    OpenPage(:final page, :final area, :final rowOf, :final row) => {
+      'page': page,
+      'area': area,
+      'table': ?rowOf,
+      if (rowOf != null) 'row': ?row,
+    },
   };
 }
 
-class ThreadPlace extends TabPlace {
-  const ThreadPlace(
-    this.key, {
-    this.address,
-    this.agent = false,
-    this.tide = false,
-    this.draft = false,
-  });
-
+class const ThreadPlace(
+  final ThreadKey? key, {
+  final String? address,
+  final bool agent = false,
+  final bool tide = false,
+  final bool draft = false,
+}) extends TabPlace {
   factory ThreadPlace.shown(SessionState session) {
     final thread = session.thread;
     return ThreadPlace(
@@ -113,12 +123,6 @@ class ThreadPlace extends TabPlace {
       draft: thread.draft,
     );
   }
-
-  final ThreadKey? key;
-  final String? address;
-  final bool agent;
-  final bool tide;
-  final bool draft;
 
   ThreadPlace at(ThreadKey key) => ThreadPlace(
     key,

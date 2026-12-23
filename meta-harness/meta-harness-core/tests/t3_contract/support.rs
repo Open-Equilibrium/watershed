@@ -1,6 +1,7 @@
 use super::*;
 
 pub(crate) async fn host(home: &Path) -> Host {
+    without_own_providers(home);
     Host::start(HostConfig {
         binary: t3(),
         home: home.to_owned(),
@@ -88,6 +89,7 @@ pub(crate) fn completed(n: usize) -> impl Fn(&Snapshot) -> bool {
 
 pub(crate) fn every_hour(title: &str, prompt: &str) -> NewRoutine {
     NewRoutine {
+        id: None,
         title: title.to_owned(),
         prompt: prompt.to_owned(),
         schedule: Schedule {

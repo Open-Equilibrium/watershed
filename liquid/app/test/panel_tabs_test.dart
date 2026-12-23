@@ -10,8 +10,8 @@ void main() {
 
   void openAll(List<PanelTab> all) => all.forEach(tabs.open);
 
-  const files = SinglePanelTab(PanelKind.files);
-  const diff = SinglePanelTab(PanelKind.diff);
+  const files = SinglePanelTab(.files);
+  const diff = SinglePanelTab(.diff);
 
   test('opening an open surface shows its tab instead of a second one', () {
     openAll([diff, const BrowserPanelTab('1'), diff]);
@@ -83,5 +83,23 @@ void main() {
     expect(left.active, 'term-1');
     expect(left.without('term-1'), isNull);
     expect(left.id, group.without('term-1')!.id);
+  });
+
+  test('several picked tabs move together in their order, and a moved file '
+      'opened to look at is kept', () {
+    openAll([files, diff, const BrowserPanelTab('1')]);
+    tabs.openFile('a.dart', kept: false);
+    openAll([const BrowserPanelTab('2')]);
+    expect(ids(), ['diff', 'browser/1', 'file/a.dart', 'browser/2']);
+
+    const both = {'browser/1', 'file/a.dart'};
+    tabs.move('file/a.dart', 3, both);
+    expect(ids(), ['diff', 'browser/2', 'browser/1', 'file/a.dart']);
+    expect((tabs.of('file/a.dart')! as FilePanelTab).kept, isTrue);
+    tabs.move('file/a.dart', 0, both);
+    expect(ids(), ['browser/1', 'file/a.dart', 'diff', 'browser/2']);
+    tabs.move('diff', 3, both);
+    expect(ids(), ['browser/1', 'file/a.dart', 'browser/2', 'diff']);
+    expect(tabs.active?.id, 'browser/2');
   });
 }

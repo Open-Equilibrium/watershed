@@ -52,11 +52,11 @@ void main() {
     LogicalKeyboardKey keyPressed, {
     bool shift = false,
   }) async {
-    await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
-    if (shift) await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.sendKeyDownEvent(.metaLeft);
+    if (shift) await tester.sendKeyDownEvent(.shiftLeft);
     await tester.sendKeyEvent(keyPressed);
-    if (shift) await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
-    await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
+    if (shift) await tester.sendKeyUpEvent(.shiftLeft);
+    await tester.sendKeyUpEvent(.metaLeft);
     await tester.pumpAndSettle();
   }
 
@@ -72,7 +72,7 @@ void main() {
   Future<void> dragRow(WidgetTester tester, Finder from, Finder onto) async {
     final drag = await tester.startGesture(
       tester.getCenter(from),
-      kind: PointerDeviceKind.mouse,
+      kind: .mouse,
     );
     await drag.moveBy(const Offset(0, -20));
     await tester.pump();
@@ -95,9 +95,7 @@ void main() {
         protected: page.protected,
       ),
     ];
-    kit.fake.announce(
-      BridgeResource(kind: BridgeResourceKind.pages, area: area, page: page.id),
-    );
+    kit.fake.announce(BridgeResource(kind: .pages, area: area, page: page.id));
   }
 
   Future<void> renameTripToPorto(WidgetTester tester) async {
@@ -129,13 +127,13 @@ void main() {
     await undo(tester);
     expect(shownTitle(tester), 'Porto');
     expect(storedTitle(), 'Porto');
-  }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+  }, variant: TargetPlatformVariant.only(.macOS));
 
   testWidgets('a Page read started before a title edit does not replace the '
       'title typed since', (tester) async {
     await show(tester);
     await tap(tester, title());
-    kit.fake.deferReads(BridgeQueryKind.pages);
+    kit.fake.deferReads(.pages);
     unawaited(kit.workspace.readPages(kit.fake.areas.single.id));
     await typeTitle(tester, 'A');
     await typeTitle(tester, 'AB');
@@ -161,7 +159,7 @@ void main() {
     await typeTitle(tester, 'Budget');
     expectOne(inSidebar('Budget'));
 
-    await shortcut(tester, LogicalKeyboardKey.keyN, shift: true);
+    await shortcut(tester, .keyN, shift: true);
     final area = kit.fake.areas.single.id;
     Iterable<String> stored() =>
         kit.fake.pages[area]!.map((page) => page.title);
@@ -202,9 +200,7 @@ void main() {
     await show(tester);
     await typeTitle(tester, 'Trip');
     final area = kit.fake.areas.single.id;
-    await kit.workspace.apply(
-      mutation(BridgeMutationKind.createPage, area: area, text: ''),
-    );
+    await kit.workspace.apply(mutation(.createPage, area: area, text: ''));
     await tester.pumpAndSettle();
     await kit.workspace.rename(kit.fake.pages[area]!.last.id, 'Budget');
     await tester.pumpAndSettle();
@@ -250,7 +246,7 @@ void main() {
 
     await tap(tester, find.bySemanticsLabel('Library'));
     await tap(tester, inSidebar('Untitled'));
-    await shortcut(tester, LogicalKeyboardKey.digit1);
+    await shortcut(tester, .digit1);
     expectOne(find.byType(ChatView));
   });
 
@@ -261,8 +257,8 @@ void main() {
     await show(tester);
     await tap(tester, title());
     kit.fake.gate = Completer<void>();
-    kit.fake.gatedKinds = {BridgeMutationKind.renamePage};
-    kit.fake.deferReads(BridgeQueryKind.pages);
+    kit.fake.gatedKinds = {.renamePage};
+    kit.fake.deferReads(.pages);
     await tester.enterText(title(), 'Porto');
     await tester.pump();
     unawaited(kit.workspace.readPages(kit.fake.areas.single.id));
@@ -280,7 +276,7 @@ void main() {
 
   testWidgets('a refused rename shows the stored title', (tester) async {
     await show(tester);
-    kit.fake.deferReads(BridgeQueryKind.pages);
+    kit.fake.deferReads(.pages);
     await typeInto(tester, title(), 'P');
     kit.fake.refuseNext = 1;
     await typeInto(tester, title(), 'Pl');
@@ -317,7 +313,7 @@ void main() {
     kit.fake.ackGate = Completer<void>();
     await typeInto(tester, title(), 'Porto');
 
-    kit.fake.deferReads(BridgeQueryKind.pages);
+    kit.fake.deferReads(.pages);
     renameElsewhere('Lisbon');
     await tester.pump();
     kit.fake.ackGate!.complete();

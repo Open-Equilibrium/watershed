@@ -5,8 +5,8 @@ use crate::cli::{Answer, Call, answer, pick};
 use crate::role::Scope;
 use crate::store::Store;
 use crate::{
-    AreaId, BlockId, CapabilityRef, Created, Error, Mutation, PageEntry, PageId, Repository,
-    SourceKind, Workspace, github_view, source_link,
+    AreaId, BlockId, CapabilityRef, Created, Document, Error, Mutation, PageEntry, PageId,
+    Repository, RowId, SourceKind, Workspace, github_view, source_link,
 };
 
 const PRIVATE_AREA: &str = "Private";
@@ -46,8 +46,38 @@ impl<S: Store> Workspace<S> {
         pick(given, "Page", found)
     }
 
+    pub(crate) fn any_page_id(&mut self, call: &Call, given: &str) -> Result<PageId, Failure> {
+        match self.row_page_id(call, given)? {
+            Some(page) => Ok(page),
+            None => self.page_id(call, given),
+        }
+    }
+
+    fn row_page_id(&mut self, call: &Call, given: &str) -> Result<Option<PageId>, Failure> {
+        if let Some(page) = PageId::parse(given)
+            && self.live_row_page(&page)?.is_some()
+        {
+            let readable = self.may_read(call, &Scope::Page(page.clone()))?;
+            return Ok(readable.then_some(page));
+        }
+        let Some(row) = RowId::parse(given) else {
+            return Ok(None);
+        };
+        let mut found = Vec::new();
+        for table in self.readable_tables(call)? {
+            let place = self.visiting(Document::Table(table.id.clone()), |w| {
+                w.place_of_row(&table.id, &row)
+            })?;
+            found.extend(place.map(|place| (place.page, given.to_owned())));
+        }
+        if found.is_empty() {
+            return Ok(None);
+        }
+        pick(given, "row", found).map(Some)
+    }
+
     pub(crate) fn page_read(&mut self, call: &Call) -> Answer {
-        let page = self.page_id(call, call.required("page")?)?;
+        let page = self.any_page_id(call, call.required("page")?)?;
         let export = self.export_markdown_as(call.permission, &page, false)?;
         let left_out: Vec<Value> = export
             .left_out

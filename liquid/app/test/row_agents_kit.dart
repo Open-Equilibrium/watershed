@@ -8,7 +8,7 @@ const builder = BridgeNamedAgent(id: 'agent-builder', name: 'Builder');
 BridgeAssign assignOf({
   bool agent = false,
   String host = desk,
-  BridgePermissions permissions = BridgePermissions.supervised,
+  BridgePermissions permissions = .supervised,
   String task = 'Fix it',
   String? role,
   String? area,
@@ -56,9 +56,7 @@ BridgeStart startOf(
   title: 'Ticket $row',
   to: assignOf(agent: agent, host: host),
   thread: thread,
-  state:
-      state ??
-      (refused == null ? BridgeStartState.asked : BridgeStartState.refused),
+  state: state ?? (refused == null ? .asked : .refused),
   refused: refused,
 );
 

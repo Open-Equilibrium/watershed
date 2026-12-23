@@ -1,6 +1,7 @@
 use std::collections::{HashMap, HashSet};
 
 use crate::database_query;
+use crate::row_page::id_of;
 use crate::store::Store;
 use crate::workspace::{Workspace, Written};
 use crate::{
@@ -115,11 +116,27 @@ impl<S: Store> Workspace<S> {
             }
         }
         let mut tables = Vec::new();
-        for table in self.tables()? {
-            tables.push(table_entry(&table.id, Some(&table.name)));
+        for table in self.every_table()? {
+            if table.template.is_none() {
+                tables.push(table_entry(&table.id, Some(&table.name)));
+            }
             match self.row_writes(&table.id, None) {
                 Ok(rows) => tables.extend(rows),
                 Err(_) => complete = false,
+            }
+            let pages = match self.written_row_pages(&table.id) {
+                Ok(pages) => pages,
+                Err(_) => {
+                    complete = false;
+                    continue;
+                }
+            };
+            for page in pages {
+                match self.page_text(&page) {
+                    Ok(text) => self.store.index(&text, None)?,
+                    Err(_) => complete = false,
+                }
+                self.close_page(&page);
             }
         }
         match self.stale_text() {
@@ -199,7 +216,11 @@ impl<S: Store> Workspace<S> {
         Ok(writes)
     }
 
-    fn block_entries(&mut self, page: &PageId, block: &BlockId) -> Result<Vec<IndexWrite>, Error> {
+    pub(crate) fn block_entries(
+        &mut self,
+        page: &PageId,
+        block: &BlockId,
+    ) -> Result<Vec<IndexWrite>, Error> {
         let mut writes = self.text_writes(page, block)?;
         writes.push(self.media_entry(page, block)?);
         Ok(writes)
@@ -246,13 +267,19 @@ impl<S: Store> Workspace<S> {
             })
             .collect();
         if let Some(only) = only {
+            let shown: HashSet<&RowId> = rows.iter().map(|row| &row.id).collect();
             writes.extend(
                 only.iter()
-                    .filter(|row| !rows.iter().any(|shown| shown.id == **row))
+                    .filter(|row| !shown.contains(row))
                     .map(|row| removed(Found::Row, &row_key(table, row))),
             );
         }
         Ok(writes)
+    }
+
+    pub fn written_row_pages(&mut self, table: &BlockId) -> Result<Vec<PageId>, Error> {
+        let (_, index) = self.table_index(table)?;
+        Ok(index.written_rows().map(|row| id_of(table, row)).collect())
     }
 
     pub(crate) fn row_keys(&mut self, table: &BlockId) -> Result<Vec<(Found, String)>, Error> {
@@ -260,11 +287,17 @@ impl<S: Store> Workspace<S> {
             return Ok(Vec::new());
         }
         let (_, index) = self.table_index(table)?;
-        Ok(index
+        let mut keys: Vec<(Found, String)> = index
             .row_ids()
             .iter()
             .map(|row| (Found::Row, row_key(table, row)))
-            .collect())
+            .collect();
+        keys.extend(
+            index
+                .written_rows()
+                .map(|row| (Found::Page, id_of(table, row).to_string())),
+        );
+        Ok(keys)
     }
 
     pub(crate) fn link_dependents(&mut self, table: &BlockId) -> Result<Vec<BlockId>, Error> {
@@ -274,7 +307,7 @@ impl<S: Store> Workspace<S> {
         ))
     }
 
-    fn linking_rows(
+    pub(crate) fn linking_rows(
         &mut self,
         linker: &BlockId,
         target: &BlockId,
@@ -374,8 +407,9 @@ impl<S: Store> Workspace<S> {
             }
             (Mutation::RenamePage { page, title }, _) => writes.push(page_entry(page, title)),
             (Mutation::ImportMarkdown { area, .. }, _) => {
+                let touched: HashSet<&Document> = written.touched.iter().collect();
                 for entry in self.pages(area)? {
-                    if written.touched.contains(&Document::Page(entry.id.clone())) {
+                    if touched.contains(&Document::Page(entry.id.clone())) {
                         writes.push(page_entry(&entry.id, &entry.title));
                     }
                 }
@@ -546,7 +580,7 @@ impl<S: Store> Workspace<S> {
         Ok(writes)
     }
 
-    fn first_field(&mut self, table: &BlockId) -> Result<Option<FieldId>, Error> {
+    pub(crate) fn first_field(&mut self, table: &BlockId) -> Result<Option<FieldId>, Error> {
         Ok(self
             .database(table)?
             .and_then(|database| database.fields.first().map(|field| field.id.clone())))

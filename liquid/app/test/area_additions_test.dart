@@ -91,10 +91,10 @@ void main() {
     expectNone(find.byKey(const Key('arrange')));
     expectNone(find.text('Type to write.'));
     expect(pages(), hasLength(1));
-    await chord(tester, LogicalKeyboardKey.metaLeft, LogicalKeyboardKey.keyK);
+    await chord(tester, .metaLeft, .keyK);
     expectOne(find.text('Add Source…'));
     expectNone(find.text('Duplicate Page'));
-    await key(tester, LogicalKeyboardKey.escape);
+    await key(tester, .escape);
 
     await typeInto(tester, title, 'L');
     expectNone(choices);
@@ -104,7 +104,7 @@ void main() {
     await typeInto(tester, title, '');
     expectOne(choices);
     expect(pages(), hasLength(2));
-    await key(tester, LogicalKeyboardKey.enter);
+    await key(tester, .enter);
     final line = find.byType(SectionEditor);
     expect(
       tester.getTopLeft(line).dy,
@@ -119,34 +119,34 @@ void main() {
       'chooses and esc goes back', (tester) async {
     await show(tester);
     await add(tester);
-    await key(tester, LogicalKeyboardKey.tab);
+    await key(tester, .tab);
     expect(onChoice('From template…'), isTrue);
-    await key(tester, LogicalKeyboardKey.arrowLeft);
+    await key(tester, .arrowLeft);
     expect(onChoice('Import Markdown…'), isTrue);
-    await key(tester, LogicalKeyboardKey.escape);
+    await key(tester, .escape);
     expect(inTitle(tester), isTrue);
-    await key(tester, LogicalKeyboardKey.tab);
+    await key(tester, .tab);
     expect(onChoice('Import Markdown…'), isTrue);
-    await key(tester, LogicalKeyboardKey.tab);
+    await key(tester, .tab);
     expect(FocusManager.instance.primaryFocus!.debugLabel, 'Section');
-    await chord(tester, LogicalKeyboardKey.shift, LogicalKeyboardKey.tab);
+    await chord(tester, .shift, .tab);
     expect(onChoice('Import Markdown…'), isTrue);
-    await key(tester, LogicalKeyboardKey.tab);
-    await key(tester, LogicalKeyboardKey.tab);
+    await key(tester, .tab);
+    await key(tester, .tab);
     expect(
       FocusManager.instance.primaryFocus!.debugLabel,
       isNot(anyOf('Section', startsWith('Start with'))),
     );
     await tap(tester, title);
-    await key(tester, LogicalKeyboardKey.tab);
-    await chord(tester, LogicalKeyboardKey.shift, LogicalKeyboardKey.tab);
+    await key(tester, .tab);
+    await chord(tester, .shift, .tab);
     expect(inTitle(tester), isTrue);
 
-    await key(tester, LogicalKeyboardKey.tab);
-    await key(tester, LogicalKeyboardKey.arrowRight);
-    await key(tester, LogicalKeyboardKey.arrowRight);
+    await key(tester, .tab);
+    await key(tester, .arrowRight);
+    await key(tester, .arrowRight);
     expect(onChoice('Table'), isTrue);
-    await key(tester, LogicalKeyboardKey.enter);
+    await key(tester, .enter);
     expect(kit.fake.applied.single.kind, BridgeMutationKind.createPage);
     expect(kit.fake.views[kit.workspace.open.value!.page], hasLength(1));
     expect(inTitle(tester), isTrue);
@@ -162,10 +162,10 @@ void main() {
     await tap(tester, find.text('Add Source'));
     await tap(tester, find.byKey(const Key('add file source')));
     expect(inTitle(tester), isTrue);
-    await key(tester, LogicalKeyboardKey.tab);
-    await key(tester, LogicalKeyboardKey.enter);
+    await key(tester, .tab);
+    await key(tester, .enter);
     expectOne(find.byType(TemplatePicker));
-    await key(tester, LogicalKeyboardKey.escape);
+    await key(tester, .escape);
     expectNone(find.byType(TemplatePicker));
     expect(inTitle(tester), isTrue);
     expectOne(choices);
@@ -231,11 +231,11 @@ void main() {
     tester,
   ) async {
     await kit.show(tester, const [TablePart([])]);
-    kit.workspace.open.value = OpenPage.table(kit.blockAt(0));
+    kit.workspace.open.value = .table(kit.blockAt(0));
     await tester.pumpAndSettle();
-    await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
-    await chord(tester, LogicalKeyboardKey.shiftLeft, LogicalKeyboardKey.keyN);
-    await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
+    await tester.sendKeyDownEvent(.metaLeft);
+    await chord(tester, .shiftLeft, .keyN);
+    await tester.sendKeyUpEvent(.metaLeft);
     await tester.pumpAndSettle();
     await typeInto(tester, title, 'Lisbon');
     expect(pages().last.title, 'Lisbon');
@@ -315,7 +315,7 @@ void main() {
     Color? shade() =>
         (tester.widget<Container>(fold(name)).decoration! as BoxDecoration)
             .color;
-    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    final mouse = await tester.createGesture(kind: .mouse);
     await mouse.addPointer(location: tester.getCenter(named(name)));
     await tester.pump();
     expect(shade(), isNull);
@@ -331,14 +331,14 @@ void main() {
     await tester.pump();
     expectOne(inSidebar('Trip'));
 
-    await key(tester, LogicalKeyboardKey.enter);
+    await key(tester, .enter);
     expectNone(inSidebar('Trip'));
-    await key(tester, LogicalKeyboardKey.enter);
-    await chord(tester, LogicalKeyboardKey.shift, LogicalKeyboardKey.f10);
+    await key(tester, .enter);
+    await chord(tester, .shift, .f10);
     expectOne(find.byKey(const Key('import markdown')));
-    await key(tester, LogicalKeyboardKey.escape);
-    await key(tester, LogicalKeyboardKey.tab);
-    await key(tester, LogicalKeyboardKey.enter);
+    await key(tester, .escape);
+    await key(tester, .tab);
+    await key(tester, .enter);
     expectOne(choices);
   });
 
@@ -356,13 +356,13 @@ void main() {
     expect(edited.selection.textInside(edited.text), name);
     expectOne(inSidebar('Trip'));
     await tester.enterText(field, 'Travel');
-    await key(tester, LogicalKeyboardKey.escape);
+    await key(tester, .escape);
     expect(stored(), name);
     expectOne(named(name));
 
-    await key(tester, LogicalKeyboardKey.f2);
+    await key(tester, .f2);
     await tester.enterText(field, 'Travel');
-    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.testTextInput.receiveAction(.done);
     await tester.pumpAndSettle();
     expect(stored(), 'Travel');
 
@@ -372,10 +372,10 @@ void main() {
     await tap(tester, title);
     expect(stored(), 'Work');
 
-    kit.fake.refuseKinds = {BridgeMutationKind.renameArea};
+    kit.fake.refuseKinds = {.renameArea};
     await tester.tap(named('Work'));
     await tester.pump(kDoubleTapTimeout);
-    await key(tester, LogicalKeyboardKey.f2);
+    await key(tester, .f2);
     await tester.enterText(field, 'Home');
     await tap(tester, title);
     expectOne(named('Work'));

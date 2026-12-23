@@ -11,8 +11,8 @@ import 'package:liquid/src/workspace/workspace_state.dart';
 import 'fake_backend.dart';
 import 'fake_workspace.dart';
 
-class _Folders extends ThreadFolders {
-  _Folders() : super('/threads');
+class _Folders() extends ThreadFolders {
+  this : super('/threads');
 
   @override
   Future<String> create() async => '/threads/new';
@@ -60,7 +60,7 @@ void main() {
   Future<String> page(WidgetTester tester, String title) async {
     final id = newId();
     await workspace.apply(
-      mutation(BridgeMutationKind.createPage, area: area, text: title, id: id),
+      mutation(.createPage, area: area, text: title, id: id),
     );
     await tester.pump();
     return id;
@@ -396,7 +396,7 @@ void main() {
     await tester.pump();
     expect(titles(), ['Plan', 'Notes', 'Fix login']);
 
-    await workspace.apply(mutation(BridgeMutationKind.deletePage, page: plan));
+    await workspace.apply(mutation(.deletePage, page: plan));
     await tester.pump();
     await tester.pump();
     expect(titles(), ['Notes', 'Fix login']);
@@ -481,8 +481,8 @@ void main() {
 
       gone(fake);
       fake
-        ..announce(const BridgeResource(kind: BridgeResourceKind.tables))
-        ..announce(const BridgeResource(kind: BridgeResourceKind.apps));
+        ..announce(const BridgeResource(kind: .tables))
+        ..announce(const BridgeResource(kind: .apps));
       await tester.pump();
       await tester.pump();
       expect(bar(), '[Plan]');

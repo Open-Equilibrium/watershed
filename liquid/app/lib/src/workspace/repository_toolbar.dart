@@ -32,7 +32,7 @@ List<FilterSection> filtersOf(BridgeSourceList kind, List<RepositoryRow> rows) {
   }
 
   return switch (kind) {
-    BridgeSourceList.pullRequests => const [
+    .pullRequests => const [
       (
         field: 'draft',
         title: 'Draft',
@@ -45,7 +45,7 @@ List<FilterSection> filtersOf(BridgeSourceList kind, List<RepositoryRow> rows) {
         choices: [('passing', 'Passing'), ('failing', 'Failing')],
       ),
     ],
-    BridgeSourceList.issues => [
+    .issues => [
       (
         field: 'state',
         title: 'State',
@@ -76,7 +76,7 @@ List<FilterSection> filtersOf(BridgeSourceList kind, List<RepositoryRow> rows) {
         ],
       ),
     ],
-    BridgeSourceList.branches => const [],
+    .branches => const [],
   };
 }
 
@@ -89,38 +89,22 @@ Map<String, String> chipsOf(
       section.field: values[section.field]!,
 };
 
-class RepositoryToolbar extends StatelessWidget {
-  const RepositoryToolbar({
-    super.key,
-    required this.kind,
-    required this.nouns,
-    required this.list,
-    required this.filters,
-    required this.values,
-    required this.columns,
-    required this.sort,
-    required this.hidden,
-    required this.onSearch,
-    required this.onFilter,
-    required this.onSort,
-    required this.onToggleColumn,
-    required this.onRefresh,
-  });
-
-  final BridgeSourceList kind;
-  final String nouns;
-  final RepositoryList? list;
-  final List<FilterSection> filters;
-  final Map<String, String> values;
-  final List<RepositoryColumn> columns;
-  final String? sort;
-  final Set<String> hidden;
-  final ValueChanged<String> onSearch;
-  final void Function(String field, String? value) onFilter;
-  final ValueChanged<String?> onSort;
-  final ValueChanged<String> onToggleColumn;
-  final VoidCallback onRefresh;
-
+class const RepositoryToolbar({
+  super.key,
+  required final BridgeSourceList kind,
+  required final String nouns,
+  required final RepositoryList? list,
+  required final List<FilterSection> filters,
+  required final Map<String, String> values,
+  required final List<RepositoryColumn> columns,
+  required final String? sort,
+  required final Set<String> hidden,
+  required final ValueChanged<String> onSearch,
+  required final void Function(String field, String? value) onFilter,
+  required final ValueChanged<String?> onSort,
+  required final ValueChanged<String> onToggleColumn,
+  required final VoidCallback onRefresh,
+}) extends StatelessWidget {
   String _labelOf(String field, String value) =>
       filters
           .where((section) => section.field == field)
@@ -137,14 +121,14 @@ class RepositoryToolbar extends StatelessWidget {
     final list = this.list;
     final chips = chipsOf(filters, values);
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      crossAxisAlignment: .stretch,
       children: [
         Padding(
-          padding: const EdgeInsets.all(WsMetrics.space4),
+          padding: const .all(WsMetrics.space4),
           child: Wrap(
             spacing: WsMetrics.space2,
             runSpacing: WsMetrics.space2,
-            crossAxisAlignment: WrapCrossAlignment.center,
+            crossAxisAlignment: .center,
             children: [
               SizedBox(
                 width: 220,
@@ -152,7 +136,7 @@ class RepositoryToolbar extends StatelessWidget {
                   key: const Key('repository search'),
                   onChanged: onSearch,
                   style: TextStyle(fontSize: WsMetrics.fsProse, color: ws.text),
-                  decoration: InputDecoration.collapsed(
+                  decoration: .collapsed(
                     hintText: 'Search $nouns…',
                     hintStyle: TextStyle(color: ws.textFaint),
                   ),
@@ -194,7 +178,7 @@ class RepositoryToolbar extends StatelessWidget {
                 ),
                 menu: (close) => queryMenu([
                   const MenuHeading('Sorts the loaded rows'),
-                  if (kind == BridgeSourceList.pullRequests)
+                  if (kind == .pullRequests)
                     for (final by in PullRequestSort.values)
                       if (by != PullRequestSort.updated)
                         queryChoice(
@@ -207,9 +191,7 @@ class RepositoryToolbar extends StatelessWidget {
                   queryChoice(
                     close,
                     LucideIcons.clock,
-                    kind == BridgeSourceList.branches
-                        ? 'Default order'
-                        : 'Recently updated',
+                    kind == .branches ? 'Default order' : 'Recently updated',
                     () => onSort(null),
                     checked: sort == null,
                   ),
@@ -258,7 +240,7 @@ class RepositoryToolbar extends StatelessWidget {
         ),
         if (chips.isNotEmpty)
           Padding(
-            padding: const EdgeInsets.fromLTRB(
+            padding: const .fromLTRB(
               WsMetrics.space4,
               0,
               WsMetrics.space4,

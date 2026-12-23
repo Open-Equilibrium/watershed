@@ -4,7 +4,7 @@ mod common;
 use common::{KEY, Replica, apply, create, edit, owner, page, section};
 use liquid_core::{
     AgentProfileId, AttachmentId, Created, Document, Error, Found, Mutation, Operation, Origin,
-    Purge, Request, SourceId, Store, Template, Write,
+    PageId, Purge, Request, SourceId, Store, Template, Write,
 };
 use liquid_storage::Sqlite;
 use rusqlite::Connection;
@@ -313,4 +313,15 @@ fn a_read_through_host_survives_a_reopen_until_it_is_cleared_or_its_source_is_re
     store().migrate(&[Write::Remove { document }]).unwrap();
     assert_eq!(store().read_through(&source).unwrap(), None);
     assert_eq!(store().source_path(&source).unwrap(), None);
+}
+
+#[test]
+fn the_history_of_more_documents_than_a_statement_takes_is_read() {
+    let mut db = create(&path());
+    let p = page(&mut db);
+    section(&mut db, &p);
+    let mut sql = db.into_store();
+    let gone = (0..40_000).map(|at| PageId::parse(&format!("{at:032x}")).unwrap());
+    let documents: Vec<Document> = gone.chain([p]).map(Document::Page).collect();
+    assert_eq!(sql.history_of(&documents, None, 10).unwrap().len(), 2);
 }

@@ -8,18 +8,10 @@ void main() {
       ..saveTo = (json) async => saved.add(json);
     histories
         .of('/work/acme')
-        .visit(
-          Uri.parse('http://localhost:5173/'),
-          'Acme',
-          DateTime.utc(2026, 12, 9),
-        );
+        .visit(Uri.parse('http://localhost:5173/'), 'Acme', .utc(2026, 12, 9));
     histories
         .of('/work/other')
-        .visit(
-          Uri.parse('https://example.com/'),
-          null,
-          DateTime.utc(2026, 12, 9, 1),
-        );
+        .visit(Uri.parse('https://example.com/'), null, .utc(2026, 12, 9, 1));
     expect(saved, hasLength(2));
 
     final again = BrowserHistories()..restore(saved.last);

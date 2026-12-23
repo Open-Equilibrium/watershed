@@ -32,7 +32,7 @@ extension _TableBlockQuery on _TableBlockState {
       return;
     }
     _edit(
-      BridgeMutationKind.setTabSort,
+      .setTabSort,
       (now) => copiedTab(now, sorts: change(_live(now.sorts, _sortField))),
     );
   }
@@ -50,7 +50,7 @@ extension _TableBlockQuery on _TableBlockState {
   );
 
   void _setFilter(int of, int at, BridgeFilter? filter) => _edit(
-    BridgeMutationKind.setTabFilter,
+    .setTabFilter,
     (now) => copiedTab(
       now,
       filters: changed(
@@ -62,17 +62,15 @@ extension _TableBlockQuery on _TableBlockState {
     ),
   );
 
-  void _setGroup(String? field) => _edit(
-    BridgeMutationKind.setTabGroup,
-    (now) => copiedTab(now, group: (field,)),
-  );
+  void _setGroup(String? field) =>
+      _edit(.setTabGroup, (now) => copiedTab(now, group: (field,)));
 
   void _setCard(
     BridgeDatabase database,
     String? excluded,
     String? field,
     bool on,
-  ) => _edit(BridgeMutationKind.setTabCards, (now) {
+  ) => _edit(.setTabCards, (now) {
     final shown = cardFieldsOf(now, database.fields, excluded);
     final cards = [
       for (final each in database.fields.skip(1))
@@ -82,17 +80,15 @@ extension _TableBlockQuery on _TableBlockState {
   });
 
   void _setWeek(bool week) =>
-      _edit(BridgeMutationKind.setTabWeek, (now) => copiedTab(now, week: week));
+      _edit(.setTabWeek, (now) => copiedTab(now, week: week));
 
   void _setGroupUnit(BridgeGroupUnit unit) => _edit(
-    BridgeMutationKind.setTabGroupUnit,
+    .setTabGroupUnit,
     (now) => unit == groupUnitOf(now) ? now : copiedTab(now, groupUnit: unit),
   );
 
-  void _setDate(String? field) => _edit(
-    BridgeMutationKind.setTabDate,
-    (now) => copiedTab(now, date: (field,)),
-  );
+  void _setDate(String? field) =>
+      _edit(.setTabDate, (now) => copiedTab(now, date: (field,)));
 
   bool _isField(String id) =>
       _database?.fields.any((field) => field.id == id) ?? false;
@@ -110,13 +106,11 @@ extension _TableBlockQuery on _TableBlockState {
   ];
 
   Widget _groupControl(BridgeDatabase database) {
-    final calendar = _tab.layout == BridgeLayout.calendar;
+    final calendar = _tab.layout == .calendar;
     final chosen = calendar ? _dateOf(database) : _groupOf(database);
     final eligible = [
       for (final field in database.fields)
-        if (calendar
-            ? field.kind == BridgeFieldKind.date
-            : groupable.contains(field.kind))
+        if (calendar ? field.kind == .date : groupable.contains(field.kind))
           field,
     ];
     return QueryAnchor(
@@ -129,7 +123,7 @@ extension _TableBlockQuery on _TableBlockState {
       ),
       menu: (close) => queryMenu([
         MenuHeading(calendar ? 'Date' : 'Group by'),
-        if (!calendar && _tab.layout == BridgeLayout.table)
+        if (!calendar && _tab.layout == .table)
           queryChoice(
             close,
             LucideIcons.x,
@@ -145,7 +139,7 @@ extension _TableBlockQuery on _TableBlockState {
             () => calendar ? _setDate(field.id) : _setGroup(field.id),
             checked: field.id == chosen?.id,
           ),
-        if (!calendar && chosen?.kind == BridgeFieldKind.date) ...[
+        if (!calendar && chosen?.kind == .date) ...[
           const MenuHeading('Dates by'),
           for (final unit in BridgeGroupUnit.values)
             queryChoice(
@@ -163,7 +157,7 @@ extension _TableBlockQuery on _TableBlockState {
   }
 
   Widget _cardsControl(BridgeDatabase database) {
-    final excluded = _tab.layout == BridgeLayout.calendar
+    final excluded = _tab.layout == .calendar
         ? _dateOf(database)?.id
         : _groupOf(database)?.id;
     final shown = cardFieldsOf(_tab, database.fields, excluded);
@@ -199,15 +193,10 @@ extension _TableBlockQuery on _TableBlockState {
 
     final filterable = [
       for (final field in database.fields)
-        if (field.kind != BridgeFieldKind.button &&
-            field.kind != BridgeFieldKind.agent)
-          field,
+        if (field.kind != .button && field.kind != .agent) field,
     ];
     return Padding(
-      padding: const EdgeInsets.only(
-        top: WsMetrics.space1,
-        bottom: WsMetrics.space2,
-      ),
+      padding: const .only(top: WsMetrics.space1, bottom: WsMetrics.space2),
       child: SizedBox(
         height: 28,
         child: Row(
@@ -217,7 +206,7 @@ extension _TableBlockQuery on _TableBlockState {
                 children: [
                   Flexible(child: _groupControl(database)),
                   const SizedBox(width: WsMetrics.space2),
-                  if (_tab.layout != BridgeLayout.calendar)
+                  if (_tab.layout != .calendar)
                     Flexible(
                       child: QueryAnchor(
                         anchor: (toggle, _) => SetupControl(
@@ -264,20 +253,22 @@ extension _TableBlockQuery on _TableBlockState {
                         filters: filters,
                         numbers: numbers,
                         locale: days,
+                        offersThisRow: (field) =>
+                            _state.offersThisRow(_page, field.link),
                         onSet: (at, filter) =>
                             _setFilter(filters.length, at, filter),
                         onClose: close,
                       ),
                     ),
                   ),
-                  if (_tab.layout != BridgeLayout.table) ...[
+                  if (_tab.layout != .table) ...[
                     const SizedBox(width: WsMetrics.space2),
                     Flexible(child: _cardsControl(database)),
                   ],
                 ],
               ),
             ),
-            if (_tab.layout == BridgeLayout.calendar)
+            if (_tab.layout == .calendar)
               _monthControls(days)
             else if (_searching)
               SizedBox(width: 200, child: _searchField(boxed: true))
@@ -306,17 +297,16 @@ extension _TableBlockQuery on _TableBlockState {
     final ws = context.ws;
     return Focus(
       onKeyEvent: (_, event) {
-        if (event is! KeyDownEvent ||
-            event.logicalKey != LogicalKeyboardKey.escape) {
-          return KeyEventResult.ignored;
+        if (event is! KeyDownEvent || event.logicalKey != .escape) {
+          return .ignored;
         }
         _clearSearch();
         if (!widget.fullPage) _update(() => _searching = false);
-        return KeyEventResult.handled;
+        return .handled;
       },
       child: Container(
         height: 28,
-        padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space3),
+        padding: const .symmetric(horizontal: WsMetrics.space3),
         decoration: roundedBox(null, border: ws.borderStrong),
         child: Row(
           children: [
@@ -335,7 +325,7 @@ extension _TableBlockQuery on _TableBlockState {
                   focusNode: _searchFocus,
                   onChanged: _searched,
                   style: compactStyle(ws.text),
-                  decoration: InputDecoration.collapsed(
+                  decoration: .collapsed(
                     hintText: 'Search',
                     hintStyle: TextStyle(color: ws.textFaint),
                   ),
@@ -351,15 +341,13 @@ extension _TableBlockQuery on _TableBlockState {
                       label: 'Clear search',
                       child: GestureDetector(
                         key: const Key('table search clear'),
-                        behavior: HitTestBehavior.opaque,
+                        behavior: .opaque,
                         onTap: () {
                           _clearSearch();
                           _searchFocus.requestFocus();
                         },
                         child: Padding(
-                          padding: const EdgeInsets.only(
-                            left: WsMetrics.space2,
-                          ),
+                          padding: const .only(left: WsMetrics.space2),
                           child: Icon(
                             LucideIcons.x,
                             size: 14,

@@ -54,7 +54,7 @@ BridgeAssign assignNewThread(
       root: project?.root ?? '',
       project: project?.name ?? '',
       model: choices.model ?? noModel,
-      permissions: BridgePermissions.supervised,
+      permissions: .supervised,
       role: access ? canEditRole : null,
       area: access ? area : null,
       askAccess: local && askAccess,
@@ -117,7 +117,7 @@ extension AssignChoices on RowAgents {
       ],
       providers: providers,
       favorites: await listed(host.favorites()),
-      model: session.modelToStart(providers),
+      model: session.startModel(providers),
     );
   }
 

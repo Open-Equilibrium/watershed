@@ -199,7 +199,7 @@ impl<S: Store> Workspace<S> {
             .find(|kept| kept.table == *table && kept.row == *row);
         let (thread, id) = match earlier {
             Some(kept) if !matches!(kept.state, StartState::Refused(_)) => {
-                let title = self.row_title(table, row)?;
+                let title = self.shown_title(table, row)?;
                 let busy = format!("“{title}” is already being assigned");
                 return Err(Error::Refused(busy));
             }
@@ -457,7 +457,7 @@ impl<S: Store> Workspace<S> {
         let Some(mut row) = row else {
             return Ok(None);
         };
-        let title = known(self.row_title(&row.table, &row.row))?;
+        let title = known(self.shown_title(&row.table, &row.row))?;
         Ok(title.map(|title| {
             row.title = on_one_line(&title, MAX_NAME);
             row

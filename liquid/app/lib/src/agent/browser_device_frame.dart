@@ -33,20 +33,13 @@ Offset deviceFrameOrigin(DeviceViewport viewport, Size panel, double slack) {
   );
 }
 
-class DeviceViewportFrame extends StatelessWidget {
-  const DeviceViewportFrame({
-    super.key,
-    required this.viewport,
-    required this.onChanged,
-    required this.scroll,
-    required this.child,
-  });
-
-  final DeviceViewport viewport;
-  final ValueChanged<DeviceViewport> onChanged;
-  final DeviceScroll scroll;
-  final Widget child;
-
+class const DeviceViewportFrame({
+  super.key,
+  required final DeviceViewport viewport,
+  required final ValueChanged<DeviceViewport> onChanged,
+  required final DeviceScroll scroll,
+  required final Widget child,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: scroll,
@@ -80,7 +73,7 @@ class DeviceViewportFrame extends StatelessWidget {
                 height: contentHeight,
                 child: SingleChildScrollView(
                   controller: scroll.horizontal,
-                  scrollDirection: Axis.horizontal,
+                  scrollDirection: .horizontal,
                   child: SizedBox(
                     width: contentWidth,
                     height: contentHeight,
@@ -104,7 +97,7 @@ class DeviceViewportFrame extends StatelessWidget {
             Positioned.fill(
               child: DeviceResizeHandles(
                 viewport: viewport,
-                drawn: Rect.fromLTWH(
+                drawn: .fromLTWH(
                   origin.dx - scroll.offset.dx,
                   origin.dy - scroll.offset.dy,
                   width,

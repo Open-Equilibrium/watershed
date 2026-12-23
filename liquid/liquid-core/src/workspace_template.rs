@@ -16,6 +16,9 @@ use crate::{AreaId, BlockId, BlockKind, Document, Error, Formula, PageId, ViewId
 
 impl<S: Store> Workspace<S> {
     pub(crate) fn template_of(&mut self, page: &PageId) -> Result<Option<PageId>, Error> {
+        if let Some(table) = self.table_of_row_page(page)? {
+            return self.table_template(&table);
+        }
         let area = self.area_of(page)?;
         let doc = self.doc(&Document::Area(area))?;
         let mut at = Some(page.clone());
@@ -149,6 +152,17 @@ impl<S: Store> Workspace<S> {
         }
     }
 
+    pub(crate) fn pages_of_template(&mut self, template: &PageId) -> Result<Vec<PageId>, Error> {
+        let area = self.area_of(template)?;
+        let mut pages = self.branch(&area, template)?;
+        for table in self.every_table()? {
+            if table.template.as_ref() == Some(template) {
+                pages.extend(self.written_row_pages(&table.id)?);
+            }
+        }
+        Ok(pages)
+    }
+
     pub(crate) fn brought(&mut self, template: &PageId) -> Result<Copied, Error> {
         if self.template_of(template)?.as_ref() != Some(template) {
             return Ok(Copied::default());
@@ -165,8 +179,7 @@ impl<S: Store> Workspace<S> {
             })
             .map(|entry| BlockId::stored(&entry.id))
             .collect();
-        let area = self.area_of(template)?;
-        let pages = self.branch(&area, template)?;
+        let pages = self.pages_of_template(template)?;
         let mut apps = Vec::new();
         for page in &pages {
             for view in self.views(page, 0, usize::MAX)? {
@@ -205,15 +218,17 @@ impl<S: Store> Workspace<S> {
             false => Threads::Kept,
         };
         let mut parts = self.read_definition(page, &own, threads, id)?;
-        let doc = self.doc(&Document::Area(area.clone()))?;
-        let entry = model::page(doc, page.as_str()).ok_or(Error::NotFound)?;
-        if doubled || !template {
-            parts.pages[0].title = format!("{} copy", entry.title);
-        }
         let beside = (doubled || !template).then_some(page);
+        let mut parent = None;
+        if beside.is_some() {
+            let doc = self.doc(&Document::Area(area.clone()))?;
+            let entry = model::page(doc, page.as_str()).ok_or(Error::NotFound)?;
+            parts.pages[0].title = format!("{} copy", entry.title);
+            parent = entry.parent;
+        }
         let spot = Spot::Page {
             area: &area,
-            parent: beside.and(entry.parent.as_ref()),
+            parent: parent.as_ref(),
             after: beside,
             template,
         };

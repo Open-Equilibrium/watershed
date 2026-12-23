@@ -7,8 +7,8 @@ import '../controls.dart';
 
 const closeConfirmWindow = Duration(seconds: 3);
 
-class ArmedAction extends ValueNotifier<String?> {
-  ArmedAction() : super(null);
+class ArmedAction() extends ValueNotifier<String?> {
+  this : super(null);
 
   Timer? _disarm;
   AppLifecycleListener? _blur;
@@ -26,8 +26,7 @@ class ArmedAction extends ValueNotifier<String?> {
   }
 
   bool _escape(KeyEvent event) {
-    if (event is KeyDownEvent &&
-        event.logicalKey == LogicalKeyboardKey.escape) {
+    if (event is KeyDownEvent && event.logicalKey == .escape) {
       release();
     }
     return false;
@@ -50,35 +49,23 @@ class ArmedAction extends ValueNotifier<String?> {
   }
 }
 
-class ActionButton extends StatefulWidget {
-  const ActionButton({
-    super.key,
-    required this.label,
-    required this.busy,
-    required this.run,
-    this.confirm,
-    this.icon,
-    this.color,
-    this.tooltip,
-    this.head,
-    this.disabledReason,
-  });
-
-  final String label;
-  final String? confirm;
-  final String busy;
-  final IconData? icon;
-  final Color? color;
-  final String? tooltip;
-  final String? head;
-  final String? disabledReason;
-  final Future<void> Function(String? head) run;
-
+class const ActionButton({
+  super.key,
+  required final String label,
+  required final String busy,
+  required final Future<void> Function(String? head) run,
+  final String? confirm,
+  final IconData? icon,
+  final Color? color,
+  final String? tooltip,
+  final String? head,
+  final String? disabledReason,
+}) extends StatefulWidget {
   @override
   State<ActionButton> createState() => _ActionButtonState();
 }
 
-class _ActionButtonState extends State<ActionButton> {
+class _ActionButtonState() extends State<ActionButton> {
   static const _action = 'action';
   final _armed = ArmedAction();
   bool _busy = false;

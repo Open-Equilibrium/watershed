@@ -20,34 +20,23 @@ import 'statistics_chart.dart';
 import 'session_menus.dart';
 import 'thread_marks.dart';
 import 'thread_menu.dart';
+import 'thread_provider.dart';
 import 'threads_menu.dart';
 import 'thread_word.dart';
 import 'ticking.dart';
 
-class ThreadCard extends StatelessWidget {
-  const ThreadCard({
-    super.key,
-    required this.state,
-    required this.listed,
-    required this.now,
-    required this.selected,
-    required this.onShow,
-    this.onMove,
-    this.marked = false,
-    this.excerpt,
-    this.selection,
-  });
-
-  final SessionState state;
-  final HostThread listed;
-  final DateTime now;
-  final bool selected;
-  final VoidCallback? onShow;
-  final void Function(HostThread listed)? onMove;
-  final bool marked;
-  final ({BridgeThreadMatch match, List<String> words})? excerpt;
-  final ThreadSelection? selection;
-
+class const ThreadCard({
+  super.key,
+  required final SessionState state,
+  required final HostThread listed,
+  required final DateTime now,
+  required final bool selected,
+  required final VoidCallback? onShow,
+  final void Function(HostThread listed)? onMove,
+  final bool marked = false,
+  final ({BridgeThreadMatch match, List<String> words})? excerpt,
+  final ThreadSelection? selection,
+}) extends StatelessWidget {
   BridgeThreadSummary get thread => listed.thread;
 
   static Widget _soft(bool tide, Widget child) =>
@@ -67,7 +56,12 @@ class ThreadCard extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ValueListenableBuilder(
+    valueListenable: state.hostNotices.providers,
+    builder: (context, _, _) => _card(context),
+  );
+
+  Widget _card(BuildContext context) {
     final ws = context.ws;
     final chosen = selection?.holds(listed) ?? false;
     final several = chosen && selection!.threads.length > 1;
@@ -120,14 +114,14 @@ class ThreadCard extends StatelessWidget {
               child: _soft(
                 tide,
                 Padding(
-                  padding: EdgeInsetsDirectional.fromSTEB(
+                  padding: .fromSTEB(
                     sideInset,
                     WsMetrics.space2,
                     sideInset,
                     WsMetrics.space2,
                   ),
                   child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                    crossAxisAlignment: .start,
                     children: [
                       Row(
                         children: [
@@ -135,20 +129,19 @@ class ThreadCard extends StatelessWidget {
                             child: Text(
                               project,
                               maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
+                              overflow: .ellipsis,
                               style: smallStyle(ws.textFaint),
                             ),
                           ),
                           Expanded(
                             child: Stack(
-                              alignment: Alignment.centerRight,
+                              alignment: .centerRight,
                               children: [
                                 Opacity(
                                   opacity: shown ? 0 : 1,
                                   child: Ticking(
                                     active:
-                                        threadWord(state, listed) ==
-                                        ThreadWord.working,
+                                        threadWord(state, listed) == .working,
                                     builder: (context) {
                                       final (text, color) = threadWordLabel(
                                         context,
@@ -159,7 +152,7 @@ class ThreadCard extends StatelessWidget {
                                       return Text(
                                         text,
                                         maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
+                                        overflow: .ellipsis,
                                         style: smallStyle(color),
                                       );
                                     },
@@ -178,7 +171,7 @@ class ThreadCard extends StatelessWidget {
                             child: Text(
                               thread.title,
                               maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
+                              overflow: .ellipsis,
                               style: tide
                                   ? const TextStyle(
                                       fontWeight: WsMetrics.fwSemibold,
@@ -192,12 +185,8 @@ class ThreadCard extends StatelessWidget {
                           ?_pullRequestBadge(context),
                           if (thread.placement.pinned)
                             _PinMark(
-                              onPressed: () => unawaited(
-                                state.changeThread(
-                                  listed,
-                                  BridgeThreadChange.unpin,
-                                ),
-                              ),
+                              onPressed: () =>
+                                  unawaited(state.changeThread(listed, .unpin)),
                             ),
                         ],
                       ),
@@ -214,7 +203,7 @@ class ThreadCard extends StatelessWidget {
                             child: Text(
                               state.hostNameOf(listed.address),
                               maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
+                              overflow: .ellipsis,
                               style: _small(ws),
                             ),
                           ),
@@ -224,13 +213,14 @@ class ThreadCard extends StatelessWidget {
                               child: Text(
                                 branch,
                                 maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
+                                overflow: .ellipsis,
                                 style: _small(ws),
                               ),
                             ),
                           ],
                           ...workMarks(context, thread.signals),
                           HostPressureMark(state: state, listed: listed),
+                          ThreadProviderMarks(state: state, listed: listed),
                         ],
                       ),
                     ],
@@ -253,16 +243,8 @@ class ThreadCard extends StatelessWidget {
   Widget? _pullRequestBadge(BuildContext context) {
     final ws = context.ws;
     final (icon, color, kind) = switch (thread.pullRequest?.state) {
-      BridgePullRequestState.open => (
-        LucideIcons.gitPullRequest,
-        ws.success,
-        'Open',
-      ),
-      BridgePullRequestState.draft => (
-        LucideIcons.gitPullRequestDraft,
-        ws.textFaint,
-        'Draft',
-      ),
+      .open => (LucideIcons.gitPullRequest, ws.success, 'Open'),
+      .draft => (LucideIcons.gitPullRequestDraft, ws.textFaint, 'Draft'),
       _ => (null, null, null),
     };
     if (icon == null || color == null) return null;
@@ -271,7 +253,7 @@ class ThreadCard extends StatelessWidget {
       label: '$kind pull request #$number',
       excludeSemantics: true,
       child: Row(
-        mainAxisSize: MainAxisSize.min,
+        mainAxisSize: .min,
         spacing: WsMetrics.space1,
         children: [
           Icon(icon, size: WsMetrics.iconSm, color: color),
@@ -298,6 +280,8 @@ class ThreadCard extends StatelessWidget {
           TextSpan(text: '\n$branch', style: faint),
         if (thread.worktree case final worktree?)
           TextSpan(text: '\n$worktree', style: faint),
+        for (final line in threadProviderLines(state, listed))
+          TextSpan(text: '\n$line', style: faint),
         if (thread.pullRequest case final pr?)
           TextSpan(text: '\n${_pullRequestLine(pr)}', style: faint),
         for (final issue in thread.issues ?? const <BridgeLinkedIssue>[])
@@ -311,11 +295,8 @@ class ThreadCard extends StatelessWidget {
   }
 }
 
-class _PinMark extends StatelessWidget {
-  const _PinMark({required this.onPressed});
-
-  final VoidCallback onPressed;
-
+class const _PinMark({required final VoidCallback onPressed})
+    extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
@@ -336,12 +317,10 @@ class _PinMark extends StatelessWidget {
   }
 }
 
-class _Excerpt extends StatelessWidget {
-  const _Excerpt({required this.match, required this.words});
-
-  final BridgeThreadMatch match;
-  final List<String> words;
-
+class const _Excerpt({
+  required final BridgeThreadMatch match,
+  required final List<String> words,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
@@ -366,7 +345,7 @@ class _Excerpt extends StatelessWidget {
         ],
       ),
       maxLines: 1,
-      overflow: TextOverflow.ellipsis,
+      overflow: .ellipsis,
       style: smallStyle(ws.textMuted),
     );
   }
@@ -375,24 +354,24 @@ class _Excerpt extends StatelessWidget {
 String _pullRequestLine(BridgeThreadPullRequest pr) => [
   'Pull request #${pr.number}',
   switch (pr.state) {
-    BridgePullRequestState.open => 'Open',
-    BridgePullRequestState.draft => 'Draft',
-    BridgePullRequestState.merged => 'Merged',
-    BridgePullRequestState.closed => 'Closed',
+    .open => 'Open',
+    .draft => 'Draft',
+    .merged => 'Merged',
+    .closed => 'Closed',
   },
   ?switch (pr.checks) {
-    BridgeChecksState.passing => 'Checks passing',
-    BridgeChecksState.failing => 'Checks failing',
-    BridgeChecksState.running => 'Checks running',
-    BridgeChecksState.none => null,
+    .passing => 'Checks passing',
+    .failing => 'Checks failing',
+    .running => 'Checks running',
+    .none => null,
   },
 ].join(' · ');
 
 (String, Color) statusLabel(BuildContext context, RunStatus status) {
   final ws = context.ws;
   return switch (status) {
-    RunStatus.idle => ('idle', ws.textFaint),
-    RunStatus.running => ('running', ws.accent),
-    RunStatus.waitingForYou => ('waiting', ws.warning),
+    .idle => ('idle', ws.textFaint),
+    .running => ('running', ws.accent),
+    .waitingForYou => ('waiting', ws.warning),
   };
 }

@@ -36,7 +36,7 @@ Widget? repositoryNoticeOf(
   final checkAgain = SecondaryButton(label: 'Check again', onPressed: onRetry);
   return switch (list.problem) {
     null => null,
-    RepositoryProblem.signedOut => notice(
+    .signedOut => notice(
       'GitHub is not signed in on $host. Sign in from a terminal there:',
       [
         SelectableText(
@@ -50,42 +50,36 @@ Widget? repositoryNoticeOf(
         checkAgain,
       ],
     ),
-    RepositoryProblem.unknownAuth => notice(
-      'Can’t tell if GitHub is signed in on $host.',
-      [checkAgain],
-    ),
-    RepositoryProblem.cliMissing => notice(
-      'Install the GitHub CLI (gh) on $host',
-      [checkAgain],
-    ),
-    RepositoryProblem.rateLimited => notice(
+    .unknownAuth => notice('Can’t tell if GitHub is signed in on $host.', [
+      checkAgain,
+    ]),
+    .cliMissing => notice('Install the GitHub CLI (gh) on $host', [checkAgain]),
+    .rateLimited => notice(
       'GitHub’s rate limit is reached on $host. Refresh is available again in a minute.',
     ),
-    RepositoryProblem.notFound => notice('Not found or no access', [
+    .notFound => notice('Not found or no access', [
       SecondaryButton(
         label: 'Change repository…',
         onPressed: onChangeRepository,
       ),
       SecondaryButton(label: 'Remove Source…', onPressed: onRemoveSource),
     ]),
-    RepositoryProblem.unreachable => notice('Can’t reach $host.', elsewhere),
-    RepositoryProblem.noCheckout => notice(
+    .unreachable => notice('Can’t reach $host.', elsewhere),
+    .noCheckout => notice(
       'No checkout here. No project on $host has this repository as a remote.',
       elsewhere,
     ),
-    RepositoryProblem.other => notice(
-      list.problemText ?? 'GitHub could not list the $nouns.',
-      [retry],
-    ),
+    .other => notice(list.problemText ?? 'GitHub could not list the $nouns.', [
+      retry,
+    ]),
   };
 }
 
-class NewRowsNotice extends StatelessWidget {
-  const NewRowsNotice({super.key, required this.text, required this.onShow});
-
-  final String text;
-  final VoidCallback onShow;
-
+class const NewRowsNotice({
+  super.key,
+  required final String text,
+  required final VoidCallback onShow,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
@@ -100,9 +94,9 @@ class NewRowsNotice extends StatelessWidget {
         child: InkWell(
           key: const Key('new rows'),
           onTap: onShow,
-          borderRadius: BorderRadius.circular(WsMetrics.radius),
+          borderRadius: .circular(WsMetrics.radius),
           child: Container(
-            padding: const EdgeInsets.symmetric(
+            padding: const .symmetric(
               horizontal: WsMetrics.space3,
               vertical: WsMetrics.space1,
             ),

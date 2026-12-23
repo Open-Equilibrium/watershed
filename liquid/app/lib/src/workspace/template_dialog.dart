@@ -75,27 +75,19 @@ Future<BridgeCopied?> _ask(
   ),
 );
 
-class TemplateDialog extends StatefulWidget {
-  const TemplateDialog({
-    super.key,
-    required this.state,
-    required this.page,
-    required this.title,
-    required this.choices,
-    required this.change,
-  });
-
-  final WorkspaceState state;
-  final String page;
-  final String title;
-  final BridgeTemplateChoices choices;
-  final bool change;
-
+class const TemplateDialog({
+  super.key,
+  required final WorkspaceState state,
+  required final String page,
+  required final String title,
+  required final BridgeTemplateChoices choices,
+  required final bool change,
+}) extends StatefulWidget {
   @override
   State<TemplateDialog> createState() => _TemplateDialogState();
 }
 
-class _TemplateDialogState extends State<TemplateDialog> {
+class _TemplateDialogState() extends State<TemplateDialog> {
   late final _own = {
     for (final part in widget.choices.parts)
       if (part.own) part.id,
@@ -159,10 +151,10 @@ class _TemplateDialogState extends State<TemplateDialog> {
           child: FloatingPanel(
             constraints: const BoxConstraints(maxWidth: 800),
             child: Material(
-              type: MaterialType.transparency,
+              type: .transparency,
               child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
+                mainAxisSize: .min,
+                crossAxisAlignment: .stretch,
                 children: [
                   DialogHeader(
                     title: Text(
@@ -170,16 +162,16 @@ class _TemplateDialogState extends State<TemplateDialog> {
                           ? 'Change the template “${widget.title}”'
                           : 'Save “${widget.title}” as a template',
                       maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
+                      overflow: .ellipsis,
                     ),
                     actions: const [],
                     onClose: _close,
                   ),
                   Flexible(
                     child: SingleChildScrollView(
-                      padding: const EdgeInsets.all(WsMetrics.space6),
+                      padding: const .all(WsMetrics.space6),
                       child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        crossAxisAlignment: .stretch,
                         spacing: WsMetrics.space4,
                         children: [
                           Text(
@@ -212,14 +204,14 @@ class _TemplateDialogState extends State<TemplateDialog> {
                     ),
                   ),
                   Padding(
-                    padding: const EdgeInsets.fromLTRB(
+                    padding: const .fromLTRB(
                       WsMetrics.space6,
                       0,
                       WsMetrics.space6,
                       WsMetrics.space6,
                     ),
                     child: Row(
-                      mainAxisAlignment: MainAxisAlignment.end,
+                      mainAxisAlignment: .end,
                       spacing: WsMetrics.space3,
                       children: [
                         SecondaryButton(label: 'Cancel', onPressed: _close),
@@ -255,8 +247,8 @@ class _TemplateDialogState extends State<TemplateDialog> {
             : '$elsewhere other Pages show it',
       _ when under == null => 'Only this Page shows it',
       BridgeTemplateChoice(own: false) when under.own =>
-        '${titled(under.name)} and other Tables link to it',
-      _ => '${titled(under.name)} link to it',
+        '${titled(under.name)} and other Tables use it',
+      _ => '${titled(under.name)} use it',
     };
   }
 
@@ -266,7 +258,7 @@ class _TemplateDialogState extends State<TemplateDialog> {
     return Container(
       key: ValueKey('part ${part.id}'),
       constraints: const BoxConstraints(minHeight: 52),
-      padding: const EdgeInsets.symmetric(vertical: WsMetrics.space2),
+      padding: const .symmetric(vertical: WsMetrics.space2),
       decoration: ruledBox(ws),
       child: Row(
         spacing: WsMetrics.space4,
@@ -288,12 +280,12 @@ class _TemplateDialogState extends State<TemplateDialog> {
                   ),
                   Expanded(
                     child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                      crossAxisAlignment: .start,
                       children: [
                         Text(
                           titled(part.name),
                           maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
+                          overflow: .ellipsis,
                           style: uiStyle(ws.text, WsMetrics.fwMedium),
                         ),
                         Text(_why(part), style: smallStyle(ws.textMuted)),
@@ -321,12 +313,12 @@ class _TemplateDialogState extends State<TemplateDialog> {
             child: switch ((own, part.rows)) {
               (false, _) => Text(
                 'Nothing is copied',
-                textAlign: TextAlign.end,
+                textAlign: .end,
                 style: compactStyle(ws.textFaint),
               ),
               (true, 0) => null,
               (true, final rows) => Align(
-                alignment: AlignmentDirectional.centerEnd,
+                alignment: .centerEnd,
                 child: _Tick(
                   key: ValueKey('rows ${part.id}'),
                   on: _rows.contains(part.id),
@@ -359,10 +351,10 @@ class _TemplateDialogState extends State<TemplateDialog> {
         TextSpan(text: text, style: uiStyle(ws.textMuted));
     return Container(
       key: const Key('brought automations'),
-      padding: const EdgeInsets.all(WsMetrics.space4),
+      padding: const .all(WsMetrics.space4),
       decoration: roundedBox(ws.subtle),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+        crossAxisAlignment: .stretch,
         spacing: WsMetrics.space2,
         children: [
           if (coming.isNotEmpty)
@@ -410,34 +402,27 @@ class _TemplateDialogState extends State<TemplateDialog> {
   }
 }
 
-class _Tick extends StatelessWidget {
-  const _Tick({
-    super.key,
-    required this.on,
-    required this.label,
-    required this.onTap,
-    this.detail,
-  });
-
-  final bool on;
-  final String label;
-  final String? detail;
-  final VoidCallback onTap;
-
+class const _Tick({
+  super.key,
+  required final bool on,
+  required final String label,
+  required final VoidCallback onTap,
+  final String? detail,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
     return MergeSemantics(
       child: InkWell(
-        borderRadius: BorderRadius.circular(WsMetrics.radius),
+        borderRadius: .circular(WsMetrics.radius),
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.symmetric(
+          padding: const .symmetric(
             horizontal: WsMetrics.space1,
             vertical: WsMetrics.space2,
           ),
           child: Row(
-            mainAxisSize: MainAxisSize.min,
+            mainAxisSize: .min,
             spacing: WsMetrics.space3,
             children: [
               CellCheckbox(checked: on),
@@ -454,7 +439,7 @@ class _Tick extends StatelessWidget {
                     ],
                   ),
                   maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
+                  overflow: .ellipsis,
                   style: compactStyle(ws.text),
                 ),
               ),

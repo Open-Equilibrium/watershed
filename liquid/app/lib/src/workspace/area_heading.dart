@@ -17,29 +17,20 @@ import '../theme/tokens.g.dart';
 import 'start_choices.dart';
 import 'workspace_general.dart' show storeAreaName;
 
-class AreaHeading extends StatefulWidget {
-  const AreaHeading({
-    super.key,
-    required this.area,
-    required this.adds,
-    required this.folded,
-    required this.onNewPage,
-    this.dropping = false,
-    this.underRow = false,
-  });
-
-  final BridgeArea area;
-  final AreaAdditions adds;
-  final bool folded;
-  final bool dropping;
-  final bool underRow;
-  final VoidCallback onNewPage;
-
+class const AreaHeading({
+  super.key,
+  required final BridgeArea area,
+  required final AreaAdditions adds,
+  required final bool folded,
+  required final VoidCallback onNewPage,
+  final bool dropping = false,
+  final bool underRow = false,
+}) extends StatefulWidget {
   @override
   State<AreaHeading> createState() => _AreaHeadingState();
 }
 
-class _AreaHeadingState extends State<AreaHeading> {
+class _AreaHeadingState() extends State<AreaHeading> {
   static const _reach = 4.0;
   static const _height = WsMetrics.lhSmall + 2 * _reach;
   static const _foldWidth = 24.0;
@@ -110,29 +101,27 @@ class _AreaHeadingState extends State<AreaHeading> {
 
   KeyEventResult _fieldKey(KeyEvent event) {
     if (event is! KeyDownEvent ||
-        event.logicalKey != LogicalKeyboardKey.escape ||
+        event.logicalKey != .escape ||
         !_name.value.composing.isCollapsed) {
-      return KeyEventResult.ignored;
+      return .ignored;
     }
     _finishByKey(keep: false);
-    return KeyEventResult.handled;
+    return .handled;
   }
 
   KeyEventResult _headingKey(KeyEvent event) {
-    if (event is! KeyDownEvent) return KeyEventResult.ignored;
+    if (event is! KeyDownEvent) return .ignored;
     final shift = HardwareKeyboard.instance.isShiftPressed;
     final VoidCallback? run = switch (event.logicalKey) {
-      LogicalKeyboardKey.enter ||
-      LogicalKeyboardKey.numpadEnter ||
-      LogicalKeyboardKey.space => _fold,
-      LogicalKeyboardKey.f2 => _rename,
-      LogicalKeyboardKey.f10 when shift => _menuBelow,
-      LogicalKeyboardKey.contextMenu => _menuBelow,
+      .enter || .numpadEnter || .space => _fold,
+      .f2 => _rename,
+      .f10 when shift => _menuBelow,
+      .contextMenu => _menuBelow,
       _ => null,
     };
-    if (run == null) return KeyEventResult.ignored;
+    if (run == null) return .ignored;
     run();
-    return KeyEventResult.handled;
+    return .handled;
   }
 
   void _menuBelow() {
@@ -154,7 +143,7 @@ class _AreaHeadingState extends State<AreaHeading> {
           key: const Key('new page'),
           icon: LucideIcons.filePlus,
           label: 'New Page',
-          trailing: keys(Keymap.of(context).label(Command.newPage)),
+          trailing: keys(Keymap.of(context).label(.newPage)),
           onTap: () => choose(() async => widget.onNewPage()),
         ),
         MenuRow(
@@ -195,22 +184,22 @@ class _AreaHeadingState extends State<AreaHeading> {
       onEnter: (_) => setState(() => _hovered = true),
       onExit: (_) => setState(() => _hovered = false),
       child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
+        behavior: .opaque,
         onSecondaryTapUp: _editing
             ? null
             : (details) => unawaited(_menu(details.globalPosition)),
         child: Padding(
-          padding: EdgeInsetsDirectional.fromSTEB(
+          padding: .fromSTEB(
             sideInset - _reach,
             (widget.underRow ? 10 : 14) - _reach,
             3,
             0,
           ),
           child: DecoratedBox(
-            position: DecorationPosition.foreground,
+            position: .foreground,
             decoration: BoxDecoration(
-              border: widget.dropping ? Border.all(color: ws.accent) : null,
-              borderRadius: BorderRadius.circular(WsMetrics.radius),
+              border: widget.dropping ? .all(color: ws.accent) : null,
+              borderRadius: .circular(WsMetrics.radius),
             ),
             child: SizedBox(
               height: _height,
@@ -259,7 +248,7 @@ class _AreaHeadingState extends State<AreaHeading> {
         child: FocusRing(
           shown: _focused,
           shape: const RoundedRectangleBorder(
-            borderRadius: BorderRadius.all(Radius.circular(WsMetrics.radius)),
+            borderRadius: .all(.circular(WsMetrics.radius)),
           ),
           child: LayoutBuilder(
             builder: (context, room) => Row(
@@ -270,7 +259,7 @@ class _AreaHeadingState extends State<AreaHeading> {
                   ),
                   child: GestureDetector(
                     key: Key('name $_shown'),
-                    behavior: HitTestBehavior.opaque,
+                    behavior: .opaque,
                     onTapDown: (_) => _heading.requestFocus(),
                     onDoubleTap: _rename,
                     child: Container(
@@ -281,11 +270,11 @@ class _AreaHeadingState extends State<AreaHeading> {
                       ),
                       child: Align(
                         widthFactor: 1,
-                        alignment: AlignmentDirectional.centerStart,
+                        alignment: .centerStart,
                         child: Text(
                           _shown,
                           maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
+                          overflow: .ellipsis,
                           style: _style(ws.textMuted),
                         ),
                       ),
@@ -306,16 +295,16 @@ class _AreaHeadingState extends State<AreaHeading> {
     onEnter: (_) => setState(() => _foldHovered = true),
     onExit: (_) => setState(() => _foldHovered = false),
     child: GestureDetector(
-      behavior: HitTestBehavior.opaque,
+      behavior: .opaque,
       onTap: _fold,
       child: Container(
         key: Key('fold $_shown'),
         height: _height,
-        alignment: AlignmentDirectional.centerStart,
+        alignment: .centerStart,
         padding: const EdgeInsetsDirectional.only(start: WsMetrics.space1 / 2),
         decoration: BoxDecoration(
           color: _foldHovered ? ws.hover : null,
-          borderRadius: BorderRadius.circular(WsMetrics.radius),
+          borderRadius: .circular(WsMetrics.radius),
         ),
         child: Icon(
           widget.folded ? LucideIcons.chevronRight : LucideIcons.chevronDown,
@@ -328,12 +317,12 @@ class _AreaHeadingState extends State<AreaHeading> {
 
   Widget _edited(WsPalette ws) => Container(
     margin: const EdgeInsetsDirectional.only(end: WsMetrics.space1),
-    alignment: AlignmentDirectional.centerStart,
-    padding: const EdgeInsets.symmetric(horizontal: _reach),
+    alignment: .centerStart,
+    padding: const .symmetric(horizontal: _reach),
     decoration: BoxDecoration(
       color: ws.card,
-      borderRadius: BorderRadius.circular(WsMetrics.radius),
-      border: Border.all(color: ws.focus, width: WsMetrics.focusWidth),
+      borderRadius: .circular(WsMetrics.radius),
+      border: .all(color: ws.focus, width: WsMetrics.focusWidth),
     ),
     child: TextField(
       key: const Key('area name'),
@@ -341,7 +330,7 @@ class _AreaHeadingState extends State<AreaHeading> {
       focusNode: _field,
       style: _style(ws.text),
       onSubmitted: (_) => _finishByKey(keep: true),
-      decoration: const InputDecoration.collapsed(hintText: 'Area name'),
+      decoration: const .collapsed(hintText: 'Area name'),
     ),
   );
 }

@@ -10,30 +10,27 @@ import '../session/session_state.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'chat_settings.dart';
 import 'model_options.dart';
+import 'side_thread_trigger.dart';
 import 'ticking.dart';
 
 extension on BridgeSubagent {
   bool get active => switch (state) {
-    BridgeSubagentState.queued ||
-    BridgeSubagentState.running ||
-    BridgeSubagentState.waiting => endedMs == null,
+    .queued || .running || .waiting => endedMs == null,
     _ => false,
   };
 
-  bool get failed => state == BridgeSubagentState.failed;
+  bool get failed => state == .failed;
 }
 
-class SubagentsPanel extends StatefulWidget {
-  const SubagentsPanel({super.key, required this.state});
-
-  final SessionState state;
-
+class const SubagentsPanel({super.key, required final SessionState state})
+    extends StatefulWidget {
   @override
   State<SubagentsPanel> createState() => _SubagentsPanelState();
 }
 
-class _SubagentsPanelState extends State<SubagentsPanel> {
+class _SubagentsPanelState() extends State<SubagentsPanel> {
   final _open = <String, bool>{};
   final _stopping = <String>{};
 
@@ -45,6 +42,21 @@ class _SubagentsPanelState extends State<SubagentsPanel> {
   }
 
   void _toggle(String key, bool open) => setState(() => _open[key] = !open);
+
+  ({String? title, VoidCallback? open})? _remote(BridgeSubagent row) {
+    final (environment, thread) = (row.placeEnvironment, row.placeThread);
+    if (environment == null || thread == null) return null;
+    final state = widget.state;
+    final host = state.hostIn(environment)?.host;
+    return (
+      title: host == null
+          ? null
+          : state.listedThread(thread, host)?.thread.title,
+      open: host == null
+          ? null
+          : () => unawaited(state.openSource(thread, environment: environment)),
+    );
+  }
 
   static List<BridgeSubagent> _below(List<BridgeSubagent> all, int at) => [
     ...all.skip(at + 1).takeWhile((row) => row.depth > all[at].depth),
@@ -69,7 +81,13 @@ class _SubagentsPanelState extends State<SubagentsPanel> {
           stopping: _stopping.contains(row.stop),
           onOpen: row.threadId == null
               ? null
-              : () => unawaited(widget.state.thread.openRelated(row.threadId!)),
+              : (intent) => unawaited(
+                  widget.state.thread.openRelated(
+                    row.threadId!,
+                    intent: intent,
+                  ),
+                ),
+          remote: _remote(row),
           onStop: row.stop == null ? null : () => unawaited(_stop(row.stop!)),
         ),
       );
@@ -138,14 +156,11 @@ class _SubagentsPanelState extends State<SubagentsPanel> {
         counted.where(test).length;
     final counts = {
       'working': count((row) => row.active),
-      'done': count((row) => row.state == BridgeSubagentState.done),
+      'done': count((row) => row.state == .done),
       'failed': count((row) => row.failed),
-      'stopped': count((row) => row.state == BridgeSubagentState.stopped),
+      'stopped': count((row) => row.state == .stopped),
       'idle': count(
-        (row) =>
-            !row.active &&
-            (row.state == BridgeSubagentState.idle ||
-                row.state == BridgeSubagentState.waiting),
+        (row) => !row.active && (row.state == .idle || row.state == .waiting),
       ),
     };
     return [
@@ -160,7 +175,11 @@ class _SubagentsPanelState extends State<SubagentsPanel> {
     final ws = context.ws;
     final thread = widget.state.thread;
     return ListenableBuilder(
-      listenable: Listenable.merge([thread.lineage, thread.providers]),
+      listenable: .merge([
+        thread.lineage,
+        thread.providers,
+        widget.state.recent,
+      ]),
       builder: (context, _) {
         final all = thread.lineage.value?.subagents;
         if (all == null || all.isEmpty) {
@@ -172,16 +191,16 @@ class _SubagentsPanelState extends State<SubagentsPanel> {
           );
         }
         return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+          crossAxisAlignment: .stretch,
           children: [
             Expanded(
               child: ListView(
-                padding: const EdgeInsets.all(WsMetrics.space2),
+                padding: const .all(WsMetrics.space2),
                 children: _rows(all),
               ),
             ),
             Container(
-              padding: const EdgeInsets.symmetric(
+              padding: const .symmetric(
                 horizontal: WsMetrics.space4,
                 vertical: WsMetrics.space2,
               ),
@@ -206,98 +225,67 @@ String? _elapsed(int? started, int? ended) {
   return formatWorkingDuration(until - started);
 }
 
-class _SubagentRow extends StatelessWidget {
-  const _SubagentRow({
-    super.key,
-    required this.row,
-    required this.model,
-    required this.open,
-    required this.onToggle,
-    required this.stopping,
-    required this.onOpen,
-    required this.onStop,
-  });
-
-  final BridgeSubagent row;
-  final String? model;
-  final bool? open;
-  final VoidCallback onToggle;
-  final bool stopping;
-  final VoidCallback? onOpen;
-  final VoidCallback? onStop;
-
-  String get _status => switch (row.ask) {
-    BridgeSubagentAsk.approval => 'Needs approval',
-    BridgeSubagentAsk.input => 'Needs input',
-    null when row.cached => 'Cached',
-    null => switch (row.state) {
-      BridgeSubagentState.queued => 'Queued',
-      BridgeSubagentState.running => 'Running',
-      BridgeSubagentState.waiting => 'Waiting',
-      BridgeSubagentState.done => 'Done',
-      BridgeSubagentState.failed => 'Failed',
-      BridgeSubagentState.stopped => 'Stopped',
-      BridgeSubagentState.idle => 'Idle',
-    },
-  };
-
-  Color _statusColor(WsPalette ws) => row.ask != null
-      ? ws.warning
-      : row.failed
-      ? ws.danger
-      : ws.textMuted;
-
-  Widget _trailing(WsPalette ws) => Ticking(
-    active: row.active && row.startedMs != null,
-    builder: (context) {
-      final elapsed = row.cached ? null : _elapsed(row.startedMs, row.endedMs);
-      final labelled =
-          row.active ||
-          row.failed ||
-          row.ask != null ||
-          row.state == BridgeSubagentState.waiting ||
-          elapsed == null;
-      return Text.rich(
-        TextSpan(
-          children: [
-            if (labelled)
-              TextSpan(
-                text: _status,
-                style: TextStyle(color: _statusColor(ws)),
-              ),
-            if (labelled && elapsed != null) const TextSpan(text: ' · '),
-            if (elapsed != null) TextSpan(text: elapsed),
-          ],
-        ),
-        style: smallStyle(ws.textMuted),
-      );
-    },
-  );
-
+class const _SubagentRow({
+  super.key,
+  required final BridgeSubagent row,
+  required final String? model,
+  required final bool? open,
+  required final VoidCallback onToggle,
+  required final bool stopping,
+  required final ValueChanged<SideThreadIntent>? onOpen,
+  required final ({String? title, VoidCallback? open})? remote,
+  required final VoidCallback? onStop,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
-    final ws = context.ws;
     final meta = [?model, ?row.branch, ?row.detail].join(' · ');
     final updated = row.active ? null : row.updatedMs;
     final toggle = open;
+    final title = remote?.title ?? row.title;
+    return SideThreadTrigger(
+      onOpen: onOpen,
+      builder: (context, beside) => _button(
+        context,
+        title,
+        meta,
+        updated,
+        toggle,
+        beside ?? remote?.open,
+      ),
+    );
+  }
+
+  Widget _button(
+    BuildContext context,
+    String title,
+    String meta,
+    int? updated,
+    bool? toggle,
+    VoidCallback? open,
+  ) {
+    final ws = context.ws;
     return ChromeButton(
-      label: '${row.title}, $_status',
-      tooltip: onOpen == null
-          ? null
-          : '${row.title}\nOpen subagent in this chat',
-      cursor: onOpen == null
+      label: '$title, ${SubagentStatus.of(row)}',
+      tooltip: remote == null
+          ? open == null
+                ? null
+                : '$title\nOpen subagent'
+          : open == null
+          ? '$title\nLiquid is not connected to ${row.place}.'
+          : '$title\nOpen on ${row.place}',
+      cursor: open == null
           ? SystemMouseCursors.basic
           : SystemMouseCursors.click,
-      onPressed: onOpen ?? () {},
+      onPressed: open ?? () {},
       builder: (context, hovered, focused) => Container(
-        padding: EdgeInsets.fromLTRB(
+        padding: .fromLTRB(
           _indent(row.depth),
           WsMetrics.space2,
           WsMetrics.space2,
           WsMetrics.space2,
         ),
         decoration: roundedBox(
-          (hovered || focused) && onOpen != null ? ws.hover : null,
+          (hovered || focused) && open != null ? ws.hover : null,
         ),
         child: Row(
           spacing: WsMetrics.space3,
@@ -309,7 +297,7 @@ class _SubagentRow extends StatelessWidget {
             ),
             Expanded(
               child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
+                crossAxisAlignment: .stretch,
                 children: [
                   Row(
                     spacing: WsMetrics.space2,
@@ -320,9 +308,9 @@ class _SubagentRow extends StatelessWidget {
                           children: [
                             Flexible(
                               child: Text(
-                                row.title,
+                                title,
                                 maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
+                                overflow: .ellipsis,
                                 style: compactStyle(
                                   ws.text,
                                   WsMetrics.fwMedium,
@@ -348,7 +336,7 @@ class _SubagentRow extends StatelessWidget {
                           ],
                         ),
                       ),
-                      _trailing(ws),
+                      SubagentStatus(row),
                     ],
                   ),
                   if (meta.isNotEmpty || updated != null)
@@ -359,7 +347,7 @@ class _SubagentRow extends StatelessWidget {
                           child: Text(
                             meta,
                             maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
+                            overflow: .ellipsis,
                             style: smallStyle(
                               row.failed ? ws.danger : ws.textMuted,
                             ),
@@ -367,7 +355,7 @@ class _SubagentRow extends StatelessWidget {
                         ),
                         if (updated != null)
                           Text(
-                            formatAgo(updated, DateTime.now()),
+                            formatAgo(updated, .now()),
                             style: smallStyle(ws.textFaint),
                           ),
                       ],
@@ -402,21 +390,13 @@ class _SubagentRow extends StatelessWidget {
   }
 }
 
-class _PhaseRow extends StatelessWidget {
-  const _PhaseRow({
-    required this.title,
-    required this.depth,
-    required this.members,
-    required this.open,
-    required this.onToggle,
-  });
-
-  final String title;
-  final int depth;
-  final List<BridgeSubagent> members;
-  final bool open;
-  final VoidCallback onToggle;
-
+class const _PhaseRow({
+  required final String title,
+  required final int depth,
+  required final List<BridgeSubagent> members,
+  required final bool open,
+  required final VoidCallback onToggle,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
@@ -430,7 +410,7 @@ class _PhaseRow extends StatelessWidget {
       onPressed: onToggle,
       builder: (context, hovered, focused) => Container(
         height: WsMetrics.rowMenu,
-        padding: EdgeInsets.only(left: _indent(depth), right: WsMetrics.space3),
+        padding: .only(left: _indent(depth), right: WsMetrics.space3),
         decoration: roundedBox(hovered || focused ? ws.hover : null),
         child: Row(
           spacing: WsMetrics.space2,
@@ -444,7 +424,7 @@ class _PhaseRow extends StatelessWidget {
               child: Text(
                 title,
                 maxLines: 1,
-                overflow: TextOverflow.ellipsis,
+                overflow: .ellipsis,
                 style: smallStyle(ws.textMuted),
               ),
             ),
@@ -466,4 +446,57 @@ class _PhaseRow extends StatelessWidget {
       ),
     );
   }
+}
+
+class const SubagentStatus(final BridgeSubagent row, {super.key})
+    extends StatelessWidget {
+  static String of(BridgeSubagent row) => switch (row.ask) {
+    .approval => 'Needs approval',
+    .input => 'Needs input',
+    null when row.cached => 'Cached',
+    null => switch (row.state) {
+      .queued => 'Queued',
+      .running => 'Running',
+      .waiting => 'Waiting',
+      .done => 'Done',
+      .failed => 'Failed',
+      .stopped => 'Stopped',
+      .idle => 'Idle',
+    },
+  };
+
+  Color _statusColor(WsPalette ws) => row.ask != null
+      ? ws.warning
+      : row.failed
+      ? ws.danger
+      : ws.textMuted;
+
+  @override
+  Widget build(BuildContext context) => Ticking(
+    active: row.active && row.startedMs != null,
+    builder: (context) {
+      final ws = context.ws;
+      final elapsed = row.cached ? null : _elapsed(row.startedMs, row.endedMs);
+      final labelled =
+          row.active ||
+          row.failed ||
+          row.ask != null ||
+          row.state == .waiting ||
+          elapsed == null;
+      return Text.rich(
+        TextSpan(
+          children: [
+            if (labelled)
+              TextSpan(
+                text: of(row),
+                style: TextStyle(color: _statusColor(ws)),
+              ),
+            if (labelled && elapsed != null) const TextSpan(text: ' · '),
+            if (elapsed != null) TextSpan(text: elapsed),
+          ],
+        ),
+        style: smallStyle(ws.textMuted),
+      );
+    },
+  );
 }

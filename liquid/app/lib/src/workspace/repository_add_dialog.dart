@@ -7,7 +7,6 @@ import '../after_build.dart';
 import '../controls.dart';
 import '../menu.dart';
 import '../rust/api/git.dart';
-import '../rust/api/github.dart';
 import '../session/github_remote.dart';
 import '../session/session_state.dart';
 import '../theme/icons.dart';
@@ -43,16 +42,15 @@ Future<void> showRepositoryAddDialog(
   model.dispose();
 }
 
-class RepositoryAddDialog extends StatefulWidget {
-  const RepositoryAddDialog({super.key, required this.model});
-
-  final RepositoryAddModel model;
-
+class const RepositoryAddDialog({
+  super.key,
+  required final RepositoryAddModel model,
+}) extends StatefulWidget {
   @override
   State<RepositoryAddDialog> createState() => _RepositoryAddDialogState();
 }
 
-class _RepositoryAddDialogState extends State<RepositoryAddDialog> {
+class _RepositoryAddDialogState() extends State<RepositoryAddDialog> {
   final _search = FocusNode(debugLabel: 'Repository search');
   final _rows = <String, FocusNode>{};
   final _folder = TextEditingController();
@@ -79,12 +77,12 @@ class _RepositoryAddDialogState extends State<RepositoryAddDialog> {
   }
 
   bool _isDown(KeyEvent event) =>
-      event is KeyDownEvent && event.logicalKey == LogicalKeyboardKey.arrowDown;
+      event is KeyDownEvent && event.logicalKey == .arrowDown;
 
   KeyEventResult _focusFirstRow() {
-    if (_order.isEmpty) return KeyEventResult.ignored;
+    if (_order.isEmpty) return .ignored;
     _nodeFor(_order.first).requestFocus();
-    return KeyEventResult.handled;
+    return .handled;
   }
 
   void _closeWhenDone() {
@@ -107,19 +105,19 @@ class _RepositoryAddDialogState extends State<RepositoryAddDialog> {
 
   KeyEventResult _rowKey(String id, KeyEvent event, VoidCallback toggle) {
     if (event is! KeyDownEvent && event is! KeyRepeatEvent) {
-      return KeyEventResult.ignored;
+      return .ignored;
     }
     final pressed = event.logicalKey;
-    if (pressed == LogicalKeyboardKey.space) {
+    if (pressed == .space) {
       toggle();
-    } else if (pressed == LogicalKeyboardKey.arrowDown) {
+    } else if (pressed == .arrowDown) {
       _move(id, 1);
-    } else if (pressed == LogicalKeyboardKey.arrowUp) {
+    } else if (pressed == .arrowUp) {
       _move(id, -1);
     } else {
-      return KeyEventResult.ignored;
+      return .ignored;
     }
-    return KeyEventResult.handled;
+    return .handled;
   }
 
   @override
@@ -155,7 +153,7 @@ class _RepositoryAddDialogState extends State<RepositoryAddDialog> {
             if (host != null) ..._status(context, model, host),
             Focus(
               onKeyEvent: (_, event) =>
-                  _isDown(event) ? _focusFirstRow() : KeyEventResult.ignored,
+                  _isDown(event) ? _focusFirstRow() : .ignored,
               child: TextField(
                 key: const Key('repository search'),
                 focusNode: _search,
@@ -171,7 +169,7 @@ class _RepositoryAddDialogState extends State<RepositoryAddDialog> {
                   ),
                   prefixIconConstraints: const BoxConstraints(minWidth: 28),
                   border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(WsMetrics.radius),
+                    borderRadius: .circular(WsMetrics.radius),
                   ),
                 ),
               ),
@@ -212,7 +210,7 @@ class _RepositoryAddDialogState extends State<RepositoryAddDialog> {
               ),
           ],
           child: Row(
-            mainAxisSize: MainAxisSize.min,
+            mainAxisSize: .min,
             children: [
               Icon(
                 LucideIcons.laptop,
@@ -236,8 +234,8 @@ class _RepositoryAddDialogState extends State<RepositoryAddDialog> {
   String _statusOf(RepositoryHost host) => host.signedIn
       ? 'Signed in to GitHub as ${host.status?.login ?? ''}'
       : switch (host.status?.state) {
-          BridgeGitHubState.signedOut => 'Not signed in to GitHub',
-          BridgeGitHubState.cliMissing => 'GitHub CLI is missing',
+          .signedOut => 'Not signed in to GitHub',
+          .cliMissing => 'GitHub CLI is missing',
           _ => 'Can’t tell if signed in',
         };
 
@@ -266,7 +264,7 @@ class _RepositoryAddDialogState extends State<RepositoryAddDialog> {
         WarningNotice('Can’t read ${host.name}: $problem', danger: true),
       if (fixes.isNotEmpty)
         Align(
-          alignment: AlignmentDirectional.centerStart,
+          alignment: .centerStart,
           child: Segments<RepositoryFix>(
             options: fixes,
             selected: model.fix!,
@@ -278,10 +276,9 @@ class _RepositoryAddDialogState extends State<RepositoryAddDialog> {
   }
 
   String _notSignedIn(RepositoryHost host) => switch (host.status?.state) {
-    BridgeGitHubState.signedOut =>
+    .signedOut =>
       'GitHub is not signed in on ${host.name}, so it can’t read repositories.',
-    BridgeGitHubState.cliMissing =>
-      'Install the GitHub CLI (gh) on ${host.name}',
+    .cliMissing => 'Install the GitHub CLI (gh) on ${host.name}',
     _ => 'Can’t tell if GitHub is signed in on ${host.name}.',
   };
 
@@ -381,14 +378,13 @@ class _RepositoryAddDialogState extends State<RepositoryAddDialog> {
   ) {
     final name = host?.name ?? 'this host';
     return switch (reason) {
-      BridgeReadProblem.notFound || BridgeReadProblem.noAccess =>
+      .notFound || .noAccess =>
         'Not found or no access${detail == null ? '' : ' · $detail'}',
-      BridgeReadProblem.rateLimited =>
-        'GitHub’s rate limit is reached. Try again later.',
-      BridgeReadProblem.signedOut => 'GitHub is not signed in on $name.',
-      BridgeReadProblem.cliMissing => 'Install the GitHub CLI (gh) on $name',
-      BridgeReadProblem.unreachable => 'Can’t reach $name.',
-      BridgeReadProblem.other => detail ?? 'GitHub could not look it up.',
+      .rateLimited => 'GitHub’s rate limit is reached. Try again later.',
+      .signedOut => 'GitHub is not signed in on $name.',
+      .cliMissing => 'Install the GitHub CLI (gh) on $name',
+      .unreachable => 'Can’t reach $name.',
+      .other => detail ?? 'GitHub could not look it up.',
     };
   }
 
@@ -422,7 +418,7 @@ class _RepositoryAddDialogState extends State<RepositoryAddDialog> {
   Widget _folderRow(BuildContext context, RepositoryAddModel model) {
     final ws = context.ws;
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      crossAxisAlignment: .stretch,
       spacing: WsMetrics.space2,
       children: [
         Row(
@@ -434,7 +430,7 @@ class _RepositoryAddDialogState extends State<RepositoryAddDialog> {
                 model.folder.isEmpty ? 'No folder yet' : model.folder,
                 key: const Key('clone folder'),
                 maxLines: 1,
-                overflow: TextOverflow.ellipsis,
+                overflow: .ellipsis,
                 style: uiStyle(ws.text),
               ),
             ),
@@ -460,32 +456,19 @@ class _RepositoryAddDialogState extends State<RepositoryAddDialog> {
   }
 }
 
-class _RepositoryOption extends StatelessWidget {
-  const _RepositoryOption({
-    super.key,
-    required this.focus,
-    required this.label,
-    required this.note,
-    required this.spoken,
-    required this.checked,
-    required this.disabled,
-    required this.busy,
-    required this.onTap,
-    required this.onKey,
-    this.error,
-  });
-
-  final FocusNode focus;
-  final String label;
-  final String note;
-  final String spoken;
-  final bool checked;
-  final bool disabled;
-  final bool busy;
-  final String? error;
-  final VoidCallback? onTap;
-  final KeyEventResult Function(KeyEvent event) onKey;
-
+class const _RepositoryOption({
+  super.key,
+  required final FocusNode focus,
+  required final String label,
+  required final String note,
+  required final String spoken,
+  required final bool checked,
+  required final bool disabled,
+  required final bool busy,
+  required final VoidCallback? onTap,
+  required final KeyEventResult Function(KeyEvent event) onKey,
+  final String? error,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
@@ -505,13 +488,13 @@ class _RepositoryOption extends StatelessWidget {
           child: InkWell(
             onTap: onTap,
             child: Container(
-              padding: const EdgeInsets.symmetric(
+              padding: const .symmetric(
                 horizontal: WsMetrics.space2,
                 vertical: WsMetrics.space2,
               ),
               decoration: roundedBox(focus.hasFocus ? ws.subtle : null),
               child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
+                crossAxisAlignment: .start,
                 children: [
                   Icon(
                     checked ? LucideIcons.squareCheck : LucideIcons.square,
@@ -527,18 +510,18 @@ class _RepositoryOption extends StatelessWidget {
                   const SizedBox(width: WsMetrics.space3),
                   Expanded(
                     child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                      crossAxisAlignment: .start,
                       children: [
                         Text(
                           label,
                           maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
+                          overflow: .ellipsis,
                           style: uiStyle(faint ? ws.textFaint : ws.text),
                         ),
                         Text(
                           note,
                           maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
+                          overflow: .ellipsis,
                           style: smallStyle(ws.textFaint),
                         ),
                         if (error case final error?)

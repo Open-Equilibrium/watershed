@@ -7,6 +7,7 @@ pub mod capabilities;
 pub mod capabilities_area;
 pub mod capability_sets;
 pub mod chart;
+pub mod command_output;
 pub mod conversation;
 pub mod database;
 pub mod details;

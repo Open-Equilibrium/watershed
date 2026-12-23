@@ -24,18 +24,13 @@ extension BlockInsertion on PageViews {
   );
 
   Future<void> insertTemplate(String template, String? after) => write(
-    mutation(
-      BridgeMutationKind.insertTemplate,
-      page: page,
-      after: after,
-      template: template,
-    ),
+    mutation(.insertTemplate, page: page, after: after, template: template),
     const [],
   );
 
   Future<void> addAppView(BridgeAppEntry app, String? after) => write(
     mutation(
-      BridgeMutationKind.addAppView,
+      .addAppView,
       page: page,
       after: after,
       block: app.id,
@@ -51,7 +46,7 @@ extension BlockInsertion on PageViews {
     String? id,
   }) => write(switch (picked) {
     (table: final table?, :final tabs) => mutation(
-      BridgeMutationKind.addTableView,
+      .addTableView,
       page: page,
       after: after,
       block: table.id,
@@ -59,7 +54,7 @@ extension BlockInsertion on PageViews {
       tabs: tabs,
     ),
     _ => mutation(
-      BridgeMutationKind.addDatabaseBlock,
+      .addDatabaseBlock,
       page: page,
       after: after,
       text: '',

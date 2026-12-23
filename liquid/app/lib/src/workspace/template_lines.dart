@@ -12,17 +12,16 @@ import 'page_views.dart';
 import 'template_dialog.dart';
 import 'workspace_state.dart';
 
-class PageLines extends StatefulWidget {
-  const PageLines({super.key, required this.views, required this.area});
-
-  final PageViews views;
-  final String area;
-
+class const PageLines({
+  super.key,
+  required final PageViews views,
+  required final String area,
+}) extends StatefulWidget {
   @override
   State<PageLines> createState() => _PageLinesState();
 }
 
-class _PageLinesState extends State<PageLines> {
+class _PageLinesState() extends State<PageLines> {
   var _shared = const <String>[];
   var _reads = 0;
 
@@ -77,17 +76,14 @@ class _PageLinesState extends State<PageLines> {
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: Listenable.merge([
-      _state.pages(widget.area),
-      _state.automations,
-    ]),
+    listenable: .merge([_state.pages(widget.area), _state.automations]),
     builder: (context, _) {
       final came = [
         for (final automation in _state.automations.value)
           if (automation.cameWith == _page) automation,
       ];
       return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+        crossAxisAlignment: .stretch,
         children: [
           if (_isTemplate) _template(context),
           if (came.isNotEmpty) _came(came),
@@ -144,47 +140,37 @@ class _PageLinesState extends State<PageLines> {
   );
 }
 
-class _PageLine extends StatelessWidget {
-  const _PageLine({
-    super.key,
-    required this.icon,
-    required this.text,
-    required this.actions,
-  });
-
-  final IconData icon;
-  final String text;
-  final List<Widget> actions;
-
+class const _PageLine({
+  super.key,
+  required final IconData icon,
+  required final String text,
+  required final List<Widget> actions,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
     return Container(
-      margin: const EdgeInsets.only(bottom: WsMetrics.space3),
-      padding: const EdgeInsets.symmetric(
+      margin: const .only(bottom: WsMetrics.space3),
+      padding: const .symmetric(
         horizontal: WsMetrics.space4,
         vertical: WsMetrics.space2,
       ),
       decoration: roundedBox(ws.subtle),
       child: Wrap(
-        alignment: WrapAlignment.spaceBetween,
-        crossAxisAlignment: WrapCrossAlignment.center,
+        alignment: .spaceBetween,
+        crossAxisAlignment: .center,
         spacing: WsMetrics.space4,
         runSpacing: WsMetrics.space2,
         children: [
           Row(
-            mainAxisSize: MainAxisSize.min,
+            mainAxisSize: .min,
             spacing: WsMetrics.space3,
             children: [
               Icon(icon, size: WsMetrics.iconMd, color: ws.textMuted),
               Flexible(child: Text(text, style: compactStyle(ws.textMuted))),
             ],
           ),
-          Row(
-            mainAxisSize: MainAxisSize.min,
-            spacing: WsMetrics.space2,
-            children: actions,
-          ),
+          Row(mainAxisSize: .min, spacing: WsMetrics.space2, children: actions),
         ],
       ),
     );

@@ -20,15 +20,13 @@ const newWorkspaceName = 'New Workspace';
 
 final _folder = RegExp(r'^Workspace(-[0-9a-f]{32})?$');
 
-class Workspaces extends ChangeNotifier {
-  Workspaces._(this.root, this._file, this._open, this._entries);
-
-  final String root;
-  final SettingsFile? _file;
-  final WorkspaceOpener _open;
-
-  List<WorkspaceEntry> _entries;
-  List<WorkspaceEntry> get entries => List.unmodifiable(_entries);
+class Workspaces._(
+  final String root,
+  final SettingsFile? _file,
+  final WorkspaceOpener _open,
+  var List<WorkspaceEntry> _entries,
+) extends ChangeNotifier {
+  List<WorkspaceEntry> get entries => .unmodifiable(_entries);
 
   int _at = 0;
   int get at => _at;

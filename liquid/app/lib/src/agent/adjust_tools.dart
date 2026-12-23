@@ -23,16 +23,13 @@ void showAdjustTools(BuildContext context, ThreadSession thread) => unawaited(
   ),
 );
 
-class _AdjustTools extends StatefulWidget {
-  const _AdjustTools({required this.thread});
-
-  final ThreadSession thread;
-
+class const _AdjustTools({required final ThreadSession thread})
+    extends StatefulWidget {
   @override
   State<_AdjustTools> createState() => _AdjustToolsState();
 }
 
-class _AdjustToolsState extends State<_AdjustTools> {
+class _AdjustToolsState() extends State<_AdjustTools> {
   final _reset = FocusNode(debugLabel: 'Reset');
 
   ThreadTools get _tools => widget.thread.tools;
@@ -47,12 +44,12 @@ class _AdjustToolsState extends State<_AdjustTools> {
 
   KeyEventResult _enter(FocusNode _, KeyEvent event) {
     if (event is! KeyDownEvent ||
-        event.logicalKey != LogicalKeyboardKey.enter ||
+        event.logicalKey != .enter ||
         _reset.hasFocus) {
-      return KeyEventResult.ignored;
+      return .ignored;
     }
     _close();
-    return KeyEventResult.handled;
+    return .handled;
   }
 
   @override
@@ -66,9 +63,9 @@ class _AdjustToolsState extends State<_AdjustTools> {
       child: FloatingPanel(
         constraints: const BoxConstraints(maxWidth: 560),
         child: Material(
-          type: MaterialType.transparency,
+          type: .transparency,
           child: ListenableBuilder(
-            listenable: Listenable.merge([
+            listenable: .merge([
               _tools,
               widget.thread.status,
               widget.thread.starting,
@@ -98,14 +95,14 @@ class _AdjustToolsState extends State<_AdjustTools> {
     final serverNames = _names(sets.servers, set?.servers, servers);
     final instructions = [
       for (final source in _tools.instructions)
-        if (source.origin == BridgeInstructionOrigin.everyAgent) source.name,
+        if (source.origin == .everyAgent) source.name,
     ];
     return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: .min,
+      crossAxisAlignment: .stretch,
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(
+          padding: const .fromLTRB(
             WsMetrics.space6,
             WsMetrics.space4,
             menuInset,
@@ -130,13 +127,13 @@ class _AdjustToolsState extends State<_AdjustTools> {
         ),
         Flexible(
           child: SingleChildScrollView(
-            padding: const EdgeInsets.symmetric(horizontal: _inset),
+            padding: const .symmetric(horizontal: _inset),
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+              crossAxisAlignment: .stretch,
               children: [
                 Container(
                   height: WsMetrics.sizeButton,
-                  padding: const EdgeInsets.only(left: menuInset),
+                  padding: const .only(left: menuInset),
                   child: Row(
                     spacing: menuInset,
                     children: [
@@ -207,7 +204,7 @@ class _AdjustToolsState extends State<_AdjustTools> {
           ),
         ),
         Padding(
-          padding: const EdgeInsets.fromLTRB(
+          padding: const .fromLTRB(
             WsMetrics.space6,
             WsMetrics.space4,
             WsMetrics.space5,
@@ -283,19 +280,10 @@ class _AdjustToolsState extends State<_AdjustTools> {
 
 const _inset = WsMetrics.space4;
 
-class _Heading extends StatelessWidget {
-  const _Heading(this.text);
-
-  final String text;
-
+class const _Heading(final String text) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(
-      menuInset,
-      WsMetrics.space3,
-      menuInset,
-      0,
-    ),
+    padding: const .fromLTRB(menuInset, WsMetrics.space3, menuInset, 0),
     child: Semantics(
       header: true,
       child: Text(

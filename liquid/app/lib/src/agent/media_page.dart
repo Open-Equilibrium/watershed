@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -34,10 +35,33 @@ const _types = {
   'woff2': 'font/woff2',
 };
 
+final _known = {
+  ..._types.values,
+  'audio/m4a',
+  'audio/mp3',
+  'audio/opus',
+  'audio/wave',
+  'audio/x-aiff',
+  'audio/x-flac',
+  'audio/x-m4a',
+  'audio/x-wav',
+  'video/x-m4v',
+};
+
+final _random = Random.secure();
+
 const maxFontBytes = 10 * 1024 * 1024;
 
 String? mediaPageType(String path) =>
     _types[path.substring(path.lastIndexOf('.') + 1).toLowerCase()];
+
+String? knownMediaType(String mimeType) {
+  final type = mimeType.split(';').first.trim().toLowerCase();
+  return _known.contains(type) ? type : null;
+}
+
+String _nonce() =>
+    base64UrlEncode([for (var at = 0; at < 18; at++) _random.nextInt(256)]);
 
 String mediaPageDocument(
   String type,
@@ -46,23 +70,26 @@ String mediaPageDocument(
   required String text,
   required bool dark,
 }) {
+  if (!_known.contains(type)) throw ArgumentError.value(type, 'type');
+  final nonce = _nonce();
   final data = 'data:$type;base64,${base64Encode(bytes)}';
   final kind = type.substring(0, type.indexOf('/'));
   final (policy, style, body) = kind == 'font'
       ? ("font-src data:; style-src 'unsafe-inline'", _fontStyle(data), _sample)
       : (
           "media-src data:; style-src 'unsafe-inline'; "
-              "script-src 'nonce-page'",
+              "script-src 'nonce-$nonce'",
           'html,body{height:100%}body{margin:0;padding:24px;'
               'box-sizing:border-box;display:flex;align-items:center;'
               'justify-content:center}audio{width:100%;max-width:576px}'
               'video{max-width:100%;max-height:100%}',
           '<$kind controls playsinline preload="metadata"></$kind>'
-              '<script nonce="page">'
+              '<script nonce="$nonce">'
               "const media=document.querySelector('$kind');"
               "media.addEventListener('error',()=>"
               '$sealedPageFailure.postMessage(""));'
-              "media.src='$data';</script>",
+              'media.src=${jsonEncode(data).replaceAll('<', r'\u003c')};'
+              '</script>',
         );
   return '<!doctype html><html><head><meta charset="utf-8">'
       '<meta http-equiv="Content-Security-Policy" '
@@ -88,23 +115,17 @@ final _sample = [
         'The quick brown fox jumps over the lazy dog.</p>',
 ].join();
 
-class MediaPage extends StatefulWidget {
-  const MediaPage({
-    super.key,
-    required this.name,
-    required this.type,
-    required this.bytes,
-  });
-
-  final String name;
-  final String type;
-  final Uint8List bytes;
-
+class const MediaPage({
+  super.key,
+  required final String name,
+  required final String type,
+  required final Uint8List bytes,
+}) extends StatefulWidget {
   @override
   State<MediaPage> createState() => _MediaPageState();
 }
 
-class _MediaPageState extends State<MediaPage> {
+class _MediaPageState() extends State<MediaPage> {
   var _failed = false;
   String? _document;
 
@@ -118,7 +139,7 @@ class _MediaPageState extends State<MediaPage> {
       widget.bytes,
       background: cssHex(ws.surface),
       text: cssHex(ws.text),
-      dark: Theme.of(context).brightness == Brightness.dark,
+      dark: Theme.of(context).brightness == .dark,
     );
   }
 
@@ -138,7 +159,7 @@ class _MediaPageState extends State<MediaPage> {
     if (_refusal case final refusal?) {
       return Center(
         child: Padding(
-          padding: const EdgeInsets.all(WsMetrics.space4),
+          padding: const .all(WsMetrics.space4),
           child: Text(refusal, style: TextStyle(color: context.ws.textMuted)),
         ),
       );

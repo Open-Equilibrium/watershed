@@ -11,6 +11,7 @@ import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'cell_values.dart';
 import 'card_layout.dart';
+import 'row_page_mark.dart';
 import 'table_data.dart';
 import 'table_cells.dart';
 import 'table_groups.dart';
@@ -33,30 +34,24 @@ String weekLabel(DateTime day, String locale) {
       '${DateFormat.MMMd(locale).format(end)}';
 }
 
-class CalendarLayout extends CardLayout {
-  const CalendarLayout({
-    super.key,
-    required super.data,
-    required super.tab,
-    required this.date,
-    required this.month,
-    required super.revision,
-    required this.onAddDate,
-    required super.inputs,
-    super.height,
-  });
-
-  final BridgeField? date;
+class const CalendarLayout({
+  super.key,
+  required super.data,
+  required super.tab,
+  required final BridgeField? date,
+  required final DateTime month,
+  required super.revision,
+  required final VoidCallback onAddDate,
+  required super.inputs,
+  super.height,
+}) extends CardLayout {
   @override
   BridgeField? get field => date;
-  final DateTime month;
-  final VoidCallback onAddDate;
-
   @override
   State<CalendarLayout> createState() => _CalendarLayoutState();
 }
 
-class _CalendarLayoutState extends CardLayoutState<CalendarLayout> {
+class _CalendarLayoutState() extends CardLayoutState<CalendarLayout> {
   Map<String, List<BridgeRow>> _days = const {};
   List<BridgeRow> _undated = const [];
   int _undatedCount = 0;
@@ -110,8 +105,9 @@ class _CalendarLayoutState extends CardLayoutState<CalendarLayout> {
     final data = widget.data;
     final tab = widget.tab;
     BridgeQuery within(BridgeFilter range, int limit) => query(
-      BridgeQueryKind.rows,
+      .rows,
       block: data.block,
+      page: data.onPage,
       limit: limit,
       sorts: tab.sorts,
       filters: tab.filters,
@@ -122,8 +118,8 @@ class _CalendarLayoutState extends CardLayoutState<CalendarLayout> {
         within(
           BridgeFilter(
             field: date.id,
-            matches: BridgeMatch.between,
-            value: textValue(BridgeCellKind.date, isoDay(_dayAt(0))),
+            matches: .between,
+            value: textValue(.date, isoDay(_dayAt(0))),
             until: isoDay(_dayAt(_weeks * 7 - 1)),
           ),
           _rowsRead,
@@ -131,7 +127,7 @@ class _CalendarLayoutState extends CardLayoutState<CalendarLayout> {
       );
       final undated = await data.read(
         within(
-          BridgeFilter(field: date.id, matches: BridgeMatch.empty),
+          BridgeFilter(field: date.id, matches: .empty),
           _listed == '' || openRow != null ? _rowsRead : 0,
         ),
       );
@@ -161,9 +157,7 @@ class _CalendarLayoutState extends CardLayoutState<CalendarLayout> {
   void _moveTo(BridgeRow row, String day) {
     final date = widget.date!;
     if (cellOf(row, date.id)?.text == day) return;
-    widget.data
-        .setCell(row.id, date.id, textValue(BridgeCellKind.date, day))
-        .ignore();
+    widget.data.setCell(row.id, date.id, textValue(.date, day)).ignore();
   }
 
   void _openList(String? day) {
@@ -182,43 +176,52 @@ class _CalendarLayoutState extends CardLayoutState<CalendarLayout> {
     ].where((text) => text.isNotEmpty).join(' · ');
   }
 
-  Widget _chip(BridgeRow row, {double? width}) {
+  Widget _chip(BridgeRow row, {bool listed = false}) {
     final ws = context.ws;
+    final text = _chipText(row);
     Widget face({bool lifted = false}) => Container(
-      width: width,
       height: 20,
-      margin: const EdgeInsets.only(top: 2),
-      padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space2),
-      alignment: Alignment.centerLeft,
+      margin: const .only(top: 2),
+      padding: const .symmetric(horizontal: WsMetrics.space2),
+      alignment: .centerLeft,
       decoration: BoxDecoration(
         color: ws.surface,
-        border: Border.all(color: ws.border),
-        borderRadius: BorderRadius.circular(WsMetrics.radius),
+        border: .all(color: ws.border),
+        borderRadius: .circular(WsMetrics.radius),
         boxShadow: lifted ? ws.shadow : null,
       ),
-      child: Text(
-        _chipText(row),
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: smallStyle(ws.text),
+      child: Row(
+        children: [
+          if (row.page) ...[
+            const ExcludeSemantics(child: RowPageMark(size: 12)),
+            const SizedBox(width: WsMetrics.space1),
+          ],
+          Expanded(
+            child: Text(
+              text,
+              semanticsLabel: spokenTitle(row, text),
+              maxLines: 1,
+              overflow: .ellipsis,
+              style: smallStyle(ws.text),
+            ),
+          ),
+        ],
       ),
     );
     return Draggable<BridgeRow>(
       data: row,
       feedback: Material(
         color: Colors.transparent,
-        child: SizedBox(width: width ?? 140, child: face(lifted: true)),
+        child: SizedBox(width: 140, child: face(lifted: true)),
       ),
       childWhenDragging: Opacity(opacity: 0.4, child: face()),
       child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
+        behavior: .opaque,
         onTap: () {
-          setState(() {
-            _listed = null;
-            openRow = row.id;
-          });
+          _listed = null;
+          showRow(row.id);
         },
-        child: face(),
+        child: focusable(row, face(), listed: listed),
       ),
     );
   }
@@ -239,7 +242,7 @@ class _CalendarLayoutState extends CardLayoutState<CalendarLayout> {
         keys: false,
         entries: [
           MenuHeading(title),
-          for (final row in rows) MenuWidget(_chip(row)),
+          for (final row in rows) MenuWidget(_chip(row, listed: true)),
         ],
       ),
       child: child,
@@ -251,17 +254,17 @@ class _CalendarLayoutState extends CardLayoutState<CalendarLayout> {
     final key = isoDay(day);
     final rows = _days[key] ?? const <BridgeRow>[];
     final inMonth = widget.tab.week || day.month == widget.month.month;
-    final today = key == isoDay(DateTime.now());
+    final today = key == isoDay(.now());
     final more = rows.length - _shownPerDay;
     final hovered = _hovered == key || touchFirst;
     Widget moreLabel = GestureDetector(
       onTap: () => _openList(key),
       child: Padding(
-        padding: const EdgeInsets.only(top: 2, left: WsMetrics.space1),
+        padding: const .only(top: 2, left: WsMetrics.space1),
         child: Text(
           '+${widget.data.numbers.format(more)} more',
           maxLines: 1,
-          overflow: TextOverflow.ellipsis,
+          overflow: .ellipsis,
           style: smallStyle(ws.textMuted),
         ),
       ),
@@ -282,7 +285,7 @@ class _CalendarLayoutState extends CardLayoutState<CalendarLayout> {
             key: Key('day $key'),
             width: width,
             height: _dayHeight,
-            padding: const EdgeInsets.all(WsMetrics.space1),
+            padding: const .all(WsMetrics.space1),
             decoration: BoxDecoration(
               color: offered.isNotEmpty
                   ? ws.accentSubtle
@@ -295,14 +298,14 @@ class _CalendarLayoutState extends CardLayoutState<CalendarLayout> {
               ),
             ),
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+              crossAxisAlignment: .stretch,
               children: [
                 SizedBox(
                   height: 20,
                   child: Row(
                     children: [
                       Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 5),
+                        padding: const .symmetric(horizontal: 5),
                         decoration: roundedBox(today ? ws.accent : null),
                         child: Text(
                           '${day.day}',
@@ -323,9 +326,8 @@ class _CalendarLayoutState extends CardLayoutState<CalendarLayout> {
                               'Add a row on ${DateFormat.MMMd().format(day)}',
                           child: GestureDetector(
                             key: Key('add on $key'),
-                            onTap: () => unawaited(
-                              addRow(textValue(BridgeCellKind.date, key)),
-                            ),
+                            onTap: () =>
+                                unawaited(addRow(textValue(.date, key))),
                             child: Icon(
                               LucideIcons.plus,
                               size: 14,
@@ -383,7 +385,7 @@ class _CalendarLayoutState extends CardLayoutState<CalendarLayout> {
             ),
         ];
         final grid = ClipRRect(
-          borderRadius: BorderRadius.circular(WsMetrics.radius),
+          borderRadius: .circular(WsMetrics.radius),
           child: Container(
             decoration: BoxDecoration(
               border: Border(
@@ -399,7 +401,7 @@ class _CalendarLayoutState extends CardLayoutState<CalendarLayout> {
                       Container(
                         width: width,
                         height: 26,
-                        alignment: Alignment.center,
+                        alignment: .center,
                         decoration: BoxDecoration(
                           color: ws.subtle,
                           border: Border(
@@ -427,7 +429,7 @@ class _CalendarLayoutState extends CardLayoutState<CalendarLayout> {
           ),
         );
         return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+          crossAxisAlignment: .stretch,
           children: [
             height == null
                 ? grid
@@ -438,7 +440,7 @@ class _CalendarLayoutState extends CardLayoutState<CalendarLayout> {
                   ),
             if (_undatedCount > 0 || _dated.count > _dated.shown)
               Padding(
-                padding: const EdgeInsets.only(top: WsMetrics.space2),
+                padding: const .only(top: WsMetrics.space2),
                 child: Row(
                   children: [
                     if (_undatedCount > 0) _withPopover(_undated, noDate),

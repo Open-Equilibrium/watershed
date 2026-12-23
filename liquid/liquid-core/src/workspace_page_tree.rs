@@ -41,38 +41,9 @@ impl<S: Store> Workspace<S> {
             .chain(sources.iter().map(|source| Target::Source(source.clone())))
             .collect();
         self.grants_left(&gone, &mut written)?;
-        let mut apps = Vec::new();
         for id in &pages {
-            let views = self.views(id, 0, usize::MAX)?;
-            let mut connections = Vec::new();
-            for view in &views {
-                match view.kind {
-                    BlockKind::Database => {
-                        self.table_view_removed(&view.block, &view.id, &mut written)?;
-                    }
-                    BlockKind::App => {
-                        let (touched, changed, last) = self.remove_view(id, &view.id)?;
-                        written.touched.extend(touched);
-                        written.changed.extend(changed);
-                        apps.extend(last);
-                    }
-                    _ => {
-                        connections.extend(connection::of_block(
-                            self.page_doc(id)?,
-                            id,
-                            &view.block,
-                        ));
-                    }
-                }
-            }
-            let (touched, changed) = connection::disconnect(self, connections)?;
-            written.touched.extend(touched);
-            written.changed.extend(changed);
             written.index.push(removed(Found::Page, id.as_str()));
-            written.index.extend(self.unindexed_page(id)?);
-        }
-        for app in &apps {
-            written.absorb(self.delete_app_tables(app)?);
+            self.leave_page(id, &mut written)?;
         }
         self.delete_template_automations(&pages, &mut written)?;
         for table in self.every_table()? {
@@ -88,6 +59,37 @@ impl<S: Store> Workspace<S> {
             }
         }
         Ok(written)
+    }
+
+    pub(crate) fn leave_page(&mut self, page: &PageId, written: &mut Written) -> Result<(), Error> {
+        let mut apps = Vec::new();
+        let mut connections = Vec::new();
+        for view in self.views(page, 0, usize::MAX)? {
+            match view.kind {
+                BlockKind::Database => {
+                    self.table_view_removed(&view.block, &view.id, written)?;
+                }
+                BlockKind::App => {
+                    let (touched, changed, last) = self.remove_view(page, &view.id)?;
+                    written.touched.extend(touched);
+                    written.changed.extend(changed);
+                    apps.extend(last);
+                }
+                _ => connections.extend(connection::of_block(
+                    self.page_doc(page)?,
+                    page,
+                    &view.block,
+                )),
+            }
+        }
+        let (touched, changed) = connection::disconnect(self, connections)?;
+        written.touched.extend(touched);
+        written.changed.extend(changed);
+        written.index.extend(self.unindexed_page(page)?);
+        for app in &apps {
+            written.absorb(self.delete_app_tables(app)?);
+        }
+        Ok(())
     }
 
     pub(crate) fn write_move_page(
@@ -151,6 +153,9 @@ impl<S: Store> Workspace<S> {
     }
 
     pub(crate) fn branch(&mut self, area: &AreaId, root: &PageId) -> Result<Vec<PageId>, Error> {
+        if self.table_of_row_page(root)?.is_some() {
+            return Ok(vec![root.clone()]);
+        }
         let doc = self.doc(&Document::Area(area.clone()))?;
         model::live(doc, PAGES, root.as_str()).ok_or(Error::NotFound)?;
         let entries = model::pages(doc);

@@ -15,6 +15,8 @@ String lastRun(BridgeLastRun? last) {
     if (last.added > 0) rows(last.added.toInt(), 'added'),
     if (last.pages > 0)
       'created ${last.pages} ${last.pages == 1 ? 'Page' : 'Pages'}',
+    if (last.kept > 0)
+      'left ${last.kept} ${last.kept == 1 ? 'Page' : 'Pages'} with text as it was',
     if (last.notified > 0)
       '${last.notified} ${last.notified == 1 ? 'notification' : 'notifications'}',
   ];
@@ -24,22 +26,19 @@ String lastRun(BridgeLastRun? last) {
   ].join(' · ');
 }
 
-class _Attention extends StatelessWidget {
-  const _Attention({required this.attention});
-
-  final BridgeAttention attention;
-
+class const _Attention({required final BridgeAttention attention})
+    extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final reason = switch (attention) {
-      BridgeAttention(kind: BridgeAttentionKind.tableDeleted, :final table) =>
+      BridgeAttention(kind: .tableDeleted, :final table) =>
         'Turned off: its Table “$table” was deleted. Choose another Table, '
             'then turn it on.',
-      BridgeAttention(kind: BridgeAttentionKind.templateDeleted, :final page) =>
+      BridgeAttention(kind: .templateDeleted, :final page) =>
         'Turned off: its template “$page” was deleted. Choose another '
             'template, then turn it on.',
       BridgeAttention(
-        kind: BridgeAttentionKind.optionRemoved,
+        kind: .optionRemoved,
         :final table,
         :final field,
         :final option,
@@ -56,16 +55,13 @@ class _Attention extends StatelessWidget {
   }
 }
 
-class _Facts extends StatelessWidget {
-  const _Facts({required this.facts});
-
-  final List<(String, Widget)> facts;
-
+class const _Facts({required final List<(String, Widget)> facts})
+    extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      crossAxisAlignment: .stretch,
       spacing: WsMetrics.space2,
       children: [
         for (final (label, value) in facts)
@@ -83,32 +79,25 @@ class _Facts extends StatelessWidget {
   }
 }
 
-class _Line extends StatelessWidget {
-  const _Line({
-    required this.keyword,
-    required this.children,
-    this.onRemove,
-    this.removeKey,
-  });
-
-  final String keyword;
-  final List<Widget> children;
-  final VoidCallback? onRemove;
-  final String? removeKey;
-
+class const _Line({
+  required final String keyword,
+  required final List<Widget> children,
+  final VoidCallback? onRemove,
+  final String? removeKey,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
     return DefaultTextStyle.merge(
       style: TextStyle(fontSize: WsMetrics.fsProse, color: ws.text),
       child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: .start,
         children: [
           SizedBox(
             width: 64,
             height: 30,
             child: Align(
-              alignment: Alignment.centerLeft,
+              alignment: .centerLeft,
               child: Text(
                 keyword,
                 style: TextStyle(
@@ -122,7 +111,7 @@ class _Line extends StatelessWidget {
             child: Wrap(
               spacing: WsMetrics.space2,
               runSpacing: WsMetrics.space2,
-              crossAxisAlignment: WrapCrossAlignment.center,
+              crossAxisAlignment: .center,
               children: [
                 ...children,
                 if (onRemove case final remove?)
@@ -130,7 +119,7 @@ class _Line extends StatelessWidget {
                     message: 'Remove',
                     child: InkWell(
                       key: Key(removeKey ?? 'remove'),
-                      borderRadius: BorderRadius.circular(WsMetrics.radius),
+                      borderRadius: .circular(WsMetrics.radius),
                       onTap: remove,
                       child: SizedBox.square(
                         dimension: 30,

@@ -1,7 +1,6 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/status_bar.dart';
 import 'package:liquid/src/rust/api/markdown.dart';
@@ -58,7 +57,7 @@ void main() {
       id: kit.fake.views[kit.page]!.last.id,
       block: kit.fake.views[kit.page]!.last.block,
       title: 'Old town route',
-      kind: BridgeBlockKind.whiteboard,
+      kind: .whiteboard,
       tabs: const [],
     );
     final folder = Directory('/exports');
@@ -81,7 +80,7 @@ void main() {
 
     await tester.tap(find.byKey(const Key('include subpages')));
     await settle(tester);
-    expectOne(find.textContaining('and its subpages'));
+    expectOne(find.textContaining('its subpages and the Pages of the rows'));
     await tester.tap(find.byKey(const Key('include subpages')));
     await settle(tester);
     await tester.tap(find.text('Export…'));
@@ -107,7 +106,7 @@ void main() {
         (BridgeTextStyle.numbered, 'b', 0),
       ])
         BridgePasted(
-          kind: BridgePastedKind.paragraph,
+          kind: .paragraph,
           paragraph: BridgeParagraph(
             id: '',
             style: style,
@@ -147,11 +146,11 @@ void main() {
 
     SectionMarkdown.read = (text, _) => [
       BridgePasted(
-        kind: BridgePastedKind.code,
+        kind: .code,
         paragraph: BridgeParagraph(
           indent: 0,
           id: '',
-          style: BridgeTextStyle.paragraph,
+          style: .paragraph,
           runs: const [],
         ),
         language: 'sh',
@@ -160,13 +159,13 @@ void main() {
     ];
     readClipboard = () async => const Pasted(text: '```sh\nmeta serve\n```');
     await place(tester, 0, (para: 2, offset: 4));
-    await tester.sendKeyDownEvent(LogicalKeyboardKey.meta);
-    await tester.sendKeyEvent(LogicalKeyboardKey.keyV);
-    await tester.sendKeyUpEvent(LogicalKeyboardKey.meta);
+    await tester.sendKeyDownEvent(.meta);
+    await tester.sendKeyEvent(.keyV);
+    await tester.sendKeyUpEvent(.meta);
     await settle(tester);
     expectOne(find.byType(CodeBlock));
     final code = kit.fake.views[kit.page]!
-        .firstWhere((view) => view.kind == BridgeBlockKind.code)
+        .firstWhere((view) => view.kind == .code)
         .block;
     expect(kit.texts, ['Plan', 'One', 'Days']);
     expect(kit.fake.texts[code], 'meta serve');
@@ -178,11 +177,11 @@ void main() {
     (tester) async {
       await kit.show(tester, const [TextPart('Plan\nIdeas')]);
       BridgePasted line(String text) => BridgePasted(
-        kind: BridgePastedKind.paragraph,
+        kind: .paragraph,
         paragraph: BridgeParagraph(
           indent: 0,
           id: '',
-          style: BridgeTextStyle.paragraph,
+          style: .paragraph,
           runs: [BridgeRun(text: text, marks: const [])],
         ),
         language: '',
@@ -191,11 +190,11 @@ void main() {
       SectionMarkdown.read = (text, _) => [
         line('Intro'),
         BridgePasted(
-          kind: BridgePastedKind.code,
+          kind: .code,
           paragraph: BridgeParagraph(
             indent: 0,
             id: '',
-            style: BridgeTextStyle.paragraph,
+            style: .paragraph,
             runs: const [],
           ),
           language: 'sh',
@@ -206,9 +205,9 @@ void main() {
       const pasted = 'Intro\n```sh\nls\n```\nOutro';
       readClipboard = () async => const Pasted(text: pasted);
       await place(tester, 0, (para: 0, offset: 2));
-      await tester.sendKeyDownEvent(LogicalKeyboardKey.meta);
-      await tester.sendKeyEvent(LogicalKeyboardKey.keyV);
-      await tester.sendKeyUpEvent(LogicalKeyboardKey.meta);
+      await tester.sendKeyDownEvent(.meta);
+      await tester.sendKeyEvent(.keyV);
+      await tester.sendKeyUpEvent(.meta);
       await settle(tester);
       expect(
         [for (final view in kit.fake.views[kit.page]!) view.kind],

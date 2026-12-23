@@ -10,6 +10,7 @@ mod from_liquid;
 mod later;
 mod leaving;
 mod own_tables;
+mod rows;
 
 use common::*;
 use liquid_core::{
@@ -50,6 +51,29 @@ fn copied(tables: &[(&BlockId, bool)], pages: bool) -> Copied {
             .collect(),
         apps: Vec::new(),
     }
+}
+
+fn show(w: &mut Workspace, page: &PageId, table: &BlockId) {
+    let show = AddTableView {
+        page: page.clone(),
+        after: None,
+        table: table.clone(),
+        title: String::new(),
+        tabs: Vec::new(),
+    };
+    apply(w, show).unwrap();
+}
+
+fn link_to(w: &mut Workspace, page: &PageId, to: &PageId) {
+    let (block, _) = section(w, page, None, "See there");
+    let mark = SectionEdit::Mark {
+        start: 1,
+        end: 4,
+        mark: TextMark::Link(format!("{PAGE_LINK}{to}")),
+    };
+    let edits = vec![mark];
+    let page = page.clone();
+    apply(w, EditSection { page, block, edits }).unwrap();
 }
 
 impl Board {

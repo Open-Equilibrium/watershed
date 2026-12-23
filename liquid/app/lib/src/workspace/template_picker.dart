@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../after_build.dart';
 import '../controls.dart';
@@ -34,25 +33,18 @@ Future<void> showTemplatePicker(
   ),
 );
 
-class TemplatePicker extends StatefulWidget {
-  const TemplatePicker({
-    super.key,
-    required this.state,
-    required this.area,
-    this.parent,
-    this.template,
-  });
-
-  final WorkspaceState state;
-  final String area;
-  final String? parent;
-  final String? template;
-
+class const TemplatePicker({
+  super.key,
+  required final WorkspaceState state,
+  required final String area,
+  final String? parent,
+  final String? template,
+}) extends StatefulWidget {
   @override
   State<TemplatePicker> createState() => _TemplatePickerState();
 }
 
-class _TemplatePickerState extends State<TemplatePicker> {
+class _TemplatePickerState() extends State<TemplatePicker> {
   final _search = FocusNode(debugLabel: 'Template search');
   final _previews = <String, Future<BridgeTemplatePreview>>{};
   late String _area = widget.area;
@@ -131,9 +123,9 @@ class _TemplatePickerState extends State<TemplatePicker> {
           child: FloatingPanel(
             constraints: const BoxConstraints(maxWidth: 920, maxHeight: 492),
             child: Material(
-              type: MaterialType.transparency,
+              type: .transparency,
               child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
+                crossAxisAlignment: .stretch,
                 children: [
                   DialogHeader(
                     title: const Text('New Page from template'),
@@ -142,7 +134,7 @@ class _TemplatePickerState extends State<TemplatePicker> {
                   ),
                   Expanded(
                     child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      crossAxisAlignment: .stretch,
                       children: [
                         Container(
                           width: 272,
@@ -181,16 +173,14 @@ class _TemplatePickerState extends State<TemplatePicker> {
     List<BridgeTemplateEntry> entries,
     BridgeTemplateEntry? chosen,
   ) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
+    crossAxisAlignment: .stretch,
     children: [
       Padding(
-        padding: const EdgeInsets.all(WsMetrics.space3),
+        padding: const .all(WsMetrics.space3),
         child: CallbackShortcuts(
           bindings: {
-            const SingleActivator(LogicalKeyboardKey.arrowDown): () =>
-                _move(entries, 1),
-            const SingleActivator(LogicalKeyboardKey.arrowUp): () =>
-                _move(entries, -1),
+            const SingleActivator(.arrowDown): () => _move(entries, 1),
+            const SingleActivator(.arrowUp): () => _move(entries, -1),
           },
           child: TextField(
             key: const Key('template search'),
@@ -208,7 +198,7 @@ class _TemplatePickerState extends State<TemplatePicker> {
               ),
               prefixIconConstraints: const BoxConstraints(minWidth: 28),
               border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(WsMetrics.radius),
+                borderRadius: .circular(WsMetrics.radius),
               ),
             ),
           ),
@@ -216,11 +206,11 @@ class _TemplatePickerState extends State<TemplatePicker> {
       ),
       Expanded(
         child: ListView(
-          padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space3),
+          padding: const .symmetric(horizontal: WsMetrics.space3),
           children: [
             for (final (name, entries) in groups) ...[
               Padding(
-                padding: const EdgeInsets.fromLTRB(
+                padding: const .fromLTRB(
                   WsMetrics.space3,
                   WsMetrics.space3,
                   WsMetrics.space3,
@@ -244,9 +234,9 @@ class _TemplatePickerState extends State<TemplatePicker> {
       ),
       if (_state.templates.removed.isNotEmpty)
         Padding(
-          padding: const EdgeInsets.all(WsMetrics.space3),
+          padding: const .all(WsMetrics.space3),
           child: Align(
-            alignment: AlignmentDirectional.centerStart,
+            alignment: .centerStart,
             child: GhostButton(
               key: const Key('show removed'),
               label: _removedShown ? 'Hide removed' : 'Show removed',
@@ -258,20 +248,20 @@ class _TemplatePickerState extends State<TemplatePicker> {
   );
 
   Widget _shown(WsPalette ws, BridgeTemplateEntry entry) => Padding(
-    padding: const EdgeInsets.fromLTRB(
+    padding: const .fromLTRB(
       WsMetrics.space7,
       WsMetrics.space5,
       WsMetrics.space7,
       WsMetrics.space5,
     ),
     child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      crossAxisAlignment: .stretch,
       spacing: WsMetrics.space3,
       children: [
         Text(
           titled(entry.title),
           maxLines: 2,
-          overflow: TextOverflow.ellipsis,
+          overflow: .ellipsis,
           style: TextStyle(
             color: ws.text,
             fontSize: WsMetrics.fsH2,
@@ -298,7 +288,7 @@ class _TemplatePickerState extends State<TemplatePicker> {
 
   Widget _actions(WsPalette ws, BridgeTemplateEntry entry) => entry.removed
       ? Align(
-          alignment: AlignmentDirectional.centerEnd,
+          alignment: .centerEnd,
           child: PrimaryButton(
             key: const Key('bring back template'),
             label: 'Bring back',
@@ -338,18 +328,12 @@ class _TemplatePickerState extends State<TemplatePicker> {
         );
 }
 
-class _Entry extends StatelessWidget {
-  const _Entry({
-    super.key,
-    required this.entry,
-    required this.chosen,
-    required this.onChoose,
-  });
-
-  final BridgeTemplateEntry entry;
-  final bool chosen;
-  final VoidCallback onChoose;
-
+class const _Entry({
+  super.key,
+  required final BridgeTemplateEntry entry,
+  required final bool chosen,
+  required final VoidCallback onChoose,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
@@ -357,11 +341,11 @@ class _Entry extends StatelessWidget {
       selected: chosen,
       button: true,
       child: InkWell(
-        borderRadius: BorderRadius.circular(WsMetrics.radius),
+        borderRadius: .circular(WsMetrics.radius),
         onTap: onChoose,
         child: Container(
           height: WsMetrics.rowMenu,
-          padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space3),
+          padding: const .symmetric(horizontal: WsMetrics.space3),
           decoration: roundedBox(chosen ? ws.glassHighlight : null),
           child: Row(
             spacing: WsMetrics.space3,
@@ -371,7 +355,7 @@ class _Entry extends StatelessWidget {
                 child: Text(
                   titled(entry.title),
                   maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+                  overflow: .ellipsis,
                   style: uiStyle(ws.text),
                 ),
               ),
@@ -383,11 +367,10 @@ class _Entry extends StatelessWidget {
   }
 }
 
-class _Preview extends StatelessWidget {
-  const _Preview({super.key, required this.preview});
-
-  final Future<BridgeTemplatePreview> preview;
-
+class const _Preview({
+  super.key,
+  required final Future<BridgeTemplatePreview> preview,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => FutureBuilder(
     future: preview,
@@ -403,7 +386,7 @@ class _Preview extends StatelessWidget {
       if (preview == null) return const LoadingRow();
       return SingleChildScrollView(
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+          crossAxisAlignment: .stretch,
           spacing: WsMetrics.space4,
           children: [
             if (preview.about.isNotEmpty)

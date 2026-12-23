@@ -1,11 +1,12 @@
 import 'dart:async';
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/private_text.dart';
 
-class FakePrivateText extends Fake implements LiquidPrivateText {
-  FakePrivateText([Map<String, List<int>>? files]) : files = files ?? {};
+class FakePrivateText([Map<String, List<int>>? files])
+    extends Fake
+    implements LiquidPrivateText {
+  this : files = files ?? {};
 
   final Map<String, List<int>> files;
   final aside = <String>[];
@@ -28,9 +29,7 @@ class FakePrivateText extends Fake implements LiquidPrivateText {
       return BridgePrivateText(setAside: await setAside(name: name));
     }
     final text = files[name];
-    return BridgePrivateText(
-      text: text == null ? null : Uint8List.fromList(text),
-    );
+    return BridgePrivateText(text: text == null ? null : .fromList(text));
   }
 
   @override

@@ -2,9 +2,8 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
-import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated_io.dart'
-    show ExternalLibrary;
 
 import 'src/agent/issue_views.dart';
 import 'src/agent/layout_settings.dart';
@@ -41,7 +40,7 @@ Future<void> main() async {
   unawaited(watchAccessibility());
   final stem = RustLib.kDefaultExternalLibraryLoaderConfig.stem;
   await RustLib.init(
-    externalLibrary: ExternalLibrary.open(
+    externalLibrary: .open(
       Platform.isMacOS
           ? '@executable_path/../Frameworks/$stem.framework/$stem'
           : 'lib$stem.so',
@@ -90,6 +89,8 @@ Future<void> main() async {
     unawaited(links.connect(host.address));
   }
   AppLifecycleListener(onResume: links.retryAll);
+  const MethodChannel('liquid/network')
+      .setMethodCallHandler((_) async => links.networkChanged());
   followIncomingLinks().ignore();
   final workspaces = await Workspaces.load(
     settings,

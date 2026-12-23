@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/shell.dart';
-import 'package:liquid/src/rust/api/events.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/settings/shortcuts_page.dart';
 import 'package:liquid/src/shortcuts/keymap.dart';
@@ -12,9 +11,9 @@ import 'fake_backend.dart';
 import 'focus_kit.dart';
 import 'fake_host.dart';
 
-const metaD = Keys(LogicalKeyboardKey.keyD, meta: true);
-const metaE = Keys(LogicalKeyboardKey.keyE, meta: true);
-const metaN = Keys(LogicalKeyboardKey.keyN, meta: true);
+const metaD = Keys(.keyD, meta: true);
+const metaE = Keys(.keyE, meta: true);
+const metaN = Keys(.keyN, meta: true);
 const replaceAsk = 'Replace the Custom profile?';
 const clearNew = 'Use anyway, clear New thread';
 
@@ -52,7 +51,7 @@ void main() {
   }
 
   Future<void> pressMeta(WidgetTester tester, LogicalKeyboardKey key) =>
-      press(tester, key, holding: LogicalKeyboardKey.metaLeft);
+      press(tester, key, holding: .metaLeft);
 
   Future<void> tapText(WidgetTester tester, String text) async {
     await tester.ensureVisible(find.text(text));
@@ -60,8 +59,7 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  Future<void> openSettings(WidgetTester tester) =>
-      pressMeta(tester, LogicalKeyboardKey.comma);
+  Future<void> openSettings(WidgetTester tester) => pressMeta(tester, .comma);
 
   Future<void> record(
     WidgetTester tester,
@@ -78,20 +76,20 @@ void main() {
     await tester.ensureVisible(diff);
     await tester.tap(diff);
     await tester.pumpAndSettle();
-    await pressMeta(tester, LogicalKeyboardKey.keyE);
+    await pressMeta(tester, .keyE);
   }
 
   testWidgets('keys another action in the area ask first', (tester) async {
-    await show(tester, ShortcutSettings.standard());
+    await show(tester, .standard());
     await openSettings(tester);
 
-    await record(tester, '⌘L', LogicalKeyboardKey.keyN);
+    await record(tester, '⌘L', .keyN);
     expectOne(find.textContaining('already runs'));
-    expect(shortcuts.value.changed(Command.focusInput), isFalse);
+    expect(shortcuts.value.changed(.focusInput), isFalse);
 
     await tapText(tester, clearNew);
-    expect(shortcuts.value.bindings(Command.focusInput), [metaN]);
-    expect(shortcuts.value.bindings(Command.newSession), isEmpty);
+    expect(shortcuts.value.bindings(.focusInput), [metaN]);
+    expect(shortcuts.value.bindings(.newSession), isEmpty);
 
     await tapText(tester, 'Reset all to defaults');
     expect(shortcuts.value, ShortcutSettings.standard());
@@ -100,29 +98,29 @@ void main() {
   testWidgets(
     'resetting a command whose keys another command took asks first',
     (tester) async {
-      await show(tester, ShortcutSettings.liquidKey());
+      await show(tester, .liquidKey());
       await openSettings(tester);
       await tapText(tester, '⇪D');
-      await press(tester, LogicalKeyboardKey.keyN, holding: liquidKey);
+      await press(tester, .keyN, holding: liquidKey);
       await tapText(tester, clearNew);
 
       await tapText(tester, 'Reset to ⇪N');
       expectOne(find.textContaining('already runs Diff'));
-      expect(shortcuts.value.bindings(Command.newSession), [
+      expect(shortcuts.value.bindings(.newSession), [
         metaN,
       ], reason: 'nothing changes before the user agrees');
 
       await tapText(tester, 'Use anyway, clear Diff');
-      expect(shortcuts.value.bindings(Command.newSession), [
-        const Keys(LogicalKeyboardKey.keyN, liquid: true),
+      expect(shortcuts.value.bindings(.newSession), [
+        const Keys(.keyN, liquid: true),
         metaN,
       ]);
-      expect(shortcuts.value.bindings(Command.diff), [metaD]);
+      expect(shortcuts.value.bindings(.diff), [metaD]);
     },
   );
 
   testWidgets('choosing a profile applies it at once', (tester) async {
-    await show(tester, ShortcutSettings.liquidKey());
+    await show(tester, .liquidKey());
     await openSettings(tester);
     expect(host.calls, [true], reason: 'a stored Liquid key is turned on');
 
@@ -139,7 +137,7 @@ void main() {
   });
 
   testWidgets('the Page group lists the Block shortcuts', (tester) async {
-    await show(tester, ShortcutSettings.standard());
+    await show(tester, .standard());
     await openSettings(tester);
 
     expectOne(find.text('Move the selected Block up'));
@@ -167,7 +165,7 @@ void main() {
       expectOne(find.text(asks));
       project.session.emit(
         event(
-          BridgeEventKind.requestOpened,
+          .requestOpened,
           901,
           request: questionsOf('q1', [questionOf('q1', 'Sure?')]),
         ),
@@ -180,9 +178,7 @@ void main() {
       );
       expect(store.saved, isNull, reason: 'nobody chose a profile');
 
-      project.session.emit(
-        event(BridgeEventKind.requestResolved, 900, requestId: 'q1'),
-      );
+      project.session.emit(event(.requestResolved, 900, requestId: 'q1'));
       await tester.pumpAndSettle();
       expectOne(find.text(asks));
       await tapText(tester, 'Use Liquid key');
@@ -195,7 +191,7 @@ void main() {
   group('a change that would replace a kept Custom profile', () {
     final kept = ShortcutSettings.liquidKey().change(
       Command.diff,
-      const Keys(LogicalKeyboardKey.keyE, liquid: true),
+      const Keys(.keyE, liquid: true),
     );
 
     for (final byKeyboard in [false, true]) {
@@ -206,14 +202,14 @@ void main() {
           await recordDiff(tester);
           expectOne(find.text(replaceAsk));
           if (byKeyboard) {
-            await press(tester, LogicalKeyboardKey.tab);
-            await press(tester, LogicalKeyboardKey.enter);
+            await press(tester, .tab);
+            await press(tester, .enter);
           } else {
             await tapText(tester, 'Replace Custom');
           }
           expect(shortcuts.value.profile, Profile.custom);
           expect(shortcuts.value.base, Profile.standard);
-          expect(shortcuts.value.bindings(Command.diff), [metaE]);
+          expect(shortcuts.value.bindings(.diff), [metaE]);
           expect(shortcuts.value.changes.length, 1);
         },
       );

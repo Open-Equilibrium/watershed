@@ -1,6 +1,7 @@
 use serde_json::{Value, json};
 
 use super::Thread;
+use super::record::run_at;
 use crate::t3::{Projection, millis};
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
@@ -66,6 +67,40 @@ pub enum SetupStatus {
     Skipped,
     Warning,
     Failed,
+}
+
+const PREPARING: &str = "Preparing workspace";
+const FAILED: &str = "workspace_preparation_failed";
+
+pub(super) fn is_setup(item: &Value) -> bool {
+    match item["type"].as_str() {
+        Some("command_execution") => item["input"] == PREPARING,
+        Some("run_interrupt_result") => item["status"] == "cancelled",
+        Some("error") => item["status"] == "cancelled" && item["failure"]["code"] == FAILED,
+        _ => false,
+    }
+}
+
+pub(super) fn stopped_setup(item: &Value) -> bool {
+    (item["type"] == "error" && item["status"] == "failed" && item["failure"]["code"] == FAILED)
+        || (item["type"] == "command_execution"
+            && item["status"] == "interrupted"
+            && item["input"] == PREPARING)
+}
+
+pub(super) fn retryable(projection: &Projection, run: &Value) -> bool {
+    let preparation = &run["workspacePreparation"];
+    let stopped_by = match run["status"].as_str() {
+        Some("failed") if !preparation.is_null() => "error",
+        Some("interrupted") if run["startedAt"].is_null() && preparation["type"] == "worktree" => {
+            "command_execution"
+        }
+        _ => return false,
+    };
+    projection
+        .turn_items
+        .iter()
+        .any(|item| item["runId"] == run["id"] && item["type"] == stopped_by && stopped_setup(item))
 }
 
 fn read<T: serde::de::DeserializeOwned>(value: &Value) -> Option<T> {
@@ -178,6 +213,17 @@ fn followed_up(projection: &Projection) -> Option<u64> {
 }
 
 impl Thread {
+    pub async fn retry_setup(&self, turn: u64) -> Result<(), String> {
+        let run = {
+            let state = self.state();
+            let run = run_at(&state.projection, turn)?;
+            retryable(&state.projection, run).then(|| run["id"].clone())
+        }
+        .ok_or_else(|| format!("Turn {turn} has no setup to retry."))?;
+        self.dispatch(json!({"type": "prepared-run.retry", "runId": run}))
+            .await
+    }
+
     pub async fn cancel_setup(&self) -> Result<bool, String> {
         let reply = self
             .client

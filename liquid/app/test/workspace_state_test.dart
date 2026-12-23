@@ -25,7 +25,7 @@ void main() {
           host: 'desk',
           thread: 'thread-scribe',
           profile: 'agent-scribe',
-          state: BridgeGrantState.requested,
+          state: .requested,
         ),
       ]
       ..agentWorkGate = Completer<void>();
@@ -57,10 +57,7 @@ void main() {
 
   test('a failed read shows until a read succeeds, a refused change until a change does', () async {
     final (fake, state, page) = await startedPage();
-    final pages = query(
-      BridgeQueryKind.pages,
-      area: state.areas.value.single.id,
-    );
+    final pages = query(.pages, area: state.areas.value.single.id);
 
     fake.refuseQueries = 'disk I/O error';
     await state.rename(page, 'A');
@@ -96,7 +93,7 @@ void main() {
     final (fake, state, first) = await startedPage();
     final area = state.open.value!.area;
     fake
-      ..gatedKinds = {BridgeMutationKind.createPage}
+      ..gatedKinds = {.createPage}
       ..gate = Completer<void>();
     state.newPage(area);
     final opened = state.open.value!.page;
@@ -117,10 +114,7 @@ void main() {
       await state.readPages(state.areas.value.single.id);
       final sent = <(NoticeLevel, String)>[];
       state.notify = (level, text, {undo, open}) => sent.add((level, text));
-      fake.refuseKinds = {
-        BridgeMutationKind.duplicatePage,
-        BridgeMutationKind.createPageFrom,
-      };
+      fake.refuseKinds = {.duplicatePage, .createPageFrom};
       await state.duplicatePage(page);
       final area = state.areas.value.single.id;
       await state.templates.make(

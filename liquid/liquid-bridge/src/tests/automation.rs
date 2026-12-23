@@ -24,6 +24,7 @@ pub(super) fn step(kind: BridgeStepKind) -> BridgeStep {
         template: None,
         area: None,
         parent: None,
+        row: false,
         assign: None,
     }
 }
@@ -62,6 +63,7 @@ fn an_automation_saved_as_read_keeps_its_linked_rows() {
         links: vec![BridgeLinkedRow {
             id: space.row(&trips),
             name: String::new(),
+            page: false,
         }],
         ..cell(BridgeCellKind::Links)
     };

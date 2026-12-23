@@ -82,6 +82,12 @@ pub(crate) struct TablePart {
     pub(crate) icon: String,
     pub(crate) app: Option<BlockId>,
     pub(crate) doc: AutoCommit,
+    pub(crate) pages: Vec<RowPart>,
+}
+
+pub(crate) struct RowPart {
+    pub(crate) row: RowId,
+    pub(crate) doc: AutoCommit,
 }
 
 pub(crate) struct AppPart {

@@ -1,6 +1,5 @@
 import 'package:flutter/widgets.dart';
 
-import '../../rust/api/source.dart';
 import '../../session/session_state.dart';
 import '../../theme/icons.dart';
 import '../../workspace/explorer.dart' show untitled;
@@ -12,9 +11,12 @@ import 'tab_place.dart';
 const _titleRunes = 200;
 
 @immutable
-class TabLabel {
-  const TabLabel(this.title, this.glyph, {this.icon = '', this.agent});
-
+class const TabLabel(
+  final String title,
+  final IconData glyph, {
+  final String icon = '',
+  final String? agent,
+}) {
   factory TabLabel.kept(TabPlace place, Map<String, Object?> kept) => TabLabel(
     switch (kept['name']) {
       final String name when name.isNotEmpty => name,
@@ -28,11 +30,6 @@ class TabLabel {
   );
 
   static const none = TabLabel('', LucideIcons.file);
-
-  final String title;
-  final IconData glyph;
-  final String icon;
-  final String? agent;
 
   Map<String, Object?> get kept => {
     'name': String.fromCharCodes(title.runes.take(_titleRunes)),
@@ -102,11 +99,17 @@ class TabLabel {
       if (open.inside.isNotEmpty) return fallback;
       return TabLabel(
         source.name,
-        sourceIcon(source.name, folder: source.kind == BridgeSourceKind.folder),
+        sourceIcon(source.name, folder: source.kind == .folder),
       );
     }
     if (workspace.unsaved.holds(open.page)) {
       return TabLabel('New Page', fallback.glyph);
+    }
+    if (open.rowOf != null) {
+      final place = workspace.rowPages[open.page];
+      return place == null
+          ? null
+          : TabLabel(titled(place.title), fallback.glyph);
     }
     final page = workspace.pages(open.area).value.byId(open.page);
     return page == null

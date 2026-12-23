@@ -1,7 +1,6 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/agent/sidebar.dart';
 
 import 'package:liquid/src/workspace/workspace_state.dart';
@@ -44,12 +43,7 @@ void main() {
     await named(tester, 'Trip');
     for (var at = 0; at < 2; at++) {
       await kit.workspace.apply(
-        mutation(
-          BridgeMutationKind.createPage,
-          area: area(),
-          parent: kit.page,
-          text: '',
-        ),
+        mutation(.createPage, area: area(), parent: kit.page, text: ''),
       );
     }
     await tester.pumpAndSettle();

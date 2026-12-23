@@ -15,10 +15,10 @@ import 'session_card_rows.dart';
 const _weekdayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
 String scheduleLabel(BridgeSchedule schedule) => switch (schedule.kind) {
-  BridgeScheduleKind.webhook => 'On webhook',
-  BridgeScheduleKind.once => 'Once, ${_onceLabel(schedule.runAt)}',
-  BridgeScheduleKind.interval => _everyLabel(schedule.everyMs ?? 0),
-  BridgeScheduleKind.fixedTime =>
+  .webhook => 'On webhook',
+  .once => 'Once, ${_onceLabel(schedule.runAt)}',
+  .interval => _everyLabel(schedule.everyMs ?? 0),
+  .fixedTime =>
     '${_daysLabel(schedule.weekdays)} at ${_timeLabel(schedule.timeOfDay)}',
 };
 
@@ -51,8 +51,12 @@ String automationLine(BridgeAutomation task, DateTime now) {
   final policy = task.blockedByPolicy;
   if (policy != null) return '$schedule · $policy';
   if (!task.enabled) return '$schedule · paused';
+  if (task.schedule.kind == .webhook) {
+    return '$schedule · listening';
+  }
   final next = task.nextRunMs;
-  return next == null ? schedule : '$schedule · next ${_nextRun(next, now)}';
+  return '$schedule · '
+      '${next == null ? 'not scheduled' : 'next ${_nextRun(next, now)}'}';
 }
 
 const deliveryChoices = [
@@ -80,20 +84,13 @@ String _nextRun(int ms, DateTime now) {
   return 'in ${(hours / 24).round()}d';
 }
 
-class AutomationsSection extends StatelessWidget {
-  const AutomationsSection({
-    super.key,
-    required this.state,
-    required this.tasks,
-    required this.divided,
-    this.onAdd,
-  });
-
-  final SessionState state;
-  final List<BridgeAutomation> tasks;
-  final bool divided;
-  final VoidCallback? onAdd;
-
+class const AutomationsSection({
+  super.key,
+  required final SessionState state,
+  required final List<BridgeAutomation> tasks,
+  required final bool divided,
+  final VoidCallback? onAdd,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => CardSection(
     divided: divided,
@@ -116,21 +113,19 @@ class AutomationsSection extends StatelessWidget {
   );
 }
 
-class _AutomationRow extends StatelessWidget {
-  const _AutomationRow({required this.state, required this.task});
-
-  final SessionState state;
-  final BridgeAutomation task;
-
+class const _AutomationRow({
+  required final SessionState state,
+  required final BridgeAutomation task,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
     final thread = state.thread;
-    final running = task.lastRun == BridgeRunStatus.running;
+    final running = task.lastRun == .running;
     return CardRow(
       children: [
         Stack(
-          clipBehavior: Clip.none,
+          clipBehavior: .none,
           children: [
             Icon(LucideIcons.calendarClock, size: 16, color: ws.textFaint),
             Positioned(
@@ -141,7 +136,7 @@ class _AutomationRow extends StatelessWidget {
                 height: 6,
                 decoration: BoxDecoration(
                   color: automationColor(ws, task.lastRun),
-                  shape: BoxShape.circle,
+                  shape: .circle,
                 ),
               ),
             ),
@@ -149,29 +144,29 @@ class _AutomationRow extends StatelessWidget {
         ),
         Flexible(
           child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: .min,
+            crossAxisAlignment: .start,
             children: [
               Row(
-                mainAxisSize: MainAxisSize.min,
+                mainAxisSize: .min,
                 spacing: WsMetrics.space2,
                 children: [
                   Flexible(
                     child: Text(
                       task.title,
                       maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
+                      overflow: .ellipsis,
                       style: const TextStyle(height: 1.2),
                     ),
                   ),
-                  if (task.lastRun == BridgeRunStatus.queued)
+                  if (task.lastRun == .queued)
                     Text('Queued', style: smallStyle(ws.accent)),
                 ],
               ),
               Text(
-                automationLine(task, DateTime.now()),
+                automationLine(task, .now()),
                 maxLines: 1,
-                overflow: TextOverflow.ellipsis,
+                overflow: .ellipsis,
                 style: TextStyle(
                   fontSize: WsMetrics.fsCaption,
                   fontWeight: WsMetrics.fwRegular,
@@ -184,7 +179,7 @@ class _AutomationRow extends StatelessWidget {
         ),
         if (task.delivery case final delivery?)
           MenuButton<BridgeDelivery>(
-            icon: delivery == BridgeDelivery.queue
+            icon: delivery == .queue
                 ? LucideIcons.listOrdered
                 : LucideIcons.cornerUpRight,
             tooltip: 'Delivery',
@@ -207,7 +202,7 @@ class _AutomationRow extends StatelessWidget {
                 ),
             ],
           ),
-        if (task.schedule.kind != BridgeScheduleKind.webhook)
+        if (task.schedule.kind != .webhook)
           LiquidIconButton(
             icon: LucideIcons.play,
             tooltip: 'Run now',
@@ -239,8 +234,8 @@ class _AutomationRow extends StatelessWidget {
 }
 
 Color automationColor(WsPalette ws, BridgeRunStatus status) => switch (status) {
-  BridgeRunStatus.never => ws.textFaint,
-  BridgeRunStatus.queued || BridgeRunStatus.running => ws.accent,
-  BridgeRunStatus.succeeded => ws.success,
-  BridgeRunStatus.failed => ws.danger,
+  .never => ws.textFaint,
+  .queued || .running => ws.accent,
+  .succeeded => ws.success,
+  .failed => ws.danger,
 };

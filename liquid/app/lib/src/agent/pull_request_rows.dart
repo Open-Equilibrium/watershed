@@ -31,12 +31,11 @@ Future<bool> confirmMerge(
       'This merges #${detail.number} with ${mergeMethodLabels[method] ?? method}.',
 );
 
-class PullRequestRows extends StatelessWidget {
-  const PullRequestRows({super.key, required this.state, required this.onOpen});
-
-  final SessionState state;
-  final VoidCallback onOpen;
-
+class const PullRequestRows({
+  super.key,
+  required final SessionState state,
+  required final VoidCallback onOpen,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ValueListenableBuilder<GitState>(
     valueListenable: state.thread.git,
@@ -58,27 +57,19 @@ class PullRequestRows extends StatelessWidget {
   );
 }
 
-class _PullRequestRow extends StatefulWidget {
-  const _PullRequestRow({
-    super.key,
-    required this.state,
-    required this.git,
-    required this.terms,
-    required this.pr,
-    required this.onOpen,
-  });
-
-  final SessionState state;
-  final GitState git;
-  final Terminology terms;
-  final BridgeBranchPullRequest pr;
-  final VoidCallback onOpen;
-
+class const _PullRequestRow({
+  super.key,
+  required final SessionState state,
+  required final GitState git,
+  required final Terminology terms,
+  required final BridgeBranchPullRequest pr,
+  required final VoidCallback onOpen,
+}) extends StatefulWidget {
   @override
   State<_PullRequestRow> createState() => _PullRequestRowState();
 }
 
-class _PullRequestRowState extends State<_PullRequestRow> {
+class _PullRequestRowState() extends State<_PullRequestRow> {
   bool _busy = false;
 
   void _open() {
@@ -202,7 +193,7 @@ class _PullRequestRowState extends State<_PullRequestRow> {
               child: Text(
                 '#${pr.number}: ${detail?.title ?? pr.title}',
                 maxLines: 1,
-                overflow: TextOverflow.ellipsis,
+                overflow: .ellipsis,
               ),
             ),
           ],
@@ -210,24 +201,24 @@ class _PullRequestRowState extends State<_PullRequestRow> {
       );
     }
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      crossAxisAlignment: .stretch,
       children: [
         Tooltip(
           message: tooltip,
           child: InkWell(
-            borderRadius: BorderRadius.circular(WsMetrics.radius),
+            borderRadius: .circular(WsMetrics.radius),
             hoverColor: ws.hover,
             highlightColor: Colors.transparent,
             splashColor: Colors.transparent,
             onTap: _open,
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(10, WsMetrics.space2, 10, 0),
+              padding: const .fromLTRB(10, WsMetrics.space2, 10, 0),
               child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
+                crossAxisAlignment: .start,
                 spacing: 10,
                 children: [
                   Padding(
-                    padding: const EdgeInsets.only(top: 2),
+                    padding: const .only(top: 2),
                     child: Icon(
                       presentation.icon,
                       size: 16,
@@ -238,7 +229,7 @@ class _PullRequestRowState extends State<_PullRequestRow> {
                     child: Text(
                       detail?.title ?? pr.title,
                       maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
+                      overflow: .ellipsis,
                       style: compactStyle(ws.text, WsMetrics.fwMedium),
                     ),
                   ),
@@ -248,7 +239,7 @@ class _PullRequestRowState extends State<_PullRequestRow> {
           ),
         ),
         Padding(
-          padding: const EdgeInsets.fromLTRB(36, 2, 10, WsMetrics.space2),
+          padding: const .fromLTRB(36, 2, 10, WsMetrics.space2),
           child: Row(
             spacing: 4,
             children: [
@@ -274,12 +265,10 @@ typedef _Trailing = ({
   VoidCallback run,
 });
 
-class _TrailingButton extends StatelessWidget {
-  const _TrailingButton({required this.action, required this.busy});
-
-  final _Trailing action;
-  final bool busy;
-
+class const _TrailingButton({
+  required final _Trailing action,
+  required final bool busy,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
@@ -287,10 +276,10 @@ class _TrailingButton extends StatelessWidget {
     return Tooltip(
       message: action.tooltip,
       child: InkWell(
-        borderRadius: BorderRadius.circular(WsMetrics.radius),
+        borderRadius: .circular(WsMetrics.radius),
         onTap: busy ? null : action.run,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space2),
+          padding: const .symmetric(horizontal: WsMetrics.space2),
           child: Text(
             busy ? action.pending : action.label,
             style: smallStyle(busy ? ws.textFaint : tone, WsMetrics.fwMedium),
@@ -301,12 +290,10 @@ class _TrailingButton extends StatelessWidget {
   }
 }
 
-class _ChecksBadge extends StatelessWidget {
-  const _ChecksBadge({required this.state, required this.detail});
-
-  final SessionState state;
-  final BridgePullRequestDetail detail;
-
+class const _ChecksBadge({
+  required final SessionState state,
+  required final BridgePullRequestDetail detail,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
@@ -336,10 +323,10 @@ class _ChecksBadge extends StatelessWidget {
         label: 'Open checks: ${detail.checksSummary}',
         excludeSemantics: true,
         child: InkWell(
-          borderRadius: BorderRadius.circular(WsMetrics.radius),
+          borderRadius: .circular(WsMetrics.radius),
           onTap: open,
           child: Row(
-            mainAxisSize: MainAxisSize.min,
+            mainAxisSize: .min,
             spacing: 4,
             children: [
               Icon(icon, size: 14, color: tone),
@@ -353,17 +340,15 @@ class _ChecksBadge extends StatelessWidget {
   }
 }
 
-class _ChecksBody extends StatefulWidget {
-  const _ChecksBody({required this.state, required this.detail});
-
-  final SessionState state;
-  final BridgePullRequestDetail detail;
-
+class const _ChecksBody({
+  required final SessionState state,
+  required final BridgePullRequestDetail detail,
+}) extends StatefulWidget {
   @override
   State<_ChecksBody> createState() => _ChecksBodyState();
 }
 
-class _ChecksBodyState extends State<_ChecksBody> {
+class _ChecksBodyState() extends State<_ChecksBody> {
   bool _showAll = false;
 
   @override
@@ -386,8 +371,8 @@ class _ChecksBodyState extends State<_ChecksBody> {
     return SizedBox(
       width: 360,
       child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: .min,
+        crossAxisAlignment: .start,
         children: [
           Text(
             rollupLabel(detail.checksState),
@@ -403,10 +388,10 @@ class _ChecksBodyState extends State<_ChecksBody> {
             PullRequestCheckRow(state: widget.state, check: check),
           if (collapsible)
             InkWell(
-              borderRadius: BorderRadius.circular(WsMetrics.radius),
+              borderRadius: .circular(WsMetrics.radius),
               onTap: () => setState(() => _showAll = !_showAll),
               child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: WsMetrics.space2),
+                padding: const .symmetric(vertical: WsMetrics.space2),
                 child: Text(
                   _showAll ? 'Show less' : 'Show all',
                   style: smallStyle(ws.accent, WsMetrics.fwMedium),

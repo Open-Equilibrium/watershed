@@ -3,9 +3,9 @@ use meta_harness_core::{
     Difference, Direction, GitHubRepository, GitHubRepositoryLookup, GitHubStatus, Handoff,
     HostNotices, HostPressure, HostSettingsPatch, IssueAbilities, IssueCandidates, IssueDetail,
     IssueRef, IssueSummary, LabelCandidate, LocalServer, MacMemory, PressureAgent, PressureKind,
-    PressureWarning, PullRequestStack, Reaction, Retention, ReviewComment, ReviewerCandidate,
-    RunStatus, Schedule, ScheduleKind, SettleAfter, SnoozeDay, SnoozePreset, StackHeads,
-    StackLayer, TerminalEvent, ThreadChange, UsageLimits, WorkflowChoice, WorkflowFile,
+    PressureWarning, ProviderLabel, PullRequestStack, Reaction, Retention, ReviewComment,
+    ReviewerCandidate, RunStatus, Schedule, ScheduleKind, SettleAfter, SnoozeDay, SnoozePreset,
+    StackHeads, StackLayer, TerminalEvent, ThreadChange, UsageLimits, WorkflowChoice, WorkflowFile,
     WorkflowProblem, WorkflowQuestion, WorkflowRunSummary,
 };
 
@@ -272,6 +272,10 @@ fn a_browser_view_takes_a_size_t3_can_hold_and_passes_frames_and_its_close_code(
     let pointer = serde_json::json!({"type": "pointer", "x": 4});
     let message = view_item(BrowserViewItem::Message(pointer.clone())).unwrap();
     assert_eq!(message.message, pointer.to_string());
+    let download =
+        serde_json::json!({"type": "download", "id": "d1", "fileName": "a\u{202e}b.pdf"});
+    let message = view_item(BrowserViewItem::Message(download)).unwrap();
+    assert!(message.message.contains("a<U+202E>b.pdf"));
     let closed = BrowserViewItem::Closed {
         code: 4404,
         reason: "gone".into(),
@@ -510,8 +514,16 @@ fn host_notices_keep_their_numbers_and_show_hidden_characters_written_out() {
             }],
         }),
         updates: Vec::new(),
+        providers: vec![ProviderLabel {
+            instance: "codex".to_owned(),
+            driver: "codex".to_owned(),
+            name: "Wo\u{200b}rk".to_owned(),
+            told_apart: true,
+            models: Vec::new(),
+        }],
     }
     .mirror();
+    assert_eq!(notices.providers[0].name, "Wo<U+200B>rk");
     let pressure = notices.pressure.expect("the pressure");
     assert_eq!(pressure.warnings[0].kind, BridgePressureKind::Io);
     assert_eq!(pressure.warnings[0].since_ms, Some(5));

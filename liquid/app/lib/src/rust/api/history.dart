@@ -8,7 +8,7 @@ import '../frb_generated.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 // These functions are ignored because they are not marked as `pub`: `version_at`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
 
 class BridgeActor {
   final BridgeActorKind kind;
@@ -216,6 +216,7 @@ class BridgePending {
   final BridgeActor actor;
   final String title;
   final List<String> pages;
+  final List<String> tables;
 
   const BridgePending({
     required this.action,
@@ -223,6 +224,7 @@ class BridgePending {
     required this.actor,
     required this.title,
     required this.pages,
+    this.tables = const [],
   });
 
   @override
@@ -231,7 +233,8 @@ class BridgePending {
       at.hashCode ^
       actor.hashCode ^
       title.hashCode ^
-      pages.hashCode;
+      pages.hashCode ^
+      tables.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -242,7 +245,8 @@ class BridgePending {
           at == other.at &&
           actor == other.actor &&
           title == other.title &&
-          pages == other.pages;
+          pages == other.pages &&
+          tables == other.tables;
 }
 
 class BridgeReverted {
@@ -333,6 +337,24 @@ class BridgeReviewMarks {
           runtimeType == other.runtimeType &&
           created == other.created &&
           marks == other.marks;
+}
+
+class BridgeRowVersion {
+  final bool text;
+  final bool fields;
+
+  const BridgeRowVersion({required this.text, required this.fields});
+
+  @override
+  int get hashCode => text.hashCode ^ fields.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeRowVersion &&
+          runtimeType == other.runtimeType &&
+          text == other.text &&
+          fields == other.fields;
 }
 
 class BridgeVersion {

@@ -53,6 +53,10 @@ impl Store for Replica {
         each!(self, store => store.history(before, limit))
     }
 
+    fn action(&mut self, id: &ActionId) -> Result<Option<Action>, Error> {
+        each!(self, store => store.action(id))
+    }
+
     fn reviews(&mut self) -> Result<Vec<Action>, Error> {
         each!(self, store => store.reviews())
     }

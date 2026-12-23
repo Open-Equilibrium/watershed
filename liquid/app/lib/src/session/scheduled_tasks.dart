@@ -9,11 +9,7 @@ import '../rust/api/scheduled_tasks.dart';
 import 'backend.dart';
 import 'session_state.dart';
 
-class HostTasks {
-  HostTasks(this.address, this.host);
-
-  final String? address;
-  final HostBackend host;
+class HostTasks(final String? address, final HostBackend host) {
   List<BridgeScheduledTask>? tasks;
   String? problem;
   StreamSubscription<Object?>? _heard;
@@ -36,18 +32,17 @@ class HostTasks {
   void _leave() => unawaited(_heard?.cancel());
 }
 
-class ScheduledTasks extends ChangeNotifier {
-  ScheduledTasks(this._state) {
+class ScheduledTasks(final SessionState _state) extends ChangeNotifier {
+  this {
     _hosts.addListener(_update);
     _update();
   }
 
-  final SessionState _state;
   final _followed = <HostTasks>[];
 
   late final _hosts = Listenable.merge([_state.recent, _state.hostProblems]);
 
-  List<HostTasks> get hosts => List.unmodifiable(_followed);
+  List<HostTasks> get hosts => .unmodifiable(_followed);
 
   List<String?> get unconnected => [
     for (final address in _state.hostAddresses)
@@ -94,6 +89,37 @@ class ScheduledTasks extends ChangeNotifier {
     final webhook = await on.host.editScheduledTask(id, edit);
     return BridgeAddedRoutine(id: id, webhook: webhook);
   }, 'update the scheduled task');
+
+  Future<BridgeAddedRoutine?> add(
+    HostTasks on,
+    String id,
+    BridgeTaskEdit task,
+  ) => _state.attempt(
+    () => on.host.addScheduledTask(
+      BridgeNewTask(
+        id: id,
+        title: task.title!,
+        prompt: task.prompt!,
+        schedule: task.schedule!,
+        delivery: task.delivery ?? .queue,
+        filters: task.filters ?? const [],
+        signature: task.signature,
+        setup: BridgeTaskSetup(
+          project: task.project!,
+          destination: task.destination!,
+          workspace: task.workspace!,
+          model: task.model!,
+          permissions: task.permissions!,
+        ),
+      ),
+    ),
+    'create the scheduled task',
+  );
+
+  Future<String?> renewWebhook(HostTasks on, String id) => _state.attempt(
+    () => on.host.renewTaskWebhook(id),
+    'rotate the webhook URL',
+  );
 
   Future<void> delete(HostTasks on, String id) =>
       _change(() => on.host.deleteScheduledTask(id));

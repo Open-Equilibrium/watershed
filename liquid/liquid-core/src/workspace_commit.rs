@@ -107,7 +107,10 @@ impl<S: Store> Workspace<S> {
             self.rollback();
             return Err(error);
         }
-        if let Err(error) = self.refuse_fixed(&mutation) {
+        if let Err(error) = self
+            .refuse_fixed(&mutation)
+            .and_then(|()| self.refuse_row_page(&mutation))
+        {
             self.rollback();
             return Err(error);
         }
@@ -134,12 +137,16 @@ impl<S: Store> Workspace<S> {
                 return Err(error);
             }
         }
-        written.touched.sort_by_key(Document::key);
-        written.touched.dedup();
         for (document, doc) in &written.new {
             self.docs
                 .insert(document.clone(), Loaded::new(doc.clone(), 0));
         }
+        if let Err(error) = self.mark_row_pages(&mut written) {
+            self.rollback();
+            return Err(error);
+        }
+        written.touched.sort_by_key(Document::key);
+        written.touched.dedup();
         if let Err(error) = self.stamp_app(&mutation, written.created.as_ref(), &id, &actor) {
             self.rollback();
             return Err(error);
@@ -259,6 +266,14 @@ impl<S: Store> Workspace<S> {
             };
             action.changes.push((document.clone(), hash));
             let document = document.clone();
+            if let Some(chunk) = loaded.begun.take() {
+                loaded.bytes += chunk.len();
+                loaded.chunks += 1;
+                writes.push(Write::Append {
+                    document: document.clone(),
+                    chunk,
+                });
+            }
             if loaded.chunks >= COMPACT_AFTER {
                 let snapshot = loaded.doc.save();
                 loaded.bytes = snapshot.len();

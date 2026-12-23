@@ -1045,7 +1045,33 @@ impl Mutation {
             | Self::DuplicateTable { page, .. }
             | Self::AddTableView { page, .. }
             | Self::RenameView { page, .. }
-            | Self::SetViewTable { page, .. } => Some(page),
+            | Self::SetViewTable { page, .. }
+            | Self::CreateApp { page, .. }
+            | Self::AddAppView { page, .. }
+            | Self::SetAppDraftFile { page, .. }
+            | Self::RemoveAppDraftFile { page, .. }
+            | Self::SetAppDraftConnection { page, .. }
+            | Self::RemoveAppDraftConnection { page, .. }
+            | Self::SetAppDraftCheck { page, .. }
+            | Self::SetAppDraftSummary { page, .. }
+            | Self::DiscardAppDraft { page, .. }
+            | Self::ApplyAppDraft { page, .. }
+            | Self::RestoreAppVersion { page, .. }
+            | Self::BindAppConnection { page, .. }
+            | Self::UnbindAppConnection { page, .. }
+            | Self::ProtectPage { page, .. }
+            | Self::UnprotectPage { page } => Some(page),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn row(&self) -> Option<(&BlockId, &RowId)> {
+        match self {
+            Self::SetCell { block, row, .. }
+            | Self::SetCells { block, row, .. }
+            | Self::SetFirstCell { block, row, .. }
+            | Self::MoveRow { block, row, .. }
+            | Self::RemoveRow { block, row } => Some((block, row)),
             _ => None,
         }
     }

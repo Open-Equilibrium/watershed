@@ -35,35 +35,29 @@ var _treeShown = false;
 BridgeChangeStatus _statusOf(String patch) {
   final added = patch.contains('\nnew file mode');
   final deleted = patch.contains('\ndeleted file mode');
-  if (added && !deleted) return BridgeChangeStatus.added;
-  if (deleted && !added) return BridgeChangeStatus.deleted;
-  if (patch.contains('\nrename from ')) return BridgeChangeStatus.renamed;
-  return BridgeChangeStatus.modified;
+  if (added && !deleted) return .added;
+  if (deleted && !added) return .deleted;
+  if (patch.contains('\nrename from ')) return .renamed;
+  return .modified;
 }
 
 bool _onLine(BridgeReviewThread thread, DiffLine line) {
   final at = thread.line;
-  if (at == null || line.kind == DiffKind.hunk) return false;
+  if (at == null || line.kind == .hunk) return false;
   return thread.side == 'left'
-      ? line.kind != DiffKind.added && line.oldNumber == at
-      : line.kind != DiffKind.removed && line.newNumber == at;
+      ? line.kind != .added && line.oldNumber == at
+      : line.kind != .removed && line.newNumber == at;
 }
 
 BridgeReviewPosition? _positionOf(DiffLine line) => switch (line.kind) {
-  DiffKind.added => BridgeReviewPosition(
-    side: BridgeLineSide.added,
-    newLine: line.newNumber,
-  ),
-  DiffKind.removed => BridgeReviewPosition(
-    side: BridgeLineSide.deleted,
-    oldLine: line.oldNumber,
-  ),
-  DiffKind.context => BridgeReviewPosition(
-    side: BridgeLineSide.context,
+  .added => BridgeReviewPosition(side: .added, newLine: line.newNumber),
+  .removed => BridgeReviewPosition(side: .deleted, oldLine: line.oldNumber),
+  .context => BridgeReviewPosition(
+    side: .context,
     oldLine: line.oldNumber,
     newLine: line.newNumber,
   ),
-  DiffKind.hunk => null,
+  .hunk => null,
 };
 
 BridgeLineComment? lineCommentOf(
@@ -73,7 +67,7 @@ BridgeLineComment? lineCommentOf(
 }) {
   final picked = lines
       .sublist(shown.startIndex, shown.endIndex + 1)
-      .where((line) => line.kind != DiffKind.hunk)
+      .where((line) => line.kind != .hunk)
       .toList();
   if (picked.isEmpty) return null;
   final end = _positionOf(picked.last)!;
@@ -87,51 +81,31 @@ BridgeLineComment? lineCommentOf(
 
 const _commitPage = 10;
 
-class PullRequestCode extends StatefulWidget {
-  const PullRequestCode({
-    super.key,
-    required this.state,
-    required this.git,
-    this.project,
-    required this.number,
-    required this.place,
-    required this.detail,
-    required this.files,
-    this.more = false,
-    required this.threads,
-    required this.viewed,
-    required this.readAt,
-    required this.onThreadsChanged,
-    required this.settings,
-    this.commits = const [],
-    this.commit,
-    this.reveal,
-    this.onCommit,
-  });
-
-  final SessionState state;
-  final GitBackend git;
-  final StartPlace? project;
-  final int number;
-  final PullRequestPlace place;
-  final BridgePullRequestDetail? detail;
-  final List<BridgePullRequestFile> files;
-  final bool more;
-  final List<BridgeReviewThread> threads;
-  final List<BridgeFileViewed>? viewed;
-  final DateTime readAt;
-  final VoidCallback onThreadsChanged;
-  final DiffSettingsController settings;
-  final List<BridgeTimelineEvent> commits;
-  final String? commit;
-  final String? reveal;
-  final ValueChanged<String?>? onCommit;
-
+class const PullRequestCode({
+  super.key,
+  required final SessionState state,
+  required final GitBackend git,
+  final StartPlace? project,
+  required final int number,
+  required final PullRequestPlace place,
+  required final BridgePullRequestDetail? detail,
+  required final List<BridgePullRequestFile> files,
+  final bool more = false,
+  required final List<BridgeReviewThread> threads,
+  required final List<BridgeFileViewed>? viewed,
+  required final DateTime readAt,
+  required final VoidCallback onThreadsChanged,
+  required final DiffSettingsController settings,
+  final List<BridgeTimelineEvent> commits = const [],
+  final String? commit,
+  final String? reveal,
+  final ValueChanged<String?>? onCommit,
+}) extends StatefulWidget {
   @override
   State<PullRequestCode> createState() => _PullRequestCodeState();
 }
 
-class _PullRequestCodeState extends State<PullRequestCode> with Listening {
+class _PullRequestCodeState() extends State<PullRequestCode> with Listening {
   final _keys = <String, GlobalKey>{};
   final _scroll = ScrollController();
   final _collapsed = <String>{};
@@ -324,7 +298,7 @@ class _PullRequestCodeState extends State<PullRequestCode> with Listening {
           BridgeViewedChange(key: path, viewed: target),
       ]);
       for (final path in changed) {
-        _ticked[path] = DateTime.now();
+        _ticked[path] = .now();
       }
     } on Object catch (error) {
       widget.state.failed('Your ticks could not be saved', error);
@@ -349,7 +323,7 @@ class _PullRequestCodeState extends State<PullRequestCode> with Listening {
 
   bool _sameHunk(String path, int from, int to) => !_lines[path]!
       .sublist(math.min(from, to), math.max(from, to) + 1)
-      .any((line) => line.kind == DiffKind.hunk);
+      .any((line) => line.kind == .hunk);
 
   void _endDraft() {
     _draft = null;
@@ -414,18 +388,18 @@ class _PullRequestCodeState extends State<PullRequestCode> with Listening {
       style: smallStyle(changed ? ws.warning : ws.textMuted),
     );
     return Padding(
-      padding: const EdgeInsets.only(left: WsMetrics.space3),
+      padding: const .only(left: WsMetrics.space3),
       child: InkWell(
         key: Key('viewed ${change.path}'),
         onTap: () => unawaited(_tick(change.path)),
         child: Row(
-          mainAxisSize: MainAxisSize.min,
+          mainAxisSize: .min,
           spacing: WsMetrics.space1,
           children: [
             Checkbox(
               value: state == 'viewed',
-              visualDensity: VisualDensity.compact,
-              materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              visualDensity: .compact,
+              materialTapTargetSize: .shrinkWrap,
               onChanged: (_) => unawaited(_tick(change.path)),
             ),
             if (changed)
@@ -474,7 +448,7 @@ class _PullRequestCodeState extends State<PullRequestCode> with Listening {
     final place = '${change.path}:${line.oldNumber}:${line.newNumber}';
     final shown = _shownResolved.contains(place);
     yield Align(
-      alignment: Alignment.centerRight,
+      alignment: .centerRight,
       child: LiquidIconButton(
         icon: LucideIcons.messagesSquare,
         caption: '${resolved.length}',
@@ -512,11 +486,11 @@ class _PullRequestCodeState extends State<PullRequestCode> with Listening {
     if (threads.isEmpty && pending.isEmpty) return null;
     final ws = context.ws;
     Widget heading(String text) => Padding(
-      padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space3),
+      padding: const .symmetric(horizontal: WsMetrics.space3),
       child: Text(text, style: compactStyle(ws.text, WsMetrics.fwMedium)),
     );
     Widget place(String path, int? line) => Padding(
-      padding: const EdgeInsets.fromLTRB(
+      padding: const .fromLTRB(
         WsMetrics.space3,
         WsMetrics.space3,
         WsMetrics.space3,
@@ -529,9 +503,9 @@ class _PullRequestCodeState extends State<PullRequestCode> with Listening {
       ),
     );
     return Padding(
-      padding: const EdgeInsets.only(top: WsMetrics.space4),
+      padding: const .only(top: WsMetrics.space4),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+        crossAxisAlignment: .stretch,
         children: [
           if (pending.isNotEmpty)
             heading('Pending comments not on the current diff'),
@@ -541,7 +515,7 @@ class _PullRequestCodeState extends State<PullRequestCode> with Listening {
               entry.sent.position.newLine ?? entry.sent.position.oldLine,
             ),
             Padding(
-              padding: const EdgeInsets.all(WsMetrics.space3),
+              padding: const .all(WsMetrics.space3),
               child: ReviewCommentBlock(
                 comment: entry.shown,
                 note: pendingReviewNote,
@@ -645,9 +619,9 @@ class _PullRequestCodeState extends State<PullRequestCode> with Listening {
         visible.isNotEmpty &&
         visible.every((change) => _collapsed.contains(change.path));
     return Padding(
-      padding: const EdgeInsets.only(bottom: WsMetrics.space2),
+      padding: const .only(bottom: WsMetrics.space2),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+        crossAxisAlignment: .stretch,
         spacing: WsMetrics.space2,
         children: [
           Row(
@@ -677,7 +651,7 @@ class _PullRequestCodeState extends State<PullRequestCode> with Listening {
             ],
           ),
           Wrap(
-            crossAxisAlignment: WrapCrossAlignment.center,
+            crossAxisAlignment: .center,
             spacing: WsMetrics.space3,
             runSpacing: WsMetrics.space2,
             children: [
@@ -749,7 +723,7 @@ class _PullRequestCodeState extends State<PullRequestCode> with Listening {
   );
 
   Widget _empty() => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
+    crossAxisAlignment: .stretch,
     children: [
       if (widget.commit != null) _toolbar(),
       Expanded(
@@ -783,7 +757,7 @@ class _PullRequestCodeState extends State<PullRequestCode> with Listening {
       footer: _footer(),
     );
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      crossAxisAlignment: .stretch,
       children: [
         _toolbar(),
         Expanded(

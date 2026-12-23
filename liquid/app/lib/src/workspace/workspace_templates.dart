@@ -10,14 +10,10 @@ import 'workspace_state.dart';
 
 const nothingCopied = BridgeCopied(pages: false, parts: []);
 
-class WorkspaceTemplates {
-  WorkspaceTemplates(this._state);
-
-  final WorkspaceState _state;
-
+class WorkspaceTemplates(final WorkspaceState _state) {
   final fromLiquid = ValueNotifier<List<BridgeTemplateEntry>>(const []);
 
-  Listenable get changed => Listenable.merge([
+  Listenable get changed => .merge([
     _state.areas,
     fromLiquid,
     for (final area in _state.areas.value) _state.pages(area.id),
@@ -69,7 +65,8 @@ class WorkspaceTemplates {
     for (var at = tree[page]; at != null; at = tree[at.parent]) {
       if (at.template) return at.id;
     }
-    return null;
+    final table = page == null ? null : _state.rowPages[page]?.table;
+    return _state.tables.value.byId(table)?.template;
   }
 
   String? holdingPage(String page) => switch (_state.areaOfPage(page)) {
@@ -96,7 +93,7 @@ class WorkspaceTemplates {
     final made = await _state.makePage(
       area,
       (id) => mutation(
-        BridgeMutationKind.createPageFrom,
+        .createPageFrom,
         area: area,
         parent: parent,
         template: template.id,
@@ -127,7 +124,7 @@ class WorkspaceTemplates {
     await _state.makePage(
       area,
       (id) => mutation(
-        BridgeMutationKind.duplicatePage,
+        .duplicatePage,
         page: page,
         on: true,
         copied: copied,
@@ -144,12 +141,8 @@ class WorkspaceTemplates {
     }
     await _state.makePage(
       area,
-      (id) => mutation(
-        BridgeMutationKind.editTemplate,
-        template: template.id,
-        area: area,
-        id: id,
-      ),
+      (id) =>
+          mutation(.editTemplate, template: template.id, area: area, id: id),
       refused: 'Liquid did not open this template for editing',
     );
   }
@@ -166,20 +159,13 @@ class WorkspaceTemplates {
       _setRemoved(template, false);
 
   Future<bool> _setRemoved(BridgeTemplateEntry template, bool removed) =>
-      _apply(
-        mutation(
-          BridgeMutationKind.setTemplateRemoved,
-          template: template.id,
-          on: removed,
-        ),
-      );
+      _apply(mutation(.setTemplateRemoved, template: template.id, on: removed));
 
-  Future<void> change(String page, BridgeCopied copied) => _apply(
-    mutation(BridgeMutationKind.setTemplateTables, page: page, copied: copied),
-  );
+  Future<void> change(String page, BridgeCopied copied) =>
+      _apply(mutation(.setTemplateTables, page: page, copied: copied));
 
   Future<void> leaveAutomationsOff(String page) =>
-      _apply(mutation(BridgeMutationKind.leaveAutomationsOff, page: page));
+      _apply(mutation(.leaveAutomationsOff, page: page));
 
   Future<bool> _apply(BridgeMutation change) async {
     try {

@@ -300,6 +300,7 @@ fn a_page_step_needs_change_rights_on_every_table_its_pages_show() {
         area: r.b.area.clone(),
         parent: None,
         title: None,
+        row: false,
     };
     let added = Trigger::RowAdded(r.b.tickets.clone());
     let id = r.add("Write a brief", added, vec![step]);
@@ -341,6 +342,7 @@ fn a_page_step_makes_its_pages_where_the_new_page_is() {
         area: r.b.area.clone(),
         parent: Some(r.b.guide.clone()),
         title: Some(r.b.title.clone()),
+        row: false,
     };
     let added = Trigger::RowAdded(r.b.tickets.clone());
     r.add("Write a brief", added, vec![step]);
@@ -363,6 +365,7 @@ fn a_page_step_makes_its_pages_where_the_new_page_is() {
             area: sales,
             parent: guide.map(|entry| entry.id),
             title: Some(r.b.title.clone()),
+            row: false,
         }]
     );
 }

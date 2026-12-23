@@ -22,7 +22,7 @@ const _settle = Duration(milliseconds: 500);
 
 typedef ForHost = ({Set<CapabilityBlock> leave, BridgeSent sent});
 
-abstract interface class CapabilitiesModel {
+abstract interface class CapabilitiesModel() {
   Future<AreaItems> items({bool fresh = false});
 
   Future<BridgeCapabilities> export();
@@ -48,25 +48,22 @@ AreaItems areaItemsOf(BridgeCapabilityTree tree) => AreaItems(
   area: tree.area,
   items: [
     for (final entry in tree.instructions)
-      AreaItem(entry.id, (
-        kind: BridgeConfigKind.instruction,
-        name: entry.name,
-      ), entry.name),
+      AreaItem(entry.id, (kind: .instruction, name: entry.name), entry.name),
     for (final skill in tree.skills)
       AreaItem(
         skill.id,
-        (kind: BridgeConfigKind.skill, name: skill.name),
+        (kind: .skill, name: skill.name),
         skill.name,
         files: {for (final file in skill.files) file.id: file.name},
         code: {
           for (final file in skill.files)
-            if (file.kind == BridgeCapabilityKind.skillCode) file.id,
+            if (file.kind == .skillCode) file.id,
         },
       ),
     for (final entry in tree.mcpServers)
       AreaItem(
         entry.id,
-        (kind: BridgeConfigKind.mcpServer, name: serverName(entry.name)),
+        (kind: .mcpServer, name: serverName(entry.name)),
         entry.name,
         code: {entry.id},
       ),
@@ -78,12 +75,10 @@ List<BridgeBlock> _blocks(Set<CapabilityBlock> blocks) => [
   for (final block in blocks) BridgeBlock(kind: block.kind, name: block.name),
 ];
 
-class LiquidCapabilities implements CapabilitiesModel {
-  const LiquidCapabilities(this.workspace, {this.tree});
-
-  final LiquidWorkspace workspace;
-  final BridgeCapabilityTree? Function()? tree;
-
+class const LiquidCapabilities(
+  final LiquidWorkspace workspace, {
+  final BridgeCapabilityTree? Function()? tree,
+}) implements CapabilitiesModel {
   @override
   Future<AreaItems> items({bool fresh = false}) async => areaItemsOf(
     (fresh ? null : tree?.call()) ?? await workspace.capabilities(),
@@ -137,10 +132,7 @@ class LiquidCapabilities implements CapabilitiesModel {
       workspace.capabilitiesImport(host: host, desired: desired);
 }
 
-class _Host {
-  _Host(this.environment);
-
-  String? environment;
+class _Host(var String? environment) {
   Map<CapabilityBlock, Object>? known;
   Map<CapabilityBlock, Object>? assumed;
   ({BridgeHostSets? sets})? held;
@@ -173,27 +165,21 @@ class _Host {
   Map<CapabilityBlock, Object>? get base => known ?? assumed;
 }
 
-class CapabilitiesSync extends ChangeNotifier {
-  CapabilitiesSync({
-    required this.hosts,
-    required this.model,
-    required this.folder,
-    required this.failed,
-    this.checks,
-    this.notice,
-    DateTime Function()? clock,
-  }) : _clock = clock ?? DateTime.now {
+class CapabilitiesSync({
+  required final AgentHostsController hosts,
+  required final CapabilitiesModel model,
+  required final String folder,
+  required final void Function(Object error) failed,
+  final CodeChecks? checks,
+  final void Function(String text)? notice,
+  DateTime Function()? clock,
+}) extends ChangeNotifier {
+  this : _clock = clock ?? DateTime.now {
     hosts.addListener(_hostsChanged);
     hosts.links.connections.addListener(_hostsChanged);
     checks?.addListener(edited);
   }
 
-  final AgentHostsController hosts;
-  final CapabilitiesModel model;
-  final String folder;
-  final void Function(Object error) failed;
-  final CodeChecks? checks;
-  final void Function(String text)? notice;
   final DateTime Function() _clock;
 
   AreaItems? _items;
@@ -379,7 +365,7 @@ class CapabilitiesSync extends ChangeNotifier {
             item: id,
             file: (item.files[id] ?? item.name).split('/').last,
             text: text,
-            mcpServer: item.block.kind == BridgeConfigKind.mcpServer,
+            mcpServer: item.block.kind == .mcpServer,
           ),
   ];
 
@@ -482,7 +468,7 @@ class CapabilitiesSync extends ChangeNotifier {
     );
     final differs = {
       for (final entry in compared.blocks)
-        if (entry.state == BridgeBlockState.differs) blockOf(entry),
+        if (entry.state == .differs) blockOf(entry),
     };
     return {
       for (final MapEntry(:key, :value) in desired.entries)
@@ -629,18 +615,18 @@ class CapabilitiesSync extends ChangeNotifier {
     for (final entry in report.blocks) {
       final block = blockOf(entry);
       switch (entry.state) {
-        case BridgeBlockState.applied:
+        case .applied:
           if (sent[block] case final version?) {
             known[block] = version;
           } else {
             known.remove(block);
           }
-        case BridgeBlockState.differs:
+        case .differs:
           host.reports[block] = entry;
-        case BridgeBlockState.failed:
+        case .failed:
           failed = true;
           host.reports[block] = entry;
-        case BridgeBlockState.pending:
+        case .pending:
           break;
       }
     }
@@ -676,7 +662,7 @@ class CapabilitiesSync extends ChangeNotifier {
     final host = _hostAt(address);
     if (_asks(address)) return const Waiting(asks: true);
     if (host.reports[block] case final report?) {
-      return report.state == BridgeBlockState.failed
+      return report.state == .failed
           ? Failed(report.error ?? host.failure ?? '')
           : Differs(report);
     }
@@ -769,7 +755,7 @@ class CapabilitiesSync extends ChangeNotifier {
       for (final report
           in _hosts[address]?.reports.values ?? const <BridgeBlockReport>[]) {
         final block = blockOf(report);
-        if (report.state == BridgeBlockState.differs &&
+        if (report.state == .differs &&
             _desired[block] == null &&
             hostVersion(report) != null &&
             !(_items?.items.any((item) => item.block == block) ?? false)) {
@@ -827,7 +813,7 @@ class CapabilitiesSync extends ChangeNotifier {
           address: null,
           name: 'None',
           text: 'Edits wait in the Workspace',
-          kind: FootKind.none,
+          kind: .none,
         ),
       ];
     }
@@ -842,7 +828,7 @@ class CapabilitiesSync extends ChangeNotifier {
         address: address,
         name: nameOf(address),
         text: 'Not applied · would lose $sets',
-        kind: FootKind.asks,
+        kind: .asks,
       );
     }
     final host = _hosts[address];
@@ -863,7 +849,7 @@ class CapabilitiesSync extends ChangeNotifier {
         address: address,
         name: nameOf(address),
         text: ['Can’t write', if (failed > 0) '$failed failed'].join(' · '),
-        kind: FootKind.failed,
+        kind: .failed,
       );
     }
     if (waiting > 0 && !online(address)) {
@@ -871,7 +857,7 @@ class CapabilitiesSync extends ChangeNotifier {
         address: address,
         name: nameOf(address),
         text: 'Offline · ${changesWait(waiting)}',
-        kind: FootKind.offline,
+        kind: .offline,
       );
     }
     return null;

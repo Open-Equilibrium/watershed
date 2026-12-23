@@ -83,9 +83,7 @@ void main() {
     'whatever else is written into an unsaved Page stores it first',
     () async {
       final page = start();
-      await state.apply(
-        mutation(BridgeMutationKind.addSection, page: page, text: 'Pack'),
-      );
+      await state.apply(mutation(.addSection, page: page, text: 'Pack'));
       expect(applied(), [
         BridgeMutationKind.createPage,
         BridgeMutationKind.addSection,
@@ -98,7 +96,7 @@ void main() {
     'a new Page inside one that is gone by then lands in the Area',
     () async {
       final page = start(parent: first);
-      await state.apply(mutation(BridgeMutationKind.deletePage, page: first));
+      await state.apply(mutation(.deletePage, page: first));
       await pumpEventQueue();
       await state.rename(page, 'L');
       expect(fake.applied.last.parent, isNull);
@@ -110,14 +108,9 @@ void main() {
     final sent = <(NoticeLevel, String)>[];
     state.notify = (level, text, {undo, open}) => sent.add((level, text));
     final page = start();
-    fake.refuseKinds = {
-      BridgeMutationKind.createPage,
-      BridgeMutationKind.addSection,
-    };
+    fake.refuseKinds = {.createPage, .addSection};
     await expectLater(
-      state.apply(
-        mutation(BridgeMutationKind.addSection, page: page, text: 'Pack'),
-      ),
+      state.apply(mutation(.addSection, page: page, text: 'Pack')),
       throwsA(anything),
     );
     await expectLater(state.rename(page, 'L'), throwsA(anything));
@@ -180,7 +173,7 @@ void unsavedPageView() {
 
     final title = find.byKey(const Key('page-title'));
     String shown() => tester.widget<TextField>(title).controller!.text;
-    kit.fake.refuseKinds = {BridgeMutationKind.createPage};
+    kit.fake.refuseKinds = {.createPage};
     await tester.enterText(title, 'L');
     await tester.pumpAndSettle();
     expect(shown(), 'L');
@@ -188,15 +181,11 @@ void unsavedPageView() {
 
     kit.fake
       ..refuseKinds = {}
-      ..gatedKinds = {BridgeMutationKind.createPage}
+      ..gatedKinds = {.createPage}
       ..gate = Completer<void>();
     await tester.enterText(title, 'Lisbon');
     await kit.fake.apply(
-      mutation: mutation(
-        BridgeMutationKind.setPageIcon,
-        page: kit.page,
-        text: '🌱',
-      ),
+      mutation: mutation(.setPageIcon, page: kit.page, text: '🌱'),
     );
     await tester.pumpAndSettle();
     expect(shown(), 'Lisbon');

@@ -22,19 +22,17 @@ import 'workspace_state.dart';
 const lineHeight = 30.0;
 const valueWidth = 120.0;
 
-class CalculationBlock extends PageBlock {
-  const CalculationBlock({
-    super.key,
-    required super.views,
-    required super.view,
-  });
-
+class const CalculationBlock({
+  super.key,
+  required super.views,
+  required super.view,
+}) extends PageBlock {
   @override
   State<CalculationBlock> createState() => _CalculationBlockState();
 }
 
-class _CalculationBlockState extends NamedBlockState<CalculationBlock> {
-  _CalculationBlockState() : super('Calculation title');
+class _CalculationBlockState() extends NamedBlockState<CalculationBlock> {
+  this : super('Calculation title');
 
   List<BridgeLine>? _lines;
   int _reads = 0;
@@ -78,7 +76,7 @@ class _CalculationBlockState extends NamedBlockState<CalculationBlock> {
     final BridgeAnswer answer;
     try {
       answer = await _state.read(
-        query(BridgeQueryKind.calculation, page: _page, block: _block),
+        query(.calculation, page: _page, block: _block),
       );
     } on Object catch (error) {
       _report(error);
@@ -101,7 +99,7 @@ class _CalculationBlockState extends NamedBlockState<CalculationBlock> {
       line,
       () async {
         final stored = await state.read(
-          query(BridgeQueryKind.calculation, page: page, block: block),
+          query(.calculation, page: page, block: block),
         );
         return _setupOf(stored.lines.firstWhere((kept) => kept.id == id));
       },
@@ -110,7 +108,7 @@ class _CalculationBlockState extends NamedBlockState<CalculationBlock> {
 
   Future<void> _set(String line, BridgeLineSetup setup) => widget.views.write(
     mutation(
-      BridgeMutationKind.setLine,
+      .setLine,
       page: _page,
       block: _block,
       line: line,
@@ -129,14 +127,14 @@ class _CalculationBlockState extends NamedBlockState<CalculationBlock> {
     try {
       final added = await _write(
         mutation(
-          BridgeMutationKind.addLine,
+          .addLine,
           page: _page,
           block: _block,
           after: lines.isEmpty ? null : lines.last.id,
           lineSetup: const BridgeLineSetup(
             label: '',
             formula: '',
-            style: BridgeLineStyle.plain,
+            style: .plain,
           ),
         ),
       );
@@ -144,14 +142,9 @@ class _CalculationBlockState extends NamedBlockState<CalculationBlock> {
     } on Object catch (_) {}
   }
 
-  Future<void> _remove(BridgeLine line) => _write(
-    mutation(
-      BridgeMutationKind.removeLine,
-      page: _page,
-      block: _block,
-      line: line.id,
-    ),
-  ).then((_) {}, onError: (Object _) {});
+  Future<void> _remove(BridgeLine line) =>
+      _write(mutation(.removeLine, page: _page, block: _block, line: line.id))
+          .then((_) {}, onError: (Object _) {});
 
   Future<void> _loadReferences() async {
     try {
@@ -173,7 +166,7 @@ class _CalculationBlockState extends NamedBlockState<CalculationBlock> {
     for (final line in _lines ?? const <BridgeLine>[])
       if (line.id != editing.id &&
           line.label.isNotEmpty &&
-          line.style != BridgeLineStyle.heading)
+          line.style != .heading)
         Suggestion(
           line.label,
           'Line',
@@ -189,7 +182,7 @@ class _CalculationBlockState extends NamedBlockState<CalculationBlock> {
     final ws = context.ws;
     final lines = _lines;
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      crossAxisAlignment: .stretch,
       children: [
         SizedBox(
           height: 32,
@@ -244,43 +237,27 @@ BridgeLineSetup _setupOf(BridgeLine line) => BridgeLineSetup(
   style: line.style,
 );
 
-class _Line extends StatefulWidget {
-  const _Line({
-    super.key,
-    required this.line,
-    required this.finishing,
-    required this.pending,
-    required this.editing,
-    required this.focusLabel,
-    required this.known,
-    required this.linked,
-    required this.onEdit,
-    required this.onDone,
-    required this.onLabelled,
-    required this.set,
-    required this.onSettled,
-    required this.remove,
-  });
-
-  final BridgeLine line;
-  final Set<VoidCallback> finishing;
-  final PendingSetup<BridgeLineSetup> pending;
-  final bool editing;
-  final bool focusLabel;
-  final List<Suggestion> Function() known;
-  final List<Suggestion>? Function(String token) linked;
-  final VoidCallback onEdit;
-  final VoidCallback onDone;
-  final VoidCallback onLabelled;
-  final Future<void> Function(BridgeLineSetup setup) set;
-  final VoidCallback onSettled;
-  final VoidCallback remove;
-
+class const _Line({
+  super.key,
+  required final BridgeLine line,
+  required final Set<VoidCallback> finishing,
+  required final PendingSetup<BridgeLineSetup> pending,
+  required final bool editing,
+  required final bool focusLabel,
+  required final List<Suggestion> Function() known,
+  required final List<Suggestion>? Function(String token) linked,
+  required final VoidCallback onEdit,
+  required final VoidCallback onDone,
+  required final VoidCallback onLabelled,
+  required final Future<void> Function(BridgeLineSetup setup) set,
+  required final VoidCallback onSettled,
+  required final VoidCallback remove,
+}) extends StatefulWidget {
   @override
   State<_Line> createState() => _LineState();
 }
 
-class _LineState extends State<_Line> {
+class _LineState() extends State<_Line> {
   late final _label = TextEditingController(text: widget.line.label);
   final _labelFocus = FocusNode(debugLabel: 'Line label');
   bool _hovered = false;
@@ -347,9 +324,9 @@ class _LineState extends State<_Line> {
   Widget build(BuildContext context) {
     final ws = context.ws;
     final style = _line.style;
-    final heading = style == BridgeLineStyle.heading;
-    final total = style == BridgeLineStyle.total;
-    final subtotal = style == BridgeLineStyle.subtotal;
+    final heading = style == .heading;
+    final total = style == .total;
+    final subtotal = style == .subtotal;
     final text = TextStyle(
       fontSize: heading
           ? WsMetrics.fsSmall
@@ -367,18 +344,10 @@ class _LineState extends State<_Line> {
       key: const Key('line actions'),
       visible: _hovered || touchFirst,
       plain: [
-        (LucideIcons.text, 'Plain line', () => _restyle(BridgeLineStyle.plain)),
-        (
-          LucideIcons.heading3,
-          'Heading',
-          () => _restyle(BridgeLineStyle.heading),
-        ),
-        (
-          LucideIcons.sigma,
-          'Subtotal',
-          () => _restyle(BridgeLineStyle.subtotal),
-        ),
-        (LucideIcons.equal, 'Total', () => _restyle(BridgeLineStyle.total)),
+        (LucideIcons.text, 'Plain line', () => _restyle(.plain)),
+        (LucideIcons.heading3, 'Heading', () => _restyle(.heading)),
+        (LucideIcons.sigma, 'Subtotal', () => _restyle(.subtotal)),
+        (LucideIcons.equal, 'Total', () => _restyle(.total)),
       ],
       items: [(LucideIcons.trash, 'Delete line', widget.remove)],
     );
@@ -387,7 +356,7 @@ class _LineState extends State<_Line> {
       focusNode: _labelFocus,
       style: text,
       onSubmitted: (_) => heading ? null : widget.onEdit(),
-      decoration: InputDecoration.collapsed(
+      decoration: .collapsed(
         hintText: heading ? 'Heading' : 'Label',
         hintStyle: text.copyWith(color: ws.textFaint),
       ),
@@ -397,7 +366,7 @@ class _LineState extends State<_Line> {
       onExit: (_) => setState(() => _hovered = false),
       child: Container(
         height: heading ? 28 : lineHeight,
-        padding: EdgeInsets.only(
+        padding: .only(
           left: WsMetrics.space3,
           top: heading ? WsMetrics.space3 : 0,
         ),
@@ -429,7 +398,7 @@ class _LineState extends State<_Line> {
                   Flexible(
                     child: Text(
                       '= ${namedFormula(_line.formula, _line.references)}',
-                      overflow: TextOverflow.ellipsis,
+                      overflow: .ellipsis,
                       style: TextStyle(
                         fontFamily: WsMetrics.fontMono.first,
                         fontSize: WsMetrics.fsCaption,
@@ -452,21 +421,21 @@ class _LineState extends State<_Line> {
     final empty = _line.value.isEmpty;
     return GestureDetector(
       key: ValueKey('value ${_line.id}'),
-      behavior: HitTestBehavior.opaque,
+      behavior: .opaque,
       onTap: widget.onEdit,
       child: SizedBox(
         width: valueWidth,
         child: Text(
           empty && _hovered ? 'Value' : _line.value,
-          textAlign: TextAlign.right,
-          overflow: TextOverflow.ellipsis,
+          textAlign: .right,
+          overflow: .ellipsis,
           style: text.copyWith(
-            color: _line.kind == BridgeValueKind.error
+            color: _line.kind == .error
                 ? ws.danger
                 : empty
                 ? ws.textFaint
                 : null,
-            fontFeatures: const [FontFeature.tabularFigures()],
+            fontFeatures: const [.tabularFigures()],
           ),
         ),
       ),
@@ -474,18 +443,15 @@ class _LineState extends State<_Line> {
   }
 }
 
-class _AddLine extends StatelessWidget {
-  const _AddLine({required this.onAdd});
-
-  final VoidCallback onAdd;
-
+class const _AddLine({required final VoidCallback onAdd})
+    extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
     return Semantics(
       button: true,
       child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
+        behavior: .opaque,
         onTap: onAdd,
         child: SizedBox(
           height: lineHeight,

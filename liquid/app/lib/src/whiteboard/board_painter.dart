@@ -8,50 +8,29 @@ import 'board.dart';
 import 'board_controller.dart';
 import 'ink_geometry.dart';
 
-class Draft {
-  const Draft({
-    this.ink = const [],
-    this.pen = BridgePen.fountain,
-    this.shape,
-    this.loop = const [],
-    this.eraser,
-    this.eraserRadius = 0,
-    this.color = InkName.text,
-    this.width = 1,
-  });
-
-  final List<InkPoint> ink;
-  final BridgePen pen;
-  final BridgeElement? shape;
-  final List<Offset> loop;
-  final Offset? eraser;
-  final double eraserRadius;
-  final String color;
-  final int width;
-
+class const Draft({
+  final List<InkPoint> ink = const [],
+  final BridgePen pen = .fountain,
+  final BridgeElement? shape,
+  final List<Offset> loop = const [],
+  final Offset? eraser,
+  final double eraserRadius = 0,
+  final String color = InkName.text,
+  final int width = 1,
+}) {
   static const none = Draft();
 }
 
-class BoardPainter extends CustomPainter {
-  BoardPainter({
-    required this.board,
-    required this.ws,
-    required this.draft,
-    required this.hidden,
-    required this.editing,
-    this.dots = false,
-    this.pixelRatio = 1,
-  }) : super(repaint: board);
-
-  final BoardController board;
-  final WsPalette ws;
-  final Draft draft;
-
-  final Set<String> hidden;
-  final String? editing;
-  final bool dots;
-
-  final double pixelRatio;
+class BoardPainter({
+  required final BoardController board,
+  required final WsPalette ws,
+  required final Draft draft,
+  required final Set<String> hidden,
+  required final String? editing,
+  final bool dots = false,
+  final double pixelRatio = 1,
+}) extends CustomPainter {
+  this : super(repaint: board);
 
   bool get paper => board.paged;
 
@@ -114,7 +93,7 @@ class BoardPainter extends CustomPainter {
         ..translate(-center.dx, -center.dy);
     }
     switch (element.kind) {
-      case BridgeElementKind.stroke:
+      case .stroke:
         final source = board.cache.bounds(element);
         if (source.isFinite) {
           final sx = source.width == 0 ? 1.0 : element.w / source.width;
@@ -128,28 +107,28 @@ class BoardPainter extends CustomPainter {
               _inkPaint(color, highlight: isHighlight(element)),
             );
         }
-      case BridgeElementKind.shape:
+      case .shape:
         canvas
           ..translate(element.x, element.y)
           ..drawPath(
             board.cache.shape(element, board.handDrawn),
             Paint()
               ..color = color
-              ..style = PaintingStyle.stroke
+              ..style = .stroke
               ..strokeWidth = shapeWidths[element.width.clamp(0, 2)]
-              ..strokeCap = StrokeCap.round
-              ..strokeJoin = StrokeJoin.round,
+              ..strokeCap = .round
+              ..strokeJoin = .round,
           );
-      case BridgeElementKind.text:
+      case .text:
         final painter = textPainter(element, color)
           ..layout(maxWidth: math.max(1, element.w))
           ..paint(canvas, Offset(element.x, element.y));
         painter.dispose();
-      case BridgeElementKind.note:
+      case .note:
         canvas.drawRRect(
-          RRect.fromRectAndRadius(
+          .fromRectAndRadius(
             frameOf(element),
-            const Radius.circular(WsMetrics.radius),
+            const .circular(WsMetrics.radius),
           ),
           Paint()..color = noteColor(ws, element.color),
         );
@@ -162,36 +141,36 @@ class BoardPainter extends CustomPainter {
               board.handDrawn,
             ),
           ),
-          textDirection: TextDirection.ltr,
+          textDirection: .ltr,
         )..layout(maxWidth: math.max(1, element.w - 2 * notePadding));
         painter.paint(
           canvas,
           Offset(element.x + notePadding, element.y + notePadding),
         );
         painter.dispose();
-      case BridgeElementKind.image:
+      case .image:
         final picture = element.media == null
             ? null
             : board.pictureOf(element.media!);
         if (picture == null) {
           canvas.drawRRect(
-            RRect.fromRectAndRadius(
+            .fromRectAndRadius(
               frameOf(element),
-              const Radius.circular(WsMetrics.radius),
+              const .circular(WsMetrics.radius),
             ),
             Paint()..color = ws.subtle,
           );
         } else {
           canvas.drawImageRect(
             picture,
-            Rect.fromLTWH(
+            .fromLTWH(
               0,
               0,
               picture.width.toDouble(),
               picture.height.toDouble(),
             ),
             frameOf(element),
-            Paint()..filterQuality = FilterQuality.medium,
+            Paint()..filterQuality = .medium,
           );
         }
     }
@@ -202,7 +181,7 @@ class BoardPainter extends CustomPainter {
     final paint = Paint()..color = color;
     if (!highlight) return paint;
     return paper
-        ? (paint..blendMode = BlendMode.multiply)
+        ? (paint..blendMode = .multiply)
         : (paint..color = color.withValues(alpha: 0.55));
   }
 
@@ -211,7 +190,7 @@ class BoardPainter extends CustomPainter {
       text: element.text,
       style: textStyle(element.width, color, board.handDrawn),
     ),
-    textDirection: TextDirection.ltr,
+    textDirection: .ltr,
   );
 
   static double textHeight(String text, double width, int size, bool hand) {
@@ -220,7 +199,7 @@ class BoardPainter extends CustomPainter {
         text: text,
         style: textStyle(size, const Color(0xFF000000), hand),
       ),
-      textDirection: TextDirection.ltr,
+      textDirection: .ltr,
     )..layout(maxWidth: math.max(1, width));
     final height = measure.height;
     measure.dispose();
@@ -239,7 +218,7 @@ class BoardPainter extends CustomPainter {
         ),
         _inkPaint(
           inkColor(ws, draft.color),
-          highlight: draft.pen == BridgePen.highlighter,
+          highlight: draft.pen == .highlighter,
         ),
       );
     }
@@ -250,7 +229,7 @@ class BoardPainter extends CustomPainter {
         _dashed(path, 5 / board.zoom, 4 / board.zoom),
         Paint()
           ..color = ws.textMuted
-          ..style = PaintingStyle.stroke
+          ..style = .stroke
           ..strokeWidth = 1.4 / board.zoom,
       );
     }
@@ -260,7 +239,7 @@ class BoardPainter extends CustomPainter {
         draft.eraserRadius,
         Paint()
           ..color = ws.textMuted
-          ..style = PaintingStyle.stroke
+          ..style = .stroke
           ..strokeWidth = 1.2 / board.zoom,
       );
     }
@@ -270,7 +249,7 @@ class BoardPainter extends CustomPainter {
     final dashed = Path();
     for (final metric in path.computeMetrics()) {
       for (var at = 0.0; at < metric.length; at += dash + gap) {
-        dashed.addPath(metric.extractPath(at, at + dash), Offset.zero);
+        dashed.addPath(metric.extractPath(at, at + dash), .zero);
       }
     }
     return dashed;
@@ -283,14 +262,14 @@ class BoardPainter extends CustomPainter {
     final view = [for (final corner in corners) board.toView(corner)];
     final line = Paint()
       ..color = ws.accent
-      ..style = PaintingStyle.stroke
+      ..style = .stroke
       ..strokeWidth = 1.2;
     canvas.drawPath(Path()..addPolygon(view, true), line);
     final fill = Paint()..color = ws.card;
     for (final corner in view) {
       final square = RRect.fromRectAndRadius(
-        Rect.fromCenter(center: corner, width: handle, height: handle),
-        const Radius.circular(1.5),
+        .fromCenter(center: corner, width: handle, height: handle),
+        const .circular(1.5),
       );
       canvas
         ..drawRRect(square, fill)

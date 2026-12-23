@@ -18,8 +18,8 @@ typedef DeviceRoom = ({double left, double right, double bottom});
 
 const _noRoom = (left: 0.0, right: 0.0, bottom: 0.0);
 
-class DeviceScroll extends ChangeNotifier {
-  DeviceScroll() {
+class DeviceScroll() extends ChangeNotifier {
+  this {
     vertical.addListener(notifyListeners);
     horizontal.addListener(notifyListeners);
   }
@@ -58,27 +58,19 @@ class DeviceScroll extends ChangeNotifier {
   }
 }
 
-class DeviceResizeHandles extends StatefulWidget {
-  const DeviceResizeHandles({
-    super.key,
-    required this.viewport,
-    required this.drawn,
-    required this.scroll,
-    required this.area,
-    required this.onChanged,
-  });
-
-  final DeviceViewport viewport;
-  final Rect drawn;
-  final DeviceScroll scroll;
-  final Size area;
-  final ValueChanged<DeviceViewport> onChanged;
-
+class const DeviceResizeHandles({
+  super.key,
+  required final DeviceViewport viewport,
+  required final Rect drawn,
+  required final DeviceScroll scroll,
+  required final Size area,
+  required final ValueChanged<DeviceViewport> onChanged,
+}) extends StatefulWidget {
   @override
   State<DeviceResizeHandles> createState() => _DeviceResizeHandlesState();
 }
 
-class _DeviceResizeHandlesState extends State<DeviceResizeHandles> {
+class _DeviceResizeHandlesState() extends State<DeviceResizeHandles> {
   ({
     DeviceResizeEdge edge,
     Offset from,
@@ -177,17 +169,17 @@ class _DeviceResizeHandlesState extends State<DeviceResizeHandles> {
 
   KeyEventResult _key(DeviceResizeEdge edge, KeyEvent event) {
     if (event is! KeyDownEvent && event is! KeyRepeatEvent) {
-      return KeyEventResult.ignored;
+      return .ignored;
     }
     final step = HardwareKeyboard.instance.isShiftPressed ? 50.0 : 10.0;
     final delta = switch (event.logicalKey) {
-      LogicalKeyboardKey.arrowLeft when edge.sx != 0 => Offset(-step, 0),
-      LogicalKeyboardKey.arrowRight when edge.sx != 0 => Offset(step, 0),
-      LogicalKeyboardKey.arrowUp when edge.sy != 0 => Offset(0, -step),
-      LogicalKeyboardKey.arrowDown when edge.sy != 0 => Offset(0, step),
+      .arrowLeft when edge.sx != 0 => Offset(-step, 0),
+      .arrowRight when edge.sx != 0 => Offset(step, 0),
+      .arrowUp when edge.sy != 0 => Offset(0, -step),
+      .arrowDown when edge.sy != 0 => Offset(0, step),
       _ => null,
     };
-    if (delta == null) return KeyEventResult.ignored;
+    if (delta == null) return .ignored;
     final start = widget.viewport;
     final size = resizeFreeform(
       (width: start.width, height: start.height),
@@ -205,12 +197,12 @@ class _DeviceResizeHandlesState extends State<DeviceResizeHandles> {
       );
       _stepped();
     }
-    return KeyEventResult.handled;
+    return .handled;
   }
 
   @override
   Widget build(BuildContext context) => Stack(
-    clipBehavior: Clip.none,
+    clipBehavior: .none,
     children: [
       for (final edge in DeviceResizeEdge.values) _handle(context, edge),
       if (_drag != null || _stepping) _sizeBadge(context),
@@ -260,7 +252,7 @@ class _DeviceResizeHandlesState extends State<DeviceResizeHandles> {
           }),
           child: GestureDetector(
             key: Key('viewport resize ${edge.name}'),
-            behavior: HitTestBehavior.opaque,
+            behavior: .opaque,
             onPanStart: (details) => _start(edge, details),
             onPanUpdate: _update,
             onPanEnd: (_) => _finish(),
@@ -275,10 +267,10 @@ class _DeviceResizeHandlesState extends State<DeviceResizeHandles> {
               }),
               onKeyEvent: (_, event) => _key(edge, event),
               child: Padding(
-                padding: const EdgeInsets.all(_reach),
+                padding: const .all(_reach),
                 child: Container(
                   key: Key('viewport resize ${edge.name} rail'),
-                  alignment: Alignment.center,
+                  alignment: .center,
                   decoration: BoxDecoration(
                     color: _focused == edge
                         ? ws.text.withValues(alpha: 0.04)
@@ -296,7 +288,7 @@ class _DeviceResizeHandlesState extends State<DeviceResizeHandles> {
 
   Rect _rect(DeviceResizeEdge edge) {
     final drawn = widget.drawn;
-    return Rect.fromLTWH(
+    return .fromLTWH(
       edge.sx < 0
           ? drawn.left - deviceHandleRail
           : edge.sx > 0
@@ -309,21 +301,18 @@ class _DeviceResizeHandlesState extends State<DeviceResizeHandles> {
   }
 
   MouseCursor _cursor(DeviceResizeEdge edge) => switch (edge) {
-    DeviceResizeEdge.west ||
-    DeviceResizeEdge.east => SystemMouseCursors.resizeLeftRight,
-    DeviceResizeEdge.south => SystemMouseCursors.resizeUpDown,
-    DeviceResizeEdge.southWest => SystemMouseCursors.resizeUpRightDownLeft,
-    DeviceResizeEdge.southEast => SystemMouseCursors.resizeUpLeftDownRight,
+    .west || .east => SystemMouseCursors.resizeLeftRight,
+    .south => SystemMouseCursors.resizeUpDown,
+    .southWest => SystemMouseCursors.resizeUpRightDownLeft,
+    .southEast => SystemMouseCursors.resizeUpLeftDownRight,
   };
 
   String _label(DeviceResizeEdge edge) => switch (edge) {
-    DeviceResizeEdge.west => 'Resize browser viewport from left edge',
-    DeviceResizeEdge.east => 'Resize browser viewport from right edge',
-    DeviceResizeEdge.south => 'Resize browser viewport from bottom edge',
-    DeviceResizeEdge.southWest =>
-      'Resize browser viewport from bottom-left corner',
-    DeviceResizeEdge.southEast =>
-      'Resize browser viewport from bottom-right corner',
+    .west => 'Resize browser viewport from left edge',
+    .east => 'Resize browser viewport from right edge',
+    .south => 'Resize browser viewport from bottom edge',
+    .southWest => 'Resize browser viewport from bottom-left corner',
+    .southEast => 'Resize browser viewport from bottom-right corner',
   };
 
   Widget _glyph(DeviceResizeEdge edge, Color color, Duration fade) {
@@ -332,15 +321,12 @@ class _DeviceResizeHandlesState extends State<DeviceResizeHandles> {
       duration: fade,
       width: width,
       height: height,
-      decoration: BoxDecoration(
-        color: color,
-        borderRadius: BorderRadius.circular(1),
-      ),
+      decoration: BoxDecoration(color: color, borderRadius: .circular(1)),
     );
     if (edge.sy == 0) {
       return Row(
         key: key,
-        mainAxisSize: MainAxisSize.min,
+        mainAxisSize: .min,
         spacing: 1,
         children: [bar(1, 24), bar(1, 24)],
       );
@@ -348,7 +334,7 @@ class _DeviceResizeHandlesState extends State<DeviceResizeHandles> {
     if (edge.sx == 0) {
       return Column(
         key: key,
-        mainAxisSize: MainAxisSize.min,
+        mainAxisSize: .min,
         spacing: 1,
         children: [bar(24, 1), bar(24, 1)],
       );
@@ -358,7 +344,7 @@ class _DeviceResizeHandlesState extends State<DeviceResizeHandles> {
       width: 12,
       height: 12,
       child: Stack(
-        clipBehavior: Clip.none,
+        clipBehavior: .none,
         children: [
           Positioned(
             bottom: 3,

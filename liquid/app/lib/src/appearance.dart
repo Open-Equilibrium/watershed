@@ -10,27 +10,23 @@ import 'theme/look.dart';
 import 'theme/theme.dart';
 import 'theme/tokens.g.dart';
 
-enum ThemeChoice {
-  system(ThemeMode.system),
-  light(ThemeMode.light),
-  dark(ThemeMode.dark);
-
-  const ThemeChoice(this.mode);
-
-  final ThemeMode mode;
+enum ThemeChoice(final ThemeMode mode) {
+  system(.system),
+  light(.light),
+  dark(.dark),
 }
 
-enum TextSize {
+enum TextSize(final double scale) {
   compact(13 / 14),
   standard(1),
-  large(16 / 14);
-
-  const TextSize(this.scale);
-
-  final double scale;
+  large(16 / 14),
 }
 
-enum TimeFormat { system, hour12, hour24 }
+enum TimeFormat() {
+  system,
+  hour12,
+  hour24,
+}
 
 const timeFormatTitle = 'Time format';
 const timeFormatNote = 'System default follows your OS clock preference.';
@@ -40,30 +36,20 @@ const usageConsumedNote =
     'remaining allowance.';
 
 @immutable
-class Appearance {
-  const Appearance({
-    this.theme = ThemeChoice.system,
-    this.textSize = TextSize.standard,
-    this.look = const Look(),
-    this.timeFormat = TimeFormat.system,
-    this.showUsageConsumed = false,
-  });
-
+class const Appearance({
+  final ThemeChoice theme = .system,
+  final TextSize textSize = .standard,
+  final Look look = const Look(),
+  final TimeFormat timeFormat = .system,
+  final bool showUsageConsumed = false,
+}) {
   factory Appearance.fromJson(Map<String, Object?> json) => Appearance(
-    theme: ThemeChoice.values.asNameMap()[json['theme']] ?? ThemeChoice.system,
-    textSize:
-        TextSize.values.asNameMap()[json['textSize']] ?? TextSize.standard,
-    look: Look.fromJson(json['look']),
-    timeFormat:
-        TimeFormat.values.asNameMap()[json['timeFormat']] ?? TimeFormat.system,
+    theme: .values.asNameMap()[json['theme']] ?? .system,
+    textSize: .values.asNameMap()[json['textSize']] ?? .standard,
+    look: .fromJson(json['look']),
+    timeFormat: .values.asNameMap()[json['timeFormat']] ?? .system,
     showUsageConsumed: json['showUsageConsumed'] == true,
   );
-
-  final ThemeChoice theme;
-  final TextSize textSize;
-  final Look look;
-  final TimeFormat timeFormat;
-  final bool showUsageConsumed;
 
   Appearance copyWith({
     ThemeChoice? theme,
@@ -88,40 +74,36 @@ class Appearance {
   };
 }
 
-class AppearanceController extends SavedSettings<Appearance> {
-  AppearanceController([
-    Appearance value = const Appearance(),
-    SettingsFile? file,
-  ]) : super(
-         value,
-         file == null ? null : (appearance) => file.save(appearance.toJson()),
-         'the appearance',
-       );
+class AppearanceController([
+  Appearance value = const Appearance(),
+  SettingsFile? file,
+]) extends SavedSettings<Appearance> {
+  this
+    : super(
+        value,
+        file == null ? null : (appearance) => file.save(appearance.toJson()),
+        'the appearance',
+      );
 
   static Future<AppearanceController> load(SettingsFile file) async {
     final json = await file.load();
     return AppearanceController(
-      json == null ? const Appearance() : Appearance.fromJson(json),
+      json == null ? const Appearance() : .fromJson(json),
       file,
     );
   }
 }
 
-class DisplayFormats extends StatefulWidget {
-  const DisplayFormats({
-    super.key,
-    required this.appearance,
-    required this.child,
-  });
-
-  final Appearance appearance;
-  final Widget child;
-
+class const DisplayFormats({
+  super.key,
+  required final Appearance appearance,
+  required final Widget child,
+}) extends StatefulWidget {
   @override
   State<DisplayFormats> createState() => _DisplayFormatsState();
 }
 
-class _DisplayFormatsState extends State<DisplayFormats> {
+class _DisplayFormatsState() extends State<DisplayFormats> {
   (bool, bool)? _applied;
 
   void _redraw() {
@@ -138,9 +120,9 @@ class _DisplayFormatsState extends State<DisplayFormats> {
   Widget build(BuildContext context) {
     final next = (
       switch (widget.appearance.timeFormat) {
-        TimeFormat.system => MediaQuery.alwaysUse24HourFormatOf(context),
-        TimeFormat.hour12 => false,
-        TimeFormat.hour24 => true,
+        .system => MediaQuery.alwaysUse24HourFormatOf(context),
+        .hour12 => false,
+        .hour24 => true,
       },
       widget.appearance.showUsageConsumed,
     );
@@ -156,12 +138,11 @@ class _DisplayFormatsState extends State<DisplayFormats> {
   }
 }
 
-class UiScale extends StatelessWidget {
-  const UiScale({super.key, required this.scale, required this.child});
-
-  final double scale;
-  final Widget child;
-
+class const UiScale({
+  super.key,
+  required final double scale,
+  required final Widget child,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (scale == 1) return child;
@@ -173,8 +154,8 @@ class UiScale extends StatelessWidget {
         );
         final media = MediaQuery.of(context);
         return FittedBox(
-          fit: BoxFit.fill,
-          alignment: Alignment.topLeft,
+          fit: .fill,
+          alignment: .topLeft,
           child: SizedBox.fromSize(
             size: size,
             child: MediaQuery(
@@ -194,20 +175,12 @@ class UiScale extends StatelessWidget {
   }
 }
 
-class AppearancePane extends StatelessWidget {
-  const AppearancePane({
-    super.key,
-    required this.appearance,
-    this.cardSettings,
-    this.lookRows,
-  });
-
-  final AppearanceController appearance;
-
-  final SessionCardSettingsController? cardSettings;
-
-  final Widget Function(Look look, ValueChanged<Look> onChanged)? lookRows;
-
+class const AppearancePane({
+  super.key,
+  required final AppearanceController appearance,
+  final SessionCardSettingsController? cardSettings,
+  final Widget Function(Look look, ValueChanged<Look> onChanged)? lookRows,
+}) extends StatelessWidget {
   void _change(Appearance Function(Appearance appearance) change) =>
       appearance.change(change(appearance.value));
 
@@ -216,9 +189,9 @@ class AppearancePane extends StatelessWidget {
     final ws = context.ws;
     final label = TextStyle(color: ws.textMuted, fontSize: WsMetrics.fsCompact);
     Widget row(String title, Widget control, {String? note}) => Padding(
-      padding: const EdgeInsets.only(bottom: WsMetrics.space4),
+      padding: const .only(bottom: WsMetrics.space4),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: .start,
         children: [
           Row(
             children: [
@@ -228,7 +201,7 @@ class AppearancePane extends StatelessWidget {
           ),
           if (note case final text?)
             Padding(
-              padding: const EdgeInsets.only(left: 120, top: WsMetrics.space2),
+              padding: const .only(left: 120, top: WsMetrics.space2),
               child: Text(
                 text,
                 style: TextStyle(
@@ -243,14 +216,14 @@ class AppearancePane extends StatelessWidget {
     return ValueListenableBuilder(
       valueListenable: appearance,
       builder: (context, chosen, _) => SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(
+        padding: const .fromLTRB(
           WsMetrics.space6,
           WsMetrics.space5,
           WsMetrics.space6,
           WsMetrics.space5,
         ),
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: .start,
           children: [
             Text(
               'Appearance',
@@ -324,16 +297,14 @@ class AppearancePane extends StatelessWidget {
   }
 }
 
-class _ThreadDetailsMenu extends StatefulWidget {
-  const _ThreadDetailsMenu({required this.settings});
-
-  final SessionCardSettingsController settings;
-
+class const _ThreadDetailsMenu({
+  required final SessionCardSettingsController settings,
+}) extends StatefulWidget {
   @override
   State<_ThreadDetailsMenu> createState() => _ThreadDetailsMenuState();
 }
 
-class _ThreadDetailsMenuState extends State<_ThreadDetailsMenu> {
+class _ThreadDetailsMenuState() extends State<_ThreadDetailsMenu> {
   final _button = FocusNode(debugLabel: 'thread details');
 
   @override

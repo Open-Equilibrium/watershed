@@ -232,10 +232,10 @@ void main() {
     () {
       ChatMarkdown.read = (_) => [
         BridgePasted(
-          kind: BridgePastedKind.paragraph,
+          kind: .paragraph,
           paragraph: BridgeParagraph(
             id: 'p1',
-            style: BridgeTextStyle.paragraph,
+            style: .paragraph,
             indent: 0,
             runs: const [
               BridgeRun(text: 'Use ', marks: []),
@@ -263,10 +263,10 @@ void main() {
       'the cell text', () {
     ChatMarkdown.read = (_) => [
       BridgePasted(
-        kind: BridgePastedKind.table,
+        kind: .table,
         paragraph: BridgeParagraph(
           id: '',
-          style: BridgeTextStyle.paragraph,
+          style: .paragraph,
           indent: 0,
           runs: const [],
         ),
@@ -291,7 +291,7 @@ void main() {
     addTearDown(() => ChatMarkdown.read = original);
     BridgePasted line(BridgeTextStyle style, int indent, String text) =>
         BridgePasted(
-          kind: BridgePastedKind.paragraph,
+          kind: .paragraph,
           paragraph: BridgeParagraph(
             id: '',
             style: style,
@@ -302,11 +302,11 @@ void main() {
           text: '',
         );
     ChatMarkdown.read = (_) => [
-      line(BridgeTextStyle.numbered, 0, 'First'),
-      line(BridgeTextStyle.numbered, 0, 'Second'),
-      line(BridgeTextStyle.numbered, 1, 'Nested'),
-      line(BridgeTextStyle.bullet, 0, 'Bullet'),
-      line(BridgeTextStyle.paragraph, 0, 'Plain'),
+      line(.numbered, 0, 'First'),
+      line(.numbered, 0, 'Second'),
+      line(.numbered, 1, 'Nested'),
+      line(.bullet, 0, 'Bullet'),
+      line(.paragraph, 0, 'Plain'),
     ];
     expect(
       chatMarkdownPlainText('ignored'),

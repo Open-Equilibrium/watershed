@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 
-import '../rust/api/git.dart';
 import '../rust/api/github.dart';
 import '../rust/api/handoff.dart';
 import '../rust/api/source.dart';
@@ -33,26 +32,17 @@ String parentFolder(String path) {
 String joinPath(String folder, String name) =>
     '${_trimmedSeparators(folder)}/$name';
 
-class RepositoryHost {
-  const RepositoryHost({
-    required this.backend,
-    required this.environment,
-    required this.name,
-    required this.projects,
-    this.status,
-    this.problem,
-  });
-
-  final HostBackend backend;
-  final String environment;
-  final String name;
-  final List<BridgeHostProject> projects;
-  final BridgeGitHubStatus? status;
-  final String? problem;
-
+class const RepositoryHost({
+  required final HostBackend backend,
+  required final String environment,
+  required final String name,
+  required final List<BridgeHostProject> projects,
+  final BridgeGitHubStatus? status,
+  final String? problem,
+}) {
   bool get checkout => projects.isNotEmpty;
 
-  bool get signedIn => status?.state == BridgeGitHubState.signedIn;
+  bool get signedIn => status?.state == .signedIn;
 
   RepositoryHost withStatus(BridgeGitHubStatus next) => RepositoryHost(
     backend: backend,
@@ -63,36 +53,27 @@ class RepositoryHost {
   );
 }
 
-class ProjectRepository {
-  const ProjectRepository(this.repository, this.hosts);
-
-  final BridgeSourceRepository repository;
-  final List<RepositoryHost> hosts;
-
+class const ProjectRepository(
+  final BridgeSourceRepository repository,
+  final List<RepositoryHost> hosts,
+) {
   String get key => keyOf(repository);
 }
 
-enum RepositoryFix { readThrough, recheck }
+enum RepositoryFix() {
+  readThrough,
+  recheck,
+}
 
-class RepositoryAddModel extends ChangeNotifier {
-  RepositoryAddModel({
-    required this.sessions,
-    required this.workspace,
-    required this.area,
-    this.parent,
-    this.here,
-    this.checkGitHub = false,
-    this.source,
-  });
-
-  final SessionState sessions;
-  final WorkspaceState workspace;
-  final String area;
-  final String? parent;
-  final bool Function()? here;
-  final bool checkGitHub;
-  final String? source;
-
+class RepositoryAddModel({
+  required final SessionState sessions,
+  required final WorkspaceState workspace,
+  required final String area,
+  final String? parent,
+  final bool Function()? here,
+  final bool checkGitHub = false,
+  final String? source,
+}) extends ChangeNotifier {
   List<RepositoryHost> hosts = const [];
   bool loaded = false;
   String? environment;
@@ -237,9 +218,8 @@ class RepositoryAddModel extends ChangeNotifier {
         .where((candidate) => candidate.checkout && candidate.signedIn)
         .firstOrNull;
     return [
-      if (other != null)
-        (RepositoryFix.readThrough, 'Read through ${other.name}'),
-      (RepositoryFix.recheck, 'Check ${host.name} again'),
+      if (other != null) (.readThrough, 'Read through ${other.name}'),
+      (.recheck, 'Check ${host.name} again'),
     ];
   }
 
@@ -374,10 +354,7 @@ class RepositoryAddModel extends ChangeNotifier {
         '${repository.owner}/${repository.name}',
       );
     } on Object catch (error) {
-      result = BridgeGitHubRepositoryLookup(
-        reason: BridgeReadProblem.other,
-        detail: '$error',
-      );
+      result = BridgeGitHubRepositoryLookup(reason: .other, detail: '$error');
     }
     if (_gone || !identical(token, _lookupToken)) return;
     found = result;
@@ -428,14 +405,14 @@ class RepositoryAddModel extends ChangeNotifier {
   Future<void> _applyFix(RepositoryHost host) async {
     if (host.signedIn) return;
     switch (fix) {
-      case RepositoryFix.readThrough:
+      case .readThrough:
         environment =
             hosts
                 .where((candidate) => candidate.checkout && candidate.signedIn)
                 .firstOrNull
                 ?.environment ??
             environment;
-      case RepositoryFix.recheck:
+      case .recheck:
         await _recheck(host);
       case null:
     }

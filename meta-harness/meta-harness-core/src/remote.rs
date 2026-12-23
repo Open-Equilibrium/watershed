@@ -3,17 +3,21 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
-use futures_util::{SinkExt, StreamExt};
+use futures_util::StreamExt;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
+use tokio::io::{AsyncRead, AsyncWrite};
+use tokio::net::TcpStream;
 use tokio::sync::{mpsc, oneshot};
+use tokio_tungstenite::WebSocketStream;
 use tokio_tungstenite::tungstenite::Message;
 use tokio_tungstenite::tungstenite::client::IntoClientRequest;
+use tokio_tungstenite::tungstenite::error::UrlError;
 use tokio_tungstenite::tungstenite::handshake::client::Request;
 use tokio_tungstenite::tungstenite::http::{HeaderValue, Response, StatusCode};
 
 use crate::api::{self, Call, Reply};
-use crate::util::{IDLE, TIMEOUT, lock};
+use crate::util::{TIMEOUT, lock};
 
 pub(crate) mod account;
 macro_rules! calls {
@@ -26,10 +30,12 @@ macro_rules! calls {
 
 mod calls;
 mod handles;
-mod preview;
+pub(crate) mod preview;
+pub(crate) mod traffic;
 
 pub use handles::{Git, Project, Thread};
 pub use preview::Preview;
+use traffic::{Counted, Heard, Line};
 
 pub struct LineageChanges(crate::Watch<()>);
 
@@ -53,10 +59,28 @@ const CONNECTION_ERRORS: [&str; 3] = [
     "Could not reach Meta-Harness",
 ];
 
+pub fn answer_lost(error: &str) -> bool {
+    error == LOST_CALL || error == crate::t3::LOST_CALL
+}
+
 pub fn connection_lost(error: &str) -> bool {
     CONNECTION_ERRORS
         .iter()
         .any(|start| error.starts_with(start))
+}
+
+const T3_CONNECTION_ERRORS: [&str; 3] = [
+    "T3 closed the connection",
+    "T3 connection is closed",
+    "T3 is reconnecting",
+];
+
+pub fn may_pass(error: &str) -> bool {
+    connection_lost(error)
+        || error == BEHIND
+        || T3_CONNECTION_ERRORS
+            .iter()
+            .any(|start| error.starts_with(start))
 }
 
 fn refused_version(response: &Response<Option<Vec<u8>>>) -> String {
@@ -132,8 +156,67 @@ impl Waiter {
 }
 
 struct Link {
+    probe: Arc<tokio::sync::Notify>,
     out: mpsc::UnboundedSender<Message>,
     waiters: Arc<Mutex<Option<HashMap<u64, Waiter>>>>,
+}
+
+fn attend<S>(socket: WebSocketStream<Counted<S>>) -> Arc<Link>
+where
+    S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
+{
+    let (mut sink, mut line) = Line::split(socket);
+    let (out, mut outgoing) = mpsc::unbounded_channel::<Message>();
+    let waiters: Arc<Mutex<Option<HashMap<u64, Waiter>>>> =
+        Arc::new(Mutex::new(Some(HashMap::new())));
+    let writer = tokio::spawn(async move {
+        while let Some(message) = outgoing.recv().await {
+            if sink.send(message).await.is_err() {
+                break;
+            }
+        }
+        let _ = sink.close().await;
+    });
+    let read = waiters.clone();
+    let cancel = out.downgrade();
+    let probe = Arc::new(tokio::sync::Notify::new());
+    let probed = probe.clone();
+    tokio::spawn(async move {
+        loop {
+            let heard = tokio::select! {
+                biased;
+                heard = line.next() => heard,
+                () = probed.notified() => {
+                    if let Some(out) = cancel.upgrade() {
+                        let _ = out.send(line.probe());
+                    }
+                    continue;
+                }
+            };
+            match heard {
+                Some(Heard::Text(text)) => {
+                    if let Ok(reply) = serde_json::from_str::<Reply>(&text) {
+                        deliver(&read, &cancel, reply);
+                    }
+                }
+                Some(Heard::Beat) => {
+                    if let Some(out) = cancel.upgrade() {
+                        let _ = out.send(Message::Pong(Vec::new().into()));
+                    }
+                }
+                None => break,
+            }
+        }
+        writer.abort();
+        for (_, waiter) in lock(&read).take().into_iter().flatten() {
+            waiter.fail(None);
+        }
+    });
+    Arc::new(Link {
+        probe,
+        out,
+        waiters,
+    })
 }
 
 struct Inner {
@@ -141,6 +224,7 @@ struct Inner {
     client: String,
     link: tokio::sync::Mutex<Option<Arc<Link>>>,
     next: AtomicU64,
+    threads: tokio::sync::Mutex<crate::thread_list::ThreadList>,
 }
 
 #[derive(Clone)]
@@ -175,10 +259,28 @@ impl Host {
                 client: client.to_owned(),
                 link: tokio::sync::Mutex::default(),
                 next: AtomicU64::new(1),
+                threads: tokio::sync::Mutex::default(),
             }),
         };
         host.link().await?;
         Ok(host)
+    }
+
+    #[cfg(test)]
+    pub(crate) async fn over(stream: impl AsyncRead + AsyncWrite + Unpin + Send + 'static) -> Self {
+        let url = "ws://localhost".to_owned();
+        let request = handshake(&url, &[]).unwrap();
+        let link = attend(upgrade(request, stream).await.unwrap());
+        let token = String::new();
+        Self {
+            inner: Arc::new(Inner {
+                endpoint: Endpoint::Fixed { url, token },
+                client: "test".to_owned(),
+                link: tokio::sync::Mutex::new(Some(link)),
+                next: AtomicU64::new(1),
+                threads: tokio::sync::Mutex::default(),
+            }),
+        }
     }
 
     async fn link(&self) -> Result<Arc<Link>, String> {
@@ -228,36 +330,15 @@ impl Host {
             }
             e => format!("Could not reach Meta-Harness at {url}: {e}"),
         })?;
-        let (mut sink, mut frames) = socket.split();
-        let (out, mut outgoing) = mpsc::unbounded_channel::<Message>();
-        let waiters: Arc<Mutex<Option<HashMap<u64, Waiter>>>> =
-            Arc::new(Mutex::new(Some(HashMap::new())));
-        let writer = tokio::spawn(async move {
-            while let Some(message) = outgoing.recv().await {
-                if sink.send(message).await.is_err() {
-                    break;
-                }
-            }
-            let _ = sink.close().await;
-        });
-        let read = waiters.clone();
-        let cancel = out.downgrade();
-        tokio::spawn(async move {
-            while let Ok(Some(Ok(frame))) = tokio::time::timeout(IDLE, frames.next()).await {
-                if let Message::Text(text) = frame
-                    && let Ok(reply) = serde_json::from_str::<Reply>(&text)
-                {
-                    deliver(&read, &cancel, reply);
-                }
-            }
-            writer.abort();
-            for (_, waiter) in lock(&read).take().into_iter().flatten() {
-                waiter.fail(None);
-            }
-        });
-        let link = Arc::new(Link { out, waiters });
+        let link = attend(socket);
         *slot = Some(link.clone());
         Ok(link)
+    }
+
+    pub async fn probe(&self) {
+        if let Some(link) = self.inner.link.lock().await.as_ref() {
+            link.probe.notify_one();
+        }
     }
 
     async fn call<T: DeserializeOwned>(&self, call: Call) -> Result<T, String> {
@@ -371,16 +452,31 @@ pub fn check_address(address: &str) -> Result<(), String> {
     }
 }
 
+async fn upgrade<S: AsyncRead + AsyncWrite + Unpin>(
+    request: Request,
+    stream: S,
+) -> tokio_tungstenite::tungstenite::Result<WebSocketStream<Counted<S>>> {
+    let stream = Counted::new(stream);
+    let config = Some(api::socket_config());
+    let (socket, _) = tokio_tungstenite::client_async_with_config(request, stream, config).await?;
+    Ok(socket)
+}
+
 async fn dial(
     request: Request,
-) -> Result<tokio_tungstenite::tungstenite::Result<crate::util::Socket>, tokio::time::error::Elapsed>
-{
-    tokio::time::timeout(
-        TIMEOUT,
-        tokio_tungstenite::connect_async_with_config(request, Some(api::socket_config()), false),
-    )
+) -> Result<
+    tokio_tungstenite::tungstenite::Result<WebSocketStream<Counted<TcpStream>>>,
+    tokio::time::error::Elapsed,
+> {
+    tokio::time::timeout(TIMEOUT, async {
+        let uri = request.uri();
+        let host = uri.host().filter(|_| uri.scheme_str() == Some("ws"));
+        let host = host.ok_or(UrlError::UnsupportedUrlScheme)?;
+        let address = format!("{host}:{}", uri.port_u16().unwrap_or(80));
+        let stream = TcpStream::connect(address).await?;
+        upgrade(request, stream).await
+    })
     .await
-    .map(|result| result.map(|(socket, _)| socket))
 }
 
 pub async fn pair(address: &str, code: &str, client: &str) -> Result<api::Pairing, String> {

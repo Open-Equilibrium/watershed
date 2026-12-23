@@ -3,7 +3,7 @@ part of 'fake_workspace.dart';
 extension _FakeRoles on FakeWorkspace {
   BridgeApplied? _rolesMutation(BridgeMutation mutation) {
     switch (mutation.kind) {
-      case BridgeMutationKind.createAutomation:
+      case .createAutomation:
         final id = _id();
         final setup = mutation.automationSetup!;
         automations.add(
@@ -18,7 +18,7 @@ extension _FakeRoles on FakeWorkspace {
         );
         _automationsChanged();
         return _done(automation: id);
-      case BridgeMutationKind.setAutomation:
+      case .setAutomation:
         _replaceAutomation(
           mutation.automation,
           (kept) => BridgeWorkspaceAutomation(
@@ -34,7 +34,7 @@ extension _FakeRoles on FakeWorkspace {
           ),
         );
         return _done();
-      case BridgeMutationKind.setAutomationOn:
+      case .setAutomationOn:
         _replaceAutomation(
           mutation.automation,
           (kept) => BridgeWorkspaceAutomation(
@@ -51,7 +51,7 @@ extension _FakeRoles on FakeWorkspace {
           ),
         );
         return _done();
-      case BridgeMutationKind.setAutomationRole:
+      case .setAutomationRole:
         _replaceAutomation(
           mutation.automation,
           (kept) => BridgeWorkspaceAutomation(
@@ -68,12 +68,12 @@ extension _FakeRoles on FakeWorkspace {
           ),
         );
         return _done();
-      case BridgeMutationKind.createRole:
+      case .createRole:
         final id = _id();
         roles.add(BridgeRole(id: id, setup: mutation.roleSetup!));
         _rolesChanged();
         return _done(role: id);
-      case BridgeMutationKind.setRole:
+      case .setRole:
         final at = roles.indexWhere((role) => role.id == mutation.role);
         roles[at] = BridgeRole(
           id: roles[at].id,
@@ -82,11 +82,11 @@ extension _FakeRoles on FakeWorkspace {
         );
         _rolesChanged();
         return _done();
-      case BridgeMutationKind.removeRole:
+      case .removeRole:
         roles.removeWhere((role) => role.id == mutation.role);
         _rolesChanged();
         return _done();
-      case BridgeMutationKind.setAgentRole:
+      case .setAgentRole:
         agentRoles = [
           for (final kept in agentRoles)
             if (kept.agent != mutation.agent) kept,
@@ -94,18 +94,18 @@ extension _FakeRoles on FakeWorkspace {
         ];
         _rolesChanged();
         return _done();
-      case BridgeMutationKind.protectPage:
-      case BridgeMutationKind.unprotectPage:
-      case BridgeMutationKind.protectSource:
-      case BridgeMutationKind.unprotectSource:
+      case .protectPage:
+      case .unprotectPage:
+      case .protectSource:
+      case .unprotectSource:
         return _done();
-      case BridgeMutationKind.bindAppConnection:
+      case .bindAppConnection:
         _connect(mutation.block!, mutation.text!, mutation.table);
         return _done();
-      case BridgeMutationKind.unbindAppConnection:
+      case .unbindAppConnection:
         _connect(mutation.block!, mutation.text!, null);
         return _done();
-      case BridgeMutationKind.removeAutomation:
+      case .removeAutomation:
         automations.removeWhere((kept) => kept.id == mutation.automation);
         _automationsChanged();
         return _done();
@@ -130,11 +130,10 @@ extension _FakeRoles on FakeWorkspace {
     );
   }
 
-  void _rolesChanged() =>
-      _changed(const BridgeResource(kind: BridgeResourceKind.roles));
+  void _rolesChanged() => _changed(const BridgeResource(kind: .roles));
 
   void _automationsChanged() =>
-      _changed(const BridgeResource(kind: BridgeResourceKind.automations));
+      _changed(const BridgeResource(kind: .automations));
 
   void _replaceAutomation(
     String? id,

@@ -9,23 +9,17 @@ import '../session/projects.dart';
 import '../session/session_state.dart';
 import '../theme/icons.dart';
 
-class FolderDrop extends StatefulWidget {
-  const FolderDrop({
-    super.key,
-    required this.state,
-    required this.onShow,
-    required this.child,
-  });
-
-  final SessionState state;
-  final VoidCallback onShow;
-  final Widget child;
-
+class const FolderDrop({
+  super.key,
+  required final SessionState state,
+  required final VoidCallback onShow,
+  required final Widget child,
+}) extends StatefulWidget {
   @override
   State<FolderDrop> createState() => _FolderDropState();
 }
 
-class _FolderDropState extends State<FolderDrop> {
+class _FolderDropState() extends State<FolderDrop> {
   var _over = false;
 
   Future<void> _dropped(DropDoneDetails details) async {
@@ -36,7 +30,7 @@ class _FolderDropState extends State<FolderDrop> {
     ];
     if (folders.isEmpty && details.files.isNotEmpty) {
       state.notify(
-        NoticeLevel.info,
+        .info,
         'Only folders can be added as projects. '
         'Drop files on the message field to attach them.',
       );
@@ -47,10 +41,7 @@ class _FolderDropState extends State<FolderDrop> {
         await state.addFolder(folder);
         last = folder;
       } on Object catch (error) {
-        state.notify(
-          NoticeLevel.error,
-          'Could not add "${projectName(folder)}": $error',
-        );
+        state.notify(.error, 'Could not add "${projectName(folder)}": $error');
       }
     }
     if (last == null || !mounted) return;
@@ -68,7 +59,7 @@ class _FolderDropState extends State<FolderDrop> {
         unawaited(_dropped(details));
       },
       child: Stack(
-        fit: StackFit.expand,
+        fit: .expand,
         children: [
           widget.child,
           if (_over)

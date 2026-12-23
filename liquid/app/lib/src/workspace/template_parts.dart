@@ -10,9 +10,9 @@ import 'table_cells.dart';
 import 'table_tabs.dart';
 
 String _missing(BridgeMissing missing) => switch (missing) {
-  BridgeMissing.agent => 'an agent',
-  BridgeMissing.project => 'a project',
-  BridgeMissing.access => 'an access',
+  .agent => 'an agent',
+  .project => 'a project',
+  .access => 'an access',
 };
 
 String missingText(Iterable<BridgeMissing> missing) =>
@@ -53,12 +53,11 @@ String _automations(
       : '$names ${needs.join(', ')} before you can switch it on.';
 }
 
-class TemplateParts extends StatelessWidget {
-  const TemplateParts(this.preview, {super.key, this.proposed = false});
-
-  final BridgeTemplatePreview preview;
-  final bool proposed;
-
+class const TemplateParts(
+  final BridgeTemplatePreview preview, {
+  super.key,
+  final bool proposed = false,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final BridgeTemplatePreview(:pages, :tables, :shared, :automations) =
@@ -94,16 +93,16 @@ class TemplateParts extends StatelessWidget {
     ];
     final ws = context.ws;
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      crossAxisAlignment: .stretch,
       spacing: WsMetrics.space2,
       children: [
         for (final (icon, name, text) in rows)
           Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: .start,
             spacing: WsMetrics.space3,
             children: [
               Padding(
-                padding: const EdgeInsets.only(top: 2),
+                padding: const .only(top: 2),
                 child: Icon(icon, size: WsMetrics.iconMd, color: ws.textFaint),
               ),
               Expanded(
@@ -126,11 +125,8 @@ class TemplateParts extends StatelessWidget {
   }
 }
 
-class TemplateBoard extends StatelessWidget {
-  const TemplateBoard(this.columns, {super.key});
-
-  final List<BridgePreviewColumn> columns;
-
+class const TemplateBoard(final List<BridgePreviewColumn> columns, {super.key})
+    extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
@@ -138,28 +134,28 @@ class TemplateBoard extends StatelessWidget {
       child: SizedBox(
         height: 138,
         child: ListView.separated(
-          scrollDirection: Axis.horizontal,
+          scrollDirection: .horizontal,
           itemCount: columns.length,
           separatorBuilder: (_, _) => const SizedBox(width: WsMetrics.space3),
           itemBuilder: (context, index) => Container(
             width: 134,
-            padding: const EdgeInsets.all(WsMetrics.space2),
+            padding: const .all(WsMetrics.space2),
             decoration: roundedBox(ws.subtle),
-            clipBehavior: Clip.antiAlias,
+            clipBehavior: .antiAlias,
             child: OverflowBox(
-              alignment: Alignment.topCenter,
-              maxHeight: double.infinity,
+              alignment: .topCenter,
+              maxHeight: .infinity,
               child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
+                crossAxisAlignment: .stretch,
                 spacing: WsMetrics.space2,
                 children: [
                   Align(
-                    alignment: AlignmentDirectional.centerStart,
+                    alignment: .centerStart,
                     child: OptionTag(columns[index].option),
                   ),
                   for (final card in columns[index].cards)
                     Container(
-                      padding: const EdgeInsets.symmetric(
+                      padding: const .symmetric(
                         horizontal: WsMetrics.space3,
                         vertical: WsMetrics.space2,
                       ),
@@ -167,7 +163,7 @@ class TemplateBoard extends StatelessWidget {
                       child: Text(
                         titled(card),
                         maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
+                        overflow: .ellipsis,
                         style: compactStyle(ws.text),
                       ),
                     ),

@@ -536,7 +536,9 @@ impl<S: Store> Workspace<S> {
             Mutation::RemoveRow { block, row } => {
                 let (doc, index) = self.table_index(block)?;
                 database::remove_row(doc, index, block, row)?;
-                Ok(table_changed(block, None))
+                let mut written = table_changed(block, None);
+                self.leave_row_page(block, row, &mut written)?;
+                Ok(written)
             }
             Mutation::SetCell {
                 block,

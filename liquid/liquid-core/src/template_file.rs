@@ -332,6 +332,7 @@ impl FileTable {
             icon: self.icon.clone(),
             app: None,
             doc,
+            pages: Vec::new(),
         })
     }
 

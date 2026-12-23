@@ -37,47 +37,28 @@ const browserStyleProperties = {
   'gap',
 };
 
-enum BrowserPickTool {
+enum BrowserPickTool(final String label, final String tooltip) {
   select('Select', 'Select elements (V)'),
   marquee('Region', 'Draw a region or marquee-select elements (R)'),
   draw('Draw', 'Draw freehand (D)'),
-  erase('Erase', 'Remove an annotation target (E)');
-
-  const BrowserPickTool(this.label, this.tooltip);
-
-  final String label;
-  final String tooltip;
+  erase('Erase', 'Remove an annotation target (E)'),
 }
 
 typedef BrowserPickTargets = ({int elements, int regions, int strokes});
 
-sealed class BrowserPick {
-  const BrowserPick();
-}
+sealed class const BrowserPick();
 
-final class BrowserPickCancelled extends BrowserPick {
-  const BrowserPickCancelled();
-}
+final class const BrowserPickCancelled() extends BrowserPick;
 
-final class BrowserPickSelection extends BrowserPick {
-  const BrowserPickSelection({
-    required this.pageTitle,
-    required this.tool,
-    required this.elements,
-    required this.regions,
-    required this.strokes,
-    required this.styleChanges,
-    required this.style,
-  });
-
-  final String? pageTitle;
-  final BrowserPickTool tool;
-  final List<BridgePreviewElement> elements;
-  final List<BridgePreviewRect> regions;
-  final List<BridgePreviewRect> strokes;
-  final List<BridgeStyleChange> styleChanges;
-  final Map<String, String> style;
-
+final class const BrowserPickSelection({
+  required final String? pageTitle,
+  required final BrowserPickTool tool,
+  required final List<BridgePreviewElement> elements,
+  required final List<BridgePreviewRect> regions,
+  required final List<BridgePreviewRect> strokes,
+  required final List<BridgeStyleChange> styleChanges,
+  required final Map<String, String> style,
+}) extends BrowserPick {
   Rect? get bounds {
     final rects = [
       for (final element in elements) element.rect,
@@ -111,17 +92,11 @@ String browserTargetSummary(BrowserPickTargets targets) =>
         })
         .join(', ');
 
-final class BrowserPickSubmitted {
-  const BrowserPickSubmitted({
-    required this.annotation,
-    required this.send,
-    this.screenshot,
-  });
-
-  final BridgePreviewAnnotation annotation;
-  final bool send;
-  final Uint8List? screenshot;
-}
+final class const BrowserPickSubmitted({
+  required final BridgePreviewAnnotation annotation,
+  required final bool send,
+  final Uint8List? screenshot,
+});
 
 String browserExcerpt(String html) {
   final text = html
@@ -260,7 +235,7 @@ BridgePreviewRect? _rect(Object? rect) {
 
 String _clampTitle(String title) => title.length <= _titleMax
     ? title
-    : String.fromCharCodes(title.runes.take(_titleMax));
+    : .fromCharCodes(title.runes.take(_titleMax));
 
 BridgePreviewElement? _element(Object? raw, int index) {
   if (raw is! Map<String, Object?>) return null;

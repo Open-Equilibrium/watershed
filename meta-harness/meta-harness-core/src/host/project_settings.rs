@@ -218,15 +218,8 @@ impl Host {
         &self,
         root: &str,
     ) -> Result<Option<(String, Value, Value)>, String> {
-        let mut shell = self
-            .client
-            .first("orchestration.subscribeShell")
-            .await?
-            .ok_or("T3 sent no projects")?;
-        let projects = shell
-            .pointer_mut("/snapshot/projects")
-            .map(Value::take)
-            .unwrap_or_default();
+        let shell = super::shell_snapshot(&self.client).await?;
+        let projects = shell["snapshot"]["projects"].clone();
         let Some(project) =
             each(&projects).find(|project| is_at(project, root) && project["deletedAt"].is_null())
         else {

@@ -80,7 +80,7 @@ pub fn hides_in_name(character: char) -> bool {
     character == '\n' || character == '\t' || hides(character)
 }
 
-fn hides(character: char) -> bool {
+pub fn hides(character: char) -> bool {
     (character.is_control() && character != '\n' && character != '\t')
         || matches!(
             u32::from(character),

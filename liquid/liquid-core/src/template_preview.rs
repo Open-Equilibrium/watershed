@@ -226,13 +226,11 @@ impl<S: Store> Workspace<S> {
             shown: shown.iter().map(|(block, ..)| block.clone()).collect(),
             always: ids(always.apps).chain(ids(always.tables)).collect(),
             parts: Vec::new(),
+            uses: Vec::new(),
         };
         for (block, title, app) in &shown {
             if *app {
-                let choice = self.app_choice(block, title, &found)?;
-                if !change || !choice.own {
-                    found.parts.push(choice);
-                }
+                self.app_choice(block, title, None, &mut found)?;
             } else {
                 self.table_choice(block, None, &mut found)?;
             }
@@ -240,7 +238,8 @@ impl<S: Store> Workspace<S> {
         for table in found.always.clone() {
             self.table_choice(&table, None, &mut found)?;
         }
-        self.share_linked(&mut found)?;
+        found.share_used();
+        found.parts.retain(|part| !(change && part.app && part.own));
         Ok(TemplateChoices {
             pages: titles,
             parts: found.parts,
@@ -251,26 +250,43 @@ impl<S: Store> Workspace<S> {
         &mut self,
         app: &BlockId,
         title: &str,
-        found: &Found,
-    ) -> Result<TemplateChoice, Error> {
+        under: Option<&BlockId>,
+        found: &mut Found,
+    ) -> Result<(), Error> {
+        if found.parts.iter().any(|part| part.part == *app) {
+            return Ok(());
+        }
         let shown = self.app_views(app)?.into_iter().map(|(_, page)| page);
-        let elsewhere = found.elsewhere(shown);
+        let shown = self.of_rows(shown.collect())?;
         let mut rows = 0;
         for (table, _) in self.owned_tables(app)? {
             rows += self.database_index(&table)?.1.rows.len();
         }
-        let always = found.always.contains(app);
-        Ok(TemplateChoice {
+        found.uses.push(Uses {
+            shown,
+            linked: Vec::new(),
+        });
+        found.parts.push(TemplateChoice {
             part: app.clone(),
             name: title.to_owned(),
             icon: String::new(),
             app: true,
             rows,
-            own: always || elsewhere == 0,
-            always,
-            elsewhere,
-            under: None,
-        })
+            own: true,
+            always: found.always.contains(app),
+            elsewhere: 0,
+            under: under.cloned(),
+        });
+        Ok(())
+    }
+
+    fn of_rows(&mut self, pages: Vec<PageId>) -> Result<Vec<(PageId, Option<BlockId>)>, Error> {
+        let mut found = Vec::new();
+        for page in pages {
+            let table = self.row_of(&page)?.map(|(table, _)| table);
+            found.push((page, table));
+        }
+        Ok(found)
     }
 
     fn table_choice(
@@ -290,17 +306,19 @@ impl<S: Store> Workspace<S> {
         {
             return Ok(());
         }
+        let linked = link_index::linkers(doc, table);
         let shown = self.table_views(table)?.into_iter().map(|(page, _)| page);
-        let elsewhere = found.elsewhere(shown);
+        let shown = self.of_rows(shown.collect())?;
+        found.uses.push(Uses { shown, linked });
         found.parts.push(TemplateChoice {
             part: table.clone(),
             name: entry.get(model::NAME).unwrap_or_default().to_owned(),
             icon: entry.get(model::ICON).unwrap_or_default().to_owned(),
             app: false,
             rows: self.database_index(table)?.1.rows.len(),
-            own: always || elsewhere == 0,
+            own: true,
             always,
-            elsewhere,
+            elsewhere: 0,
             under: under.cloned(),
         });
         for link in database::link_targets(self.table_doc(table)?, table)? {
@@ -308,19 +326,18 @@ impl<S: Store> Workspace<S> {
                 self.table_choice(&link, Some(table), found)?;
             }
         }
-        Ok(())
-    }
-
-    fn share_linked(&mut self, found: &mut Found) -> Result<(), Error> {
-        let doc = self.doc(&Document::Workspace)?;
-        while let Some(at) = found.parts.iter().position(|part| {
-            let linked = part.own && !part.always && part.under.is_some();
-            linked
-                && !link_index::linkers(doc, &part.part)
-                    .iter()
-                    .all(|linker| found.parts.iter().any(|by| by.own && by.part == *linker))
-        }) {
-            found.parts[at].own = false;
+        for page in self.written_row_pages(table)? {
+            let views = |w: &mut Self| w.views(&page, 0, usize::MAX);
+            for view in self.visiting(Document::Page(page.clone()), views)? {
+                match view.kind {
+                    _ if found.shown.contains(&view.block) => {}
+                    BlockKind::Database => self.table_choice(&view.block, Some(table), found)?,
+                    BlockKind::App => {
+                        self.app_choice(&view.block, &view.title, Some(table), found)?;
+                    }
+                    _ => {}
+                }
+            }
         }
         Ok(())
     }
@@ -348,17 +365,48 @@ impl<S: Store> Workspace<S> {
     }
 }
 
+struct Uses {
+    shown: Vec<(PageId, Option<BlockId>)>,
+    linked: Vec<BlockId>,
+}
+
 struct Found {
     pages: Vec<PageId>,
     shown: Vec<BlockId>,
     always: Vec<BlockId>,
     parts: Vec<TemplateChoice>,
+    uses: Vec<Uses>,
 }
 
 impl Found {
-    fn elsewhere(&self, shown: impl Iterator<Item = PageId>) -> usize {
-        let elsewhere: BTreeSet<PageId> = shown.filter(|page| !self.pages.contains(page)).collect();
-        elsewhere.len()
+    fn owns(&self, table: &BlockId) -> bool {
+        self.parts.iter().any(|by| by.own && by.part == *table)
+    }
+
+    fn elsewhere(&self, at: usize) -> usize {
+        let part = &self.parts[at].part;
+        let along = |table: &BlockId| table == part || self.owns(table);
+        let shown = self.uses[at].shown.iter().filter(|(page, table)| {
+            !self.pages.contains(page) && !table.as_ref().is_some_and(along)
+        });
+        shown.collect::<BTreeSet<_>>().len()
+    }
+
+    fn comes_along(&self, at: usize) -> bool {
+        let part = &self.parts[at];
+        let linked = || self.uses[at].linked.iter().all(|by| self.owns(by));
+        part.always || self.elsewhere(at) == 0 && (part.under.is_none() || linked())
+    }
+
+    fn share_used(&mut self) {
+        while let Some(at) =
+            (0..self.parts.len()).find(|at| self.parts[*at].own && !self.comes_along(*at))
+        {
+            self.parts[at].own = false;
+        }
+        for at in 0..self.parts.len() {
+            self.parts[at].elsewhere = self.elsewhere(at);
+        }
     }
 }
 

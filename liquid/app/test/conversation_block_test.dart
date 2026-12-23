@@ -2,9 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/chat_view.dart';
@@ -66,7 +64,7 @@ BridgePasted _pasted(BridgePastedKind kind, String text, {String? source}) =>
       source: source,
     );
 
-class _SlowHost extends FakeAgentHost {
+class _SlowHost() extends FakeAgentHost {
   var listings = 0;
 
   @override
@@ -77,8 +75,8 @@ class _SlowHost extends FakeAgentHost {
   }
 }
 
-class _Kit {
-  _Kit(this.tester, {FakeAgentHost? host}) : host = host ?? FakeAgentHost() {
+class _Kit(final WidgetTester tester, {FakeAgentHost? host}) {
+  this : host = host ?? FakeAgentHost() {
     this.host.threadList = [
       threadOf('thread-1', title: 'Fix login'),
       threadOf('thread-2', title: 'Add tests'),
@@ -86,7 +84,6 @@ class _Kit {
     ];
   }
 
-  final WidgetTester tester;
   final FakeAgentHost host;
   final fake = FakeWorkspace();
   late final SessionState session;
@@ -102,7 +99,7 @@ class _Kit {
           transcript: [
             for (var at = 0; at < messages; at++)
               chatItem(
-                item(10 + at, BridgeItemKind.assistantMessage, ended: true),
+                item(10 + at, .assistantMessage, ended: true),
                 1,
                 'Line $at of $thread',
               ),
@@ -128,13 +125,13 @@ class _Kit {
     String? after;
     if (text != null) {
       after = (await workspace.apply(
-        mutation(BridgeMutationKind.addSection, page: page, text: text),
+        mutation(.addSection, page: page, text: text),
       )).view;
     }
     for (final conversation in conversations) {
       after = (await workspace.apply(
         mutation(
-          BridgeMutationKind.addConversationBlock,
+          .addConversationBlock,
           page: page,
           after: after,
           conversation: conversation,
@@ -145,7 +142,7 @@ class _Kit {
     reopen();
     await tester.pumpWidget(
       MaterialApp(
-        theme: liquidTheme(Brightness.light),
+        theme: liquidTheme(.light),
         home: AgentShell(
           state: session,
           workspace: workspace,
@@ -200,9 +197,9 @@ void main() {
     final chip = find.descendant(of: tiles, matching: find.byType(ModelMenu));
     await tester.tap(chip);
     await tester.pumpAndSettle();
-    await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.sendKeyDownEvent(.shiftLeft);
     await tester.tap(find.byKey(const Key('model claudeAgent sonnet')));
-    await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.sendKeyUpEvent(.shiftLeft);
     await tester.pumpAndSettle();
     expect(
       tester
@@ -224,17 +221,13 @@ void main() {
       expect(find.text('Fix login  acme-api · This Mac'), findsOneWidget);
 
       await tester.enterText(composerIn(tiles), 'Go on');
-      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.sendKeyEvent(.enter);
       await tester.pumpAndSettle();
       expect(login.calls, contains('send Go on'));
 
-      login.emit(event(BridgeEventKind.turnStarted, 1, turn: 1));
+      login.emit(event(.turnStarted, 1, turn: 1));
       login.emit(
-        event(
-          BridgeEventKind.requestOpened,
-          2,
-          request: approvalOf('a1', prompt: 'rm one'),
-        ),
+        event(.requestOpened, 2, request: approvalOf('a1', prompt: 'rm one')),
       );
       await tester.pumpAndSettle();
       await tap(tester, find.text('Approve'));
@@ -253,7 +246,7 @@ void main() {
 
     final gate = kit.host.gates['start'] = Completer();
     await tester.enterText(composerIn(tiles), 'Ship it');
-    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.sendKeyEvent(.enter);
     await tester.pump();
     kit.workspace.open.value = null;
     await tester.pump();
@@ -278,7 +271,7 @@ void main() {
     await kit.show([conversationAt('thread-1', 'Fix login')]);
     final gate = login.gates['permissions'] = Completer();
     await tester.enterText(composerIn(tiles), 'Go on');
-    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.sendKeyEvent(.enter);
     await tester.pump();
     kit.workspace.open.value = null;
     await tester.pumpAndSettle();
@@ -295,7 +288,7 @@ void main() {
     await kit.show([conversationAt('thread-1', 'Fix login')]);
     final forks = login.gates['sideChat'] = Completer();
     await tester.enterText(composerIn(tiles), '/side why?');
-    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.sendKeyEvent(.enter);
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));
     await tester.pump();
@@ -312,11 +305,11 @@ void main() {
   });
 
   Future<void> commandEnter(WidgetTester tester, {bool option = false}) async {
-    await tester.sendKeyDownEvent(LogicalKeyboardKey.meta);
-    if (option) await tester.sendKeyDownEvent(LogicalKeyboardKey.alt);
-    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-    if (option) await tester.sendKeyUpEvent(LogicalKeyboardKey.alt);
-    await tester.sendKeyUpEvent(LogicalKeyboardKey.meta);
+    await tester.sendKeyDownEvent(.meta);
+    if (option) await tester.sendKeyDownEvent(.alt);
+    await tester.sendKeyEvent(.enter);
+    if (option) await tester.sendKeyUpEvent(.alt);
+    await tester.sendKeyUpEvent(.meta);
     await tester.pumpAndSettle();
   }
 
@@ -363,7 +356,7 @@ void main() {
     kit.on('thread-1', title: 'Fix login', messages: 1);
     await kit.show([conversationAt('thread-1', 'Fix login')]);
     await tester.enterText(composerIn(tiles), 'Plan the release');
-    await chord(tester, LogicalKeyboardKey.meta, LogicalKeyboardKey.keyS);
+    await chord(tester, .meta, .keyS);
     await tester.pumpAndSettle();
     expect(kit.session.stash.value.single.prompt, 'Plan the release');
   });
@@ -401,9 +394,9 @@ void main() {
     kit.on('thread-1', title: 'Fix login', messages: 1);
     await kit.show([conversationAt('thread-1', 'Fix login')]);
     await tap(tester, composerIn(tiles));
-    await tester.sendKeyDownEvent(LogicalKeyboardKey.meta);
-    await chord(tester, LogicalKeyboardKey.shift, LogicalKeyboardKey.keyM);
-    await tester.sendKeyUpEvent(LogicalKeyboardKey.meta);
+    await tester.sendKeyDownEvent(.meta);
+    await chord(tester, .shift, .keyM);
+    await tester.sendKeyUpEvent(.meta);
     await tester.pumpAndSettle();
     expectOne(find.byKey(const Key('model picker')));
     expect(kit.workspace.open.value?.page, kit.page);
@@ -584,7 +577,7 @@ void main() {
     await tester.enterText(composerIn(tiles).first, 'Once');
     await tester.pump();
     expect(find.text('Once'), findsNWidgets(2));
-    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.sendKeyEvent(.enter);
     await tester.pumpAndSettle();
     expect(login.calls.where((call) => call == 'send Once'), hasLength(1));
     expect(find.text('Once'), findsNothing);
@@ -632,7 +625,7 @@ void main() {
     var clock = const Duration(seconds: 1);
     Future<void> wheel(double by, {Offset? at, int after = 16}) async {
       clock += Duration(milliseconds: after);
-      final pointer = TestPointer(1, PointerDeviceKind.mouse)
+      final pointer = TestPointer(1, .mouse)
         ..hover(at ?? over, timeStamp: clock);
       await tester.sendEventToBinding(
         pointer.scroll(Offset(0, by), timeStamp: clock),
@@ -674,14 +667,14 @@ void main() {
       expect(find.bySemanticsLabel('Conversation, Fix login'), findsOneWidget);
 
       for (var press = 0; press < 60 && focused() != 'Conversation'; press++) {
-        await key(tester, LogicalKeyboardKey.tab);
+        await key(tester, .tab);
       }
       expect(focused(), 'Conversation');
-      await key(tester, LogicalKeyboardKey.enter);
+      await key(tester, .enter);
       expect(typing(), isTrue);
-      await key(tester, LogicalKeyboardKey.escape);
+      await key(tester, .escape);
       expect((typing(), focused()), (false, 'Conversation'));
-      await key(tester, LogicalKeyboardKey.tab);
+      await key(tester, .tab);
       expect(
         find
             .ancestor(
@@ -705,7 +698,7 @@ void main() {
     await kit.show([conversationAt('thread-1', 'Fix login')], text: 'Above');
     login.emit(
       event(
-        BridgeEventKind.requestOpened,
+        .requestOpened,
         1,
         request: questionsOf('q1', const [
           BridgeQuestion(
@@ -724,7 +717,7 @@ void main() {
     await tester.tap(section(0));
     await tester.pumpAndSettle();
     final before = FocusManager.instance.primaryFocus;
-    login.emit(event(BridgeEventKind.requestResolved, 2, requestId: 'q1'));
+    login.emit(event(.requestResolved, 2, requestId: 'q1'));
     await tester.pumpAndSettle();
     expect(FocusManager.instance.primaryFocus, before);
   });
@@ -744,7 +737,7 @@ void main() {
       find.byKey(const Key('conversation height')).first,
       const Offset(0, 100),
       touchSlopY: 0,
-      kind: PointerDeviceKind.mouse,
+      kind: .mouse,
     );
     await tester.pumpAndSettle();
     expect(below(), before + 100);
@@ -753,7 +746,7 @@ void main() {
       find.byKey(const Key('conversation height')).first,
       const Offset(0, -900),
       touchSlopY: 0,
-      kind: PointerDeviceKind.mouse,
+      kind: .mouse,
     );
     await tester.pumpAndSettle();
     expect(kit.conversationOn(0).height, minConversationHeight);
@@ -793,7 +786,7 @@ void main() {
       login.current = snapshotOf(
         transcript: [
           chatItem(
-            item(10, BridgeItemKind.assistantMessage, ended: true),
+            item(10, .assistantMessage, ended: true),
             1,
             '```sh\nnpm test\n```',
           ),
@@ -817,18 +810,13 @@ void main() {
         activity: const BridgeThreadActivity(
           background: [],
           setup: BridgeWorktreeSetup(
-            phase: BridgeSetupPhase.failed,
+            phase: .failed,
             script: BridgeSetupScript(
               name: 'Install',
               command: 'npm ci',
               terminal: 'setup-install',
             ),
-            stages: [
-              BridgeSetupStage(
-                kind: BridgeSetupStageKind.script,
-                status: BridgeSetupStatus.failed,
-              ),
-            ],
+            stages: [BridgeSetupStage(kind: .script, status: .failed)],
           ),
         ),
       );
@@ -887,7 +875,7 @@ void main() {
     kit.host.calls.clear();
     await tester.pumpWidget(
       MaterialApp(
-        theme: liquidTheme(Brightness.light),
+        theme: liquidTheme(.light),
         home: Material(
           child: WorkspacePage(
             state: kit.workspace,
@@ -924,7 +912,7 @@ void main() {
       await tester.pump();
       await typeIn(tester, '/');
       await typeIn(tester, 'conversation');
-      await key(tester, LogicalKeyboardKey.enter);
+      await key(tester, .enter);
       expect(kit.kinds, contains(BridgeMutationKind.addConversationBlock));
       expect(tiles, findsOneWidget);
       expect(
@@ -956,7 +944,7 @@ void main() {
                 chatItem(
                   item(
                     12,
-                    BridgeItemKind.assistantMessage,
+                    .assistantMessage,
                     ended: true,
                     messageId: 'msg-12',
                     sizes: const [
@@ -976,7 +964,7 @@ void main() {
                 background: const [
                   BridgeBackgroundTask(
                     id: 'watch',
-                    kind: BridgeBackgroundKind.command,
+                    kind: .command,
                     label: 'npm run watch',
                     awaited: false,
                     needsYou: false,
@@ -1007,7 +995,7 @@ void main() {
         read: (text) => [
           ...plainMarkdown(text, true),
           if (text.startsWith('Answer'))
-            _pasted(BridgePastedKind.image, 'Plan', source: 'out/plan.png'),
+            _pasted(.image, 'Plan', source: 'out/plan.png'),
         ],
       );
       await kit.session.addHost('studio.local', studio);
@@ -1035,7 +1023,7 @@ void main() {
         );
 
         await tap(tester, composerIn(tile));
-        await chord(tester, LogicalKeyboardKey.meta, LogicalKeyboardKey.keyF);
+        await chord(tester, .meta, .keyF);
         expectOne(find.byType(DocumentFind));
         await tester.enterText(
           inTile(find.byKey(const Key('document find field'))),
@@ -1043,13 +1031,13 @@ void main() {
         );
         await tester.pumpAndSettle();
         expectOne(inTile(find.text(index == 0 ? '0/0' : '1/1')));
-        await key(tester, LogicalKeyboardKey.escape);
+        await key(tester, .escape);
 
         final answer = inTile(find.textContaining('Answer', findRichText: true))
             .first;
         await tester.ensureVisible(answer);
         await tester.pumpAndSettle();
-        final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+        final mouse = await tester.createGesture(kind: .mouse);
         await mouse.addPointer(location: tester.getCenter(answer));
         await tester.pumpAndSettle();
         await tap(tester, inTile(find.byTooltip('Reply to this response')));
@@ -1057,7 +1045,7 @@ void main() {
         expectOne(find.text('Replying to'));
         expectOne(inTile(find.text('Replying to')));
         await tester.enterText(composerIn(tile), 'Why $index?');
-        await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+        await tester.sendKeyEvent(.enter);
         await tester.pumpAndSettle();
         expect(
           own.calls.where((call) => call.startsWith('send ')).single,
@@ -1095,7 +1083,7 @@ void main() {
   Future<void> showLimits(WidgetTester tester, Finder tile) async {
     await tester.ensureVisible(composerIn(tile));
     await tester.enterText(composerIn(tile), '/usage-limits ');
-    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.sendKeyEvent(.enter);
     await tester.pumpAndSettle();
   }
 
@@ -1149,7 +1137,7 @@ void main() {
       find.byKey(const Key('conversation height')),
       const Offset(0, -900),
       touchSlopY: 0,
-      kind: PointerDeviceKind.mouse,
+      kind: .mouse,
     );
     await tester.pumpAndSettle();
     expect(kit.conversationOn(0).height, minConversationHeight);
@@ -1171,11 +1159,11 @@ void main() {
       conversationAt('thread-1', 'Fix login'),
       conversationAt('thread-2', 'Add tests'),
     ]);
-    await chord(tester, LogicalKeyboardKey.meta, LogicalKeyboardKey.keyF);
+    await chord(tester, .meta, .keyF);
     expectNone(find.byType(DocumentFind));
 
     await tap(tester, composerIn(tiles.first));
-    await chord(tester, LogicalKeyboardKey.meta, LogicalKeyboardKey.keyF);
+    await chord(tester, .meta, .keyF);
     expectOne(find.byType(DocumentFind));
     expectOne(
       find.descendant(of: tiles.first, matching: find.byType(DocumentFind)),
@@ -1188,7 +1176,7 @@ void main() {
     expectOne(find.text('1/2'));
     expect(kit.workspace.open.value?.page, kit.page);
 
-    await key(tester, LogicalKeyboardKey.escape);
+    await key(tester, .escape);
     expectNone(find.byType(DocumentFind));
   });
 
@@ -1200,12 +1188,7 @@ void main() {
         turns: [turnOf(1)],
         transcript: [
           chatItem(
-            item(
-              12,
-              BridgeItemKind.assistantMessage,
-              ended: true,
-              messageId: 'msg-12',
-            ),
+            item(12, .assistantMessage, ended: true, messageId: 'msg-12'),
             1,
             'Use the cache.',
           ),
@@ -1218,7 +1201,7 @@ void main() {
     final first = tiles.first;
     bool typingIn(Finder tile) =>
         tester.widget<TextField>(composerIn(tile)).focusNode!.hasPrimaryFocus;
-    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    final mouse = await tester.createGesture(kind: .mouse);
     addTearDown(mouse.removePointer);
     await mouse.addPointer(
       location: tester.getCenter(
@@ -1240,14 +1223,14 @@ void main() {
     expect((typingIn(first), typingIn(tiles.last)), (true, false));
 
     await tester.enterText(composerIn(first), 'Why?');
-    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.sendKeyEvent(.enter);
     await tester.pumpAndSettle();
     final sent = login.calls.where((call) => call.startsWith('send '));
     expect(sent.single, allOf(contains('msg-12'), endsWith('Why?')));
     expectNone(find.text('Replying to'));
 
     await tester.enterText(composerIn(tiles.last), 'And then?');
-    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.sendKeyEvent(.enter);
     await tester.pumpAndSettle();
     expect(login.calls, contains('send And then?'));
   });
@@ -1260,9 +1243,7 @@ void main() {
       final login = kit.on('thread-1', title: 'Fix login')
         ..current = snapshotOf(
           turns: [turnOf(1)],
-          transcript: [
-            chatItem(item(12, BridgeItemKind.assistantMessage), 1, 'narrow'),
-          ],
+          transcript: [chatItem(item(12, .assistantMessage), 1, 'narrow')],
         );
       kit.on('thread-2', title: 'Add tests');
       await kit.show(
@@ -1272,22 +1253,22 @@ void main() {
           conversationAt('thread-2', 'Add tests'),
         ],
         read: (text) => text.startsWith('narrow')
-            ? [_pasted(BridgePastedKind.table, '$text | b\n1 | 2')]
+            ? [_pasted(.table, '$text | b\n1 | 2')]
             : plainMarkdown(text, true),
       );
       expectOne(find.byType(Table));
       login.emit(
         event(
-          BridgeEventKind.contentDelta,
+          .contentDelta,
           2,
           turn: 1,
-          item: item(12, BridgeItemKind.assistantMessage),
+          item: item(12, .assistantMessage),
           text: ' wide' * 60,
         ),
       );
       await tester.pumpAndSettle();
       expect(chatScroll(tester).maxScrollExtent, 0);
-      final pointer = TestPointer(1, PointerDeviceKind.mouse)
+      final pointer = TestPointer(1, .mouse)
         ..hover(tester.getCenter(find.byType(HeldList)));
       await tester.sendEventToBinding(pointer.scroll(const Offset(0, 60)));
       await tester.pump();

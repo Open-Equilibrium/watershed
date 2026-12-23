@@ -1,3 +1,5 @@
+use flutter_rust_bridge::frb;
+
 use liquid_core::{ActionId, Error, PageId, Purge, Workspace};
 
 use super::replica::LiquidWorkspace;
@@ -75,6 +77,7 @@ pub struct BridgeEntry {
     pub kept_by: Option<BridgeActor>,
 }
 
+#[frb]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgePending {
     pub action: String,
@@ -82,6 +85,8 @@ pub struct BridgePending {
     pub actor: BridgeActor,
     pub title: String,
     pub pages: Vec<String>,
+    #[frb(default = "const []")]
+    pub tables: Vec<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -119,6 +124,12 @@ pub struct BridgeVersion {
     pub at: i64,
     pub actor: BridgeActor,
     pub save_point: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct BridgeRowVersion {
+    pub text: bool,
+    pub fields: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -214,6 +225,19 @@ impl LiquidWorkspace {
     pub fn restore(&self, page: String, to: String) -> Result<(), String> {
         let (page, to) = version_at(&page, &to)?;
         self.change(|workspace, owner| workspace.restore(owner, &page, &to))
+            .map(drop)
+            .map_err(message)
+    }
+
+    pub fn row_version(&self, page: String, to: String) -> Result<BridgeRowVersion, String> {
+        let (page, to) = version_at(&page, &to)?;
+        self.ask(|workspace| workspace.row_version(&page, &to))
+            .map(Mirror::mirror)
+    }
+
+    pub fn restore_fields(&self, page: String, to: String) -> Result<(), String> {
+        let (page, to) = version_at(&page, &to)?;
+        self.change(|workspace, owner| workspace.restore_fields(owner, &page, &to))
             .map(drop)
             .map_err(message)
     }

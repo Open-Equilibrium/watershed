@@ -3,11 +3,13 @@ use std::collections::HashMap;
 use serde_json::Value;
 
 use super::activity::{activity, may_change};
+use super::queue::position;
 use super::record::{
     at, attached as attached_to, describe, duration, ended, status_of, text_of, turn_of, turns,
     usage_of,
 };
 use super::requests::pending;
+use super::setup::stopped_setup;
 use super::{ChatItem, Snapshot, State, ThreadActivity, ThreadEvent};
 use crate::event::{AgentEvent, ItemDetail, ItemId, RequestId, TurnId};
 use crate::t3::{Change, Projection};
@@ -28,16 +30,37 @@ pub(super) fn restore(state: &mut State, snapshot: &mut Value) {
     state.around.weigh(&state.projection);
 }
 
-pub(super) fn apply(state: &mut State, message: &mut Value) {
-    if message["kind"] != "event" {
-        return;
+pub(super) fn apply(state: &mut State, message: &mut Value) -> bool {
+    let delta = message["kind"] == "text-delta";
+    if !delta && message["kind"] != "event" {
+        return true;
     }
     let sequence = message["sequence"].as_u64().unwrap_or_default();
     if sequence <= state.sequence {
-        return;
+        return true;
     }
+    if delta && let Some(change) = state.projection.append(message) {
+        state.sequence = sequence;
+        changed(state, change);
+        return true;
+    }
+    let events = if delta {
+        let Some(events) = state.projection.written_out(message) else {
+            return false;
+        };
+        events
+    } else {
+        vec![message["event"].take()]
+    };
     state.sequence = sequence;
-    let change = state.projection.apply(message["event"].take());
+    for event in events {
+        let change = state.projection.apply(event);
+        changed(state, change);
+    }
+    true
+}
+
+fn changed(state: &mut State, change: Change) {
     if matches!(change, Change::Thread) {
         state.metadata += 1;
     }
@@ -54,7 +77,7 @@ pub(super) fn apply(state: &mut State, message: &mut Value) {
             update.before.as_ref(),
             &state.projection.turn_items[update.index],
         ),
-        Change::Message(_) => state.around.holds_setup(),
+        Change::Message(_) | Change::Grown { .. } => state.around.holds_setup(),
         Change::Checkpoint => false,
     };
     let mut events = translate(state, change);
@@ -124,7 +147,14 @@ fn translate(state: &mut State, change: Change) -> Vec<AgentEvent> {
             let was = before.as_ref().and_then(|run| run["status"].as_str());
             let status = payload["status"].as_str();
             if was == status {
-                return Vec::new();
+                let moved = status == Some("queued")
+                    && before
+                        .as_ref()
+                        .is_some_and(|run| position(run) != position(payload));
+                return moved
+                    .then_some(AgentEvent::TurnsChanged)
+                    .into_iter()
+                    .collect();
             }
             match status {
                 Some("starting" | "running")
@@ -160,7 +190,13 @@ fn translate(state: &mut State, change: Change) -> Vec<AgentEvent> {
                 _ => None,
             };
             let Some((kind, detail)) = describe(payload) else {
-                return request.into_iter().collect();
+                let left = before.as_ref().and_then(describe).is_some();
+                return left
+                    .then_some(AgentEvent::RolledBack)
+                    .into_iter()
+                    .chain(stopped_setup(payload).then_some(AgentEvent::TurnsChanged))
+                    .chain(request)
+                    .collect();
             };
             let turn = turn_of(&state.projection, payload);
             let item = item_id(&mut state.items, &payload["id"]);
@@ -219,8 +255,20 @@ fn translate(state: &mut State, change: Change) -> Vec<AgentEvent> {
                     attached,
                 });
             }
+            events.extend(stopped_setup(payload).then_some(AgentEvent::TurnsChanged));
             events.extend(request);
             events
+        }
+        Change::Grown {
+            item: Some(index),
+            text,
+        } if !text.is_empty() => {
+            let payload = &state.projection.turn_items[index];
+            if !state.projection.visible(payload) || describe(payload).is_none() {
+                return Vec::new();
+            }
+            let item = item_id(&mut state.items, &payload["id"]);
+            vec![AgentEvent::ContentDelta { item, delta: text }]
         }
         Change::ProviderTurn(index) => {
             let payload = &state.projection.provider_turns[index];
@@ -259,7 +307,7 @@ fn translate(state: &mut State, change: Change) -> Vec<AgentEvent> {
         }
         Change::Message(true) => vec![AgentEvent::TurnsChanged],
         Change::Thread => vec![AgentEvent::ThreadChanged],
-        Change::Message(false) | Change::Other => Vec::new(),
+        Change::Message(false) | Change::Grown { .. } | Change::Other => Vec::new(),
     }
 }
 

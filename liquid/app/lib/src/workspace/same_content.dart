@@ -14,7 +14,7 @@ List<Object?>? _parts(Object? of) => switch (of) {
   BridgeAutomationSetup() => [of.name, of.trigger, of.conditions, of.steps],
   BridgeStep() => [
     (of.kind, of.field, of.table, of.message),
-    (of.template, of.area, of.parent),
+    (of.template, of.area, of.parent, of.row),
     of.value,
     of.cells,
     of.assign,

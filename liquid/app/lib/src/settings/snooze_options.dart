@@ -13,51 +13,18 @@ import 'host_settings_pane.dart';
 import '../format.dart';
 
 const defaultSnoozePresets = [
-  BridgeSnoozePreset(
-    kind: BridgeSnoozeKind.after,
-    minutes: 60,
-    day: BridgeSnoozeDay.today,
-    time: '',
-  ),
-  BridgeSnoozePreset(
-    kind: BridgeSnoozeKind.after,
-    minutes: 180,
-    day: BridgeSnoozeDay.today,
-    time: '',
-  ),
-  BridgeSnoozePreset(
-    kind: BridgeSnoozeKind.at,
-    minutes: 0,
-    day: BridgeSnoozeDay.today,
-    time: '18:00',
-  ),
-  BridgeSnoozePreset(
-    kind: BridgeSnoozeKind.at,
-    minutes: 0,
-    day: BridgeSnoozeDay.tomorrow,
-    time: '09:00',
-  ),
-  BridgeSnoozePreset(
-    kind: BridgeSnoozeKind.at,
-    minutes: 0,
-    day: BridgeSnoozeDay.monday,
-    time: '09:00',
-  ),
+  BridgeSnoozePreset(kind: .after, minutes: 60, day: .today, time: ''),
+  BridgeSnoozePreset(kind: .after, minutes: 180, day: .today, time: ''),
+  BridgeSnoozePreset(kind: .at, minutes: 0, day: .today, time: '18:00'),
+  BridgeSnoozePreset(kind: .at, minutes: 0, day: .tomorrow, time: '09:00'),
+  BridgeSnoozePreset(kind: .at, minutes: 0, day: .monday, time: '09:00'),
 ];
 
-BridgeSnoozePreset _after(int minutes) => BridgeSnoozePreset(
-  kind: BridgeSnoozeKind.after,
-  minutes: minutes,
-  day: BridgeSnoozeDay.today,
-  time: '',
-);
+BridgeSnoozePreset _after(int minutes) =>
+    BridgeSnoozePreset(kind: .after, minutes: minutes, day: .today, time: '');
 
-BridgeSnoozePreset _at(BridgeSnoozeDay day, String time) => BridgeSnoozePreset(
-  kind: BridgeSnoozeKind.at,
-  minutes: 0,
-  day: day,
-  time: time,
-);
+BridgeSnoozePreset _at(BridgeSnoozeDay day, String time) =>
+    BridgeSnoozePreset(kind: .at, minutes: 0, day: day, time: time);
 
 const _maxPresets = 8;
 const _maxMinutes = 30 * 24 * 60;
@@ -80,20 +47,14 @@ const _weekdayNames = {
   BridgeSnoozeDay.saturday: 'Saturday',
 };
 
-class SnoozeMenuItem {
-  const SnoozeMenuItem({
-    required this.label,
-    required this.when,
-    required this.wake,
-  });
-
-  final String label;
-  final String when;
-  final DateTime wake;
-}
+class const SnoozeMenuItem({
+  required final String label,
+  required final String when,
+  required final DateTime wake,
+});
 
 SnoozeMenuItem? resolveSnoozePreset(BridgeSnoozePreset preset, DateTime now) {
-  if (preset.kind == BridgeSnoozeKind.after) {
+  if (preset.kind == .after) {
     final wake = now.add(Duration(minutes: preset.minutes));
     return SnoozeMenuItem(
       label: _durationLabel(preset.minutes),
@@ -104,15 +65,15 @@ SnoozeMenuItem? resolveSnoozePreset(BridgeSnoozePreset preset, DateTime now) {
     );
   }
   final daysAhead = switch (preset.day) {
-    BridgeSnoozeDay.today => 0,
-    BridgeSnoozeDay.tomorrow => 1,
+    .today => 0,
+    .tomorrow => 1,
     _ => _weekdayDaysAhead(preset.day, now),
   };
   final hour = int.parse(preset.time.substring(0, 2));
   final minute = int.parse(preset.time.substring(3));
   final wake = DateTime(now.year, now.month, now.day + daysAhead, hour, minute);
   if (!wake.isAfter(now)) return null;
-  final namesDay = !(daysAhead > 1 && preset.day == BridgeSnoozeDay.monday);
+  final namesDay = !(daysAhead > 1 && preset.day == .monday);
   return SnoozeMenuItem(
     label: _atLabel(preset.day, daysAhead, hour),
     when: namesDay || _sameDay(wake, now)
@@ -190,7 +151,7 @@ bool sameSnoozePresets(
   List<BridgeSnoozePreset> left,
   List<BridgeSnoozePreset> right,
 ) {
-  String id(BridgeSnoozePreset preset) => preset.kind == BridgeSnoozeKind.after
+  String id(BridgeSnoozePreset preset) => preset.kind == .after
       ? 'after:${preset.minutes}'
       : 'at:${preset.day.name}:${preset.time}';
   final leftIds = left.map(id).toList()..sort();
@@ -219,7 +180,7 @@ String _atLabel(BridgeSnoozeDay day, int daysAhead, int hour) {
         : 'This evening';
   }
   if (daysAhead == 1) return 'Tomorrow';
-  if (day == BridgeSnoozeDay.monday) return 'Next week';
+  if (day == .monday) return 'Next week';
   final name = _weekdayNames[day]!;
   return daysAhead == 7 ? 'Next $name' : name;
 }
@@ -232,21 +193,16 @@ int _weekdayDaysAhead(BridgeSnoozeDay day, DateTime now) {
 bool _sameDay(DateTime a, DateTime b) =>
     a.year == b.year && a.month == b.month && a.day == b.day;
 
-class SnoozeOptionsEditor extends StatefulWidget {
-  const SnoozeOptionsEditor({
-    super.key,
-    required this.presets,
-    required this.onSave,
-  });
-
-  final List<BridgeSnoozePreset> presets;
-  final ValueChanged<List<BridgeSnoozePreset>> onSave;
-
+class const SnoozeOptionsEditor({
+  super.key,
+  required final List<BridgeSnoozePreset> presets,
+  required final ValueChanged<List<BridgeSnoozePreset>> onSave,
+}) extends StatefulWidget {
   @override
   State<SnoozeOptionsEditor> createState() => _SnoozeOptionsEditorState();
 }
 
-class _SnoozeOptionsEditorState extends State<SnoozeOptionsEditor> {
+class _SnoozeOptionsEditorState() extends State<SnoozeOptionsEditor> {
   late List<BridgeSnoozePreset> _presets = widget.presets;
 
   @override
@@ -256,7 +212,7 @@ class _SnoozeOptionsEditorState extends State<SnoozeOptionsEditor> {
   }
 
   void _save(List<BridgeSnoozePreset> presets) {
-    final sorted = sortSnoozePresets(presets, DateTime.now());
+    final sorted = sortSnoozePresets(presets, .now());
     setState(() => _presets = sorted);
     widget.onSave(sorted);
   }
@@ -271,11 +227,11 @@ class _SnoozeOptionsEditorState extends State<SnoozeOptionsEditor> {
     final now = DateTime.now();
     final menu = snoozeMenuLabels(_presets, now);
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: .start,
       children: [
         for (final (index, preset) in _presets.indexed)
           Padding(
-            padding: const EdgeInsets.only(bottom: WsMetrics.space2),
+            padding: const .only(bottom: WsMetrics.space2),
             child: _SnoozeOptionRow(
               key: ValueKey('snooze-option-$index'),
               index: index,
@@ -319,7 +275,7 @@ BridgeSnoozePreset _nextCandidate(List<BridgeSnoozePreset> presets) {
   final candidates = [
     ...defaultSnoozePresets,
     _after(30),
-    _at(BridgeSnoozeDay.saturday, '09:00'),
+    _at(.saturday, '09:00'),
     _after(24 * 60),
   ];
   return candidates.firstWhere(
@@ -329,22 +285,14 @@ BridgeSnoozePreset _nextCandidate(List<BridgeSnoozePreset> presets) {
   );
 }
 
-class _SnoozeOptionRow extends StatelessWidget {
-  const _SnoozeOptionRow({
-    super.key,
-    required this.index,
-    required this.preset,
-    required this.now,
-    required this.onChanged,
-    required this.onRemove,
-  });
-
-  final int index;
-  final BridgeSnoozePreset preset;
-  final DateTime now;
-  final ValueChanged<BridgeSnoozePreset> onChanged;
-  final VoidCallback onRemove;
-
+class const _SnoozeOptionRow({
+  super.key,
+  required final int index,
+  required final BridgeSnoozePreset preset,
+  required final DateTime now,
+  required final ValueChanged<BridgeSnoozePreset> onChanged,
+  required final VoidCallback onRemove,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
@@ -353,7 +301,7 @@ class _SnoozeOptionRow extends StatelessWidget {
       children: [
         _WhenMenu(preset: preset, onChanged: onChanged),
         const SizedBox(width: WsMetrics.space2),
-        if (preset.kind == BridgeSnoozeKind.after)
+        if (preset.kind == .after)
           _DurationFields(preset: preset, onChanged: onChanged)
         else ...[
           Text('at', style: smallStyle(ws.textMuted)),
@@ -376,7 +324,7 @@ class _SnoozeOptionRow extends StatelessWidget {
             resolved == null
                 ? 'Passed for today'
                 : '${resolved.label} ${resolved.when}',
-            overflow: TextOverflow.ellipsis,
+            overflow: .ellipsis,
             style: smallStyle(ws.textMuted),
           ),
         ),
@@ -393,12 +341,10 @@ class _SnoozeOptionRow extends StatelessWidget {
 
 final _timePattern = RegExp(r'^([01]\d|2[0-3]):[0-5]\d$');
 
-class _WhenMenu extends StatelessWidget {
-  const _WhenMenu({required this.preset, required this.onChanged});
-
-  final BridgeSnoozePreset preset;
-  final ValueChanged<BridgeSnoozePreset> onChanged;
-
+class const _WhenMenu({
+  required final BridgeSnoozePreset preset,
+  required final ValueChanged<BridgeSnoozePreset> onChanged,
+}) extends StatelessWidget {
   static const _choices = [
     (BridgeSnoozeKind.after, BridgeSnoozeDay.today, 'In'),
     (BridgeSnoozeKind.at, BridgeSnoozeDay.today, 'Today'),
@@ -412,7 +358,7 @@ class _WhenMenu extends StatelessWidget {
     (BridgeSnoozeKind.at, BridgeSnoozeDay.sunday, 'Sunday'),
   ];
 
-  String get _current => preset.kind == BridgeSnoozeKind.after
+  String get _current => preset.kind == .after
       ? 'In'
       : _choices
             .firstWhere(
@@ -435,26 +381,19 @@ class _WhenMenu extends StatelessWidget {
         onSelected: (choice) {
           if (choice.$1 == preset.kind && choice.$2 == preset.day) return;
           onChanged(
-            choice.$1 == BridgeSnoozeKind.after
-                ? _after(
-                    preset.kind == BridgeSnoozeKind.after ? preset.minutes : 60,
-                  )
-                : _at(
-                    choice.$2,
-                    preset.kind == BridgeSnoozeKind.at ? preset.time : '09:00',
-                  ),
+            choice.$1 == .after
+                ? _after(preset.kind == .after ? preset.minutes : 60)
+                : _at(choice.$2, preset.kind == .at ? preset.time : '09:00'),
           );
         },
         trigger: (open) => SecondaryButton(label: _current, onPressed: open),
       );
 }
 
-class _DurationFields extends StatelessWidget {
-  const _DurationFields({required this.preset, required this.onChanged});
-
-  final BridgeSnoozePreset preset;
-  final ValueChanged<BridgeSnoozePreset> onChanged;
-
+class const _DurationFields({
+  required final BridgeSnoozePreset preset,
+  required final ValueChanged<BridgeSnoozePreset> onChanged,
+}) extends StatelessWidget {
   static const _units = {1: 'minute', 60: 'hour', 1440: 'day'};
 
   @override
@@ -467,7 +406,7 @@ class _DurationFields extends StatelessWidget {
     final amount = preset.minutes ~/ unit;
     final maxAmount = _maxMinutes ~/ unit;
     return Row(
-      mainAxisSize: MainAxisSize.min,
+      mainAxisSize: .min,
       children: [
         SizedBox(
           width: 72,

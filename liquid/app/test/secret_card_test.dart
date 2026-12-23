@@ -3,12 +3,10 @@ import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
-import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/secret_card.dart';
 import 'package:liquid/src/agent/session_menus.dart' show runOpener;
 import 'package:liquid/src/rust/api/events.dart';
-import 'package:liquid/src/rust/api/thread.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/workspace/markdown_view.dart';
 
@@ -96,19 +94,6 @@ Future<void> _type(WidgetTester tester, Finder field, String text) async {
   await tester.pump();
 }
 
-String _semanticsText(SemanticsNode node) {
-  final text = StringBuffer()
-    ..write(node.label)
-    ..write(node.value)
-    ..write(node.hint)
-    ..write(node.tooltip);
-  node.visitChildren((child) {
-    text.write(_semanticsText(child));
-    return true;
-  });
-  return text.toString();
-}
-
 void main() {
   final opened = <String>[];
 
@@ -136,7 +121,7 @@ void main() {
     await _type(tester, find.byType(TextField), 'ghp_secret');
     expect(_field(tester).obscureText, isTrue);
     expect(
-      _semanticsText(tester.getSemantics(find.byType(SecretCard))),
+      semanticsText(tester.getSemantics(find.byType(SecretCard))),
       isNot(contains('ghp_secret')),
     );
     await tap(tester, show);
@@ -163,7 +148,7 @@ void main() {
       expectOne(find.text('Could not answer the request. Try again.'));
       expect(typed.text, 'ghp_secret');
       expect(state.notices.value, isEmpty);
-      final read = _semanticsText(tester.getSemantics(find.byType(SecretCard)));
+      final read = semanticsText(tester.getSemantics(find.byType(SecretCard)));
       expect(read, isNot(contains('ghp_secret')));
       expect(read, isNot(contains('refused')));
     }
@@ -181,9 +166,8 @@ void main() {
     for (final end in <Future<void> Function(FakeSession)>[
       (_) => tap(tester, find.text('Save securely')),
       (_) => tap(tester, find.text('Decline')),
-      (session) async => session.emit(
-        event(BridgeEventKind.requestResolved, 2, requestId: 's1'),
-      ),
+      (session) async =>
+          session.emit(event(.requestResolved, 2, requestId: 's1')),
       (_) => tester.pumpWidget(const SizedBox()),
     ]) {
       final session = FakeSession();
@@ -207,7 +191,7 @@ void main() {
     final typed = _field(tester).controller;
     await tester.tap(find.text('Save securely'));
     await tester.pump();
-    session.emit(event(BridgeEventKind.requestResolved, 2, requestId: 's1'));
+    session.emit(event(.requestResolved, 2, requestId: 's1'));
     await tester.pump();
     expect(typed.text, isEmpty);
     await tester.enterText(find.byType(TextField), 'ghp_again');
@@ -266,7 +250,7 @@ void main() {
       expect(_field(tester).focusNode.hasPrimaryFocus, isTrue);
 
       await _type(tester, find.byType(EditableText).last, 'hunter2');
-      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.testTextInput.receiveAction(.done);
       await tester.pumpAndSettle();
       expect(
         session.calls,
@@ -329,7 +313,7 @@ void main() {
   ) async {
     final session = FakeSession();
     await _show(tester, _request('s1'), session);
-    session.emit(event(BridgeEventKind.requestResolved, 2, requestId: 's1'));
+    session.emit(event(.requestResolved, 2, requestId: 's1'));
     await tester.pump();
     await tester.pumpAndSettle();
 
@@ -347,7 +331,7 @@ void main() {
         ],
         requests: [_request('s1')],
       );
-      session.turnList = [turnOf(1, status: BridgeTurnStatus.running)];
+      session.turnList = [turnOf(1, status: .running)];
       final state = SessionState(FakeAgentHost(session: session));
       addTearDown(state.dispose);
       await tester.pump();
@@ -357,7 +341,7 @@ void main() {
       expect(find.text('Save securely'), findsOneWidget);
       expect(find.text('Waiting for input'), findsOneWidget);
       await tap(tester, find.text('Decline'));
-      session.emit(event(BridgeEventKind.requestResolved, 2, requestId: 's1'));
+      session.emit(event(.requestResolved, 2, requestId: 's1'));
       await tester.pump();
       await tester.pumpAndSettle();
 

@@ -5,7 +5,7 @@ use crate::connection::{self, Connection};
 use crate::model::{self, AREA, BLOCKS, ICON, PAGE, SORT, TEMPLATE, TITLE, VIEWS};
 use crate::order::Order;
 use crate::store::Store;
-use crate::template::{AppPart, Definition, Names, PagePart};
+use crate::template::{AppPart, Definition, Names, PagePart, RowPart};
 use crate::template_read::keep_origins;
 use crate::workspace::{Loaded, Workspace, Written};
 use crate::workspace_index::page_entry;
@@ -86,13 +86,16 @@ impl<S: Store> Workspace<S> {
             placed.push((id.clone(), self.views(&id, 0, usize::MAX)?));
         }
         let mut tables = Vec::new();
+        let mut filled = Vec::new();
         for mut part in parts.tables {
             if owner.is_none() && part.app.is_none() {
                 part.name = self.free_name(&part.name)?;
             }
+            let pages = std::mem::take(&mut part.pages);
             let (table, made) = self.write_new_table(&area, part, owner.as_ref())?;
             written.absorb(made);
             self.hold_new(&mut written);
+            filled.append(&mut self.place_row_pages(&table, pages, &mut written)?);
             tables.push(table);
         }
         for app in parts.apps {
@@ -106,20 +109,47 @@ impl<S: Store> Workspace<S> {
             came_with.map(|(page, _)| page),
             &mut written,
         )?;
-        let mut connections = Vec::new();
-        for (page, views) in &placed {
-            self.show_views(page, views, &mut written, &mut connections)?;
-        }
-        let (touched, changed) = connection::connect(self, connections)?;
-        written.touched.extend(touched);
-        written.changed.extend(changed);
-        for (page, _) in &placed {
-            written.absorb(self.register_page_apps(page)?);
-        }
+        placed.append(&mut filled);
+        self.show_placed(&placed, &mut written)?;
         for table in &tables {
             written.index.extend(self.row_writes(table, None)?);
         }
         Ok(written)
+    }
+
+    pub(crate) fn place_row_pages(
+        &mut self,
+        table: &BlockId,
+        pages: Vec<RowPart>,
+        written: &mut Written,
+    ) -> Result<Vec<(PageId, Vec<View>)>, Error> {
+        let mut placed = Vec::new();
+        for part in pages {
+            let page = self.row_page(table, &part.row)?;
+            let views = self.place_views(&page, None, &part.doc)?;
+            written.touched.push(Document::Page(page.clone()));
+            written.changed.push(Changed::Views(page.clone()));
+            placed.push((page, views));
+        }
+        Ok(placed)
+    }
+
+    pub(crate) fn show_placed(
+        &mut self,
+        placed: &[(PageId, Vec<View>)],
+        written: &mut Written,
+    ) -> Result<(), Error> {
+        let mut connections = Vec::new();
+        for (page, views) in placed {
+            self.show_views(page, views, written, &mut connections)?;
+        }
+        let (touched, changed) = connection::connect(self, connections)?;
+        written.touched.extend(touched);
+        written.changed.extend(changed);
+        for (page, _) in placed {
+            written.absorb(self.register_page_apps(page)?);
+        }
+        Ok(())
     }
 
     fn replace_views(

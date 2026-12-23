@@ -90,12 +90,22 @@ impl World {
         let linked = || Cell::Links(vec![ticket.clone()]);
         set_cell(&mut w, &people, &person, &works, linked());
         set_cell(&mut w, &epics, &b.first_epic, &first, linked());
+        let about = w.row_page(&tickets, &ticket).unwrap();
+        show(&mut w, &about, &epics);
+        show(&mut w, &about, &tickets);
+        let counted = ChartSource::Table(people.clone());
+        let counted = common::chart(&mut w, &about, counted, ChartValue::Count);
+        let met = w.row_page(&people, &person).unwrap();
+        for page in [&page, &met] {
+            link_to(&mut w, page, &about);
+        }
         let views = w.views(&page, 0, usize::MAX).unwrap();
         let chart = views.into_iter().find(|view| view.kind == BlockKind::Chart);
         let chart = chart.unwrap().block;
         let formulas = [
             format!("COUNTA({{{tickets}.{}}})", b.title),
             format!("SUM({{{page}.{chart}}})"),
+            format!("SUM({{{about}.{counted}}})"),
         ];
         for (at, formula) in formulas.into_iter().enumerate() {
             let made = field(&mut w, &epics, &format!("Formula {at}"), Kind::Formula);
@@ -136,6 +146,7 @@ impl World {
                     area: area.clone(),
                     parent: Some(page.clone()),
                     title: None,
+                    row: false,
                 },
             ),
         ];
@@ -164,18 +175,22 @@ impl World {
         }
     }
 
+    fn tell_page(&mut self, told: &mut Told, page: &PageId, known: &HashSet<String>) {
+        told.add(known, page.as_str());
+        for view in self.b.w.views(page, 0, usize::MAX).unwrap() {
+            let content = self.block(page, &view.kind, &view.block);
+            let tabs: Vec<_> = view.tabs.iter().map(|tab| &tab.setup).collect();
+            let (kind, title, block) = (&view.kind, &view.title, &view.block);
+            told.add(known, &format!("{kind:?} {title} {block} {tabs:?}"));
+            told.add(known, &content);
+        }
+    }
+
     fn told(&mut self, template: &PageId, known: &HashSet<String>) -> String {
         let mut told = Told::default();
         let mut pages = vec![template.clone()];
         while let Some(page) = pages.pop() {
-            told.add(known, page.as_str());
-            for view in self.b.w.views(&page, 0, usize::MAX).unwrap() {
-                let content = self.block(&page, &view.kind, &view.block);
-                let tabs: Vec<_> = view.tabs.iter().map(|tab| &tab.setup).collect();
-                let (kind, title, block) = (&view.kind, &view.title, &view.block);
-                told.add(known, &format!("{kind:?} {title} {block} {tabs:?}"));
-                told.add(known, &content);
-            }
+            self.tell_page(&mut told, &page, known);
             pages.extend(self.b.children(&page).into_iter().map(|(page, _)| page));
         }
         let mut automations = self.b.w.automations().unwrap();
@@ -194,6 +209,10 @@ impl World {
                 for row in self.b.w.rows(&table, &all()).unwrap().rows {
                     let cells: Vec<_> = database.fields.iter().map(|f| row.cell(&f.id)).collect();
                     told.add(known, &format!("{} {cells:?}", row.id));
+                    if row.page {
+                        let page = self.b.w.row_page(&table, &row.id).unwrap();
+                        self.tell_page(&mut told, &page, known);
+                    }
                 }
             }
         }
@@ -207,14 +226,16 @@ impl World {
     fn known(&mut self) -> HashSet<String> {
         let page = self.b.page.clone();
         let mut known: HashSet<String> = HashSet::new();
+        let mut pages = vec![page, self.b.guide.clone()];
         for table in self.b.w.tables().unwrap() {
+            pages.extend(self.b.w.written_row_pages(&table.id).unwrap());
             known.insert(table.id.to_string());
             let database = self.b.w.database(&table.id).unwrap();
             known.extend(ids(&format!("{database:?}")));
             let rows = self.b.w.rows(&table.id, &all()).unwrap().rows;
             known.extend(rows.into_iter().map(|row| row.id.to_string()));
         }
-        for page in [page.clone(), self.b.guide.clone()] {
+        for page in pages {
             known.insert(page.to_string());
             for view in self.b.w.views(&page, 0, usize::MAX).unwrap() {
                 known.insert(view.block.to_string());

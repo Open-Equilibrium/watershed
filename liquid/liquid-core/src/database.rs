@@ -4,14 +4,14 @@ use automerge::transaction::Transactable;
 use automerge::{AutoCommit, ObjId, ObjType, ReadDoc, ScalarValue, Value};
 use serde::{Deserialize, Serialize};
 
-use crate::model::{self, BLOCKS, KIND, NAME, SORT};
+use crate::model::{self, BLOCKS, KIND, NAME, SORT, WRITTEN};
 use crate::template::{Kept, Names};
 use crate::{BlockId, Cell, Error, FieldId, FieldKind, OptionId, Place, RowId};
 
 const DATABASE: &str = "database";
 const FIELDS: &str = "fields";
-const ROWS: &str = "rows";
-const CELLS: &str = "cells";
+pub(crate) const ROWS: &str = "rows";
+pub(crate) const CELLS: &str = "cells";
 pub(crate) const OPTIONS: &str = "options";
 const COLOR: &str = "color";
 const FORMULA: &str = "formula";
@@ -81,6 +81,8 @@ pub struct Row {
     pub cells: Vec<(FieldId, Cell)>,
     pub computed: Vec<(FieldId, crate::Value)>,
     pub links: Vec<(FieldId, Vec<(RowId, String)>)>,
+    pub page: bool,
+    pub linked: Vec<RowId>,
 }
 
 impl Row {
@@ -119,24 +121,17 @@ pub(crate) struct Indexed {
     pub(crate) sort: String,
     pub(crate) id: RowId,
     pub(crate) cells: HashMap<String, Cell>,
+    pub(crate) written: bool,
 }
 
 impl Index {
     pub(crate) fn read(doc: &AutoCommit, block: &BlockId) -> Result<Self, Error> {
         let entry = entry(doc, block)?;
-        let fields = map(doc, &entry, FIELDS)?;
-        let kinds: HashMap<String, FieldKind> = model::sorted_in(doc, &fields)
-            .into_iter()
-            .filter_map(|field| Some((field.id.clone(), kind(field.get(KIND))?)))
-            .collect();
+        let kinds = kinds(doc, &entry)?;
         let rows_map = map(doc, &entry, ROWS)?;
         let rows = model::sorted_in(doc, &rows_map)
             .into_iter()
-            .map(|row| Indexed {
-                sort: row.sort().unwrap_or_default().to_string(),
-                cells: cells(doc, &rows_map, &row.id, &kinds),
-                id: RowId::stored(&row.id),
-            })
+            .map(|row| Indexed::read(doc, &rows_map, &row, &kinds))
             .collect();
         let mut index = Self {
             rows,
@@ -146,12 +141,71 @@ impl Index {
         Ok(index)
     }
 
+    pub(crate) fn reread(
+        &mut self,
+        doc: &AutoCommit,
+        block: &BlockId,
+        rows: &[RowId],
+    ) -> Result<(), Error> {
+        let entry = entry(doc, block)?;
+        let kinds = kinds(doc, &entry)?;
+        let rows_map = map(doc, &entry, ROWS)?;
+        let mut placed: HashMap<&RowId, Indexed> = HashMap::new();
+        let mut from = self.rows.len();
+        for row in rows {
+            let read = model::child(doc, &rows_map, row.as_str())
+                .and_then(|stored| model::entry_of(doc, row.as_str(), &stored))
+                .map(|stored| Indexed::read(doc, &rows_map, &stored, &kinds));
+            match (self.positions.get(row), read) {
+                (Some(&at), Some(read)) if self.rows[at].sort == read.sort => self.rows[at] = read,
+                (_, read) => {
+                    if let Some(at) = self.positions.remove(row) {
+                        from = from.min(at);
+                    }
+                    if let Some(read) = read {
+                        placed.insert(row, read);
+                    }
+                }
+            }
+        }
+        self.rows
+            .extract_if(from.., |row| !self.positions.contains_key(&row.id))
+            .for_each(drop);
+        for row in placed.values() {
+            from = from.min(self.spot(&row.sort, &row.id));
+        }
+        if !placed.is_empty() {
+            self.rows.extend(placed.into_values());
+            self.rows[from..]
+                .sort_by(|one, other| (&one.sort, &one.id).cmp(&(&other.sort, &other.id)));
+        }
+        self.reposition(from);
+        Ok(())
+    }
+
     pub(crate) fn entries(&self) -> impl Iterator<Item = (&RowId, &HashMap<String, Cell>)> {
         self.rows.iter().map(|row| (&row.id, &row.cells))
     }
 
     pub(crate) fn cells(&self, row: &RowId) -> Option<&HashMap<String, Cell>> {
         Some(&self.rows[*self.positions.get(row)?].cells)
+    }
+
+    pub(crate) fn named(&self, rows: &[RowId]) -> Vec<&Indexed> {
+        let mut at: Vec<usize> = rows
+            .iter()
+            .filter_map(|row| self.positions.get(row).copied())
+            .collect();
+        at.sort_unstable();
+        at.dedup();
+        at.into_iter().map(|at| &self.rows[at]).collect()
+    }
+
+    pub(crate) fn written_rows(&self) -> impl Iterator<Item = &RowId> {
+        self.rows
+            .iter()
+            .filter(|row| row.written)
+            .map(|row| &row.id)
     }
 
     pub(crate) fn row_ids(&self) -> Vec<RowId> {
@@ -169,12 +223,24 @@ impl Index {
     }
 
     fn insert(&mut self, sort: String, id: RowId) {
-        let index = self
-            .rows
-            .partition_point(|row| (&row.sort, &row.id) < (&sort, &id));
         let cells = HashMap::new();
-        self.rows.insert(index, Indexed { sort, id, cells });
+        self.place(Indexed {
+            sort,
+            id,
+            cells,
+            written: false,
+        });
+    }
+
+    fn place(&mut self, placed: Indexed) {
+        let index = self.spot(&placed.sort, &placed.id);
+        self.rows.insert(index, placed);
         self.reposition(index);
+    }
+
+    fn spot(&self, sort: &str, id: &RowId) -> usize {
+        self.rows
+            .partition_point(|row| (row.sort.as_str(), &row.id) < (sort, id))
     }
 
     fn move_to(&mut self, row: &RowId, place: Place<&RowId>) -> Result<String, Error> {
@@ -187,9 +253,7 @@ impl Index {
                 return Err(error);
             }
         };
-        let index = self
-            .rows
-            .partition_point(|row| (&row.sort, &row.id) < (&sort, &moved.id));
+        let index = self.spot(&sort, &moved.id);
         self.rows.insert(
             index,
             Indexed {
@@ -215,7 +279,29 @@ impl Index {
     }
 }
 
+fn kinds(doc: &AutoCommit, entry: &ObjId) -> Result<HashMap<String, FieldKind>, Error> {
+    let fields = map(doc, entry, FIELDS)?;
+    Ok(model::sorted_in(doc, &fields)
+        .into_iter()
+        .filter_map(|field| Some((field.id.clone(), kind(field.get(KIND))?)))
+        .collect())
+}
+
 impl Indexed {
+    fn read(
+        doc: &AutoCommit,
+        rows: &ObjId,
+        row: &model::Entry,
+        kinds: &HashMap<String, FieldKind>,
+    ) -> Self {
+        Self {
+            sort: row.sort().unwrap_or_default().to_string(),
+            cells: cells(doc, rows, &row.id, kinds),
+            id: RowId::stored(&row.id),
+            written: row.get(WRITTEN) == Some("true"),
+        }
+    }
+
     fn set(&mut self, field: &FieldId, value: Cell) {
         if value == Cell::Empty {
             self.cells.remove(field.as_str());
@@ -681,6 +767,47 @@ pub(crate) fn remove_row(
     model::mark_deleted(doc, &entry)?;
     index.remove(row_id);
     Ok(())
+}
+
+pub(crate) fn any_cell(
+    doc: &AutoCommit,
+    block: &BlockId,
+    row: &RowId,
+    field: &Field,
+) -> Option<Cell> {
+    let blocks = model::child(doc, &automerge::ROOT, BLOCKS)?;
+    let rows = model::child(doc, &model::child(doc, &blocks, block.as_str())?, ROWS)?;
+    let kinds = HashMap::from([(field.id.to_string(), field.kind)]);
+    cells(doc, &rows, row.as_str(), &kinds).remove(field.id.as_str())
+}
+
+pub(crate) fn mark_row(
+    doc: &mut AutoCommit,
+    index: &mut Index,
+    block: &BlockId,
+    row_id: &RowId,
+    written: bool,
+) -> Result<bool, Error> {
+    let entry = match row(doc, block, row_id) {
+        Ok(entry) => entry,
+        Err(Error::NotFound) => return Ok(false),
+        Err(error) => return Err(error),
+    };
+    if flagged(doc, &entry)? == written {
+        return Ok(false);
+    }
+    doc.put(&entry, WRITTEN, written)?;
+    if let Some(&at) = index.positions.get(row_id) {
+        index.rows[at].written = written;
+    }
+    Ok(true)
+}
+
+fn flagged(doc: &AutoCommit, entry: &ObjId) -> Result<bool, Error> {
+    Ok(matches!(
+        doc.get(entry, WRITTEN)?,
+        Some((Value::Scalar(value), _)) if value.as_ref() == &ScalarValue::Boolean(true)
+    ))
 }
 
 pub(crate) fn valid_date(date: &str) -> bool {

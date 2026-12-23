@@ -2,11 +2,11 @@ import 'dart:math' show max, min, sqrt;
 import 'dart:typed_data';
 import 'dart:ui' show Offset;
 
-class InkPoint {
-  const InkPoint(this.x, this.y, [this.pressure = 0.5]);
-
-  final double x, y, pressure;
-
+class const InkPoint(
+  final double x,
+  final double y, [
+  final double pressure = 0.5,
+]) {
   Offset get offset => Offset(x, y);
 
   @override

@@ -54,6 +54,7 @@ mod revision_restore;
 mod revision_undo;
 mod role;
 mod row_json;
+mod row_page;
 mod search;
 mod section;
 mod section_value;
@@ -171,10 +172,12 @@ pub use review::{
 };
 pub use revision::{Entry, EntryQuery, SAVE_POINT_GAP_MS, TYPING_PAUSE_MS, Version};
 pub use revision_changes::{ObjectChange, VersionMarks};
+pub use revision_restore::RowVersion;
 pub use role::{
     Allows, Capability, Grant, MAX_GRANTS, MAX_ROLE_NAME, MAX_ROLES, Role, RoleSetup, Sensitive,
     Target, Template,
 };
+pub use row_page::RowPlace;
 pub use search::{
     Found, Hit, INDEX_VERSION, IndexEntry, IndexWrite, block_of, is_chunk_of, search_words,
 };

@@ -26,49 +26,37 @@ import 'workspace_state.dart';
 const chartHeight = 180.0;
 
 String chartKindName(BridgeChartKind kind) => switch (kind) {
-  BridgeChartKind.bar => 'Bar',
-  BridgeChartKind.line => 'Line',
-  BridgeChartKind.pie => 'Pie',
+  .bar => 'Bar',
+  .line => 'Line',
+  .pie => 'Pie',
 };
 
 String chartSummary(BridgeChart chart, NumberFormat numbers) =>
     '${chartKindName(chart.setup.kind)} chart: ${[for (final point in chart.points) '${point.label} ${numbers.format(point.value)}'].join('; ')}';
 
-class ChartSourceChoice {
-  const ChartSourceChoice(
-    this.name,
-    this.detail, {
-    this.table,
-    this.page,
-    this.block,
-    this.source,
-  });
+class const ChartSourceChoice(
+  final String name,
+  final String detail, {
+  final String? table,
+  final String? page,
+  final String? block,
+  final String? source,
+});
 
-  final String name;
-  final String detail;
-  final String? table;
-  final String? page;
-  final String? block;
-  final String? source;
-}
+class const ChartUser(
+  final String name,
+  final String detail, {
+  final bool table = false,
+});
 
-class ChartUser {
-  const ChartUser(this.name, this.detail, {this.table = false});
-
-  final String name;
-  final String detail;
-  final bool table;
-}
-
-class ChartBlock extends PageBlock {
-  const ChartBlock({super.key, required super.views, required super.view});
-
+class const ChartBlock({super.key, required super.views, required super.view})
+    extends PageBlock {
   @override
   State<ChartBlock> createState() => _ChartBlockState();
 }
 
-class _ChartBlockState extends NamedBlockState<ChartBlock> {
-  _ChartBlockState() : super('Chart title');
+class _ChartBlockState() extends NamedBlockState<ChartBlock> {
+  this : super('Chart title');
 
   BridgeChart? _chart;
   BridgeDatabase? _database;
@@ -127,14 +115,13 @@ class _ChartBlockState extends NamedBlockState<ChartBlock> {
     final read = ++_reads;
     try {
       final answer = await _state.read(
-        query(BridgeQueryKind.chart, page: _page, block: _block),
+        query(.chart, page: _page, block: _block),
       );
       final chart = answer.chart;
       final table = chart?.setup.table;
       final database = table == null
           ? null
-          : (await _state.read(query(BridgeQueryKind.database, block: table)))
-                .database;
+          : (await _state.read(query(.database, block: table))).database;
       final source = chart?.setup.source;
       final columns = chart?.columns ?? const <BridgeColumn>[];
       final users = await _usersOf(chart?.usedBy ?? const []);
@@ -154,10 +141,10 @@ class _ChartBlockState extends NamedBlockState<ChartBlock> {
 
   Future<List<ChartUser>> _usersOf(List<BridgeResource> readers) async {
     if (readers.isEmpty) return const [];
-    final tables = (await _state.read(query(BridgeQueryKind.tables))).tables;
+    final tables = (await _state.read(query(.tables))).tables;
     final users = <ChartUser>[];
     for (final reader in readers) {
-      if (reader.kind == BridgeResourceKind.table) {
+      if (reader.kind == .table) {
         final table = tables.where((known) => known.id == reader.block);
         users.add(
           ChartUser(
@@ -168,9 +155,7 @@ class _ChartBlockState extends NamedBlockState<ChartBlock> {
         );
         continue;
       }
-      final views = (await _state.read(
-        query(BridgeQueryKind.views, page: reader.page),
-      )).views;
+      final views = (await _state.read(query(.views, page: reader.page))).views;
       final view = views.where((known) => known.block == reader.block);
       users.add(
         ChartUser(
@@ -200,7 +185,7 @@ class _ChartBlockState extends NamedBlockState<ChartBlock> {
   Future<void> _loadSources() async {
     try {
       final tables = _state.templates.offered(
-        (await _state.read(query(BridgeQueryKind.tables))).tables,
+        (await _state.read(query(.tables))).tables,
         page: _page,
       );
       final views = await _state.viewsOfPages();
@@ -210,7 +195,7 @@ class _ChartBlockState extends NamedBlockState<ChartBlock> {
           for (final table in tables)
             ChartSourceChoice(table.name, 'Table', table: table.id),
           for (final (page, view) in views)
-            if (view.kind == BridgeBlockKind.calculation)
+            if (view.kind == .calculation)
               ChartSourceChoice(
                 titled(view.title),
                 page == _page
@@ -234,9 +219,7 @@ class _ChartBlockState extends NamedBlockState<ChartBlock> {
     final (state, page, block) = (_state, _page, _block);
     final setup = _chart?.setup ?? _defaultSetup;
     return PendingSetup(state, 'chart/$block', setup, setup, () async {
-      final stored = await state.read(
-        query(BridgeQueryKind.chart, page: page, block: block),
-      );
+      final stored = await state.read(query(.chart, page: page, block: block));
       return stored.chart?.setup ?? _defaultSetup;
     });
   }
@@ -245,12 +228,7 @@ class _ChartBlockState extends NamedBlockState<ChartBlock> {
       .edit(
         edit,
         (next) => widget.views.write(
-          mutation(
-            BridgeMutationKind.setChart,
-            page: _page,
-            block: _block,
-            chart: next,
-          ),
+          mutation(.setChart, page: _page, block: _block, chart: next),
           [_block],
           shouldReport: unreported,
         ),
@@ -258,10 +236,7 @@ class _ChartBlockState extends NamedBlockState<ChartBlock> {
       .onError((Object _, _) {})
       .whenComplete(() => mounted ? setState(() {}) : null);
 
-  static const _defaultSetup = BridgeChartSetup(
-    kind: BridgeChartKind.bar,
-    value: BridgeChartValue.count,
-  );
+  static const _defaultSetup = BridgeChartSetup(kind: .bar, value: .count);
 
   BridgeChartSetup get _setup => _pending.value;
 
@@ -329,7 +304,7 @@ class _ChartBlockState extends NamedBlockState<ChartBlock> {
               source?.source,
             ),
             group: (null,),
-            value: (BridgeChartValue.count, null),
+            value: (.count, null),
           ),
         ),
         onGroup: (group) => _set(_with(group: (group,))),
@@ -337,7 +312,7 @@ class _ChartBlockState extends NamedBlockState<ChartBlock> {
         onKind: (kind) => _set(_with(kind: kind)),
       ),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+        crossAxisAlignment: .stretch,
         children: [
           SizedBox(
             height: 32,
@@ -370,7 +345,7 @@ class _ChartBlockState extends NamedBlockState<ChartBlock> {
                 const SizedBox(width: WsMetrics.space3),
                 GestureDetector(
                   key: const Key('chart data'),
-                  behavior: HitTestBehavior.opaque,
+                  behavior: .opaque,
                   onTap: _togglePanel,
                   child: Text(switch (chart?.source) {
                     final source? => 'from ${titled(source)}',
@@ -393,10 +368,7 @@ class _ChartBlockState extends NamedBlockState<ChartBlock> {
               BridgeChart(:final points) when points.isEmpty => Center(
                 child: Text('No data yet', style: faint),
               ),
-              BridgeChart(
-                :final points,
-                setup: BridgeChartSetup(kind: BridgeChartKind.line),
-              )
+              BridgeChart(:final points, setup: BridgeChartSetup(kind: .line))
                   when points.length < 2 =>
                 Center(child: Text('A line needs two points', style: faint)),
               final chart => Semantics(
@@ -409,12 +381,12 @@ class _ChartBlockState extends NamedBlockState<ChartBlock> {
                     text: DefaultTextStyle.of(context).style.copyWith(
                       fontSize: WsMetrics.fsCaption,
                       color: ws.textFaint,
-                      fontFeatures: const [FontFeature.tabularFigures()],
+                      fontFeatures: const [.tabularFigures()],
                     ),
                     line: ws.border,
                     numbers: numbers,
                   ),
-                  size: Size.infinite,
+                  size: .infinite,
                 ),
               ),
             },
@@ -425,24 +397,23 @@ class _ChartBlockState extends NamedBlockState<ChartBlock> {
   }
 }
 
-class _Chip extends StatelessWidget {
-  const _Chip({super.key, required this.label, required this.onTap});
-
-  final String label;
-  final VoidCallback onTap;
-
+class const _Chip({
+  super.key,
+  required final String label,
+  required final VoidCallback onTap,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
     return GestureDetector(
-      behavior: HitTestBehavior.opaque,
+      behavior: .opaque,
       onTap: onTap,
       child: Container(
         height: 24,
-        padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space3),
+        padding: const .symmetric(horizontal: WsMetrics.space3),
         decoration: roundedBox(ws.subtle),
         child: Row(
-          mainAxisSize: MainAxisSize.min,
+          mainAxisSize: .min,
           children: [
             Text(label, style: compactStyle(ws.textMuted)),
             const SizedBox(width: WsMetrics.space1),
@@ -456,36 +427,21 @@ class _Chip extends StatelessWidget {
 
 const chartPanelWidth = 320.0;
 
-class ChartPanel extends StatelessWidget {
-  const ChartPanel({
-    super.key,
-    required this.group,
-    required this.title,
-    required this.chart,
-    required this.database,
-    this.columns = const [],
-    required this.sources,
-    this.usedBy = const [],
-    required this.onClose,
-    required this.onSource,
-    required this.onGroup,
-    required this.onValue,
-    required this.onKind,
-  });
-
-  final Object group;
-  final String title;
-  final BridgeChart? chart;
-  final BridgeDatabase? database;
-  final List<BridgeColumn> columns;
-  final List<ChartSourceChoice> sources;
-  final List<ChartUser> usedBy;
-  final VoidCallback onClose;
-  final ValueChanged<ChartSourceChoice?> onSource;
-  final ValueChanged<String?> onGroup;
-  final void Function(BridgeChartValue value, String? field) onValue;
-  final ValueChanged<BridgeChartKind> onKind;
-
+class const ChartPanel({
+  super.key,
+  required final Object group,
+  required final String title,
+  required final BridgeChart? chart,
+  required final BridgeDatabase? database,
+  final List<BridgeColumn> columns = const [],
+  required final List<ChartSourceChoice> sources,
+  final List<ChartUser> usedBy = const [],
+  required final VoidCallback onClose,
+  required final ValueChanged<ChartSourceChoice?> onSource,
+  required final ValueChanged<String?> onGroup,
+  required final void Function(BridgeChartValue value, String? field) onValue,
+  required final ValueChanged<BridgeChartKind> onKind,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
@@ -496,24 +452,23 @@ class ChartPanel extends StatelessWidget {
         columns.where((known) => known.id == field).firstOrNull?.name;
     final groups = <({String id, String name})>[
       for (final field in fields)
-        if (field.kind == BridgeFieldKind.select ||
-            field.kind == BridgeFieldKind.checkbox ||
-            field.kind == BridgeFieldKind.text)
+        if (field.kind == .select ||
+            field.kind == .checkbox ||
+            field.kind == .text)
           (id: field.id, name: field.name),
       for (final column in columns) (id: column.id, name: column.name),
     ];
     final numbers = <({String id, String name})>[
       for (final field in fields)
-        if (field.kind == BridgeFieldKind.number ||
-            field.kind == BridgeFieldKind.formula)
+        if (field.kind == .number || field.kind == .formula)
           (id: field.id, name: field.name),
       for (final column in columns)
         if (column.number) (id: column.id, name: column.name),
     ];
     String valueName(BridgeChartValue value, String? field) => switch (value) {
-      BridgeChartValue.count => 'Count of rows',
-      BridgeChartValue.sum => 'Sum of ${nameOf(field) ?? '…'}',
-      BridgeChartValue.average => 'Average of ${nameOf(field) ?? '…'}',
+      .count => 'Count of rows',
+      .sum => 'Sum of ${nameOf(field) ?? '…'}',
+      .average => 'Average of ${nameOf(field) ?? '…'}',
     };
     final heading = smallStyle(ws.textFaint, WsMetrics.fwMedium);
     final caption = smallStyle(ws.textFaint);
@@ -522,7 +477,7 @@ class ChartPanel extends StatelessWidget {
     return FloatingPanel(
       key: const Key('chart panel'),
       width: chartPanelWidth,
-      padding: const EdgeInsets.symmetric(
+      padding: const .symmetric(
         horizontal: WsMetrics.space5,
         vertical: WsMetrics.space4,
       ),
@@ -530,8 +485,8 @@ class ChartPanel extends StatelessWidget {
         style: compactStyle(ws.text),
         child: SingleChildScrollView(
           child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: .min,
+            crossAxisAlignment: .stretch,
             spacing: WsMetrics.space4,
             children: [
               Row(
@@ -599,15 +554,12 @@ class ChartPanel extends StatelessWidget {
                 _Field(
                   group: group,
                   label: 'Value',
-                  value: valueName(
-                    setup?.value ?? BridgeChartValue.count,
-                    setup?.field,
-                  ),
+                  value: valueName(setup?.value ?? .count, setup?.field),
                   choices: [
                     (
                       'Count of rows',
-                      setup?.value == BridgeChartValue.count,
-                      () => onValue(BridgeChartValue.count, null),
+                      setup?.value == .count,
+                      () => onValue(.count, null),
                     ),
                     for (final measure in [
                       BridgeChartValue.sum,
@@ -625,7 +577,7 @@ class ChartPanel extends StatelessWidget {
               _Field(
                 group: group,
                 label: 'Kind',
-                value: chartKindName(setup?.kind ?? BridgeChartKind.bar),
+                value: chartKindName(setup?.kind ?? .bar),
                 choices: [
                   for (final kind in BridgeChartKind.values)
                     (
@@ -639,9 +591,7 @@ class ChartPanel extends StatelessWidget {
               switch (chart?.source) {
                 final source? => Container(
                   height: 32,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: WsMetrics.space3,
-                  ),
+                  padding: const .symmetric(horizontal: WsMetrics.space3),
                   decoration: roundedBox(ws.subtle),
                   child: Row(
                     children: [
@@ -655,9 +605,7 @@ class ChartPanel extends StatelessWidget {
                         color: ws.textFaint,
                       ),
                       const SizedBox(width: WsMetrics.space3),
-                      Expanded(
-                        child: Text(source, overflow: TextOverflow.ellipsis),
-                      ),
+                      Expanded(child: Text(source, overflow: .ellipsis)),
                       Text(
                         table
                             ? 'Table'
@@ -688,9 +636,7 @@ class ChartPanel extends StatelessWidget {
                         color: ws.textFaint,
                       ),
                       const SizedBox(width: WsMetrics.space3),
-                      Expanded(
-                        child: Text(user.name, overflow: TextOverflow.ellipsis),
-                      ),
+                      Expanded(child: Text(user.name, overflow: .ellipsis)),
                       Text(user.detail, style: caption),
                     ],
                   ),
@@ -708,19 +654,12 @@ class ChartPanel extends StatelessWidget {
   }
 }
 
-class _Field extends StatelessWidget {
-  const _Field({
-    required this.group,
-    required this.label,
-    required this.value,
-    required this.choices,
-  });
-
-  final Object group;
-  final String label;
-  final String value;
-  final List<Choice> choices;
-
+class const _Field({
+  required final Object group,
+  required final String label,
+  required final String value,
+  required final List<Choice> choices,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
@@ -737,19 +676,15 @@ class _Field extends StatelessWidget {
             menu: choosing(choices),
             anchor: (toggle, _) => GestureDetector(
               key: Key('chart $label'),
-              behavior: HitTestBehavior.opaque,
+              behavior: .opaque,
               onTap: toggle,
               child: Container(
                 height: 28,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: WsMetrics.space3,
-                ),
+                padding: const .symmetric(horizontal: WsMetrics.space3),
                 decoration: roundedBox(null, border: ws.borderStrong),
                 child: Row(
                   children: [
-                    Expanded(
-                      child: Text(value, overflow: TextOverflow.ellipsis),
-                    ),
+                    Expanded(child: Text(value, overflow: .ellipsis)),
                     Icon(
                       LucideIcons.chevronDown,
                       size: 12,
@@ -766,23 +701,14 @@ class _Field extends StatelessWidget {
   }
 }
 
-class ChartPainter extends CustomPainter {
-  ChartPainter({
-    required this.points,
-    required this.kind,
-    required this.colors,
-    required this.text,
-    required this.line,
-    required this.numbers,
-  });
-
-  final List<BridgeChartPoint> points;
-  final BridgeChartKind kind;
-  final List<Color> colors;
-  final TextStyle text;
-  final Color line;
-  final NumberFormat numbers;
-
+class ChartPainter({
+  required final List<BridgeChartPoint> points,
+  required final BridgeChartKind kind,
+  required final List<Color> colors,
+  required final TextStyle text,
+  required final Color line,
+  required final NumberFormat numbers,
+}) extends CustomPainter {
   static const _labels = 18.0;
   static const _values = 16.0;
 
@@ -790,7 +716,7 @@ class ChartPainter extends CustomPainter {
     text: TextSpan(text: shown, style: text),
     maxLines: 1,
     ellipsis: '…',
-    textDirection: TextDirection.ltr,
+    textDirection: .ltr,
   )..layout(maxWidth: math.max(0, width));
 
   void _centered(
@@ -807,9 +733,9 @@ class ChartPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     switch (kind) {
-      case BridgeChartKind.pie:
+      case .pie:
         _pie(canvas, size);
-      case BridgeChartKind.bar || BridgeChartKind.line:
+      case .bar || .line:
         _axes(canvas, size);
     }
   }
@@ -830,7 +756,7 @@ class ChartPainter extends CustomPainter {
     final path = Path();
     for (final (at, point) in points.indexed) {
       final x = step * at + step / 2;
-      if (kind == BridgeChartKind.bar) {
+      if (kind == .bar) {
         final width = math.min(step * 0.7, 64.0);
         final rect = Rect.fromLTRB(
           x - width / 2,
@@ -839,10 +765,10 @@ class ChartPainter extends CustomPainter {
           math.max(y(point.value), base),
         );
         canvas.drawRRect(
-          RRect.fromRectAndCorners(
+          .fromRectAndCorners(
             rect,
-            topLeft: const Radius.circular(3),
-            topRight: const Radius.circular(3),
+            topLeft: const .circular(3),
+            topRight: const .circular(3),
           ),
           Paint()..color = colors.first,
         );
@@ -860,19 +786,17 @@ class ChartPainter extends CustomPainter {
         canvas,
         numbers.format(point.value),
         x,
-        y(math.max(point.value, 0)) -
-            _values +
-            (kind == BridgeChartKind.line ? -4 : 2),
+        y(math.max(point.value, 0)) - _values + (kind == .line ? -4 : 2),
         step,
       );
       _centered(canvas, point.label, x, size.height - _labels + 4, step);
     }
-    if (kind == BridgeChartKind.line) {
+    if (kind == .line) {
       canvas.drawPath(
         path,
         Paint()
           ..color = colors.first
-          ..style = PaintingStyle.stroke
+          ..style = .stroke
           ..strokeWidth = 2,
       );
     }
@@ -891,7 +815,7 @@ class ChartPainter extends CustomPainter {
         alpha: 1 - 0.3 * (at ~/ colors.length % 3),
       );
       canvas.drawArc(
-        Rect.fromCircle(center: center, radius: radius),
+        .fromCircle(center: center, radius: radius),
         start,
         sweep,
         true,
@@ -900,9 +824,9 @@ class ChartPainter extends CustomPainter {
       final legend = Offset(center.dx + radius + 24, 8.0 + at * 20);
       if (legend.dy + 14 < size.height) {
         canvas.drawRRect(
-          RRect.fromRectAndRadius(
-            Rect.fromLTWH(legend.dx, legend.dy + 2, 10, 10),
-            const Radius.circular(2),
+          .fromRectAndRadius(
+            .fromLTWH(legend.dx, legend.dy + 2, 10, 10),
+            const .circular(2),
           ),
           Paint()..color = color,
         );

@@ -1,7 +1,7 @@
 part of 'automation_editor.dart';
 
 BridgeStep _assignStep(BridgeAssign assign) =>
-    BridgeStep(kind: BridgeStepKind.assign, cells: const [], assign: assign);
+    BridgeStep(kind: .assign, cells: const [], assign: assign);
 
 BridgeNewThread _threadWith(
   BridgeNewThread now, {
@@ -82,7 +82,7 @@ extension _AssignEditing on _AutomationEditorState {
         edit((now) => _assignStep(change(now!.assign!)));
     final hosts = agents?.hosts ?? const <AssignHost>[];
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      crossAxisAlignment: .stretch,
       spacing: WsMetrics.space4,
       children: [
         line([
@@ -411,7 +411,7 @@ extension _AssignEditing on _AutomationEditorState {
     }
 
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      crossAxisAlignment: .stretch,
       spacing: WsMetrics.space2,
       children: [
         TaskField(
@@ -471,8 +471,8 @@ extension _AssignEditing on _AutomationEditorState {
       others: _setup.steps.length > 1,
     );
     await switch (test) {
-      AssignTest.withAgent => _state.testAutomation(id),
-      AssignTest.withoutAgent => _state.testWithoutAgent(id),
+      .withAgent => _state.testAutomation(id),
+      .withoutAgent => _state.testWithoutAgent(id),
       null => Future<void>.value(),
     };
   }
@@ -480,7 +480,7 @@ extension _AssignEditing on _AutomationEditorState {
   String? _warning(BridgeAssign assign) {
     final agent = _agents?.hosted(assign)?.agent;
     final permissions = assign.thread?.permissions ?? agent?.permissions;
-    if (permissions != BridgePermissions.fullAccess) return null;
+    if (permissions != .fullAccess) return null;
     final who = agent?.title ?? 'This thread';
     final table = _table == null ? 'the Table' : tableName(_state, _table!);
     return '$who runs commands without asking. Anyone who can write in '

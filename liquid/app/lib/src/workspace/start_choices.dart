@@ -13,21 +13,13 @@ import 'repository_add_dialog.dart';
 import 'template_picker.dart';
 import 'workspace_state.dart';
 
-class AreaAdditions {
-  const AreaAdditions(
-    this.state, {
-    required this.area,
-    this.parent,
-    this.sessions,
-    this.here,
-  });
-
-  final WorkspaceState state;
-  final String area;
-  final String? parent;
-  final SessionState? sessions;
-  final bool Function()? here;
-
+class const AreaAdditions(
+  final WorkspaceState state, {
+  required final String area,
+  final String? parent,
+  final SessionState? sessions,
+  final bool Function()? here,
+}) {
   Future<void> template(BuildContext context) =>
       showTemplatePicker(context, state, area: area, parent: parent);
 
@@ -66,29 +58,20 @@ class AreaAdditions {
   ];
 }
 
-class StartChoices extends StatefulWidget {
-  const StartChoices({
-    super.key,
-    required this.state,
-    required this.area,
-    this.parent,
-    this.page,
-    this.sessions,
-    this.onLeave,
-  });
-
-  final WorkspaceState state;
-  final String area;
-  final String? parent;
-  final String? page;
-  final SessionState? sessions;
-  final VoidCallback? onLeave;
-
+class const StartChoices({
+  super.key,
+  required final WorkspaceState state,
+  required final String area,
+  final String? parent,
+  final String? page,
+  final SessionState? sessions,
+  final VoidCallback? onLeave,
+}) extends StatefulWidget {
   @override
   State<StartChoices> createState() => StartChoicesState();
 }
 
-class StartChoicesState extends State<StartChoices> {
+class StartChoicesState() extends State<StartChoices> {
   final _nodes = [
     for (final name in ['template', 'table', 'source', 'markdown'])
       FocusNode(debugLabel: 'Start with $name'),
@@ -124,25 +107,24 @@ class StartChoicesState extends State<StartChoices> {
   }
 
   KeyEventResult _key(KeyEvent event) {
-    if (event is KeyUpEvent) return KeyEventResult.ignored;
-    final forward = Directionality.of(context) == TextDirection.ltr;
+    if (event is KeyUpEvent) return .ignored;
+    final forward = Directionality.of(context) == .ltr;
     final by = switch (event.logicalKey) {
-      LogicalKeyboardKey.arrowRight => forward ? 1 : -1,
-      LogicalKeyboardKey.arrowLeft => forward ? -1 : 1,
+      .arrowRight => forward ? 1 : -1,
+      .arrowLeft => forward ? -1 : 1,
       _ => 0,
     };
     if (by != 0) {
       _nodes[(_at + by) % _nodes.length].requestFocus();
-      return KeyEventResult.handled;
+      return .handled;
     }
     final leave = widget.onLeave;
     final back =
-        event.logicalKey == LogicalKeyboardKey.escape ||
-        event.logicalKey == LogicalKeyboardKey.tab &&
-            HardwareKeyboard.instance.isShiftPressed;
-    if (leave == null || !back) return KeyEventResult.ignored;
+        event.logicalKey == .escape ||
+        event.logicalKey == .tab && HardwareKeyboard.instance.isShiftPressed;
+    if (leave == null || !back) return .ignored;
     leave();
-    return KeyEventResult.handled;
+    return .handled;
   }
 
   AreaAdditions get _add => AreaAdditions(
@@ -194,9 +176,7 @@ class StartChoicesState extends State<StartChoices> {
       onKeyEvent: (_, event) => _key(event),
       child: Transform.translate(
         offset: Offset(
-          Directionality.of(context) == TextDirection.ltr
-              ? -_Choice.inset
-              : _Choice.inset,
+          Directionality.of(context) == .ltr ? -_Choice.inset : _Choice.inset,
           0,
         ),
         child: Wrap(
@@ -233,26 +213,18 @@ class StartChoicesState extends State<StartChoices> {
   );
 }
 
-class _Choice extends StatelessWidget {
-  const _Choice({
-    required this.focusNode,
-    required this.icon,
-    required this.label,
-    required this.opens,
-    required this.onPressed,
-  });
-
+class const _Choice({
+  required final FocusNode focusNode,
+  required final IconData icon,
+  required final String label,
+  required final bool opens,
+  required final VoidCallback onPressed,
+}) extends StatelessWidget {
   static const inset = WsMetrics.space3;
 
   static const _shape = RoundedRectangleBorder(
-    borderRadius: BorderRadius.all(Radius.circular(WsMetrics.radius)),
+    borderRadius: .all(.circular(WsMetrics.radius)),
   );
-
-  final FocusNode focusNode;
-  final IconData icon;
-  final String label;
-  final bool opens;
-  final VoidCallback onPressed;
 
   @override
   Widget build(BuildContext context) {
@@ -268,13 +240,13 @@ class _Choice extends StatelessWidget {
           shape: _shape,
           child: Container(
             height: WsMetrics.rowSide,
-            padding: const EdgeInsets.symmetric(horizontal: inset),
+            padding: const .symmetric(horizontal: inset),
             decoration: ShapeDecoration(
               shape: _shape,
               color: hovered ? ws.hover : null,
             ),
             child: Row(
-              mainAxisSize: MainAxisSize.min,
+              mainAxisSize: .min,
               spacing: WsMetrics.space2,
               children: [
                 Icon(icon, size: WsMetrics.iconSm, color: color),

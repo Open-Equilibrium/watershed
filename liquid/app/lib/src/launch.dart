@@ -22,12 +22,7 @@ import 'session/thread_folders.dart';
 import 'workspace/workspace_state.dart';
 import 'workspace/workspaces.dart';
 
-class Launch {
-  const Launch(this.state, {this.problem});
-
-  final SessionState state;
-  final String? problem;
-}
+class const Launch(final SessionState state, {final String? problem});
 
 String? launchProject(Map<String, String> environment) {
   final project = environment['LIQUID_PROJECT'];
@@ -73,27 +68,25 @@ Duration retryDelay(int failureCount, double random) {
 
 const _stableAfter = Duration(seconds: 30);
 
-class RustAgentHostLinks implements AgentHostLinks {
-  RustAgentHostLinks(
-    this._state,
-    Map<String, String> environment, {
-    Future<HostBackend> Function(String? address)? open,
-    Future<String> Function(HostBackend host)? machineOf,
-    Random? random,
-    DateTime Function()? clock,
-  }) : _environment = environment,
-       _open =
-           open ??
-           ((address) => _connect(address, environment['META_HARNESS_HOME'])),
-       _machineOf = machineOf ?? ((host) => host.environmentMachine()),
-       _random = random ?? Random(),
-       _clock = clock ?? DateTime.now {
+class RustAgentHostLinks(
+  final SessionState _state,
+  final Map<String, String> _environment, {
+  Future<HostBackend> Function(String? address)? open,
+  Future<String> Function(HostBackend host)? machineOf,
+  Random? random,
+  DateTime Function()? clock,
+}) implements AgentHostLinks {
+  this
+    : _open =
+          open ??
+          ((address) => _connect(address, _environment['META_HARNESS_HOME'])),
+      _machineOf = machineOf ?? ((host) => host.environmentMachine()),
+      _random = random ?? Random(),
+      _clock = clock ?? DateTime.now {
     _state.onHostLost = _retryLater;
     _state.openHost = _open;
   }
 
-  final SessionState _state;
-  final Map<String, String> _environment;
   final Future<HostBackend> Function(String? address) _open;
   final Future<String> Function(HostBackend host) _machineOf;
   final Random _random;
@@ -166,6 +159,13 @@ class RustAgentHostLinks implements AgentHostLinks {
     for (final address in _state.hostProblems.value.keys.toList()) {
       _failures.remove(address);
       unawaited(connect(address));
+    }
+  }
+
+  void networkChanged() {
+    retryAll();
+    for (final address in _state.hostAddresses.whereType<String>()) {
+      _state.hostOf(address, null)?.probe().ignore();
     }
   }
 

@@ -3,10 +3,7 @@ import 'workspace_state.dart';
 
 typedef NewPagePlace = ({String area, String? parent});
 
-class UnsavedPages {
-  UnsavedPages(this._state);
-
-  final WorkspaceState _state;
+class UnsavedPages(final WorkspaceState _state) {
   final _places = <String, NewPagePlace>{};
 
   bool holds(String page) => _places.containsKey(page);
@@ -34,7 +31,7 @@ class UnsavedPages {
     final stored = _state.created(
       page,
       mutation(
-        BridgeMutationKind.createPage,
+        .createPage,
         area: place.area,
         parent: parent == null || _state.areaOfPage(parent) == null
             ? null

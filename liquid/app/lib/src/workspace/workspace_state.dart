@@ -28,6 +28,7 @@ import 'page_views.dart';
 import 'pending_setup.dart';
 import 'repository_rows.dart';
 import 'row_agents.dart';
+import 'row_pages.dart';
 import 'unsaved_pages.dart';
 import 'workspace_templates.dart';
 
@@ -75,7 +76,7 @@ BridgeMutation mutation(
   String? tab,
   BridgeTile? tile,
   String? lastView,
-  BridgeLayout layout = BridgeLayout.table,
+  BridgeLayout layout = .table,
   List<BridgeTab> tabs = const [],
   String? mediaType,
   String? attachment,
@@ -169,6 +170,7 @@ BridgeQuery query(
   List<BridgeSort> sorts = const [],
   List<BridgeFilter> filters = const [],
   BridgeFilter? within,
+  String? row,
   String? search,
   List<BridgeFieldTotal> totals = const [],
   BridgeGroupUnit? groupUnit,
@@ -184,6 +186,7 @@ BridgeQuery query(
   filters: filters,
   within: within,
   groupUnit: groupUnit,
+  row: row,
   search: search,
   totals: totals,
 );
@@ -200,15 +203,22 @@ typedef CopiedBlock = ({String text, int? change, String page, String view});
 
 bool unreported(Object _) => false;
 
-class EditChain {
+class EditChain() {
   Object? refused;
 }
+
+class _Wanted(
+  final bool Function(BridgeRowPage place) is_, {
+  final bool aside = false,
+  final bool write = false,
+});
 
 @immutable
 class OpenPage {
   const OpenPage(this.area, this.page, {this.fresh = false})
     : table = null,
       row = null,
+      rowOf = null,
       rowReveal = null,
       source = null,
       inside = '',
@@ -219,8 +229,27 @@ class OpenPage {
       review = false,
       peek = null;
 
+  const OpenPage.rowPage(
+    this.area,
+    this.page, {
+    required String table,
+    required String this.row,
+    this.fresh = false,
+  }) : table = null,
+       rowOf = table,
+       rowReveal = null,
+       source = null,
+       inside = '',
+       list = null,
+       tab = null,
+       app = null,
+       title = '',
+       review = false,
+       peek = null;
+
   const OpenPage.table(String this.table, {this.row, this.rowReveal})
     : area = '',
+      rowOf = null,
       page = '',
       fresh = false,
       source = null,
@@ -234,6 +263,7 @@ class OpenPage {
 
   const OpenPage.source(this.area, String this.source, {this.inside = ''})
     : page = '',
+      rowOf = null,
       fresh = false,
       table = null,
       row = null,
@@ -252,6 +282,7 @@ class OpenPage {
     this.peek,
     this.tab,
   }) : page = '',
+       rowOf = null,
        fresh = false,
        table = null,
        row = null,
@@ -263,6 +294,7 @@ class OpenPage {
 
   const OpenPage.app(this.page, this.app, this.title, {this.review = false})
     : area = '',
+      rowOf = null,
       fresh = false,
       table = null,
       row = null,
@@ -277,9 +309,9 @@ class OpenPage {
     String area,
     String source,
     BridgeSourceKind kind,
-  ) => kind == BridgeSourceKind.repository
-      ? OpenPage.repository(area, source, BridgeSourceList.pullRequests)
-      : OpenPage.source(area, source);
+  ) => kind == .repository
+      ? .repository(area, source, .pullRequests)
+      : .source(area, source);
 
   final String area;
   final String page;
@@ -291,6 +323,8 @@ class OpenPage {
   final String? table;
 
   final String? row;
+
+  final String? rowOf;
 
   final int? rowReveal;
 
@@ -311,7 +345,7 @@ class OpenPage {
   bool get reveals => rowReveal != null || peek != null || tab != null;
 }
 
-abstract final class SourcePlatform {
+abstract final class SourcePlatform() {
   static Future<List<String>> Function({bool multiple}) pick =
       ({bool multiple = false}) async {
         if (Platform.isMacOS) {
@@ -328,10 +362,8 @@ abstract final class SourcePlatform {
   static Stream<void> Function(String path) watch = (path) {
     try {
       return switch (FileSystemEntity.typeSync(path)) {
-        FileSystemEntityType.directory => Directory(
-          path,
-        ).watch(recursive: true),
-        FileSystemEntityType.notFound => const Stream.empty(),
+        .directory => Directory(path).watch(recursive: true),
+        .notFound => const Stream.empty(),
         _ => File(path).parent.watch().where(
           (event) =>
               event.path == path ||
@@ -344,10 +376,7 @@ abstract final class SourcePlatform {
   };
 }
 
-class _Reread {
-  _Reread(this._read);
-
-  final Future<void> Function() _read;
+class _Reread(final Future<void> Function() _read) {
   Future<void>? _reading;
   bool _again = false;
 
@@ -371,18 +400,15 @@ class _Reread {
   }
 }
 
-class WorkspaceState {
+class WorkspaceState(
+  final LiquidWorkspace workspace, {
+  final SettingsFile? layout,
+}) {
   CopiedView? copiedView;
 
   CopiedBlock? copiedBlock;
 
-  WorkspaceState(this.workspace, {this.layout});
-
-  final LiquidWorkspace workspace;
-
   String get builtInAgent => workspace.builtInAgent();
-
-  final SettingsFile? layout;
 
   final folded = ValueNotifier<Set<String>>(const {});
 
@@ -443,6 +469,8 @@ class WorkspaceState {
   bool appsRead = false;
   late final agentWork = AgentWork(this);
   final _summaries = <String, Future<BridgeApp>>{};
+
+  late final rowPages = RowPages(this, found: _openWanted);
 
   final pageHistory = ValueNotifier<String?>(null);
   final history = ValueNotifier<HistoryShown?>(null);
@@ -545,7 +573,7 @@ class WorkspaceState {
   }
 
   Future<Map<String, BridgeAllows>> allowsOn(String table) async {
-    final answer = await read(query(BridgeQueryKind.allows, block: table));
+    final answer = await read(query(.allows, block: table));
     return {for (final kept in answer.allows) kept.role: kept.allows};
   }
 
@@ -556,10 +584,10 @@ class WorkspaceState {
   void ran(List<BridgeRan> ran) {
     for (final run in ran) {
       if (run.failure case final failure?) {
-        _notify(NoticeLevel.error, '“${run.name}” did not run: $failure');
+        _notify(.error, '“${run.name}” did not run: $failure');
       } else {
         for (final text in run.notices) {
-          _notify(NoticeLevel.warning, text);
+          _notify(.warning, text);
         }
       }
     }
@@ -583,7 +611,7 @@ class WorkspaceState {
   String? _switchedOff(String table, String field) {
     final started = automations.value.where((automation) {
       final trigger = automation.setup.trigger;
-      return trigger?.kind == BridgeTriggerKind.clicked &&
+      return trigger?.kind == .clicked &&
           trigger?.table == table &&
           trigger?.field == field;
     });
@@ -634,6 +662,7 @@ class WorkspaceState {
 
   void dropPendingPlacements() {
     currentPage.value?.clearPending();
+    _wanted = null;
     pendingPlacementsDropped.value++;
   }
 
@@ -641,18 +670,49 @@ class WorkspaceState {
 
   static const _recentKept = 8;
 
+  final _recentRows = <String, RowOf>{};
+
+  Future<void> findRecentRows() async {
+    for (final page in recent.value) {
+      if (_recentRows[page] case (:final table, :final row)
+          when rowPages[page] == null && !rowPages.gone(page)) {
+        try {
+          await rowPages.of(table, row, page: page);
+        } on Object catch (error) {
+          readFailed(error);
+        }
+      }
+    }
+  }
+
   Future<void> _loadRecent() async {
     try {
       final kept = await workspace.remembered(key: 'recent');
-      if (kept != null && kept.isNotEmpty) recent.value = kept.split(',');
+      if (kept != null && kept.isNotEmpty) {
+        recent.value = [
+          for (final entry in kept.split(',')) _recentPage(entry),
+        ];
+      }
     } on Object {
       recent.value = const [];
     }
     open.addListener(_opened);
   }
 
+  String _recentPage(String entry) {
+    final [page, ...of] = entry.split('/');
+    if (of case [final table, final row]) {
+      _recentRows[page] = (table: table, row: row);
+    }
+    return page;
+  }
+
   void _opened() {
+    _wanted = null;
     final page = open.value?.page;
+    if (open.value case OpenPage(rowOf: final table?, :final row?)) {
+      _recentRows[page!] = (table: table, row: row);
+    }
     if (open.value?.table != null ||
         page == null ||
         page.isEmpty ||
@@ -671,7 +731,16 @@ class WorkspaceState {
     ].take(_recentKept).toList();
     unawaited(
       workspace
-          .remember(key: 'recent', value: recent.value.join(','))
+          .remember(
+            key: 'recent',
+            value: [
+              for (final page in recent.value)
+                switch (_recentRows[page]) {
+                  (:final table, :final row) => '$page/$table/$row',
+                  null => page,
+                },
+            ].join(','),
+          )
           .then((_) {}, onError: (Object _) {}),
     );
   }
@@ -726,7 +795,7 @@ class WorkspaceState {
     if (here?.call() ?? unsaved.shownIn(added.area)) {
       open.value = added;
     } else {
-      _notify(NoticeLevel.info, told, open: () => open.value = added);
+      _notify(.info, told, open: () => open.value = added);
     }
   }
 
@@ -751,7 +820,7 @@ class WorkspaceState {
         edited(workspace.addSource(area: area, parent: parent, path: path)),
       );
       _added(
-        OpenPage.source(area, source),
+        .source(area, source),
         'Added “${path.split(Platform.pathSeparator).last}”.',
         here,
       );
@@ -783,7 +852,7 @@ class WorkspaceState {
           '${repository.owner}/${repository.name}',
       ];
       _added(
-        OpenPage.ofSource(area, added.first, BridgeSourceKind.repository),
+        .ofSource(area, added.first, .repository),
         names.length == 1
             ? 'Added “${names.single}”.'
             : 'Added ${names.length} repositories.',
@@ -798,13 +867,95 @@ class WorkspaceState {
     for (final area in areas.value) {
       if (pages(area.id).value.any((known) => known.id == page)) return area.id;
     }
-    return null;
+    return rowPages[page]?.area;
   }
 
-  bool openPageById(String page) {
-    final area = areaOfPage(page);
-    if (area != null) open.value = OpenPage(area, page);
-    return area != null;
+  Future<bool> openPageById(String page) async {
+    if (rowPages[page] case final place?) {
+      openRowPage(place);
+      return true;
+    }
+    if (areaOfPage(page) case final area?) {
+      open.value = OpenPage(area, page);
+      return true;
+    }
+    return _whenFound(
+      _Wanted((place) => place.page == page),
+      () => rowPages.find(page),
+    );
+  }
+
+  _Wanted? _wanted;
+
+  Future<bool> _whenFound(
+    _Wanted wanted,
+    Future<BridgeRowPage?> Function() read,
+  ) async {
+    _wanted = wanted;
+    try {
+      return await read() != null;
+    } finally {
+      if (_wanted == wanted) _wanted = null;
+    }
+  }
+
+  void _openWanted(BridgeRowPage place) {
+    final wanted = _wanted;
+    if (wanted == null || !wanted.is_(place)) return;
+    openRowPage(place, aside: wanted.aside, write: wanted.write);
+  }
+
+  void openRowPage(
+    BridgeRowPage place, {
+    bool aside = false,
+    bool write = false,
+  }) {
+    rowPages.learn(place);
+    void show() => open.value = .rowPage(
+      place.area,
+      place.page,
+      table: place.table,
+      row: place.row,
+      fresh: write,
+    );
+    aside ? openNew(show) : show();
+  }
+
+  ({String page, String table, String row})? _left;
+
+  void leftFor(String page, String table, String row) =>
+      _left = (page: page, table: table, row: row);
+
+  String? returnsTo(String page, String table) {
+    final left = _left;
+    if (left == null || left.page != page || left.table != table) return null;
+    _left = null;
+    return left.row;
+  }
+
+  Future<void> openRow(
+    String table,
+    String row, {
+    bool aside = false,
+    bool write = false,
+  }) async {
+    if (rowPages.known(table, row) case final place?) {
+      openRowPage(place, aside: aside, write: write);
+      return;
+    }
+    try {
+      final found = await _whenFound(
+        _Wanted(
+          (place) => place.table == table && place.row == row,
+          aside: aside,
+          write: write,
+        ),
+        () => rowPages.read(table, row),
+      );
+      if (!found) report('This row was deleted.');
+    } on Object catch (error) {
+      report('Liquid did not open this row: $error');
+    }
   }
 
   String? areaOfSource(String source) {
@@ -819,7 +970,7 @@ class WorkspaceState {
   bool openSourceTab(String source, BridgeSourceList list, String tab) {
     final area = areaOfSource(source);
     if (area != null) {
-      open.value = OpenPage.repository(area, source, list, tab: tab);
+      open.value = .repository(area, source, list, tab: tab);
     }
     return area != null;
   }
@@ -981,14 +1132,35 @@ class WorkspaceState {
     final BridgePage(:title, :template) = tree[at];
     final what = template ? 'template' : 'Page';
     try {
-      await apply(mutation(BridgeMutationKind.deletePage, page: page));
+      await apply(mutation(.deletePage, page: page));
     } on Object catch (error) {
       report('Liquid did not delete this $what: $error');
       return;
     }
     _notify(
-      NoticeLevel.info,
+      .info,
       'Deleted the $what “${title.isEmpty ? 'Untitled' : title}”',
+      undo: () => unawaited(undo()),
+    );
+  }
+
+  Future<void> removeRow(BridgeRowPage place) async {
+    if (open.value?.page == place.page) {
+      _leave(.table(place.table));
+    }
+    final title = place.title.isEmpty ? 'Untitled' : place.title;
+    try {
+      await apply(
+        mutation(.removeRow, block: place.table, row: place.row),
+        shouldReport: unreported,
+      );
+    } on Object catch (error) {
+      report('Liquid did not delete this row: $error');
+      return;
+    }
+    _notify(
+      .info,
+      place.written ? 'Deleted “$title” with its Page' : 'Deleted “$title”',
       undo: () => unawaited(undo()),
     );
   }
@@ -996,14 +1168,7 @@ class WorkspaceState {
   Future<void> movePage(String page, {String? parent, String? after}) async {
     try {
       await track(
-        apply(
-          mutation(
-            BridgeMutationKind.movePage,
-            page: page,
-            parent: parent,
-            after: after,
-          ),
-        ),
+        apply(mutation(.movePage, page: page, parent: parent, after: after)),
       );
     } on Object catch (error) {
       report('Liquid did not move this Page: $error');
@@ -1025,7 +1190,7 @@ class WorkspaceState {
     sink(level, text, undo: undo, open: open);
   }
 
-  void report(String problem) => _notify(NoticeLevel.error, problem);
+  void report(String problem) => _notify(.error, problem);
 
   void readFailed(Object error) => _show(
     'Liquid could not read the Workspace, so what shows may be out of date: $error',
@@ -1045,8 +1210,7 @@ class WorkspaceState {
     final found = <(String, BridgeView)>[];
     for (final area in areas.value) {
       for (final page in pages(area.id).value.take(50)) {
-        final views = (await read(query(BridgeQueryKind.views, page: page.id)))
-            .views;
+        final views = (await read(query(.views, page: page.id))).views;
         found.addAll([for (final view in views) (page.id, view)]);
       }
     }
@@ -1098,7 +1262,7 @@ class WorkspaceState {
     if (chain?.refused case final refused?) throw refused;
     try {
       final applying = workspace.apply(mutation: change);
-      return await (change.kind == BridgeMutationKind.followConversationTitle
+      return await (change.kind == .followConversationTitle
           ? applying
           : edited(applying));
     } on Object catch (error) {
@@ -1113,59 +1277,27 @@ class WorkspaceState {
     await keptTabs.load();
     await agentWork.start();
     final areas = _Reread(_readAreas);
-    _listen(const BridgeResource(kind: BridgeResourceKind.areas), areas);
+    _listen(const BridgeResource(kind: .areas), areas);
     final tables = _Reread(_readTables);
-    _listen(const BridgeResource(kind: BridgeResourceKind.tables), tables);
-    _listen(
-      const BridgeResource(kind: BridgeResourceKind.apps),
-      _Reread(readApps),
-    );
+    _listen(const BridgeResource(kind: .tables), tables);
+    _listen(const BridgeResource(kind: .apps), _Reread(readApps));
     final automations = _Reread(_readAutomations);
-    _listen(
-      const BridgeResource(kind: BridgeResourceKind.automations),
-      automations,
-    );
-    _listen(
-      const BridgeResource(kind: BridgeResourceKind.starts),
-      _Reread(_readStarts),
-    );
-    _listen(
-      const BridgeResource(kind: BridgeResourceKind.roles),
-      _Reread(_readRoles),
-    );
-    _listen(
-      const BridgeResource(kind: BridgeResourceKind.workspace),
-      _Reread(_readNamed),
-    );
-    _listen(
-      const BridgeResource(kind: BridgeResourceKind.reviews),
-      _Reread(_readReviews),
-    );
-    _listen(
-      const BridgeResource(kind: BridgeResourceKind.templates),
-      _Reread(templates.read),
-    );
-    final first = await workspace.query(query: query(BridgeQueryKind.areas));
+    _listen(const BridgeResource(kind: .automations), automations);
+    _listen(const BridgeResource(kind: .starts), _Reread(_readStarts));
+    _listen(const BridgeResource(kind: .roles), _Reread(_readRoles));
+    _listen(const BridgeResource(kind: .workspace), _Reread(_readNamed));
+    _listen(const BridgeResource(kind: .reviews), _Reread(_readReviews));
+    _listen(const BridgeResource(kind: .templates), _Reread(templates.read));
+    final first = await workspace.query(query: query(.areas));
     if (first.count == 0) {
-      final private = await apply(
-        mutation(BridgeMutationKind.createArea, text: 'Private'),
-      );
+      final private = await apply(mutation(.createArea, text: 'Private'));
       final id = newId();
-      await apply(
-        mutation(
-          BridgeMutationKind.createPage,
-          area: private.area!,
-          text: '',
-          id: id,
-        ),
-      );
+      await apply(mutation(.createPage, area: private.area!, text: '', id: id));
       return show ? OpenPage(private.area!, id, fresh: true) : null;
     }
     if (!show || keptTabs.tabs.isNotEmpty) return null;
     final area = first.areas.first.id;
-    final pages = await workspace.query(
-      query: query(BridgeQueryKind.pages, area: area),
-    );
+    final pages = await workspace.query(query: query(.pages, area: area));
     return switch (pages.pages.firstOrNull) {
       final page? => OpenPage(area, page.id),
       null => null,
@@ -1177,9 +1309,7 @@ class WorkspaceState {
 
   Future<void> addTable(String page) async => unsaved.holds(page)
       ? await unsaved.store(page, table: newId())
-      : await apply(
-          mutation(BridgeMutationKind.addDatabaseBlock, page: page, text: ''),
-        );
+      : await apply(mutation(.addDatabaseBlock, page: page, text: ''));
 
   Future<BridgeApplied> created(
     String id,
@@ -1190,6 +1320,10 @@ class WorkspaceState {
     trackPage(id, made.then<void>((_) {}));
     return made;
   }
+
+  bool offersThisRow(String page, String? linked) =>
+      linked != null &&
+      (rowPages[page]?.table == linked || templates.holdingPage(page) == page);
 
   Future<bool> makePage(
     String area,
@@ -1214,7 +1348,7 @@ class WorkspaceState {
     await makePage(
       area,
       (id) => mutation(
-        BridgeMutationKind.duplicatePage,
+        .duplicatePage,
         page: page,
         on: templates.holding(area, page) == page,
         id: id,
@@ -1227,7 +1361,7 @@ class WorkspaceState {
     final id = newId();
     final made = created(
       id,
-      mutation(BridgeMutationKind.createTable, area: area, text: '', id: id),
+      mutation(.createTable, area: area, text: '', id: id),
     );
     openNew(() => openTable(id));
     await made;
@@ -1239,7 +1373,7 @@ class WorkspaceState {
 
   void openTable(String table, {String? row}) {
     if (open.value case final page? when page.table == null) _back = page;
-    open.value = OpenPage.table(
+    open.value = .table(
       table,
       row: row,
       rowReveal: row == null ? null : ++_rowReveals,
@@ -1248,36 +1382,33 @@ class WorkspaceState {
 
   Future<void> deleteTable(String table) async {
     if (open.value?.table == table) _leave(_back);
-    await apply(mutation(BridgeMutationKind.deleteTable, block: table));
+    await apply(mutation(.deleteTable, block: table));
   }
 
   Future<void> _readNamed() async {
-    final answer = await read(query(BridgeQueryKind.workspace));
+    final answer = await read(query(.workspace));
     if (!_disposed) {
       named.value = (name: answer.text ?? '', icon: answer.icon ?? '');
     }
   }
 
   Future<void> renameWorkspace(String name) =>
-      apply(mutation(BridgeMutationKind.renameWorkspace, text: name));
+      apply(mutation(.renameWorkspace, text: name));
 
   Future<String> createArea(String name, {String? id}) async =>
-      (await apply(mutation(BridgeMutationKind.createArea, text: name, id: id)))
-          .area!;
+      (await apply(mutation(.createArea, text: name, id: id))).area!;
 
   Future<void> renameArea(String area, String name) =>
-      apply(mutation(BridgeMutationKind.renameArea, area: area, text: name));
+      apply(mutation(.renameArea, area: area, text: name));
 
   Future<void> setWorkspaceIcon(String icon) =>
-      apply(mutation(BridgeMutationKind.setWorkspaceIcon, text: icon));
+      apply(mutation(.setWorkspaceIcon, text: icon));
 
   Future<void> _readTables() async {
     final read = <BridgeTable>[];
     var count = 0;
     do {
-      final answer = await this.read(
-        query(BridgeQueryKind.tables, start: read.length),
-      );
+      final answer = await this.read(query(.tables, start: read.length));
       count = answer.count;
       if (answer.tables.isEmpty) break;
       read.addAll(answer.tables);
@@ -1288,8 +1419,8 @@ class WorkspaceState {
   }
 
   Future<void> _readRoles() async {
-    final answer = await read(query(BridgeQueryKind.roles));
-    final agents = await read(query(BridgeQueryKind.agentRoles));
+    final answer = await read(query(.roles));
+    final agents = await read(query(.agentRoles));
     if (!_disposed) {
       roles.value = answer.roles;
       agentRoles.value = agents.agentRoles;
@@ -1297,7 +1428,7 @@ class WorkspaceState {
   }
 
   Future<void> readApps() async {
-    final answer = await read(query(BridgeQueryKind.apps));
+    final answer = await read(query(.apps));
     if (_disposed) return;
     appsRead = true;
     apps.value = answer.apps;
@@ -1308,9 +1439,7 @@ class WorkspaceState {
     if (fresh) _summaries.remove(app.id);
     return _summaries.putIfAbsent(app.id, () async {
       try {
-        final answer = await read(
-          query(BridgeQueryKind.app, page: app.page, block: app.id),
-        );
+        final answer = await read(query(.app, page: app.page, block: app.id));
         return answer.app!;
       } on Object {
         _summaries.remove(app.id);
@@ -1320,7 +1449,7 @@ class WorkspaceState {
   }
 
   Future<void> _readAutomations() async {
-    final answer = await read(query(BridgeQueryKind.automations));
+    final answer = await read(query(.automations));
     if (!_disposed) automations.value = answer.automations;
   }
 
@@ -1331,9 +1460,8 @@ class WorkspaceState {
     _writing[page] = (_writing[page] ?? 0) + 1;
     _touched[page] = ++_stamp;
     if (areaOfPage(page) case final area?) _retitle(area, page, title);
-    return apply(
-      mutation(BridgeMutationKind.renamePage, page: page, text: title),
-    ).whenComplete(() => _settled(page));
+    return apply(mutation(.renamePage, page: page, text: title))
+        .whenComplete(() => _settled(page));
   }
 
   void _settled(String page) {
@@ -1364,11 +1492,10 @@ class WorkspaceState {
   );
 
   Future<void> setPageIcon(String page, String icon) =>
-      apply(mutation(BridgeMutationKind.setPageIcon, page: page, text: icon));
+      apply(mutation(.setPageIcon, page: page, text: icon));
 
-  Future<void> setTableIcon(String table, String icon) => apply(
-    mutation(BridgeMutationKind.setTableIcon, block: table, text: icon),
-  );
+  Future<void> setTableIcon(String table, String icon) =>
+      apply(mutation(.setTableIcon, block: table, text: icon));
 
   String titleOf(String page) {
     for (final tree in _trees.values) {
@@ -1376,11 +1503,11 @@ class WorkspaceState {
         if (known.id == page) return known.title;
       }
     }
-    return '';
+    return rowPages[page]?.title ?? '';
   }
 
   void inform(String text, {VoidCallback? undo}) =>
-      _notify(NoticeLevel.info, text, undo: undo);
+      _notify(.info, text, undo: undo);
 
   String iconOf(String page) {
     for (final tree in _trees.values) {
@@ -1423,9 +1550,7 @@ class WorkspaceState {
     final read = <BridgeArea>[];
     var count = 0;
     do {
-      final answer = await this.read(
-        query(BridgeQueryKind.areas, start: read.length),
-      );
+      final answer = await this.read(query(.areas, start: read.length));
       count = answer.count;
       if (answer.areas.isEmpty) break;
       read.addAll(answer.areas);
@@ -1442,10 +1567,9 @@ class WorkspaceState {
   void _listenPages(String area) {
     final reread = _treeReads[area] = _Reread(() => _readPages(area));
     _followed.add(
-      follow(
-        workspace,
-        BridgeResource(kind: BridgeResourceKind.pages, area: area),
-      ).listen((change) {
+      follow(workspace, BridgeResource(kind: .pages, area: area)).listen((
+        change,
+      ) {
         if (change.resource.page case final page?) {
           _renamedPages.putIfAbsent(area, () => {}).add(page);
         } else {
@@ -1484,9 +1608,7 @@ class WorkspaceState {
     final since = _stamp;
     if (!_treeStale.remove(area)) {
       for (final page in _renamedPages.remove(area) ?? const <String>{}) {
-        final answer = await this.read(
-          query(BridgeQueryKind.pages, area: area, page: page),
-        );
+        final answer = await this.read(query(.pages, area: area, page: page));
         if (_disposed) return;
         if (answer.pages.firstOrNull case final stored?) {
           final held = _heldTitle(area, stored, since);
@@ -1503,7 +1625,7 @@ class WorkspaceState {
     var count = 0;
     do {
       final answer = await this.read(
-        query(BridgeQueryKind.pages, area: area, start: read.length),
+        query(.pages, area: area, start: read.length),
       );
       count = answer.count;
       if (answer.pages.isEmpty) break;
@@ -1563,6 +1685,7 @@ class WorkspaceState {
     final followed = [..._followed];
     _followed.clear();
     await Future.wait(followed.map((subscription) => subscription.cancel()));
+    rowPages.dispose();
     areas.dispose();
     repositoryLists.dispose();
     pendingPlacementsDropped.dispose();

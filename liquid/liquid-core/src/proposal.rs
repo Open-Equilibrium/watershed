@@ -1,4 +1,3 @@
-use std::collections::HashMap;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use automerge::transaction::Transactable;
@@ -7,6 +6,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::agent::{scope_of, sensitive_kind};
 use crate::model;
+use crate::revision::Known;
 use crate::role::Scope;
 use crate::store::Store;
 use crate::workspace::Written;
@@ -246,7 +246,7 @@ impl<S: Store> Workspace<S> {
                 self.title(
                     &Operation::Mutation(step.mutation.clone()),
                     &titles,
-                    &HashMap::new(),
+                    &mut Known::default(),
                 )
             })
             .collect();

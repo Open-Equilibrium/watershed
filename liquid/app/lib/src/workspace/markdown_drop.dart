@@ -5,26 +5,16 @@ import 'package:flutter/material.dart';
 
 import 'workspace_state.dart';
 
-class MarkdownDrop extends StatelessWidget {
-  const MarkdownDrop({
-    super.key,
-    required this.state,
-    required this.area,
-    required this.onOver,
-    this.parent,
-    this.here,
-    this.enabled = true,
-    required this.child,
-  });
-
-  final WorkspaceState state;
-  final String area;
-  final String? parent;
-  final bool Function()? here;
-  final ValueChanged<bool> onOver;
-  final bool enabled;
-  final Widget child;
-
+class const MarkdownDrop({
+  super.key,
+  required final WorkspaceState state,
+  required final String area,
+  required final ValueChanged<bool> onOver,
+  final String? parent,
+  final bool Function()? here,
+  final bool enabled = true,
+  required final Widget child,
+}) extends StatelessWidget {
   static bool _imports(DropItem item) =>
       item is DropItemDirectory ||
       const ['.md', '.markdown'].any(item.path.toLowerCase().endsWith);

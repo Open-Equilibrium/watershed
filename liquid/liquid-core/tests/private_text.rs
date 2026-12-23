@@ -5,6 +5,10 @@ use liquid_core::{MAX_PRIVATE_TEXT, PrivateText, PrivateTextStore};
 
 const KEY: [u8; 32] = [7; 32];
 const TEXT: &[u8] = b"Plan the release";
+const SEALED_BY_AWS_LC_5_12: &[u8] = b"LQPRIV01\
+    \x1a\xd9\x87\x86\x70\x4d\x07\xf8\xf7\x35\x30\x93\x01\xfe\x4f\x08\x39\x53\x41\xbb\
+    \x85\xa3\x02\x09\xbc\x03\xed\xcc\x78\x78\x3c\x59\x87\xcf\xe8\x1c\x86\xda\x7e\xc8\
+    \x4a\xfd\x08\xcd";
 
 struct Folder(PathBuf);
 
@@ -74,6 +78,13 @@ fn a_private_text_comes_back_after_a_restart_and_is_never_readable_on_disk() {
     store.remove("stash-1").unwrap();
     assert_eq!(kept(&store, "stash-1"), None);
     assert_eq!(store.names().unwrap(), ["recent-searches"]);
+}
+
+#[test]
+fn a_file_sealed_with_an_earlier_aws_lc_still_opens() {
+    let folder = Folder::new("earlier");
+    std::fs::write(folder.file("stash-1"), SEALED_BY_AWS_LC_5_12).unwrap();
+    assert_eq!(kept(&folder.open(), "stash-1").as_deref(), Some(TEXT));
 }
 
 #[test]
