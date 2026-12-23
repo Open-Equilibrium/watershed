@@ -20341,6 +20341,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  BridgeSnapshot dco_decode_box_autoadd_bridge_snapshot(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_bridge_snapshot(raw);
+  }
+
+  @protected
   BridgeSourceRepository dco_decode_box_autoadd_bridge_source_repository(
     dynamic raw,
   ) {
@@ -22078,8 +22084,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   BridgeEvent dco_decode_bridge_event(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 11)
-      throw Exception('unexpected arr length: expect 11 but see ${arr.length}');
+    if (arr.length != 12)
+      throw Exception('unexpected arr length: expect 12 but see ${arr.length}');
     return BridgeEvent(
       kind: dco_decode_bridge_event_kind(arr[0]),
       sequence: dco_decode_i_64(arr[1]),
@@ -22092,6 +22098,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       activity: dco_decode_opt_box_autoadd_bridge_thread_activity(arr[8]),
       turns: dco_decode_list_bridge_turn(arr[9]),
       turnOrder: dco_decode_opt_list_prim_u_32_strict(arr[10]),
+      snapshot: dco_decode_opt_box_autoadd_bridge_snapshot(arr[11]),
     );
   }
 
@@ -29480,6 +29487,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  BridgeSnapshot? dco_decode_opt_box_autoadd_bridge_snapshot(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_box_autoadd_bridge_snapshot(raw);
+  }
+
+  @protected
   BridgeSourceRepository? dco_decode_opt_box_autoadd_bridge_source_repository(
     dynamic raw,
   ) {
@@ -31095,6 +31108,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return (sse_decode_bridge_signature_edit(deserializer));
+  }
+
+  @protected
+  BridgeSnapshot sse_decode_box_autoadd_bridge_snapshot(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_bridge_snapshot(deserializer));
   }
 
   @protected
@@ -33110,6 +33131,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     );
     var var_turns = sse_decode_list_bridge_turn(deserializer);
     var var_turnOrder = sse_decode_opt_list_prim_u_32_strict(deserializer);
+    var var_snapshot = sse_decode_opt_box_autoadd_bridge_snapshot(deserializer);
     return BridgeEvent(
       kind: var_kind,
       sequence: var_sequence,
@@ -33122,6 +33144,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       activity: var_activity,
       turns: var_turns,
       turnOrder: var_turnOrder,
+      snapshot: var_snapshot,
     );
   }
 
@@ -43514,6 +43537,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  BridgeSnapshot? sse_decode_opt_box_autoadd_bridge_snapshot(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_bridge_snapshot(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
   BridgeSourceRepository? sse_decode_opt_box_autoadd_bridge_source_repository(
     SseDeserializer deserializer,
   ) {
@@ -45633,6 +45669,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_box_autoadd_bridge_snapshot(
+    BridgeSnapshot self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_bridge_snapshot(self, serializer);
+  }
+
+  @protected
   void sse_encode_box_autoadd_bridge_source_repository(
     BridgeSourceRepository self,
     SseSerializer serializer,
@@ -47308,6 +47353,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     );
     sse_encode_list_bridge_turn(self.turns, serializer);
     sse_encode_opt_list_prim_u_32_strict(self.turnOrder, serializer);
+    sse_encode_opt_box_autoadd_bridge_snapshot(self.snapshot, serializer);
   }
 
   @protected
@@ -55773,6 +55819,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_bool(self != null, serializer);
     if (self != null) {
       sse_encode_box_autoadd_bridge_signature_edit(self, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_opt_box_autoadd_bridge_snapshot(
+    BridgeSnapshot? self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_bridge_snapshot(self, serializer);
     }
   }
 

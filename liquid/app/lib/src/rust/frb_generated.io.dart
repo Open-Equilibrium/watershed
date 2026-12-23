@@ -658,6 +658,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeSignatureEdit dco_decode_box_autoadd_bridge_signature_edit(dynamic raw);
 
   @protected
+  BridgeSnapshot dco_decode_box_autoadd_bridge_snapshot(dynamic raw);
+
+  @protected
   BridgeSourceRepository dco_decode_box_autoadd_bridge_source_repository(
     dynamic raw,
   );
@@ -3394,6 +3397,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  BridgeSnapshot? dco_decode_opt_box_autoadd_bridge_snapshot(dynamic raw);
+
+  @protected
   BridgeSourceRepository? dco_decode_opt_box_autoadd_bridge_source_repository(
     dynamic raw,
   );
@@ -4309,6 +4315,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeSignatureEdit sse_decode_box_autoadd_bridge_signature_edit(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  BridgeSnapshot sse_decode_box_autoadd_bridge_snapshot(
     SseDeserializer deserializer,
   );
 
@@ -7973,6 +7984,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  BridgeSnapshot? sse_decode_opt_box_autoadd_bridge_snapshot(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   BridgeSourceRepository? sse_decode_opt_box_autoadd_bridge_source_repository(
     SseDeserializer deserializer,
   );
@@ -9087,6 +9103,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_box_autoadd_bridge_signature_edit(
     BridgeSignatureEdit self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_bridge_snapshot(
+    BridgeSnapshot self,
     SseSerializer serializer,
   );
 
@@ -13860,6 +13882,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_opt_box_autoadd_bridge_signature_edit(
     BridgeSignatureEdit? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_bridge_snapshot(
+    BridgeSnapshot? self,
     SseSerializer serializer,
   );
 

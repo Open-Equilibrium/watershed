@@ -25113,6 +25113,8 @@ impl SseDecode for crate::api::events::BridgeEvent {
             <Option<crate::api::timeline::BridgeThreadActivity>>::sse_decode(deserializer);
         let mut var_turns = <Vec<crate::api::thread::BridgeTurn>>::sse_decode(deserializer);
         let mut var_turnOrder = <Option<Vec<u32>>>::sse_decode(deserializer);
+        let mut var_snapshot =
+            <Option<crate::api::thread::BridgeSnapshot>>::sse_decode(deserializer);
         return crate::api::events::BridgeEvent {
             kind: var_kind,
             sequence: var_sequence,
@@ -25125,6 +25127,7 @@ impl SseDecode for crate::api::events::BridgeEvent {
             activity: var_activity,
             turns: var_turns,
             turn_order: var_turnOrder,
+            snapshot: var_snapshot,
         };
     }
 }
@@ -36463,6 +36466,19 @@ impl SseDecode for Option<crate::api::scheduled_tasks::BridgeSignatureEdit> {
     }
 }
 
+impl SseDecode for Option<crate::api::thread::BridgeSnapshot> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        if (<bool>::sse_decode(deserializer)) {
+            return Some(<crate::api::thread::BridgeSnapshot>::sse_decode(
+                deserializer,
+            ));
+        } else {
+            return None;
+        }
+    }
+}
+
 impl SseDecode for Option<crate::api::source::BridgeSourceRepository> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -42213,6 +42229,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::events::BridgeEvent {
             self.activity.into_into_dart().into_dart(),
             self.turns.into_into_dart().into_dart(),
             self.turn_order.into_into_dart().into_dart(),
+            self.snapshot.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -53560,6 +53577,7 @@ impl SseEncode for crate::api::events::BridgeEvent {
         <Option<crate::api::timeline::BridgeThreadActivity>>::sse_encode(self.activity, serializer);
         <Vec<crate::api::thread::BridgeTurn>>::sse_encode(self.turns, serializer);
         <Option<Vec<u32>>>::sse_encode(self.turn_order, serializer);
+        <Option<crate::api::thread::BridgeSnapshot>>::sse_encode(self.snapshot, serializer);
     }
 }
 
@@ -61952,6 +61970,16 @@ impl SseEncode for Option<crate::api::scheduled_tasks::BridgeSignatureEdit> {
         <bool>::sse_encode(self.is_some(), serializer);
         if let Some(value) = self {
             <crate::api::scheduled_tasks::BridgeSignatureEdit>::sse_encode(value, serializer);
+        }
+    }
+}
+
+impl SseEncode for Option<crate::api::thread::BridgeSnapshot> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.is_some(), serializer);
+        if let Some(value) = self {
+            <crate::api::thread::BridgeSnapshot>::sse_encode(value, serializer);
         }
     }
 }
