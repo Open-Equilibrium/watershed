@@ -81,7 +81,10 @@ impl Host {
     }
 
     fn managed(&self, name: &str) -> PathBuf {
-        self.fixture.dir().join("meta/harness/instances").join(name)
+        self.own("meta")
+            .join("harness")
+            .join("instances")
+            .join(name)
     }
 
     fn entry(&self, instance: &str) -> Value {
@@ -775,11 +778,11 @@ async fn a_removed_instance_leaves_nothing_its_harness_wrote_beside_the_threads(
         "shell_snapshots/019b4c1e-7a10-7cc3-9f3a-0c5a4b6d7e8f.17.sh",
         "skills/.system/one/SKILL.md",
         ".tmp/plugins/one.json",
+        ".tmp/.staging.lock",
+        ".tmp/.staging/marketplace-macos-Y7zXwk/.lock",
         ".tmp/plugins-clone-5XKzzR/.git/HEAD",
         "tmp/arg0-macos/codex-arg0zAJajC/.lock",
     ];
-        ".tmp/.staging.lock",
-        ".tmp/.staging/marketplace-macos-Y7zXwk/.lock",
     let claude = [
         "history.jsonl",
         ".claude.json",
@@ -1155,7 +1158,10 @@ fn the_homes_the_service_inherits_are_absolute_and_keep_how_they_are_written() {
         person(Some("own"), Some("mine")),
         (here.join("own"), claude("mine"))
     );
-    let unset = (Path::new("/me/.codex").to_path_buf(), Some(String::new()));
+    let unset = (
+        std::path::absolute("/me/.codex").unwrap(),
+        Some(String::new()),
+    );
     assert_eq!(person(Some(""), Some("")), unset);
     let absolute = here.join("mine").to_string_lossy().into_owned() + "/";
     assert_eq!(person(None, Some(&absolute)).1, Some(absolute));
