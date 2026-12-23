@@ -8,8 +8,8 @@ use common::*;
 use liquid_core::{
     Action, ActionId, Actor, AppCall, AppRuntime, Applied, AreaId, BlockId, BlockKind, Cell,
     ChartSource, ChartValue, Created, Document, EntryQuery, Error, FieldId, FieldKind, Found, Left,
-    LineSetup, LineStyle, Mutation, Operation, Origin, PageId, Permission, Place, Purge, Request,
-    RowId, SectionEdit, SourceId, Store, Template, TextMark, Used, ViewId,
+    LineSetup, LineStyle, MemoryStore, Mutation, Operation, Origin, PageId, Permission, Place,
+    Purge, Request, RowId, SectionEdit, SourceId, Store, Template, TextMark, Used, ViewId,
 };
 use serde_json::json;
 
@@ -25,6 +25,8 @@ export default app({
   },
 });
 "#;
+
+const DAMAGED: &[u8] = b"damaged";
 
 struct Dice(u64);
 
@@ -172,6 +174,16 @@ struct Known {
     placed: BTreeMap<String, Vec<String>>,
 }
 
+struct Beside {
+    area: AreaId,
+    pages: BTreeSet<String>,
+    store: MemoryStore,
+    found: Result<Option<Left>, Error>,
+    expected: Result<Option<Left>, Error>,
+    values: BTreeMap<Key, String>,
+    at: usize,
+}
+
 struct Model {
     w: Workspace,
     scribe: Actor,
@@ -186,6 +198,8 @@ struct Model {
     dead: Vec<String>,
     acts: Vec<Act>,
     told: BTreeSet<usize>,
+    unread: Option<AreaId>,
+    beside: Option<Beside>,
     rewritten: bool,
     made: usize,
     counts: BTreeMap<&'static str, usize>,
@@ -364,6 +378,8 @@ impl Model {
             dead: Vec::new(),
             acts: Vec::new(),
             told: BTreeSet::new(),
+            unread: None,
+            beside: None,
             rewritten: false,
             made: 0,
             counts: BTreeMap::new(),
@@ -1210,7 +1226,7 @@ impl Model {
         }
         let last = candidates.last().unwrap();
         let ends = self.passes(&last.0, &last.1);
-        match self.w.undo(&owner()) {
+        match self.stepped(&[], |w| w.undo(&owner())) {
             Ok(Some(done)) => {
                 let took = self.took();
                 let mut candidates = candidates.into_iter();
@@ -1293,7 +1309,7 @@ impl Model {
             }
         }
         self.say("redo", format!("{:?}", candidates.last().map(|(at, _)| at)));
-        match self.w.redo(&owner()) {
+        match self.stepped(&[], |w| w.redo(&owner())) {
             Ok(Some(done)) => {
                 let took = self.took();
                 let found = candidates.iter().position(|(at, _)| took == [*at]);
@@ -1375,7 +1391,8 @@ impl Model {
         }
         group.sort_unstable_by(|a, b| b.cmp(a));
         self.say("revert", format!("{group:?}"));
-        match (self.w.revert(&owner(), &ids), self.taken_back(&group)) {
+        let done = self.stepped(&[], |w| w.revert(&owner(), &ids).map(Some));
+        match (done.map(Option::unwrap), self.taken_back(&group)) {
             (Ok(done), Ok(taken)) => {
                 self.settle_left(Kind::Revert(group), taken, &done.left);
             }
@@ -2090,7 +2107,10 @@ impl Model {
         };
         let preview = observe_page(&mut shown, &page);
         assert_same(&on_page(self.seen(&state)), &on_page(preview));
-        match self.w.restore(&owner(), &page, &version.after) {
+        let done = self.stepped(&[&page.to_string()], |w| {
+            w.restore(&owner(), &page, &version.after).map(Some)
+        });
+        match done.map(Option::unwrap) {
             Ok(done) => {
                 let then = self.acts[to].state.clone();
                 let on_page = |key: &Key| matches!(key, Key::View(on, _) if on == page.as_str());
@@ -2199,7 +2219,25 @@ impl Model {
             })
             .map(|(page, _)| page.clone())
             .collect();
-        self.w.purge(&owner(), &target).unwrap();
+        let shows = |held: &Held| {
+            matches!(
+                shown_block(&held.value),
+                Some(Key::Table(shown) | Key::App(shown)) if shown == id || tables.contains(&shown)
+            )
+        };
+        let on: Vec<String> = self
+            .state
+            .iter()
+            .filter_map(|(key, held)| match key {
+                Key::View(page, _) if shows(held) => Some(page.clone()),
+                _ => None,
+            })
+            .chain([id.clone()])
+            .collect();
+        self.stepped(&on.iter().collect::<Vec<_>>(), |w| {
+            w.purge(&owner(), &target).map(Some)
+        })
+        .unwrap();
         let at = self.acts.len();
         let mut gone: BTreeSet<String> = sources.iter().map(|id| format!("source/{id}")).collect();
         gone.extend(row_pages.iter().map(|page| format!("page/{page}")));
@@ -2576,7 +2614,109 @@ impl Model {
         }
     }
 
+    fn stepped(
+        &mut self,
+        pages: &[&String],
+        step: impl Fn(&mut Workspace) -> Result<Option<Applied>, Error>,
+    ) -> Result<Option<Applied>, Error> {
+        let left = |done: Option<Applied>| done.map(|done| done.left);
+        let Some(area) = self.unread.take() else {
+            return step(&mut self.w);
+        };
+        let mut store = self.w.replace_store(MemoryStore::default());
+        self.w.replace_store(store.clone());
+        let values = self.shown_values();
+        let result = step(&mut self.w);
+        let document = Document::Area(area.clone());
+        let whole = store.chunks(&document).unwrap();
+        assert!(store.replace(&document, &whole, DAMAGED.into()).unwrap());
+        let mut w = Workspace::open(store).unwrap();
+        w.set_app_runtime(Self::runtime());
+        let found = step(&mut w).map(left);
+        let mut store = w.into_store();
+        let untouched = store.replace(&document, &[DAMAGED.into()], whole.concat());
+        assert!(untouched.unwrap(), "wrote into an Area it could not read");
+        self.beside = Some(Beside {
+            area,
+            pages: pages.iter().map(|page| (*page).clone()).collect(),
+            store,
+            found,
+            expected: result.clone().map(left),
+            values,
+            at: self.acts.len(),
+        });
+        result
+    }
+
+    fn check_beside(&mut self) {
+        let Some(mut beside) = self.beside.take() else {
+            return;
+        };
+        self.say("beside", format!("{} {:?}", beside.area, beside.found));
+        let mut w = Workspace::open(std::mem::take(&mut beside.store)).unwrap();
+        if let Err(Error::Storage(_) | Error::Document(_)) = &beside.found {
+            assert!(
+                self.needs(&beside),
+                "{:?} for {:?}",
+                beside.found,
+                self.acts[beside.at].touched
+            );
+            let newest = w.history(None, 1).unwrap();
+            assert_eq!(newest[0].id, self.acts[beside.at - 1].id);
+            *self.counts.entry("refused beside").or_default() += 1;
+            return;
+        }
+        assert_eq!(beside.found, beside.expected);
+        w.set_app_runtime(Self::runtime());
+        let mut values = self.shown_values();
+        values.retain(|key, shown| beside.values.get(key) == Some(shown));
+        let healthy = std::mem::replace(&mut self.w, w);
+        let seen = self.observe();
+        let beside = self.shown_values();
+        self.w = healthy;
+        for (key, shown) in values {
+            assert_eq!(beside.get(&key), Some(&shown), "{key:?}");
+        }
+        assert_same(&self.seen(&self.state), &seen);
+    }
+
+    fn shown_values(&mut self) -> BTreeMap<Key, String> {
+        let mut found = BTreeMap::new();
+        for (page, view, _) in self.views(|kind| kind == "Section") {
+            let block = self.block_of(&page, &view);
+            for (formula, shown) in values(&mut self.w, &page, &block) {
+                let key = Key::Value(page.to_string(), view.to_string(), formula);
+                found.insert(key, shown);
+            }
+        }
+        found
+    }
+
+    fn needs(&self, beside: &Beside) -> bool {
+        let area = &beside.area;
+        let Some(act) = self.acts.get(beside.at) else {
+            return true;
+        };
+        let held = |id: &str| self.known.within.get(id).map(String::as_str) == Some(area.as_str());
+        let within = |document: &String| {
+            document.split_once('/').is_some_and(|(kind, id)| {
+                kind == "area" && id == area.as_str() || kind != "table" && held(id)
+            })
+        };
+        let steps = act.kind.reverted().iter().chain(&act.passed);
+        let acts = steps.map(|at| &self.acts[*at]).chain([act]);
+        let shows = Key::Area(area.to_string());
+        acts.flat_map(|act| act.touched.iter().chain(&act.documents))
+            .any(within)
+            || differs(&act.delta, &shows)
+            || beside.pages.iter().any(|page| held(page))
+    }
+
     fn step(&mut self) {
+        let mut spare = Dice(self.dice.0.rotate_left(17) | 1);
+        self.unread = (self.told.is_empty() && spare.below(3) == 0)
+            .then(|| spare.pick(&self.known.areas))
+            .flatten();
         match self.dice.below(100) {
             0..=15 => self.write_text(),
             16..=25 => self.write_page(),
@@ -2594,6 +2734,7 @@ impl Model {
             97..=98 => self.reopen(),
             _ => self.tidy(),
         }
+        self.check_beside();
         self.check();
     }
 }
@@ -2683,6 +2824,10 @@ fn values(w: &mut Workspace, page: &PageId, block: &BlockId) -> BTreeMap<String,
             _ => None,
         })
         .collect()
+}
+
+fn differs(delta: &Delta, key: &Key) -> bool {
+    delta.iter().any(|(changed, ..)| changed == key)
 }
 
 fn shown_words(seen: &Seen) -> String {
