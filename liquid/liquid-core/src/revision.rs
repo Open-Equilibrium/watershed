@@ -30,6 +30,7 @@ pub struct EntryQuery {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Entry {
     pub actions: Vec<ActionId>,
+    pub cursor: ActionId,
     pub at: i64,
     pub actor: Actor,
     pub approver: Option<Actor>,
@@ -161,8 +162,13 @@ impl<S: Store> Workspace<S> {
             let newer = self.reaching(std::slice::from_ref(before))?;
             let end = newer.iter().position(|action| action.id == *before);
             for action in newer.iter().take(end.map_or(0, |end| end + 1)) {
+                let within = |documents: &Vec<Document>| {
+                    let mut changes = action.changes.iter();
+                    changes.any(|(document, _)| documents.contains(document))
+                };
                 if let Some(run) = run_of(action)
                     && !runs.contains(run)
+                    && documents.as_ref().is_none_or(within)
                     && self.listed(query, &pending, action)
                 {
                     runs.insert(run.clone());
@@ -171,6 +177,7 @@ impl<S: Store> Workspace<S> {
         }
         let mut before = query.before.clone();
         let mut starts = 0;
+        let mut reviewed = 0;
         while starts <= query.limit {
             let page = match &documents {
                 Some(documents) => {
@@ -184,6 +191,7 @@ impl<S: Store> Workspace<S> {
             };
             before = Some(last.id.clone());
             for action in page {
+                reviewed += usize::from(pending.contains(&action.id));
                 let known = run_of(&action).is_some_and(|run| runs.contains(run));
                 if known || !self.listed(query, &pending, &action) {
                     continue;
@@ -194,7 +202,7 @@ impl<S: Store> Workspace<S> {
                 }
                 listed.push(action);
             }
-            if query.to_review && listed.len() == pending.len() {
+            if query.to_review && query.before.is_none() && reviewed == pending.len() {
                 break;
             }
         }
@@ -230,6 +238,7 @@ impl<S: Store> Workspace<S> {
                     entry.review = Some(crate::ReviewState::ToReview);
                 }
                 entry.actions.push(action.id.clone());
+                entry.cursor = action.id.clone();
                 last = Some(action);
                 continue;
             }
@@ -274,10 +283,12 @@ impl<S: Store> Workspace<S> {
             let mut run = run_of(&action)
                 .and_then(|run| parts.remove(run))
                 .unwrap_or_else(|| vec![action.clone()]);
-            run.retain(|part| !undone.contains(&part.id) || undone.contains(&action.id));
+            let all_undone = run.iter().all(|part| undone.contains(&part.id));
+            run.retain(|part| all_undone || !undone.contains(&part.id));
             let filled = self.filled_title(&run);
             entries.push(Entry {
                 actions: run.iter().rev().map(|part| part.id.clone()).collect(),
+                cursor: action.id.clone(),
                 at: action.at,
                 actor: action.actor.clone(),
                 approver: action.approver.clone(),
@@ -289,8 +300,8 @@ impl<S: Store> Workspace<S> {
                     None => self.title(&action.operation, &titles, &known),
                 },
                 page: page_of(&action),
-                undone: undone.contains(&action.id),
-                revertable: !undone.contains(&action.id)
+                undone: all_undone,
+                revertable: !all_undone
                     && run.iter().all(|part| {
                         revertable(part) && !part.changes.is_empty() && self.kept(part)
                     }),
@@ -298,12 +309,11 @@ impl<S: Store> Workspace<S> {
                 deleted_table,
                 deleted_page,
                 deleted_source,
-                review: if pending.contains(&action.id) {
+                review: if run.iter().any(|part| pending.contains(&part.id)) {
                     Some(crate::ReviewState::ToReview)
                 } else {
-                    kept_by
-                        .get(&action.id)
-                        .map(|actor| crate::ReviewState::Kept((*actor).clone()))
+                    let kept = run.iter().find_map(|part| kept_by.get(&part.id));
+                    kept.map(|actor| crate::ReviewState::Kept((*actor).clone()))
                 },
                 skipped: self.skipped_in(&run)?,
                 stopped: match &action.operation {

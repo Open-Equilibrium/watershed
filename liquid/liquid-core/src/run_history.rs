@@ -33,34 +33,41 @@ fn filled(action: &Action) -> Option<&Filled> {
 impl<S: Store> Workspace<S> {
     pub(crate) fn filled_title(&mut self, parts: &[Action]) -> Option<String> {
         let table = parts.iter().find_map(filled)?.table.clone();
-        let mut asked: Vec<&FieldId> = Vec::new();
-        let mut rows: HashMap<&RowId, bool> = HashMap::new();
-        let mut unsure: Vec<FieldId> = Vec::new();
-        for part in parts.iter().filter_map(filled) {
-            for field in part.fields.iter().chain(&part.open) {
-                if !asked.contains(&field) {
-                    asked.push(field);
+        let mut sure: Vec<FieldId> = Vec::new();
+        let mut rows: HashMap<&RowId, (bool, Vec<FieldId>)> = HashMap::new();
+        for part in parts.iter().rev().filter_map(filled) {
+            let (wrote, open) = rows.entry(&part.row).or_default();
+            *wrote |= !part.fields.is_empty();
+            open.extend(part.open.iter().cloned());
+            open.retain(|field| !part.fields.contains(field));
+            for field in &part.fields {
+                if !sure.contains(field) {
+                    sure.push(field.clone());
                 }
             }
-            *rows.entry(&part.row).or_default() |= !part.open.is_empty();
-            unsure.extend(part.open.iter().cloned());
         }
-        let asked: Vec<FieldId> = asked.into_iter().cloned().collect();
         let fields = self.fields_of(&table).ok()?;
-        let names = field_names(&fields, &asked);
-        let open = rows.values().filter(|open| **open).count();
-        Some(match (rows.len(), open) {
-            (1, 0) => format!("Filled in {names} with AI"),
-            (1, _) if unsure.len() == asked.len() => format!("AI was not sure about {names}"),
-            (1, _) => format!(
-                "Filled in {names} with AI, not sure about {}",
-                field_names(&fields, &unsure)
-            ),
-            (all, 0) => format!("Filled in {names} in {all} rows with AI"),
-            (all, open) => {
-                let sure = all - open;
-                format!("Filled in {names} in {sure} of {all} rows with AI, {open} not sure")
-            }
+        let names = field_names(&fields, &sure);
+        let all = rows.len();
+        let wrote = rows.values().filter(|(wrote, _)| *wrote).count();
+        let open: Vec<&Vec<FieldId>> = rows.values().map(|(_, open)| open).collect();
+        let unsure = open.iter().filter(|open| !open.is_empty()).count();
+        if all == 1 {
+            let about = field_names(&fields, open[0]);
+            return Some(match (wrote, unsure) {
+                (_, 0) => format!("Filled in {names} with AI"),
+                (0, _) => format!("AI was not sure about {about}"),
+                _ => format!("Filled in {names} with AI, not sure about {about}"),
+            });
+        }
+        let told = match wrote == all {
+            true => format!("Filled in {names} in {all} rows with AI"),
+            false => format!("Filled in {names} in {wrote} of {all} rows with AI"),
+        };
+        Some(match (wrote, unsure) {
+            (0, _) => format!("AI was not sure in {all} rows"),
+            (_, 0) => told,
+            _ => format!("{told}, {unsure} not sure"),
         })
     }
 
