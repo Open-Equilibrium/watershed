@@ -298,6 +298,43 @@ void main() {
     expect(lastSetup(kit).steps.single.field, 'name');
   });
 
+  testWidgets('a field of several values is tested for any of them, and a step '
+      'adds one and removes another', (tester) async {
+    final kit = PageKit(statusBar: true);
+    await kit.show(tester, [
+      TablePart(
+        const [],
+        fields: [
+          for (final field in expenseFields)
+            changedField(field, several: field.id == 'category'),
+        ],
+      ),
+    ]);
+    await openAutomations(tester);
+    await tap(tester, find.text('New Automation'));
+    await choose(tester, 'when', 'a field changes');
+    await choose(tester, 'table', 'Expenses');
+    await choose(tester, 'field', 'Category');
+    await choose(tester, 'add condition', 'Category');
+    await choose(tester, 'test 0', 'contains any of');
+    await choose(tester, 'value 0', 'Home');
+    final condition = lastSetup(kit).conditions.single;
+    expect(condition.matches, BridgeMatch.anyOf);
+    expect(condition.value?.options, ['food', 'home']);
+
+    await choose(tester, 'add action', 'add or remove values');
+    await choose(tester, 'remove values 0', 'Home');
+    var step = lastSetup(kit).steps.single;
+    expect((step.kind, step.field), (BridgeStepKind.change, 'category'));
+    expect(step.value?.options, ['food']);
+    expect(step.remove?.options, ['home']);
+    await tap(tester, find.byKey(const Key('token add values 0')));
+    await tap(tester, inside(find.byType(Menu), find.text('Home')));
+    step = lastSetup(kit).steps.single;
+    expect(step.value?.options, ['food', 'home']);
+    expect(step.remove?.options, isEmpty);
+  });
+
   testWidgets('a formula field is tested as the kind of its last value', (
     tester,
   ) async {

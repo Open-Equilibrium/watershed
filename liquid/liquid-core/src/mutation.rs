@@ -64,6 +64,7 @@ pub enum Cell {
     Text(String),
     Number(f64),
     Select(OptionId),
+    Options(Vec<OptionId>),
     Date(String),
     Checkbox(bool),
     Files(Vec<crate::Media>),
@@ -88,6 +89,7 @@ impl Cell {
                 .find(|shown| &shown.id == option)
                 .map(|shown| shown.name.clone())
                 .unwrap_or_default(),
+            Cell::Options(options) => crate::values::join_names(field.names_of(options)),
             Cell::Checkbox(done) => {
                 if *done {
                     "x".into()
@@ -129,6 +131,7 @@ impl PartialEq for Cell {
             (Self::Text(a), Self::Text(b)) | (Self::Date(a), Self::Date(b)) => a == b,
             (Self::Number(a), Self::Number(b)) => a.to_bits() == b.to_bits(),
             (Self::Select(a), Self::Select(b)) => a == b,
+            (Self::Options(a), Self::Options(b)) => a == b,
             (Self::Checkbox(a), Self::Checkbox(b)) => a == b,
             (Self::Files(a), Self::Files(b)) => a == b,
             (Self::Links(a), Self::Links(b)) => a == b,
@@ -140,6 +143,13 @@ impl PartialEq for Cell {
 }
 
 impl Eq for Cell {}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ValueChange {
+    pub field: FieldId,
+    pub add: Cell,
+    pub remove: Cell,
+}
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Place<T> {
@@ -741,6 +751,8 @@ pub enum Mutation {
         place: Place<crate::ViewRow>,
         #[serde(default)]
         group: Option<(FieldId, Cell)>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        from: Option<Cell>,
     },
     DeleteTable {
         block: BlockId,
@@ -813,6 +825,15 @@ pub enum Mutation {
         block: BlockId,
         field: FieldId,
         kind: FieldKind,
+        #[serde(default)]
+        several: bool,
+    },
+    SetFieldSeveral {
+        block: BlockId,
+        field: FieldId,
+        several: bool,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        rest: Option<String>,
     },
     SetFieldFormat {
         block: BlockId,
@@ -836,6 +857,8 @@ pub enum Mutation {
         place: Place<RowId>,
         #[serde(default)]
         group: Option<(FieldId, Cell)>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        from: Option<Cell>,
     },
     SetCell {
         block: BlockId,
@@ -847,6 +870,13 @@ pub enum Mutation {
         block: BlockId,
         row: RowId,
         cells: Vec<(FieldId, Cell)>,
+    },
+    ChangeValues {
+        block: BlockId,
+        row: RowId,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        cells: Vec<(FieldId, Cell)>,
+        values: Vec<ValueChange>,
     },
     SetFirstCell {
         block: BlockId,
@@ -1164,6 +1194,7 @@ impl Mutation {
         match self {
             Self::SetCell { block, row, .. }
             | Self::SetCells { block, row, .. }
+            | Self::ChangeValues { block, row, .. }
             | Self::SetFirstCell { block, row, .. }
             | Self::MoveRow { block, row, .. }
             | Self::MoveViewRow { block, row, .. }

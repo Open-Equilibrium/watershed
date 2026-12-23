@@ -185,7 +185,7 @@ fn command_payloads_and_import_boundaries() -> std::io::Result<()> {
     fs::create_dir_all(path.parent().unwrap())?;
     let listener = UnixListener::bind(path)?;
     let peer = std::thread::spawn(move || -> std::io::Result<()> {
-        for _ in COMMANDS {
+        for _ in 0..=COMMANDS.len() {
             let (mut stream, _) = listener.accept()?;
             let mut reader = BufReader::new(&stream);
             let request = read_json(&mut reader)?;
@@ -227,7 +227,8 @@ fn command_payloads_and_import_boundaries() -> std::io::Result<()> {
         "view rows": ["V --tab Board --where x=1 --sort y:desc --limit 3 --cursor c",
             {"view":"V","tab":"Board","where":["x=1"],"sort":["y:desc"],"limit":3,"cursor":"c"}],
         "row add": ["T --set x=1 --set y=2", {"table":"T","set":["x=1","y=2"]}],
-        "row set": ["T R --set x=1", {"table":"T","row":"R","set":["x=1"]}],
+        "row set": ["T R --set x=1 --add y=2 --add y=3 --remove z=4",
+            {"table":"T","row":"R","set":["x=1"],"add":["y=2","y=3"],"remove":["z=4"]}],
         "row rm": ["T R", {"table":"T","row":"R"}],
         "proposals": ["", {}],
         "history": ["--mine --limit 2", {"mine":true,"limit":2}],
@@ -253,6 +254,10 @@ fn command_payloads_and_import_boundaries() -> std::io::Result<()> {
             json!({"thread":"thread","command":name,"args":case[1]})
         );
     }
+    assert_eq!(
+        home.call("row set T R --set x=1", "", true)["args"],
+        json!({"table":"T","row":"R","set":["x=1"],"add":[],"remove":[]})
+    );
     let error = home.call("status", "", false);
     assert_eq!(error["code"], "too_large");
     assert_eq!(error["limit"], MAX_RESPONSE_BYTES);

@@ -378,6 +378,16 @@ fn table_points<S: Store>(
         }
     }
     for row in &rows {
+        let value = match &setup.value {
+            ChartValue::Count => Some(1.0),
+            ChartValue::Sum(field) | ChartValue::Average(field) => row.number(field),
+        };
+        if let Some(Cell::Options(held)) = group.and_then(|field| row.cell(&field.id)) {
+            for option in held {
+                buckets.add(Key::Option(option.as_str()), "", value);
+            }
+            continue;
+        }
         let (key, label) = match group {
             None => (Key::Blank, database.name.as_str()),
             Some(field) => match row.cell(&field.id) {
@@ -387,10 +397,6 @@ fn table_points<S: Store>(
                 Some(Cell::Text(text)) => (Key::Text(text), text.as_str()),
                 _ => (Key::Blank, ""),
             },
-        };
-        let value = match &setup.value {
-            ChartValue::Count => Some(1.0),
-            ChartValue::Sum(field) | ChartValue::Average(field) => row.number(field),
         };
         buckets.add(key, label, value);
     }

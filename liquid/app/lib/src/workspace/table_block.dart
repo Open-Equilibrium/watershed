@@ -55,6 +55,8 @@ import 'total_menu.dart';
 import 'follow.dart';
 import 'page_block.dart';
 import 'page_views.dart';
+import 'several_values.dart';
+import 'values_menu.dart';
 import 'paste.dart';
 import 'pending_setup.dart';
 import 'same_content.dart';
@@ -98,6 +100,13 @@ class _TableBlockState()
   BridgeJoinedTables? get _joined => _joinedTables.value;
   JoinedData? _joinedData;
   bool get _overTables => widget.view.tables.isNotEmpty;
+
+  bool get _tableDeleted =>
+      _read1 &&
+      _database == null &&
+      !_state.tables.value.any(
+        (table) => table.id == _block || widget.view.tables.contains(table.id),
+      );
   bool _entering = false;
 
   List<BridgeField> get _fields =>
@@ -157,6 +166,17 @@ class _TableBlockState()
       row: row,
       done: done,
     ),
+    valuesMenu: (field, row, cells) => ValuesMenu(
+      key: ValueKey('values menu ${field.id}'),
+      data: _data(_database!, cells.numbers, cells.days).of(row),
+      field: field,
+      row: row,
+      text: cells.pickText,
+      onClose: cells.closePick,
+      onTab: cells.tabFromPick,
+      onKeys: (keys) => cells.pickKeys = keys,
+    ),
+    keyAt: _rows.keyAt,
     fieldIn: _nativeField,
     absent: _isAbsent,
   )..addListener(_changed);
@@ -377,10 +397,8 @@ class _TableBlockState()
 
   late final _rowHandles = RowHandles(
     indexOf: _indexOf,
-    idAt: (index) async => switch (await _rows.load(index)) {
-      final row? => rowKey(row),
-      null => null,
-    },
+    idAt: (index) async =>
+        await _rows.load(index) == null ? null : _rows.keyAt(index),
     insert: _insertRow,
     remove: _removeRow,
     open: _openRow,
@@ -407,6 +425,7 @@ class _TableBlockState()
     kind: (field, kind) => unawaited(
       _writeField(_table.change(.setFieldKind, field: field, fieldKind: kind)),
     ),
+    several: (field, several) => unawaited(_setSeveral(field, several)),
     format: (field, format) => unawaited(
       _writeField(_table.change(.setFieldFormat, field: field, format: format)),
     ),
@@ -508,9 +527,17 @@ class _TableBlockState()
                     const ClosedTablesNote(),
                   if (database == null && _read1)
                     TablePlaceholder(
-                      _state.tables.value.any((table) => table.id == _block)
+                      !_tableDeleted
                           ? 'Liquid could not read this Table.'
+                          : widget.view.tables.length > 1
+                          ? 'The Tables of this View were deleted.'
                           : 'This Table was deleted.',
+                      action: _tableDeleted
+                          ? GhostButton(
+                              label: 'Delete View',
+                              onPressed: () => unawaited(_deleteView()),
+                            )
+                          : null,
                     ),
                 ],
                 if (database != null &&

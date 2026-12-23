@@ -142,6 +142,8 @@ pub(crate) struct DeclaredField {
     pub kind: String,
     #[serde(default)]
     pub options: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub several: Option<bool>,
     #[serde(default)]
     pub formula: String,
     #[serde(default)]
@@ -279,9 +281,16 @@ pub(crate) fn validate_args(declared: &[DeclaredField], value: &Value) -> Result
             "text" | "date" => given.is_string(),
             "number" => given.is_number(),
             "checkbox" => given.is_boolean(),
-            "select" => given
-                .as_str()
-                .is_some_and(|option| arg.options.iter().any(|known| known == option)),
+            "select" => {
+                let known = |option: &Value| {
+                    let option = option.as_str();
+                    option.is_some_and(|option| arg.options.iter().any(|known| known == option))
+                };
+                match given {
+                    Value::Array(chosen) if arg.several == Some(true) => chosen.iter().all(known),
+                    given => arg.several != Some(true) && known(given),
+                }
+            }
             _ => false,
         };
         if !fits {

@@ -24,6 +24,7 @@ BridgeField _field(
   formula: '',
   link: link,
   prefix: prefix,
+  several: link != null,
 );
 
 BridgeRow _row(

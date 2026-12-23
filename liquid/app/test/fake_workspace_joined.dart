@@ -14,6 +14,11 @@ class _Joined() {
 String _plain(String name) => name.trim().toLowerCase();
 
 extension JoinedFakes on FakeWorkspace {
+  void showAgain(String page, BridgeView view) {
+    views[page]!.add(view);
+    _viewsChanged(page);
+  }
+
   void nameDeletedTable(String page, String table) {
     closed.add(table);
     final view = views[page]!.first;
@@ -107,8 +112,9 @@ extension _FakeJoined on FakeWorkspace {
         final order = _viewOrder(view);
         final held = rows[mutation.block]!;
         final at = held.indexWhere((row) => row.id == mutation.row);
-        if (mutation.cell case final cell?) {
-          held[at] = _withCell(held[at], mutation.field!, cell);
+        if (at < 0) throw 'not found';
+        if (mutation.cell != null) {
+          _regroup(mutation);
           _changed(_tableResource(mutation.block));
         }
         final key = '${mutation.block}/${mutation.row}';
@@ -178,7 +184,7 @@ extension _FakeJoined on FakeWorkspace {
     final wanted = chosen == null || chosen.isEmpty ? view.tables : chosen;
     final tables = [
       for (final table in wanted)
-        if (!closed.contains(table)) table,
+        if (!closed.contains(table) && databases.containsKey(table)) table,
     ];
     final built = <(String, List<BridgeColumnMember>)>[];
     BridgeField fieldOf(BridgeColumnMember member) => databases[member.table]!
@@ -229,6 +235,7 @@ extension _FakeJoined on FakeWorkspace {
             options: options,
             formula: '',
             format: head.format,
+            several: members.any((member) => fieldOf(member).several),
           ),
           members: members,
           values: values,
@@ -254,7 +261,7 @@ extension _FakeJoined on FakeWorkspace {
           ),
       ],
       columns: columns,
-      incomplete: tables.length < wanted.length,
+      incomplete: wanted.any(closed.contains),
     );
   }
 
@@ -352,17 +359,21 @@ extension _FakeJoined on FakeWorkspace {
   ) {
     final view = views[asked.page]!.firstWhere((view) => view.id == asked.view);
     final told = _resolved(view);
-    BridgeCell joinedCell(BridgeJoinedColumn column, String table, cell) =>
-        cell.kind == BridgeCellKind.select
-        ? selectCell(
-            column.values
-                .firstWhere(
-                  (member) =>
-                      member.table == table && member.option == cell.text,
-                )
-                .value,
+    BridgeCell joinedCell(BridgeJoinedColumn column, String table, cell) {
+      String valueOf(String option) => column.values
+          .firstWhere(
+            (member) => member.table == table && member.option == option,
           )
-        : cell;
+          .value;
+      return switch (cell.kind) {
+        BridgeCellKind.select => selectCell(valueOf(cell.text)),
+        BridgeCellKind.options => optionsCell([
+          for (final option in cell.options) valueOf(option),
+        ]),
+        _ => cell,
+      };
+    }
+
     _mixed
       ..clear()
       ..addAll([
@@ -436,6 +447,8 @@ extension _FakeJoined on FakeWorkspace {
         count: group.count,
         rows: [for (final row in group.rows) _nativeRow(row.id)],
         totals: group.totals,
+        again: group.again,
+        spread: group.spread,
       ),
   ];
 

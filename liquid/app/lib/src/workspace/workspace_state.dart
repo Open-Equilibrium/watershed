@@ -71,6 +71,7 @@ BridgeMutation mutation(
   String? link,
   int color = 0,
   BridgeCell? cell,
+  BridgeCell? from,
   List<BridgeSort> sorts = const [],
   List<BridgeFilter> filters = const [],
   String? tab,
@@ -132,6 +133,7 @@ BridgeMutation mutation(
   link: link,
   color: color,
   cell: cell,
+  from: from,
   sorts: sorts,
   filters: filters,
   tab: tab,
@@ -189,6 +191,7 @@ BridgeQuery query(
   String? view,
   List<String> tables = const [],
   BridgeFieldKind? fieldKind,
+  bool several = false,
 }) => BridgeQuery(
   kind: kind,
   area: area,
@@ -207,6 +210,7 @@ BridgeQuery query(
   view: view,
   tables: tables,
   fieldKind: fieldKind,
+  several: several,
 );
 
 typedef CopiedView = ({

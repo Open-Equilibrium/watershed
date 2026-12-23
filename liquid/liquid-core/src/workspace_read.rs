@@ -226,6 +226,15 @@ impl<S: Store> Workspace<S> {
         table: &BlockId,
         mut query: database_query::RowQuery,
     ) -> Result<database_query::RowQuery, Error> {
+        if let Some(database) = self.database(table)? {
+            query = database_query::usable(&database, query);
+            query
+                .filters
+                .retain(|filter| database.field(&filter.field).is_ok());
+            query
+                .sorts
+                .retain(|sort| database.field(&sort.field).is_ok());
+        }
         let Some(page) = page else {
             return Ok(query);
         };
@@ -260,6 +269,7 @@ impl<S: Store> Workspace<S> {
         query: &database_query::RowQuery,
     ) -> Result<database_query::Rows, Error> {
         let database = self.database(table)?.ok_or(Error::NotFound)?;
+        let query = &database_query::checked(&database, query)?;
         if database_query::by_formula(&database, query) {
             return self.formula_page(table, &database, query);
         }
@@ -295,6 +305,7 @@ impl<S: Store> Workspace<S> {
         field: &FieldId,
     ) -> Result<database_query::Groups, Error> {
         let database = self.database(table)?.ok_or(Error::NotFound)?;
+        let query = &database_query::checked(&database, query)?;
         let computed = database_query::by_formula(&database, query)
             || database_query::is_formula(&database, field);
         if computed || !query.totals.is_empty() {
@@ -349,6 +360,10 @@ impl<S: Store> Workspace<S> {
             .iter()
             .filter(|field| field.kind == FieldKind::Link)
         {
+            let linked = |row: &database::Row| matches!(row.cell(&field.id), Some(Cell::Links(_)));
+            if !rows.iter().any(linked) {
+                continue;
+            }
             let Some(target) = field.link.clone() else {
                 continue;
             };
@@ -361,17 +376,25 @@ impl<S: Store> Workspace<S> {
                 let Some(Cell::Links(linked)) = row.cell(&field.id).cloned() else {
                     continue;
                 };
-                let shown = linked
+                let shown: Vec<LinkedRow> = linked
                     .iter()
                     .filter_map(|id| known.get(id).cloned())
                     .collect();
+                row.cells
+                    .retain(|(id, _)| *id != field.id || !shown.is_empty());
+                if let Some((_, cell)) = row.cells.iter_mut().find(|(id, _)| *id == field.id) {
+                    *cell = Cell::Links(shown.iter().map(|linked| linked.id.clone()).collect());
+                }
                 row.links.push((field.id.clone(), shown));
             }
         }
         Ok(())
     }
 
-    fn row_names(&mut self, table: &BlockId) -> Result<HashMap<RowId, LinkedRow>, Error> {
+    pub(crate) fn row_names(
+        &mut self,
+        table: &BlockId,
+    ) -> Result<HashMap<RowId, LinkedRow>, Error> {
         let Some(database) = self.database(table)? else {
             return Ok(HashMap::new());
         };

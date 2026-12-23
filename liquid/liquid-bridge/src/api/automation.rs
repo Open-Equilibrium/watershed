@@ -25,6 +25,7 @@ pub struct BridgeTrigger {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BridgeStepKind {
     Set,
+    Change,
     AddRow,
     CreatePage,
     Notify,
@@ -124,6 +125,7 @@ pub struct BridgeStep {
     pub kind: BridgeStepKind,
     pub field: Option<String>,
     pub value: Option<BridgeCell>,
+    pub remove: Option<BridgeCell>,
     pub table: Option<String>,
     pub cells: Vec<BridgeStepCell>,
     pub message: Option<String>,

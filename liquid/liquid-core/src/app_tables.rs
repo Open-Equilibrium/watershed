@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use automerge::AutoCommit;
 use automerge::transaction::Transactable;
@@ -6,8 +6,8 @@ use automerge::transaction::Transactable;
 use automerge::{ObjType, ROOT};
 
 use crate::app::{
-    CONNECTIONS, Declaration, DeclaredTable, ENTRY, OWNING_APP, kind_of, read_connections,
-    read_files,
+    CONNECTIONS, Declaration, DeclaredField, DeclaredTable, ENTRY, OWNING_APP, kind_of,
+    read_connections, read_files,
 };
 use crate::assign::agent_name;
 use crate::model::{self, TABLES};
@@ -84,13 +84,23 @@ impl<S: Store> Workspace<S> {
             if let Some(at) = fresh.iter().position(|(id, _)| *id == table) {
                 let (_, mut doc) = fresh.swap_remove(at);
                 let mut index = database::Index::read(&doc, &table)?;
-                declare_fields(&mut doc, &mut index, &table, known, &ids, &mut targets)?;
+                let live = HashMap::new();
+                declare_fields(
+                    &mut doc,
+                    &mut index,
+                    &table,
+                    known,
+                    &ids,
+                    &live,
+                    &mut targets,
+                )?;
                 link_index::relink(self.doc(&Document::Workspace)?, &table, &targets)?;
                 written.new.push((Document::Table(table.clone()), doc));
                 written.touched.push(Document::Table(table.clone()));
             } else {
+                let live = self.narrowed_links(&table, known)?;
                 let (doc, index) = self.table_index(&table)?;
-                declare_fields(doc, index, &table, known, &ids, &mut targets)?;
+                declare_fields(doc, index, &table, known, &ids, &live, &mut targets)?;
                 link_index::relink(self.doc(&Document::Workspace)?, &table, &targets)?;
                 written.touched.push(Document::Table(table.clone()));
             }
@@ -184,14 +194,34 @@ impl<S: Store> Workspace<S> {
         Ok(!index.rows.is_empty())
     }
 
+    fn narrowed_links(&mut self, table: &BlockId, known: &DeclaredTable) -> Result<Links, Error> {
+        let database = self.database(table)?.ok_or(Error::NotFound)?;
+        let mut live = HashMap::new();
+        for field in declarable(&database) {
+            let narrows = |declared: &DeclaredField| {
+                declared.name == field.name && !holds_several(declared) && field.several
+            };
+            if known.fields.iter().any(narrows)
+                && let Some(linked) = self.live_links(table, field)?
+            {
+                live.insert(field.id.clone(), linked);
+            }
+        }
+        Ok(live)
+    }
+
     fn dropped_by(&mut self, table: &BlockId, known: &DeclaredTable) -> Result<Vec<String>, Error> {
         let database = self.database(table)?.ok_or(Error::NotFound)?;
+        let links = self.narrowed_links(table, known)?;
         let (_, index) = self.table_index(table)?;
         let mut drops = Vec::new();
         for field in declarable(&database) {
             let holds = |option: Option<&Cell>| {
                 index.entries().any(|(_, cells)| match option {
-                    Some(cell) => cells.get(field.id.as_str()) == Some(cell),
+                    Some(cell) => {
+                        let wanted = crate::Match::AnyOf(cell.clone());
+                        crate::database_query::matches(cells.get(field.id.as_str()), &wanted)
+                    }
                     None => cells
                         .get(field.id.as_str())
                         .is_some_and(|cell| *cell != Cell::Empty),
@@ -207,8 +237,23 @@ impl<S: Store> Workspace<S> {
                 }
                 continue;
             };
-            if kind_of(&declared.kind)? != field.kind || field.kind != FieldKind::Select {
+            if kind_of(&declared.kind)? != field.kind {
                 continue;
+            }
+            if field.several && !holds_several(declared) {
+                let kept = |id: &str| match links.get(&field.id) {
+                    Some(linked) => linked.contains(id),
+                    None => field.options.iter().any(|option| {
+                        option.id.as_str() == id && declared.options.contains(&option.name)
+                    }),
+                };
+                let crowded = database::surplus(index, &database, &field.id, &kept, (0, 0))?.count;
+                if crowded > 0 {
+                    drops.push(format!(
+                        "all but one value of {} of {}",
+                        field.name, known.name
+                    ));
+                }
             }
             for option in &field.options {
                 if !declared.options.contains(&option.name)
@@ -221,6 +266,8 @@ impl<S: Store> Workspace<S> {
         Ok(drops)
     }
 }
+
+type Links = HashMap<FieldId, HashSet<String>>;
 
 fn declarable(database: &database::Database) -> impl Iterator<Item = &database::Field> {
     database
@@ -235,6 +282,7 @@ fn declare_fields(
     table: &BlockId,
     known: &DeclaredTable,
     ids: &BTreeMap<String, BlockId>,
+    live: &Links,
     targets: &mut Vec<BlockId>,
 ) -> Result<(), Error> {
     let current = database::read(doc, table)?.ok_or(Error::NotFound)?;
@@ -252,18 +300,24 @@ fn declare_fields(
         let existing = declarable(&current).find(|field| field.name == declared.name);
         let (field, options) = match existing {
             Some(field) => {
+                let several = holds_several(declared);
                 if field.kind != kind {
-                    database::set_kind(doc, index, table, &field.id, kind)?;
+                    let several = kind == FieldKind::Select && several;
+                    database::set_kind(doc, index, table, &field.id, (kind, several))?;
+                } else if kind == FieldKind::Select {
+                    drop_options(doc, index, table, field, &declared.options)?;
                 }
+                hold(doc, index, table, &field.id, several, live)?;
                 (field.id.clone(), field.options.clone())
             }
-            None => (
-                database::add_field(doc, table, Place::Last, &declared.name, kind)?,
-                Vec::new(),
-            ),
+            None => {
+                let made = database::add_field(doc, table, Place::Last, &declared.name, kind)?;
+                hold(doc, index, table, &made, holds_several(declared), live)?;
+                (made, Vec::new())
+            }
         };
         if kind == FieldKind::Select {
-            declare_options(doc, index, table, &field, &options, &declared.options)?;
+            declare_options(doc, table, &field, &options, &declared.options)?;
         }
         if kind == FieldKind::Formula {
             database::set_formula(doc, table, &field, &declared.formula)?;
@@ -283,19 +337,52 @@ fn declare_fields(
     Ok(())
 }
 
-fn declare_options(
+fn hold(
     doc: &mut AutoCommit,
     index: &mut database::Index,
+    table: &BlockId,
+    field: &FieldId,
+    several: bool,
+    links: &Links,
+) -> Result<(), Error> {
+    let linked = links.get(field);
+    let live = |id: &str| linked.is_none_or(|linked| linked.contains(id));
+    let rest = database::Rest {
+        field: None,
+        names: &HashMap::new(),
+    };
+    match database::set_several(doc, index, table, field, several, &live, &rest) {
+        Err(Error::NoChange | Error::WrongKind) => Ok(()),
+        changed => changed,
+    }
+}
+
+fn holds_several(declared: &DeclaredField) -> bool {
+    declared.several.unwrap_or(declared.kind == "link")
+}
+
+fn drop_options(
+    doc: &mut AutoCommit,
+    index: &mut database::Index,
+    table: &BlockId,
+    field: &database::Field,
+    declared: &[String],
+) -> Result<(), Error> {
+    for option in &field.options {
+        if !declared.contains(&option.name) {
+            database::remove_option(doc, index, table, &field.id, &option.id)?;
+        }
+    }
+    Ok(())
+}
+
+fn declare_options(
+    doc: &mut AutoCommit,
     table: &BlockId,
     field: &FieldId,
     existing: &[SelectOption],
     declared: &[String],
 ) -> Result<(), Error> {
-    for option in existing {
-        if !declared.contains(&option.name) {
-            database::remove_option(doc, index, table, field, &option.id)?;
-        }
-    }
     let added: Vec<&String> = declared
         .iter()
         .filter(|name| !existing.iter().any(|option| option.name == **name))

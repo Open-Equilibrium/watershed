@@ -5,7 +5,7 @@ use liquid_core::{
     RowQuery, ViewId, Workspace,
 };
 
-use crate::api::joined::{BridgeJoinedTable, BridgeJoinedTables};
+use crate::api::joined::{BridgeConversion, BridgeJoinedTable, BridgeJoinedTables};
 use crate::api::role::BridgeRoleAllows;
 use crate::api::workspace::{
     BridgeAnswer, BridgeFound, BridgeHit, BridgeQuery, BridgeQueryKind as Kind, BridgeShown,
@@ -236,8 +236,23 @@ impl<'a> Asked<'a> {
             Kind::Conversion => {
                 let field: FieldId = given(&self.query.field, "field")?;
                 let kind = self.query.field_kind.ok_or("the field kind is missing")?;
-                let told = workspace.conversion(&self.block()?, &field, kind.mirror())?;
+                let told = workspace.conversion(
+                    &self.block()?,
+                    &field,
+                    kind.mirror(),
+                    self.query.several,
+                )?;
                 answer.conversion = Some(told.mirror());
+            }
+            Kind::Surplus => {
+                let field: FieldId = given(&self.query.field, "field")?;
+                let found = workspace.surplus(&self.block()?, &field, self.start, self.limit)?;
+                answer.conversion = Some(BridgeConversion {
+                    values: found.rows.mirror(),
+                    fitting: (found.rows - found.count).mirror(),
+                    kept: Vec::new(),
+                });
+                answer.rows = found.shown.mirror();
             }
             Kind::Rows if self.query.view.is_some() => {
                 let (page, view) = (self.page()?, self.view()?.ok_or("view is missing")?);

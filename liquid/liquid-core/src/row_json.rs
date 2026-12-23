@@ -19,12 +19,20 @@ pub(crate) fn row_fields(
                 Some(value) => value_json(value),
                 None => row
                     .cell(&field.id)
-                    .map_or(Value::Null, |cell| cell_json(field, cell)),
+                    .map_or_else(|| empty_json(field), |cell| cell_json(field, cell)),
             }
         };
         fields.insert(field.name.clone(), value);
     }
     (fields, withheld)
+}
+
+pub(crate) fn empty_json(field: &Field) -> Value {
+    if field.several {
+        json!([])
+    } else {
+        Value::Null
+    }
 }
 
 pub(crate) fn cell_json(field: &Field, cell: &Cell) -> Value {
@@ -38,6 +46,7 @@ pub(crate) fn cell_json(field: &Field, cell: &Cell) -> Value {
             .iter()
             .find(|known| known.id == *option)
             .map_or(Value::Null, |known| json!(known.name)),
+        Cell::Options(options) => json!(field.names_of(options).collect::<Vec<_>>()),
         Cell::Files(files) => json!(
             files
                 .iter()

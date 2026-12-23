@@ -3543,6 +3543,7 @@ fn varied() -> Varied {
             row: rent.clone(),
             place: Place::Last,
             group: None,
+            from: None,
         },
         Mutation::AddRow {
             block: costs.clone(),
@@ -4309,6 +4310,29 @@ fn a_page_a_new_index_could_not_read_still_leaves_a_deleted_table() {
     assert_eq!(shown.shows(), tables[2..3]);
 }
 
+#[test]
+fn a_view_come_back_without_a_live_table_reads_as_no_table_and_can_be_removed() {
+    let mut shown = view_over(2);
+    let (page, view) = (shown.page.clone(), shown.view.clone());
+    shown.choose(&shown.tables.clone()).unwrap();
+    let remove = Mutation::RemoveView {
+        page: page.clone(),
+        view: view.clone(),
+    };
+    let removed = apply(&mut shown.workspace, remove.clone()).unwrap().action;
+    for table in shown.tables.clone() {
+        shown.delete(&table).unwrap();
+    }
+    let owner = Actor::Person(PersonId::new("benni"));
+    shown.workspace.revert(&owner, &[removed]).unwrap();
+    let read = shown
+        .workspace
+        .joined_tables(&Permission::Owner, &page, &view);
+    let read = read.unwrap();
+    assert!(read.tables.is_empty() && !read.incomplete);
+    apply(&mut shown.workspace, remove).unwrap();
+}
+
 struct Chance(u64);
 
 impl Chance {
@@ -4613,25 +4637,12 @@ fn undoing_beside_another_device_takes_back_only_the_steps_made_here() {
 
 #[test]
 fn a_new_table_is_undone_and_comes_back() {
-    let mut workspace = Workspace::create(PersonId::new("benni"), MemoryStore::default()).unwrap();
-    let (area, _) = new_page(&mut workspace);
-    let mut add = |name: &str| {
-        let table = Mutation::CreateTable {
-            area: area.clone(),
-            name: name.into(),
-            id: None,
-        };
-        created(&mut workspace, table);
-    };
-    add("Trips");
-    add("Expenses");
+    let mut shown = view_over(2);
     let owner = Actor::Person(PersonId::new("benni"));
-    let live = |workspace: &mut Workspace<MemoryStore>| -> Vec<String> {
-        let tables = workspace.tables().unwrap().into_iter();
-        tables.map(|table| table.name).collect()
-    };
-    workspace.undo(&owner).unwrap().unwrap();
-    assert_eq!(live(&mut workspace), ["Trips"]);
-    workspace.redo(&owner).unwrap().unwrap();
-    assert_eq!(live(&mut workspace), ["Trips", "Expenses"]);
+    let tables = shown.live();
+    apply_undo(&mut shown.workspace);
+    apply_undo(&mut shown.workspace);
+    assert_eq!(shown.live(), shown.tables[..1]);
+    shown.workspace.redo(&owner).unwrap();
+    assert_eq!(shown.live(), tables);
 }

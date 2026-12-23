@@ -383,6 +383,25 @@ class _AutomationEditorState() extends State<AutomationEditor> {
                               );
                             },
                           ),
+                          if (_fields(
+                                (field) =>
+                                    _holdsSeveral(field) &&
+                                    field.options.isNotEmpty,
+                              ).firstOrNull
+                              case final field?)
+                            (
+                              'add or remove values',
+                              false,
+                              () => addStep(
+                                BridgeStep(
+                                  kind: .change,
+                                  field: field.id,
+                                  value: _firstValue(field),
+                                  remove: emptyValue,
+                                  cells: const [],
+                                ),
+                              ),
+                            ),
                           (
                             'add a row',
                             false,

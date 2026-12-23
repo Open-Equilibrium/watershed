@@ -136,6 +136,7 @@ fn rows_get_a_number_once_and_for_good() {
         block: t.table.clone(),
         field: field.clone(),
         kind: FieldKind::Text,
+        several: false,
     };
     assert_eq!(apply(&mut w, kind).unwrap_err(), Error::WrongKind);
     let second = apply(&mut w, id_field(&t.table, "TWO")).unwrap_err();
@@ -1007,6 +1008,7 @@ fn every_way_back_to_the_field_finds_its_numbers_and_a_prefix_of_its_own() {
                 row: second,
                 place: Place::First,
                 group: None,
+                from: None,
             };
             from_elsewhere(&mut t.w, moved);
             if taken {
@@ -1040,6 +1042,7 @@ fn numbers_start_over_only_when_the_field_was_undone() {
         row: second,
         place: Place::First,
         group: None,
+        from: None,
     };
     apply(&mut t.w, moved.clone()).unwrap();
     give_ids(&mut t.w, &t.table, "APP");
@@ -1220,6 +1223,7 @@ impl Model {
                 row,
                 place: Place::First,
                 group: None,
+                from: None,
             }),
             6 => row(dice).map(|row| Mutation::RemoveRow { block, row }),
             7 => id.map(|field| Mutation::RemoveField {

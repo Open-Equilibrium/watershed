@@ -1,13 +1,16 @@
+use std::collections::hash_map::Entry;
 use std::collections::{HashMap, HashSet};
 
 use automerge::legacy::{Key, ObjectId, OpId, OpType};
 use automerge::{AutoCommit, ChangeHash, ObjType, Prop, ROOT, ReadDoc, Value};
 
-use crate::database::{self, ShownCell};
 use crate::model::{self, AREAS, BLOCKS, KIND, NAME, PAGES, TABLES, TITLE};
 use crate::store::Store;
 use crate::workspace::Workspace;
-use crate::{Action, ActionId, BlockId, Document, Error, PageId, RowId, patch};
+use crate::{
+    Action, ActionId, BlockId, Cell, Document, Error, FieldId, PageId, RowId, database, patch,
+    values,
+};
 
 const LIMIT: usize = 300;
 const SKIP: &[&str] = &[
@@ -203,6 +206,27 @@ fn block_kind(name: Option<&str>) -> &'static str {
 }
 
 #[derive(PartialEq)]
+struct ShownCell {
+    field: FieldId,
+    cell: Cell,
+    text: String,
+}
+
+impl ShownCell {
+    fn since(&self, before: &[Self]) -> String {
+        let alike =
+            |was: &&Self| was.field == self.field && was.text == self.text && was.cell != self.cell;
+        match before.iter().find(alike) {
+            Some(was) => {
+                let note = self.cell.told_apart_from(&was.cell);
+                format!("{} ({note})", self.text).trim_start().to_owned()
+            }
+            None => self.text.clone(),
+        }
+    }
+}
+
+#[derive(PartialEq)]
 struct Shown {
     kind: &'static str,
     text: String,
@@ -232,7 +256,30 @@ fn joined(texts: impl Iterator<Item = String>) -> String {
     shown.join(", ")
 }
 
-fn summary(doc: &AutoCommit, target: &Target) -> Option<Shown> {
+type Titles = HashMap<(BlockId, RowId), String>;
+
+fn shown_row(doc: &AutoCommit, table: &str, row: &str, titles: &Titles) -> Option<Vec<ShownCell>> {
+    let cells = database::row_cells(doc, &BlockId::stored(table), &RowId::stored(row))?;
+    let shown = cells.into_iter().filter_map(|(field, cell)| {
+        let text = match (&cell, &field.link) {
+            (Cell::Empty | Cell::Checkbox(false), _) => return None,
+            (Cell::Checkbox(true), _) => field.name,
+            (Cell::Links(rows), Some(target)) => {
+                let title = |row: &RowId| titles.get(&(target.clone(), row.clone()));
+                values::join_names(rows.iter().filter_map(title).map(String::as_str))
+            }
+            _ => cell.text(&field),
+        };
+        Some(ShownCell {
+            field: field.id,
+            cell,
+            text,
+        })
+    });
+    Some(shown.collect())
+}
+
+fn summary(doc: &AutoCommit, target: &Target, titles: &Titles) -> Option<Shown> {
     let mut cells = Vec::new();
     let (kind, text) = match target {
         Target::Block(block) => {
@@ -261,8 +308,7 @@ fn summary(doc: &AutoCommit, target: &Target) -> Option<Shown> {
             ("Page", model::string(doc, &obj, TITLE).unwrap_or_default())
         }
         Target::Row(table, row) => {
-            object(doc, &[BLOCKS, table, "rows", row])?;
-            cells = database::shown_row(doc, &BlockId::stored(table), row)?;
+            cells = shown_row(doc, table, row, titles)?;
             ("Row", joined(cells.iter().map(|cell| cell.text.clone())))
         }
         Target::Field(table, field) => {
@@ -300,6 +346,35 @@ impl<S: Store> Workspace<S> {
         Ok(found)
     }
 
+    fn linked_titles(
+        &mut self,
+        doc: &AutoCommit,
+        target: &Target,
+        titles: &mut Titles,
+    ) -> Result<(), Error> {
+        let Target::Row(table, row) = target else {
+            return Ok(());
+        };
+        let cells = database::row_cells(doc, &BlockId::stored(table), &RowId::stored(row));
+        for (field, cell) in cells.unwrap_or_default() {
+            let (Cell::Links(rows), Some(table)) = (cell, field.link) else {
+                continue;
+            };
+            for row in rows {
+                if let Entry::Vacant(at) = titles.entry((table.clone(), row)) {
+                    let (table, row) = at.key();
+                    let title = match self.row_title(table, row) {
+                        Ok(title) if !title.is_empty() => title,
+                        Ok(_) | Err(Error::NotFound) => "Untitled".into(),
+                        Err(error) => return Err(error),
+                    };
+                    at.insert(title);
+                }
+            }
+        }
+        Ok(())
+    }
+
     pub fn changes(&mut self, ids: &[ActionId]) -> Result<Vec<ObjectChange>, Error> {
         let actions = self.actions(ids)?;
         let mut changes: Vec<(Option<Shown>, Option<Shown>)> = Vec::new();
@@ -313,13 +388,16 @@ impl<S: Store> Workspace<S> {
                 let doc = self.doc(document)?;
                 let past = doc.fork_at(deps)?;
                 let now = doc.fork_at([*hash])?;
+                let mut titles = Titles::new();
                 for (target, _) in &found {
-                    let after = summary(&now, target);
+                    self.linked_titles(&past, target, &mut titles)?;
+                    self.linked_titles(&now, target, &mut titles)?;
+                    let after = summary(&now, target, &titles);
                     if let Some(&index) = position.get(target) {
                         changes[index].1 = after;
                     } else {
                         position.insert(target.clone(), changes.len());
-                        changes.push((summary(&past, target), after));
+                        changes.push((summary(&past, target, &titles), after));
                     }
                 }
             }
@@ -409,7 +487,9 @@ impl<S: Store> Workspace<S> {
                         let target = Target::Block(block.clone());
                         if !now.contains(block) {
                             marks.returning.push(BlockId::stored(block));
-                        } else if summary(&past, &target) != summary(doc, &target) {
+                        } else if summary(&past, &target, &Titles::new())
+                            != summary(doc, &target, &Titles::new())
+                        {
                             marks.changing.push(BlockId::stored(block));
                         }
                     }

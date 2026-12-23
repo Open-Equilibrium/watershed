@@ -587,6 +587,19 @@ impl<S: Store> Workspace<S> {
                 );
             }
             (
+                Mutation::ChangeValues {
+                    block,
+                    row,
+                    cells: set,
+                    values,
+                },
+                _,
+            ) => {
+                let fields = set.iter().map(|(field, _)| field);
+                let fields = fields.chain(values.iter().map(|change| &change.field));
+                cells.extend(fields.map(|field| (block.clone(), row.clone(), field.clone())));
+            }
+            (
                 Mutation::SetCell {
                     block, row, field, ..
                 }
@@ -616,6 +629,7 @@ impl<S: Store> Workspace<S> {
                 Mutation::RenameField { block, .. }
                 | Mutation::RemoveField { block, .. }
                 | Mutation::SetFieldKind { block, .. }
+                | Mutation::SetFieldSeveral { block, .. }
                 | Mutation::SetOption { block, .. }
                 | Mutation::RemoveOption { block, .. }
                 | Mutation::SetFieldLink { block, .. },

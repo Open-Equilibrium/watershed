@@ -9,8 +9,8 @@ use crate::workspace::{Workspace, Written};
 use crate::workspace_page::block_changed;
 use crate::workspace_table::table_changed;
 use crate::{
-    BlockKind, Changed, Content, Created, Document, Error, Mutation, Used, calculation, chart,
-    conversation, database, drawing, tab,
+    BlockKind, Cell, Changed, Content, Created, Document, Error, Mutation, Used, calculation,
+    chart, conversation, database, drawing, tab,
 };
 
 const MAX_ICON: usize = 64;
@@ -451,7 +451,11 @@ impl<S: Store> Workspace<S> {
                 row,
                 place,
                 group,
-            } => self.write_move_view_row(page, view, (block, row), place, group.as_ref()),
+                from,
+            } => {
+                let group = group.as_ref().map(|group| (group, from.as_ref()));
+                self.write_move_view_row(page, view, (block, row), place, group)
+            }
             Mutation::DeleteTable { block } => self.write_delete_table(block),
             Mutation::RenameDatabase { block, name } => self.write_table_field(block, NAME, name),
             Mutation::SetTableIcon { block, icon } => {
@@ -550,11 +554,22 @@ impl<S: Store> Workspace<S> {
                 database::remove_option(doc, index, block, field, option)?;
                 Ok(written)
             }
-            Mutation::SetFieldKind { block, field, kind } => {
+            Mutation::SetFieldKind {
+                block,
+                field,
+                kind,
+                several,
+            } => {
                 let (doc, index) = self.table_index(block)?;
-                database::set_kind(doc, index, block, field, *kind)?;
+                database::set_kind(doc, index, block, field, (*kind, *several))?;
                 Ok(table_changed(block, None))
             }
+            Mutation::SetFieldSeveral {
+                block,
+                field,
+                several,
+                rest,
+            } => self.write_set_several(block, field, *several, rest.as_deref()),
             Mutation::SetFieldFormat {
                 block,
                 field,
@@ -583,14 +598,35 @@ impl<S: Store> Workspace<S> {
                 }
                 Ok(written)
             }
+            Mutation::ChangeValues {
+                block,
+                row,
+                cells,
+                values,
+            } => {
+                let mut written = table_changed(block, None);
+                for (field, value) in cells {
+                    written.absorb(self.write_set_cell(block, row, field, value)?);
+                }
+                for change in values {
+                    let again = self.held_of(block, row, change)?;
+                    written.absorb(self.write_change_values(block, row, change)?);
+                    if again != Cell::Empty {
+                        let doc = self.table_doc(block)?;
+                        database::add_again(doc, block, row, &change.field, &again)?;
+                    }
+                }
+                Ok(written)
+            }
             Mutation::MoveRow {
                 block,
                 row,
                 place,
                 group,
+                from,
             } => {
                 if let Some((field, value)) = group {
-                    self.write_set_cell(block, row, field, value)?;
+                    self.write_drag(block, row, field, from.as_ref(), value)?;
                 }
                 let (doc, index) = self.table_index(block)?;
                 database::move_row(doc, index, block, row, place.as_ref())?;

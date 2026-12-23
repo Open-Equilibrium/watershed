@@ -51,7 +51,8 @@ impl<S: Store> Workspace<S> {
         query: &RowQuery,
     ) -> Result<JoinedRows, Error> {
         let plan = self.joined_plan(reader, page, view)?;
-        self.planned_rows(&plan, page, query)
+        let query = database_query::usable(&plan.database, query.clone());
+        self.planned_rows(&plan, page, &query)
     }
 
     pub(crate) fn planned_rows(
@@ -104,6 +105,7 @@ impl<S: Store> Workspace<S> {
     ) -> Result<JoinedGroups, Error> {
         let plan = self.joined_plan(reader, page, view)?;
         let grouped = plan.database.field(field)?.clone();
+        let query = &database_query::usable(&plan.database, query.clone());
         let at = self.held_answer(&plan, page, query, Some(field))?;
         let held = &self.joined[at];
         let buckets = joined_query::buckets(&grouped, query, held)?;
@@ -138,6 +140,8 @@ impl<S: Store> Workspace<S> {
             .map(|((bucket, totals), size)| JoinedGroup {
                 value: bucket.value,
                 count: bucket.count,
+                again: bucket.again,
+                spread: bucket.spread,
                 rows: rows.by_ref().take(size).collect(),
                 totals,
             })
@@ -351,6 +355,7 @@ impl<S: Store> Workspace<S> {
         table: &BlockId,
         field: &FieldId,
         kind: crate::FieldKind,
+        several: bool,
     ) -> Result<database::Conversion, Error> {
         let known = self.database(table)?.ok_or(Error::NotFound)?;
         let (rows, _) = self.valued_rows(table)?;
@@ -359,7 +364,7 @@ impl<S: Store> Workspace<S> {
             table,
             known.field(field)?,
             &rows,
-            kind,
+            (kind, several),
         )
     }
 
@@ -495,7 +500,7 @@ impl<S: Store> Workspace<S> {
         Ok((summed, uses))
     }
 
-    fn held_index(&self, table: &BlockId) -> Option<&database::Index> {
+    pub(crate) fn held_index(&self, table: &BlockId) -> Option<&database::Index> {
         self.docs
             .get(&crate::Document::Table(table.clone()))?
             .databases

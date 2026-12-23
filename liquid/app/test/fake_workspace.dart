@@ -18,7 +18,8 @@ import 'package:liquid/src/rust/api/role.dart';
 import 'package:liquid/src/rust/api/source.dart';
 import 'package:liquid/src/rust/api/drawing.dart';
 import 'package:liquid/src/rust/api/markdown.dart';
-import 'package:liquid/src/workspace/cell_values.dart' show numberValue;
+import 'package:liquid/src/workspace/cell_values.dart'
+    show heldValues, numberValue;
 import 'package:liquid/src/workspace/lookup.dart' show TitleField;
 import 'package:liquid/src/workspace/workspace_state.dart' show mutation;
 import 'package:liquid/src/rust/api/section.dart';
@@ -29,6 +30,7 @@ part 'fake_workspace_joined.dart';
 part 'fake_workspace_pages.dart';
 part 'fake_workspace_queries.dart';
 part 'fake_workspace_roles.dart';
+part 'fake_workspace_several.dart';
 part 'fake_workspace_tables.dart';
 part 'fake_workspace_text.dart';
 

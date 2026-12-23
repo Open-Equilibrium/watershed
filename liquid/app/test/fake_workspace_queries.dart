@@ -244,6 +244,22 @@ extension _FakeQueries on FakeWorkspace {
           query.tables,
         ),
       ),
+      .surplus => answer(
+        rows: window(_crowded(query)),
+        conversion: BridgeConversion(
+          values: rows[query.block]!
+              .where((row) => heldValues(_heldAt(row, query.field)).isNotEmpty)
+              .length,
+          fitting:
+              rows[query.block]!
+                  .where(
+                    (row) => heldValues(_heldAt(row, query.field)).isNotEmpty,
+                  )
+                  .length -
+              _crowded(query).length,
+          kept: const [],
+        ),
+      ),
       .conversion => answer(conversion: _conversion(query)),
       .rows when query.view != null => _overTables(query, (inside, told) {
         final shown = _shownRows(inside);
@@ -346,6 +362,7 @@ extension _FakeQueries on FakeWorkspace {
         number: value.number,
         checked: value.checked,
         files: [...value.files],
+        options: [...value.options],
       ),
       null => null,
     },
@@ -477,7 +494,9 @@ extension _FakeQueries on FakeWorkspace {
       for (final cell in row.cells)
         switch (cell.value.kind) {
           .text || .date => cell.value.text ?? '',
-          .select => options[cell.value.text] ?? '',
+          .select || .options => [
+            for (final id in heldValues(cell.value)) options[id] ?? '',
+          ].join(' '),
           _ => '',
         },
     ].where((text) => text.isNotEmpty).join(', ');
@@ -584,16 +603,24 @@ extension _FakeQueries on FakeWorkspace {
           .checkbox => (held(row)?.checked ?? false) == value.checked,
           .empty => held(row) == null,
           .number => held(row)?.number == value.number,
+          .select => heldValues(held(row)).contains(value.text),
           _ => held(row)?.text == value.text,
         })
           row,
     ];
+    int placesOf(BridgeRow row) => heldValues(held(row)).length;
+    bool first(BridgeRow row, BridgeCell value) =>
+        placesOf(row) < 2 || heldValues(held(row)).first == value.text;
     return [
       for (final value in values)
         if (value.kind != .empty || within(value).isNotEmpty)
           BridgeGroup(
             value: value,
             count: within(value).length,
+            again: within(value).where((row) => !first(row, value)).length,
+            spread: within(value)
+                .where((row) => first(row, value) && placesOf(row) > 1)
+                .length,
             rows: [
               for (final row in within(value).take(query.limit)) _withPage(row),
             ],
@@ -622,6 +649,12 @@ extension _FakeQueries on FakeWorkspace {
         .contains =>
           cell?.text?.toLowerCase().contains(value!.text!.toLowerCase()) ??
               false,
+        .anyOf => heldValues(value).any(heldValues(cell).contains),
+        .allOf => heldValues(value).every(heldValues(cell).contains),
+        .noneOf => !heldValues(value).any(heldValues(cell).contains),
+        .is_ when cell?.kind == .options => heldValues(
+          cell,
+        ).contains(value!.text),
         .is_ =>
           (cell != null &&
                   cell.kind == value!.kind &&
@@ -647,8 +680,9 @@ extension _FakeQueries on FakeWorkspace {
     bool found(BridgeRow row) => row.cells.any(
       (cell) => switch (cell.value.kind) {
         .text || .id => cell.value.text!.toLowerCase().contains(search),
-        .select =>
-          options[cell.value.text]?.toLowerCase().contains(search) ?? false,
+        .select || .options => heldValues(
+          cell.value,
+        ).any((id) => options[id]?.toLowerCase().contains(search) ?? false),
         _ => false,
       },
     );
@@ -665,7 +699,9 @@ extension _FakeQueries on FakeWorkspace {
         final cell = cellOf(row, field);
         return cell == null
             ? null
-            : (cell.kind == .number ? cell.number : cell.text ?? '')
+            : (cell.kind == .number
+                      ? cell.number
+                      : cell.text ?? cell.options.firstOrNull ?? '')
                   as Comparable<Object?>;
       }
 

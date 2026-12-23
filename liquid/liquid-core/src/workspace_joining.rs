@@ -14,7 +14,7 @@ use crate::workspace_table::table_changed;
 use crate::{
     BlockId, Cell, Changed, ColumnMember, Created, Document, Error, FieldId, FieldKind, Filter,
     JoinedColumn, JoinedTables, MAX_VIEW_TABLES, Match, Mutation, OptionId, PageId, Permission,
-    Place, RowId, RowQuery, TabSetup, View, ViewId, ViewRow, Workspace,
+    Place, RowId, RowQuery, TabSetup, View, ViewId, ViewRow, Workspace, values,
 };
 
 impl<S: Store> Workspace<S> {
@@ -473,11 +473,21 @@ impl<S: Store> Workspace<S> {
         if kind == FieldKind::Id {
             return Err(Error::WrongKind);
         }
+        let several = match column {
+            Some(id) if kind == FieldKind::Select => {
+                let shown = self.joined_tables(&Permission::Owner, page, view)?;
+                shown.column(id)?.field.several
+            }
+            _ => false,
+        };
         let mut made: Vec<(BlockId, FieldId)> = Vec::new();
         let mut written = Written::views(page);
         for table in tables {
             let doc = self.table_doc(table)?;
             let field = database::add_field(doc, table, Place::Last, name, kind)?;
+            if several {
+                database::hold_several(doc, table, &field)?;
+            }
             written.absorb(table_changed(table, None));
             made.push((table.clone(), field));
         }
@@ -608,7 +618,7 @@ impl<S: Store> Workspace<S> {
         view: &ViewId,
         (block, row): (&BlockId, &RowId),
         place: &Place<ViewRow>,
-        group: Option<&(FieldId, Cell)>,
+        group: Option<(&(FieldId, Cell), Option<&Cell>)>,
     ) -> Result<Written, Error> {
         let moved = ViewRow {
             table: block.clone(),
@@ -616,8 +626,8 @@ impl<S: Store> Workspace<S> {
         };
         self.sort_of(&moved)?;
         let mut written = Written::views(page);
-        if let Some((field, value)) = group {
-            written.absorb(self.write_set_cell(block, row, field, value)?);
+        if let Some(((field, value), from)) = group {
+            written.absorb(self.write_drag(block, row, field, from, value)?);
         }
         let after = match place {
             Place::First => None,
@@ -721,6 +731,18 @@ fn owned(setup: &TabSetup, table: &BlockId, columns: &[JoinedColumn]) -> TabSetu
             .map(|member| Cell::Select(member.option.clone())),
         cell => Some(cell.clone()),
     };
+    let each = |given: &Cell| match given {
+        Cell::Options(chosen) => {
+            let chosen = chosen.iter().map(|value| Cell::Select(value.clone()));
+            let native = chosen.filter_map(|value| cell(&value));
+            let native = native.filter_map(|value| match value {
+                Cell::Select(option) => Some(option),
+                _ => None,
+            });
+            Cell::Options(native.collect())
+        }
+        given => given.clone(),
+    };
     let group = setup.group.as_ref().and_then(field);
     TabSetup {
         folded: if group.is_some() {
@@ -753,6 +775,14 @@ fn owned(setup: &TabSetup, table: &BlockId, columns: &[JoinedColumn]) -> TabSetu
                     matches: match &filter.matches {
                         Match::Is(value) => Match::Is(cell(value)?),
                         Match::IsNot(value) => Match::IsNot(cell(value)?),
+                        Match::AnyOf(_) | Match::AllOf(_) | Match::NoneOf(_) => {
+                            let found = filter.matches.with_values(each);
+                            let left = found.values().map_or_else(Vec::new, values::ids);
+                            if left.is_empty() {
+                                return None;
+                            }
+                            found
+                        }
                         matches => matches.clone(),
                     },
                 })

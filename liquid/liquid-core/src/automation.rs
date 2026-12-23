@@ -6,15 +6,17 @@ use serde::{Deserialize, Serialize};
 
 use crate::Capability::{Apply, Read};
 use crate::clock;
+use crate::database::Database;
 use crate::database_query;
 use crate::model;
 use crate::role::Scope;
 use crate::store::Store;
+use crate::values::{ids, without};
 use crate::workspace::Written;
 use crate::{
     Action, ActionId, Actor, AreaId, AutomationId, BlockId, Cell, Changed, Created, Document,
     Error, FieldId, FieldKind, Filter, Match, Mutation, Operation, OptionId, Origin, PageId,
-    Permission, Place, RowId, Value, Workspace, database,
+    Permission, Place, RowId, Value, ValueChange, Workspace, database,
 };
 
 const AUTOMATIONS: &str = "automations";
@@ -56,6 +58,11 @@ pub enum Step {
     Set {
         field: FieldId,
         value: Cell,
+    },
+    Change {
+        field: FieldId,
+        add: Cell,
+        remove: Cell,
     },
     AddRow {
         table: BlockId,
@@ -174,21 +181,51 @@ impl AutomationSetup {
             );
         if own {
             let count = self.conditions.len();
-            self.conditions
-                .retain(|c| c.field != *field || !option.is_none_or(|o| names(&c.matches, o)));
+            self.conditions.retain_mut(|c| {
+                if c.field != *field {
+                    return true;
+                }
+                let (Some(option), Some(asked)) = (option, c.matches.values()) else {
+                    return !option.is_none_or(|o| names(&c.matches, o));
+                };
+                let left = without(asked, option);
+                if left != *asked {
+                    used = true;
+                    c.matches = c.matches.with_values(|_| left.clone());
+                }
+                left != Cell::Empty
+            });
             used |= self.conditions.len() != count;
         }
         let count = self.steps.len();
         self.steps.retain_mut(|step| {
             match step {
                 Step::Set { field: set, value } => {
-                    return !(own && set == field && option.is_none_or(|o| chose(value, o)));
+                    if !own || set != field {
+                        return true;
+                    }
+                    return option.is_some_and(|option| strip(value, option, &mut used));
+                }
+                Step::Change {
+                    field: set,
+                    add,
+                    remove,
+                } => {
+                    if !own || set != field {
+                        return true;
+                    }
+                    return option.is_some_and(|option| {
+                        strip(add, option, &mut used);
+                        strip(remove, option, &mut used);
+                        *add != Cell::Empty || *remove != Cell::Empty
+                    });
                 }
                 Step::AddRow { table: to, cells } => {
                     let before = cells.len();
-                    cells.retain(|(set, input)| {
-                        let target =
-                            to == table && set == field && option.is_none_or(|o| given(input, o));
+                    cells.retain_mut(|(set, input)| {
+                        let target = to == table
+                            && set == field
+                            && option.is_none_or(|o| !given(input, o, &mut used));
                         let source = removing_field
                             && matches!(input, CellInput::Trigger(from) if from == field);
                         !target && !source
@@ -240,8 +277,21 @@ fn chose(value: &Cell, option: &OptionId) -> bool {
     matches!(value, Cell::Select(chosen) if chosen == option)
 }
 
-fn given(input: &CellInput, option: &OptionId) -> bool {
-    matches!(input, CellInput::Value(value) if chose(value, option))
+fn strip(value: &mut Cell, option: &OptionId, used: &mut bool) -> bool {
+    let left = without(value, option);
+    if left == *value {
+        return true;
+    }
+    *used = true;
+    *value = left;
+    *value != Cell::Empty
+}
+
+fn given(input: &mut CellInput, option: &OptionId, used: &mut bool) -> bool {
+    match input {
+        CellInput::Value(value) => strip(value, option, used),
+        CellInput::Trigger(_) => true,
+    }
 }
 
 fn copyable(kind: FieldKind) -> bool {
@@ -339,6 +389,26 @@ fn check_size(setup: &AutomationSetup) -> Result<(), Error> {
     Ok(())
 }
 
+fn check_condition(database: &Database, condition: &Filter) -> Result<(), Error> {
+    if matches!(condition.matches, Match::Between(..) | Match::ThisRow) {
+        return Err(Error::WrongKind);
+    }
+    if database.field(&condition.field)?.kind != FieldKind::Formula {
+        return database_query::check_filter(database, condition);
+    }
+    match condition.matches {
+        Match::Is(Cell::Number(number))
+        | Match::IsNot(Cell::Number(number))
+        | Match::Above(Cell::Number(number))
+        | Match::Below(Cell::Number(number))
+            if !number.is_finite() =>
+        {
+            Err(Error::WrongKind)
+        }
+        _ => Ok(()),
+    }
+}
+
 impl<S: Store> Workspace<S> {
     pub fn automations(&mut self) -> Result<Vec<Automation>, Error> {
         let mut listed = read(self.doc(&Document::Workspace)?);
@@ -392,23 +462,7 @@ impl<S: Store> Workspace<S> {
         }
         let database = database::live(self.table_doc(table)?, table)?;
         for condition in &setup.conditions {
-            if matches!(condition.matches, Match::Between(..) | Match::ThisRow) {
-                return Err(Error::WrongKind);
-            }
-            if kind(self, table, &condition.field)? == FieldKind::Formula {
-                if matches!(
-                    condition.matches,
-                    Match::Is(Cell::Number(number))
-                        | Match::IsNot(Cell::Number(number))
-                        | Match::Above(Cell::Number(number))
-                        | Match::Below(Cell::Number(number))
-                        if !number.is_finite()
-                ) {
-                    return Err(Error::WrongKind);
-                }
-            } else {
-                database_query::check_filter(&database, condition)?;
-            }
+            check_condition(&database, condition)?;
         }
         let assigning = |step: &&Step| matches!(step, Step::Assign(_));
         if setup.steps.iter().filter(assigning).count() > 1 {
@@ -417,6 +471,15 @@ impl<S: Store> Workspace<S> {
         for step in &setup.steps {
             match step {
                 Step::Set { field, value } => self.check_value(table, field, value)?,
+                Step::Change { field, add, remove } => {
+                    let (kind, several) = database::holds(self.table_doc(table)?, table, field)?;
+                    let chosen = !ids(add).is_empty() || !ids(remove).is_empty();
+                    if kind != FieldKind::Select || !several || !chosen {
+                        return Err(Error::WrongKind);
+                    }
+                    self.check_value(table, field, add)?;
+                    self.check_value(table, field, remove)?;
+                }
                 Step::AddRow { table: to, cells } => {
                     self.table_doc(to)?;
                     if cells.len() > crate::MAX_FIELDS {
@@ -534,7 +597,7 @@ impl<S: Store> Workspace<S> {
             return Err(Error::TooLong);
         }
         let doc = self.table_doc(table)?;
-        let kind = database::check_cell(doc, table, field, value)?;
+        let kind = database::check_cell(doc, table, field, value, 0)?;
         match (kind, value) {
             (FieldKind::Formula | FieldKind::Button | FieldKind::Agent, _)
             | (FieldKind::File, Cell::Files(_)) => Err(Error::WrongKind),
@@ -662,7 +725,7 @@ impl<S: Store> Workspace<S> {
         let mut needs = vec![(Read, table.clone())];
         for step in &automation.setup.steps {
             match step {
-                Step::Set { .. } => needs.push((Apply, table.clone())),
+                Step::Set { .. } | Step::Change { .. } => needs.push((Apply, table.clone())),
                 Step::AddRow { table: to, .. } => {
                     needs.push((Apply, to.clone()));
                 }
@@ -908,6 +971,14 @@ impl<S: Store> Workspace<S> {
         if setup.conditions.is_empty() {
             return Ok(true);
         }
+        let database = self.database(trigger.table())?.ok_or(Error::NotFound)?;
+        for condition in &setup.conditions {
+            database.field(&condition.field)?;
+            match check_condition(&database, &database_query::trimmed(&database, condition)) {
+                Ok(()) | Err(Error::NotFound) => {}
+                Err(error) => return Err(error),
+            }
+        }
         let shown = self.calculated_row(trigger.table(), row)?;
         Ok(setup
             .conditions
@@ -1069,6 +1140,17 @@ impl<S: Store> Workspace<S> {
                         value: value.clone(),
                     };
                     made.push((set, Written::default()));
+                }
+                Step::Change { field, add, remove } => {
+                    let change = ValueChange {
+                        field: field.clone(),
+                        add: add.clone(),
+                        remove: remove.clone(),
+                    };
+                    self.write_change_values(&table, row, &change)?;
+                    last.set += 1;
+                    touched.push(Document::Table(table.clone()));
+                    changed.push(Changed::Table(table.clone()));
                 }
                 Step::AddRow { table: to, cells } => {
                     self.table_doc(to)?;

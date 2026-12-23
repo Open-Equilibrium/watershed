@@ -6,6 +6,7 @@ use crate::database::{CELLS, ROWS};
 use crate::model::{self, BLOCK, BLOCKS, PAGES, SORT, TABLES, TEXT, VIEWS, WRITTEN};
 use crate::row_page::id_of;
 use crate::store::Store;
+use crate::values::field_of;
 use crate::workspace::Workspace;
 use crate::workspace_index::{page_entry, table_entry, unindexed};
 use crate::{
@@ -170,8 +171,8 @@ fn quoted(name: &str) -> String {
 fn purged_title(kind: &str) -> &'static str {
     match kind {
         "EditText" | "AddSection" | "EditSection" | "BreakSection" | "JoinSection" => "Edited text",
-        "SetCell" | "SetCells" | "AddRow" | "RemoveRow" | "MoveRow" | "AddViewRow"
-        | "MoveViewRow" => "Changed rows",
+        "SetCell" | "SetCells" | "ChangeValues" | "AddRow" | "RemoveRow" | "MoveRow"
+        | "AddViewRow" | "MoveViewRow" => "Changed rows",
         "AddSource"
         | "RenameSource"
         | "RemoveSource"
@@ -184,8 +185,8 @@ fn purged_title(kind: &str) -> &'static str {
         | "MoveSourceTab"
         | "RemoveSourceTab" => "Changed a Source",
         "AddField" | "AddIdField" | "SetPrefix" | "RenameField" | "RemoveField"
-        | "SetFieldFormula" | "AddOption" | "SetOption" | "RemoveOption" | "SetFieldKind"
-        | "SetFieldFormat" => "Changed fields",
+        | "SetFieldFormula" | "AddOption" | "SetOption" | "RemoveOption" | "SetFieldSeveral"
+        | "SetFieldKind" | "SetFieldFormat" => "Changed fields",
         "Proposed" | "Denied" => "Proposal",
         _ => "Changed a Block",
     }
@@ -715,6 +716,7 @@ impl<S: Store> Workspace<S> {
                 | Mutation::SetOption { block, .. }
                 | Mutation::RemoveOption { block, .. }
                 | Mutation::SetFieldKind { block, .. }
+                | Mutation::SetFieldSeveral { block, .. }
                 | Mutation::SetFieldFormat { block, .. } => {
                     format!("Changed the fields of {}", table(self, block))
                 }
@@ -733,7 +735,7 @@ impl<S: Store> Workspace<S> {
                 Mutation::SetCell { block, .. } | Mutation::SetFirstCell { block, .. } => {
                     format!("Changed a cell of {}", table(self, block))
                 }
-                Mutation::SetCells { block, .. } => {
+                Mutation::SetCells { block, .. } | Mutation::ChangeValues { block, .. } => {
                     format!("Changed cells of {}", table(self, block))
                 }
                 Mutation::CreateAutomation { setup } => {
@@ -1031,9 +1033,9 @@ impl<S: Store> Workspace<S> {
                     .any(|path| match path.get(4).map(String::as_str) {
                         Some(SORT | WRITTEN) => false,
                         Some(key) if crate::numbering::is_number(key) => false,
-                        Some(CELLS) => path
-                            .get(5)
-                            .is_none_or(|field| first.as_ref().map(FieldId::as_str) == Some(field)),
+                        Some(CELLS) => path.get(5).is_none_or(|key| {
+                            first.as_ref().map(FieldId::as_str) == Some(field_of(key))
+                        }),
                         _ => true,
                     });
                 Some(Part::Rows { rows, named })

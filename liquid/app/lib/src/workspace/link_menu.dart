@@ -92,8 +92,9 @@ class _LinkMenuState() extends State<LinkMenu> {
 
   void _toggle(String id) {
     final (data, links) = (widget.data, _links);
-    final others = links.where((link) => link.id != id).toList();
-    final on = others.length == links.length;
+    final left = links.where((link) => link.id != id).toList();
+    final on = left.length == links.length;
+    final others = widget.field.several ? left : const <BridgeLinkedRow>[];
     final change = data.change(
       .linkRow,
       row: widget.row.id,
@@ -123,7 +124,7 @@ class _LinkMenuState() extends State<LinkMenu> {
         )
         .onError((Object _, _) {})
         .whenComplete(_changed);
-    _changed();
+    widget.field.several ? _changed() : widget.done();
   }
 
   void _changed() {
@@ -136,7 +137,11 @@ class _LinkMenuState() extends State<LinkMenu> {
     if (choices == null) return const SizedBox(width: 280, height: 40);
     final linked = _table != null;
     return LinkPicker(
-      heading: linked ? 'Linked rows' : 'Link to a table',
+      heading: !linked
+          ? 'Link to a table'
+          : widget.field.several
+          ? 'Linked rows'
+          : 'Linked row',
       choices: choices,
       chosen: linked ? {for (final link in _links) link.id} : const {},
       onChoose: (id) {

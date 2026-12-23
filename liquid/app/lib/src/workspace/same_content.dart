@@ -16,6 +16,7 @@ List<Object?>? _parts(Object? of) => switch (of) {
     (of.kind, of.field, of.table, of.message),
     (of.template, of.area, of.parent, of.row),
     of.value,
+    of.remove,
     of.cells,
     of.assign,
   ],
@@ -43,6 +44,7 @@ List<Object?>? _parts(Object? of) => switch (of) {
     (of.kind, of.text, of.number, of.checked, of.worker),
     of.files,
     of.links,
+    of.options,
   ],
   _ => null,
 };

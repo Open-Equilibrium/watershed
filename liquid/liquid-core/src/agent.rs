@@ -78,6 +78,8 @@ pub(crate) fn scope_of(mutation: &Mutation) -> Option<Scope> {
         | Mutation::MoveRow { block: table, .. }
         | Mutation::SetCell { block: table, .. }
         | Mutation::SetCells { block: table, .. }
+        | Mutation::ChangeValues { block: table, .. }
+        | Mutation::SetFieldSeveral { block: table, .. }
         | Mutation::SetFirstCell { block: table, .. }
         | Mutation::ProtectTable { table, .. }
         | Mutation::UnprotectTable { table } => Scope::Table(table.clone()),

@@ -947,6 +947,81 @@ fn additional_views_share_app_data_but_do_not_confer_owner_access() {
     assert_eq!(w.apps().unwrap().len(), 1);
 }
 
+const LABELLED: &str = r#"import { app, query, action, table, text, select, date } from "liquid:app";
+const tickets = table("Tickets", {name:text(),labels:select(["Export","Safari"],{several:true}),due:date()});
+export default app({tables:{tickets},
+ queries:{all:query(db=>db.table(tickets).list().map(row=>row.fields.labels)),
+  safari:query(db=>db.table(tickets).list({filter:{labels:"Safari"}}).length),
+  either:query(db=>db.table(tickets).list({filter:{labels:["Export","Safari"]}}).length),
+  soon:query(db=>db.table(tickets).list({filter:{due:"soon"}}).length)},
+ actions:{drop:action({description:"Drop",args:{labels:select(["Export","Safari"],{several:true})}},(db,args)=>
+   {for(const row of db.table(tickets).list({filter:{labels:args.labels}}))db.table(tickets).remove(row.id)}),
+  add:action({description:"Add",args:{labels:select(["Export","Safari"],{several:true})}},(db,args)=>
+   db.table(tickets).insert({name:"x",labels:args.labels}))}});"#;
+
+#[test]
+fn an_app_reads_and_writes_several_values_and_asks_before_it_keeps_only_one() {
+    let (mut w, _, p) = app_workspace();
+    let (app, _) = create_app(&mut w, &p, LABELLED);
+    let add = |w: &mut Workspace, labels: Value| {
+        w.run_action(&p, &app, &owner_call(), "add", json!({ "labels": labels }))
+    };
+    add(&mut w, json!(["Safari", "Export"])).unwrap();
+    add(&mut w, json!(["Export"])).unwrap();
+    add(&mut w, json!([])).unwrap();
+    assert!(app_error(add(&mut w, json!(["Lost"]))).contains("labels"));
+    let all = query_value(&mut w, &p, &app, "all");
+    assert_eq!(all, json!([["Export", "Safari"], ["Export"], []]));
+    assert_eq!(query_value(&mut w, &p, &app, "safari"), 1);
+    assert_eq!(query_value(&mut w, &p, &app, "either"), 2);
+    let misfit = w.run_query(&p, &app, &owner_call(), "soon");
+    assert!(app_error(misfit).contains("due"));
+
+    let one = LABELLED.replacen(",{several:true}", "", 1);
+    draft_file(&mut w, &p, &app, "app.ts", &one);
+    let refused = app_error(apply_draft(&mut w, &p, &app, 2, "One label", false));
+    assert!(refused.contains("all but one value of labels"), "{refused}");
+    apply_draft(&mut w, &p, &app, 2, "One label", true).unwrap();
+    let all = query_value(&mut w, &p, &app, "all");
+    assert_eq!(all, json!(["Export", "Export", null]));
+}
+
+#[test]
+fn an_app_that_drops_an_option_and_keeps_one_value_keeps_the_option_that_is_left() {
+    let (mut w, _, p) = app_workspace();
+    let (app, _) = create_app(&mut w, &p, LABELLED);
+    let run = |w: &mut Workspace, action: &str, labels: Value| {
+        let labels = json!({ "labels": labels });
+        w.run_action(&p, &app, &owner_call(), action, labels)
+            .unwrap();
+    };
+    for labels in [
+        json!(["Export", "Safari"]),
+        json!(["Export"]),
+        json!(["Safari"]),
+        json!([]),
+    ] {
+        run(&mut w, "add", labels);
+    }
+    let all = |w: &mut Workspace| query_value(w, &p, &app, "all");
+    run(&mut w, "drop", json!([]));
+    assert_eq!(
+        all(&mut w),
+        json!([["Export", "Safari"], ["Export"], ["Safari"]])
+    );
+    let one = LABELLED.replacen(",{several:true}", "", 1).replacen(
+        r#"["Export","Safari"]"#,
+        r#"["Safari"]"#,
+        1,
+    );
+    draft_file(&mut w, &p, &app, "app.ts", &one);
+    let refused = app_error(apply_draft(&mut w, &p, &app, 2, "One label", false));
+    assert!(refused.contains("the option Export of labels"), "{refused}");
+    assert!(!refused.contains("all but one"), "{refused}");
+    apply_draft(&mut w, &p, &app, 2, "One label", true).unwrap();
+    assert_eq!(all(&mut w), json!(["Safari", null, "Safari"]));
+}
+
 #[test]
 fn an_app_action_starts_an_automation_only_for_a_person() {
     let (mut w, _, page) = app_workspace();
