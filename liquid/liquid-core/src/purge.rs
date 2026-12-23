@@ -215,8 +215,7 @@ impl<S: Store> Workspace<S> {
             let Some(change) = doc.get_change_by_hash(hash) else {
                 continue;
             };
-            let deps = change.deps().to_vec();
-            if patch::touched(&doc.diff(&deps, [*hash]))
+            if patch::touched(&patch::of_change(doc, &change, false))
                 .iter()
                 .any(|(_, key)| key == page.as_str())
             {
@@ -347,6 +346,7 @@ impl<S: Store> Workspace<S> {
             heads: Vec::new(),
             at: 0,
             approver: None,
+            quiet: false,
         };
         let message = header(&action);
         let owned = match target {
@@ -373,6 +373,13 @@ impl<S: Store> Workspace<S> {
         let mut gone: HashSet<Document> = under.iter().cloned().collect();
         gone.insert(document.clone());
         let mut recorded = Recorded::default();
+        let tables = match target {
+            Purge::Table(table) => std::slice::from_ref(table),
+            _ => &owned[..],
+        };
+        for table in tables {
+            recorded.writes.extend(self.forget_starts(table, removed)?);
+        }
         let vanished = match target {
             Purge::Page(page) => self.area_of(page).is_err(),
             _ => removed,
@@ -510,7 +517,7 @@ impl<S: Store> Workspace<S> {
             .chain(documents.iter().cloned())
             .collect();
         for kept in &shown {
-            self.changes_of(kept, &mut changed, &mut index)?;
+            self.changes_of(kept, None, &mut changed, &mut index)?;
         }
         for source in &sources {
             index.push(removed_index(Found::Source, source.as_str()));

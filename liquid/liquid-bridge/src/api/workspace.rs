@@ -545,6 +545,7 @@ pub enum BridgeResourceKind {
     Apps,
     App,
     Automations,
+    Starts,
     Roles,
     Proposals,
     Reviews,

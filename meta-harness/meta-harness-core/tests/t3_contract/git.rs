@@ -2,8 +2,8 @@ use super::*;
 use std::os::unix::fs::PermissionsExt;
 
 use meta_harness_core::{
-    ArtifactPage, GitHubStatus, PullRequestAction, PullRequestAt, PullRequestEdit, ReadProblem,
-    StackHeads, Turn,
+    ArtifactPage, DiffFile, DiffFiles, DiffSource, FileChange, GitHubStatus, PullRequestAction,
+    PullRequestAt, PullRequestEdit, ReadProblem, StackHeads, Turn,
 };
 
 async fn commit_and_push(git: &remote::Git, message: &str) -> GitProgress {
@@ -21,6 +21,64 @@ async fn commit_and_push(git: &remote::Git, message: &str) -> GitProgress {
         last = Some(step);
     }
     last.expect("the action reports how it ended")
+}
+
+fn against(base: Option<&str>, merge_base: Option<String>) -> DiffSource {
+    DiffSource::Branch {
+        base: base.map(str::to_owned),
+        merge_base,
+    }
+}
+
+async fn whole_diff(git: &remote::Git, source: DiffSource) -> (DiffFiles, String) {
+    let listed = git.diff_files(&source, false).await.unwrap();
+    let source = match source {
+        DiffSource::Branch { base, .. } => against(base.as_deref(), listed.merge_base.clone()),
+        other => other,
+    };
+    let mut text = String::new();
+    for file in &listed.files {
+        text += &git.file_patch(&source, file, false).await.unwrap().text;
+    }
+    (listed, text)
+}
+
+async fn large_diff(git: &remote::Git, repo: &Path) {
+    let lines = |word: &str| format!("{word} of a file with a line of some length\n").repeat(40);
+    let write = |name: &str, text: &[u8]| std::fs::write(repo.join(name), text).unwrap();
+    for n in 0..130 {
+        write(&format!("file-{n:03}.txt"), lines("start").as_bytes());
+    }
+    write("before.txt", lines("moved").as_bytes());
+    self::git(repo, &["add", "."]);
+    self::git(repo, &["commit", "-qm", "Add many files"]);
+    for n in 0..130 {
+        write(&format!("file-{n:03}.txt"), lines("end").as_bytes());
+    }
+    self::git(repo, &["mv", "before.txt", "after.txt"]);
+    write("picture.bin", b"\0\x01\x02");
+    write("huge.txt", lines("huge").repeat(700).as_bytes());
+    let (listed, text) = whole_diff(git, DiffSource::WorkingTree).await;
+    assert!(!listed.incomplete);
+    assert_eq!(listed.files.len(), 133);
+    assert_eq!(text.matches("diff --git ").count(), 133);
+    let named =
+        |path: &str| -> &DiffFile { listed.files.iter().find(|file| file.path == path).unwrap() };
+    let last = named("file-129.txt");
+    assert_eq!((last.added, last.removed), (40, 40));
+    assert_eq!(named("after.txt").change, FileChange::Renamed);
+    assert_eq!(
+        named("after.txt").previous_path.as_deref(),
+        Some("before.txt")
+    );
+    assert_eq!(named("picture.bin").change, FileChange::Added);
+    let huge = named("huge.txt");
+    assert_eq!(huge.added, 28_000);
+    let cut = git.file_patch(&DiffSource::WorkingTree, huge, false).await;
+    let cut = cut.unwrap();
+    assert!(cut.cut && cut.text.contains("+huge") && !cut.text.contains("[truncated]"));
+    let picture = git.file_patch(&DiffSource::WorkingTree, named("picture.bin"), false);
+    assert!(!picture.await.unwrap().cut);
 }
 
 pub(super) async fn project_operations(host: &remote::Host) {
@@ -41,7 +99,7 @@ pub(super) async fn project_operations(host: &remote::Host) {
     assert_eq!(status.branch.as_deref(), Some("main"));
     assert!(status.repository && status.remote && status.default_branch);
     assert_eq!(status.changes.len(), 1);
-    let diff = checkout.uncommitted_diff(false).await.unwrap();
+    let (_, diff) = whole_diff(&checkout, DiffSource::WorkingTree).await;
     assert!(diff.contains("+changed"), "{diff}");
 
     checkout.create_branch("feature").await.unwrap();
@@ -92,24 +150,22 @@ pub(super) async fn project_operations(host: &remote::Host) {
         (status.working_tree_lines.added, branch.lines.added),
         (1, 2)
     );
-    let diff = checkout.branch_diff(false, None).await.unwrap();
+    let (_, diff) = whole_diff(&checkout, against(None, None)).await;
     assert!(diff.contains("+branch") && diff.contains("+more"), "{diff}");
-    let tip = checkout.branch_diff(false, Some("compare")).await.unwrap();
+    let (_, tip) = whole_diff(&checkout, against(Some("compare"), None)).await;
     assert!(tip.contains("+more") && !tip.contains("+branch"), "{tip}");
     let listed = checkout.branch_commits(None).await.unwrap();
     assert!(!listed.truncated);
     assert_eq!(listed.commits.len(), 1);
     assert_eq!(listed.commits[0].subject, "Change the readme");
     assert!(listed.commits[0].committed_ms.is_some());
-    let commit = checkout
-        .commit_diff(false, &listed.commits[0].sha)
-        .await
-        .unwrap();
+    let commit = DiffSource::Commit(listed.commits[0].sha.clone());
+    let (_, commit) = whole_diff(&checkout, commit).await;
     assert!(
         commit.contains("+branch") && !commit.contains("+more"),
         "{commit}"
     );
-    assert!(checkout.commit_diff(false, "--output=x").await.is_err());
+    large_diff(&checkout, &repo).await;
 }
 
 pub(super) async fn initial_branches(host: &remote::Host) {

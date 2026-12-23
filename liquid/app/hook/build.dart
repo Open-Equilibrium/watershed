@@ -14,6 +14,7 @@ const bridgeInputs = [
   '../liquid-core/Cargo.toml',
   '../liquid-storage/Cargo.toml',
   '../../meta-harness/meta-harness-core/Cargo.toml',
+  '../../shared/visible-text/Cargo.toml',
 ];
 
 void main(List<String> args) async {

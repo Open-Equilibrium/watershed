@@ -7,6 +7,7 @@ mod composer;
 mod config;
 mod context;
 mod context_record;
+mod diff;
 mod event;
 mod git;
 mod handoff;
@@ -23,13 +24,13 @@ mod statistics;
 mod store;
 mod t3;
 mod thread;
+mod thread_list;
 pub mod thread_placement;
 mod thread_reference;
 mod thread_sets;
 pub mod thread_signals;
 pub mod thread_state;
 mod util;
-mod visible;
 
 pub use agents::{
     AddedRoutine, Agent, AgentCarry, AgentChange, AgentChangeKind, CarriedFile, Mention, NewAgent,
@@ -47,6 +48,7 @@ pub use config::{
     fixed_version,
 };
 pub use context::Context;
+pub use diff::{DiffFile, DiffFiles, DiffSection, DiffSource, FileChange, FilePatch, TurnDiff};
 pub use event::{
     AgentEvent, ApprovalOption, Attached, ChatEvent, ChatEventKind, ChatEventState, FileOperation,
     HandoffRequest, HtmlRender, ItemDetail, ItemId, ItemKind, ItemStatus, MediaSize,
@@ -135,10 +137,10 @@ pub use thread::{
     BrowserViewItem, BrowserViewport, ChatItem, CommandOutputFrame, CommandOutputKind,
     CompactFirst, Delivery, FileShell, Group, HostResources, LimitPause, Lineage, LineageRow,
     LocalServer, MAX_BROWSER_FILE_BYTES, MAX_BROWSER_FILES, Pace, ProjectScript, PromptSuggestion,
-    QueuedMessage, QueuedSource, Relation, RemoteOpenTarget, Repository, RepositoryDiff, RunPhase,
+    QueuedMessage, QueuedSource, Relation, RemoteOpenTarget, Repository, Resumed, RunPhase,
     RunStatus, Schedule, ScheduleKind, ServerBrowserTab, ServerBrowserTabState, SetupPhase,
-    SetupScript, SetupStage, SetupStageKind, SetupStatus, Snapshot, SubagentAsk, SubagentRow,
-    SubagentState, TerminalEvent, ThreadActivity, ThreadEvent, ThreadFailure, Turn, TurnDiff,
+    SetupScript, SetupStage, SetupStageKind, SetupStatus, Snapshot, StreamPoint, SubagentAsk,
+    SubagentRow, SubagentState, TerminalEvent, ThreadActivity, ThreadEvent, ThreadFailure, Turn,
     TurnFile, TurnStatus, UsageLimits, UsageWindow, WorktreeSetup,
 };
 pub use thread_placement::Placement;
@@ -147,7 +149,7 @@ pub use thread_sets::{CarriedTools, ThreadSet, ThreadTools};
 pub use thread_signals::Signals;
 pub use thread_state::ThreadState;
 pub use util::rfc3339_millis;
-pub use visible::{from_visible, hides, visible, visible_lines, visible_name};
+pub use visible_text::{from_visible, hides, visible, visible_lines, visible_name};
 
 #[cfg(test)]
 mod tests;

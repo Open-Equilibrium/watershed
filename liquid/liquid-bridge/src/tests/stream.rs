@@ -1,19 +1,35 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use meta_harness_core::{AgentEvent, ItemDetail, ItemId, ItemKind, ThreadEvent, TurnId};
+use meta_harness_core::{
+    AgentEvent, ItemDetail, ItemId, ItemKind, Snapshot, StreamPoint, ThreadEvent, TurnId,
+};
 
 use crate::api::events::{BridgeEvent, BridgeEventKind};
-use crate::stream::{Credit, Items, Outbox, Sink, WINDOW, attach, follow_items, forward};
+use crate::stream::{
+    Credit, Items, Missed, Opened, Outbox, Sink, WINDOW, attach, follow_items, forward,
+};
 
 fn ev(event: AgentEvent) -> ThreadEvent {
     ThreadEvent { sequence: 1, event }
 }
 
-fn never() -> tokio::sync::mpsc::Receiver<ThreadEvent> {
-    let (sender, receiver) = tokio::sync::mpsc::channel(1);
-    std::mem::forget(sender);
-    receiver
+fn at(count: u64) -> StreamPoint {
+    StreamPoint {
+        stream: "stream".to_owned(),
+        count,
+    }
+}
+
+fn opened(events: tokio::sync::mpsc::Receiver<ThreadEvent>) -> Opened {
+    Opened {
+        point: Some(at(0)),
+        events,
+    }
+}
+
+fn never(_: Option<StreamPoint>) -> std::future::Pending<Option<(Missed, Opened)>> {
+    std::future::pending()
 }
 
 fn started(item: u64) -> ThreadEvent {
@@ -51,6 +67,14 @@ fn delta_at(sequence: u64, text: &str) -> BridgeEvent {
     })
 }
 
+fn empty_snapshot() -> Snapshot {
+    serde_json::from_value(serde_json::json!({
+        "sequence": 9, "turns": [], "transcript": [], "requests": [],
+        "handoff": null, "tools": null,
+    }))
+    .expect("a snapshot")
+}
+
 async fn settle() {
     tokio::time::sleep(Duration::from_millis(100)).await;
 }
@@ -77,8 +101,8 @@ fn forwards_streaming_text_once_its_window_passed() {
         let (delivered, mut deliveries) = tokio::sync::mpsc::unbounded_channel();
         let start = tokio::time::Instant::now();
         tokio::spawn(forward(
-            receiver,
-            || std::future::ready(Some(never())),
+            opened(receiver),
+            never,
             Arc::default(),
             move |event| {
                 delivered
@@ -128,8 +152,8 @@ fn closing_the_credit_releases_every_forwarder_that_shares_it() {
         for receiver in [pending, idle] {
             let held = probe.clone();
             forwarding.push(tokio::spawn(forward(
-                receiver,
-                || std::future::ready(Some(never())),
+                opened(receiver),
+                never,
                 credit.clone(),
                 move |_event| {
                     let _held = &held;
@@ -166,13 +190,13 @@ fn closing_the_credit_ends_a_resubscription_that_is_still_pending() {
         let (entered, mut reached) = tokio::sync::mpsc::unbounded_channel();
         let (sender, receiver) = tokio::sync::mpsc::channel(16);
         let forwarding = tokio::spawn(forward(
-            receiver,
-            move || {
+            opened(receiver),
+            move |_| {
                 let _ = entered.send(());
                 let held = held.clone();
                 async move {
                     let _held = held;
-                    std::future::pending::<Option<tokio::sync::mpsc::Receiver<ThreadEvent>>>().await
+                    never(None).await
                 }
             },
             credit.clone(),
@@ -207,9 +231,8 @@ fn events_other_than_partial_output_wait_for_liquid_and_are_never_dropped() {
         let credit = Arc::new(Credit::default());
         let (events, receiver) = tokio::sync::mpsc::channel(4096);
         let (sender, mut deliveries) = tokio::sync::mpsc::unbounded_channel();
-        let resubscribe = || std::future::ready(Some(never()));
         let deliver = move |event: BridgeEvent| sender.send(event.item.unwrap().id).is_ok();
-        tokio::spawn(forward(receiver, resubscribe, credit.clone(), deliver));
+        tokio::spawn(forward(opened(receiver), never, credit.clone(), deliver));
         for item in 1..=1000 {
             events.send(started(item)).await.expect("sent");
         }
@@ -223,6 +246,70 @@ fn events_other_than_partial_output_wait_for_liquid_and_are_never_dropped() {
             assert!(held <= WINDOW, "the sink never holds more than the window");
         }
         assert_eq!(delivered, (1..=1000).collect::<Vec<i64>>());
+    });
+}
+
+#[test]
+fn a_lost_stream_goes_on_from_the_event_that_came_last() {
+    paused_runtime().block_on(async {
+        let (events, receiver) = tokio::sync::mpsc::channel(16);
+        let (again, second) = tokio::sync::mpsc::channel(16);
+        let (third, last) = tokio::sync::mpsc::channel(16);
+        let snapshot = crate::convert::snapshot(empty_snapshot());
+        let mut openings = vec![
+            (
+                Missed::Events(vec![turn_completed()]),
+                Opened {
+                    point: Some(at(4)),
+                    events: second,
+                },
+            ),
+            (Missed::Everything(Box::new(snapshot.clone())), opened(last)),
+        ]
+        .into_iter();
+        let (asked, mut points) = tokio::sync::mpsc::unbounded_channel();
+        let (delivered, mut deliveries) = tokio::sync::mpsc::unbounded_channel();
+        tokio::spawn(forward(
+            opened(receiver),
+            move |point| {
+                let _ = asked.send(point);
+                std::future::ready(openings.next())
+            },
+            Arc::default(),
+            move |event| delivered.send((event.kind, event.snapshot)).is_ok(),
+        ));
+        let mut next = async || within(deliveries.recv()).await.expect("an event");
+        for event in [
+            started(1),
+            ev(AgentEvent::AgentChanged),
+            started(2),
+            started(3),
+        ] {
+            events.send(event).await.expect("sent");
+        }
+        drop(events);
+        for kind in [
+            BridgeEventKind::ItemStarted,
+            BridgeEventKind::AgentChanged,
+            BridgeEventKind::ItemStarted,
+            BridgeEventKind::ItemStarted,
+            BridgeEventKind::TurnCompleted,
+            BridgeEventKind::AgentChanged,
+        ] {
+            assert_eq!(next().await, (kind, None));
+        }
+        assert_eq!(within(points.recv()).await, Some(Some(at(3))));
+        again.send(started(4)).await.expect("sent");
+        drop(again);
+        assert_eq!(next().await, (BridgeEventKind::ItemStarted, None));
+        assert_eq!(
+            next().await,
+            (BridgeEventKind::FellBehind, Some(snapshot)),
+            "what the host no longer remembers comes whole, and only once"
+        );
+        assert_eq!(within(points.recv()).await, Some(Some(at(5))));
+        third.send(started(5)).await.expect("sent");
+        assert_eq!(next().await, (BridgeEventKind::ItemStarted, None));
     });
 }
 

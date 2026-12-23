@@ -818,7 +818,7 @@ extension ThreadActions on ThreadSession {
     }
     left.close();
     return (
-      thread: listed.root == root ? thread : _newThreadId(),
+      thread: listed.root == root ? thread : newThreadId(),
       root: root,
       started: null,
     );
@@ -937,7 +937,7 @@ extension ThreadActions on ThreadSession {
       );
       return;
     }
-    final id = _newThreadId();
+    final id = newThreadId();
     final forking = source.fork(turn, id);
     final shown = _state.main ?? _state;
     if (_state.main != null) shown.showThread?.call();
@@ -980,7 +980,7 @@ extension ThreadActions on ThreadSession {
     if (!identical(_modelChange, change)) return;
     _modelChange = null;
     await Future.wait([
-      for (final view in _state.viewsOf(this)) view.readStatistics(),
+      for (final view in _state.viewsOf(this)) view.readUsage(),
     ]);
   }
 

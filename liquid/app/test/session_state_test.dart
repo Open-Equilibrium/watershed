@@ -21,19 +21,14 @@ final _haiku = choiceOf('claude-haiku');
 final _opus = choiceOf('claude-opus-5-5');
 
 class _DelayedReads() extends FakeSession {
-  final turnReads = <Completer<List<BridgeTurn>>>[];
-  bool gateTurns = false;
   Completer<BridgeSnapshot>? snapshotGate;
+  int snapshots = 0;
 
   @override
-  Future<List<BridgeTurn>> turns() {
-    if (!gateTurns) return super.turns();
-    turnReads.add(Completer());
-    return turnReads.last.future;
+  Future<BridgeSnapshot> snapshot() {
+    snapshots++;
+    return snapshotGate?.future ?? super.snapshot();
   }
-
-  @override
-  Future<BridgeSnapshot> snapshot() => snapshotGate?.future ?? super.snapshot();
 }
 
 class _UnreadableEvents({super.id}) extends FakeSession {
@@ -419,22 +414,60 @@ void main() {
   });
 
   group('the events of a thread', () {
-    test('a slower turn read cannot replace a newer one', () async {
-      final delayed = _DelayedReads();
-      await switchTo(delayed);
-      delayed.gateTurns = true;
-      await emit(event(.turnStarted, 1, turn: 1));
-      await emit(event(.turnCompleted, 2, turn: 1));
-      delayed.turnReads[1].complete([turnOf(1)]);
+    test('of a turn change it alone, and what comes while its end is read '
+        'is read once', () async {
+      await open();
+      final turns = [for (var n = 1; n <= 40; n++) turnOf(n)];
+      session.turnList = [
+        ...turns.take(39),
+        turnOf(40, status: .running, checkpoint: false),
+      ];
+      await emit(event(.turnStarted, 1, turn: 40));
+      expect(state.thread.status.value, RunStatus.running);
+      final before = session.reads['repositories']!;
+      final reading = session.gates['repositories'] = Completer<void>();
+      session
+        ..calls.clear()
+        ..tell(turnsChanged(2, [turnOf(40, checkpoint: false)]))
+        ..tell(event(.turnCompleted, 2, turn: 40))
+        ..tell(turnsChanged(3, [turns.last]))
+        ..tell(turnsChanged(4, const []));
       await pumpEventQueue();
-      delayed.turnReads[0].complete([turnOf(1, status: .running)]);
+      expect(session.reads['repositories'], before + 1);
+      reading.complete();
       await pumpEventQueue();
+      expect(state.thread.turns.value, turns);
       expect(state.thread.status.value, RunStatus.idle);
+      expect(session.reads['turns'], isNull);
+      expect(session.reads['repositories'], before + 2);
+      expect(session.reads['statistics'], isNull);
+      expect(session.calls, isNot(contains(startsWith('changes '))));
+
+      state.thread.statistics.addListener(() {});
+      await pumpEventQueue();
+      expect(session.reads['statistics'], 1);
     });
 
+    test(
+      'put the turns in the order the host names and drop the others',
+      () async {
+        await open();
+        session
+          ..tell(turnsChanged(1, [turnOf(1), turnOf(2), turnOf(3)]))
+          ..tell(turnsChanged(2, const [], order: [3, 1]));
+        await pumpEventQueue();
+        expect(
+          [for (final turn in state.thread.turns.value) turn.number],
+          [3, 1],
+        );
+      },
+    );
+
     test('that end a turn whose title cannot be read warn and still refresh '
-        'the changes, statistics and list', () async {
+        'the shown changes, statistics and list', () async {
       await open();
+      state.thread.statistics.addListener(() {});
+      state.thread.diff.changed.addListener(() {});
       session
         ..calls.clear()
         ..failures['title'] = StateError('the title is locked')
@@ -479,6 +512,32 @@ void main() {
       expect(state.thread.items.value.single.text.value, 'newer');
       expect(state.thread.request.value?.id, 'a1');
       expect(state.agents.list.value.single.agent.title, 'Avalon');
+    });
+
+    test('that come with a snapshot start the Chat over from it, without '
+        'another read', () async {
+      final delayed = _DelayedReads()..snapshotGate = Completer();
+      await switchTo(delayed);
+      await emit(replyStarted(1));
+      await emit(event(BridgeEventKind.fellBehind, 1));
+      await emit(textDelta(2, 'lost'));
+      await emit(
+        BridgeEvent(
+          kind: .fellBehind,
+          sequence: 0,
+          turns: const [],
+          snapshot: snapshotOf(sequence: 5, requests: [approvalOf('a1')]),
+        ),
+      );
+      expect(state.thread.request.value?.id, 'a1');
+      expect(state.thread.items.value, isEmpty);
+      await emit(replyStarted(6));
+      await emit(textDelta(7, 'next'));
+      delayed.snapshotGate!.complete(snapshotOf(sequence: 1));
+      await pumpEventQueue();
+      expect(state.thread.items.value.single.text.value, 'next');
+      expect(state.thread.request.value?.id, 'a1');
+      expect(delayed.snapshots, 1, reason: 'only the first gap asked for one');
     });
 
     test('missed in a stream gap are read after it: a rename and the pending '
@@ -970,6 +1029,7 @@ void main() {
 
   test('the Uncommitted scope reads again when the status changes', () async {
     await open();
+    state.thread.diff.changed.addListener(() {});
     final git = session.gitBackend..changes = [fileOf('a.dart')];
     await state.thread.showTurns(const UncommittedChanges());
     List<String>? changed() => [
@@ -982,6 +1042,7 @@ void main() {
     await pumpEventQueue();
     expect(changed(), ['a.dart', 'b.dart']);
     git.patches['a.dart'] = '+uncommitted';
-    expect(await state.thread.patch('a.dart'), '+uncommitted');
+    final patch = await state.thread.patch(fileOf('a.dart'));
+    expect(patch.text, '+uncommitted');
   });
 }
