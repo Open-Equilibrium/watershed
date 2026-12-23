@@ -208,7 +208,9 @@ class CssViewState()
   }
 
   void _loaded(CssFonts fonts) {
-    scene.ink.fonts = fonts;
+    scene.ink
+      ..fonts = fonts
+      ..renew();
     for (final box in scene.root?.all ?? const <Box>[]) {
       if (box.bitmap?.flush(scene.ink) ?? false) box.owner.record = null;
     }

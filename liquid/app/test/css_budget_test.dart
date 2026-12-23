@@ -70,6 +70,26 @@ void main() {
     picture.dispose();
   });
 
+  test('all that is recorded ahead shares one budget', () {
+    final ink = _ink();
+    int recorded() {
+      var spent = 0;
+      for (var box = 0; box < 2000; box++) {
+        ink.record((_) {
+          for (;;) {
+            ink.spend(maxWork ~/ 200);
+            spent += maxWork ~/ 200;
+          }
+        }).dispose();
+      }
+      return spent;
+    }
+
+    expect(recorded(), maxWork);
+    ink.renew();
+    expect(recorded(), maxWork);
+  });
+
   test('large layers and fills cost more than small ones', () {
     int fits(void Function(Canvas canvas) draw) {
       var fitted = 0;

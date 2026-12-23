@@ -41,11 +41,9 @@ final class CanvasBitmap() {
     final recorder = PictureRecorder();
     final canvas = Canvas(recorder, Offset.zero & _size);
     if (image case final held?) canvas.drawImage(held, .zero, Paint());
-    ink
-      ..renew()
-      ..onto(canvas, (canvas) {
-        (_replay ??= Replay(ink)).run(commands.sublist(from), canvas, ink);
-      });
+    ink.onto(canvas, (canvas) {
+      (_replay ??= Replay(ink)).run(commands.sublist(from), canvas, ink);
+    });
     final picture = recorder.endRecording();
     final next = picture.toImageSync(_size.width.toInt(), _size.height.toInt());
     picture.dispose();

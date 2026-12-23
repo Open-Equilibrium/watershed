@@ -241,3 +241,26 @@ p { width: 200px; }
 ---
 say(said + "x");
 for (;;) say(`${Math.random()}`);
+
+=== boxes-that-each-cost-more-than-half
+.page { height: 100px; overflow: hidden; }
+.s { position: relative; margin-bottom: -59999px; }
+.s > i { display: block; margin-bottom: -59999px; width: 10px; height: 60000px; border: 1px solid; border-image: linear-gradient(red, blue) 1% / 1px repeat; }
+input { width: 1px; }
+---
+<div className="page">{Array.from({ length: 95 }, (_, i) => <div key={i} className="s"><input />{Array.from({ length: 17 }, (_, j) => <i key={j} />)}</div>)}</div>
+
+=== canvases-that-each-cost-all
+---
+import { useLayoutEffect, useRef } from "liquid:app";
+import "./styles.css";
+export default function View() {
+  const all = useRef([]);
+  useLayoutEffect(() => {
+    for (const one of all.current) {
+      const c = one.getContext("2d");
+      for (let i = 0; i < 330; i++) c.fillRect(0, 0, 4000, 4000);
+    }
+  }, []);
+  return <div>{Array.from({ length: 60 }, (_, i) => <canvas key={i} width="40" height="40" ref={(one) => { all.current[i] = one; }} />)}</div>;
+}

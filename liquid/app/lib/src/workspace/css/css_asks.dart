@@ -29,6 +29,7 @@ final class CssAsks({
   void tell() => _told = app.ran;
 
   void draw(List<Object?> asks) {
+    elements.scene.ink.renew();
     for (final ask in asks.cast<List<Object?>>()) {
       final [turn as int, id, what, ...rest] = ask;
       if (turn <= app.ran) continue;
@@ -59,6 +60,7 @@ final class CssAsks({
   }
 
   void run(List<Object?> asks) {
+    elements.scene.ink.renew();
     for (final ask in asks.cast<List<Object?>>()) {
       final [turn as int, id, what as String, ...rest] = ask;
       if (turn <= app.ran) continue;

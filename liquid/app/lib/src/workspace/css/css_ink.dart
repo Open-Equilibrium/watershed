@@ -123,7 +123,7 @@ final class AppInk({
 
   void renew() {
     _repeats = maxRepeatWork;
-    _work.left = maxWork;
+    _work.renew();
     _dashes = maxDashes;
     _tilePixels = maxTilePixels;
     _marks = maxMarks;

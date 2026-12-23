@@ -41,19 +41,20 @@ Map<String, String> filesOf(Case item) {
     'app.ts':
         'import { app } from "liquid:app";\n'
         'export default app({ tables: {}, queries: {}, actions: {} });',
-    'ui.tsx':
-        'import { useEffect, useRef, useState } from "liquid:app";\n'
-        'import "./styles.css";\n'
-        'export default function View() {\n'
-        '  const modal = useRef(null);\n'
-        '  useEffect(() => modal.current?.showModal(), []);\n'
-        '  const drawing = useRef(null);\n'
-        '  const [said, say] = useState("");\n'
-        '  useEffect(() => {\n'
-        '    const canvas = drawing.current;\n${item.script}\n'
-        '  }, []);\n'
-        '  return (${_view(item)});\n'
-        '}',
+    'ui.tsx': item.view.startsWith('import')
+        ? item.view
+        : 'import { useEffect, useRef, useState } from "liquid:app";\n'
+              'import "./styles.css";\n'
+              'export default function View() {\n'
+              '  const modal = useRef(null);\n'
+              '  useEffect(() => modal.current?.showModal(), []);\n'
+              '  const drawing = useRef(null);\n'
+              '  const [said, say] = useState("");\n'
+              '  useEffect(() => {\n'
+              '    const canvas = drawing.current;\n${item.script}\n'
+              '  }, []);\n'
+              '  return (${_view(item)});\n'
+              '}',
     'styles.css':
         '${text('$folder/base.css')}\n${item.css}\n'
         '* { caret-color: transparent !important; }',

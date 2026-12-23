@@ -10,12 +10,15 @@ final class const Spent() implements Exception;
 
 final class Work() {
   var left = maxWork;
+  var _ahead = maxWork;
 
   static final _weights = Expando<int>();
 
   static void weigh(Object thing, int weight) => _weights[thing] = weight;
 
   static int of(Object thing) => _weights[thing] ?? 0;
+
+  void renew() => left = _ahead = maxWork;
 
   void spend([int cost = 1]) {
     if (cost > left) throw const Spent();
@@ -30,9 +33,11 @@ final class Work() {
 
   T ahead<T>(T Function() draw) {
     final before = left;
+    final most = left = math.min(left, _ahead);
     try {
       return draw();
     } finally {
+      _ahead = math.max(0, _ahead - (most - left));
       left = before;
     }
   }
