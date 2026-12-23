@@ -413,13 +413,27 @@ impl<S: Store> Workspace<S> {
                 return Ok(None);
             }
             match self.revert_actions(actor, &group, RevertKind::Undo, &mut past) {
-                Err(Error::NoChange) => {
-                    let passed = group.into_iter().map(|action| action.id);
-                    past.passed.extend(passed);
-                }
-                done => return done.map(Some),
+                Err(error) => self.pass(error, &group, &mut past)?,
+                Ok(applied) => return Ok(Some(applied)),
             }
         }
+    }
+
+    fn pass(&mut self, error: Error, group: &[Action], past: &mut Past) -> Result<(), Error> {
+        let ids = || group.iter().map(|action| action.id.clone());
+        let known = match error {
+            Error::NoChange => true,
+            Error::Conflict => ids().all(|id| self.told.contains(&id)),
+            _ => false,
+        };
+        if known {
+            past.passed.extend(ids());
+            return Ok(());
+        }
+        if error == Error::Conflict {
+            self.told.extend(ids());
+        }
+        Err(error)
     }
 
     fn newest_to_undo(&mut self, actor: &Actor, past: &mut Past) -> Result<Vec<Action>, Error> {
@@ -456,10 +470,10 @@ impl<S: Store> Workspace<S> {
         self.permit(actor)?;
         let mut past = Past::default();
         while let Some(undo) = self.newest_to_redo(actor, &mut past)? {
-            let id = undo.id.clone();
-            match self.revert_actions(actor, &[undo], RevertKind::Redo, &mut past) {
-                Err(Error::NoChange) => past.passed.push(id),
-                done => return done.map(Some),
+            let group = [undo];
+            match self.revert_actions(actor, &group, RevertKind::Redo, &mut past) {
+                Err(error) => self.pass(error, &group, &mut past)?,
+                Ok(applied) => return Ok(Some(applied)),
             }
         }
         Ok(None)
