@@ -9,8 +9,8 @@ use crate::revision::{Part, Parts, batch_after, revertable, together};
 use crate::store::Store;
 use crate::workspace::Workspace;
 use crate::{
-    Action, ActionId, Actor, Applied, BlockId, Document, Error, Left, Mutation, Operation, Origin,
-    PageId, Permission, RevertKind, section,
+    Action, ActionId, Actor, Applied, BlockId, Copied, Document, Error, Left, Mutation, Operation,
+    Origin, PageId, Permission, RevertKind, section,
 };
 
 type TakenIn = (Vec<Document>, Taken);
@@ -26,6 +26,7 @@ struct Past {
     passed: Vec<ActionId>,
     followed: usize,
     copies: HashMap<Document, Copies>,
+    stands: Vec<Copied>,
 }
 
 impl Past {
@@ -61,6 +62,14 @@ impl Past {
         if self.ended {
             self.copies.values_mut().for_each(Copies::end);
         }
+    }
+
+    fn stand(&mut self, stands: Vec<Copied>) {
+        for run in &stands {
+            let copies = self.copies.entry(run.document.clone()).or_default();
+            copies.follow_newer(run);
+        }
+        self.stands.extend(stands);
     }
 
     fn pass(&mut self) {
@@ -237,7 +246,15 @@ impl<S: Store> Workspace<S> {
         loop {
             past.follow();
             match self.taken_back(actions, &past.copies, documents, parts)? {
-                Ok(taken) => return Ok(taken),
+                Ok((touched, mut taken)) => {
+                    if !self.written(&touched) {
+                        let unwritten = taken.unwritten();
+                        past.stand(taken.copied);
+                        return Err(unwritten);
+                    }
+                    taken.copied.extend(past.stands.iter().cloned());
+                    return Ok((touched, taken));
+                }
                 Err((document, open)) => {
                     self.rollback();
                     self.read_until(past, &document, open)?;
@@ -293,11 +310,7 @@ impl<S: Store> Workspace<S> {
                 touched.push(Document::Workspace);
             }
         }
-        if self.written(&touched) {
-            Ok(Ok((touched, all)))
-        } else {
-            Err(all.unwritten())
-        }
+        Ok(Ok((touched, all)))
     }
 
     pub(crate) fn written(&self, documents: &[Document]) -> bool {

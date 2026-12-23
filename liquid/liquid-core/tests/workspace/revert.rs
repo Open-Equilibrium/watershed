@@ -432,7 +432,7 @@ impl Walk {
         }
         let left = reverted.unwrap().left.cells;
         assert!(
-            (0..4).any(|way| wanted.leaves(way, left)),
+            (0..6).any(|way| wanted.leaves(way, left)),
             "{told}: {left} left instead of {:?}: {:#?}",
             wanted.left,
             self.told()
@@ -486,9 +486,9 @@ impl Wanted {
         (table, rows): (&str, &[RowId]),
     ) -> Self {
         let mut wanted = Self {
-            ways: vec![now.clone(); 4],
+            ways: vec![now.clone(); 6],
             later: HashSet::new(),
-            left: vec![BTreeSet::new(); 4],
+            left: vec![BTreeSet::new(); 6],
             hidden: BTreeSet::new(),
             clash: false,
             gone: false,
@@ -500,26 +500,40 @@ impl Wanted {
                 .filter(|(_, entry)| entry.documents.contains(document))
                 .map(|(at, _)| at)
                 .collect();
-            let mut runs: Vec<(usize, usize)> = Vec::new();
-            let mut open = false;
-            for at in &touching {
-                match runs.last_mut() {
-                    Some(run) if open && group.contains(at) => run.1 = *at,
-                    _ if group.contains(at) => runs.push((*at, *at)),
-                    _ => {}
+            let runs = |touching: &[usize]| {
+                let mut runs: Vec<(usize, usize)> = Vec::new();
+                let mut open = false;
+                for at in touching {
+                    match runs.last_mut() {
+                        Some(run) if open && group.contains(at) => run.1 = *at,
+                        _ if group.contains(at) => runs.push((*at, *at)),
+                        _ => {}
+                    }
+                    open = group.contains(at);
                 }
-                open = group.contains(at);
-            }
+                runs
+            };
+            let seen = |at: &usize| {
+                let entry = &entries[*at];
+                group.contains(at) || entry.before[document] != entry.after[document]
+            };
+            let seen: Vec<usize> = touching.iter().copied().filter(seen).collect();
+            let (runs, joined) = (runs(&touching), runs(&seen));
             let single: Vec<(usize, usize)> = touching
                 .iter()
                 .filter(|at| group.contains(at))
                 .map(|at| (*at, *at))
                 .collect();
-            for (way, runs) in [&runs, &single, &runs, &single].into_iter().enumerate() {
+            let ways = [&runs, &single, &joined];
+            for (way, runs) in ways.iter().chain(&ways).enumerate() {
                 for &(first, last) in runs.iter().rev() {
                     let before = &entries[first].before[document];
                     let after = &entries[last].after[document];
                     let mut shown = wanted.ways[way][document].clone();
+                    let restored = (first..=last)
+                        .any(|at| group.contains(&at) && entries[at].told.starts_with("restore"));
+                    let drafts = [before, after].map(|held| held.slots.contains_key("draft"));
+                    wanted.gone |= restored && drafts == [true, true] && shown.slots != after.slots;
                     for held in [before, after, &shown] {
                         let absent = rows
                             .iter()
@@ -569,7 +583,7 @@ impl Wanted {
                 }
             }
         }
-        if way > 1 {
+        if way > 2 {
             for shown in [&mut *now, &mut before, &mut after] {
                 if let Some(draft) = shown.slots.get_mut("draft") {
                     draft.clear();
@@ -581,7 +595,8 @@ impl Wanted {
             let mut slots = shown.slots.clone();
             slots.remove("draft").map(|_| slots)
         };
-        if within(now).is_some() && within(now) == within(&after) {
+        if draft(&before) != draft(&after) && within(now).is_some() && within(now) == within(&after)
+        {
             now.slots = after.slots.clone();
         }
         if draft(&before) != draft(&after) {
@@ -686,7 +701,7 @@ fn walked(seed: u64, count: usize) {
 
 #[test]
 fn reverting_any_group_takes_back_only_what_it_changed() {
-    for seed in seeds(1..13) {
+    for seed in seeds(1..13).chain([1_640, 2_168, 2_814]) {
         walked(seed, 40);
     }
 }
