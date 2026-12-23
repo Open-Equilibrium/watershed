@@ -2,10 +2,11 @@ import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 
 const os = ["ubuntu-24.04", "xcode-27"];
+const shards = (name, total) => Array.from({ length: total }, (_, i) => `${name} (ubuntu-24.04, ${i + 1}/${total})`);
 const jobs = {
-  tooling: ["Checks"], rust: os.map(o => `Tests (${o})`), flutter: os.map(o => `Liquid (${o})`),
-  macos_app: ["Liquid macOS app (xcode-27)"], meta_harness: ["Meta-Harness (windows-2025)"],
-  installer: ["Meta-Harness installer (xcode-27)"],
+  tooling: ["Checks"], rust: [...shards("Tests", 3), "Rust coverage", "Tests (xcode-27)"],
+  flutter: [...shards("Liquid", 4), "Liquid coverage", "Liquid checks", "Liquid (xcode-27)"],
+  macos_app: ["Liquid (xcode-27)"], meta_harness: ["Meta-Harness (windows-2025)"], installer: ["Tests (xcode-27)"],
 };
 
 function only(items, label) {
@@ -52,9 +53,11 @@ export function reuse({ repo, base, sha, tree, paths, scope, rust, native }, get
     }
     const saved = complete(get("actions/caches?ref=refs/heads/main&per_page=100"), "actions_caches");
     const keys = {
-      tooling: [], installer: [], macos_app: [`target-macos-app-macOS-${rust}`], meta_harness: [`target-windows-Windows-${rust}`],
-      rust: ["Linux", "macOS"].map(o => `target-test-${o}-${rust}`),
-      flutter: ["Linux", "macOS"].flatMap(o => [`target-liquid-${o}-${rust}`, `native-v3-${o}-${native}`]),
+      tooling: [], installer: [], macos_app: [`target-v2-macos-liquid-macOS-${rust}`, `native-v3-macOS-${native}`],
+      meta_harness: [`target-v2-windows-Windows-${rust}`],
+      rust: [`target-v2-test-Linux-${rust}`, `target-v2-macos-rust-macOS-${rust}`],
+      flutter: [`target-v2-liquid-Linux-${rust}`, `target-v2-liquid-checks-Linux-${rust}`, `native-v3-Linux-${native}`,
+        `target-v2-macos-liquid-macOS-${rust}`, `native-v3-macOS-${native}`],
     };
     const pending = { ...scope };
     for (const key of selected) pending[key] = keys[key].some(k => !hit(saved, k));
