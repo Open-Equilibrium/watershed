@@ -171,15 +171,26 @@ pub struct BridgeReverted {
     pub page: Option<String>,
     #[frb(default = 0)]
     pub left: i64,
+    pub work: Option<BridgeWorkTaken>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeWorkTaken {
+    pub work: Vec<BridgeWork>,
+    pub mark: String,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BridgeWorkedOn {
     Field,
+    Kind,
     Option,
     Row,
     Table,
     Block,
+    View,
+    Tab,
+    App,
     Page,
 }
 
@@ -230,8 +241,13 @@ impl LiquidWorkspace {
         })
     }
 
-    pub fn revert(&self, actions: Vec<String>) -> Result<BridgeReverted, String> {
-        let actions = each_given(&actions, "action")?;
+    pub fn revert(
+        &self,
+        actions: Vec<String>,
+        told: Option<String>,
+    ) -> Result<BridgeReverted, String> {
+        let asked = actions;
+        let actions = each_given(&asked, "action")?;
         let mut answer = BridgeReverted {
             action: None,
             conflict: false,
@@ -240,8 +256,10 @@ impl LiquidWorkspace {
             later_title: None,
             page: None,
             left: 0,
+            work: None,
         };
-        match self.change(|workspace, owner| workspace.revert(owner, &actions)) {
+        let told = told.as_deref();
+        match self.change(|workspace, owner| workspace.revert_told(owner, &actions, told)) {
             Ok(applied) => {
                 answer.left = applied.left.cells.mirror();
                 answer.action = Some(applied.action.mirror());
@@ -256,12 +274,16 @@ impl LiquidWorkspace {
                 }
             }
             Err(Error::Purged) => answer.purged = true,
+            Err(Error::Loses) => answer.work = self.work_reverted_with(asked)?,
             Err(error) => return Err(message(error)),
         }
         Ok(answer)
     }
 
-    pub fn work_reverted_with(&self, actions: Vec<String>) -> Result<Vec<BridgeWork>, String> {
+    pub fn work_reverted_with(
+        &self,
+        actions: Vec<String>,
+    ) -> Result<Option<BridgeWorkTaken>, String> {
         let actions = each_given(&actions, "action")?;
         self.ask(|workspace| workspace.work_reverted_with(&actions))
             .map(Mirror::mirror)

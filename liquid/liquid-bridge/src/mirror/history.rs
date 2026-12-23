@@ -3,7 +3,7 @@ use std::ops::Range;
 use liquid_core::{
     ActionId, Actor, BlockId, ChangeLine, Entry, EntryQuery, ObjectChange, Origin, Pending,
     Permission, ProposedChanges, ReviewMarks, ReviewState, Role, RoleId, RowVersion, SkippedStep,
-    ThreadChanges, Version, VersionMarks, Work, WorkedOn,
+    ThreadChanges, Version, VersionMarks, Work, WorkTaken, WorkedOn,
 };
 
 use super::{Mirror, mirrors, same_kinds};
@@ -12,7 +12,8 @@ use crate::api::history::{
     BridgeActor, BridgeActorKind, BridgeChangeLine, BridgeEntry, BridgeEntryQuery,
     BridgeObjectChange, BridgeOrigin, BridgePending, BridgeProposedChanges, BridgeReviewMark,
     BridgeReviewMarkKind, BridgeReviewMarks, BridgeRowVersion, BridgeSkippedStep,
-    BridgeThreadChanges, BridgeVersion, BridgeVersionMarks, BridgeWork, BridgeWorkedOn,
+    BridgeThreadChanges, BridgeVersion, BridgeVersionMarks, BridgeWork, BridgeWorkTaken,
+    BridgeWorkedOn,
 };
 use crate::api::workspace::BridgeResource;
 use crate::given::given;
@@ -36,6 +37,7 @@ mirrors! {
     (version: Version) -> BridgeVersion { after, at, actor, save_point }
     (marks: VersionMarks) -> BridgeVersionMarks { returning, changing, leaving }
     (work: Work) -> BridgeWork { what: work.on.mirror(), name, values, by }
+    (taken: WorkTaken) -> BridgeWorkTaken { work, mark }
     (line: ChangeLine) -> BridgeChangeLine { title, actions, places, lost, by, work }
     (thread: ThreadChanges) -> BridgeThreadChanges { actor, at, lines, elsewhere }
     (found: ReviewMarks) -> BridgeReviewMarks {
@@ -205,5 +207,5 @@ impl BridgeEntry {
 }
 
 same_kinds! {
-    BridgeWorkedOn = WorkedOn { Field, Option, Row, Table, Block, Page }
+    BridgeWorkedOn = WorkedOn { Field, Kind, Option, Row, Table, Block, View, Tab, App, Page }
 }

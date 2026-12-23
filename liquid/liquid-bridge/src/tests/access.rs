@@ -441,7 +441,7 @@ fn history_reverts_undoes_previews_restores_and_deletes_for_good() {
     let changed = space.entry_changes(vec![typed.clone()]).unwrap();
     assert!(!changed.is_empty());
     assert!(space.undo().unwrap() && space.redo().unwrap());
-    let reverted = space.revert(vec![typed.clone()]).unwrap();
+    let reverted = space.revert(vec![typed.clone()], None).unwrap();
     assert!(!reverted.conflict && !reverted.purged);
     assert_eq!(space.text(block), ["Five days"]);
     let marks = space.version_marks(page.clone(), typed.clone()).unwrap();
@@ -458,7 +458,7 @@ fn history_reverts_undoes_previews_restores_and_deletes_for_good() {
     space.restore(page.clone(), typed.clone()).unwrap();
     assert_eq!(space.text(block), ["Ours: Five days"]);
     space.purge(Some(page.clone()), None, None, None).unwrap();
-    assert!(space.revert(vec![typed]).unwrap().purged);
+    assert!(space.revert(vec![typed], None).unwrap().purged);
     let title = newest().title;
     assert!(
         title.starts_with("Deleted the earlier versions of"),
@@ -490,9 +490,12 @@ fn work_of_people_is_told_before_a_revert_and_stays_with_revert_all() {
         .find(|mark| mark.kind == BridgeReviewMarkKind::Field)
         .unwrap();
     assert!(mark.added && mark.renamed_from.is_none());
-    space.fill(&table, &row, &mark.field.unwrap(), number(3.));
+    let effort = mark.field.unwrap();
+    space.fill(&table, &row, &effort, number(3.));
     let action = added.action.to_string();
-    let work = space.work_reverted_with(vec![action.clone()]).unwrap();
+    let asked = || vec![action.clone()];
+    let taken = space.work_reverted_with(asked()).unwrap().unwrap();
+    let work = &taken.work;
     assert_eq!((work.len(), work[0].what), (1, BridgeWorkedOn::Field));
     assert_eq!((&*work[0].name, work[0].values), ("Effort", 1));
     assert_eq!(work[0].by[0].kind, BridgeActorKind::Person);
@@ -511,7 +514,16 @@ fn work_of_people_is_told_before_a_revert_and_stays_with_revert_all() {
     assert_eq!(done.stayed, std::slice::from_ref(&action));
     let again = space.revert_all(done.stayed).unwrap();
     assert_eq!((again.action, again.stayed), (None, vec![action.clone()]));
-    let reverted = space.revert(vec![action]).unwrap();
+    let rows = space.find(query!(Rows, block = &table)).rows;
+    let kept = rows[0].cells.iter().find(|cell| cell.field == effort);
+    assert_eq!((rows.len(), kept.unwrap().value.number), (1, 3.));
+    let unasked = space.revert(asked(), None).unwrap();
+    assert_eq!((unasked.action, unasked.work), (None, Some(taken.clone())));
+    space.fill(&table, &row, &effort, number(4.));
+    let refused = space.revert(asked(), Some(taken.mark.clone())).unwrap();
+    let now = refused.work.unwrap();
+    assert!(refused.action.is_none() && now.mark != taken.mark);
+    let reverted = space.revert(asked(), Some(now.mark)).unwrap();
     assert!(reverted.action.is_some() && reverted.left == 0);
     assert!(space.to_review().unwrap().is_empty());
 }
