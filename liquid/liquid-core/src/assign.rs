@@ -4,15 +4,13 @@ use sha2::{Digest, Sha256};
 use visible_text::hides_in_name;
 
 use crate::Capability::Read;
-use crate::automation::{encode, field_text, tokens};
+use crate::automation::{encode, field_text, fill};
 use crate::database::Database;
-use crate::store::{Store, Write};
+use crate::store::{KeptKind, Store, Write};
 use crate::{
     Actor, AreaId, Automation, AutomationId, AutomationSetup, BlockId, Error, FieldId, FieldKind,
     Mutation, Permission, RoleId, Row, RowId, Step, Workspace,
 };
-
-const ARMED: &str = "armed ";
 
 pub const MAX_TASK: usize = 4_000;
 pub(crate) const MAX_NAME: usize = 200;
@@ -212,8 +210,8 @@ impl<S: Store> Workspace<S> {
         if automation.setup.assigns().is_none() {
             return Ok(true);
         }
-        let key = format!("{ARMED}{}", automation.id);
-        Ok(self.remembered(&key)?.as_deref() == Some(&fingerprint(automation)?))
+        let print = self.store.kept(KeptKind::Armed, automation.id.as_str())?;
+        Ok(print.as_deref() == Some(&fingerprint(automation)?))
     }
 
     fn assigned_by(&mut self, automation: &AutomationId) -> Result<bool, Error> {
@@ -254,16 +252,17 @@ impl<S: Store> Workspace<S> {
     }
 
     pub(crate) fn arm(&mut self, automation: &AutomationId, on: bool) -> Result<(), Error> {
-        let key = format!("{ARMED}{automation}");
+        let (kind, id) = (KeptKind::Armed, automation.to_string());
         let stored = self.automation(automation)?;
         let print = match on && stored.setup.assigns().is_some() {
             true => Some(fingerprint(&stored)?),
             false => None,
         };
-        if print.is_none() && self.remembered(&key)?.is_none() {
+        if print.is_none() && self.store.kept(kind, &id)?.is_none() {
             return Ok(());
         }
-        self.pending.push(Write::Remember { key, value: print });
+        let value = print;
+        self.pending.push(Write::Keep { kind, id, value });
         Ok(())
     }
 
@@ -390,13 +389,21 @@ pub(crate) fn agent_field(database: &Database) -> Option<FieldId> {
         .map(|field| field.id.clone())
 }
 
+pub(crate) fn agent_name<'a>(taken: impl Iterator<Item = &'a str>) -> String {
+    let taken: Vec<&str> = taken.collect();
+    let mut name = "Agent".to_owned();
+    let mut next = 2;
+    while taken.contains(&name.as_str()) {
+        name = format!("Agent {next}");
+        next += 1;
+    }
+    name
+}
+
 fn named(task: &str, database: &Database) -> String {
-    let mut text = task.to_owned();
-    let used: Vec<String> = tokens(task).map(str::to_owned).collect();
-    for id in used {
+    fill(task, |id| {
         let known = database.fields.iter().find(|field| field.id.as_str() == id);
         let name = known.map_or_else(String::new, |field| plain(&field.name));
-        text = text.replace(&format!("{{{id}}}"), &format!("the field “{name}”"));
-    }
-    text
+        format!("the field “{name}”")
+    })
 }
