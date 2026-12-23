@@ -64,7 +64,7 @@ fn days_from_civil(year: i64, month: i64, day: i64) -> i64 {
     era * 146_097 + of_era_days - 719_468
 }
 
-fn civil_from_days(days: i64) -> (i64, i64, i64) {
+pub(crate) fn civil_from_days(days: i64) -> (i64, i64, i64) {
     let days = days + 719_468;
     let era = days.div_euclid(146_097);
     let of_era = days - era * 146_097;
@@ -614,6 +614,7 @@ pub(crate) fn shown(live: &[&FieldId], row: &Indexed) -> Row {
         computed: Vec::new(),
         links: Vec::new(),
         page: row.written,
+        comments: 0,
     }
 }
 

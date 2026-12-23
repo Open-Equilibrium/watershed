@@ -481,6 +481,7 @@ impl<S: Store> Workspace<S> {
                         computed: Vec::new(),
                         links: Vec::new(),
                         page: false,
+                        comments: 0,
                     })
                     .collect();
                 crate::total::compute(&rows, &plan.database.fields, &totals)

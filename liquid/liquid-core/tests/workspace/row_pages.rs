@@ -179,11 +179,14 @@ fn deleting_a_row_takes_its_page_and_undo_brings_both_back() {
     assert_eq!(found(&mut t.w, "commas"), 1);
     assert_eq!(marked(&mut t.w, &t.table), [true]);
     let mut store = t.w.into_store();
-    let indexed = store.text_entries().unwrap().len();
+    let indexed = store.indexed_of(Found::Text).unwrap().len();
     store.index(&[], Some(0)).unwrap();
     let mut w = Workspace::open(store).unwrap();
     assert_eq!(found(&mut w, "commas"), 1);
-    assert_eq!(w.into_store().text_entries().unwrap().len(), indexed);
+    assert_eq!(
+        w.into_store().indexed_of(Found::Text).unwrap().len(),
+        indexed
+    );
 }
 
 #[test]

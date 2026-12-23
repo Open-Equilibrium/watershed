@@ -407,6 +407,7 @@ pub fn calculation(w: &mut Workspace, page: &PageId) -> (BlockId, LineId) {
 
 pub const READ: Allows = Allows {
     read: true,
+    comment: false,
     propose: false,
     apply: false,
     approve: false,
@@ -415,6 +416,11 @@ pub const READ: Allows = Allows {
 
 pub const EDIT: Allows = Allows {
     apply: true,
+    ..READ
+};
+
+pub const COMMENT: Allows = Allows {
+    comment: true,
     ..READ
 };
 

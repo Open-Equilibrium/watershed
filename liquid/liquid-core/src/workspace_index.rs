@@ -32,6 +32,16 @@ fn row_text(fields: &[Field], row: &database::Row) -> String {
         .join(", ")
 }
 
+pub(crate) fn found_page(found: Found, id: &str) -> Option<PageId> {
+    match found {
+        Found::Page => Some(PageId::stored(id)),
+        Found::Row => id
+            .split_once('/')
+            .map(|(table, row)| id_of(&BlockId::stored(table), &RowId::stored(row))),
+        _ => None,
+    }
+}
+
 pub(crate) fn page_entry(page: &PageId, title: &str) -> IndexWrite {
     IndexWrite {
         found: Found::Page,
@@ -94,6 +104,11 @@ impl<S: Store> Workspace<S> {
         let worded = self.store.search(&words, found, limit)?.into_iter();
         hits.extend(worded.filter(|hit| named.insert(hit.id.clone())));
         hits.truncate(limit);
+        if found == Found::Comment {
+            for hit in &mut hits {
+                hit.id = crate::comment::id_of_entry(&hit.id).to_string();
+            }
+        }
         Ok(hits)
     }
 
@@ -112,9 +127,14 @@ impl<S: Store> Workspace<S> {
             self.store.index(&sources, None)?;
             for page in self.pages(&area.id)? {
                 let mut writes = vec![page_entry(&page.id, &page.title)];
-                match self.page_text(&page.id) {
-                    Ok(text) => writes.extend(text),
-                    Err(_) => complete = false,
+                for found in [
+                    self.page_text(&page.id),
+                    self.comment_writes(&page.id, None),
+                ] {
+                    match found {
+                        Ok(found) => writes.extend(found),
+                        Err(_) => complete = false,
+                    }
                 }
                 self.close_page(&page.id);
                 self.store.index(&writes, None)?;
@@ -125,6 +145,10 @@ impl<S: Store> Workspace<S> {
             tables.push(table_entry(&table.id, Some(&table.name)));
             match self.row_writes(&table.id, None) {
                 Ok(rows) => tables.extend(rows),
+                Err(_) => complete = false,
+            }
+            match self.row_comments(&table.id) {
+                Ok(comments) => tables.extend(comments),
                 Err(_) => complete = false,
             }
             let pages = match self.written_row_pages(&table.id) {
@@ -146,13 +170,15 @@ impl<S: Store> Workspace<S> {
             Ok(stale) => self.store.index(&stale, None)?,
             Err(_) => complete = false,
         }
-        self.store.index(&tables, complete.then_some(INDEX_VERSION))
+        let indexed = self.store.index(&tables, complete.then_some(INDEX_VERSION));
+        self.commented = None;
+        indexed
     }
 
     fn stale_text(&mut self) -> Result<Vec<IndexWrite>, Error> {
         let mut pages: HashMap<PageId, Option<HashSet<String>>> = HashMap::new();
         let mut stale = Vec::new();
-        for (id, page) in self.store.text_entries()? {
+        for (id, page) in self.store.indexed_of(Found::Text)? {
             let live = match &page {
                 Some(page) => {
                     if !pages.contains_key(page) {
@@ -622,6 +648,13 @@ impl<S: Store> Workspace<S> {
                 _,
             ) => whole.push(block.clone()),
             (Mutation::DeleteTable { block }, _) => named.push((block.clone(), None)),
+            (Mutation::AddComment { page, .. }, Some(Created::Comment(comment)))
+            | (
+                Mutation::EditComment { page, comment, .. }
+                | Mutation::ResolveComment { page, comment, .. }
+                | Mutation::DeleteComment { page, comment },
+                _,
+            ) => writes.extend(self.comment_writes(page, Some(comment))?),
             _ => {}
         }
         for (table, row, field) in cells {

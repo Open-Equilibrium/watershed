@@ -1,7 +1,7 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
-use automerge::transaction::Transactable;
+use automerge::transaction::{CommitOptions, Transactable};
 use automerge::{ActorId, AutoCommit, ChangeHash, Patch, ROOT};
 
 use crate::app::{AppRuntime, AppRuntimeSource, Hosted};
@@ -14,7 +14,8 @@ use crate::order::Order;
 use crate::store::{Store, Write};
 use crate::{
     Action, ActionId, Actor, AreaId, BlockId, Changed, Created, Document, Error, INDEX_VERSION,
-    IndexWrite, Operation, Origin, PageId, Permission, PersonId, RowId, SourceId, database,
+    IndexWrite, Operation, Origin, PageId, Permission, PersonId, RowId, SourceId, comment,
+    database,
 };
 
 pub const MAX_DEVICE_KEY: usize = 256;
@@ -40,6 +41,7 @@ pub struct Workspace<S: Store> {
     pub(crate) told: HashSet<ActionId>,
     pub(crate) pending: Vec<Write>,
     pub(crate) joined: Vec<crate::joined_query::Held>,
+    pub(crate) commented: Option<comment::Commented>,
 }
 
 pub(crate) struct Loaded {
@@ -63,6 +65,24 @@ impl Loaded {
             fields: None,
             begun: None,
         }
+    }
+
+    pub(crate) fn begin(
+        device: &ActorId,
+        seed: [u8; 16],
+        fill: impl FnOnce(&mut AutoCommit) -> Result<(), Error>,
+    ) -> Result<Self, Error> {
+        let mut doc = model::document(&ActorId::from(&seed[..]));
+        fill(&mut doc)?;
+        let options = CommitOptions::default().with_time(0);
+        let begun = doc
+            .commit_with(options)
+            .and_then(|hash| Some(doc.get_change_by_hash(&hash)?.bytes().into_owned()))
+            .ok_or(Error::NoChange)?;
+        Ok(Self {
+            begun: Some(begun),
+            ..Self::new(model::written_by(device, doc)?, 0)
+        })
     }
 }
 
@@ -197,6 +217,7 @@ impl<S: Store> Workspace<S> {
             told: HashSet::new(),
             pending: Vec::new(),
             joined: Vec::new(),
+            commented: None,
         })
     }
 
@@ -367,6 +388,10 @@ impl<S: Store> Workspace<S> {
         Ok((&mut loaded.doc, index))
     }
 
+    pub(crate) fn is_stored(&mut self, document: &Document) -> Result<bool, Error> {
+        Ok(!self.store.chunks(document)?.is_empty())
+    }
+
     pub(crate) fn doc(&mut self, document: &Document) -> Result<&mut AutoCommit, Error> {
         if !self.docs.contains_key(document) {
             let chunks = self.store.chunks(document)?;
@@ -376,6 +401,7 @@ impl<S: Store> Workspace<S> {
                     ..Loaded::new(model::load(&chunks.concat(), &self.device)?, chunks.len())
                 },
                 Document::Page(page) => self.unwritten_row_page(page)?,
+                Document::Comments(page) => comment::begin(&self.device, page)?,
                 _ => return Err(Error::NotFound),
             };
             self.docs.insert(document.clone(), loaded);

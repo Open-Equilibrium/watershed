@@ -53,7 +53,11 @@ impl<S: Store> Workspace<S> {
         }
     }
 
-    fn row_page_id(&mut self, call: &Call, given: &str) -> Result<Option<PageId>, Failure> {
+    pub(crate) fn row_page_id(
+        &mut self,
+        call: &Call,
+        given: &str,
+    ) -> Result<Option<PageId>, Failure> {
         if let Some(page) = PageId::parse(given)
             && self.live_row_page(&page)?.is_some()
         {

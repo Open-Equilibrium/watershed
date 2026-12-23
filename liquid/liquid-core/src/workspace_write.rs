@@ -382,6 +382,23 @@ impl<S: Store> Workspace<S> {
                 title,
                 tabs,
             } => self.write_add_table_view(page, after.as_ref(), table, title, tabs),
+            Mutation::AddComment {
+                page,
+                text,
+                answers,
+                id,
+            } => self.write_add_comment(page, text, answers.as_ref(), id.as_ref()),
+            Mutation::EditComment {
+                page,
+                comment,
+                text,
+            } => self.write_edit_comment(page, comment, text),
+            Mutation::ResolveComment {
+                page,
+                comment,
+                resolved,
+            } => self.write_resolve_comment(page, comment, *resolved),
+            Mutation::DeleteComment { page, comment } => self.write_delete_comment(page, comment),
             Mutation::RenameView { page, view, title } => self.write_rename_view(page, view, title),
             Mutation::SetViewTable { page, view, table } => {
                 self.write_set_view_table(page, view, table)
@@ -588,6 +605,8 @@ impl<S: Store> Workspace<S> {
                 database::remove_row(doc, index, block, row)?;
                 let mut written = table_changed(block, None);
                 self.leave_row_page(block, row, &mut written)?;
+                let comments = self.uncommented_rows(block, std::slice::from_ref(row))?;
+                written.index.extend(comments);
                 Ok(written)
             }
             Mutation::SetCell {

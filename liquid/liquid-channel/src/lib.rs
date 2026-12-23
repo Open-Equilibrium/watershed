@@ -19,6 +19,8 @@ pub const CLIENT_WAIT: Duration = Duration::from_secs(10);
 pub const MAX_REMEMBERED_THREADS: usize = 10_000;
 pub const ROWS_DEFAULT: usize = 50;
 pub const ROWS_MAX: usize = 200;
+pub const COMMENTS_DEFAULT: usize = 50;
+pub const COMMENTS_MAX: usize = 200;
 pub const HISTORY_DEFAULT: usize = 20;
 pub const HISTORY_MAX: usize = 200;
 

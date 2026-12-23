@@ -1,6 +1,7 @@
 use std::fmt;
 
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 
 use crate::Error;
 
@@ -8,6 +9,11 @@ pub(crate) fn random_bytes() -> Result<[u8; 16], Error> {
     let mut bytes = [0; 16];
     getrandom::fill(&mut bytes).map_err(|_| Error::Random)?;
     Ok(bytes)
+}
+
+pub(crate) fn digest(text: &str) -> [u8; 16] {
+    let hash = Sha256::digest(text);
+    std::array::from_fn(|at| hash[at])
 }
 
 pub(crate) fn taken() -> Error {
@@ -73,6 +79,7 @@ ids! {
     FolderId,
     #[derive(Default)]
     TabId,
+    CommentId,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]

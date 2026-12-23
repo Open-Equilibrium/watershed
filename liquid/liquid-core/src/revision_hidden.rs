@@ -127,6 +127,10 @@ impl<S: Store> Workspace<S> {
                 Ok(found.into_iter().any(|row| row.written || !written))
             }
             Spot::Document(Document::Page(page)) => self.page_lives(page),
+            Spot::Document(Document::Comments(page)) => match self.row_of(page)? {
+                Some((table, row)) => self.shows(&Spot::Row(table, row), false),
+                None => self.page_lives(page),
+            },
             Spot::Document(Document::Source(source)) => match self.area_of_source(source) {
                 Err(Error::NotFound) => Ok(false),
                 found => found.map(|_| true),

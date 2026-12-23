@@ -34,7 +34,7 @@ pub(super) fn search(
         .map(|word| prefix(word))
         .collect::<Vec<_>>()
         .join(" OR ");
-    let sql = "SELECT page, CASE WHEN found IN ('text', 'row')
+    let sql = "SELECT page, CASE WHEN found IN ('text', 'row', 'comment')
                      THEN snippet(search, 3, '', '', '…', 12) ELSE text END FROM search
                      WHERE search MATCH ?1 AND found = ?2 AND rowid IN (
                        SELECT row FROM search_rows

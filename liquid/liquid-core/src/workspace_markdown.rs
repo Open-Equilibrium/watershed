@@ -9,7 +9,7 @@ use crate::workspace::{Loaded, Workspace, Written};
 use crate::{
     AreaId, BlockId, BlockKind, Cell, Changed, Created, Document, Error, FieldKind, Layout, Media,
     Mutation, PageEntry, PageId, Permission, Place, RowId, SourceId, SourceList, SourceTabId,
-    TextMark, View, ViewId, conversation, section,
+    TextMark, View, ViewId, comment, conversation, section,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -720,11 +720,14 @@ impl<S: Store> Workspace<S> {
         let mut fields = None;
         for (id, title, path) in &paths {
             let left_out = &mut export.left_out;
-            let items = self.visiting(Document::Page(id.clone()), |w| {
+            let mut items = self.visiting(Document::Page(id.clone()), |w| {
                 let mut items = w.row_items(id, by, &mut fields)?;
                 items.extend(w.page_items(id, by, left_out)?);
                 Ok::<_, Error>(items)
             })?;
+            if matches!(by, Permission::Owner) {
+                items.extend(comment::items(&self.comments(id)?));
+            }
             for target in linked_pages(&items) {
                 if !exported.contains_key(target)
                     && !places.contains_key(target)

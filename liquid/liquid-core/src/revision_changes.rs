@@ -3,8 +3,9 @@ use std::collections::{HashMap, HashSet};
 use automerge::legacy::{Key, ObjectId, OpId, OpType};
 use automerge::{AutoCommit, ChangeHash, ObjType, Prop, ROOT, ReadDoc, Value};
 
+use crate::comment::COMMENTS;
 use crate::database::{self, ShownCell};
-use crate::model::{self, AREAS, BLOCKS, KIND, NAME, PAGES, TABLES, TITLE};
+use crate::model::{self, AREAS, BLOCKS, KIND, NAME, PAGES, TABLES, TEXT, TITLE};
 use crate::revision::content_purged;
 use crate::store::Store;
 use crate::workspace::Workspace;
@@ -44,6 +45,7 @@ enum Target {
     Field(String, String),
     Table(String),
     Area(String),
+    Comment(String),
 }
 
 fn key(prop: &Prop) -> String {
@@ -122,6 +124,7 @@ fn target(document: &Document, keys: &[String]) -> Option<Target> {
         (Document::Area(_), Some(PAGES)) => at(1).map(Target::Page),
         (Document::App(app), _) => Some(Target::Block(app.to_string())),
         (Document::Code(code), _) => Some(Target::Block(code.to_string())),
+        (Document::Comments(_), Some(COMMENTS)) => at(1).map(Target::Comment),
         (Document::Table(_), Some(BLOCKS)) => {
             let table = at(1)?;
             match (at(2).as_deref(), at(3)) {
@@ -282,6 +285,10 @@ fn summary(
         Target::Area(area) => {
             let obj = object(doc, &[AREAS, area])?;
             ("Area", model::string(doc, &obj, NAME).unwrap_or_default())
+        }
+        Target::Comment(comment) => {
+            let obj = object(doc, &[COMMENTS, comment])?;
+            ("Comment", model::string(doc, &obj, TEXT)?)
         }
     };
     Some(Shown { kind, text, cells })

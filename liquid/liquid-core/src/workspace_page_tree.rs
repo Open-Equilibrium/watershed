@@ -39,6 +39,7 @@ impl<S: Store> Workspace<S> {
         for id in &pages {
             written.index.push(removed(Found::Page, id.as_str()));
             self.leave_page(id, &mut written)?;
+            written.index.extend(self.uncommented(id)?);
         }
         self.template_deleted(&templates, &mut written)?;
         Ok(written)

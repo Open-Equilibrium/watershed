@@ -25,12 +25,14 @@ mod capability_tools;
 mod capability_transfer;
 mod chart;
 mod cli;
+mod cli_comment;
 mod cli_page;
 mod cli_table;
 mod cli_view;
 mod clock;
 #[cfg(feature = "test-clock")]
 pub use clock::passed;
+mod comment;
 mod connection;
 mod conversation;
 mod copies;
@@ -130,6 +132,7 @@ pub use capability_transfer::CapabilityExport;
 pub use chart::{
     Chart, ChartKind, ChartPoint, ChartSetup, ChartSource, ChartValue, MAX_CHART_POINTS,
 };
+pub use comment::{Comment, MAX_COMMENT, MAX_COMMENTS};
 pub use conversation::{
     Conversation, ConversationThread, MAX_CONVERSATION_HEIGHT, MAX_CONVERSATION_TEXT,
     MIN_CONVERSATION_HEIGHT,
@@ -152,9 +155,9 @@ pub use formula::{
 };
 pub use history::{Action, Copied, Document, Operation, Permission, Purge, RevertKind};
 pub use id::{
-    ActionId, AgentProfileId, AreaId, AutomationId, BlockId, CliId, ElementId, FieldId, FolderId,
-    LineId, OptionId, PageId, ParagraphId, PersonId, ProposalId, RoleId, RowId, SetId, SourceId,
-    SourceTabId, TabId, ViewId,
+    ActionId, AgentProfileId, AreaId, AutomationId, BlockId, CliId, CommentId, ElementId, FieldId,
+    FolderId, LineId, OptionId, PageId, ParagraphId, PersonId, ProposalId, RoleId, RowId, SetId,
+    SourceId, SourceTabId, TabId, ViewId,
 };
 pub use joined::{
     ColumnMember, Joined, JoinedColumn, JoinedTable, JoinedTables, MAX_VIEW_TABLES, ValueMember,

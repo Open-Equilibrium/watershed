@@ -13,6 +13,7 @@ pub enum Found {
     Row,
     Media,
     View,
+    Comment,
 }
 
 impl Found {
@@ -25,6 +26,7 @@ impl Found {
             Self::Row => "row",
             Self::Media => "media",
             Self::View => "view",
+            Self::Comment => "comment",
         }
     }
 }

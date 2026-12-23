@@ -4,7 +4,7 @@ use serde::{Deserialize, Deserializer, Serialize};
 
 use crate::{
     ActionId, AgentProfileId, AreaId, AttachmentId, AutomationId, AutomationSetup, BlockId,
-    FieldId, Layout, OptionId, PageId, PersonId, RowId, TabId, TabSetup, ViewId,
+    CommentId, FieldId, Layout, OptionId, PageId, PersonId, RowId, TabId, TabSetup, ViewId,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -901,6 +901,28 @@ pub enum Mutation {
     UnprotectPage {
         page: PageId,
     },
+    AddComment {
+        page: PageId,
+        text: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        answers: Option<CommentId>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        id: Option<CommentId>,
+    },
+    EditComment {
+        page: PageId,
+        comment: CommentId,
+        text: String,
+    },
+    ResolveComment {
+        page: PageId,
+        comment: CommentId,
+        resolved: bool,
+    },
+    DeleteComment {
+        page: PageId,
+        comment: CommentId,
+    },
     ProtectSource {
         source: crate::SourceId,
         roles: Vec<crate::RoleId>,
@@ -1145,7 +1167,11 @@ impl Mutation {
             | Self::BindAppConnection { page, .. }
             | Self::UnbindAppConnection { page, .. }
             | Self::ProtectPage { page, .. }
-            | Self::UnprotectPage { page } => Some(page),
+            | Self::UnprotectPage { page }
+            | Self::AddComment { page, .. }
+            | Self::EditComment { page, .. }
+            | Self::ResolveComment { page, .. }
+            | Self::DeleteComment { page, .. } => Some(page),
             _ => None,
         }
     }
@@ -1158,6 +1184,16 @@ impl Mutation {
             }
             _ => &[],
         }
+    }
+
+    pub(crate) fn comments(&self) -> bool {
+        matches!(
+            self,
+            Self::AddComment { .. }
+                | Self::EditComment { .. }
+                | Self::ResolveComment { .. }
+                | Self::DeleteComment { .. }
+        )
     }
 
     pub(crate) fn row(&self) -> Option<(&BlockId, &RowId)> {
@@ -1219,6 +1255,19 @@ impl Mutation {
                 path,
                 text: String::new(),
             },
+            Self::AddComment {
+                page, answers, id, ..
+            } => Self::AddComment {
+                page,
+                text: String::new(),
+                answers,
+                id,
+            },
+            Self::EditComment { page, comment, .. } => Self::EditComment {
+                page,
+                comment,
+                text: String::new(),
+            },
             Self::SetCodeText { code, .. } => Self::SetCodeText {
                 code,
                 text: String::new(),
@@ -1273,6 +1322,7 @@ pub enum Created {
     Set(crate::SetId),
     Cli(crate::CliId),
     Folder(crate::FolderId),
+    Comment(CommentId),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -1283,6 +1333,7 @@ pub enum Changed {
     PageTitle(AreaId, PageId),
     Views(PageId),
     Block(PageId, BlockId),
+    Comments(PageId, Option<BlockId>),
     Tables,
     Apps,
     Table(BlockId),

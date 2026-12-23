@@ -119,6 +119,7 @@ impl<S: Store> Workspace<S> {
         if let Err(error) = self
             .refuse_fixed(&mutation)
             .and_then(|()| self.refuse_row_page(&mutation))
+            .and_then(|()| self.refuse_foreign_comment(&mutation, &actor))
         {
             self.rollback();
             return Err(error);
@@ -156,7 +157,10 @@ impl<S: Store> Workspace<S> {
         }
         written.touched.sort_by_key(Document::key);
         written.touched.dedup();
-        if let Err(error) = self.stamp_app(&mutation, written.created.as_ref(), &id, &actor) {
+        if let Err(error) = self
+            .stamp_app(&mutation, written.created.as_ref(), &id, &actor)
+            .and_then(|()| self.stamp_comment(&mutation, written.created.as_ref(), &actor))
+        {
             self.rollback();
             return Err(error);
         }
@@ -330,6 +334,10 @@ impl<S: Store> Workspace<S> {
         } else {
             self.store.commit(&commit)
         };
+        match (&stored, &mut self.commented) {
+            (Ok(()), Some(commented)) => commented.write(&commit.index),
+            _ => self.commented = None,
+        }
         if let Err(error) = stored {
             for document in touched.iter().chain(&recorded.dropped).chain(&merged) {
                 self.docs.remove(document);

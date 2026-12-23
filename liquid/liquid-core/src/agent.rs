@@ -569,6 +569,9 @@ impl<S: Store> Workspace<S> {
         permission: &Permission,
         mutation: &Mutation,
     ) -> Result<Gate, Error> {
+        if let (true, Some(page)) = (mutation.comments(), mutation.page()) {
+            return self.comment_gate(permission, mutation, page);
+        }
         let Some(scope) = self.scope_of(mutation)? else {
             let mut gate = self.app_gate(permission, mutation)?;
             if let Some(page) = mutation.page()
@@ -605,6 +608,30 @@ impl<S: Store> Workspace<S> {
         } else {
             gate
         })
+    }
+
+    fn comment_gate(
+        &mut self,
+        permission: &Permission,
+        mutation: &Mutation,
+        page: &PageId,
+    ) -> Result<Gate, Error> {
+        let scope = Scope::Page(page.clone());
+        let allows = self.permission_allows(permission, &scope)?;
+        if !allows.read || !allows.comment {
+            return Err(Error::Denied {
+                capability: Capability::Comment,
+                table: if allows.read {
+                    self.scope_name(&scope)?
+                } else {
+                    String::new()
+                },
+            });
+        }
+        match mutation {
+            Mutation::AddComment { .. } | Mutation::ResolveComment { .. } => Ok(Gate::Apply),
+            _ => Err(Error::NotAllowed),
+        }
     }
 
     fn scope_gate(&mut self, permission: &Permission, scope: &Scope) -> Result<Gate, Error> {

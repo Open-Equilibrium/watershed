@@ -702,3 +702,31 @@ fn a_view_returns_with_its_table_when_its_page_came_back_first() {
     let mut w = Workspace::open(w.into_store()).unwrap();
     assert_eq!(views_on(&mut w, &plan), 0);
 }
+
+#[test]
+fn comments_of_others_go_with_what_they_stand_on_and_are_counted() {
+    let (mut g, area, _) = Guest::new();
+    let costs = table_in_area(&mut g.w, &area, "Costs");
+    let hotel = row(&mut g.w, &costs);
+    let hotel = g.w.row_page(&costs, &hotel).unwrap();
+    let hidden = Left {
+        hidden: 1,
+        ..NOTHING
+    };
+    for (on, text) in [(hotel, "Too dear"), (page(&mut g.w, &area, "Plan"), "Why?")] {
+        g.adds(Mutation::AddComment {
+            page: on.clone(),
+            text: text.into(),
+            answers: None,
+            id: None,
+        });
+    }
+    for text in ["Why?", "Too dear"] {
+        assert_eq!(g.undone(), hidden);
+        assert!(g.w.search(text, Found::Comment, 9).unwrap().is_empty());
+    }
+    for text in ["Too dear", "Why?"] {
+        assert_eq!(g.redone(), NOTHING);
+        assert_eq!(g.w.search(text, Found::Comment, 9).unwrap().len(), 1);
+    }
+}

@@ -58,6 +58,9 @@ fn row_json(table: &BlockId, database: &Database, row: &Row, hidden: &[FieldId])
     if row.page {
         listed["page"] = json!(id_of(table, &row.id).to_string());
     }
+    if row.comments > 0 {
+        listed["comments"] = json!(row.comments);
+    }
     if !withheld.is_empty() {
         listed["hidden"] = json!(withheld);
     }
@@ -251,11 +254,7 @@ impl<S: Store> Workspace<S> {
         if limit == 0 {
             return Err(usage("table rows --limit takes at least 1 row."));
         }
-        let start = call.text("cursor").map_or(Ok(0), |cursor| {
-            cursor
-                .parse::<usize>()
-                .map_err(|_| usage("The cursor is not one from table rows."))
-        })?;
+        let start = call.cursor("table rows")?;
         let hidden = self.hidden_fields(call.permission, &table, &database, &[])?;
         let mut filters = Vec::new();
         for pair in call.strings("where")? {

@@ -291,8 +291,8 @@ impl Store for Flaky {
         self.inner.indexed(found, id)
     }
 
-    fn text_entries(&mut self) -> Result<Vec<(String, Option<crate::PageId>)>, Error> {
-        self.inner.text_entries()
+    fn indexed_of(&mut self, found: Found) -> Result<Vec<(String, Option<crate::PageId>)>, Error> {
+        self.inner.indexed_of(found)
     }
 
     fn search(

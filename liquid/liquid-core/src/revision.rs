@@ -8,7 +8,7 @@ use crate::revision_undo::{carrier, reverters};
 use crate::row_page::id_of;
 use crate::store::Store;
 use crate::workspace::Workspace;
-use crate::workspace_index::{page_entry, table_entry, unindexed};
+use crate::workspace_index::{found_page, page_entry, row_key, table_entry, unindexed};
 use crate::{
     Action, ActionId, Actor, BlockId, BlockKind, Changed, Document, Error, FieldId, IndexWrite,
     Mutation, Operation, Origin, PageId, Permission, Purge, RevertKind, RowId, SourceId, View,
@@ -166,7 +166,7 @@ fn page_of(action: &Action) -> Option<PageId> {
         .changes
         .iter()
         .find_map(|(document, _)| match document {
-            Document::Page(page) => Some(page.clone()),
+            Document::Page(page) | Document::Comments(page) => Some(page.clone()),
             _ => None,
         })
 }
@@ -194,6 +194,7 @@ fn purged_title(kind: &str) -> &'static str {
         "AddField" | "AddIdField" | "SetPrefix" | "RenameField" | "RemoveField"
         | "SetFieldFormula" | "AddOption" | "SetOption" | "RemoveOption" | "SetFieldKind"
         | "SetFieldFormat" => "Changed fields",
+        "AddComment" | "EditComment" | "ResolveComment" | "DeleteComment" => "Changed a comment",
         "Proposed" | "Denied" => "Proposal",
         _ => "Changed a Block",
     }
@@ -203,7 +204,12 @@ impl<S: Store> Workspace<S> {
     pub fn entries(&mut self, query: &EntryQuery) -> Result<Entries, Error> {
         let (documents, own) = match &query.page {
             Some(page) => {
-                let (documents, own) = self.page_history(page)?;
+                let (mut documents, mut own) = self.page_history(page)?;
+                let comments = Document::Comments(page.clone());
+                if let Some(own) = &mut own {
+                    own.text.push(comments.clone());
+                }
+                documents.push(comments);
                 (Some(documents), own)
             }
             None => (None, None),
@@ -814,6 +820,24 @@ impl<S: Store> Workspace<S> {
                 Mutation::UnprotectPage { page: protected } => {
                     format!("Stopped protecting {}", page(protected))
                 }
+                Mutation::AddComment {
+                    page: on, answers, ..
+                } => match answers {
+                    Some(_) => format!("Answered a comment on {}", page(on)),
+                    None => format!("Commented on {}", page(on)),
+                },
+                Mutation::EditComment { page: on, .. } => {
+                    format!("Edited a comment on {}", page(on))
+                }
+                Mutation::ResolveComment {
+                    page: on, resolved, ..
+                } => {
+                    let what = if *resolved { "Resolved" } else { "Reopened" };
+                    format!("{what} a comment on {}", page(on))
+                }
+                Mutation::DeleteComment { page: on, .. } => {
+                    format!("Deleted a comment on {}", page(on))
+                }
                 Mutation::ProtectSource { .. } => "Protected a Source".into(),
                 Mutation::UnprotectSource { .. } => "Stopped protecting a Source".into(),
                 Mutation::RequestAgentGrant { .. } => "Asked for an agent thread's access".into(),
@@ -1077,7 +1101,9 @@ impl<S: Store> Workspace<S> {
                     });
                 Some(Part::Rows { rows, named })
             }
-            Document::App(_) | Document::Source(_) | Document::Code(_) => None,
+            Document::App(_) | Document::Source(_) | Document::Code(_) | Document::Comments(_) => {
+                None
+            }
         })
     }
 
@@ -1096,9 +1122,13 @@ impl<S: Store> Workspace<S> {
                 Document::Table(table) if let Some(Part::Rows { rows, .. }) = part => {
                     if self.table_name(table)?.is_some() {
                         let (_, index) = self.table_index(table)?;
-                        let written = index.named(rows).into_iter().filter(|row| row.written);
-                        let pages = written.map(|row| id_of(table, &row.id).to_string());
-                        ids.extend(pages.map(|page| (crate::Found::Page, page)));
+                        for row in index.named(rows) {
+                            ids.insert((crate::Found::Row, row_key(table, &row.id)));
+                            if row.written {
+                                let page = id_of(table, &row.id).to_string();
+                                ids.insert((crate::Found::Page, page));
+                            }
+                        }
                     }
                 }
                 Document::Page(page) => {
@@ -1130,7 +1160,10 @@ impl<S: Store> Workspace<S> {
                     ids.extend(sources.into_iter().map(|id| (crate::Found::Source, id)));
                 }
                 Document::Table(table) => ids.extend(self.row_keys(table)?),
-                Document::App(_) | Document::Source(_) | Document::Code(_) => {}
+                Document::App(_)
+                | Document::Source(_)
+                | Document::Code(_)
+                | Document::Comments(_) => {}
                 Document::Workspace => {
                     for table in self.tables()? {
                         if holds(part, table.id.as_str()) {
@@ -1190,6 +1223,17 @@ impl<S: Store> Workspace<S> {
             if *found == crate::Found::Page {
                 index.extend(self.page_text(&PageId::stored(id))?);
             }
+        }
+        let pages = |held: &HashSet<(crate::Found, String)>| -> HashSet<PageId> {
+            let pages = held.iter().filter_map(|(found, id)| found_page(*found, id));
+            pages.collect()
+        };
+        let (before, after) = (pages(&before), pages(&after));
+        for page in before.difference(&after) {
+            index.extend(self.uncommented(page)?);
+        }
+        for page in after.difference(&before) {
+            index.extend(self.comment_writes(page, None)?);
         }
         changed.dedup();
         Ok((changed, index))
@@ -1289,6 +1333,12 @@ impl<S: Store> Workspace<S> {
             }
             Document::App(app) => changed.push(Changed::App(app.clone())),
             Document::Code(_) => {}
+            Document::Comments(page) => {
+                if self.area_of(page).is_ok() {
+                    changed.push(self.comments_changed(page)?);
+                    index.extend(self.comment_writes(page, None)?);
+                }
+            }
             Document::Table(table) => {
                 changed.push(Changed::Tables);
                 changed.push(Changed::Table(table.clone()));

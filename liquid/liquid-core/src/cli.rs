@@ -118,6 +118,13 @@ impl<'a> Call<'a> {
         }
         Ok(limit)
     }
+
+    pub(crate) fn cursor(&self, command: &str) -> Result<usize, Failure> {
+        self.text("cursor").map_or(Ok(0), |cursor| {
+            let unknown = |_| usage(format!("The cursor is not one from {command}."));
+            cursor.parse().map_err(unknown)
+        })
+    }
 }
 
 pub(crate) fn sorting(spec: &str) -> Result<(&str, bool), Failure> {
@@ -283,6 +290,10 @@ impl<S: Store> Workspace<S> {
             "pages" => self.pages_listed(call),
             "page read" => self.page_read(call),
             "page new" => self.page_new(call),
+            "comment list" => self.comments_listed(call),
+            "comment add" => self.comment_added(call),
+            "comment reply" => self.comment_answered(call),
+            "comment resolve" => self.comment_resolved(call),
             "code read" => self.code_read(call),
             "code set" => self.code_set(call),
             "tables" => self.tables_listed(call),

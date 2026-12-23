@@ -358,6 +358,7 @@ impl<S: Store> Workspace<S> {
             rows.iter()
                 .map(|row| removed(Found::Row, &row_key(table, row))),
         );
+        written.index.extend(self.uncommented_rows(table, &rows)?);
         self.table_deleted(table, &database, &mut written)?;
         self.grants_left(&[Target::Table(table.clone())], &mut written)?;
         let (touched, changed) =

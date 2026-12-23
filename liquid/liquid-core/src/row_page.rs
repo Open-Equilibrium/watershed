@@ -1,9 +1,8 @@
 use std::collections::{HashMap, HashSet};
 
 use automerge::legacy::{Key, ObjectId, OpId, OpType};
-use automerge::transaction::{CommitOptions, Transactable};
+use automerge::transaction::Transactable;
 use automerge::{ActorId, AutoCommit, ROOT};
-use sha2::{Digest, Sha256};
 
 use crate::model::{self, BLOCKS, TABLE, TABLES, VIEWS, WRITTEN};
 use crate::numbering;
@@ -20,8 +19,7 @@ const EXCERPT: usize = 200;
 pub(crate) const FIXED: &str = "This Page belongs to a row: it is named by the row's first field and moves, is protected and is deleted with it.";
 
 fn digest(table: &BlockId, row: &RowId) -> [u8; 16] {
-    let hash = Sha256::digest(format!("row-page/{table}/{row}"));
-    std::array::from_fn(|at| hash[at])
+    crate::id::digest(&format!("row-page/{table}/{row}"))
 }
 
 pub(crate) fn id_of(table: &BlockId, row: &RowId) -> PageId {
@@ -33,19 +31,23 @@ pub(crate) fn id_of(table: &BlockId, row: &RowId) -> PageId {
 }
 
 fn begin(device: &ActorId, table: &BlockId, row: &RowId) -> Result<Loaded, Error> {
-    let mut doc = model::document(&ActorId::from(&digest(table, row)[..]));
-    doc.put(ROOT, TABLE, table.as_str())?;
-    doc.put(ROOT, ROW, row.as_str())?;
-    model::create_maps(&mut doc, &[BLOCKS, VIEWS])?;
-    let options = CommitOptions::default().with_time(0);
-    let begun = doc
-        .commit_with(options)
-        .and_then(|hash| Some(doc.get_change_by_hash(&hash)?.bytes().into_owned()))
-        .ok_or(Error::NoChange)?;
-    Ok(Loaded {
-        begun: Some(begun),
-        ..Loaded::new(model::written_by(device, doc)?, 0)
+    Loaded::begin(device, digest(table, row), |doc| {
+        doc.put(ROOT, TABLE, table.as_str())?;
+        doc.put(ROOT, ROW, row.as_str())?;
+        model::create_maps(doc, &[BLOCKS, VIEWS])
     })
+}
+
+fn ever_added(doc: &mut AutoCommit) -> HashSet<RowId> {
+    let mut added = HashSet::new();
+    for change in doc.get_changes(&[]) {
+        for op in change.decode().operations {
+            if let (OpType::Make(_), Key::Map(key)) = (op.action, op.key) {
+                added.extend(RowId::parse(&key));
+            }
+        }
+    }
+    added
 }
 
 fn ever_written(doc: &mut AutoCommit) -> HashSet<RowId> {
@@ -473,22 +475,32 @@ impl<S: Store> Workspace<S> {
         Ok(rows.iter().map(|row| id_of(table, row)).collect())
     }
 
-    pub(crate) fn pages_of_gone_rows(&mut self, table: &BlockId) -> Result<Vec<PageId>, Error> {
-        let mut pages = self.all_row_pages(table)?;
+    pub(crate) fn documents_of_gone_rows(
+        &mut self,
+        table: &BlockId,
+    ) -> Result<Vec<Document>, Error> {
+        let pages = self.all_row_pages(table)?.into_iter().map(Document::Page);
+        let mut documents: Vec<Document> = pages.collect();
+        let added = match self.doc(&Document::Table(table.clone())) {
+            Ok(doc) => ever_added(doc),
+            Err(Error::NotFound) => HashSet::new(),
+            Err(error) => return Err(error),
+        };
+        let mut added: Vec<PageId> = added.iter().map(|row| id_of(table, row)).collect();
+        added.sort();
+        documents.extend(added.into_iter().map(Document::Comments));
         if self.table_name(table)?.is_some() {
-            let live: HashSet<PageId> = self
-                .table_index(table)?
-                .1
-                .row_ids()
-                .iter()
-                .map(|row| id_of(table, row))
-                .collect();
-            pages.retain(|page| !live.contains(page));
+            let rows = self.table_index(table)?.1.row_ids();
+            let live: HashSet<PageId> = rows.iter().map(|row| id_of(table, row)).collect();
+            documents.retain(|document| match document {
+                Document::Page(page) | Document::Comments(page) => !live.contains(page),
+                _ => true,
+            });
         }
         let mut kept = Vec::new();
-        for page in pages {
-            if !self.store.chunks(&Document::Page(page.clone()))?.is_empty() {
-                kept.push(page);
+        for document in documents {
+            if self.is_stored(&document)? {
+                kept.push(document);
             }
         }
         Ok(kept)

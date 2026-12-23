@@ -131,6 +131,7 @@ pub struct Row {
     pub computed: Vec<(FieldId, crate::Value)>,
     pub links: Vec<(FieldId, Vec<LinkedRow>)>,
     pub page: bool,
+    pub comments: usize,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

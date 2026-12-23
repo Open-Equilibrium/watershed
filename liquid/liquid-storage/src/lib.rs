@@ -666,9 +666,10 @@ impl Store for Sqlite {
         Ok(rows)
     }
 
-    fn text_entries(&mut self) -> Result<Vec<(String, Option<PageId>)>, Error> {
-        let sql = "SELECT id, page FROM search WHERE found = ?1";
-        collect(&self.connection, sql, [Found::Text.key()], |row| {
+    fn indexed_of(&mut self, found: Found) -> Result<Vec<(String, Option<PageId>)>, Error> {
+        let sql = "SELECT search_rows.id, search.page FROM search_rows
+                   JOIN search ON search.rowid = search_rows.row WHERE search_rows.found = ?1";
+        collect(&self.connection, sql, [found.key()], |row| {
             let page: Option<String> = row.get(1)?;
             Ok((row.get(0)?, page.as_deref().and_then(PageId::parse)))
         })

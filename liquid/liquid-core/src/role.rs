@@ -25,6 +25,7 @@ pub const MAX_ROLE_NAME: usize = 200;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Capability {
     Read,
+    Comment,
     Propose,
     Apply,
     Approve,
@@ -35,6 +36,7 @@ impl fmt::Display for Capability {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
             Self::Read => "Read",
+            Self::Comment => "Comment",
             Self::Propose => "Propose",
             Self::Apply => "Apply",
             Self::Approve => "Approve",
@@ -46,6 +48,8 @@ impl fmt::Display for Capability {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Allows {
     pub read: bool,
+    #[serde(default)]
+    pub comment: bool,
     pub propose: bool,
     pub apply: bool,
     pub approve: bool,
@@ -55,6 +59,7 @@ pub struct Allows {
 impl Allows {
     pub(crate) const ALL: Self = Self {
         read: true,
+        comment: true,
         propose: true,
         apply: true,
         approve: true,
@@ -64,6 +69,7 @@ impl Allows {
     fn with(self, other: Self) -> Self {
         Self {
             read: self.read || other.read,
+            comment: self.comment || other.comment,
             propose: self.propose || other.propose,
             apply: self.apply || other.apply,
             approve: self.approve || other.approve,
@@ -74,6 +80,7 @@ impl Allows {
     pub(crate) fn both(self, other: Self) -> Self {
         Self {
             read: self.read && other.read,
+            comment: self.comment && other.comment,
             propose: self.propose && other.propose,
             apply: self.apply && other.apply,
             approve: self.approve && other.approve,
@@ -84,6 +91,7 @@ impl Allows {
     pub fn allows(&self, capability: Capability) -> bool {
         match capability {
             Capability::Read => self.read,
+            Capability::Comment => self.comment,
             Capability::Propose => self.propose,
             Capability::Apply => self.apply,
             Capability::Approve => self.approve,
@@ -144,17 +152,24 @@ pub struct RoleSetup {
 pub enum Template {
     CanManage,
     CanEdit,
+    CanComment,
     CanView,
 }
 
 impl Template {
-    const ALL: [Self; 3] = [Self::CanManage, Self::CanEdit, Self::CanView];
+    const ALL: [Self; 4] = [
+        Self::CanManage,
+        Self::CanEdit,
+        Self::CanComment,
+        Self::CanView,
+    ];
 
     pub fn id(self) -> RoleId {
         RoleId::stored(match self {
             Self::CanManage => "00000000000000000000000000000001",
             Self::CanEdit => "00000000000000000000000000000002",
             Self::CanView => "00000000000000000000000000000003",
+            Self::CanComment => "00000000000000000000000000000004",
         })
     }
 
@@ -168,6 +183,7 @@ impl Template {
         let name = match self {
             Self::CanManage => "Can manage",
             Self::CanEdit => "Can edit",
+            Self::CanComment => "Can comment",
             Self::CanView => "Can view",
         };
         let allows = if self == Self::CanManage {
@@ -175,6 +191,7 @@ impl Template {
         } else {
             Allows {
                 read: true,
+                comment: self != Self::CanView,
                 apply: self == Self::CanEdit,
                 ..Allows::default()
             }

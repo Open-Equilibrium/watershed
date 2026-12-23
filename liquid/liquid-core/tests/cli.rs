@@ -4,7 +4,8 @@ mod common;
 
 use common::*;
 use liquid_core::{
-    Actor, AgentProfileId, FieldKind, Grant, Mutation, Place, Repository, Target, Template,
+    Actor, AgentProfileId, Created, FieldKind, Grant, Mutation, PageId, Place, Repository, Target,
+    Template,
 };
 use serde_json::{Value, json};
 
@@ -220,4 +221,129 @@ fn liq_names_a_row_by_its_id() {
     let left: Vec<_> = left.into_iter().map(|row| row.id).collect();
     assert_eq!(left, [first]);
     drop(page);
+}
+
+#[test]
+fn an_agent_that_can_comment_reads_answers_and_resolves_and_changes_nothing_else() {
+    let (mut w, area, page) = private_page("Trip");
+    let table = table_in_area(&mut w, &area, "Tickets");
+    let ticket = row(&mut w, &table);
+    let on = w.row_page(&table, &ticket).unwrap();
+    let ask = |page: &PageId, text: &str| Mutation::AddComment {
+        page: page.clone(),
+        text: text.into(),
+        answers: None,
+        id: None,
+    };
+    let Created::Comment(asked) = created(&mut w, ask(&on, "Which export?")) else {
+        panic!("a comment")
+    };
+    apply(&mut w, ask(&page, "Pack light")).unwrap();
+    let actor = scribe(&mut w, Template::CanComment);
+    let mut say = |command: &str, args: Value| w.cli(actor.clone(), command, args).map(|it| it.0);
+    let comment = asked.to_string();
+    let row = ticket.to_string();
+
+    let reply = json!({"comment": comment, "text": "The CSV one."});
+    let answer = say("comment reply", reply).unwrap();
+    let added = json!({"row": row, "text": "Fixed in 2.1"});
+    assert!(say("comment add", added).unwrap()["comment"].is_string());
+    let listed = say("comment list", json!({"row": row})).unwrap();
+    let read: Vec<(&Value, &Value, &Value, &Value)> = listed["comments"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|it| (&it["text"], &it["author"], &it["agent"], &it["answers"]))
+        .collect();
+    let by_agent = json!("scribe for benni");
+    assert_eq!(
+        read,
+        [
+            (
+                &json!("Which export?"),
+                &json!("benni"),
+                &json!(false),
+                &Value::Null
+            ),
+            (
+                &json!("The CSV one."),
+                &by_agent,
+                &json!(true),
+                &json!(comment)
+            ),
+            (
+                &json!("Fixed in 2.1"),
+                &by_agent,
+                &json!(true),
+                &Value::Null
+            ),
+        ]
+    );
+    assert_eq!(listed["comments"][1]["id"], answer["comment"]);
+    let rows = say("table rows", json!({"table": "Tickets"})).unwrap();
+    assert_eq!(rows["rows"][0]["comments"], 3);
+    let first = json!({"page": on.to_string(), "limit": 2});
+    let first = say("comment list", first).unwrap();
+    assert_eq!(
+        (&first["count"], &first["cursor"]),
+        (&json!(3), &json!("2"))
+    );
+    let rest = json!({"row": row, "limit": 2, "cursor": first["cursor"]});
+    let rest = say("comment list", rest).unwrap();
+    assert_eq!(rest["comments"][0]["text"], "Fixed in 2.1");
+    assert_eq!(rest["cursor"], Value::Null);
+
+    say("comment resolve", json!({"comment": answer["comment"]})).unwrap();
+    let open = say("comment list", json!({"row": row, "open": true})).unwrap();
+    assert_eq!(open["count"], 1);
+    for (command, args, code) in [
+        ("comment list", json!({}), "usage"),
+        ("comment list", json!({"row": row, "page": "Trip"}), "usage"),
+        ("comment list", json!({"row": row, "limit": 0}), "usage"),
+        ("comment list", json!({"row": "Nope"}), "not_found"),
+        ("comment add", json!({"page": "Trip"}), "usage"),
+        (
+            "comment add",
+            json!({"page": "Trip", "text": " "}),
+            "refused",
+        ),
+        (
+            "comment reply",
+            json!({"comment": row, "text": "Yes"}),
+            "not_found",
+        ),
+        ("row add", json!({"table": "Tickets"}), "denied"),
+        (
+            "page new",
+            json!({"title": "Mine", "under": "Trip"}),
+            "denied",
+        ),
+    ] {
+        let failure = say(command, args.clone()).unwrap_err();
+        assert_eq!(failure.code, code, "{command} {args}");
+    }
+
+    let on_trip = Grant {
+        target: Target::Page(page.clone()),
+        allows: READ,
+    };
+    let narrow = role(&mut w, vec![on_trip], Vec::new());
+    set_agent_role(&mut w, narrow);
+    let mut say = |command: &str, args: Value| w.cli(actor.clone(), command, args).map(|it| it.0);
+    let read = say("comment list", json!({"page": "Trip"})).unwrap();
+    assert_eq!(read["comments"][0]["text"], "Pack light");
+    let on_row = json!({"comment": comment, "text": "Yes"});
+    for (command, args, code) in [
+        (
+            "comment add",
+            json!({"page": "Trip", "text": "Yes"}),
+            "denied",
+        ),
+        ("comment list", json!({"row": row}), "not_found"),
+        ("comment reply", on_row, "not_found"),
+        ("comment resolve", json!({"comment": comment}), "not_found"),
+    ] {
+        let failure = say(command, args.clone()).unwrap_err();
+        assert_eq!(failure.code, code, "{command} {args}");
+    }
 }
