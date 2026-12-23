@@ -8,6 +8,7 @@ import '../controls.dart';
 import '../menu.dart';
 import '../owned_subtree.dart';
 import '../session/session_state.dart';
+import '../system_open.dart';
 import '../theme/icons.dart';
 import '../workspace/section/section_links.dart' show Links;
 
@@ -276,10 +277,6 @@ String _localDay(DateTime now) =>
     '${now.month.toString().padLeft(2, '0')}-'
     '${now.day.toString().padLeft(2, '0')}';
 
-@visibleForTesting
-Future<ProcessResult> Function(String program, List<String> arguments)
-runOpener = Process.run;
-
 Future<void> openInFileManager(SessionState state, String path) =>
     _openWithSystem(state, path);
 
@@ -312,9 +309,6 @@ bool _isLoopbackHttp(String url) {
       uri.scheme == 'http' &&
       const {'localhost', '127.0.0.1', '::1'}.contains(uri.host);
 }
-
-Future<ProcessResult> systemOpen(String target) =>
-    runOpener(Platform.isMacOS ? 'open' : 'xdg-open', [target]);
 
 Future<void> _openWithSystem(SessionState state, String target) async {
   try {

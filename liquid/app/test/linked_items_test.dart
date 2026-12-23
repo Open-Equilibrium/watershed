@@ -7,8 +7,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/linked_pull_request_order.dart';
 import 'package:liquid/src/agent/pull_request_tab.dart';
-import 'package:liquid/src/agent/session_menus.dart' show runOpener;
 import 'package:liquid/src/rust/api/git.dart';
+import 'package:liquid/src/system_open.dart';
 
 import 'chat_kit.dart';
 import 'fake_backend.dart';

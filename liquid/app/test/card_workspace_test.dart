@@ -5,9 +5,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'dart:io';
 
 import 'package:liquid/src/agent/session_card_settings.dart';
-import 'package:liquid/src/agent/session_menus.dart' show runOpener;
 import 'package:liquid/src/rust/api/files.dart';
 import 'package:liquid/src/menu.dart';
+import 'package:liquid/src/system_open.dart';
 
 import 'card_harness.dart';
 import 'fake_backend.dart';

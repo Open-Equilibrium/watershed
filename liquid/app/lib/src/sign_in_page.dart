@@ -4,10 +4,10 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import 'agent/session_menus.dart' show systemOpen;
 import 'controls.dart';
 import 'copied.dart';
 import 'link_address.dart';
+import 'system_open.dart';
 import 'theme/tokens.g.dart';
 
 const unsafeSignInLink =
