@@ -16,6 +16,7 @@ import 'explorer.dart' show untitled;
 import 'formula_field.dart';
 import 'formula_references.dart';
 import 'formula_text.dart';
+import 'kept_read.dart';
 import 'media_block.dart';
 import 'page_block.dart';
 import 'page_views.dart';
@@ -74,6 +75,7 @@ class SectionBlockState extends State<SectionBlock>
   int _reads = 0;
 
   BlockWatch? _changes;
+  KeptRead<BridgeParagraph>? _kept;
 
   final _menu = OverlayPortalController();
   final _formulaCard = OverlayPortalController();
@@ -118,6 +120,10 @@ class SectionBlockState extends State<SectionBlock>
   void _follow(String block) {
     _block = block;
     _changes?.dispose();
+    _kept = KeptRead(
+      _state.workspace.sectionReader(page: _page, block: block),
+      (part) => part.paragraphs,
+    );
     _changes = BlockWatch(widget.views, block, _read, _report);
     unawaited(_read());
   }
@@ -125,6 +131,7 @@ class SectionBlockState extends State<SectionBlock>
   @override
   void dispose() {
     _changes?.dispose();
+    _kept?.dispose();
     widget.views.caret.removeListener(_takeCaret);
     widget.views.state.pendingPlacementsDropped.removeListener(_forgetPending);
     widget.views.ready.removeListener(_readied);
@@ -168,20 +175,19 @@ class SectionBlockState extends State<SectionBlock>
     if (block == null || _writing != null) return;
     final read = ++_reads;
     final sent = widget.views.sent(block);
-    final BridgeAnswer answer;
+    final List<BridgeParagraph> stored;
     try {
-      answer = await _state.read(
-        query(BridgeQueryKind.section, page: _page, block: block),
-      );
+      stored = await _kept!();
+      _state.readSucceeded();
     } on Object catch (error) {
       _report(error);
       return;
     }
     if (!mounted || read != _reads || !_idle) return;
     if (sent != widget.views.sent(block)) return;
-    if (answer.section.isEmpty) return;
+    if (stored.isEmpty) return;
     _chain = EditChain();
-    model.adopt(answer.section);
+    model.adopt(stored);
     if (!_loaded) setState(() => _loaded = true);
     _loads.value++;
   }

@@ -20,6 +20,7 @@ mod markdown;
 mod opening;
 mod private_text;
 mod reach;
+mod reader;
 mod record;
 mod row_pages;
 mod scheduled_tasks;
