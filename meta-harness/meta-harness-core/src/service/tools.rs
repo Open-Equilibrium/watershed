@@ -49,8 +49,9 @@ pub(crate) async fn inherited(
         if let Some(bound) = thread_sets::bound(&db, &parent)? {
             return thread_sets::inherit(&db, thread, &bound);
         }
-        if thread_sets::copy_limits(&db, &parent, thread)? {
-            return Ok(None);
+        if let Some(limits) = thread_sets::earlier(&db, &parent)? {
+            let new = thread_sets::copy_limits(&db, &parent, thread)?;
+            return Ok(new.then_some(limits));
         }
         from = parent;
     }

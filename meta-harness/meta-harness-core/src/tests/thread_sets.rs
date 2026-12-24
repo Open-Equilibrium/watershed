@@ -513,6 +513,7 @@ async fn a_move_refused_while_the_sets_are_read_reaches_no_thread() {
         threads.settle(&client, &store).await.unwrap();
         assert_eq!(pushed(&fake), [], "refused before read {before}");
         if reads.load(Ordering::SeqCst) <= before {
+            assert!(before > 0, "no refusal came");
             break;
         }
     }
@@ -528,19 +529,66 @@ async fn a_sub_agent_of_an_arriving_thread_gets_its_limits_but_no_set() {
     let (_dir, store) = opened();
     apply(&store, &sets(None, &[("hiring", &[], &["wiki"])]));
     let client = fake.client().await;
-    for limited in [&[][..], &["wiki"]] {
-        bring(&store, &north().workspace, Some("hiring"), limited);
-        for _ in 0..2 {
-            let made = inherited(&client, &store, "copy-of-moved", crate::util::TIMEOUT);
-            assert_eq!(made.await, Ok(None), "{limited:?}");
+    let child = "copy-of-moved";
+    let north = north().workspace;
+    for (workspace, limited) in [
+        (&*north, &[][..]),
+        (&*north, &["wiki"]),
+        ("elsewhere", &["wiki"]),
+    ] {
+        bring(&store, workspace, Some("hiring"), limited);
+        for first in [true, false] {
+            let made = inherited(&client, &store, child, crate::util::TIMEOUT).await;
+            let told = made.unwrap().is_some();
+            assert_eq!(
+                told,
+                first && !limited.is_empty(),
+                "{workspace} {limited:?}"
+            );
         }
-        let earlier = store.rebind("copy-of-moved", |_, earlier| Ok(earlier.cloned()));
-        let limits = earlier
-            .unwrap()
-            .is_some_and(|bound| !bound.ceilings.is_empty());
-        assert_eq!(limits, !limited.is_empty());
-        thread_sets::forget(&store.db(), "copy-of-moved").unwrap();
+        let sql = "SELECT EXISTS
+             (SELECT 1 FROM thread_set WHERE thread = ?1 AND set_id IS NOT NULL)";
+        let read = store.db().query_row(sql, [child], |row| row.get(0));
+        let with_set: bool = read.unwrap();
+        assert!(!with_set, "{workspace} {limited:?}");
+        let choice = SetChoice::Id("hiring".to_owned());
+        let bound = store.rebind(child, |offered, earlier| {
+            assert_eq!(earlier.is_some(), !limited.is_empty());
+            Ok(offered.switched(earlier, &choice, ToolChanges::default(), &BTreeMap::new()))
+        });
+        let tools = store.offered().unwrap().tools(&bound.unwrap().unwrap());
+        assert_eq!(tools.servers.contains_key("wiki"), workspace == north);
+        thread_sets::forget(&store.db(), child).unwrap();
     }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_limit_a_sub_agent_takes_from_its_maker_reaches_t3_at_once() {
+    let own = json!({"mcpServers": {"mail": true, "wiki": true}});
+    let fake = Fake::start({
+        let maker = row("moved", own.clone(), json!("run-1"));
+        move |tag, asked, id| match tag {
+            SHELL => vec![chunk(id, vec![listed(vec![maker.clone()])])],
+            MADE => vec![chunk(id, vec![made_by(&asked["threadId"])])],
+            _ => vec![ok(id, json!({}))],
+        }
+    })
+    .await;
+    let mut hiring = sets(None, &[("hiring", &[], &["mail", "wiki"])]);
+    hiring.sets[0].tools = [("mail".to_owned(), ToolChoice::ReadOnly)].into();
+    let following = Following::start(&fake, &[], Some(hiring)).await;
+    fake.received(SHELL, 1).await;
+    bring(
+        &following.store,
+        &north().workspace,
+        Some("hiring"),
+        &["wiki"],
+    );
+    following.tools.wake();
+    fake.push(SHELL, vec![updated(row("copy-of-moved", own, Value::Null))]);
+    fake.received(COMMAND, 1).await;
+    let left = json!({"mail": true, "mail#unknown": true});
+    assert_eq!(pushed(&fake), [("copy-of-moved".to_owned(), left)]);
 }
 
 fn made_by(thread: &Value) -> Value {

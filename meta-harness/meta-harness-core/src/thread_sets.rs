@@ -664,7 +664,7 @@ pub(crate) fn copy_limits(db: &Connection, from: &str, to: &str) -> Result<bool,
         [to, &text_of(&limits)],
     )
     .map_err(failed)
-    .map(|_| true)
+    .map(|stored| stored > 0)
 }
 
 pub(crate) fn arrive(
