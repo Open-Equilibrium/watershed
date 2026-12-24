@@ -36,6 +36,7 @@ class const CssView({
   super.key,
   required final AppView app,
   final double? height,
+  final bool full = false,
 }) extends StatefulWidget {
   @override
   State<CssView> createState() => CssViewState();
@@ -129,6 +130,7 @@ class CssViewState()
   @override
   void initState() {
     super.initState();
+    scene.full = widget.full;
     widget.app
       ..onFrame = ((frame) => _guarded(() => _framed(frame)))
       ..addListener(_listened);
@@ -154,7 +156,10 @@ class CssViewState()
     final media = MediaQuery.of(context);
     final ws = context.ws;
     _window = media.size.height;
-    WidgetsBinding.instance.addPostFrameCallback((_) => _resized());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _resized();
+      _look();
+    });
     _around = {
       'dark': Theme.of(context).brightness == .dark,
       'reduced': media.disableAnimations,
@@ -414,7 +419,11 @@ class CssViewState()
         visible = rect.overlaps(window);
         final view = window.shift(-rect.topLeft);
         elements.window = view.topLeft * scene.scale & view.size * scene.scale;
-        scene.from = view.top * scene.scale;
+        scene.look(
+          view.top * scene.scale,
+          view.bottom * scene.scale,
+          _window * scene.scale,
+        );
       }
     }
     _inView = visible;
