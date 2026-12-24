@@ -90,6 +90,44 @@ void main() {
     },
   );
 
+  testWidgets('a menu too tall for the room below its button moves up and '
+      'scrolls', (tester) async {
+    var room = 200.0;
+    late StateSetter change;
+    await pumpApp(
+      tester,
+      Scaffold(
+        body: Align(
+          alignment: .bottomLeft,
+          child: StatefulBuilder(
+            builder: (context, setState) {
+              change = setState;
+              return AnchoredMenu(
+                menu: (_) => Menu(
+                  width: 200,
+                  entries: [
+                    for (var row = 0; row * 32 < room; row++)
+                      MenuRow(label: 'Row $row', onTap: () {}),
+                  ],
+                ),
+                child: const SizedBox(width: 80, height: 32),
+              );
+            },
+          ),
+        ),
+      ),
+    );
+    final window = tester.view.physicalSize.height;
+    final menu = find.byType(Menu);
+    final scale = tester.view.devicePixelRatio;
+    expect(tester.getRect(menu).bottom, lessThanOrEqualTo(window / scale));
+    expect(tester.getRect(menu).height, greaterThan(200));
+    change(() => room = 4000);
+    await tester.pumpAndSettle();
+    expect(tester.getRect(menu).top, greaterThanOrEqualTo(0));
+    expect(tester.getRect(menu).bottom, lessThanOrEqualTo(window / scale));
+  });
+
   testWidgets(
     'a submenu opens with →, its rows take ↓ and Enter, and ← returns '
     'to its row',

@@ -15,9 +15,9 @@ use crate::{
     AutomationSetup, AutomationStep, BlockId, Cell, CellInput, Changed, Created, Document,
     EntryQuery, Error, FieldId, FieldKind, FieldMove, Fill, Filter, KeptKind, MAX_FAILURES,
     MarkState, Match, MemoryStore, ModelPick, Mutation, NewThread, Operation, OptionId, Origin,
-    OutsideState, PageId, Permission, PersonId, Place, Regroup, Request, Row, RowId, RowQuery,
-    StartFor, StartState, Step, Store, Task, Template, ThreadPermissions, Trigger, Unsure,
-    ValueChange, Work, Workspace, Write,
+    OutsideState, PageId, Permission, PersonId, Place, Regroup, Request, Row, RowChange, RowId,
+    RowQuery, StartFor, StartState, Step, Store, TableChange, Task, Template, ThreadPermissions,
+    Trigger, Unsure, ValueChange, Work, Workspace, Write,
 };
 
 const ROUNDS: u64 = 4;
@@ -885,6 +885,18 @@ impl Shop {
         self.quietly(add).map(drop)
     }
 
+    fn cells_set(&mut self, row: RowId, cells: Vec<(FieldId, Cell)>) -> Mutation {
+        let block = self.table.clone();
+        if self.dice.roll(2) == 0 {
+            return Mutation::SetCells { block, row, cells };
+        }
+        let tables = vec![TableChange {
+            rows: vec![RowChange::of(row, cells)],
+            ..TableChange::of(block)
+        }];
+        Mutation::ChangeTables { tables }
+    }
+
     fn write(&mut self) -> Result<(), Error> {
         let Some(row) = self.row() else {
             return Ok(());
@@ -910,12 +922,7 @@ impl Shop {
                 return self.sort(&row, by_agent);
             }
         };
-        let set = Mutation::SetCell {
-            block: self.table.clone(),
-            row,
-            field: field.clone(),
-            value,
-        };
+        let set = self.cells_set(row, vec![(field.clone(), value)]);
         let by_agent = field == self.name && self.dice.roll(3) == 0;
         let written = match by_agent {
             true => self.apply(self.agent.clone(), Origin::Cli, set),
@@ -982,12 +989,12 @@ impl Shop {
                 known.insert(spot, Held::by(cell.clone(), by));
             }
             let cells = vec![(field, cell)];
-            match by_agent {
+            match by_agent && self.dice.roll(2) == 0 {
                 true => Mutation::SetRows {
                     block,
                     sets: vec![(vec![row], cells)],
                 },
-                false => Mutation::SetCells { block, row, cells },
+                false => self.cells_set(row, cells),
             }
         } else {
             let field = self.labels.clone();
@@ -1020,11 +1027,7 @@ impl Shop {
         let mut known = self.known.clone();
         let cell = self.stored_as(value);
         known.insert(spot.clone(), Held::by(cell.clone(), By::Person));
-        let set = Mutation::SetCells {
-            block: self.table.clone(),
-            row: spot.0.clone(),
-            cells: vec![(spot.1.clone(), cell)],
-        };
+        let set = self.cells_set(spot.0.clone(), vec![(spot.1.clone(), cell)]);
         self.chosen(set, known, (Some(spot), false))
     }
 

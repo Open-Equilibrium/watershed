@@ -66,6 +66,9 @@ abstract final class LucideIcons() {
   static const messageSquarePlus = IconData(0xe40c, fontFamily: _family);
   static const layoutGrid = IconData(0xe0ff, fontFamily: _family);
   static const filePlus = IconData(0xe0c9, fontFamily: _family);
+  static const clipboardPaste = IconData(0xe3e8, fontFamily: _family);
+  static const arrowDownToLine = IconData(0xe455, fontFamily: _family);
+  static const columns3 = IconData(0xe099, fontFamily: _family);
   static const clipboardCopy = IconData(0xe225, fontFamily: _family);
   static const text = IconData(0xe185, fontFamily: _family);
   static const barcode = IconData(0xe533, fontFamily: _family);

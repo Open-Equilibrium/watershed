@@ -117,7 +117,6 @@ pub enum BridgeMutationKind {
     SetCell,
     ChangeValues,
     LinkRow,
-    SetFirstCell,
     CreateAutomation,
     SetAutomation,
     SetAutomationOn,

@@ -31,6 +31,7 @@ class const JoinedColumnMenu({
   required final ValueChanged<bool> onSort,
   required final VoidCallback onFields,
   required final VoidCallback onHide,
+  required final VoidCallback onSelect,
   required final VoidCallback onOwnName,
 }) extends StatefulWidget {
   @override
@@ -132,6 +133,11 @@ class _JoinedColumnMenuState() extends State<JoinedColumnMenu> {
           onTap: () => widget.onSort(true),
         ),
         const MenuDivider(),
+        MenuRow(
+          icon: LucideIcons.columns3,
+          label: 'Select column',
+          onTap: widget.onSelect,
+        ),
         MenuRow(
           icon: LucideIcons.layoutList,
           label: 'Fields and values…',

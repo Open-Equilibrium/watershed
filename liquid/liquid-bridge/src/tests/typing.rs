@@ -44,6 +44,16 @@ fn typed_action(action: &Action) -> bool {
     matches!(action.operation, Operation::Mutation(_)) && text.contains("EditSection")
 }
 
+pub(super) fn each_ends_typing(space: &Space, calls: &[(&str, &dyn Fn())]) {
+    for (name, call) in calls {
+        let (before, text) = (typed_actions(space), open_typing(space));
+        call();
+        assert!(!is_open(space), "{name}");
+        assert!(typed_actions(space) > before, "{name}");
+        assert_eq!(space.text(&space.block), [text], "{name}");
+    }
+}
+
 fn stored_actions(workspace: &LiquidWorkspace) -> usize {
     let history = locked(&workspace.inner)
         .workspace
@@ -237,17 +247,7 @@ fn a_call_ends_typing_first_and_the_typed_section_reads_beside_it() {
             space.make(mutation!(DeletePage, page = &template));
         }),
     ];
-    ends_typing(&space, &calls);
-}
-
-fn ends_typing(space: &Space, calls: &[(&str, &dyn Fn())]) {
-    for (name, call) in calls {
-        let (before, text) = (typed_actions(space), open_typing(space));
-        call();
-        assert!(!is_open(space), "{name}");
-        assert!(typed_actions(space) > before, "{name}");
-        assert_eq!(space.text(&space.block), [text], "{name}");
-    }
+    each_ends_typing(&space, &calls);
 }
 
 fn open_typing(space: &Space) -> String {
@@ -287,7 +287,7 @@ fn every_call_for_the_local_model_ends_typing_first() {
         let reverted = d.space.revert(run.take()).unwrap();
         assert!(reverted.action.is_some());
     };
-    ends_typing(
+    each_ends_typing(
         &d.space,
         &[
             ("waiting", &|| assert_eq!(d.space.asks().unwrap().len(), 1)),

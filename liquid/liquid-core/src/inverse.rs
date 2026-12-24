@@ -832,7 +832,8 @@ impl Inverse {
                 Ok(false) => continue,
                 Err(open) => return Ok(Err(open)),
             }
-            if found.made && (placed(doc, document, &found.path) || concealed(doc, &found.path)) {
+            if found.made && (placed(doc, document, &found.path) || concealed(current, &found.path))
+            {
                 continue;
             }
             if sets_removed_line(doc, found, &here) {
@@ -846,7 +847,9 @@ impl Inverse {
                     continue;
                 }
                 let made = shown(since, (id, &found.path), key);
-                let was = shown(then, (id, &found.path), key);
+                let was = (!found.made)
+                    .then(|| shown(then, (id, &found.path), key))
+                    .flatten();
                 if !found.made && was == made {
                     continue;
                 }
@@ -993,11 +996,9 @@ fn sets_removed_line(doc: &AutoCommit, found: &Touched, here: &ObjId) -> bool {
         && held(doc, here, model::DELETED, None) == Some(HIDDEN)
 }
 
-fn concealed(doc: &AutoCommit, path: &[Step]) -> bool {
-    let within = (1..=path.len()).filter_map(|end| by_keys(doc, &path[..end], None));
-    within
-        .into_iter()
-        .any(|map| held(doc, &map, model::DELETED, None) == Some(Held::Scalar(true.into())))
+fn concealed(now: &Moment, path: &[Step]) -> bool {
+    let mut within = (1..=path.len()).filter_map(|end| now.at(&path[..end]));
+    within.any(|map| now.held(&map, model::DELETED) == Some(HIDDEN))
 }
 
 fn placed(doc: &AutoCommit, document: &Document, path: &[Step]) -> bool {
