@@ -280,6 +280,8 @@ abstract class AgentHost implements RustOpaqueInterface {
 
   Future<void> noticesStop();
 
+  String? pairing();
+
   Future<void> probe();
 
   Future<AgentProject> project({required String root});
@@ -498,6 +500,7 @@ abstract class AgentProject implements RustOpaqueInterface {
     required List<BridgeThreadReference> threads,
     required BridgeSetChoice choice,
     required BridgeToolChanges changes,
+    required bool passesCalls,
   });
 
   Future<AgentSession> startBuiltIn({

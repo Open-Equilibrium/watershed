@@ -19,6 +19,7 @@ pub const MAX_IMPORT_IMAGES: u64 = 1 << 30;
 pub const MAX_RESPONSE_BYTES: usize = 8 * 1024 * 1024;
 pub const MAX_CLIENTS: usize = 4;
 pub const CLIENT_WAIT: Duration = Duration::from_secs(10);
+pub const LONGEST_ANSWER: Duration = Duration::from_secs(10 * 60);
 pub const RENDER_WAIT: Duration = Duration::from_secs(60);
 pub const MAX_RENDER_STEPS: usize = 50;
 pub const MAX_RENDER_FILES: usize = 20;
