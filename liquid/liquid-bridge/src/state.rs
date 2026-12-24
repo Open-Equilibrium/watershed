@@ -132,10 +132,15 @@ impl Inner {
         ended.map(drop)
     }
 
-    pub(crate) fn settle<T: Settles>(&mut self, outcome: Result<T, Error>) -> Result<T, Error> {
+    pub(crate) fn said<T>(&mut self, outcome: Result<T, Error>) -> Result<T, Error> {
         if self.workspace.typing_held() == outcome.as_ref().err() {
             self.workspace.tell_held();
         }
+        outcome
+    }
+
+    pub(crate) fn settle<T: Settles>(&mut self, outcome: Result<T, Error>) -> Result<T, Error> {
+        let outcome = self.said(outcome);
         self.announce_typing();
         if let Ok(done) = &outcome {
             self.notify(&done.changes());
@@ -283,7 +288,8 @@ impl LiquidWorkspace {
         change: impl FnOnce(&mut Workspace<Replica>) -> Result<T, Error>,
     ) -> Result<T, String> {
         let mut inner = self.writable().map_err(message)?;
-        let changed = change(&mut inner.workspace).map_err(message)?;
+        let changed = change(&mut inner.workspace);
+        let changed = inner.said(changed).map_err(message)?;
         inner.notify(&[Changed::Starts]);
         Ok(changed)
     }

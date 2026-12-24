@@ -1,7 +1,7 @@
 const NONE = new Array(24).fill(0);
 const SIZES = ["offsetLeft", "offsetTop", "offsetWidth", "offsetHeight", "clientLeft", "clientTop", "clientWidth", "clientHeight"];
 const INNER = 8;
-const [SCROLL_X, SCROLL_Y, SCROLL_WIDTH, SCROLL_HEIGHT, CONTENT, SEEN] = [12, 13, 14, 15, 16, 20];
+const [SCROLL_X, SCROLL_Y, SCROLL_WIDTH, SCROLL_HEIGHT, CONTENT, SEEN, TEXT_HIGH, ROWS_HIGH] = [12, 13, 14, 15, 16, 20, 24, 25];
 const PICKED = new Set(["checkbox", "radio", "select-one", "select-multiple", "file"]);
 const SMOOTH = { smooth: true, auto: null, instant: false };
 
@@ -37,10 +37,22 @@ function scroll(node, left, top, smooth) {
   ask(node, "scroll", x, y, smooth);
 }
 
+const heightOf = (node) => wornAt(node, "height");
+
+function tallOf(node) {
+  const box = boxOf(node);
+  const height = heightOf(node);
+  if (box[TEXT_HIGH] === undefined || height === node.tall) return box[SCROLL_HEIGHT];
+  return Math.max(box[TEXT_HIGH], height === "" || height === "auto" ? box[ROWS_HIGH] : Number.parseFloat(height) || 0);
+}
+
 function laid(boxes) {
   const known = new Map(boxes.map(([id, ...box]) => [id, box.length > 0 ? box : null]));
   if (known.size === 0) return;
-  for (const node of view.order) if (known.has(node.id)) node.box = known.get(node.id);
+  for (const node of view.order) if (known.has(node.id)) {
+    node.box = known.get(node.id);
+    if (node.type === "textarea") node.tall = heightOf(node);
+  }
   view.look = view.observers.size > 0;
   const [x, y, wide, tall] = known.get(0) ?? [page.x, page.y, page.wide, page.tall];
   Object.assign(page, { wide, tall });
@@ -53,14 +65,20 @@ function notify() {
 }
 
 function sized(node, side, size) {
-  if (node.type !== "canvas" || node.id >= 0) throw new Error("write width and height on the element, for example <canvas width={size}>");
-  node.props[side] = size;
+  if (node.type !== "canvas") throw new Error("write width and height on the element; only a <canvas> takes them from code");
+  const value = Math.trunc(Number(size)) || 0;
+  if (node.id < 0) node.props[side] = value;
+  else if (sideOf(node, side) !== value) {
+    (node.sides ??= {})[side] = { value, base: node.props[side] };
+    if (node.out) node.out.props[side] = value;
+    view.stale = view.told = true;
+  }
   const [width, height] = sizeOf(node);
   if (node.pen) {
     Object.assign(node.pen, { width, height });
     node.pen.reset();
   }
-  weigh(node);
+  if (node.entry) weigh(node);
 }
 
 class AppElement {
@@ -84,9 +102,16 @@ class AppElement {
   set style(_) { throw new Error("set each property, for example element.style.color, or use the prop style"); }
   get parentElement() { return this.#node.host ? handle(this.#node.host) : null; }
   getAttribute(name) {
-    const value = this.#node.props[{ class: "className", for: "htmlFor", tabindex: "tabIndex" }[name] ?? name];
-    return value === undefined || value === null || typeof value === "function" ? null : `${value}`;
+    return attributeOf(this.#node, this.#node.props, name);
   }
+  matches(selector) { return meets(this.#node, selectorOf(`${selector}`), this.#node); }
+  closest(selector) {
+    const all = sought(selector);
+    for (let up = this.#node; up; up = up.host) if (meets(up, all, this.#node)) return handle(up);
+    return null;
+  }
+  querySelector(selector) { return this.querySelectorAll(selector)[0] ?? null; }
+  querySelectorAll(selector) { return found(selector, this.#node).map(handle); }
   contains(other) {
     return other ? inside(nodeOf(other), this.#node) : false;
   }
@@ -95,8 +120,8 @@ class AppElement {
   set scrollLeft(left) { scroll(this.#node, left, null, false); }
   get scrollTop() { return boxOf(this.#node)[SCROLL_Y]; }
   set scrollTop(top) { scroll(this.#node, null, top, false); }
-  get scrollWidth() { return boxOf(this.#node)[SCROLL_WIDTH]; }
-  get scrollHeight() { return boxOf(this.#node)[SCROLL_HEIGHT]; }
+  get scrollWidth() { return Math.round(boxOf(this.#node)[SCROLL_WIDTH]); }
+  get scrollHeight() { return Math.round(tallOf(this.#node)); }
   scrollTo(to, top) {
     if (typeof to === "object" && to !== null) scroll(this.#node, to.left ?? null, to.top ?? null, smoothly(to.behavior));
     else scroll(this.#node, to, top ?? null, false);
@@ -144,8 +169,8 @@ SIZES.forEach((name, at) => Object.defineProperty(AppElement.prototype, name, {
   get() { return Math.round(boxOf(AppElement.node(this))[at + 4]); },
 }));
 const ABSENT = {
-  classList: "use className", innerHTML: "write the elements as TSX", closest: "use event.currentTarget, or data- attributes", matches: "compare id, className or dataset",
-  querySelector: "give the element its own ref", querySelectorAll: "give each element its own ref", children: "give each element its own ref",
+  classList: "use className", innerHTML: "write the elements as TSX",
+  children: "give each element its own ref",
   appendChild: "render the element", animate: "use @keyframes or transition",
   submit: "use requestSubmit()",
   toDataURL: "Apps cannot read pixels", toBlob: "Apps cannot read pixels",
@@ -215,9 +240,11 @@ function margins(given) {
   return { top, right, bottom, left, none: sides.every(([, size = 0]) => Number(size) === 0) };
 }
 
+const near = (side, whole) => Math.abs(side - whole) < 1 / 64 ? whole : side;
+
 function shared([x, y, width, height], [left, top, wide, tall]) {
   const [fromX, fromY] = [Math.max(x, left), Math.max(y, top)];
-  const size = [Math.min(x + width, left + wide) - fromX, Math.min(y + height, top + tall) - fromY];
+  const size = [Math.min(x + width, left + wide) - fromX, Math.min(y + height, top + tall) - fromY].map((side) => near(side, 0));
   return size.some((side) => side < 0) ? [0, 0, -1, -1] : [fromX, fromY, ...size];
 }
 
@@ -241,12 +268,14 @@ globalThis.IntersectionObserver = class IntersectionObserver extends Observer {
     return shared(box, [x - left(width), y - top(height), width + left(width) + right(width), height + top(height) + bottom(height)]);
   }
   changed(box) {
-    const seen = this.#seen(box);
-    const isIntersecting = seen[2] >= 0;
+    const [x, y, wide, tall] = this.#seen(box);
+    const seen = [x, y, near(wide, box[2]), near(tall, box[3])];
+    const touches = seen[2] >= 0;
     const area = box[2] * box[3];
-    const ratio = !isIntersecting ? 0 : area > 0 ? Math.min(1, seen[2] * seen[3] / area) : 1;
-    const passed = this.#steps.filter((step) => ratio >= step).length;
-    const intersectionRect = onPage(isIntersecting ? seen : NONE);
-    return { state: `${isIntersecting} ${isIntersecting ? passed : 0}`, entry: { isIntersecting, intersectionRatio: ratio, boundingClientRect: onPage(box), intersectionRect } };
+    const ratio = !touches ? 0 : area > 0 ? Math.min(1, seen[2] * seen[3] / area) : 1;
+    const passed = touches ? this.#steps.filter((step) => ratio >= step).length : 0;
+    const isIntersecting = passed > 0;
+    const intersectionRect = onPage(touches ? seen : NONE);
+    return { state: passed, entry: { isIntersecting, intersectionRatio: ratio, boundingClientRect: onPage(box), intersectionRect } };
   }
 };

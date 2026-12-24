@@ -3,7 +3,7 @@ use std::sync::{Arc, Mutex};
 
 use liquid_app_runtime::SentTree;
 use liquid_core::{
-    AgentProfileId, AppCall, Applied, BlockId, Error, Mutation, Origin, PageId, Permission,
+    AgentProfileId, AppCall, Applied, BlockId, Error, LocalModel, Mutation, Origin, PageId, Permission,
     ProposalId,
 };
 use serde_json::{Value, json};
@@ -16,12 +16,15 @@ use crate::given::given;
 use crate::keys::REPLICA_KEYS;
 use crate::message::message;
 use crate::mirror::Mirror;
+use crate::pieces::Pieces;
 use crate::state::Inner;
 use crate::stream::attach_results;
 use crate::threads;
 
 use super::automation::BridgeRan;
 use super::chart::BridgeZoneOffset;
+use super::hosts::computer_name;
+use super::local_model::built_in_model;
 use super::workspace::{
     BridgeAnswer, BridgeAppFonts, BridgeAppPicture, BridgeAppView, BridgeApplied, BridgeChange,
     BridgeMutation, BridgeMutationKind, BridgeQuery, BridgeQueryKind, BridgeResource,
@@ -36,6 +39,8 @@ pub struct LiquidWorkspace {
     pub(crate) liq_notice: Option<String>,
     pub(crate) registry: Option<PathBuf>,
     pub(crate) owns_threads: bool,
+    pub(crate) model: Option<Arc<dyn LocalModel>>,
+    pub(crate) pieces: Pieces,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -62,6 +67,9 @@ impl LiquidWorkspace {
         let mut workspace = Self::open_with(dir, &REPLICA_KEYS)?;
         workspace.serve_or_note(liquid_channel::socket_path());
         workspace.point_liq();
+        if let Some(model) = built_in_model() {
+            workspace.attach_model(model, &computer_name());
+        }
         Ok(workspace)
     }
 

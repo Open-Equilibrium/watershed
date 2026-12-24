@@ -65,7 +65,8 @@ export interface AppElement {
   readonly offsetLeft: number; readonly offsetTop: number; readonly offsetWidth: number; readonly offsetHeight: number;
   readonly clientLeft: number; readonly clientTop: number; readonly clientWidth: number; readonly clientHeight: number;
   readonly scrollWidth: number; readonly scrollHeight: number; scrollLeft: number; scrollTop: number;
-  getAttribute(name: string): string | null; contains(other: AppElement | null): boolean; getBoundingClientRect(): AppRect;
+  getAttribute(name: string): string | null; matches(selector: string): boolean; closest(selector: string): AppElement | null;
+  querySelector(selector: string): AppElement | null; querySelectorAll(selector: string): AppElement[]; contains(other: AppElement | null): boolean; getBoundingClientRect(): AppRect;
   scrollTo(to: ScrollTo): void; scrollTo(left: number, top: number): void; scrollBy(by: ScrollTo): void; scrollBy(left: number, top: number): void;
   scrollIntoView(how?: boolean | { block?: Edge; inline?: Edge; behavior?: "auto" | "instant" | "smooth" }): void;
   value: string; checked: boolean; indeterminate: boolean; valueAsNumber: number; readonly valueAsDate: Date | null; readonly defaultValue: string;
@@ -131,7 +132,7 @@ declare global {
   const window: AppWindow;
   const document: Pick<AppWindow, "addEventListener" | "removeEventListener"> & {
     readonly documentElement: Readonly<Pick<AppElement, "clientWidth" | "clientHeight" | "scrollLeft" | "scrollTop" | "scrollWidth" | "scrollHeight">>;
-    getElementById(id: string): AppElement | null;
+    getElementById(id: string): AppElement | null; querySelector(selector: string): AppElement | null; querySelectorAll(selector: string): AppElement[];
     createElement(tag: "canvas"): AppElement;
   };
   class ImageData {

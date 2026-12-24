@@ -563,7 +563,21 @@ final class _Run(final _Builder builder, final Box box) {
     pieces.add(.spot(made));
   }
 
+  void _close() {
+    final at = pieces.lastIndexWhere((piece) => piece.fills);
+    if (at < 0) return;
+    final Piece(:text, :host, :atomic) = pieces[at];
+    if (atomic || host.tag == markerTag || !text.endsWith(' ')) return;
+    final wrap = host.base.str('white-space', 'normal');
+    if (wrap == 'pre' || wrap == 'pre-wrap') return;
+    pieces[at] = .closing(pieces[at]);
+    if (_leads[at] case final lead?) {
+      _leads[at] = lead.substring(0, lead.length - 1);
+    }
+  }
+
   void end() {
+    _close();
     final (list, held, leads) = (pieces, inlines, {..._leads});
     _leads.clear();
     pieces = [];

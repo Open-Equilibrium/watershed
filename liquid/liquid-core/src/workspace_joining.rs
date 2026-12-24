@@ -16,6 +16,8 @@ use crate::{
     Place, RowId, RowQuery, TabSetup, View, ViewId, ViewRow, Workspace, values,
 };
 
+type Drag<'a> = (&'a FieldId, Option<&'a Cell>, &'a Cell);
+
 impl<S: Store> Workspace<S> {
     pub(crate) fn view_database(
         &mut self,
@@ -594,7 +596,7 @@ impl<S: Store> Workspace<S> {
         view: &ViewId,
         block: &BlockId,
         place: &Place<ViewRow>,
-        cells: &[(FieldId, Cell)],
+        (cells, by_person): (&[(FieldId, Cell)], bool),
     ) -> Result<Written, Error> {
         let known = self.joined_in(page, view)?.ok_or(Error::WrongKind)?;
         let after = match place {
@@ -603,11 +605,12 @@ impl<S: Store> Workspace<S> {
             Place::Last => match self.last_row(page, view)? {
                 Some(last) => Some(last),
                 None => {
-                    return self.write(&Mutation::AddRow {
+                    let row = Mutation::AddRow {
                         block: block.clone(),
                         place: Place::Last,
                         cells: cells.to_vec(),
-                    });
+                    };
+                    return self.write(&row, by_person);
                 }
             },
         };
@@ -615,11 +618,12 @@ impl<S: Store> Workspace<S> {
             after.table == *block && known.rank(after).is_none() && !known.anchors(after)
         });
         let native = beside.map_or(Place::Last, |after| Place::After(after.row.clone()));
-        let mut written = self.write(&Mutation::AddRow {
+        let row = Mutation::AddRow {
             block: block.clone(),
             place: native,
             cells: cells.to_vec(),
-        })?;
+        };
+        let mut written = self.write(&row, by_person)?;
         if beside.is_none()
             && let Some(Created::Row(row)) = &written.created
         {
@@ -639,7 +643,7 @@ impl<S: Store> Workspace<S> {
         view: &ViewId,
         (block, row): (&BlockId, &RowId),
         place: &Place<ViewRow>,
-        drags: Vec<(&FieldId, Option<&Cell>, &Cell)>,
+        (drags, by_person): (Vec<Drag>, bool),
     ) -> Result<Written, Error> {
         let moved = ViewRow {
             table: block.clone(),
@@ -648,7 +652,7 @@ impl<S: Store> Workspace<S> {
         self.sort_of(&moved)?;
         let mut written = Written::views(page);
         for (field, from, to) in drags {
-            written.absorb(self.write_drag(block, row, field, from, to)?);
+            written.absorb(self.write_drag(block, row, field, from, (to, by_person))?);
         }
         let after = match place {
             Place::First => None,

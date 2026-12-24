@@ -122,6 +122,9 @@ fn row_json(table: &BlockId, fields: &[&Field], row: &Row) -> Value {
     if row.comments > 0 {
         listed["comments"] = json!(row.comments);
     }
+    if row.outside.is_some_and(crate::OutsideState::withheld) {
+        listed["heldBack"] = json!(true);
+    }
     listed
 }
 

@@ -356,8 +356,8 @@ impl<S: Store> Workspace<S> {
         if crate::review::awaits_review(&record) {
             changed.push(crate::Changed::Reviews);
         }
-        self.record(record, &touched, Vec::new(), index)?;
-        let ran = self.run_fired(&call.actor, &fired, &id);
+        self.record(record, &touched, Vec::new(), index, &mut changed)?;
+        let ran = self.run_fired(&call.actor, &fired, &id, &mut changed);
         Ok(Some(Applied {
             action: id,
             created: None,
@@ -468,7 +468,7 @@ fn track<S: Store>(
     pending: &mut Pending,
     mutation: &Mutation,
 ) -> Result<Option<Created>, Error> {
-    let written = workspace.write(mutation)?;
+    let written = workspace.write(mutation, false)?;
     let index = workspace.index_writes(mutation, &written, None)?;
     let created = written.created;
     pending.fired.extend(trigger(mutation, created.as_ref()));

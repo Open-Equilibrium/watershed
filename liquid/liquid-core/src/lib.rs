@@ -1,6 +1,7 @@
 mod agent;
 mod agent_grant;
 mod agent_link;
+mod ai_mark;
 mod app;
 mod app_check;
 mod app_checks;
@@ -55,6 +56,10 @@ mod database_query;
 mod drawing;
 mod dry_run;
 mod entry_map;
+mod fill;
+mod fill_queue;
+mod fill_run;
+mod fill_trial;
 mod formula;
 mod grouping;
 mod history;
@@ -67,6 +72,7 @@ mod joined;
 mod joined_query;
 mod link_index;
 mod liquid_template;
+mod local_model;
 mod loss;
 mod markdown;
 mod markdown_escape;
@@ -77,6 +83,7 @@ mod model;
 mod mutation;
 mod numbering;
 mod order;
+mod outside_row;
 mod page_edit;
 mod page_lines;
 mod page_sheet;
@@ -102,6 +109,7 @@ mod row_move_offer;
 mod row_move_reads;
 mod row_move_undo;
 mod row_page;
+mod run_history;
 mod search;
 mod section;
 mod section_value;
@@ -132,6 +140,7 @@ mod total;
 mod typing;
 mod value_link;
 mod values;
+mod waiting_run;
 mod workspace;
 mod workspace_commit;
 pub use agent::{LIQUID_AI, OTHER_AGENTS, sensitive_kind};
@@ -159,6 +168,7 @@ mod workspace_view;
 mod workspace_write;
 mod zone;
 
+pub use ai_mark::{AiMark, Chance, Choice, MarkState};
 pub use app::{
     AppAction, AppBlock, AppCall, AppConnection, AppEntry, AppRuntime, AppSummary, read_set_touched,
 };
@@ -214,6 +224,10 @@ pub use drawing::{
     MAX_BOARD_POINTS, MAX_DOC_PAGES, MAX_DRAWING_ELEMENTS, MAX_DRAWING_POINTS, MAX_ELEMENT_TEXT,
     MAX_ELEMENTS, MAX_POINTS, Pen, Shape,
 };
+pub use fill::{Fill, Filled, MAX_LIKE, Unsure};
+pub use fill_queue::{Decided, Task, Work};
+pub use fill_run::{Asking, MAX_FAILURES, MAX_FILLED_AT_ONCE};
+pub use fill_trial::{MAX_TRIED, MIN_TRIED, Trial, TrialCount};
 pub use formula::{
     Failure, Formula, MAX_FORMULA, MAX_NESTING, MAX_TEXT, Operand, Reference, Resolve, Syntax,
     Value,
@@ -231,6 +245,9 @@ pub use joined::{
 };
 pub use joined_query::{JoinedRow, JoinedRows};
 pub use loss::{FieldLoss, Loss, Lost};
+pub use local_model::{
+    Answer, Ask, Example, LocalModel, ModelFailure, ModelInfo, ModelState, Progress, Question,
+};
 pub use markdown::{
     Item as MarkdownItem, Line as MarkdownLine, chat_blocks, chat_task_markers,
     copy as markdown_of, images as markdown_images, parse as parse_markdown,
@@ -247,6 +264,7 @@ pub use mutation::{
 };
 pub use numbering::IdOffer;
 pub use page_edit::{MAX_PASSAGES, Passage, PassageError};
+pub use outside_row::{HeldRow, Misfit, OutsideState};
 pub use private_text::{MAX_PRIVATE_TEXT, PrivateText, PrivateTextStore};
 pub use proposal::{FromTemplate, Proposal, Under};
 pub use repository_link::{GithubView, github_view};
@@ -289,6 +307,7 @@ pub use template::{Copied, CopiedPart};
 pub use tidy::{LooseDocument, PackedDocument};
 pub use told_name::quoted;
 pub use total::{FieldTotal, Total};
+pub use waiting_run::{AskState, OpenRow, RowsWaiting, Waiting};
 pub use workspace::{MAX_DEVICE_KEY, MAX_DEVICE_VALUE, MAX_DEVICE_VALUES, Workspace};
 pub use workspace_markdown::{
     Export, LeftOut, MarkdownFile, MarkdownImage, PAGE_LINK, SOURCE_LINK, SourceLink,

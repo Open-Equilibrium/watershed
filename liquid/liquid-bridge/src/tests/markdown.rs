@@ -183,6 +183,7 @@ fn records_sent_over_an_import_limit_are_refused_naming_it_and_keep_no_image() {
             error: refusal.into(),
             limit: Some(limit),
             command: Some("page import".into()),
+            again: None,
         };
         assert_eq!(refused, Err(expected));
         assert_eq!(space.pages().len(), 1, "no Page is made");

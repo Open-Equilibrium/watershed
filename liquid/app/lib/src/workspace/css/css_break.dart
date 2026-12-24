@@ -24,9 +24,15 @@ final _spoken = RegExp(r'[\p{L}\p{N}\p{M}]', unicode: true);
 
 bool _letters(int char) => _spoken.hasMatch(.fromCharCode(char));
 
-typedef Breaks = ({bool all, bool keep, bool strict, bool chinese});
+typedef Breaks = ({bool all, bool any, bool keep, bool strict, bool chinese});
 
-const usual = (all: false, keep: false, strict: false, chinese: false);
+const usual = (
+  all: false,
+  any: false,
+  keep: false,
+  strict: false,
+  chinese: false,
+);
 
 bool breaksBetween(
   int before,
@@ -159,6 +165,15 @@ bool breaksAt(
   Set<int> words = const {},
   Breaks by = usual,
 }) {
+  if (by.any) {
+    final (before, after) = (codes[at - 1], codes[at]);
+    return after != 0x20 &&
+        after != 0x09 &&
+        kindOf(after) != .mark &&
+        before != 0x200d &&
+        !_linkers.contains(before) &&
+        !_both(before, after, .pair);
+  }
   if (by.all && _linkers.contains(codes[at - 1])) return false;
   var last = at - 1;
   while (last > 0 && kindOf(codes[last]) == .mark && codes[last] != 0x200d) {
