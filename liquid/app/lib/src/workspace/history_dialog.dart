@@ -28,13 +28,12 @@ import '../format.dart';
 const historyWidth = 1060.0;
 const _limit = 60;
 
-String dayOf(DateTime at, DateTime now) {
-  final today = DateUtils.dateOnly(now);
-  final day = DateUtils.dateOnly(at);
-  if (day == today) return 'Today';
-  if (day == today.subtract(const Duration(days: 1))) return 'Yesterday';
-  return DateFormat.yMMMd('en_US').format(at);
-}
+String dayOf(DateTime at, DateTime now) =>
+    switch (calendarDay(now) - calendarDay(at)) {
+      0 => 'Today',
+      1 => 'Yesterday',
+      _ => DateFormat.yMMMd('en_US').format(at),
+    };
 
 String whenOf(int at) {
   final time = DateTime.fromMillisecondsSinceEpoch(at);

@@ -1,8 +1,9 @@
 use std::sync::Arc;
 
 use serde_json::{Value, json};
+use tokio::sync::OwnedMutexGuard;
 
-use super::{Shared, agents, sets};
+use super::{Shared, agents, carry, sets};
 use crate::Permissions;
 use crate::agents::{AgentCarry, AgentChangeKind, NewAgent, Snapshot};
 use crate::arrival::{self, Arrival, Change};
@@ -16,15 +17,25 @@ pub(super) async fn adopt(
     carry: AgentCarry,
     caller: Access,
 ) -> Result<(), String> {
-    let _serial = shared.agents.serial.lock().await;
+    let serial = shared.agents.serial.clone().lock_owned().await;
+    let (agent, acknowledged) = {
+        let db = shared.store.db();
+        (
+            crate::agents::of_thread(&db, &shared.home, thread.id())?,
+            arrival::acknowledged(&db, thread.id(), &carry.handoff)?,
+        )
+    };
+    if acknowledged {
+        if let Some(agent) = agent.filter(|agent| !shared.agents.watches(&agent.id)) {
+            begin(shared, agent.id, serial).await;
+        }
+        return Ok(());
+    }
+    if agent.is_some() {
+        return Err("This thread already has an agent.".to_owned());
+    }
     let id = {
         let db = shared.store.db();
-        if arrival::acknowledged(&db, thread.id(), &carry.handoff)? {
-            return Ok(());
-        }
-        if crate::agents::of_thread(&db, &shared.home, thread.id())?.is_some() {
-            return Err("This thread already has an agent.".to_owned());
-        }
         if carry.named {
             crate::agents::check_name(&carry.name)?;
             if !carry.title.is_empty() {
@@ -41,9 +52,20 @@ pub(super) async fn adopt(
         }
         return Err(error);
     }
-    shared.agents.start(shared, &id);
-    agents::announce(shared);
+    begin(shared, id, serial).await;
     Ok(())
+}
+
+async fn begin(shared: &Arc<Shared>, id: String, serial: OwnedMutexGuard<()>) {
+    let own = shared.clone();
+    let begun = carry::detach(shared, async move {
+        let _serial = serial;
+        own.settle_threads().await;
+        own.thread_sets.wake();
+        own.agents.start(&own, &id);
+        agents::announce(&own);
+    });
+    let _ = begun.await;
 }
 
 pub(super) async fn adopted(

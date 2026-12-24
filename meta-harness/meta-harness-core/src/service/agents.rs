@@ -29,7 +29,7 @@ pub(super) struct Watchers {
     listed: std::sync::Mutex<HashMap<String, Vec<Value>>>,
     unreachable: std::sync::Mutex<HashSet<String>>,
     pub(super) retrying: std::sync::Mutex<HashSet<String>>,
-    pub(super) serial: tokio::sync::Mutex<()>,
+    pub(super) serial: Arc<tokio::sync::Mutex<()>>,
 }
 
 impl Watchers {
@@ -38,6 +38,10 @@ impl Watchers {
         if let Some(old) = crate::util::lock(&self.tasks).insert(id.to_owned(), task) {
             old.abort();
         }
+    }
+
+    pub(super) fn watches(&self, id: &str) -> bool {
+        crate::util::lock(&self.tasks).contains_key(id)
     }
 
     pub(super) fn stop(&self, id: &str) {
