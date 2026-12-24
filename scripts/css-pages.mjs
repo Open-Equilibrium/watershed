@@ -17,6 +17,10 @@ if (positionals.length === 0 || !asked.out) {
   console.error("usage: css-pages.mjs <folder of Apps>... --out <folder> [--side 5] [--only a001,a002] [--unseen] [--again] [--record] [--scrolled]");
   process.exit(2);
 }
+if (asked.record && asked.scrolled) {
+  console.error("--record asks Chromium and --scrolled only Liquid; use one of them");
+  process.exit(2);
+}
 const out = resolve(asked.out);
 const VARIES = 1.25;
 let pages;
@@ -111,7 +115,8 @@ async function judged({ page, folder }, stages, liquid) {
     if (await checked(at("work")) !== null) return { page, state: "refused" };
     for (const shot of SHOTS) {
       const { apart, failed, refused } = await liquid.judge({ shot, app: at("work"), scrolled: true });
-      if (!apart || apart.length > 0) return { page, state: "failed", fault: failed ?? refused ?? `${shot} differs when only what is seen is drawn: ${JSON.stringify(apart)}` };
+      if (!apart) return { page, state: "failed", fault: failed ?? refused };
+      if (apart.length > 0) return { page, state: "apart", fault: `${shot} differs when only what is seen is drawn: ${JSON.stringify(apart)}` };
     }
     return { page, state: "same" };
   }
@@ -133,8 +138,8 @@ async function judged({ page, folder }, stages, liquid) {
 
 mkdirSync(join(out, "results"), { recursive: true });
 const start = Date.now();
-const browsers = Object.fromEntries(await Promise.all((asked.record ? ["reference"] : ["reference", "gpu", "flat"]).map(async engine => [engine, await browserOf(engine)])));
-tools.chromium += ` ${browsers.reference.browser.version()} ${Intl.DateTimeFormat().resolvedOptions().timeZone}`;
+const browsers = Object.fromEntries(await Promise.all((asked.scrolled ? [] : asked.record ? ["reference"] : ["reference", "gpu", "flat"]).map(async engine => [engine, await browserOf(engine)])));
+if (browsers.reference) tools.chromium += ` ${browsers.reference.browser.version()} ${Intl.DateTimeFormat().resolvedOptions().timeZone}`;
 const left = [...chosen];
 const results = [];
 let fresh = 0;
@@ -155,14 +160,15 @@ await Promise.all(Array.from({ length: Math.min(Number(asked.side), left.length)
   liquid.stop();
 }));
 await Promise.all(Object.values(browsers).map(({ browser }) => browser.close()));
-const broken = results.filter(({ state }) => state === "failed" || asked.record && state !== "recorded");
+const broken = results.filter(({ state }) => ["failed", "apart"].includes(state) || asked.record && state !== "recorded");
 for (const { page, fault = "Liquid failed" } of broken) console.error(`${page}: ${fault}`);
 if (asked.record) {
   console.log(`${results.length - broken.length} of ${chosen.length} pages recorded with Chromium ${browsers.reference.browser.version()}`);
   process.exit(broken.length > 0 ? 1 : 0);
 }
 if (asked.scrolled) {
-  console.log(`${results.filter(({ state }) => state === "same").length} of ${chosen.length} pages look the same scrolled, ${broken.length} differ`);
+  const count = wanted => results.filter(({ state }) => state === wanted).length;
+  console.log(`${count("same")} of ${chosen.length} pages look the same scrolled, ${count("apart")} differ, ${count("refused")} refused, ${count("failed")} not compared`);
   process.exit(broken.length > 0 ? 1 : 0);
 }
 results.sort((a, b) => a.page < b.page ? -1 : 1);

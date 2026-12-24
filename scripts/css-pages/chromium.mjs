@@ -70,25 +70,45 @@ function frozen(held) {
     animation.commitStyles();
   }
   const moves = [...svg.querySelectorAll("animate, animateTransform, animateMotion")];
-  const looks = moves.map(({ localName, targetElement: moved, attributes }) => {
-    if (localName === "animate") return [moved, attributes.attributeName.value, getComputedStyle(moved)[attributes.attributeName.value]];
-    const { a, b, c, d, e, f } = moved.parentElement.getScreenCTM().inverse().multiply(moved.getScreenCTM());
-    return [moved, "transform", `matrix(${[a, b, c, d, e, f].join()})`];
+  const matrix = ({ a, b, c, d, e, f }) => `matrix(${[a, b, c, d, e, f].join()})`;
+  const listed = (list, one) => Array.from(list, one).join(" ");
+  const attribute = (moved, name) => {
+    const own = moved[name]?.animVal;
+    if (name === "points") return listed(moved.animatedPoints, ({ x, y }) => `${x},${y}`);
+    if (own instanceof SVGRect) return listed([own.x, own.y, own.width, own.height], String);
+    if (own instanceof SVGTransformList) return listed(own, ({ matrix: held }) => matrix(held));
+    if (own instanceof SVGLength) return own.valueAsString;
+    if (own instanceof SVGLengthList) return listed(own, held => held.valueAsString);
+    if (own instanceof SVGNumberList) return listed(own, held => held.value);
+    if (["number", "string"].includes(typeof own)) return `${own}`;
+    throw new Error(`the movement of ${name} on <${moved.localName}> cannot be held still`);
+  };
+  const looks = moves.filter(({ targetElement: moved }) => moved).map(({ localName, targetElement: moved, attributes }) => {
+    const name = localName === "animateMotion" ? "transform" : attributes.attributeName.value;
+    const styled = localName === "animate" ? name in svg.style && name !== "offset" : name === "transform";
+    if (!styled) {
+      const held = attribute(moved, name);
+      return () => moved.setAttribute(name, held);
+    }
+    if (localName === "animate" || moved === svg) {
+      const held = getComputedStyle(moved)[name];
+      return () => moved.style.setProperty(name, held);
+    }
+    const held = matrix(moved.parentElement.getScreenCTM().inverse().multiply(moved.getScreenCTM()));
+    return () => Object.assign(moved.style, { transform: held, transformOrigin: "0 0", transformBox: "view-box", translate: "none", rotate: "none", scale: "none" });
   });
-  for (const [moved, name, value] of looks) {
-    if (name === "transform") Object.assign(moved.style, { transformOrigin: "0 0", transformBox: "view-box", translate: "none", rotate: "none", scale: "none" });
-    moved.style.setProperty(name, value);
-  }
+  for (const hold of looks) hold();
   for (const element of [svg, ...svg.querySelectorAll("*")]) if (getComputedStyle(element).animationName !== "none") element.style.animation = "none";
   for (const move of moves) move.remove();
   return new XMLSerializer().serializeToString(svg);
 }
 
-async function stilled(context, answer) {
+export async function stilled({ context, theme }, answer) {
   const source = answer.contentType === TYPES.svg ? `${answer.body}` : "";
   if (!/<animate|@keyframes/.test(source)) return answer;
   const page = await context.newPage();
   try {
+    await page.emulateMedia({ colorScheme: theme });
     await page.setContent(source);
     return { ...answer, body: await page.evaluate(frozen, HELD) };
   } finally {
@@ -179,12 +199,12 @@ export async function browserOf(engine) {
 
 export async function stageOf({ browser }) {
   const context = await browser.newContext({ deviceScaleFactor: 2 });
-  const stage = { folder: "", faults: [], context };
+  const stage = { folder: "", theme: "light", faults: [], context };
   await context.route("**/*", async route => {
     const url = new URL(route.request().url());
     if (url.origin !== new URL(ORIGIN).origin) return route.abort();
     try {
-      return await route.fulfill(await stilled(context, served(stage.folder, url)));
+      return await route.fulfill(await stilled(stage, served(stage.folder, url)));
     } catch (error) {
       stage.faults.push(error.message);
       return route.abort();
@@ -202,6 +222,7 @@ export async function record(stage, folder, out, { shots = SHOTS, planted = "", 
   for (const shot of shots) {
     const [width, theme] = shot.split("-");
     await page.setViewportSize({ width: Number(width), height: HEIGHT });
+    stage.theme = theme;
     await page.emulateMedia({ colorScheme: theme });
     await page.goto(ORIGIN);
     await page.addScriptTag({ type: "module", content: START }).catch(error => stage.faults.push(error.message));
