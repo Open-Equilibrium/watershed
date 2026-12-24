@@ -549,9 +549,6 @@ impl<S: Store> Workspace<S> {
             | (Mutation::RenameSource { source, name }, _) => {
                 writes.push(crate::source::source_entry(source, Some(name)));
             }
-            (Mutation::RemoveSource { source }, _) => {
-                writes.push(crate::source::source_entry(source, None));
-            }
             (Mutation::AddRepositories { .. }, Some(Created::Sources(sources))) => {
                 for source in sources {
                     writes.push(self.source_index(source));
