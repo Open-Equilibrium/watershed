@@ -21,6 +21,9 @@ use crate::{
     StartThread, Thread, ToolChanges, TurnId,
 };
 
+const OWED: &str = "This thread lost access to some tools, which takes effect only once its work \
+                    has ended and no message is queued. Wait or stop it, delete its queued \
+                    messages, then try again.";
 const MOVED: &str = "The tools of this agent host changed just now. Try again.";
 
 pub(crate) struct ThreadSets {
@@ -144,7 +147,7 @@ impl ThreadSets {
             if let Err(error) = threads.drop_removed(client, store).await {
                 eprintln!("meta: the sets of removed threads stay stored: {error}");
             }
-            next = self.reconcile(client, store, &mut threads).await?;
+            next = self.reconcile(client, store, &mut threads, None).await?;
             if std::mem::take(&mut woken) {
                 changed();
             }
@@ -155,8 +158,34 @@ impl ThreadSets {
         let mut threads = self.threads.lock().await;
         threads.merge(&crate::host::fresh_shell(client).await?);
         self.renewed.store(false, Ordering::SeqCst);
-        self.reconcile(client, store, &mut threads).await?;
+        self.reconcile(client, store, &mut threads, None).await?;
         Ok(())
+    }
+
+    pub(crate) async fn before_turn(
+        &self,
+        client: &Client,
+        store: &Store,
+        thread: &str,
+    ) -> Result<(), String> {
+        let mut threads = self.threads.lock().await;
+        if !threads.listed || !threads.rows.contains_key(thread) {
+            threads.merge(&crate::host::fresh_shell(client).await?);
+        }
+        let Some(row) = threads.rows.get_mut(thread).filter(|row| !row.departed) else {
+            return Ok(());
+        };
+        row.owes = None;
+        row.retry = None;
+        if let Some(ask) = &mut row.ask {
+            ask.at = Instant::now();
+        }
+        self.reconcile(client, store, &mut threads, Some(thread))
+            .await?;
+        match &threads.rows[thread].owes {
+            Some(refusal) => Err(format!("{OWED} {refusal}")),
+            None => Ok(()),
+        }
     }
 
     async fn reconcile(
@@ -164,6 +193,7 @@ impl ThreadSets {
         client: &Client,
         store: &Store,
         threads: &mut Threads,
+        only: Option<&str>,
     ) -> Result<Option<Instant>, String> {
         'renewed: loop {
             if !self.renewed.swap(true, Ordering::SeqCst) {
@@ -173,7 +203,9 @@ impl ThreadSets {
             }
             let mut next: Option<Instant> = None;
             let (offered, bound) = (&threads.offered, &threads.bound);
-            for (thread, row) in threads.rows.iter_mut().filter(|(_, row)| row.idle) {
+            let due = |thread: &str, row: &Row| only.map_or(row.idle, |only| thread == only);
+            let rows = threads.rows.iter_mut();
+            for (thread, row) in rows.filter(|(thread, row)| due(thread, row)) {
                 let wanted = match bound.get(thread) {
                     Some(bound) => offered.tools(bound),
                     None => {
@@ -208,19 +240,21 @@ impl ThreadSets {
                     }
                 };
                 if wanted == row.tools {
-                    row.retry = None;
+                    (row.owes, row.retry) = (None, None);
                     continue;
                 }
                 let due = row.retry.is_none_or(|at| at <= Instant::now());
                 if due {
                     match thread_sets::push(client, thread, &wanted).await {
                         Ok(sequence) => {
-                            (row.tools, row.sequence, row.retry) = (wanted, sequence, None);
+                            (row.tools, row.sequence) = (wanted, sequence);
+                            (row.owes, row.retry) = (None, None);
                         }
                         Err(error) => {
                             if row.retry.is_none() {
                                 eprintln!("meta: thread {thread} waits for its tools: {error}");
                             }
+                            row.owes = (!row.tools.only_grows_to(&wanted)).then_some(error);
                             row.retry = Some(Instant::now() + self.retry);
                         }
                     }
@@ -362,6 +396,7 @@ struct Row {
     idle: bool,
     departed: bool,
     ask: Option<Ask>,
+    owes: Option<String>,
     retry: Option<Instant>,
 }
 
@@ -388,6 +423,7 @@ fn row(thread: &Value, sequence: u64, before: Option<Row>) -> Row {
             Some(before) => before.ask,
             None => Some(Ask::default()),
         },
+        owes: None,
         retry: before.and_then(|before| before.retry),
         tools,
         sequence,
@@ -444,6 +480,11 @@ pub(super) async fn switch(
     let threads = &shared.thread_sets;
     let switched = threads.switch(&shared.store, thread, choice, changes, turned);
     switched.await
+}
+
+pub(super) async fn before_turn(shared: &Shared, thread: &str) -> Result<(), String> {
+    let (client, store) = (&shared.host.client, &shared.store);
+    shared.thread_sets.before_turn(client, store, thread).await
 }
 
 pub(super) async fn placed<'a>(

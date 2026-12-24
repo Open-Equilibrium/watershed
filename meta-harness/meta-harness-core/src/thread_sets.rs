@@ -103,6 +103,21 @@ pub(crate) fn from_t3(overrides: &Value) -> ToolChanges {
 }
 
 pub(crate) const MARK: char = '#';
+
+impl ToolChanges {
+    pub(crate) fn only_grows_to(&self, next: &Self) -> bool {
+        let grows = |now: &BTreeMap<String, bool>, next: &BTreeMap<String, bool>| {
+            let stays =
+                |(name, on): (&String, &bool)| next.get(name).is_some_and(|next| *next || !*on);
+            let added = |(name, on): (&String, &bool)| {
+                now.contains_key(name) || *on && !name.contains(MARK)
+            };
+            now.iter().all(stays) && next.iter().all(added)
+        };
+        grows(&self.skills, &next.skills) && grows(&self.servers, &next.servers)
+    }
+}
+
 const UNKNOWN: &str = "#unknown";
 const DIRECT: &str = "#direct:";
 

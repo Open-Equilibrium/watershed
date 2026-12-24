@@ -543,6 +543,7 @@ async fn send_mention(
     });
     let context = json!({"version": 1, "records": [record]});
     let sent = format!("Mentioned in {reference}: {text}");
+    sets::before_turn(shared, target.id()).await?;
     target.post_with_context(&message, &sent, context).await?;
     let agent = named(shared, &agent.id)?;
     agents::add_mention(&shared.store.db(), &agent, thread, &message, text)?;
@@ -1038,6 +1039,7 @@ async fn introduce(shared: &Shared, agent: &Agent, thread: &Thread) -> Result<()
     }
     let message = agents::message_id(&agent.id, agent.generation);
     let opening = agents::opening(agent, &agents::instructions(agent)?, None);
+    sets::before_turn(shared, thread.id()).await?;
     thread.send_once(&message, &opening, false).await?;
     arrival::end(&shared.store.db(), &agent.id)
 }

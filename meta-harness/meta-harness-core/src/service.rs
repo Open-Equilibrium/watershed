@@ -1141,6 +1141,9 @@ impl Session {
         call: ThreadCall,
     ) -> Result<Value, String> {
         let thread = self.thread(root, id).await?;
+        if calls::starts_turn(&call) {
+            sets::before_turn(&self.shared, id).await?;
+        }
         match call {
             ThreadCall::HandoffStart {
                 environment_id,

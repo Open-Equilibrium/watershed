@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 use rusqlite::Connection;
 use serde_json::{Value, json};
@@ -26,6 +26,7 @@ use crate::{
 const SHELL: &str = "orchestration.subscribeShell";
 const COMMAND: &str = "orchestration.dispatchCommand";
 const MADE: &str = "orchestration.subscribeThread";
+const BUSY: &str = "Tools can change once the thread's current work finishes.";
 
 fn sets(default: Option<&str>, listed: &[(&str, &[&str], &[&str])]) -> Sets {
     let names = |names: &[&str]| names.iter().map(|name| (*name).to_owned()).collect();
@@ -382,6 +383,88 @@ async fn an_edited_set_reaches_an_idle_thread_now_and_a_busy_one_when_its_turn_e
     without.sort_by(|(one, _), (other, _)| one.cmp(other));
     let nothing = ["busy", "idle"].map(|thread| (thread.to_owned(), json!({})));
     assert_eq!(without, nothing);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_thread_starts_no_turn_with_tools_it_lost_while_it_worked() {
+    let everyday = |skills: &[&str], servers: &[&str]| sets(None, &[("everyday", skills, servers)]);
+    let mut limited = everyday(&["notes"], &["mail"]);
+    limited.sets[0].tools = [("mail".to_owned(), ToolChoice::ReadOnly)].into();
+    let own = json!({"mcpServers": {"mail": true}, "skills": {"notes": true}});
+    let reading = json!({"mail": true, "mail#read-only": true});
+    let bound = |store: &Store| {
+        thread_sets::set(&store.db(), "moved", Some(&to("everyday"))).unwrap();
+    };
+    let arrived = |store: &Store| bring(store, &north().workspace, None, &["mail"]);
+    let notes = json!({"notes": true});
+    let mail = json!({"mail": true});
+    type Case<'a> = (&'a str, &'a dyn Fn(&Store), Sets, bool, Value, Value);
+    let cases: [Case; 5] = [
+        ("a limit", &bound, limited, true, reading, notes.clone()),
+        (
+            "a removed server",
+            &bound,
+            everyday(&["notes"], &[]),
+            true,
+            json!({}),
+            notes.clone(),
+        ),
+        (
+            "a removed Skill",
+            &bound,
+            everyday(&[], &["mail"]),
+            true,
+            mail.clone(),
+            json!({}),
+        ),
+        (
+            "a move that brings a limit",
+            &arrived,
+            everyday(&["notes"], &["mail"]),
+            true,
+            json!({}),
+            notes.clone(),
+        ),
+        (
+            "one more server",
+            &bound,
+            everyday(&["notes"], &["mail", "wiki"]),
+            false,
+            json!({"mail": true, "wiki": true}),
+            notes,
+        ),
+    ];
+    for (what, bind, next, loses, servers, skills) in cases {
+        let works = Arc::new(AtomicBool::new(true));
+        let working = works.clone();
+        let threads = vec![row("moved", own.clone(), json!("run-1"))];
+        let refusal = json!([{"_tag": "Fail", "error": {"message": BUSY}}]);
+        let fake = Fake::start(move |tag, _, id| match tag {
+            SHELL => vec![chunk(id, vec![listed(threads.clone())])],
+            _ if working.load(Ordering::SeqCst) => vec![fail(id, refusal.clone())],
+            _ => vec![ok(id, json!({}))],
+        })
+        .await;
+        let first = everyday(&["notes"], &["mail"]);
+        let following = Following::start(&fake, &[], Some(first)).await;
+        bind(&following.store);
+        following.apply(next);
+        let turn = || {
+            let (tools, client) = (&following.tools, &following.client);
+            tools.before_turn(client, &following.store, "moved")
+        };
+        let early = turn().await;
+        assert_eq!(early.is_err(), loses, "{what}: {early:?}");
+        assert!(early.is_ok() || early.unwrap_err().ends_with(BUSY));
+        works.store(false, Ordering::SeqCst);
+        assert_eq!(turn().await, Ok(()), "{what}");
+        let given = fake.payloads(COMMAND).pop().unwrap()["toolOverrides"].clone();
+        let wanted = json!({"mcpServers": servers, "skills": skills});
+        assert_eq!(given, wanted, "{what}");
+        let sent = fake.payloads(COMMAND).len();
+        assert_eq!(turn().await, Ok(()), "{what}");
+        assert_eq!(fake.payloads(COMMAND).len(), sent, "{what}");
+    }
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -1778,7 +1861,6 @@ fn nothing_but_a_person_turning_it_on_gives_a_thread_more_of_a_server_than_it_ev
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_switch_shows_at_once_and_a_refused_one_returns_t3_s_words_and_keeps_the_set() {
-    const BUSY: &str = "Tools can change once the thread's current work finishes.";
     let refusal = json!([{"_tag": "Fail", "error": {"message": BUSY}}]);
     let (_fake, thread) = follow_answering(projection(json!({})), 1, move |_, command, id| {
         let busy = command["toolOverrides"]["mcpServers"]["wiki"] == true;

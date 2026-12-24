@@ -6,6 +6,17 @@ use super::to;
 use crate::Thread;
 use crate::api::{GitCall, ThreadCall};
 
+pub(super) fn starts_turn(call: &ThreadCall) -> bool {
+    matches!(
+        call,
+        ThreadCall::Send { .. }
+            | ThreadCall::SendQueuedNow(_)
+            | ThreadCall::RetrySetup(_)
+            | ThreadCall::RecoverFromLimit { .. }
+            | ThreadCall::HandoffStart { .. }
+    )
+}
+
 pub(super) async fn thread_call(thread: &Thread, call: ThreadCall) -> Result<Value, String> {
     use crate::RequestId;
     match call {

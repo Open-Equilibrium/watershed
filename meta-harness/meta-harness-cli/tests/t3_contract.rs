@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use meta_harness_core::{
-    Access, Blocks, CapabilitySet, ClientKind, Follows, McpServer, Permissions, Service,
+    Access, Blocks, CapabilitySet, ClientKind, Follows, McpServer, NewAgent, Permissions, Service,
     ServiceConfig, SetChoice, Sets, StartThread, ToolChoice, TurnStatus, ValueKind, Workspace,
     remote,
 };
@@ -200,8 +200,9 @@ async fn a_thread_and_its_copies_use_only_the_tools_their_set_gives() {
     let early = contract.uses(false, EVERY, "a copy without a limit").await;
     assert_ne!(early, hiring.id());
 
-    contract.limit(ToolChoice::ReadOnly).await;
     let early = project.open(&early).await.unwrap();
+    ended(&early, 1).await;
+    contract.limit(ToolChoice::ReadOnly).await;
     tell(&early, "tools").await;
     let used = contract
         .uses(true, READING, "a copy made before the limit")
@@ -298,6 +299,90 @@ async fn a_thread_and_its_copies_use_only_the_tools_their_set_gives() {
     let error = host.look_up_tools("leaky").await.unwrap_err();
     assert!(error.contains("repeats a stored value"), "{error}");
     assert!(!error.contains("tok-"), "{error}");
+    service.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_thread_starts_no_turn_with_tools_it_lost_while_it_worked() {
+    let dir = tempdir::Dir::new();
+    let (home, log) = (dir.path().join("home"), dir.path().join("log"));
+    let config = ServiceConfig {
+        relay: env!("CARGO_BIN_EXE_meta").into(),
+        ..service_config(&home)
+    };
+    let service = Service::start(config).await.unwrap();
+    let repo = dir.path().join("repo");
+    seed_repo(&repo);
+    let mut contract = Contract {
+        host: remote::Host::connect(&home, "contract").await.unwrap(),
+        blocks: docs(&log, "http://127.0.0.1:9/".to_owned()),
+        used: repo.join("used.jsonl"),
+        read: 0,
+    };
+    contract.limit(ToolChoice::All).await;
+    let project = contract.host.project(&repo).await.unwrap();
+    let begun = StartThread {
+        set: SetChoice::Id("hiring".to_owned()),
+        ..start("secret", Workspace::Checkout, Permissions::FullAccess)
+    };
+    let thread = project.start(begun).await.unwrap();
+    let asked = async |thread: &remote::Thread, turns: usize| {
+        let asks =
+            |s: &meta_harness_core::Snapshot| s.turns.len() == turns && s.requests.len() == 1;
+        wait(thread, asks).await.requests[0].id.clone()
+    };
+    let request = asked(&thread, 1).await;
+    let say = |text: &'static str| thread.send_with(text, false, Default::default());
+    contract.limit(ToolChoice::ReadOnly).await;
+    let early = say("tools").await;
+    thread.decline_secret(&request).await.unwrap();
+    if early.is_err() {
+        ended(&thread, 1).await;
+        say("tools").await.unwrap();
+    }
+    contract.uses(true, READING, "the turn after a limit").await;
+    assert!(early.unwrap_err().contains("lost access to some tools"));
+    ended(&thread, 2).await;
+
+    say("secret").await.unwrap();
+    let request = asked(&thread, 3).await;
+    say("tools").await.unwrap();
+    wait(&thread, |s| s.turns.len() == 4).await;
+    contract
+        .limit(ToolChoice::Selected(Default::default()))
+        .await;
+    assert!(thread.send_queued_now(4).await.is_err());
+    thread.cancel_queued(4).await.unwrap();
+    thread.decline_secret(&request).await.unwrap();
+    ended(&thread, 3).await;
+    say("tools").await.unwrap();
+    contract.uses(true, NOTHING, "the turn after no tool").await;
+
+    let agent = contract.host.agent_create(NewAgent {
+        name: Some("scout".to_owned()),
+        root: repo.to_string_lossy().into_owned(),
+        model: model(),
+        permissions: Permissions::FullAccess,
+        instructions: String::new(),
+        request: Some("secret".to_owned()),
+        thread: None,
+        set: SetChoice::Id("hiring".to_owned()),
+    });
+    let agent = agent.await.unwrap();
+    let scout = project.open(&agent.thread).await.unwrap();
+    let request = asked(&scout, 1).await;
+    contract.limit(ToolChoice::ReadOnly).await;
+    let root = repo.to_string_lossy();
+    let mention = || {
+        contract
+            .host
+            .agent_mention(&agent.id, &root, thread.id(), "Go")
+    };
+    let early = mention().await.unwrap_err();
+    assert!(early.contains("lost access to some tools"), "{early}");
+    scout.decline_secret(&request).await.unwrap();
+    ended(&scout, 1).await;
+    mention().await.unwrap();
     service.stop().await;
 }
 
