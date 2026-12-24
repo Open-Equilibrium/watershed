@@ -679,6 +679,7 @@ pub enum BridgeResourceKind {
     Asks,
     LocalModel,
     Comments,
+    Source,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]

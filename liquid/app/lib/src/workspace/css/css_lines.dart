@@ -104,7 +104,12 @@ final class InlineLines(
   final double width,
   final List<Row> rows, [
   final List<Floated> floats = const [],
+  final List<Part> gone = const [],
 ]) {
+  double deep = 0;
+
+  Iterable<Part> get placed => parts.followedBy(gone);
+
   int get flowing => parts.length - floats.length;
 
   Iterable<Part> beside(int index) {
@@ -175,6 +180,7 @@ final class LinePlacer(
   var _groups = <_Group>[];
   var _open = <_Open>[];
   final _spots = <SpotPart>[];
+  final _gone = <Part>[];
   var _filled = false;
   double _x = 0;
   double _own = 0;
@@ -192,24 +198,24 @@ final class LinePlacer(
     CssStyle? leading,
   }) {
     var (first, ending, wide) = (-1.0, 0.0, 0.0);
+    (double, double) row(Line line, int index) => _line(
+      line,
+      line.forced && last != 'auto' ? last : align,
+      fills: !line.forced || last == 'justify',
+      indent: index == 0 ? indent : 0,
+    );
     final shown = most == null || most >= lines.length
         ? lines
         : lines.take(most);
     for (final (index, line) in shown.indexed) {
       _lead(index == 0 ? leading : null);
       final start = _parts.length;
-      final own = line.forced && last != 'auto' ? last : align;
-      final (baseline, right) = _line(
-        line,
-        own,
-        fills: !line.forced || last == 'justify',
-        indent: index == 0 ? indent : 0,
-      );
+      final (baseline, right) = row(line, index);
       final more = shown.length < lines.length && index == shown.length - 1;
       if (halves) {
-        if (right > room + 0.01) _halve(start, back: line.back);
+        if (right > room + 0.01) _halve(start, baseline, back: line.back);
       } else if (more || cut && right > room + 0.01) {
-        line.back ? _cutBack(start) : _cut(start, right);
+        _cut(start, baseline, back: line.back);
       }
       if (_filled) {
         if (first < 0) first = baseline;
@@ -218,14 +224,25 @@ final class LinePlacer(
       }
       wide = math.max(wide, right);
     }
-    return InlineLines(
-      _parts,
+    final made = InlineLines(
+      _parts.toList(),
       _y + _due,
       _lined ? math.max(0, first) : null,
       _lined ? ending : null,
       wide,
-      _rows,
+      _rows.toList(),
+      const [],
+      _gone,
     );
+    if (shown.length < lines.length) {
+      final from = _parts.length;
+      _lead(null);
+      lines.skip(shown.length).forEach((line) => row(line, shown.length));
+      _gone.addAll(_parts.skip(from));
+      _parts.length = from;
+      made.deep = _y + _due;
+    }
+    return made;
   }
 
   void _lead(CssStyle? leading) {
@@ -258,7 +275,7 @@ final class LinePlacer(
       indent: indent,
     );
     if (cut && right > line.left + line.room! + 0.01) {
-      line.back ? _cutBack(start, line.left) : _cut(start, right);
+      _cut(start, baseline, back: line.back, from: line.left);
     }
     _lined = _lined || _filled;
     return (baseline, right);
@@ -273,6 +290,7 @@ final class LinePlacer(
         edges.wide,
         _rows,
         floats,
+        _gone,
       );
 
   var _lined = false;
@@ -646,98 +664,67 @@ final class LinePlacer(
 
   double _tabbed(CssStyle style) => tabAt(shaper, style, _x);
 
-  void _cut(int start, double right) {
-    final sign = shaper.shape('…', base);
-    final wide = sign.between(0, 1);
-    final limit = math.max(0.0, room - wide);
-    var end = math.min(right, limit);
-    TextPart? model;
-    for (var at = start; at < _parts.length; at++) {
-      final part = _parts[at];
-      if (part is! TextPart) {
-        if (part.rect.right > limit) end = math.min(end, part.rect.left);
-        continue;
+  void _cut(int start, double baseline, {required bool back, double from = 0}) {
+    final wide = shaper.shape('…', base).between(0, 1);
+    final limit = back ? from + wide : math.max(0.0, room - wide);
+    final all = _parts.sublist(start);
+    final line = [
+      for (final part in back ? all.reversed : all)
+        if (part is TextPart || part is AtomicPart) part,
+    ];
+    double? end;
+    for (final (at, part) in line.indexed) {
+      final Rect(:left, :right) = part is AtomicPart
+          ? host.sides(pieces[part.piece].host).margin.inflateRect(part.rect)
+          : part.rect;
+      final whole = back ? left >= limit : right <= limit;
+      var hidden = at + 1;
+      if (!whole && part is TextPart) {
+        final free = back ? right - limit : limit - left;
+        final held = _half(part, free, back: back, least: end == null);
+        if (held != null) {
+          final Size(:width, :height) = held.rect.size;
+          final x = back ? right - width : left;
+          held.rect = .fromLTWH(x, part.rect.top, width, height);
+          all[all.indexOf(part)] = held;
+          end = back ? x : x + width;
+        } else {
+          hidden = at;
+        }
+      } else if (whole || end == null) {
+        end = back ? left : right;
+      } else {
+        hidden = at;
       }
-      final first = model == null;
-      model ??= part;
-      if (part.rect.right <= limit) {
-        model = part;
-        end = part.rect.right;
-        continue;
-      }
-      final to = math.max(
-        _fitting(part, limit - part.rect.left),
-        first
-            ? part.from + part.text(pieces).characters.first.length
-            : part.from,
-      );
-      if (to > part.from) model = part;
-      end = part.rect.left + placeIn(shaper, pieces, part, to);
-      part.to = to;
-      part.rect = .fromLTRB(
-        part.rect.left,
-        part.rect.top,
-        end,
-        part.rect.bottom,
-      );
-      _parts.removeRange(at + 1, _parts.length);
+      if (whole) continue;
+      final gone = Set<Part>.identity()..addAll(line.skip(hidden));
+      _gone.addAll(gone);
+      _parts.replaceRange(start, _parts.length, [
+        for (final part in all)
+          if (!gone.contains(part)) part,
+      ]);
       break;
     }
-    if (model != null) _sign(end, wide, model);
+    if (end != null) _sign(back ? end - wide : end, wide, baseline);
   }
 
-  void _sign(double at, double wide, TextPart model) {
+  void _sign(double at, double wide, double baseline) {
     final strut = shaper.strut(base);
     _parts.add(
       TextPart(-1, 0, 1)
         ..led = !identical(base, _usual)
-        ..baseline = model.around
-        ..around = model.around
+        ..baseline = baseline
+        ..around = baseline
         ..rect = .fromLTWH(
           at,
-          model.around - strut.ascent,
+          baseline - strut.ascent,
           wide,
           strut.ascent + strut.descent,
         ),
     );
   }
 
-  void _cutBack(int start, [double from = 0]) {
-    final wide = shaper.shape('…', base).between(0, 1);
-    final limit = from + wide;
-    var end = math.max(limit, _parts[start].rect.left);
-    TextPart? model;
-    for (var at = _parts.length - 1; at >= start; at--) {
-      final part = _parts[at];
-      if (part is! TextPart) {
-        if (part is AtomicPart && part.rect.left < limit) {
-          end = math.max(end, part.rect.right);
-        }
-        continue;
-      }
-      model ??= part;
-      if (part.rect.left >= limit) {
-        model = part;
-        end = part.rect.left;
-        continue;
-      }
-      final right = part.rect.right;
-      if (part.rtl) {
-        part.to = _fitting(part, right - limit);
-        end = right - _along(shaper, pieces, part, part.to, whole: false);
-      } else {
-        part.from = _kept(part, right - limit);
-        end = right - _along(shaper, pieces, part, part.to, whole: false);
-      }
-      if (part.to > part.from) model = part;
-      part.rect = .fromLTRB(end, part.rect.top, right, part.rect.bottom);
-      _parts.removeRange(start, at);
-      break;
-    }
-    if (model != null) _sign(end - wide, wide, model);
-  }
-
-  void _halve(int start, {required bool back}) {
+  void _halve(int start, double baseline, {required bool back}) {
     final wide = shaper.shape('…', base).between(0, 1);
     final texts = _parts.skip(start).whereType<TextPart>().toList();
     if (texts.isEmpty) return;
@@ -775,7 +762,7 @@ final class LinePlacer(
     }
 
     kept.forEach(put);
-    _sign(back ? room - at - wide : at, wide, kept.last);
+    _sign(back ? room - at - wide : at, wide, baseline);
     at += wide;
     ends.forEach(put);
   }
@@ -796,15 +783,16 @@ final class LinePlacer(
       from = math.min(_kept(part, wide), least ? to - one : to);
     }
     if (from == to) return null;
-    final piece = pieces[part.piece];
-    final size = whole
-        ? part.rect.width
-        : shaper.shape(piece.text, piece.style).between(from, to);
-    return TextPart(part.piece, from, to)
+    final held = TextPart(part.piece, from, to)
       ..rtl = part.rtl
       ..baseline = part.baseline
       ..around = part.around
-      ..rect = part.rect.topLeft & Size(size, part.rect.height);
+      ..spread = part.spread
+      ..before = part.before;
+    final size = whole
+        ? part.rect.width
+        : _along(shaper, pieces, held, to, whole: false);
+    return held..rect = part.rect.topLeft & Size(size, part.rect.height);
   }
 
   int _kept(TextPart part, double wide) {

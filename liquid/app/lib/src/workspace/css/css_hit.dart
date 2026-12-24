@@ -34,7 +34,7 @@ Box? _owned(Box root, Box box, Offset at) {
       : box.layers.reversed;
   Box? through(Iterable<Box> layers) {
     for (final layer in layers) {
-      if (layer.cutAway) continue;
+      if (layer.cutBy != null) continue;
       var open = true;
       for (var up = layer.anchor; up != null; up = up.anchor) {
         if (up.clips && up.within(box)) {
@@ -112,7 +112,7 @@ Box? _inside(
       ? at + box.global - home.global + home.scroll
       : at + box.scroll;
   for (final child in home.children.reversed) {
-    if (child.layered || child.shape || child.anchor == null) continue;
+    if (child.layered || child.shape || child.gone) continue;
     if (!child.isText && !identical(child.owner, owner)) continue;
     if (visit(child, inside - child.pos) case final found?) return found;
   }

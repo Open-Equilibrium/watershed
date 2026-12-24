@@ -2856,6 +2856,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeTypedCell dco_decode_bridge_typed_cell(dynamic raw);
 
   @protected
+  BridgeUnfinishedMove dco_decode_bridge_unfinished_move(dynamic raw);
+
+  @protected
   BridgeUnopened dco_decode_bridge_unopened(dynamic raw);
 
   @protected
@@ -3800,6 +3803,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<BridgeTurnStatistics> dco_decode_list_bridge_turn_statistics(
+    dynamic raw,
+  );
+
+  @protected
+  List<BridgeUnfinishedMove> dco_decode_list_bridge_unfinished_move(
     dynamic raw,
   );
 
@@ -8177,6 +8185,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeTypedCell sse_decode_bridge_typed_cell(SseDeserializer deserializer);
 
   @protected
+  BridgeUnfinishedMove sse_decode_bridge_unfinished_move(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   BridgeUnopened sse_decode_bridge_unopened(SseDeserializer deserializer);
 
   @protected
@@ -9537,6 +9550,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<BridgeTurnStatistics> sse_decode_list_bridge_turn_statistics(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<BridgeUnfinishedMove> sse_decode_list_bridge_unfinished_move(
     SseDeserializer deserializer,
   );
 
@@ -15302,6 +15320,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_bridge_unfinished_move(
+    BridgeUnfinishedMove self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_bridge_unopened(
     BridgeUnopened self,
     SseSerializer serializer,
@@ -17011,6 +17035,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_bridge_turn_statistics(
     List<BridgeTurnStatistics> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_bridge_unfinished_move(
+    List<BridgeUnfinishedMove> self,
     SseSerializer serializer,
   );
 

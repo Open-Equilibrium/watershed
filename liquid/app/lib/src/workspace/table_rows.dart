@@ -41,7 +41,7 @@ class TableRows({
       WindowedList<BridgeRow, void>(_read, report, kept: 5);
 
   late final FollowedSources _followed = FollowedSources(
-    state.workspace,
+    state,
     changed: () => unawaited(reread()),
     failed: report,
   );

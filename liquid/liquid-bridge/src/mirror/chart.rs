@@ -1,7 +1,7 @@
 use liquid_core::{
-    Chart, ChartAxis, ChartEdge, ChartKind, ChartMoves, ChartPoint, ChartSetup, ChartSource,
-    ChartValue, DrawnAt, GroupUnit, Line, LineSetup, LineStyle, MovedCell, MovedRow, RowTurn,
-    Value,
+    Chart, ChartAxis, ChartEdge, ChartKind, ChartMoves, ChartPoint, ChartProblem, ChartSetup,
+    ChartSource, ChartValue, DrawnAt, GroupUnit, Line, LineSetup, LineStyle, MovedCell, MovedRow,
+    RowTurn, Value,
 };
 
 use super::database::linked;
@@ -26,6 +26,8 @@ same_fields! {
 
 mirrors! {
     (chart: Chart) -> BridgeChart {
+        problem: chart.problem.map(|problem| problem.says(true)),
+        deleted: chart.problem.and_then(ChartProblem::deleted).map(Into::into),
         setup, source: chart.source_name, points, axis, columns, used_by, drawn_at,
     }
     (at: DrawnAt) -> BridgeDrawnAt { days, last_change }

@@ -88,9 +88,6 @@ int _parts(Json tree) {
   void visit(Json node, int depth) {
     if (++parts > maxParts) throw const AppRefused('It has too many elements.');
     if (depth > maxDepth) throw const AppRefused('It nests too deeply.');
-    if (node['id'] case final int id when id < 0 || id >= maxNodes) {
-      throw const AppRefused('It has too many elements.');
-    }
     if (node['props'] case {'ref': final Object? id}) {
       if (id is! int || ++watched > maxWatched) {
         throw const AppRefused('It uses more than $maxWatched elements.');

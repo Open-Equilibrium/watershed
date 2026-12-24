@@ -6,6 +6,7 @@ use serde_json::{Value, json};
 use crate::cli::{Answer, Call, answer, pick};
 use crate::model::{PAGES, live};
 use crate::role::Scope;
+use crate::section_value::NOT_COMPUTED;
 use crate::store::Store;
 use crate::{
     AreaId, BlockId, CapabilityRef, Created, Document, Error, Mutation, PageEntry, PageId,
@@ -191,12 +192,16 @@ impl<S: Store> Workspace<S> {
             .map(|left| json!({"kind": left.kind.name(), "name": left.name}))
             .collect();
         let markdown = export.files.first().map_or("", |file| file.text.as_str());
-        Ok(json!({
+        let mut answer = json!({
             "page": page.to_string(),
             "markdown": markdown,
             "left_out": left_out,
             "charts": charts,
-        }))
+        });
+        if self.has_uncomputed(&page)? {
+            answer["problem"] = json!(NOT_COMPUTED);
+        }
+        Ok(answer)
     }
 
     pub(crate) fn page_new(&mut self, call: &mut Call) -> Answer {

@@ -335,7 +335,7 @@ pub(crate) async fn overrides(thread: &remote::Thread) -> serde_json::Value {
     json!(servers.cloned().unwrap_or_default())
 }
 
-fn t3_session(home: &Path) -> (String, String) {
+pub(crate) fn t3_session(home: &Path) -> (String, String) {
     let runtime = json_file(&home.join("t3/userdata/server-runtime.json"));
     let origin = runtime["origin"].as_str().unwrap().to_owned();
     let issued = Command::new(t3())
