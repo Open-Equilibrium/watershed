@@ -16,7 +16,7 @@ export async function assertDecisionPage(page) {
 
   for (const [id, heading] of [
     ["d-065", "Watershed - Shared Release Safeguards"],
-    ["d-128", "M3 - Liquid"],
+    ["d-126", "Watershed - Code Structure"],
     ["d-010", "Later - AgentPulse"],
   ]) {
     const section = page.locator("section").filter({ has: page.locator(`#${id}`) });
@@ -30,8 +30,8 @@ export async function assertDecisionPage(page) {
     }
   });
   const url = page.url().split("#")[0];
-  await page.goto(`${url}#d-128`, { waitUntil: "load" });
-  const first = page.locator("#d-128");
+  await page.goto(`${url}#d-010`, { waitUntil: "load" });
+  const first = page.locator("#d-010");
   assert.equal(await first.locator("p").first().isVisible(), true, "direct links reveal their question");
   assert.equal(await page.locator("#d-065 p").first().isVisible(), false, "questions stay independent");
   async function addLink(id) {
@@ -55,7 +55,7 @@ export async function assertDecisionPage(page) {
   await first.locator("summary").press("Enter");
   assert.equal(await first.locator("p").first().isVisible(), false);
   await page.goBack();
-  assert.equal(new URL(page.url()).hash, "#d-128", "reopening the same question adds no history entry");
+  assert.equal(new URL(page.url()).hash, "#d-010", "reopening the same question adds no history entry");
   await first.locator("p").first().waitFor({ state: "visible" });
   await second.locator("summary").press("Enter");
   assert.equal(await second.locator("p").first().isVisible(), false);
@@ -68,7 +68,7 @@ export async function assertDecisionPage(page) {
   assert.equal(await page.locator("details[open].decision").count(), decisions.length);
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1));
   await page.reload();
-  await page.goto(url + "#d-128");
+  await page.goto(url + "#d-010");
   await (await addLink("d-065")).press("Enter");
   await page.keyboard.press("Tab");
   assert.equal(await page.locator("#d-065 a:focus").count(), 1, "Tab continues inside the destination");

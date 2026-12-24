@@ -30106,6 +30106,28 @@ impl SseDecode for crate::api::database::BridgeLayout {
     }
 }
 
+impl SseDecode for crate::api::history::BridgeLeft {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_cells = <u32>::sse_decode(deserializer);
+        let mut var_texts = <u32>::sse_decode(deserializer);
+        let mut var_blocks = <u32>::sse_decode(deserializer);
+        let mut var_hidden = <u32>::sse_decode(deserializer);
+        let mut var_views = <u32>::sse_decode(deserializer);
+        let mut var_appViews = <u32>::sse_decode(deserializer);
+        let mut var_purged = <u32>::sse_decode(deserializer);
+        return crate::api::history::BridgeLeft {
+            cells: var_cells,
+            texts: var_texts,
+            blocks: var_blocks,
+            hidden: var_hidden,
+            views: var_views,
+            app_views: var_appViews,
+            purged: var_purged,
+        };
+    }
+}
+
 impl SseDecode for crate::api::markdown::BridgeLeftOut {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -33092,6 +33114,7 @@ impl SseDecode for crate::api::history::BridgeReverted {
         let mut var_laterAction = <Option<String>>::sse_decode(deserializer);
         let mut var_laterTitle = <Option<String>>::sse_decode(deserializer);
         let mut var_page = <Option<String>>::sse_decode(deserializer);
+        let mut var_left = <Option<crate::api::history::BridgeLeft>>::sse_decode(deserializer);
         return crate::api::history::BridgeReverted {
             action: var_action,
             conflict: var_conflict,
@@ -33099,6 +33122,7 @@ impl SseDecode for crate::api::history::BridgeReverted {
             later_action: var_laterAction,
             later_title: var_laterTitle,
             page: var_page,
+            left: var_left,
         };
     }
 }
@@ -34228,6 +34252,7 @@ impl SseDecode for crate::api::source::BridgeSource {
         let mut var_repository =
             <Option<crate::api::source::BridgeSourceRepository>>::sse_decode(deserializer);
         let mut var_protected = <bool>::sse_decode(deserializer);
+        let mut var_gone = <bool>::sse_decode(deserializer);
         return crate::api::source::BridgeSource {
             id: var_id,
             parent: var_parent,
@@ -34235,6 +34260,7 @@ impl SseDecode for crate::api::source::BridgeSource {
             kind: var_kind,
             repository: var_repository,
             protected: var_protected,
+            gone: var_gone,
         };
     }
 }
@@ -40715,6 +40741,17 @@ impl SseDecode for Option<crate::api::database::BridgeLayout> {
             return Some(<crate::api::database::BridgeLayout>::sse_decode(
                 deserializer,
             ));
+        } else {
+            return None;
+        }
+    }
+}
+
+impl SseDecode for Option<crate::api::history::BridgeLeft> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        if (<bool>::sse_decode(deserializer)) {
+            return Some(<crate::api::history::BridgeLeft>::sse_decode(deserializer));
         } else {
             return None;
         }
@@ -50214,6 +50251,32 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::database::BridgeLayout>
     }
 }
 // Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::history::BridgeLeft {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.cells.into_into_dart().into_dart(),
+            self.texts.into_into_dart().into_dart(),
+            self.blocks.into_into_dart().into_dart(),
+            self.hidden.into_into_dart().into_dart(),
+            self.views.into_into_dart().into_dart(),
+            self.app_views.into_into_dart().into_dart(),
+            self.purged.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::history::BridgeLeft
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::history::BridgeLeft>
+    for crate::api::history::BridgeLeft
+{
+    fn into_into_dart(self) -> crate::api::history::BridgeLeft {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
 impl flutter_rust_bridge::IntoDart for crate::api::markdown::BridgeLeftOut {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
@@ -54007,6 +54070,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::history::BridgeReverted {
             self.later_action.into_into_dart().into_dart(),
             self.later_title.into_into_dart().into_dart(),
             self.page.into_into_dart().into_dart(),
+            self.left.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -55604,6 +55668,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::source::BridgeSource {
             self.kind.into_into_dart().into_dart(),
             self.repository.into_into_dart().into_dart(),
             self.protected.into_into_dart().into_dart(),
+            self.gone.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -62175,6 +62240,19 @@ impl SseEncode for crate::api::database::BridgeLayout {
     }
 }
 
+impl SseEncode for crate::api::history::BridgeLeft {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <u32>::sse_encode(self.cells, serializer);
+        <u32>::sse_encode(self.texts, serializer);
+        <u32>::sse_encode(self.blocks, serializer);
+        <u32>::sse_encode(self.hidden, serializer);
+        <u32>::sse_encode(self.views, serializer);
+        <u32>::sse_encode(self.app_views, serializer);
+        <u32>::sse_encode(self.purged, serializer);
+    }
+}
+
 impl SseEncode for crate::api::markdown::BridgeLeftOut {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -64332,6 +64410,7 @@ impl SseEncode for crate::api::history::BridgeReverted {
         <Option<String>>::sse_encode(self.later_action, serializer);
         <Option<String>>::sse_encode(self.later_title, serializer);
         <Option<String>>::sse_encode(self.page, serializer);
+        <Option<crate::api::history::BridgeLeft>>::sse_encode(self.left, serializer);
     }
 }
 
@@ -65224,6 +65303,7 @@ impl SseEncode for crate::api::source::BridgeSource {
             serializer,
         );
         <bool>::sse_encode(self.protected, serializer);
+        <bool>::sse_encode(self.gone, serializer);
     }
 }
 
@@ -69994,6 +70074,16 @@ impl SseEncode for Option<crate::api::database::BridgeLayout> {
         <bool>::sse_encode(self.is_some(), serializer);
         if let Some(value) = self {
             <crate::api::database::BridgeLayout>::sse_encode(value, serializer);
+        }
+    }
+}
+
+impl SseEncode for Option<crate::api::history::BridgeLeft> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.is_some(), serializer);
+        if let Some(value) = self {
+            <crate::api::history::BridgeLeft>::sse_encode(value, serializer);
         }
     }
 }

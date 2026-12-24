@@ -2378,7 +2378,7 @@ abstract class RustLibApi extends BaseApi {
     required String sourceId,
   });
 
-  Future<bool> crateApiReplicaLiquidWorkspaceRedo({
+  Future<BridgeLeft?> crateApiReplicaLiquidWorkspaceRedo({
     required LiquidWorkspace that,
   });
 
@@ -2416,7 +2416,7 @@ abstract class RustLibApi extends BaseApi {
     required String name,
   });
 
-  Future<void> crateApiReplicaLiquidWorkspaceRestore({
+  Future<BridgeLeft?> crateApiReplicaLiquidWorkspaceRestore({
     required LiquidWorkspace that,
     required String page,
     required String to,
@@ -2605,7 +2605,7 @@ abstract class RustLibApi extends BaseApi {
     required LiquidWorkspace that,
   });
 
-  Future<bool> crateApiReplicaLiquidWorkspaceUndo({
+  Future<BridgeLeft?> crateApiReplicaLiquidWorkspaceUndo({
     required LiquidWorkspace that,
   });
 
@@ -19169,7 +19169,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
-  Future<bool> crateApiReplicaLiquidWorkspaceRedo({
+  Future<BridgeLeft?> crateApiReplicaLiquidWorkspaceRedo({
     required LiquidWorkspace that,
   }) {
     return handler.executeNormal(
@@ -19188,7 +19188,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           );
         },
         codec: SseCodec(
-          decodeSuccessData: sse_decode_bool,
+          decodeSuccessData: sse_decode_opt_box_autoadd_bridge_left,
           decodeErrorData: sse_decode_String,
         ),
         constMeta: kCrateApiReplicaLiquidWorkspaceRedoConstMeta,
@@ -19441,7 +19441,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
-  Future<void> crateApiReplicaLiquidWorkspaceRestore({
+  Future<BridgeLeft?> crateApiReplicaLiquidWorkspaceRestore({
     required LiquidWorkspace that,
     required String page,
     required String to,
@@ -19464,7 +19464,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           );
         },
         codec: SseCodec(
-          decodeSuccessData: sse_decode_unit,
+          decodeSuccessData: sse_decode_opt_box_autoadd_bridge_left,
           decodeErrorData: sse_decode_String,
         ),
         constMeta: kCrateApiReplicaLiquidWorkspaceRestoreConstMeta,
@@ -20781,7 +20781,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
-  Future<bool> crateApiReplicaLiquidWorkspaceUndo({
+  Future<BridgeLeft?> crateApiReplicaLiquidWorkspaceUndo({
     required LiquidWorkspace that,
   }) {
     return handler.executeNormal(
@@ -20800,7 +20800,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           );
         },
         codec: SseCodec(
-          decodeSuccessData: sse_decode_bool,
+          decodeSuccessData: sse_decode_opt_box_autoadd_bridge_left,
           decodeErrorData: sse_decode_String,
         ),
         constMeta: kCrateApiReplicaLiquidWorkspaceUndoConstMeta,
@@ -22600,6 +22600,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   BridgeLayout dco_decode_box_autoadd_bridge_layout(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return dco_decode_bridge_layout(raw);
+  }
+
+  @protected
+  BridgeLeft dco_decode_box_autoadd_bridge_left(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_bridge_left(raw);
   }
 
   @protected
@@ -26300,6 +26306,23 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  BridgeLeft dco_decode_bridge_left(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 7)
+      throw Exception('unexpected arr length: expect 7 but see ${arr.length}');
+    return BridgeLeft(
+      cells: dco_decode_u_32(arr[0]),
+      texts: dco_decode_u_32(arr[1]),
+      blocks: dco_decode_u_32(arr[2]),
+      hidden: dco_decode_u_32(arr[3]),
+      views: dco_decode_u_32(arr[4]),
+      appViews: dco_decode_u_32(arr[5]),
+      purged: dco_decode_u_32(arr[6]),
+    );
+  }
+
+  @protected
   BridgeLeftOut dco_decode_bridge_left_out(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
@@ -28380,8 +28403,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   BridgeReverted dco_decode_bridge_reverted(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 6)
-      throw Exception('unexpected arr length: expect 6 but see ${arr.length}');
+    if (arr.length != 7)
+      throw Exception('unexpected arr length: expect 7 but see ${arr.length}');
     return BridgeReverted(
       action: dco_decode_opt_String(arr[0]),
       conflict: dco_decode_bool(arr[1]),
@@ -28389,6 +28412,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       laterAction: dco_decode_opt_String(arr[3]),
       laterTitle: dco_decode_opt_String(arr[4]),
       page: dco_decode_opt_String(arr[5]),
+      left: dco_decode_opt_box_autoadd_bridge_left(arr[6]),
     );
   }
 
@@ -29199,8 +29223,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   BridgeSource dco_decode_bridge_source(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 6)
-      throw Exception('unexpected arr length: expect 6 but see ${arr.length}');
+    if (arr.length != 7)
+      throw Exception('unexpected arr length: expect 7 but see ${arr.length}');
     return BridgeSource(
       id: dco_decode_String(arr[0]),
       parent: dco_decode_opt_String(arr[1]),
@@ -29208,6 +29232,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       kind: dco_decode_bridge_source_kind(arr[3]),
       repository: dco_decode_opt_box_autoadd_bridge_source_repository(arr[4]),
       protected: dco_decode_bool(arr[5]),
+      gone: dco_decode_bool(arr[6]),
     );
   }
 
@@ -33103,6 +33128,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  BridgeLeft? dco_decode_opt_box_autoadd_bridge_left(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_box_autoadd_bridge_left(raw);
+  }
+
+  @protected
   BridgeLimitPause? dco_decode_opt_box_autoadd_bridge_limit_pause(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw == null ? null : dco_decode_box_autoadd_bridge_limit_pause(raw);
@@ -34977,6 +35008,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return (sse_decode_bridge_layout(deserializer));
+  }
+
+  @protected
+  BridgeLeft sse_decode_box_autoadd_bridge_left(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_bridge_left(deserializer));
   }
 
   @protected
@@ -39315,6 +39352,27 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  BridgeLeft sse_decode_bridge_left(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_cells = sse_decode_u_32(deserializer);
+    var var_texts = sse_decode_u_32(deserializer);
+    var var_blocks = sse_decode_u_32(deserializer);
+    var var_hidden = sse_decode_u_32(deserializer);
+    var var_views = sse_decode_u_32(deserializer);
+    var var_appViews = sse_decode_u_32(deserializer);
+    var var_purged = sse_decode_u_32(deserializer);
+    return BridgeLeft(
+      cells: var_cells,
+      texts: var_texts,
+      blocks: var_blocks,
+      hidden: var_hidden,
+      views: var_views,
+      appViews: var_appViews,
+      purged: var_purged,
+    );
+  }
+
+  @protected
   BridgeLeftOut sse_decode_bridge_left_out(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_kind = sse_decode_bridge_block_kind(deserializer);
@@ -41884,6 +41942,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_laterAction = sse_decode_opt_String(deserializer);
     var var_laterTitle = sse_decode_opt_String(deserializer);
     var var_page = sse_decode_opt_String(deserializer);
+    var var_left = sse_decode_opt_box_autoadd_bridge_left(deserializer);
     return BridgeReverted(
       action: var_action,
       conflict: var_conflict,
@@ -41891,6 +41950,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       laterAction: var_laterAction,
       laterTitle: var_laterTitle,
       page: var_page,
+      left: var_left,
     );
   }
 
@@ -42838,6 +42898,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       deserializer,
     );
     var var_protected = sse_decode_bool(deserializer);
+    var var_gone = sse_decode_bool(deserializer);
     return BridgeSource(
       id: var_id,
       parent: var_parent,
@@ -42845,6 +42906,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       kind: var_kind,
       repository: var_repository,
       protected: var_protected,
+      gone: var_gone,
     );
   }
 
@@ -49072,6 +49134,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  BridgeLeft? sse_decode_opt_box_autoadd_bridge_left(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_bridge_left(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
   BridgeLimitPause? sse_decode_opt_box_autoadd_bridge_limit_pause(
     SseDeserializer deserializer,
   ) {
@@ -51733,6 +51808,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_bridge_layout(self, serializer);
+  }
+
+  @protected
+  void sse_encode_box_autoadd_bridge_left(
+    BridgeLeft self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_bridge_left(self, serializer);
   }
 
   @protected
@@ -55352,6 +55436,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_bridge_left(BridgeLeft self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_u_32(self.cells, serializer);
+    sse_encode_u_32(self.texts, serializer);
+    sse_encode_u_32(self.blocks, serializer);
+    sse_encode_u_32(self.hidden, serializer);
+    sse_encode_u_32(self.views, serializer);
+    sse_encode_u_32(self.appViews, serializer);
+    sse_encode_u_32(self.purged, serializer);
+  }
+
+  @protected
   void sse_encode_bridge_left_out(
     BridgeLeftOut self,
     SseSerializer serializer,
@@ -57214,6 +57310,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_opt_String(self.laterAction, serializer);
     sse_encode_opt_String(self.laterTitle, serializer);
     sse_encode_opt_String(self.page, serializer);
+    sse_encode_opt_box_autoadd_bridge_left(self.left, serializer);
   }
 
   @protected
@@ -57980,6 +58077,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       serializer,
     );
     sse_encode_bool(self.protected, serializer);
+    sse_encode_bool(self.gone, serializer);
   }
 
   @protected
@@ -63304,6 +63402,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_opt_box_autoadd_bridge_left(
+    BridgeLeft? self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_bridge_left(self, serializer);
+    }
+  }
+
+  @protected
   void sse_encode_opt_box_autoadd_bridge_limit_pause(
     BridgeLimitPause? self,
     SseSerializer serializer,
@@ -67610,7 +67721,7 @@ class LiquidWorkspaceImpl extends RustOpaque implements LiquidWorkspace {
         sourceId: sourceId,
       );
 
-  Future<bool> redo() =>
+  Future<BridgeLeft?> redo() =>
       RustLib.instance.api.crateApiReplicaLiquidWorkspaceRedo(that: this);
 
   Future<bool> refuseStart({required String start, required String reason}) =>
@@ -67652,10 +67763,12 @@ class LiquidWorkspaceImpl extends RustOpaque implements LiquidWorkspace {
         name: name,
       );
 
-  Future<void> restore({required String page, required String to}) => RustLib
-      .instance
-      .api
-      .crateApiReplicaLiquidWorkspaceRestore(that: this, page: page, to: to);
+  Future<BridgeLeft?> restore({required String page, required String to}) =>
+      RustLib.instance.api.crateApiReplicaLiquidWorkspaceRestore(
+        that: this,
+        page: page,
+        to: to,
+      );
 
   Future<void> restoreFields({required String page, required String to}) =>
       RustLib.instance.api.crateApiReplicaLiquidWorkspaceRestoreFields(
@@ -67879,7 +67992,7 @@ class LiquidWorkspaceImpl extends RustOpaque implements LiquidWorkspace {
   Future<List<BridgePending>> toReview() =>
       RustLib.instance.api.crateApiReplicaLiquidWorkspaceToReview(that: this);
 
-  Future<bool> undo() =>
+  Future<BridgeLeft?> undo() =>
       RustLib.instance.api.crateApiReplicaLiquidWorkspaceUndo(that: this);
 
   Future<bool> unsendStart({required String start, required String thread}) =>
