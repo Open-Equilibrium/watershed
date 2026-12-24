@@ -278,3 +278,66 @@ fn a_long_text_is_carried_along_in_steps_that_grow_with_its_length() {
     let (short, long) = (steps(40), steps(400));
     assert!(short > 200 && long < short * 11, "{short} {long}");
 }
+
+#[test]
+fn a_line_with_many_rows_is_told_in_steps_that_grow_with_their_number() {
+    let steps = |count: usize| {
+        let mut w = Workspace::create(PersonId::new("benni"), Flaky::default()).unwrap();
+        let (_, page) = new_page(&mut w);
+        let table = commands::table_on(&mut w, &page, "Costs");
+        let name = w.database(&table).unwrap().unwrap().fields[0].id.clone();
+        let scribe = commands::agent(&mut w, Template::CanEdit.id());
+        for _ in 0..count {
+            let add = Mutation::AddRow {
+                block: table.clone(),
+                place: Place::Last,
+                cells: vec![(name.clone(), crate::Cell::Text("Rent".into()))],
+            };
+            let request = Request {
+                actor: scribe.clone(),
+                origin: Origin::Cli,
+                mutation: add,
+            };
+            w.apply(request).unwrap();
+        }
+        let (told, steps) = work_of(|| w.changes_to_review(&page));
+        assert_eq!(told.unwrap()[0].lines.len(), 1);
+        steps
+    };
+    let (few, many) = (steps(20), steps(200));
+    assert!(few > 20 && many < few * 11, "{few} {many}");
+}
+
+#[test]
+fn what_people_used_is_read_once_and_then_only_the_new() {
+    let mut w = Workspace::create(PersonId::new("benni"), Flaky::default()).unwrap();
+    let (_, page) = new_page(&mut w);
+    let table = commands::table_on(&mut w, &page, "Costs");
+    let name = w.database(&table).unwrap().unwrap().fields[0].id.clone();
+    let add = |cells| Mutation::AddRow {
+        block: table.clone(),
+        place: Place::Last,
+        cells,
+    };
+    for _ in 0..30 {
+        apply(&mut w, add(Vec::new())).unwrap();
+    }
+    let scribe = commands::agent(&mut w, Template::CanEdit.id());
+    let request = Request {
+        actor: scribe,
+        origin: Origin::Cli,
+        mutation: add(vec![(name, crate::Cell::Text("Rent".into()))]),
+    };
+    let added = [w.apply(request).unwrap().action];
+    let read = |w: &mut Workspace<Flaky>| {
+        let (work, steps) = work_of(|| w.work_reverted_with(&added));
+        assert_eq!(work.unwrap(), None);
+        steps
+    };
+    assert!(read(&mut w) > 0);
+    assert_eq!(read(&mut w), 0);
+    for _ in 0..3 {
+        apply(&mut w, add(Vec::new())).unwrap();
+    }
+    assert_eq!(read(&mut w), 3);
+}

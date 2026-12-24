@@ -4,8 +4,10 @@ use std::sync::Arc;
 use automerge::{AutoCommit, ChangeHash, ROOT, ReadDoc};
 
 use crate::database::{CELLS, FIELDS, OPTIONS, ROWS};
-use crate::model::{self, BLOCK, BLOCKS, DELETED, NAME, PAGES, SORT, TABLE, TEXT, VIEWS};
+use crate::model::{self, BLOCKS, DELETED, NAME, PAGES, SORT, TEXT, VIEWS};
 use crate::review_text::TouchedIn;
+use crate::review_uses::Mentions;
+use crate::review_work::shown_by;
 use crate::revision::Known;
 use crate::revision_changes::{object, places};
 use crate::store::Store;
@@ -226,6 +228,7 @@ pub(crate) struct Reviewed {
     touches: HashMap<ChangeHash, Arc<Vec<Touch>>>,
     pub(crate) texts: HashMap<ChangeHash, Option<Arc<TouchedIn>>>,
     lines: HashMap<ChangeHash, u32>,
+    pub(crate) mentions: Mentions,
 }
 
 impl Reviewed {
@@ -485,11 +488,13 @@ impl<S: Store> Workspace<S> {
                             }
                         }
                         Touch::View(view) => {
-                            let shown = model::live(doc, VIEWS, view).and_then(|entry| {
-                                let held = |key| model::string(doc, &entry, key);
-                                held(BLOCK).or_else(|| held(TABLE))
+                            let path = [VIEWS.to_owned(), view.clone()];
+                            let live = model::live(doc, VIEWS, view);
+                            let shown = live.and_then(|_| shown_by(doc, document, &path));
+                            let block = shown.map(|(shown, path)| match shown {
+                                Document::Table(block) | Document::App(block) => block,
+                                _ => BlockId::stored(&path[1]),
                             });
-                            let block = shown.map(|block| BlockId::stored(&block));
                             if let Some(block) = block
                                 && seen.insert(Touch::Block(block.clone()))
                             {

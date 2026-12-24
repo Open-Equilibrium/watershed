@@ -1,5 +1,7 @@
 #![allow(dead_code)]
 
+pub mod desk;
+
 use std::path::PathBuf;
 
 use liquid_app_runtime::Confinement;

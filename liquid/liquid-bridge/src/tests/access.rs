@@ -479,7 +479,7 @@ fn work_of_people_is_told_before_a_revert_and_stays_with_revert_all() {
         name: "Effort".into(),
         kind: liquid_core::FieldKind::Number,
     });
-    space.as_scribe(Mutation::AddRow {
+    let new_row = space.as_scribe(Mutation::AddRow {
         block,
         place: Place::Last,
         cells: Vec::new(),
@@ -508,22 +508,28 @@ fn work_of_people_is_told_before_a_revert_and_stays_with_revert_all() {
     ];
     assert_eq!(titles, wanted);
     let lines = threads[0].lines.iter();
-    let every: Vec<String> = lines.flat_map(|line| line.actions.clone()).collect();
-    let done = space.revert_all(every).unwrap();
+    let every: Vec<Vec<String>> = lines.map(|line| line.actions.clone()).collect();
+    assert_eq!(every, [asked(), vec![new_row.action.to_string()]]);
+    let done = space.revert_all(every.concat()).unwrap();
     assert_eq!((done.action.is_some(), done.left), (true, 0));
     assert_eq!(done.stayed, std::slice::from_ref(&action));
     let again = space.revert_all(done.stayed).unwrap();
     assert_eq!((again.action, again.stayed), (None, vec![action.clone()]));
-    let rows = space.find(query!(Rows, block = &table)).rows;
-    let kept = rows[0].cells.iter().find(|cell| cell.field == effort);
-    assert_eq!((rows.len(), kept.unwrap().value.number), (1, 3.));
+    let kept = || {
+        let rows = space.find(query!(Rows, block = &table)).rows;
+        let kept = rows[0].cells.iter().find(|cell| cell.field == effort);
+        (rows.len(), kept.map(|cell| cell.value.number))
+    };
+    assert_eq!(kept(), (1, Some(3.)));
     let unasked = space.revert(asked(), None).unwrap();
     assert_eq!((unasked.action, unasked.work), (None, Some(taken.clone())));
     space.fill(&table, &row, &effort, number(4.));
     let refused = space.revert(asked(), Some(taken.mark.clone())).unwrap();
     let now = refused.work.unwrap();
     assert!(refused.action.is_none() && now.mark != taken.mark);
+    assert_eq!(kept(), (1, Some(4.)));
     let reverted = space.revert(asked(), Some(now.mark)).unwrap();
     assert!(reverted.action.is_some() && reverted.left == 0);
+    assert_eq!(kept(), (1, None));
     assert!(space.to_review().unwrap().is_empty());
 }

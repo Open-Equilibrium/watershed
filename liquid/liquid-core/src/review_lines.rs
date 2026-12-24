@@ -3,11 +3,12 @@ use std::collections::{HashMap, HashSet};
 use automerge::{AutoCommit, ChangeHash, ObjId, ReadDoc};
 
 use crate::database::{CELLS, Database, FIELDS, any_cell};
-use crate::model::{self, BLOCKS};
+use crate::model::{self, BLOCKS, NAME};
 use crate::patch::is_mark_key;
 use crate::review::{FieldMark, field_marks};
+use crate::review_stand::{Path, cell_of, value_in};
 use crate::review_text::SeenText;
-use crate::review_work::{Counted, Over, Path, cell_of, made, page_of, row_of};
+use crate::review_work::{Counted, Over, made, page_of, row_of};
 use crate::revision::{Known, quoted};
 use crate::revision_changes::object;
 use crate::store::Store;
@@ -74,6 +75,8 @@ impl Whole {
             let field = [BLOCKS, &path[1], FIELDS, field].map(str::to_owned);
             places.get(&field[..])
         });
+        #[cfg(test)]
+        crate::tests::worked(1);
         let within = (0..=path.len()).filter_map(|end| places.get(&path[..end]));
         within.chain(field.flatten()).any(is)
     }
@@ -86,6 +89,7 @@ struct Line {
     made: Vec<(WorkedOn, Document, Path)>,
     whole: Whole,
     marks: Vec<FieldMark>,
+    called: Option<String>,
     rows: HashSet<Path>,
     apps: Vec<BlockId>,
     value: Option<(String, String)>,
@@ -242,9 +246,13 @@ impl Line {
                     }
                     None => ("field", quoted(&known.name), name),
                 };
-                match was {
-                    Some(was) => format!("Renamed the {what} {} to {one} in {of}", quoted(was)),
-                    None => format!("Changed the {what} {one} in {of}"),
+                match (was, &self.called) {
+                    (Some(was), Some(called)) => format!(
+                        "Renamed the {what} {} to {} in {of}",
+                        quoted(was),
+                        quoted(called)
+                    ),
+                    _ => format!("Changed the {what} {one} in {of}"),
                 }
             }
             About::Cells(_, fields) => match fields.as_slice() {
@@ -271,6 +279,7 @@ impl<S: Store> Workspace<S> {
             made: Vec::new(),
             whole: Whole::default(),
             marks: Vec::new(),
+            called: None,
             rows: HashSet::new(),
             apps: Vec::new(),
             value: None,
@@ -295,8 +304,15 @@ impl<S: Store> Workspace<S> {
             let is_table = matches!(document, Document::Table(_));
             if is_table {
                 let marks = field_marks(doc, (&change.before, &action.id), &change.paths);
-                line.marks
-                    .extend(marks.into_iter().filter(|mark| mark.is_live(doc)));
+                for mark in marks.into_iter().filter(|mark| mark.is_live(doc)) {
+                    if mark.renamed_from.is_some() {
+                        let name = [&mark.path()[..], &[NAME]].concat();
+                        let name: Path = name.into_iter().map(str::to_owned).collect();
+                        let name = value_in(doc, &name, Some(&[*hash]));
+                        line.called = name.and_then(|(name, _)| name.into_string().ok());
+                    }
+                    line.marks.push(mark);
+                }
             }
             let inside = |path: &Path| path.len() > 1 && (!is_table || path[0] == BLOCKS);
             for path in change.paths.iter().filter(|path| inside(path)) {
@@ -336,6 +352,7 @@ impl<S: Store> Workspace<S> {
             match line.map(|at| &mut lines[at]) {
                 Some(line) => {
                     line.actions.extend(next.actions);
+                    line.called = next.called.or(line.called.take());
                     line.whole.add(&next.made);
                     line.made.extend(next.made);
                     line.rows.extend(next.rows);

@@ -9,13 +9,38 @@ use crate::{
 
 const PEOPLE: usize = 1_000;
 
+const KINDS: [FieldKind; 5] = [
+    FieldKind::Text,
+    FieldKind::Number,
+    FieldKind::Select,
+    FieldKind::Date,
+    FieldKind::Checkbox,
+];
+
 const APP: &str = r#"
 import { app, connection } from "liquid:app";
 export default app({ connections: { ours: connection(), theirs: connection() }, actions: {} });
 "#;
 
+const TICK: &str = "a tick";
+
 type Within = Vec<(WorkedOn, String)>;
-type Facts = BTreeMap<String, Within>;
+type Facts = BTreeMap<String, Fact>;
+
+#[derive(Clone, Debug, Default)]
+struct Fact {
+    within: Within,
+    uses: Within,
+}
+
+impl From<Within> for Fact {
+    fn from(within: Within) -> Self {
+        Self {
+            within,
+            uses: Within::new(),
+        }
+    }
+}
 
 struct Crew {
     here: Workspace<Flaky>,
@@ -30,6 +55,7 @@ struct Crew {
     renamed: HashSet<String>,
     typed: HashMap<OptionId, String>,
     stranded: HashSet<String>,
+    linked: HashSet<String>,
     kinds: HashMap<ActionId, usize>,
     apps: usize,
 }
@@ -56,9 +82,32 @@ fn everything() -> RowQuery {
     }
 }
 
+fn plain(text: &str) -> String {
+    if matches!(text, "yes" | "true" | "1") {
+        return TICK.to_owned();
+    }
+    let text = text.strip_suffix("-01-01").unwrap_or(text);
+    match text.split_once(',') {
+        Some((thousands, rest)) if rest.len() == 3 => format!("{thousands}{rest}"),
+        _ => text.to_owned(),
+    }
+}
+
 fn is_ours(text: &str) -> bool {
+    let text = plain(text);
     let number = text.trim_start_matches('p').parse::<usize>();
-    number.is_ok_and(|number| number >= PEOPLE)
+    text == TICK || number.is_ok_and(|number| number >= PEOPLE)
+}
+
+fn cell_of(fact: &str) -> Option<&str> {
+    fact.split_once("/=/").map(|(cell, _)| cell)
+}
+
+fn stays(facts: &Facts, fact: &str) -> bool {
+    let ticked = fact.ends_with(TICK);
+    let cell = cell_of(fact).filter(|_| ticked);
+    let of_cell = |cell| facts.keys().any(|known| cell_of(known) == Some(cell));
+    facts.contains_key(fact) || cell.is_some_and(of_cell)
 }
 
 fn is_named(name: &str) -> bool {
@@ -82,15 +131,35 @@ impl Crew {
     fn new(seed: u64) -> Self {
         let mut here = Workspace::create(PersonId::new("benni"), Flaky::default()).unwrap();
         let (_, page) = new_page(&mut here);
-        let table = commands::table_on(&mut here, &page, "Tasks");
-        for name in ["Press", "Beta"] {
-            let field = here.database(&table).unwrap().unwrap().fields[0].id.clone();
-            let add = Mutation::AddRow {
-                block: table.clone(),
+        let tables = ["Tasks", "Clients"].map(|name| {
+            let table = commands::table_on(&mut here, &page, name);
+            for name in ["Press", "Beta"] {
+                let field = here.database(&table).unwrap().unwrap().fields[0].id.clone();
+                let add = Mutation::AddRow {
+                    block: table.clone(),
+                    place: Place::Last,
+                    cells: vec![(field, Cell::Text(name.into()))],
+                };
+                apply(&mut here, add).unwrap();
+            }
+            table
+        });
+        for (from, to) in [(0, 1), (1, 0)] {
+            let add = Mutation::AddField {
+                block: tables[from].clone(),
                 place: Place::Last,
-                cells: vec![(field, Cell::Text(name.into()))],
+                name: "Of".into(),
+                kind: FieldKind::Link,
             };
-            apply(&mut here, add).unwrap();
+            let Created::Field(field) = created(&mut here, add) else {
+                panic!("a field")
+            };
+            let link = Mutation::SetFieldLink {
+                block: tables[from].clone(),
+                field,
+                table: Some(tables[to].clone()),
+            };
+            apply(&mut here, link).unwrap();
         }
         let agent = commands::agent(&mut here, Template::CanManage.id());
         Self {
@@ -106,6 +175,7 @@ impl Crew {
             renamed: HashSet::new(),
             typed: HashMap::new(),
             stranded: HashSet::new(),
+            linked: HashSet::new(),
             kinds: HashMap::new(),
             apps: 0,
         }
@@ -145,30 +215,50 @@ impl Crew {
                 .flatten()
             {
                 for word in our_words(&paragraph.text()) {
-                    facts.insert(at(&[&view.block, &word]), inside.clone());
+                    facts.insert(at(&[&view.block, &word]), inside.clone().into());
                 }
             }
             inside.push((WorkedOn::View, view.title.clone()));
+            let mut fields = Vec::new();
             if view.kind == BlockKind::Database {
                 let shown = self.here.database(&view.block).unwrap();
-                inside.extend(shown.map(|shown| (WorkedOn::Table, shown.name)));
+                inside.extend(
+                    shown
+                        .iter()
+                        .map(|shown| (WorkedOn::Table, shown.name.clone())),
+                );
+                fields = shown.map(|shown| shown.fields).unwrap_or_default();
             }
             if is_ours(&view.title) {
-                facts.insert(at(&[&view.id, &view.title]), inside.clone());
+                facts.insert(at(&[&view.id, &view.title]), inside.clone().into());
             }
             for tab in &view.tabs {
                 let mut inside = inside.clone();
                 inside.push((WorkedOn::Tab, tab.setup.name.clone()));
                 let key = |what: &dyn std::fmt::Display| at(&[&view.id, &tab.id, what]);
                 if is_ours(&tab.setup.name) {
-                    facts.insert(key(&tab.setup.name), inside.clone());
+                    facts.insert(key(&tab.setup.name), inside.clone().into());
                 }
                 for filter in &tab.setup.filters {
                     if let Match::Contains(text) = &filter.matches
                         && is_ours(text)
                     {
-                        facts.insert(key(text), inside.clone());
+                        facts.insert(key(text), inside.clone().into());
                     }
+                }
+                let filtered = tab.setup.filters.iter().map(|filter| &filter.field);
+                let sorted = tab.setup.sorts.iter().map(|sort| &sort.field);
+                let used = filtered.chain(sorted).chain(&tab.setup.group);
+                for field in fields
+                    .iter()
+                    .skip(1)
+                    .filter(|field| used.clone().any(|id| *id == field.id))
+                {
+                    let fact = Fact {
+                        within: inside.clone(),
+                        uses: vec![(WorkedOn::Field, field.name.clone())],
+                    };
+                    facts.insert(key(&at(&[&"->", &field.id])), fact);
                 }
             }
             if view.kind != BlockKind::App {
@@ -177,13 +267,13 @@ impl Crew {
             let inside = [within.clone(), vec![(WorkedOn::App, view.title.clone())]].concat();
             let app = self.here.app(page, &view.block).unwrap();
             if app.connections.contains_key("ours") {
-                facts.insert(at(&[&view.block, &"ours"]), inside.clone());
+                facts.insert(at(&[&view.block, &"ours"]), inside.clone().into());
             }
             for version in self.here.app_versions(&view.block).unwrap() {
                 let kept = self.here.actions(std::slice::from_ref(&version.action));
                 let kept = kept.is_ok_and(|kept| kept[0].actor == person());
                 if version.in_use && kept {
-                    facts.insert(at(&[&view.block, &"kept"]), inside.clone());
+                    facts.insert(at(&[&view.block, &"kept"]), inside.clone().into());
                 }
             }
         }
@@ -198,7 +288,7 @@ impl Crew {
             let title = self.here.page_entry(&area, &page).unwrap().unwrap().title;
             let within = vec![(WorkedOn::Page, title.clone())];
             if is_ours(&title) {
-                facts.insert(at(&[&page, &title]), within.clone());
+                facts.insert(at(&[&page, &title]), within.clone().into());
             }
             self.text_facts(&page, &within, &mut facts);
         }
@@ -206,7 +296,7 @@ impl Crew {
             let read = self.here.database(&table).unwrap().unwrap();
             let within = vec![(WorkedOn::Table, read.name.clone())];
             if is_ours(&read.name) {
-                facts.insert(at(&[&table, &read.name]), within.clone());
+                facts.insert(at(&[&table, &read.name]), within.clone().into());
             }
             let inside = |more: &[(WorkedOn, &str)]| -> Within {
                 let more = more.iter().map(|(on, name)| (*on, (*name).to_owned()));
@@ -215,19 +305,19 @@ impl Crew {
             for field in &read.fields {
                 let of = (WorkedOn::Field, &*field.name);
                 if is_ours(&field.name) {
-                    facts.insert(at(&[&table, &field.id, &field.name]), inside(&[of]));
+                    facts.insert(at(&[&table, &field.id, &field.name]), inside(&[of]).into());
                 }
                 for option in field.options.iter().filter(|known| is_named(&known.name)) {
                     let kind = (WorkedOn::Kind, &*field.name);
                     let within = inside(&[of, kind, (WorkedOn::Option, &option.name)]);
-                    facts.insert(at(&[&table, &option.id, &option.name]), within);
+                    facts.insert(at(&[&table, &option.id, &option.name]), within.into());
                 }
             }
             for row in self.here.rows(&table, &everything()).unwrap().rows {
                 let title = self.here.row_title(&table, &row.id).unwrap();
                 let of = (WorkedOn::Row, &*title);
                 if self.rows.contains(&row.id) {
-                    facts.insert(at(&[&table, &row.id]), inside(&[of]));
+                    facts.insert(at(&[&table, &row.id]), inside(&[of]).into());
                 }
                 for (field, cell) in &row.cells {
                     let Some(field) = read.fields.iter().find(|known| known.id == *field) else {
@@ -242,6 +332,26 @@ impl Crew {
                     let key = |value: &dyn std::fmt::Display| {
                         at(&[&table, &row.id, &field.id, &"=", value])
                     };
+                    if let Cell::Links(rows) = cell {
+                        let target = field.link.clone().unwrap();
+                        let named = self.here.any_table_name(&target).unwrap();
+                        for to in rows {
+                            let title = self.here.row_title(&target, to).unwrap();
+                            let fact = Fact {
+                                within: inside(&within),
+                                uses: vec![
+                                    (WorkedOn::Row, title),
+                                    (WorkedOn::Table, named.clone()),
+                                ],
+                            };
+                            facts.insert(key(to), fact);
+                        }
+                        continue;
+                    }
+                    if let Cell::Agent(worker) = cell {
+                        facts.insert(key(&worker.thread), inside(&within).into());
+                        continue;
+                    }
                     for option in crate::values::ids(cell) {
                         let known = field
                             .options
@@ -251,19 +361,26 @@ impl Crew {
                             && let Some(held) = self.chosen_by_people(&known.id, &known.name)
                         {
                             let within = [&within[..], &[(WorkedOn::Option, &known.name)]].concat();
-                            facts.insert(key(&held), inside(&within));
+                            facts.insert(key(&plain(&held)), inside(&within).into());
                         }
                     }
                     let text = cell.text(field);
                     if crate::values::ids(cell).is_empty() {
-                        for name in crate::values::split_names(&text) {
+                        let names = match cell {
+                            Cell::Checkbox(ticked) => {
+                                ticked.then(|| "yes".to_owned()).into_iter().collect()
+                            }
+                            _ if is_ours(&text) => vec![text],
+                            _ => crate::values::split_names(&text),
+                        };
+                        for name in names {
                             let option = self.named.get(&name);
                             if let Some(held) =
                                 option.and_then(|option| self.chosen_by_people(option, &name))
                             {
-                                facts.insert(key(&held), inside(&within));
+                                facts.insert(key(&plain(&held)), inside(&within).into());
                             } else if is_ours(&name) && !self.renamed.contains(&name) {
-                                facts.insert(key(&name), inside(&within));
+                                facts.insert(key(&plain(&name)), inside(&within).into());
                             }
                         }
                     }
@@ -298,8 +415,21 @@ impl Crew {
             mutation,
             Mutation::SetFieldKind { .. } | Mutation::SetFieldSeveral { .. }
         );
-        let copies = matches!(mutation, Mutation::DuplicateTable { .. });
-        let before = copies.then(|| self.facts());
+        let copies = match &mutation {
+            Mutation::DuplicateTable { table, .. } => Some(table.clone()),
+            _ => None,
+        };
+        let before = copies.is_some().then(|| self.facts());
+        if let Mutation::SetCell {
+            block,
+            row,
+            field,
+            value: Cell::Links(to),
+        } = &mutation
+        {
+            let links = to.iter().map(|to| at(&[block, row, field, &"=", to]));
+            self.linked.extend(links);
+        }
         if let Mutation::SetOption {
             block,
             field,
@@ -340,10 +470,51 @@ impl Crew {
             }
             _ => {}
         }
-        if let Some(before) = before {
+        if let (Some(before), Some(from)) = (before, copies) {
             let copied = self.facts().into_keys();
-            self.copied
-                .extend(copied.filter(|fact| !before.contains_key(fact)));
+            let copied = copied.filter(|fact| !before.contains_key(fact));
+            self.copied.extend(copied);
+            let tables = self.shown().tables.into_iter();
+            let tables =
+                tables.filter(|table| !before.keys().any(|fact| fact.starts_with(table.as_str())));
+            for table in tables {
+                let links = self.linked.iter();
+                let links = links.filter_map(|link| link.strip_prefix(from.as_str()));
+                self.copied
+                    .extend(links.map(|link| format!("{table}{link}")));
+            }
+        }
+    }
+
+    fn assign(&mut self) {
+        self.next += 1;
+        for table in self.shown().tables {
+            let read = self.here.database(&table).unwrap().unwrap();
+            let mut fields = read.fields.iter();
+            let field = fields.find(|field| field.kind == FieldKind::Agent);
+            let rows = self.here.rows(&table, &everything()).unwrap().rows;
+            let (Some(field), Some(row)) = (field, self.dice.one_of(&rows)) else {
+                continue;
+            };
+            let worker = crate::Worker {
+                host: "desk".into(),
+                host_name: "Desk".into(),
+                thread: (self.next + PEOPLE).to_string(),
+                agent: None,
+                message: String::new(),
+            };
+            let (doc, index) = self.here.database_index(&table).unwrap();
+            crate::database::set_worker(doc, index, &table, &row.id, &field.id, &worker).unwrap();
+            let run = self.here.record_run(
+                &crate::AutomationId::new().unwrap(),
+                Permission::Owner,
+                None,
+                vec![Document::Table(table)],
+                Vec::new(),
+                crate::automation::Told::default(),
+            );
+            run.unwrap();
+            return;
         }
     }
 
@@ -371,8 +542,21 @@ impl Crew {
                 let (field, row) = (field?, row?);
                 let value = match field.kind {
                     _ if dice.below(9) == 0 => Cell::Empty,
-                    FieldKind::Text => Cell::Text(number.to_string()),
-                    FieldKind::Number => Cell::Number(number as f64),
+                    FieldKind::Text if by_person => Cell::Text(match dice.below(4) {
+                        0 => "yes".into(),
+                        1 => format!("{number:04}-01-01"),
+                        2 => format!("{},{:03}", number / 1_000, number % 1_000),
+                        _ => number.to_string(),
+                    }),
+                    FieldKind::Text => Cell::Text(name),
+                    FieldKind::Number if by_person => Cell::Number(number as f64),
+                    FieldKind::Number => Cell::Number(0.),
+                    FieldKind::Date => Cell::Date(format!("{number:04}-01-01")),
+                    FieldKind::Checkbox => Cell::Checkbox(by_person),
+                    FieldKind::Link if by_person => {
+                        let rows = self.here.rows(&field.link?, &everything()).unwrap().rows;
+                        Cell::Links(vec![self.dice.one_of(&rows)?.id.clone()])
+                    }
                     FieldKind::Select if field.several => {
                         let held = rows.iter().find(|known| known.id == row)?.cell(&field.id);
                         let held = held.map(crate::values::ids).unwrap_or_default();
@@ -429,7 +613,7 @@ impl Crew {
                 return Some(Mutation::RenameField { block, field, name });
             }
             12 => {
-                let kinds = [FieldKind::Text, FieldKind::Number, FieldKind::Select];
+                let kinds = KINDS;
                 return Some(Mutation::SetFieldKind {
                     block,
                     field: field?.id,
@@ -450,7 +634,7 @@ impl Crew {
             14 if by_person => return Some(Mutation::RenamePage { page, title: name }),
             15 if by_person => return Some(Mutation::RenameDatabase { block, name }),
             15 | 16 if !by_person => {
-                let kinds = [FieldKind::Text, FieldKind::Number, FieldKind::Select];
+                let kinds = [&KINDS[..], &[FieldKind::Agent]].concat();
                 return Some(Mutation::AddField {
                     block,
                     place: Place::Last,
@@ -530,7 +714,7 @@ impl Crew {
             (20 | 21, _) if view.as_ref()?.kind == BlockKind::Database => {
                 let view = view?;
                 let tab = self.dice.one_of(&view.tabs)?.id.clone();
-                self.tab_change((page, view), tab, name)
+                self.tab_change((page, view), tab, (name, by_person))
             }
             _ => {
                 let sections: Vec<View> = views
@@ -563,12 +747,15 @@ impl Crew {
         &mut self,
         (page, view): (PageId, View),
         tab: TabId,
-        name: String,
+        (name, by_person): (String, bool),
     ) -> Option<Mutation> {
         let table = self.here.database(&view.block).unwrap()?;
-        let field = table.fields[0].id.clone();
+        let mut field = table.fields[0].id.clone();
+        if by_person {
+            field = self.dice.one_of(&table.fields)?.id.clone();
+        }
         let view = view.id;
-        let change = match self.dice.below(5) {
+        let change = match self.dice.below(if by_person { 7 } else { 5 }) {
             0 => Mutation::RenameTab {
                 page,
                 view,
@@ -588,6 +775,12 @@ impl Crew {
                     name,
                     ..TabSetup::of(Layout::Table)
                 }),
+            },
+            5 | 6 => Mutation::SetTabGroup {
+                page,
+                view,
+                tab,
+                group: Some(field),
             },
             3 => Mutation::SetTabSort {
                 page,
@@ -633,7 +826,7 @@ impl Crew {
         let read = self.facts();
         let unread = written.into_keys().filter(|fact| fact.contains("/=/"));
         self.stranded
-            .extend(unread.filter(|fact| !read.contains_key(fact)));
+            .extend(unread.filter(|fact| !stays(&read, fact)));
     }
 
     fn chosen(&mut self) -> Vec<ActionId> {
@@ -647,18 +840,25 @@ impl Crew {
     }
 }
 
-fn names(work: &[Work], within: &Within) -> bool {
-    let named = |(on, name): &(WorkedOn, String)| {
-        work.iter().any(|work| work.on == *on && work.name == *name)
+fn names(work: &[Work], fact: &Fact) -> bool {
+    let told = |of: &Within, counts: fn(&Work) -> bool| {
+        let named = |(on, name): &(WorkedOn, String)| {
+            let mut same = work
+                .iter()
+                .filter(|work| work.on == *on && work.name == *name);
+            same.any(counts)
+        };
+        of.iter().any(named)
     };
-    within.iter().any(named)
+    told(&fact.within, |work| work.shaped || work.values > 0)
+        || told(&fact.uses, |work| work.uses > 0)
 }
 
-fn was_hidden(crew: &Crew, chosen: &[ActionId], (fact, within): (&str, &Within)) -> bool {
+fn was_hidden(crew: &Crew, chosen: &[ActionId], (fact, known): (&str, &Fact)) -> bool {
     if crew.stranded.contains(fact) {
         return true;
     }
-    let is_option = matches!(within.last(), Some((WorkedOn::Option, _)));
+    let is_option = matches!(known.within.last(), Some((WorkedOn::Option, _)));
     if !is_option || fact.contains("/=/") {
         return false;
     }
@@ -670,16 +870,38 @@ fn was_hidden(crew: &Crew, chosen: &[ActionId], (fact, within): (&str, &Within))
 }
 
 fn values_in(facts: &Facts, on: WorkedOn, name: &str) -> Vec<usize> {
-    let holds = |within: &Within| within.iter().any(|(known, of)| *known == on && of == name);
+    let holds = |fact: &Fact| {
+        let mut within = fact.within.iter();
+        within.any(|(known, of)| *known == on && of == name)
+    };
     let cells = facts
         .iter()
-        .filter(|(key, within)| key.contains("/=/") && holds(within));
+        .filter(|(key, fact)| key.contains("/=/") && holds(fact));
     let mut tables: HashMap<&str, HashSet<&str>> = HashMap::new();
     for (cell, _) in cells.filter_map(|(key, _)| key.split_once("/=/")) {
         let table = cell.split('/').next().unwrap_or_default();
         tables.entry(table).or_default().insert(cell);
     }
     tables.values().map(HashSet::len).collect()
+}
+
+fn unseen(crew: &Crew, facts: &Facts) -> usize {
+    let held = crew.linked.iter().chain(&crew.stranded);
+    let held = held.filter(|fact| !stays(facts, fact));
+    held.filter_map(|fact| cell_of(fact))
+        .collect::<HashSet<_>>()
+        .len()
+}
+
+fn uses_in(facts: &Facts, on: WorkedOn, name: &str) -> usize {
+    let holds = |fact: &Fact| {
+        fact.uses
+            .iter()
+            .any(|(known, of)| *known == on && of == name)
+    };
+    let used = facts.iter().filter(|(_, fact)| holds(fact));
+    let places = used.map(|(key, _)| cell_of(key).or(key.split('/').next()));
+    places.collect::<HashSet<_>>().len()
 }
 
 fn reverts_take_no_work_untold(seed: u64) -> HashMap<&'static str, usize> {
@@ -710,25 +932,37 @@ fn reverts_take_no_work_untold(seed: u64) -> HashMap<&'static str, usize> {
                 let before = crew.facts();
                 let work = crew.here.work_reverted_with(&chosen).unwrap();
                 let work = work.map(|taken| taken.work).unwrap_or_default();
+                let unseen = unseen(&crew, &before);
+                for work in work.iter().filter(|work| work.on == WorkedOn::Row) {
+                    let used = uses_in(&before, work.on, &work.name) + unseen;
+                    assert!(
+                        work.uses <= used,
+                        "seed {seed} step {step}: {used} used, {work:?}"
+                    );
+                }
                 for work in work.iter().filter(|work| work.values > 0) {
-                    let stand = values_in(&before, work.on, &work.name);
-                    let fits = |stand: &usize| match work.on {
-                        WorkedOn::Kind => work.values <= *stand,
-                        _ => work.values == *stand,
+                    let mut stand = values_in(&before, work.on, &work.name);
+                    stand.push(0);
+                    let fits = |stand: &usize| {
+                        work.values <= stand + unseen
+                            && (work.on == WorkedOn::Kind || work.values >= *stand)
                     };
                     let fits = stand.iter().any(fits);
-                    assert!(fits, "seed {seed} step {step}: {stand:?} stand, {work:?}");
+                    assert!(
+                        fits,
+                        "seed {seed} step {step}: {stand:?} and {unseen}, {work:?}"
+                    );
                 }
                 if crew.here.revert(&person(), &chosen).is_err() {
                     continue;
                 }
                 let after = crew.facts();
-                for (fact, within) in before {
-                    let hidden = was_hidden(&crew, &chosen, (&fact, &within));
-                    let told = hidden || after.contains_key(&fact) || names(&work, &within);
+                for (fact, known) in before {
+                    let hidden = was_hidden(&crew, &chosen, (&fact, &known));
+                    let told = hidden || stays(&after, &fact) || names(&work, &known);
                     assert!(
                         told,
-                        "seed {seed} step {step}: {fact} in {within:?} {work:?}"
+                        "seed {seed} step {step}: {fact} in {known:?} {work:?}"
                     );
                 }
                 count(if work.is_empty() { "reverted" } else { "asked" });
@@ -743,10 +977,10 @@ fn reverts_take_no_work_untold(seed: u64) -> HashMap<&'static str, usize> {
                     continue;
                 };
                 let after = crew.facts();
-                for (fact, within) in before {
-                    let hidden = was_hidden(&crew, &chosen, (&fact, &within));
-                    let stays = hidden || after.contains_key(&fact);
-                    assert!(stays, "seed {seed} step {step} all: {fact} in {within:?}");
+                for (fact, known) in before {
+                    let hidden = was_hidden(&crew, &chosen, (&fact, &known));
+                    let kept = hidden || stays(&after, &fact);
+                    assert!(kept, "seed {seed} step {step} all: {fact} in {known:?}");
                 }
                 count(if all.stayed.is_empty() {
                     "all"
@@ -754,6 +988,7 @@ fn reverts_take_no_work_untold(seed: u64) -> HashMap<&'static str, usize> {
                     "stayed"
                 });
             }
+            5 if crew.dice.below(3) == 0 => crew.assign(),
             choice => crew.change(choice % 2 == 0),
         }
     }

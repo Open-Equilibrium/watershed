@@ -1,6 +1,6 @@
 use flutter_rust_bridge::frb;
 
-use liquid_core::{ActionId, Error, PageId, Purge, Workspace};
+use liquid_core::{ActionId, Error, PageId, Purge, Reverted, Workspace};
 
 use super::files::BridgeTextSpan;
 use super::replica::LiquidWorkspace;
@@ -199,6 +199,8 @@ pub struct BridgeWork {
     pub what: BridgeWorkedOn,
     pub name: String,
     pub values: i64,
+    pub shaped: bool,
+    pub uses: i64,
     pub by: Vec<BridgeActor>,
 }
 
@@ -246,8 +248,7 @@ impl LiquidWorkspace {
         actions: Vec<String>,
         told: Option<String>,
     ) -> Result<BridgeReverted, String> {
-        let asked = actions;
-        let actions = each_given(&asked, "action")?;
+        let actions = each_given(&actions, "action")?;
         let mut answer = BridgeReverted {
             action: None,
             conflict: false,
@@ -259,7 +260,18 @@ impl LiquidWorkspace {
             work: None,
         };
         let told = told.as_deref();
-        match self.change(|workspace, owner| workspace.revert_told(owner, &actions, told)) {
+        let mut asks = None;
+        let done =
+            self.change(
+                |workspace, owner| match workspace.revert_told(owner, &actions, told)? {
+                    Reverted::Applied(applied) => Ok(applied),
+                    Reverted::Asks(taken) => {
+                        asks = Some(taken);
+                        Err(Error::Loses)
+                    }
+                },
+            );
+        match done {
             Ok(applied) => {
                 answer.left = applied.left.cells.mirror();
                 answer.action = Some(applied.action.mirror());
@@ -274,7 +286,7 @@ impl LiquidWorkspace {
                 }
             }
             Err(Error::Purged) => answer.purged = true,
-            Err(Error::Loses) => answer.work = self.work_reverted_with(asked)?,
+            Err(Error::Loses) => answer.work = asks.mirror(),
             Err(error) => return Err(message(error)),
         }
         Ok(answer)

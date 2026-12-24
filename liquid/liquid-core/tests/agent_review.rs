@@ -2,116 +2,12 @@
 
 mod common;
 
+use common::desk::{Desk, text};
 use common::*;
 use liquid_core::{
-    ActionId, Actor, BlockId, Cell, Created, Error, FieldId, FieldKind, Layout, Mutation, OptionId,
-    Origin, PageId, Place, Purge, Request, RowId, Sort, TabSetup, Template, WorkTaken, WorkedOn,
+    ActionId, Actor, BlockId, Cell, Created, Error, FieldId, FieldKind, Layout, Mutation, PageId,
+    Place, Purge, Reverted, RowId, SectionEdit, Sort, TabSetup, Template, TextStyle, WorkedOn,
 };
-
-struct Desk {
-    w: Workspace,
-    page: PageId,
-    table: BlockId,
-    name: FieldId,
-    rows: Vec<RowId>,
-    agent: Actor,
-}
-
-impl Desk {
-    fn new() -> Self {
-        let (mut w, _, page) = private_page("Launch");
-        let (table, _) = table(&mut w, &page, "Tasks");
-        let name = w.database(&table).unwrap().unwrap().fields[0].id.clone();
-        let rows = ["Press kit", "Pricing", "Beta"].map(|title| {
-            let added = row(&mut w, &table);
-            set_cell(&mut w, &table, &added, &name, text(title));
-            added
-        });
-        let agent = scribe(&mut w, Template::CanEdit);
-        Self {
-            w,
-            page,
-            table,
-            name,
-            rows: rows.into(),
-            agent,
-        }
-    }
-
-    fn act(&mut self, mutation: Mutation) -> (ActionId, Option<Created>) {
-        let applied = self.w.apply(Request {
-            actor: self.agent.clone(),
-            origin: Origin::Cli,
-            mutation,
-        });
-        let applied = applied.unwrap();
-        (applied.action, applied.created)
-    }
-
-    fn person(&mut self, mutation: Mutation) {
-        apply(&mut self.w, mutation).unwrap();
-    }
-
-    fn add_field(&mut self, name: &str, kind: FieldKind) -> (ActionId, FieldId) {
-        let add = Mutation::AddField {
-            block: self.table.clone(),
-            place: Place::Last,
-            name: name.into(),
-            kind,
-        };
-        let (action, Some(Created::Field(field))) = self.act(add) else {
-            panic!("a field")
-        };
-        (action, field)
-    }
-
-    fn add_option(&mut self, field: &FieldId, name: &str) -> (ActionId, OptionId) {
-        let add = Mutation::AddOption {
-            block: self.table.clone(),
-            field: field.clone(),
-            name: name.into(),
-            color: 1,
-        };
-        let (action, Some(Created::Option(option))) = self.act(add) else {
-            panic!("an option")
-        };
-        (action, option)
-    }
-
-    fn set(&self, row: usize, field: &FieldId, value: Cell) -> Mutation {
-        Mutation::SetCell {
-            block: self.table.clone(),
-            row: self.rows[row].clone(),
-            field: field.clone(),
-            value,
-        }
-    }
-
-    fn cells(&mut self, field: &FieldId) -> Vec<Cell> {
-        let rows = self.w.rows(&self.table, &all()).unwrap().rows;
-        let cells = rows.iter().map(|row| row.cell(field).cloned());
-        cells.map(|cell| cell.unwrap_or(Cell::Empty)).collect()
-    }
-
-    fn fields(&mut self) -> Vec<String> {
-        let read = self.w.database(&self.table).unwrap().unwrap();
-        read.fields.into_iter().map(|field| field.name).collect()
-    }
-
-    fn work(&mut self, id: &ActionId) -> Option<WorkTaken> {
-        let ids = std::slice::from_ref(id);
-        self.w.work_reverted_with(ids).unwrap()
-    }
-
-    fn pending(&mut self) -> Vec<ActionId> {
-        let pending = self.w.to_review().unwrap().into_iter();
-        pending.map(|pending| pending.action).collect()
-    }
-}
-
-fn text(value: &str) -> Cell {
-    Cell::Text(value.into())
-}
 
 #[test]
 fn values_in_an_added_field_go_with_its_revert_and_come_back_with_undo() {
@@ -492,26 +388,79 @@ fn text_lines_name_the_heading_they_stand_under() {
 }
 
 #[test]
+fn a_rename_names_what_the_agent_wrote_after_a_person_renamed_it_again() {
+    let mut desk = Desk::new();
+    let table = desk.table.clone();
+    let state = field(&mut desk.w, &table, "State", FieldKind::Select);
+    let bug = option(&mut desk.w, &table, &state, "Bug");
+    let of_field = |name: &str| Mutation::RenameField {
+        block: table.clone(),
+        field: state.clone(),
+        name: name.into(),
+    };
+    let of_option = |name: &str| Mutation::SetOption {
+        block: table.clone(),
+        field: state.clone(),
+        option: bug.clone(),
+        name: name.into(),
+        color: 1,
+    };
+    for renamed in [
+        of_field("Step"),
+        of_field("Phase"),
+        of_option("Fault"),
+        of_option("Defect"),
+    ] {
+        desk.act(renamed);
+    }
+    desk.person(of_field("Where"));
+    desk.person(of_option("Broken"));
+    let titles: Vec<String> = lines(&mut desk).into_iter().map(|line| line.0).collect();
+    let wanted = [
+        "Renamed the field “State” to “Phase” in “Tasks”",
+        "Renamed the option “Bug” to “Defect” in “Where”",
+    ];
+    assert_eq!(titles, wanted);
+}
+
+#[test]
+fn an_app_view_an_agent_changed_marks_its_app() {
+    let mut desk = Desk::new();
+    let page = desk.page.clone();
+    run_apps(&mut desk.w);
+    let source = "import {app} from \"liquid:app\"; export default app({queries:{},actions:{}});";
+    let (app, view) = create_app(&mut desk.w, &page, source);
+    desk.act(Mutation::RenameView {
+        page: page.clone(),
+        view,
+        title: "Board".into(),
+    });
+    let marks = desk.w.review_marks(&page).unwrap().blocks;
+    assert!(marks.iter().any(|(block, _)| *block == app), "{marks:?}");
+}
+
+#[test]
 fn a_revert_is_refused_when_other_work_goes_with_it_than_was_told() {
     let mut desk = Desk::new();
     let (added, effort) = desk.add_field("Effort", FieldKind::Number);
     let revert = |desk: &mut Desk, told: Option<&str>| {
         let ids = std::slice::from_ref(&added);
-        let done = desk.w.revert_told(&owner(), ids, told);
-        done.map(drop)
+        match desk.w.revert_told(&owner(), ids, told).unwrap() {
+            Reverted::Asks(taken) => Some(taken.mark),
+            Reverted::Applied(_) => None,
+        }
     };
     desk.person(desk.set(0, &effort, Cell::Number(5.)));
-    assert_eq!(revert(&mut desk, None), Err(Error::Loses));
-    let told = desk.work(&added).unwrap().mark;
-    desk.person(desk.set(1, &effort, Cell::Number(6.)));
-    assert_eq!(revert(&mut desk, Some(&told)), Err(Error::Loses));
-    let told = desk.work(&added).unwrap().mark;
-    desk.person(desk.set(1, &effort, Cell::Number(7.)));
-    assert_eq!(revert(&mut desk, Some(&told)), Err(Error::Loses));
+    let mut told = revert(&mut desk, None).unwrap();
+    for effort_now in [6., 7.] {
+        desk.person(desk.set(1, &effort, Cell::Number(effort_now)));
+        let now = revert(&mut desk, Some(&told)).unwrap();
+        assert_ne!(now, told);
+        told = now;
+    }
     let efforts = [Cell::Number(5.), Cell::Number(7.), Cell::Empty];
     assert_eq!(desk.cells(&effort), efforts);
-    let told = desk.work(&added).unwrap().mark;
-    assert_eq!(revert(&mut desk, Some(&told)), Ok(()));
+    assert_eq!(revert(&mut desk, Some(&told)), None);
     assert_eq!(desk.fields(), ["Name"]);
 }
 
@@ -668,5 +617,5 @@ fn typed_then_renamed(kind: FieldKind, typed: Cell) {
     let work = desk.work(&added).unwrap().work;
     assert_eq!((work[0].on, work[0].values), (WorkedOn::Field, 1));
     let refused = desk.w.revert_told(&owner(), &[added], None);
-    assert_eq!(refused.unwrap_err(), Error::Loses);
+    assert!(matches!(refused, Ok(Reverted::Asks(_))));
 }

@@ -73,7 +73,9 @@ mod repository_link;
 mod review;
 mod review_lines;
 mod review_replay;
+mod review_stand;
 mod review_text;
+mod review_uses;
 mod review_work;
 mod revision;
 mod revision_changes;
@@ -221,7 +223,7 @@ pub use review::{
     settled, targets,
 };
 pub use review_lines::{ChangeLine, ThreadChanges};
-pub use review_work::{RevertedAll, Work, WorkTaken, WorkedOn};
+pub use review_work::{Reverted, RevertedAll, Work, WorkTaken, WorkedOn};
 pub use revision::{Entry, EntryQuery, SAVE_POINT_GAP_MS, TYPING_PAUSE_MS, Version};
 pub use revision_changes::{ObjectChange, ProposedChanges, VersionMarks};
 pub use revision_restore::RowVersion;
