@@ -307,6 +307,11 @@ fn decorated(declared: &[&Match]) -> bool {
     !chosen.is_empty()
 }
 
+fn upright(values: &Values) -> bool {
+    let mode = values.get("writing-mode");
+    mode.is_some_and(|mode| mode != "horizontal-tb")
+}
+
 struct Base<'a> {
     parent: &'a Computed,
     usual: &'a Values,
@@ -398,8 +403,8 @@ impl Pass<'_, '_> {
                 at.written()
             );
         }
-        if let Some(held) = self.containers.iter().rev().find(|held| held.sides.0) {
-            text += &format!("|{:?} {}", held.size, held.sides.1);
+        if !self.containers.is_empty() {
+            text += &format!("|{:?}", self.container());
         }
         if let Some(mark) = self.gliding.mark((index, generated)) {
             text += &mark;
@@ -679,6 +684,7 @@ impl Pass<'_, '_> {
             width: self.screen.width,
             height: self.screen.height,
             container: self.container(),
+            stands: upright(&parent.values),
             dark: self.screen.dark,
             colour: parent.colour,
             zoom: 1.0,
@@ -771,10 +777,8 @@ impl Pass<'_, '_> {
         if let Some(faces) = made.own_faces.take() {
             values.insert("font-faces", faces);
         }
-        let mode = |values: &Values| values.get("writing-mode").cloned();
-        let across = |mode: Option<Json>| mode.is_none_or(|mode| mode == "horizontal-tb");
         let inline = values.get("display").is_none_or(|kind| kind == "inline");
-        if inline && across(mode(&values)) != across(mode(&parent.values)) {
+        if inline && upright(&values) != upright(&parent.values) {
             values.insert("display", json!("inline-block"));
         }
         made.values = values;
@@ -803,6 +807,7 @@ impl Pass<'_, '_> {
         let tag = self.elements.nodes[self.at].tag;
         let inner = !self.copying.is_empty() || self.elements.within_drawing(self.at);
         let shape = ELEMENTS.contains(&tag) && (tag != "svg" || inner);
+        context.stands = upright(values);
         let own = values.get("zoom").and_then(Json::as_f64).unwrap_or(1.0);
         context.zoom = match shape {
             true => 1.0,
@@ -851,10 +856,7 @@ impl Pass<'_, '_> {
             && values
                 .get("direction")
                 .is_some_and(|direction| direction == "rtl");
-        let stands = is_flow(&held.name)
-            && values
-                .get("writing-mode")
-                .is_some_and(|mode| mode != "horizontal-tb");
+        let stands = is_flow(&held.name) && upright(values);
         let turned = |name: &'static str| {
             let along = flips.then(|| mirrored(name)).flatten().unwrap_or(name);
             stands.then(|| standing(along)).flatten().unwrap_or(along)

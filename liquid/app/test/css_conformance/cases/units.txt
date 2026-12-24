@@ -192,3 +192,17 @@ html { font-size: 20px; } body { font-size: 12px; }
 .n { width: calc(100px * progress(5px, 0px, 20px)); }
 ---
 <div className="page"><div className="a" /><div className="b" /><div className="c" /><div className="d" /><div className="e" /><div className="f" /><div className="g" /><div className="h" /><div className="i" /><div className="j" /><div className="k" /><div className="l" /><div className="m" /><div className="n" /></div>
+
+=== own-axis widths=400
+.held { container-type: inline-size; width: 200px; }
+.up { writing-mode: vertical-rl; }
+.level { writing-mode: horizontal-tb; }
+.box { width: 10cqi; height: 10cqb; margin-left: 5vi; margin-top: 2vb; font-size: 5cqi; }
+.tall { height: 300px; }
+.both { container-type: size; width: 100px; height: 300px; }
+---
+<div>
+  <div className="held"><div className="box" /><div className="box up" /><div className="up"><div className="box" /><div className="box level" /></div></div>
+  <div className="held up tall"><div className="box" /></div>
+  <div className="both up"><div className="box" /><div className="box level" /></div>
+</div>
