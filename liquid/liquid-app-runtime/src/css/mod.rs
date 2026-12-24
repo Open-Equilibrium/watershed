@@ -41,7 +41,7 @@ mod tests;
 
 use serde_json::{Map, Value};
 
-pub use assets::is_asset;
+pub use assets::{WRITTEN, drawing, is_asset};
 pub use body::part as part_body;
 #[cfg(test)]
 pub use cascade::style;

@@ -1,3 +1,4 @@
+use super::assets::drawings;
 use super::condition::Condition;
 use super::container::Container;
 use super::imports::imports;
@@ -14,6 +15,7 @@ use super::variables::uses_variable;
 use crate::transform::error_at;
 use crate::{AppError, MAX_CSS_NESTING, MAX_CSS_NOTES, MAX_CSS_RULES, MAX_KEYFRAME_STEPS};
 use serde_json::Value as Json;
+use std::collections::BTreeMap;
 use std::rc::Rc;
 
 #[derive(Debug)]
@@ -62,6 +64,7 @@ pub struct Sheet {
     pub gated: Option<String>,
     pub defined: Defined,
     pub urls: Vec<(String, String)>,
+    pub drawings: BTreeMap<String, (String, String)>,
     pub notes: Vec<String>,
 }
 
@@ -393,6 +396,10 @@ impl Parser<'_> {
             })
             .or_else(|message| failure(start, message))?;
         }
+        drawings(&value, &mut |name, url| {
+            let held = self.sheet.drawings.entry(name);
+            held.or_insert_with(|| (url.to_owned(), place.clone()));
+        });
         self.ids.last += 1;
         let (id, folder) = (self.ids.last, self.folder.clone());
         Ok(Declaration {
