@@ -10,7 +10,6 @@ use meta_harness_core::DeviceCall;
 use serde_json::{Value, json};
 use tokio::sync::mpsc::{Receiver, Sender, channel};
 
-#[cfg(target_os = "macos")]
 use super::app::held_app;
 use super::automation::{new_thread, step, when};
 use super::hosts::Memory;
