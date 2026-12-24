@@ -130,6 +130,9 @@ class _TextState() extends State<_Text> implements CssTextControl {
 
   void _focused() {
     _input.focused(widget.box, on: _focus.hasFocus);
+    if (!_long && !_focus.hasFocus) {
+      slide(widget.box.style.rtl ? .infinity : 0, null);
+    }
     _selection = null;
     _moved();
   }
