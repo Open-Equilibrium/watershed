@@ -73,6 +73,8 @@ class ThreadSession._(
   final _tried = <(String, String), _Tried>{};
   final fallback = ValueNotifier<ModelStandIn?>(null);
   var _modelPicked = false;
+  var _startReads = 0;
+  var _startShown = 0;
 
   BridgeModelChoice? get wantedModel => fallback.value?.wanted ?? model.value;
 
