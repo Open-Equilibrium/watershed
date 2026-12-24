@@ -20,13 +20,18 @@ class const UnfinishedMoveNotice({
     final (:address, host: _, :move, :arrived) = unfinished;
     final host = move.label;
     final open = switch (onOpen) {
-      final onOpen? => GhostButton(label: 'Open on $host', onPressed: onOpen),
+      final onOpen? => GhostButton(
+        label: 'Open on $host',
+        focusable: true,
+        onPressed: onOpen,
+      ),
       null => null,
     };
     if (move.trying) {
       return NoticeBox(
         icon: LucideIcons.monitor,
         title: 'Moving ${move.agent ?? 'the capability set'} to $host…',
+        description: move.reason,
         actions: [?open],
       );
     }
@@ -55,6 +60,7 @@ class const UnfinishedMoveNotice({
         ?open,
         GhostButton(
           label: 'Try again',
+          focusable: true,
           onPressed: () => unawaited(state.finishMove(unfinished)),
         ),
       ],
