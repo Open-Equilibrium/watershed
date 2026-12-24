@@ -265,8 +265,9 @@ impl<S: Store> Workspace<S> {
 
     fn other_pairing(&mut self, kept: &Kept, over: Option<&str>) -> Result<bool, Error> {
         Ok(match kept.link.as_deref() {
-            Some(link) if over != Some(link) => self.holds(&kept.to.host, link)?,
-            _ => false,
+            link if over == link => false,
+            Some(link) => self.holds(&kept.to.host, link)?,
+            None => kept.thread.is_some() && self.is_here(&kept.to.host)?,
         })
     }
 
@@ -284,14 +285,19 @@ impl<S: Store> Workspace<S> {
             }
             _ => None,
         };
-        if matches!(kept.state, StartState::Asked | StartState::Ready) {
-            let chosen = (over.map(str::to_owned), liq.is_some());
-            if chosen != (kept.link.clone(), kept.calls) {
-                (kept.link, kept.calls) = chosen;
-                self.store.migrate(&[kept.write()?])?;
-            }
-        } else if kept.link.as_deref() != over {
+        let open = matches!(kept.state, StartState::Asked | StartState::Ready);
+        let elsewhere = kept.link.as_deref() != over;
+        let bound = !open || kept.thread.is_some() && self.other_pairing(&kept, over)?;
+        if elsewhere && bound {
             return Err(sent_elsewhere());
+        }
+        let mut changed = false;
+        if open {
+            changed = elsewhere || kept.calls != liq.is_some();
+            kept.calls = liq.is_some();
+            if elsewhere {
+                (kept.link, kept.thread) = (over.map(str::to_owned), None);
+            }
         }
         let title = known(self.title_for(&kept.role, &kept.table, &kept.row))?;
         let mut order = Order {
@@ -324,7 +330,12 @@ impl<S: Store> Workspace<S> {
         };
         let liq = liq.filter(|_| order.calls);
         match self.ordered(&automation, &kept, liq.as_deref()) {
-            Ok((title, message)) => (order.title, order.message) = (title, message),
+            Ok((title, message)) => {
+                if changed {
+                    self.store.migrate(&[kept.write()?])?;
+                }
+                (order.title, order.message) = (title, message);
+            }
             Err(error) if interrupted(&error) => return Err(error),
             Err(Error::Refused(reason)) => order.stale = Some(reason),
             Err(_) => order.stale = Some("a step before it cannot run".into()),

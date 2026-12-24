@@ -469,6 +469,67 @@ fn a_host_whose_liq_has_no_name_passes_no_calls() {
     }
 }
 
+#[test]
+fn a_host_without_a_usable_name_is_named_by_its_address() {
+    for nameless in ["", " ", "“”", "\"\u{200b}\""] {
+        let mut t = Tickets::new();
+        let known = t.w.link_host(HOST, &held(LINK), nameless, LIQ);
+        assert!(known.unwrap());
+        t.over = Some(LINK);
+        let mut setup = t.stored().setup;
+        assign_of(&mut setup).host_name = nameless.into();
+        t.change(setup);
+        t.switch(true);
+        t.accepted("t1");
+        let address = held(LINK).address;
+        assert_eq!(t.w.linked_hosts().unwrap()[0].name, address);
+        let Actor::Agent { host_name, .. } = adds_a_row(&mut t, LINK, "t1").unwrap() else {
+            panic!("an agent")
+        };
+        assert_eq!(host_name, address);
+    }
+}
+
+#[test]
+fn an_order_leaves_a_kept_thread_on_its_pairing_until_that_ends() {
+    let mut t = linked();
+    let start = t.started("t1");
+    t.w.refuse_start(&start, "no answer").unwrap();
+    assert!(t.w.retry_start(&start).unwrap());
+    let before = t.w.starts().unwrap();
+    for over in [Some(OTHER_LINK), None] {
+        assert!(t.w.start_order(&start, over).is_err());
+        assert_eq!(t.w.starts().unwrap(), before);
+    }
+    let order = t.w.start_order(&start, Some(LINK)).unwrap().unwrap();
+    assert!(order.calls);
+
+    another_pairing(&mut t);
+    t.switch(false);
+    let before = t.w.starts().unwrap();
+    let order = t.w.start_order(&start, t.over).unwrap().unwrap();
+    assert!(order.stale.is_some());
+    assert_eq!(t.w.starts().unwrap(), before, "nothing goes out");
+    t.switch(true);
+    let order = t.w.start_order(&start, t.over).unwrap().unwrap();
+    assert!(!order.calls && order.stale.is_none());
+    assert_eq!(t.w.starts().unwrap().remove(0).thread, None);
+}
+
+#[test]
+fn a_path_the_shell_would_change_inside_quotes_is_not_told() {
+    for liq in ["/home/$USER/liq", "/a`b`/liq", "/a\"b/liq", "/a\\\\b/liq"] {
+        let mut t = Tickets::on();
+        let known = t.w.link_host(HOST, &held(LINK), "Build server", Some(liq));
+        assert!(known.unwrap());
+        let message = t.w.test_message(&t.automation.clone()).unwrap().1;
+        assert!(!message.contains("help workspace"), "{message}");
+    }
+    for liq in ["/a b\\c/liq", r"C:\Users\b\liq.exe", r"\\share\b\liq.exe"] {
+        assert!(liquid_core::callable(liq), "{liq}");
+    }
+}
+
 fn on_host(t: &mut Tickets, host: &str) {
     let mut setup = t.stored().setup;
     let Step::Assign(assign) = &mut setup.steps[0].act else {

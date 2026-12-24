@@ -30,6 +30,8 @@ pub(crate) struct Charted {
     pub(crate) tables: Vec<BlockId>,
 }
 
+pub(crate) const LINKS: [Changed; 2] = [Changed::Workspace, Changed::Automations];
+
 pub(crate) struct Inner {
     pub(crate) workspace: Workspace<Replica>,
     pub(crate) subscriptions: Subscriptions,
@@ -77,7 +79,7 @@ impl Inner {
 
     pub(crate) fn this_computer_is(&mut self, host: &str) -> Result<(), Error> {
         if self.workspace.local_host(host)? {
-            self.notify(&[Changed::Workspace]);
+            self.notify(&LINKS);
             self.answer_held()?;
         }
         Ok(())

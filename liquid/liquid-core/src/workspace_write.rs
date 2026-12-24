@@ -858,8 +858,16 @@ impl<S: Store> Workspace<S> {
                 self.end_unlive_checks();
                 Ok(written)
             }
-            Mutation::UnlinkAgentGrant { host, thread } => {
-                self.write_agent_grant_state(host, thread, GrantState::Unlinked)
+            Mutation::UnlinkAgentGrants { link } => {
+                let mut written = Written::new(Document::Workspace, Changed::Workspace);
+                for grant in self.grants_over(link)? {
+                    let unlinked = GrantState::Unlinked;
+                    let ended =
+                        self.write_agent_grant_state(&grant.host, &grant.thread, unlinked)?;
+                    written.absorb(ended);
+                }
+                self.end_unlive_checks();
+                Ok(written)
             }
             Mutation::RevokeAgentGrant { host, thread } => {
                 let written = self.write_agent_grant_state(host, thread, GrantState::Revoked)?;

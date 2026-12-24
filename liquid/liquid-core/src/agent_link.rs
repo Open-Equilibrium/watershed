@@ -10,8 +10,7 @@ use crate::automation::encode;
 use crate::clock::now_ms;
 use crate::store::{KeptKind, Store, Write};
 use crate::{
-    Actor, AgentProfileId, Automation, AutomationId, Error, GrantState, Mutation, Origin, Request,
-    Workspace,
+    Actor, AgentProfileId, Automation, AutomationId, Error, Mutation, Origin, Request, Workspace,
 };
 
 pub fn no_access() -> Failure {
@@ -93,10 +92,19 @@ fn read(kept: &str) -> Result<Linked, Error> {
     serde_json::from_str(kept).map_err(|_| Error::WrongKind)
 }
 
-fn usable(liq: &&str) -> bool {
+pub fn callable(liq: &str) -> bool {
+    let changed_in_quotes = |letter| ['"', '$', '`'].contains(&letter);
     !liq.trim().is_empty()
         && liq.len() <= MAX_LIQ_PATH
-        && !liq.contains(|letter| letter == '"' || hides_in_name(letter))
+        && !liq.contains(|letter| changed_in_quotes(letter) || hides_in_name(letter))
+        && !(liq.starts_with('/') && liq.contains(r"\\"))
+}
+
+fn name_or(name: &str, address: &str) -> String {
+    match crate::assign::plain(name) {
+        name if name.is_empty() => address.to_owned(),
+        name => name,
+    }
 }
 
 fn keep_link(host: String, known: Option<&Linked>) -> Result<Write, Error> {
@@ -168,8 +176,10 @@ impl<S: Store> Workspace<S> {
     }
 
     pub fn choose_pairing(&mut self, automation: &AutomationId) -> Result<(), Error> {
-        let writes: Vec<Write> = self.pairing_now(automation)?.into_iter().collect();
-        self.keep_links(&writes)
+        match self.pairing_now(automation)? {
+            Some(chosen) => self.store.migrate(&[chosen]),
+            None => Ok(()),
+        }
     }
 
     pub fn link_host(
@@ -185,36 +195,45 @@ impl<S: Store> Workspace<S> {
             _ => {}
         }
         let mut writes = self.unlinking(&held.link, Some(host))?;
+        let ended = (!writes.is_empty()).then_some(&*held.link);
         let now = Linked::To {
             link: held.link.clone(),
             address: held.address.clone(),
-            name: crate::assign::plain(name),
-            liq: liq.filter(usable).map(str::to_owned),
+            name: name_or(name, &held.address),
+            liq: liq.filter(|liq| callable(liq)).map(str::to_owned),
         };
         if self.linked(host)?.as_ref() != Some(&now) {
             writes.push(keep_link(host.to_owned(), Some(&now))?);
         }
-        self.keep_links(&writes)?;
+        self.keep_links(writes, ended)?;
         Ok(true)
     }
 
     fn unlinking(&mut self, link: &str, except: Option<&str>) -> Result<Vec<Write>, Error> {
         let links = self.links()?.into_iter();
         let elsewhere = links.filter(|(id, known)| Some(id.as_str()) != except && known.over(link));
-        let writes: Vec<Write> = elsewhere
+        elsewhere
             .map(|(id, known)| keep_link(id, Some(&known.ended())))
-            .collect::<Result<_, _>>()?;
-        if !writes.is_empty() {
-            self.end_link(link)?;
-        }
-        Ok(writes)
+            .collect()
     }
 
-    fn keep_links(&mut self, writes: &[Write]) -> Result<(), Error> {
-        match writes {
-            [] => Ok(()),
-            writes => self.store.migrate(writes),
+    fn keep_links(&mut self, writes: Vec<Write>, ended: Option<&str>) -> Result<(), Error> {
+        let grants = ended.map(|link| self.grants_over(link)).transpose()?;
+        let link = match (ended, grants) {
+            (Some(link), Some(grants)) if !grants.is_empty() => link.to_owned(),
+            _ if writes.is_empty() => return Ok(()),
+            _ => return self.store.migrate(&writes),
+        };
+        self.pending = writes;
+        let done = self.apply(Request {
+            actor: Actor::Person(self.owner().clone()),
+            origin: Origin::Ui,
+            mutation: Mutation::UnlinkAgentGrants { link },
+        });
+        if done.is_err() {
+            self.rollback();
         }
+        done.map(drop)
     }
 
     fn links(&mut self) -> Result<Vec<(String, Linked)>, Error> {
@@ -230,11 +249,8 @@ impl<S: Store> Workspace<S> {
             return Ok(false);
         }
         let claimed = match known {
-            Some(Linked::To { link, .. }) => {
-                self.end_link(&link)?;
-                true
-            }
-            _ => false,
+            Some(Linked::To { link, .. }) => Some(link),
+            _ => None,
         };
         let mut writes = vec![keep_link(host.to_owned(), Some(&Linked::Here))?];
         for (id, known) in self.links()? {
@@ -242,8 +258,8 @@ impl<S: Store> Workspace<S> {
                 writes.push(keep_link(id, None)?);
             }
         }
-        self.keep_links(&writes)?;
-        Ok(claimed)
+        self.keep_links(writes, claimed.as_deref())?;
+        Ok(claimed.is_some())
     }
 
     pub fn this_computer(&mut self) -> Result<Option<String>, Error> {
@@ -285,25 +301,7 @@ impl<S: Store> Workspace<S> {
 
     pub fn unlink_host(&mut self, gone: &str) -> Result<(), Error> {
         let writes = self.unlinking(gone, None)?;
-        self.keep_links(&writes)
-    }
-
-    fn end_link(&mut self, link: &str) -> Result<(), Error> {
-        for grant in self.agent_grants()? {
-            if grant.state != GrantState::Allowed || grant.link.as_deref() != Some(link) {
-                continue;
-            }
-            let actor = Actor::Person(self.owner().clone());
-            self.apply(Request {
-                actor,
-                origin: Origin::Ui,
-                mutation: Mutation::UnlinkAgentGrant {
-                    host: grant.host,
-                    thread: grant.thread,
-                },
-            })?;
-        }
-        Ok(())
+        self.keep_links(writes, Some(gone))
     }
 
     pub fn linked_agent_actor(&mut self, link: &str, thread: &str) -> Result<Actor, Failure> {
@@ -338,10 +336,18 @@ impl<S: Store> Workspace<S> {
         name: &str,
         link: &str,
     ) -> Result<Option<HostLink>, Error> {
-        Ok(self.liq_over(host, link)?.map(|_| HostLink {
-            id: link.to_owned(),
-            name: crate::assign::plain(name),
-        }))
+        Ok(match self.linked(host)? {
+            Some(Linked::To {
+                link: known,
+                address,
+                liq: Some(_),
+                ..
+            }) if known == link => Some(HostLink {
+                id: known,
+                name: name_or(name, &address),
+            }),
+            _ => None,
+        })
     }
 
     pub(crate) fn liq_over(&mut self, host: &str, link: &str) -> Result<Option<String>, Error> {
@@ -351,6 +357,10 @@ impl<S: Store> Workspace<S> {
             }) if known == link => liq,
             _ => None,
         })
+    }
+
+    pub(crate) fn is_here(&mut self, host: &str) -> Result<bool, Error> {
+        Ok(self.linked(host)? == Some(Linked::Here))
     }
 
     pub(crate) fn holds(&mut self, host: &str, link: &str) -> Result<bool, Error> {

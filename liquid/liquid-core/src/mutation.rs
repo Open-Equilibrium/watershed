@@ -1040,9 +1040,8 @@ pub enum Mutation {
         host: String,
         thread: String,
     },
-    UnlinkAgentGrant {
-        host: String,
-        thread: String,
+    UnlinkAgentGrants {
+        link: String,
     },
     CreateCapabilities {
         #[serde(default, skip_serializing_if = "Option::is_none")]

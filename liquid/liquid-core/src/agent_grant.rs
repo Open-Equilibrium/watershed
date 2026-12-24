@@ -143,6 +143,14 @@ impl<S: Store> Workspace<S> {
         Ok(model::sorted(doc, GRANTS).iter().filter_map(read).collect())
     }
 
+    pub(crate) fn grants_over(&mut self, link: &str) -> Result<Vec<AgentGrant>, Error> {
+        let mut grants = self.agent_grants()?;
+        grants.retain(|grant| {
+            grant.state == GrantState::Allowed && grant.link.as_deref() == Some(link)
+        });
+        Ok(grants)
+    }
+
     pub(crate) fn drop_hostless_agent_grants(&mut self) -> Result<(), Error> {
         let document = Document::Workspace;
         let doc = self.doc(&document)?;

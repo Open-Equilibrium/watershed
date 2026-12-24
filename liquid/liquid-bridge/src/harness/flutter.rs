@@ -19,7 +19,7 @@ use crate::keys::DATABASE_FILE;
 use crate::message::message;
 use crate::opening::SessionLock;
 use crate::replica_store::Replica;
-use crate::state::{Inner, locked, state_of};
+use crate::state::{Inner, LINKS, locked, state_of};
 
 const EXTERNAL_TYPED_DATA: i32 = 8;
 
@@ -185,7 +185,7 @@ fn linking(
 ) -> Result<Value, String> {
     let mut inner = state_of(&workspace.inner)?;
     let done = change(&mut inner.workspace).map_err(message)?;
-    inner.notify(&[Changed::Workspace]);
+    inner.notify(&LINKS);
     Ok(json!(done))
 }
 

@@ -1,6 +1,6 @@
 use std::process::Command;
 
-use liquid_core::{Changed, HeldLink};
+use liquid_core::HeldLink;
 use meta_harness_core::remote;
 
 use super::replica::LiquidWorkspace;
@@ -9,6 +9,7 @@ use crate::keys::{DeviceTokens, Tokens, random_hex};
 use crate::linked::Linked;
 use crate::message::message;
 use crate::mirror::Mirror;
+use crate::state::LINKS;
 use crate::wire::Wire;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -233,8 +234,9 @@ impl LiquidWorkspace {
             ));
         }
         let Reported { id, name, liq } = *reported;
+        let liq = liq.filter(|liq| liquid_core::callable(liq));
         let known = inner.workspace.link_host(id, held, name, liq);
-        inner.notify(&[Changed::Workspace]);
+        inner.notify(&LINKS);
         if !known.map_err(message)? {
             linked.stop();
             return Ok(BridgeHostAccess::Refused);
@@ -257,9 +259,9 @@ impl LiquidWorkspace {
             }
             let mut inner = self.writable().map_err(message)?;
             let unlinked = inner.workspace.unlink_host(&held.link);
-            inner.answer_held().map_err(message)?;
-            inner.notify(&[Changed::Workspace]);
-            unlinked.map_err(message)?;
+            inner.notify(&LINKS);
+            let answered = inner.answer_held();
+            unlinked.and(answered).map_err(message)?;
         }
         Ok(())
     }
