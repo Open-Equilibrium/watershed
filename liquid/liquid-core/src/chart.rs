@@ -274,7 +274,11 @@ pub(crate) fn read<S: Store>(
     let (source_name, mut points) = match &setup.source {
         None => (None, Vec::new()),
         Some(ChartSource::Table(table)) => match workspace.database(table)? {
-            None => (None, Vec::new()),
+            None => {
+                broken = true;
+                uses.push(Used::Table(table.clone()));
+                (None, Vec::new())
+            }
             Some(database) => {
                 setup.filters = answerable(&database, &setup.filters);
                 let linking = setup.filters.iter();
@@ -304,7 +308,10 @@ pub(crate) fn read<S: Store>(
                 columns = table.columns;
                 (Some(name), points)
             }
-            Err(_) => (workspace.source_name(source).ok(), Vec::new()),
+            Err(_) => {
+                broken = workspace.area_of_source(source) == Err(Error::NotFound);
+                (workspace.source_name(source).ok(), Vec::new())
+            }
         },
         Some(ChartSource::Calculation { page: on, block }) => {
             let name = workspace

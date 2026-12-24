@@ -531,6 +531,50 @@ fn what_is_on_a_deleted_page_reads_as_a_deleted_table_does_until_it_returns() {
 }
 
 #[test]
+fn a_chart_whose_table_or_source_is_deleted_has_no_sum_until_it_returns() {
+    let (mut w, area, page) = private_page("Budget");
+    let table = common::table(&mut w, &page, "Expenses").0;
+    let amount = field(&mut w, &table, "Amount", FieldKind::Number);
+    let paid = row(&mut w, &table);
+    set_cell(&mut w, &table, &paid, &amount, Cell::Number(900.0));
+    let folder = Folder::new("gone-source");
+    let path = folder.0.join("ledger.csv");
+    std::fs::write(&path, "Date,Amount\n2026-10-24,900\n").unwrap();
+    let added = w.add_source(&owner(), &area, None, path.to_str().unwrap());
+    let Some(Created::Source(source)) = added.unwrap().created else {
+        panic!("a Source")
+    };
+    let Shown::Table(csv) = w.source_file(&source, "").unwrap().shown else {
+        panic!("a table")
+    };
+    let of_table = ChartSource::Table(table.clone());
+    let of_table = chart(&mut w, &page, of_table, ChartValue::Sum(amount));
+    let of_source = ChartSource::Source(source.clone());
+    let column = ChartValue::Sum(csv.columns[1].id.clone());
+    let of_source = chart(&mut w, &page, of_source, column);
+    let reads = [&of_table, &of_source].map(|chart| format!("SUM({{{page}.{chart}}})"));
+    let watch = Watch::new(&mut w, &page, &reads);
+    watch.shows(&mut w, &["900"; 2]);
+
+    let delete = DeleteTable {
+        block: table.clone(),
+    };
+    apply(&mut w, delete).unwrap();
+    watch.shows(&mut w, &["#REF!", "900"]);
+    let used = Used::Table(table);
+    assert!(w.rows(&watch.totals, &all()).unwrap().uses.contains(&used));
+    let drawn = w.chart(&page, &of_table).unwrap().unwrap();
+    assert!(drawn.uses.contains(&used) && drawn.points.is_empty());
+    w.undo(&owner()).unwrap().unwrap();
+    watch.shows(&mut w, &["900"; 2]);
+
+    apply(&mut w, RemoveSource { source }).unwrap();
+    watch.shows(&mut w, &["900", "#REF!"]);
+    w.undo(&owner()).unwrap().unwrap();
+    watch.shows(&mut w, &["900"; 2]);
+}
+
+#[test]
 fn a_chart_groups_csv_dates_in_order_and_releases_the_source_when_repointed() {
     let (mut w, area, page) = private_page("Ledger");
     let folder = Folder::new("dated");
