@@ -4,9 +4,9 @@ mod common;
 
 use common::*;
 use liquid_core::{
-    AreaId, AutomationSetup, BlockId, Capability, Cell, Error, FieldChange, FieldId, FieldKind,
-    Found, Mutation, NewOption, NumberFormat, NumberStyle, Operation, OptionId, Permission,
-    RowChange, RowCount, RowId, Sensitive, Step, TableChange, Target, Trigger,
+    AreaId, AutomationSetup, BlockId, Capability, Cell, Created, Error, FieldChange, FieldId,
+    FieldKind, Found, Mutation, NewOption, NumberFormat, NumberStyle, Operation, OptionId,
+    Permission, RowChange, RowCount, RowId, Sensitive, Step, TableChange, Target, Trigger,
 };
 
 struct Sheet {
@@ -305,6 +305,96 @@ fn every_row_of_a_change_starts_the_automations_it_would_start_alone() {
     let mut names: Vec<_> = ran.iter().map(|ran| ran.name.as_str()).collect();
     names.sort_unstable();
     assert_eq!(names, ["Added", "Amount", "Amount"]);
+}
+
+#[test]
+fn a_change_is_approved_only_with_the_right_on_every_table_it_writes() {
+    let mut s = sheet();
+    let area = s.area.clone();
+    let page = page(&mut s.w, &area, "Board");
+    let shown = Mutation::AddDatabaseBlock {
+        page: page.clone(),
+        after: None,
+        name: "Other".into(),
+        layout: liquid_core::Layout::Table,
+        id: None,
+    };
+    let Created::Block { block: other, view } = created(&mut s.w, shown) else {
+        panic!("a Table")
+    };
+    let joined = Mutation::SetViewTables {
+        page: page.clone(),
+        view: view.clone(),
+        tables: vec![other.clone(), s.table.clone()],
+    };
+    apply(&mut s.w, joined).unwrap();
+    let suggests = liquid_core::Grant {
+        target: Target::Area(area),
+        allows: SUGGEST,
+    };
+    let suggests = role(&mut s.w, vec![suggests], Vec::new());
+    allow_role(&mut s.w, suggests);
+    let profile = liquid_core::AgentProfileId::new("scribe");
+    let actor = s.w.agent_actor("desk", "t", Some(&profile), &mut vec![]);
+    let actor = actor.unwrap();
+    let row = |table: &BlockId| TableChange {
+        rows: vec![RowChange {
+            row: RowId::new().unwrap(),
+            added: true,
+            cells: Vec::new(),
+        }],
+        ..TableChange::of(table.clone())
+    };
+    let changes = [
+        Mutation::ChangeTables {
+            tables: vec![row(&s.table), row(&other)],
+        },
+        Mutation::AddViewRow {
+            page: page.clone(),
+            view,
+            block: other.clone(),
+            place: liquid_core::Place::Last,
+            cells: Vec::new(),
+        },
+    ];
+    let approves = |target| liquid_core::Grant {
+        target,
+        allows: liquid_core::Allows {
+            approve: true,
+            ..READ
+        },
+    };
+    let own = [Target::Table(s.table.clone()), Target::Page(page)];
+    let own: Vec<_> = own.map(approves).into();
+    let mut both = own.clone();
+    both.push(approves(Target::Table(other.clone())));
+    let [own, both] = [own, both]
+        .map(|grants| Permission::Role(role(&mut s.w, grants, vec![Sensitive::Deletion])));
+    for mutation in changes {
+        s.w.apply(liquid_core::Request {
+            actor: actor.clone(),
+            origin: liquid_core::Origin::Cli,
+            mutation: mutation.clone(),
+        })
+        .unwrap();
+        let proposal = s.w.proposals().unwrap().remove(0).id;
+        for refused in [
+            s.w.approve(&owner(), &own, &proposal),
+            s.w.deny(&owner(), &own, &proposal),
+        ] {
+            assert!(
+                matches!(
+                    &refused,
+                    Err(Error::Denied {
+                        capability: Capability::Approve,
+                        ..
+                    })
+                ),
+                "{mutation:?}: {refused:?}"
+            );
+        }
+        s.w.approve(&owner(), &both, &proposal).unwrap();
+    }
 }
 
 #[test]

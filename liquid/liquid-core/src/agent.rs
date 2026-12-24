@@ -649,7 +649,8 @@ impl<S: Store> Workspace<S> {
         if let (true, Some(page)) = (mutation.comments(), mutation.page()) {
             return self.comment_gate(permission, mutation, page);
         }
-        let Some(scope) = self.scope_of(mutation)? else {
+        let scopes = self.scopes_of(mutation)?;
+        if scopes.is_empty() {
             let mut gate = self.app_gate(permission, mutation)?;
             if let Some(page) = mutation.page()
                 && self.row_of(page)?.is_some()
@@ -659,15 +660,14 @@ impl<S: Store> Workspace<S> {
             }
             self.check_derived_reads(permission, mutation)?;
             return Ok(gate);
-        };
-        let mut gate = self.scope_gate(permission, &scope)?;
-        for table in mutation.also_writes() {
-            if self.scope_gate(permission, &Scope::Table(table.clone()))? == Gate::Propose {
+        }
+        let mut gate = Gate::Apply;
+        for scope in &scopes {
+            if self.scope_gate(permission, scope)? == Gate::Propose {
                 gate = Gate::Propose;
             }
         }
-        if let Mutation::MoveRows { to, .. } = mutation {
-            self.scope_gate(permission, &Scope::Table(to.clone()))?;
+        if let Mutation::MoveRows { .. } = mutation {
             self.check_named(permission, mutation)?;
             gate = Gate::Propose;
         }
@@ -746,6 +746,17 @@ impl<S: Store> Workspace<S> {
             return Ok(self.capabilities_area()?.map(Scope::Area));
         }
         Ok(scope_of(mutation))
+    }
+
+    pub(crate) fn scopes_of(&mut self, mutation: &Mutation) -> Result<Vec<Scope>, Error> {
+        let mut scopes: Vec<Scope> = self.scope_of(mutation)?.into_iter().collect();
+        for table in mutation.also_writes() {
+            let scope = Scope::Table(table.clone());
+            if !scopes.is_empty() && !scopes.contains(&scope) {
+                scopes.push(scope);
+            }
+        }
+        Ok(scopes)
     }
 
     fn check_derived_reads(

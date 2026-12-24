@@ -487,9 +487,9 @@ impl<S: Store> Workspace<S> {
         if matches!(by, Permission::Owner) {
             return Ok(());
         }
-        let mut scopes = vec![self.scope_of(mutation)?.ok_or(Error::NotAllowed)?];
-        if let Mutation::MoveRows { to, .. } = mutation {
-            scopes.push(Scope::Table(to.clone()));
+        let scopes = self.scopes_of(mutation)?;
+        if scopes.is_empty() {
+            return Err(Error::NotAllowed);
         }
         for scope in scopes {
             if !self.permission_allows(by, &scope)?.approve {

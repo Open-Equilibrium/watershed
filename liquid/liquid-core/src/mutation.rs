@@ -1353,6 +1353,7 @@ impl Mutation {
             Self::AddColumn { tables, .. } => tables.iter().collect(),
             Self::AddViewRow { block, .. } | Self::MoveViewRow { block, .. } => vec![block],
             Self::ChangeTables { tables } => tables.iter().map(|it| &it.table).collect(),
+            Self::MoveRows { to, .. } => vec![to],
             _ => Vec::new(),
         }
     }
