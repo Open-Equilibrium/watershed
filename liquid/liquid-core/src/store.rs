@@ -67,6 +67,7 @@ pub enum KeptKind {
     Chosen,
     Link,
     Known,
+    Value,
     Typing,
 }
 
@@ -81,6 +82,7 @@ impl KeptKind {
             Self::Chosen => "chosen",
             Self::Link => "link",
             Self::Known => "known",
+            Self::Value => "value",
             Self::Typing => "typing",
         }
     }
@@ -116,6 +118,11 @@ impl KeptKind {
                 kinds: &[Self::Known],
                 most: 1,
                 of: "known agents",
+            },
+            Self::Value => Room {
+                kinds: &[Self::Value],
+                most: usize::MAX,
+                of: "Values over files",
             },
             Self::Typing => Room {
                 kinds: &[Self::Typing],
@@ -176,7 +183,10 @@ pub trait Store {
     fn chunks(&mut self, document: &Document) -> Result<Vec<Vec<u8>>, Error>;
     fn commit(&mut self, commit: &Commit<'_>) -> Result<(), Error>;
     fn clear_log(&mut self) -> Result<(), Error>;
-    fn migrate(&mut self, writes: &[Write]) -> Result<(), Error>;
+    fn write_indexed(&mut self, writes: &[Write], index: &[IndexWrite]) -> Result<(), Error>;
+    fn migrate(&mut self, writes: &[Write]) -> Result<(), Error> {
+        self.write_indexed(writes, &[])
+    }
     fn replace(
         &mut self,
         document: &Document,
@@ -437,8 +447,10 @@ impl Store for MemoryStore {
         Ok(())
     }
 
-    fn migrate(&mut self, writes: &[Write]) -> Result<(), Error> {
-        self.write_chunks(writes)
+    fn write_indexed(&mut self, writes: &[Write], index: &[IndexWrite]) -> Result<(), Error> {
+        self.write_chunks(writes)?;
+        self.write_index(index);
+        Ok(())
     }
 
     fn replace(

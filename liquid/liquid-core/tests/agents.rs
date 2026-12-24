@@ -1206,7 +1206,7 @@ fn a_chart_is_read_whole_or_not_at_all() {
                 over_time: true,
                 ..Default::default()
             },
-            false,
+            true,
         ),
     ];
     let setups = setups.map(|(setup, open)| {
@@ -1228,9 +1228,16 @@ fn a_chart_is_read_whole_or_not_at_all() {
         w.cli(actor.clone(), "chart read", asked.clone())
             .map(|(answer, _)| answer)
     };
-    for (asked, open) in &setups {
-        let full = read(&mut office.w, &owner(), asked).unwrap();
+    for (at, (asked, open)) in setups.iter().enumerate() {
+        let mut full = read(&mut office.w, &owner(), asked).unwrap();
         assert_eq!(full["points"].as_array().unwrap().len(), 1, "{full}");
+        if at == setups.len() - 1 {
+            full = json!({
+                "id": asked["chart"], "title": "", "page": asked["page"], "kind": "bar",
+                "source": null, "points": [], "over_time": true,
+                "problem": "The Table this Chart shows was deleted.",
+            });
+        }
         match read(&mut office.w, &actor, asked) {
             Ok(answer) => assert!(*open && answer == full, "{answer}"),
             Err(failure) => {

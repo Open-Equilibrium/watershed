@@ -749,7 +749,11 @@ impl<S: Store> Workspace<S> {
         Ok(())
     }
 
-    fn reads_scope(&mut self, permission: &Permission, scope: &Scope) -> Result<bool, Error> {
+    pub(crate) fn reads_scope(
+        &mut self,
+        permission: &Permission,
+        scope: &Scope,
+    ) -> Result<bool, Error> {
         let allows = known(self.permission_allows(permission, scope))?;
         Ok(allows.is_some_and(|allows| allows.read))
     }

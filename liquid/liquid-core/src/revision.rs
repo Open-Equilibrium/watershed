@@ -95,7 +95,7 @@ impl Listed {
     }
 }
 
-fn holds(part: Option<&Part>, id: &str) -> bool {
+pub(crate) fn holds(part: Option<&Part>, id: &str) -> bool {
     match part {
         Some(Part::Entries(ids)) => ids.contains(id),
         _ => true,
@@ -1501,6 +1501,11 @@ impl<S: Store> Workspace<S> {
             index.extend(unindexed(&mut self.store, *found, id)?);
             if *found == crate::Found::Page {
                 index.extend(self.unindexed_page(&PageId::stored(id))?);
+            }
+        }
+        for (found, id) in before.ids.symmetric_difference(&after.ids) {
+            if *found == crate::Found::Source {
+                changed.extend(self.drawn_from(&SourceId::stored(id)));
             }
         }
         for page in after.pages.keys() {

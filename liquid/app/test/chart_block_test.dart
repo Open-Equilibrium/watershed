@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -154,6 +155,102 @@ void main() {
     );
     await tester.pumpAndSettle();
   }
+
+  testWidgets('a Chart whose data was deleted says so in its place and offers '
+      'other data until it returns', (tester) async {
+    await kit.show(tester, [
+      TablePart(expenses),
+      CalculationPart(const [
+        BridgeLineSetup(label: 'Rent', formula: '900', style: .plain),
+      ], title: 'Budget'),
+      const ChartPart(barCount),
+    ]);
+    final [expensesView, budget, chart] = kit.views;
+    final source = kit.core.addSource('bank.csv', utf8.encode('Amount\n1\n'));
+    final other = kit.change(
+      mutation(.createPage, area: kit.core.areas.single.id, text: 'Sums'),
+    );
+    final away = kit.change(mutation(.addCalculationBlock, page: other.page));
+    kit.change(
+      mutation(.createTable, area: kit.core.areas.single.id, text: 'Trips'),
+    );
+    final choose = inChart(find.text('Choose data'));
+    final never = find.text(
+      'Choose its data from a Table, a calculation or a Source',
+    );
+    expectOne(never);
+    expectOne(choose);
+
+    BridgeChartSetup of({
+      String? table,
+      String? page,
+      String? block,
+      String? source,
+    }) => BridgeChartSetup(
+      kind: .bar,
+      table: table,
+      page: page,
+      block: block,
+      source: source,
+      value: .count,
+    );
+    final cases = [
+      (
+        of(table: expensesView.block),
+        () => kit.change(mutation(.deleteTable, block: expensesView.block)),
+        'The Table this Chart shows was deleted.',
+        'Deleted Table',
+      ),
+      (
+        of(source: source),
+        () => kit.core.now((bridge) => bridge.removeSource(sourceId: source)),
+        'The Source this Chart shows was deleted.',
+        'Deleted Source',
+      ),
+      (
+        of(page: kit.page, block: budget.block),
+        () =>
+            kit.change(mutation(.removeView, page: kit.page, view: budget.id)),
+        'The Calculation this Chart shows was deleted.',
+        'Deleted Calculation',
+      ),
+      (
+        of(page: other.page, block: away.block),
+        () => kit.change(mutation(.deletePage, page: other.page)),
+        'The Page of this Calculation was deleted.',
+        'Deleted Calculation',
+      ),
+    ];
+    for (final (setup, delete, says, chosen) in cases) {
+      kit.change(
+        mutation(.setChart, page: kit.page, block: chart.block, chart: setup),
+      );
+      await tester.pumpAndSettle();
+      expectNone(choose);
+      final said = find.text('$says Restore it, or choose other data.');
+      delete();
+      await tester.pumpAndSettle();
+      expectOne(inChart(said));
+      expectOne(choose);
+      expectNone(never);
+
+      await tap(tester, choose);
+      expectOne(panel);
+      final rowsFrom = inPanel(find.text(chosen)).first;
+      final named = tester.widgetList(find.textContaining('Deleted')).length;
+      await tap(tester, rowsFrom);
+      expectOne(find.textContaining('Trips · Table').hitTestable());
+      expect(find.textContaining('Deleted'), findsNWidgets(named));
+      await tap(tester, rowsFrom);
+      await tap(tester, choose);
+      expectNone(panel);
+
+      await kit.workspace.undo();
+      await tester.pumpAndSettle();
+      expectNone(said);
+      expectNone(choose);
+    }
+  });
 
   testWidgets('a line chart of one point asks for a second', (tester) async {
     await lineChartOf(tester, 'Budget');

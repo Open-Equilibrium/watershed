@@ -86,6 +86,7 @@ mod commands;
 mod comments;
 mod damaged;
 mod denied_files;
+mod file_reads;
 mod fill_model;
 mod growing_markdown;
 mod history_entries;
@@ -186,10 +187,17 @@ impl Store for Flaky {
         self.inner.clear_log()
     }
 
-    fn migrate(&mut self, writes: &[crate::Write]) -> Result<(), Error> {
+    fn write_indexed(
+        &mut self,
+        writes: &[crate::Write],
+        index: &[crate::IndexWrite],
+    ) -> Result<(), Error> {
+        if self.index_failing && !index.is_empty() {
+            return Err(Error::Storage("disk full".into()));
+        }
         self.write()?;
         self.migrated += 1;
-        self.inner.migrate(writes)
+        self.inner.write_indexed(writes, index)
     }
 
     fn replace(

@@ -5,9 +5,9 @@ mod common;
 use common::*;
 use liquid_core::{
     ActionId, Actor, AgentProfileId, Allows, AreaId, BlockId, Cell, ChartEdge, ChartSetup,
-    ChartSource, Created, Error, FieldKind, Filter, Found, Grant, GroupUnit, MAX_MOVED_ROWS,
-    MarkdownFile, Match, Mutation, Origin, PageId, Permission, Place, ProposalId, Repository,
-    Request, RowId, Target, Template,
+    ChartSource, ChartValue, Created, Error, FieldKind, Filter, Found, Grant, GroupUnit,
+    MAX_MOVED_ROWS, MarkdownFile, Match, Mutation, Origin, PageId, Permission, Place, ProposalId,
+    Purge, Repository, Request, RowId, Target, Template,
 };
 use serde_json::{Value, json};
 
@@ -1059,6 +1059,127 @@ fn liq_reads_no_chart_that_counts_a_row_in_a_table_its_role_may_not_read() {
     set_agent_role(&mut w, Template::CanView.id());
     assert_eq!(known, actor);
     assert_eq!(shown(&mut w, &now), Ok(json!(1.0)));
+}
+
+#[test]
+fn liq_says_what_became_of_the_data_of_a_chart() {
+    let (mut w, area, page) = private_page("Trip");
+    let other = common::page(&mut w, &area, "Sums");
+    let folder = Folder::new("lost-data");
+    let path = folder.0.join("ledger.csv");
+    std::fs::write(&path, "Date,Amount\n2026-10-24,900\n").unwrap();
+    let added = w.add_source(&owner(), &area, None, path.to_str().unwrap());
+    let Some(Created::Source(source)) = added.unwrap().created else {
+        panic!("a Source")
+    };
+    let table = table_in_area(&mut w, &area, "Costs");
+    let sums = calculation(&mut w, &page).0;
+    let away = calculation(&mut w, &other).0;
+    let on = |page: &PageId, block: &BlockId| ChartSource::Calculation {
+        page: page.clone(),
+        block: block.clone(),
+    };
+    let sources = [
+        ChartSource::Table(table.clone()),
+        ChartSource::Source(source.clone()),
+        on(&page, &sums),
+        on(&other, &away),
+    ];
+    let charts = sources.map(|source| chart(&mut w, &page, source, ChartValue::Count));
+    let never = chart_block(&mut w, &page);
+    let actor = scribe(&mut w, Template::CanEdit);
+    let asked = |w: &mut Workspace, who: &Actor, chart: &BlockId| {
+        let asked = json!({"page": page.to_string(), "chart": chart.to_string()});
+        w.cli(who.clone(), "chart read", asked).unwrap().0
+    };
+    let nowhere = role(
+        &mut w,
+        vec![Grant {
+            target: Target::Page(page.clone()),
+            allows: EDIT,
+        }],
+        Vec::new(),
+    );
+    let hides = |w: &mut Workspace| {
+        allow_role(w, nowhere.clone());
+        let unseen = [&charts[0], &charts[1], &charts[3]].map(|chart| asked(w, &actor, chart));
+        allow_grant(w, "t", Template::CanEdit, None, None);
+        set_agent_role(w, Template::CanEdit.id());
+        unseen
+    };
+    for chart in charts.iter().chain([&never]) {
+        assert_eq!(asked(&mut w, &actor, chart).get("problem"), None);
+    }
+    let unseen = hides(&mut w);
+
+    let views = w.views(&page, 0, usize::MAX).unwrap();
+    let view = views.into_iter().find(|view| view.block == sums).unwrap();
+    let gone = [
+        Mutation::DeleteTable {
+            block: table.clone(),
+        },
+        Mutation::RemoveSource {
+            source: source.clone(),
+        },
+        Mutation::RemoveView {
+            page: page.clone(),
+            view: view.id,
+        },
+        Mutation::DeletePage {
+            page: other.clone(),
+        },
+    ];
+    for mutation in gone {
+        apply(&mut w, mutation).unwrap();
+    }
+    let said = [
+        "The Table this Chart shows was deleted.",
+        "The Source this Chart shows was deleted.",
+        "The Calculation this Chart shows was deleted.",
+        "The Page of this Calculation was deleted.",
+    ];
+    let whole = |said: &str| json!(format!("{said} Restore it, or choose other data."));
+    for (chart, said) in charts.iter().zip(said) {
+        for who in [&actor, &owner()] {
+            let answer = asked(&mut w, who, chart);
+            assert_eq!(answer["problem"], whole(said));
+            assert_eq!(
+                (&answer["source"], &answer["points"]),
+                (&json!(null), &json!([]))
+            );
+        }
+    }
+    assert_eq!(hides(&mut w), unseen);
+    let shown = [&charts[0], &charts[1], &charts[3]].map(|chart| asked(&mut w, &actor, chart));
+    assert_eq!(shown, unseen);
+
+    set_agent_role(&mut w, Template::CanView.id());
+    for (chart, said) in charts.iter().zip(said) {
+        assert_eq!(asked(&mut w, &actor, chart)["problem"], json!(said));
+    }
+    assert_eq!(asked(&mut w, &actor, &never).get("problem"), None);
+
+    let purged = [
+        Purge::Table(table),
+        Purge::Source(source),
+        Purge::Page(other),
+    ];
+    for target in &purged {
+        w.purge(&owner(), target).unwrap();
+    }
+    for (chart, what) in [(0, "The Table"), (1, "The Source"), (3, "The Page")] {
+        let answer = asked(&mut w, &owner(), &charts[chart]);
+        let problem = answer["problem"].as_str().unwrap();
+        assert!(problem.starts_with(what), "{problem}");
+        assert!(
+            problem.ends_with(" was deleted for good. Choose other data."),
+            "{problem}"
+        );
+        assert_eq!(
+            asked(&mut w, &actor, &charts[chart])["problem"],
+            said[chart]
+        );
+    }
 }
 
 fn below(w: &mut Workspace, area: &AreaId, parent: &PageId, title: &str) -> PageId {
