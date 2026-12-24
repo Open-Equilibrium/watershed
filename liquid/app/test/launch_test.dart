@@ -13,6 +13,7 @@ import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/settings_file.dart';
 
 import 'fake_backend.dart';
+import 'focus_kit.dart';
 
 const studio = 'ws://studio.local:3774';
 
@@ -198,6 +199,76 @@ void main() {
         expect(launch.state.answers(studio), isTrue);
       },
     );
+
+    test("This Mac's own service is found again as soon as it says it runs, "
+        'however long it was gone', () async {
+      final home = Directory.systemTemp.createTempSync('liquid-service-');
+      addTearDown(() => home.deleteSync(recursive: true));
+      final host = FakeAgentHost();
+      var runs = false;
+      final (:launch, :links) = windowFor(
+        {'META_HARNESS_HOME': home.path},
+        open: (_) async => runs ? host : throw 'no answer',
+        random: FixedRandom(1),
+      );
+      for (var tries = 0; tries < 10; tries++) {
+        await links.connect(null);
+      }
+      expect(launch.state.answers(null), isFalse);
+
+      runs = true;
+      File('${home.path}/connection.json.new')
+        ..writeAsStringSync('{}')
+        ..renameSync('${home.path}/connection.json');
+      await answerOutside('the service', () => launch.state.answers(null));
+    });
+
+    test('a remote host is asked at once who it is and what it runs on, and '
+        'removing it meanwhile ends the attempt', () async {
+      final kind = Completer<String>();
+      final id = Completer<void>();
+      final host = FakeAgentHost()..gates['environmentId'] = id;
+      var kinds = 0;
+      final (:launch, :links) = windowFor(
+        environment,
+        answers: {studio: host},
+        machineOf: (_) {
+          kinds++;
+          return kind.future;
+        },
+      );
+      final linked = links.connect(studio);
+      await pumpEventQueue();
+      expect((kinds, host.reads['environmentId']), (1, 1));
+
+      links.disconnect(studio);
+      kind.complete('laptop');
+      id.complete();
+      await linked;
+      expect(host.closed, isTrue);
+      expect(launch.state.answers(studio), isFalse);
+    });
+
+    testWidgets('a host lost again while its first reads run is tried again', (
+      tester,
+    ) async {
+      var opens = 0;
+      final first = FakeAgentHost()..failures['threads'] = StateError('gone');
+      final slow = first.gates['providers'] = Completer();
+      final (:launch, :links) = windowFor(
+        environment,
+        random: FixedRandom(0),
+        open: (_) async => ++opens == 1 ? first : FakeAgentHost(),
+      );
+      launch.state.chooseStartRoot('/work/acme-api');
+      unawaited(links.connect(null));
+      await tester.pump(const Duration(minutes: 1));
+      expect(launch.state.answers(null), isFalse);
+      slow.complete();
+      await tester.pump(const Duration(minutes: 1));
+      expect(launch.state.answers(null), isTrue);
+      expect(opens, 2);
+    });
 
     testWidgets(
       'a changed network probes the connected remote hosts and connects the lost ones at once',

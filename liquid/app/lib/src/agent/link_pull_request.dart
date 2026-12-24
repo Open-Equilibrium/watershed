@@ -67,7 +67,7 @@ class _LinkPullRequestState() extends State<_LinkPullRequest> {
       });
       return;
     }
-    unawaited(widget.state.loadStart());
+    unawaited(widget.state.loadThreadsOf(widget.listed.address));
     if (mounted) Navigator.of(context).pop();
   }
 

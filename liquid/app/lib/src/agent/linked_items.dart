@@ -129,7 +129,7 @@ class _LinkedItemsTabState() extends State<LinkedItemsTab> {
     final HostThread(:host, :root, :thread) = listed;
     await _state.act(() async {
       await host.unlinkPullRequest(root, thread.id, link.key);
-      await _state.loadStart();
+      await _state.loadThreadsOf(listed.address);
     }, 'unlink the pull request');
   }
 

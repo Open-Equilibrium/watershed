@@ -238,6 +238,7 @@ class _EventRowState() extends State<EventRow> {
     final since = widget.item.facts.value.atMs;
     if (since == null || eventRests(event)) return null;
     return Ticking(
+      since: since,
       builder: (context) => Text(
         formatWorkingDuration(DateTime.now().millisecondsSinceEpoch - since),
         style: style,
