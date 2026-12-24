@@ -1,49 +1,85 @@
 part of 'table_block.dart';
 
+typedef _FillSource = ({_Picked picked, Future<List<BridgeRowId>> ids});
 typedef _FillOffer = ({BridgeFill fill, bool wrote, (int, int) edits});
 
 extension _TableBlockFill on _TableBlockState {
-  Future<BridgeFill> _fillFrom(
-    _Picked from,
+  Future<CellRange> _placeOf(_Picked picked, List<BridgeRowId> from) async {
+    const gone = 'a row or field they come from is gone.';
+    final columns = [
+      for (final id in picked.fields)
+        _fields.indexWhere((field) => field.id == id),
+    ];
+    if (columns.contains(-1)) throw gone;
+    final CellRange(:top, :height) = picked.range;
+    Future<List<int?>> places(int start, int count) async {
+      final now = await _rows.ids(start, count);
+      final at = {
+        for (final (index, id) in now.indexed) _keyOf(id): start + index,
+      };
+      return [for (final id in from) at[_keyOf(id)]];
+    }
+
+    var rows = await places(top, height);
+    if (rows.contains(null)) {
+      rows = await places(0, (_rows.count ?? 0) + _mostPasted);
+    }
+    if (rows.contains(null)) throw gone;
+    return CellRange(
+      rows.nonNulls.reduce(math.min),
+      columns.reduce(math.min),
+      rows.nonNulls.reduce(math.max),
+      columns.reduce(math.max),
+    );
+  }
+
+  Future<({BridgeFill fill, CellRange at})> _fillFrom(
+    _FillSource source,
     int rows, {
     bool repeat = false,
   }) async {
-    final CellRange(:top, :bottom, :left, :right) = from.range;
-    final last = (_rows.count ?? 0) - 1;
+    final (:picked, :ids) = source;
+    final from = await ids;
+    final at = await _placeOf(picked, from);
+    final CellRange(:top, :bottom) = at;
     final up = rows < 0;
     final first = up ? math.max(0, top + rows) : bottom + 1;
-    final end = up ? top : math.min(last, bottom + rows) + 1;
-    final onto = end > first
-        ? await _rows.ids(first, end - first)
-        : const <BridgeRowId>[];
-    return BridgeFill(
-      from: await _cellsIn(from),
-      onto: _rangeOver(up ? [...onto.reversed] : onto, left, right).rows,
+    final onto = await _rows.ids(first, up ? top - first : rows);
+    final last = math.max((_rows.count ?? 0) - 1, bottom);
+    final fields = _fieldsOf(picked);
+    final fill = BridgeFill(
+      from: _rangeOver(from, fields),
+      onto: _rangeOver(up ? [...onto.reversed] : onto, fields).rows,
       added: up || _overTables || _grouping != null
           ? 0
-          : math.max(0, bottom + rows - math.max(last, bottom)),
+          : math.max(0, math.min(rows - onto.length, bottom + rows - last)),
       up: up,
       repeat: repeat,
       values: _newRowCells(),
     );
+    return (fill: fill, at: at);
   }
 
   Future<void> _fillRows(
-    CellRange from,
+    _Picked picked,
     int rows, {
-    BridgeFill? seen,
+    Future<List<BridgeRowId>>? ids,
     bool repeat = false,
   }) async {
-    final picked = _picked(from);
+    final seen = _range.range;
+    BridgeFill? made;
     try {
-      await _state.settled;
-      final fill = seen ?? await _fillFrom(picked, rows, repeat: repeat);
-      if (fill.onto.isEmpty && fill.added == 0) return;
-      final whole = rows < 0
-          ? CellRange(from.top + rows, from.left, from.bottom, from.right)
-          : CellRange(from.top, from.left, from.bottom + rows, from.right);
-      final filled = await _writeFill(fill, whole);
-      if (!repeat && (filled?.continues ?? false)) {
+      final filled = await _writeFill(seen, () async {
+        final source = (picked: picked, ids: ids ?? _rowsOf(picked));
+        final (:fill, :at) = await _fillFrom(source, rows, repeat: repeat);
+        if (fill.onto.isEmpty && fill.added == 0) return null;
+        made = fill;
+        final whole = rows < 0
+            ? CellRange(at.top + rows, at.left, at.bottom, at.right)
+            : CellRange(at.top, at.left, at.bottom + rows, at.right);
+        return (fill, whole);
+      });
+      if (made case final fill? when !repeat && (filled?.continues ?? false)) {
         _offer(fill, wrote: filled!.wrote);
       }
     } on Object catch (error) {
@@ -68,24 +104,25 @@ extension _TableBlockFill on _TableBlockState {
   }
 
   Future<({bool wrote, bool continues})?> _writeFill(
-    BridgeFill fill,
-    CellRange whole,
+    CellRange? seen,
+    Future<(BridgeFill, CellRange)?> Function() prepare,
   ) async {
-    final done = await _answered(
-      'Fill',
-      (answers) => _state.workspace.fillCells(
-        fill: fill,
-        region: _region,
-        answers: answers,
-      ),
-    );
+    (BridgeFill, CellRange)? prepared;
+    final done = await _answered('Fill', () async {
+      prepared = await prepare();
+      final fill = prepared?.$1;
+      if (fill == null) return null;
+      return (LiquidWorkspace workspace, BridgeAnswers? answers) =>
+          workspace.fillCells(fill: fill, region: _region, answers: answers);
+    });
     if (done == null || !mounted) return null;
+    final (fill, whole) = prepared!;
     final wrote = done.report?.applied != null;
     final fields = _fields.sublist(whole.left, whole.right + 1);
     final wide = fields.where((field) => _fills(field.kind)).length;
     final cells = (fill.onto.length + fill.added) * wide;
     _undoable('Filled ${counted(cells, 'cell')}', wrote: wrote);
-    await _selectWritten(whole);
+    await _selectWritten(whole, seen ?? _range.range);
     return (wrote: wrote, continues: done.continues);
   }
 
@@ -99,9 +136,6 @@ extension _TableBlockFill on _TableBlockState {
     final whole = _range.range;
     if (offer == null || whole == null || offer.fill.repeat == repeat) return;
     if (_state.revising) return;
-    if (offer.edits != _editsSeen) {
-      return _update(() => _fillOffer = null);
-    }
     final BridgeFill(:from, :onto, :added, :up, :values) = offer.fill;
     final fill = BridgeFill(
       from: from,
@@ -112,8 +146,11 @@ extension _TableBlockFill on _TableBlockState {
       values: values,
     );
     try {
-      if (offer.wrote) await _state.undo();
-      final filled = await _writeFill(fill, whole);
+      final filled = await _writeFill(null, () async {
+        if (offer.edits != _editsSeen) return null;
+        if (offer.wrote) await _state.undoInTurn();
+        return (fill, whole);
+      });
       if (filled != null) _offer(fill, wrote: filled.wrote);
     } on Object catch (error) {
       _state.report('Liquid did not fill the cells: $error');
@@ -127,7 +164,7 @@ extension _TableBlockFill on _TableBlockState {
     if (height == 1 && top == 0) return;
     final from = height > 1 ? top : top - 1;
     await _fillRows(
-      CellRange(from, left, from, right),
+      _picked(CellRange(from, left, from, right)),
       math.max(1, height - 1),
       repeat: true,
     );
@@ -137,7 +174,7 @@ extension _TableBlockFill on _TableBlockState {
     final range = _range.range;
     final last = (_rows.count ?? 0) - 1;
     if (range == null || range.bottom >= last) return;
-    unawaited(_fillRows(range, last - range.bottom));
+    unawaited(_fillRows(_picked(range), last - range.bottom));
   }
 
   void _fillChanged() {
@@ -151,7 +188,8 @@ extension _TableBlockFill on _TableBlockState {
   void _fillStart(Offset at) {
     final range = _range.range;
     if (range == null) return;
-    _fillPicked = _picked(range);
+    final picked = _picked(range);
+    _fillSource = (picked: picked, ids: _rowsOf(picked)..ignore());
     _fill.start(range);
     _dragged = _fillTo;
   }

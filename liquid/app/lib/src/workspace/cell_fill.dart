@@ -9,7 +9,8 @@ import 'reread.dart';
 import 'table_range.dart';
 
 class CellFill({
-  required final Future<BridgeFill> Function(CellRange from, int rows) read,
+  required final Future<({BridgeFill fill, CellRange at})> Function(int rows)
+  read,
   required final Future<List<List<BridgeFilledCell?>>> Function(
     BridgeFill fill,
     int start,
@@ -17,18 +18,16 @@ class CellFill({
   )
   shown,
   required final String Function(int field, BridgeFilledCell cell) text,
-  required final void Function(CellRange from, int rows, BridgeFill? seen)
-  write,
+  required final void Function(int rows) write,
 }) extends ChangeNotifier {
   CellRange? from;
   int rows = 0;
   Offset? pointer;
+  int _row = 0;
   (int, int) _lines = (0, 0);
 
   Map<CellPlace, String> _cells = const {};
   String? last;
-
-  (int, BridgeFill)? _seen;
 
   late final _read = Reread(_readShown);
 
@@ -49,7 +48,6 @@ class CellFill({
   void start(CellRange range) {
     from = range;
     rows = 0;
-    _seen = null;
     notifyListeners();
   }
 
@@ -57,6 +55,7 @@ class CellFill({
     final from = this.from;
     if (from == null) return;
     this.pointer = pointer;
+    _row = row;
     _lines = lines;
     rows = row > from.bottom
         ? row - from.bottom
@@ -73,10 +72,9 @@ class CellFill({
   }
 
   void drop() {
-    final (from, rows, seen) = (this.from, this.rows, _seen);
+    final rows = this.rows;
     cancel();
-    if (from == null || rows == 0) return;
-    write(from, rows, seen?.$1 == rows ? seen!.$2 : null);
+    if (rows != 0) write(rows);
   }
 
   void cancel() {
@@ -101,7 +99,12 @@ class CellFill({
   }
 
   Future<void> _show(CellRange from, int rows) async {
-    final fill = await read(from, rows);
+    final (:fill, :at) = await read(rows);
+    if (at != from) {
+      if (this.from != from) return;
+      this.from = at;
+      return to(_row, pointer!, _lines);
+    }
     final count = fill.onto.length + fill.added;
     if (count == 0) return;
     int row(int step) =>
@@ -115,7 +118,6 @@ class CellFill({
         ? cells
         : await shown(fill, count - 1, 1);
     if (_disposed || this.from != from) return;
-    _seen = (rows, fill);
     _cells = {
       for (final (step, line) in cells.indexed)
         for (final (at, cell) in line.indexed)
@@ -138,10 +140,22 @@ class CellFill({
 }
 
 class CellDrag({
-  required final bool Function(Offset at) begins,
+  final bool Function(Offset at) begins = _anywhere,
   final bool eager = false,
   super.supportedDevices,
 }) extends PanGestureRecognizer {
+  static bool _anywhere(Offset _) => true;
+
+  DragPart? _held;
+
+  void follow(DragPart Function() part) {
+    dragStartBehavior = .down;
+    onStart = (details) => (_held = part()).start(details.globalPosition);
+    onUpdate = (details) => _held?.move(details.globalPosition);
+    onEnd = (_) => _held?.end();
+    onCancel = () => _held?.cancel();
+  }
+
   @override
   bool isPointerAllowed(PointerEvent event) =>
       super.isPointerAllowed(event) && begins(event.position);
@@ -164,12 +178,8 @@ class const CellDragArea({
   super.key,
   required final DragPart drag,
   required final Widget child,
-  final bool Function(Offset at) begins = _anywhere,
-  final VoidCallback? onDoubleTap,
-  final bool touch = false,
+  required final bool Function(Offset at) begins,
 }) extends StatelessWidget {
-  static bool _anywhere(Offset _) => true;
-
   static const _precise = {
     PointerDeviceKind.mouse,
     PointerDeviceKind.stylus,
@@ -181,24 +191,9 @@ class const CellDragArea({
     excludeFromSemantics: true,
     gestures: {
       CellDrag: GestureRecognizerFactoryWithHandlers<CellDrag>(
-        () => CellDrag(
-          begins: begins,
-          eager: touch,
-          supportedDevices: touch ? null : _precise,
-        ),
-        (recognizer) => recognizer
-          ..dragStartBehavior = .down
-          ..onStart = ((details) => drag.start(details.globalPosition))
-          ..onUpdate = ((details) => drag.move(details.globalPosition))
-          ..onEnd = ((_) => drag.end())
-          ..onCancel = drag.cancel,
+        () => CellDrag(begins: begins, supportedDevices: _precise),
+        (recognizer) => recognizer.follow(() => drag),
       ),
-      if (onDoubleTap != null)
-        DoubleTapGestureRecognizer:
-            GestureRecognizerFactoryWithHandlers<DoubleTapGestureRecognizer>(
-              DoubleTapGestureRecognizer.new,
-              (recognizer) => recognizer.onDoubleTap = onDoubleTap,
-            ),
     },
     child: child,
   );
@@ -206,7 +201,7 @@ class const CellDragArea({
 
 class const RangeHandle({
   super.key,
-  required final DragPart drag,
+  required final PointerDownEventListener onDown,
   final VoidCallback? onDoubleTap,
   final bool round = false,
 }) extends StatelessWidget {
@@ -223,12 +218,12 @@ class const RangeHandle({
     final side = round ? roundSize : size;
     return MouseRegion(
       cursor: SystemMouseCursors.precise,
-      child: CellDragArea(
-        drag: drag,
-        onDoubleTap: onDoubleTap,
-        touch: true,
-        child: ColoredBox(
-          color: const Color(0x00000000),
+      child: Listener(
+        behavior: .opaque,
+        onPointerDown: onDown,
+        child: GestureDetector(
+          excludeFromSemantics: true,
+          onDoubleTap: onDoubleTap,
           child: Padding(
             padding: const .all(around),
             child: Container(

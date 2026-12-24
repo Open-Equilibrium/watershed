@@ -19,6 +19,7 @@ import '../rust/api/database.dart';
 import '../rust/api/joined.dart';
 import '../shortcuts/keymap.dart';
 import '../shortcuts/paste_keys.dart';
+import '../rust/api/replica.dart' show LiquidWorkspace;
 import '../rust/api/workspace.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
@@ -204,7 +205,7 @@ class _TableBlockState()
     ..addListener(_rangeChanged);
 
   late final _fill = CellFill(
-    read: (from, rows) => _fillFrom(_fillPicked ?? _picked(from), rows),
+    read: (rows) => _fillFrom(_fillSource!, rows),
     shown: (fill, start, limit) => _state.workspace.fillShown(
       fill: fill,
       region: _region,
@@ -212,11 +213,17 @@ class _TableBlockState()
       limit: limit,
     ),
     text: _filledText,
-    write: (from, rows, seen) => unawaited(_fillRows(from, rows, seen: seen)),
+    write: (rows) {
+      final (:picked, :ids) = _fillSource!;
+      unawaited(_fillRows(picked, rows, ids: ids));
+    },
   )..addListener(_fillChanged);
 
+  late final _grip = CellDrag(eager: true)
+    ..follow(() => _held && !_filling ? _cornerDrag : _fillDrag);
+
   final _fillTipShown = OverlayPortalController();
-  _Picked? _fillPicked;
+  _FillSource? _fillSource;
   _FillOffer? _fillOffer;
 
   late final _summary = Reread(_summarize);
@@ -451,6 +458,7 @@ class _TableBlockState()
     _fieldMenus.dispose();
     _rowHandles.dispose();
     _announcing?.cancel();
+    _grip.dispose();
     _dragEnded();
     if (_summed) _state.showSelected(null);
     _summed = false;

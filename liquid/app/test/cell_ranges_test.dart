@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -762,5 +764,170 @@ void main() {
     await press(
       typing(find.byKey(ValueKey('footer formula ${kit.id('amount')}'))),
     );
+  });
+
+  Completer<void> hold(String call) {
+    final holds = kit.core.holds;
+    final waits = holds[call] = Completer<void>();
+    unawaited(waits.future.then((_) => holds.remove(call)));
+    return waits;
+  }
+
+  Future<void> release(WidgetTester tester, Completer<void> waits) async {
+    waits.complete();
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> typeIn(WidgetTester tester, String text) async {
+    await tester.sendKeyEvent(.keyX, character: text);
+    await tester.pumpAndSettle();
+    await key(tester, .enter);
+  }
+
+  testWidgets('Undo pressed while a paste prepares takes the paste back', (
+    tester,
+  ) async {
+    await show(tester);
+    await click(tester, 3, 0);
+    await typeIn(tester, 'x');
+    held = const Pasted(text: '1\n2\n');
+    await click(tester, 0, 1);
+    final reading = hold('row_ids');
+    await command(tester, .keyV);
+    await undo(tester);
+    await release(tester, reading);
+    expect(amounts(), [10, 20, 30, 40]);
+    expect(stored().last.first, 'x');
+  });
+
+  testWidgets('a paste pressed while a copy runs waits for it, and the status '
+      'bar says what runs', (tester) async {
+    await show(tester);
+    held = const Pasted(text: 'old');
+    await drag(tester, at(tester, 0, 0), at(tester, 1, 0));
+    final copying = hold('copy_cells');
+    await command(tester, .keyC);
+    await click(tester, 2, 0);
+    await command(tester, .keyV);
+    await tester.pump(const Duration(seconds: 1));
+    expect(status(tester), 'Copying…');
+    await release(tester, copying);
+    expect(stored().map((row) => row[0]), ['Aster', 'Birch', 'Aster', 'Birch']);
+  });
+
+  testWidgets('a value typed while a cut runs is written after it', (
+    tester,
+  ) async {
+    await show(tester);
+    await drag(tester, at(tester, 0, 0), at(tester, 1, 0));
+    final copying = hold('copy_cells');
+    await command(tester, .keyX);
+    await click(tester, 1, 0);
+    await typeIn(tester, 'x');
+    await release(tester, copying);
+    expect(held.text, 'Aster\nBirch\n');
+    expect(stored().map((row) => row[0]), ['', 'x', 'Cedar', 'Dogwood']);
+    expect(kit.workspace.problem.value, isNull);
+  });
+
+  testWidgets('a paste that ends while a cell is edited leaves the editor '
+      'where it is', (tester) async {
+    await show(tester);
+    held = const Pasted(text: '1\n2\n3\n');
+    await click(tester, 2, 1);
+    await shifted(tester, .arrowUp);
+    await shifted(tester, .arrowUp);
+    final pasting = hold('paste_cells');
+    await command(tester, .keyV);
+    await tester.sendKeyEvent(.digit7, character: '7');
+    await tester.pumpAndSettle();
+    await release(tester, pasting);
+    final editor = tester.getRect(find.byKey(const Key('cell editor')));
+    expect(editor.contains(at(tester, 2, 1)), isTrue);
+    await key(tester, .enter);
+    expect(amounts(), [1, 2, 7, 40]);
+  });
+
+  Future<void> fillWhile(
+    WidgetTester tester,
+    Future<void> Function() changes,
+  ) async {
+    await click(tester, 1, 1);
+    final mouse = await tester.startGesture(
+      tester.getCenter(find.byKey(const Key('fill handle'))),
+      kind: .mouse,
+    );
+    await mouse.moveTo(at(tester, 2, 1));
+    await tester.pumpAndSettle();
+    await changes();
+    await tester.pumpAndSettle();
+    await mouse.moveBy(const Offset(1, 0));
+    await tester.pumpAndSettle();
+    await mouse.up();
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('a fill keeps to the picked row when rows and fields before it '
+      'change during the drag', (tester) async {
+    await show(tester);
+    await fillWhile(tester, () async {
+      final first = kit.core.rowsOf(table()).first.id;
+      kit
+        ..change(mutation(.removeRow, block: table(), row: first))
+        ..change(
+          mutation(.removeField, block: table(), field: kit.id('customer')),
+        );
+    });
+    expect(kit.workspace.problem.value, isNull);
+    expect(amounts(), [20, 20, 20]);
+  });
+
+  testWidgets('a fill writes nothing once its row or its field is gone', (
+    tester,
+  ) async {
+    await show(tester);
+    await fillWhile(tester, () async {
+      final second = kit.core.rowsOf(table())[1].id;
+      kit.change(mutation(.removeRow, block: table(), row: second));
+    });
+    expect(amounts(), [10, 30, 40]);
+    const gone = 'Liquid did not fill the cells: ';
+    expect(status(tester), startsWith(gone));
+    await fillWhile(
+      tester,
+      () async => kit.change(
+        mutation(.removeField, block: table(), field: kit.id('amount')),
+      ),
+    );
+    expect(stored().map((row) => row[0]), ['Aster', 'Cedar', 'Dogwood']);
+    expect(stored().map((row) => row[1]), ['', '', '']);
+    expect(status(tester), startsWith(gone));
+  });
+
+  testWidgets('a fill goes on when its handle scrolls out of view', (
+    tester,
+  ) async {
+    await show(
+      tester,
+      rows: [for (var row = 0; row < 200; row++) _invoice('Row $row', 1)],
+    );
+    await click(tester, 0, 0);
+    final mouse = await tester.startGesture(
+      tester.getCenter(find.byKey(const Key('fill handle'))),
+      kind: .mouse,
+    );
+    await mouse.moveTo(at(tester, 2, 0));
+    await tester.pump();
+    final end = tester.getRect(grid).bottomLeft + const Offset(100, -4);
+    await mouse.moveTo(end);
+    for (var frame = 0; frame < 400; frame++) {
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    await mouse.moveTo(end - const Offset(0, 200));
+    await tester.pumpAndSettle();
+    await mouse.up();
+    await tester.pumpAndSettle();
+    final filled = stored().takeWhile((row) => row[0] == 'Row 0').length;
+    expect(filled, greaterThan(60));
   });
 }

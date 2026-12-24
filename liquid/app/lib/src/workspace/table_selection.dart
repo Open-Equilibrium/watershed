@@ -363,9 +363,10 @@ class CellSelection({
     }
   }
 
-  Future<void> pasteFiles(Pasted pasted) async {
-    final target = this.target;
-    if (target == null) return;
+  Future<void> pasteFiles(
+    (BridgeRow, BridgeField, BridgeCell?) target,
+    Pasted pasted,
+  ) async {
     final sources = [
       ...await sourcesOfPaths(pasted.files, report),
       if (pasted.files.isEmpty && pasted.image != null)
@@ -672,12 +673,12 @@ class CellSelection({
       if (rowOf(at) == null) return false;
       return (shown(at)?.checked ?? false) == checked;
     });
-    _written.removeWhere(
     _unwritten.removeWhere(
       (at, kept) =>
           rowOf(at) != null &&
           !sameContent(shown(at) ?? emptyValue, kept.over ?? emptyValue),
     );
+    _written.removeWhere(
       (at, files) => _sameFiles(shown(at)?.files ?? const [], files),
     );
   }
@@ -728,8 +729,8 @@ class CellSelection({
       );
       return .handled;
     }
-    if (rangeKeys?.call(event) == .handled) return .handled;
     if (!cellsFocus.hasPrimaryFocus) return .ignored;
+    if (rangeKeys?.call(event) == .handled) return .handled;
     final row = _selectedRow;
     if (row == null || fields().isEmpty) return .ignored;
     final target = this.target;
@@ -739,7 +740,6 @@ class CellSelection({
     final keys = HardwareKeyboard.instance;
     if (pressed(event, .insertRowBelow)) {
       if (event is! KeyRepeatEvent) insertBelow(_keyAt(selected!.$1)!);
-    if (!cellsFocus.hasPrimaryFocus) return .ignored;
       return .handled;
     }
     final column = fields().elementAtOrNull(selected!.$2);
@@ -771,7 +771,7 @@ class CellSelection({
         _tab(back: keys.isShiftPressed);
       case .enter || .numpadEnter when edits:
         _startEdit(
-          _unwritten[(rowKey(row), field.id)] ??
+          _unwritten[(rowKey(row), field.id)]?.text ??
               typedText(field, cell, numbers),
         );
       case .enter || .numpadEnter when picks:

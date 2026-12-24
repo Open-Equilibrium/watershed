@@ -436,6 +436,11 @@ abstract final class SourcePlatform() {
   };
 }
 
+typedef WriteInTurn = Future<T> Function<T>(
+  Future<T> Function(LiquidWorkspace workspace) change,
+  BridgeApplied? Function(T done) applied,
+);
+
 class WorkspaceState(
   final LiquidWorkspace workspace, {
   final SettingsFile? layout,
@@ -634,17 +639,26 @@ class WorkspaceState(
     if (revising) return;
     revising = true;
     try {
-      await settled;
-      tellLeft(await slowly(what == 'undo' ? 'Undoing…' : 'Redoing…', revise));
+      final doing = what == 'undo' ? 'Undoing…' : 'Redoing…';
+      await inTurn(doing, (_) => _revised(revise));
     } on Object catch (error) {
       report('Liquid did not $what this: $error');
     } finally {
       revising = false;
+    }
+  }
+
+  Future<void> undoInTurn() => _revised(workspace.undo);
+
+  Future<void> _revised(Future<BridgeLeft?> Function() revise) async {
+    try {
+      tellLeft(await revise());
+    } finally {
       revised++;
     }
   }
 
-  Future<T> slowly<T>(String text, Future<T> Function() work) async {
+  Future<T> _slowly<T>(String text, Future<T> Function() work) async {
     void say(String? text) {
       if (!_disposed) working.value = text;
     }
@@ -1380,8 +1394,13 @@ class WorkspaceState(
     problem.value = read;
   }
 
-  Future<void> get settled =>
-      Future.wait([_applied, for (final queue in setups.values) queue.done]);
+  Future<void> _entering = Future.value();
+
+  Future<void> get settled => Future.wait([
+    _applied,
+    _entering,
+    for (final queue in setups.values) queue.done,
+  ]);
 
   Future<BridgeApplied> apply(
     BridgeMutation change, {
@@ -1433,11 +1452,34 @@ class WorkspaceState(
     Future<T> Function(LiquidWorkspace workspace) change,
     BridgeApplied? Function(T done) applied,
   ) {
-    final done = _applied.then((_) => edited(change(workspace))).then((done) {
-      ran(applied(done)?.ran ?? const []);
-      return done;
-    });
+    final done = _applied.then((_) => _written(change, applied));
     _applied = done.then<void>((_) {}, onError: (_) {});
+    return track(done);
+  }
+
+  Future<T> _written<T>(
+    Future<T> Function(LiquidWorkspace workspace) change,
+    BridgeApplied? Function(T done) applied,
+  ) async {
+    final done = await edited(change(workspace));
+    ran(applied(done)?.ran ?? const []);
+    return done;
+  }
+
+  Future<T> inTurn<T>(String text, Future<T> Function(WriteInTurn write) work) {
+    Future<T> enter() {
+      final done = _applied.then((_) => _slowly(text, () => work(_written)));
+      _applied = done.then<void>((_) {}, onError: (_) {});
+      return done;
+    }
+
+    final waited = [
+      for (final queue in setups.values)
+        if (queue.waiting > 0) queue.done,
+    ];
+    if (waited.isEmpty) return track(enter());
+    final done = Future.wait(waited).then((_) => enter());
+    _entering = done.then<void>((_) {}, onError: (_) {});
     return track(done);
   }
 

@@ -1,6 +1,16 @@
 part of 'table_block.dart';
 
-typedef _Picked = ({CellRange range, String? first, String? last});
+typedef _Picked = ({
+  CellRange range,
+  List<String> fields,
+  String? first,
+  String? last,
+});
+
+typedef _Send = Future<BridgePastedCells> Function(
+  LiquidWorkspace workspace,
+  BridgeAnswers? answers,
+);
 
 const _mostPasted = 10000;
 
@@ -36,8 +46,7 @@ String pastedText(BridgePasteReport report) {
 extension _TableBlockRange on _TableBlockState {
   BridgeRegion get _region => regionOf(_cells.numbers, _cells.days);
 
-  BridgeCellRange _rangeOver(List<BridgeRowId> rows, int left, int right) {
-    final fields = _fields.sublist(left, right + 1);
+  BridgeCellRange _rangeOver(List<BridgeRowId> rows, List<BridgeField> fields) {
     final joined = _joinedNow;
     final tables = [
       if (joined == null)
@@ -74,32 +83,51 @@ extension _TableBlockRange on _TableBlockState {
 
   _Picked _picked(CellRange range) => (
     range: range,
+    fields: [
+      for (final field in _fields.sublist(range.left, range.right + 1))
+        field.id,
+    ],
     first: _rowKeyAt(range.top),
     last: _rowKeyAt(range.bottom),
   );
 
-  Future<BridgeCellRange> _cellsIn(_Picked picked) async {
-    final CellRange(:top, :height, :left, :right) = picked.range;
-    final ids = await _rows.ids(top, height);
-    String key(BridgeRowId id) =>
-        id.table == null ? id.row : '${id.table}/${id.row}';
+  String _keyOf(BridgeRowId id) =>
+      id.table == null ? id.row : '${id.table}/${id.row}';
+
+  List<BridgeField> _fieldsOf(_Picked picked) => [
+    for (final id in picked.fields)
+      _fields.byId(id) ??
+          (throw 'a field is gone meanwhile. Select the cells again.'),
+  ];
+
+  Future<List<BridgeRowId>> _rowsOf(_Picked picked, {int most = 0}) async {
+    final CellRange(:top, :height) = picked.range;
+    final ids = await _rows.ids(top, math.max(height, most));
     bool same(String? known, BridgeRowId id) =>
-        known == null || known == key(id);
-    if (ids.length != height ||
+        known == null || known == _keyOf(id);
+    if (ids.length < height ||
         !same(picked.first, ids.first) ||
-        !same(picked.last, ids.last)) {
+        !same(picked.last, ids[height - 1])) {
       throw 'the rows changed meanwhile. Select the cells again.';
     }
-    return _rangeOver(ids, left, right);
+    return ids;
   }
 
-  Future<void> _work(String what, Future<void> Function(_Picked) run) async {
+  Future<BridgeCellRange> _cellsIn(_Picked picked) async {
+    final rows = await _rowsOf(picked);
+    return _rangeOver(rows, _fieldsOf(picked));
+  }
+
+  Future<void> _work(
+    String what,
+    String doing,
+    Future<void> Function(_Picked picked, WriteInTurn write) run,
+  ) async {
     final range = _range.range;
     if (range == null) return;
     final picked = _picked(range);
     try {
-      await _state.settled;
-      await run(picked);
+      await _state.inTurn(doing, (write) => run(picked, write));
     } on Object catch (error) {
       _state.report('Liquid did not $what: $error');
     }
@@ -110,8 +138,9 @@ extension _TableBlockRange on _TableBlockState {
 
   Future<void> _copyCells({bool names = false, bool cut = false}) => _work(
     cut ? 'cut the cells' : 'copy the cells',
-    (picked) async {
-      final fields = _fields.sublist(picked.range.left, picked.range.right + 1);
+    cut ? 'Cutting…' : 'Copying…',
+    (picked, write) async {
+      final fields = _fieldsOf(picked);
       final cells = await _cellsIn(picked);
       final copied = await _state.workspace.copyCells(
         range: cells,
@@ -120,7 +149,7 @@ extension _TableBlockRange on _TableBlockState {
       );
       await writeCells(copied);
       if (cut) {
-        await _state.direct(
+        await write(
           (workspace) =>
               workspace.cutCells(range: cells, region: _region, copied: copied),
           (applied) => applied,
@@ -129,13 +158,14 @@ extension _TableBlockRange on _TableBlockState {
     },
   );
 
-  Future<void> _clearCells() => _work('clear the cells', (picked) async {
-    final cells = await _cellsIn(picked);
-    await _state.direct(
-      (workspace) => workspace.clearCells(range: cells),
-      (applied) => applied,
-    );
-  });
+  Future<void> _clearCells() =>
+      _work('clear the cells', 'Clearing…', (picked, write) async {
+        final cells = await _cellsIn(picked);
+        await write(
+          (workspace) => workspace.clearCells(range: cells),
+          (applied) => applied,
+        );
+      });
 
   Future<void> _removeRows() async {
     final range = _range.range;
@@ -144,41 +174,43 @@ extension _TableBlockRange on _TableBlockState {
     final removed = counted(range.height, 'row');
     void failed(Object error) =>
         _state.report('Liquid did not delete the rows: $error');
-    final load = _removable(picked);
     final paged = [
       for (var row = range.top; row <= range.bottom; row++)
         _rows.at(row)?.page ?? true,
     ].contains(true);
-    final confirmed =
-        !paged ||
-        (await showDialog<bool>(
-              context: context,
-              builder: (_) => LoadedDialog(
-                title: 'Delete $removed?',
-                load: load,
-                onError: failed,
-                settle: (read) => read.dependents.isEmpty ? true : null,
-                builder: (context, read) => DangerDialog(
-                  title: 'Delete $removed?',
-                  action: 'Delete $removed',
-                  children: [
-                    Text(
-                      'Their Pages go with them.',
-                      style: DangerDialog.text(context),
-                    ),
-                    DependentsList(read.dependents, deleting: 'the rows'),
-                  ],
-                ),
+    final load = paged ? _removable(picked) : null;
+    if (load != null) {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (_) => LoadedDialog(
+          title: 'Delete $removed?',
+          load: load,
+          onError: failed,
+          settle: (read) => read.dependents.isEmpty ? true : null,
+          builder: (context, read) => DangerDialog(
+            title: 'Delete $removed?',
+            action: 'Delete $removed',
+            children: [
+              Text(
+                'Their Pages go with them.',
+                style: DangerDialog.text(context),
               ),
-            ) ??
-            false);
-    if (!confirmed) return;
-    try {
-      final cells = (await load).cells;
-      await _state.direct(
-        (workspace) => workspace.removeRows(range: cells),
-        (applied) => applied,
+              DependentsList(read.dependents, deleting: 'the rows'),
+            ],
+          ),
+        ),
       );
+      if (!(confirmed ?? false)) return;
+    }
+    try {
+      final cells = await _state.inTurn('Deleting…', (write) async {
+        final cells = (await load)?.cells ?? await _cellsIn(picked);
+        await write(
+          (workspace) => workspace.removeRows(range: cells),
+          (applied) => applied,
+        );
+        return cells;
+      });
       final rows = {for (final row in cells.rows) (row.table, row.row)}.length;
       _undoable('Deleted ${counted(rows, 'row')}');
     } on Object catch (error) {
@@ -212,61 +244,77 @@ extension _TableBlockRange on _TableBlockState {
     ];
   }
 
-  Future<void> _paste({bool plain = false}) => _work('paste the cells', (
-    picked,
-  ) async {
-    final read = await readClipboard();
-    if (!mounted) return;
-    final CellRange(:top, :left, :height, :width) = picked.range;
-    final file = _cells.target?.$2.kind == .file;
-    if (file && (read.files.isNotEmpty || read.image != null)) {
-      return _cells.pasteFiles(read);
-    }
-    final clipboard = cellsOf(read, plain: plain);
-    if ([clipboard.text, clipboard.html, clipboard.own].nonNulls.isEmpty) {
-      return;
-    }
-    await _cellsIn(picked);
-    final rows = await _rows.ids(top, math.max(height, _mostPasted));
-    final target = BridgePasteTarget(
-      range: _rangeOver(rows, left, _fields.length - 1),
-      height: height,
-      width: width,
-      grows: !_overTables,
-      fill: _newRowCells(),
-    );
-    final done = await _answered(
-      'Paste',
-      (answers) => _state.workspace.pasteCells(
-        clipboard: clipboard,
-        target: target,
-        region: _region,
-        answers: answers,
-      ),
-    );
-    if (done?.report case final report?) {
-      final many = report.rows > 1 || report.columns > 1;
-      if (many || report.fields.isNotEmpty || report.options.isNotEmpty) {
-        _undoable(pastedText(report), wrote: report.applied != null);
+  Future<void> _paste({bool plain = false}) async {
+    final range = _range.range;
+    if (range == null) return;
+    final CellRange(:top, :left, :height, :width) = range;
+    final picked = _picked(range);
+    final into = _cells.target;
+    Pasted? files;
+    try {
+      final done = await _answered('Paste', () async {
+        final read = await readClipboard();
+        final file = into?.$2.kind == .file;
+        if (file && (read.files.isNotEmpty || read.image != null)) {
+          files = read;
+          return null;
+        }
+        final clipboard = cellsOf(read, plain: plain);
+        if ([clipboard.text, clipboard.html, clipboard.own].nonNulls.isEmpty) {
+          return null;
+        }
+        final rows = await _rowsOf(picked, most: _mostPasted);
+        final first = _fieldsOf(picked).first;
+        final target = BridgePasteTarget(
+          range: _rangeOver(rows, _fields.sublist(_fields.indexOf(first))),
+          height: height,
+          width: width,
+          grows: !_overTables,
+          fill: _newRowCells(),
+        );
+        return (LiquidWorkspace workspace, BridgeAnswers? answers) =>
+            workspace.pasteCells(
+              clipboard: clipboard,
+              target: target,
+              region: _region,
+              answers: answers,
+            );
+      });
+      if ((into, files) case (final into?, final files?)) {
+        return await _cells.pasteFiles(into, files);
       }
-      await _selectWritten(
-        CellRange(top, left, top + report.rows - 1, left + report.columns - 1),
-      );
+      if (done?.report case final report?) {
+        final BridgePasteReport(:rows, :columns, :fields, :options) = report;
+        if (rows * columns > 1 || fields.isNotEmpty || options.isNotEmpty) {
+          _undoable(pastedText(report), wrote: report.applied != null);
+        }
+        await _selectWritten(
+          CellRange(top, left, top + rows - 1, left + columns - 1),
+          range,
+        );
+      }
+    } on Object catch (error) {
+      _state.report('Liquid did not paste the cells: $error');
     }
-  });
+  }
 
   Future<BridgePastedCells?> _answered(
     String action,
-    Future<BridgePastedCells> Function(BridgeAnswers? answers) send,
+    Future<_Send?> Function() prepare,
   ) async {
+    final doing = action == 'Paste' ? 'Pasting…' : 'Filling…';
+    _Send? send;
     BridgeAnswers? answers;
     while (true) {
-      final done = await _state.slowly(
-        action == 'Paste' ? 'Pasting…' : 'Filling…',
-        () =>
-            _state.direct((_) => send(answers), (done) => done.report?.applied),
-      );
-      final asked = done.asked;
+      final done = await _state.inTurn(doing, (write) async {
+        final sent = send ??= await prepare();
+        if (sent == null) return null;
+        return write(
+          (workspace) => sent(workspace, answers),
+          (done) => done.report?.applied,
+        );
+      });
+      final asked = done?.asked;
       if (asked == null) return done;
       if (!mounted) return null;
       final question = asked.questions.first;
@@ -285,18 +333,15 @@ extension _TableBlockRange on _TableBlockState {
     }
   }
 
-  Future<void> _selectWritten(CellRange written) async {
-    final (at, range) = (_cells.selected, _range.range);
+  Future<void> _selectWritten(CellRange written, CellRange? seen) async {
     await _readToEnd();
     final moves =
         _liveSorts.isNotEmpty ||
         _liveFilters.isNotEmpty ||
         _search.isNotEmpty ||
         _grouping != null;
-    if (!mounted || moves || at != _cells.selected || range != _range.range) {
-      return;
-    }
-    _range.select(written);
+    if (!mounted || moves || _cells.editing || _cells.picking) return;
+    if (seen == _range.range) _range.select(written);
   }
 
   KeyEventResult _rangeKey(KeyEvent event) {
@@ -619,7 +664,7 @@ extension _TableBlockRange on _TableBlockState {
           bottom: -around,
           child: RangeHandle(
             key: const Key('fill handle'),
-            drag: round ? _cornerDrag : _fillDrag,
+            onDown: _grip.addPointer,
             onDoubleTap: round ? null : _fillToEnd,
             round: round,
           ),
