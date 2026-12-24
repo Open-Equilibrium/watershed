@@ -26,6 +26,7 @@ pub(crate) fn migrate(db: &Connection) -> Result<(), String> {
     let added = [
         ("copied", "INTEGER NOT NULL DEFAULT 0"),
         ("ceilings", "TEXT NOT NULL DEFAULT '[]'"),
+        ("given", "INTEGER NOT NULL DEFAULT 0"),
     ];
     crate::store::add_columns(db, "thread_set", &added).map(|_| ())
 }
@@ -197,6 +198,10 @@ impl Offered {
             ceilings,
             ..binding.unwrap_or_default()
         })
+    }
+
+    pub(crate) fn holds_limits(&self) -> bool {
+        self.sets.is_some() || self.managed.servers.is_empty() && self.managed.skills.is_empty()
     }
 
     pub(crate) fn seen(&self, bound: &Binding) -> Ceilings {
@@ -722,6 +727,15 @@ pub(crate) fn arrive(
     bind(db, thread, &binding, notice)
 }
 
+pub(crate) fn drop_given(db: &Connection, thread: &str) -> Result<(), String> {
+    db.execute(
+        "DELETE FROM thread_set WHERE thread = ?1 AND given",
+        [thread],
+    )
+    .map_err(failed)
+    .map(|_| ())
+}
+
 pub(crate) fn drop_copy(db: &Connection, thread: &str) -> Result<(), String> {
     on_copy(db, thread, "DELETE FROM thread_set")
 }
@@ -797,15 +811,15 @@ pub(crate) fn bind_existing<'a>(
         [default],
     )
     .map_err(failed)?;
-    let unbound = "INSERT OR IGNORE INTO thread_set (thread, set_id, changes)";
+    let unbound = "INSERT OR IGNORE INTO thread_set (thread, set_id, changes, given)";
     tx.execute(
-        &format!("{unbound} SELECT thread, set_id, '{{}}' FROM agent_profile"),
+        &format!("{unbound} SELECT thread, set_id, '{{}}', 1 FROM agent_profile"),
         [],
     )
     .map_err(failed)?;
     for thread in threads {
         tx.execute(
-            &format!("{unbound} VALUES (?1, ?2, '{{}}')"),
+            &format!("{unbound} VALUES (?1, ?2, '{{}}', 1)"),
             [thread, default],
         )
         .map_err(failed)?;

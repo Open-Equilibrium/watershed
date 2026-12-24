@@ -268,6 +268,7 @@ impl Service {
         carry::detach(&shared, agents::keep_listed(shared.clone()));
         carry::detach(&shared, sets::keep(shared.clone()));
         carry::detach(&shared, freed::keep_told(shared.clone()));
+        carry::detach(&shared, carry::keep_carried(shared.clone()));
         let retrying = shared.clone();
         let retry = tokio::spawn(async move {
             tokio::join!(
@@ -876,6 +877,7 @@ impl Session {
                 self.arrived(&thread).await?;
                 to(shared.device_threads.free(&thread)?)
             }
+            HostsCall::HoldsLimits => to(sets::limits_hold(shared)?),
             HostsCall::Revoke(name) => {
                 let had_client = shared.links.revoke(&shared.store, &name).await?;
                 let _ = shared.revoked.send(name.clone());
@@ -921,6 +923,8 @@ impl Session {
             HostCall::EnvironmentMachine => to(host.environment_machine().await?),
             HostCall::Editors => to(host.editors().await?),
             HostCall::EnvironmentId => to(host.environment_id().await?),
+            HostCall::UnfinishedMoves => to(carry::unfinished(&self.shared).await?),
+            HostCall::FinishMove(thread) => to(carry::finish(&self.shared, &thread).await?),
             HostCall::Projects => to(host.projects().await?),
             HostCall::GitProjects => to(host.git_projects().await?),
             HostCall::GitHubStatus => to(host.github_status().await?),
@@ -1138,7 +1142,7 @@ impl Session {
                 project_id,
                 request,
             } => {
-                freed::may_move(&self.shared, id, &environment_id).await?;
+                carry::may_move(&self.shared, &thread, &environment_id).await?;
                 let state = thread
                     .handoff_start(&environment_id, project_id.as_deref(), request.as_deref())
                     .await?;

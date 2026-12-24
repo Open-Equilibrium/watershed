@@ -1,6 +1,6 @@
 use super::*;
 use futures_util::StreamExt;
-use meta_harness_core::{CarriedTools, ChatItem, Handoff};
+use meta_harness_core::{CarriedTools, ChatItem, Handoff, UnfinishedMove};
 use tokio::io::AsyncWriteExt;
 
 fn departed(snapshot: &Snapshot) -> Option<String> {
@@ -102,6 +102,31 @@ pub(super) async fn depart(link: &Hosts, thread: &remote::Thread) -> String {
         .await
         .unwrap();
     departed(&wait(thread, |s| departed(s).is_some()).await).unwrap()
+}
+
+pub(super) async fn depart_by_t3(dir: &Path, link: &Hosts, thread: &remote::Thread) -> String {
+    let environment = link.b.1.environment_id().await.unwrap();
+    let payload = json!({"threadId": thread.id(), "environmentId": environment});
+    t3_call(&dir.join("a"), "threadHandoff.start", payload).await;
+    departed(&wait(thread, |s| departed(s).is_some()).await).unwrap()
+}
+
+async fn unfinished(host: &remote::Host, thread: &str) -> UnfinishedMove {
+    settle("the move is unfinished", async || {
+        let moves = host.unfinished_moves().await.unwrap().into_iter();
+        moves
+            .filter(|left| !left.trying)
+            .find(|left| left.thread == thread)
+    })
+    .await
+}
+
+async fn finished(host: &remote::Host) {
+    settle("no move is unfinished", async || {
+        let moves = host.unfinished_moves().await.unwrap();
+        moves.is_empty().then_some(())
+    })
+    .await;
 }
 
 async fn carrier(home: &remote::Host, url: &str) -> remote::Host {
@@ -675,7 +700,7 @@ async fn a_move_takes_the_capability_set_along_or_says_that_the_new_host_has_no_
 
     let thread = hiring_thread(&project_a).await;
     let mut unreachable = destination_at(dir.path(), true).await;
-    let id = depart(&link, &thread).await;
+    let id = depart_by_t3(dir.path(), &link, &thread).await;
     tried(&mut unreachable).await;
     apply_sets(b, "w1", vec![set_of("everyday", &["alpha"])]).await;
     let Hosts {
@@ -728,7 +753,7 @@ async fn a_restart_resumes_a_move_whose_carry_failed_even_when_another_agent_can
     std::fs::write(&notes, "Saw 4 items.\n").unwrap();
     let unreadable = <std::fs::Permissions as std::os::unix::fs::PermissionsExt>::from_mode(0o000);
     std::fs::set_permissions(&notes, unreadable).unwrap();
-    let id = depart(&link, &thread).await;
+    let id = depart_by_t3(dir.path(), &link, &thread).await;
     settle("the carry fails for good", async || {
         move_failed(dir.path(), "moving-bot").map(|_| ())
     })
@@ -823,7 +848,8 @@ pub(super) fn store(dir: &Path, side: &str) -> rusqlite::Connection {
 fn move_failed(dir: &Path, name: &str) -> Option<String> {
     store(dir, "a")
         .query_row(
-            "SELECT move_failed FROM agent_profile WHERE name = ?1",
+            "SELECT handoff FROM agent_profile LEFT JOIN unfinished_move USING (thread)
+             WHERE name = ?1",
             [name],
             |row| row.get(0),
         )
@@ -1189,7 +1215,7 @@ async fn a_carry_that_could_not_reach_the_destination_is_retried_until_it_arrive
             [format!("ws://{}", unreachable.local_addr().unwrap())],
         )
         .unwrap();
-    let id = depart(&link, &thread).await;
+    let id = depart_by_t3(dir.path(), &link, &thread).await;
 
     let (dropped, _) = tokio::time::timeout(Duration::from_secs(60), unreachable.accept())
         .await
@@ -1222,4 +1248,128 @@ async fn refuse_alike(dir: &Path, link: &Hosts, id: &str) {
         "did not arrive through",
     );
     assert!(link.b.1.agents().await.unwrap().is_empty());
+}
+
+async fn without_sets(host: &remote::Host) {
+    let blocks = Blocks {
+        mcp_servers: alpha_and_beta().into(),
+        ..Default::default()
+    };
+    let follows = Follows {
+        workspace: "w1".to_owned(),
+        name: "w1".to_owned(),
+    };
+    host.apply(follows, blocks, None, Vec::new(), Vec::new())
+        .await
+        .unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_thread_stays_when_its_agent_or_its_limits_could_not_go_with_it() {
+    let dir = tempdir::Dir::new();
+    let (link, bot) = departing_bot(dir.path()).await;
+    let a = &link.a.1;
+    let environment = link.b.1.environment_id().await.unwrap();
+    let stays = async |thread: &remote::Thread, why: &str| {
+        let started = thread.handoff_start(&environment, None, None).await;
+        assert_refused(started, why);
+        assert_eq!(thread.snapshot().await.unwrap().handoff, None);
+    };
+    let notes = a.agents().await.unwrap()[0].memory.join("notes.md");
+    std::fs::write(&notes, "Saw 4 items.\n").unwrap();
+    let mode = |mode| {
+        let mode = <std::fs::Permissions as std::os::unix::fs::PermissionsExt>::from_mode(mode);
+        std::fs::set_permissions(&notes, mode).unwrap();
+    };
+    mode(0o000);
+    stays(&bot, "").await;
+    mode(0o600);
+
+    let plain = a.project(&dir.path().join("repo-a")).await.unwrap();
+    let plain = plain
+        .start(start("Go", worktree(), Permissions::FullAccess))
+        .await
+        .unwrap();
+    wait(&plain, completed(1)).await;
+    apply_sets(a, "w1", vec![set_of("everyday", &["alpha"])]).await;
+    without_sets(&link.b.1).await;
+    let name = a.hosts().await.unwrap().hosts[0].name.clone();
+    let limits = format!(
+        "{name} uses no capability sets, so the limits of this thread would not hold there. Connect {name} under Agent hosts in Liquid's Settings, so that it follows your Workspace, then move the thread again."
+    );
+    stays(&plain, &limits).await;
+    apply_sets(&link.b.1, "w1", vec![set_of("everyday", &["alpha"])]).await;
+    depart(&link, &plain).await;
+
+    point_at(dir.path(), "ws://127.0.0.1:1");
+    stays(&bot, &format!("Meta-Harness on {name} did not answer.")).await;
+    store(dir.path(), "a")
+        .execute("DELETE FROM host_link", [])
+        .unwrap();
+    stays(&bot, "This host is not linked to the other one").await;
+    assert_eq!(a.agents().await.unwrap().len(), 1);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_refused_agent_move_is_told_and_tried_again_without_a_restart() {
+    let dir = tempdir::Dir::new();
+    let (link, thread) = departing_bot(dir.path()).await;
+    let (a, b) = (&link.a.1, &link.b.1);
+    let there = store(dir.path(), "b");
+    let refusing = |why: &str| {
+        let sql = format!(
+            "DROP TRIGGER IF EXISTS refuse_agent;
+             CREATE TRIGGER refuse_agent BEFORE INSERT ON agent_profile
+             BEGIN SELECT RAISE(ABORT, '{why}'); END;"
+        );
+        there.execute_batch(&sql).unwrap();
+    };
+    refusing("first");
+    let id = depart(&link, &thread).await;
+    let left = unfinished(a, thread.id()).await;
+    assert!(left.reason.contains("first"), "{left:?}");
+    assert_eq!(
+        (left.agent.as_deref(), left.arrived_as.as_str()),
+        (Some("news-bot"), id.as_str())
+    );
+    assert_eq!(left.environment, b.environment_id().await.unwrap());
+
+    refusing("second");
+    a.finish_move(thread.id()).await.unwrap();
+    settle("the new reason is told", async || {
+        let left = unfinished(a, thread.id()).await;
+        left.reason.contains("second").then_some(())
+    })
+    .await;
+    there.execute_batch("DROP TRIGGER refuse_agent").unwrap();
+    a.finish_move(thread.id()).await.unwrap();
+    moved_once(a, b, &id).await;
+    finished(a).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn limits_that_did_not_arrive_with_a_move_t3_started_are_told_and_brought_later() {
+    let dir = tempdir::Dir::new();
+    let (repo_a, repo_b, link) = linked_repos(dir.path()).await;
+    let (a, b) = (&link.a.1, &link.b.1);
+    let sets = || vec![set_of("everyday", &["alpha"]), set_of("hiring", &["beta"])];
+    apply_sets(a, "w1", sets()).await;
+    without_sets(b).await;
+    let project_a = a.project(&repo_a).await.unwrap();
+    let project_b = b.project(&repo_b).await.unwrap();
+    let thread = hiring_thread(&project_a).await;
+    let id = depart_by_t3(dir.path(), &link, &thread).await;
+    let left = unfinished(a, thread.id()).await;
+    assert_eq!((left.agent, left.arrived_as.as_str()), (None, id.as_str()));
+    assert!(left.limited);
+    assert!(
+        left.reason.contains("uses no capability sets"),
+        "{}",
+        left.reason
+    );
+
+    apply_sets(b, "w1", sets()).await;
+    a.finish_move(thread.id()).await.unwrap();
+    on_set(&project_b.open(&id).await.unwrap(), hiring(), &["beta"]).await;
+    finished(a).await;
 }

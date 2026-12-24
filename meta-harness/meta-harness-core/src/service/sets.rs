@@ -634,13 +634,24 @@ pub(super) async fn counted(shared: &Shared) -> Result<BTreeMap<String, u64>, St
 }
 
 pub(super) fn removed(store: &Store, thread: &str) -> Result<(), String> {
+    crate::unfinished_moves::forget_removed(&store.db(), thread)?;
     instruction_sources::forget(&store.db(), thread)?;
     thread_sets::drop_removed(&store.db(), thread)
 }
 
+pub(super) fn limits_hold(shared: &Shared) -> Result<bool, String> {
+    Ok(offered(shared)?.holds_limits())
+}
+
+pub(super) fn limits(shared: &Shared) -> Result<bool, String> {
+    Ok(shared.store.follows()?.is_some() && offered(shared)?.sets.is_some())
+}
+
 pub(super) fn forget(shared: &Shared, thread: &str) -> Result<(), String> {
-    instruction_sources::forget(&shared.store.db(), thread)?;
-    thread_sets::forget(&shared.store.db(), thread)
+    let db = shared.store.db();
+    crate::unfinished_moves::forget(&db, thread)?;
+    instruction_sources::forget(&db, thread)?;
+    thread_sets::forget(&db, thread)
 }
 
 pub(crate) fn set_missing(turn: u64) -> ChatItem {

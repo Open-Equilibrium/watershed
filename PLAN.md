@@ -27,7 +27,6 @@ Follow ADR-0350 for Liquid's agent surface.
 
 ## Review follow-ups
 
-- **Agent moves.** Retry a refused move without a restart.
 - **Turns T3 starts itself while a home moves.** A home moves only while no thread works on its instance, and calls through Meta-Harness wait for it. A turn T3 or another client of it starts within those milliseconds can still fail.
 
 ## Releases and updates

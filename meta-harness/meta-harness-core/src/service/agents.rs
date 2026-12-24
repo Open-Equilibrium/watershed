@@ -29,6 +29,7 @@ pub(super) struct Watchers {
     listed: std::sync::Mutex<HashMap<String, Vec<Value>>>,
     unreachable: std::sync::Mutex<HashSet<String>>,
     pub(super) retrying: std::sync::Mutex<HashSet<String>>,
+    pub(super) carrying: std::sync::Mutex<HashSet<String>>,
     pub(super) serial: Arc<tokio::sync::Mutex<()>>,
 }
 
@@ -660,7 +661,7 @@ fn stays(shared: &Shared, agent: &Agent, handoff: Option<&Handoff>) -> Result<()
     let failed = if crate::util::lock(&shared.agents.retrying).contains(&agent.thread) {
         None
     } else {
-        agents::mark_of(&shared.store.db(), &agent.id, agents::Mark::MoveFailed)?
+        crate::unfinished_moves::handoff_of(&shared.store.db(), &agent.thread)?
     };
     match super::carry::moving(handoff, failed) {
         Some(host) => Err(format!(
@@ -907,6 +908,7 @@ async fn after_deletion(
         _ => &agent.thread,
     };
     advance(shared, &agent.id, &agent.thread, previous)?;
+    crate::unfinished_moves::forget(&shared.store.db(), &agent.thread)?;
     thread_sets::forget(&shared.store.db(), &agent.thread)?;
     named(shared, &agent.id)
 }

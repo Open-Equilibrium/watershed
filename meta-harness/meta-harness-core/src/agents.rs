@@ -610,7 +610,6 @@ pub(crate) fn migrate(db: &Connection) -> Result<(), String> {
             ("title", "TEXT"),
             ("icon", "TEXT NOT NULL DEFAULT ''"),
             ("carried", "TEXT"),
-            ("move_failed", "TEXT"),
             ("set_id", "TEXT"),
             ("sent", "TEXT"),
             ("noticed", "TEXT"),
@@ -766,7 +765,6 @@ pub(crate) fn check_icon(icon: &str) -> Result<(), String> {
 #[derive(Clone, Copy)]
 pub(crate) enum Mark {
     Carried,
-    MoveFailed,
     Sent,
     Noticed,
 }
@@ -775,7 +773,6 @@ impl Mark {
     fn column(self) -> &'static str {
         match self {
             Self::Carried => "carried",
-            Self::MoveFailed => "move_failed",
             Self::Sent => "sent",
             Self::Noticed => "noticed",
         }
