@@ -5,10 +5,12 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use meta_harness_core::{
-    Blocks, CapabilitySet, Follows, McpServer, Permissions, Service, ServiceConfig, SetChoice,
-    Sets, StartThread, ToolChoice, TurnStatus, ValueKind, Workspace, remote,
+    Access, Blocks, CapabilitySet, ClientKind, Follows, McpServer, Permissions, Service,
+    ServiceConfig, SetChoice, Sets, StartThread, ToolChoice, TurnStatus, ValueKind, Workspace,
+    remote,
 };
-use serde_json::Value;
+use serde_json::{Value, json};
+use tokio::io::{AsyncBufReadExt as _, AsyncWriteExt as _, BufReader};
 
 #[path = "../../meta-harness-core/tests/common/mod.rs"]
 #[allow(dead_code)]
@@ -231,9 +233,17 @@ async fn a_thread_and_its_copies_use_only_the_tools_their_set_gives() {
 
     let known: Vec<String> = listed(&contract.host).await;
     tell(&hiring, "spawn-silent").await;
-    let now = listed(&contract.host).await;
-    let silent = now.iter().find(|id| !known.contains(id)).unwrap();
-    let silent = project.open(silent).await.unwrap();
+    let created = async {
+        loop {
+            let now = listed(&contract.host).await;
+            if let Some(new) = now.into_iter().find(|id| !known.contains(id)) {
+                return new;
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+    };
+    let silent = soon("the created thread in the list", created).await;
+    let silent = project.open(&silent).await.unwrap();
     tell(&silent, "tools").await;
     contract
         .uses(true, NOTHING, "a created thread without a known parent")
@@ -293,6 +303,107 @@ async fn a_thread_and_its_copies_use_only_the_tools_their_set_gives() {
 async fn listed(host: &remote::Host) -> Vec<String> {
     let threads = host.threads().await.unwrap();
     threads.into_iter().map(|listed| listed.thread.id).collect()
+}
+
+fn device_call(home: &Path, thread: &str) -> tokio::process::Child {
+    tokio::process::Command::new(env!("CARGO_BIN_EXE_meta"))
+        .args(["device-call", thread])
+        .env("META_HARNESS_HOME", home)
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .kill_on_drop(true)
+        .spawn()
+        .unwrap()
+}
+
+async fn refused(home: &Path, thread: &str) -> Value {
+    let asked = device_call(home, thread).wait_with_output();
+    let asked = soon("the refusal", asked).await.unwrap();
+    serde_json::from_slice(&asked.stdout).unwrap()
+}
+
+async fn soon<T>(what: &str, step: impl Future<Output = T>) -> T {
+    tokio::time::timeout(Duration::from_secs(30), step)
+        .await
+        .unwrap_or_else(|_| panic!("timed out waiting for {what}"))
+}
+
+async fn paired(local: &remote::Host, url: &str, name: &str) -> remote::Host {
+    let code = local.invite(ClientKind::Device, Access::Auto).await;
+    let paired = remote::pair(url, &code.unwrap(), name).await.unwrap();
+    let device = remote::Host::connect_to(url, &paired.token, name).await;
+    device.unwrap()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_program_beside_a_thread_reaches_the_device_that_started_it() {
+    let (dir, repo, home) = fixture();
+    let unserved = dir.path().join("unserved");
+    std::fs::create_dir(&unserved).unwrap();
+    let nowhere = refused(&unserved, "thread").await;
+    assert_eq!(nowhere, json!({"state": "unreachable"}));
+    std::fs::create_dir(unserved.join("connection.json")).unwrap();
+    let unreadable = refused(&unserved, "thread").await;
+    assert_eq!(unreadable["state"], "failed", "{unreadable}");
+    let here = Some(vec![std::net::Ipv4Addr::LOCALHOST.into()]);
+    let service = Service::start_with_remote(service_config(&home), here);
+    let service = service.await.unwrap();
+    let local = remote::Host::connect(&home, "contract").await.unwrap();
+    let url = loop {
+        let free = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        let port = free.local_addr().unwrap().port();
+        drop(free);
+        match local.remote_on(port).await {
+            Ok(_) => break format!("ws://127.0.0.1:{port}"),
+            Err(error) => assert!(error.contains("already in use"), "{error}"),
+        }
+    };
+    let device = paired(&local, &url, "phone").await;
+    let laptop = paired(&local, &url, "laptop").await;
+    let begun = StartThread {
+        device_calls: true,
+        ..start("Go", Workspace::Checkout, Permissions::FullAccess)
+    };
+    let project = device.project(&repo).await.unwrap();
+    let thread = project.start(begun).await.unwrap().id().to_owned();
+    assert_eq!(refused(&home, &thread).await, json!({"state": "away"}));
+    let plain = start("Go", Workspace::Checkout, Permissions::FullAccess);
+    let plain = project.start(plain).await.unwrap().id().to_owned();
+    assert_eq!(refused(&home, &plain).await, json!({"state": "not_passed"}));
+    assert_eq!(refused(&home, "t").await, json!({"state": "refused"}));
+
+    let mut others = laptop.device_calls().await.unwrap();
+    assert_eq!(refused(&home, &thread).await, json!({"state": "away"}));
+    let mut calls = device.device_calls().await.unwrap();
+    let mut program = device_call(&home, &thread);
+    let mut asks = program.stdin.take().unwrap();
+    let mut heard = BufReader::new(program.stdout.take().unwrap()).lines();
+    let call = soon("the call", calls.recv()).await.unwrap().unwrap();
+    assert_eq!(call.thread, thread);
+    assert!(laptop.take_device_call(&call.connection).await.is_err());
+    let taken = device.take_device_call(&call.connection);
+    let mut line = soon("the taken call", taken).await.unwrap();
+    let state = soon("the state", heard.next_line()).await.unwrap();
+    assert_eq!(state.as_deref(), Some(r#"{"state":"open"}"#));
+    asks.write_all(b"asked\n").await.unwrap();
+    let asked = soon("the request", line.read()).await.unwrap();
+    assert_eq!(asked.as_deref(), Some(&b"asked\n"[..]));
+    line.write(b"answered\n").await.unwrap();
+    drop(line);
+    let answer = soon("the answer", heard.next_line()).await.unwrap();
+    assert_eq!(answer.as_deref(), Some("answered"));
+    let more = soon("the end of the answer", heard.next_line()).await;
+    assert_eq!(more.unwrap(), None);
+    let ended = soon("the end", program.wait()).await.unwrap();
+    assert!(ended.success());
+    let quiet = Duration::from_millis(300);
+    let heard = tokio::time::timeout(quiet, others.recv()).await;
+    assert!(heard.is_err(), "another device hears nothing");
+    service.stop().await;
+    assert_eq!(
+        refused(&home, &thread).await,
+        json!({"state": "unreachable"})
+    );
 }
 
 struct Serving(std::process::Child);

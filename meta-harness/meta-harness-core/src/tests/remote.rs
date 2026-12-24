@@ -189,11 +189,25 @@ async fn a_refused_connection_says_why_and_is_not_retried() {
     const UNAUTHORIZED: &[u8] =
         b"HTTP/1.1 401 Unauthorized\r\ncontent-length: 0\r\nconnection: close\r\n\r\n";
     type Refusal = (&'static [u8], bool, fn(&str) -> String);
-    let cases: [Refusal; 3] = [
+    let cases: [Refusal; 5] = [
         (
             b"HTTP/1.1 426 Upgrade Required\r\nmeta-harness-api: 1\r\ncontent-length: 0\r\nconnection: close\r\n\r\n",
             false, |_| format!(
-                "Meta-Harness speaks API version 1; this client needs {}. Restart Meta-Harness, or update whichever side is older.",
+                "Meta-Harness on this agent host is older than this client: it speaks API version 1, this client needs {}. Update Meta-Harness there, or restart it if it was just updated.",
+                crate::api::API_VERSION
+            ),
+        ),
+        (
+            b"HTTP/1.1 426 Upgrade Required\r\nmeta-harness-api: 4000000000\r\ncontent-length: 0\r\nconnection: close\r\n\r\n",
+            false, |_| format!(
+                "This client is older than Meta-Harness on this agent host, which speaks API version 4000000000; this client needs {}. Update this client.",
+                crate::api::API_VERSION
+            ),
+        ),
+        (
+            b"HTTP/1.1 426 Upgrade Required\r\ncontent-length: 0\r\nconnection: close\r\n\r\n",
+            false, |_| format!(
+                "Meta-Harness speaks another API version; this client needs {}. Restart Meta-Harness, or update whichever side is older.",
                 crate::api::API_VERSION
             ),
         ),
@@ -369,6 +383,7 @@ async fn a_host_that_starts_a_requested_thread_under_another_id_is_refused() {
         permissions: crate::Permissions::FullAccess,
         message_id: None,
         thread: Some("thread-0123456789abcdef01234567".to_owned()),
+        device_calls: false,
         title: None,
         set: Default::default(),
         changes: Default::default(),

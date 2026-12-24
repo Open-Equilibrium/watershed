@@ -46,6 +46,7 @@ pub enum KeptKind {
     Start,
     Assigned,
     Armed,
+    Known,
 }
 
 impl KeptKind {
@@ -54,6 +55,7 @@ impl KeptKind {
             Self::Start => "start",
             Self::Assigned => "assigned",
             Self::Armed => "armed",
+            Self::Known => "known",
         }
     }
 
@@ -68,6 +70,11 @@ impl KeptKind {
                 kinds: &[Self::Armed],
                 most: MAX_ARMED,
                 of: "Automations that start agents",
+            },
+            Self::Known => Room {
+                kinds: &[Self::Known],
+                most: 1,
+                of: "known agents",
             },
         }
     }
@@ -186,7 +193,7 @@ pub trait Store {
     fn index(&mut self, writes: &[IndexWrite], version: Option<u32>) -> Result<(), Error>;
     fn index_version(&mut self) -> Result<u32, Error>;
     fn indexed(&mut self, found: Found, id: &str) -> Result<Vec<(String, String)>, Error>;
-    fn text_entries(&mut self) -> Result<Vec<(String, Option<PageId>)>, Error>;
+    fn indexed_of(&mut self, found: Found) -> Result<Vec<(String, Option<PageId>)>, Error>;
     fn matched(
         &mut self,
         words: &[String],
@@ -332,6 +339,19 @@ impl MemoryStore {
     }
 }
 
+fn targeting(actions: &[Action], ids: &[ActionId]) -> Vec<Action> {
+    let mut reached: HashSet<&ActionId> = ids.iter().collect();
+    let mut found = Vec::new();
+    for action in actions {
+        if crate::targets(action).iter().any(|id| reached.contains(id)) {
+            reached.insert(&action.id);
+            found.push(action.clone());
+        }
+    }
+    found.reverse();
+    found
+}
+
 impl Store for MemoryStore {
     fn chunks(&mut self, document: &Document) -> Result<Vec<Vec<u8>>, Error> {
         Ok(self.chunks.get(document).cloned().unwrap_or_default())
@@ -348,17 +368,13 @@ impl Store for MemoryStore {
                 *kept = redacted.clone();
             }
         }
-        let settled: Vec<&ActionId> = commit
-            .redact
-            .iter()
-            .map(|redacted| &redacted.id)
-            .chain(crate::settled(commit.action))
-            .collect();
+        let settled: Vec<&ActionId> = crate::settled(commit.action, &commit.redact).collect();
         self.reviews.retain(|(id, _)| !settled.contains(&id));
+        self.actions.push(commit.action.clone());
         let actions = &self.actions;
-        let reverting = crate::reverting(commit.action, |id| {
-            Ok::<_, Error>(actions.iter().find(|action| action.id == *id).cloned())
-        })?;
+        let load =
+            |id: &ActionId| Ok::<_, Error>(actions.iter().find(|action| action.id == *id).cloned());
+        let reverting = crate::reverting(commit.action, load, |ids| Ok(targeting(actions, ids)))?;
         for (id, hidden) in reverting {
             if let Some(entry) = self.reviews.iter_mut().find(|(pending, _)| *pending == id) {
                 entry.1 = hidden;
@@ -367,7 +383,6 @@ impl Store for MemoryStore {
         if crate::reviewable(commit.action) {
             self.reviews.push((commit.action.id.clone(), false));
         }
-        self.actions.push(commit.action.clone());
         self.write_index(&commit.index);
         Ok(())
     }
@@ -423,16 +438,7 @@ impl Store for MemoryStore {
     }
 
     fn targeting(&mut self, ids: &[ActionId]) -> Result<Vec<Action>, Error> {
-        let mut reached: HashSet<&ActionId> = ids.iter().collect();
-        let mut found = Vec::new();
-        for action in &self.actions {
-            if crate::targets(action).iter().any(|id| reached.contains(id)) {
-                reached.insert(&action.id);
-                found.push(action.clone());
-            }
-        }
-        found.reverse();
-        Ok(found)
+        Ok(targeting(&self.actions, ids))
     }
 
     fn action(&mut self, id: &ActionId) -> Result<Option<Action>, Error> {
@@ -608,11 +614,11 @@ impl Store for MemoryStore {
             .collect())
     }
 
-    fn text_entries(&mut self) -> Result<Vec<(String, Option<PageId>)>, Error> {
+    fn indexed_of(&mut self, found: Found) -> Result<Vec<(String, Option<PageId>)>, Error> {
         Ok(self
             .search
             .iter()
-            .filter(|(kind, _, _)| *kind == Found::Text)
+            .filter(|(kind, _, _)| *kind == found)
             .map(|(_, id, entry)| (id.clone(), entry.page.clone()))
             .collect())
     }

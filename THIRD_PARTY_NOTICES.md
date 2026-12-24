@@ -18,6 +18,12 @@ Watershed-authored files remain licensed under `AGPL-3.0-only` unless otherwise 
 - Copyright notice: `Copyright (c) 2026 Lucide Icons and Contributors`; `Copyright (c) 2013-present Cole Bemis`.
 - Upstream/source: `lucide-icons/lucide`.
 
+## Ahem
+
+- Purpose: test font with simple metrics that Liquid and Chromium lay out alike (`liquid/app/test/css_conformance/Ahem.ttf`); used by tests only, never shipped.
+- License: public domain; CC0 1.0 where that is not recognized.
+- Upstream/source: `www.w3.org/Style/CSS/Test/Fonts/Ahem`; this copy is version 1.1 from the Flutter SDK.
+
 ## Excalifont
 
 - Purpose: the hand-drawn typeface of Liquid's Whiteboard Blocks (ADR-0306); the 2024 release's `Excalifont-Regular.woff2`, converted to TrueType unchanged.

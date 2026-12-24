@@ -2,13 +2,19 @@ use std::collections::{HashMap, HashSet};
 
 use automerge::legacy::Key;
 
-use crate::database::{CELLS, ROWS};
-use crate::model::{self, BLOCK, BLOCKS, PAGES, SORT, TABLES, TEXT, VIEWS, WRITTEN};
-use crate::row_page::id_of;
+use crate::database::{CELLS, Indexed, ROWS};
+use crate::model::{
+    self, AREA, AREAS, BLOCK, BLOCKS, DELETED, PAGES, SORT, TABLES, TEXT, VIEWS, WRITTEN,
+};
+use crate::revision_undo::{carrier, reverters};
+use crate::row_move::RowAt;
+use crate::row_move_offer::moved_fields;
+use crate::source::SOURCES;
 use crate::store::Store;
+use crate::told_name::{ToldName, quoted};
 use crate::values::field_of;
 use crate::workspace::Workspace;
-use crate::workspace_index::{page_entry, table_entry, unindexed};
+use crate::workspace_index::{page_entry, row_key, table_entry, unindexed};
 use crate::{
     Action, ActionId, Actor, BlockId, BlockKind, Changed, Document, Error, FieldId, IndexWrite,
     Mutation, Operation, Origin, PageId, Permission, Purge, RevertKind, RowId, SourceId, View,
@@ -28,6 +34,7 @@ const REVERTS_NAMED: usize = 32;
 pub(crate) struct Known<'a> {
     actions: Option<&'a HashMap<ActionId, Action>>,
     older: HashMap<ActionId, Option<Operation>>,
+    pub(crate) made: HashMap<PageId, String>,
 }
 
 impl<'a> Known<'a> {
@@ -35,6 +42,7 @@ impl<'a> Known<'a> {
         Self {
             actions: Some(actions),
             older: HashMap::new(),
+            made: HashMap::new(),
         }
     }
 }
@@ -50,6 +58,40 @@ pub(crate) enum Part {
 }
 
 pub(crate) type Parts = HashMap<Document, Part>;
+
+#[derive(Default)]
+pub(crate) struct Listed {
+    ids: HashSet<(crate::Found, String)>,
+    pages: HashMap<PageId, Option<BlockId>>,
+}
+
+impl Listed {
+    fn page(&mut self, page: PageId, table: Option<&BlockId>) {
+        self.ids.insert((crate::Found::Page, page.to_string()));
+        self.pages.insert(page, table.cloned());
+    }
+
+    fn without<'a>(&'a self, other: &'a Self) -> impl Iterator<Item = &'a PageId> {
+        let pages = self.pages.keys();
+        pages.filter(|page| !other.pages.contains_key(*page))
+    }
+
+    fn holds_anew(&self, page: &PageId, before: &Self) -> bool {
+        let written = (crate::Found::Page, page.to_string());
+        let stays = before.ids.contains(&written) && before.pages.get(page) == self.pages.get(page);
+        self.ids.contains(&written) && !stays
+    }
+
+    fn row(&mut self, table: &BlockId, row: &Indexed) {
+        let key = row_key(table, &row.id);
+        self.ids.insert((crate::Found::Row, key));
+        if row.written {
+            self.page(row.page_in(table), Some(table));
+        } else {
+            self.pages.insert(row.page_in(table), Some(table.clone()));
+        }
+    }
+}
 
 fn holds(part: Option<&Part>, id: &str) -> bool {
     match part {
@@ -106,10 +148,10 @@ pub struct Version {
     pub save_point: bool,
 }
 
+#[derive(Clone)]
 pub(crate) struct RowPage {
-    pub(crate) table: BlockId,
-    pub(crate) row: RowId,
-    text: Vec<Document>,
+    pub(crate) places: Vec<RowAt>,
+    pub(crate) text: Vec<Document>,
 }
 
 enum Own<'a> {
@@ -138,7 +180,7 @@ pub(crate) fn together(newer: &Action, older: &Action) -> bool {
         && newer.at - older.at <= TYPING_PAUSE_MS
 }
 
-fn undone(newest_first: &[Action]) -> HashSet<ActionId> {
+pub(crate) fn undone(newest_first: &[Action]) -> HashSet<ActionId> {
     let mut undone = HashSet::new();
     for action in newest_first {
         if let Operation::Revert { reverted, .. } = &action.operation
@@ -161,18 +203,21 @@ pub(crate) fn revertable(action: &Action) -> bool {
     )
 }
 
+pub(crate) fn content_purged(action: &Action) -> bool {
+    matches!(
+        action.operation,
+        Operation::Purged { .. } | Operation::Revert { purged: true, .. }
+    )
+}
+
 fn page_of(action: &Action) -> Option<PageId> {
     action
         .changes
         .iter()
         .find_map(|(document, _)| match document {
-            Document::Page(page) => Some(page.clone()),
+            Document::Page(page) | Document::Comments(page) => Some(page.clone()),
             _ => None,
         })
-}
-
-pub(crate) fn quoted(name: &str) -> String {
-    format!("“{}”", if name.is_empty() { "Untitled" } else { name })
 }
 
 fn purged_title(kind: &str) -> &'static str {
@@ -194,6 +239,7 @@ fn purged_title(kind: &str) -> &'static str {
         "AddField" | "AddIdField" | "SetPrefix" | "RenameField" | "RemoveField"
         | "SetFieldFormula" | "AddOption" | "SetOption" | "RemoveOption" | "SetFieldSeveral"
         | "SetFieldKind" | "SetFieldFormat" => "Changed fields",
+        "AddComment" | "EditComment" | "ResolveComment" | "DeleteComment" => "Changed a comment",
         "Proposed" | "Denied" => "Proposal",
         _ => "Changed a Block",
     }
@@ -201,11 +247,24 @@ fn purged_title(kind: &str) -> &'static str {
 
 impl<S: Store> Workspace<S> {
     pub fn entries(&mut self, query: &EntryQuery) -> Result<Entries, Error> {
+        self.entries_for(&Permission::Owner, query)
+    }
+
+    pub(crate) fn entries_for(
+        &mut self,
+        reader: &Permission,
+        query: &EntryQuery,
+    ) -> Result<Entries, Error> {
         let (documents, own) = match &query.page {
             Some(page) => {
                 let (mut documents, row) = self.page_history(page)?;
+                let comments = Document::Comments(page.clone());
+                documents.push(comments.clone());
                 let own = match row {
-                    Some(row) => Some(Own::Row(row)),
+                    Some(mut row) => {
+                        row.text.push(comments);
+                        Some(Own::Row(row))
+                    }
                     None => match self.area_of(page) {
                         Ok(area) => {
                             let content = documents.clone();
@@ -276,6 +335,7 @@ impl<S: Store> Workspace<S> {
         let ids: Vec<ActionId> = listed.iter().map(|action| action.id.clone()).collect();
         let targeting = self.store.targeting(&ids)?;
         let undone = undone(&targeting);
+        let reverters = reverters(&targeting);
         let known: HashMap<ActionId, Action> = targeting
             .into_iter()
             .chain(listed.iter().cloned())
@@ -325,7 +385,7 @@ impl<S: Store> Workspace<S> {
             };
             let deleted_source = match &action.operation {
                 Operation::Mutation(Mutation::RemoveSource { source })
-                    if self.area_of_source(source).is_err()
+                    if matches!(self.area_of_source(source), Err(Error::NotFound))
                         && self
                             .any_source_name(source)
                             .is_some_and(|name| !name.is_empty()) =>
@@ -345,6 +405,13 @@ impl<S: Store> Workspace<S> {
                 }
                 _ => None,
             };
+            let undone = undone.contains(&action.id);
+            let carried = carrier(&reverters, &action.id);
+            let revertable = !undone
+                && known.get(&carried).is_some_and(|carried| {
+                    let changes = revertable(carried) && !carried.changes.is_empty();
+                    changes && self.kept(carried).unwrap_or(false)
+                });
             entries.push(Entry {
                 actions: vec![action.id.clone()],
                 at: action.at,
@@ -353,13 +420,10 @@ impl<S: Store> Workspace<S> {
                 quiet: action.quiet,
                 origin: action.origin.clone(),
                 permission: action.permission.clone(),
-                title: self.title(&action.operation, &titles, &mut named),
+                title: self.title(reader, &action.operation, &titles, &mut named),
                 page: page_of(&action),
-                undone: undone.contains(&action.id),
-                revertable: revertable(&action)
-                    && !action.changes.is_empty()
-                    && !undone.contains(&action.id)
-                    && self.kept(&action),
+                undone,
+                revertable,
                 purged,
                 deleted_table,
                 deleted_page,
@@ -419,42 +483,48 @@ impl<S: Store> Workspace<S> {
             return Ok(None);
         };
         let mut undoes: HashMap<Document, HashSet<(automerge::ObjId, String)>> = HashMap::new();
+        let mut turned: HashSet<automerge::ObjId> = HashSet::new();
         for (document, hash) in recent
             .iter()
             .filter(|action| ids.contains(&action.id))
             .flat_map(|action| &action.changes)
         {
-            let doc = self.doc(document)?;
-            let Some(change) = doc.get_change_by_hash(hash) else {
+            let Some(patches) = self.patches_of(document, hash)? else {
                 continue;
             };
-            let keys = crate::patch::touched(&crate::patch::of_change(doc, &change));
-            undoes.entry(document.clone()).or_default().extend(keys);
+            let keys = crate::patch::touched(&patches);
+            let deletes = keys.iter().filter(|(_, key)| key == DELETED);
+            turned.extend(deletes.map(|(entry, _)| entry.clone()));
+            let holders = patches.iter().flat_map(|patch| &patch.path);
+            let holders = holders.map(|(holder, _)| (holder.clone(), DELETED.to_owned()));
+            let undoes = undoes.entry(document.clone()).or_default();
+            undoes.extend(keys.into_iter().chain(holders));
         }
-        let later = || {
-            let later = recent[..oldest].iter().rev();
-            later.filter(|action| !ids.contains(&action.id))
-        };
-        let standing = crate::revision_undo::left_standing(later());
-        for action in later().filter(|action| standing.contains(&action.id)) {
+        let standing = crate::revision_undo::left_standing(&recent[..oldest]);
+        let later = recent[..oldest].iter().rev();
+        let later = later.filter(|action| !ids.contains(&action.id));
+        for action in later.filter(|action| standing.contains(&action.id)) {
             for (document, hash) in &action.changes {
                 let Some(keys) = undoes.get(document) else {
                     continue;
                 };
-                let doc = self.doc(document)?;
-                let Some(change) = doc.get_change_by_hash(hash) else {
+                let Some(patches) = self.patches_of(document, hash)? else {
                     continue;
                 };
-                if crate::patch::touched(&crate::patch::of_change(doc, &change))
-                    .iter()
-                    .any(|key| keys.contains(key))
+                let mut holders = patches.iter().flat_map(|patch| &patch.path);
+                if holders.any(|(holder, _)| turned.contains(holder))
+                    || crate::patch::touched(&patches)
+                        .iter()
+                        .any(|key| keys.contains(key))
                 {
                     let titles = self.page_titles()?;
                     let known: HashMap<ActionId, Action> = recent
                         .iter()
                         .map(|action| (action.id.clone(), action.clone()))
                         .collect();
-                    let title = self.title(&action.operation, &titles, &mut Known::of(&known));
+                    let known = &mut Known::of(&known);
+                    let reader = &Permission::Owner;
+                    let title = self.title(reader, &action.operation, &titles, known);
                     return Ok(Some((action.id.clone(), title)));
                 }
             }
@@ -476,30 +546,18 @@ impl<S: Store> Workspace<S> {
 
     pub(crate) fn title(
         &mut self,
+        reader: &Permission,
         operation: &Operation,
         titles: &HashMap<PageId, String>,
         known: &mut Known,
     ) -> String {
-        let own = match operation {
-            Operation::Mutation(mutation) => mutation.page(),
-            Operation::Restore { page, .. }
-            | Operation::Purge {
-                target: Purge::Page(page),
-            } => Some(page),
-            _ => None,
-        }
-        .filter(|page| !titles.contains_key(*page))
-        .and_then(|page| Some((page, self.row_page_title(page).ok()??)));
-        let page = |page: &PageId| {
-            let row = own.as_ref().filter(|(known, _)| *known == page);
-            let title = titles.get(page).or(row.map(|(_, title)| title)).cloned();
-            let shipped = || crate::liquid_template::title_of(page).unwrap_or_default();
-            quoted(&title.unwrap_or_else(shipped))
-        };
-        let table = |this: &mut Self, table: &BlockId| match this.any_table_name(table) {
-            Some(name) => quoted(&name),
-            None => "a deleted Table".into(),
-        };
+        let title = self.nameless_title(operation, known);
+        self.names_told(reader, &title, titles, known)
+    }
+
+    pub(crate) fn nameless_title(&mut self, operation: &Operation, known: &mut Known) -> String {
+        let page = |page: &PageId| ToldName::Page(page.clone()).later();
+        let table = |table: &BlockId| ToldName::Table(table.clone()).later();
         match operation {
             Operation::Proposed { description, .. } => format!("Proposed: {description}"),
             Operation::Denied { description, .. } => format!("Denied: {description}"),
@@ -517,7 +575,7 @@ impl<S: Store> Workspace<S> {
             Operation::Purge {
                 target: Purge::Table(target),
             } => match self.table_name(target).ok().flatten() {
-                Some(name) => format!("Deleted the earlier versions of {}", quoted(&name)),
+                Some(_) => format!("Deleted the earlier versions of {}", table(target)),
                 None => "Deleted a Table for good".into(),
             },
             Operation::Purge {
@@ -535,16 +593,8 @@ impl<S: Store> Workspace<S> {
                 stopped,
                 ..
             } => {
-                let name = self
-                    .automations()
-                    .ok()
-                    .and_then(|all| all.into_iter().find(|kept| kept.id == *automation))
-                    .map(|kept| kept.setup.name);
-                format!(
-                    "{} {}",
-                    if stopped.is_some() { "Stopped" } else { "Ran" },
-                    name.map_or("an Automation".into(), |name| quoted(&name))
-                )
+                let ran = if stopped.is_some() { "Stopped" } else { "Ran" };
+                format!("{ran} {}", ToldName::Automation(automation.clone()).later())
             }
             Operation::Revert { reverted, kind, .. } => {
                 let mut title = String::new();
@@ -570,7 +620,7 @@ impl<S: Store> Workspace<S> {
                     }
                     match first {
                         Some(Operation::Revert { reverted, kind, .. }) => next = (reverted, kind),
-                        Some(first) => return title + &self.title(&first, titles, known),
+                        Some(first) => return title + &self.nameless_title(&first, known),
                         None => break,
                     }
                 }
@@ -582,6 +632,7 @@ impl<S: Store> Workspace<S> {
                 Mutation::CreateApp { .. } => "Created an App".into(),
                 Mutation::AddAppView { .. } => "Added an App View".into(),
                 Mutation::SetAppDraftFile { .. }
+                | Mutation::SetAppDraftAsset { .. }
                 | Mutation::RemoveAppDraftFile { .. }
                 | Mutation::SetAppDraftSummary { .. } => "Changed an App draft".into(),
                 Mutation::SetAppDraftCheck { .. } => "Checked an App draft".into(),
@@ -619,20 +670,13 @@ impl<S: Store> Workspace<S> {
                         Some(title) => format!("the Page {}", quoted(title)),
                         None => "a Page".into(),
                     };
-                    let under = parent.as_ref().map(|parent| match titles.get(parent) {
-                        Some(title) => format!(" under {}", quoted(title)),
-                        None => String::new(),
-                    });
-                    format!(
-                        "Created {made} from {}{}",
-                        page(template),
-                        under.unwrap_or_default()
-                    )
+                    let under = parent.as_ref().map(|on| format!(" under {}", page(on)));
+                    let under = under.unwrap_or_default();
+                    format!("Created {made} from {}{under}", page(template))
                 }
-                Mutation::DeletePage { page: on } => match self.any_page(on) {
-                    Some((_, name)) => format!("Deleted the Page {}", quoted(&name)),
-                    None => "Deleted a Page".into(),
-                },
+                Mutation::DeletePage { page } => {
+                    format!("Deleted {}", ToldName::ThePage(page.clone()).later())
+                }
                 Mutation::MovePage { page: on, .. } => format!("Moved the Page {}", page(on)),
                 Mutation::InsertTemplate {
                     page: on, template, ..
@@ -649,22 +693,19 @@ impl<S: Store> Workspace<S> {
                 Mutation::RenamePage { title, .. } => {
                     format!("Renamed a Page to {}", quoted(title))
                 }
-                Mutation::SetPageIcon { page, .. } => match titles.get(page) {
-                    Some(title) => format!("Changed the icon of {}", quoted(title)),
-                    None => "Changed a Page's icon".into(),
-                },
+                Mutation::SetPageIcon { page: on, .. } => {
+                    format!("Changed the icon of {}", page(on))
+                }
                 Mutation::AddSource { name, .. } => format!("Added the Source {}", quoted(name)),
                 Mutation::RenameSource { name, .. } => {
                     format!("Renamed a Source to {}", quoted(name))
                 }
-                Mutation::RemoveSource { source } => match self.any_source_name(source) {
-                    Some(name) => format!("Removed the Source {}", quoted(&name)),
-                    None => "Removed a Source".into(),
-                },
-                Mutation::MoveSource { source, .. } => match self.any_source_name(source) {
-                    Some(name) => format!("Moved the Source {}", quoted(&name)),
-                    None => "Moved a Source".into(),
-                },
+                Mutation::RemoveSource { source } => {
+                    format!("Removed {}", ToldName::TheSource(source.clone()).later())
+                }
+                Mutation::MoveSource { source, .. } => {
+                    format!("Moved {}", ToldName::TheSource(source.clone()).later())
+                }
                 Mutation::AddRepositories { repositories, .. } => match repositories.as_slice() {
                     [repository] => format!(
                         "Added the GitHub repository {}",
@@ -751,14 +792,14 @@ impl<S: Store> Workspace<S> {
                     format!("Created the Table {}", quoted(name))
                 }
                 Mutation::DuplicateTable { table: from, .. } => {
-                    format!("Duplicated the Table {}", table(self, from))
+                    format!("Duplicated the Table {}", table(from))
                 }
                 Mutation::AddTableView {
                     table: shown,
                     page: on,
                     ..
                 } => {
-                    format!("Added a View of {} to {}", table(self, shown), page(on))
+                    format!("Added a View of {} to {}", table(shown), page(on))
                 }
                 Mutation::SetViewTable {
                     page: on,
@@ -768,20 +809,20 @@ impl<S: Store> Workspace<S> {
                     format!(
                         "Changed the Table of a View on {} to {}",
                         page(on),
-                        table(self, to)
+                        table(to)
                     )
                 }
                 Mutation::SetViewTables { page: on, .. } => {
                     format!("Changed the Tables of a View on {}", page(on))
                 }
                 Mutation::DeleteTable { block } => {
-                    format!("Deleted the Table {}", table(self, block))
+                    format!("Deleted the Table {}", table(block))
                 }
                 Mutation::RenameDatabase { name, .. } => {
                     format!("Renamed a Table to {}", quoted(name))
                 }
                 Mutation::SetTableIcon { block, .. } => {
-                    format!("Changed the icon of {}", table(self, block))
+                    format!("Changed the icon of {}", table(block))
                 }
                 Mutation::AddField { block, .. }
                 | Mutation::AddIdField { block, .. }
@@ -796,35 +837,51 @@ impl<S: Store> Workspace<S> {
                 | Mutation::SetFieldKind { block, .. }
                 | Mutation::SetFieldSeveral { block, .. }
                 | Mutation::SetFieldFormat { block, .. } => {
-                    format!("Changed the fields of {}", table(self, block))
+                    format!("Changed the fields of {}", table(block))
                 }
                 Mutation::AddColumn { page: on, .. } => {
                     format!("Added a field to a View on {}", page(on))
                 }
                 Mutation::AddRow { block, .. } | Mutation::AddViewRow { block, .. } => {
-                    format!("Added a row to {}", table(self, block))
+                    format!("Added a row to {}", table(block))
                 }
                 Mutation::RemoveRow { block, .. } => {
-                    format!("Deleted a row of {}", table(self, block))
+                    format!("Deleted a row of {}", table(block))
                 }
                 Mutation::AddRows { block, rows } => {
-                    format!("Added {} rows to {}", rows.len(), table(self, block))
+                    format!("Added {} rows to {}", rows.len(), table(block))
                 }
                 Mutation::SetRows { block, sets } => {
                     let rows: usize = sets.iter().map(|(rows, _)| rows.len()).sum();
-                    format!("Changed {rows} rows of {}", table(self, block))
+                    format!("Changed {rows} rows of {}", table(block))
                 }
                 Mutation::RemoveRows { block, rows } => {
-                    format!("Deleted {} rows of {}", rows.len(), table(self, block))
+                    format!("Deleted {} rows of {}", rows.len(), table(block))
+                }
+                Mutation::MoveRows {
+                    from,
+                    rows,
+                    to,
+                    fields,
+                    apart,
+                } => {
+                    let what = match rows.as_slice() {
+                        [row] => ToldName::Row(from.clone(), row.clone()).later(),
+                        rows => format!("{} rows", rows.len()),
+                    };
+                    let apart = self.goes_apart(from, to, *apart).unwrap_or(*apart);
+                    let how = moved_fields(from, fields, apart);
+                    let (from, to) = (table(from), table(to));
+                    format!("Moved {what} from {from} to {to}{how}")
                 }
                 Mutation::MoveRow { block, .. } | Mutation::MoveViewRow { block, .. } => {
-                    format!("Moved a row of {}", table(self, block))
+                    format!("Moved a row of {}", table(block))
                 }
                 Mutation::SetCell { block, .. } | Mutation::SetFirstCell { block, .. } => {
-                    format!("Changed a cell of {}", table(self, block))
+                    format!("Changed a cell of {}", table(block))
                 }
                 Mutation::SetCells { block, .. } | Mutation::ChangeValues { block, .. } => {
-                    format!("Changed cells of {}", table(self, block))
+                    format!("Changed cells of {}", table(block))
                 }
                 Mutation::CreateAutomation { setup } => {
                     format!("Created the Automation {}", quoted(&setup.name))
@@ -863,10 +920,10 @@ impl<S: Store> Workspace<S> {
                 Mutation::ProtectTable {
                     table: protected, ..
                 } => {
-                    format!("Protected {}", table(self, protected))
+                    format!("Protected {}", table(protected))
                 }
                 Mutation::UnprotectTable { table: protected } => {
-                    format!("Stopped protecting {}", table(self, protected))
+                    format!("Stopped protecting {}", table(protected))
                 }
                 Mutation::SetAgentRole { .. } => "Changed an agent's Role".into(),
                 Mutation::ProtectPage {
@@ -876,6 +933,24 @@ impl<S: Store> Workspace<S> {
                 }
                 Mutation::UnprotectPage { page: protected } => {
                     format!("Stopped protecting {}", page(protected))
+                }
+                Mutation::AddComment {
+                    page: on, answers, ..
+                } => match answers {
+                    Some(_) => format!("Answered a comment on {}", page(on)),
+                    None => format!("Commented on {}", page(on)),
+                },
+                Mutation::EditComment { page: on, .. } => {
+                    format!("Edited a comment on {}", page(on))
+                }
+                Mutation::ResolveComment {
+                    page: on, resolved, ..
+                } => {
+                    let what = if *resolved { "Resolved" } else { "Reopened" };
+                    format!("{what} a comment on {}", page(on))
+                }
+                Mutation::DeleteComment { page: on, .. } => {
+                    format!("Deleted a comment on {}", page(on))
                 }
                 Mutation::ProtectSource { .. } => "Protected a Source".into(),
                 Mutation::UnprotectSource { .. } => "Stopped protecting a Source".into(),
@@ -962,8 +1037,12 @@ impl<S: Store> Workspace<S> {
         let own = match self.row_of(page)? {
             Some((table, row)) if !documents.contains(&Document::Table(table.clone())) => {
                 let text = documents.clone();
-                documents.push(Document::Table(table.clone()));
-                Some(RowPage { table, row, text })
+                let places = self.places_of(&table, &row)?;
+                let tables = places
+                    .iter()
+                    .map(|(table, _)| Document::Table(table.clone()));
+                documents.extend(tables);
+                Some(RowPage { places, text })
             }
             _ => None,
         };
@@ -985,7 +1064,8 @@ impl<S: Store> Workspace<S> {
         match &action.operation {
             Operation::Mutation(mutation) => {
                 if let Some((table, rows)) = mutation.rows() {
-                    return Ok(*table == own.table && rows.contains(&&own.row));
+                    let mut places = own.places.iter();
+                    return Ok(places.any(|(known, row)| known == table && rows.contains(&row)));
                 }
                 if matches!(
                     mutation,
@@ -993,24 +1073,42 @@ impl<S: Store> Workspace<S> {
                         | Mutation::AddRows { .. }
                         | Mutation::AddViewRow { .. }
                 ) {
-                    return self.adds_row(action, &own.table, &own.row);
+                    return self.any_place(own, |w, table, row| w.adds_row(action, table, row));
                 }
                 let every_row = matches!(
                     mutation,
                     Mutation::SetFieldKind { .. } | Mutation::RemoveOption { .. }
                 );
-                Ok(every_row && self.touches_row(action, &own.table, &own.row)?)
+                Ok(every_row
+                    && self.any_place(own, |w, table, row| w.touches_row(action, table, row))?)
             }
             Operation::Run { .. }
             | Operation::App { .. }
             | Operation::Revert { .. }
-            | Operation::Restore { .. } => self.touches_row(action, &own.table, &own.row),
+            | Operation::Restore { .. } => {
+                self.any_place(own, |w, table, row| w.touches_row(action, table, row))
+            }
             _ => Ok(false),
         }
     }
 
+    fn any_place(
+        &mut self,
+        own: &RowPage,
+        mut found: impl FnMut(&mut Self, &BlockId, &RowId) -> Result<bool, Error>,
+    ) -> Result<bool, Error> {
+        for (table, row) in &own.places {
+            if found(self, table, row)? {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
     fn adds_row(&mut self, action: &Action, table: &BlockId, row: &RowId) -> Result<bool, Error> {
-        let doc = self.doc(&Document::Table(table.clone()))?;
+        let Some(doc) = self.held(&Document::Table(table.clone()))? else {
+            return Ok(false);
+        };
         Ok(action.changes.iter().any(|(document, hash)| {
             matches!(document, Document::Table(changed) if changed == table)
                 && doc.get_change_by_hash(hash).is_some_and(|change| {
@@ -1058,13 +1156,22 @@ impl<S: Store> Workspace<S> {
         Ok(found)
     }
 
-    pub(crate) fn kept(&mut self, action: &Action) -> bool {
-        action.changes.iter().all(|(document, hash)| {
-            self.doc(document)
-                .ok()
-                .and_then(|doc| doc.get_change_meta_by_hash(hash).map(|_| ()))
-                .is_some()
-        })
+    pub(crate) fn kept(&mut self, action: &Action) -> Result<bool, Error> {
+        if content_purged(action) {
+            return Ok(false);
+        }
+        let mut unread = None;
+        for (document, hash) in &action.changes {
+            match self.held(document) {
+                Ok(doc) => {
+                    if doc.is_none_or(|doc| doc.get_change_meta_by_hash(hash).is_none()) {
+                        return Ok(false);
+                    }
+                }
+                Err(error) => unread = Some(error),
+            }
+        }
+        unread.map_or(Ok(true), Err)
     }
 
     pub(crate) fn part_of(
@@ -1085,7 +1192,17 @@ impl<S: Store> Workspace<S> {
                 .collect()
         };
         Ok(match document {
-            Document::Workspace => Some(Part::Entries(under(TABLES))),
+            Document::Workspace => {
+                let (mut entries, areas) = (under(TABLES), under(AREAS));
+                if !areas.is_empty() {
+                    let tables = model::children(doc, TABLES).into_iter();
+                    entries.extend(tables.filter_map(|(id, table)| {
+                        let area = model::string(doc, &table, AREA)?;
+                        areas.contains(&area).then_some(id)
+                    }));
+                }
+                Some(Part::Entries(entries))
+            }
             Document::Area(_) => paths
                 .iter()
                 .all(|path| path.first().is_some_and(|key| key == PAGES))
@@ -1107,11 +1224,12 @@ impl<S: Store> Workspace<S> {
                 Some(Part::Entries(blocks))
             }
             Document::Table(table) => {
+                let left = |path: &[String]| crate::row_move::moved_row(path.get(2)?);
                 let within = |path: &Vec<String>| {
-                    path.len() > 3
+                    path.len() > 2
                         && path[0] == BLOCKS
                         && path[1] == table.as_str()
-                        && path[2] == ROWS
+                        && (path.len() > 3 && path[2] == ROWS || left(path).is_some())
                 };
                 let counted = |path: &Vec<String>| {
                     path.len() == 3
@@ -1122,8 +1240,11 @@ impl<S: Store> Workspace<S> {
                 if !paths.iter().all(|path| within(path)) {
                     return Ok(None);
                 }
-                let rows: HashSet<&String> = paths.iter().map(|path| &path[3]).collect();
-                let rows = rows.into_iter().map(|id| RowId::stored(id)).collect();
+                let rows: HashSet<RowId> = paths
+                    .iter()
+                    .map(|path| left(path).unwrap_or_else(|| RowId::stored(&path[3])))
+                    .collect();
+                let rows = rows.into_iter().collect();
                 let first = self.first_field(table)?;
                 let named = paths
                     .iter()
@@ -1137,7 +1258,9 @@ impl<S: Store> Workspace<S> {
                     });
                 Some(Part::Rows { rows, named })
             }
-            Document::App(_) | Document::Source(_) | Document::Code(_) => None,
+            Document::App(_) | Document::Source(_) | Document::Code(_) | Document::Comments(_) => {
+                None
+            }
         })
     }
 
@@ -1145,8 +1268,8 @@ impl<S: Store> Workspace<S> {
         &mut self,
         documents: &[Document],
         parts: &Parts,
-    ) -> Result<HashSet<(crate::Found, String)>, Error> {
-        let mut ids = HashSet::new();
+    ) -> Result<Listed, Error> {
+        let mut held = Listed::default();
         for document in documents {
             let part = parts.get(document);
             if matches!(part, Some(Part::Texts(_))) {
@@ -1156,9 +1279,9 @@ impl<S: Store> Workspace<S> {
                 Document::Table(table) if let Some(Part::Rows { rows, .. }) = part => {
                     if self.table_name(table)?.is_some() {
                         let (_, index) = self.table_index(table)?;
-                        let written = index.named(rows).into_iter().filter(|row| row.written);
-                        let pages = written.map(|row| id_of(table, &row.id).to_string());
-                        ids.extend(pages.map(|page| (crate::Found::Page, page)));
+                        for row in index.named(rows) {
+                            held.row(table, row);
+                        }
                     }
                 }
                 Document::Page(page) => {
@@ -1171,37 +1294,53 @@ impl<S: Store> Workspace<S> {
                             | BlockKind::Code
                             | BlockKind::Math
                             | BlockKind::Conversation => {
-                                ids.insert((crate::Found::Text, view.block.to_string()));
+                                held.ids
+                                    .insert((crate::Found::Text, view.block.to_string()));
                             }
                             BlockKind::Media => {
-                                ids.insert((crate::Found::Media, view.block.to_string()));
+                                held.ids
+                                    .insert((crate::Found::Media, view.block.to_string()));
                             }
                             _ => {}
                         }
                     }
                 }
-                Document::Area(area) => {
+                Document::Area(area) if self.area_lives(area)? => {
                     for page in self.pages(area)? {
                         if holds(part, page.id.as_str()) {
-                            ids.insert((crate::Found::Page, page.id.to_string()));
+                            held.page(page.id, None);
                         }
                     }
                     let sources = crate::source::live_ids(self.doc(document)?);
-                    ids.extend(sources.into_iter().map(|id| (crate::Found::Source, id)));
+                    held.ids
+                        .extend(sources.into_iter().map(|id| (crate::Found::Source, id)));
                 }
-                Document::Table(table) => ids.extend(self.row_keys(table)?),
-                Document::App(_) | Document::Source(_) | Document::Code(_) => {}
+                Document::Table(table) => self.hold_rows(table, &mut held)?,
+                Document::Area(_)
+                | Document::App(_)
+                | Document::Source(_)
+                | Document::Code(_)
+                | Document::Comments(_) => {}
                 Document::Workspace => {
-                    for table in self.tables()? {
+                    for table in self.every_table()? {
                         if holds(part, table.id.as_str()) {
-                            ids.insert((crate::Found::Table, table.id.to_string()));
-                            ids.extend(self.row_keys(&table.id)?);
+                            held.ids.insert((crate::Found::Table, table.id.to_string()));
+                            self.hold_rows(&table.id, &mut held)?;
                         }
                     }
                 }
             }
         }
-        Ok(ids)
+        Ok(held)
+    }
+
+    fn hold_rows(&mut self, table: &BlockId, held: &mut Listed) -> Result<(), Error> {
+        if self.table_name(table)?.is_some() {
+            for row in &self.table_index(table)?.1.rows {
+                held.row(table, row);
+            }
+        }
+        Ok(())
     }
 
     pub(crate) fn reread(&mut self, document: &Document, part: Option<&Part>) -> Result<(), Error> {
@@ -1226,7 +1365,7 @@ impl<S: Store> Workspace<S> {
     pub(crate) fn reindex(
         &mut self,
         documents: &[Document],
-        before: HashSet<(crate::Found, String)>,
+        before: Listed,
         parts: &Parts,
     ) -> Result<(Vec<Changed>, Vec<IndexWrite>), Error> {
         let mut changed = Vec::new();
@@ -1240,16 +1379,22 @@ impl<S: Store> Workspace<S> {
             changed.push(Changed::Capabilities);
         }
         let after = self.indexed(documents, parts)?;
-        for (found, id) in before.difference(&after) {
+        for (found, id) in before.ids.difference(&after.ids) {
             index.extend(unindexed(&mut self.store, *found, id)?);
             if *found == crate::Found::Page {
                 index.extend(self.unindexed_page(&PageId::stored(id))?);
             }
         }
-        for (found, id) in after.difference(&before) {
-            if *found == crate::Found::Page {
-                index.extend(self.page_text(&PageId::stored(id))?);
+        for page in after.pages.keys() {
+            if after.holds_anew(page, &before) {
+                index.extend(self.page_text(page)?);
             }
+        }
+        for page in before.without(&after) {
+            index.extend(self.uncommented(page)?);
+        }
+        for page in after.without(&before) {
+            index.extend(self.comment_writes(page, None)?);
         }
         changed.dedup();
         Ok((changed, index))
@@ -1309,6 +1454,9 @@ impl<S: Store> Workspace<S> {
             }
             Document::Area(area) => {
                 changed.extend([Changed::Pages(area.clone()), Changed::Templates]);
+                if !self.area_lives(area)? {
+                    return Ok(());
+                }
                 for page in self.pages(area)? {
                     if holds(part, page.id.as_str()) {
                         index.push(page_entry(&page.id, &page.title));
@@ -1320,10 +1468,10 @@ impl<S: Store> Workspace<S> {
                 }
             }
             Document::Source(source) => {
-                if let Ok(area) = self.area_holding_source(source) {
-                    changed.push(Changed::Pages(area));
+                if let Ok(area) = self.area_holding(SOURCES, source.as_str()) {
+                    changed.extend(area.map(Changed::Pages));
+                    index.push(self.source_index(source));
                 }
-                index.push(self.source_index(source));
             }
             Document::Page(page) => {
                 changed.push(Changed::Views(page.clone()));
@@ -1351,6 +1499,12 @@ impl<S: Store> Workspace<S> {
             }
             Document::App(app) => changed.push(Changed::App(app.clone())),
             Document::Code(_) => {}
+            Document::Comments(page) => {
+                if self.area_of(page).is_ok() {
+                    changed.push(self.comments_changed(page)?);
+                    index.extend(self.comment_writes(page, None)?);
+                }
+            }
             Document::Table(table) => {
                 changed.push(Changed::Tables);
                 changed.push(Changed::Table(table.clone()));

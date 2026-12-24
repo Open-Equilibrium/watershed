@@ -644,15 +644,18 @@ impl<'w, S: Store> Values<'w, S> {
             self.cache.read_columns.insert(read_as, read.clone());
             return read;
         }
-        if let (Some(page), Some(chart)) = (PageId::parse(table), BlockId::parse(field))
-            && self.chart_name(&page, &chart).is_some()
+        let chart = PageId::parse(table).zip(BlockId::parse(field));
+        if let Some((page, chart)) = &chart
+            && self.chart_name(page, chart).is_some()
         {
-            return self.series(&page, &chart);
+            return self.series(page, chart);
         }
         let Some(table) = BlockId::parse(table) else {
             return Operand::Value(MISSING);
         };
         let Some(field) = self.field(&table, field) else {
+            let gone = chart.map(|(page, chart)| Used::Block(page, chart));
+            self.uses.extend(gone);
             return Operand::Value(MISSING);
         };
         let reading = (table.clone(), field.id.clone());
@@ -738,6 +741,8 @@ impl<S: Store> Workspace<S> {
             computed: Vec::new(),
             links: Vec::new(),
             page: false,
+            kept_page: None,
+            comments: 0,
         };
         fill(self, table, std::slice::from_mut(&mut shown), None)?;
         Ok(shown)

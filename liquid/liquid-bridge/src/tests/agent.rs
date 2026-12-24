@@ -129,10 +129,6 @@ fn turn_ended(event: &BridgeEvent) -> bool {
 
 fn follows(snapshot: &BridgeSnapshot, event: &BridgeEvent) -> bool {
     event.sequence > snapshot.sequence
-        || event
-            .activity
-            .as_ref()
-            .is_some_and(|activity| activity.revision > snapshot.activity.revision)
 }
 
 fn follow_until(
@@ -146,8 +142,11 @@ fn follow_until(
     let deadline = Instant::now() + STREAM_DEADLINE;
     let mut events = Vec::new();
     while !done(session, &snapshot, &events) {
-        let event =
-            next_before(&receiver, deadline).expect("the session goes on before its deadline");
+        let Some(event) = next_before(&receiver, deadline) else {
+            let told: Vec<_> = events.iter().map(|e| (e.sequence, e.kind)).collect();
+            let now = session.snapshot();
+            panic!("the session goes on before its deadline: told {told:?}, now {now:#?}");
+        };
         assert!(event.kind == BridgeEventKind::FellBehind || follows(&snapshot, &event));
         events.push(event);
         session.confirm_applied(i64::try_from(events.len()).expect("count"));
@@ -956,7 +955,10 @@ fn a_session_queues_edits_cancels_and_stops_turns_through_the_bridge() {
     until(|| edited.turns().expect("the turns")[0].status == BridgeTurnStatus::Aborted);
 
     let sent = queued_behind_a_running_turn(&project, "append now");
-    assert!(sent.send_queued_now(2).is_err());
+    assert_eq!(
+        sent.send_queued_now(9).unwrap_err(),
+        "Turn 9 is not queued."
+    );
     sent.stop().expect("stopped");
     assert!(
         sent.context().expect("the context").is_none(),

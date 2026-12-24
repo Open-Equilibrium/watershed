@@ -65,6 +65,10 @@ impl<T: Clone + PartialEq> Latest<T> {
         self.flush()
     }
 
+    pub(crate) fn waiting(&mut self) -> Option<T> {
+        self.pending.take()
+    }
+
     pub(crate) fn confirm(&mut self, applied: u64) -> bool {
         self.credit.confirm(applied);
         self.flush()

@@ -412,10 +412,13 @@ class _ChartBlockState() extends NamedBlockState<ChartBlock> {
             height: chartHeight,
             child: switch (chart) {
               null => const SizedBox.shrink(),
-              BridgeChart(source: null) => Center(
-                child: Text(
-                  'Choose its data from a Table, a calculation or a Source',
-                  style: faint,
+              BridgeChart(source: null, :final setup) => Center(
+                child: ValueListenableBuilder(
+                  valueListenable: _state.goneSources,
+                  builder: (context, gone, _) => Text(
+                    gone.contains(setup.source) ? sourceDeletedForGood : 'Choose its data from a Table, a calculation or a Source',
+                    style: faint,
+                  ),
                 ),
               ),
               BridgeChart(:final points) when points.isEmpty => Center(

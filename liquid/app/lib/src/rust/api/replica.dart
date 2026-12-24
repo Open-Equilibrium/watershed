@@ -10,6 +10,7 @@ import 'capabilities.dart';
 import 'capabilities_area.dart';
 import 'capability_sets.dart';
 import 'chart.dart';
+import 'comment.dart';
 import 'conversation.dart';
 import 'database.dart';
 import 'drawing.dart';
@@ -18,6 +19,7 @@ import 'history.dart';
 import 'joined.dart';
 import 'markdown.dart';
 import 'media.dart';
+import 'moving.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
@@ -34,6 +36,8 @@ import 'workspace.dart';
 
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<LiquidWorkspace>>
 abstract class LiquidWorkspace implements RustOpaqueInterface {
+  Future<bool> acceptMention({required String start});
+
   Future<BridgeRan?> acceptStart({required String start});
 
   Future<String> addBytes({required List<int> bytes});
@@ -82,6 +86,19 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
   });
 
   Future<String> appFiles({required String page, required String block});
+
+  Future<BridgeAppFonts> appFonts({
+    required String page,
+    required String block,
+    required List<String> files,
+    required List<String> held,
+  });
+
+  Future<BridgeAppPicture?> appPicture({
+    required String page,
+    required String block,
+    required String path,
+  });
 
   Future<BridgeApplied> apply({required BridgeMutation mutation});
 
@@ -283,6 +300,10 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
 
   Future<void> keep({required List<String> actions});
 
+  Future<void> knowAgents({required BridgeKnownAgents agents});
+
+  Future<BridgeKnownAgents?> knownAgents();
+
   Future<String?> liqNotice();
 
   Future<void> locateSource({required String sourceId, required String path});
@@ -293,8 +314,20 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
     required String last,
   });
 
+  Future<BridgeApplied> mention({
+    required String page,
+    required String text,
+    String? answers,
+  });
+
   static Future<String?> missingFile({required String dir}) =>
       RustLib.instance.api.crateApiReplicaLiquidWorkspaceMissingFile(dir: dir);
+
+  Future<BridgeMoveOffer> moveOffer({
+    required String from,
+    required List<String> rows,
+    required String to,
+  });
 
   Future<void> moveSource({
     required String sourceId,
@@ -330,6 +363,8 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
 
   Future<LiquidWorkspace> preview({required String page, required String to});
 
+  Future<List<BridgeWorker>> proposedWorkers({required String proposal});
+
   Future<String?> purge({
     String? page,
     String? table,
@@ -349,7 +384,7 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
 
   Future<String?> readThrough({required String sourceId});
 
-  Future<bool> redo();
+  Future<BridgeLeft?> redo();
 
   Future<bool> refuseStart({required String start, required String reason});
 
@@ -366,7 +401,7 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
 
   Future<void> renameSource({required String sourceId, required String name});
 
-  Future<void> restore({required String page, required String to});
+  Future<BridgeLeft?> restore({required String page, required String to});
 
   Future<void> restoreFields({required String page, required String to});
 
@@ -439,6 +474,8 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
 
   Future<List<BridgeStart>> starts();
 
+  Future<List<BridgeStaysBehind>> staysBehind({required String table});
+
   Stream<BridgeChange> subscribe({
     required PlatformInt64 subscription,
     required BridgeResource resource,
@@ -472,7 +509,7 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
 
   Future<List<BridgePending>> toReview();
 
-  Future<bool> undo();
+  Future<BridgeLeft?> undo();
 
   Future<bool> unsendStart({required String start, required String thread});
 

@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 
+import '../after_build.dart';
 import '../controls.dart';
 import '../workspace/document_find.dart';
 import '../diff/revert_dialog.dart';
@@ -76,6 +77,11 @@ class _ChatViewState() extends State<ChatView> with Listening<ChatView> {
   final _find = ChatFind();
 
   ({int item, double offset})? _stepped;
+  FoundNear? _near;
+  var _findsWhole = true;
+  var _dropsEarlier = false;
+  var _moved = false;
+  var _seek = 0;
   Timer? _refind;
   ItemView? _growing;
 
@@ -84,16 +90,75 @@ class _ChatViewState() extends State<ChatView> with Listening<ChatView> {
   void _search(String query, [FoundNear? near]) {
     final items = widget.state.thread.items.value;
     final top = _firstShown(items);
-    setState(
-      () => _find.search(
+    _near = near;
+    _moved = _dropsEarlier = false;
+    setState(() {
+      _find.search(
         query,
         items,
         (item) => items.indexOf(item) < top,
         near: near,
-      ),
-    );
+      );
+      _findsWhole = widget.state.thread.isWhole;
+    });
     _watchGrowing();
-    _reveal();
+    if (near == null) {
+      _reveal();
+    } else {
+      _revealNear();
+    }
+    _findEarlier();
+  }
+
+  void _revealNear() {
+    final ThreadSession(:canLoadEarlier, :earlier) = widget.state.thread;
+    if (!_find.isExact && canLoadEarlier && earlier.value != .failed) return;
+    _near = null;
+    if (!_moved) _reveal();
+  }
+
+  void _findEarlier() {
+    if (_find.pattern == null) return;
+    unawaited(widget.state.thread.loadEarlier());
+  }
+
+  void _earlierChanged() {
+    final earlier = widget.state.thread.earlier.value;
+    if (earlier == .failed && _near != null) _findLater();
+    if (earlier != .more) return;
+    _findEarlier();
+    afterBuild(_loadAhead);
+  }
+
+  void _loadAhead() {
+    final ThreadSession(:linked, :earlier) = widget.state.thread;
+    if (linked != null || earlier.value != .more) return;
+    if (_scroll.hasClients) {
+      final position = _scroll.position;
+      if (position.extentAfter >= position.viewportDimension) return;
+    } else if (widget.state.agents.composing.value) {
+      return;
+    }
+    unawaited(widget.state.thread.loadEarlier());
+  }
+
+  Future<bool> _loadUntil(bool Function(List<ItemView> items) reached) async {
+    final seek = ++_seek;
+    final thread = widget.state.thread;
+    _dropsEarlier = false;
+    while (thread.canLoadEarlier && !reached(thread.items.value)) {
+      final loaded = await thread.loadEarlier();
+      if (!mounted || seek != _seek) return false;
+      if (loaded) continue;
+      if (thread.earlier.value == .failed) {
+        widget.state.notify(
+          .warning,
+          'Could not load earlier turns. Try again.',
+        );
+      }
+      return false;
+    }
+    return true;
   }
 
   int _firstShown(List<ItemView> items) {
@@ -121,14 +186,19 @@ class _ChatViewState() extends State<ChatView> with Listening<ChatView> {
   }
 
   void _messageAsked() {
-    final ThreadSession(:key, :session, :readingChat, :items) =
-        widget.state.thread;
+    final ThreadSession(:key, :session, :readingChat) = widget.state.thread;
     final asked = widget.state.messageAsked.value;
     if (asked?.thread != key || session == null || readingChat.value) return;
     widget.state.messageAsked.value = null;
-    final message = items.value
-        .where((item) => item.messageId == asked!.message)
-        .firstOrNull;
+    _opened = true;
+    unawaited(_showMessage(asked!.message));
+  }
+
+  Future<void> _showMessage(String id) async {
+    bool isNamed(ItemView item) => item.messageId == id;
+    if (!await _loadUntil((items) => items.any(isNamed)) || !mounted) return;
+    final items = widget.state.thread.items.value;
+    final message = items.where(isNamed).firstOrNull;
     if (message == null) {
       widget.state.notify(
         .warning,
@@ -136,7 +206,6 @@ class _ChatViewState() extends State<ChatView> with Listening<ChatView> {
       );
       return;
     }
-    _opened = true;
     WidgetsBinding.instance
       ..addPostFrameCallback((_) {
         if (!mounted) return;
@@ -147,8 +216,10 @@ class _ChatViewState() extends State<ChatView> with Listening<ChatView> {
   }
 
   void _step(int by) {
+    _near = null;
     setState(() => _find.step(by));
     _reveal();
+    _findEarlier();
   }
 
   void _reveal() {
@@ -205,13 +276,25 @@ class _ChatViewState() extends State<ChatView> with Listening<ChatView> {
 
   void _findLater() => _refind ??= Timer(const Duration(milliseconds: 300), () {
     _refind = null;
-    setState(() => _find.refresh(widget.state.thread.items.value));
+    final isFirst = _find.item == null && !_findsWhole;
+    final ThreadSession(:items, :isWhole) = widget.state.thread;
+    setState(() {
+      _find.refresh(items.value, near: _near);
+      _findsWhole = isWhole;
+    });
+    if (_near != null) {
+      _revealNear();
+    } else if (isFirst && !_moved) {
+      _reveal();
+    }
   });
 
   void _closeFind() {
     _field.clear();
     _search('');
     widget.finding!.value = false;
+    _dropsEarlier = true;
+    _scrolled();
   }
 
   @override
@@ -225,6 +308,7 @@ class _ChatViewState() extends State<ChatView> with Listening<ChatView> {
     listen(widget.state.findAsked, _findAsked);
     listen(widget.state.thread.items, _messageAsked);
     listen(widget.state.messageAsked, _messageAsked);
+    listen(widget.state.thread.earlier, _earlierChanged);
     listen(widget.state.thread.secretRequest, _secretAsked);
     _secretAsked();
     _findAsked();
@@ -249,7 +333,18 @@ class _ChatViewState() extends State<ChatView> with Listening<ChatView> {
     }
   }
 
-  void _scrolled() => _away.value = _scroll.hasClients && _scroll.offset > 1;
+  void _scrolled() {
+    _away.value = _scroll.hasClients && _scroll.offset > 1;
+    if (_scroll.hasClients && _scroll.position.userScrollDirection != .idle) {
+      _moved = true;
+    }
+    if (_dropsEarlier && !_away.value) {
+      _dropsEarlier = false;
+      unawaited(widget.state.thread.dropEarlier());
+    } else {
+      _loadAhead();
+    }
+  }
 
   void _scrollToEnd() {
     if (!_scroll.hasClients) return;
@@ -274,14 +369,18 @@ class _ChatViewState() extends State<ChatView> with Listening<ChatView> {
   void _openAtLastMessage(List<ItemView> items) {
     if (_opened || widget.state.thread.readingChat.value) return;
     _opened = true;
-    final last = items.where((item) => item.kind == .userMessage).lastOrNull;
-    if (last == null ||
-        !(widget.chatSettings?.value.openAtLastMessage ?? false)) {
-      return;
+    if (widget.chatSettings?.value.openAtLastMessage ?? false) {
+      afterBuild(() => unawaited(_showLastMessage()));
     }
-    WidgetsBinding.instance.addPostFrameCallback(
-      (_) => unawaited(_showAtTop(last)),
-    );
+  }
+
+  Future<void> _showLastMessage() async {
+    bool isMessage(ItemView item) => item.kind == .userMessage;
+    if (!await _loadUntil((items) => items.any(isMessage)) || !mounted) return;
+    final items = widget.state.thread.items.value;
+    if (items.where(isMessage).lastOrNull case final last?) {
+      await _showAtTop(last);
+    }
   }
 
   Future<void> _showAtTop(ItemView message) async {
@@ -307,12 +406,23 @@ class _ChatViewState() extends State<ChatView> with Listening<ChatView> {
     final by = widget.state.stepChat.value;
     if (by == null) return;
     widget.state.stepChat.value = null;
-    final prompt = _promptBeside(by);
+    unawaited(by < 0 ? _stepBack() : _stepForward());
+  }
+
+  Future<void> _stepBack() async {
+    final found = await _loadUntil((_) => _promptBeside(-1) != null);
+    if (!found || !mounted) return;
+    final prompt = _promptBeside(-1) ?? _prompts.firstOrNull;
+    if (prompt != null) await _stepTo(prompt);
+  }
+
+  Future<void> _stepForward() async {
+    final prompt = _promptBeside(1);
     if (prompt == null) {
-      if (by > 0) _scrollToEnd();
-      return;
+      _scrollToEnd();
+    } else {
+      await _stepTo(prompt);
     }
-    unawaited(_stepTo(prompt));
   }
 
   Future<void> _stepTo(ItemView prompt) async {
@@ -321,18 +431,22 @@ class _ChatViewState() extends State<ChatView> with Listening<ChatView> {
     _stepped = (item: prompt.id, offset: _scroll.offset);
   }
 
+  List<ItemView> get _prompts => [
+    for (final item in widget.state.thread.items.value)
+      if (item.kind == .userMessage) item,
+  ];
+
   ItemView? _promptBeside(int by) {
     final items = widget.state.thread.items.value;
-    final prompts = [
-      for (final item in items)
-        if (item.kind == .userMessage) item,
-    ];
+    final prompts = _prompts;
     final stepped = _stepped;
     if (stepped != null &&
         _scroll.hasClients &&
         _scroll.offset == stepped.offset) {
       final at = prompts.indexWhere((item) => item.id == stepped.item);
-      if (at >= 0) return prompts.elementAtOrNull(math.max(at + by, 0));
+      if (at >= 0) {
+        return at + by < 0 ? null : prompts.elementAtOrNull(at + by);
+      }
     }
     final view = context.findRenderObject();
     if (view is! RenderBox) return null;
@@ -347,12 +461,33 @@ class _ChatViewState() extends State<ChatView> with Listening<ChatView> {
     }
 
     return by < 0
-        ? prompts.where(above).lastOrNull ?? prompts.firstOrNull
+        ? prompts.where(above).lastOrNull
         : prompts.where((item) => !above(item)).firstOrNull;
   }
 
-  Future<void> _scrollToTurn(int turn) =>
-      _scrollTo((item) => item.turn == turn);
+  Future<void> _scrollToTurn(int turn) async {
+    bool startsBy(ItemView first) =>
+        first.turn < turn || first.turn == turn && first.kind == .userMessage;
+    final found = await _loadUntil(
+      (items) => items.isNotEmpty && startsBy(items.first),
+    );
+    if (found) await _scrollTo((item) => item.turn == turn);
+  }
+
+  List<PromptMark> _marks(ThreadSession thread, List<ItemView> prompts) {
+    final first = thread.isWhole ? null : thread.items.value.firstOrNull?.turn;
+    final known = prompts.firstOrNull?.turn;
+    return [
+      if (first != null)
+        for (final turn in thread.turns.value)
+          if (turn.number <= first &&
+              turn.number != known &&
+              turn.prompt.isNotEmpty)
+            (turn: turn.number, text: turn.prompt),
+      for (final prompt in prompts)
+        (turn: prompt.turn, text: prompt.text.value),
+    ];
+  }
 
   Future<void> _scrollTo(
     bool Function(ItemView item) wanted, {
@@ -430,6 +565,7 @@ class _ChatViewState() extends State<ChatView> with Listening<ChatView> {
                   visibility: widget.chatSettings?.value.toolCalls ?? .showAll,
                   limited: limited,
                   linked: linked != null,
+                  whole: thread.isWhole,
                   turns: thread.turns.value,
                   unfolded: _unfolded,
                   mentions: state.agents.mentions.value,
@@ -442,10 +578,10 @@ class _ChatViewState() extends State<ChatView> with Listening<ChatView> {
                   return NewAgentPage(state: state);
                 }
                 if (items.isEmpty) {
-                  if (linked != null) {
+                  if (linked != null || !thread.isWhole) {
                     return Align(
                       alignment: .topCenter,
-                      child: EarlierTurnsRow(linked),
+                      child: EarlierTurnsRow(thread),
                     );
                   }
                   final loading = thread.newAgent
@@ -516,12 +652,13 @@ class _ChatViewState() extends State<ChatView> with Listening<ChatView> {
                     ? setup
                     : null;
                 final prompts = shown.prompts;
+                final marks = _marks(thread, prompts);
                 final setupAfter =
                     setup != null &&
                         setup.handedOff &&
                         background == null &&
-                        prompts.length == 1
-                    ? prompts.single.id
+                        marks.length == 1
+                    ? prompts.singleOrNull?.id
                     : null;
                 Widget setupCard(BridgeWorktreeSetup setup) =>
                     WorktreeSetupCard(
@@ -595,7 +732,7 @@ class _ChatViewState() extends State<ChatView> with Listening<ChatView> {
                   ),
                 ];
                 final offset = above.length;
-                final older = linked == null ? 0 : 1;
+                final older = linked != null || !thread.isWhole ? 1 : 0;
                 return LayoutBuilder(
                   builder: (context, box) => Stack(
                     children: [
@@ -638,7 +775,7 @@ class _ChatViewState() extends State<ChatView> with Listening<ChatView> {
                               );
                             }
                             if (index == rows.length + offset) {
-                              return EarlierTurnsRow(linked!);
+                              return EarlierTurnsRow(thread);
                             }
                             final at = rows.length - 1 - (index - offset);
                             final row = rows[at];
@@ -787,7 +924,7 @@ class _ChatViewState() extends State<ChatView> with Listening<ChatView> {
                         left: WsMetrics.space2,
                         width: WsMetrics.space7,
                         child: Minimap(
-                          prompts: prompts,
+                          prompts: marks,
                           persistent:
                               (box.maxWidth - context.look.chatWidth.width) /
                                   2 >=
@@ -807,8 +944,10 @@ class _ChatViewState() extends State<ChatView> with Listening<ChatView> {
                                   autofocus: true,
                                   hint: 'Find in thread',
                                   closeTooltip: 'Close find',
-                                  matches: _find.count,
-                                  label: _find.label,
+                                  matches: _find.count == 0 && !_findsWhole
+                                      ? null
+                                      : _find.count,
+                                  label: _find.label(whole: _findsWhole),
                                   onQuery: _search,
                                   onStep: _step,
                                   onClose: _closeFind,

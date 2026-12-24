@@ -447,7 +447,7 @@ async fn a_worktree_cleanup_policy_refuses_cleanup_edits_and_still_takes_other_s
 #[tokio::test(flavor = "multi_thread")]
 async fn t3_holds_the_catalogs_servers_and_skills_next_to_the_persons_own() {
     let dir = tempdir::Dir::new();
-    let home = dir.path();
+    let home = &dir.path().join("home");
     let settings = home.join("t3/userdata/settings.json");
     let own = json!({"enabled": true, "transport": {"type": "stdio", "command": "mine", "args": [], "env": []}});
     let (old_claude, old_codex) = (
@@ -512,7 +512,8 @@ async fn t3_holds_the_catalogs_servers_and_skills_next_to_the_persons_own() {
             .collect();
         failed
     };
-    let (_dir, repo, _) = fixture();
+    let repo = dir.path().join("repo");
+    seed_repo(&repo);
     let project = host.project(&repo).await.unwrap();
     let said = async |prompt: &str| {
         let thread = project

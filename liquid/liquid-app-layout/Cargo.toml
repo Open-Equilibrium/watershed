@@ -1,0 +1,16 @@
+[package]
+name = "liquid-app-layout"
+description = "Places the boxes of a Liquid App with Taffy, behind the C ABI Flutter calls while it lays out."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+serde_json.workspace = true
+taffy = { version = "=0.17.0", default-features = false, features = ["std", "flexbox", "grid", "block_layout", "float_layout", "calc", "content_size", "detailed_layout_info"] }

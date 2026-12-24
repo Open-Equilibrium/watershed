@@ -4,11 +4,12 @@
 // ignore_for_file: invalid_use_of_internal_member, unused_import, unnecessary_import
 
 import '../frb_generated.dart';
+import 'moving.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 // These functions are ignored because they are not marked as `pub`: `version_at`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
 
 class BridgeActor {
   final BridgeActorKind kind;
@@ -188,6 +189,49 @@ class BridgeHistory {
           more == other.more;
 }
 
+class BridgeLeft {
+  final int cells;
+  final int texts;
+  final int blocks;
+  final int hidden;
+  final int views;
+  final int appViews;
+  final int purged;
+
+  const BridgeLeft({
+    required this.cells,
+    required this.texts,
+    required this.blocks,
+    required this.hidden,
+    required this.views,
+    required this.appViews,
+    required this.purged,
+  });
+
+  @override
+  int get hashCode =>
+      cells.hashCode ^
+      texts.hashCode ^
+      blocks.hashCode ^
+      hidden.hashCode ^
+      views.hashCode ^
+      appViews.hashCode ^
+      purged.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeLeft &&
+          runtimeType == other.runtimeType &&
+          cells == other.cells &&
+          texts == other.texts &&
+          blocks == other.blocks &&
+          hidden == other.hidden &&
+          views == other.views &&
+          appViews == other.appViews &&
+          purged == other.purged;
+}
+
 class BridgeObjectChange {
   final String kind;
   final String name;
@@ -264,6 +308,8 @@ class BridgeReverted {
   final String? laterAction;
   final String? laterTitle;
   final String? page;
+  final BridgeLeft? left;
+  final BridgeMovedSince? moved;
 
   const BridgeReverted({
     this.action,
@@ -272,6 +318,8 @@ class BridgeReverted {
     this.laterAction,
     this.laterTitle,
     this.page,
+    this.left,
+    this.moved,
   });
 
   @override
@@ -281,7 +329,9 @@ class BridgeReverted {
       purged.hashCode ^
       laterAction.hashCode ^
       laterTitle.hashCode ^
-      page.hashCode;
+      page.hashCode ^
+      left.hashCode ^
+      moved.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -293,7 +343,9 @@ class BridgeReverted {
           purged == other.purged &&
           laterAction == other.laterAction &&
           laterTitle == other.laterTitle &&
-          page == other.page;
+          page == other.page &&
+          left == other.left &&
+          moved == other.moved;
 }
 
 class BridgeReviewMark {

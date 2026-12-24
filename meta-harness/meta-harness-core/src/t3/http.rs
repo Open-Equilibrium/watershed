@@ -17,6 +17,7 @@ pub(crate) type Issue = Arc<dyn Fn() -> BoxFuture<'static, Result<String, String
 pub(crate) use crate::util::Socket;
 
 const ORCHESTRATION_PROTOCOL: u32 = 2;
+const PROTOCOL_HEADER: &str = "x-t3-orchestration-protocol";
 const MAX_BYTES: usize = 50 * 1024 * 1024;
 const MAX_REFUSAL_BYTES: usize = 4096;
 const TUNNEL_DISABLED: &str = "x-t3-tunnel-disabled";
@@ -125,8 +126,28 @@ impl Http {
     }
 
     pub async fn post(&self, path: &str, body: &Value) -> Result<Value, String> {
-        let url = self.route(path)?;
-        let response = self.request(Method::POST, url, Body::Json(body)).await?;
+        self.json(Method::POST, self.route(path)?, Body::Json(body))
+            .await
+    }
+
+    pub async fn history(
+        &self,
+        thread: &str,
+        cursor: &str,
+        view: Option<&str>,
+    ) -> Result<Value, String> {
+        let mut url = self.route("/api/orchestration/threads")?;
+        url.path_segments_mut()
+            .map_err(|()| "T3's address has no path.".to_owned())?
+            .extend([thread, "history"]);
+        url.query_pairs_mut()
+            .append_pair("cursor", cursor)
+            .extend_pairs(view.map(|view| ("view", view)));
+        self.json(Method::GET, url, Body::Empty).await
+    }
+
+    async fn json(&self, method: Method, url: Url, body: Body<'_>) -> Result<Value, String> {
+        let response = self.request(method, url, body).await?;
         let bytes = read_capped(response, MAX_BYTES)
             .await?
             .ok_or_else(|| format!("T3 answered with more than {MAX_BYTES} bytes"))?;
@@ -160,7 +181,8 @@ impl Http {
         let mut request = self
             .client
             .request(method.clone(), url.clone())
-            .bearer_auth(token);
+            .bearer_auth(token)
+            .header(PROTOCOL_HEADER, ORCHESTRATION_PROTOCOL);
         request = match body {
             Body::Empty => request,
             Body::EmptyForPart(part) => {

@@ -137,7 +137,7 @@ class _RepositoryListPageState() extends State<RepositoryListPage> {
   }
 
   BridgeSource? _sourceIn(List<BridgeSource> sources) =>
-      sources.byId(widget.open.source);
+      sources.where((source) => !source.gone).byId(widget.open.source);
 
   Future<BridgeSource?> _readSource() async =>
       _sourceIn(await widget.state.workspace.sources(area: widget.open.area));

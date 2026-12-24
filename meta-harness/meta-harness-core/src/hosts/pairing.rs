@@ -1,7 +1,8 @@
-use rusqlite::{Connection, params};
+use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 
 use super::{Access, ClientKind, digest, new_token, random, same};
+use crate::device_threads::Pairing;
 use crate::store::{count, failed, sql};
 
 const CODE_TTL_MS: u64 = 5 * 60_000;
@@ -156,10 +157,10 @@ pub(crate) fn pair(
 pub(crate) fn client(
     db: &Connection,
     token: &str,
-) -> Result<Option<(ClientKind, Access, String)>, String> {
+) -> Result<Option<(ClientKind, Access, Pairing)>, String> {
     let wanted = digest(token);
     let mut statement = db
-        .prepare("SELECT token_hash, kind, access, name FROM client")
+        .prepare("SELECT token_hash, kind, access, name, created_ms FROM client")
         .map_err(failed)?;
     let rows = statement
         .query_map([], |row| {
@@ -167,17 +168,20 @@ pub(crate) fn client(
                 row.get::<_, String>(0)?,
                 row.get::<_, String>(1)?,
                 row.get::<_, String>(2)?,
-                row.get::<_, String>(3)?,
+                Pairing {
+                    client: row.get(3)?,
+                    since_ms: row.get(4)?,
+                },
             ))
         })
         .map_err(failed)?;
     let mut found = None;
     for row in rows {
-        let (hash, kind, access, name) = row.map_err(failed)?;
+        let (hash, kind, access, pairing) = row.map_err(failed)?;
         if same(hash.as_bytes(), wanted.as_bytes()) {
             found = ClientKind::parse(&kind)
                 .zip(Access::parse(&access))
-                .map(|(kind, access)| (kind, access, name));
+                .map(|(kind, access)| (kind, access, pairing));
         }
     }
     Ok(found)
@@ -195,12 +199,30 @@ pub(crate) fn paired(db: &Connection, name: &str) -> Result<bool, String> {
 }
 
 pub(crate) fn revoke(db: &Connection, name: &str) -> Result<bool, String> {
-    db.execute("DELETE FROM host_label WHERE client = ?1", [name])
+    let tx = db.unchecked_transaction().map_err(failed)?;
+    tx.execute("DELETE FROM host_label WHERE client = ?1", [name])
         .map_err(failed)?;
-    let removed = db
+    let removed = tx
         .execute("DELETE FROM client WHERE name = ?1", [name])
         .map_err(failed)?;
+    tx.commit().map_err(failed)?;
     Ok(removed > 0)
+}
+
+pub(crate) fn pairing(db: &Connection, name: &str) -> Result<Option<Pairing>, String> {
+    db.query_row(
+        "SELECT created_ms FROM client WHERE name = ?1",
+        [name],
+        |row| row.get(0),
+    )
+    .optional()
+    .map(|since_ms| {
+        since_ms.map(|since_ms| Pairing {
+            client: name.to_owned(),
+            since_ms,
+        })
+    })
+    .map_err(failed)
 }
 
 pub(crate) fn clients(db: &Connection) -> Result<Vec<ClientInfo>, String> {

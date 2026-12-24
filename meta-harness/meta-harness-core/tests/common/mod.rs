@@ -99,6 +99,7 @@ pub(crate) fn start(text: &str, workspace: Workspace, permissions: Permissions) 
     StartThread {
         message_id: None,
         thread: None,
+        device_calls: false,
         title: None,
         set: Default::default(),
         changes: Default::default(),
@@ -130,6 +131,9 @@ pub(crate) async fn wait(thread: &remote::Thread, done: impl Fn(&Snapshot) -> bo
     }
 }
 
+#[cfg(unix)]
+pub(crate) mod running;
+
 pub(crate) mod tempdir {
     pub struct Dir(std::path::PathBuf);
 
@@ -151,6 +155,8 @@ pub(crate) mod tempdir {
 
     impl Drop for Dir {
         fn drop(&mut self) {
+            #[cfg(unix)]
+            super::running::end_all(&self.0);
             let _ = std::fs::remove_dir_all(&self.0);
         }
     }

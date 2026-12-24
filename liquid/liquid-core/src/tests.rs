@@ -82,8 +82,13 @@ fn text_of<S: Store>(
 #[path = "../tests/common/before.rs"]
 mod before;
 mod commands;
+mod comments;
+mod damaged;
+mod denied_files;
 mod growing_markdown;
 mod history_entries;
+mod mention;
+mod moved_rows;
 mod past;
 mod review_marks;
 mod root_map;
@@ -93,6 +98,7 @@ mod table_index;
 mod table_reads;
 mod template;
 mod tidy;
+mod told_names;
 mod wander;
 
 #[derive(Default)]
@@ -213,6 +219,19 @@ impl Store for Flaky {
             return Err(Error::Storage("disk full".into()));
         }
         let read = self.inner.history_of(documents, before, limit)?;
+        self.actions_read += read.len();
+        Ok(read)
+    }
+
+    fn newest_of(
+        &mut self,
+        documents: &[Document],
+        before: &ActionId,
+    ) -> Result<Vec<(Document, Action)>, Error> {
+        if self.history_failing {
+            return Err(Error::Storage("disk full".into()));
+        }
+        let read = self.inner.newest_of(documents, before)?;
         self.actions_read += read.len();
         Ok(read)
     }
@@ -343,8 +362,8 @@ impl Store for Flaky {
         self.inner.indexed(found, id)
     }
 
-    fn text_entries(&mut self) -> Result<Vec<(String, Option<crate::PageId>)>, Error> {
-        self.inner.text_entries()
+    fn indexed_of(&mut self, found: Found) -> Result<Vec<(String, Option<crate::PageId>)>, Error> {
+        self.inner.indexed_of(found)
     }
 
     fn matched(
@@ -625,6 +644,33 @@ fn an_unreadable_area_does_not_hide_a_page_in_another_area() {
     .unwrap();
 }
 
+#[test]
+fn an_undo_that_cannot_read_an_area_keeps_every_view_connected() {
+    let mut workspace = Workspace::create(PersonId::new("benni"), Flaky::default()).unwrap();
+    let (area, page) = new_page(&mut workspace);
+    let table = new_table(&mut workspace, &area, "Costs");
+    let add = Mutation::AddTableView {
+        page: page.clone(),
+        after: None,
+        table: table.clone(),
+        title: String::new(),
+        tabs: Vec::new(),
+    };
+    let Created::Block { view, .. } = created(&mut workspace, add) else {
+        panic!("a View")
+    };
+    apply(&mut workspace, Mutation::RemoveView { page, view }).unwrap();
+    let mut store = workspace.into_store();
+    store.unreadable = Some(Document::Area(area));
+    let mut workspace = Workspace::open(store).unwrap();
+    let owner = Actor::Person(PersonId::new("benni"));
+    let refused = workspace.undo(&owner);
+    assert!(matches!(refused, Err(Error::Storage(_))), "{refused:?}");
+    workspace.store.unreadable = None;
+    workspace.undo(&owner).unwrap().unwrap();
+    assert_eq!(workspace.table_views(&table).unwrap().len(), 1);
+}
+
 fn saved<S: Store>(workspace: &mut Workspace<S>, document: &Document) -> Vec<u8> {
     workspace.docs.get_mut(document).unwrap().doc.save()
 }
@@ -646,6 +692,38 @@ fn merged(first: &[u8], second: &[u8]) -> AutoCommit {
     let mut other = crate::model::load(second, &automerge::ActorId::random()).unwrap();
     merged.merge(&mut other).unwrap();
     merged
+}
+
+#[test]
+fn what_lives_again_is_no_longer_marked_as_undone_or_waiting() {
+    let mut here = new_page_document();
+    let views = crate::model::VIEWS;
+    crate::model::insert(&mut here, views, "v", &[(crate::model::BLOCK, "b")]).unwrap();
+    here.commit();
+    let mut there = here.fork();
+    let entry = |doc: &AutoCommit| {
+        let views = crate::model::child(doc, &ROOT, views).unwrap();
+        crate::model::child(doc, &views, "v").unwrap()
+    };
+    let shown = entry(&here);
+    crate::model::mark_deleted(&mut here, &shown).unwrap();
+    let deleted = here.commit().unwrap();
+    crate::model::mark_lost(&mut there, &shown, true).unwrap();
+    crate::model::mark_undone(&mut there, &shown).unwrap();
+    here.merge(&mut there).unwrap();
+
+    let deletion = here.get_change_by_hash(&deleted).unwrap();
+    let (page, gone) = (Document::Page(PageId::stored("p")), Default::default());
+    let others = crate::inverse_staying::Others::default();
+    let copies = crate::copies::Copies::none();
+    let taken = (&others, &copies);
+    let taken = crate::inverse::take_back(&mut here, (&page, &gone), &[deletion], taken);
+    assert!(taken.unwrap().is_ok());
+    let shown = entry(&here);
+    assert!(!crate::model::deleted(&here, &shown));
+    crate::model::mark_deleted(&mut here, &shown).unwrap();
+    assert!(!crate::model::is_undone(&here, &shown));
+    assert!(!crate::model::is_lost(&here, &shown));
 }
 
 #[test]
@@ -4512,6 +4590,10 @@ fn a_view_come_back_without_a_live_table_reads_as_no_table_and_can_be_removed() 
     }
     let owner = Actor::Person(PersonId::new("benni"));
     shown.workspace.revert(&owner, &[removed]).unwrap();
+    let views = |shown: &mut Shown| shown.workspace.views(&page, 0, usize::MAX).unwrap().len();
+    let hidden = views(&mut shown);
+    shown.workspace.show_without_table(&page, &view).unwrap();
+    assert_eq!(views(&mut shown), hidden + 1);
     let read = shown
         .workspace
         .joined_tables(&Permission::Owner, &page, &view);

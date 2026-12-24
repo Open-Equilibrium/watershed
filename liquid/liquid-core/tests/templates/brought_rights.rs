@@ -7,6 +7,7 @@ use liquid_core::{
 
 const EDIT: Allows = Allows {
     read: true,
+    comment: true,
     propose: false,
     apply: true,
     approve: false,

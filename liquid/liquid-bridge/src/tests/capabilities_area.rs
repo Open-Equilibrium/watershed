@@ -116,7 +116,7 @@ fn a_host_version_is_imported_once_and_only_a_differing_one_is_taken_over() {
     let import = || space.capabilities_import("This Mac".into(), desired.clone());
     import().unwrap();
     let newest = || space.entries(every_entry()).remove(0).title;
-    let imported = "Took over 1 instruction, 1 skill and 1 MCP server from This Mac";
+    let imported = "Took over 1 instruction, 1 skill and 1 MCP server from “This Mac”";
     assert_eq!(newest(), imported);
     assert!(import().is_err());
 
@@ -144,7 +144,7 @@ fn a_host_version_is_imported_once_and_only_a_differing_one_is_taken_over() {
     let host = server.replace("{}", "{\"GITHUB_TOKEN\": null}");
     take(report(BridgeBlockState::Differs, Some(&host))).unwrap();
     assert!(changes.lock().unwrap().len() > before);
-    assert_eq!(newest(), "Took over github.json from Build server");
+    assert_eq!(newest(), "Took over “github.json” from “Build server”");
     let tree = space.capabilities().unwrap();
     let github = space.capabilities_code_text(tree.mcp_servers[0].id.clone());
     assert!(github.unwrap().contains("GITHUB_TOKEN"));

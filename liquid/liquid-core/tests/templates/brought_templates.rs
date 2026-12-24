@@ -573,5 +573,5 @@ fn a_proposal_names_the_template_that_comes_along() {
     };
     r.b.w.apply(request).unwrap();
     let described = r.b.w.proposals().unwrap().remove(0).description;
-    assert!(described.contains("; Templates: Report; "), "{described}");
+    assert!(described.contains("; Templates: “Report”; "), "{described}");
 }

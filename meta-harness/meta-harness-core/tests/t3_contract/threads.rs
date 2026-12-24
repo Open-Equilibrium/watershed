@@ -221,7 +221,8 @@ async fn a_failed_setup_still_starts_the_turn_and_a_message_can_begin_a_fresh_se
     })
     .await;
 
-    let (_dir, repo, _) = fixture();
+    let repo = home.with_file_name("blocked");
+    seed_repo(&repo);
     let project = host.project(&repo).await.unwrap();
     let blocked = repo.join(".git/worktrees");
     std::fs::write(&blocked, "").unwrap();
@@ -687,8 +688,10 @@ async fn a_client_that_lost_its_connection_gets_only_what_it_missed() {
     tell(&here, "plan").await;
     wait(&here, completed(2)).await;
     way.open.send_replace(true);
-    let (resumed, mut events) =
-        settle("reconnected", async || thread.resume(&left).await.ok()).await;
+    let (resumed, mut events) = settle("reconnected", async || {
+        thread.resume(&left, &Reach::Start).await.ok()
+    })
+    .await;
     let Resumed::Missed {
         events: missed,
         point: now,

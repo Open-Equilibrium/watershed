@@ -183,6 +183,13 @@ impl TemplateFile {
         !self.automations.is_empty()
     }
 
+    pub(crate) fn names(&self) -> (Vec<String>, Vec<String>) {
+        let tables = self.tables.iter().map(|table| table.name.clone());
+        let automations = self.automations.iter();
+        let automations = automations.filter_map(|setup| Some(setup["name"].as_str()?.to_owned()));
+        (tables.collect(), automations.collect())
+    }
+
     pub(crate) fn definition(&self, device: &ActorId, id: PageId) -> Result<Definition, Error> {
         let mut given = Given::default();
         let mut tables = Vec::new();

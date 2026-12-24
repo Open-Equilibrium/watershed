@@ -3,7 +3,8 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use automerge::transaction::Transactable;
 use automerge::{AutoCommit, ObjId, ROOT, ReadDoc, Value};
 
-use crate::app::{ENTRY, put_connections, read_connections, read_files};
+use crate::app::{ENTRY, put_connections, read_connections};
+use crate::app_files::read_files;
 use crate::database;
 use crate::joined;
 use crate::model::{
@@ -364,6 +365,12 @@ impl<S: Store> Workspace<S> {
         }
         let plan = Plan::alone(vec![page.clone()], with);
         self.read_plan(&plan, vec![vec![view]], Threads::Kept, &[id])
+    }
+
+    pub(crate) fn read_page(&mut self, page: &PageId, id: &PageId) -> Result<Definition, Error> {
+        let shown = vec![self.views(page, 0, usize::MAX)?];
+        let plan = Plan::alone(vec![page.clone()], Copied::default());
+        self.read_plan(&plan, shown, Threads::Kept, std::slice::from_ref(id))
     }
 
     pub(crate) fn read_table(

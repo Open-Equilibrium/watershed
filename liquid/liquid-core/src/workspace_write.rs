@@ -48,6 +48,12 @@ impl<S: Store> Workspace<S> {
                 path,
                 text,
             } => self.write_set_app_draft_file(page, block, path, text),
+            Mutation::SetAppDraftAsset {
+                page,
+                block,
+                path,
+                asset,
+            } => self.write_set_app_draft_asset(page, block, path, asset),
             Mutation::RemoveAppDraftFile { page, block, path } => {
                 self.write_remove_app_draft_file(page, block, path)
             }
@@ -404,6 +410,23 @@ impl<S: Store> Workspace<S> {
                 title,
                 tabs,
             } => self.write_add_table_view(page, after.as_ref(), table, title, tabs),
+            Mutation::AddComment {
+                page,
+                text,
+                answers,
+                id,
+            } => self.write_add_comment(page, text, answers.as_ref(), id.as_ref()),
+            Mutation::EditComment {
+                page,
+                comment,
+                text,
+            } => self.write_edit_comment(page, comment, text),
+            Mutation::ResolveComment {
+                page,
+                comment,
+                resolved,
+            } => self.write_resolve_comment(page, comment, *resolved),
+            Mutation::DeleteComment { page, comment } => self.write_delete_comment(page, comment),
             Mutation::RenameView { page, view, title } => self.write_rename_view(page, view, title),
             Mutation::SetViewTable { page, view, table } => {
                 self.write_set_view_table(page, view, table)
@@ -642,6 +665,13 @@ impl<S: Store> Workspace<S> {
                 database::move_row(doc, index, block, row, place.as_ref())?;
                 Ok(table_changed(block, None))
             }
+            Mutation::MoveRows {
+                from,
+                rows,
+                to,
+                fields,
+                apart,
+            } => self.write_move_rows((from, rows), to, fields, *apart),
             Mutation::RemoveRow { block, row } => {
                 self.write_remove_rows(block, std::slice::from_ref(row))
             }
