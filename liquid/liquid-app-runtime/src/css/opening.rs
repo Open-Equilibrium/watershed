@@ -50,7 +50,7 @@ impl Pass<'_, '_> {
         }
         if inline && !apart {
             if let Some(line) = &around.line {
-                around.line = Some(self.styled(index, None, &line.clone())?);
+                around.line = Some(self.computed(index, None, line)?);
             }
             return Ok(around);
         }
@@ -59,7 +59,7 @@ impl Pass<'_, '_> {
             .then_some(index)
             .or(around.owner.filter(|_| flows && !apart));
         let line = match owner {
-            Some(owner) => Some(self.styled(owner, Some(Generated::FirstLine), computed)?),
+            Some(owner) => Some(self.computed(owner, Some(Generated::FirstLine), computed)?),
             None => None,
         };
         Ok(Opening { owner, line })
@@ -112,5 +112,16 @@ mod tests {
             let refusal = shown(&format!("p::first-line {{ {name} }}"), &page).unwrap_err();
             assert!(refusal.contains("put the words in a span"), "{refusal}");
         }
+    }
+
+    #[test]
+    fn an_effect_in_a_first_line_counts_once() {
+        let css = "p::first-line { color: red; } p::before { content: 'a'; filter: blur(1px); } b { filter: blur(1px); }";
+        let page = |count: usize| {
+            let one = node("p", json!([node("b", json!(["a"])), "c"]));
+            node("div", json!(vec![one; count]))
+        };
+        assert!(shown(css, &page(crate::MAX_CSS_EFFECTS / 2)).is_ok());
+        assert!(shown(css, &page(crate::MAX_CSS_EFFECTS / 2 + 1)).is_err());
     }
 }
