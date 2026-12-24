@@ -22,10 +22,52 @@ struct Element {
     gone: bool,
 }
 
+#[derive(Default)]
+struct Elements {
+    left: Vec<Element>,
+    right: Vec<Element>,
+}
+
+impl Elements {
+    fn len(&self) -> usize {
+        self.left.len() + self.right.len()
+    }
+
+    fn iter(&self) -> impl Iterator<Item = &Element> {
+        self.left.iter().chain(self.right.iter().rev())
+    }
+
+    fn get(&self, at: usize) -> Option<&Element> {
+        let right = || self.right.get(self.len().checked_sub(at + 1)?);
+        self.left.get(at).or_else(right)
+    }
+
+    fn get_mut(&mut self, at: usize) -> Option<&mut Element> {
+        let last = self.len().checked_sub(at + 1)?;
+        let right = self.right.get_mut(last);
+        self.left.get_mut(at).or(right)
+    }
+
+    fn insert(&mut self, at: usize, element: Element) {
+        while self.left.len() < at
+            && let Some(next) = self.right.pop()
+        {
+            #[cfg(test)]
+            crate::tests::worked(1);
+            self.left.push(next);
+        }
+        let moved = self.left.split_off(at.min(self.left.len()));
+        #[cfg(test)]
+        crate::tests::worked(moved.len() + 1);
+        self.right.extend(moved.into_iter().rev());
+        self.left.push(element);
+    }
+}
+
 pub(crate) struct Replay {
     text: ObjId,
     heads: Vec<ChangeHash>,
-    elements: Vec<Element>,
+    elements: Elements,
 }
 
 pub(crate) struct Replayed {
@@ -58,7 +100,7 @@ fn ids(fields: &HashMap<String, ScalarValue>) -> ParagraphId {
 impl Replay {
     fn start(doc: &AutoCommit, block: &str, heads: &[ChangeHash]) -> Option<Self> {
         let text = model::section_text_at(doc, block, heads)?;
-        let mut elements = Vec::new();
+        let mut elements = Elements::default();
         for item in doc.list_range_at(&text, .., heads) {
             let object = item.id();
             let piece = match item.value {
@@ -74,7 +116,7 @@ impl Replay {
                 }
                 value => Piece::Sign(value.into_value().as_str()?.to_owned()),
             };
-            elements.push(Element {
+            elements.left.push(Element {
                 id: op_id(&object)?,
                 piece,
                 gone: false,
@@ -100,7 +142,8 @@ impl Replay {
             };
             if let Key::Map(key) = &op.key
                 && let Some(at) = self.place(object, *near)
-                && let Piece::Paragraph(fields) = &mut self.elements[at].piece
+                && let Some(element) = self.elements.get_mut(at)
+                && let Piece::Paragraph(fields) = &mut element.piece
             {
                 match &op.action {
                     OpType::Put(value) => fields.insert(key.to_string(), value.clone()),
@@ -119,7 +162,8 @@ impl Replay {
             ElementId::Id(id) => Some(self.place(id, *near)?),
         };
         if !op.insert {
-            self.elements[place?].gone = matches!(op.action, OpType::Delete).then_some(true)?;
+            let element = self.elements.get_mut(place?)?;
+            element.gone = matches!(op.action, OpType::Delete).then_some(true)?;
             *near = place?;
             return Some(());
         }
@@ -146,7 +190,7 @@ impl Replay {
             if patch::object(&op.obj) != self.text {
                 continue;
             }
-            let here = self.elements[near].id.clone();
+            let here = self.elements.get(near)?.id.clone();
             match op.action {
                 OpType::MarkBegin(_) => marked.push(here),
                 OpType::MarkEnd(_) => written.push((marked.pop()?, here)),
@@ -202,7 +246,7 @@ impl Replay {
         for (from, to) in written {
             near = self.place(from, near).unwrap_or(near);
             let end = self.place(to, near).unwrap_or(near);
-            let gone = self.elements[near].gone && near == end;
+            let gone = near == end && self.elements.get(near).is_some_and(|here| here.gone);
             let (live, any) = above[near];
             let first = if gone { any } else { live };
             let inside = (near + 1..=end).filter(|&at| above[at].0 == Some(at));
@@ -214,7 +258,7 @@ impl Replay {
         }
         let owners = found
             .into_iter()
-            .filter_map(|at| match &self.elements[at].piece {
+            .filter_map(|at| match &self.elements.get(at)?.piece {
                 Piece::Paragraph(fields) => Some(ids(fields)),
                 _ => None,
             });
@@ -261,7 +305,7 @@ pub(crate) fn replayed(
         None if patch::made_by(&change, &text) => Replay {
             text,
             heads: deps,
-            elements: Vec::new(),
+            elements: Elements::default(),
         },
         None => Replay::start(doc, block, &deps)?,
     };

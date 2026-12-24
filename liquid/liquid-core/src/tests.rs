@@ -11,6 +11,19 @@ use crate::{Allows, Grant, MAX_GRANTS, RoleId, RoleSetup, Sensitive, Target, Tem
 mod page_edit;
 mod proposed;
 
+thread_local! {
+    static WORK: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+pub(crate) fn worked(steps: usize) {
+    WORK.set(WORK.get() + steps);
+}
+
+fn work_of<T>(run: impl FnOnce() -> T) -> (T, usize) {
+    WORK.set(0);
+    (run(), WORK.get())
+}
+
 fn apply<S: Store>(workspace: &mut Workspace<S>, mutation: Mutation) -> Result<Applied, Error> {
     workspace.apply(Request {
         actor: Actor::Person(PersonId::new("benni")),

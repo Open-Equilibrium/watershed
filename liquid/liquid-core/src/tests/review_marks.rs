@@ -3,12 +3,12 @@ use std::collections::HashSet;
 use super::wander::Wander;
 use super::*;
 use crate::database::{CELLS, ROWS};
-use crate::model::{self, BLOCK, BLOCKS, DELETED, PAGES, TABLE, VIEWS};
+use crate::model::{self, APP, BLOCK, BLOCKS, DELETED, PAGES, TABLE, VIEWS};
 use crate::review::CHANGES_COMPARED;
 use crate::review_text::{TEXTS_READ, Touched, read_twice};
 use crate::revision_changes::{object, paths};
 use crate::values::field_of;
-use crate::{FieldId, Paragraph, ReviewMarks, RowId};
+use crate::{FieldId, Paragraph, ReviewMarks, RowId, SectionEdit, TextMark};
 
 fn reviews(w: &mut Workspace<Flaky>) -> Result<Vec<Action>, Error> {
     let ids = w.store.review_ids()?;
@@ -64,6 +64,7 @@ fn computed(w: &mut Workspace<Flaky>, page: &PageId) -> Result<ReviewMarks, Erro
                         let shown = model::live(doc, VIEWS, view).and_then(|entry| {
                             model::string(doc, &entry, BLOCK)
                                 .or_else(|| model::string(doc, &entry, TABLE))
+                                .or_else(|| model::string(doc, &entry, APP))
                         });
                         if let Some(block) = shown
                             && seen.insert(("block", block.clone(), String::new(), String::new()))
@@ -180,8 +181,14 @@ fn a_page_with_many_changes_to_review_compares_only_the_new_ones() {
 
 fn told(touched: &[Touched]) -> Vec<impl PartialEq + std::fmt::Debug + use<>> {
     let side = |side: &Option<Paragraph>| {
-        side.as_ref()
-            .map(|one| (one.id.clone(), one.style, one.indent, one.text()))
+        let side = side.as_ref();
+        side.map(|one| {
+            let is_value = |mark: &&TextMark| matches!(mark, TextMark::Value { .. });
+            let runs = one.runs.iter();
+            let values = runs.flat_map(|run| run.marks.iter().filter(is_value));
+            let values: Vec<TextMark> = values.cloned().collect();
+            (one.id.clone(), one.style, one.indent, one.text(), values)
+        })
     };
     let told = touched.iter();
     told.map(|one| (side(&one.was), side(&one.now), one.under.clone()))
@@ -235,30 +242,39 @@ fn texts_carried_along_are_told_as_texts_read_at_every_change() {
     assert!(carried > 300 && read > 5, "{carried} {read}");
 }
 
+fn texted(count: usize) -> (Workspace<Flaky>, PageId, BlockId) {
+    let mut w = Workspace::create(PersonId::new("benni"), Flaky::default()).unwrap();
+    let (_, page) = new_page(&mut w);
+    let (block, _) = add_text(&mut w, &page, None, &"word ".repeat(count));
+    (w, page, block)
+}
+
 #[test]
-fn a_long_text_is_carried_along_in_time_that_grows_with_its_length() {
-    let time = |count: usize| {
-        let mut w = Workspace::create(PersonId::new("benni"), Flaky::default()).unwrap();
-        let (_, page) = new_page(&mut w);
-        let section = Mutation::AddSection {
+fn a_long_text_is_carried_along_in_steps_that_grow_with_its_length() {
+    let steps = |count: usize| {
+        let (mut w, page, block) = texted(count);
+        let paste = Mutation::EditSection {
             page: page.clone(),
-            after: None,
-            text: "word ".repeat(count),
-            id: None,
+            block,
+            edits: vec![SectionEdit::Splice {
+                at: 1,
+                delete: 0,
+                insert: "more ".repeat(count),
+            }],
         };
-        apply(&mut w, section).unwrap();
-        let hash = w.store.inner.history(None, 1).unwrap()[0].changes[0].1;
+        apply(&mut w, paste).unwrap();
+        let changes = w.store.inner.history(None, 2).unwrap();
         let document = Document::Page(page);
-        let runs = (0..3).map(|_| {
-            w.reviewed.texts.clear();
-            let mut replays = std::collections::HashMap::new();
-            let start = std::time::Instant::now();
-            let found = w.touched_text(&document, &hash, &mut replays).unwrap();
-            assert_eq!(found.unwrap().len(), 1);
-            start.elapsed()
-        });
-        runs.min().unwrap().as_secs_f64()
+        let mut replays = std::collections::HashMap::new();
+        let mut last = 0;
+        for change in changes.iter().rev() {
+            let hash = change.changes[0].1;
+            let (found, steps) = work_of(|| w.touched_text(&document, &hash, &mut replays));
+            assert_eq!(found.unwrap().unwrap().len(), 1);
+            last = steps;
+        }
+        last
     };
-    let (short, long) = (time(400), time(6_400));
-    assert!(long < short * 64., "{short} {long}");
+    let (short, long) = (steps(40), steps(400));
+    assert!(short > 200 && long < short * 11, "{short} {long}");
 }
