@@ -657,7 +657,9 @@ impl<S: Store> Workspace<S> {
                 tables.push(table.clone());
             }
             (
-                Mutation::AddDatabaseBlock { .. } | Mutation::DuplicateTable { .. },
+                Mutation::AddDatabaseBlock { .. }
+                | Mutation::PasteTable { .. }
+                | Mutation::DuplicateTable { .. },
                 Some(Created::Block { block: table, .. }),
             ) => {
                 tables.push(table.clone());
@@ -713,6 +715,25 @@ impl<S: Store> Workspace<S> {
                     set.iter()
                         .map(|(field, _)| (block.clone(), row.clone(), field.clone())),
                 );
+            }
+            (Mutation::ChangeTables { tables: changes }, _) => {
+                for change in changes {
+                    let table = &change.table;
+                    if change.fields.iter().any(|field| !field.added) {
+                        whole.insert(table.clone());
+                    }
+                    for row in &change.rows {
+                        rows.push((table.clone(), row.row.clone()));
+                        let set = row.cells.iter();
+                        cells.extend(
+                            set.map(|(field, _)| (table.clone(), row.row.clone(), field.clone())),
+                        );
+                    }
+                    for row in &change.removed {
+                        rows.push((table.clone(), row.clone()));
+                        named.push((table.clone(), row.clone()));
+                    }
+                }
             }
             (
                 Mutation::ChangeValues {

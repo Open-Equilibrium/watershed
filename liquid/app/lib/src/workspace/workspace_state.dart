@@ -32,6 +32,7 @@ import 'lookup.dart';
 import 'page_views.dart';
 import 'pending_setup.dart';
 import 'repository_rows.dart';
+import 'reread.dart';
 import 'row_agents.dart';
 import 'row_pages.dart';
 import 'source_files.dart';
@@ -443,29 +444,10 @@ abstract final class SourcePlatform() {
   };
 }
 
-class Reread(final Future<void> Function() _read) {
-  Future<void>? _reading;
-  bool _again = false;
-
-  Future<void> call() {
-    if (_reading case final reading?) {
-      _again = true;
-      return reading;
-    }
-    return _reading = _loop();
-  }
-
-  Future<void> _loop() async {
-    try {
-      do {
-        _again = false;
-        await _read();
-      } while (_again);
-    } finally {
-      _reading = null;
-    }
-  }
-}
+typedef WriteInTurn = Future<T> Function<T>(
+  Future<T> Function(LiquidWorkspace workspace) change,
+  BridgeApplied? Function(T done) applied,
+);
 
 class WorkspaceState(
   final LiquidWorkspace workspace, {
@@ -638,6 +620,12 @@ class WorkspaceState(
 
   final edits = ValueNotifier<int>(0);
 
+  final selectedCells = ValueNotifier<String?>(null);
+
+  void showSelected(String? cells) {
+    if (!_disposed) selectedCells.value = cells;
+  }
+
   Future<T> edited<T>(Future<T> change) async {
     final done = await change;
     if (!_disposed) edits.value++;
@@ -648,15 +636,49 @@ class WorkspaceState(
 
   Future<void> redo() => track(_revise(() => edited(workspace.redo()), 'redo'));
 
+  static const _quietly = Duration(milliseconds: 500);
+
+  final working = ValueNotifier<String?>(null);
+  var revising = false;
+  var revised = 0;
+
   Future<void> _revise(
     Future<BridgeLeft?> Function() revise,
     String what,
   ) async {
-    await settled;
+    if (revising) return;
+    revising = true;
     try {
-      tellLeft(await revise());
+      final doing = what == 'undo' ? 'Undoing…' : 'Redoing…';
+      await inTurn(doing, (_) => _revised(revise));
     } on Object catch (error) {
       report('Liquid did not $what this: $error');
+    } finally {
+      revising = false;
+    }
+  }
+
+  Future<void> undoInTurn() => _revised(workspace.undo);
+
+  Future<void> _revised(Future<BridgeLeft?> Function() revise) async {
+    try {
+      tellLeft(await revise());
+    } finally {
+      revised++;
+    }
+  }
+
+  Future<T> _slowly<T>(String text, Future<T> Function() work) async {
+    void say(String? text) {
+      if (!_disposed) working.value = text;
+    }
+
+    final slow = Timer(_quietly, () => say(text));
+    try {
+      return await work();
+    } finally {
+      slow.cancel();
+      say(null);
     }
   }
 
@@ -1348,6 +1370,7 @@ class WorkspaceState(
     String text, {
     VoidCallback? undo,
     VoidCallback? open,
+    String? openLabel,
   }) {
     if (_disposed) return;
     final sink = _sink;
@@ -1355,7 +1378,7 @@ class WorkspaceState(
       _queued.add((level, text));
       return;
     }
-    sink(level, text, undo: undo, open: open);
+    sink(level, text, undo: undo, open: open, openLabel: openLabel);
   }
 
   void report(String problem) => _notify(.error, problem);
@@ -1393,8 +1416,13 @@ class WorkspaceState(
     problem.value = read;
   }
 
-  Future<void> get settled =>
-      Future.wait([_applied, for (final queue in setups.values) queue.done]);
+  Future<void> _entering = Future.value();
+
+  Future<void> get settled => Future.wait([
+    _applied,
+    _entering,
+    for (final queue in setups.values) queue.done,
+  ]);
 
   Future<BridgeApplied> apply(
     BridgeMutation change, {
@@ -1440,6 +1468,41 @@ class WorkspaceState(
       chain?.refused = error;
       rethrow;
     }
+  }
+
+  Future<T> direct<T>(
+    Future<T> Function(LiquidWorkspace workspace) change,
+    BridgeApplied? Function(T done) applied,
+  ) {
+    final done = _applied.then((_) => _written(change, applied));
+    _applied = done.then<void>((_) {}, onError: (_) {});
+    return track(done);
+  }
+
+  Future<T> _written<T>(
+    Future<T> Function(LiquidWorkspace workspace) change,
+    BridgeApplied? Function(T done) applied,
+  ) async {
+    final done = await edited(change(workspace));
+    ran(applied(done)?.ran ?? const []);
+    return done;
+  }
+
+  Future<T> inTurn<T>(String text, Future<T> Function(WriteInTurn write) work) {
+    Future<T> enter() {
+      final done = _applied.then((_) => _slowly(text, () => work(_written)));
+      _applied = done.then<void>((_) {}, onError: (_) {});
+      return done;
+    }
+
+    final waited = [
+      for (final queue in setups.values)
+        if (queue.waiting > 0) queue.done,
+    ];
+    if (waited.isEmpty) return track(enter());
+    final done = Future.wait(waited).then((_) => enter());
+    _entering = done.then<void>((_) {}, onError: (_) {});
+    return track(done);
   }
 
   Future<OpenPage?> start({bool show = true}) async {
@@ -1694,8 +1757,12 @@ class WorkspaceState(
     return rowPages[page]?.title ?? '';
   }
 
-  void inform(String text, {VoidCallback? undo, VoidCallback? open}) =>
-      _notify(.info, text, undo: undo, open: open);
+  void inform(
+    String text, {
+    VoidCallback? undo,
+    VoidCallback? open,
+    String? openLabel,
+  }) => _notify(.info, text, undo: undo, open: open, openLabel: openLabel);
 
   String iconOf(String page) {
     for (final tree in _trees.values) {
@@ -1899,6 +1966,8 @@ class WorkspaceState(
     pageHistory.dispose();
     history.dispose();
     edits.dispose();
+    selectedCells.dispose();
+    working.dispose();
     reviews.dispose();
     named.dispose();
     folded.dispose();

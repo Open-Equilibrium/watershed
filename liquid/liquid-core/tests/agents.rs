@@ -1103,6 +1103,9 @@ fn every_change_of_a_row_page_needs_the_rights_of_its_table() {
         if ["SetTabLimit", "SetTabHidden"].contains(&name.as_str()) {
             given["value"] = json!("Empty");
         }
+        if name == "PasteTable" {
+            given["change"] = json!({"table": BlockId::new().unwrap()});
+        }
         if name == "DuplicatePage" {
             given["template"] = json!(false);
         }
