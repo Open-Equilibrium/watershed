@@ -67,6 +67,7 @@ BridgeStep _filled(CoreKit kit, BridgeStep step) => BridgeStep(
   template: step.template,
   area: step.area,
   parent: step.parent,
+  assign: step.assign,
   onlyIf: step.onlyIf,
 );
 
@@ -675,7 +676,7 @@ void main() {
         'only if 3: only if+ [Name, Date, Category, Amount, Paid]',
         'add action: action+ [set a field, add a row, assign to an agent, '
             'create a Page, show a notification]',
-        'runs as: Can edit [Can manage, <Can edit>, Can view]',
+        'runs as: Can edit [Can manage, <Can edit>, Can comment, Can view]',
       ],
     );
   });

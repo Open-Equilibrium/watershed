@@ -3,11 +3,13 @@ use std::cmp::Ordering;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
-use crate::database::{Database, Index, NumberStyle};
+use crate::database::{Database, Field, Index, NumberStyle};
 use crate::database_query::{self, Gone, QueryRow, fulfils, matches};
 use crate::joined::{self, Joined, JoinedTables, Member, Rank, table_column};
+use crate::row_move::{self, RowAt};
 use crate::{
-    BlockId, Cell, FieldId, FieldKind, Filter, Match, OptionId, Row, RowId, RowQuery, Sort,
+    BlockId, Cell, FieldId, FieldKind, Filter, Match, OptionId, Permission, Row, RowId, RowQuery,
+    Sort,
 };
 
 pub(crate) const HELD: usize = 4;
@@ -31,6 +33,7 @@ pub struct JoinedRows {
 
 #[derive(PartialEq, Eq)]
 pub(crate) struct Sources {
+    pub(crate) reader: Permission,
     pub(crate) title: String,
     pub(crate) stored: Option<Arc<Joined>>,
     pub(crate) members: Vec<Member>,
@@ -59,7 +62,7 @@ pub(crate) struct Asked {
     sorts: Vec<Sort>,
     search: Option<String>,
     groups: Vec<FieldId>,
-    this_row: Option<(BlockId, RowId)>,
+    this_row: Vec<RowAt>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -165,7 +168,7 @@ impl Plan {
         &self,
         query: &RowQuery,
         groups: &[&FieldId],
-        this_row: Option<(BlockId, RowId)>,
+        this_row: Vec<RowAt>,
     ) -> Asked {
         let query = query.clone();
         Asked {
@@ -205,20 +208,13 @@ impl Plan {
         })
     }
 
-    pub(crate) fn linked(&self, column: &FieldId) -> Vec<&BlockId> {
-        let mut targets: Vec<&BlockId> = Vec::new();
-        for member in self.members.iter().filter(|m| !m.withholds(column)) {
-            let native = member
-                .native(column)
-                .map(|native| member.database.field(native));
-            if let Some(Ok(field)) = native
-                && let Some(target) = &field.link
-                && !targets.contains(&target)
-            {
-                targets.push(target);
-            }
-        }
-        targets
+    pub(crate) fn linking(&self, column: &FieldId) -> Vec<(&BlockId, &Field)> {
+        let shown = self.members.iter().filter(|m| !m.withholds(column));
+        let linking = shown.filter_map(|member| {
+            let field = member.database.field(member.native(column)?).ok()?;
+            field.link.is_some().then_some((&member.id, field))
+        });
+        linking.collect()
     }
 
     pub(crate) fn currencies(&self, column: &FieldId) -> usize {
@@ -306,12 +302,7 @@ impl Source {
         }
     }
 
-    fn test<'a>(
-        &self,
-        filter: &Filter,
-        gone: &'a Gone,
-        this_row: Option<&(BlockId, RowId)>,
-    ) -> Test<'a> {
+    fn test<'a>(&self, filter: &Filter, gone: &'a Gone, this_row: &[RowAt]) -> Test<'a> {
         if self.withholds(&filter.field) {
             return Test::Always(false);
         }
@@ -323,11 +314,9 @@ impl Source {
         };
         let field = self.database.field(&native).ok();
         match &filter.matches {
-            Match::ThisRow => match this_row {
-                Some((table, row)) if field.is_some_and(|f| f.link.as_ref() == Some(table)) => {
-                    Test::Cell(native, Match::Is(Cell::Links(vec![row.clone()])), None)
-                }
-                _ => Test::Always(false),
+            Match::ThisRow => match field.and_then(|field| row_move::linking(field, this_row)) {
+                Some(linking) => Test::Cell(native, linking, None),
+                None => Test::Always(false),
             },
             found if field.is_some_and(|field| field.kind == FieldKind::Select) => {
                 let within = |value: Option<&OptionId>| -> HashSet<OptionId> {
@@ -398,7 +387,7 @@ impl Source {
         let tests: Vec<Test> = asked
             .filters
             .iter()
-            .map(|filter| self.test(filter, gone, asked.this_row.as_ref()))
+            .map(|filter| self.test(filter, gone, &asked.this_row))
             .collect();
         let withheld = asked.groups.iter().any(|group| self.withholds(group));
         if withheld || tests.iter().any(|test| matches!(test, Test::Always(false))) {

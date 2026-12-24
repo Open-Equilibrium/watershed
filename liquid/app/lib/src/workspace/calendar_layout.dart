@@ -13,6 +13,7 @@ import '../theme/tokens.g.dart';
 import 'agent_review.dart';
 import 'cell_values.dart';
 import 'card_layout.dart';
+import 'comments.dart' show CommentCount;
 import 'joined_data.dart';
 import 'new_row_entry.dart';
 import 'row_page_mark.dart';
@@ -227,6 +228,10 @@ class _CalendarLayoutState() extends CardLayoutState<CalendarLayout> {
               style: smallStyle(ws.text),
             ),
           ),
+          if (row.comments > 0) ...[
+            const SizedBox(width: WsMetrics.space1),
+            CommentCount(row.comments.toInt()),
+          ],
         ],
       ),
     );

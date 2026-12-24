@@ -146,7 +146,7 @@ fn changes_to_roles_assignments_and_protection_wait_for_an_agent() {
         },
     );
     assert_eq!(office.proposals().len(), 3);
-    assert_eq!(office.w.roles().unwrap().len(), 3);
+    assert_eq!(office.w.roles().unwrap().len(), 4);
     assert_eq!(
         office.w.agent_roles().unwrap(),
         [
@@ -776,7 +776,13 @@ fn protection_keeps_only_selected_writers_and_roles_in_use_cannot_be_removed() {
             table: table.clone(),
         })
         .unwrap();
-    assert_eq!(office.w.allows(&editor, &table).unwrap(), EDIT);
+    assert_eq!(
+        office.w.allows(&editor, &table).unwrap(),
+        Allows {
+            comment: true,
+            ..EDIT
+        }
+    );
     office
         .edit(SetRole {
             role: role.clone(),
@@ -944,6 +950,7 @@ fn every_change_of_a_row_page_needs_the_rights_of_its_table() {
         "date": null, "field": any, "total": null, "folded": [], "layout": "Table", "tile": null,
         "tabs": [], "table": other, "source": page, "template": page, "title": "T", "name": "N",
         "icon": "bug", "text": "text", "at": 0, "delete": 0, "insert": "x", "edits": [],
+        "comment": other, "resolved": true,
     });
     let more = json!({
         "language": "rust", "media_type": "image/png", "attachment": "0".repeat(64), "height": 200,

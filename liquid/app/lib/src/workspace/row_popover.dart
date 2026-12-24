@@ -11,6 +11,7 @@ import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'joined_data.dart';
+import 'move_rows.dart';
 import 'new_row_entry.dart';
 import 'row_delete.dart';
 import 'row_fields.dart';
@@ -158,6 +159,21 @@ class _RowPopoverState() extends State<RowPopover> {
                   ),
                   MoreMenu(
                     key: const Key('row popover actions'),
+                    plain: [
+                      (
+                        LucideIcons.arrowRightLeft,
+                        'Move to…',
+                        () {
+                          final page = Navigator.of(context).context;
+                          widget.onClose();
+                          unawaited(
+                            moveRows(page, _data.views.state, _data.block, [
+                              widget.row.id,
+                            ]),
+                          );
+                        },
+                      ),
+                    ],
                     items: [
                       (
                         LucideIcons.trash,
