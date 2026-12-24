@@ -105,7 +105,10 @@ pub(crate) fn most_fitting(orders: [Order; 2], fits: impl Fn(Order) -> usize) ->
 
 impl Orders {
     pub(crate) fn of(cells: &[&Given], region: &Region) -> Self {
-        let count = |read: &dyn Fn(&Given) -> bool| cells.iter().filter(|cell| read(cell)).count();
+        let foreign = cells.iter().filter(|cell| cell.own_number().is_none());
+        let foreign: Vec<&&Given> = foreign.collect();
+        let count =
+            |read: &dyn Fn(&Given) -> bool| foreign.iter().filter(|cell| read(cell)).count();
         Self {
             number: most_fitting(region.number_orders(), |order| {
                 count(&|cell| region.number(cell, order).is_some())
@@ -186,14 +189,11 @@ impl<S: Store> Workspace<S> {
         &mut self,
         (column, links): (&mut Column, &HashMap<BlockId, Names>),
         given: &Given,
-        own: Option<&OwnColumn>,
         orders: &Orders,
         region: &Region,
     ) -> Result<Fit, Error> {
         let field = &column.field;
-        if let Some(cell) = &given.own
-            && let Some(kept) = self.own_fits(field, cell, own)?
-        {
+        if let Some(kept) = self.own_fits(field, given)? {
             return Ok(Fit::Cell(kept));
         }
         let Some(text) = given.filled() else {
@@ -201,6 +201,7 @@ impl<S: Store> Workspace<S> {
         };
         Ok(match field.kind {
             FieldKind::Text => Fit::Cell(Cell::Text(given.text.clone())),
+            FieldKind::Number if given.own_number().is_some() => Fit::Not(Misfit::OtherCurrency),
             FieldKind::Number => match region.number(given, orders.number) {
                 None => Fit::Not(Misfit::NoNumber),
                 Some(read) if other_currency(&read.style, &field.format.style) => {
@@ -218,7 +219,8 @@ impl<S: Store> Workspace<S> {
             },
             FieldKind::Select => {
                 let several = field.several;
-                let names = match several && !column.known.contains_key(&text.to_lowercase()) {
+                let splits = several && given.own_number().is_none();
+                let names = match splits && !column.known.contains_key(&text.to_lowercase()) {
                     true => values::split_names(text),
                     false => vec![text.to_owned()],
                 };
@@ -242,7 +244,8 @@ impl<S: Store> Workspace<S> {
                 let Some(names) = field.link.as_ref().and_then(|table| links.get(table)) else {
                     return Ok(Fit::Not(Misfit::NoTable));
                 };
-                let whole = !field.several || !names.find(text).is_empty();
+                let splits = field.several && given.own_number().is_none();
+                let whole = !splits || !names.find(text).is_empty();
                 let asked = match whole {
                     true => vec![text.to_owned()],
                     false => values::split_names(text),
@@ -265,21 +268,16 @@ impl<S: Store> Workspace<S> {
         })
     }
 
-    pub(crate) fn own_fits(
-        &mut self,
-        field: &Field,
-        cell: &Cell,
-        own: Option<&OwnColumn>,
-    ) -> Result<Option<Cell>, Error> {
+    pub(crate) fn own_fits(&mut self, field: &Field, given: &Given) -> Result<Option<Cell>, Error> {
+        let Some(cell) = &given.own else {
+            return Ok(None);
+        };
         let known = |id: &OptionId| field.options.iter().any(|option| option.id == *id);
         let fits = match (field.kind, cell) {
             (FieldKind::Text, Cell::Text(_)) | (FieldKind::Checkbox, Cell::Checkbox(_)) => true,
             (FieldKind::Number, Cell::Number(number)) => {
-                let other = own.is_some_and(|own| {
-                    let styles = (&own.format.style, &field.format.style);
-                    matches!(styles, (NumberStyle::Currency(one), NumberStyle::Currency(other))
-                        if one != other)
-                });
+                let own = given.currency.clone().map(NumberStyle::Currency);
+                let other = own.is_some_and(|own| other_currency(&own, &field.format.style));
                 number.is_finite() && !other
             }
             (FieldKind::Date, Cell::Date(day)) => database::valid_date(day),
@@ -295,10 +293,9 @@ impl<S: Store> Workspace<S> {
                 held
             }
             (FieldKind::Link, Cell::Links(rows)) => {
-                let same = own.is_some_and(|own| own.link == field.link);
                 let count = values::count(cell);
                 let few = (field.several || count == 1) && count <= values::MAX_VALUES;
-                match field.link.as_ref().filter(|_| same && few) {
+                match field.link.as_ref().filter(|_| few) {
                     Some(target) => {
                         let index = self.table_index(target)?.1;
                         rows.iter().all(|row| index.positions.contains_key(row))

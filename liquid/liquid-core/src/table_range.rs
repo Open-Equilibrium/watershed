@@ -6,7 +6,7 @@ use crate::clipboard_cells::{Clipboard, one_change};
 use crate::store::Store;
 use crate::typed_text::serial;
 use crate::{
-    Actor, Applied, BlockId, Cell, Database, Dependent, Error, Field, FieldId, FieldKind,
+    Actor, Applied, BlockId, Cell, Database, Dependent, Error, Field, FieldId, FieldKind, Given,
     NumberFormat, Origin, Permission, Region, Row, RowChange, RowId, TableChange, Value, Workspace,
     database, database_query,
 };
@@ -76,6 +76,8 @@ pub(crate) struct OwnCell {
     pub(crate) text: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) cell: Option<Cell>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) currency: Option<String>,
 }
 
 pub(crate) fn writable(kind: FieldKind) -> bool {
@@ -301,6 +303,7 @@ impl<S: Store> Workspace<S> {
             let texts = columns.iter().map(|column| OwnCell {
                 text: column.name.clone(),
                 cell: None,
+                currency: None,
             });
             let row: Vec<OwnCell> = texts.collect();
             written.row(row.iter().map(|cell| (cell.text.as_str(), Exact::Text)));
@@ -309,24 +312,19 @@ impl<S: Store> Workspace<S> {
         for RangeRow { table, row } in range.distinct() {
             let Shown { database, rows } = &shown[*table];
             let mut cells = Vec::with_capacity(range.width());
-            let mut exact = Vec::with_capacity(range.width());
+            let mut texts = Vec::with_capacity(range.width());
             for id in &range.tables[*table].fields {
                 let field = id.as_ref().and_then(|id| database.field(id).ok());
-                let (text, value) = field.map_or_else(
-                    || (String::new(), Exact::Text),
-                    |field| told(field, &rows[row], region),
-                );
-                let cell = field.and_then(|field| rows[row].cell(&field.id));
-                cells.push(OwnCell {
-                    text,
-                    cell: cell
-                        .filter(|cell| !matches!(cell, Cell::Agent(_) | Cell::Id(_)))
-                        .cloned(),
-                });
-                exact.push(value);
+                let Some(field) = field else {
+                    cells.push(Given::default().into());
+                    texts.push((String::new(), Exact::Text));
+                    continue;
+                };
+                cells.push(own_given(field, &rows[row], region).into());
+                texts.push(told(field, &rows[row], region));
             }
-            let texts = cells.iter().map(|cell| cell.text.as_str());
-            written.row(texts.zip(exact));
+            let texts = texts.iter();
+            written.row(texts.map(|(text, exact)| (text.as_str(), *exact)));
             own.push(cells);
         }
         let own = OwnCells {
@@ -345,6 +343,33 @@ impl<S: Store> Workspace<S> {
 const HTML_HEAD: &str = "<html xmlns:x=\"urn:schemas-microsoft-com:office:excel\">\
     <head><meta charset=\"utf-8\"></head><body><table>";
 
+impl From<Given> for OwnCell {
+    fn from(given: Given) -> Self {
+        Self {
+            text: given.text,
+            cell: given.own,
+            currency: given.currency,
+        }
+    }
+}
+
+pub(crate) fn own_given(field: &Field, row: &Row, region: &Region) -> Given {
+    let cell = row.cell(&field.id);
+    let number = match (cell, row.computed(&field.id)) {
+        (Some(Cell::Number(number)), _) | (None, Some(Value::Number(number))) => Some(*number),
+        _ => None,
+    };
+    if let Some(number) = number {
+        return Given::number(number, &field.format, region);
+    }
+    let kept = cell.filter(|cell| !matches!(cell, Cell::Agent(_) | Cell::Id(_)));
+    Given {
+        own: kept.cloned(),
+        ..Given::text(told(field, row, region).0)
+    }
+}
+
+#[derive(Clone, Copy)]
 pub(crate) enum Exact {
     Text,
     Number(f64, &'static str),

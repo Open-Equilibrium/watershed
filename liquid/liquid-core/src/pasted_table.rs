@@ -5,7 +5,7 @@ use crate::database::MAX_FIELDS;
 use crate::paste_fit::{Column, Fit, Linked, Names, Orders};
 use crate::store::Store;
 use crate::table_paste::{FIRST_FIELD, field_change, looks_like_names, new_field, numbered_name};
-use crate::table_range::{OwnColumn, unique_name};
+use crate::table_range::unique_name;
 use crate::workspace::Written;
 use crate::{
     Actor, Applied, BlockId, Cell, Clipboard, Created, Error, FieldId, FieldKind, Given, Mutation,
@@ -78,7 +78,7 @@ impl<S: Store> Workspace<S> {
                 }
                 let mut column = Column::of(0, field, at > 0);
                 let place = (&mut column, &links);
-                if let Some(values) = self.whole_column(place, &cells, own, region)? {
+                if let Some(values) = self.whole_column(place, &cells, region)? {
                     whole = Some((column, values));
                     break;
                 }
@@ -112,13 +112,12 @@ impl<S: Store> Workspace<S> {
         &mut self,
         (column, links): (&mut Column, &HashMap<BlockId, Names>),
         cells: &[Given],
-        own: Option<&OwnColumn>,
         region: &Region,
     ) -> Result<Option<Vec<Cell>>, Error> {
         let orders = Orders::of(&cells.iter().collect::<Vec<_>>(), region);
         let mut values = Vec::with_capacity(cells.len());
         for given in cells {
-            let value = match self.fit((&mut *column, links), given, own, &orders, region)? {
+            let value = match self.fit((&mut *column, links), given, &orders, region)? {
                 Fit::Cell(cell) => Some(cell),
                 Fit::Rows(linked) => {
                     let found = linked.iter().map(|linked| match linked {

@@ -4,8 +4,9 @@ mod common;
 
 use common::*;
 use liquid_core::{
-    BlockId, Cell, CellRange, Error, FieldId, FieldKind, Fill, Filled, GroupUnit, Match, Mutation,
-    Origin, PasteReport, Pasted, RangeRow, RangeTable, Region, RowId, RowQuery, Sort,
+    BlockId, Cell, CellRange, Error, FieldId, FieldKind, Fill, Filled, GroupUnit, Match, Misfit,
+    Mutation, NumberFormat, NumberStyle, Origin, PasteReport, Pasted, RangeRow, RangeTable, Region,
+    RowId, RowQuery, Sort,
 };
 
 struct Sheet {
@@ -325,7 +326,8 @@ fn a_row_named_twice_is_filled_once_and_adds_no_other() {
         ..s.down(2)
     };
     let shown = s.w.fill_shown(&fill, &region(), 0, 500).unwrap();
-    assert_eq!(shown.len(), 2);
+    let shown = shown.into_iter().flatten().map(|it| it.unwrap().cell);
+    assert_eq!(shown.collect::<Vec<_>>(), numbers(&[3.0, 4.0]));
     let (_, report) = s.fill(&fill);
     assert_eq!((report.changed, report.added), (1, 1));
     assert_eq!(s.cells(), numbers(&[1.0, 2.0, 3.0, 4.0]));
@@ -362,4 +364,73 @@ fn a_far_step_reaches_a_number_that_still_fits() {
         panic!("a number")
     };
     assert!((third - 0.5e308).abs() < 1e294, "{third}");
+}
+
+fn currency(w: &mut Workspace, table: &BlockId, field: &FieldId, code: &str) {
+    let format = Mutation::SetFieldFormat {
+        block: table.clone(),
+        field: field.clone(),
+        format: NumberFormat {
+            style: NumberStyle::Currency(code.into()),
+            ..NumberFormat::default()
+        },
+    };
+    apply(w, format).unwrap();
+}
+
+#[test]
+fn values_filled_into_a_field_of_another_kind_keep_what_they_say_or_are_asked_about() {
+    let amounts = numbers(&[1.25, 3.456]);
+    let days = days(&["2026-04-01", "2026-04-02"]);
+    let text = |text: &str| Some(Cell::Text(text.into()));
+    let cases = [
+        (&amounts, false, FieldKind::Text, text("€5.662")),
+        (&amounts, true, FieldKind::Text, text("€1.25")),
+        (&amounts, false, FieldKind::Number, None),
+        (&amounts, true, FieldKind::Number, None),
+        (&days, false, FieldKind::Text, text("2026-04-03")),
+        (&days, true, FieldKind::Text, text("2026-04-01")),
+    ];
+    for (given, repeat, kind, wanted) in cases {
+        let from = match given[0] {
+            Cell::Date(_) => FieldKind::Date,
+            _ => FieldKind::Number,
+        };
+        let mut s = sheet(from, given, 0);
+        if from == FieldKind::Number {
+            currency(&mut s.w, &s.table, &s.field, "EUR");
+        }
+        let area = area(&mut s.w, "Sales");
+        let other = table_in_area(&mut s.w, &area, "Offers");
+        let there = field(&mut s.w, &other, "There", kind);
+        if kind == FieldKind::Number {
+            currency(&mut s.w, &other, &there, "USD");
+        }
+        let mut fill = s.down(2);
+        fill.repeat = repeat;
+        fill.onto = vec![RangeRow {
+            table: 1,
+            row: row(&mut s.w, &other),
+        }];
+        fill.from.tables.push(RangeTable {
+            table: other.clone(),
+            fields: vec![Some(there.clone())],
+        });
+        let told = format!("{given:?} {repeat} into {kind:?}");
+        let shown = s.w.fill_shown(&fill, &region(), 0, 9).unwrap().remove(0);
+        let shown = shown[0].clone().unwrap();
+        let filled = s.w.fill_cells(owner(), Origin::Ui, &fill, &region(), None);
+        match filled.unwrap().written {
+            Pasted::Asked { questions, .. } => {
+                assert_eq!(questions[0].problem, Misfit::OtherCurrency, "{told}");
+                assert_eq!((wanted, shown.cell), (None, Cell::Empty), "{told}");
+                assert_eq!([shown.text], questions[0].examples[..], "{told}");
+            }
+            Pasted::Written(_) => {
+                let rows = s.w.rows(&other, &all()).unwrap().rows;
+                assert_eq!(rows[0].cell(&there).cloned(), wanted, "{told}");
+                assert_eq!(Some(Cell::Text(shown.text)), wanted, "{told}");
+            }
+        }
+    }
 }

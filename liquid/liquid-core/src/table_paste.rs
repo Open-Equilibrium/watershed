@@ -394,7 +394,6 @@ impl<S: Store> Workspace<S> {
                     continue;
                 };
                 let given = source[at % width][row % height];
-                let own = own.get(at % width);
                 let link = plan.columns[column].field.link.clone();
                 if let Some(link) = link.filter(|link| !plan.links.contains_key(link)) {
                     let names = self.linked_names(&link)?;
@@ -402,7 +401,7 @@ impl<S: Store> Workspace<S> {
                 }
                 let orders = &orders[at % width];
                 let place = (&mut plan.columns[column], &plan.links);
-                let fit = self.fit(place, given, own, orders, region)?;
+                let fit = self.fit(place, given, orders, region)?;
                 if let (Fit::Not(Misfit::NoFile), Some(target)) = (&fit, &plan.targets[row]) {
                     let field = &plan.columns[column].field;
                     let held = shown[target.table].rows[&target.row].cell(&field.id);

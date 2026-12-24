@@ -117,6 +117,7 @@ pub(crate) fn copied(clipboard: &Clipboard) -> Result<Copied, Error> {
                 text: cell.text,
                 exact: None,
                 own: cell.cell,
+                currency: cell.currency,
             });
             sheet.row(cells.collect())?;
         }
@@ -325,8 +326,7 @@ impl Open<'_> {
         };
         Given {
             exact: exact(self.attributes, &text),
-            text,
-            own: None,
+            ..Given::text(text)
         }
     }
 }
@@ -340,9 +340,9 @@ struct Rows {
 
 impl Rows {
     fn covered(&mut self) {
+        let at = self.sheet.rows.len();
         if let Some(row) = &mut self.row {
-            while let Some(left) = self.below.get_mut(&row.len()).filter(|left| **left > 0) {
-                *left -= 1;
+            while self.below.get(&row.len()).is_some_and(|end| *end > at) {
                 row.push(Given::default());
             }
         }
@@ -366,8 +366,9 @@ impl Rows {
         row.push(open.cell());
         row.extend((1..columns).map(|_| Given::default()));
         if rows > 1 {
+            let end = self.sheet.rows.len() + rows;
             self.below
-                .extend((from..from + columns).map(|at| (at, rows - 1)));
+                .extend((from..from + columns).map(|at| (at, end)));
         }
         self.sheet.fits(from + columns)
     }

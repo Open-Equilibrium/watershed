@@ -73,6 +73,16 @@ fn cells_over_several_columns_and_rows_keep_the_others_in_their_place() {
 }
 
 #[test]
+fn a_cell_over_several_rows_ends_there_even_past_a_shorter_row() {
+    let page = "<table><tr><td>a</td><td rowspan=3>b</td></tr><tr></tr>\
+        <tr><td>c</td></tr><tr><td>d</td><td>e</td></tr></table>";
+    assert_eq!(
+        texts(&html(page)),
+        [["a", "b"], ["", ""], ["c", ""], ["d", "e"]]
+    );
+}
+
+#[test]
 fn exact_numbers_come_from_excel_and_sheets() {
     let page = "<table><tr><td x:num=\"0.0512\">5%</td><td x:num>415</td>\
         <td data-sheets-value='{\"1\":3,\"3\":46115}'>03/04/2026</td>\
@@ -106,6 +116,7 @@ fn liquids_own_cells_come_first_when_they_can_be_read() {
         text: "5".into(),
         exact: None,
         own: Some(Cell::Number(5.25)),
+        currency: None,
     };
     assert_eq!(read_cells(&clipboard).unwrap(), [[own]]);
     clipboard.own = Some("{\"rows\":3}".into());
@@ -204,9 +215,8 @@ fn a_line_over_the_limit_is_refused_before_all_of_it_is_read() {
     let (read, long) = time(&text(&tabs));
     assert_eq!(read, Err(Error::Limit(limit)));
     assert!(long < fair * 20, "{long:?} after {fair:?}");
+    let page = html(&format!("{tabs}<td>").repeat(4));
     let start = std::time::Instant::now();
-    assert!(!liquid_core::holds_cells(&html(
-        &format!("{tabs}<td>").repeat(4)
-    )));
+    assert!(!liquid_core::holds_cells(&page));
     assert!(start.elapsed() < fair * 20);
 }

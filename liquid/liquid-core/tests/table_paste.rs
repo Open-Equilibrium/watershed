@@ -1072,3 +1072,75 @@ fn the_only_field_of_an_empty_table_can_become_a_link_or_hold_files() {
         assert_eq!(row.cell(&s.fields[0]), Some(&cell));
     }
 }
+
+#[test]
+fn a_copied_amount_keeps_its_currency_and_all_its_decimals() {
+    let fields = ["EUR", "USD", "EUR again", "Plain", "Text"];
+    let mut s = sheet(
+        &fields.map(|name| match name {
+            "Text" => (name, FieldKind::Text),
+            _ => (name, FieldKind::Number),
+        }),
+        1,
+    );
+    for (at, code) in [(1, "EUR"), (2, "USD"), (3, "EUR")] {
+        let format = Mutation::SetFieldFormat {
+            block: s.table.clone(),
+            field: s.fields[at].clone(),
+            format: NumberFormat {
+                style: NumberStyle::Currency(code.into()),
+                ..NumberFormat::default()
+            },
+        };
+        apply(&mut s.w, format).unwrap();
+    }
+    s.set(0, 1, Cell::Number(3.456));
+    let mut range = s.target(0, 1).range;
+    range.tables[0].fields.truncate(1);
+    let copied = s.w.copy_cells(&range, None, &region()).unwrap();
+    let Pasted::Asked { questions, .. } = s.paste(s.target(0, 2), copied.clone(), None) else {
+        panic!("euros are no dollars")
+    };
+    assert_eq!(questions[0].problem, Misfit::OtherCurrency);
+    assert_eq!(questions[0].examples, ["€3.456"]);
+    for at in [3, 4, 5] {
+        let pasted = s.paste(s.target(0, at), copied.clone(), None);
+        assert!(matches!(pasted, Pasted::Written(_)), "{pasted:?}");
+    }
+    assert_eq!(
+        s.texts(),
+        [["", "3.456", "", "3.456", "3.456", "€3.456"].map(String::from)]
+    );
+}
+
+#[test]
+fn a_copied_number_with_a_decimal_comma_is_one_option() {
+    let mut s = sheet(
+        &[("Amount", FieldKind::Number), ("Tags", FieldKind::Select)],
+        1,
+    );
+    let several = Mutation::SetFieldSeveral {
+        block: s.table.clone(),
+        field: s.fields[2].clone(),
+        several: true,
+        rest: None,
+    };
+    apply(&mut s.w, several).unwrap();
+    s.set(0, 1, Cell::Number(3.46));
+    let german = Region {
+        decimal: ',',
+        group: '.',
+        ..region()
+    };
+    let mut range = s.target(0, 1).range;
+    range.tables[0].fields.truncate(1);
+    let paste = Paste {
+        clipboard: s.w.copy_cells(&range, None, &german).unwrap(),
+        target: s.target(0, 2),
+        region: german,
+        answers: None,
+    };
+    s.w.paste_cells(owner(), liquid_core::Origin::Ui, &paste)
+        .unwrap();
+    assert_eq!(s.texts(), [["", "3.46", "3,46"].map(String::from)]);
+}

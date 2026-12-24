@@ -197,6 +197,7 @@ fn the_exact_value_of_the_other_program_settles_what_reads_two_ways() {
         text: text.into(),
         exact: Some(exact),
         own: None,
+        currency: None,
     };
     let unsure = |cells: &[Given], region: &Region| {
         let found = find_kind(cells, region, &[]);
@@ -252,6 +253,7 @@ fn a_number_with_more_places_than_a_format_counts_is_text() {
             text,
             exact,
             own: None,
+            currency: None,
         };
         let percent = given(
             format!("{}%", long(places)),

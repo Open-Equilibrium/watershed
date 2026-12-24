@@ -67,6 +67,7 @@ pub struct Given {
     pub text: String,
     pub exact: Option<f64>,
     pub own: Option<Cell>,
+    pub currency: Option<String>,
 }
 
 impl Given {
@@ -74,6 +75,25 @@ impl Given {
         Self {
             text: text.into(),
             ..Self::default()
+        }
+    }
+
+    pub(crate) fn number(number: f64, format: &NumberFormat, region: &Region) -> Self {
+        Self {
+            text: region.shown(number, format),
+            exact: None,
+            own: number.is_finite().then_some(Cell::Number(number)),
+            currency: match &format.style {
+                NumberStyle::Currency(code) => Some(code.clone()),
+                _ => None,
+            },
+        }
+    }
+
+    pub(crate) fn own_number(&self) -> Option<f64> {
+        match self.own {
+            Some(Cell::Number(number)) if number.is_finite() => Some(number),
+            _ => None,
         }
     }
 
@@ -200,6 +220,48 @@ impl Region {
         };
         let text = text.replace('.', &self.decimal.to_string());
         if percent { format!("{text}%") } else { text }
+    }
+
+    pub(crate) fn shown(&self, number: f64, format: &NumberFormat) -> String {
+        let (sign, percent, least) = match &format.style {
+            NumberStyle::Plain => (String::new(), false, 0),
+            NumberStyle::Percent => (String::new(), true, 0),
+            NumberStyle::Currency(code) => (self.sign_of(code), false, 2),
+        };
+        let least = format.decimals.map_or(least, usize::from);
+        let digits = format!("{:.*e}", MAX_DIGITS - 1, number.abs());
+        let power = if percent { 2 } else { 0 };
+        let moved = digits.split_once('e').and_then(|(digits, at)| {
+            let at = at.parse::<i32>().ok()? + power;
+            format!("{digits}e{at}").parse::<f64>().ok()
+        });
+        let text = moved.unwrap_or(number).to_string();
+        let (whole, decimals) = text.split_once('.').unwrap_or((&text, ""));
+        let mut told = String::new();
+        if number < 0.0 {
+            told.push('-');
+        }
+        told.push_str(&sign);
+        for (at, digit) in whole.chars().enumerate() {
+            if format.thousands && at > 0 && (whole.len() - at).is_multiple_of(3) {
+                told.push(self.group);
+            }
+            told.push(digit);
+        }
+        if !decimals.is_empty() || least > 0 {
+            told.push(self.decimal);
+            told.push_str(&format!("{decimals:0<least$}"));
+        }
+        if percent {
+            told.push('%');
+        }
+        told
+    }
+
+    fn sign_of(&self, code: &str) -> String {
+        let mut signs = SYMBOLS.iter().map(|(sign, _)| *sign).chain(["$"]);
+        let sign = signs.find(|sign| self.currency(sign).as_deref() == Some(code));
+        sign.map_or_else(|| format!("{code} "), str::to_owned)
     }
 
     pub(crate) fn number(&self, given: &Given, order: Order) -> Option<TypedNumber> {

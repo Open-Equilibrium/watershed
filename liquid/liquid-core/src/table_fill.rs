@@ -4,7 +4,7 @@ use crate::clipboard_cells::{Copied, one_change};
 use crate::database::valid_date;
 use crate::database_query::{civil, civil_from_days, days_from_civil};
 use crate::store::Store;
-use crate::table_range::{OwnColumn, Shown, told, writable};
+use crate::table_range::{OwnColumn, Shown, own_given, writable};
 use crate::{
     Actor, Answers, Cell, CellRange, Error, Field, FieldId, FieldKind, Given, Origin, PasteTarget,
     Pasted, RangeRow, RangeTable, Region, Workspace,
@@ -176,14 +176,16 @@ impl Series {
 }
 
 impl Source {
-    fn given(&self, place: i64, repeat: bool) -> Given {
-        if let Some(cell) = self.series.at(place).filter(|_| !repeat) {
-            return Given {
-                own: Some(cell),
-                ..Given::default()
-            };
+    fn given(&self, place: i64, repeat: bool, region: &Region) -> Given {
+        match self.series.at(place).filter(|_| !repeat) {
+            Some(Cell::Number(number)) => Given::number(number, &self.column.format, region),
+            Some(Cell::Date(day)) => Given {
+                own: Some(Cell::Date(day.clone())),
+                ..Given::text(day)
+            },
+            Some(_) => Given::default(),
+            None => self.cells[place.rem_euclid(self.cells.len() as i64) as usize].clone(),
         }
-        self.cells[place.rem_euclid(self.cells.len() as i64) as usize].clone()
     }
 }
 
@@ -229,7 +231,10 @@ impl<S: Store> Workspace<S> {
         let first = fill.place(0);
         let step = if fill.up { -1 } else { 1 };
         let places = (0..count as i64).map(|at| first + step * at);
-        let given = |place| sources.iter().map(move |it| it.given(place, fill.repeat));
+        let given = |place| {
+            let sources = sources.iter();
+            sources.map(move |it| it.given(place, fill.repeat, region))
+        };
         let copied = Copied {
             rows: places.map(|place| given(place).collect()).collect(),
             columns: sources.iter().map(|it| it.column.clone()).collect(),
@@ -266,30 +271,37 @@ impl<S: Store> Workspace<S> {
         let sources = self.fill_sources(fill, region)?;
         let first = fill.place(0);
         let step = if fill.up { -1 } else { 1 };
-        let mut writes: Vec<Vec<bool>> = Vec::with_capacity(fill.from.tables.len());
+        let mut writes: Vec<Vec<Option<Field>>> = Vec::with_capacity(fill.from.tables.len());
         for RangeTable { table, fields } in &fill.from.tables {
             let database = self.database(table)?.ok_or(Error::NotFound)?;
             let write = |id: &Option<FieldId>| {
                 let field = id.as_ref().and_then(|id| database.field(id).ok());
-                field.is_some_and(|field| writable(field.kind))
+                field.filter(|field| writable(field.kind)).cloned()
             };
             writes.push(fields.iter().map(write).collect());
         }
         let onto = fill.distinct();
-        let row = |at: usize| {
+        let mut shown = Vec::with_capacity(end.saturating_sub(start));
+        for at in start..end {
             let place = first + step * at as i64;
-            let writes = writes.get(onto.get(at).map_or(0, |row| row.table))?;
-            let shown = sources.iter().zip(writes).map(|(source, write)| {
-                let given = source.given(place, fill.repeat);
-                write.then(|| FilledCell {
+            let table = onto.get(at).map_or(0, |row| row.table);
+            let writes = writes.get(table).ok_or(Error::OutOfRange)?;
+            let mut row = Vec::with_capacity(sources.len());
+            for (source, field) in sources.iter().zip(writes) {
+                let Some(field) = field else {
+                    row.push(None);
+                    continue;
+                };
+                let given = source.given(place, fill.repeat, region);
+                let cell = self.own_fits(field, &given)?;
+                row.push(Some(FilledCell {
                     text: given.text,
-                    cell: given.own.unwrap_or(Cell::Empty),
-                })
-            });
-            Some(shown.collect())
-        };
-        let shown: Option<Vec<_>> = (start..end).map(row).collect();
-        shown.ok_or(Error::OutOfRange)
+                    cell: cell.unwrap_or(Cell::Empty),
+                }));
+            }
+            shown.push(row);
+        }
+        Ok(shown)
     }
 
     fn fill_sources(&mut self, fill: &Fill, region: &Region) -> Result<Vec<Source>, Error> {
@@ -309,20 +321,17 @@ impl<S: Store> Workspace<S> {
                 let Some(field) = field(*table) else {
                     return Given::default();
                 };
-                let row = &shown[*table].rows[row];
-                let alike = field.kind == column.kind
-                    && field.link == column.link
-                    && field.format == column.format;
-                Given {
-                    text: told(field, row, region).0,
-                    exact: None,
-                    own: row.cell(&field.id).filter(|_| alike).cloned(),
-                }
+                own_given(field, &shown[*table].rows[row], region)
             });
             let cells: Vec<Given> = cells.collect();
+            let alike = rows.iter().all(|row| {
+                field(row.table).is_some_and(|field| {
+                    field.kind == column.kind && field.format.style == column.format.style
+                })
+            });
             Source {
                 series: match column.kind {
-                    FieldKind::Number | FieldKind::Date => Series::of(&cells),
+                    FieldKind::Number | FieldKind::Date if alike => Series::of(&cells),
                     _ => Series::Repeat,
                 },
                 column,
