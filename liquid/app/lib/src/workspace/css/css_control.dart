@@ -71,11 +71,9 @@ Json controlStyle(Box box, Control control) => {
     'height': _listHeight(box),
   if (control != .bar && !box.isPart) 'shrinks': true,
   if (control != .bar && control != .push && !box.isPart) 'squeezes': true,
-  if (switch (control) {
-    .push => !_aside.contains(box.style.display),
-    .text || .menu || .moment || .range => true,
-    _ => false,
-  })
+  if (control == .push && !_aside.contains(box.style.display))
+    'centers': 'safe',
+  if (const <Control>{.text, .menu, .moment, .range}.contains(control))
     'centers': true,
 };
 
