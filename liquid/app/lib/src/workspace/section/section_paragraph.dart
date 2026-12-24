@@ -16,8 +16,7 @@ import '../inline_math.dart';
 import 'section_links.dart';
 import 'section_model.dart';
 
-const notComputed =
-    'Not computed yet: Liquid cannot read the file of a Source it uses.';
+const notComputed = 'Not computed yet: Liquid cannot read a Source it uses.';
 
 const delimiters = {
   BridgeMarkKind.bold: '**',

@@ -136,8 +136,7 @@ void main() {
     value(sum);
     await tester.pumpAndSettle();
     expectOne(inText('–'));
-    const why =
-        'Not computed yet: Liquid cannot read the file of a Source it uses.';
+    const why = 'Not computed yet: Liquid cannot read a Source it uses.';
     expectOne(find.byTooltip(why));
     expect(find.bySemanticsLabel(RegExp(why)), findsWidgets);
 
@@ -161,5 +160,75 @@ void main() {
     await tester.pumpAndSettle();
     expect(inText('970'), findsNWidgets(2));
     semantics.dispose();
+  });
+
+  testWidgets('a file is found again when its folder comes back', (
+    tester,
+  ) async {
+    await kit.show(tester, []);
+    final path = kit.core.path('bank.csv');
+    final source = kit.core.addSource('bank.csv', utf8.encode('${spent}900\n'));
+    final amount = kit.core
+        .now((bridge) => bridge.sourceFile(sourceId: source, inside: ''))
+        .columns
+        .last
+        .id;
+    final folder = File(path).parent;
+    final above = folder.parent.path;
+    final away = folder.renameSync('$above/away');
+    value('SUM({$source.$amount})');
+    await tester.pumpAndSettle();
+    Finder shown(String text) =>
+        inside(find.byType(SectionBlock), find.text(text));
+    expectOne(shown('–'));
+    expect(folders.keys, [above]);
+
+    Future<void> happensAbove(String path) async {
+      folders[above]!.add(path);
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pumpAndSettle();
+    }
+
+    await happensAbove('$above/other');
+    expect(folders.keys, [above]);
+    away.renameSync(folder.path);
+    await happensAbove(folder.path);
+    expect(folders.keys, [folder.path]);
+    expectOne(shown('900'));
+
+    folder.renameSync(away.path);
+    unawaited(folders[folder.path]!.close());
+    await tester.pumpAndSettle();
+    expect(folders.keys, [above]);
+    kit.core.file('bank.csv', utf8.encode('${spent}950\n'));
+    await happensAbove(folder.path);
+    expect(folders.keys, [folder.path]);
+    expectOne(shown('950'));
+  });
+
+  testWidgets('a Source stays found when what reads it fails', (tester) async {
+    await kit.show(tester, []);
+    final source = kit.core.addSource('bank.csv', utf8.encode('${spent}900\n'));
+    final other = kit.core.file('other.csv', utf8.encode('${spent}50\n'));
+    final pick = SourcePlatform.pick;
+    addTearDown(() => SourcePlatform.pick = pick);
+    SourcePlatform.pick = ({multiple = false}) async => [other];
+    final located = <String>[];
+    final heard = kit.workspace.located.listen(located.add);
+    addTearDown(heard.cancel);
+    final told = <String>[];
+    kit.workspace.notify = (_, text, {undo, open, openLabel}) => told.add(text);
+    kit.core.failures['source_changed'] = 'disk full';
+    await kit.workspace.locateSource(source, folder: false);
+    await tester.pumpAndSettle();
+    expect(told, [
+      'Liquid uses this file now, but did not compute again what reads it: '
+          'disk full',
+    ]);
+    expect(located, [source]);
+    expect(
+      kit.core.now((bridge) => bridge.sourcePath(sourceId: source)),
+      other,
+    );
   });
 }

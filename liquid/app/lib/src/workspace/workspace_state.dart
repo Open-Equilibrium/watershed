@@ -1142,7 +1142,15 @@ class WorkspaceState(
       unawaited(sourceFiles.find(source));
       _located.add(source);
     } on Object catch (error) {
-      report('Liquid did not use this file: $error');
+      return report('Liquid did not use this file: $error');
+    }
+    try {
+      await workspace.sourceChanged(sourceId: source);
+    } on Object catch (error) {
+      report(
+        'Liquid uses this file now, but did not compute again what reads it: '
+        '$error',
+      );
     }
   }
 
