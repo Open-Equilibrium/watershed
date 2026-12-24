@@ -7,9 +7,10 @@ use std::collections::{BTreeMap, BTreeSet, HashSet};
 use common::*;
 use liquid_core::{
     Action, ActionId, Actor, AppCall, AppRuntime, Applied, AreaId, BlockId, BlockKind, Cell,
-    ChartSource, ChartValue, Created, Document, EntryQuery, Error, FieldId, FieldKind, Found, Left,
-    LineSetup, LineStyle, MemoryStore, Mutation, Operation, Origin, PageId, Permission, Place,
-    Purge, Request, RowId, SectionEdit, SourceId, Store, Template, TextMark, Used, ViewId,
+    ChartSource, ChartValue, CommentId, Created, Document, EntryQuery, Error, FieldId, FieldKind,
+    Found, Left, LineSetup, LineStyle, MemoryStore, Mutation, Operation, Origin, PageId,
+    Permission, Place, Purge, Request, RowId, SectionEdit, SourceId, Store, Template, TextMark,
+    Used, ViewId,
 };
 use serde_json::json;
 
@@ -63,6 +64,9 @@ enum Key {
     Source(String),
     Placed(String),
     App(String),
+    Comment(String, String),
+    Said(String, String),
+    Closed(String, String),
 }
 
 impl Key {
@@ -78,11 +82,16 @@ impl Key {
                 | Self::Row(..)
                 | Self::Source(_)
                 | Self::App(_)
+                | Self::Comment(..)
         )
     }
 
     fn merges(&self) -> bool {
         matches!(self, Self::Word(..) | Self::Value(..))
+    }
+
+    fn comments(&self) -> bool {
+        matches!(self, Self::Comment(..) | Self::Said(..) | Self::Closed(..))
     }
 
     fn named(&self) -> Vec<&String> {
@@ -105,6 +114,9 @@ impl Key {
             }
             Self::Cell(table, row, field) => vec![table, row, field],
             Self::Line(page, _, line) => vec![page, line],
+            Self::Comment(page, id) | Self::Said(page, id) | Self::Closed(page, id) => {
+                vec![page, id]
+            }
         }
     }
 }
@@ -171,6 +183,7 @@ struct Known {
     within: BTreeMap<String, String>,
     table_names: BTreeSet<String>,
     order: BTreeMap<Key, usize>,
+    said: BTreeMap<String, (Actor, Option<String>)>,
     placed: BTreeMap<String, Vec<String>>,
 }
 
@@ -241,6 +254,13 @@ fn typed(operation: &Operation) -> Option<String> {
 }
 
 impl Known {
+    fn page(&self, page: &str) -> Key {
+        match self.row_pages.get(page) {
+            Some((table, row)) => Key::Row(table.to_string(), row.to_string()),
+            None => Key::Page(page.into()),
+        }
+    }
+
     fn holders(&self, key: &Key) -> Vec<Key> {
         match key {
             Key::Page(id) | Key::Table(id) | Key::Source(id) => {
@@ -248,6 +268,14 @@ impl Known {
             }
             Key::Title(page) | Key::Under(page) => vec![Key::Page(page.clone())],
             Key::View(page, _) => vec![self.page(page)],
+            Key::Comment(page, comment) => {
+                let top = self.said[comment].1.iter();
+                let top = top.map(|top| Key::Comment(page.clone(), top.clone()));
+                top.chain([self.page(page)]).collect()
+            }
+            Key::Said(page, comment) | Key::Closed(page, comment) => {
+                vec![Key::Comment(page.clone(), comment.clone())]
+            }
             Key::Word(page, view, _)
             | Key::Value(page, view, _)
             | Key::Chart(page, view)
@@ -262,13 +290,6 @@ impl Known {
             ],
             Key::Placed(source) => vec![Key::Source(source.clone())],
             Key::Area(_) | Key::App(_) => Vec::new(),
-        }
-    }
-
-    fn page(&self, page: &String) -> Key {
-        match self.row_pages.get(page) {
-            Some((table, row)) => Key::Row(table.to_string(), row.to_string()),
-            None => Key::Page(page.clone()),
         }
     }
 
@@ -305,6 +326,9 @@ impl Known {
             | Key::Setup(table, _)
             | Key::Row(table, _)
             | Key::Cell(table, ..) => format!("table/{table}"),
+            Key::Comment(page, _) | Key::Said(page, _) | Key::Closed(page, _) => {
+                format!("comments/{page}")
+            }
         }
     }
 }
@@ -339,6 +363,8 @@ fn may_change(what: &str, key: &Key) -> bool {
         Key::Chart(..) => what == "set chart",
         Key::Line(..) => ["set line", "remove line"].contains(&what),
         Key::Word(..) => what == "delete word",
+        Key::Said(..) => what == "edit comment",
+        Key::Closed(..) => what == "resolve comment",
         _ => false,
     }
 }
@@ -533,10 +559,11 @@ impl Model {
                     }
                 }
                 let page = self.w.row_page(&table.id, &row.id).unwrap();
+                assert_eq!(row.comments, self.w.open_comments(&page).unwrap());
                 if self.known.row_pages.contains_key(page.as_str()) {
                     pages.push(page);
                 } else {
-                    assert!(!row.page);
+                    assert!(!row.page && row.comments == 0);
                 }
             }
         }
@@ -549,7 +576,36 @@ impl Model {
             let views = views.map(|view| view.id.to_string()).collect();
             self.known.placed.insert(page.to_string(), views);
             seen.extend(observe_page(&mut self.w, &page));
+            seen.extend(self.observe_comments(&page));
         }
+        seen
+    }
+
+    fn observe_comments(&mut self, page: &PageId) -> Seen {
+        let mut seen = Seen::new();
+        let (on, mut open) = (page.to_string(), 0);
+        let mut resolved = false;
+        for comment in self.w.comments(page).unwrap() {
+            let id = comment.id.to_string();
+            let top = comment.answers.map(|top| top.to_string());
+            let known = (comment.author, top.clone());
+            assert_eq!(
+                self.known.said.entry(id.clone()).or_insert(known.clone()),
+                &known
+            );
+            if top.is_none() {
+                resolved = comment.resolved;
+            }
+            assert_eq!(comment.resolved, resolved, "an answer apart from its top");
+            if comment.resolved && top.is_none() {
+                seen.insert(Key::Closed(on.clone(), id.clone()), String::new());
+            }
+            let said = format!("{} {}", comment.text, comment.edited);
+            seen.insert(Key::Said(on.clone(), id.clone()), said);
+            seen.insert(Key::Comment(on.clone(), id), String::new());
+            open += usize::from(!comment.resolved);
+        }
+        assert_eq!(self.w.open_comments(page).unwrap(), open);
         seen
     }
 
@@ -648,11 +704,51 @@ impl Model {
             origin: if agent { Origin::Cli } else { Origin::Ui },
             mutation,
         };
+        let ended = self.ended(&request.mutation);
         let (named, target) = (format!("{:?}", request.mutation), target(&request.mutation));
         let applied = self.w.apply(request).unwrap();
         let gone = target.map(|target| self.without(&target));
-        self.absorb(what, (&named, gone), &applied);
+        self.absorb(what, (&named, gone, ended), &applied);
         applied
+    }
+
+    fn ended(&self, mutation: &Mutation) -> BTreeSet<Key> {
+        let closed = |page: &PageId, comment: &CommentId| {
+            let id = comment.to_string();
+            let top = self.known.said[&id].1.clone();
+            Key::Closed(page.to_string(), top.unwrap_or(id))
+        };
+        match mutation {
+            Mutation::ResolveComment {
+                page,
+                comment,
+                resolved: false,
+            } => BTreeSet::from([closed(page, comment)]),
+            Mutation::AddComment {
+                page,
+                answers: Some(comment),
+                ..
+            } => BTreeSet::from([closed(page, comment)]),
+            Mutation::DeleteComment { page, comment } => {
+                let (page, comment) = (page.to_string(), comment.to_string());
+                let below = |(_, (_, top)): &(&String, &(Actor, Option<String>))| {
+                    top.as_ref() == Some(&comment)
+                };
+                let below = self.known.said.iter().filter(below).map(|(id, _)| id);
+                below
+                    .chain([&comment])
+                    .flat_map(|id| {
+                        let (page, id) = (page.clone(), id.clone());
+                        [
+                            Key::Comment(page.clone(), id.clone()),
+                            Key::Said(page.clone(), id.clone()),
+                            Key::Closed(page, id),
+                        ]
+                    })
+                    .collect()
+            }
+            _ => BTreeSet::new(),
+        }
     }
 
     fn join(&self, state: &mut State, (upper, lower): (&str, &Key)) {
@@ -717,7 +813,12 @@ impl Model {
         state
     }
 
-    fn absorb(&mut self, what: &'static str, on: (&str, Option<State>), applied: &Applied) {
+    fn absorb(
+        &mut self,
+        what: &'static str,
+        on: (&str, Option<State>, BTreeSet<Key>),
+        applied: &Applied,
+    ) {
         match &applied.created {
             Some(Created::Area(area)) => self.known.areas.push(area.clone()),
             Some(Created::Page(page)) => self.known.pages.push(page.clone()),
@@ -728,19 +829,21 @@ impl Model {
         let seen = self.observe();
         let state = self.absorbed(&seen);
         let delta = differences(&self.state, &state);
-        let (named, gone) = on;
+        let (named, gone, ended) = on;
         if let Some(gone) = &gone {
             assert_same(&self.seen(gone), &seen);
         }
-        for (key, before, _) in delta.iter().filter(|_| gone.is_none()) {
+        for (key, before, after) in delta.iter().filter(|_| gone.is_none()) {
             let named = key
                 .named()
                 .into_iter()
                 .all(|id| named.contains(id.as_str()));
-            assert!(
-                before.is_none() || may_change(what, key) && named,
-                "{what} changed {key:?}"
-            );
+            let lost = after.as_ref().is_none_or(|held| held.gone);
+            let meant = match lost && key.comments() {
+                true => ended.contains(key),
+                false => may_change(what, key) && named,
+            };
+            assert!(before.is_none() || meant, "{what} changed {key:?}");
         }
         assert_eq!(applied.left, Left::default());
         let action = self.newest();
@@ -1957,7 +2060,7 @@ impl Model {
             .w
             .add_source(&owner(), &area, parent.as_ref(), path)
             .unwrap();
-        self.absorb("add source", ("", None), &applied);
+        self.absorb("add source", ("", None, BTreeSet::new()), &applied);
         let source = self.known.sources.last().unwrap().to_string();
         self.tokens.last_mut().unwrap().1 = source;
     }
@@ -1982,7 +2085,8 @@ impl Model {
             let run = self
                 .w
                 .run_action(&page, &app, &call, "add", json!({"name": name}));
-            self.absorb("run app", ("", None), &run.unwrap().applied.unwrap());
+            let applied = run.unwrap().applied.unwrap();
+            self.absorb("run app", ("", None, BTreeSet::new()), &applied);
             return;
         }
         let pages = self.pages();
@@ -2015,6 +2119,89 @@ impl Model {
         let owned = owned.iter().map(ToString::to_string).collect();
         self.known.owned.insert(block.to_string(), owned);
         self.known.apps.push(block);
+    }
+
+    fn write_comment(&mut self) {
+        let by = self.writer();
+        let comments = self.state.keys();
+        let comments = comments.filter(|key| matches!(key, Key::Comment(..)));
+        let comments = self.living(comments.cloned());
+        let choice = self.dice.below(8);
+        let Some(Key::Comment(on, id)) = self.dice.pick(&comments).filter(|_| choice > 2) else {
+            let (pages, rows) = (self.pages(), self.rows());
+            let page = match self.dice.pick(&rows) {
+                Some((table, row)) if choice > 0 => {
+                    let page = self.w.row_page(&table, &row).unwrap();
+                    self.known.row_pages.insert(page.to_string(), (table, row));
+                    Some(page)
+                }
+                _ => self.dice.pick(&pages),
+            };
+            if let Some(page) = page {
+                self.comment(&by, page, None);
+            }
+            return;
+        };
+        let page = PageId::parse(&on).unwrap();
+        let comment = CommentId::parse(&id).unwrap();
+        let (author, top) = self.known.said[&id].clone();
+        match choice {
+            3 | 4 => self.comment(&by, page, Some(comment)),
+            5 if author == owner() => {
+                let text = self.token(page.as_str());
+                let edit = Mutation::EditComment {
+                    page,
+                    comment,
+                    text,
+                };
+                self.act("edit comment", &owner(), edit);
+            }
+            5 | 6 => {
+                let closed = Key::Closed(on, top.unwrap_or(id));
+                let resolved = !self.visible(&self.state, &closed);
+                let (what, by) = match resolved {
+                    true => ("resolve comment", by),
+                    false => ("reopen comment", by),
+                };
+                let resolve = Mutation::ResolveComment {
+                    page,
+                    comment,
+                    resolved,
+                };
+                self.act(what, &by, resolve);
+            }
+            _ => {
+                let delete = Mutation::DeleteComment { page, comment };
+                self.act("delete comment", &owner(), delete);
+            }
+        }
+    }
+
+    fn comment(&mut self, by: &Actor, page: PageId, answers: Option<CommentId>) {
+        let text = self.token(page.as_str());
+        let what = if answers.is_some() {
+            "answer comment"
+        } else {
+            "add comment"
+        };
+        let add = Mutation::AddComment {
+            page,
+            text,
+            answers,
+            id: None,
+        };
+        self.act(what, by, add);
+    }
+
+    fn commented(&self) -> Vec<PageId> {
+        let on = |key: &Key| match key {
+            Key::Comment(page, _) if self.visible(&self.state, &self.known.page(page)) => {
+                PageId::parse(page)
+            }
+            _ => None,
+        };
+        let pages: BTreeSet<PageId> = self.state.keys().filter_map(on).collect();
+        pages.into_iter().collect()
     }
 
     fn keep(&mut self) {
@@ -2199,7 +2386,11 @@ impl Model {
             .collect();
         let deleted = self.aged(deleted.into_iter());
         let target = if self.dice.below(3) == 0 {
-            let pages = self.any_pages().into_iter().map(Purge::Page);
+            let mut pages = self.any_pages();
+            let commented = self.commented().into_iter();
+            let more: Vec<PageId> = commented.filter(|page| !pages.contains(page)).collect();
+            pages.extend(more);
+            let pages = pages.into_iter().map(Purge::Page);
             let tables = self.tables().into_iter().map(Purge::Table);
             let all: Vec<Purge> = pages.chain(tables).collect();
             self.dice.pick(&all)
@@ -2270,12 +2461,14 @@ impl Model {
         let at = self.acts.len();
         let mut gone: BTreeSet<String> = sources.iter().map(|id| format!("source/{id}")).collect();
         gone.extend(row_pages.iter().map(|page| format!("page/{page}")));
+        gone.extend(row_pages.iter().map(|page| format!("comments/{page}")));
         gone.extend(tables.iter().map(|table| format!("table/{table}")));
         let mut anywhere: Vec<String> = sources.clone();
         let mut named: Vec<String> = row_pages.clone();
         match &target {
             Purge::Page(_) => {
                 gone.insert(format!("page/{id}"));
+                gone.insert(format!("comments/{id}"));
                 named.push(id.clone());
             }
             Purge::Table(_) if removed => anywhere.push(id.clone()),
@@ -2327,6 +2520,8 @@ impl Model {
             .collect();
         let row_page = |page: &String| Document::Page(PageId::parse(page).unwrap());
         documents.extend(row_pages.iter().map(row_page));
+        let comments = |page: &String| Document::Comments(PageId::parse(page).unwrap());
+        documents.extend(row_pages.iter().map(comments));
         self.purged.extend(sources.iter().cloned().map(Key::Source));
         if removed {
             lost.insert(id.clone());
@@ -2341,6 +2536,7 @@ impl Model {
                 Purge::Page(page) => {
                     self.purged.insert(Key::Page(id.clone()));
                     documents.push(Document::Page(page.clone()));
+                    documents.push(Document::Comments(page.clone()));
                 }
                 Purge::App(app) => {
                     self.purged.insert(Key::App(id.clone()));
@@ -2447,6 +2643,7 @@ impl Model {
                 Found::Text,
                 Found::Source,
                 Found::Row,
+                Found::Comment,
             ] {
                 assert!(
                     self.w.search(token, found, 5).unwrap().is_empty(),
@@ -2499,6 +2696,7 @@ impl Model {
             .filter(|(at, act)| {
                 !act.own
                     && act.kind == Kind::Made
+                    && !act.documents.iter().any(|on| on.starts_with("comments/"))
                     && !act.stripped
                     && !act.kept
                     && !undone.contains(at)
@@ -2642,6 +2840,14 @@ impl Model {
             assert_eq!(hits.len(), 1, "{word} on {page}");
             assert_eq!(hits[0].page.as_ref().unwrap().as_str(), page);
         }
+        for (key, said) in self.seen(&self.state) {
+            if let Key::Said(page, _) = key {
+                let word = said.split(' ').next().unwrap();
+                let hits = self.w.search(word, Found::Comment, 5).unwrap();
+                assert_eq!(hits.len(), 1, "{word} on {page}");
+                assert_eq!(hits[0].page.as_ref().unwrap().as_str(), page);
+            }
+        }
     }
 
     fn stepped(
@@ -2758,7 +2964,8 @@ impl Model {
             .then(|| spare.pick(&self.known.areas))
             .flatten();
         match self.dice.below(100) {
-            0..=15 => self.write_text(),
+            0..=8 => self.write_text(),
+            9..=15 => self.write_comment(),
             16..=25 => self.write_page(),
             26 => self.write_area(),
             27..=40 => self.write_table(),

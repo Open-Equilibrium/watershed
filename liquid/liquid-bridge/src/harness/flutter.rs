@@ -126,6 +126,10 @@ fn ask(port: i64, asked: &[u8]) -> Result<Value, String> {
         };
         return Ok(json!({ "action": done.action, "row": row }));
     }
+    if let Some(Value::String(here)) = asked.remove("here") {
+        crate::threads::set_host(here);
+        return Ok(Value::Null);
+    }
     if let Some(shown) = asked.remove("without_table") {
         let (page, view) = serde_json::from_value(shown).map_err(|error| error.to_string())?;
         let mut inner = state_of(&workspace.inner)?;

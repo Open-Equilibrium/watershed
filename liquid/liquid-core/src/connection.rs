@@ -39,7 +39,9 @@ pub(crate) fn is_link(document: &Document, path: &[&str], key: &str) -> bool {
         Document::Source(_) => path.is_empty() && key.starts_with(USED),
         Document::App(_) | Document::Table(_) => path.first().is_some_and(|top| *top == VIEWS),
         Document::Page(_) => path.len() == 2 && path[0] == BLOCKS && key.starts_with(READERS),
-        Document::Workspace | Document::Area(_) | Document::Code(_) => false,
+        Document::Workspace | Document::Area(_) | Document::Code(_) | Document::Comments(_) => {
+            false
+        }
     }
 }
 

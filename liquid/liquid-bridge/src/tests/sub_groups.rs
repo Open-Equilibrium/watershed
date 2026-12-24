@@ -11,6 +11,7 @@ fn link(row: &str) -> BridgeCell {
             page: false,
             shown_id: None,
             table: None,
+            moved: None,
         }],
         ..cell(BridgeCellKind::Links)
     }
