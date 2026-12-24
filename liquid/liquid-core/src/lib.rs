@@ -131,6 +131,7 @@ mod step_condition;
 mod store;
 mod tab;
 mod table_change;
+mod table_export;
 mod table_fill;
 mod table_import;
 mod table_paste;
@@ -322,6 +323,7 @@ pub use store::{
 
 pub use tab::{EmptyGroups, GroupLimit, HiddenGroup, Layout, MAX_TABS, Tab, TabSetup};
 pub use table_change::{FieldChange, NewOption, RowChange, RowCount, TableChange};
+pub use table_export::TableExport;
 pub use table_fill::{CellFill, CellsFilled, FilledCell, MAX_FILL_SHOWN};
 pub use table_import::{
     CellChange, ColumnCheck, ColumnChoice, ColumnMisfit, ColumnTo, ImportCheck, ImportChoices,
