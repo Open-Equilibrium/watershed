@@ -173,7 +173,11 @@ mod tests;
 pub(crate) fn spawn(
     command: &mut tokio::process::Command,
 ) -> std::io::Result<tokio::process::Child> {
+    spawn_alone(|| command.spawn())
+}
+
+pub(crate) fn spawn_alone<T>(spawn: impl FnOnce() -> T) -> T {
     static SPAWNING: std::sync::Mutex<()> = std::sync::Mutex::new(());
     let _alone = util::lock(&SPAWNING);
-    command.spawn()
+    spawn()
 }
