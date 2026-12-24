@@ -238,7 +238,7 @@ fn compacts(text: &str) -> bool {
 
 #[derive(Clone)]
 pub struct Thread {
-    client: Client,
+    pub(crate) client: Client,
     id: String,
     pub(crate) root: String,
     state: Arc<Mutex<State>>,

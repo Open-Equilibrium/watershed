@@ -8,12 +8,13 @@ use serde_json::{Value, json};
 use tokio::sync::{Notify, OwnedMutexGuard, oneshot};
 use tokio::time::Instant;
 
-use super::{Shared, agents, carry, carry::LAST_RETRY, to, tools};
+use super::{Shared, agents, calls::Begins, carry, carry::LAST_RETRY, to, tools};
 use crate::device_threads::{Pairing, Starting};
+use crate::host::scheduled_tasks;
 use crate::instruction_sources::{self, Found};
 use crate::store::Store;
 use crate::t3::{Client, Using};
-use crate::thread_sets::{self, Binding, MARK, Offered};
+use crate::thread_sets::{self, Binding, Offered};
 use crate::unfinished_moves::{self, State};
 use crate::util::{TIMEOUT, lock};
 use crate::{
@@ -22,8 +23,11 @@ use crate::{
 };
 
 const OWED: &str = "This thread may still reach tools it no longer has. That ends only once its \
-                    work has ended and no message is queued. Wait or stop it, delete its queued \
-                    messages, then try again.";
+                    work has ended, no message is queued and no question is open. Wait or stop it, \
+                    delete its queued messages, dismiss its question, then try again.";
+const ANSWERS: &str = "The turn that asked this question has ended, so an answer starts a new one. \
+                       Dismiss the question or stop the thread, then send your answer as a \
+                       message.";
 const OTHERS: &str = "Something else changes the thread's tools in T3.";
 const SLOW_MAKER: &str = "T3 did not answer in time.";
 const SLOW: &str = "T3 did not take the thread's tools in time.";
@@ -79,11 +83,29 @@ impl ThreadSets {
 
     async fn push(&self, client: &Client, thread: &str, tools: ToolChanges) -> Result<(), String> {
         let pushed = thread_sets::push(client, thread, &tools);
-        let sequence = tokio::time::timeout(self.answer, pushed)
-            .await
-            .map_err(|_| SLOW)??;
-        lock(&self.threads).took(thread, tools, sequence);
-        Ok(())
+        self.told(client, thread, &tools, pushed).await
+    }
+
+    async fn told(
+        &self,
+        client: &Client,
+        thread: &str,
+        tools: &ToolChanges,
+        pushed: impl Future<Output = Result<u64, String>>,
+    ) -> Result<(), String> {
+        let only = lock(&self.threads).tells(thread, tools);
+        let answer = tokio::time::timeout(self.answer, pushed).await;
+        let refusal = match answer.map_err(|_| SLOW)? {
+            Ok(sequence) => {
+                lock(&self.threads).took(thread, tools, sequence);
+                return Ok(());
+            }
+            Err(error) => error,
+        };
+        if !crate::remote::may_pass(&refusal) && (only || self.list(client).await.is_ok()) {
+            lock(&self.threads).unanswered.remove(thread);
+        }
+        Err(refusal)
     }
 
     pub(crate) async fn switch(
@@ -98,16 +120,16 @@ impl ThreadSets {
         let (offered, earlier) = store.offered_after(thread.id())?;
         let binding = offered.switched(earlier.as_ref(), choice, changes, turned);
         let tools = offered.tools(&binding.clone().unwrap_or_default());
-        let sequence = tokio::time::timeout(self.answer, thread.set_tools(&tools))
-            .await
-            .map_err(|_| SLOW)??;
-        lock(&self.threads).took(thread.id(), tools, sequence);
-        let stored = store.rebind(thread.id(), |now, bound| {
-            if bound == earlier.as_ref() && now.servers == offered.servers {
-                Ok(binding)
-            } else {
-                Err(MOVED.to_owned())
-            }
+        let pushed = thread.set_tools(&tools);
+        let told = self.told(&thread.client, thread.id(), &tools, pushed).await;
+        let stored = told.and_then(|()| {
+            store.rebind(thread.id(), |now, bound| {
+                if bound == earlier.as_ref() && now.servers == offered.servers {
+                    Ok(binding)
+                } else {
+                    Err(MOVED.to_owned())
+                }
+            })
         });
         self.wake();
         stored.map(|_| ())
@@ -207,6 +229,7 @@ impl ThreadSets {
         for thread in &removed {
             if threads.removed.contains(thread) && !kept.contains(thread) {
                 self::removed(store, thread)?;
+                threads.unanswered.remove(thread);
             }
             threads.removed.remove(thread);
         }
@@ -225,12 +248,56 @@ impl ThreadSets {
         store: &Store,
         thread: &str,
     ) -> Result<(), String> {
-        if !lock(&self.threads).knows(thread) {
+        let knows = lock(&self.threads).knows(thread);
+        if !knows {
             if store.gives_nothing(thread)? {
                 return Ok(());
             }
             self.list(client).await?;
         }
+        self.agree(client, store, thread, Need::NoMore).await
+    }
+
+    pub(crate) async fn before_answer(
+        &self,
+        client: &Client,
+        store: &Store,
+        thread: &str,
+    ) -> Result<(), String> {
+        let turn = self.before_turn(client, store, thread).await;
+        turn.map_err(|error| format!("{ANSWERS} {error}"))
+    }
+
+    pub(crate) async fn begin(
+        &self,
+        store: &Store,
+        project: &Project,
+        using: Using,
+        thread: &str,
+        left: Option<Thread>,
+        start: StartThread,
+    ) -> Result<(), String> {
+        let tools = || -> Result<_, String> {
+            let (offered, bound) = store.offered_to(thread)?;
+            Ok(offered.tools(&bound.unwrap_or_default()))
+        };
+        let given = tools()?;
+        let launch = project.prepare(&using, thread, left, start, &given).await?;
+        if launch.existing || launch.created && tools()? != given {
+            let client = &project.client;
+            self.list(client).await?;
+            self.agree(client, store, thread, Need::Exactly).await?;
+        }
+        project.launch(using, thread, launch).await
+    }
+
+    async fn agree(
+        &self,
+        client: &Client,
+        store: &Store,
+        thread: &str,
+        need: Need,
+    ) -> Result<(), String> {
         let (mut own, mut asked) = (None, false);
         let (mut pushed, mut refused) = (None, None);
         loop {
@@ -243,7 +310,8 @@ impl ThreadSets {
                 return Ok(());
             };
             let asks = wanted.asks && !asked;
-            if !asks && !wanted.loses {
+            let pushes = wanted.loses || need == Need::Exactly && !wanted.held;
+            if !asks && !pushes {
                 return Ok(());
             }
             if let Some(refusal) = refused {
@@ -329,13 +397,13 @@ impl ThreadSets {
                 let Some(row) = threads.rows.get_mut(thread).filter(|row| row.idle) else {
                     return Ok(None);
                 };
-                if wanted.tools == row.tools {
+                if wanted.held {
                     row.retry = None;
                 } else if row.retry.is_none() && pushed.as_ref() == Some(&wanted.tools) {
                     row.retry = Some(Instant::now() + self.retry);
                 }
                 let ask = row.ask.filter(|_| wanted.asks).map(|ask| ask.at);
-                let retry = (wanted.tools != row.tools).then_some(row.retry);
+                let retry = (!wanted.held).then_some(row.retry);
                 (wanted, ask, retry)
             };
             let now = Instant::now();
@@ -364,8 +432,15 @@ impl ThreadSets {
     }
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Need {
+    NoMore,
+    Exactly,
+}
+
 struct Wanted {
     tools: ToolChanges,
+    held: bool,
     loses: bool,
     asks: bool,
 }
@@ -376,6 +451,7 @@ struct Threads {
     listed: bool,
     sequence: u64,
     rows: BTreeMap<String, Row>,
+    unanswered: BTreeMap<String, Vec<ToolChanges>>,
     removed: BTreeSet<String>,
     offered: Offered,
     bound: BTreeMap<String, Binding>,
@@ -450,10 +526,20 @@ impl Threads {
         self.listed && self.rows.contains_key(thread)
     }
 
-    fn took(&mut self, thread: &str, tools: ToolChanges, sequence: u64) {
+    fn tells(&mut self, thread: &str, tools: &ToolChanges) -> bool {
+        let unanswered = self.unanswered.entry(thread.to_owned()).or_default();
+        let only = unanswered.is_empty();
+        if !unanswered.contains(tools) {
+            unanswered.push(tools.clone());
+        }
+        only
+    }
+
+    fn took(&mut self, thread: &str, tools: &ToolChanges, sequence: u64) {
+        self.unanswered.remove(thread);
         let row = self.rows.get_mut(thread);
         if let Some(row) = row.filter(|row| row.sequence <= sequence) {
-            (row.tools, row.sequence, row.retry) = (tools, sequence, None);
+            (row.tools, row.sequence, row.retry) = (tools.clone(), sequence, None);
         }
     }
 
@@ -470,10 +556,14 @@ impl Threads {
                 }
             }
         };
-        let limited = tools.servers.keys().any(|name| name.contains(MARK));
+        let limited = tools.limited();
+        let unanswered = self.unanswered.get(thread);
+        let mut held = std::iter::once(&row.tools).chain(unanswered.into_iter().flatten());
+        let sets = self.offered.sets.is_some();
         Some(Wanted {
             asks: bound.is_none() && limited && row.ask.is_some(),
-            loses: row.tools.may_lose(&tools, self.offered.sets.is_some()),
+            loses: held.any(|held| held.may_lose(&tools, sets)),
+            held: unanswered.is_none() && row.tools == tools,
             tools,
         })
     }
@@ -594,6 +684,24 @@ pub(super) async fn switch(
     switched.await
 }
 
+pub(super) async fn before(shared: &Shared, begins: Begins<'_>) -> Result<(), String> {
+    match begins {
+        Begins::Nothing | Begins::Checked => Ok(()),
+        Begins::Turn(thread) => before_turn(shared, thread).await,
+        Begins::Answer(thread) => {
+            let (client, store) = (&shared.host.client, &shared.store);
+            shared
+                .thread_sets
+                .before_answer(client, store, thread)
+                .await
+        }
+        Begins::Routine(id) => {
+            let tasks = shared.host.scheduled_tasks().await?;
+            before_run(shared, &scheduled_tasks::find(&tasks, id)?).await
+        }
+    }
+}
+
 pub(super) async fn before_turn(shared: &Shared, thread: &str) -> Result<(), String> {
     let (client, store) = (&shared.host.client, &shared.store);
     shared.thread_sets.before_turn(client, store, thread).await
@@ -681,8 +789,10 @@ async fn launch(
     });
     shared.thread_sets.wake();
     let binding = bound?;
-    let tools = tools(shared, id)?;
-    if let Err(error) = project.launch(using, id, left, start, &tools).await {
+    let begun = shared
+        .thread_sets
+        .begin(&shared.store, project, using, id, left, start);
+    if let Err(error) = begun.await {
         unlaunched(shared, project, id, binding.as_ref(), earlier).await;
         return Err(error);
     }
@@ -763,11 +873,6 @@ pub(super) fn chosen(
     let offered = offered(shared)?;
     let bound = offered.chosen(choice, changes).unwrap_or_default();
     Ok(offered.tools(&bound))
-}
-
-pub(super) fn tools(shared: &Shared, thread: &str) -> Result<ToolChanges, String> {
-    let (offered, bound) = shared.store.offered_to(thread)?;
-    Ok(offered.tools(&bound.unwrap_or_default()))
 }
 
 pub(super) async fn earlier(

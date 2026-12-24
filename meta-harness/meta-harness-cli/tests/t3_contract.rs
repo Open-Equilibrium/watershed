@@ -471,6 +471,64 @@ fn secrets(project: String) -> NewTask {
     }
 }
 
+#[tokio::test(flavor = "multi_thread")]
+async fn a_thread_from_before_the_sets_keeps_no_server_its_first_set_leaves_out() {
+    let dir = tempdir::Dir::new();
+    let (home, log) = (dir.path().join("home"), dir.path().join("log"));
+    let config = ServiceConfig {
+        relay: env!("CARGO_BIN_EXE_meta").into(),
+        ..service_config(&home)
+    };
+    let service = Service::start(config).await.unwrap();
+    let repo = dir.path().join("repo");
+    seed_repo(&repo);
+    let host = remote::Host::connect(&home, "contract").await.unwrap();
+    let mut blocks = docs(&log, "http://127.0.0.1:9/".to_owned());
+    blocks.mcp_servers.retain(|name, _| name == "docs");
+    let follow = async |sets: Option<Sets>| {
+        let north = Follows {
+            workspace: "w1".to_owned(),
+            name: "North".to_owned(),
+        };
+        let applied = host.apply(north, blocks.clone(), sets, Vec::new(), Vec::new());
+        applied.await.unwrap();
+    };
+    follow(None).await;
+    let project = host.project(&repo).await.unwrap();
+    let begin = async |text: &str| {
+        let begun = start(text, Workspace::Checkout, Permissions::FullAccess);
+        project.start(begun).await.unwrap()
+    };
+    let said = async |thread: &remote::Thread, turns: usize| {
+        ended(thread, turns).await;
+        let said = thread.snapshot().await.unwrap().transcript;
+        said.last().unwrap().text.clone()
+    };
+    let idle = begin("offered").await;
+    assert_eq!(said(&idle, 1).await, "offered: docs");
+    let working = begin("secret").await;
+    let request = wait(&working, |s| s.requests.len() == 1).await;
+    let request = request.requests[0].id.clone();
+
+    follow(Some(Sets::default())).await;
+    let early = working
+        .send_with("offered", false, Default::default())
+        .await;
+    let early = early.unwrap_err();
+    assert!(
+        early.starts_with("This thread may still reach tools"),
+        "{early}"
+    );
+    working.decline_secret(&request).await.unwrap();
+    ended(&working, 1).await;
+    tell(&working, "offered").await;
+    let after = said(&working, 2).await;
+    tell(&idle, "offered").await;
+    let rested = said(&idle, 2).await;
+    assert_eq!([after, rested], ["offered: ", "offered: "]);
+    service.stop().await;
+}
+
 async fn listed(host: &remote::Host) -> Vec<String> {
     let threads = host.threads().await.unwrap();
     threads.into_iter().map(|listed| listed.thread.id).collect()

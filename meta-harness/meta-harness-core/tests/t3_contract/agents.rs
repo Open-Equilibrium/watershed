@@ -603,11 +603,14 @@ async fn threads_and_agents_follow_their_capability_set_through_every_change() {
     let before = bound();
     let base = "no-such-branch".to_owned();
     let nowhere = Workspace::NewWorktree { base, branch: None };
+    let id = "thread-0123456789abcdef01234567".to_owned();
     let lost = StartThread {
         set: SetChoice::None,
+        thread: Some(id.clone()),
         ..start("Go", nowhere, Permissions::FullAccess)
     };
     assert!(project.start(lost).await.is_err());
+    assert!(project.delete_unused(&id).await.unwrap());
     assert_eq!(bound(), before, "a start that failed leaves no set behind");
 
     let listed = project.threads().await.unwrap();

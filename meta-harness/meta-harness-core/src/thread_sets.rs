@@ -102,9 +102,15 @@ pub(crate) fn from_t3(overrides: &Value) -> ToolChanges {
     }
 }
 
-pub(crate) const MARK: char = '#';
+const MARK: char = '#';
+const NOTHING: &str = "#none";
 
 impl ToolChanges {
+    pub(crate) fn limited(&self) -> bool {
+        let mut names = self.servers.keys();
+        names.any(|name| name != NOTHING && name.contains(MARK))
+    }
+
     fn reach(&self) -> BTreeMap<&str, bool> {
         let on = || self.servers.iter().filter(|(_, on)| **on);
         let plain = on().filter(|(name, _)| !name.contains(MARK));
@@ -336,7 +342,14 @@ impl Offered {
         for name in self.managed.servers.iter().filter(|_| confined) {
             servers.entry(name.clone()).or_insert(false);
         }
-        ToolChanges { skills, servers }
+        self.told(ToolChanges { skills, servers })
+    }
+
+    fn told(&self, mut tools: ToolChanges) -> ToolChanges {
+        if self.sets.is_some() && tools.is_empty() {
+            tools.servers.insert(NOTHING.to_owned(), true);
+        }
+        tools
     }
 
     fn direct(&self, server: &str) -> Option<&String> {
@@ -379,7 +392,7 @@ impl Offered {
             let relayed = name.contains(MARK) || self.limited.contains_key(name);
             !*on || relayed || !self.ceilings.holds(&self.servers.identity(name))
         });
-        tools
+        self.told(tools)
     }
 
     pub(crate) fn within(&self, limits: &Ceilings, mut tools: ToolChanges) -> ToolChanges {
@@ -388,7 +401,7 @@ impl Offered {
             let server = self.servers.identity(name);
             !*on || relayed || limits.allow(&server, &ToolChoice::All, false)
         });
-        tools
+        self.told(tools)
     }
 
     pub(crate) fn choice(&self, bound: &Binding, server: &str) -> Option<ToolChoice> {
@@ -403,7 +416,7 @@ impl Offered {
         actual: &ToolChanges,
     ) -> Option<ThreadTools> {
         self.sets.as_ref()?;
-        if bound.is_none() && !actual.is_empty() {
+        if bound.is_none() && *actual != self.told(ToolChanges::default()) && !actual.is_empty() {
             let mut changes = actual.clone();
             changes.servers = Self::own_names(actual);
             for (folder, name) in &self.named {

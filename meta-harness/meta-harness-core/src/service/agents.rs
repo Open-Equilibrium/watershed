@@ -1074,10 +1074,10 @@ async fn open_agent(
         changes: Default::default(),
         outgoing: Default::default(),
     };
-    let tools = sets::tools(shared, &agent.thread)?;
     let using = project.client.using(&start.model.instance).await?;
-    project
-        .launch(using, &agent.thread, left, start, &tools)
+    let (threads, store) = (&shared.thread_sets, &shared.store);
+    threads
+        .begin(store, project, using, &agent.thread, left, start)
         .await?;
     match project.open_started(&agent.thread).await {
         Ok(thread) => {

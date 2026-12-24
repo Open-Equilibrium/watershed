@@ -74,6 +74,14 @@ pub(super) fn listed(threads: Vec<Value>) -> Value {
     json!({"kind": "snapshot", "snapshot": {"threads": threads}})
 }
 
+pub(super) fn none() -> Value {
+    json!({"#none": true})
+}
+
+fn emptied(id: &str) -> Value {
+    row(id, json!({"mcpServers": none()}), Value::Null)
+}
+
 fn updated(thread: Value) -> Value {
     json!({"kind": "thread.updated", "location": "active", "thread": thread})
 }
@@ -146,7 +154,9 @@ fn a_thread_gets_its_set_with_its_own_changes_and_an_unknown_set_gives_nothing()
 
     let nothing = ToolChanges::default();
     let gone = to("deleted");
-    assert_eq!(offers.tools(&gone), nothing);
+    assert_eq!(offers.tools(&gone), changes(&[], &[("#none", true)]));
+    let emptied = shown(None, &offers.tools(&gone)).unwrap();
+    assert_eq!((emptied.set, emptied.pending), (ThreadSet::None, false));
     for bound in [Some(&gone), None] {
         assert_eq!(shown(bound, &nothing).unwrap().set, ThreadSet::None);
     }
@@ -381,17 +391,13 @@ async fn an_edited_set_reaches_an_idle_thread_now_and_a_busy_one_when_its_turn_e
     fake.received(COMMAND, 4).await;
     let mut without = pushed(&fake).split_off(2);
     without.sort_by(|(one, _), (other, _)| one.cmp(other));
-    let nothing = ["busy", "idle"].map(|thread| (thread.to_owned(), json!({})));
+    let nothing = ["busy", "idle"].map(|thread| (thread.to_owned(), none()));
     assert_eq!(without, nothing);
 }
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_set_brought_by_an_adoption_reaches_t3_only_once_the_agent_exists() {
-    let fake = Fake::start(answering(vec![
-        row("moved", json!({}), Value::Null),
-        row("other", json!({}), Value::Null),
-    ]))
-    .await;
+    let fake = Fake::start(answering(vec![emptied("moved"), emptied("other")])).await;
     let both: &[(&str, &[&str], &[&str])] =
         &[("everyday", &[], &["mail"]), ("hiring", &[], &["wiki"])];
     let following = Following::start(&fake, &[], Some(sets(None, both))).await;
@@ -441,7 +447,7 @@ async fn a_thread_keeps_its_own_tools_in_t3_while_an_adoption_is_decided_and_aft
     let own = json!({"mcpServers": {"own": true, "wiki": true}});
     let fake = Fake::start(answering(vec![
         row("moved", own.clone(), Value::Null),
-        row("other", json!({}), Value::Null),
+        emptied("other"),
     ]))
     .await;
     let both: &[(&str, &[&str], &[&str])] =
@@ -493,7 +499,10 @@ async fn a_thread_keeps_its_own_tools_in_t3_while_an_adoption_is_decided_and_aft
             Ok(offered.switched(earlier, &choice, ToolChanges::default(), &BTreeMap::new()))
         });
         let tools = store.offered().unwrap().tools(&bound.unwrap().unwrap());
-        assert_eq!(tools, ToolChanges::default(), "{thread} keeps the limit");
+        assert!(
+            !tools.servers.contains_key("wiki"),
+            "{thread} keeps the limit"
+        );
     }
 }
 
@@ -590,7 +599,7 @@ fn a_host_without_sets_holds_limits_only_while_its_threads_get_nothing_from_it()
 #[tokio::test(flavor = "multi_thread")]
 async fn a_move_refused_while_the_sets_are_read_reaches_no_thread() {
     for before in 0.. {
-        let threads = vec![row("moved", json!({}), Value::Null)];
+        let threads = vec![emptied("moved")];
         let fake = Fake::start(answering(threads)).await;
         let (_dir, store) = opened();
         apply(&store, &sets(None, &[("hiring", &[], &["wiki"])]));
@@ -745,7 +754,7 @@ async fn a_new_limit_reopens_idle_copies_and_unknown_threads_that_had_the_server
     following.tools.wake();
     fake.received(COMMAND, 8).await;
     let direct = json!({&entry: true, format!("mail#direct:{entry}"): true});
-    let [one, two, three] = [(); 3].map(|()| json!({}));
+    let [one, two, three] = [(); 3].map(|()| none());
     assert_eq!(
         latest(),
         all([direct.clone(), one, two, three, unknown.clone()])
@@ -846,7 +855,7 @@ async fn a_refused_thread_waits_while_other_threads_change_and_tries_again_once_
     let _following = Following::start(&fake, &bound, Some(everyday)).await;
     fake.received(COMMAND, 1).await;
     for _ in 0..20 {
-        fake.push(SHELL, vec![updated(row("other", json!({}), Value::Null))]);
+        fake.push(SHELL, vec![updated(emptied("other"))]);
     }
     fake.push(SHELL, vec![updated(row("last", mail(), Value::Null))]);
     until("the last thread's tools".to_owned(), || {
@@ -1235,19 +1244,20 @@ fn a_thread_nobody_knows_loses_a_server_whose_limit_went_with_the_workspace() {
         offered.unknown(&changes(&[], servers)).servers
     };
     let all = changes(&[], &[("mail", true)]).servers;
+    let nothing = changes(&[], &[("#none", true)]).servers;
     let south = Studio::of("south", &[]);
     for mark in ["mail#read-only", "mail#unknown"] {
         let held = [("mail", true), (mark, true)];
         assert_eq!(after(&north, &held), all, "its own Workspace opened it");
-        assert_eq!(after(&south, &held), BTreeMap::new());
+        assert_eq!(after(&south, &held), nothing);
     }
     assert_eq!(after(&north, &[("mail", true)]), all);
     let direct = [("mail-direct", true), ("mail#direct:mail-direct", true)];
     for held in [&[("mail", true)][..], &direct] {
-        assert_eq!(after(&south, held), BTreeMap::new());
+        assert_eq!(after(&south, held), nothing);
     }
     let renamed = Studio::of("south", &[("post", "x1", "mail")]);
-    assert_eq!(after(&renamed, &[("post", true)]), BTreeMap::new());
+    assert_eq!(after(&renamed, &[("post", true)]), nothing);
     let other = Studio::of("south", &[("post", "x1", "post")]);
     let post = changes(&[], &[("post", true)]).servers;
     assert_eq!(after(&other, &[("post", true)]), post);
@@ -1924,13 +1934,12 @@ fn a_thread_arrives_in_one_state_of_the_host_whenever_the_host_moves_meanwhile()
 
 #[tokio::test(flavor = "multi_thread")]
 async fn the_first_sets_bind_existing_threads_and_agents_to_the_default_once() {
-    let none = || row("none", json!({}), Value::Null);
     let mut departed = row("departed", json!({}), Value::Null);
     departed["handoff"] = json!({"state": "departed", "handoffId": "h1", "at": "",
         "environmentId": "e2", "label": "Studio", "threadId": "there"});
     let fake = Fake::start(answering(vec![
         row("old", json!({}), Value::Null),
-        none(),
+        row("none", json!({}), Value::Null),
         row("copied", json!({"mcpServers": {"mail": true}}), Value::Null),
         departed,
     ]))
@@ -1942,8 +1951,9 @@ async fn the_first_sets_bind_existing_threads_and_agents_to_the_default_once() {
     let agent = crate::agents::create(&db(), &following._dir, &new, "fresh").unwrap();
     fake.received(SHELL, 1).await;
     following.apply(sets(Some("everyday"), &[("everyday", &[], &["mail"])]));
-    fake.received(COMMAND, 1).await;
-    assert_eq!(pushed(&fake), [("old".to_owned(), json!({"mail": true}))]);
+    fake.received(COMMAND, 2).await;
+    let old = ("old".to_owned(), json!({"mail": true}));
+    assert_eq!(pushed(&fake), [("none".to_owned(), none()), old]);
     let bound = |thread: &str| thread_sets::bound(&following.store.db(), thread).unwrap();
     assert_eq!(bound("fresh"), Some(to("everyday")));
     assert_eq!(bound("none"), Some(Binding::default()));
@@ -1954,7 +1964,7 @@ async fn the_first_sets_bind_existing_threads_and_agents_to_the_default_once() {
 
     fake.push(SHELL, vec![updated(row("later", json!({}), Value::Null))]);
     following.apply(sets(Some("everyday"), &[("everyday", &[], &["wiki"])]));
-    until("the edited set".to_owned(), || pushed(&fake).len() == 2).await;
+    until("the edited set".to_owned(), || pushed(&fake).len() == 4).await;
     assert_eq!(bound("later"), None, "T3's own new threads get no set");
 }
 
