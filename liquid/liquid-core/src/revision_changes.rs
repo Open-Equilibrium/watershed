@@ -523,7 +523,9 @@ impl<S: Store> Workspace<S> {
             Operation::Mutation(Mutation::RenamePage { page: renamed, .. }) => {
                 return Ok(renamed == page);
             }
-            Operation::Revert { .. } | Operation::Run { .. } | Operation::App { .. } => {}
+            Operation::Revert { purged: false, .. }
+            | Operation::Run { .. }
+            | Operation::App { .. } => {}
             _ => return Ok(false),
         }
         for (document, hash) in &action.changes {

@@ -1395,12 +1395,26 @@ impl<S: Store> Workspace<S> {
         }
         for page in before.without(&after) {
             index.extend(self.uncommented(page)?);
+            changed.extend(self.reckoned(page)?);
         }
         for page in after.without(&before) {
             index.extend(self.comment_writes(page, None)?);
+            changed.extend(self.reckoned(page)?);
         }
         changed.dedup();
         Ok((changed, index))
+    }
+
+    pub(crate) fn reckoned(&mut self, page: &PageId) -> Result<Vec<Changed>, Error> {
+        let views = match self.views(page, 0, usize::MAX) {
+            Err(Error::NotFound) => Vec::new(),
+            views => views?,
+        };
+        let read = [BlockKind::Chart, BlockKind::Calculation];
+        let views = views.into_iter().filter(|view| read.contains(&view.kind));
+        Ok(views
+            .map(|view| Changed::Block(page.clone(), view.block))
+            .collect())
     }
 
     fn rows_reindexed(
@@ -1503,7 +1517,7 @@ impl<S: Store> Workspace<S> {
             Document::App(app) => changed.push(Changed::App(app.clone())),
             Document::Code(_) => {}
             Document::Comments(page) => {
-                if self.area_of(page).is_ok() {
+                if self.page_lives(page)? {
                     changed.push(self.comments_changed(page)?);
                     index.extend(self.comment_writes(page, None)?);
                 }
