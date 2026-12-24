@@ -18,6 +18,10 @@ pub const MAX_IMPORT_IMAGES: u64 = 1 << 30;
 pub const MAX_RESPONSE_BYTES: usize = 8 * 1024 * 1024;
 pub const MAX_CLIENTS: usize = 4;
 pub const CLIENT_WAIT: Duration = Duration::from_secs(10);
+pub const RENDER_WAIT: Duration = Duration::from_secs(60);
+pub const MAX_RENDER_STEPS: usize = 50;
+pub const MAX_RENDER_FILES: usize = 20;
+pub const MAX_RENDER_FILE_BYTES: u64 = 10 << 20;
 pub const MAX_REMEMBERED_THREADS: usize = 10_000;
 pub const PAGES_DEFAULT: usize = 50;
 pub const PAGES_MAX: usize = 500;
@@ -45,6 +49,7 @@ pub fn liq_link() -> Result<PathBuf, String> {
     Ok(liq_link_in(Path::new(&home)))
 }
 
+#[cfg(unix)]
 pub fn point_liq_link(link: &Path, bundled: &Path) -> Result<(), String> {
     if std::fs::read_link(link).is_ok_and(|target| target == bundled) {
         return Ok(());

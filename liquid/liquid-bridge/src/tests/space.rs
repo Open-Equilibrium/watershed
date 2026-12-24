@@ -6,7 +6,7 @@ use liquid_core::{Actor, AgentProfileId, Mutation, Origin, PageId, PersonId, Req
 use super::opening::Memory;
 use super::workspace::{Folder, open_keyed};
 use crate::api::database::{BridgeCell, BridgeCellKind, BridgeFieldKind};
-use crate::api::history::{BridgeEntry, BridgeEntryQuery};
+use crate::api::history::{BridgeEntry, BridgeEntryQuery, BridgeVersion};
 use crate::api::replica::LiquidWorkspace;
 use crate::api::workspace::{
     BridgeAnswer, BridgeApplied, BridgeChange, BridgeMutation, BridgePage, BridgeQuery,
@@ -107,6 +107,19 @@ impl Space {
 
     pub(super) fn pages(&self) -> Vec<BridgePage> {
         self.find(query!(Pages, area = &self.area)).pages
+    }
+
+    pub(super) fn versions(&self, page: &str) -> Vec<BridgeVersion> {
+        let reader = self.versions_reader(page.into()).unwrap();
+        let mut versions = Vec::new();
+        loop {
+            let part = reader.read().unwrap();
+            assert_eq!((part.at as usize, part.removed), (versions.len(), 0));
+            versions.extend(part.versions);
+            if !part.more {
+                return versions;
+            }
+        }
     }
 
     pub(super) fn views(&self) -> Vec<BridgeView> {

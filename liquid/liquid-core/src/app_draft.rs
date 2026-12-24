@@ -237,10 +237,10 @@ fn first_draft(doc: &AutoCommit) -> Option<(String, ObjId)> {
     })
 }
 
-pub(crate) fn begun_since(doc: &AutoCommit, then: &[ChangeHash]) -> bool {
+pub(crate) fn other_begun_since(doc: &AutoCommit, own: &str, then: &[ChangeHash]) -> bool {
     model::child(doc, &ROOT, DRAFTS).is_some_and(|drafts| {
         doc.keys(&drafts)
-            .any(|id| !matches!(doc.get_at(&drafts, id, then), Ok(Some(_))))
+            .any(|id| id != own && !matches!(doc.get_at(&drafts, id, then), Ok(Some(_))))
     })
 }
 
@@ -628,7 +628,7 @@ impl<S: Store> Workspace<S> {
         if !crate::model::has_all(doc, &target) {
             return Err(Error::Purged);
         }
-        let then = doc.fork_at(&target)?;
+        let then = crate::model::as_of(doc, &target)?;
         Ok((
             action,
             model::string(&then, &ROOT, ENTRY).unwrap_or_default(),

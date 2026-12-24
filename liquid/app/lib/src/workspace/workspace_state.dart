@@ -32,8 +32,10 @@ import 'pending_setup.dart';
 import 'repository_rows.dart';
 import 'row_agents.dart';
 import 'row_pages.dart';
+import 'undo_notice.dart';
 import 'unsaved_pages.dart';
 import 'workspace_templates.dart';
+import 'zone.dart';
 
 const window = 500;
 
@@ -57,10 +59,6 @@ String conflictOf(BridgeReverted reverted) => switch (reverted.laterTitle) {
   null =>
     'It cannot be reverted cleanly: a later change touched the same thing.',
 };
-
-String leftOf(int values) => values == 1
-    ? '1 value was changed since and stays.'
-    : '$values values were changed since and stay.';
 
 BridgeMutation mutation(
   BridgeMutationKind kind, {
@@ -213,6 +211,7 @@ BridgeQuery query(
   List<String> tables = const [],
   BridgeFieldKind? fieldKind,
   bool several = false,
+  String? step,
   BridgeSubGrouping? sub,
 }) => BridgeQuery(
   kind: kind,
@@ -233,6 +232,7 @@ BridgeQuery query(
   tables: tables,
   fieldKind: fieldKind,
   several: several,
+  step: step,
   sub: sub,
 );
 
@@ -567,9 +567,14 @@ class WorkspaceState(
       reportConflict(reverted);
     } else if (!reverted.conflict) {
       rowAgents?.reverted(actions);
-      if (reverted.left > 0) inform(leftOf(reverted.left));
+      tellLeft(reverted.left);
     }
     return reverted;
+  }
+
+  void tellLeft(BridgeLeft? left) {
+    if (left == null) return;
+    if (undoNotice(left) case final told?) _notify(.info, told);
   }
 
   void reportConflict(BridgeReverted reverted) => report(
@@ -613,10 +618,13 @@ class WorkspaceState(
 
   Future<void> redo() => track(_revise(() => edited(workspace.redo()), 'redo'));
 
-  Future<void> _revise(Future<bool> Function() revise, String what) async {
+  Future<void> _revise(
+    Future<BridgeLeft?> Function() revise,
+    String what,
+  ) async {
     await settled;
     try {
-      await revise();
+      tellLeft(await revise());
     } on Object catch (error) {
       report('Liquid did not $what this: $error');
     }
@@ -838,9 +846,15 @@ class WorkspaceState(
       _trees.putIfAbsent(area, () => ValueNotifier(const []));
 
   final _sources = <String, ValueNotifier<List<BridgeSource>>>{};
+  final _placedSources = <String, ValueNotifier<List<BridgeSource>>>{};
 
   ValueListenable<List<BridgeSource>> sources(String area) =>
       _sources.putIfAbsent(area, () => ValueNotifier(const []));
+
+  ValueListenable<List<BridgeSource>> placedSources(String area) =>
+      _placedSources.putIfAbsent(area, () => ValueNotifier(const []));
+
+  final goneSources = ValueNotifier(const <String>{});
 
   Stream<void> watchSource(String source) async* {
     final path = await workspace.sourcePath(sourceId: source);
@@ -1247,7 +1261,10 @@ class WorkspaceState(
 
   void readSucceeded() => _show(null);
 
+  late final _zone = HeldZone(workspace);
+
   Future<BridgeAnswer> read(BridgeQuery asked) async {
+    if (asked.kind == .chart || asked.kind == .chartMoves) await _zone.hold();
     final answer = await workspace.query(query: asked);
     readSucceeded();
     return answer;
@@ -1321,6 +1338,7 @@ class WorkspaceState(
   }
 
   Future<OpenPage?> start({bool show = true}) async {
+    await _zone.hold();
     await _loadLayout();
     await _loadRecent();
     await keptTabs.load();
@@ -1689,12 +1707,24 @@ class WorkspaceState(
     );
     final read = await kept();
     readSucceeded();
-    final sources = await workspace.sources(area: area);
+    final placed = await workspace.sources(area: area);
     if (_disposed) return;
     _trees[area]!.value = [
       for (final page in read) _heldTitle(area, page, since),
     ];
-    (this.sources(area) as ValueNotifier<List<BridgeSource>>).value = sources;
+    placedSources(area);
+    _placedSources[area]!.value = placed;
+    sources(area);
+    _sources[area]!.value = [
+      for (final source in placed)
+        if (!source.gone) source,
+    ];
+    final gone = {
+      for (final placed in _placedSources.values)
+        for (final source in placed.value)
+          if (source.gone) source.id,
+    };
+    if (!setEquals(gone, goneSources.value)) goneSources.value = gone;
   }
 
   final finishing = <VoidCallback>{};
@@ -1768,9 +1798,10 @@ class WorkspaceState(
     for (final tree in _trees.values) {
       tree.dispose();
     }
-    for (final sources in _sources.values) {
+    for (final sources in [..._sources.values, ..._placedSources.values]) {
       sources.dispose();
     }
+    goneSources.dispose();
     agentWork.dispose();
     await _located.close();
     await _rereads.close();

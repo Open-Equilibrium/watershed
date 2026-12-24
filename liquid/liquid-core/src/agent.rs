@@ -10,8 +10,8 @@ use crate::store::Store;
 use crate::template_automation::Copying;
 use crate::workspace::Written;
 use crate::{
-    Actor, AgentProfileId, AreaId, BlockId, Capability, Changed, ChartSetup, ChartSource,
-    ChartValue, Document, Error, FieldId, FieldKind, Mutation, PageId, Permission, RoleId,
+    Actor, AgentProfileId, AreaId, BlockId, Capability, Changed, ChartEdge, ChartSetup,
+    ChartSource, Document, Error, FieldId, FieldKind, Mutation, PageId, Permission, RoleId,
     Sensitive, SourceId, Template, Workspace, agent_grant, calculation, chart,
 };
 
@@ -167,7 +167,7 @@ enum Root {
     Table(BlockId),
     Field(BlockId, FieldId),
     Formula(Context, String),
-    Chart(ChartSetup),
+    Chart(PageId, ChartSetup),
     Calculation(PageId, BlockId),
 }
 
@@ -242,7 +242,7 @@ impl<S: Store> Workspace<S> {
                 Context::Line(page.clone(), block.clone()),
                 line.formula.clone(),
             ),
-            Mutation::SetChart { setup, .. } => Root::Chart(setup.clone()),
+            Mutation::SetChart { page, setup, .. } => Root::Chart(page.clone(), setup.clone()),
             Mutation::BindAppConnection { table, .. }
             | Mutation::SetAppDraftConnection { table, .. }
             | Mutation::SetFieldLink {
@@ -280,7 +280,7 @@ impl<S: Store> Workspace<S> {
                 Root::Table(table) => self.table_scope(table, &mut walk)?,
                 Root::Field(table, field) => self.field_reads(table, field, &mut walk)?,
                 Root::Formula(context, text) => self.formula_reads(&context, &text, &mut walk)?,
-                Root::Chart(setup) => self.chart_reads(setup, &mut walk)?,
+                Root::Chart(page, setup) => self.chart_reads(&page, setup, &mut walk)?,
                 Root::Calculation(page, block) => self.calculation_reads(page, block, &mut walk)?,
             }
         }
@@ -407,8 +407,8 @@ impl<S: Store> Workspace<S> {
             if let Some(block) = BlockId::parse(second)
                 && let Some(setup) = chart::stored(doc, &block)
             {
-                walk.found.push(Scope::Page(page));
-                walk.pending.push(Root::Chart(setup));
+                walk.found.push(Scope::Page(page.clone()));
+                walk.pending.push(Root::Chart(page, setup));
             }
         } else if let Some(source) =
             SourceId::parse(first).filter(|source| self.area_of_source(source).is_ok())
@@ -421,16 +421,37 @@ impl<S: Store> Workspace<S> {
         Ok(())
     }
 
-    fn chart_reads(&mut self, setup: ChartSetup, walk: &mut Walk) -> Result<(), Error> {
+    pub(crate) fn chart_scopes(
+        &mut self,
+        page: &PageId,
+        chart: &BlockId,
+    ) -> Result<Vec<Scope>, Error> {
+        let (doc, _) = self.page(page)?;
+        let setup = chart::stored(doc, chart).ok_or(Error::NotFound)?;
+        self.reads(Root::Chart(page.clone(), setup))
+    }
+
+    fn chart_reads(
+        &mut self,
+        page: &PageId,
+        setup: ChartSetup,
+        walk: &mut Walk,
+    ) -> Result<(), Error> {
+        let edges = [&setup.from, &setup.to].map(ChartEdge::field);
+        if edges.iter().any(Option::is_some)
+            && let Some((table, _)) = self.row_of(page)?
+        {
+            for field in edges.into_iter().flatten() {
+                walk.pending.push(Root::Field(table.clone(), field.clone()));
+            }
+        }
         match &setup.source {
             None => {}
             Some(ChartSource::Table(table)) => {
                 self.table_scope(table.clone(), walk)?;
-                let value = match &setup.value {
-                    ChartValue::Count => None,
-                    ChartValue::Sum(field) | ChartValue::Average(field) => Some(field),
-                };
-                for field in setup.group.iter().chain(value) {
+                let value = setup.value.field();
+                let filtered = setup.filters.iter().map(|filter| &filter.field);
+                for field in setup.group.iter().chain(value).chain(filtered) {
                     walk.pending.push(Root::Field(table.clone(), field.clone()));
                 }
             }

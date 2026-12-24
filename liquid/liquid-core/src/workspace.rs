@@ -2,15 +2,16 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use automerge::transaction::Transactable;
-use automerge::{ActorId, AutoCommit, ChangeHash, ROOT, ReadDoc};
+use automerge::{ActorId, AutoCommit, ChangeHash, Patch, ROOT, ReadDoc};
 
 use crate::app::{AppRuntime, AppRuntimeSource, Hosted};
 use crate::capability::CapabilityRef;
 use crate::history::Header;
 use crate::id::{random_bytes, taken};
 use crate::link_index;
-use crate::model::{self, NAME, OWNER, PAGES, TABLES};
+use crate::model::{self, AREAS, NAME, OWNER, PAGES, TABLES};
 use crate::order::Order;
+use crate::past::Followed;
 use crate::review::Reviewed;
 use crate::root_map;
 use crate::store::{Store, Write};
@@ -43,11 +44,12 @@ pub struct Workspace<S: Store> {
     pub(crate) reading_charts: Vec<(PageId, BlockId)>,
     pub(crate) reading_depth: usize,
     pub(crate) reading_cut: bool,
+    pub(crate) unread_source: bool,
     pub(crate) app_runtime: Option<AppRuntimeSource>,
     pub(crate) app_hosts: HashMap<BlockId, Hosted>,
     pub(crate) app_leases: HashMap<BlockId, u64>,
     pub(crate) leased: u64,
-    pub(crate) checks: HashMap<(String, BlockId), crate::app_check::AppCheck>,
+    pub(crate) checks: crate::app_checks::Checks,
     pub(crate) page_bytes: usize,
     pub(crate) row_pages: HashMap<PageId, (BlockId, RowId)>,
     pub(crate) told: HashSet<ActionId>,
@@ -59,6 +61,8 @@ pub struct Workspace<S: Store> {
     resting_bytes: usize,
     pub(crate) uses: u64,
     pub(crate) joined: Vec<crate::joined_query::Held>,
+    pub(crate) zone: crate::Zone,
+    pub(crate) past_limit: usize,
     pub(crate) changes: u64,
 }
 
@@ -72,6 +76,7 @@ pub(crate) struct Loaded {
     pub(crate) databases: HashMap<BlockId, database::Index>,
     pub(crate) fields: Option<(Vec<ChangeHash>, Arc<database::Database>)>,
     pub(crate) added: Vec<&'static str>,
+    pub(crate) past: Option<Followed>,
 }
 
 impl Loaded {
@@ -86,6 +91,7 @@ impl Loaded {
             databases: HashMap::new(),
             fields: None,
             added: Vec::new(),
+            past: None,
         }
     }
 
@@ -250,11 +256,12 @@ impl<S: Store> Workspace<S> {
             reading_charts: Vec::new(),
             reading_depth: 0,
             reading_cut: false,
+            unread_source: false,
             app_runtime: None,
             app_hosts: HashMap::new(),
             app_leases: HashMap::new(),
             leased: 0,
-            checks: HashMap::new(),
+            checks: crate::app_checks::Checks::default(),
             page_bytes: crate::MAX_PAGE_BYTES,
             row_pages: HashMap::new(),
             told: HashSet::new(),
@@ -266,16 +273,29 @@ impl<S: Store> Workspace<S> {
             resting_bytes: RESTING_BYTES,
             uses: 0,
             joined: Vec::new(),
+            zone: crate::Zone::default(),
+            past_limit: crate::MAX_PAST_BYTES,
             changes: 0,
         })
     }
 
     pub fn open(store: S) -> Result<Self, Error> {
+        Self::opened(store, Self::ensure_index)
+    }
+
+    pub fn open_unsearched(store: S) -> Result<Self, Error> {
+        Self::opened(store, |w| w.migrate_content().map(drop))
+    }
+
+    fn opened(
+        store: S,
+        prepare: impl FnOnce(&mut Self) -> Result<(), Error>,
+    ) -> Result<Self, Error> {
         let mut this = Self::with(store, PersonId::new(""))?;
         let owner = model::string(this.doc(&Document::Workspace)?, &ROOT, OWNER)
             .ok_or_else(|| Error::Document("the Workspace document names no owner".into()))?;
         this.owner = PersonId::new(owner);
-        this.scanning(Self::ensure_index).ok();
+        this.scanning(prepare).ok();
         this.drop_hostless_agent_grants().ok();
         this.deny_hostless_proposals().ok();
         Ok(this)
@@ -328,7 +348,7 @@ impl<S: Store> Workspace<S> {
 
     pub(crate) fn table_name(&mut self, table: &BlockId) -> Result<Option<String>, Error> {
         let doc = self.doc(&Document::Workspace)?;
-        Ok(model::live(doc, TABLES, table.as_str())
+        Ok(model::shown(doc, TABLES, table.as_str())
             .map(|entry| model::string(doc, &entry, NAME).unwrap_or_default()))
     }
 
@@ -398,7 +418,10 @@ impl<S: Store> Workspace<S> {
     fn unkept(&self, mut keep: impl FnMut(&Document) -> bool) -> Vec<Document> {
         let (kept, mut others): (Vec<&Document>, Vec<&Document>) =
             self.docs.keys().partition(|document| {
-                matches!(document, Document::Workspace | Document::Area(_)) || keep(document)
+                let read = |loaded: &Loaded| loaded.past.as_ref().is_some_and(Followed::is_read);
+                matches!(document, Document::Workspace | Document::Area(_))
+                    || self.docs.get(document).is_some_and(read)
+                    || keep(document)
             });
         let kept: HashSet<&BlockId> = kept.into_iter().filter_map(table_of).collect();
         if !kept.is_empty()
@@ -491,6 +514,28 @@ impl<S: Store> Workspace<S> {
         Ok(&mut loaded.doc)
     }
 
+    pub(crate) fn held(&mut self, document: &Document) -> Result<Option<&mut AutoCommit>, Error> {
+        match self.doc(document) {
+            Ok(doc) => Ok(Some(doc)),
+            Err(Error::NotFound) => Ok(None),
+            Err(error) => Err(error),
+        }
+    }
+
+    pub(crate) fn patches_of(
+        &mut self,
+        document: &Document,
+        hash: &ChangeHash,
+    ) -> Result<Option<Vec<Patch>>, Error> {
+        let Some(doc) = self.held(document)? else {
+            return Ok(None);
+        };
+        let Some(change) = doc.get_change_by_hash(hash) else {
+            return Ok(None);
+        };
+        Ok(Some(crate::patch::of_change(doc, &change)))
+    }
+
     pub(crate) fn permit(&self, actor: &Actor) -> Result<Permission, Error> {
         match actor {
             Actor::Person(person) if *person == self.owner => Ok(Permission::Owner),
@@ -528,10 +573,16 @@ impl<S: Store> Workspace<S> {
                 Err(error) => unread = Some(error),
             }
         }
-        match (self.area_of_row_page(page), unread) {
-            (Err(Error::NotFound), Some(error)) => Err(error),
-            (found, _) => found,
+        let found = self.area_of_row_page(page);
+        if found == Err(Error::NotFound) && unread.is_some() {
+            self.area_with(page)?;
         }
+        found
+    }
+
+    pub(crate) fn area_lives(&mut self, area: &AreaId) -> Result<bool, Error> {
+        let workspace = self.doc(&Document::Workspace)?;
+        Ok(model::live(workspace, AREAS, area.as_str()).is_some())
     }
 
     pub(crate) fn page_lives(&mut self, page: &PageId) -> Result<bool, Error> {

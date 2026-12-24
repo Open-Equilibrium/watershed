@@ -12,7 +12,7 @@ fn text(value: &str) -> BridgeCell {
     written(BridgeCellKind::Text, value)
 }
 
-fn first_field(space: &Space, table: &str) -> String {
+pub(super) fn first_field(space: &Space, table: &str) -> String {
     let database = space.find(query!(Database, block = table)).database;
     database.unwrap().fields[0].id.clone()
 }
@@ -232,11 +232,11 @@ fn a_cell_that_links_removed_or_foreign_rows_still_changes() {
     }
     link(&changed, &lisbon, true);
     assert_eq!(links(&changed), [&*lisbon, &*porto]);
-    assert!(space.undo().unwrap());
+    assert!(space.undo().unwrap().is_some());
     space.make(mutation!(RemoveRow, block = &trips, row = &lisbon));
     link(&changed, &porto, false);
     assert!(links(&changed).is_empty());
-    assert!(space.undo().unwrap() && space.undo().unwrap());
+    assert!(space.undo().unwrap().is_some() && space.undo().unwrap().is_some());
     assert_eq!(links(&changed), [&*lisbon, &*porto]);
 
     let removed = space.make(mutation!(RemoveRow, block = &trips, row = &lisbon));

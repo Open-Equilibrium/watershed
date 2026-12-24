@@ -1,3 +1,4 @@
+use std::collections::HashSet;
 use std::sync::mpsc::Sender;
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
@@ -224,12 +225,17 @@ impl Inner {
     }
 
     pub(crate) fn release_unfollowed(&mut self) {
-        let subscriptions = &self.subscriptions;
+        let (subscriptions, workspace) = (&self.subscriptions, &self.workspace);
+        self.charted.retain(|block, charted| {
+            subscriptions.follows(&charted.page) && workspace.reads_past(&charted.page, block)
+        });
+        let charted = self.charted.values().flat_map(|chart| &chart.tables);
+        let charted: HashSet<&BlockId> = charted.collect();
         let views = &self.views;
         let app = |block: &BlockId| subscriptions.follows_app(block) || views.contains_key(block);
         self.workspace.rest_unkept(|document| match document {
             Document::Page(page) => subscriptions.follows(page),
-            Document::Table(table) => subscriptions.follows_table(table),
+            Document::Table(table) => subscriptions.follows_table(table) || charted.contains(table),
             Document::App(block) => app(block),
             _ => true,
         });

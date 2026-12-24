@@ -1,0 +1,246 @@
+=== media-width 7a832d96
+# 400
+div.page 0 0 400 45
+ div.a 0 0 10 5
+ div.b 0 5 10 5
+ div.c 0 10 10 5
+ div.d 0 15 10 5
+ div.e 0 20 10 5
+ div.f 0 25 10 5
+ div.g 0 30 10 5
+ div.h 0 35 10 5
+ div.i 0 40 10 5
+# 240
+div.page 0 0 240 45
+ div.a 0 0 10 5
+ div.b 0 5 10 5
+ div.c 0 10 10 5
+ div.d 0 15 10 5
+ div.e 0 20 10 5
+ div.f 0 25 10 5
+ div.g 0 30 10 5
+ div.h 0 35 10 5
+ div.i 0 40 10 5
+# 400 2x
+div.page 0 0 400 45
+ div.a 0 0 10 5
+ div.b 0 5 10 5
+ div.c 0 10 10 5
+ div.d 0 15 10 5
+ div.e 0 20 10 5
+ div.f 0 25 10 5
+ div.g 0 30 10 5
+ div.h 0 35 10 5
+ div.i 0 40 10 5
+# 240 2x
+div.page 0 0 240 45
+ div.a 0 0 10 5
+ div.b 0 5 10 5
+ div.c 0 10 10 5
+ div.d 0 15 10 5
+ div.e 0 20 10 5
+ div.f 0 25 10 5
+ div.g 0 30 10 5
+ div.h 0 35 10 5
+ div.i 0 40 10 5
+=== media-height 9eaabbaa
+# 400
+div.page 0 0 400 15
+ div.a 0 0 10 5
+ div.b 0 5 10 5
+ div.c 0 10 10 5
+# 400 2x
+div.page 0 0 400 15
+ div.a 0 0 10 5
+ div.b 0 5 10 5
+ div.c 0 10 10 5
+=== media-features bdf0f04c
+# 400
+div.page 0 0 400 40
+ div.a 0 0 10 10
+ div.b 0 10 10 10
+ div.c 0 20 10 10
+ div.d 0 30 10 10
+# 400 dark
+div.page 0 0 400 40
+ div.a 0 0 10 10
+ div.b 0 10 10 10
+ div.c 0 20 10 10
+ div.d 0 30 10 10
+# 400 2x
+div.page 0 0 400 40
+ div.a 0 0 10 10
+ div.b 0 10 10 10
+ div.c 0 20 10 10
+ div.d 0 30 10 10
+# 400 2x dark
+div.page 0 0 400 40
+ div.a 0 0 10 10
+ div.b 0 10 10 10
+ div.c 0 20 10 10
+ div.d 0 30 10 10
+=== media-reduced 716b664d
+# 400
+div.page 0 0 400 10
+ div.a 0 0 10 10
+# 400 2x
+div.page 0 0 400 10
+ div.a 0 0 10 10
+=== media-order 7e2c7b80
+# 400
+div.page 0 0 400 10
+ div.a 0 0 30 5
+ div.b 0 5 10 5
+# 240
+div.page 0 0 240 10
+ div.a 0 0 20 5
+ div.b 0 5 20 5
+# 400 2x
+div.page 0 0 400 10
+ div.a 0 0 30 5
+ div.b 0 5 10 5
+# 240 2x
+div.page 0 0 240 10
+ div.a 0 0 20 5
+ div.b 0 5 20 5
+=== property-inherited ffc7e4c0
+# 400
+div.page 0 0 400 15
+ div.a 0 0 40 5
+  div.x 0 0 40 5
+ div.b 0 5 40 5
+  div.x 0 5 40 5
+ div.c 0 10 60 5
+  div.x 0 10 60 5
+# 400 2x
+div.page 0 0 400 15
+ div.a 0 0 40 5
+  div.x 0 0 40 5
+ div.b 0 5 40 5
+  div.x 0 5 40 5
+ div.c 0 10 60 5
+  div.x 0 10 60 5
+=== layer-order 7215ae3e
+# 400
+div.page 0 0 400 15
+ div.a 0 0 20 5
+ div.b 0 5 20 5
+ div.c 0 10 20 5
+# 240
+div.page 0 0 240 15
+ div.a 0 0 20 5
+ div.b 0 5 30 5
+ div.c 0 10 30 5
+# 400 2x
+div.page 0 0 400 15
+ div.a 0 0 20 5
+ div.b 0 5 20 5
+ div.c 0 10 20 5
+# 240 2x
+div.page 0 0 240 15
+ div.a 0 0 20 5
+ div.b 0 5 30 5
+ div.c 0 10 30 5
+=== conditional-keyframes 157ea80a
+# 400 at=0
+div.page 0 0 400 25
+ div.a 0 0 20 5
+ div.b 0 5 10 5
+ div.c 0 10 50 5
+ div.d 0 15 70 5
+ div.e 0 20 90 5
+# 400 at=500
+div.page 0 0 400 25
+ div.a 0 0 20 5
+ div.b 0 5 10 5
+ div.c 0 10 50 5
+ div.d 0 15 70 5
+ div.e 0 20 90 5
+# 240 at=0
+div.page 0 0 240 25
+ div.a 0 0 30 5
+ div.b 0 5 40 5
+ div.c 0 10 50 5
+ div.d 0 15 70 5
+ div.e 0 20 90 5
+# 240 at=500
+div.page 0 0 240 25
+ div.a 0 0 30 5
+ div.b 0 5 40 5
+ div.c 0 10 50 5
+ div.d 0 15 70 5
+ div.e 0 20 90 5
+# 400 2x at=0
+div.page 0 0 400 25
+ div.a 0 0 20 5
+ div.b 0 5 10 5
+ div.c 0 10 50 5
+ div.d 0 15 70 5
+ div.e 0 20 90 5
+# 400 2x at=500
+div.page 0 0 400 25
+ div.a 0 0 20 5
+ div.b 0 5 10 5
+ div.c 0 10 50 5
+ div.d 0 15 70 5
+ div.e 0 20 90 5
+# 240 2x at=0
+div.page 0 0 240 25
+ div.a 0 0 30 5
+ div.b 0 5 40 5
+ div.c 0 10 50 5
+ div.d 0 15 70 5
+ div.e 0 20 90 5
+# 240 2x at=500
+div.page 0 0 240 25
+ div.a 0 0 30 5
+ div.b 0 5 40 5
+ div.c 0 10 50 5
+ div.d 0 15 70 5
+ div.e 0 20 90 5
+=== conditional-property 1c724191
+# 400
+div.page 0 0 400 15
+ div.a 0 0 20 5
+ div.b 0 5 15 5
+ div.c 0 10 50 5
+# 240
+div.page 0 0 240 15
+ div.a 0 0 30 5
+ div.b 0 5 40 5
+ div.c 0 10 50 5
+# 400 2x
+div.page 0 0 400 15
+ div.a 0 0 20 5
+ div.b 0 5 15 5
+ div.c 0 10 50 5
+# 240 2x
+div.page 0 0 240 15
+ div.a 0 0 30 5
+ div.b 0 5 40 5
+ div.c 0 10 50 5
+=== conditional-font 2860e504
+# 400
+div.page 0 20 400 83
+ p 0 20 400 33
+  span.a 0 33 30 10 | 0 33 30 10
+ p 0 73 400 30
+  span.c 0 78 60 20 | 0 78 60 20
+# 240
+div.page 0 20 240 80
+ p 0 20 240 30
+  span.a 0 25 60 20 | 0 25 60 20
+ p 0 70 240 30
+  span.c 0 75 60 20 | 0 75 60 20
+# 400 2x
+div.page 0 20 400 83
+ p 0 20 400 33
+  span.a 0 33 30 10 | 0 33 30 10
+ p 0 73 400 30
+  span.c 0 78 60 20 | 0 78 60 20
+# 240 2x
+div.page 0 20 240 80
+ p 0 20 240 30
+  span.a 0 25 60 20 | 0 25 60 20
+ p 0 70 240 30
+  span.c 0 75 60 20 | 0 75 60 20

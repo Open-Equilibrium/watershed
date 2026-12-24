@@ -1285,6 +1285,33 @@ fn a_value_an_agent_writes_over_a_persons_choice_never_becomes_an_example() {
 }
 
 #[test]
+fn a_choice_an_agent_made_again_since_stays_the_agents() {
+    let mut d = Desk::new();
+    let agent = scribe(&mut d.w, Template::CanManage);
+    let (high, low) = (d.high.clone(), d.low.clone());
+    d.choose(&high);
+    let first = d.newest();
+    d.choose(&low);
+    let second = d.newest();
+    let mutation = SetCell {
+        block: d.table.clone(),
+        row: d.row.clone(),
+        field: d.priority.clone(),
+        value: Select(high.clone()),
+    };
+    let request = liquid_core::Request {
+        actor: agent,
+        origin: liquid_core::Origin::Cli,
+        mutation,
+    };
+    d.w.apply(request).unwrap();
+    for (step, refused) in [(second, Error::NoChange), (first, Error::Conflict)] {
+        assert_eq!(d.w.revert(&owner(), &[step]).err(), Some(refused));
+        assert_eq!(d.cell(&d.priority.clone()), Select(high.clone()));
+    }
+}
+
+#[test]
 fn a_step_that_only_moved_a_waiting_mark_changed_no_value() {
     let mut d = Desk::new();
     d.choose(&d.high.clone());

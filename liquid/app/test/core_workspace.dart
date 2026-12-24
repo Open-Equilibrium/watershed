@@ -14,16 +14,15 @@ import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 
 import 'core_library.dart';
+import 'focus_kit.dart';
 
 const canManage = '00000000000000000000000000000001';
 const canEdit = '00000000000000000000000000000002';
 const canView = '00000000000000000000000000000003';
 
 const _appUi = """
-import { Text } from "liquid:app";
-
 export default function View() {
-  return <Text>Ready</Text>;
+  return <p>Ready</p>;
 }
 """;
 
@@ -172,6 +171,11 @@ class CoreWorkspace({var Map<String, Object?>? model}) implements CoreCalls {
     'agent': {'thread': thread, 'command': command, 'args': args},
   });
 
+  void showWithoutTable(String page, String view) =>
+      CoreLibrary.instance.ask(bridge, {
+        'without_table': [page, view],
+      });
+
   String? remembered(String key) =>
       now((bridge) => bridge.remembered(key: key));
 
@@ -189,6 +193,15 @@ class CoreWorkspace({var Map<String, Object?>? model}) implements CoreCalls {
   List<BridgeArea> get areas => ask(.areas).areas;
 
   List<BridgeTable> get tables => ask(.tables).tables;
+
+  Future<void> shows(WidgetTester tester, Finder shown) async {
+    await answer(tester, 'What the App shows', () {
+      CoreLibrary.instance.deliver();
+      return shown.evaluate().isNotEmpty;
+    });
+    await tester.pumpAndSettle();
+    expect(shown, findsWidgets);
+  }
 
   List<BridgeAppEntry> get apps => ask(.apps).apps;
 

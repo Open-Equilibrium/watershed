@@ -1,0 +1,292 @@
+=== box-shadow paint=5
+.page { padding: 30px; }
+.page > div { width: 60px; height: 40px; background: #fff; margin-bottom: 50px; }
+.v1 { box-shadow: 10px 10px 0 #f00; }
+.v2 { box-shadow: 0 0 0 10px #f00; }
+.v3 { box-shadow: 0 0 20px #f00; }
+.v4 { box-shadow: 0 10px 20px -5px rgb(255 0 0 / 80%); }
+.v5 { box-shadow: 5px 5px 0 #f00, 10px 10px 0 #00f; }
+.v6 { box-shadow: 0 0 0 10px #f00; border-radius: 20px; }
+.v7 { box-shadow: none; }
+---
+<div className="page">
+  <div className="v1" />
+  <div className="v2" />
+  <div className="v3" />
+  <div className="v4" />
+  <div className="v5" />
+  <div className="v6" />
+  <div className="v7" />
+</div>
+
+=== box-shadow-inset paint=5
+.page { padding: 30px; }
+.page > div { width: 60px; height: 40px; background: #fff; margin-bottom: 50px; }
+.v1 { box-shadow: inset 10px 10px 0 #f00; }
+.v2 { box-shadow: inset 0 0 20px #f00; }
+.v3 { box-shadow: inset 0 0 0 5px #f00; border: 5px solid #00f; }
+.v4 { box-shadow: inset 0 -10px 0 #f00, 0 10px 0 #00f; border-radius: 10px; }
+---
+<div className="page"><div className="v1" /><div className="v2" /><div className="v3" /><div className="v4" /></div>
+
+=== box-shadow-transparent paint=5
+.page { padding: 20px; }
+.a { width: 60px; height: 40px; box-shadow: 0 0 0 10px #f00, 10px 10px 0 10px #00f; }
+---
+<div className="page"><div className="a" /></div>
+
+=== opacity paint=10
+.a { opacity: 0.5; background: #f00; width: 60px; height: 40px; }
+.b { background: #00f; width: 30px; height: 40px; }
+.c { opacity: 25%; background: #000; width: 60px; height: 20px; }
+---
+<div className="page"><div className="a"><div className="b" /></div><div className="c" /></div>
+
+=== filter paint=10
+.row { height: 20px; width: 80px; background: linear-gradient(90deg, #c84 50%, #48c 50%); }
+.v1 { filter: none; }
+.v2 { filter: brightness(0.5); }
+.v3 { filter: contrast(200%); }
+.v4 { filter: saturate(0.3); }
+.v5 { filter: grayscale(1); }
+.v6 { filter: sepia(1); }
+.v7 { filter: invert(1); }
+.v8 { filter: hue-rotate(90deg); }
+.v9 { filter: opacity(0.5); }
+.v10 { filter: brightness(1.5) sepia(50%); }
+.v11 { filter: grayscale(); }
+---
+<div className="page">
+  <div className="row v1" />
+  <div className="row v2" />
+  <div className="row v3" />
+  <div className="row v4" />
+  <div className="row v5" />
+  <div className="row v6" />
+  <div className="row v7" />
+  <div className="row v8" />
+  <div className="row v9" />
+  <div className="row v10" />
+  <div className="row v11" />
+</div>
+
+=== filter-blur paint=10
+.page { padding: 40px; }
+.a { width: 80px; height: 60px; background: #f00; filter: blur(10px); }
+---
+<div className="page"><div className="a" /></div>
+
+=== drop-shadow paint=5
+.page { padding: 20px; }
+.a { width: 60px; height: 40px; clip-path: none; background: #f00; border-radius: 20px; filter: drop-shadow(15px 15px 0 #00f); }
+---
+<div className="page"><div className="a" /></div>
+
+=== backdrop-filter paint=10
+.frame { position: relative; width: 120px; height: 60px; background: linear-gradient(90deg, #f00 50%, #00f 50%); }
+.glass { position: absolute; inset: 10px 0; backdrop-filter: invert(1); -webkit-backdrop-filter: invert(1); }
+.soft { position: absolute; inset: 10px 40px; backdrop-filter: blur(4px); background: rgb(255 255 255 / 40%); }
+.none { position: absolute; inset: 10px 0; backdrop-filter: none; }
+---
+<div className="page">
+  <div className="frame"><div className="glass" /></div>
+  <div className="frame"><div className="soft" /></div>
+  <div className="frame"><div className="none" /></div>
+</div>
+
+=== backdrop-edges paint=5 screen
+.page { display: flex; flex-wrap: wrap; gap: 10px; padding: 10px; }
+.frame { position: relative; width: 110px; height: 90px; background: repeating-linear-gradient(90deg, #f00 0 20px, #00f 20px 45px); }
+.down { background: repeating-linear-gradient(0deg, #f00 0 20px, #00f 20px 45px); }
+.glass { position: absolute; inset: 15px 25px; }
+.wide { inset: 15px 0; }
+.v1 { backdrop-filter: blur(4px); }
+.v2 { backdrop-filter: blur(10px); }
+.v3 { backdrop-filter: blur(10px) saturate(180%); background: rgb(255 255 255 / 40%); }
+.v4 { backdrop-filter: blur(6px); border-radius: 20px; }
+.moved { transform: translate(5px, 5px) scale(0.9); }
+.turned { transform: rotate(15deg); }
+---
+<div className="page">
+  <div className="frame"><div className="glass v1" /></div>
+  <div className="frame"><div className="glass v2" /></div>
+  <div className="frame"><div className="glass wide v2" /></div>
+  <div className="frame"><div className="glass v3" /></div>
+  <div className="frame"><div className="glass v4" /></div>
+  <div className="frame down"><div className="glass v1" /></div>
+  <div className="frame down"><div className="glass v2" /></div>
+  <div className="frame moved"><div className="glass v1" /></div>
+  <div className="frame turned"><div className="glass v1" /></div>
+</div>
+
+=== mix-blend-mode paint=10
+.row { height: 20px; width: 80px; background: #48c; }
+.page { background: #6a3; box-shadow: inset -40px 0 #c84; width: 80px; }
+.v1 { mix-blend-mode: normal; }
+.v2 { mix-blend-mode: multiply; }
+.v3 { mix-blend-mode: screen; }
+.v4 { mix-blend-mode: overlay; }
+.v5 { mix-blend-mode: darken; }
+.v6 { mix-blend-mode: lighten; }
+.v7 { mix-blend-mode: color-dodge; }
+.v8 { mix-blend-mode: color-burn; }
+.v9 { mix-blend-mode: hard-light; }
+.v10 { mix-blend-mode: soft-light; }
+.v11 { mix-blend-mode: difference; }
+.v12 { mix-blend-mode: exclusion; }
+.v13 { mix-blend-mode: hue; }
+.v14 { mix-blend-mode: saturation; }
+.v15 { mix-blend-mode: color; }
+.v16 { mix-blend-mode: luminosity; }
+.v17 { mix-blend-mode: plus-lighter; }
+---
+<div className="page">
+  <div className="row v1" />
+  <div className="row v2" />
+  <div className="row v3" />
+  <div className="row v4" />
+  <div className="row v5" />
+  <div className="row v6" />
+  <div className="row v7" />
+  <div className="row v8" />
+  <div className="row v9" />
+  <div className="row v10" />
+  <div className="row v11" />
+  <div className="row v12" />
+  <div className="row v13" />
+  <div className="row v14" />
+  <div className="row v15" />
+  <div className="row v16" />
+  <div className="row v17" />
+</div>
+
+=== blend-isolation paint=10
+.page { background: #f00; width: 60px; }
+.group { isolation: isolate; }
+.a { width: 60px; height: 30px; background: #0f0; mix-blend-mode: multiply; }
+---
+<div className="page"><div className="a" /><div className="group"><div className="a" /></div></div>
+
+=== clip-path paint=5
+.row { width: 80px; height: 60px; background: #f00; margin-bottom: 5px; }
+.v1 { clip-path: none; }
+.v2 { clip-path: circle(20px); }
+.v3 { clip-path: circle(50% at 0 0); }
+.v4 { clip-path: ellipse(40px 20px); }
+.v5 { clip-path: ellipse(); }
+.v6 { clip-path: circle(closest-side at 30px 30px); }
+.v7 { clip-path: circle(farthest-side); }
+.v8 { clip-path: inset(10px); }
+.v9 { clip-path: inset(5px 10px 15px 20px); }
+.v10 { clip-path: inset(10% round 10px); }
+.v11 { clip-path: polygon(0 0, 100% 0, 50% 100%); }
+.v12 { clip-path: path("M0 0H40V40Z"); }
+.v13 { clip-path: polygon(evenodd, 0 0, 100% 0, 100% 100%, 0 100%, 20px 20px, 60px 20px, 60px 40px, 20px 40px); }
+---
+<div className="page">
+  <div className="row v1" />
+  <div className="row v2" />
+  <div className="row v3" />
+  <div className="row v4" />
+  <div className="row v5" />
+  <div className="row v6" />
+  <div className="row v7" />
+  <div className="row v8" />
+  <div className="row v9" />
+  <div className="row v10" />
+  <div className="row v11" />
+  <div className="row v12" />
+  <div className="row v13" />
+</div>
+
+=== mask-image paint=5
+.page > div { width: 80px; height: 40px; background: #f00; margin-bottom: 5px; }
+.a { mask-image: linear-gradient(90deg, #000, transparent); -webkit-mask-image: linear-gradient(90deg, #000, transparent); }
+.b { mask-image: radial-gradient(circle, #000 15px, transparent 15px); }
+.c { mask-image: none; }
+---
+<div className="page"><div className="a" /><div className="b" /><div className="c" /></div>
+
+=== effect-children paint=5
+.a { opacity: 0.5; filter: brightness(0.5); }
+.b { width: 60px; height: 20px; background: #f00; box-shadow: 0 10px 0 #0f0; }
+.page { height: 60px; }
+---
+<div className="page"><div className="a"><div className="b" /></div></div>
+
+=== clip-path-corners paint=2
+.row { width: 80px; height: 60px; background: #f00; margin-bottom: 5px; }
+.v1 { clip-path: inset(5px round 20px 0 10px 30px); }
+.v2 { clip-path: inset(0 round 40px / 20px); }
+.v3 { clip-path: path(evenodd, "M0 0H80V60H0Z M20 20H60V40H20Z"); }
+.v4 { clip-path: path("M0 0H80V60H0Z M20 20H60V40H20Z"); }
+.v5 { clip-path: circle(closest-side at 20px 40px); }
+.v6 { clip-path: ellipse(farthest-side closest-side at 20px 40px); }
+---
+<div className="page"><div className="row v1" /><div className="row v2" /><div className="row v3" /><div className="row v4" /><div className="row v5" /><div className="row v6" /></div>
+
+=== shadow-shapes paint=5
+.page { display: flex; flex-wrap: wrap; gap: 60px; padding: 40px; }
+.page > div { width: 60px; height: 40px; }
+.v1 { box-shadow: 0 0 20px #000; border-radius: 12px; }
+.v2 { box-shadow: 0 10px 30px -10px #000; border-radius: 20px; }
+.v3 { box-shadow: 0 0 6px 2px rgb(0 0 0 / 60%); border-radius: 8px; }
+.v4 { box-shadow: 0 0 50px #000; }
+.v5 { box-shadow: 4px 8px 16px #000; border-radius: 30px 0 10px 0; }
+.v6 { box-shadow: 0 0 24px #000; border-radius: 30px / 20px; }
+---
+<div className="page"><div className="v1" /><div className="v2" /><div className="v3" /><div className="v4" /><div className="v5" /><div className="v6" /></div>
+
+=== shadow-shapes-inset paint=5
+.page { display: flex; flex-wrap: wrap; gap: 20px; padding: 20px; }
+.page > div { width: 90px; height: 60px; }
+.v1 { box-shadow: inset 0 0 20px #000; border-radius: 12px; }
+.v2 { box-shadow: inset 0 10px 30px -10px #000; border-radius: 30px; }
+.v3 { box-shadow: inset 0 0 6px 2px rgb(0 0 0 / 60%); border-radius: 8px; }
+.v4 { box-shadow: inset 4px 8px 16px #000; border-radius: 30px 0 10px 0; }
+.v5 { box-shadow: inset 0 0 0 40px #000; border-radius: 8px; }
+---
+<div className="page"><div className="v1" /><div className="v2" /><div className="v3" /><div className="v4" /><div className="v5" /></div>
+
+=== blur-sizes paint=5
+.page { display: flex; flex-wrap: wrap; gap: 60px; padding: 40px; }
+.page > div { width: 60px; height: 40px; background: #000; }
+.v1 { filter: blur(2px); }
+.v2 { filter: blur(5px); }
+.v3 { filter: blur(16px); }
+.v4 { filter: blur(30px); }
+.v5 { filter: drop-shadow(0 0 10px #000); border-radius: 20px; }
+---
+<div className="page"><div className="v1" /><div className="v2" /><div className="v3" /><div className="v4" /><div className="v5" /></div>
+
+=== blur-turned paint=4
+.page { height: 110px; position: relative; }
+.page > div { position: absolute; top: 40px; width: 60px; height: 40px; background: #000; }
+.v1 { left: 30px; filter: blur(6px); transform: rotate(30deg); }
+.v2 { left: 130px; filter: drop-shadow(10px 5px 4px #f00); transform: rotate(45deg) scale(1.2); }
+.page > .v3 { left: 230px; background: none; color: transparent; font: 40px Ahem; text-shadow: 0 40px 10px #00f; transform: rotate(20deg); }
+.v4 { left: 320px; filter: blur(8px); transform: scale(0.5); }
+---
+<div className="page"><div className="v1" /><div className="v2" /><div className="v3">x</div><div className="v4" /></div>
+
+=== colours-changed-in-turn widths=300,301 paint=1
+.h { padding-top: .27px; } .a, .b, .c { height: 31.4px; border: 3px solid #a50; background: linear-gradient(90deg, #3b4248 50%, #fff 50%); margin-bottom: 4px; } .a { filter: grayscale(1) brightness(1.5) contrast(1.4); } .b { filter: contrast(1.4) brightness(1.5) opacity(.6) sepia(.4); } .c { filter: invert(1) hue-rotate(50deg); will-change: transform; opacity: .7; }
+---
+<div className="h"><div className="a" /><div className="b" /><div className="c" /></div>
+
+=== wide-shadows-fall-off-as-three-passes widths=300 paint=1
+main { position: relative; height: 380px; background: #fff; } i { position: absolute; left: 10px; width: 280px; height: 70px; } .a { box-shadow: 0 30px 28px #000; } .b { top: 125px; border-radius: 12px; box-shadow: 0 30px 28px #000; } .c { top: 250px; left: 40px; width: 90px; border-radius: 12px; box-shadow: 0 60px 28px -20px #000; } .d { top: 250px; left: 180px; width: 90px; height: 120px; box-shadow: inset 0 0 40px #000; }
+---
+<main><i className="a" /><i className="b" /><i className="c" /><i className="d" /></main>
+
+=== torn-edge widths=300 paint=1
+main { width: 101px; height: 60px; background: #000; mask: linear-gradient(#000 0 0) top / 100% calc(100% - 15.1px) no-repeat, radial-gradient(circle at 4px 0, #0000 3px, #000 3.3px) bottom / 8px 15.1px repeat-x; }
+---
+<main />
+
+=== darker-and-lighter paint=2 widths=300
+.page { background: #ffffff; } .page > div { display: inline-block; width: 60px; height: 60px; background: #8899cc; }
+.a > i { mix-blend-mode: plus-darker; } .b > i { mix-blend-mode: plus-lighter; }
+i { display: block; width: 40px; height: 40px; background: #cc8844; }
+---
+<div className="page"><div className="a"><i /></div><div className="b"><i /></div></div>

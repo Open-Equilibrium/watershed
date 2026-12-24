@@ -84,6 +84,13 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
 
   Future<String> appFiles({required String page, required String block});
 
+  Future<BridgeAppFonts> appFonts({
+    required String page,
+    required String block,
+    required List<String> files,
+    required List<String> held,
+  });
+
   Future<BridgeApplied> apply({required BridgeMutation mutation});
 
   Future<String> approve({required String proposal});
@@ -373,7 +380,7 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
 
   Future<String?> readThrough({required String sourceId});
 
-  Future<bool> redo();
+  Future<BridgeLeft?> redo();
 
   Future<bool> refuseStart({required String start, required String reason});
 
@@ -392,7 +399,7 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
 
   Future<void> renameSource({required String sourceId, required String name});
 
-  Future<void> restore({required String page, required String to});
+  Future<BridgeLeft?> restore({required String page, required String to});
 
   Future<void> restoreFields({required String page, required String to});
 
@@ -444,6 +451,8 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
   Future<bool> sendStart({required String start, required String thread});
 
   Future<void> setReadThrough({required String sourceId, String? host});
+
+  Future<void> setZone({required List<BridgeZoneOffset> offsets});
 
   Future<BridgeSourceFile> sourceFile({
     required String sourceId,
@@ -513,7 +522,7 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
     required BridgeFill fill,
   });
 
-  Future<bool> undo();
+  Future<BridgeLeft?> undo();
 
   Future<bool> unsendStart({required String start, required String thread});
 
@@ -529,7 +538,7 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
     required String to,
   });
 
-  Future<List<BridgeVersion>> versions({required String page});
+  BridgeReader versionsReader({required String page});
 
   Future<BridgeModelTurn> workOnNext();
 }

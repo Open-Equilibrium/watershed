@@ -16,6 +16,11 @@ WebViewController openPage() {
   return controller;
 }
 
+Future<void> keepEncrypted(WebViewController controller) async {
+  final id = _identifier(controller);
+  if (id != null) await _native.invokeMethod<void>('encrypt', {'id': id});
+}
+
 Future<void> endPage(WebViewController controller) async {
   final id = _identifier(controller);
   if (id == null) return;

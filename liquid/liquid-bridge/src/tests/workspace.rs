@@ -133,6 +133,7 @@ pub(super) fn query(kind: BridgeQueryKind) -> BridgeQuery {
         tables: Vec::new(),
         field_kind: None,
         several: false,
+        step: None,
         sub: None,
     }
 }

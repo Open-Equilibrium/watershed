@@ -39,7 +39,6 @@ impl fmt::Display for AppError {
 
 impl std::error::Error for AppError {}
 
-#[cfg(feature = "worker")]
 pub(crate) fn build(message: impl Into<String>) -> AppError {
     AppError::new(AppErrorKind::Build, message)
 }

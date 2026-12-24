@@ -148,6 +148,14 @@ fn ask(port: i64, asked: &[u8]) -> Result<Value, String> {
         inner.notify(&[Changed::Table(received.0), Changed::Asks]);
         return Ok(json!({ "row": row.map_err(message)? }));
     }
+    if let Some(shown) = asked.remove("without_table") {
+        let (page, view) = serde_json::from_value(shown).map_err(|error| error.to_string())?;
+        let mut inner = state_of(&workspace.inner)?;
+        let done = inner.workspace.show_without_table(&page, &view);
+        done.map_err(|error| format!("{error:?}"))?;
+        inner.notify(&[Changed::Views(page)]);
+        return Ok(Value::Null);
+    }
     let request = asked.remove("agent").ok_or("neither person nor agent")?;
     let request = serde_json::from_value(request).map_err(|error| error.to_string())?;
     let host = asked.get("host").and_then(Value::as_str);
@@ -282,6 +290,73 @@ pub unsafe extern "C" fn liquid_test_open(
             locked(&MODELS).remove(&port);
             keep_for(port, reason.into_bytes());
             0
+        }
+    }
+}
+
+#[cfg(unix)]
+mod chat {
+    use std::collections::HashMap;
+    use std::path::Path;
+    use std::sync::{LazyLock, Mutex};
+
+    use flutter_rust_bridge::for_generated::rust_auto_opaque_encode;
+    use meta_harness_core::harness::stage::Stage;
+    use serde_json::{Value, json};
+
+    use super::keep_for;
+    use crate::api::session::{AgentSession, RUNTIME};
+    use crate::frb_generated::MoiArc;
+    use crate::state::locked;
+
+    static STAGES: LazyLock<Mutex<HashMap<i64, Stage>>> = LazyLock::new(Mutex::default);
+
+    fn asked(port: i64, asked: &[u8]) -> Result<Value, String> {
+        let asked: Value = serde_json::from_slice(asked).map_err(|error| error.to_string())?;
+        let mut stages = locked(&STAGES);
+        match asked["do"].as_str() {
+            Some("open") => {
+                let folder = Path::new(asked["folder"].as_str().ok_or("no folder")?);
+                let stage = RUNTIME.block_on(Stage::open(folder, &asked))?;
+                stages.insert(port, stage);
+            }
+            Some("stop") => {
+                let stage = stages.remove(&port).ok_or("no stage")?;
+                RUNTIME.block_on(stage.stop());
+            }
+            _ => {
+                let _inside = RUNTIME.enter();
+                return Ok(stages.get_mut(&port).ok_or("no stage")?.ask(&asked));
+            }
+        }
+        Ok(Value::Null)
+    }
+
+    #[unsafe(no_mangle)]
+    pub unsafe extern "C" fn liquid_test_stage(port: i64, request: *const u8, length: usize) {
+        let request = unsafe { std::slice::from_raw_parts(request, length) };
+        let answer = match asked(port, request) {
+            Ok(answer) => json!({ "answer": answer }),
+            Err(error) => json!({ "error": error }),
+        };
+        keep_for(port, answer.to_string().into_bytes());
+    }
+
+    #[unsafe(no_mangle)]
+    pub extern "C" fn liquid_test_session(port: i64) -> usize {
+        let stages = locked(&STAGES);
+        let stage = stages.get(&port).ok_or("no stage".to_owned());
+        match stage.and_then(|stage| RUNTIME.block_on(stage.thread())) {
+            Ok(thread) => {
+                let session = AgentSession::follow(thread, "/repo".to_owned());
+                rust_auto_opaque_encode::<_, MoiArc<_>>(session)
+                    .sse_encode_raw()
+                    .0
+            }
+            Err(reason) => {
+                keep_for(port, reason.into_bytes());
+                0
+            }
         }
     }
 }

@@ -461,8 +461,10 @@ fn pending_reviews_survive_reopen_and_migration() {
     let mut db = create(&path());
     let p = page(&mut db);
     let actor = scribe(&mut db);
-    let [kept, left, reverted, restored] = ["A", "B", "C", "D"].map(|text| {
+    let mut last = None;
+    let [kept, left, reverted, restored, twice] = ["A", "B", "C", "D", "E"].map(|text| {
         let block = section(&mut db, &p);
+        last = Some(block.clone());
         db.apply(Request {
             actor: actor.clone(),
             origin: Origin::Cli,
@@ -476,6 +478,19 @@ fn pending_reviews_survive_reopen_and_migration() {
     db.revert(&owner(), std::slice::from_ref(&restored))
         .unwrap();
     db.undo(&owner()).unwrap().unwrap();
+    let revert = |db: &mut Replica, id: &ActionId| {
+        db.revert(&owner(), std::slice::from_ref(id))
+            .unwrap()
+            .action
+    };
+    let gone = revert(&mut db, &twice);
+    revert(&mut db, &gone);
+    let undone = db.undo(&owner()).unwrap().unwrap().action;
+    assert_eq!(db.to_review().unwrap().len(), 2);
+    db.undo(&owner()).unwrap().unwrap();
+    apply(&mut db, edit(&p, &last.unwrap(), 1, 1, ""));
+    revert(&mut db, &undone);
+    db.undo(&owner()).unwrap().unwrap();
     drop(db);
     for upgrade in [false, true] {
         if upgrade {
@@ -484,9 +499,8 @@ fn pending_reviews_survive_reopen_and_migration() {
                 .unwrap();
         }
         let pending = reopen().to_review().unwrap();
-        assert_eq!(pending.len(), 2);
-        assert_eq!(pending[0].action, restored);
-        assert_eq!(pending[1].action, left);
+        let pending: Vec<ActionId> = pending.into_iter().map(|kept| kept.action).collect();
+        assert_eq!(pending, [&twice, &restored, &left].map(Clone::clone));
     }
 }
 
@@ -606,6 +620,25 @@ fn the_history_of_more_documents_than_a_statement_takes_is_read() {
     let gone = (0..40_000).map(|at| PageId::parse(&format!("{at:032x}")).unwrap());
     let documents: Vec<Document> = gone.chain([p]).map(Document::Page).collect();
     assert_eq!(sql.history_of(&documents, None, 10).unwrap().len(), 2);
+}
+
+#[test]
+fn the_newest_change_of_a_document_is_the_newest_that_can_be_read() {
+    let mut db = create(&path());
+    let p = page(&mut db);
+    let b = section(&mut db, &p);
+    let [typed, unknown, last] =
+        ["text", "unknown", "last"].map(|text| apply(&mut db, edit(&p, &b, 1, 0, text)).action);
+    drop(db);
+    let newer = r#"UPDATE actions SET record=json_set(record,'$.operation',json('{"Newer":{}}'))
+        WHERE id = ?1"#;
+    keyed().execute(newer, [unknown.as_str()]).unwrap();
+    let shown = Document::Page(p);
+    let newest = store()
+        .newest_of(std::slice::from_ref(&shown), &last)
+        .unwrap();
+    assert_eq!(newest.len(), 1);
+    assert_eq!((&newest[0].0, &newest[0].1.id), (&shown, &typed));
 }
 
 #[test]

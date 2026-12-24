@@ -136,11 +136,11 @@ impl Sqlite {
         }
         search::drop_older(&tx)?;
         tx.execute_batch(DEVICE).map_err(failed)?;
-        if (1..5).contains(&version) {
-            rebuild(&tx, version <= 2)?;
-        }
         if (1..6).contains(&version) {
             target_known(&tx)?;
+        }
+        if (1..5).contains(&version) {
+            rebuild(&tx, version <= 2)?;
         }
         tx.pragma_update(None, "user_version", VERSION)
             .map_err(failed)?;
@@ -368,14 +368,11 @@ fn index_targets(db: &Connection, seq: i64, action: &Action) -> Result<(), Error
 }
 
 fn review(db: &Connection, seq: i64, action: &Action, redact: &[Action]) -> Result<(), Error> {
-    for id in redact
-        .iter()
-        .map(|a| &a.id)
-        .chain(liquid_core::settled(action))
-    {
+    for id in liquid_core::settled(action, redact) {
         execute(db, "DELETE FROM reviews WHERE action = ?1", [id.as_str()])?;
     }
-    let reverting = liquid_core::reverting(action, |id| action_of(db, id))?;
+    let reverting =
+        liquid_core::reverting(action, |id| action_of(db, id), |ids| targeting(db, ids))?;
     for (id, hidden) in reverting {
         let update = "UPDATE reviews SET hidden = ?2 WHERE action = ?1";
         execute(db, update, params![id.as_str(), hidden])?;
@@ -385,6 +382,20 @@ fn review(db: &Connection, seq: i64, action: &Action, redact: &[Action]) -> Resu
         execute(db, add, params![seq, action.id.as_str()])?;
     }
     Ok(())
+}
+
+fn targeting(db: &Connection, ids: &[ActionId]) -> Result<Vec<Action>, Error> {
+    let sql = "WITH RECURSIVE found (seq) AS (
+                   SELECT seq FROM action_targets
+                   WHERE target IN (SELECT value FROM json_each(?1))
+                   UNION
+                   SELECT action_targets.seq FROM action_targets
+                   JOIN found ON found.seq = action_targets.target
+               )
+               SELECT seq FROM found ORDER BY seq DESC";
+    let named = listed(seqs_named(db, ids)?.into_iter());
+    let seqs: Vec<i64> = collect(db, sql, [named], |row| row.get(0))?;
+    actions_at(db, seqs.into_iter().map(Ok), usize::MAX, false)
 }
 
 fn action_of(db: &Connection, id: &ActionId) -> Result<Option<Action>, Error> {
@@ -616,6 +627,35 @@ impl Store for Sqlite {
         history_page(&self.connection, Some(documents), before, limit, false)
     }
 
+    fn newest_of(
+        &mut self,
+        documents: &[Document],
+        before: &ActionId,
+    ) -> Result<Vec<(Document, Action)>, Error> {
+        let db = &self.connection;
+        let end = seq_of(db, before)?.ok_or(Error::NotFound)?;
+        let mut changing = Vec::new();
+        for document in documents {
+            let mut seqs = Changing::newest_first(db, std::slice::from_ref(document), end, 1);
+            if let Some(newest) = seqs.next().transpose()? {
+                changing.push((newest, document, seqs));
+            }
+        }
+        changing.sort_unstable_by_key(|(newest, ..)| *newest);
+        let mut records = Records::of(db);
+        let mut found = Vec::new();
+        for (newest, document, older) in changing {
+            for seq in std::iter::once(Ok(newest)).chain(older) {
+                let record = records.at(seq?)?;
+                if let Some(action) = record.map_or(Ok(None), |record| read(&record, false))? {
+                    found.push((document.clone(), action));
+                    break;
+                }
+            }
+        }
+        Ok(found)
+    }
+
     fn action(&mut self, id: &ActionId) -> Result<Option<Action>, Error> {
         action_of(&self.connection, id)
     }
@@ -633,22 +673,7 @@ impl Store for Sqlite {
     }
 
     fn targeting(&mut self, ids: &[ActionId]) -> Result<Vec<Action>, Error> {
-        let sql = "WITH RECURSIVE found (seq) AS (
-                       SELECT seq FROM action_targets
-                       WHERE target IN (SELECT value FROM json_each(?1))
-                       UNION
-                       SELECT action_targets.seq FROM action_targets
-                       JOIN found ON found.seq = action_targets.target
-                   )
-                   SELECT seq FROM found ORDER BY seq DESC";
-        let named = listed(seqs_named(&self.connection, ids)?.into_iter());
-        let seqs: Vec<i64> = collect(&self.connection, sql, [named], |row| row.get(0))?;
-        actions_at(
-            &self.connection,
-            seqs.into_iter().map(Ok),
-            usize::MAX,
-            false,
-        )
+        targeting(&self.connection, ids)
     }
 
     fn review_ids(&mut self) -> Result<Vec<ActionId>, Error> {

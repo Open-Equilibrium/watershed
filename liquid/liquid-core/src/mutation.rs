@@ -1456,6 +1456,12 @@ pub struct Applied {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Left {
     pub cells: usize,
+    pub texts: usize,
+    pub blocks: usize,
+    pub hidden: usize,
+    pub purged: usize,
+    pub views: usize,
+    pub app_views: usize,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

@@ -5,7 +5,8 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use automerge::iter::{DocItem, DocObjItem, MapRangeItem};
 use automerge::transaction::Transactable;
 use automerge::{
-    AutoCommit, ObjId, ObjType, ReadDoc, ScalarValue, ScalarValueRef, Value, ValueRef,
+    AutoCommit, ChangeHash, ObjId, ObjType, ROOT, ReadDoc, ScalarValue, ScalarValueRef, Value,
+    ValueRef,
 };
 use serde::{Deserialize, Serialize};
 
@@ -237,7 +238,7 @@ pub(crate) struct Unlinked {
     pub(crate) rows: Arc<HashSet<RowId>>,
 }
 
-fn stamp() -> u64 {
+pub(crate) fn stamp() -> u64 {
     static NEXT: AtomicU64 = AtomicU64::new(0);
     NEXT.fetch_add(1, Ordering::Relaxed)
 }
@@ -1275,7 +1276,7 @@ pub(crate) fn conversion(
     Ok(told)
 }
 
-fn display(cell: &Cell, names: &HashMap<String, String>) -> String {
+pub(crate) fn display(cell: &Cell, names: &HashMap<String, String>) -> String {
     match cell {
         Cell::Empty => String::new(),
         Cell::Text(text) | Cell::Date(text) => text.clone(),
@@ -1293,7 +1294,12 @@ fn display(cell: &Cell, names: &HashMap<String, String>) -> String {
     }
 }
 
-fn converted(cell: &Cell, text: &str, to: FieldKind, options: &HashMap<String, String>) -> Cell {
+pub(crate) fn converted(
+    cell: &Cell,
+    text: &str,
+    to: FieldKind,
+    options: &HashMap<String, String>,
+) -> Cell {
     let kept = || {
         if text.is_empty() {
             Cell::Empty
@@ -1479,6 +1485,46 @@ pub(crate) fn row_exists(doc: &AutoCommit, block: &BlockId, row_id: &RowId) -> R
     row(doc, block, row_id).map(|_| ())
 }
 
+pub(crate) fn shows_field(
+    doc: &AutoCommit,
+    block: &BlockId,
+    field: &str,
+    option: Option<&str>,
+) -> bool {
+    let fields = entry(doc, block).and_then(|entry| map(doc, &entry, FIELDS));
+    let Some(field) = (fields.ok()).and_then(|fields| model::live_in(doc, &fields, field)) else {
+        return false;
+    };
+    option.is_none_or(|option| {
+        let options = model::child(doc, &field, OPTIONS);
+        options.is_some_and(|options| model::live_in(doc, &options, option).is_some())
+    })
+}
+
+pub(crate) fn row_existed(
+    doc: &AutoCommit,
+    block: &BlockId,
+    row: &RowId,
+    at: &[ChangeHash],
+) -> bool {
+    let child = |parent: &ObjId, key: &str| match doc.get_at(parent, key, at) {
+        Ok(Some((Value::Object(_), id))) => Some(id),
+        _ => None,
+    };
+    let live = |parent: &ObjId, key: &str| {
+        child(parent, key).filter(|entry| {
+            matches!(
+                doc.get_at(entry, model::DELETED, at),
+                Ok(Some((Value::Scalar(deleted), _))) if deleted.as_ref() == &ScalarValue::Boolean(false)
+            )
+        })
+    };
+    child(&ROOT, BLOCKS)
+        .and_then(|blocks| live(&blocks, block.as_str()))
+        .and_then(|entry| child(&entry, ROWS))
+        .is_some_and(|rows| live(&rows, row.as_str()).is_some())
+}
+
 fn row(doc: &AutoCommit, block: &BlockId, row: &RowId) -> Result<ObjId, Error> {
     let rows = map(doc, &entry(doc, block)?, ROWS)?;
     model::live_in(doc, &rows, row.as_str()).ok_or(Error::NotFound)
@@ -1529,6 +1575,32 @@ pub(crate) fn any_cell(
     }
     let shapes = HashMap::from([(field.id.to_string(), shape)]);
     cells(doc, &rows, row.as_str(), &shapes).remove(field.id.as_str())
+}
+
+pub(crate) fn numbered_row(
+    doc: &AutoCommit,
+    block: &BlockId,
+    row: &RowId,
+    database: &Database,
+) -> Result<Option<(Option<String>, bool)>, Error> {
+    let entry = entry(doc, block)?;
+    let rows = map(doc, &entry, ROWS)?;
+    let Some(stored) = model::entry_in(doc, &rows, row.as_str()) else {
+        return Ok(None);
+    };
+    let number_key = numbering::number_key(doc, &entry);
+    let read = Indexed::read(doc, &rows, &stored, &HashMap::new(), &number_key);
+    let mut fields = database.fields.iter();
+    let id = fields.find(|field| field.kind == FieldKind::Id);
+    let shown_id = id.map(|field| {
+        let id = NumberedId {
+            prefix: field.prefix.clone(),
+            number: read.number,
+            shared: false,
+        };
+        id.to_string()
+    });
+    Ok(Some((shown_id, read.written)))
 }
 
 pub(crate) fn row_cells(

@@ -1,13 +1,13 @@
 use liquid_core::{
-    ActionId, Actor, BlockId, Entry, EntryQuery, ObjectChange, Origin, Pending, Permission,
+    ActionId, Actor, BlockId, Entry, EntryQuery, Left, ObjectChange, Origin, Pending, Permission,
     ReviewMarks, ReviewState, Role, RoleId, RowVersion, SkippedStep, Version, VersionMarks,
 };
 
 use super::{Mirror, mirrors};
 use crate::api::history::{
-    BridgeActor, BridgeActorKind, BridgeEntry, BridgeEntryQuery, BridgeObjectChange, BridgeOrigin,
-    BridgePending, BridgeReviewMark, BridgeReviewMarkKind, BridgeReviewMarks, BridgeRowVersion,
-    BridgeSkippedStep, BridgeVersion, BridgeVersionMarks,
+    BridgeActor, BridgeActorKind, BridgeEntry, BridgeEntryQuery, BridgeLeft, BridgeObjectChange,
+    BridgeOrigin, BridgePending, BridgeReviewMark, BridgeReviewMarkKind, BridgeReviewMarks,
+    BridgeRowVersion, BridgeSkippedStep, BridgeVersion, BridgeVersionMarks,
 };
 use crate::given::given;
 
@@ -50,6 +50,21 @@ fn mark(kind: BridgeReviewMarkKind, action: ActionId, block: BlockId) -> BridgeR
         block: block.mirror(),
         row: None,
         field: None,
+    }
+}
+
+impl Mirror<BridgeLeft> for Left {
+    fn mirror(self) -> BridgeLeft {
+        let count = |count| u32::try_from(count).unwrap_or(u32::MAX);
+        BridgeLeft {
+            cells: count(self.cells),
+            texts: count(self.texts),
+            blocks: count(self.blocks),
+            hidden: count(self.hidden),
+            views: count(self.views),
+            app_views: count(self.app_views),
+            purged: count(self.purged),
+        }
     }
 }
 

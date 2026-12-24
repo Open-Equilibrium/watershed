@@ -6,6 +6,7 @@ pub mod api;
 mod app_query;
 mod app_view;
 mod channel;
+mod charts;
 mod convert;
 #[cfg(any(test, feature = "test-harness"))]
 #[path = "harness/model.rs"]
@@ -24,6 +25,7 @@ mod message;
 mod mirror;
 mod opening;
 mod pieces;
+mod render;
 mod replica_store;
 mod screen;
 mod state;
@@ -31,6 +33,8 @@ mod stream;
 mod subscriptions;
 mod threads;
 mod tidy;
+
+pub use liquid_app_layout;
 
 #[cfg(test)]
 mod tests;

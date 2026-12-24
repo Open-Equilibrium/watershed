@@ -3,9 +3,13 @@ mod agent_grant;
 mod ai_mark;
 mod app;
 mod app_check;
-pub use app_check::MAX_CHECK_SESSIONS;
+mod app_checks;
+pub use app_checks::{CheckDone, CheckRun, MAX_CHECK_SESSIONS};
 mod app_cli;
+mod app_copy;
 mod app_draft;
+mod app_font;
+mod app_render;
 mod app_run;
 mod app_tables;
 mod assign;
@@ -26,7 +30,12 @@ mod capability_title;
 mod capability_tools;
 mod capability_transfer;
 mod chart;
+mod chart_axis;
+mod chart_moves;
+mod chart_past;
+mod chart_sum;
 mod cli;
+mod cli_chart;
 mod cli_page;
 mod cli_search;
 mod cli_table;
@@ -51,6 +60,7 @@ mod history;
 mod id;
 mod inverse;
 mod inverse_sequence;
+mod inverse_staying;
 mod joined;
 mod joined_query;
 mod link_index;
@@ -64,6 +74,7 @@ mod mutation;
 mod numbering;
 mod order;
 mod outside_row;
+mod past;
 mod patch;
 mod private_text;
 mod proposal;
@@ -73,6 +84,7 @@ mod repository_link;
 mod review;
 mod revision;
 mod revision_changes;
+mod revision_hidden;
 mod revision_restore;
 mod revision_undo;
 mod role;
@@ -129,6 +141,7 @@ mod workspace_table;
 mod workspace_template;
 mod workspace_view;
 mod workspace_write;
+mod zone;
 
 pub use ai_mark::{AiMark, Chance, Choice, MarkState};
 pub use app::{
@@ -138,6 +151,8 @@ pub use app::{
 pub use app_draft::{
     AppDraft, AppVersion, ChangeKind, DraftChange, MAX_SUMMARY_BYTES, actor_label,
 };
+pub use app_font::AppFontFamily;
+pub use app_render::{AppRender, OpenRender};
 pub use app_run::{APP_PAGE_ROWS, ActionRun, MAX_APP_PAGE_ROWS, QueryLease, QueryRun};
 pub use assign::{
     Access, Assign, Assignee, MAX_TASK, ModelPick, NamedAgent, NewThread, ThreadPermissions, Worker,
@@ -164,6 +179,10 @@ pub use capability_transfer::CapabilityExport;
 pub use chart::{
     Chart, ChartKind, ChartPoint, ChartSetup, ChartSource, ChartValue, MAX_CHART_POINTS,
 };
+pub use chart_axis::{ChartAxis, ChartEdge, MAX_CHART_STEPS};
+pub use chart_moves::{ChartMoves, MovedCell, MovedRow, RowTurn};
+pub use chart_past::{ChartRead, DrawnAt, MAX_PAST_BYTES, OverTime};
+pub use cli_chart::ChartName;
 pub use cli_search::PageSearch;
 pub use conversation::{
     Conversation, ConversationThread, MAX_CONVERSATION_HEIGHT, MAX_CONVERSATION_TEXT,
@@ -226,7 +245,7 @@ pub use review::{
 };
 pub use revision::{Entry, EntryQuery, SAVE_POINT_GAP_MS, TYPING_PAUSE_MS, Version};
 pub use revision_changes::{ObjectChange, VersionMarks};
-pub use revision_restore::RowVersion;
+pub use revision_restore::{RowVersion, VersionWalk};
 pub use role::{
     Allows, Capability, Grant, MAX_GRANTS, MAX_ROLE_NAME, MAX_ROLES, Role, RoleSetup, Sensitive,
     Target, Template,
@@ -262,6 +281,7 @@ pub use workspace_markdown::{
     resolve as resolve_markdown_path, source_link, source_reference,
 };
 pub use workspace_table::Dependent;
+pub use zone::Zone;
 
 #[cfg(test)]
 mod tests;

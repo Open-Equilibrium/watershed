@@ -578,7 +578,7 @@ void main() {
         onNotFound: () {},
       );
       await list.refresh(query);
-      await Future<void>.delayed(const Duration(milliseconds: 5));
+      await answerOutside('The end of the limit', () => !list.rateLimited);
       await list.refresh(query);
       expect(git.calls.where((call) => call.startsWith('list')), hasLength(2));
     },

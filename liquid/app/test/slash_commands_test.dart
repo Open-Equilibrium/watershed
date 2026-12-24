@@ -167,7 +167,7 @@ void main() {
       kit.core.gate = Completer<void>();
       await key(tester, .enter);
       kit.core.gate!.complete();
-      await tester.runAsync(() => Future<void>.delayed(.zero));
+      await tester.idle();
       kit.workspace.dropPendingPlacements();
       await tester.pump();
       await tester.pump();
@@ -188,14 +188,14 @@ void main() {
       await typeIn(tester, 'inline');
       kit.core.deferReads(.tables);
       await key(tester, .enter);
-      await tester.runAsync(() => Future<void>.delayed(.zero));
+      await tester.idle();
       expect(kit.core.deferred, isNotEmpty);
       kit.workspace.dropPendingPlacements();
       for (final release in [...kit.core.deferred!]) {
         release.complete();
       }
       kit.core.deferredKinds = {};
-      await tester.runAsync(() => Future<void>.delayed(.zero));
+      await tester.idle();
       await tester.pump();
       await tester.pump();
       expectNone(find.byType(FormulaField));

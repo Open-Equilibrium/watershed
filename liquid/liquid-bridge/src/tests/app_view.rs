@@ -1,6 +1,9 @@
+use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD;
 use liquid_core::{BlockId, Mutation, PageId};
 use serde_json::{Value, json};
 
@@ -10,6 +13,7 @@ use super::workspace::{Folder, mutation, open};
 use crate::api::replica::LiquidWorkspace;
 use crate::api::role::{BridgeAllows, BridgeGrant, BridgeRoleSetup, BridgeTargetKind};
 use crate::api::workspace::{BridgeMutation, BridgeMutationKind};
+use crate::app_view::{joined, merged};
 use crate::subscriptions::ViewOutcome;
 
 pub(super) const TODO_APP: &str = r#"import { app, query, action, table, text } from "liquid:app";
@@ -26,11 +30,15 @@ export default app({
       db.table(items).insert({ title: args.title });
       return "added";
     }),
+    addTasks: action({ description: "Adds many tasks", args: { titles: text() } }, (db, args) => {
+      for (const title of JSON.parse(args.titles)) db.table(items).insert({ title });
+      return "added";
+    }),
   },
 });
 "#;
 
-pub(super) const TODO_UI: &str = r#"import { Stack, Text, Button, TextField, useAction, useQuery, useState } from "liquid:app";
+pub(super) const TODO_UI: &str = r#"import { useAction, useQuery, useState } from "liquid:app";
 
 export default function Todos() {
   const rows = useQuery("open", {});
@@ -38,19 +46,19 @@ export default function Todos() {
   const [title, setTitle] = useState("");
   const [error, setError] = useState("");
   return (
-    <Stack>
-      {rows === undefined ? <Text>Loading</Text> : rows.map((row) => <Text>{row}</Text>)}
-      <TextField value={title} onChange={setTitle} />
-      <Button onPress={async () => {
+    <main>
+      {rows === undefined ? <p>Loading</p> : rows.map((row) => <p>{row}</p>)}
+      <input aria-label="Title" value={title} onChange={(event) => setTitle(event.target.value)} />
+      <button onClick={async () => {
         try {
           await addTask({ title });
           setTitle("");
         } catch (failure) {
           setError(failure.message);
         }
-      }}>Add</Button>
-      {error ? <Text>{error}</Text> : null}
-    </Stack>
+      }}>Add</button>
+      {error ? <p>{error}</p> : null}
+    </main>
   );
 }
 "#;
@@ -183,7 +191,7 @@ fn shows_text(tree: &Value, text: &str) -> bool {
 }
 
 fn field_value(tree: &Value) -> Option<&str> {
-    find_node(tree, "TextField")?["props"]["value"].as_str()
+    find_node(tree, "input")?["props"]["value"].as_str()
 }
 
 #[test]
@@ -199,7 +207,7 @@ fn a_todo_view_reads_its_rows_and_its_action_updates_them_through_the_live_query
     workspace
         .send_app_event(
             1,
-            handler(&tree, "TextField", "onChange"),
+            handler(&tree, "input", "onChange"),
             json!("Walk").to_string(),
         )
         .unwrap();
@@ -208,7 +216,7 @@ fn a_todo_view_reads_its_rows_and_its_action_updates_them_through_the_live_query
     });
 
     workspace
-        .send_app_event(1, handler(&typed, "Button", "onPress"), "null".into())
+        .send_app_event(1, handler(&typed, "button", "onClick"), "null".into())
         .unwrap();
     wait_for(&workspace, 1, &seen, |tree| {
         shows_text(tree, "Walk") && field_value(tree) == Some("")
@@ -239,12 +247,60 @@ fn a_viewer_whose_role_only_reads_gets_the_refusal_of_its_action() {
     let seen = watch(&workspace, 2, &page, &app, Some(reader));
     let tree = wait_for(&workspace, 2, &seen, |tree| !shows_text(tree, "Loading"));
     workspace
-        .send_app_event(2, handler(&tree, "Button", "onPress"), "null".into())
+        .send_app_event(2, handler(&tree, "button", "onClick"), "null".into())
         .unwrap();
     wait_for(&workspace, 2, &seen, |tree| {
         shows_text(tree, "the caller's Role does not allow running addTask")
     });
     workspace.close_app_view(2);
+}
+
+const EAGER_UI: &str = r#"import { useAction, useQuery } from "liquid:app";
+
+export default function Eager() {
+  const rows = useQuery("open", {}) ?? [];
+  const addTask = useAction("addTask");
+  const add = async () => {
+    for (let i = 0; i < 65; i++) await addTask({ title: "More" });
+  };
+  return <main><button onClick={add}>Add</button><p>{`${rows.length} rows`}</p></main>;
+}
+"#;
+
+#[test]
+fn a_view_that_starts_too_many_actions_at_once_keeps_its_first_64_and_stays_open() {
+    let (_folder, workspace, page, app) = app_with_ui("app-view-eager", EAGER_UI);
+    let seen = watch(&workspace, 3, &page, &app, None);
+    let tree = wait_for(&workspace, 3, &seen, |tree| shows_text(tree, "0 rows"));
+    workspace
+        .send_app_event(3, handler(&tree, "button", "onClick"), "null".into())
+        .unwrap();
+    let limit = "App starts more than 64 actions in one call; \
+                 one action can change up to 500 rows";
+    wait_for(&workspace, 3, &seen, |tree| {
+        let told = tree["css"]["asks"].to_string();
+        shows_text(tree, "64 rows") && told.contains(limit)
+    });
+    workspace.close_app_view(3);
+}
+
+#[test]
+fn a_view_that_adds_many_rows_in_one_action_adds_them_all_and_one_undo_takes_them_back() {
+    let at_once = EAGER_UI.replace("\"addTask\"", "\"addTasks\"").replace(
+        "for (let i = 0; i < 65; i++) await addTask({ title: \"More\" });",
+        "await addTask({ titles: JSON.stringify(Array(65).fill(\"More\")) });",
+    );
+    let (_folder, workspace, page, app) = app_with_ui("app-view-many", &at_once);
+    let seen = watch(&workspace, 4, &page, &app, None);
+    let tree = wait_for(&workspace, 4, &seen, |tree| shows_text(tree, "0 rows"));
+    workspace
+        .send_app_event(4, handler(&tree, "button", "onClick"), "null".into())
+        .unwrap();
+    let tree = wait_for(&workspace, 4, &seen, |tree| shows_text(tree, "65 rows"));
+    assert_eq!(tree["css"]["asks"], json!([]));
+    assert!(workspace.undo().unwrap().is_some());
+    wait_for(&workspace, 4, &seen, |tree| shows_text(tree, "0 rows"));
+    workspace.close_app_view(4);
 }
 
 #[test]
@@ -331,7 +387,7 @@ fn an_open_view_reopens_with_a_fresh_session_when_its_app_files_change() {
     workspace
         .send_app_event(
             5,
-            handler(&initial, "TextField", "onChange"),
+            handler(&initial, "input", "onChange"),
             json!("Before").to_string(),
         )
         .unwrap();
@@ -339,7 +395,7 @@ fn an_open_view_reopens_with_a_fresh_session_when_its_app_files_change() {
         field_value(tree) == Some("Before")
     });
 
-    let ui = TODO_UI.replace("Add</Button>", "Save</Button>");
+    let ui = TODO_UI.replace("Add</button>", "Save</button>");
     let (page_id, app_id) = (PageId::parse(&page).unwrap(), BlockId::parse(&app).unwrap());
     workspace
         .done(Mutation::SetAppDraftFile {
@@ -380,7 +436,7 @@ fn an_open_view_reopens_with_a_fresh_session_when_its_app_files_change() {
     workspace
         .send_app_event(
             5,
-            handler(&tree, "TextField", "onChange"),
+            handler(&tree, "input", "onChange"),
             json!("Walk").to_string(),
         )
         .unwrap();
@@ -473,13 +529,11 @@ fn a_replica_held_after_its_workspace_drops_fails_its_database_use() {
     );
 }
 
-const STATIC_UI: &str = r#"import { Stack, Text } from "liquid:app";
-
-export default function Static() {
+const STATIC_UI: &str = r#"export default function Static() {
   return (
-    <Stack>
-      <Text>Ready</Text>
-    </Stack>
+    <main>
+      <p>Ready</p>
+    </main>
   );
 }
 "#;
@@ -498,4 +552,89 @@ fn a_view_without_query_watches_fails_when_a_change_removes_its_app() {
         matches!(item, ViewOutcome::Refused(_) | ViewOutcome::Crashed(_))
     });
     workspace.close_app_view(2);
+}
+
+#[test]
+fn a_font_leaves_the_workspace_only_rebuilt_and_only_once() {
+    let ahem = include_bytes!("../../../app/test/css_conformance/Ahem.ttf");
+    let texts = [&ahem[..], b"wOF2 but nothing else"].map(|font| STANDARD.encode(font));
+    let (_folder, workspace) = open("app-view-fonts");
+    workspace
+        .with_core(|core| core.set_app_runtime(test_app_runtime()))
+        .unwrap();
+    let files = [
+        ("app.ts", TODO_APP),
+        ("ui.tsx", TODO_UI),
+        ("good.ttf", &texts[0]),
+        ("bad.woff2", &texts[1]),
+    ];
+    let (_, page, app) = app_on_new_page(&workspace, "Todos", &files);
+    let fonts = |files: &[&str], held: &[&String]| {
+        let files = files.iter().map(ToString::to_string).collect();
+        let held = held.iter().map(ToString::to_string).collect();
+        workspace.app_fonts(page.clone(), app.clone(), files, held)
+    };
+    let family = fonts(&["good.ttf", "bad.woff2", "missing.ttf"], &[]).unwrap();
+    let [font] = family.fonts.as_slice() else {
+        panic!("one font of three is readable");
+    };
+    assert!(font.starts_with(&[0, 1, 0, 0]) && font != ahem);
+    let number = |at: usize| u32::from_be_bytes(font[at..at + 4].try_into().unwrap()) as usize;
+    let tables = usize::from(u16::from_be_bytes([font[4], font[5]]));
+    let tables = (0..tables).map(|table| 12 + 16 * table);
+    let tables: HashMap<_, _> = tables
+        .map(|at| {
+            (
+                &font[at..at + 4],
+                &font[number(at + 8)..][..number(at + 12)],
+            )
+        })
+        .collect();
+    for name in [
+        &b"cmap"[..],
+        b"glyf",
+        b"head",
+        b"hhea",
+        b"hmtx",
+        b"loca",
+        b"maxp",
+    ] {
+        assert!(tables[name].len() > 5, "{name:?}");
+    }
+    let again = fonts(&["good.ttf", "bad.woff2"], &[&family.key]).unwrap();
+    assert_eq!((again.key, again.fonts.len()), (family.key, 0));
+    assert!(fonts(&["bad.woff2"], &[]).unwrap().fonts.is_empty());
+    assert!(fonts(&["good.ttf"; 17], &[]).is_err());
+
+    workspace
+        .with_core(|core| {
+            let mut runtime = test_app_runtime();
+            runtime.program = "/nowhere".into();
+            core.set_app_runtime(runtime);
+        })
+        .unwrap();
+    assert!(fonts(&["good.ttf"], &[]).is_err());
+}
+
+#[test]
+fn a_drawing_and_a_tree_that_wait_survive_the_answers_that_follow_them() {
+    let drawn = json!({"type": "frame", "canvas": 2, "draw": [20], "turn": -3, "tree": null, "css": {"heard": 1}});
+    let told =
+        json!({"type": "frame", "canvas": null, "draw": [], "tree": null, "css": {"heard": 2}});
+    let tree = json!({"type": "main", "css": {"heard": 1}});
+    let both = merged(told.clone(), merged(drawn.clone(), tree.clone()));
+    assert_eq!(both["canvas"], 2);
+    assert_eq!(both["draw"], json!([20]));
+    assert_eq!(both["tree"], tree);
+    assert_eq!(both["css"]["heard"], 2);
+    let next =
+        json!({"type": "frame", "canvas": 0, "draw": [21], "tree": null, "css": {"heard": 3}});
+    assert_eq!(merged(next, told)["draw"], json!([21]));
+
+    let failure = || Some(ViewOutcome::Crashed("the App worker stopped".into()));
+    assert_eq!(joined(drawn.clone(), failure()), failure().unwrap());
+    let mut whole = drawn;
+    whole["tree"] = tree;
+    let shown = ViewOutcome::Tree(whole.to_string());
+    assert_eq!(joined(whole, failure()), shown);
 }

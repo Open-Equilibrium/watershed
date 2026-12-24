@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:math' as math;
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
@@ -5,6 +8,7 @@ import '../random_hex.dart';
 
 const browserProfileNameMax = 48;
 const browserProfilesMax = 24;
+const browserPlainMax = 500;
 const browserProfilesNeed =
     'Browser profiles and Incognito need macOS 14 or later.';
 
@@ -23,6 +27,7 @@ class const BrowserProfiles({
   final List<BrowserProfile> own = const [],
   final String _start = 'default',
   final List<String> leaving = const [],
+  final Map<String, List<String>> _plain = const {},
 }) {
   factory BrowserProfiles.fromJson(Object? json) {
     if (json is! Map<String, Object?>) return const BrowserProfiles();
@@ -43,12 +48,26 @@ class const BrowserProfiles({
         for (final id in _list(json['leaving']).whereType<String>())
           if (_ownId.hasMatch(id) && !own.containsKey(id)) id,
       ],
+      plain: {
+        if (json['plain'] case final Map<String, Object?> plain)
+          for (final MapEntry(key: id, value: hosts) in plain.entries)
+            if (id == BrowserProfile.standard.id || own.containsKey(id))
+              id: _latest(_list(hosts).whereType<String>()),
+      },
     );
   }
 
   static final supported = ValueNotifier(true);
 
   static List<Object?> _list(Object? json) => json is List ? json : const [];
+
+  static List<String> _latest(Iterable<String> hosts) {
+    final kept = {
+      for (final host in hosts)
+        if (host.isNotEmpty) host,
+    };
+    return [...kept.skip(math.max(0, kept.length - browserPlainMax))];
+  }
 
   static String _nameOf(String text) {
     final name = text.trim();
@@ -75,6 +94,19 @@ class const BrowserProfiles({
   String nameOf(String id) =>
       all.where((profile) => profile.id == id).firstOrNull?.name ??
       'Removed profile';
+
+  List<String> plainOf(String id) => _plain[id] ?? const [];
+
+  BrowserProfiles withPlain(String id, String host) =>
+      has(id) ? _with(plain: _plainOf(id, [...plainOf(id), host])) : this;
+
+  BrowserProfiles withoutPlain(String id, String host) =>
+      _with(plain: _plainOf(id, plainOf(id).where((other) => other != host)));
+
+  Map<String, List<String>> _plainOf(String id, Iterable<String> hosts) => {
+    ..._plain,
+    id: _latest(hosts),
+  };
 
   BrowserProfiles withNew() {
     if (full) return this;
@@ -105,6 +137,7 @@ class const BrowserProfiles({
         if (profile.id != id) profile,
     ],
     leaving: [...leaving, id],
+    plain: {..._plain}..remove(id),
   );
 
   BrowserProfiles gone(String id) => _with(
@@ -118,10 +151,12 @@ class const BrowserProfiles({
     List<BrowserProfile>? own,
     String? start,
     List<String>? leaving,
+    Map<String, List<String>>? plain,
   }) => BrowserProfiles(
     own: own ?? this.own,
     start: start ?? _start,
     leaving: leaving ?? this.leaving,
+    plain: plain ?? _plain,
   );
 
   Map<String, Object?> toJson() => {
@@ -130,11 +165,37 @@ class const BrowserProfiles({
     ],
     'start': _start,
     'leaving': leaving,
+    'plain': {..._plain}..remove(BrowserProfile.incognito.id),
   };
 }
 
+typedef BrowserAllowed = ({String profile, String host});
+
 abstract final class BrowserProfileData() {
   static const _native = MethodChannel('liquid/browser');
+  static final _allowed = StreamController<BrowserAllowed>.broadcast(
+    sync: true,
+  );
+
+  static Stream<BrowserAllowed> get allowed => _allowed.stream;
+
+  static void allow(BrowserAllowed told) => _allowed.add(told);
+
+  static void tell(BrowserProfiles profiles) {
+    for (final id in profiles.leaving) {
+      _native.invokeMethod<void>('sites', {
+        'profile': id,
+        'hosts': const <String>[],
+      }).ignore();
+    }
+    for (final BrowserProfile(:id, :name) in profiles.all) {
+      _native.invokeMethod<void>('sites', {
+        'profile': id,
+        if (id != BrowserProfile.incognito.id) 'name': name,
+        'hosts': profiles.plainOf(id),
+      }).ignore();
+    }
+  }
 
   static Future<void> clear(String profile) =>
       _native.invokeMethod('clearProfile', {'profile': profile});
@@ -158,6 +219,7 @@ abstract final class BrowserProfileData() {
     } on MissingPluginException {
       BrowserProfiles.supported.value = false;
     }
+    tell(saved);
     for (final id in saved.leaving) {
       if (await delete(id)) gone(id);
     }

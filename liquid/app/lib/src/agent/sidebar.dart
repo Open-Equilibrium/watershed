@@ -33,7 +33,7 @@ class const Sidebar({
   required final VoidCallback onNewSession,
   required final VoidCallback onNewBuiltInThread,
   required final VoidCallback onShowSession,
-  required final ValueChanged<String?> onProviders,
+  required final void Function({required bool results}) onUpdates,
   final void Function(HostThread listed)? onMove,
   final void Function(ProjectPlace project)? onProjectSettings,
 }) extends StatelessWidget {
@@ -223,7 +223,7 @@ class const Sidebar({
         page(LucideIcons.barChart3, 'Usage', .usage),
         page(LucideIcons.gitBranch, 'Workflows', .workflows),
         HostPressureRow(state: state, onShow: onShowSession, onMove: onMove),
-        ProviderUpdatePill(state: state, onProviders: onProviders),
+        ProviderUpdatePill(state: state, onUpdates: onUpdates),
       ],
     );
     return FolderDrop(state: state, onShow: onShowSession, child: list);

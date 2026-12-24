@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -29,7 +28,6 @@ import 'package:liquid/src/workspace/section/section_editor.dart';
 import 'package:liquid/src/workspace/section/section_model.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 
-import 'core_library.dart';
 import 'core_workspace.dart';
 import 'focus_kit.dart';
 import 'page_kit.dart';
@@ -207,16 +205,8 @@ class CoreKit({final bool statusBar = false}) {
     return board;
   }
 
-  Future<void> appShows(WidgetTester tester, Finder shown) async {
-    final waited = Stopwatch()..start();
-    while (shown.evaluate().isEmpty) {
-      if (waited.elapsed > const Duration(seconds: 20)) break;
-      sleep(const Duration(milliseconds: 2));
-      CoreLibrary.instance.deliver();
-      await tester.pumpAndSettle();
-    }
-    expect(shown, findsWidgets);
-  }
+  Future<void> appShows(WidgetTester tester, Finder shown) =>
+      core.shows(tester, shown);
 
   BridgeApplied change(BridgeMutation mutation) =>
       core.now((bridge) => bridge.apply(mutation: mutation));

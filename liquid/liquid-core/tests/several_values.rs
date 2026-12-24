@@ -1090,6 +1090,7 @@ fn a_chart_counts_a_row_for_each_of_its_values() {
         source: Some(ChartSource::Table(t.table.clone())),
         group: Some(t.labels.clone()),
         value: ChartValue::Count,
+        ..Default::default()
     };
     let set = Mutation::SetChart {
         page: page.clone(),

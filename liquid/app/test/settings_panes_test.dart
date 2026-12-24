@@ -37,13 +37,14 @@ void main() {
       ),
     );
     addTearDown(LicenseRegistry.reset);
-    await tester.runAsync(() async {
-      await show(tester, const SingleChildScrollView(child: LicensesSection()));
-      expect(find.text('BetterOffice'), findsNothing);
-      await tester.tap(find.text('Show'));
-      await tester.pump();
-      await Future<void>.delayed(const Duration(milliseconds: 100));
-    });
+    await show(tester, const SingleChildScrollView(child: LicensesSection()));
+    expect(find.text('BetterOffice'), findsNothing);
+    await tester.tap(find.text('Show'));
+    await answer(
+      tester,
+      'The notices',
+      () => find.text('BetterOffice').evaluate().isNotEmpty,
+    );
     await tester.pumpAndSettle();
     for (final (name, notice) in [
       ('BetterOffice', 'Apache License'),

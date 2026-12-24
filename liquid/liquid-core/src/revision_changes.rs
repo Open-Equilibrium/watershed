@@ -5,6 +5,7 @@ use automerge::{AutoCommit, ChangeHash, ObjType, Prop, ROOT, ReadDoc, Value};
 
 use crate::database::{self, Named};
 use crate::model::{self, AREAS, BLOCKS, KIND, NAME, PAGES, TABLES, TITLE};
+use crate::revision::content_purged;
 use crate::store::Store;
 use crate::workspace::Workspace;
 use crate::{
@@ -90,11 +91,17 @@ pub(crate) fn paths(
 }
 
 pub(crate) fn written_paths(doc: &mut AutoCommit, hash: &ChangeHash) -> HashSet<Vec<String>> {
-    let Some(change) = doc.get_change_by_hash(hash) else {
-        return HashSet::new();
-    };
+    let written = written(doc, hash).into_iter().flatten();
+    written.map(|(path, _)| path).collect()
+}
+
+pub(crate) fn written(
+    doc: &mut AutoCommit,
+    hash: &ChangeHash,
+) -> Option<Vec<(Vec<String>, OpType)>> {
+    let change = doc.get_change_by_hash(hash)?;
     let mut above: HashMap<ObjectId, Vec<String>> = HashMap::new();
-    let mut found = HashSet::new();
+    let mut found = Vec::new();
     for (id, operation) in (change.start_op().get()..).zip(change.decode().operations) {
         let path = above.entry(operation.obj).or_insert_with_key(|object| {
             let parents = doc.parents_at(patch::object(object), change.deps());
@@ -106,7 +113,7 @@ pub(crate) fn written_paths(doc: &mut AutoCommit, hash: &ChangeHash) -> HashSet<
         if let Key::Map(last) = &operation.key {
             path.push(last.to_string());
         }
-        found.insert(path.clone());
+        found.push((path.clone(), operation.action.clone()));
         if matches!(operation.action, OpType::Make(_)) {
             if matches!(operation.key, Key::Seq(_)) {
                 path.push(String::new());
@@ -114,7 +121,7 @@ pub(crate) fn written_paths(doc: &mut AutoCommit, hash: &ChangeHash) -> HashSet<
             above.insert(ObjectId::Id(OpId(id, change.actor_id().clone())), path);
         }
     }
-    found
+    Some(found)
 }
 
 fn target(document: &Document, keys: &[String]) -> Option<Target> {
@@ -344,7 +351,10 @@ impl<S: Store> Workspace<S> {
         document: &Document,
         hash: &ChangeHash,
     ) -> Result<Vec<(Target, Vec<ChangeHash>)>, Error> {
-        let (deps, paths) = paths(self.doc(document)?, hash);
+        let Some(doc) = self.held(document)? else {
+            return Ok(Vec::new());
+        };
+        let (deps, paths) = paths(doc, hash);
         let mut found: Vec<(Target, Vec<ChangeHash>)> = Vec::new();
         let mut seen: HashSet<Target> = HashSet::new();
         for path in paths {
@@ -375,17 +385,53 @@ impl<S: Store> Workspace<S> {
         Ok(shown.unwrap_or_else(|| "Untitled".into()))
     }
 
+    fn titled(&mut self, actions: &[Action]) -> Result<HashSet<String>, Error> {
+        let mut titled = HashSet::new();
+        for (document, hash) in actions.iter().flat_map(|action| &action.changes) {
+            if let Document::Area(_) = document
+                && let Some(doc) = self.held(document)?
+            {
+                let written = written_paths(doc, hash).into_iter();
+                titled.extend(written.filter_map(|path| match &path[..] {
+                    [pages, page, title] if pages == PAGES && title == TITLE => Some(page.clone()),
+                    _ => None,
+                }));
+            }
+        }
+        Ok(titled)
+    }
+
     pub fn changes(&mut self, ids: &[ActionId]) -> Result<Vec<ObjectChange>, Error> {
-        let actions = self.actions(ids)?;
+        let mut actions = self.actions(ids)?;
+        actions.retain(|action| !content_purged(action));
+        let titled = self.titled(&actions)?;
         let mut changes: Vec<(Option<Shown>, Option<Shown>)> = Vec::new();
         let mut position: HashMap<Target, usize> = HashMap::new();
         for action in actions.iter().rev() {
             for (document, hash) in &action.changes {
-                let found = self.targets(document, hash)?;
+                let mut found = self.targets(document, hash)?;
+                let Some(doc) = self.held(document)? else {
+                    continue;
+                };
+                found.retain(|(target, _)| match target {
+                    Target::Table(table) => !model::is_purged(doc, TABLES, table),
+                    Target::Page(page) => !model::is_purged(doc, PAGES, page),
+                    _ => true,
+                });
                 let Some((_, deps)) = found.first() else {
                     continue;
                 };
-                let doc = self.doc(document)?;
+                let titles: HashMap<String, String> = found
+                    .iter()
+                    .filter_map(|(target, _)| match target {
+                        Target::Page(page) if !titled.contains(page) => {
+                            let entry = model::child(doc, &ROOT, PAGES)
+                                .and_then(|pages| model::child(doc, &pages, page))?;
+                            Some((page.clone(), model::string(doc, &entry, TITLE)?))
+                        }
+                        _ => None,
+                    })
+                    .collect();
                 let past = doc.fork_at(deps)?;
                 let now = doc.fork_at([*hash])?;
                 let mut failed = Ok(());
@@ -395,13 +441,22 @@ impl<S: Store> Workspace<S> {
                         String::new()
                     })
                 };
+                let mut summary = |doc, target: &Target| {
+                    let mut shown = summary(doc, target, &mut name)?;
+                    if let Target::Page(page) = target
+                        && let Some(title) = titles.get(page)
+                    {
+                        shown.text.clone_from(title);
+                    }
+                    Some(shown)
+                };
                 for (target, _) in &found {
-                    let after = summary(&now, target, &mut name);
+                    let after = summary(&now, target);
                     if let Some(&index) = position.get(target) {
                         changes[index].1 = after;
                     } else {
                         position.insert(target.clone(), changes.len());
-                        changes.push((summary(&past, target, &mut name), after));
+                        changes.push((summary(&past, target), after));
                     }
                 }
                 failed?;
@@ -492,7 +547,8 @@ impl<S: Store> Workspace<S> {
 
     pub fn version_marks(&mut self, page: &PageId, to: &ActionId) -> Result<VersionMarks, Error> {
         let action = self.target(to)?;
-        let documents = self.page_documents_at(page, &action)?;
+        let past = self.page_then(page, &action)?;
+        let documents = self.page_documents_at(page, past.as_ref())?;
         let heads: std::collections::HashMap<Document, Vec<ChangeHash>> =
             self.heads_at(&documents, &action)?.into_iter().collect();
         let mut marks = VersionMarks::default();
@@ -507,10 +563,9 @@ impl<S: Store> Workspace<S> {
             {
                 continue;
             }
-            match &document {
-                Document::Page(_) => {
+            match (&document, &past) {
+                (Document::Page(_), Some(past)) => {
                     let untitled = &mut |_: Named| String::new();
-                    let past = doc.fork_at(then)?;
                     let live = |doc: &AutoCommit| -> Vec<String> {
                         model::child(doc, &ROOT, BLOCKS)
                             .map(|blocks| {
@@ -521,20 +576,22 @@ impl<S: Store> Workspace<S> {
                             })
                             .unwrap_or_default()
                     };
-                    let (was, now) = (live(&past), live(doc));
+                    let (was, now) = (live(past), live(doc));
+                    let known: HashSet<&String> = was.iter().collect();
+                    let kept: HashSet<&String> = now.iter().collect();
                     for block in &was {
                         let target = Target::Block(block.clone());
-                        if !now.contains(block) {
+                        if !kept.contains(block) {
                             marks.returning.push(BlockId::stored(block));
-                        } else if summary(&past, &target, untitled)
+                        } else if summary(past, &target, untitled)
                             != summary(doc, &target, untitled)
                         {
                             marks.changing.push(BlockId::stored(block));
                         }
                     }
-                    marks.leaving += now.iter().filter(|block| !was.contains(block)).count();
+                    marks.leaving += now.iter().filter(|block| !known.contains(block)).count();
                 }
-                Document::Table(table) => {
+                (Document::Table(table), _) => {
                     let mut current = crate::root_map::heads(doc);
                     let mut past = then.clone();
                     current.sort();
