@@ -247,7 +247,7 @@ fn a_call_about_cells_ends_typing_first() {
         }),
         ("chosen kind", &|| {
             let kind = BridgeFieldKind::Text;
-            let chosen = space.choose_found_kind(table.clone(), found.clone(), kind);
+            let chosen = space.choose_found_kind(table.clone(), found.clone(), kind, region());
             chosen.unwrap();
         }),
         ("cells as a Table", &|| {

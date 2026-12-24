@@ -352,11 +352,13 @@ impl LiquidWorkspace {
         table: String,
         field: String,
         kind: BridgeFieldKind,
+        region: BridgeRegion,
     ) -> Result<BridgeApplied, String> {
         let (table, field) = (given(&table, "table")?, given(&field, "field")?);
+        let region = region.mirror();
         self.change(|workspace, owner| {
             let (actor, kind) = (owner.clone(), kind.mirror());
-            workspace.choose_found_kind(actor, Origin::Ui, &table, &field, kind)
+            workspace.choose_found_kind(actor, Origin::Ui, &table, &field, kind, &region)
         })
         .map(Mirror::mirror)
         .map_err(message)

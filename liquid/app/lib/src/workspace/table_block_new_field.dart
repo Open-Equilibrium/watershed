@@ -190,8 +190,12 @@ extension _TableBlockNewField on _TableBlockState {
         }
       }
       await _state.direct(
-        (workspace) =>
-            workspace.chooseFoundKind(table: _block, field: id, kind: kind),
+        (workspace) => workspace.chooseFoundKind(
+          table: _block,
+          field: id,
+          kind: kind,
+          region: _region,
+        ),
         (applied) => applied,
       );
       if (mounted) unawaited(_read());

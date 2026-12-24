@@ -1,12 +1,13 @@
+use crate::database_query::search_rows;
 use crate::paste_fit::{Orders, other_currency};
 use crate::store::Store;
 use crate::table_paste::numbered_name;
-use crate::table_range::unique_name;
+use crate::table_range::{own_given, unique_name};
 use crate::values::holds_values;
 use crate::{
     Actor, Applied, BlockId, Cell, Error, Field, FieldChange, FieldId, FieldKind, FoundKind, Given,
-    Mutation, NumberFormat, Origin, Region, Request, RowChange, RowId, TableChange, Workspace,
-    find_kind,
+    Mutation, NumberFormat, NumberStyle, Origin, Permission, Region, Request, RowChange, RowId,
+    TableChange, Workspace, find_kind,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -62,6 +63,30 @@ fn read_as(given: &Given, found: &FoundKind, region: &Region) -> Option<Cell> {
     }
 }
 
+fn canonical(
+    given: &Given,
+    to: FieldKind,
+    format: &NumberFormat,
+    orders: &Orders,
+    region: &Region,
+) -> Option<String> {
+    match to {
+        FieldKind::Number => {
+            let read = region.number(given, orders.number)?;
+            let told = match &read.style {
+                NumberStyle::Currency(_) => read.style == format.style,
+                _ => true,
+            };
+            told.then(|| read.number.to_string())
+        }
+        FieldKind::Date => region.day(given, orders.day, true),
+        _ => {
+            let tick = region.tick(given.filled()?)?;
+            Some(tick.ticked().to_string())
+        }
+    }
+}
+
 fn starts_with(text: &[char], name: &str) -> Option<usize> {
     let mut length = 0;
     for letter in name.chars() {
@@ -79,7 +104,8 @@ fn in_word(letter: char) -> bool {
 const SIGNS: &str = "+-*/^&=<>(),;.%!|";
 
 fn is_name(name: &str) -> bool {
-    !name.starts_with(|first| SIGNS.contains(first)) && name.contains(char::is_alphabetic)
+    let tells = |it: char| !(it.is_ascii_digit() || it.is_whitespace() || SIGNS.contains(it));
+    !name.starts_with(|first| SIGNS.contains(first)) && name.contains(tells)
 }
 
 fn with_fields(formula: &str, fields: &[Field], own: &FieldId) -> String {
@@ -165,6 +191,7 @@ impl<S: Store> Workspace<S> {
         table: &BlockId,
         field: &FieldId,
         kind: FieldKind,
+        region: &Region,
     ) -> Result<Applied, Error> {
         let database = self.database(table)?.ok_or(Error::NotFound)?;
         let field = database.field(field)?;
@@ -172,6 +199,7 @@ impl<S: Store> Workspace<S> {
             return Err(Error::WrongKind);
         }
         let same = kind == field.kind;
+        let (rows, format) = self.texts_for(table, field, kind, region)?;
         let several = match (holds_values(kind), holds_values(field.kind)) {
             (true, true) => field.several,
             (true, false) => kind == FieldKind::Link,
@@ -184,18 +212,75 @@ impl<S: Store> Workspace<S> {
             found: false,
             field: field.id.clone(),
             name: field.name.clone(),
-            format: field.format.clone(),
+            format,
             link: field.link.clone().filter(|_| same),
             formula: match same {
                 true => field.formula.clone(),
                 false => String::new(),
             },
         };
-        let change = TableChange {
+        let mut tables = vec![TableChange {
             fields: vec![change],
             ..TableChange::of(table.clone())
+        }];
+        if !rows.is_empty() {
+            let text = change_of(field, FieldKind::Text.into(), String::new());
+            let turns = field.kind != FieldKind::Text;
+            let texts = TableChange {
+                fields: turns.then_some(text).into_iter().collect(),
+                rows,
+                ..TableChange::of(table.clone())
+            };
+            tables.insert(0, texts);
+        }
+        self.change_tables(actor, origin, tables)
+    }
+
+    fn texts_for(
+        &mut self,
+        table: &BlockId,
+        field: &Field,
+        to: FieldKind,
+        region: &Region,
+    ) -> Result<(Vec<RowChange>, NumberFormat), Error> {
+        let (_, index) = self.table_index(table)?;
+        let mut rows = search_rows(index, &[&field.id], None);
+        let mut format = field.format.clone();
+        let texts: Vec<Option<String>> = match (field.kind, to) {
+            (FieldKind::Number | FieldKind::Formula, FieldKind::Text | FieldKind::Select) => {
+                self.fill_rows(&Permission::Owner, table, &mut rows)?;
+                let given = rows.iter().map(|row| own_given(field, row, region));
+                let shown = given.map(|given| given.own_number().map(|_| given.text));
+                shown.collect()
+            }
+            (FieldKind::Text, FieldKind::Number | FieldKind::Date | FieldKind::Checkbox) => {
+                let given = rows.iter().map(|row| own_given(field, row, region));
+                let given: Vec<Given> = given.map(|given| Given::text(given.text)).collect();
+                let orders = Orders::of(&given.iter().collect::<Vec<_>>(), region);
+                let numbers = given
+                    .iter()
+                    .filter(|it| region.number(it, orders.number).is_some());
+                let numbers: Vec<Given> = numbers.cloned().collect();
+                let found = find_kind(&numbers, region, &[]);
+                if to == FieldKind::Number && found.kind == to {
+                    format = found.format;
+                }
+                let read = given
+                    .iter()
+                    .map(|it| canonical(it, to, &format, &orders, region));
+                read.collect()
+            }
+            _ => Vec::new(),
         };
-        self.change_tables(actor, origin, vec![change])
+        let changed = rows.into_iter().zip(texts).filter_map(|(row, text)| {
+            let cell = (field.id.clone(), Cell::Text(text?));
+            Some(RowChange {
+                row: row.id,
+                added: false,
+                cells: vec![cell],
+            })
+        });
+        Ok((changed.collect(), format))
     }
 
     pub fn type_found(
@@ -261,7 +346,7 @@ impl<S: Store> Workspace<S> {
         let numbers = others().filter(|_| to_text);
         let kept = numbers.filter_map(|(row, cell)| match cell {
             Cell::Number(number) => {
-                let text = region.written(*number, &field.format);
+                let text = region.shown(*number, &field.format);
                 Some((row.clone(), Cell::Text(text)))
             }
             _ => None,

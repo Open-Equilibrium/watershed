@@ -65,6 +65,23 @@ impl Sheet {
         turned.map(|(kind, _)| kind)
     }
 
+    fn shown(&mut self, row: usize) -> String {
+        let field = self.read();
+        let cell = self.cells().remove(row);
+        let name = |id: &OptionId| {
+            let mut options = field.options.iter();
+            let option = options.find(|option| option.id == *id);
+            option.unwrap().name.clone()
+        };
+        cell.map_or_else(String::new, |cell| match cell {
+            Cell::Text(text) => text,
+            Cell::Number(number) => number.to_string(),
+            Cell::Select(id) => name(&id),
+            Cell::Options(ids) => ids.iter().map(name).collect::<Vec<_>>().join(", "),
+            other => format!("{other:?}"),
+        })
+    }
+
     fn cells(&mut self) -> Vec<Option<Cell>> {
         let rows = self.w.rows(&self.table, &all()).unwrap().rows;
         rows.iter()
@@ -159,6 +176,12 @@ fn a_typed_formula_finds_the_fields_it_names() {
         assert_eq!(s.read().formula, kept);
         s.w.undo(&owner()).unwrap();
     }
+    for name in ["_1", "💰"] {
+        let named = field(&mut s.w, &table, name, FieldKind::Number);
+        s.kind(0, &format!("= {name} * 2"));
+        assert_eq!(s.read().formula, format!("{{{named}}} * 2"));
+        s.w.undo(&owner()).unwrap();
+    }
     for name in ["-", "- 2"] {
         field(&mut s.w, &s.table.clone(), name, FieldKind::Number);
     }
@@ -206,17 +229,82 @@ fn a_person_may_choose_any_kind_and_then_it_stays() {
         let mut s = sheet();
         s.typed(0, "Aster").unwrap();
         let (table, field) = (s.table.clone(), s.field.clone());
-        s.w.choose_found_kind(owner(), Origin::Ui, &table, &field, kind)
+        s.w.choose_found_kind(owner(), Origin::Ui, &table, &field, kind, &region())
             .unwrap();
         assert_eq!((s.read().kind, s.read().found), (kind, false));
         let kept = matches!(kind, FieldKind::Text | FieldKind::Select);
-        assert_eq!(s.cells()[0].is_some(), kept, "{kind:?}");
-        let again =
-            s.w.choose_found_kind(owner(), Origin::Ui, &table, &field, FieldKind::Text);
+        let shown = kept.then(|| "Aster".to_owned());
+        assert_eq!(s.shown(0), shown.unwrap_or_default(), "{kind:?}");
+        let again = s.w.choose_found_kind(
+            owner(),
+            Origin::Ui,
+            &table,
+            &field,
+            FieldKind::Text,
+            &region(),
+        );
         assert_eq!(again, Err(Error::WrongKind));
         s.w.undo(&owner()).unwrap().unwrap();
         assert_eq!((s.read().kind, s.read().found), (FieldKind::Text, true));
         assert_eq!(s.cells()[0], Some(Cell::Text("Aster".into())));
+    }
+}
+
+#[test]
+fn a_chosen_kind_keeps_what_each_cell_says_as_the_region_writes_it() {
+    let german = Region {
+        decimal: ',',
+        group: '.',
+        day_first: true,
+        currency: "EUR".into(),
+        language: "de".into(),
+        months: Vec::new(),
+    };
+    let cases: [(&[&str], FieldKind, &[&str]); 10] = [
+        (&["5%", "7,5%"], FieldKind::Text, &["5%", "7,5%"]),
+        (&["1,50", "2,25"], FieldKind::Text, &["1,50", "2,25"]),
+        (&["1,50", "2,25"], FieldKind::Select, &["1,50", "2,25"]),
+        (
+            &["€3,50", "€1.240"],
+            FieldKind::Text,
+            &["€3,50", "€1.240,00"],
+        ),
+        (&["-$7"], FieldKind::Text, &["-$7"]),
+        (&["= 3/2"], FieldKind::Text, &["1,5"]),
+        (&["1,50", "none"], FieldKind::Number, &["1.5", "none"]),
+        (&["none", "1.240,5"], FieldKind::Number, &["none", "1240.5"]),
+        (
+            &["€3,50", "none", "$4"],
+            FieldKind::Number,
+            &["3.5", "none", "$4"],
+        ),
+        (
+            &["none", "03.04.2026"],
+            FieldKind::Date,
+            &["none", "Date(\"2026-04-03\")"],
+        ),
+    ];
+    for (typed, kind, wanted) in cases {
+        let mut s = sheet();
+        let (table, field) = (s.table.clone(), s.field.clone());
+        for (row, text) in typed.iter().enumerate() {
+            let cell = TypedCell {
+                table: table.clone(),
+                row: s.rows[row].clone(),
+                field: field.clone(),
+                text: (*text).into(),
+            };
+            s.w.type_found(owner(), Origin::Ui, &cell, &german).unwrap();
+        }
+        let before = (s.read(), s.cells());
+        s.w.choose_found_kind(owner(), Origin::Ui, &table, &field, kind, &german)
+            .unwrap();
+        let told = format!("{typed:?} as {kind:?}");
+        let shown: Vec<String> = (0..typed.len()).map(|row| s.shown(row)).collect();
+        assert_eq!(shown, wanted, "{told}");
+        assert_eq!((s.read().kind, s.read().found), (kind, false), "{told}");
+        s.w.undo(&owner()).unwrap().unwrap();
+        assert_eq!((s.read(), s.cells()), before, "{told}");
     }
 }
 
@@ -307,7 +395,7 @@ fn every_found_kind_turns_into_every_kind_a_person_chooses() {
             let before = (s.read(), s.cells());
             let (table, field) = (s.table.clone(), s.field.clone());
             let told = format!("{from:?} {several} to {to:?}");
-            s.w.choose_found_kind(owner(), Origin::Ui, &table, &field, to)
+            s.w.choose_found_kind(owner(), Origin::Ui, &table, &field, to, &region())
                 .unwrap_or_else(|error| panic!("{told}: {error:?}"));
             let now = s.read();
             if from == to {
@@ -318,23 +406,22 @@ fn every_found_kind_turns_into_every_kind_a_person_chooses() {
                 assert_eq!((now.kind, now.found), (to, false), "{told}");
                 assert_eq!((now.link, now.formula.as_str()), (None, ""), "{told}");
                 let cell = s.cells().remove(0).unwrap_or(Cell::Empty);
-                let keeps = matches!(
-                    to,
-                    FieldKind::Text
-                        | FieldKind::Number
-                        | FieldKind::Date
-                        | FieldKind::Checkbox
-                        | FieldKind::Select
-                );
-                match to {
-                    FieldKind::Text if !text.is_empty() => {
-                        assert_eq!(cell, Cell::Text(text.into()), "{told}");
+                let wanted = match (from, to) {
+                    _ if text.is_empty() => Cell::Empty,
+                    (_, FieldKind::Select) => {
+                        assert_eq!(s.shown(0), text, "{told}");
+                        cell.clone()
                     }
-                    _ => {
-                        let empty = !keeps || text.is_empty();
-                        assert_eq!(cell == Cell::Empty, empty, "{told}: {cell:?}");
-                    }
-                }
+                    (FieldKind::Checkbox, FieldKind::Number) => Cell::Number(1.0),
+                    (FieldKind::Formula, FieldKind::Number) => Cell::Number(6.0),
+                    (FieldKind::Number, FieldKind::Checkbox) => Cell::Checkbox(true),
+                    (
+                        _,
+                        FieldKind::Text | FieldKind::Number | FieldKind::Date | FieldKind::Checkbox,
+                    ) => Cell::Text(text.into()),
+                    _ => Cell::Empty,
+                };
+                assert_eq!(cell, wanted, "{told}");
             }
             s.w.undo(&owner()).unwrap().unwrap();
             assert_eq!((s.read(), s.cells()), before, "{told}");
