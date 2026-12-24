@@ -12,9 +12,19 @@ pub(crate) fn end_leftovers(_variable: &std::ffi::OsStr, _t3: Option<u32>) {}
 #[cfg(unix)]
 pub(crate) fn wait_unreaped(child: &mut std::process::Child) {
     use rustix::process::{Pid, WaitId, WaitIdOptions, waitid};
-    let ended = WaitIdOptions::EXITED | WaitIdOptions::NOWAIT;
+    let options = WaitIdOptions::EXITED | WaitIdOptions::NOWAIT;
     let pid = Pid::from_child(child);
-    while waitid(WaitId::Pid(pid), ended).is_err_and(|e| e == rustix::io::Errno::INTR) {}
+    loop {
+        match waitid(WaitId::Pid(pid), options) {
+            Ok(Some(told)) if told.exited() || told.killed() || told.dumped() => return,
+            Ok(_) => std::thread::sleep(std::time::Duration::from_millis(50)),
+            Err(rustix::io::Errno::INTR) => {}
+            Err(_) => {
+                let _ = child.wait();
+                return;
+            }
+        }
+    }
 }
 
 #[cfg(windows)]

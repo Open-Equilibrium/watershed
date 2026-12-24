@@ -176,28 +176,61 @@ time.sleep(60)
 "#;
 
 #[cfg(unix)]
-#[tokio::test]
-async fn a_t3_that_dies_alone_leaves_no_agent_of_its_launcher() {
-    use rustix::process::{Pid, Signal, kill_process};
-    let dir = Dir::new();
+async fn serving(dir: &Dir) -> (Server, i32, i32) {
     let home = dir.join("home");
     std::fs::create_dir_all(home.join("userdata")).unwrap();
     let binary = dir.join("t3");
     executable(&binary, &T3.replace("VERSION", t3_version()));
-    let _server = Server::start(&binary, &home).await.expect("T3 serves");
+    let server = Server::start(&binary, &home).await.expect("T3 serves");
     let runtime = read(&home.join("userdata/server-runtime.json"));
     let runtime: serde_json::Value = serde_json::from_str(&runtime).unwrap();
-    let end = |pid: i32| kill_process(Pid::from_raw(pid).unwrap(), Signal::KILL).unwrap();
-    let agent = read(&home.join("agent")).parse().unwrap();
-    end(i32::try_from(runtime["pid"].as_i64().unwrap()).unwrap());
+    let t3 = i32::try_from(runtime["pid"].as_i64().unwrap()).unwrap();
+    (server, t3, read(&home.join("agent")).parse().unwrap())
+}
+
+#[cfg(unix)]
+fn send(pid: i32, how: rustix::process::Signal) {
+    let pid = rustix::process::Pid::from_raw(pid).unwrap();
+    rustix::process::kill_process(pid, how).unwrap();
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn a_t3_that_dies_alone_leaves_no_agent_of_its_launcher() {
+    let dir = Dir::new();
+    let (_server, t3, agent) = serving(&dir).await;
+    send(t3, rustix::process::Signal::KILL);
     for _ in 0..50 {
         if !runs(agent) {
             return;
         }
         tokio::time::sleep(Duration::from_millis(100)).await;
     }
-    end(agent);
+    send(agent, rustix::process::Signal::KILL);
     panic!("the agent goes on");
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn a_t3_that_stands_still_has_not_ended_and_can_still_be_stopped() {
+    use rustix::process::Signal;
+    let dir = Dir::new();
+    let (mut server, t3, agent) = serving(&dir).await;
+    let mut agent_lives = Vec::new();
+    for how in [Signal::STOP, Signal::CONT, Signal::STOP] {
+        send(t3, how);
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        agent_lives.push(server.runs() && runs(agent));
+    }
+    let limit = Duration::from_secs(20);
+    let stopped = tokio::time::timeout(limit, server.stop()).await.is_ok();
+    let left = [t3, agent].map(runs);
+    if !stopped {
+        send(t3, Signal::KILL);
+    }
+    assert_eq!(agent_lives, [true; 3]);
+    assert!(stopped, "the stop goes on");
+    assert_eq!(left, [false; 2]);
 }
 
 #[cfg(unix)]

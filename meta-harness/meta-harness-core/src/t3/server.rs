@@ -101,18 +101,26 @@ impl Server {
         move || Box::pin(super::cli::issue(binary.clone(), home.clone()))
     }
 
+    #[cfg(all(test, unix))]
+    pub fn runs(&self) -> bool {
+        self.process.runs()
+    }
+
     pub async fn stop(&mut self) {
         self.process.signal(crate::platform::terminate);
         let ended = self.process.reached(Stage::Ended);
-        if tokio::time::timeout(Duration::from_secs(5), ended)
-            .await
-            .is_err()
-        {
+        if tokio::time::timeout(STOP_LIMIT, ended).await.is_err() {
             self.process.signal(crate::platform::kill);
         }
-        self.process.reached(Stage::Cleared).await;
+        let cleared = self.process.reached(Stage::Cleared);
+        if tokio::time::timeout(CLEAR_LIMIT, cleared).await.is_err() {
+            self.process.give_up();
+        }
     }
 }
+
+const STOP_LIMIT: Duration = Duration::from_secs(5);
+const CLEAR_LIMIT: Duration = Duration::from_secs(10);
 
 const HOME: &str = "T3CODE_HOME";
 
@@ -165,7 +173,7 @@ impl Keeper {
             {
                 let mut holds = lock(&holds);
                 *holds = false;
-                let _ = child.wait();
+                let _ = child.try_wait();
             }
             let _ = reach.send(Stage::Cleared);
         };
@@ -202,6 +210,14 @@ impl Process {
         }
     }
 
+    fn give_up(&mut self) {
+        self.keeper = None;
+        eprintln!(
+            "meta: T3 (process {}) or an agent it left did not end",
+            self.pid
+        );
+    }
+
     async fn reached(&self, stage: Stage) {
         let mut reached = self.stage.clone();
         let _ = reached.wait_for(|now| *now >= stage).await;
@@ -211,8 +227,15 @@ impl Process {
 impl Drop for Process {
     fn drop(&mut self) {
         self.signal(crate::platform::kill);
-        if let Some(keeper) = self.keeper.take() {
-            let _ = keeper.join();
+        let Some(keeper) = self.keeper.take() else {
+            return;
+        };
+        let started = std::time::Instant::now();
+        while !keeper.is_finished() {
+            if started.elapsed() > CLEAR_LIMIT {
+                return self.give_up();
+            }
+            std::thread::sleep(Duration::from_millis(5));
         }
     }
 }
