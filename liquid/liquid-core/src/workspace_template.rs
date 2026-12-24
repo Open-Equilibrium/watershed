@@ -327,30 +327,13 @@ impl<S: Store> Workspace<S> {
         {
             return Err(Error::NotAllowed);
         }
-        let old: Vec<BlockId> = all.tables.iter().map(|own| own.part.clone()).collect();
         all.add(with);
-        let area = self.area_of(template)?;
-        let pages = self.branch(&area, template)?;
         let becomes = Becomes::Same(template.clone());
         let id = template.clone();
-        let parts = self.read_definition(template, &all, Threads::LeftOut, id, &becomes)?;
-        let mut protected = Vec::new();
-        for part in &parts.renamed {
-            let table = BlockId::stored(&part.old);
-            if self.table_template(&table)?.is_some() {
-                let held = self.table_protection(&table)?;
-                protected.push((BlockId::stored(&part.new), held));
-            }
-        }
-        let mut written = Written::default();
-        self.delete_template_automations(&pages, &mut written)?;
-        written.absorb(self.write_definition(parts, Spot::InPlace { template })?);
-        for table in &old {
-            written.absorb(self.write_delete_table(table)?);
-        }
-        for (table, held) in &protected {
-            written.absorb(self.protect_as(&crate::role::Scope::Table(table.clone()), held)?);
-        }
+        let mut parts = self.read_definition(template, &all, Threads::LeftOut, id, &becomes)?;
+        let stays = std::mem::take(&mut parts.stays);
+        let mut written = self.write_definition(parts, Spot::InPlace { template })?;
+        written.absorb(self.rename_staying(&stays)?);
         Ok(written)
     }
 
