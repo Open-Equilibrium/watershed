@@ -486,3 +486,38 @@ fn a_template_that_links_to_a_row_a_template_inside_copied_comes_along() {
     let row = row_page(&mut w, &moods);
     assert_eq!(links(&mut w, &weekly), [row.to_string()]);
 }
+
+#[test]
+fn a_table_that_comes_along_in_another_template_is_not_shown_elsewhere() {
+    let (mut w, here, board) = app_workspace();
+    let (tasks, _) = table(&mut w, &board, "Tasks");
+    let draft = common::page(&mut w, &here, "Daily");
+    let (steps, _) = table(&mut w, &draft, "Steps");
+    common::row(&mut w, &steps);
+    super::show(&mut w, &draft, &tasks);
+    let daily = save(&mut w, &draft, copied(&[(&steps, true)], true));
+    on_new_row(&mut w, tasks.clone(), &daily, &here);
+    let template = save(&mut w, &board, copied(&[(&tasks, true)], true));
+    let below = w.pages(&here).unwrap().into_iter();
+    let mut inside = below.filter(|entry| entry.parent.as_ref() == Some(&template));
+    let inside = inside.next().expect("the template comes along").id;
+    let steps = own_table(&mut w, &inside, "Steps");
+    let draft = common::page(&mut w, &here, "Weekly");
+    let (notes, _) = table(&mut w, &draft, "Notes");
+    let row = row_page(&mut w, &steps);
+    super::link_to(&mut w, &draft, &row);
+    let weekly = save(&mut w, &draft, copied(&[(&notes, true)], true));
+    let notes = own_table(&mut w, &weekly, "Notes");
+    on_new_row(&mut w, notes, &template, &here);
+    on_new_row(&mut w, steps, &weekly, &here);
+    let own = own_table(&mut w, &template, "Tasks");
+    on_new_row(&mut w, own, &weekly, &here);
+    let create = CreatePageFrom {
+        area: here,
+        parent: None,
+        template: inside,
+        title: None,
+        id: None,
+    };
+    assert_eq!(apply(&mut w, create).unwrap_err(), Error::NotAllowed);
+}

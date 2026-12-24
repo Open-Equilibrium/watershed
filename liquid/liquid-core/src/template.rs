@@ -165,9 +165,9 @@ impl Names {
         self.templates.insert(page.to_string(), id.to_string());
     }
 
-    pub(crate) fn or(&mut self, others: &Self) {
+    pub(crate) fn or(&mut self, others: &Self, besides: &HashSet<BlockId>) {
         for (name, id) in &others.fresh {
-            if !self.fresh.contains_key(name) {
+            if !self.fresh.contains_key(name) && !besides.contains(&BlockId::stored(name)) {
                 self.set(name, id);
             }
         }

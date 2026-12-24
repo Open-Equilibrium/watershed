@@ -454,13 +454,26 @@ impl<S: Store> Workspace<S> {
             self.name(&mut group, &chosen, &mut own)?;
             let alone = names.clone();
             names.set_template(root, &own.template(root));
-            names.or(&own);
-            own.or(&alone);
+            names.or(&own, &self.kept_inside(&chosen, &group.with)?);
+            own.or(&alone, &HashSet::new());
             rows.extend(group.row_origins(&chosen));
             again = Some((group, chosen, own));
         }
         let again = again.map(|(group, chosen, own)| Named::new(group, chosen, own, &rows));
         Ok((Named::new(main, chosen, names, &rows), again))
+    }
+
+    fn kept_inside(&mut self, chosen: &Chosen, with: &Copied) -> Result<HashSet<BlockId>, Error> {
+        let tables = chosen.tables.iter().map(|(table, _)| table.clone());
+        let mut kept: HashSet<BlockId> = tables.collect();
+        for app in &with.apps {
+            for table in self.app_uses(&app.part)? {
+                if self.table_template(&table)?.is_some() {
+                    kept.insert(app.part.clone());
+                }
+            }
+        }
+        Ok(kept)
     }
 
     pub(crate) fn uses(
