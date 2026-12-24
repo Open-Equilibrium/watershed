@@ -2,7 +2,10 @@ use std::sync::Arc;
 use std::sync::mpsc::channel;
 use std::time::{Duration, Instant};
 
-use liquid_core::{Document, Error, PageId, Store as _, Write};
+use liquid_core::{
+    Actor, BlockId, Cell, Created, Document, Error, Mutation, Origin, PageId, Request, Store as _,
+    Workspace, Write,
+};
 
 use super::space::Space;
 use super::workspace::typed;
@@ -93,6 +96,85 @@ fn closing_a_workspace_does_not_wait_for_a_document_being_packed() {
     drop(release);
     let steps = std::iter::from_fn(|| begun.recv_timeout(most).ok()).count();
     assert_eq!(steps, 0, "it stops at the next step");
+}
+
+#[test]
+fn a_big_table_with_many_edits_is_packed_and_then_leaves() {
+    let space = Space::new("tidy-leaves");
+    let table = BlockId::parse(&space.table("Costs")).unwrap();
+    let document = Document::Table(table.clone());
+    let apply = |core: &mut Workspace<Replica>, mutation| {
+        let request = Request {
+            actor: Actor::Person(core.owner().clone()),
+            origin: Origin::Ui,
+            mutation,
+        };
+        core.apply(request).unwrap().created
+    };
+    let (row, field) = space
+        .with_core(|core| {
+            let field = core.database(&table).unwrap().unwrap().fields[0].id.clone();
+            let next = |at: &u64| Some(at.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1));
+            let noise = std::iter::successors(Some(1), next).map(|at| 33 + (at >> 33) as u8 % 90);
+            let long: String = noise.take(1_500_000).map(char::from).collect();
+            let rows = vec![vec![(field.clone(), Cell::Text(long))], vec![]];
+            let block = table.clone();
+            match apply(core, Mutation::AddRows { block, rows }) {
+                Some(Created::Rows(rows)) => (rows[1].clone(), field),
+                _ => panic!("rows"),
+            }
+        })
+        .unwrap();
+    let with_store = |step: &dyn Fn(&mut Replica) -> usize| {
+        let mut inner = locked(&space.inner);
+        let mut store = inner.workspace.replace_store(Replica::Closed);
+        let chunks = step(&mut store);
+        inner.workspace.replace_store(store);
+        chunks
+    };
+    let stored = |store: &mut Replica| store.chunks(&document).unwrap().len();
+    let whole = |store: &mut Replica| {
+        let snapshot = store.chunks(&document).unwrap().concat();
+        let document = document.clone();
+        store
+            .migrate(&[Write::Replace { document, snapshot }])
+            .unwrap();
+        stored(store)
+    };
+    assert_eq!(with_store(&whole), 1);
+    let edit = |core: &mut Workspace<Replica>| {
+        for at in 0..501 {
+            let set = Mutation::SetCell {
+                block: table.clone(),
+                row: row.clone(),
+                field: field.clone(),
+                value: Cell::Text(format!("Draft {at}")),
+            };
+            apply(core, set);
+        }
+    };
+    space.with_core(edit).unwrap();
+    tidy(&Arc::downgrade(&space.inner), || true).unwrap();
+    assert_eq!(with_store(&stored), 502, "it has not grown by a quarter");
+
+    space.rest_last_table(Duration::from_secs(3));
+    space
+        .with_core(|core| core.database(&table).unwrap())
+        .unwrap();
+    let pace = Pace {
+        quiet: Duration::from_millis(1),
+        longest: Duration::from_millis(1),
+    };
+    start_with(&space.inner, pace, || ()).unwrap();
+    crate::typing::start(&space.inner).unwrap();
+    locked(&space.inner).release_unfollowed();
+    let begun = Instant::now();
+    while space.is_table_loaded(&table) {
+        assert!(begun.elapsed().as_secs() < 30, "the Table never leaves");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert!(begun.elapsed().as_millis() >= 2_990, "it stays for a while");
+    assert_eq!(with_store(&stored), 1, "packed before it left");
 }
 
 #[test]

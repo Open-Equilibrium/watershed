@@ -1,4 +1,5 @@
 use super::*;
+use crate::clock::fixed;
 use crate::{BIG_LOOSE_CHUNKS, LOOSE_CHUNKS, MAX_LOOSE_BYTES};
 
 fn typing(w: &mut Workspace<Flaky>, page: &PageId, block: &BlockId, keys: &str) -> ActionId {
@@ -146,6 +147,15 @@ impl Big {
         let taken = self.w.loose_document(&self.document()).unwrap();
         self.w.replace_packed(taken.packed().unwrap()).unwrap()
     }
+
+    fn rest(&mut self) -> (bool, Option<u64>) {
+        self.w.rest_unkept(|_| false);
+        let left = self.w.last_table_leaves_in();
+        (
+            self.w.is_table_loaded(&self.table),
+            left.map(|left| left.as_secs()),
+        )
+    }
 }
 
 #[test]
@@ -190,6 +200,58 @@ fn no_edit_packs_a_big_document_by_itself() {
     big.w.docs.clear();
     big.w.database(&big.table).unwrap();
     assert!(big.is_loose(), "also when it was not packed before closing");
+}
+
+#[test]
+fn a_big_table_with_many_edits_is_packed_before_it_leaves_memory() {
+    let now = 1_800_000_000;
+    let begin = |edits: usize| {
+        let mut big = Big::packed();
+        big.edit(edits);
+        big.w.set_resting_bytes(0);
+        fixed::set(now);
+        assert_eq!(big.rest(), (true, Some(60)));
+        big
+    };
+
+    let mut few = begin(BIG_LOOSE_CHUNKS - 1);
+    fixed::set(now + 60);
+    assert_eq!(few.rest(), (false, None), "few edits are read fast");
+
+    let mut left = begin(BIG_LOOSE_CHUNKS);
+    fixed::set(now + 59);
+    assert!(!left.is_loose());
+    fixed::set(now + 60);
+    assert_eq!(left.rest(), (true, Some(60)));
+    assert!(left.is_loose());
+    let taken = left.w.loose_document(&left.document()).unwrap();
+    assert!(left.w.replace_packed(taken.packed().unwrap()).unwrap());
+    assert_eq!(left.rest(), (false, None), "it leaves once it is packed");
+    assert_eq!(left.stored().len(), 1);
+
+    let mut read = begin(BIG_LOOSE_CHUNKS);
+    fixed::set(now + 60);
+    assert_eq!(read.rest(), (true, Some(60)));
+    let taken = read.w.loose_document(&read.document()).unwrap();
+    read.w.database(&read.table).unwrap();
+    assert!(!read.is_loose(), "a call came in between");
+    assert!(read.w.replace_packed(taken.packed().unwrap()).unwrap());
+    fixed::set(now + 70);
+    assert_eq!(read.rest(), (true, Some(60)), "and keeps it");
+
+    let mut never = begin(BIG_LOOSE_CHUNKS);
+    fixed::set(now + 60);
+    assert_eq!(never.rest(), (true, Some(60)));
+    fixed::set(now + 119);
+    assert_eq!(never.rest(), (true, Some(1)));
+    fixed::set(now + 120);
+    assert_eq!(never.rest(), (false, None), "it waits a minute at most");
+
+    let mut fits = begin(BIG_LOOSE_CHUNKS);
+    fits.w.set_resting_bytes(usize::MAX);
+    fixed::set(now + 60);
+    assert_eq!(fits.rest(), (true, None));
+    assert!(!fits.is_loose(), "it does not leave");
 }
 
 #[test]

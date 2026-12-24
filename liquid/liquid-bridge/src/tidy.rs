@@ -128,11 +128,13 @@ fn pack(shared: &Weak<Mutex<Inner>>, document: &Document, between: &dyn Fn()) ->
     };
     let packed = taken.packed_while(open).map_err(Stop::Failed)?;
     let packed = packed.ok_or(Stop::Closed)?;
-    with(shared, |inner| match inner.closing {
-        true => Ok(false),
-        false => inner.workspace.replace_packed(packed),
+    with(shared, |inner| {
+        if !inner.closing {
+            inner.workspace.replace_packed(packed)?;
+            inner.release_unfollowed();
+        }
+        Ok(())
     })
-    .map(drop)
 }
 
 fn with<T>(

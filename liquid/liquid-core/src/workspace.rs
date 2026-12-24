@@ -63,7 +63,7 @@ pub struct Workspace<S: Store> {
     pub(crate) ended: Vec<Changed>,
     pub(crate) reviewed: Reviewed,
     resting_bytes: usize,
-    last_table: Option<(Document, u64, i64)>,
+    last_table: Option<LastTable>,
     last_table_stays: Duration,
     pub(crate) uses: u64,
     pub(crate) joined: Vec<crate::joined_query::Held>,
@@ -71,6 +71,14 @@ pub struct Workspace<S: Store> {
     pub(crate) past_limit: usize,
     pub(crate) changes: u64,
     pub(crate) commented: Option<comment::Commented>,
+}
+
+#[derive(Clone)]
+struct LastTable {
+    document: Document,
+    used: u64,
+    since: i64,
+    leaves: bool,
 }
 
 pub(crate) struct Loaded {
@@ -403,7 +411,7 @@ impl<S: Store> Workspace<S> {
         });
     }
 
-    pub fn rest_unkept(&mut self, keep: impl FnMut(&Document) -> bool) {
+    pub fn rest_unkept(&mut self, keep: impl FnMut(&Document) -> bool) -> bool {
         let mut resting = Vec::new();
         for document in self.unkept(keep) {
             let rests = matches!(document, Document::Page(_) | Document::Table(_));
@@ -419,18 +427,27 @@ impl<S: Store> Workspace<S> {
         resting.sort_unstable_by_key(|(used, _)| *used);
         let table = |(_, document): &(u64, Document)| matches!(document, Document::Table(_));
         let seen = self.last_table.take();
+        let mut held = self.loaded_bytes();
+        let mut packs = false;
         if let Some(at) = resting.iter().rposition(table) {
             let now = clock::now_ms();
             let (used, document) = resting[at].clone();
-            let since = seen
-                .filter(|(_, seen, since)| *seen == used && *since <= now)
-                .map_or(now, |(.., since)| since);
-            if !self.leaves_in(since, now).is_zero() {
+            let seen = seen.filter(|last| last.used == used && last.since <= now);
+            let mut last = seen.unwrap_or(LastTable {
+                document,
+                used,
+                since: now,
+                leaves: false,
+            });
+            if held > self.resting_bytes && self.leaves_in(&last, now).is_zero() && !last.leaves {
+                last.leaves = true;
+                packs = !self.leaves_in(&last, now).is_zero();
+            }
+            if !self.leaves_in(&last, now).is_zero() {
                 resting.remove(at);
             }
-            self.last_table = Some((document, used, since));
+            self.last_table = Some(last);
         }
-        let mut held = self.loaded_bytes();
         for (_, document) in resting {
             if held <= self.resting_bytes {
                 break;
@@ -438,20 +455,29 @@ impl<S: Store> Workspace<S> {
             held -= self.docs.remove(&document).map_or(0, |gone| gone.memory());
         }
         self.keep_joined();
+        packs
     }
 
     pub fn last_table_leaves_in(&self) -> Option<Duration> {
-        let (document, _, since) = self.last_table.as_ref()?;
-        if !self.docs.contains_key(document) || self.loaded_bytes() <= self.resting_bytes {
+        let last = self.last_table.as_ref()?;
+        if !self.docs.contains_key(&last.document) || self.loaded_bytes() <= self.resting_bytes {
             return None;
         }
-        Some(self.leaves_in(*since, clock::now_ms()))
+        Some(self.leaves_in(last, clock::now_ms()))
     }
 
-    fn leaves_in(&self, since: i64, now: i64) -> Duration {
-        let quiet = u64::try_from(now - since).unwrap_or(u64::MAX);
-        self.last_table_stays
-            .saturating_sub(Duration::from_millis(quiet))
+    fn leaves_in(&self, last: &LastTable, now: i64) -> Duration {
+        let loaded = self.docs.get(&last.document);
+        let waits = last.leaves && loaded.is_some_and(Loaded::reads_slowly);
+        let stays = self.last_table_stays * if waits { 2 } else { 1 };
+        let quiet = u64::try_from(now - last.since).unwrap_or(u64::MAX);
+        stays.saturating_sub(Duration::from_millis(quiet))
+    }
+
+    pub(crate) fn leaves(&self, document: &Document, loaded: &Loaded) -> bool {
+        self.last_table.as_ref().is_some_and(|last| {
+            last.leaves && last.used == loaded.used && last.document == *document
+        })
     }
 
     pub fn loaded_bytes(&self) -> usize {

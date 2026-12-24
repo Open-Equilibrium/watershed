@@ -98,7 +98,9 @@ impl<S: Store> Workspace<S> {
         let typed = self.typing.as_ref().map(|open| &open.page);
         self.docs.get(document).filter(|loaded| {
             loaded.reads_slowly()
-                && (loaded.slow || loaded.bytes > loaded.packed / 4 * 5)
+                && (loaded.slow
+                    || loaded.bytes > loaded.packed / 4 * 5
+                    || self.leaves(document, loaded))
                 && !matches!(document, Document::Page(page) if Some(page) == typed)
         })
     }
