@@ -819,7 +819,7 @@ fn untold(w: &mut Workspace<Flaky>, action: &ActionId, ids: &HashSet<Id>) -> Vec
             found
         };
         let (before, after) = (read(&deps), read(&[*hash]));
-        let written = references_written(doc, document, hash);
+        let written = references_written(doc, document, hash).puts;
         for (id, path) in after.difference(&before) {
             let known = written.iter().any(|(known, place)| {
                 known == id && path.join("\n").starts_with(&place.join("\n"))

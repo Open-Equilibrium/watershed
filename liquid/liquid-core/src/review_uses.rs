@@ -8,13 +8,14 @@ use crate::automation::{ATTENTION, LAST};
 use crate::database::{CELLS, FIELDS, LINK, OPTIONS, ROWS};
 use crate::inverse::MARK;
 use crate::link_index::LINKS;
-use crate::model::{self, APPS, BLOCKS, DELETED, SORT, TABLES, VIEWS};
+use crate::model::{self, APPS, BLOCKS, DELETED, SORT, TABLES, TEXT, VIEWS};
 use crate::patch::is_mark_key;
 use crate::proposal::PROPOSALS;
 use crate::review_lines::thread_of;
 use crate::review_stand::{CELL, Found, Heads, Path, cell_of, deletions, of_cell, read, value_in};
 use crate::revision::batch_after;
-use crate::revision_changes::{object, written_by, written_paths};
+use crate::revision_changes::{object, written_by};
+use crate::revision_undo::undone_by;
 use crate::section_value::REGISTRY;
 use crate::store::Store;
 use crate::values::field_of;
@@ -28,16 +29,40 @@ pub(crate) struct Writer {
     pub(crate) by: Actor,
     order: i64,
     is_agent: bool,
-    changes: Vec<(Document, ChangeHash)>,
 }
+
+type Place = (Document, Path);
+type Changed = (Arc<Writer>, ChangeHash);
 
 struct Reference {
     writer: Arc<Writer>,
-    document: Document,
-    path: Path,
+    hash: ChangeHash,
+    place: Place,
 }
 
-type Referred = (Arc<Writer>, Arc<Reference>);
+struct Step {
+    writer: Arc<Writer>,
+    puts: Vec<Arc<Reference>>,
+    takes: Vec<(Place, ChangeHash)>,
+}
+
+#[derive(Default)]
+struct Slot {
+    owners: Vec<Arc<Writer>>,
+    puts: Vec<ChangeHash>,
+    since: i64,
+    is_loose: bool,
+}
+
+impl Slot {
+    fn own(&mut self, owners: &[Arc<Writer>]) {
+        for owner in owners {
+            if !self.owners.iter().any(|known| known.id == owner.id) {
+                self.owners.push(owner.clone());
+            }
+        }
+    }
+}
 
 pub(crate) struct Use {
     pub(crate) writer: Arc<Writer>,
@@ -59,8 +84,9 @@ pub(crate) struct Mentions {
     oldest: Option<ActionId>,
     orders: (i64, i64),
     of: HashMap<Id, Vec<Arc<Reference>>>,
-    undone_by: HashMap<ActionId, Vec<ActionId>>,
-    places: HashMap<ChangeHash, Arc<HashSet<Path>>>,
+    takes: HashMap<Document, HashMap<Path, Vec<Changed>>>,
+    reverts: BTreeMap<i64, (ActionId, Vec<ActionId>)>,
+    undone: HashSet<ActionId>,
 }
 
 pub(crate) fn ids_in(text: &str) -> impl Iterator<Item = Id> {
@@ -221,13 +247,36 @@ pub(crate) fn told_of(document: &Document, path: &[String]) -> Path {
     path[..path.len().min(if of_field { 4 } else { 2 })].to_vec()
 }
 
+fn may_take(map: &[String], key: Option<&str>, action: &OpType) -> bool {
+    match action {
+        OpType::Put(_) => key.is_some() || map.last().is_none_or(|last| last != TEXT),
+        OpType::Increment(_) | OpType::MarkEnd(_) => false,
+        _ => true,
+    }
+}
+
+#[derive(Default)]
+pub(crate) struct Referred {
+    pub(crate) puts: HashSet<(Id, Path)>,
+    takes: HashSet<Path>,
+}
+
 pub(crate) fn references_written(
     doc: &mut AutoCommit,
     document: &Document,
     hash: &ChangeHash,
-) -> HashSet<(Id, Path)> {
-    let mut found = HashSet::new();
+) -> Referred {
+    let mut found = Referred::default();
     written_by(doc, hash, |map, key, action| {
+        let path = || -> Path {
+            let path = map.iter().map(String::as_str).chain(key);
+            path.map(str::to_owned).collect()
+        };
+        if may_take(map, key, action) {
+            let mut path = path();
+            path.pop_if(|last| last == DELETED);
+            found.takes.insert(place_of(&path));
+        }
         let value = match action {
             OpType::Put(value) => Some(value),
             OpType::MarkBegin(mark) => Some(&mark.value),
@@ -239,15 +288,11 @@ pub(crate) fn references_written(
         if ids.peek().is_none() && named.peek().is_none() {
             return;
         }
-        let path: Path = map
-            .iter()
-            .map(String::as_str)
-            .chain(key)
-            .map(str::to_owned)
-            .collect();
+        let path = path();
         if is_told(document, &path) {
             let place = place_of(&path);
-            found.extend(ids.chain(named).map(|id| (id, place.clone())));
+            let puts = ids.chain(named).map(|id| (id, place.clone()));
+            found.puts.extend(puts);
         }
     });
     found
@@ -264,12 +309,7 @@ impl Sought {
 }
 
 impl Mentions {
-    fn stands(&self, id: &ActionId) -> bool {
-        let mut undone = self.undone_by.get(id).into_iter().flatten();
-        !undone.any(|undo| self.stands(undo))
-    }
-
-    fn unread(&mut self, actions: Vec<Action>, newer: bool) -> Vec<Arc<Writer>> {
+    fn unread(&mut self, actions: Vec<Action>, newer: bool) -> Vec<(Document, Changed)> {
         let mut found = Vec::new();
         for action in actions {
             #[cfg(test)]
@@ -282,26 +322,62 @@ impl Mentions {
                 self.orders.0 -= 1;
                 self.orders.0
             };
-            if let Operation::Revert { reverted, .. } = &action.operation {
-                for id in reverted {
-                    let known = self.undone_by.entry(id.clone()).or_default();
-                    known.push(action.id.clone());
-                }
-                continue;
-            }
-            if action.changes.is_empty() {
+            if let Operation::Revert { reverted, .. } = action.operation {
+                self.reverts.insert(order, (action.id, reverted));
                 continue;
             }
             let by = action.approver.unwrap_or(action.actor);
-            found.push(Arc::new(Writer {
+            let writer = Arc::new(Writer {
                 id: action.id,
                 order,
                 is_agent: matches!(thread_of(&by), Actor::Agent { .. }),
                 by,
-                changes: action.changes,
-            }));
+            });
+            let changes = action.changes.into_iter();
+            found.extend(changes.map(|(document, hash)| (document, (writer.clone(), hash))));
         }
+        let reverts = self.reverts.values().rev();
+        let undone = undone_by(reverts.map(|(id, reverted)| (id, &reverted[..])));
+        self.undone = undone.into_iter().cloned().collect();
         found
+    }
+
+    fn steps(&self, id: Id) -> BTreeMap<i64, Step> {
+        let puts = self.of.get(&id).into_iter().flatten();
+        let puts = puts.filter(|put| !self.undone.contains(&put.writer.id));
+        let mut steps: BTreeMap<i64, Step> = BTreeMap::new();
+        fn step<'a>(steps: &'a mut BTreeMap<i64, Step>, writer: &Arc<Writer>) -> &'a mut Step {
+            steps.entry(writer.order).or_insert_with(|| Step {
+                writer: writer.clone(),
+                puts: Vec::new(),
+                takes: Vec::new(),
+            })
+        }
+        let mut first: HashMap<&Place, i64> = HashMap::new();
+        for put in puts {
+            let known = first.entry(&put.place).or_insert(put.writer.order);
+            *known = put.writer.order.min(*known);
+            step(&mut steps, &put.writer).puts.push(put.clone());
+        }
+        for (place, first) in first {
+            let Some(takes) = self.takes.get(&place.0) else {
+                continue;
+            };
+            let within = (1..=place.1.len()).filter_map(|end| takes.get(&place.1[..end]));
+            for (writer, hash) in within.flatten() {
+                if writer.order > first && !self.undone.contains(&writer.id) {
+                    let takes = &mut step(&mut steps, writer).takes;
+                    takes.push((place.clone(), *hash));
+                }
+            }
+        }
+        for step in steps.values_mut() {
+            step.puts
+                .sort_by_cached_key(|put| (put.place.0.key(), put.place.1.clone()));
+            step.takes
+                .sort_by_cached_key(|(place, _)| (place.0.key(), place.1.clone()));
+        }
+        steps
     }
 }
 
@@ -347,12 +423,9 @@ impl<S: Store> Workspace<S> {
             mentions.oldest.clone_from(&from);
             found.extend(mentions.unread(page, false));
         }
-        let mut documents: HashMap<Document, Vec<(Arc<Writer>, ChangeHash)>> = HashMap::new();
-        for writer in found {
-            for (document, hash) in &writer.changes {
-                let known = documents.entry(document.clone()).or_default();
-                known.push((writer.clone(), *hash));
-            }
+        let mut documents: HashMap<Document, Vec<Changed>> = HashMap::new();
+        for (document, changed) in found {
+            documents.entry(document).or_default().push(changed);
         }
         for (document, changes) in documents {
             let written = self.visiting(document.clone(), |w| {
@@ -362,128 +435,107 @@ impl<S: Store> Workspace<S> {
                 };
                 let found = changes.into_iter().map(|(writer, hash)| {
                     let found = references_written(doc, &document, &hash);
-                    (writer, found)
+                    (writer, hash, found)
                 });
                 Ok::<_, Error>(found.collect())
             })?;
-            let of = &mut self.reviewed.mentions.of;
-            for (writer, found) in written {
-                for (id, path) in found {
-                    of.entry(id).or_default().push(Arc::new(Reference {
+            let mentions = &mut self.reviewed.mentions;
+            for (writer, hash, found) in written {
+                for (id, path) in found.puts {
+                    let known = mentions.of.entry(id).or_default();
+                    known.push(Arc::new(Reference {
                         writer: writer.clone(),
-                        document: document.clone(),
-                        path,
+                        hash,
+                        place: (document.clone(), path),
                     }));
+                }
+                let takes = mentions.takes.entry(document.clone()).or_default();
+                for path in found.takes {
+                    let known = takes.entry(path).or_default();
+                    known.push((writer.clone(), hash));
                 }
             }
         }
         Ok(())
     }
 
-    fn holds(&mut self, reference: &Reference, id: Id, heads: Heads) -> Result<bool, Error> {
+    fn holds(&mut self, (document, path): &Place, id: Id, heads: Heads) -> Result<bool, Error> {
         #[cfg(test)]
         crate::tests::worked(1);
-        match self.doc(&reference.document) {
+        match self.doc(document) {
             Err(Error::NotFound) => Ok(false),
-            doc => Ok(ids_at(doc?, &reference.path, heads).contains(&id)),
+            doc => Ok(ids_at(doc?, path, heads).contains(&id)),
         }
     }
 
-    fn held_before(
-        &mut self,
-        reference: &Reference,
-        hash: &ChangeHash,
-        id: Id,
-    ) -> Result<bool, Error> {
-        let doc = self.doc(&reference.document)?;
-        let before = doc.get_change_meta_by_hash(hash);
-        let before = before.map(|change| change.deps.to_vec());
-        self.holds(reference, id, Some(&before.unwrap_or_default()))
-    }
-
-    fn places_written(
-        &mut self,
-        document: &Document,
-        hash: &ChangeHash,
-    ) -> Result<Arc<HashSet<Path>>, Error> {
-        if let Some(known) = self.reviewed.mentions.places.get(hash) {
-            return Ok(known.clone());
-        }
-        let paths = written_paths(self.doc(document)?, hash).into_iter();
-        let places = paths.map(|mut path| {
-            path.pop_if(|last| last == DELETED);
-            place_of(&path)
-        });
-        let places = Arc::new(places.collect::<HashSet<Path>>());
-        let known = &mut self.reviewed.mentions.places;
-        known.insert(*hash, places.clone());
-        Ok(places)
-    }
-
-    fn moved_by(
-        &mut self,
-        writer: &Writer,
-        gone: &HashMap<Document, BTreeMap<Path, Referred>>,
-        id: Id,
-    ) -> Result<Option<Arc<Writer>>, Error> {
-        for (document, hash) in &writer.changes {
-            let Some(gone) = gone.get(document) else {
-                continue;
-            };
-            for place in self.places_written(document, hash)?.iter() {
-                let within = gone.range(place.clone()..);
-                let within = within.take_while(|(path, _)| path.starts_with(place));
-                for (by, from) in within.map(|(_, from)| from) {
-                    if self.held_before(from, hash, id)? && !self.holds(from, id, Some(&[*hash]))? {
-                        return Ok(Some(by.clone()));
-                    }
-                }
-            }
-        }
-        Ok(None)
-    }
-
-    fn standing(&mut self, id: Id) -> Result<Vec<Referred>, Error> {
-        let known = self.reviewed.mentions.of.get(&id);
-        let mut known = known.cloned().unwrap_or_default();
-        known.sort_by(|a, b| {
-            let of = |known: &Reference| (known.writer.order, known.document.key());
-            of(a).cmp(&of(b)).then_with(|| a.path.cmp(&b.path))
-        });
-        let mut found: HashMap<(Document, Path), Vec<Referred>> = HashMap::new();
-        let mut gone: HashMap<Document, BTreeMap<Path, Referred>> = HashMap::new();
-        let mut moved: HashMap<ActionId, Option<Arc<Writer>>> = HashMap::new();
-        for reference in known {
-            let place = (reference.document.clone(), reference.path.clone());
-            let mut writer = Some(reference.writer.clone());
-            if let Some(by) = writer.take_if(|by| by.is_agent) {
-                if !self.reviewed.mentions.stands(&by.id) {
+    fn standing(&mut self, id: Id) -> Result<Vec<(Arc<Writer>, Place)>, Error> {
+        let mut slots: BTreeMap<(String, Path), (Document, Slot)> = BTreeMap::new();
+        let key = |(document, path): &Place| (document.key(), path.clone());
+        for step in self.reviewed.mentions.steps(id).into_values() {
+            let mut lost: Vec<Arc<Writer>> = Vec::new();
+            let mut since = i64::MAX;
+            for (place, hash) in step.takes {
+                let Some((_, slot)) = slots.get_mut(&key(&place)) else {
+                    continue;
+                };
+                let is_owned = !slot.puts.is_empty() && !slot.owners.is_empty();
+                let seen: Vec<ChangeHash> = slot.puts.iter().copied().chain([hash]).collect();
+                if !is_owned || self.holds(&place, id, Some(&seen))? {
                     continue;
                 }
-                writer = match moved.get(&by.id) {
-                    Some(known) => known.clone(),
-                    None => self.moved_by(&by, &gone, id)?,
-                };
-                moved.insert(by.id.clone(), writer.clone());
-                let mut changes = by.changes.iter();
-                if found.contains_key(&place)
-                    && let Some((_, hash)) = changes.find(|(document, _)| *document == place.0)
-                    && !self.held_before(&reference, hash, id)?
-                {
-                    found.remove(&place);
+                slot.puts.clear();
+                if step.writer.is_agent {
+                    slot.is_loose = true;
+                    since = since.min(slot.since);
+                    lost.extend(slot.owners.iter().cloned());
+                } else {
+                    slot.owners.clear();
                 }
             }
-            if let Some(writer) = writer {
-                let held = self.holds(&reference, id, None)?;
-                let referred = (writer, reference);
-                if held {
-                    found.entry(place).or_default().push(referred);
-                } else {
-                    gone.entry(place.0).or_default().insert(place.1, referred);
+            if step.writer.is_agent {
+                let known = slots.values_mut().map(|(_, slot)| slot);
+                let mut is_handed_on = !step.puts.is_empty();
+                if is_handed_on {
+                    let loose = known.filter(|slot| slot.is_loose);
+                    lost = loose.flat_map(|slot| slot.owners.clone()).collect();
+                } else if !lost.is_empty() {
+                    let is_copy = |slot: &&mut Slot| {
+                        slot.owners.is_empty() && !slot.puts.is_empty() && slot.since > since
+                    };
+                    for slot in known.filter(is_copy) {
+                        slot.own(&lost);
+                        is_handed_on = true;
+                    }
                 }
+                if is_handed_on {
+                    let known = slots.values_mut();
+                    known.for_each(|(_, slot)| slot.is_loose = false);
+                }
+            }
+            for put in step.puts {
+                let place = slots.entry(key(&put.place));
+                let (_, slot) = place.or_insert_with(|| (put.place.0.clone(), Slot::default()));
+                if !step.writer.is_agent {
+                    if slot.puts.is_empty() {
+                        slot.owners.clear();
+                    }
+                    slot.own(std::slice::from_ref(&step.writer));
+                } else if slot.owners.is_empty() {
+                    slot.own(&lost);
+                }
+                slot.puts.push(put.hash);
+                slot.since = step.writer.order;
             }
         }
-        Ok(found.into_values().flatten().collect())
+        let mut found = Vec::new();
+        for ((_, path), (document, slot)) in slots {
+            let place = (document, path);
+            if !slot.owners.is_empty() && self.holds(&place, id, None)? {
+                let owners = slot.owners.into_iter();
+                found.extend(owners.map(|owner| (owner, place.clone())));
+            }
+        }
+        Ok(found)
     }
 
     fn is_meant(
@@ -498,7 +550,6 @@ impl<S: Store> Workspace<S> {
         let Some(meant) = ids_in(table.as_str()).next() else {
             return Ok(true);
         };
-        let of_shape = sought.shape.contains(&id);
         let doc = self.doc(document)?;
         if let Document::Table(known) = document {
             let named = |entry: &[String]| ids_at(doc, entry, None).contains(&meant);
@@ -506,7 +557,7 @@ impl<S: Store> Workspace<S> {
                 || match cell_of(path) {
                     Some((_, field)) => {
                         let link = links_to(doc, &path[1], field);
-                        !of_shape && link.as_deref() == Some(table.as_str())
+                        link.as_deref() == Some(table.as_str())
                     }
                     None => named(&path[..path.len().min(3)]),
                 });
@@ -527,10 +578,7 @@ impl<S: Store> Workspace<S> {
             if near.contains(&meant) {
                 return Ok(true);
             }
-            for (_, known) in tables
-                .iter()
-                .filter(|(id, _)| !of_shape && near.contains(id))
-            {
+            for (_, known) in tables.iter().filter(|(id, _)| near.contains(id)) {
                 let doc = self.doc(&Document::Table(known.clone()))?;
                 let fields = [BLOCKS, known.as_str(), FIELDS].map(str::to_owned);
                 let fields = value_in(doc, &fields, None).into_iter();
@@ -570,18 +618,20 @@ impl<S: Store> Workspace<S> {
     pub(crate) fn uses_of(&mut self, sought: &Sought) -> Result<Vec<Use>, Error> {
         let mut found = Vec::new();
         for id in sought.ids() {
-            for (writer, reference) in self.standing(*id)? {
-                let Reference { document, path, .. } = &*reference;
-                if self.lives(document)? && self.is_meant(sought, (document, path), *id)? {
+            for (writer, (document, path)) in self.standing(*id)? {
+                if self.lives(&document)? && self.is_meant(sought, (&document, &path), *id)? {
+                    let place = told_of(&document, &path);
                     found.push(Use {
                         writer,
-                        document: document.clone(),
-                        place: told_of(document, path),
+                        document,
+                        place,
                     });
                 }
             }
         }
-        found.sort_by_key(|used| used.writer.order);
+        found.sort_by_cached_key(|used| {
+            (used.writer.order, used.document.key(), used.place.clone())
+        });
         Ok(found)
     }
 }

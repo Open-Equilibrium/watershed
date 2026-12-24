@@ -605,7 +605,7 @@ fn what_uses_a_table_is_no_use_of_its_copy() {
         field: customer,
         table: Some(copy),
     });
-    assert!(uses(&mut desk) > 5);
+    assert_eq!(uses(&mut desk), 7);
 }
 
 #[test]
@@ -631,4 +631,45 @@ fn a_reference_a_person_removed_and_an_agent_wrote_again_is_the_agents() {
     assert_eq!(desk.work(&added), None);
     desk.w.revert(&owner(), &[removed]).unwrap();
     assert_eq!(desk.work(&added).unwrap().work[0].uses, 1);
+}
+
+#[test]
+fn a_formula_that_reaches_a_field_through_a_link_uses_it() {
+    let mut desk = Desk::new();
+    let (tickets, customer) = customer(&mut desk);
+    let (added, price) = desk.add_field("Price", FieldKind::Number);
+    let through = format!("SUM({{{tickets}.{customer}}}.{{{price}}})");
+    used_by_a_person(&mut desk, ("text", None, through.clone()));
+    assert_eq!(desk.work(&added).unwrap().work[0].uses, 1);
+    used_by_a_person(&mut desk, ("line", None, through));
+    assert_eq!(desk.work(&added).unwrap().work[0].uses, 2);
+}
+
+#[test]
+fn a_reference_an_agent_moves_away_and_back_stays_the_persons() {
+    let mut desk = Desk::new();
+    let (tickets, customer) = customer(&mut desk);
+    let (added, mara) = agents_row(&mut desk);
+    let rows = [row(&mut desk.w, &tickets), row(&mut desk.w, &tickets)];
+    let set = |at: usize, value: Cell| Mutation::SetCell {
+        block: tickets.clone(),
+        row: rows[at].clone(),
+        field: customer.clone(),
+        value,
+    };
+    let mara = Cell::Links(vec![mara]);
+    desk.person(set(0, mara.clone()));
+    for (at, value, uses) in [
+        (1, mara.clone(), 1),
+        (0, Cell::Empty, 1),
+        (0, mara.clone(), 2),
+        (1, Cell::Empty, 1),
+        (0, Cell::Empty, 0),
+        (1, mara, 1),
+    ] {
+        desk.act(set(at, value.clone()));
+        let told = desk.work(&added);
+        let told = told.map_or(0, |taken| taken.work[0].uses);
+        assert_eq!(told, uses, "{at} {value:?}");
+    }
 }
