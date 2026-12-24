@@ -76,6 +76,28 @@ void main() {
     expect(reads(), before + 1);
   });
 
+  testWidgets('a stretch of typing makes few Actions of many keys', (
+    tester,
+  ) async {
+    await kit.show(tester, const [TextPart('Plan')]);
+    await place(tester, 0, (para: 0, offset: 4));
+    const typed = ' with forty keys that are typed in one go';
+    for (final letter in typed.split('')) {
+      strike(tester, letter);
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    await tester.pump(readBackPause);
+    expect(editorOf(tester, 0).model.paras.single.text, 'Plan$typed');
+    expect(kit.core.entries().first.actions.length, lessThan(8));
+    expect(sections(), [
+      ['Plan$typed'],
+    ]);
+    await kit.core.bridge.undo();
+    expect(sections(), [
+      ['Plan'],
+    ]);
+  });
+
   testWidgets('typing reads the Section back once it is written, not while', (
     tester,
   ) async {
