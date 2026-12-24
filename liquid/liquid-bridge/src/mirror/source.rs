@@ -46,6 +46,7 @@ impl Mirror<BridgeSource> for SourceEntry {
             kind,
             repository,
             protected: self.protected,
+            gone: self.gone,
         }
     }
 }

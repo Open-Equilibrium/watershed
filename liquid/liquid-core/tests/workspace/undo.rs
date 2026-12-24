@@ -359,8 +359,7 @@ impl Written {
         let at = *self.steps.of(&places);
         let text = self.word(AGENT);
         let beside = |unit: Option<&char>| unit.copied().filter(|unit| is_own(*unit));
-        let mut typed = Typed {
-            strayed: false,
+        let typed = Typed {
             left: beside(shown.get(at - 1)),
             right: beside(shown.get(at)),
             text,
@@ -371,16 +370,6 @@ impl Written {
             mutation: splice(&self.page, &block, at, 0, &typed.text),
         };
         self.workspace.apply(request).ok()?;
-        let styled = self.styled();
-        let first = typed.text.chars().next();
-        let at = styled.iter().position(|(unit, _)| Some(*unit) == first)?;
-        let grows = |mark: &TextMark| !matches!(mark, TextMark::Link(_) | TextMark::Code);
-        let end = styled.get(at + typed.text.chars().count());
-        let mut marks = styled[at].1.iter();
-        typed.strayed = marks.any(|mark| {
-            let after = end.is_some_and(|(_, marks)| marks.contains(mark));
-            !styled[at - 1].1.contains(mark) || !after && !grows(mark)
-        });
         Some(typed)
     }
 }
@@ -388,7 +377,6 @@ impl Written {
 type Styled = Vec<(char, Vec<TextMark>)>;
 
 struct Typed {
-    strayed: bool,
     left: Option<char>,
     text: String,
     right: Option<char>,
@@ -586,15 +574,8 @@ fn walked_beside_an_agent(seed: u64, count: usize) {
             }
         }
         assert_eq!(own(written.styled()), start, "seed {seed}: {live:#?}");
-        let marked: Styled = written.styled();
-        let strayed: String = agents
-            .iter()
-            .filter(|typed| typed.strayed)
-            .map(|typed| typed.text.as_str())
-            .collect();
-        let marked = marked
-            .iter()
-            .find(|(unit, marks)| !marks.is_empty() && !strayed.contains(*unit));
+        let marked = written.styled();
+        let marked = marked.iter().find(|(_, marks)| !marks.is_empty());
         assert_eq!(marked, None, "seed {seed}: still marked: {live:#?}");
         for _ in 0..count {
             written.workspace.redo(&owner()).unwrap().unwrap();
@@ -924,6 +905,30 @@ fn a_mark_taken_back_leaves_no_trace_on_text_typed_inside_it() {
 }
 
 #[test]
+fn text_typed_beside_removed_formatting_stays_plain() {
+    let link = TextMark::Link("https://a.example".into());
+    let marked = |start, end, mark| SectionEdit::Mark { start, end, mark };
+    let mut line = Line::new("one two");
+    line.edit(marked(1, 8, link.clone()));
+    line.edit(SectionEdit::Unmark {
+        start: 1,
+        end: 4,
+        mark: link,
+    });
+    line.agent_types(4, "X");
+    assert_eq!(line.shown(), "oneX[ two]");
+    line.agent_types(7, "Y");
+    assert_eq!(line.shown(), "oneX[ tYwo]");
+
+    let mut line = Line::new("one two three");
+    line.edit(marked(5, 8, TextMark::Italic));
+    line.edit(marked(6, 8, TextMark::Code));
+    line.splice(4, 5, "");
+    line.agent_types(4, "X");
+    assert_eq!(line.shown(), "oneXthree");
+}
+
+#[test]
 fn a_replaced_word_returns_between_what_others_typed_beside_the_new_one() {
     let mut line = Line::new("one two three");
     line.splice(5, 3, "2");
@@ -971,6 +976,8 @@ fn a_step_that_only_met_later_changes_is_told_once_and_then_passed() {
     };
     set(&mut workspace, &owner(), 0, 1.0);
     set(&mut workspace, &owner(), 1, 1.0);
+    workspace.undo(&owner()).unwrap().unwrap();
+    workspace.redo(&owner()).unwrap().unwrap();
     set(&mut workspace, &agent, 1, 2.0);
     assert_eq!(workspace.undo(&owner()), Err(Error::Conflict));
     assert_eq!(shown(&mut workspace), [Some(1.0), Some(2.0)]);
@@ -990,6 +997,49 @@ fn a_step_that_only_met_later_changes_is_told_once_and_then_passed() {
     workspace.redo(&owner()).unwrap().unwrap();
     assert_eq!(shown(&mut workspace), [Some(4.0), Some(3.0)]);
     assert_eq!(workspace.redo(&owner()), Ok(None));
+}
+
+#[test]
+fn words_rewritten_since_stay_whole_while_the_rest_of_a_step_goes_back() {
+    let left = |line: &mut Line, step: ActionId| {
+        let reverted = line.workspace.revert(&owner(), &[step]);
+        reverted.map(|reverted| (reverted.left.texts, line.shown()))
+    };
+    let mut line = Line::new("Due in October");
+    let year = line.splice(15, 0, " 2026");
+    line.splice(16, 4, "2027");
+    assert_eq!(left(&mut line, year.clone()), Err(Error::Conflict));
+    assert_eq!(line.shown(), "Due in October 2027");
+
+    let mut line = Line::new("Due in October");
+    let year = line.splice(15, 0, " 2026, or so");
+    line.splice(19, 1, "7");
+    let due = "Due in October 2027".to_owned();
+    assert_eq!(left(&mut line, year), Ok((1, due)));
+    line.undo();
+    assert_eq!(line.shown(), "Due in October 2027, or so");
+    line.redo();
+    assert_eq!(line.shown(), "Due in October 2027");
+
+    let mut line = Line::new("Due soon");
+    let before = line.splice(5, 0, "2026 or ");
+    line.splice(5, 4, "2027");
+    assert_eq!(left(&mut line, before), Ok((1, "Due 2027 soon".into())));
+
+    let mut line = Line::new("Due 2026, in October, at noon");
+    let year = line.splice(5, 4, "2027");
+    let noon = line.splice(26, 4, "one");
+    line.splice(5, 4, "2028");
+    let group = line.workspace.revert(&owner(), &[year.clone(), noon]);
+    assert_eq!(group.unwrap().left.texts, 1);
+    assert_eq!(line.shown(), "Due 2028, in October, at noon");
+    assert_eq!(left(&mut line, year), Err(Error::Conflict));
+
+    let mut line = Line::new("Due ");
+    let typed = line.splice(5, 0, "in October");
+    line.splice(5, 10, "");
+    line.splice(5, 0, "now");
+    assert_eq!(left(&mut line, typed), Err(Error::NoChange));
 }
 
 #[test]
@@ -1117,7 +1167,7 @@ fn any_steps_over_two_sections_go_back_and_forth_exactly() {
 
 #[test]
 fn undoing_beside_an_agent_takes_back_only_the_persons_own_steps() {
-    for seed in seeds(1..13) {
+    for seed in seeds(1..13).chain([1_807, 2_350]) {
         walked_beside_an_agent(seed, 30);
     }
 }

@@ -8,7 +8,7 @@ class const _SourceRow({
   required final bool folder,
   required final bool expanded,
   required final bool selected,
-  required final VoidCallback onOpen,
+  required final VoidCallback? onOpen,
   required final VoidCallback onToggle,
   final _RowDrag? drag,
   final ValueChanged<_RowDrag>? onDropped,

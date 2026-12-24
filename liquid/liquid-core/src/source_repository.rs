@@ -20,6 +20,8 @@ pub struct Repository {
     pub name: String,
 }
 
+type Known = (SourceId, Repository);
+
 fn identity(repository: &Repository) -> (String, String) {
     (
         repository.owner.to_ascii_lowercase(),
@@ -45,36 +47,53 @@ fn check(repository: &Repository) -> Result<(), Error> {
 }
 
 impl<S: Store> Workspace<S> {
-    pub(crate) fn repositories(&mut self) -> Result<Vec<(SourceId, Repository)>, Error> {
-        let mut found = Vec::new();
+    fn repositories(&mut self) -> Result<Vec<Known>, Error> {
+        let (found, unread) = self.known_repositories()?;
+        unread.map_or(Ok(found), Err)
+    }
+
+    pub(crate) fn known_repositories(&mut self) -> Result<(Vec<Known>, Option<Error>), Error> {
+        let (mut found, mut unread) = (Vec::new(), None);
         for area in model::areas(self.doc(&Document::Workspace)?) {
-            let ids = source::live_ids(self.doc(&Document::Area(area.id.clone()))?);
+            let ids = match self.doc(&Document::Area(area.id.clone())) {
+                Ok(doc) => source::live_ids(doc),
+                Err(error) => {
+                    unread = Some(error);
+                    continue;
+                }
+            };
             for id in ids {
                 let source = SourceId::stored(&id);
-                if let (_, SourceKind::Repository { owner, name }) = self.source_content(&source)? {
-                    found.push((source, Repository { owner, name }));
+                match self.source_content(&source) {
+                    Ok((_, SourceKind::Repository { owner, name })) => {
+                        found.push((source, Repository { owner, name }));
+                    }
+                    Ok(_) => {}
+                    Err(error) => unread = Some(error),
                 }
             }
         }
-        Ok(found)
+        Ok((found, unread))
     }
 
-    pub(crate) fn refuse_repository_clash(
-        &mut self,
-        before: &[(SourceId, Repository)],
-    ) -> Result<(), Error> {
-        let after = self.repositories()?;
-        let clash = after.iter().any(|(source, repository)| {
-            let changed = !before.contains(&(source.clone(), repository.clone()));
-            changed
-                && after.iter().any(|(other, known)| {
-                    other != source && identity(known) == identity(repository)
-                })
+    pub(crate) fn refuse_repository_clash(&mut self, before: &[Known]) -> Result<(), Error> {
+        let (after, unread) = self.known_repositories()?;
+        let changed: Vec<&Known> = after
+            .iter()
+            .filter(|known| !before.contains(known))
+            .collect();
+        let clash = changed.iter().any(|(source, repository)| {
+            after
+                .iter()
+                .any(|(other, known)| other != source && identity(known) == identity(repository))
         });
         if clash {
             return Err(Error::Refused(ALREADY_ADDED.into()));
         }
-        Ok(())
+        match unread {
+            Some(error) if !changed.is_empty() => Err(error),
+            _ => Ok(()),
+        }
     }
 
     pub(crate) fn repository_of(&mut self, source: &SourceId) -> Result<Repository, Error> {
