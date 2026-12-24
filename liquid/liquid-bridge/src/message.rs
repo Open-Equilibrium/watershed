@@ -1,4 +1,4 @@
-use liquid_core::Error;
+use liquid_core::{Error, quoted};
 
 pub(crate) fn message(error: Error) -> String {
     match error {
@@ -20,15 +20,15 @@ pub(crate) fn message(error: Error) -> String {
         ),
         Error::Formula { at } => format!("the formula can't be read from character {}", at + 1),
         Error::Denied { capability, table } => {
-            format!("its Role allows no {capability} on “{table}”")
+            format!("its Role allows no {capability} on {}", quoted(&table))
         }
         Error::Changed => "the file changed while it was added; add it again".into(),
         Error::Conflict => {
             "a later change touched the same thing; restore a version instead".into()
         }
         Error::MovedSince(since) => format!(
-            "undo is no longer possible: the row in “{}” was changed or moved since",
-            since.table
+            "undo is no longer possible: the row in {} was changed or moved since",
+            quoted(&since.table)
         ),
         Error::Purged => "its content was deleted for good".into(),
         Error::Random => "the random source failed".into(),

@@ -269,6 +269,7 @@ pub use store::{
 pub use tab::{GroupLimit, Layout, MAX_TABS, Tab, TabSetup};
 pub use template::{Copied, CopiedPart};
 pub use tidy::{LooseDocument, PackedDocument};
+pub use told_name::quoted;
 pub use total::{FieldTotal, Total};
 pub use workspace::{MAX_DEVICE_KEY, MAX_DEVICE_VALUE, MAX_DEVICE_VALUES, Workspace};
 pub use workspace_markdown::{

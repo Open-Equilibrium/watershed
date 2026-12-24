@@ -38,7 +38,7 @@ impl ToldName {
     }
 }
 
-pub(crate) fn quoted(name: &str) -> String {
+pub fn quoted(name: &str) -> String {
     let shown = unposed(name);
     let shown = if shown.trim().is_empty() {
         "Untitled"

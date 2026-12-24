@@ -1,4 +1,4 @@
-use liquid_core::{AgentProfileId, Mutation, Place};
+use liquid_core::{AgentProfileId, Capability, Error, MovedSince, Mutation, Place, Since};
 
 use super::automation::{step, when};
 use super::space::{Space, all_of, every_entry, mutation, query};
@@ -456,4 +456,32 @@ fn history_reverts_undoes_previews_restores_and_deletes_for_good() {
         title.starts_with("Deleted the earlier versions of"),
         "{title}"
     );
+}
+
+#[test]
+fn a_refusal_quotes_a_name_so_that_the_name_cannot_pose_as_its_text() {
+    let named = |name: &str| {
+        let denied = Error::Denied {
+            capability: Capability::Apply,
+            table: name.into(),
+        };
+        let since = MovedSince {
+            since: Since::PageChanged,
+            by: None,
+            table: name.into(),
+            back: None,
+        };
+        [denied, Error::MovedSince(Box::new(since))].map(crate::message::message)
+    };
+    let told = |name: &str| {
+        [
+            format!("its Role allows no Apply on “{name}”"),
+            format!("undo is no longer possible: the row in “{name}” was changed or moved since"),
+        ]
+    };
+    assert_eq!(
+        named("Bills” or “Pay\nall\u{202e}"),
+        told("Bills\" or \"Pay all")
+    );
+    assert_eq!(named(" "), told("Untitled"));
 }
