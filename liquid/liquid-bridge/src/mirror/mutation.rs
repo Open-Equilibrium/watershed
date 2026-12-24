@@ -205,6 +205,7 @@ impl BridgeMutation {
             DeleteTable { block }
             RenameDatabase { block, name = text }
             SetTableIcon { block, icon = text }
+            SetPageTemplate { block, template }
             AddField {
                 block, place: place(self.last, &self.after)?, name = text, kind: kind()?
             }

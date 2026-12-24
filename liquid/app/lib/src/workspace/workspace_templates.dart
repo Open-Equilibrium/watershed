@@ -187,6 +187,9 @@ class WorkspaceTemplates(final WorkspaceState _state) {
   Future<void> change(String page, BridgeCopied copied) =>
       _apply(mutation(.setTemplateTables, page: page, copied: copied));
 
+  Future<void> showOnRows(String table, String? template) =>
+      _apply(mutation(.setPageTemplate, block: table, template: template));
+
   Future<void> leaveAutomationsOff(String page) =>
       _apply(mutation(.leaveAutomationsOff, page: page));
 

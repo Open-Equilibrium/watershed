@@ -152,7 +152,11 @@ impl Plan {
         Self {
             from,
             shown,
-            database: Database { name, fields },
+            database: Database {
+                name,
+                fields,
+                page_template: None,
+            },
             members,
         }
     }

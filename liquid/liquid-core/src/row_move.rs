@@ -750,6 +750,7 @@ impl<S: Store> Workspace<S> {
     ) -> Result<PageId, Error> {
         let now = self.row_page(table, row)?;
         if had_text {
+            self.hold_as_stored(&now)?;
             let parts = self.read_page(page, &now)?;
             let within = Spot::Within {
                 page: &now,
@@ -896,6 +897,7 @@ impl<S: Store> Workspace<S> {
             true => self.leave_page_closed(&page, had_text, (to, &made), written)?,
             false => page,
         };
+        self.follow_anew(&now);
         if !left.is_empty() {
             self.write_left(&now, &left, written)?;
         }

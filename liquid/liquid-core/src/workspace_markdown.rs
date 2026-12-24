@@ -636,7 +636,9 @@ impl<S: Store> Workspace<S> {
             let left_out = &mut export.left_out;
             let mut items = self.visiting(Document::Page(id.clone()), |w| {
                 let mut items = w.row_items(id, by, &mut fields)?;
-                items.extend(w.page_items(id, by, left_out)?);
+                if w.hidden_template(by, id)?.is_none() {
+                    items.extend(w.page_items(id, by, left_out)?);
+                }
                 Ok::<_, Error>(items)
             })?;
             if matches!(by, Permission::Owner) {

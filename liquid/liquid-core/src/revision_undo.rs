@@ -205,6 +205,17 @@ impl<S: Store> Workspace<S> {
         kind: RevertKind,
         past: &mut Past,
     ) -> Result<Applied, Error> {
+        let reverted = self.reverting(actor, actions, kind, past);
+        reverted.inspect_err(|_| self.rollback())
+    }
+
+    fn reverting(
+        &mut self,
+        actor: &Actor,
+        actions: &[Action],
+        kind: RevertKind,
+        past: &mut Past,
+    ) -> Result<Applied, Error> {
         self.all_kept(actions)?;
         let replayed = match kind {
             RevertKind::Redo => {
@@ -234,6 +245,7 @@ impl<S: Store> Workspace<S> {
         let turned = self.areas_turned(actions)?;
         stepped.retain(|document| !turned.contains(document));
         stepped.extend(turned.iter().cloned());
+        self.hold_all_as_stored(&stepped)?;
         let mut parts = Parts::new();
         for document in stepped.iter().filter(|kept| !turned.contains(kept)) {
             let hashes = oldest_first(actions.iter().chain(&replayed), document);
@@ -287,45 +299,38 @@ impl<S: Store> Workspace<S> {
             approver: None,
             quiet: false,
         };
-        let written =
-            self.take_back(actions, past, &stepped, &parts)
-                .and_then(|(touched, taken)| {
-                    if !taken.changed && kind == RevertKind::Revert {
-                        return Err(taken.unwritten());
-                    }
-                    if let Some(repositories) = &repositories {
-                        self.refuse_repository_clash(repositories)?;
-                    }
-                    let mut written = self.reconnect(&stepped, &shown, held, &mut parts)?;
-                    if let Some(grants) = &grants {
-                        self.refuse_unread_grants(grants)?;
-                    }
-                    written.touched.extend(touched);
-                    for document in &written.touched {
-                        let holds = matches!(document, Document::Workspace | Document::Area(_));
-                        if holds && !stepped.contains(document) {
-                            let none = Part::Entries(HashSet::new());
-                            parts.insert(document.clone(), none);
-                        }
-                    }
-                    written.touched.extend(stepped.iter().cloned());
-                    let marked = self.remark_row_pages(&written.touched, &rows, &mut parts)?;
-                    written.touched.extend(marked);
-                    let waiting = self.newly_waiting(&stepped, &earlier)?;
-                    let left = Left {
-                        hidden: self.hidden(&others)?,
-                        purged,
-                        views: waiting.views,
-                        app_views: waiting.app_views,
-                        ..taken.left
-                    };
-                    let action = action(taken.copied);
-                    self.settle((action, left), written, before, &parts)
-                });
-        if written.is_err() {
-            self.rollback();
+        let (touched, taken) = self.take_back(actions, past, &stepped, &parts)?;
+        if !taken.changed && kind == RevertKind::Revert {
+            return Err(taken.unwritten());
         }
-        written
+        if let Some(repositories) = &repositories {
+            self.refuse_repository_clash(repositories)?;
+        }
+        let mut written = self.reconnect(&stepped, &shown, held, &mut parts)?;
+        if let Some(grants) = &grants {
+            self.refuse_unread_grants(grants)?;
+        }
+        written.touched.extend(touched);
+        for document in &written.touched {
+            let holds = matches!(document, Document::Workspace | Document::Area(_));
+            if holds && !stepped.contains(document) {
+                let none = Part::Entries(HashSet::new());
+                parts.insert(document.clone(), none);
+            }
+        }
+        written.touched.extend(stepped.iter().cloned());
+        let marked = self.remark_row_pages(&written.touched, &rows, &mut parts)?;
+        written.touched.extend(marked);
+        let waiting = self.newly_waiting(&stepped, &earlier)?;
+        let left = Left {
+            hidden: self.hidden(&others)?,
+            purged,
+            views: waiting.views,
+            app_views: waiting.app_views,
+            ..taken.left
+        };
+        let action = action(taken.copied);
+        self.settle((action, left), written, before, &parts)
     }
 
     fn all_kept(&mut self, actions: &[Action]) -> Result<(), Error> {
@@ -519,6 +524,7 @@ impl<S: Store> Workspace<S> {
         let unnamed = Database {
             name: String::new(),
             fields: Vec::new(),
+            page_template: None,
         };
         for table in &tables {
             let table = BlockId::stored(table);

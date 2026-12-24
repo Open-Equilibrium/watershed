@@ -9,6 +9,7 @@ use crate::inverse::Gone;
 use crate::joined;
 use crate::model;
 use crate::order::Order;
+use crate::page_begun;
 use crate::revision::{HISTORY_BATCH, Parts, RowPage, SAVE_POINT_GAP_MS, Version};
 use crate::row_move::{self, RowAt};
 use crate::store::Store;
@@ -454,10 +455,17 @@ impl<S: Store> Workspace<S> {
                 }
             }
         }
-        Ok(documents
-            .iter()
-            .filter_map(|document| Some((document.clone(), found.remove(document)?)))
-            .collect())
+        let mut told = Vec::new();
+        for document in documents {
+            let Some(mut heads) = found.remove(document) else {
+                continue;
+            };
+            if matches!(document, Document::Page(_)) {
+                heads = page_begun::once_begun(self.doc(document)?, heads)?;
+            }
+            told.push((document.clone(), heads));
+        }
+        Ok(told)
     }
 
     fn row_then(
@@ -579,7 +587,9 @@ impl<S: Store> Workspace<S> {
         for (document, target) in self.heads_at(&[Document::Page(page.clone())], &action)? {
             let doc = self.doc(&document)?;
             let current = root_map::heads(doc);
-            text = !model::has_all(doc, &target) || !doc.diff(&current, &target).is_empty();
+            let mut turned = doc.diff(&current, &target);
+            turned.retain(|patch| !connection::is_linking(&document, patch));
+            text = !model::has_all(doc, &target) || !turned.is_empty();
         }
         Ok(RowVersion {
             text,
@@ -623,6 +633,7 @@ impl<S: Store> Workspace<S> {
     fn restoring(&mut self, actor: &Actor, page: &PageId, to: &ActionId) -> Result<Applied, Error> {
         self.readable_after(std::slice::from_ref(to))?;
         let action = self.target(to)?;
+        self.hold_as_stored(page)?;
         let shown = Document::Page(page.clone());
         let then = self.page_then(page, &action)?;
         let documents = if self.row_of(page)?.is_some() {

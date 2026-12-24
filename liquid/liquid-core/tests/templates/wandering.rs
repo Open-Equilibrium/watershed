@@ -22,17 +22,17 @@ const PLAIN: &str = r#"import { app } from "liquid:app";
 export default app({ queries: {}, actions: {} });
 "#;
 
-struct Random(u64);
+pub(super) struct Random(pub(super) u64);
 
 impl Random {
-    fn below(&mut self, end: usize) -> usize {
+    pub(super) fn below(&mut self, end: usize) -> usize {
         self.0 ^= self.0 << 13;
         self.0 ^= self.0 >> 7;
         self.0 ^= self.0 << 17;
         (self.0 % end as u64) as usize
     }
 
-    fn of<T: Clone>(&mut self, among: &[T]) -> Option<T> {
+    pub(super) fn of<T: Clone>(&mut self, among: &[T]) -> Option<T> {
         (!among.is_empty()).then(|| among[self.below(among.len())].clone())
     }
 
@@ -300,7 +300,7 @@ impl State {
         found
     }
 
-    fn below(&self, root: &str) -> Vec<String> {
+    pub(super) fn below(&self, root: &str) -> Vec<String> {
         let mut found = vec![root.to_owned()];
         let mut at = 0;
         while at < found.len() {

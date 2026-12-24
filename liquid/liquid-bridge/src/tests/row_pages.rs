@@ -1,11 +1,12 @@
 use super::automation::{step, when};
-use super::space::{Space, cell, every_entry, mutation, query, written};
+use super::space::{Space, all_of, cell, every_entry, mutation, query, written};
+use super::workspace::typed;
 use crate::api::automation::{BridgeStep, BridgeStepKind, BridgeTriggerKind};
 use crate::api::database::{
     BridgeCell, BridgeCellKind, BridgeFieldKind, BridgeFilter, BridgeLinkedRow, BridgeMatch,
 };
 use crate::api::history::{BridgeEntryQuery, BridgeRowVersion};
-use crate::api::workspace::{BridgeFound, BridgeRowPage};
+use crate::api::workspace::{BridgeFound, BridgeResource, BridgeResourceKind, BridgeRowPage};
 
 struct Epics {
     space: Space,
@@ -42,6 +43,61 @@ fn epics(name: &str) -> Epics {
         exports,
         page,
     }
+}
+
+#[test]
+fn an_open_page_of_a_row_hears_what_changes_on_the_page_template_it_shows() {
+    let e = epics("page-template");
+    let saved = mutation!(DuplicatePage, page = &e.space.page, on = true);
+    let template = e.space.make(saved).page.unwrap();
+    let shown = || e.space.find(query!(Views, page = &e.page)).views;
+    let heard = e.space.hear(
+        1,
+        BridgeResource {
+            page: Some(e.page.clone()),
+            ..all_of(BridgeResourceKind::Views)
+        },
+    );
+    let count = || heard.lock().unwrap().len();
+    let set = |template: Option<String>| {
+        e.space.make(mutation!(
+            SetPageTemplate,
+            block = &e.epics,
+            template = template
+        ))
+    };
+
+    let before = count();
+    set(Some(template.clone()));
+    assert!(count() > before);
+    let database = e.space.find(query!(Database, block = &e.epics)).database;
+    assert_eq!(database.unwrap().page_template.as_ref(), Some(&template));
+    assert_eq!(shown().len(), 1);
+    assert_eq!(
+        e.space.tables_showing(template.clone()).unwrap(),
+        std::slice::from_ref(&e.epics)
+    );
+    let block = shown().remove(0).block;
+    let section = BridgeResource {
+        page: Some(e.page.clone()),
+        block: Some(block),
+        ..all_of(BridgeResourceKind::Block)
+    };
+    let words = e.space.hear(2, section);
+
+    let views = e.space.find(query!(Views, page = &template)).views;
+    let (texts, blocks) = (words.lock().unwrap().len(), count());
+    e.space.make(typed(&template, &views[0].block, 1, "Plan "));
+    assert_eq!(words.lock().unwrap().len(), texts + 1);
+    e.space
+        .make(mutation!(AddSection, page = &template, text = "Next steps"));
+    assert!(count() > blocks);
+    assert_eq!(shown().len(), 2);
+
+    let before = count();
+    set(None);
+    assert!(count() > before);
+    assert!(shown().is_empty());
 }
 
 #[test]
