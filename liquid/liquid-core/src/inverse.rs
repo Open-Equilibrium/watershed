@@ -611,8 +611,8 @@ impl Inverse {
                 }
                 let now = held(doc, &here, key, None);
                 let hides = |obj, heads| held(doc, obj, model::DELETED, heads) == Some(HIDDEN);
-                let shown = key == model::LOST && was.is_some() && !hides(id, Some(&after[..]));
-                if shown && now.is_none() && hides(&here, None) {
+                let ended = key == model::LOST && was.is_some() && now.is_none();
+                if ended && hides(id, Some(&after[..])) != hides(&here, None) {
                     continue;
                 }
                 let lost = |obj, heads| held(doc, obj, model::LOST, heads).is_some();

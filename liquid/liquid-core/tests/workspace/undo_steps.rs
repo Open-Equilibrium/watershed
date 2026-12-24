@@ -1330,6 +1330,30 @@ fn a_view_whose_adding_is_taken_back_while_it_waits_does_not_return_with_its_tab
 }
 
 #[test]
+fn a_view_that_returned_does_not_wait_again_for_the_table_it_shows() {
+    let (mut w, area, _) = private_page("Trip");
+    let plan = page(&mut w, &area, "Plan");
+    let costs = table_in_area(&mut w, &area, "Costs");
+    let show = Mutation::AddTableView {
+        page: plan.clone(),
+        after: None,
+        table: costs.clone(),
+        title: String::new(),
+        tabs: Vec::new(),
+    };
+    let added = apply(&mut w, show).unwrap().action;
+    let delete = Mutation::DeleteTable { block: costs };
+    apply(&mut w, delete).unwrap();
+    w.restore(&owner(), &plan, &added).unwrap();
+    let without = w.undo(&owner()).unwrap().unwrap().action;
+    w.undo(&owner()).unwrap().unwrap();
+    assert_eq!(views_on(&mut w, &plan), 1);
+    let again = w.revert(&owner(), &[without]);
+    assert!(matches!(again, Err(Error::NoChange)), "{again:?}");
+    assert_eq!(views_on(&mut w, &plan), 1);
+}
+
+#[test]
 fn a_version_in_which_a_view_waited_does_not_tell_it_again() {
     let (mut w, area, _) = private_page("Trip");
     let plan = page(&mut w, &area, "Plan");

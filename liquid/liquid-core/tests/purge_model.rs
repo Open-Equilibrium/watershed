@@ -970,7 +970,9 @@ impl Model {
                 .iter()
                 .any(|then| *then == state.get(key) || shown.is_some() && *then == shown.as_ref());
             let away = before.as_ref().is_some_and(|held| held.lost)
-                && state.get(key).is_some_and(|held| held.gone)
+                && state
+                    .get(key)
+                    .is_some_and(|held| held.gone || !there(after))
                 && state.get(key) != after.as_ref();
             let taken = after.as_ref().is_some_and(|held| held.lost)
                 && there(before)
