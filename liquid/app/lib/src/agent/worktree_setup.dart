@@ -257,6 +257,7 @@ class const _SetupRow({
           if (startedMs != null)
             Ticking(
               active: live && endedMs == null,
+              since: startedMs,
               builder: (_) => Text(_elapsed ?? '', style: muted),
             ),
         ],
