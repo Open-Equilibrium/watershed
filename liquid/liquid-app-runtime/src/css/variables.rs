@@ -61,7 +61,8 @@ pub struct Expansion<'v> {
     depth: usize,
     values: usize,
     bytes: usize,
-    pub missing: bool,
+    missing: bool,
+    unknown: Option<String>,
 }
 
 impl<'v> Expansion<'v> {
@@ -74,6 +75,7 @@ impl<'v> Expansion<'v> {
             values: 0,
             bytes: 0,
             missing: false,
+            unknown: None,
         }
     }
 
@@ -97,7 +99,23 @@ impl<'v> Expansion<'v> {
         Ok(())
     }
 
-    pub fn expand(&mut self, value: &[Token]) -> Result<Vec<Token>, String> {
+    pub fn whole(&mut self, value: &[Token]) -> Result<Option<Vec<Token>>, String> {
+        let made = self.expand(value);
+        if self.missing {
+            Ok(None)
+        } else {
+            made.map(Some)
+        }
+    }
+
+    pub fn unknown(self) -> Option<String> {
+        let name = self.unknown.filter(|_| self.missing)?;
+        Some(format!(
+            "{name} is not defined; define it on :root or give var() a fallback"
+        ))
+    }
+
+    fn expand(&mut self, value: &[Token]) -> Result<Vec<Token>, String> {
         if self.depth > MAX_CSS_NESTING || self.open.len() > MAX_CSS_NESTING {
             return Err(format!("var() nests deeper than {MAX_CSS_NESTING}"));
         }
@@ -138,16 +156,22 @@ impl<'v> Expansion<'v> {
             return Err(format!("{name} refers to itself"));
         }
         let variables = self.variables;
-        let Some(held) = variables.get(name.as_str()) else {
-            let found = fallback(args).ok_or_else(|| {
-                format!("{name} is not defined; define it on :root or give var() a fallback")
-            })?;
+        if let Some(held) = variables.get(name.as_str()) {
+            let before = std::mem::take(&mut self.missing);
+            self.open.push(name.clone());
+            let made = self.expand(trimmed(held))?;
+            self.open.pop();
+            let found = !std::mem::replace(&mut self.missing, before);
+            if found {
+                return Ok(made);
+            }
+        }
+        if let Some(found) = fallback(args) {
             return self.inner(trimmed(found));
-        };
-        self.open.push(name.clone());
-        let made = self.expand(trimmed(held))?;
-        self.open.pop();
-        Ok(made)
+        }
+        self.unknown.get_or_insert_with(|| name.clone());
+        self.missing = true;
+        Ok(Vec::new())
     }
 
     fn environment(&mut self, args: &[Token]) -> Result<Vec<Token>, String> {

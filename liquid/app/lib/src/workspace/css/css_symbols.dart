@@ -65,6 +65,30 @@ const _footed = {
   'Menlo': '✈',
 };
 
+const _texted = {
+  'Apple Symbols': '⌚⌛◽◾☔☕♈♉♊♋♌♍♎♏♐♑♒♓♿⚓⚡⚪⚫🀄🃏',
+  'STIX Two Math': '⏩⏪⏫⏬⏰⏳⚽⚾⛄⛅⛎⛔⛪⛲⛳⛵⛹⛺⛽⬛⬜⭐',
+  'PingFang SC': '🈚🈯🈲🈳🈴🈵🈶🈸🈹🈺🉐🉑',
+  'Hiragino Mincho ProN': '☝',
+};
+
+enum EmojiWay() {
+  text,
+  emoji,
+  unicode;
+
+  bool takes(int code) => _emoji.hasMatch(.fromCharCode(code));
+
+  bool draws(int code) => switch (this) {
+    text => false,
+    emoji => takes(code),
+    unicode => _shown.hasMatch(.fromCharCode(code)),
+  };
+
+  static final _emoji = RegExp(r'\p{Emoji}', unicode: true);
+  static final _shown = RegExp(r'\p{Emoji_Presentation}', unicode: true);
+}
+
 const _typed =
     '↔↕↖↗↘↙↩↪⌨⏏▪▫▶◀◻◼☀☁☂☃☄☎☑☘☠☢☣☦☪☮☯☸☹☺♀♂♟♠♣♥♦♨♻♾⚒⚔⚕⚖⚗⚙⚛⚜⚠⚰⚱✂✈✉✏✒✔✖✝✡✳✴❄❇❣❤';
 
@@ -86,6 +110,7 @@ final _typeds = {
   for (final code in _typedGreek.runes) code: 'Times',
 };
 final _plains = _sorted(_plain);
+final _texts = _sorted(_texted);
 final _serifs = _sorted(_footed);
 
 const missing = '\u0001';
@@ -217,7 +242,14 @@ bool isSymbol(int code) =>
     code >= 0x370 &&
     (_typeds.containsKey(code) || code == 0x3000 || code == 0xfe0f);
 
-String? symbolFont(int code, String family, {required bool system}) => (system
+String? symbolFont(
+  int code,
+  String family, {
+  required bool system,
+  EmojiWay? way,
+}) => (way == .text && _texts.containsKey(code)
+    ? _texts
+    : system
     ? _systems
     : family == 'Courier'
     ? _typeds

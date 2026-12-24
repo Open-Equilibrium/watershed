@@ -1,9 +1,24 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/workspace/css/css_marker.dart';
 
 import 'css_conformance/live.dart';
 
 void main() {
   final apps = LiveApps()..start();
+
+  testWidgets('a list counts in the digits of its script', (tester) async {
+    final app = await apps.open(
+      tester,
+      '<ol start={18}><li className="a">x</li><li className="b">x</li></ol>',
+      css: '.a { list-style-type: persian; } .b { list-style-type: thai; }',
+    );
+    expect(
+      [
+        for (final name in ['a', 'b']) markerText(app.box(name)),
+      ],
+      ['۱۸. ', '๑๙. '],
+    );
+  });
 
   testWidgets('a press reaches the words an inline layer shows there', (
     tester,

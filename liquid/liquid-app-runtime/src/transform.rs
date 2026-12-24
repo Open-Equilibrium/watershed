@@ -131,7 +131,18 @@ fn named(path: &str) -> Built {
 
 pub fn build(path: &str, source: &str) -> Result<Built, AppError> {
     if path.ends_with(".css") {
-        return Ok(Built::default());
+        let found = css::imports(source)
+            .map_err(|failure| error_at(path, source, failure.offset, &failure.message))?;
+        let imports = found.files.into_iter().map(|(name, at)| Import {
+            name,
+            at,
+            bound: false,
+            erased: false,
+        });
+        return Ok(Built {
+            imports: imports.collect(),
+            ..Built::default()
+        });
     }
     if css::is_asset(path) {
         css::parse_svg(source).map_err(|message| build_error(format!("{path}: {message}")))?;
@@ -269,6 +280,7 @@ pub fn link(
             let specifier = &import.name;
             let fail = |message: &str| Err(error_at(name, &app.texts[name], import.at, message));
             let file = resolve(|file| modules.contains_key(file), name, specifier);
+            let file = file.filter(|file| !name.ends_with(".css") || file.ends_with(".css"));
             if import.bound && file.as_ref().is_some_and(|file| file.ends_with(".css")) {
                 return fail(
                     "a stylesheet exports nothing; write import \"./styles.css\" and use className=\"card\"",
@@ -332,6 +344,12 @@ fn located(path: &str, source: &str, diagnostic: &oxc_diagnostics::OxcDiagnostic
 pub fn stylesheets(modules: &Modules, entry: &str) -> Result<Vec<String>, AppError> {
     let (mut seen, mut found) = (BTreeSet::new(), Vec::new());
     visit(modules, entry, &mut seen, &mut found);
+    let (mut seen, mut last) = (BTreeSet::new(), Vec::new());
+    for name in found.iter().rev() {
+        behind(modules, name, &mut seen, &mut last);
+    }
+    last.reverse();
+    let found = last;
     let forgotten = modules
         .keys()
         .find(|name| name.ends_with(".css") && !found.contains(name));
@@ -349,6 +367,7 @@ fn visit(modules: &Modules, name: &str, seen: &mut BTreeSet<String>, found: &mut
     }
     if name.ends_with(".css") {
         found.push(name.to_owned());
+        return;
     }
     let imports = modules
         .get(name)
@@ -357,6 +376,19 @@ fn visit(modules: &Modules, name: &str, seen: &mut BTreeSet<String>, found: &mut
     for import in imports.iter().filter(|import| !import.erased) {
         if let Some(file) = resolve(|file| modules.contains_key(file), name, &import.name) {
             visit(modules, &file, seen, found);
+        }
+    }
+}
+
+fn behind(modules: &Modules, name: &str, seen: &mut BTreeSet<String>, last: &mut Vec<String>) {
+    if !seen.insert(name.to_owned()) {
+        return;
+    }
+    last.push(name.to_owned());
+    let imports = modules.get(name).map(|built| built.imports.as_slice());
+    for import in imports.unwrap_or_default().iter().rev() {
+        if let Some(file) = resolve(|file| modules.contains_key(file), name, &import.name) {
+            behind(modules, &file, seen, last);
         }
     }
 }

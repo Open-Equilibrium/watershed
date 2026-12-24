@@ -13,6 +13,7 @@ mod elements;
 mod faces;
 mod font_face;
 mod gliding;
+mod imports;
 mod installed;
 mod layers;
 mod letter;
@@ -40,12 +41,13 @@ mod tests;
 
 use serde_json::{Map, Value};
 
-pub use assets::is_asset;
+pub use assets::{WRITTEN, drawing, is_asset};
 pub use body::part as part_body;
 #[cfg(test)]
 pub use cascade::style;
 pub use cascade::{Surroundings, page, style_after, style_alone};
 pub use gliding::Moves;
+pub use imports::imports;
 pub use media::Screen;
 pub use styles::Styles;
 pub use svg::parse as parse_svg;

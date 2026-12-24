@@ -307,6 +307,11 @@ fn decorated(declared: &[&Match]) -> bool {
     !chosen.is_empty()
 }
 
+fn upright(values: &Values) -> bool {
+    let mode = values.get("writing-mode");
+    mode.is_some_and(|mode| mode != "horizontal-tb")
+}
+
 struct Base<'a> {
     parent: &'a Computed,
     usual: &'a Values,
@@ -398,8 +403,8 @@ impl Pass<'_, '_> {
                 at.written()
             );
         }
-        if let Some(held) = self.containers.iter().rev().find(|held| held.sides.0) {
-            text += &format!("|{:?} {}", held.size, held.sides.1);
+        if !self.containers.is_empty() {
+            text += &format!("|{:?}", self.container());
         }
         if let Some(mark) = self.gliding.mark((index, generated)) {
             text += &mark;
@@ -593,6 +598,7 @@ impl Pass<'_, '_> {
         let glides = glides.unwrap_or_default();
         raw.extend(glides.iter().cloned());
         let mut own = raw.clone();
+        let mut unknowns = Vec::new();
         for (name, held) in set {
             if glides.iter().any(|(glided, _)| **glided == *name) {
                 continue;
@@ -614,14 +620,18 @@ impl Pass<'_, '_> {
                 };
                 continue;
             }
-            let (value, steps, missing) = self.expanded(&raw, Some(name), &held.value);
+            let (value, steps, unknown) = self.expanded(&raw, Some(name), &held.value);
             self.spend(steps, Some(held))?;
-            let mut value =
+            let value =
                 value.map_err(|message| run(format!("{}: {name}: {message}", held.place)))?;
-            if missing || (held.value.len() == 1 && is_word(&held.value, "initial")) {
+            if let Some(unknown) = unknown {
+                unknowns.push(format!("{}: {name}: {unknown}", held.place));
+            }
+            let initial = held.value.len() == 1 && is_word(&held.value, "initial");
+            let Some(mut value) = value.filter(|_| !initial) else {
                 own.remove(name);
                 continue;
-            }
+            };
             if let Some(known) = registered {
                 let fits = known.computed(&value, context);
                 let above = parent.variables.get(name).filter(|_| known.inherits);
@@ -633,6 +643,7 @@ impl Pass<'_, '_> {
             }
             own.insert(name.into(), Rc::new(value));
         }
+        unknowns.into_iter().for_each(|note| self.note(note));
         Ok(Rc::new(own))
     }
 
@@ -651,7 +662,7 @@ impl Pass<'_, '_> {
         variables: &Variables,
         within: Option<&str>,
         value: &[Token],
-    ) -> (Result<Vec<Token>, String>, usize, bool) {
+    ) -> (Result<Option<Vec<Token>>, String>, usize, Option<String>) {
         let at = At(self.elements, self.at);
         let ahead = at.place(false, false);
         let facts = Facts {
@@ -662,8 +673,8 @@ impl Pass<'_, '_> {
             open: &self.open,
         };
         let mut expansion = Expansion::new(variables, within, facts);
-        let value = expansion.expand(value);
-        (value, expansion.steps(), expansion.missing)
+        let value = expansion.whole(value);
+        (value, expansion.steps(), expansion.unknown())
     }
 
     fn compute(&mut self, matched: &[Match], parent: &Computed) -> Result<Computed, AppError> {
@@ -679,6 +690,7 @@ impl Pass<'_, '_> {
             width: self.screen.width,
             height: self.screen.height,
             container: self.container(),
+            stands: upright(&parent.values),
             dark: self.screen.dark,
             colour: parent.colour,
             zoom: 1.0,
@@ -771,10 +783,8 @@ impl Pass<'_, '_> {
         if let Some(faces) = made.own_faces.take() {
             values.insert("font-faces", faces);
         }
-        let mode = |values: &Values| values.get("writing-mode").cloned();
-        let across = |mode: Option<Json>| mode.is_none_or(|mode| mode == "horizontal-tb");
         let inline = values.get("display").is_none_or(|kind| kind == "inline");
-        if inline && across(mode(&values)) != across(mode(&parent.values)) {
+        if inline && upright(&values) != upright(&parent.values) {
             values.insert("display", json!("inline-block"));
         }
         made.values = values;
@@ -803,6 +813,7 @@ impl Pass<'_, '_> {
         let tag = self.elements.nodes[self.at].tag;
         let inner = !self.copying.is_empty() || self.elements.within_drawing(self.at);
         let shape = ELEMENTS.contains(&tag) && (tag != "svg" || inner);
+        context.stands = upright(values);
         let own = values.get("zoom").and_then(Json::as_f64).unwrap_or(1.0);
         context.zoom = match shape {
             true => 1.0,
@@ -851,10 +862,7 @@ impl Pass<'_, '_> {
             && values
                 .get("direction")
                 .is_some_and(|direction| direction == "rtl");
-        let stands = is_flow(&held.name)
-            && values
-                .get("writing-mode")
-                .is_some_and(|mode| mode != "horizontal-tb");
+        let stands = is_flow(&held.name) && upright(values);
         let turned = |name: &'static str| {
             let along = flips.then(|| mirrored(name)).flatten().unwrap_or(name);
             stands.then(|| standing(along)).flatten().unwrap_or(along)
@@ -922,14 +930,15 @@ impl Pass<'_, '_> {
         self.spend(ENTRY + held.cost, Some(held))?;
         let mut props = Props::new();
         let outcome = if uses_variable(&held.value) {
-            let (value, steps, missing) = self.expanded(variables, None, &held.value);
+            let (value, steps, unknown) = self.expanded(variables, None, &held.value);
             self.spend(steps, Some(held))?;
-            if missing {
-                return Ok(None);
+            if let Some(unknown) = unknown {
+                self.note(format!("{}: {}: {unknown}", held.place, held.name));
             }
             let value = value.map_err(|message| format!("{}: {message}", held.name));
             match value {
-                Ok(value) => match declare(&held.name, &value, context, &mut props) {
+                Ok(None) => return Ok(None),
+                Ok(Some(value)) => match declare(&held.name, &value, context, &mut props) {
                     Err(message) if is_invalid(&held.name, &value) => {
                         self.note(format!("{}: {}", held.place, skipped(&message)));
                         return Ok(None);

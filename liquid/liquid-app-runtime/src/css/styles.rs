@@ -35,6 +35,7 @@ pub struct Styles {
     rules: Vec<(bool, Rule)>,
     pub defined: Defined,
     pub urls: Vec<(String, String)>,
+    pub drawings: BTreeMap<String, (String, String)>,
     pub notes: Vec<String>,
     pub faces: Faces,
     index: HashMap<Key, Vec<(usize, usize)>>,
@@ -140,6 +141,7 @@ impl Styles {
         self.defined.keyframes.extend(sheet.defined.keyframes);
         self.defined.fonts.extend(sheet.defined.fonts);
         self.urls.extend(sheet.urls);
+        self.drawings.extend(sheet.drawings);
         self.notes.extend(sheet.notes);
         self.defined.registered.extend(sheet.defined.registered);
     }

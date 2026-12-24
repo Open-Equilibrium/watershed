@@ -13,6 +13,7 @@ import 'css_keys.dart';
 import 'css_kinds.dart';
 import 'css_layers.dart';
 import 'css_limits.dart';
+import 'css_menus.dart';
 import 'css_moments.dart';
 import 'css_notes.dart';
 import 'css_presses.dart';
@@ -59,6 +60,7 @@ final class CssInput({
   late final moments = CssMoments(this);
   late final inner = CssPresses(this);
   late final touch = CssTouch(this);
+  late final menus = CssMenus(this);
   final _nodes = <Object, FocusNode>{};
   var _boxes = <Object, Box>{};
   var _hovered = <Box>[];
@@ -137,6 +139,7 @@ final class CssInput({
   void dispose() {
     inner.stop();
     touch.stop();
+    menus.stop();
     note.dispose();
     _move = null;
     FocusManager.instance.removeListener(_refocused);
@@ -166,14 +169,14 @@ final class CssInput({
 
   Iterable<Box> _chain(Box? box) => box?.chain ?? const [];
 
-  Json _client(Offset at) => {
+  Json pointAt(Offset at) => {
+    ...heldKeys(),
     'clientX': tidy(at.dx / scene.scale),
     'clientY': tidy(at.dy / scene.scale),
   };
 
-  Json _pointed(PointerEvent event, [int? button]) => {
-    ...heldKeys(),
-    ..._client(event.localPosition),
+  Json pointed(PointerEvent event, [int? button]) => {
+    ...pointAt(event.localPosition),
     'pointerId': event.pointer,
     'pointerType': switch (event.kind) {
       .touch => 'touch',
@@ -190,7 +193,7 @@ final class CssInput({
   }
 
   CssStep _step(String on, Box? box, PointerEvent event, [int? button]) =>
-      CssStep(on, box, at: event.localPosition, value: _pointed(event, button));
+      CssStep(on, box, at: event.localPosition, value: pointed(event, button));
 
   static const _cursors = <String, MouseCursor>{
     'pointer': SystemMouseCursors.click,
@@ -260,7 +263,7 @@ final class CssInput({
     if (touch.pans(event)) return;
     _pointer = event.pointer;
     _touchedAt = .now();
-    if (event.buttons != kPrimaryButton) return;
+    if (event.buttons != kPrimaryButton) return menus.down(event);
     _keyboard = false;
     final hit = scene.hit(event.localPosition);
     _pressed = hit;
@@ -299,7 +302,8 @@ final class CssInput({
       aim();
       _emit('onPointerDown', hit, event, 0);
     }
-    if (hit != null) inner.down(hit, event);
+    menus.down(event);
+    if (hit != null && !menus.asked) inner.down(hit, event);
     _changed(const [], _chain(hit), _active);
   }
 
@@ -328,7 +332,7 @@ final class CssInput({
         'onPointerMove',
         _under(event.localPosition),
         at: event.localPosition,
-        value: _pointed(event),
+        value: pointed(event),
       ),
     ]);
     if (_moving) return;
@@ -350,6 +354,7 @@ final class CssInput({
   void up(PointerUpEvent event) {
     if (touch.pans(event)) return touch.end(event);
     inner.stop();
+    menus.stop();
     final pressed = _pressed;
     if (pressed == null) {
       _captured = null;
@@ -370,11 +375,12 @@ final class CssInput({
       touch.stop();
       if (far) return;
     }
+    if (menus.asked) return;
     final released = _chain(scene.hit(at)).toSet();
     final common = _chain(pressed).where(released.contains).firstOrNull;
     if (common == null) return;
     if (common.writes && focusable(common)) focusOf(common).requestFocus();
-    click(common, at, _pointed(event, 0));
+    click(common, at, pointed(event, 0));
     inner.up(common);
     final now = DateTime.now();
     final (before, place) = _clicked;
@@ -387,6 +393,7 @@ final class CssInput({
 
   void cancel(PointerEvent event) {
     inner.stop();
+    menus.stop();
     if (event is PointerCancelEvent) touch.stop();
     final pressed = _pressed;
     if (pressed != null) _emit('onPointerCancel', _captured ?? pressed, event);
@@ -398,7 +405,7 @@ final class CssInput({
 
   void click(Box box, Offset at, [Json? value]) {
     pressed(box);
-    final details = value ?? {...heldKeys(), ..._client(at)};
+    final details = value ?? pointAt(at);
     final field = labelled(box);
     final href = box.address;
     final (life, since) = (events.life, DateTime.now());
@@ -547,7 +554,7 @@ final class CssInput({
   void wheel(PointerEvent event, Offset by, {bool pinch = false}) {
     final at = event.localPosition;
     final value = {
-      ..._pointed(event),
+      ...pointed(event),
       'deltaX': tidy(by.dx / scene.scale),
       'deltaY': tidy(by.dy / scene.scale),
       if (pinch) 'ctrlKey': true,

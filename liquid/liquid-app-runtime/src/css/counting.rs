@@ -22,6 +22,28 @@ const ROMAN: [(i64, &str); 13] = [
     (1, "i"),
 ];
 
+const DIGITS: [(&str, u32); 19] = [
+    ("arabic-indic", 0x660),
+    ("bengali", 0x9e6),
+    ("cambodian", 0x17e0),
+    ("devanagari", 0x966),
+    ("gujarati", 0xae6),
+    ("gurmukhi", 0xa66),
+    ("kannada", 0xce6),
+    ("khmer", 0x17e0),
+    ("lao", 0xed0),
+    ("malayalam", 0xd66),
+    ("mongolian", 0x1810),
+    ("myanmar", 0x1040),
+    ("oriya", 0xb66),
+    ("persian", 0x6f0),
+    ("tamil", 0xbe6),
+    ("telugu", 0xc66),
+    ("thai", 0xe50),
+    ("tibetan", 0xf20),
+    ("urdu", 0x6f0),
+];
+
 type Values = BTreeMap<&'static str, Json>;
 
 #[derive(Debug, Default)]
@@ -231,6 +253,18 @@ fn counted(style: &str, amount: f64) -> String {
         "lower-greek" if number > 0 => lettered(number, GREEK),
         "lower-roman" if small => roman(number),
         "upper-roman" if small => roman(number).to_ascii_uppercase(),
-        _ => number.to_string(),
+        _ => {
+            let usual = number.to_string();
+            let digits = DIGITS.iter().find(|(known, _)| *known == style);
+            digits.map_or(usual.clone(), |(_, zero)| {
+                let turned = usual.chars().map(|sign| {
+                    let digit = sign
+                        .to_digit(10)
+                        .and_then(|digit| char::from_u32(zero + digit));
+                    digit.unwrap_or(sign)
+                });
+                turned.collect()
+            })
+        }
     }
 }

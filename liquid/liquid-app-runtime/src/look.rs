@@ -94,15 +94,24 @@ impl Look {
         let mut styles = Styles::new(&sheets)?;
         styles.learn(app)?;
         for (url, place) in &styles.urls {
-            if !app.has(url) {
+            if !app.has(url) && !url.starts_with(css::WRITTEN) {
                 return Err(build(format!("{place}: the App has no file {url}")));
             }
         }
         let mut pictures = BTreeMap::new();
         let (plain, mut work) = (Styles::new(&[])?, Work::default());
-        for (name, text) in app.texts.iter().filter(|(name, _)| css::is_asset(name)) {
+        let files = app.texts.iter().filter(|(name, _)| css::is_asset(name));
+        let mut drawings: Vec<_> = files
+            .map(|(name, text)| (name, name, text.clone()))
+            .collect();
+        let written = std::mem::take(&mut styles.drawings);
+        for (name, (url, place)) in &written {
+            let text = css::drawing(url).map_err(|message| build(format!("{place}: {message}")))?;
+            drawings.push((name, place, text));
+        }
+        for (key, name, text) in drawings {
             let (drawing, rules) =
-                css::parse_svg(text).map_err(|message| build(format!("{name}: {message}")))?;
+                css::parse_svg(&text).map_err(|message| build(format!("{name}: {message}")))?;
             let own = match rules.trim() {
                 "" => None,
                 _ => Some(Styles::for_a_file(name, &rules)?),
@@ -111,14 +120,19 @@ impl Look {
                 styles.notes.extend_from_slice(&own.notes);
             }
             let picture = Picture::new(own.as_ref().unwrap_or(&plain), &drawing, &mut work)?;
-            pictures.insert(name.clone(), picture);
+            pictures.insert(key.clone(), picture);
         }
         let still = styles.urls.iter().filter(|(url, _)| {
             let picture: Option<&Picture> = pictures.get(url);
             picture.is_some_and(Picture::moves)
         });
         let still = still.map(|(url, place)| {
-            format!("{place}: {url} stands still in url(); show it in <img> to let it move")
+            let named = if written.contains_key(url) {
+                "the drawing"
+            } else {
+                url
+            };
+            format!("{place}: {named} stands still in url(); show it in <img> to let it move")
         });
         let still: Vec<String> = still.collect();
         styles.notes.extend(still);
@@ -205,6 +219,11 @@ impl Look {
         let name = src.trim_start_matches("./");
         if self.images.iter().any(|image| image == name) {
             return Ok(name.to_owned());
+        }
+        if name.starts_with(css::WRITTEN) {
+            return Err(run(
+                "a data: picture works only in a stylesheet and only as an SVG; keep it as a file of the App and name that",
+            ));
         }
         Err(run(format!(
             "the App has no image file {src}; Apps have no internet access, so src names one of the App's own files"
@@ -365,6 +384,57 @@ mod tests {
         let look = Look::new(&files.into(), &modules, "ui.tsx").expect("a look");
         assert_eq!(look.notes().len(), 1, "{:?}", look.notes());
         assert!(look.notes()[0].contains("a.svg stands still"));
+    }
+
+    fn written(value: &str) -> Result<Look, String> {
+        let css = format!("p {{ color: red }}\n.a {{ --a: {value}; background: {value} }}");
+        let texts = [("a.css", css.as_str()), ("ui.tsx", "import './a.css'")];
+        let texts = texts.map(|(name, text)| (name.to_owned(), text.to_owned()));
+        let files: BTreeMap<String, String> = texts.into();
+        let build = |(name, text): (&String, &String)| {
+            let built = crate::transform::build(name, text).expect("built");
+            (name.clone(), built.into())
+        };
+        let modules = files.iter().map(build).collect();
+        Look::new(&files.into(), &modules, "ui.tsx").map_err(|error| error.message().to_owned())
+    }
+
+    #[test]
+    fn a_drawing_written_in_a_stylesheet_is_drawn_like_a_file() {
+        let plain =
+            "url(\"data:image/svg+xml,%3Csvg width='9'%3E%3Crect fill='%23f00'/%3E%3C/svg%3E\")";
+        let coded = "url(data:image/svg+xml;charset=utf-8;base64,PHN2ZyB3aWR0aD0nOSc+PHJlY3QgZmlsbD0nI2YwMCcvPjwvc3ZnPg==)";
+        let given =
+            "image-set('data:image/svg+xml,<svg width=\"9\"><rect fill=\"red\"/></svg>' 1x)";
+        for value in [plain, coded, given] {
+            let look = written(value).unwrap_or_else(|told| panic!("{value}: {told}"));
+            let view = json!({"type": "p", "props": {"className": "a"}, "children": []});
+            let made = look.styled(&view, &Surroundings::default());
+            let made = made.expect("styled");
+            let pictures = made["css"]["pictures"].as_object().expect("pictures");
+            let (name, picture) = pictures.iter().next().expect("a drawing");
+            assert!(name.ends_with(".svg"), "{name}");
+            assert!(made["css"]["styles"].to_string().contains(name), "{made}");
+            assert!(picture.to_string().contains("#ff0000ff"), "{picture}");
+        }
+        let deep = format!("url(\"data:image/svg+xml,{}\")", "<g>".repeat(5_000));
+        for (value, part) in [
+            ("url(data:image/svg+xml)", "a comma"),
+            ("url(data:image/svg+xml;base64,@@)", "base64"),
+            ("url(data:image/svg+xml,%ff%fe)", "UTF-8"),
+            (
+                "url(\"data:image/svg+xml,<svg><rect fill='#f00'/></svg>\")",
+                "line 1",
+            ),
+            ("url(data:image/svg+xml,%3Cp/%3E)", "<p> is not supported"),
+            (&deep, "a.css:2:"),
+        ] {
+            let told = written(value).err().unwrap_or_default();
+            assert!(
+                told.starts_with("a.css:2:") && told.contains(part),
+                "{told}"
+            );
+        }
     }
 
     fn moved(svg: &str) -> Vec<Value> {

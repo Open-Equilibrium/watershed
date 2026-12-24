@@ -450,9 +450,10 @@ final class CssStyle(final Json map) {
     _ => false,
   };
 
-  late final List<Object?> faces = map['font-faces'] is List
-      ? list('font-faces')
-      : list('font-family');
+  late final List<Object?> faces = [
+    ?EmojiWay.values.asNameMap()[str('font-variant-emoji')],
+    ...map['font-faces'] is List ? list('font-faces') : list('font-family'),
+  ];
 
   TextStyle text(
     CssFonts fonts, {
