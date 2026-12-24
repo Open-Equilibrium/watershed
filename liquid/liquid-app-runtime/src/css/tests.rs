@@ -762,6 +762,31 @@ fn a_missing_font_file_gives_way_to_the_next_source() {
 }
 
 #[test]
+fn a_local_font_keeps_the_file_named_after_it() {
+    let chosen = |src: &str| {
+        let css = format!("@font-face {{ font-family: x; src: {src}; }}");
+        let mut styles = Styles::new(&[("a.css", css.as_str())]).unwrap();
+        styles.learn(&with_font("a.ttf", b"")).unwrap();
+        let made = style(
+            &styles,
+            &node("div", "a", json!([])),
+            &Surroundings::default(),
+        );
+        let font = &made.unwrap()["css"]["fonts"][0];
+        (font["local"][0].clone(), font["file"].clone())
+    };
+    let both = (json!("klee"), json!("a.ttf"));
+    let gone = "local(\"Klee\"), url(\"./gone.ttf\")";
+    assert_eq!(chosen("local(\"Klee\"), url(\"./a.ttf\")"), both);
+    assert_eq!(chosen(&format!("{gone}, url(\"./a.ttf\")")), both);
+    assert_eq!(chosen(gone), (json!("klee"), Value::Null));
+    assert_eq!(
+        chosen("url(\"./a.ttf\"), local(\"Klee\")"),
+        (Value::Null, json!("a.ttf"))
+    );
+}
+
+#[test]
 fn the_declared_values_choose_the_face() {
     let css = "
         @font-face { font-family: Mix; src: url(\"./a.ttf\"); font-weight: 300 500; font-stretch: condensed; }

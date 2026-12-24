@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart' show setEquals;
 import 'package:flutter/services.dart';
 
 import '../../rust/api/workspace.dart' show BridgeAppFonts;
+import '../../theme/families.dart';
 import '../app_view.dart';
 import 'css_fonts.dart';
 import 'css_limits.dart';
@@ -89,15 +90,15 @@ final class CssAssets(
         (index, face! as Json),
     ];
     for (final (index, face) in waiting) {
-      if (face['local'] case [
-        final String family,
-        final int weight,
-        final bool italic,
-      ]) {
+      if (face['local']
+          case [final String family, final int weight, final bool italic]
+          when Families.system.holds(family)) {
         _faces[index] = CssFace(family, face, weight: weight, italic: italic);
       }
     }
-    waiting.removeWhere((entry) => entry.$2['file'] is! String);
+    waiting.removeWhere(
+      (entry) => entry.$2['file'] is! String || _faces.containsKey(entry.$1),
+    );
     if (_faces.isNotEmpty) _changed(CssFonts({..._faces}));
     for (var side = 0; side < maxFontChecks; side++) {
       unawaited(_registered(waiting));

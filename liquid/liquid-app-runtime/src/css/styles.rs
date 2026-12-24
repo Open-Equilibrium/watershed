@@ -106,22 +106,24 @@ impl Styles {
 
     pub fn learn(&mut self, app: &AppSource) -> Result<(), AppError> {
         for (index, font) in self.defined.fonts.iter_mut().enumerate() {
+            let mut missing = None;
             for source in std::mem::take(&mut font.sources) {
                 match source {
                     Source::Local(family, weight, italic) => {
-                        font.local = Some((family, weight, italic));
-                        font.file = None;
+                        font.local.get_or_insert((family, weight, italic));
                     }
-                    Source::File(name) => font.file = Some(name),
-                }
-                if font.file.as_ref().is_none_or(|name| app.has(name)) {
-                    break;
+                    Source::File(name) if app.has(&name) => {
+                        font.file = Some(name);
+                        break;
+                    }
+                    Source::File(name) => missing = Some(name),
                 }
             }
-            if let Some(name) = font.file.as_ref().filter(|name| !app.has(name)) {
+            if let (None, None, Some(name)) = (&font.file, font.local, missing) {
                 return Err(build(format!("{}: the App has no file {name}", font.place)));
             }
-            let facts = font.file.as_ref().and_then(|name| app.assets.get(name));
+            let file = font.file.as_ref().filter(|_| font.local.is_none());
+            let facts = file.and_then(|name| app.assets.get(name));
             let measures = match facts {
                 Some(Asset::Font(facts)) => facts.measures.as_ref(),
                 _ => None,

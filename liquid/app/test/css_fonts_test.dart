@@ -191,6 +191,35 @@ void main() {
     expect(kit.shown(0), startsWith('app-font-'));
   });
 
+  testWidgets('a local() font that is not installed gives way to the next '
+      'source', (tester) async {
+    final asked = <String>[];
+    final kit = CssKit(tester)
+      ..workspace.fonts = (files, held) async {
+        asked.addAll(files);
+        return BridgeAppFonts(key: 'local', fonts: [_ahem]);
+      };
+    Map<String, Object?> local(String family, String? file) => {
+      ..._face('Mark', ''),
+      'file': file,
+      'local': [family, 400, false],
+    };
+    await kit.show(
+      _text,
+      _in(0),
+      fonts: [
+        local('Nanum Pen Script', null),
+        local('Nanum Pen Script', 'a.ttf'),
+        local('Menlo', 'b.ttf'),
+      ],
+    );
+    await kit.settle();
+    expect(kit.shown(0), 'Georgia');
+    expect(kit.shown(1), startsWith('app-font-'));
+    expect(kit.shown(2), 'Menlo');
+    expect(asked, ['a.ttf']);
+  }, skip: !Platform.isMacOS);
+
   testWidgets('a kept font is named again and not sent again', (tester) async {
     final held = <List<String>>[];
     Future<BridgeAppFonts> answer(List<String> files, List<String> kept) async {
