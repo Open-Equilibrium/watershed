@@ -1,7 +1,7 @@
-use meta_harness_core::remote::Host;
 use meta_harness_core::{Change, Difference, Handoff, diff_blocks};
 
 use super::session::{AgentHost, AgentSession, run};
+use super::skills::LiqPaths;
 use crate::mirror::Mirror;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -137,7 +137,7 @@ impl AgentHost {
 
     pub fn configuration_changes(&self, from: &AgentHost) -> Result<BridgeConfigChanges, String> {
         Ok(BridgeConfigChanges {
-            differences: run(differences(&from.host, &self.host))?,
+            differences: differences(from, self)?,
         })
     }
 
@@ -146,14 +146,15 @@ impl AgentHost {
         from: &AgentHost,
         shown: &BridgeConfigChanges,
     ) -> Result<(), String> {
-        let differences = run(differences(&from.host, &self.host))?;
+        let differences = differences(from, self)?;
         unchanged(&shown.differences, &differences)?;
         if differences.is_empty() {
             return Ok(());
         }
+        let liq = LiqPaths::of(self)?;
         let changes: Vec<Change> = differences
             .into_iter()
-            .map(|difference| difference.change)
+            .map(|difference| liq.sent_change(difference.change))
             .collect();
         let number = run(self.host.propose(
             "Configuration brought along with a session move (ADR-0308)",
@@ -163,10 +164,12 @@ impl AgentHost {
     }
 }
 
-async fn differences(from: &Host, to: &Host) -> Result<Vec<Difference>, String> {
-    let from = from.config().await?.blocks;
-    let to = to.config().await?.blocks;
-    Ok(diff_blocks(&from, &to))
+fn differences(from: &AgentHost, to: &AgentHost) -> Result<Vec<Difference>, String> {
+    let blocks = |host: &AgentHost| {
+        let held = run(host.host.config())?.blocks;
+        LiqPaths::of(host).map(|liq| liq.read(held))
+    };
+    Ok(diff_blocks(&blocks(from)?, &blocks(to)?))
 }
 
 pub(crate) fn unchanged(shown: &[Difference], now: &[Difference]) -> Result<(), String> {

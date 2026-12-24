@@ -50,7 +50,7 @@ Complete the [headless service](docs/concept/V-Spec_MetaHarness.html) independen
 
 - Complete registry, routing, task and attention state, triggers, event/transcript streams, artifact/log/handoff indexing and queries, configuration proposals and revert for Liquid and BYOA. In `meta`, enter a secret an agent asks for, revert a turn and schedule a task without a persistent agent.
 - With accounts, add Can use/Can edit profile sharing, direct or encrypted relay links and offline moves via sync. Until then retain Tailscale and T3 handoff between responding hosts.
-- Address cross-volume Windows uninstall, children escaping T3's process group and concurrent install/uninstall on one prefix. Verify Windows ACP shutdown with the service. Provide ACP registration without editing T3 settings manually.
+- Address cross-volume Windows uninstall and concurrent install/uninstall on one prefix. Verify Windows ACP shutdown with the service. Provide ACP registration without editing T3 settings manually.
 - Exercise a scheduled news feed updating a Liquid database Page under its Role's approval policy.
 
 **Done when** one client monitors, steers and configures two different local CLI agents through one session/event model over both API transports. Reject cross-host process ownership. Resolve shared configuration without duplicate per-agent directories and require approval and audit for sensitive changes. Exercise start, message, read, steer and stop of another harness's subagent across hosts through [orchestration](docs/concept/V-Spec_MetaHarness.html#orchestration).
@@ -86,9 +86,10 @@ Keep Liquid useful offline without agents or a hosted service. Prove reversible 
 - Add Automation notifications using Source column formulas. Decide cross-Page storage for synchronized Chart and Calculation Views.
 - Left from the Tables concept (ADR-0244), as Excel's habits: cell ranges selected by drag or ⇧-arrows; ⌘C/⌘V as tab-separated text, so pasting into Excel and back works; pasted rows becoming rows, with more columns than fields adding fields whose kind each pasted column decides; ＋ adding a field at once, without asking for a kind, with a note that names the found kind and offers to change or rename it; the selection's fill handle continuing numbers and days; .xlsx and .csv import and export, formulas translated where Excel has the function; more field kinds (person, URL, email, phone, status, created and edited time and by whom) and layouts (list, gallery, timeline).
 
-- **Left from assigning rows (ADR-0375, [mockup](docs/design/mockups/liquid-rows-and-agents.html)).** A row’s Page going along in the message; Workspace access for threads on other agent hosts: Liquid asks for and answers their [device calls](SECURITY.md#device-calls) (ADR-0399).
+- **Left from assigning rows (ADR-0375, [mockup](docs/design/mockups/liquid-rows-and-agents.html)).** A row’s Page going along in the message.
 - **Left from “Move to…” (ADR-0404).** Selecting several rows in a Table or Board; core, dialog and `liq row move` already take several.
 - **Left from comments (ADR-0385).** Naming agents on other agent hosts, once their threads have Workspace access.
+- **From the first public release on.** Meta-Harness then also accepts the API version before its own (ADR-0406): decide whether a tied thread may move to such a host ([Moves](SECURITY.md#device-calls)).
 
 #### M3b — Apps and agent actions
 

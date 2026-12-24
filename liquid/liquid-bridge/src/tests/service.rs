@@ -225,6 +225,7 @@ fn started(home: &Home, host: &AgentHost) -> (AgentProject, AgentSession) {
         Vec::new(),
         BridgeSetChoice::no_set(),
         BridgeToolChanges::default(),
+        false,
     );
     let session = session.unwrap();
     let ended = |turn: &BridgeTurn| turn.status == BridgeTurnStatus::Completed;

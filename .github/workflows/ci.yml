@@ -414,6 +414,9 @@ jobs:
         run: flutter pub get --enforce-lockfile
 
       - name: Run a shard of the Liquid app tests
+        env:
+          # The runner's own zone, UTC, hides faults around a change of the clocks.
+          TZ: Europe/Vienna
         run: node scripts/gate.mjs --ci dart-shard
 
       - name: Keep the shard's Liquid app coverage

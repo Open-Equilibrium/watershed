@@ -543,6 +543,7 @@ impl<S: Store> Workspace<S> {
                 for_person,
                 host,
                 thread,
+                ..
             } if *for_person == *self.owner() => {
                 let grant = self
                     .live_agent_grant(&agent_grant::key(host, thread))?

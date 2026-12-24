@@ -221,7 +221,8 @@ async fn a_failed_setup_still_starts_the_turn_and_a_message_can_begin_a_fresh_se
     })
     .await;
 
-    let (_dir, repo, _) = fixture();
+    let repo = home.with_file_name("blocked");
+    seed_repo(&repo);
     let project = host.project(&repo).await.unwrap();
     let blocked = repo.join(".git/worktrees");
     std::fs::write(&blocked, "").unwrap();

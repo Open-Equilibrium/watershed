@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
+import '../addressed_text.dart';
 import '../controls.dart';
 import '../rust/api/workspace.dart';
 import '../theme/icons.dart';
@@ -225,7 +226,7 @@ class const AppDraftRow({
                           color: ws.success,
                         ),
                       Flexible(
-                        child: Text(
+                        child: AddressedText(
                           check == null ? who : '$who · checked',
                           style: TextStyle(fontWeight: WsMetrics.fwMedium),
                         ),
@@ -383,7 +384,7 @@ class _AppVersionsViewState() extends State<AppVersionsView> {
                     ),
                     SizedBox(
                       width: WsMetrics.widthAuthor,
-                      child: Text(
+                      child: AddressedText(
                         version.author == null
                             ? ''
                             : actorName(
