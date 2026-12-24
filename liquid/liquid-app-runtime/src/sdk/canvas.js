@@ -216,6 +216,7 @@ function weigh(node) {
 }
 
 function fit() {
+  for (const node of view?.spared ?? []) if (watched() > WATCHED) spare(node);
   if (!crowded()) return;
   drawings();
   COLLECT();

@@ -93,7 +93,7 @@ pub fn sdk_for(modules: &Modules) -> Cow<'static, str> {
 }
 
 fn selectors(code: &str) -> Vec<Option<String>> {
-    ["querySelectorAll(", "querySelector(", "closest("]
+    [".querySelectorAll(", ".querySelector(", ".closest("]
         .iter()
         .flat_map(|call| code.split(call).skip(1))
         .map(literal)

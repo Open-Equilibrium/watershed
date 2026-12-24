@@ -231,3 +231,48 @@ export default function View() {
         assert_eq!(by_code, by_sheet, "{name}");
     }
 }
+
+fn followed(ui: &str, messages: &[Value]) -> (String, usize) {
+    let mut all = vec![control(json!({"op": "style", "around": {}})), laid()];
+    all.extend_from_slice(messages);
+    let seen = run(ui, &all);
+    let tree = seen
+        .iter()
+        .rev()
+        .map(|answer| match &answer["value"]["tree"] {
+            Value::Null => answer["value"].to_string(),
+            tree => tree.to_string(),
+        })
+        .find(|tree| tree.contains("\"main\""));
+    let count = tree.expect("a tree").matches("\"ref\":").count();
+    (shown(seen.last().expect("an answer")), count)
+}
+
+#[test]
+fn elements_code_may_measure_take_only_the_room_that_refs_leave() {
+    let ui = r#"import { useEffect, useRef, useState } from "liquid:app";
+const Held = () => <b ref={useRef(null)} />;
+const closest = (all) => all[0];
+export default function View() {
+  const [more, set] = useState(ROWS);
+  useEffect(() => { FIRST; }, []);
+  return <main onClick={() => set(0)}>{Array.from({ length: 400 }, (_, at) => <i key={at} className="row" />)}{Array.from({ length: more }, (_, at) => <Held key={at} />)}</main>;
+}"#;
+    let with = |rows: &str, first: &str| ui.replace("ROWS", rows).replace("FIRST", first);
+    let sought = r#"document.querySelector(".row")"#;
+    assert_eq!(followed(&with("300", sought), &[]).1, 500);
+    assert_eq!(followed(&with("500", sought), &[]).1, 500);
+    let later = format!("{sought}; set(300)");
+    assert_eq!(followed(&with("20", &later), &[]).1, 500);
+    assert_eq!(followed(&with("20", "closest([1])"), &[]).1, 20);
+    let swapped = "set(400)";
+    assert_eq!(followed(&with("300", swapped), &[]).1, 400);
+}
+
+#[test]
+fn every_text_area_is_measured() {
+    for on in ["onChange", "onInput", "onKeyDown", "onBlur"] {
+        let ui = format!("export default () => <main><textarea {on}={{() => {{}}}} /></main>;");
+        assert_eq!(followed(&ui, &[]).1, 1, "{on}");
+    }
+}
