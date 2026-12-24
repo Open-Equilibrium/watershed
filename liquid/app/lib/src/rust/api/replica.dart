@@ -14,6 +14,7 @@ import 'comment.dart';
 import 'conversation.dart';
 import 'database.dart';
 import 'drawing.dart';
+import 'files.dart';
 import 'handoff.dart';
 import 'history.dart';
 import 'hosts.dart';
@@ -110,7 +111,7 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
 
   Future<BridgeApplied> apply({required BridgeMutation mutation});
 
-  Future<String> approve({required String proposal});
+  Future<String?> approve({required String proposal, String? told});
 
   Future<List<BridgeWaiting>> asks();
 
@@ -394,6 +395,8 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
   });
 
   Future<LiquidWorkspace> preview({required String page, required String to});
+
+  Future<BridgeProposedChanges> proposedChanges({required String proposal});
 
   Future<List<BridgeWorker>> proposedWorkers({required String proposal});
 
