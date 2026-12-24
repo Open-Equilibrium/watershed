@@ -714,6 +714,9 @@ impl<S: Store> Workspace<S> {
             fields: &fields,
             apart,
         };
+        if self.table_shows(from)?.is_some() || self.table_shows(to)?.is_some() {
+            written.changed.push(Changed::Templates);
+        }
         let mut made = Vec::new();
         let mut pointed = BTreeMap::new();
         for row in rows {

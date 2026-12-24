@@ -1,4 +1,4 @@
-use std::collections::{BTreeSet, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 use automerge::transaction::Transactable;
 use automerge::{AutoCommit, ROOT, ReadDoc, ScalarValueRef, ValueRef};
@@ -28,6 +28,8 @@ pub(crate) fn shown(text: String) -> String {
     if text.is_empty() { EMPTY.into() } else { text }
 }
 
+type Alike = HashMap<String, (String, BTreeSet<Used>)>;
+
 fn key(page: &PageId, block: &BlockId) -> String {
     format!("{page}:{block}")
 }
@@ -52,10 +54,10 @@ fn decode(text: &str) -> Option<Vec<Used>> {
     }
 }
 
-struct Known {
-    page: PageId,
-    block: BlockId,
-    reads: Option<Vec<Used>>,
+pub(crate) struct Known {
+    pub(crate) page: PageId,
+    pub(crate) block: BlockId,
+    pub(crate) reads: Option<Vec<Used>>,
 }
 
 fn runs_of(doc: &AutoCommit, block: &BlockId) -> Result<Vec<ValueRun>, Error> {
@@ -68,6 +70,54 @@ fn shown_section(doc: &AutoCommit, block: &BlockId) -> bool {
         .window(0, usize::MAX)
         .iter()
         .any(|view| view.kind == BlockKind::Section && view.block == *block)
+}
+
+pub(crate) fn turned(known: &[Known], changed: &[Changed]) -> BTreeSet<(PageId, BlockId)> {
+    if changed.is_empty() {
+        return BTreeSet::new();
+    }
+    let mut dirty = BTreeSet::new();
+    let mut objects = HashSet::new();
+    let mut structure = false;
+    for change in changed {
+        match change {
+            Changed::Block(page, block) => {
+                dirty.insert((page.clone(), block.clone()));
+                objects.insert(Used::Block(page.clone(), block.clone()));
+            }
+            Changed::Table(table) => {
+                objects.insert(Used::Table(table.clone()));
+            }
+            Changed::Views(page) => dirty.extend(
+                known
+                    .iter()
+                    .filter(|known| known.page == *page)
+                    .map(|known| (known.page.clone(), known.block.clone())),
+            ),
+            Changed::Pages(_) | Changed::Areas => structure = true,
+            _ => {}
+        }
+    }
+    if structure {
+        dirty.extend(
+            known
+                .iter()
+                .map(|known| (known.page.clone(), known.block.clone())),
+        );
+    } else {
+        dirty.extend(
+            known
+                .iter()
+                .filter(|known| {
+                    known
+                        .reads
+                        .as_ref()
+                        .is_none_or(|reads| reads.iter().any(|used| objects.contains(used)))
+                })
+                .map(|known| (known.page.clone(), known.block.clone())),
+        );
+    }
+    dirty
 }
 
 impl<S: Store> Workspace<S> {
@@ -120,6 +170,7 @@ impl<S: Store> Workspace<S> {
         touched: &[Document],
         changed: Option<&[Changed]>,
     ) -> Result<BTreeSet<(PageId, BlockId)>, Error> {
+        let on_templates = self.changed_for_readers(known, changed)?;
         let every = known
             .iter()
             .map(|known| (known.page.clone(), known.block.clone()));
@@ -132,47 +183,7 @@ impl<S: Store> Workspace<S> {
             }
             return Ok(dirty);
         };
-        if changed.is_empty() {
-            return Ok(BTreeSet::new());
-        }
-        let mut dirty = BTreeSet::new();
-        let mut objects = HashSet::new();
-        let mut structure = false;
-        for change in changed {
-            match change {
-                Changed::Block(page, block) => {
-                    dirty.insert((page.clone(), block.clone()));
-                    objects.insert(Used::Block(page.clone(), block.clone()));
-                }
-                Changed::Table(table) => {
-                    objects.insert(Used::Table(table.clone()));
-                }
-                Changed::Views(page) => dirty.extend(
-                    known
-                        .iter()
-                        .filter(|known| known.page == *page)
-                        .map(|known| (known.page.clone(), known.block.clone())),
-                ),
-                Changed::Pages(_) | Changed::Areas => structure = true,
-                _ => {}
-            }
-        }
-        if structure {
-            dirty.extend(every);
-        } else {
-            dirty.extend(
-                known
-                    .iter()
-                    .filter(|known| {
-                        known
-                            .reads
-                            .as_ref()
-                            .is_none_or(|reads| reads.iter().any(|used| objects.contains(used)))
-                    })
-                    .map(|known| (known.page.clone(), known.block.clone())),
-            );
-        }
-        Ok(dirty)
+        Ok(turned(known, &[changed, &on_templates].concat()))
     }
 
     fn register(
@@ -208,18 +219,39 @@ impl<S: Store> Workspace<S> {
         Ok(true)
     }
 
-    fn evaluate_runs(&mut self, page: &PageId, runs: &[ValueRun]) -> (Vec<String>, BTreeSet<Used>) {
+    fn evaluate_runs(
+        &mut self,
+        page: &PageId,
+        runs: &[ValueRun],
+        alike: &mut Alike,
+    ) -> (Vec<String>, BTreeSet<Used>) {
         let mut reads = BTreeSet::new();
         let mut texts = Vec::with_capacity(runs.len());
         for run in runs {
+            if let Some((text, run_reads)) = alike.get(&run.formula) {
+                reads.extend(run_reads.iter().cloned());
+                texts.push(text.clone());
+                continue;
+            }
             let (value, run_reads) = calculation::evaluate_uses(self, &run.formula, Some(page));
+            let text = shown(value.to_string());
+            let only_tables = run_reads.iter().all(|used| matches!(used, Used::Table(_)));
+            if only_tables && !self.unread_source {
+                alike.insert(run.formula.clone(), (text.clone(), run_reads.clone()));
+            }
             reads.extend(run_reads);
-            texts.push(shown(value.to_string()));
+            texts.push(text);
         }
         (texts, reads)
     }
 
-    pub(crate) fn show_values(&mut self, page: &PageId, section: &mut [Paragraph]) {
+    pub(crate) fn show_values(
+        &mut self,
+        page: &PageId,
+        block: &BlockId,
+        section: &mut [Paragraph],
+    ) {
+        let mut reads = BTreeSet::new();
         let runs = section.iter_mut().flat_map(|paragraph| &mut paragraph.runs);
         for mark in runs.flat_map(|run| &mut run.marks) {
             if let TextMark::Value {
@@ -227,30 +259,15 @@ impl<S: Store> Workspace<S> {
                 shown: now,
             } = mark
             {
-                let (value, _) = calculation::evaluate_uses(self, formula, Some(page));
+                let (value, uses) = calculation::evaluate_uses(self, formula, Some(page));
                 *now = shown(value.to_string());
+                reads.extend(uses);
             }
         }
-    }
-
-    pub(crate) fn values_turned(
-        &mut self,
-        page: &PageId,
-        blocks: &BTreeSet<BlockId>,
-        changed: &[Changed],
-    ) -> Result<Vec<BlockId>, Error> {
-        let mut known = Vec::new();
-        for block in blocks {
-            let runs = self.page_runs(page, block)?;
-            known.push(Known {
-                page: page.clone(),
-                block: block.clone(),
-                reads: Some(self.evaluate_runs(page, &runs).1.into_iter().collect()),
-            });
+        let loaded = self.docs.get_mut(&Document::Page(page.clone()));
+        if let Some(held) = loaded.and_then(|loaded| loaded.follows.valued.get_mut(block)) {
+            *held = Some(reads.into_iter().collect());
         }
-        let mut dirty = self.dirty(&known, &[], Some(changed))?;
-        dirty.retain(|(on, block)| on == page && blocks.contains(block));
-        Ok(dirty.into_iter().map(|(_, block)| block).collect())
     }
 
     pub(crate) fn register_section(
@@ -262,7 +279,7 @@ impl<S: Store> Workspace<S> {
         if runs.is_empty() {
             return self.unregister(page, block);
         }
-        let (_, reads) = self.evaluate_runs(page, &runs);
+        let (_, reads) = self.evaluate_runs(page, &runs, &mut Alike::new());
         self.register(page, block, &reads)
     }
 
@@ -396,6 +413,7 @@ impl<S: Store> Workspace<S> {
         let mut changed_out = Vec::new();
         let mut wrote = Vec::new();
         let mut registry_changed = false;
+        let mut alike = Alike::new();
         for (page, block) in dirty {
             let runs = self.page_runs(&page, &block).unwrap_or_default();
             if runs.is_empty() || self.only_shown(&page)? {
@@ -405,7 +423,7 @@ impl<S: Store> Workspace<S> {
             #[cfg(test)]
             RECALCULATED.with(|count| count.set(count.get() + 1));
             self.unread_source = false;
-            let (texts, reads) = self.evaluate_runs(&page, &runs);
+            let (texts, reads) = self.evaluate_runs(&page, &runs, &mut alike);
             let mut turned: Vec<_> = runs.iter().zip(&texts).collect();
             turned.retain(|(run, shown)| run.stored != **shown);
             let page_unread =

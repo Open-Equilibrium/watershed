@@ -1,7 +1,7 @@
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::Arc;
 
-use liquid_core::{AppCall, BlockId, Changed, PageId, read_set_touched};
+use liquid_core::{AppCall, BlockId, Changed, Heard, PageId, read_set_touched};
 use serde_json::Value;
 
 use crate::api::workspace::{BridgeChange, BridgeResource};
@@ -316,9 +316,16 @@ impl Subscriptions {
             || self.queries.values().any(|query| query.page == *page)
     }
 
-    pub(crate) fn pages(&self) -> HashSet<PageId> {
-        let open = self.open.values().filter_map(|(other, _)| other.page());
-        open.filter_map(PageId::parse).collect()
+    pub(crate) fn heard(&self) -> Heard {
+        let mut heard = Heard::new();
+        for (resource, _) in self.open.values() {
+            let Some(page) = resource.page().and_then(PageId::parse) else {
+                continue;
+            };
+            let blocks = heard.entry(page).or_default();
+            blocks.extend(resource.block.as_deref().and_then(BlockId::parse));
+        }
+        heard
     }
 
     pub(crate) fn follows_table(&self, table: &BlockId) -> bool {

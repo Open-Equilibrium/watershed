@@ -18,7 +18,9 @@ use crate::template::Names;
 use crate::template_read::Threads;
 use crate::workspace::{Workspace, Written};
 use crate::workspace_table::table_changed;
-use crate::{BlockId, BlockKind, Changed, Document, Error, Mutation, PageId, Permission, View};
+use crate::{
+    BlockId, BlockKind, Changed, Document, Error, Mutation, PageId, Permission, Used, View,
+};
 
 const SETTING: &str = "page-template";
 const MOST_BLOCKS: usize = 200;
@@ -36,10 +38,10 @@ pub(crate) struct Follows {
     pub(crate) shows: Option<PageId>,
     unstored: Vec<(Option<Entry>, Change)>,
     tied: bool,
-    valued: BTreeSet<BlockId>,
+    pub(crate) valued: BTreeMap<BlockId, Option<Vec<Used>>>,
 }
 
-fn fixed_id(page: &PageId, part: &str) -> String {
+pub(crate) fn fixed_id(page: &PageId, part: &str) -> String {
     let digest = u128::from_be_bytes(seed(&format!("page-template/{page}/{part}")));
     format!("{digest:032x}")
 }
@@ -259,10 +261,11 @@ impl<S: Store> Workspace<S> {
         let Some(loaded) = self.docs.get_mut(&document) else {
             return Ok(());
         };
-        if loaded.follows.template == version {
+        let settled = version.as_ref().is_none_or(|(_, heads)| !heads.is_empty());
+        if settled && loaded.follows.template == version {
             return Ok(());
         }
-        let before = std::mem::take(&mut loaded.follows);
+        let mut before = std::mem::take(&mut loaded.follows);
         let mut loaded = self.begun_doc(&document)?;
         loaded.follows = Follows {
             checked: Some(now),
@@ -277,6 +280,8 @@ impl<S: Store> Workspace<S> {
                 _ => Vec::new(),
             };
             loaded.follows.tied = part.tied;
+            let stays = |block: &BlockId| part.kept.contains_key(&(BLOCKS, block.to_string()));
+            before.valued.retain(|block, _| stays(block));
             #[cfg(debug_assertions)]
             let reused = !part.kept.is_empty();
             let mut changes = begin(&mut loaded.doc, &mut base, part)?;
@@ -288,7 +293,10 @@ impl<S: Store> Workspace<S> {
                 changes.splice(0..0, first.into_iter().map(|change| (None, change)));
             }
             loaded.follows.unstored = changes;
-            loaded.follows.valued = valued_in(&loaded.doc);
+            let valued = valued_in(&loaded.doc).into_iter();
+            loaded.follows.valued = valued
+                .map(|block| (block.clone(), before.valued.remove(&block).flatten()))
+                .collect();
             loaded.follows.shows = Some(template);
         }
         self.docs.insert(document, loaded);
@@ -405,42 +413,6 @@ impl<S: Store> Workspace<S> {
         Err(refused(OWN_TABLES))
     }
 
-    pub fn changed_with_template(
-        &mut self,
-        page: &PageId,
-        changed: &[Changed],
-    ) -> Result<Vec<Changed>, Error> {
-        if self.row_of(page)?.is_none() {
-            return Ok(Vec::new());
-        }
-        if changed.contains(&Changed::Templates) {
-            return Ok(vec![Changed::Views(page.clone())]);
-        }
-        let Some(template) = self.template_on(page)? else {
-            return Ok(Vec::new());
-        };
-        let mut found = Vec::new();
-        for change in changed {
-            match change {
-                Changed::Views(known) if *known == template => {
-                    found.push(Changed::Views(page.clone()));
-                }
-                Changed::Block(known, block) if *known == template => {
-                    let shown = BlockId::stored(&fixed_id(page, block.as_str()));
-                    found.push(Changed::Block(page.clone(), shown));
-                }
-                _ => {}
-            }
-        }
-        if self.only_shown(page)? {
-            let loaded = &self.docs[&Document::Page(page.clone())];
-            let valued = loaded.follows.valued.clone();
-            let turned = self.values_turned(page, &valued, changed)?.into_iter();
-            found.extend(turned.map(|block| Changed::Block(page.clone(), block)));
-        }
-        Ok(found)
-    }
-
     pub(crate) fn only_shown(&mut self, page: &PageId) -> Result<bool, Error> {
         if self.row_of(page)?.is_none() {
             return Ok(false);
@@ -524,7 +496,7 @@ impl<S: Store> Workspace<S> {
     pub(crate) fn shows_values(&mut self, page: &PageId, block: &BlockId) -> bool {
         let loaded = self.docs.get(&Document::Page(page.clone()));
         loaded.is_some_and(|loaded| {
-            loaded.doc.pending_ops() == 0 && loaded.follows.valued.contains(block)
+            loaded.doc.pending_ops() == 0 && loaded.follows.valued.contains_key(block)
         })
     }
 
@@ -551,7 +523,7 @@ impl<S: Store> Workspace<S> {
         let mut written = Written::default();
         self.show_placed(&[(page.clone(), views)], &mut written)?;
         written.changed.retain(|change| match change {
-            Changed::Block(on, block) if on == page => valued.contains(block),
+            Changed::Block(on, block) if on == page => valued.contains_key(block),
             _ => true,
         });
         Ok(written)

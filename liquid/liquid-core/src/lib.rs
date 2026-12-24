@@ -76,6 +76,7 @@ mod numbering;
 mod order;
 mod page_begun;
 mod page_template;
+mod page_told;
 mod past;
 mod patch;
 mod private_text;
@@ -239,6 +240,7 @@ pub use mutation::{
     Regroup, Request, TextStyle, Unopened, ValueChange,
 };
 pub use numbering::IdOffer;
+pub use page_told::Heard;
 pub use private_text::{MAX_PRIVATE_TEXT, PrivateText, PrivateTextStore};
 pub use proposal::{FromTemplate, Proposal, Under};
 pub use repository_link::{GithubView, github_view};

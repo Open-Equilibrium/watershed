@@ -1,6 +1,6 @@
 use super::brought_templates::{as_template, page};
 use super::*;
-use liquid_core::{AutomationSetup, Document, MemoryStore, Step, Store, Write};
+use liquid_core::{AutomationSetup, Changed, Document, Heard, MemoryStore, Step, Store, Write};
 use std::collections::BTreeSet;
 
 pub(super) struct Customers {
@@ -17,6 +17,13 @@ pub(super) fn sets(table: &BlockId, template: Option<&PageId>) -> Mutation {
         block: table.clone(),
         template: template.cloned(),
     }
+}
+
+pub(super) fn told_on(w: &mut Workspace, page: &PageId, changed: &[Changed]) -> Vec<Changed> {
+    let blocks = w.views(page, 0, usize::MAX).unwrap().into_iter();
+    let heard = blocks.map(|view| view.block).collect();
+    let heard = Heard::from([(page.clone(), heard)]);
+    w.changed_on_shown(&heard, changed)
 }
 
 impl Customers {

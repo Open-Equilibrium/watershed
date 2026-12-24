@@ -2,20 +2,23 @@ use std::collections::BTreeSet;
 
 use super::brought_templates::{as_template, page};
 use super::page_template::sets;
+use super::page_template_open::Open;
 use super::wandering::Random;
 use super::*;
 use liquid_core::{
-    ActionId, Actor, ChartSetup, Document, Found, MemoryStore, Operation, Purge, Request, Store,
-    Target,
+    ActionId, Actor, Changed, ChartSetup, Document, Filter, Found, Match, MemoryStore, Operation,
+    Place as At, Purge, Request, Store, Target, Used,
 };
 use serde_json::json;
 
 const ROWS: usize = 3;
+const AT_ONCE: u64 = 4;
 
 struct Place {
     table: BlockId,
     template: PageId,
     left: FieldId,
+    of: FieldId,
 }
 
 #[derive(Clone, Default)]
@@ -24,8 +27,19 @@ struct Effect {
     came: Vec<String>,
 }
 
+#[derive(Clone)]
+struct Reader {
+    row: usize,
+    chart: BlockId,
+    total: BlockId,
+    text: BlockId,
+    label: String,
+}
+
 struct Walk {
     random: Random,
+    open: Open,
+    changed: Vec<Changed>,
     w: Workspace,
     places: [Place; 2],
     deals: BlockId,
@@ -35,7 +49,7 @@ struct Walk {
     pages: [PageId; ROWS],
     own: [Option<Vec<String>>; ROWS],
     begun: [bool; ROWS],
-    links: Vec<(usize, BlockId, BlockId)>,
+    links: Vec<Reader>,
     done: Vec<(ActionId, Option<(usize, Effect)>)>,
     stood: [Vec<String>; ROWS],
     earlier: [Vec<(ActionId, Option<Vec<String>>)>; ROWS],
@@ -44,9 +58,23 @@ struct Walk {
 }
 
 fn without_value(text: String) -> String {
-    match text.split_once("Spent ") {
-        Some((before, _)) => format!("{before}Spent"),
-        None => text,
+    for words in ["Spent", "Own"] {
+        if let Some((before, _)) = text.split_once(&format!("{words} ")) {
+            return format!("{before}{words}");
+        }
+    }
+    text
+}
+
+fn value_of(w: &mut Workspace, page: &PageId, words: &str, chart: &BlockId) -> Mutation {
+    let (block, _) = section(w, page, None, words);
+    EditSection {
+        page: page.clone(),
+        block,
+        edits: vec![SectionEdit::Value {
+            at: words.len() + 1,
+            formula: format!("SUM({{{page}.{chart}}})"),
+        }],
     }
 }
 
@@ -58,6 +86,16 @@ fn turned(mut shown: Vec<String>, effect: &Effect) -> Vec<String> {
     shown.extend(effect.came.iter().cloned());
     shown.sort();
     shown
+}
+
+fn drawn(w: &mut Workspace, page: &PageId, chart: &BlockId) -> String {
+    let on = w.views(page, 0, usize::MAX).unwrap_or_default();
+    if !on.iter().any(|view| view.block == *chart) {
+        return "#REF!".into();
+    }
+    let points = w.chart(page, chart).unwrap().unwrap().points.into_iter();
+    let total = points.fold(0.0, |total, point| total + point.value);
+    total.to_string()
 }
 
 fn shown(w: &mut Workspace, page: &PageId) -> Vec<String> {
@@ -91,12 +129,20 @@ impl Walk {
         let places = [("Leads", "Phone"), ("Customers", "Mail")].map(|(name, left)| {
             let table = table_in_area(&mut w, &area, name);
             let left = field(&mut w, &table, left, Kind::Text);
-            let template = Self::template(&mut w, &secret, (&deals, &cost), name);
+            let of = field(&mut w, &deals, name, Kind::Link);
+            let link = SetFieldLink {
+                block: deals.clone(),
+                field: of.clone(),
+                table: Some(table.clone()),
+            };
+            apply(&mut w, link).unwrap();
+            let template = Self::template(&mut w, &secret, (&deals, &cost, &of), name);
             apply(&mut w, sets(&table, Some(&template))).unwrap();
             Place {
                 table,
                 template,
                 left,
+                of,
             }
         });
         let pages = std::array::from_fn(|at| {
@@ -112,7 +158,11 @@ impl Walk {
         allow_role(&mut w, role);
         let profile = liquid_core::AgentProfileId::new("scribe");
         let agent = w.agent_actor("desk", "t", Some(&profile), &mut vec![]);
+        let mut open = pages.to_vec();
+        open.push(notes.clone());
         Self {
+            open: Open::of(&mut w, &open),
+            changed: Vec::new(),
             random: Random(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1),
             agent: agent.unwrap(),
             w,
@@ -135,7 +185,7 @@ impl Walk {
     fn template(
         w: &mut Workspace,
         area: &AreaId,
-        (deals, cost): (&BlockId, &FieldId),
+        (deals, cost, of): (&BlockId, &FieldId, &FieldId),
         name: &str,
     ) -> PageId {
         let draft = page(w, area, None, name);
@@ -171,20 +221,37 @@ impl Walk {
             tabs: Vec::new(),
         };
         apply(w, view).unwrap();
-        let block = chart_block(w, &draft);
-        let setup = ChartSetup {
-            source: Some(ChartSource::Table(deals.clone())),
-            ..ChartSetup::default()
+        let on_this_row = Filter {
+            field: of.clone(),
+            matches: Match::ThisRow,
         };
-        let set = SetChart {
-            page: draft.clone(),
-            block,
-            setup,
-        };
-        apply(w, set).unwrap();
+        for filters in [Vec::new(), vec![on_this_row]] {
+            let own = !filters.is_empty();
+            let block = chart_block(w, &draft);
+            let set = SetChart {
+                page: draft.clone(),
+                block: block.clone(),
+                setup: ChartSetup {
+                    source: Some(ChartSource::Table(deals.clone())),
+                    filters,
+                    ..ChartSetup::default()
+                },
+            };
+            apply(w, set).unwrap();
+            if own {
+                let text = value_of(w, &draft, "tOwn ", &block);
+                apply(w, text).unwrap();
+            }
+        }
         let template = as_template(w, &draft, Copied::default());
         apply(w, DeletePage { page: draft }).unwrap();
         template
+    }
+
+    fn did(&mut self, change: Mutation) -> Result<Applied, Error> {
+        let done = apply(&mut self.w, change)?;
+        self.changed.extend(done.changed.iter().cloned());
+        Ok(done)
     }
 
     fn word(&mut self, kind: &str) -> String {
@@ -275,12 +342,12 @@ impl Walk {
                 }
             }
         };
-        let done = apply(&mut self.w, change).unwrap();
+        let done = self.did(change).unwrap();
         self.change_own(row, before, effect, done.action);
     }
 
     fn try_quietly(&mut self, change: Mutation) {
-        if let Ok(applied) = apply(&mut self.w, change) {
+        if let Ok(applied) = self.did(change) {
             self.done.push((applied.action, None));
         }
     }
@@ -335,14 +402,106 @@ impl Walk {
     }
 
     fn change_value(&mut self) {
-        if self.random.below(2) == 0 {
-            common::row(&mut self.w, &self.deals);
+        let deals = self.w.rows(&self.deals, &all()).unwrap().rows;
+        let (field, value) = match self.random.below(4) {
+            0 => {
+                let add = AddRow {
+                    block: self.deals.clone(),
+                    place: At::Last,
+                    cells: Vec::new(),
+                };
+                self.did(add).unwrap();
+                return;
+            }
+            1 => {
+                self.spent += 1.0;
+                (self.cost.clone(), Cell::Number(self.spent))
+            }
+            _ => {
+                let row = self.random.below(ROWS);
+                let (at, row) = self.place(row);
+                (self.places[at].of.clone(), Cell::Links(vec![row]))
+            }
+        };
+        let deal = match field == self.cost {
+            true => deals[0].id.clone(),
+            false => self.random.of(&deals).unwrap().id,
+        };
+        let set = SetCell {
+            block: self.deals.clone(),
+            row: deal,
+            field,
+            value,
+        };
+        let _ = self.did(set);
+    }
+
+    fn set_chart(&mut self, page: &PageId) -> Option<Mutation> {
+        let views = self.w.views(page, 0, usize::MAX).ok()?.into_iter();
+        let charts: Vec<_> = views.filter(|view| view.kind == BlockKind::Chart).collect();
+        let block = self.random.of(&charts)?.block;
+        let mut setup = self.w.chart(page, &block).unwrap().unwrap().setup;
+        setup.value = match setup.value {
+            ChartValue::Count => ChartValue::Sum(self.cost.clone()),
+            _ => ChartValue::Count,
+        };
+        Some(SetChart {
+            page: page.clone(),
+            block,
+            setup,
+        })
+    }
+
+    fn change_chart(&mut self) {
+        let at = self.random.below(2);
+        let Some(row) = self.random.below(2 * ROWS).checked_sub(ROWS) else {
+            let page = self.places[at].template.clone();
+            if let Some(change) = self.set_chart(&page) {
+                self.try_quietly(change);
+            }
             return;
+        };
+        let (page, before) = (self.pages[row].clone(), self.expected(row));
+        if let Some(change) = self.set_chart(&page) {
+            let done = self.did(change).unwrap();
+            self.change_own(row, before, Effect::default(), done.action);
         }
-        self.spent += 1.0;
-        let deal = self.w.rows(&self.deals, &all()).unwrap().rows[0].id.clone();
-        let spent = Cell::Number(self.spent);
-        set_cell(&mut self.w, &self.deals, &deal, &self.cost, spent);
+    }
+
+    fn takes_back_at_once(&mut self, change: Mutation, gone: Option<usize>) {
+        let done = self.did(change).unwrap();
+        self.hear();
+        let notes = self.notes.clone();
+        self.check_open(std::slice::from_ref(&notes), gone);
+        let undone = self.w.revert(&owner(), &[done.action]).unwrap();
+        self.changed.extend(undone.changed);
+    }
+
+    fn unlink(&mut self) {
+        let Some(reader) = self.random.of(&self.links) else {
+            return;
+        };
+        let gone = [reader.total, reader.text];
+        let gone = self.random.of(&gone).unwrap();
+        let views = self.w.views(&self.notes, 0, usize::MAX).unwrap();
+        let Some(view) = views.into_iter().find(|view| view.block == gone) else {
+            return;
+        };
+        let gone = RemoveView {
+            page: self.notes.clone(),
+            view: view.id,
+        };
+        self.takes_back_at_once(gone, None);
+    }
+
+    fn remove_row(&mut self) {
+        let row = self.random.below(ROWS);
+        let (at, id) = self.place(row);
+        let gone = RemoveRow {
+            block: self.places[at].table.clone(),
+            row: id,
+        };
+        self.takes_back_at_once(gone, Some(row));
     }
 
     fn undo(&mut self) {
@@ -357,6 +516,9 @@ impl Walk {
                 let moved = earlier.position(|(known, _)| *known == action);
                 self.earlier[row].truncate(moved.unwrap_or(0));
             }
+        }
+        if let Ok(undone) = &undone {
+            self.changed.extend(undone.changed.iter().cloned());
         }
         let Some((row, Effect { gone, came })) = effect else {
             return;
@@ -392,29 +554,49 @@ impl Walk {
         let row = self.random.below(ROWS);
         let page = self.pages[row].clone();
         let views = self.w.views(&page, 0, usize::MAX).unwrap().into_iter();
-        let mut charts = views.filter(|view| view.kind == BlockKind::Chart);
-        let Some(chart) = charts.next() else {
+        let charts: Vec<_> = views.filter(|view| view.kind == BlockKind::Chart).collect();
+        let Some(chart) = self.random.of(&charts) else {
             return;
         };
-        let (block, line) = calculation(&mut self.w, &self.notes);
+        let (total, line) = calculation(&mut self.w, &self.notes);
+        let formula = format!("SUM({{{page}.{}}})", chart.block);
         let set = SetLine {
             page: self.notes.clone(),
-            block: block.clone(),
+            block: total.clone(),
             line,
             setup: LineSetup {
                 label: "Deals".into(),
-                formula: format!("SUM({{{page}.{}}})", chart.block),
+                formula: formula.clone(),
                 ..LineSetup::default()
             },
         };
-        apply(&mut self.w, set).unwrap();
-        self.links.push((row, chart.block, block));
+        let label = format!("Total{} ", self.links.len());
+        let (text, _) = section(&mut self.w, &self.notes, None, &label);
+        self.changed.push(Changed::Views(self.notes.clone()));
+        self.did(set).unwrap();
+        let value = EditSection {
+            page: self.notes.clone(),
+            block: text.clone(),
+            edits: vec![SectionEdit::Value {
+                at: label.len() + 1,
+                formula,
+            }],
+        };
+        self.did(value).unwrap();
+        self.links.push(Reader {
+            row,
+            chart: chart.block,
+            total,
+            text,
+            label,
+        });
     }
 
     fn purge(&mut self) {
         let row = self.random.below(ROWS);
         let page = Purge::Page(self.pages[row].clone());
-        if self.w.purge(&owner(), &page).is_ok() {
+        if let Ok(done) = self.w.purge(&owner(), &page) {
+            self.changed.extend(done.changed);
             self.forget(row);
             self.earlier[row].clear();
         }
@@ -447,7 +629,8 @@ impl Walk {
         }
         let own = own.unwrap_or_else(|| self.stood[row].clone());
         match restored {
-            Ok(_) => {
+            Ok(done) => {
+                self.changed.extend(done.changed);
                 self.own[row] = (self.begun[row] || !own.is_empty()).then_some(own);
                 self.forget(row);
             }
@@ -470,7 +653,13 @@ impl Walk {
         let (at, id) = self.place(row);
         let word = self.word("p");
         let Place { table, left, .. } = &self.places[at];
-        set_cell(&mut self.w, table, &id, left, Cell::Text(word));
+        let set = SetCell {
+            block: table.clone(),
+            row: id,
+            field: left.clone(),
+            value: Cell::Text(word),
+        };
+        self.did(set).unwrap();
     }
 
     fn move_row(&mut self) {
@@ -490,7 +679,7 @@ impl Walk {
             fields: Vec::new(),
             apart: false,
         };
-        let done = apply(&mut self.w, moving).unwrap();
+        let done = self.did(moving).unwrap();
         let Some(held) = held else {
             self.done.push((done.action, None));
             return;
@@ -576,12 +765,73 @@ impl Walk {
             if let Some((_, spent)) = text.split_once("Spent ") {
                 assert_eq!(spent, self.spent.to_string());
             }
+            if let Some((_, own)) = text.split_once("Own ") {
+                assert_eq!(own, self.drawn_for_row(&page));
+            }
         }
         let views = self.w.table_views(&self.deals).unwrap();
         let listed = views.iter().filter(|(on, _)| *on == page).count();
         let own = self.own[row].iter().flatten();
         let held = own.filter(|text| text.contains("Their deals")).count();
         assert_eq!(listed, held);
+    }
+
+    fn drawn_for_row(&mut self, page: &PageId) -> String {
+        for view in self.w.views(page, 0, usize::MAX).unwrap() {
+            if view.kind == BlockKind::Chart {
+                let chart = self.w.chart(page, &view.block).unwrap().unwrap();
+                if !chart.setup.filters.is_empty() {
+                    return drawn(&mut self.w, page, &view.block);
+                }
+            }
+        }
+        "#REF!".into()
+    }
+
+    fn hear(&mut self) {
+        let changed = std::mem::take(&mut self.changed);
+        self.open.hear(&mut self.w, &changed);
+    }
+
+    fn anew(&mut self) -> Workspace {
+        let store = self.w.replace_store(MemoryStore::default());
+        let mut anew = Workspace::open(store.clone()).unwrap();
+        self.w.replace_store(store);
+        for row in 0..ROWS {
+            if let Ok(Some(place)) = self.w.row_place(&self.pages[row]) {
+                anew.row_page(&place.table, &place.row).unwrap();
+            }
+        }
+        anew
+    }
+
+    fn check_open(&mut self, pages: &[PageId], gone: Option<usize>) -> Workspace {
+        let mut anew = self.anew();
+        self.open.check(&mut anew, pages);
+        for reader in self.links.clone() {
+            let page = self.pages[reader.row].clone();
+            let views = anew.views(&self.notes, 0, usize::MAX).unwrap();
+            let held = |block: &BlockId| views.iter().any(|view| view.block == *block);
+            let drawn = match gone == Some(reader.row) {
+                true => "#REF!".into(),
+                false => drawn(&mut anew, &page, &reader.chart),
+            };
+            if held(&reader.total) {
+                let read = anew.calculation(&self.notes, &reader.total);
+                assert_eq!(read.unwrap().unwrap().lines[0].value.to_string(), drawn);
+            }
+            for text in texts(&mut anew, &self.notes).concat() {
+                if let Some(total) = text.strip_prefix(&reader.label) {
+                    assert_eq!(total, drawn, "{}", reader.label);
+                }
+            }
+            if drawn != "#REF!" && held(&reader.total) {
+                let chart = anew.chart(&page, &reader.chart).unwrap().unwrap();
+                let total = Used::Block(self.notes.clone(), reader.total);
+                assert!(chart.used_by.contains(&total));
+            }
+        }
+        anew
     }
 
     fn check_search(&mut self) {
@@ -612,21 +862,9 @@ impl Walk {
             self.check_page(row);
         }
         self.check_search();
-        let count = self.w.rows(&self.deals, &all()).unwrap().rows.len();
-        for (row, chart, total) in self.links.clone() {
-            let page = self.pages[row].clone();
-            let views = self.w.views(&page, 0, usize::MAX).unwrap();
-            if !views.iter().any(|view| view.block == chart) {
-                continue;
-            }
-            let read = self.w.calculation(&self.notes, &total).unwrap().unwrap();
-            assert_eq!(read.lines[0].value.to_string(), count.to_string());
-            let chart = self.w.chart(&page, &chart).unwrap().unwrap();
-            assert!(!chart.used_by.is_empty());
-        }
-        let store = self.w.replace_store(MemoryStore::default());
-        let mut anew = Workspace::open(store.clone()).unwrap();
-        self.w.replace_store(store);
+        let mut pages = self.pages.to_vec();
+        pages.push(self.notes.clone());
+        let mut anew = self.check_open(&pages, None);
         for (row, page) in self.pages.clone().into_iter().enumerate() {
             let (at, id) = self.place(row);
             let known = anew.row_page(&self.places[at].table, &id).unwrap();
@@ -641,7 +879,7 @@ impl Walk {
     }
 
     fn step(&mut self) {
-        match self.random.below(22) {
+        match self.random.below(26) {
             0..5 => self.write(),
             5..8 => self.change_template(),
             8 => self.change_setting(),
@@ -654,8 +892,12 @@ impl Walk {
             17 => self.fail_to_read(),
             18 => self.ask_an_agent(),
             19 | 20 => self.restore(),
+            21 | 22 => self.change_chart(),
+            23 => self.unlink(),
+            24 => self.remove_row(),
             _ => self.change_value(),
         }
+        self.hear();
         self.remember();
         self.check();
     }
@@ -665,17 +907,26 @@ impl Walk {
 fn every_page_shows_what_its_row_and_its_template_say() {
     let seeds = std::env::var("PAGE_TEMPLATE_SEEDS").ok();
     let seeds = seeds.and_then(|seeds| seeds.parse().ok()).unwrap_or(8);
-    let mut faults = Vec::new();
-    for seed in 1..=seeds {
+    let walk = |seed| {
         let walked = std::panic::catch_unwind(|| {
             let mut walk = Walk::new(seed);
             for _ in 0..40 {
                 walk.step();
             }
         });
-        if walked.is_err() {
-            faults.push(seed);
-        }
-    }
+        walked.is_err().then_some(seed)
+    };
+    let faults: Vec<u64> = std::thread::scope(|scope| {
+        let threads = (1..=AT_ONCE)
+            .map(|from| {
+                let seeds = (from..=seeds).step_by(AT_ONCE as usize);
+                scope.spawn(move || seeds.filter_map(walk).collect::<Vec<_>>())
+            })
+            .collect::<Vec<_>>();
+        let faults = threads
+            .into_iter()
+            .flat_map(|thread| thread.join().unwrap());
+        faults.collect()
+    });
     assert_eq!(faults, Vec::<u64>::new());
 }

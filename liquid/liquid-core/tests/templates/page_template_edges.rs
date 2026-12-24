@@ -1,5 +1,5 @@
 use super::brought_templates::{as_template, page};
-use super::page_template::{Customers, all_agree, sets};
+use super::page_template::{Customers, all_agree, sets, told_on};
 use super::*;
 use liquid_core::{Changed, ChartSetup, Document, Filter, Found, Match, Purge, Store};
 
@@ -333,7 +333,7 @@ fn a_value_that_depends_on_the_row_is_right_before_anybody_writes() {
         value: Cell::Number(7.0),
     };
     let done = apply(&mut c.w, dearer).unwrap();
-    let told = c.w.changed_with_template(&page, &done.changed).unwrap();
+    let told = told_on(&mut c.w, &page, &done.changed);
     assert!(
         told.contains(&Changed::Block(page.clone(), block)),
         "{told:?}"

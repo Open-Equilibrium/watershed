@@ -1,5 +1,5 @@
 use super::brought_templates::{as_template, page};
-use super::page_template::{Customers, sets};
+use super::page_template::{Customers, sets, told_on};
 use super::*;
 use liquid_core::{Changed, ChartSetup, Found};
 
@@ -186,11 +186,11 @@ fn a_value_in_a_template_is_right_on_every_page() {
 fn an_open_page_is_told_when_its_template_changes() {
     let mut c = Customers::new();
     let (open, table, template) = (c.page(), c.table.clone(), c.template.clone());
-    let views = vec![Changed::Views(open.clone())];
+    let views = [Changed::Views(open.clone())];
     let block = c.w.views(&open, 0, 10).unwrap()[1].block.clone();
     let from = c.w.views(&template, 0, 10).unwrap()[1].block.clone();
     let edit = apply(&mut c.w, splice(&template, &from, 1, 3, "Ada")).unwrap();
-    let told = c.w.changed_with_template(&open, &edit.changed).unwrap();
+    let told = told_on(&mut c.w, &open, &edit.changed);
     assert_eq!(told, [Changed::Block(open.clone(), block)]);
     let (_, added) = section(&mut c.w, &template, None, "Since when");
     let gone = RemoveView {
@@ -198,26 +198,33 @@ fn an_open_page_is_told_when_its_template_changes() {
         view: added,
     };
     let gone = apply(&mut c.w, gone).unwrap();
-    let told = c.w.changed_with_template(&open, &gone.changed).unwrap();
+    let told = told_on(&mut c.w, &open, &gone.changed);
     assert!(told.contains(&views[0]));
     let steps = [
         sets(&table, None),
         sets(&table, Some(&template)),
         DeletePage { page: template },
     ];
+    let all_told = |w: &mut Workspace, done: &Applied| {
+        let told = told_on(w, &open, &done.changed);
+        assert_eq!(told[0], views[0]);
+        let shown = w.views(&open, 0, 10).unwrap().into_iter();
+        let shown = shown.map(|view| Changed::Block(open.clone(), view.block));
+        let shown: Vec<_> = shown.collect();
+        assert!(shown.iter().all(|block| told.contains(block)));
+        assert_eq!(told.len(), 1 + shown.len());
+    };
     for step in steps {
         let done = apply(&mut c.w, step).unwrap();
-        let told = c.w.changed_with_template(&open, &done.changed).unwrap();
-        assert_eq!(told, views);
+        all_told(&mut c.w, &done);
         let undone = c.w.undo(&owner()).unwrap().unwrap();
-        let told = c.w.changed_with_template(&open, &undone.changed).unwrap();
-        assert_eq!(told, views);
+        all_told(&mut c.w, &undone);
         c.w.redo(&owner()).unwrap();
     }
     let other = c.area.clone();
     let other = page(&mut c.w, &other, None, "Other");
-    let told = c.w.changed_with_template(&other, &[Changed::Templates]);
-    assert!(told.unwrap().is_empty());
+    let told = told_on(&mut c.w, &other, &[Changed::Templates]);
+    assert!(told.is_empty());
 }
 
 #[test]

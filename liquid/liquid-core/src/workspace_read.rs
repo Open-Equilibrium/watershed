@@ -98,7 +98,7 @@ impl<S: Store> Workspace<S> {
         if let Some(section) = &mut section
             && self.shows_values(page, block)
         {
-            self.show_values(page, section);
+            self.show_values(page, block, section);
         }
         Ok(section)
     }

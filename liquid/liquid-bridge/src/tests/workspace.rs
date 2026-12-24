@@ -146,7 +146,7 @@ pub(super) fn query_on(page: &str, block: &str, kind: BridgeQueryKind) -> Bridge
     }
 }
 
-fn section_edit(kind: BridgeSectionEditKind, at: i64, end: i64) -> BridgeSectionEdit {
+pub(super) fn section_edit(kind: BridgeSectionEditKind, at: i64, end: i64) -> BridgeSectionEdit {
     BridgeSectionEdit {
         kind,
         at,
