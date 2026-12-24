@@ -202,3 +202,8 @@
   <p className="v o k" lang="zh"><ruby>ab<rt>x</rt></ruby>c</p>
   <p className="v o k u" lang="ja"><ruby>ab<rt>x</rt></ruby>c</p>
 </div>
+
+=== usual-words-said-aloud widths=200 paint=2
+.page { font: 16px/30px Ahem; } p { margin: 0 0 6px; } .u { ruby-position: under; } .o { ruby-position: over; ruby-overhang: auto; } .r { display: ruby; } .t { display: ruby-text; font-size: 8px; } .s { background: #cde; padding: 0 5px; } .c { box-decoration-break: clone; } .c .s { box-decoration-break: slice; }
+---
+<div className="page"><div className="u"><p className="o">d<ruby>ab<rt>wxyz</rt></ruby>c</p></div><p>d<span className="r">ab<span className="t">wx</span></span>c</p><p className="c"><span className="s">ab cd ef gh ij kl mn</span></p></div>
