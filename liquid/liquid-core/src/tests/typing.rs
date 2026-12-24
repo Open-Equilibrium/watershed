@@ -916,6 +916,23 @@ fn a_refused_key_answers_at_once_and_the_typing_goes_on() {
 }
 
 #[test]
+fn a_pause_between_versions_lasts_until_typing_begins() {
+    let save_points = |pause: i64| {
+        let mut desk = Desk::with("");
+        desk.keys(1, "a");
+        desk.w.finish_typing().unwrap();
+        desk.now += pause - 100;
+        desk.keys(2, "bcdef");
+        desk.w.finish_typing().unwrap();
+        assert_eq!(desk.typed().len(), 2);
+        let versions = desk.w.versions(&desk.page).unwrap();
+        versions.iter().filter(|one| one.save_point).count()
+    };
+    assert_eq!(save_points(crate::SAVE_POINT_GAP_MS - 1), 0);
+    assert_eq!(save_points(crate::SAVE_POINT_GAP_MS), 1);
+}
+
+#[test]
 fn a_stretch_ends_with_its_place_a_rest_ten_seconds_or_four_kilobytes() {
     let ended = |then: &dyn Fn(&mut Desk)| {
         let mut desk = Desk::with("one two");
