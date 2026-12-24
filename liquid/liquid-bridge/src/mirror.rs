@@ -2,6 +2,7 @@ mod automation;
 pub(crate) mod browser;
 mod capability;
 mod chart;
+mod comment;
 mod conversation;
 pub(crate) mod database;
 mod drawing;
@@ -12,6 +13,7 @@ mod host_notices;
 mod joined;
 mod linked_thread;
 pub(crate) mod markdown;
+mod moving;
 mod mutation;
 mod provider_setup;
 mod resource;
@@ -28,9 +30,9 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use liquid_core::{
-    ActionId, AgentProfileId, AreaId, AttachmentId, AutomationId, BlockId, CliId, ElementId,
-    FieldId, FolderId, LineId, OptionId, PageId, ParagraphId, PersonId, ProposalId, RoleId, RowId,
-    SetId, SourceId, SourceTabId, TabId, ViewId,
+    ActionId, AgentProfileId, AreaId, AttachmentId, AutomationId, BlockId, CliId, CommentId,
+    ElementId, FieldId, FolderId, LineId, OptionId, PageId, ParagraphId, PersonId, ProposalId,
+    RoleId, RowId, SetId, SourceId, SourceTabId, TabId, ViewId,
 };
 
 pub(crate) trait Mirror<T> {
@@ -70,8 +72,8 @@ macro_rules! as_count {
 as_is!(String, bool, f64, u8, u16, u32, u64, i64);
 as_count!(u8, u16, u32, u64, usize);
 as_text! {
-    ActionId, AgentProfileId, AreaId, AttachmentId, AutomationId, BlockId, CliId, ElementId,
-    FieldId, FolderId, LineId, OptionId, PageId, ParagraphId, ProposalId, RoleId, RowId, SetId,
+    ActionId, AgentProfileId, AreaId, AttachmentId, AutomationId, BlockId, CliId, CommentId,
+    ElementId, FieldId, FolderId, LineId, OptionId, PageId, ParagraphId, ProposalId, RoleId, RowId, SetId,
     SourceId, SourceTabId, TabId, ViewId,
 }
 

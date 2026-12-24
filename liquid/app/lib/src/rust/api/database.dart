@@ -331,6 +331,7 @@ class BridgeLinkedRow {
   final bool page;
   final String? shownId;
   final String? table;
+  final String? moved;
 
   const BridgeLinkedRow({
     required this.id,
@@ -338,6 +339,7 @@ class BridgeLinkedRow {
     this.page = false,
     this.shownId,
     this.table,
+    this.moved,
   });
 
   @override
@@ -346,7 +348,8 @@ class BridgeLinkedRow {
       name.hashCode ^
       page.hashCode ^
       shownId.hashCode ^
-      table.hashCode;
+      table.hashCode ^
+      moved.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -357,7 +360,8 @@ class BridgeLinkedRow {
           name == other.name &&
           page == other.page &&
           shownId == other.shownId &&
-          table == other.table;
+          table == other.table &&
+          moved == other.moved;
 }
 
 enum BridgeMatch {
@@ -457,6 +461,7 @@ class BridgeRow {
   final List<BridgeFieldCell> cells;
   final List<BridgeComputed> computed;
   final bool page;
+  final PlatformInt64 comments;
   final String? table;
 
   const BridgeRow({
@@ -464,6 +469,7 @@ class BridgeRow {
     required this.cells,
     required this.computed,
     this.page = false,
+    this.comments = 0,
     this.table,
   });
 
@@ -473,6 +479,7 @@ class BridgeRow {
       cells.hashCode ^
       computed.hashCode ^
       page.hashCode ^
+      comments.hashCode ^
       table.hashCode;
 
   @override
@@ -484,6 +491,7 @@ class BridgeRow {
           cells == other.cells &&
           computed == other.computed &&
           page == other.page &&
+          comments == other.comments &&
           table == other.table;
 }
 

@@ -1,3 +1,4 @@
+#![recursion_limit = "256"]
 #![allow(clippy::unwrap_used)]
 
 use liquid_bridge::harness::{AGENT_HOST, Host};
@@ -270,6 +271,11 @@ fn command_payloads_and_import_boundaries() -> std::io::Result<()> {
         "page new": ["Trip --template T", {"title":"Trip","template":"T","under":null}],
         "page import": ["trip --under P", {"under":"P"}],
         "chart read": ["P C", {"page":"P","chart":"C"}],
+        "comment list": ["--row R --open --limit 3 --cursor c",
+            {"page":null,"row":"R","open":true,"limit":3,"cursor":"c"}],
+        "comment add": ["--page P Fixed", {"page":"P","row":null,"text":"Fixed"}],
+        "comment reply": ["--comment C Fixed", {"comment":"C","text":"Fixed"}],
+        "comment resolve": ["--comment C", {"comment":"C"}],
         "templates": ["", {}],
         "code read": ["C", {"code":"C"}],
         "code set": ["C", {"code":"C","text":"stdin"}],
@@ -284,6 +290,9 @@ fn command_payloads_and_import_boundaries() -> std::io::Result<()> {
         "row set": ["T R S --set x=1 --add y=2 --add y=3 --remove z=4",
             {"table":"T","rows":["R","S"],"set":["x=1"],"add":["y=2","y=3"],"remove":["z=4"],"text":null}],
         "row rm": ["T R", {"table":"T","rows":["R"]}],
+        "row move": ["--row R --row S --to U --map x=y --add z --page n --leave-out s --dry-run",
+            {"row":["R","S"],"to":"U","map":["x=y"],"add":["z"],"page":["n"],"leave-out":["s"],
+             "without-history":false,"dry-run":true}],
         "proposals": ["", {}],
         "history": ["--mine --limit 2", {"mine":true,"limit":2}],
         "apps": ["", {}],
@@ -468,6 +477,22 @@ fn only_a_thread_that_surely_belongs_here_reaches_the_liquid_of_this_computer() 
         here(asked);
     }
     peer.join().unwrap();
+}
+
+#[test]
+fn an_option_without_its_value_takes_no_other_option_for_one() {
+    let home = Home::new();
+    for (args, option) in [
+        ("row move --row R --to U --leave-out --dry-run", "leave-out"),
+        ("row move --row R --to --dry-run", "to"),
+        ("table rows T --search --limit 3", "search"),
+        ("history --limit --mine", "limit"),
+    ] {
+        let error = home.call(args, "", false);
+        assert_eq!(error["code"], "usage", "{args}");
+        let told = error["error"].as_str().unwrap();
+        assert!(told.contains(&format!("--{option}")), "{told}");
+    }
 }
 
 #[test]

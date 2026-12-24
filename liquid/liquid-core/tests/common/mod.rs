@@ -337,6 +337,14 @@ pub fn allow_role(w: &mut Workspace, role: RoleId) {
     apply(w, grant).unwrap();
 }
 
+pub fn told_in_proposals(w: &mut Workspace, actor: &Actor) -> String {
+    let listed = w
+        .cli(actor.clone(), "proposals", serde_json::json!({}))
+        .unwrap()
+        .0;
+    listed[0]["description"].as_str().unwrap().to_owned()
+}
+
 pub fn allow_grant(
     w: &mut Workspace,
     thread: &str,
@@ -423,6 +431,7 @@ pub fn calculation(w: &mut Workspace, page: &PageId) -> (BlockId, LineId) {
 
 pub const READ: Allows = Allows {
     read: true,
+    comment: false,
     propose: false,
     apply: false,
     approve: false,
@@ -431,6 +440,11 @@ pub const READ: Allows = Allows {
 
 pub const EDIT: Allows = Allows {
     apply: true,
+    ..READ
+};
+
+pub const COMMENT: Allows = Allows {
+    comment: true,
     ..READ
 };
 

@@ -79,6 +79,7 @@ ids! {
     FolderId,
     #[derive(Default)]
     TabId,
+    CommentId,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]

@@ -12,6 +12,20 @@ pub struct NumberedId {
     pub prefix: String,
     pub number: Option<u64>,
     pub shared: bool,
+    #[serde(default)]
+    pub brought: bool,
+}
+
+impl NumberedId {
+    pub(crate) fn kept(text: &str) -> Option<Self> {
+        let (prefix, number) = readings(text).into_iter().next()?;
+        Some(Self {
+            prefix,
+            number: Some(number),
+            shared: false,
+            brought: true,
+        })
+    }
 }
 
 impl fmt::Display for NumberedId {

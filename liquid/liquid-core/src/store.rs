@@ -46,6 +46,7 @@ pub enum KeptKind {
     Start,
     Assigned,
     Armed,
+    Known,
 }
 
 impl KeptKind {
@@ -54,6 +55,7 @@ impl KeptKind {
             Self::Start => "start",
             Self::Assigned => "assigned",
             Self::Armed => "armed",
+            Self::Known => "known",
         }
     }
 
@@ -68,6 +70,11 @@ impl KeptKind {
                 kinds: &[Self::Armed],
                 most: MAX_ARMED,
                 of: "Automations that start agents",
+            },
+            Self::Known => Room {
+                kinds: &[Self::Known],
+                most: 1,
+                of: "known agents",
             },
         }
     }
@@ -186,7 +193,7 @@ pub trait Store {
     fn index(&mut self, writes: &[IndexWrite], version: Option<u32>) -> Result<(), Error>;
     fn index_version(&mut self) -> Result<u32, Error>;
     fn indexed(&mut self, found: Found, id: &str) -> Result<Vec<(String, String)>, Error>;
-    fn text_entries(&mut self) -> Result<Vec<(String, Option<PageId>)>, Error>;
+    fn indexed_of(&mut self, found: Found) -> Result<Vec<(String, Option<PageId>)>, Error>;
     fn matched(
         &mut self,
         words: &[String],
@@ -607,11 +614,11 @@ impl Store for MemoryStore {
             .collect())
     }
 
-    fn text_entries(&mut self) -> Result<Vec<(String, Option<PageId>)>, Error> {
+    fn indexed_of(&mut self, found: Found) -> Result<Vec<(String, Option<PageId>)>, Error> {
         Ok(self
             .search
             .iter()
-            .filter(|(kind, _, _)| *kind == Found::Text)
+            .filter(|(kind, _, _)| *kind == found)
             .map(|(_, id, entry)| (id.clone(), entry.page.clone()))
             .collect())
     }

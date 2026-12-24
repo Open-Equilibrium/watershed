@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'comments.dart' show CommentCount;
 
 class const RowPageMark({super.key, final double size = 14})
     extends StatelessWidget {
@@ -16,11 +17,12 @@ class const RowPageMark({super.key, final double size = 14})
 class const RowTitle({
   super.key,
   required final bool page,
+  final int comments = 0,
   required final Widget child,
   final VoidCallback? onOpen,
 }) extends StatelessWidget {
   @override
-  Widget build(BuildContext context) => page || onOpen != null
+  Widget build(BuildContext context) => page || comments > 0 || onOpen != null
       ? Row(
           children: [
             if (page) ...[
@@ -28,6 +30,10 @@ class const RowTitle({
               const SizedBox(width: WsMetrics.space2),
             ],
             Expanded(child: child),
+            if (comments > 0) ...[
+              const SizedBox(width: WsMetrics.space1),
+              CommentCount(comments),
+            ],
             if (onOpen case final open?) ...[
               const SizedBox(width: WsMetrics.space1),
               _OpenRow(open),

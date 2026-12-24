@@ -66,6 +66,7 @@ fn unnamed(table: BlockId, row: RowId) -> LinkedRow {
         name: String::new(),
         shown_id: None,
         page: false,
+        moved: None,
     }
 }
 
@@ -204,13 +205,16 @@ impl<S: Store> Workspace<S> {
         let mut named = BTreeSet::new();
         for moved in &mut moves.rows {
             moved.row = self.named_row(&drawn.table, &moved.row.id)?;
+            named.extend(moved.row.moved.clone());
             for cell in &mut moved.changes {
                 let link = drawn.database.field(&cell.field)?.link.clone();
                 let Some(link) = link else { continue };
                 named.insert(link.clone());
                 for row in [&cell.before, &cell.after].into_iter().flat_map(linked) {
                     if cell.links.iter().all(|known| known.id != *row) {
-                        cell.links.push(self.named_row(&link, row)?);
+                        let known = self.named_row(&link, row)?;
+                        named.extend(known.moved.clone());
+                        cell.links.push(known);
                     }
                 }
             }
@@ -220,12 +224,16 @@ impl<S: Store> Workspace<S> {
     }
 
     fn named_row(&mut self, table: &BlockId, row: &RowId) -> Result<LinkedRow, Error> {
-        let unnamed = unnamed(table.clone(), row.clone());
-        let Some(database) = self.database(table)? else {
+        let (there, now) = self.living(table, row)?;
+        let unnamed = LinkedRow {
+            moved: (now != *row).then(|| there.clone()),
+            ..unnamed(table.clone(), row.clone())
+        };
+        let Some(database) = self.database(&there)? else {
             return Ok(unnamed);
         };
-        let name = self.row_title(table, row)?;
-        let standing = database::numbered_row(self.table_doc(table)?, table, row, &database)?;
+        let name = self.row_title(&there, &now)?;
+        let standing = database::numbered_row(self.table_doc(&there)?, &there, &now, &database)?;
         let (shown_id, page) = standing.unwrap_or_default();
         Ok(LinkedRow {
             name,
