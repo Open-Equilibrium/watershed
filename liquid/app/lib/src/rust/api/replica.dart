@@ -338,8 +338,6 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
 
   Future<BridgeHistory> history({required BridgeEntryQuery asked});
 
-  bool holdsCells({required BridgeClipboard clipboard});
-
   Future<String> importMarkdown({
     required String area,
     String? parent,
@@ -411,7 +409,7 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
     required String page,
     String? after,
     required String name,
-    required BridgeClipboard clipboard,
+    required BridgeTableCells cells,
     required BridgeRegion region,
   });
 
