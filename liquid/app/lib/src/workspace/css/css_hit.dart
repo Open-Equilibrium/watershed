@@ -34,7 +34,7 @@ Box? _owned(Box root, Box box, Offset at) {
       : box.layers.reversed;
   Box? through(Iterable<Box> layers) {
     for (final layer in layers) {
-      if (layer.cutAway) continue;
+      if (layer.cutBy != null) continue;
       var open = true;
       for (var up = layer.anchor; up != null; up = up.anchor) {
         if (up.clips && up.within(box)) {

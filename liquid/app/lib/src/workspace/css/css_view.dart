@@ -551,11 +551,14 @@ class CssViewState()
         style: const TextStyle(),
         child: Zoomed(
           by: 1 / scene.scale,
-          child: SceneView(
-            scene: scene,
-            input: input,
-            guard: _guarded,
-            children: parts,
+          child: FocusTraversalGroup(
+            policy: OrderedTraversalPolicy(),
+            child: SceneView(
+              scene: scene,
+              input: input,
+              guard: _guarded,
+              children: parts,
+            ),
           ),
         ),
       );

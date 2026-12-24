@@ -59,6 +59,7 @@ pub struct Measured {
     pub width: f32,
     pub height: f32,
     pub reach: f32,
+    pub deep: f32,
     pub baseline: Option<f32>,
     pub floats: Vec<Floated>,
 }
@@ -693,7 +694,8 @@ impl Pass<'_, '_, '_> {
         }
         let node = &self.tree.nodes[usize::from(id)];
         let (measure, steps) = (&mut *self.measure, &mut self.steps);
-        let (mut baseline, mut tall, mut reach, mut placed) = (None, 0.0, 0.0, Vec::new());
+        let (mut baseline, mut tall, mut placed) = (None, 0.0, Vec::new());
+        let (mut reach, mut hidden) = (0.0, 0.0);
         let fixed = match node.crosses {
             true => {
                 let resolve = |handle, basis| self.tree.resolve(handle, basis);
@@ -740,7 +742,7 @@ impl Pass<'_, '_, '_> {
                 );
                 baseline = measured.baseline.map(extent);
                 tall = extent(measured.height);
-                reach = extent(measured.reach);
+                (reach, hidden) = (extent(measured.reach), extent(measured.deep));
                 let deep = match around {
                     Some(_) => tall,
                     None => tall.max(extent(floats::bottom(&measured.floats))),
@@ -766,8 +768,8 @@ impl Pass<'_, '_, '_> {
             };
             output.baselines = Baselines::from_first(Some(from + baseline));
         }
-        if reach > output.size.width {
-            output.scrollable_overflow_rect = reached(&output, self.direction(node), reach);
+        if reach > output.size.width || hidden > output.size.height {
+            output.scrollable_overflow_rect = reached(&output, self.direction(node), reach, hidden);
         }
         if let Some(block) = block {
             floats::place(block, &placed);
@@ -776,9 +778,15 @@ impl Pass<'_, '_, '_> {
     }
 }
 
-fn reached(output: &LayoutOutput, direction: Direction, reach: f32) -> ScrollableOverflow {
+fn reached(
+    output: &LayoutOutput,
+    direction: Direction,
+    reach: f32,
+    deep: f32,
+) -> ScrollableOverflow {
     let held = output.scrollable_overflow_rect;
     let mut rect = held.rect();
+    rect.bottom = rect.bottom.max(deep);
     match direction {
         Direction::Ltr => rect.right = rect.right.max(reach),
         Direction::Rtl => rect.left = rect.left.min(output.size.width - reach),

@@ -138,6 +138,7 @@ Measured measureCrossed(
     height: size.width,
     baseline: -1,
     reach: 0,
+    deep: 0,
     floats: const [],
   );
 }

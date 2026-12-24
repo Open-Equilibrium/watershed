@@ -158,15 +158,25 @@ class RenderScene(final Scene scene, final CssInput input, final Guard guard)
     for (final child in getChildrenAsList()) {
       final data = child.parentData! as _PartData;
       final box = data.box!;
+      final cut = box.cutBy;
+      final own = data.content ? box.fieldRect.size : box.size;
+      final room = BoxConstraints.tight(own);
       child.layout(
-        BoxConstraints.tight(data.content ? box.fieldRect.size : box.size),
-        parentUsesSize: data.content,
+        cut == null ? room : room.enforce(.loose(cut.size)),
+        parentUsesSize: true,
       );
       if (data.content) {
         box.childPlace = fieldPlace(box, child, scene.measure.shaper);
       }
-      data.offset = box.global + (data.content ? box.childPlace : .zero);
+      final at = box.global + (data.content ? box.childPlace : .zero);
+      data.offset = cut == null ? at : _inside(cut, at, child.size);
     }
+  }
+
+  Offset _inside(Box text, Offset at, Size size) {
+    final (start, room) = (text.global, text.size - size as Offset);
+    final by = at - start;
+    return start + Offset(by.dx.clamp(0, room.dx), by.dy.clamp(0, room.dy));
   }
 
   @override

@@ -224,11 +224,11 @@ final class Box(
 
   bool gone = false;
 
-  bool get cutAway {
+  Box? get cutBy {
     for (Box? up = this; up != null; up = up.anchor) {
-      if (up.gone) return true;
+      if (up.gone) return up.anchor;
     }
-    return false;
+    return null;
   }
 
   Offset get global {
