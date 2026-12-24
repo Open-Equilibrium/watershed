@@ -14,20 +14,26 @@ import 'css_svg_shape.dart';
 import 'css_table.dart';
 import 'css_value.dart';
 
-typedef _Kept = ({Box box, bool standing});
-
 final class KeptBoxes() {
-  final _of = Expando<_Kept>();
+  var _of = Map<Json, Box>.identity();
   final reused = Set<Box>.identity();
   var fresh = false;
 
   Box? _take(Json node, int number, bool standing) {
-    final kept = fresh ? null : _of[node];
-    if (kept == null) return null;
-    final (:box, standing: before) = kept;
-    if (box.number != number || before != standing) return null;
+    final box = fresh ? null : _of[node];
+    if (box == null || box.number != number) return null;
+    if (box.source!.standing != standing) return null;
     reused.add(box);
     return box..leave();
+  }
+
+  Iterable<Box> get boxes => _of.values;
+
+  void hold(Iterable<Box> boxes) {
+    _of = .identity();
+    for (final box in boxes) {
+      if (box.source case (:final node, standing: _)) _of[node] = box;
+    }
   }
 }
 
@@ -100,8 +106,8 @@ final class _Builder(final List<CssStyle> styles, final KeptBoxes? _kept)
     if (known != null) return known;
     final lifted = _top.length;
     final box = _built(node, number);
-    if (lifted == _top.length) {
-      _kept?._of[node] = (box: box, standing: _standing);
+    if (_kept != null && lifted == _top.length) {
+      box.source = (node: node, standing: _standing);
     }
     return box;
   }

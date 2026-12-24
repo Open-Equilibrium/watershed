@@ -126,6 +126,7 @@ bool keepLayout(Box old, Box next) {
       ..inset = a.inset
       ..columns = a.columns
       ..lines = a.lines
+      ..basis = a.basis
       ..node = a.node;
     if (a.layout case final layout?) {
       b.layout = layout;

@@ -1,10 +1,13 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
 
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart' hide same;
+import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/workspace/css/css_box.dart';
+import 'package:liquid/src/workspace/css/css_fonts.dart';
 import 'package:liquid/src/workspace/css/css_kinds.dart';
 import 'package:liquid/src/workspace/css/css_render.dart';
 import 'package:liquid/src/workspace/css/css_value.dart';
@@ -22,7 +25,7 @@ const _fading = {
   ],
 };
 
-const _styles = <Map<String, Object?>>[
+final _styles = <Map<String, Object?>>[
   {'display': 'block'},
   {'display': 'inline'},
   {'display': 'inline', 'color': '#ff0000ff', 'font-size': 20},
@@ -51,7 +54,79 @@ const _styles = <Map<String, Object?>>[
   {'display': 'block', ..._fading, 'opacity': 0.4, 'padding-left': 3},
   {'display': 'block', ..._fading, 'opacity': 1, 'padding-left': 20},
   {'display': 'block', 'position': 'sticky', 'top': 0},
+  {
+    'display': 'inline-block',
+    'writing-mode': 'vertical-rl',
+    'border-top-width': 1,
+  },
+  {'display': 'block', ..._growing, ..._scrolling},
+  {'display': 'inline-block', ..._growing, ..._scrolling},
+  {'display': 'inline-block', ..._growing},
+  {'display': 'inline', ..._growing},
+  {
+    'display': 'block',
+    ..._growing,
+    'font-family': [0],
+  },
 ];
+
+const _scrolling = {
+  'animation-iteration-count': [1],
+  'animation-timeline': [
+    ['nearest', 'y'],
+  ],
+};
+
+const _growing = {
+  'animation-name': ['grow'],
+  'animation-duration': [1],
+  'animation-iteration-count': [-1],
+  'animation-timing-function': ['linear'],
+  'animation-frames': [
+    [
+      [
+        0,
+        {'padding-left': 0, 'font-size': 8},
+        null,
+      ],
+      [
+        1,
+        {'padding-left': 40, 'font-size': 20},
+        null,
+      ],
+    ],
+  ],
+};
+
+typedef _Outside = Future<int> Function(WidgetTester tester, CssKit kit);
+
+final _widening = {
+  ..._growing,
+  'animation-frames': [
+    [
+      [
+        0,
+        {'width': 20},
+        null,
+      ],
+      [
+        1,
+        {'width': 120},
+        null,
+      ],
+    ],
+  ],
+};
+
+final _picture = BridgeAppPicture(
+  bytes: base64Decode(
+    'iVBORw0KGgoAAAANSUhEUgAAAAcAAAAFCAYAAACJmvbYAAAAEklEQVR42mP4z8DwHxdmGABJAMDbRbv96OXyAAAAAElFTkSuQmCC',
+  ),
+  width: 7,
+  height: 5,
+);
+
+final _gone = _styles.indexWhere((style) => style['display'] == 'none');
 
 final class _Model(final Random chance) {
   late Json tree = {..._node(4), 'type': 'html', 's': 0};
@@ -65,6 +140,7 @@ final class _Model(final Random chance) {
       's': chance.nextInt(_styles.length),
       'props': <String, Object?>{
         if (tag == 'input') 'value': 'v${chance.nextInt(3)}',
+        if (tag == 'img') 'src': 'p.png',
         if (tag == 'svg') 'viewBox': '0 0 9 9',
         if (chance.nextInt(3) == 0) 'key': 'k${_keys.nextInt(5)}',
         if (chance.nextInt(8) == 0) 'title': 't${chance.nextInt(9)}',
@@ -101,7 +177,11 @@ final class _Model(final Random chance) {
     final at = children.isEmpty ? 0 : chance.nextInt(children.length);
     final props = node['props']! as Json;
     final open = !const ['input', 'img', 'svg'].contains(node['type']);
-    switch (chance.nextInt(7)) {
+    switch (chance.nextInt(8)) {
+      case 7 when !identical(node, tree):
+        final shown = node.remove('shown');
+        node['shown'] = shown == null ? node['s'] : null;
+        node['s'] = shown ?? _gone;
       case 0 when !identical(node, tree):
         node['s'] = chance.nextInt(_styles.length);
       case 1:
@@ -126,6 +206,7 @@ final class _Model(final Random chance) {
         : {
             ...child,
             'id': id++,
+            'shown': null,
             'props': {...child['props']! as Json},
             'children': (child['children']! as List).map(copy).toList(),
           };
@@ -222,6 +303,20 @@ Future<int> _painted(WidgetTester tester) async {
   }))!;
 }
 
+void _calm(WidgetTester tester, bool calm) =>
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        FakeAccessibilityFeatures(disableAnimations: calm);
+
+Future<void> _arrived(WidgetTester tester, CssKit kit) async {
+  final images = kit.state.scene.ink.images;
+  var tries = 0;
+  do {
+    expect(tries++, lessThan(1000));
+    await tester.runAsync(pumpEventQueue);
+    await tester.pump();
+  } while (images('p.png') == null || kit.state.scene.relayout);
+}
+
 void main() {
   Future<List<List<String>>> play(
     WidgetTester tester,
@@ -235,20 +330,61 @@ void main() {
     final seen = <List<String>>[];
     var last = model.now;
     var sent = 1;
+    final outside = Random(seed + 1000);
+    final picture = Completer<void>();
+    kit.workspace
+      ..pictures['p.png'] = _picture
+      ..arriving = picture.future;
+    var state = <String, Object?>{};
+    var (light, width) = (true, 200.0);
+    _calm(tester, false);
+    tester.view.physicalSize = const Size(800, 3000);
     await kit.show({...last, 'sent': sent}, _styles);
     for (var turn = 0; turn < 24; turn++) {
+      switch (outside.nextInt(12)) {
+        case 0:
+          width = width == 200 ? 140 : 200;
+        case 1:
+          final short = tester.view.physicalSize.height == 2600;
+          tester.view.physicalSize = Size(800, short ? 3000 : 2600);
+        case 2:
+          light = !light;
+        case 3:
+          _calm(
+            tester,
+            !tester.platformDispatcher.accessibilityFeatures.disableAnimations,
+          );
+        case 4:
+          state = {'scale': state['scale'] == 1.25 ? 1 : 1.25};
+        case 5:
+          kit.state.scene.ink
+            ..fonts = CssFonts({
+              0: CssFace('Helvetica', {'ascent': 1 + turn / 24}),
+            })
+            ..renew();
+          kit.state.scene.forget();
+        case 6 when !picture.isCompleted:
+          picture.complete();
+          await _arrived(tester, kit);
+      }
+      await kit.place(light ? .light : .dark, width: width);
+      await tester.pump();
       for (var many = chance.nextInt(3); many >= 0; many--) {
         model.change();
       }
       final next = model.now;
       if (whole) {
-        kit.answer({...next, 'sent': ++sent}, _styles);
+        kit.answer({...next, 'sent': ++sent}, _styles, state: state);
       } else {
-        kit.answer({
-          'since': sent,
-          'sent': ++sent,
-          'root': same(last, next) ? null : _changed(last, next),
-        }, const []);
+        kit.answer(
+          {
+            'since': sent,
+            'sent': ++sent,
+            'root': same(last, next) ? null : _changed(last, next),
+          },
+          const [],
+          state: state,
+        );
       }
       last = next;
       await tester.pump();
@@ -269,6 +405,15 @@ void main() {
       }
       await tester.pump(const Duration(milliseconds: 20));
       final bytes = turn % 6 == 5 ? await _painted(tester) : null;
+      final follows = all.any(
+        (box) => box.base.list('animation-timeline').isNotEmpty,
+      );
+      if (turn % 6 == 4 && !follows) {
+        final kept = _shown(kit);
+        kit.state.scene.forget();
+        await tester.pump();
+        expect(kept, _shown(kit), reason: 'seed $seed turn $turn');
+      }
       seen.add(['$bytes', '$focused', ..._shown(kit), ..._spoken(tester)]);
     }
     await tester.pumpWidget(const SizedBox());
@@ -302,11 +447,171 @@ void main() {
     );
   });
 
+  for (final (name, held, outside) in <(String, Json, _Outside)>[
+    (
+      'a longer scroll range',
+      el('div', 1, 1, [el('p', 1, 2), el('div', 1, 3)]),
+      (tester, kit) async {
+        final box = kit.state.scene.root!.children.first;
+        final view = tester.widget<SceneView>(find.byType(SceneView));
+        view.input.scrolls.to(box, null, 40, smooth: false);
+        await tester.pump();
+        kit.answer({
+          'since': 1,
+          'sent': 2,
+          'root': el('main', 0, 0, [
+            {
+              ...el('div', 1, 1, [
+                {
+                  'same': [0, 2],
+                },
+                el('div', 1, 3),
+              ]),
+              'from': 0,
+            },
+            {
+              'same': [1, 1],
+            },
+          ]),
+        }, const []);
+        await tester.pump();
+        return 2;
+      },
+    ),
+    (
+      'less motion while it was hidden',
+      el('div', 1, 4),
+      (tester, kit) async {
+        await tester.pump(const Duration(milliseconds: 300));
+        await kit.place(.light, shown: false);
+        await tester.pump();
+        _calm(tester, true);
+        await tester.pump();
+        return 1;
+      },
+    ),
+    (
+      'a lower window',
+      el('div', 1, 6, [
+        el('b', 1, 5, ['some words ' * 30]),
+      ]),
+      (tester, kit) async {
+        tester.view.physicalSize = const Size(800, 500);
+        await tester.pump();
+        return 1;
+      },
+    ),
+  ]) {
+    testWidgets('a part that stays the same notices $name', (tester) async {
+      tester.view
+        ..physicalSize = const Size(800, 900)
+        ..devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      _calm(tester, false);
+      addTearDown(
+        tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
+      );
+      final kit = CssKit(tester);
+      Json said(String title) => el('p', 1, 0, ['words'], {'title': title});
+      await kit.show(
+        {
+          ...el('main', 0, 0, [held, said('one')]),
+          'sent': 1,
+        },
+        [
+          {'display': 'block'},
+          {'display': 'block', 'height': 50, 'overflow-y': 'auto'},
+          {
+            'display': 'block',
+            'height': 5,
+            ..._widening,
+            'animation-iteration-count': [1],
+            'animation-timeline': [
+              ['nearest', 'y'],
+            ],
+          },
+          {'display': 'block', 'height': 200},
+          {'display': 'block', 'height': 5, ..._widening},
+          {'display': 'inline-block', 'writing-mode': 'vertical-rl'},
+          {'display': 'block', 'position': 'absolute'},
+        ],
+      );
+      final sent = await outside(tester, kit);
+      kit.answer({
+        'since': sent,
+        'sent': sent + 1,
+        'root': el('main', 0, 0, [
+          {
+            'same': [0, 1],
+          },
+          {...said('two'), 'from': 1},
+        ]),
+      }, const []);
+      await tester.pump();
+      final shown = _shown(kit);
+      kit.state.scene.forget();
+      await tester.pump();
+      expect(shown, _shown(kit));
+      await tester.pumpWidget(const SizedBox());
+    });
+  }
+
+  testWidgets('hidden parts hold no box of an earlier tree', (tester) async {
+    final kit = CssKit(tester);
+    Json group(int at, {bool shown = true}) => el('div', 1, shown ? 0 : _gone, [
+      el('p', 1, 0, ['group $at']),
+    ]);
+    final groups = [for (var at = 0; at < 12; at++) group(at)];
+    await kit.show({...el('main', 0, 0, groups), 'sent': 1}, _styles);
+    for (var at = 0; at < 11; at++) {
+      kit.answer({
+        'since': at + 1,
+        'sent': at + 2,
+        'root': el('main', 0, 0, [
+          if (at > 0)
+            {
+              'same': [0, at],
+            },
+          {
+            ...group(at, shown: false),
+            'from': at,
+            'children': [
+              {
+                'same': [0, 1],
+              },
+            ],
+          },
+          {
+            'same': [at + 1, 11 - at],
+          },
+        ]),
+      }, const []);
+      await tester.pump();
+    }
+    final scene = kit.state.scene;
+    final held = Set<Box>.identity();
+    final left = [scene.root!, ...scene.kept.boxes];
+    while (left.isNotEmpty) {
+      final box = left.removeLast();
+      if (!held.add(box)) continue;
+      left.addAll([
+        ...box.children,
+        ...box.inlines,
+        ...?box.layout?.boxes,
+        ?box.parent,
+        ?box.anchor,
+        ?box.held,
+      ]);
+    }
+    expect(held.length, scene.root!.all.length);
+  });
+
   testWidgets('a change shows what the whole tree would show', (tester) async {
     tester.view
       ..physicalSize = const Size(800, 3000)
       ..devicePixelRatio = 1;
     addTearDown(tester.view.reset);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
     for (var seed = 0; seed < 30; seed++) {
       final whole = await play(tester, seed, whole: true);
       final parts = await play(tester, seed, whole: false);

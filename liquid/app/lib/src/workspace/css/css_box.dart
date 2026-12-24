@@ -111,6 +111,7 @@ final class Box(
   ColumnStrip? columns;
   Json? tabled;
   Json? placedBefore;
+  ({Json node, bool standing})? source;
 
   Object token = Object();
   Box? parent;
@@ -132,6 +133,7 @@ final class Box(
   BoxLayout? layout;
 
   TextFlow? flow;
+  double? basis;
   InlineLines? lines;
   Motion? motion;
   Glide? glide;

@@ -35,7 +35,7 @@ final class BoxMeasure(final AppInk ink) implements LayoutHost {
     if (box.flow case final flow? when basis == null || flow.basis == basis) {
       return flow;
     }
-    final height = basis ?? maxContent;
+    final height = box.basis = basis ?? box.basis ?? maxContent;
     return box.flow = TextFlow(
       box,
       shaper,
