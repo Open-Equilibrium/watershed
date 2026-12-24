@@ -13,6 +13,7 @@ mod markdown;
 mod mentions;
 mod moved_rows;
 mod moved_values;
+mod order;
 mod pages;
 mod purged_links;
 mod replaced;

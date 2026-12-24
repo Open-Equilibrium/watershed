@@ -206,10 +206,19 @@ impl<S: Store> Workspace<S> {
                 limit: 0,
                 search: None,
                 totals: Vec::new(),
+                empty_groups: setup.shows_empty_groups(&field.id),
             };
             let found = self.planned_groups(&plan, page, &query, &field.id)?;
             let left = found.groups.len().saturating_sub(GROUPS_MAX);
-            let groups = found.groups.iter().take(GROUPS_MAX).map(|group| {
+            let held = |group: &crate::Group<JoinedRow>| {
+                group.count > 0 || setup.limit(&field.id, &group.value).is_some()
+            };
+            let mut shown: Vec<usize> = (0..found.groups.len()).collect();
+            shown.sort_by_key(|at| !held(&found.groups[*at]));
+            shown.truncate(GROUPS_MAX);
+            shown.sort_unstable();
+            let groups = shown.iter().map(|at| {
+                let group = &found.groups[*at];
                 let mut listed = json!({
                     "value": match &group.value {
                         Cell::Links(rows) => json!(rows.first().map(RowId::as_str)),
@@ -264,6 +273,7 @@ impl<S: Store> Workspace<S> {
             limit: window.limit,
             search: None,
             totals: Vec::new(),
+            empty_groups: None,
         };
         let mut query = usable(&plan.database, shown);
         for pair in call.strings("where")? {

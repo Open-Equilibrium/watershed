@@ -3,16 +3,62 @@ use std::sync::Arc;
 
 use automerge::AutoCommit;
 
-use crate::model::{self, APP, BLOCK, BLOCKS, KIND, TABLE, TILE, TITLE, VIEWS};
+use crate::model::{self, APP, BLOCK, BLOCKS, KIND, Siblings, TABLE, TILE, TITLE, VIEWS};
+use crate::sort_key::{Gone, Ordered, Spot, order};
 use crate::{BlockId, BlockKind, Error, Place, Tab, Tile, View, ViewId};
 
-struct Placed {
+pub(crate) struct Placed {
     sort: String,
     view: View,
 }
 
+impl Placed {
+    fn read(
+        doc: &AutoCommit,
+        blocks: &HashMap<String, BlockKind>,
+        entry: &model::Entry,
+    ) -> Option<Self> {
+        let mut tabs = Vec::new();
+        let mut joined = None;
+        let (block, kind) = match entry.get(TABLE) {
+            Some(table) => {
+                if let Some(view) = model::live(doc, VIEWS, &entry.id) {
+                    tabs = crate::tab::read(doc, &view, &entry.id);
+                    joined = crate::joined::read(doc, &view).map(Arc::new);
+                }
+                (table, BlockKind::Database)
+            }
+            None => match entry.get(APP) {
+                Some(app) => (app, BlockKind::App),
+                None => entry
+                    .get(BLOCK)
+                    .and_then(|block| Some((block, blocks.get(block)?.clone())))?,
+            },
+        };
+        Some(Self {
+            sort: entry.sort().unwrap_or_default().to_string(),
+            view: View {
+                id: ViewId::stored(&entry.id),
+                block: BlockId::stored(block),
+                title: entry.get(TITLE).unwrap_or_default().to_string(),
+                kind,
+                tabs,
+                joined,
+                tile: stored(entry.get(TILE)),
+            },
+        })
+    }
+}
+
+impl Ordered for Placed {
+    fn spot(&self) -> Spot<'_> {
+        (Some(&self.sort), self.view.id.as_str())
+    }
+}
+
 pub(crate) struct Order {
     placed: Vec<Placed>,
+    gone: Vec<Gone>,
 }
 
 impl Order {
@@ -24,63 +70,43 @@ impl Order {
                 kind => (entry.id.clone(), kind),
             })
             .collect();
-        let placed = model::sorted(doc, VIEWS)
-            .into_iter()
-            .filter_map(|entry| {
-                let mut tabs = Vec::new();
-                let mut joined = None;
-                let (block, kind) = match entry.get(TABLE) {
-                    Some(table) => {
-                        if let Some(view) = model::live(doc, VIEWS, &entry.id) {
-                            tabs = crate::tab::read(doc, &view, &entry.id);
-                            joined = crate::joined::read(doc, &view).map(Arc::new);
-                        }
-                        (table, BlockKind::Database)
-                    }
-                    None => match entry.get(APP) {
-                        Some(app) => (app, BlockKind::App),
-                        None => entry
-                            .get(BLOCK)
-                            .and_then(|block| Some((block, blocks.get(block)?.clone())))?,
-                    },
-                };
-                Some(Placed {
-                    sort: entry.sort().unwrap_or_default().to_string(),
-                    view: View {
-                        id: ViewId::stored(&entry.id),
-                        block: BlockId::stored(block),
-                        title: entry.get(TITLE).unwrap_or_default().to_string(),
-                        kind,
-                        tabs,
-                        joined,
-                        tile: stored(entry.get(TILE)),
-                    },
-                })
-            })
-            .collect();
-        Self { placed }
+        let Siblings { living, mut gone } = Siblings::of(doc, VIEWS);
+        let mut placed = Vec::with_capacity(living.len());
+        for entry in living {
+            match Placed::read(doc, &blocks, &entry) {
+                Some(shown) => placed.push(shown),
+                None => gone.extend(entry.gone()),
+            }
+        }
+        gone.sort_by(order);
+        Self { placed, gone }
     }
 
     pub(crate) fn key_after(&self, after: Option<&ViewId>) -> Result<String, Error> {
-        crate::sort_key::at(
-            &self.placed,
-            after.map_or(Place::First, Place::After),
-            |placed| &placed.view.id,
-            |placed| Some(&placed.sort),
-        )
+        let place = after.map_or(Place::First, Place::After);
+        crate::sort_key::at(&self.placed, &self.gone, place.map(ViewId::as_str))
     }
 
     pub(crate) fn insert(&mut self, sort: String, view: View) {
-        let index = self
-            .placed
-            .partition_point(|placed| (&placed.sort, &placed.view.id) < (&sort, &view.id));
-        self.placed.insert(index, Placed { sort, view });
+        let added = Placed { sort, view };
+        let above = |placed: &Placed| order(placed, &added).is_lt();
+        let index = self.placed.partition_point(above);
+        self.placed.insert(index, added);
     }
 
     pub(crate) fn remove(&mut self, view: &ViewId) {
-        if let Some(index) = self.position(view) {
-            self.placed.remove(index);
+        if let Some(Placed { sort, view }) = self.lift(view)
+            && !sort.is_empty()
+        {
+            let gone = (sort, view.id.to_string());
+            let above = |known: &Gone| order(known, &gone).is_lt();
+            let index = self.gone.partition_point(above);
+            self.gone.insert(index, gone);
         }
+    }
+
+    pub(crate) fn lift(&mut self, view: &ViewId) -> Option<Placed> {
+        self.position(view).map(|index| self.placed.remove(index))
     }
 
     pub(crate) fn shows(&self, block: &BlockId, besides: &ViewId) -> bool {

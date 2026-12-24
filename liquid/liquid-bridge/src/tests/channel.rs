@@ -1,21 +1,17 @@
 use std::io::{BufRead, BufReader, Write};
-use std::os::unix::fs::PermissionsExt;
 use std::os::unix::net::UnixStream;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
-use std::time::{Duration, Instant};
 
-use liquid_app_runtime::Confinement;
 use liquid_channel::{
     Failure, HITS_PER_ROUND, MAX_CLIENTS, MAX_REQUEST_BYTES, MAX_RESPONSE_BYTES, Response,
 };
 use liquid_core::{
-    Actor, AppRuntime, Created, LIQUID_AI, MarkdownFile, Mutation, OTHER_AGENTS, Origin, Request,
-    Template,
+    Actor, Created, LIQUID_AI, MarkdownFile, Mutation, OTHER_AGENTS, Origin, Request, Template,
 };
 use serde_json::{Value, json};
 
-use super::app::{app_on_new_page, test_app_runtime};
+use super::app::held_app;
 use super::opening::Memory;
 use super::space::{all_of, mutation, query};
 use super::workspace::Folder;
@@ -133,7 +129,7 @@ fn requests_clients_and_answers_over_their_cap_are_refused_naming_it() {
     refused(served.send(b"{}"), "busy", MAX_CLIENTS);
     drop(idle);
     let (near, far) = UnixStream::pair().unwrap();
-    answer(&near, &Ok(json!("x".repeat(MAX_RESPONSE_BYTES)))).unwrap();
+    answer(&mut &near, &Ok(json!("x".repeat(MAX_RESPONSE_BYTES)))).unwrap();
     refused(read(far), "too_large", MAX_RESPONSE_BYTES);
 }
 
@@ -350,58 +346,25 @@ fn a_grant_ends_and_is_announced_when_a_later_host_listing_lacks_its_thread() {
     assert!(served.status("kept").is_ok());
     assert!(heard() > before);
     assert_eq!(served.status("gone").unwrap_err().code, "no_grant");
-}
-
-struct Go(std::path::PathBuf);
-
-impl Drop for Go {
-    fn drop(&mut self) {
-        let _ = std::fs::write(&self.0, "");
-    }
+    threads::forget();
 }
 
 #[test]
 fn liquid_answers_while_a_check_runs_and_a_grant_decision_ends_it() {
     let served = Served::new("checking");
-    let folder = served.folder.0.clone();
-    let worker = folder.join("worker");
-    let script = "#!/bin/sh\ncd \"$(dirname \"$0\")\"\ntouch started\nfor turn in $(seq 400); do [ -f go ] && exit; sleep 0.05; done\n";
-    std::fs::write(&worker, script).unwrap();
-    std::fs::set_permissions(&worker, PermissionsExt::from_mode(0o700)).unwrap();
-    let runtime = AppRuntime {
-        program: worker,
-        confinement: Confinement::UnconfinedForTests,
-    };
-    let core = &served.workspace;
-    core.with_core(|core| core.set_app_runtime(test_app_runtime()))
-        .unwrap();
-    let (_, _, app) = app_on_new_page(
-        core,
-        "Todos",
-        &[(
-            "app.ts",
-            "import {app} from 'liquid:app'; export default app({queries: {}, actions: {}});",
-        )],
-    );
-    core.with_core(|core| core.set_app_runtime(runtime))
-        .unwrap();
+    let area = served
+        .workspace
+        .make(mutation!(CreateArea, text = "Private"));
+    let (app, held) = held_app(&served.workspace, &area.area.unwrap(), &served.folder.0);
     let expires = Some(threads::now_ms() + 3_600_000);
     served.remember("maker", "scribe");
     served.allow("maker", "scribe", expires);
-    let appears = |name: &str| {
-        let since = Instant::now();
-        while !folder.join(name).exists() {
-            assert!(since.elapsed() < Duration::from_secs(8), "no {name}");
-            std::thread::sleep(Duration::from_millis(10));
-        }
-    };
     let check = json!({"thread": "maker", "command": "app check", "args": {"app": app}});
     std::thread::scope(|scope| {
-        let _go = Go(folder.join("go"));
         let check = &check;
         let served = &served;
         let checking = scope.spawn(move || served.send(check.to_string().as_bytes()));
-        appears("started");
+        held.started();
         assert_eq!(served.status("maker").unwrap()["agent"], "scribe");
         let second =
             json!({"thread": "maker", "command": "app check", "args": {"app": app, "done": true}});
@@ -409,7 +372,7 @@ fn liquid_answers_while_a_check_runs_and_a_grant_decision_ends_it() {
         assert_eq!(second.error.unwrap().code, "busy");
         served.allow("maker", "scribe", expires);
         assert!(!checking.is_finished());
-        std::fs::write(folder.join("go"), "").unwrap();
+        drop(held);
         let ended = checking.join().unwrap().error.unwrap();
         assert_eq!(ended.code, "no_check");
     });

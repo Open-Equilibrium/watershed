@@ -69,6 +69,7 @@ class const WorkspaceSwitcher({
   super.key,
   required final WorkspaceState? state,
   required final Workspaces? workspaces,
+  final VoidCallback? onUnopened,
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
@@ -114,6 +115,7 @@ class const WorkspaceSwitcher({
                           dir: current.dir,
                           named: named,
                           workspaces: workspaces,
+                          onUnopened: onUnopened,
                         ),
                       )
                     else if (shown.any((item) => item.$1 == index))
@@ -165,6 +167,7 @@ class const _Current({
   required final String dir,
   required final ({String name, String icon}) named,
   required final Workspaces? workspaces,
+  required final VoidCallback? onUnopened,
 }) extends StatefulWidget {
   @override
   State<_Current> createState() => _CurrentState();
@@ -278,7 +281,7 @@ class _CurrentState() extends State<_Current> with NamedState<_Current> {
         key: const Key('current workspace'),
         customBorder: sideRowShape,
         onTap: widget.state == null
-            ? null
+            ? widget.onUnopened
             : () => _menu.isShowing ? _close() : _open(),
         child: Container(
           height: WsMetrics.rowSide,
@@ -303,11 +306,19 @@ class _CurrentState() extends State<_Current> with NamedState<_Current> {
                   ),
                 ),
               ),
-              Icon(
-                LucideIcons.chevronDown,
-                size: WsMetrics.iconSm,
-                color: ws.textMuted,
-              ),
+              if (widget.onUnopened == null)
+                Icon(
+                  LucideIcons.chevronDown,
+                  size: WsMetrics.iconSm,
+                  color: ws.textMuted,
+                )
+              else
+                Icon(
+                  LucideIcons.triangleAlert,
+                  size: WsMetrics.iconSm,
+                  color: ws.warning,
+                  semanticLabel: 'did not open',
+                ),
             ],
           ),
         ),

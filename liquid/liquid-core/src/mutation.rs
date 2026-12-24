@@ -16,6 +16,8 @@ pub enum Actor {
         for_person: PersonId,
         #[serde(default, skip_serializing_if = "String::is_empty")]
         host: String,
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        host_name: String,
         thread: String,
     },
     App {
@@ -444,6 +446,21 @@ pub enum Mutation {
         field: FieldId,
         value: Cell,
         rows: Option<u32>,
+    },
+    SetTabEmptyGroups {
+        page: PageId,
+        view: ViewId,
+        tab: TabId,
+        field: FieldId,
+        shown: bool,
+    },
+    SetTabHidden {
+        page: PageId,
+        view: ViewId,
+        tab: TabId,
+        field: FieldId,
+        value: Cell,
+        hidden: bool,
     },
     MoveTab {
         page: PageId,
@@ -1069,6 +1086,9 @@ pub enum Mutation {
         host: String,
         thread: String,
     },
+    UnlinkAgentGrants {
+        link: String,
+    },
     CreateCapabilities {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         id: Option<AreaId>,
@@ -1230,6 +1250,8 @@ impl Mutation {
             | Self::SetTabSubGroup { page, .. }
             | Self::SetTabSubFolded { page, .. }
             | Self::SetTabLimit { page, .. }
+            | Self::SetTabEmptyGroups { page, .. }
+            | Self::SetTabHidden { page, .. }
             | Self::MoveTab { page, .. }
             | Self::RemoveTab { page, .. }
             | Self::TurnIntoCode { page, .. }
@@ -1534,6 +1556,25 @@ pub struct Limit {
     pub value: usize,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Unopened {
+    Newer { version: i64 },
+    Held,
+    WrongKey,
+}
+
+impl std::fmt::Display for Unopened {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Newer { version } => {
+                write!(f, "schema version {version} is newer than this Liquid")
+            }
+            Self::Held => f.write_str("another Liquid session holds this replica"),
+            Self::WrongKey => f.write_str("wrong key, or not a Liquid database"),
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Error {
     NotAllowed,
@@ -1562,6 +1603,7 @@ pub enum Error {
     NoGrant,
     Purged,
     Random,
+    Unopened(Unopened),
     Refused(String),
     Document(String),
     Storage(String),

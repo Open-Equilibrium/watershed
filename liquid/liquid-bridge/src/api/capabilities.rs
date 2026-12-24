@@ -5,6 +5,7 @@ use meta_harness_core::{Block, BlockKind, BlockState, SetChoice, Sets, ToolChang
 
 use crate::api::handoff::BridgeConfigKind;
 use crate::api::session::{AgentHost, run};
+use crate::api::skills::LiqPaths;
 use crate::api::thread_tools::BridgeHostSets;
 use crate::mirror::Mirror;
 use crate::threads;
@@ -133,13 +134,15 @@ impl AgentHost {
         desired: BridgeCapabilities,
         [overwrite, leave]: [Vec<BridgeBlock>; 2],
     ) -> Result<BridgeApplyReport, String> {
+        let liq = LiqPaths::of(self)?;
         let leave: Vec<Block> = leave.mirror();
         let mut sets: Option<Sets> = desired.sets.clone().mirror();
         if let Some(sets) = &mut sets {
             sets.sent = desired.sent.clone().mirror();
             self.keep_built_in_threads_without_a_set(folder)?;
         }
-        let (mut blocks, invalid) = desired.blocks();
+        let (blocks, invalid) = desired.blocks();
+        let mut blocks = liq.sent(blocks);
         let mut overwrite: Vec<Block> = overwrite.mirror();
         overwrite.retain(|block| {
             block.kind != BlockKind::McpServer || !invalid.contains_key(&block.name)
@@ -161,7 +164,7 @@ impl AgentHost {
         let report = run(self
             .host
             .apply(follows.mirror(), blocks, sets, overwrite, leave))?;
-        BridgeApplyReport::of(report, invalid)
+        BridgeApplyReport::of(liq.read_report(report), invalid)
     }
 
     pub fn capabilities_compare(
@@ -169,12 +172,16 @@ impl AgentHost {
         workspace: String,
         desired: BridgeCapabilities,
     ) -> Result<BridgeApplyReport, String> {
+        let liq = LiqPaths::of(self)?;
         let (blocks, invalid) = desired.blocks();
-        BridgeApplyReport::of(run(self.host.compare(&workspace, blocks))?, invalid)
+        let report = run(self.host.compare(&workspace, liq.sent(blocks)))?;
+        BridgeApplyReport::of(liq.read_report(report), invalid)
     }
 
     pub fn capabilities_current(&self) -> Result<BridgeCapabilities, String> {
-        BridgeCapabilities::of(run(self.host.config())?)
+        let mut current = run(self.host.config())?;
+        current.blocks = LiqPaths::of(self)?.read(current.blocks);
+        BridgeCapabilities::of(current)
     }
 
     pub fn capabilities_check(

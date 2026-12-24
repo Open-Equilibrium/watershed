@@ -140,6 +140,8 @@ impl<S: Store> Workspace<S> {
                 id: ActionId::new()?.to_string(),
                 to,
                 thread: None,
+                link: None,
+                calls: false,
                 state: StartState::Ready,
                 what: What::Comment {
                     page: page.clone(),
@@ -215,6 +217,8 @@ impl<S: Store> Workspace<S> {
             title: self.mentioned_title(page)?.unwrap_or_default(),
             message: String::new(),
             previous: None,
+            calls: false,
+            fresh: false,
             stale: None,
         };
         let Some(said) = known(self.comment(page, comment))?.flatten() else {

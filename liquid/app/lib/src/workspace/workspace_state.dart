@@ -225,6 +225,7 @@ BridgeQuery query(
   bool several = false,
   String? step,
   BridgeSubGrouping? sub,
+  bool? emptyGroups,
 }) => BridgeQuery(
   kind: kind,
   area: area,
@@ -246,6 +247,7 @@ BridgeQuery query(
   several: several,
   step: step,
   sub: sub,
+  emptyGroups: emptyGroups,
 );
 
 typedef CopiedView = ({
@@ -695,6 +697,15 @@ class WorkspaceState(
         ? null
         : started.firstOrNull?.id;
   }
+
+  Future<void> choosePairing(String automation) => track(() async {
+    await settled;
+    try {
+      await workspace.choosePairing(automation: automation);
+    } on Object catch (error) {
+      report('Liquid did not save this: $error');
+    }
+  }());
 
   Future<void> testAutomation(String automation) =>
       track(_tested(() => workspace.test(automation: automation)));

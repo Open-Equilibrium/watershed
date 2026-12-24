@@ -37,8 +37,25 @@ pub struct LiquidWorkspace {
     pub(crate) owns_threads: bool,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BridgeUnopenedWhy {
+    Missing,
+    Newer,
+    Held,
+    NoKey,
+    WrongKey,
+    Other,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct BridgeUnopened {
+    pub why: BridgeUnopenedWhy,
+    pub text: String,
+    pub untouched: bool,
+}
+
 impl LiquidWorkspace {
-    pub fn open(dir: String) -> Result<LiquidWorkspace, String> {
+    pub fn open(dir: String) -> Result<LiquidWorkspace, BridgeUnopened> {
         let dir = Path::new(&dir);
         std::fs::create_dir_all(dir).map_err(|error| error.to_string())?;
         let mut workspace = Self::open_with(dir, &REPLICA_KEYS)?;
@@ -58,10 +75,6 @@ impl LiquidWorkspace {
     #[flutter_rust_bridge::frb(sync)]
     pub fn built_in_agent(&self) -> String {
         liquid_core::LIQUID_AI.to_owned()
-    }
-
-    pub fn missing_file(dir: String) -> Result<Option<String>, String> {
-        Self::missing_with(Path::new(&dir), &REPLICA_KEYS)
     }
 
     pub fn adopt_file(dir: String, file: String) -> Result<(), String> {

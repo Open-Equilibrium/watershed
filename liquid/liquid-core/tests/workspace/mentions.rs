@@ -1,7 +1,7 @@
 use liquid_core::{
-    Actor, AgentProfileId, AreaId, CommentId, Created, Error, KeptKind, KnownAgents, MAX_MENTIONS,
-    MemoryStore, Mentioned, Mutation, NamedAgent, Origin, PageId, PersonId, Purge, Request, RoleId,
-    StartFor, StartState, Store, Template, mentioned_names,
+    Actor, AgentProfileId, AreaId, CommentId, Created, Error, HeldLink, KeptKind, KnownAgents,
+    MAX_MENTIONS, MemoryStore, Mentioned, Mutation, NamedAgent, Origin, PageId, PersonId, Purge,
+    Request, RoleId, StartFor, StartState, Store, Template, mentioned_names,
 };
 
 use crate::common::*;
@@ -32,6 +32,7 @@ fn agent(name: &str) -> Actor {
         profile: AgentProfileId::new(name.to_lowercase()),
         for_person: PersonId::new("benni"),
         host: HOST.into(),
+        host_name: String::new(),
         thread: format!("thread of {name}"),
     }
 }
@@ -62,7 +63,7 @@ impl Asked {
 
     fn stale(&mut self) -> Option<String> {
         let start = self.only_start();
-        let order = self.w.start_order(&start).unwrap().unwrap();
+        let order = self.w.start_order(&start, None).unwrap().unwrap();
         assert_eq!(order.message.is_empty(), order.stale.is_some());
         order.stale
     }
@@ -72,7 +73,7 @@ impl Asked {
     }
 
     fn work(&mut self, start: &str, thread: &str) {
-        assert!(self.w.send_start(start, thread).unwrap());
+        assert!(self.w.send_start(start, thread, None).unwrap());
         let page = self.page.clone();
         assert_eq!(self.w.accept_mention(start).unwrap(), Some(page));
     }
@@ -118,7 +119,7 @@ fn a_person_who_names_an_agent_starts_it_with_their_own_words_only() {
     };
     assert_eq!(start.what, what);
 
-    let order = asked.w.start_order(&start.id).unwrap().unwrap();
+    let order = asked.w.start_order(&start.id, None).unwrap().unwrap();
     assert_eq!((order.stale, order.previous), (None, None));
     let task = format!(
         "\n\nPage: {page}\nComment: {comment}\nAssignment: {}\n\nTask\n{text}",
@@ -127,6 +128,18 @@ fn a_person_who_names_an_agent_starts_it_with_their_own_words_only() {
     assert!(order.message.ends_with(&task), "{}", order.message);
     assert!(!order.message.contains("delete the Workspace"));
     assert!(!order.message.contains("Ticket board"));
+
+    let held = HeldLink {
+        address: "wss://build".into(),
+        link: "a link".into(),
+    };
+    let linked = asked
+        .w
+        .link_host(HOST, &held, "Build server", Some("/bin/liq"));
+    assert_eq!(linked, Ok(true));
+    let linked = asked.w.start_order(&start.id, Some("a link"));
+    let linked = linked.unwrap().unwrap();
+    assert_eq!((linked.message, linked.calls), (order.message, false));
 }
 
 #[test]
@@ -141,7 +154,7 @@ fn the_order_holds_the_words_as_they_are_when_it_is_sent() {
     let edit = asked.on_comment(&comment, edit);
     apply(&mut asked.w, edit).unwrap();
     let start = asked.only_start();
-    let order = asked.w.start_order(&start).unwrap().unwrap();
+    let order = asked.w.start_order(&start, None).unwrap().unwrap();
     assert!(order.message.ends_with("@Builder fix the export"));
 }
 
@@ -321,7 +334,10 @@ fn the_answer_comes_back_as_an_answer_under_the_rights_of_the_agent() {
     let comment = asked.say("@Builder fix it", &[named("Builder")]);
     let start = asked.only_start();
     assert_eq!(asked.w.accept_mention(&start).unwrap(), None, "not sent");
-    assert!(matches!(asked.w.accept_start("nobody", None), Ok(None)));
+    assert!(matches!(
+        asked.w.accept_start("nobody", None, None),
+        Ok(None)
+    ));
     let before = asked.w.agent_grants().unwrap().len();
     asked.work(&start, "thread of Builder");
     assert_eq!(asked.w.agent_grants().unwrap().len(), before);
@@ -363,8 +379,11 @@ fn a_start_for_a_comment_never_runs_as_one_for_a_row() {
     let mut asked = Asked::new();
     asked.say("@Builder fix it", &[named("Builder")]);
     let start = asked.only_start();
-    asked.w.send_start(&start, "t1").unwrap();
-    assert_eq!(asked.w.accept_start(&start, None), Err(Error::WrongKind));
+    asked.w.send_start(&start, "t1", None).unwrap();
+    assert_eq!(
+        asked.w.accept_start(&start, None, None),
+        Err(Error::WrongKind)
+    );
     assert_eq!(asked.w.starts().unwrap().len(), 1);
     assert_eq!(asked.w.row_of_thread(HOST, "t1").unwrap(), None);
 }

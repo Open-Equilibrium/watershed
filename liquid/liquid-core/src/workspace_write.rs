@@ -1,7 +1,7 @@
 use automerge::ROOT;
 use automerge::transaction::Transactable;
 
-use crate::agent_grant::{self, GrantState};
+use crate::agent_grant::{self, GrantState, Through};
 use crate::model::{ICON, NAME};
 use crate::role::Scope;
 use crate::store::Store;
@@ -803,6 +803,25 @@ impl<S: Store> Workspace<S> {
             } => self.write_tab(page, view, tab, |setup| {
                 setup.set_limit(field, value, *rows)
             }),
+            Mutation::SetTabEmptyGroups {
+                page,
+                view,
+                tab,
+                field,
+                shown,
+            } => self.write_tab(page, view, tab, |setup| {
+                setup.set_empty_groups(field, *shown);
+            }),
+            Mutation::SetTabHidden {
+                page,
+                view,
+                tab,
+                field,
+                value,
+                hidden,
+            } => self.write_tab(page, view, tab, |setup| {
+                setup.set_hidden(field, value, *hidden)
+            }),
             Mutation::MoveTab {
                 page,
                 view,
@@ -872,13 +891,24 @@ impl<S: Store> Workspace<S> {
                     profile,
                     role,
                     area.as_ref(),
-                    *expires,
+                    &Through::Here { expires: *expires },
                 )?;
                 self.end_thread_checks(&agent_grant::key(host, thread));
                 Ok(written)
             }
             Mutation::DenyAgentGrant { host, thread } => {
                 let written = self.write_agent_grant_state(host, thread, GrantState::Denied)?;
+                self.end_unlive_checks();
+                Ok(written)
+            }
+            Mutation::UnlinkAgentGrants { link } => {
+                let mut written = Written::new(Document::Workspace, Changed::Workspace);
+                for grant in self.grants_over(link)? {
+                    let unlinked = GrantState::Unlinked;
+                    let ended =
+                        self.write_agent_grant_state(&grant.host, &grant.thread, unlinked)?;
+                    written.absorb(ended);
+                }
                 self.end_unlive_checks();
                 Ok(written)
             }

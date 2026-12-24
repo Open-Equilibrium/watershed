@@ -116,7 +116,7 @@ void main() {
     final fields = scene(tester).widgetBoxes;
     await app.tap(fields[8]);
     for (var at = 8; at < 30; at++) {
-      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.sendKeyEvent(.tab);
       await app.rest();
     }
     final last = scene(tester).widgetBoxes[30];

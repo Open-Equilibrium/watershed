@@ -2,10 +2,12 @@ use liquid_app_runtime::SentTree;
 use liquid_core::{
     Actor, AgentGrant, AgentProfileId, AppAction, AppConnection, AppDraft, AppEntry, AppFontFamily,
     AppSummary, AppVersion, Applied, Area, BlockKind, ChangeKind, Created, Dependent, DraftChange,
-    GrantState, IdOffer, PageEntry, Proposal, RoleId, RowPlace, TableEntry, TextStyle, Tile, View,
+    GrantState, IdOffer, LinkedHost, PageEntry, Proposal, RoleId, RowPlace, TableEntry, TextStyle,
+    Tile, View,
 };
 
 use super::{Mirror, mirrors, same_fields, same_kinds};
+use crate::api::hosts::BridgeLinkedHost;
 use crate::api::role::BridgeAgentRole;
 use crate::api::workspace::{
     BridgeAgentGrant, BridgeApp, BridgeAppAction, BridgeAppChange, BridgeAppChangeKind,
@@ -18,7 +20,7 @@ use crate::api::workspace::{
 use crate::subscriptions::ViewOutcome;
 
 same_kinds! {
-    BridgeGrantState = GrantState { Requested, Allowed, Denied, Revoked }
+    BridgeGrantState = GrantState { Requested, Allowed, Denied, Revoked, Unlinked }
     BridgeAppChangeKind = ChangeKind { Added, Changed, Removed }
 }
 
@@ -36,6 +38,7 @@ fn agent_host(actor: &Actor) -> Option<String> {
 mirrors! {
     (area: Area) -> BridgeArea { id, name }
     (page: PageEntry) -> BridgePage { id, parent, title, icon, template, protected }
+    (host: LinkedHost) -> BridgeLinkedHost { id, name, address, linked }
     (table: TableEntry) -> BridgeTable { id, area, name, icon, protected, template }
     (view: View) -> BridgeView {
         kind_name: match &view.kind {
@@ -50,7 +53,8 @@ mirrors! {
         id, block, title, kind, tabs, tile,
     }
     (grant: AgentGrant) -> BridgeAgentGrant {
-        host, thread, profile, role, area, expires, state,
+        linked: grant.link.is_some(),
+        host, host_name, thread, profile, role, area, expires, state,
     }
     (role: (AgentProfileId, RoleId)) -> BridgeAgentRole {
         agent: role.0.to_string(),
