@@ -9,7 +9,10 @@ use crate::agent_grant::{self, HostLink};
 use crate::automation::encode;
 use crate::clock::now_ms;
 use crate::store::{KeptKind, Store, Write};
-use crate::{Actor, AgentProfileId, Error, GrantState, Mutation, Origin, Request, Workspace};
+use crate::{
+    Actor, AgentProfileId, Automation, AutomationId, Error, GrantState, Mutation, Origin, Request,
+    Workspace,
+};
 
 pub fn no_access() -> Failure {
     Failure::new(
@@ -32,6 +35,19 @@ pub struct LinkedHost {
     pub name: String,
     pub address: String,
     pub linked: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ChosenPairing {
+    Same,
+    Other,
+    Missing,
+}
+
+#[derive(PartialEq, Eq, Serialize, Deserialize)]
+struct Chosen {
+    host: String,
+    link: String,
 }
 
 #[derive(PartialEq, Eq, Serialize, Deserialize)]
@@ -102,6 +118,58 @@ impl<S: Store> Workspace<S> {
             Some(Linked::To { liq, .. }) => liq,
             _ => None,
         })
+    }
+
+    fn pairings(
+        &mut self,
+        automation: &Automation,
+    ) -> Result<Option<(Chosen, Option<Chosen>)>, Error> {
+        let Some(assign) = automation
+            .setup
+            .assigns()
+            .filter(|to| to.access().is_some())
+        else {
+            return Ok(None);
+        };
+        let Some(Linked::To { link, .. }) = self.linked(&assign.host)? else {
+            return Ok(None);
+        };
+        let host = assign.host.clone();
+        let kept = self.store.kept(KeptKind::Chosen, automation.id.as_str())?;
+        let kept = kept.and_then(|kept| serde_json::from_str::<Chosen>(&kept).ok());
+        let kept = kept.filter(|kept| kept.host == host);
+        Ok(Some((Chosen { host, link }, kept)))
+    }
+
+    pub(crate) fn chosen_pairing(
+        &mut self,
+        automation: &Automation,
+    ) -> Result<ChosenPairing, Error> {
+        Ok(match self.pairings(automation)? {
+            None => ChosenPairing::Same,
+            Some((_, None)) => ChosenPairing::Missing,
+            Some((now, Some(chosen))) if now == chosen => ChosenPairing::Same,
+            Some(_) => ChosenPairing::Other,
+        })
+    }
+
+    pub(crate) fn pairing_now(
+        &mut self,
+        automation: &AutomationId,
+    ) -> Result<Option<Write>, Error> {
+        let stored = self.automation(automation)?;
+        let now = self.pairings(&stored)?.map(|(now, _)| now);
+        let (kind, id) = (KeptKind::Chosen, automation.to_string());
+        if now.is_none() && self.store.kept(kind, &id)?.is_none() {
+            return Ok(None);
+        }
+        let value = now.as_ref().map(encode).transpose()?;
+        Ok(Some(Write::Keep { kind, id, value }))
+    }
+
+    pub fn choose_pairing(&mut self, automation: &AutomationId) -> Result<(), Error> {
+        let writes: Vec<Write> = self.pairing_now(automation)?.into_iter().collect();
+        self.keep_links(&writes)
     }
 
     pub fn link_host(

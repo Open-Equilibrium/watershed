@@ -8,8 +8,8 @@ use crate::automation::{encode, field_text, fill};
 use crate::database::Database;
 use crate::store::{KeptKind, Store, Write};
 use crate::{
-    Actor, AreaId, Automation, AutomationId, AutomationSetup, BlockId, Error, FieldId, FieldKind,
-    Mutation, Permission, RoleId, Row, RowId, Step, Workspace,
+    Actor, AreaId, Automation, AutomationId, AutomationSetup, BlockId, ChosenPairing, Created,
+    Error, FieldId, FieldKind, Mutation, Permission, RoleId, Row, RowId, Step, Workspace,
 };
 
 pub const MAX_TASK: usize = 4_000;
@@ -207,6 +207,12 @@ pub(crate) fn known<T>(found: Result<T, Error>) -> Result<Option<T>, Error> {
     }
 }
 
+pub(crate) struct Arming {
+    automation: Option<AutomationId>,
+    on: bool,
+    chooses: bool,
+}
+
 impl<S: Store> Workspace<S> {
     pub(crate) fn armed(&mut self, automation: &Automation) -> Result<bool, Error> {
         if automation.setup.assigns().is_none() {
@@ -237,25 +243,53 @@ impl<S: Store> Workspace<S> {
         actor: &Actor,
         approver: Option<&Actor>,
         mutation: &Mutation,
-    ) -> Result<Option<(AutomationId, bool)>, Error> {
+    ) -> Result<Option<Arming>, Error> {
         let person = matches!(actor, Actor::Person(_)) && approver.is_none();
+        let arming = |automation: Option<&AutomationId>, on, chooses| {
+            Some(Arming {
+                automation: automation.cloned(),
+                on: on && person,
+                chooses: chooses && person,
+            })
+        };
         Ok(match mutation {
+            Mutation::CreateAutomation { .. } => arming(None, false, true),
             Mutation::SetAutomationOn { automation, on } => {
-                Some((automation.clone(), *on && person))
+                let missing = *on
+                    && known(self.automation(automation))?
+                        .is_some_and(|known| known.pairing == ChosenPairing::Missing);
+                arming(Some(automation), *on, missing)
             }
-            Mutation::SetAutomation { automation, .. }
-            | Mutation::SetAutomationRole { automation, .. } => {
+            Mutation::SetAutomation { automation, setup } => {
                 let known = known(self.automation(automation))?;
+                let given = |setup: &AutomationSetup| {
+                    let assign = setup.assigns()?;
+                    Some((assign.host.clone(), assign.access()?.clone()))
+                };
+                let before = known.as_ref().and_then(|known| given(&known.setup));
                 let on = known.is_some_and(|known| known.on);
-                Some((automation.clone(), on && person))
+                arming(Some(automation), on, before != given(setup))
+            }
+            Mutation::SetAutomationRole { automation, .. } => {
+                let known = known(self.automation(automation))?;
+                arming(Some(automation), known.is_some_and(|known| known.on), false)
             }
             _ => None,
         })
     }
 
-    pub(crate) fn arm(&mut self, automation: &AutomationId, on: bool) -> Result<(), Error> {
+    pub(crate) fn arm(&mut self, arming: Arming, made: Option<&Created>) -> Result<(), Error> {
+        let automation = match (arming.automation, made) {
+            (Some(automation), _) => automation,
+            (None, Some(Created::Automation(automation))) => automation.clone(),
+            (None, _) => return Ok(()),
+        };
+        if arming.chooses {
+            let chosen = self.pairing_now(&automation)?;
+            self.pending.extend(chosen);
+        }
         let (kind, id) = (KeptKind::Armed, automation.to_string());
-        let stored = self.automation(automation)?;
+        let (on, stored) = (arming.on, self.automation(&automation)?);
         let print = match on && stored.setup.assigns().is_some() {
             true => Some(fingerprint(&stored)?),
             false => None,
@@ -308,7 +342,10 @@ impl<S: Store> Workspace<S> {
         self.rehearse(&automation, &table, &row, at, |this| {
             let title = this.title_for(&automation.role, &table, &row)?;
             let host = automation.setup.assigns().map(|assign| &*assign.host);
-            let liq = this.liq_on(host.unwrap_or_default())?;
+            let liq = match automation.pairing {
+                ChosenPairing::Other => None,
+                _ => this.liq_on(host.unwrap_or_default())?,
+            };
             let message = this.assign_message(&automation, &table, &row, "", liq.as_deref())?;
             Ok((title, message))
         })

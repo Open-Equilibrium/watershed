@@ -1,5 +1,5 @@
 use liquid_channel::Failure;
-use liquid_core::{Actor, AgentGrant, HeldLink};
+use liquid_core::{Actor, AgentGrant, ChosenPairing, HeldLink};
 
 use super::*;
 
@@ -16,13 +16,150 @@ fn held(link: &str) -> HeldLink {
 }
 
 fn linked() -> Tickets {
-    let mut t = Tickets::on();
-    t.over = Some(LINK);
-    assert!(
-        t.w.link_host(HOST, &held(LINK), "Build server", LIQ)
-            .unwrap()
-    );
+    let mut t = Tickets::new();
+    pair(&mut t, HOST, LINK);
+    t.switch(true);
     t
+}
+
+fn pair(t: &mut Tickets, host: &str, link: &'static str) {
+    let known = t.w.link_host(host, &held(link), "Build server", LIQ);
+    assert!(known.unwrap());
+    t.over = Some(link);
+}
+
+fn another_pairing(t: &mut Tickets) {
+    t.w.unlink_host(LINK).unwrap();
+    pair(t, HOST, OTHER_LINK);
+}
+
+fn gives_none(t: &mut Tickets, link: &str, thread: &str) {
+    let start = t.asked();
+    let order = t.w.start_order(&start, t.over).unwrap().unwrap();
+    assert!(!order.calls && !order.message.contains("help workspace"));
+    t.w.drop_start(&start).unwrap();
+    t.accepted(thread);
+    let refused = adds_a_row(t, link, thread).unwrap_err();
+    assert_eq!(refused.code, "no_access");
+}
+
+#[test]
+fn access_goes_only_over_the_pairing_the_person_chose() {
+    let mut t = linked();
+    assert_eq!(t.stored().pairing, ChosenPairing::Same);
+    another_pairing(&mut t);
+    assert_eq!(t.stored().pairing, ChosenPairing::Other);
+    gives_none(&mut t, OTHER_LINK, "t1");
+
+    let mut setup = t.stored().setup;
+    setup.name = "Assign a bug".into();
+    t.change(setup);
+    t.switch(false);
+    t.switch(true);
+    assert!(t.stored().on);
+    let owner = owner();
+    t.w.test(&owner, &t.automation.clone()).unwrap();
+    let start = t.w.starts().unwrap().remove(0).id;
+    t.w.drop_start(&start).unwrap();
+    assert_eq!(t.stored().pairing, ChosenPairing::Other);
+    gives_none(&mut t, OTHER_LINK, "t2");
+
+    t.w.choose_pairing(&t.automation.clone()).unwrap();
+    assert_eq!(t.stored().pairing, ChosenPairing::Same);
+    t.accepted("t3");
+    adds_a_row(&mut t, OTHER_LINK, "t3").unwrap();
+}
+
+#[test]
+fn another_access_is_chosen_for_the_pairing_of_now() {
+    let mut t = linked();
+    another_pairing(&mut t);
+    let mut setup = t.stored().setup;
+    let Assignee::Thread(thread) = &mut assign_of(&mut setup).to else {
+        panic!("a new thread")
+    };
+    thread.access.as_mut().unwrap().area = None;
+    t.change(setup);
+    assert_eq!(t.stored().pairing, ChosenPairing::Same);
+    t.accepted("t1");
+    adds_a_row(&mut t, OTHER_LINK, "t1").unwrap();
+}
+
+#[test]
+fn a_host_linked_after_its_step_was_switched_on_waits_for_the_choice() {
+    let mut t = Tickets::on();
+    assert_eq!(t.stored().pairing, ChosenPairing::Same);
+    pair(&mut t, HOST, LINK);
+    assert_eq!(t.stored().pairing, ChosenPairing::Missing);
+    gives_none(&mut t, LINK, "t1");
+    t.switch(false);
+    t.switch(true);
+    assert_eq!(t.stored().pairing, ChosenPairing::Same);
+    t.accepted("t2");
+    adds_a_row(&mut t, LINK, "t2").unwrap();
+}
+
+#[test]
+fn a_step_made_for_one_pairing_is_not_switched_on_for_another() {
+    let mut t = Tickets::new();
+    pair(&mut t, HOST, LINK);
+    let setup = Box::new(t.setup());
+    let Created::Automation(made) = created(&mut t.w, CreateAutomation { setup }) else {
+        panic!("an Automation")
+    };
+    t.automation = made;
+    another_pairing(&mut t);
+    t.switch(true);
+    let made = t.w.automations().unwrap();
+    let made = made.into_iter().find(|made| made.id == t.automation);
+    assert_eq!(made.unwrap().pairing, ChosenPairing::Other);
+}
+
+#[test]
+fn each_device_keeps_the_pairing_it_chose_to_itself() {
+    let mut t = linked().on_another_device();
+    pair(&mut t, HOST, OTHER_LINK);
+    let seen = t.stored();
+    assert_eq!((seen.on, seen.pairing), (false, ChosenPairing::Missing));
+    t.switch(true);
+    assert_eq!(t.stored().pairing, ChosenPairing::Same);
+    t.accepted("t1");
+    adds_a_row(&mut t, OTHER_LINK, "t1").unwrap();
+    let known = t.w.linked_agent_actor(LINK, "t1").unwrap_err();
+    assert_eq!(known.code, "no_access");
+}
+
+#[test]
+fn an_agent_never_chooses_the_pairing() {
+    let mut t = linked();
+    another_pairing(&mut t);
+    let mut setup = t.stored().setup;
+    let Assignee::Thread(thread) = &mut assign_of(&mut setup).to else {
+        panic!("a new thread")
+    };
+    thread.access.as_mut().unwrap().area = None;
+    let change = liquid_core::Request {
+        actor: scribe(&mut t.w, Template::CanManage),
+        origin: liquid_core::Origin::Cli,
+        mutation: SetAutomation {
+            automation: t.automation.clone(),
+            setup: Box::new(setup),
+        },
+    };
+    let Some(Created::Proposal(held)) = t.w.apply(change).unwrap().created else {
+        panic!("a Proposal")
+    };
+    let all = liquid_core::Permission::Owner;
+    t.w.approve(&owner(), &all, &held).unwrap();
+    t.switch(true);
+    assert_eq!(t.stored().pairing, ChosenPairing::Other);
+}
+
+fn assign_of(setup: &mut AutomationSetup) -> &mut Assign {
+    match &mut setup.steps[0].act {
+        Step::Assign(assign) => assign,
+        _ => panic!("the step"),
+    }
 }
 
 fn grant(t: &mut Tickets) -> AgentGrant {
@@ -168,6 +305,7 @@ fn a_host_linked_again_starts_without_the_access_of_before() {
     let entries = t.w.history(None, 10).unwrap();
     assert!(entries.iter().any(|entry| entry.actor == wrote));
 
+    t.w.choose_pairing(&t.automation.clone()).unwrap();
     t.accepted("t2");
     adds_a_row(&mut t, OTHER_LINK, "t2").unwrap();
 }

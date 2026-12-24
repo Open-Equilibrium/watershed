@@ -7,7 +7,7 @@ use crate::skipped_step::{SkipReason, StepKind};
 use crate::store::{KeptKind, Store, Write};
 use crate::{
     ActionId, AgentProfileId, Assign, Assignee, Automation, AutomationId, BlockId, Broken, Cell,
-    Changed, Document, Error, Permission, Ran, RoleId, RowId, Worker, Workspace,
+    Changed, ChosenPairing, Document, Error, Permission, Ran, RoleId, RowId, Worker, Workspace,
 };
 
 const THREAD: &str = "thread row ";
@@ -274,9 +274,14 @@ impl<S: Store> Workspace<S> {
         let Some(mut kept) = self.current(id)? else {
             return Ok(None);
         };
-        let asked = kept.to.access().is_some();
+        let automation = known(self.automation(&kept.automation))?;
+        let chosen = automation
+            .as_ref()
+            .is_some_and(|known| known.pairing == ChosenPairing::Same);
         let liq = match over {
-            Some(link) if asked => self.liq_over(&kept.to.host, link)?,
+            Some(link) if chosen && kept.to.access().is_some() => {
+                self.liq_over(&kept.to.host, link)?
+            }
             _ => None,
         };
         if matches!(kept.state, StartState::Asked | StartState::Ready) {
@@ -300,7 +305,6 @@ impl<S: Store> Workspace<S> {
         if let (Some(link), Some(previous)) = (over.filter(|_| order.calls), &order.previous) {
             order.fresh = !self.granted_over(&kept.to.host, &previous.thread, link)?;
         }
-        let automation = known(self.automation(&kept.automation))?;
         let stale = match &automation {
             None => Some("the Automation was deleted".to_owned()),
             Some(automation) if fingerprint(automation)? != kept.setup => {

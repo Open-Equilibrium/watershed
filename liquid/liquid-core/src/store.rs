@@ -47,6 +47,7 @@ pub enum KeptKind {
     Start,
     Assigned,
     Armed,
+    Chosen,
     Link,
 }
 
@@ -56,6 +57,7 @@ impl KeptKind {
             Self::Start => "start",
             Self::Assigned => "assigned",
             Self::Armed => "armed",
+            Self::Chosen => "chosen",
             Self::Link => "link",
         }
     }
@@ -71,6 +73,11 @@ impl KeptKind {
                 kinds: &[Self::Armed],
                 most: MAX_ARMED,
                 of: "Automations that start agents",
+            },
+            Self::Chosen => Room {
+                kinds: &[Self::Chosen],
+                most: MAX_ARMED,
+                of: "Automations with access on an agent host",
             },
             Self::Link => Room {
                 kinds: &[Self::Link],

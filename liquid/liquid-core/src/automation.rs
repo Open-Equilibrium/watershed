@@ -22,9 +22,9 @@ use crate::values::{ids, without};
 use crate::workspace::Written;
 use crate::{
     Action, ActionId, Actor, AreaId, AutomationId, AutomationStep, BlockId, Broken, Cell, Changed,
-    Created, Document, Error, FieldId, FieldKind, Filter, Limit, Match, Mutation, Operation,
-    OptionId, Origin, PageId, Permission, Place, RowId, Skipped, StepKind, ValueChange, Workspace,
-    database,
+    ChosenPairing, Created, Document, Error, FieldId, FieldKind, Filter, Limit, Match, Mutation,
+    Operation, OptionId, Origin, PageId, Permission, Place, RowId, Skipped, StepKind, ValueChange,
+    Workspace, database,
 };
 
 pub(crate) const AUTOMATIONS: &str = "automations";
@@ -201,6 +201,7 @@ pub struct Automation {
     pub role: crate::RoleId,
     pub template: Option<PageId>,
     pub came_with: Option<PageId>,
+    pub pairing: ChosenPairing,
 }
 
 impl Automation {
@@ -458,6 +459,7 @@ fn from_entry(doc: &AutoCommit, listed: model::Entry) -> Option<Automation> {
             .get(ROLE)
             .map_or_else(|| crate::Template::CanEdit.id(), crate::RoleId::stored),
         came_with: listed.get(CAME_WITH).map(PageId::stored),
+        pairing: ChosenPairing::Same,
         template,
         setup,
     })
@@ -525,7 +527,7 @@ impl<S: Store> Workspace<S> {
     pub fn automations(&mut self) -> Result<Vec<Automation>, Error> {
         let mut listed = read(self.doc(&Document::Workspace)?);
         for automation in &mut listed {
-            automation.on = automation.on && self.armed(automation)?;
+            self.on_this_device(automation)?;
         }
         Ok(listed)
     }
@@ -535,8 +537,14 @@ impl<S: Store> Workspace<S> {
         let mut found = model::entry(doc, AUTOMATIONS, automation.as_str())
             .and_then(|listed| from_entry(doc, listed))
             .ok_or(Error::NotFound)?;
-        found.on = found.on && self.armed(&found)?;
+        self.on_this_device(&mut found)?;
         Ok(found)
+    }
+
+    fn on_this_device(&mut self, automation: &mut Automation) -> Result<(), Error> {
+        automation.on = automation.on && self.armed(automation)?;
+        automation.pairing = self.chosen_pairing(automation)?;
+        Ok(())
     }
 
     fn check(&mut self, setup: &AutomationSetup) -> Result<(), Error> {
@@ -1211,9 +1219,13 @@ impl<S: Store> Workspace<S> {
 
     pub fn test(&mut self, actor: &Actor, automation: &AutomationId) -> Result<Ran, Error> {
         self.permit(actor)?;
-        let automation = self.automation(automation)?;
+        let mut automation = self.automation(automation)?;
         automation.check_runs()?;
         automation.setup.check_complete()?;
+        if automation.pairing == ChosenPairing::Missing {
+            self.choose_pairing(&automation.id)?;
+            automation.pairing = ChosenPairing::Same;
+        }
         let (_, row) = self.test_row(&automation)?;
         let top = self.broken_condition(&automation);
         let stopped = self.stopped(&automation, None, top);
