@@ -1,3 +1,5 @@
+use std::collections::HashSet;
+
 use automerge::transaction::Transactable;
 use automerge::{AutoCommit, ObjId, ROOT};
 use liquid_channel::MAX_CHANGE_BYTES;
@@ -6,16 +8,16 @@ use serde::{Deserialize, Serialize};
 use crate::agent::{scope_of, sensitive_kind};
 use crate::clock::now_ms;
 use crate::model;
-use crate::references::references;
+use crate::references::{attachments, references};
 use crate::revision::{Known, quoted};
 use crate::role::Scope;
 use crate::store::Store;
 use crate::workspace::Written;
 use crate::workspace_commit::Turn;
 use crate::{
-    Action, ActionId, Actor, Applied, AreaId, BlockId, Capability, Changed, Created, Document,
-    Error, Limit, Mutation, Operation, Origin, PageId, Permission, Place, ProposalId, RowId,
-    Sensitive, Workspace,
+    Action, ActionId, Actor, Applied, AreaId, AttachmentId, BlockId, Capability, Changed, Created,
+    Document, Error, Limit, Mutation, Operation, Origin, PageId, Permission, Place, ProposalId,
+    RowId, Sensitive, Workspace,
 };
 
 pub(crate) const PROPOSALS: &str = "proposals";
@@ -395,11 +397,15 @@ impl<S: Store> Workspace<S> {
         Ok(Written::new(Document::Workspace, Changed::Proposals))
     }
 
-    pub(crate) fn forget_about(&mut self, ids: &[&str]) -> Result<bool, Error> {
+    pub(crate) fn forget_about(
+        &mut self,
+        ids: &[&str],
+    ) -> Result<Option<Vec<AttachmentId>>, Error> {
         let doc = self.doc(&Document::Workspace)?;
         let Some(map) = model::child(doc, &ROOT, PROPOSALS) else {
-            return Ok(false);
+            return Ok(None);
         };
+        let mut files = Vec::new();
         let stale: Vec<String> = model::sorted_in(doc, &map)
             .into_iter()
             .filter(|listed| {
@@ -407,14 +413,20 @@ impl<S: Store> Workspace<S> {
                 let run = named::<Option<(BlockId, String)>>(listed.get(RUN).unwrap_or_default());
                 (steps.iter().chain(&run)).any(|named| ids.contains(&named.as_str()))
             })
-            .map(|listed| listed.id)
+            .map(|listed| {
+                let steps = listed.get(MUTATION).unwrap_or_default();
+                if let Ok(steps) = serde_json::from_str::<Vec<Staged>>(steps) {
+                    files.extend(attachments(&steps));
+                }
+                listed.id
+            })
             .collect();
         for id in &stale {
             if let Some(entry) = model::live_in(doc, &map, id) {
                 retire(doc, &entry)?;
             }
         }
-        Ok(!stale.is_empty())
+        Ok((!stale.is_empty()).then_some(files))
     }
 
     fn authorize(
@@ -491,6 +503,10 @@ impl<S: Store> Workspace<S> {
             self.authorize(approver, by, &step.mutation)
                 .map_err(|error| gone(error, &missing(&stored.steps)))?;
         }
+        let files = attachments(&stored.steps).into_iter().collect();
+        let forgotten = self
+            .forgotten(files, &HashSet::new(), Some(&stored.id))
+            .unwrap_or_default();
         let written = self.unpropose(&stored.id)?;
         let id = ActionId::new()?;
         let action = Action {
@@ -509,6 +525,7 @@ impl<S: Store> Workspace<S> {
             approver: Some(approver.clone()),
             quiet: false,
         };
+        self.pending.extend(forgotten);
         let mut changed = vec![Changed::Proposals];
         let touched = &written.touched;
         self.record(action, touched, Vec::new(), Vec::new(), &mut changed)?;

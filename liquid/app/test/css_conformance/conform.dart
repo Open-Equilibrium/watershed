@@ -37,9 +37,7 @@ Future<List<Difference>> _compared(
   Map<String, List<Snapshot>> expected,
 ) async {
   final files = filesOf(item);
-  final loaded = await tester.runAsync(
-    () => worker.ask({'op': 'load', 'entry': 'app.ts', 'files': files}),
-  );
+  final loaded = await tester.runAsync(() => worker.load(files));
   List<Difference> refused(Object? reason) => [
     (kind: .elements, text: 'refused: $reason'),
   ];

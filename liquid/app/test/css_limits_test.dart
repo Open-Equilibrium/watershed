@@ -40,7 +40,7 @@ Map<String, Object?> _moving(Map<String, Object?> style) => {
   ],
 };
 
-String _png(int width, int height) {
+Uint8List _png(int width, int height) {
   Uint8List word(int value) =>
       (ByteData(4)..setUint32(0, value)).buffer.asUint8List();
   int crc(List<int> bytes) {
@@ -59,7 +59,7 @@ String _png(int width, int height) {
     return [...word(data.length), ...named, ...word(crc(named))];
   }
 
-  return base64Encode([
+  return .fromList([
     ...[137, 80, 78, 71, 13, 10, 26, 10],
     ...chunk('IHDR', [...word(width), ...word(height), 1, 0, 0, 0, 0]),
     ...chunk('IDAT', zlib.encode(Uint8List((width ~/ 8 + 1) * height))),
@@ -266,14 +266,20 @@ void main() {
 
   testWidgets('an image is decoded only when its pixels fit', (tester) async {
     final kit = CssKit(tester);
-    kit.workspace.files.addAll({
-      'small.png': _png(8, 4),
-      'bomb.png': _png(8000, 4000),
-      'broken.png': 'bm90IGFuIGltYWdl',
+    kit.workspace.pictures.addAll({
+      'small.png': .new(bytes: _png(8, 4), width: 8, height: 4),
+      'turned.png': .new(bytes: _png(8, 4), width: 4, height: 8),
+      'bomb.png': .new(bytes: _png(8000, 4000), width: 8000, height: 4000),
+      'liar.png': .new(bytes: _png(8, 4), width: 8, height: 8),
+      'broken.png': .new(
+        bytes: ascii.encode('not an image'),
+        width: 8,
+        height: 4,
+      ),
     });
     await kit.show(
       el('html', 0, 0, [
-        for (final (id, name) in kit.workspace.files.keys.indexed)
+        for (final (id, name) in kit.workspace.pictures.keys.indexed)
           el('img', id + 1, 1, [], {'src': name}),
       ]),
       [
@@ -288,7 +294,9 @@ void main() {
       () => images('small.png') != null && !kit.state.loading,
     );
     expect(images('small.png')?.width, 8);
+    expect(images('turned.png')?.width, 8);
     expect(images('bomb.png'), isNull);
+    expect(images('liar.png'), isNull);
     expect(images('broken.png'), isNull);
     expect(tester.takeException(), isNull);
   });

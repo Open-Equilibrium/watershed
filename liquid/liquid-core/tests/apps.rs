@@ -533,7 +533,7 @@ fn an_old_draft_step_is_not_reverted_over_a_newer_draft() {
     let (app, _) = create_app(&mut w, &page, HABITS);
     let files = |w: &mut Workspace| {
         let draft = w.app_summary(&page, &app).unwrap().draft;
-        draft.map(|draft| draft.files["notes.ts"].clone())
+        draft.map(|draft| draft.files.texts["notes.ts"].clone())
     };
     draft_file(&mut w, &page, &app, "notes.ts", "old");
     let old = w.history(None, 1).unwrap().remove(0).id;
@@ -657,7 +657,7 @@ fn the_drafts_two_devices_start_at_once_both_stay() {
     });
     let mut texts = Vec::new();
     for _ in 0..2 {
-        texts.push(draft_of(&mut w, &page, &app).files["notes.ts"].clone());
+        texts.push(draft_of(&mut w, &page, &app).files.texts["notes.ts"].clone());
         discard_draft(&mut w, &page, &app);
     }
     texts.sort();
@@ -797,7 +797,7 @@ fn a_draft_from_before_moves_over_with_its_first_change_and_undo_brings_it_back(
     let (mut w, _, page) = app_workspace();
     let (app, _) = create_app(&mut w, &page, HABITS);
     let mut w = with_draft_from_before(w, &app, None);
-    let files = |w: &mut Workspace| draft_of(w, &page, &app).files;
+    let files = |w: &mut Workspace| draft_of(w, &page, &app).files.texts;
     let old = [("app.ts", HABITS), ("notes.ts", "old")];
     let old = BTreeMap::from(old.map(|(path, text)| (path.to_owned(), text.to_owned())));
     let mut changed = old.clone();

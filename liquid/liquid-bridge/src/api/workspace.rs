@@ -451,6 +451,13 @@ pub struct BridgeAppView {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeAppPicture {
+    pub bytes: Vec<u8>,
+    pub width: i64,
+    pub height: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeAppFonts {
     pub key: String,
     pub fonts: Vec<Vec<u8>>,

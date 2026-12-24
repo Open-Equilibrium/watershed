@@ -3,10 +3,11 @@ use std::slice::from_ref;
 use liquid_core::{
     ActionId, Actor, Applied, AreaId, BlockId, BlockKind, Cell, ChartSource, ChartValue, Created,
     Error, FieldId, FieldKind, Found, Left, LineSetup, LineStyle, Mutation, Origin, PageId, Place,
-    Purge, Request, SectionEdit, SourceKind, Template, Used,
+    Purge, Request, SectionEdit, SourceKind, Template, Used, ViewId,
 };
 
 use crate::common::*;
+use crate::kinds;
 
 fn shown(w: &mut Workspace, table: &liquid_core::BlockId) -> Vec<Vec<(FieldId, Cell)>> {
     let rows = w.rows(table, &all()).unwrap().rows;
@@ -210,6 +211,111 @@ fn restoring_a_page_keeps_who_reads_its_charts() {
     assert_eq!(texts(&mut w, &trip), [["Chart"]]);
     let read = w.chart(&trip, &total).unwrap().unwrap();
     assert_eq!(read.used_by, [Used::Table(costs)]);
+}
+
+struct Returned {
+    w: Workspace,
+    trip: PageId,
+    view: ViewId,
+    before: ActionId,
+}
+
+fn a_view_that_waited_for_its_table() -> Returned {
+    let (mut w, area, trip) = private_page("Trip");
+    let table = Mutation::CreateTable {
+        id: None,
+        area,
+        name: "Costs".into(),
+    };
+    let made = apply(&mut w, table).unwrap();
+    let Some(Created::Table(costs)) = made.created else {
+        panic!("a Table")
+    };
+    let show = Mutation::AddTableView {
+        page: trip.clone(),
+        after: None,
+        table: costs,
+        title: String::new(),
+        tabs: Vec::new(),
+    };
+    let shown = apply(&mut w, show).unwrap();
+    let gone = w.revert(&owner(), from_ref(&made.action)).unwrap();
+    let left = w.restore(&owner(), &trip, &shown.action).unwrap().left;
+    assert_eq!((left.views, views_on(&mut w, &trip)), (1, 0));
+    w.revert(&owner(), from_ref(&gone.action)).unwrap();
+    let views = w.views(&trip, 0, usize::MAX).unwrap();
+    assert_eq!(views.len(), 1);
+    Returned {
+        w,
+        trip,
+        view: views[0].id.clone(),
+        before: made.action,
+    }
+}
+
+#[test]
+fn restoring_a_page_to_before_a_view_takes_out_one_that_waited_for_its_table() {
+    let Returned {
+        mut w,
+        trip,
+        before,
+        ..
+    } = a_view_that_waited_for_its_table();
+    w.restore(&owner(), &trip, &before).unwrap();
+    assert_eq!(views_on(&mut w, &trip), 0);
+    w.undo(&owner()).unwrap().unwrap();
+    assert_eq!(views_on(&mut w, &trip), 1);
+}
+
+#[test]
+fn a_removed_view_that_once_waited_for_its_table_stays_removed() {
+    let Returned {
+        mut w, trip, view, ..
+    } = a_view_that_waited_for_its_table();
+    let remove = Mutation::RemoveView {
+        page: trip.clone(),
+        view,
+    };
+    apply(&mut w, remove).unwrap();
+    section(&mut w, &trip, None, "Pack");
+    w.undo(&owner()).unwrap().unwrap();
+    assert_eq!(views_on(&mut w, &trip), 0);
+    w.undo(&owner()).unwrap().unwrap();
+    assert_eq!(views_on(&mut w, &trip), 1);
+}
+
+#[test]
+fn a_section_that_came_back_keeps_its_words_when_the_table_above_it_goes_again() {
+    let (mut w, area, trip) = private_page("Trip");
+    let note = ViewId::parse(&"f".repeat(32)).unwrap();
+    let write = Mutation::AddSection {
+        page: trip.clone(),
+        after: None,
+        text: "Pack".into(),
+        id: Some(note.clone()),
+    };
+    let written = apply(&mut w, write).unwrap().action;
+    let costs = table_in_area(&mut w, &area, "Costs");
+    let made = w.history(None, 1).unwrap()[0].id.clone();
+    let removed = w.revert(&owner(), &[written]).unwrap();
+    let show = Mutation::AddTableView {
+        page: trip.clone(),
+        after: None,
+        table: costs,
+        title: String::new(),
+        tabs: Vec::new(),
+    };
+    apply(&mut w, show).unwrap();
+    let (_, upper) = section(&mut w, &trip, None, "Shirts");
+    w.revert(&owner(), &[made]).unwrap();
+    let back = w.undo(&owner()).unwrap().unwrap();
+    w.revert(&owner(), &[removed.action]).unwrap();
+    assert_eq!(kinds(&mut w, &trip)[1], BlockKind::Database);
+    w.revert(&owner(), &[back.action]).unwrap();
+    let views = w.views(&trip, 0, usize::MAX).unwrap();
+    let ids: Vec<_> = views.into_iter().map(|view| view.id).collect();
+    assert_eq!(ids, [upper, note]);
+    assert_eq!(texts(&mut w, &trip), [["Shirts"], ["Pack"]]);
 }
 
 #[test]

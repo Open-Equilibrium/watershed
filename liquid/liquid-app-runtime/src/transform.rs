@@ -1,4 +1,4 @@
-use crate::{AppError, css, error::build as build_error, names};
+use crate::{AppError, AppSource, css, error::build as build_error, is_asset, names};
 use oxc_allocator::Allocator;
 use oxc_codegen::{Codegen, CodegenOptions};
 use oxc_diagnostics::Diagnostic;
@@ -89,18 +89,20 @@ fn sdk_exports() -> &'static BTreeSet<String> {
     })
 }
 
+fn named(path: &str) -> Built {
+    Built {
+        code: format!("export default {};", serde_json::json!(path)),
+        ..Built::default()
+    }
+}
+
 pub fn build(path: &str, source: &str) -> Result<Built, AppError> {
     if path.ends_with(".css") {
         return Ok(Built::default());
     }
     if css::is_asset(path) {
-        css::check_asset(path, source)
-            .map_err(|message| build_error(format!("{path}: {message}")))?;
-        let code = format!("export default {};", serde_json::json!(path));
-        return Ok(Built {
-            code,
-            ..Built::default()
-        });
+        css::parse_svg(source).map_err(|message| build_error(format!("{path}: {message}")))?;
+        return Ok(named(path));
     }
     let fail = |offset: u32, message: &str| -> Result<Built, AppError> {
         Err(error_at(path, source, offset as usize, message))
@@ -203,23 +205,36 @@ pub fn build(path: &str, source: &str) -> Result<Built, AppError> {
 }
 
 pub fn link(
-    files: &BTreeMap<String, String>,
+    app: &AppSource,
     mut build: impl FnMut(&str, &str) -> Result<Rc<Built>, AppError>,
 ) -> Result<Modules, AppError> {
     let mut modules = Modules::new();
-    for (name, source) in files {
+    for name in app.texts.keys().chain(app.assets.keys()) {
         if !is_app_file(name) {
             let message = format!(
                 "{name}: Apps hold .ts, .tsx, .js, .css, .png, .jpg, .gif, .webp, .svg, .woff2, .woff, .ttf and .otf files at relative paths"
             );
             return Err(build_error(message));
         }
+    }
+    for (name, source) in &app.texts {
+        if is_asset(name) {
+            return Err(build_error(format!(
+                "{name}: a picture or font is a file, not text; add it with liq app draft write <app> {name} --file <file>"
+            )));
+        }
         modules.insert(name.clone(), build(name, source)?);
     }
+    if let Some(name) = app.assets.keys().find(|name| !is_asset(name)) {
+        let message = format!("{name}: only a picture or font is kept as a file");
+        return Err(build_error(message));
+    }
+    let assets = app.assets.keys();
+    modules.extend(assets.map(|name| (name.clone(), Rc::new(named(name)))));
     for (name, built) in &modules {
         for import in &built.imports {
             let specifier = &import.name;
-            let fail = |message: &str| Err(error_at(name, &files[name], import.at, message));
+            let fail = |message: &str| Err(error_at(name, &app.texts[name], import.at, message));
             let file = resolve(|file| modules.contains_key(file), name, specifier);
             if import.bound && file.as_ref().is_some_and(|file| file.ends_with(".css")) {
                 return fail(

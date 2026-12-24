@@ -11,7 +11,6 @@ pub const MAX_ATTACHMENT: u64 = 5 << 30;
 pub const PART: usize = 1 << 20;
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(transparent)]
 pub struct AttachmentId(String);
 
 impl AttachmentId {

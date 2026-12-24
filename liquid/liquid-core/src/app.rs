@@ -2,12 +2,13 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::PathBuf;
 
 use automerge::transaction::Transactable;
-use automerge::{AutoCommit, ObjId, ObjType, ROOT, ReadDoc, ValueRef};
-use liquid_app_runtime::{AppError, AppWorker, Confinement, LoadReport};
+use automerge::{AutoCommit, ObjId, ObjType, ROOT, ReadDoc};
+use liquid_app_runtime::{AppError, AppSource, AppWorker, Confinement, LoadReport};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::app_draft::{AppDraft, AppVersion, connect};
+use crate::app_files::{AppFiles, put_files, read_files};
 use crate::model::{self, APP, APPS, AREA, NAME, PAGE, SORT, TABLES, TITLE, VIEWS};
 use crate::order::Order;
 use crate::root_map;
@@ -18,17 +19,14 @@ use crate::{
     MAX_FIELDS, Origin, PageId, Permission, View, ViewId,
 };
 
-pub use liquid_channel::MAX_APP_BYTES;
-
 pub(crate) const ENTRY: &str = "entry";
-pub(crate) const FILES: &str = "files";
 pub(crate) const CONNECTIONS: &str = "connections";
 pub(crate) const OWNING_APP: &str = "app";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AppBlock {
     pub entry: String,
-    pub files: BTreeMap<String, String>,
+    pub files: AppFiles,
     pub connections: BTreeMap<String, BlockId>,
 }
 
@@ -72,10 +70,10 @@ impl AppRuntime {
     pub(crate) fn load(
         &self,
         entry: &str,
-        files: BTreeMap<String, String>,
+        app: AppSource,
     ) -> Result<(AppWorker, LoadReport), Error> {
         let mut worker = AppWorker::spawn(&self.program, self.confinement).map_err(app_error)?;
-        let report = worker.load(entry, files).map_err(app_error)?;
+        let report = worker.load(entry, app).map_err(app_error)?;
         Ok((worker, report))
     }
 }
@@ -91,16 +89,14 @@ impl Hosted {
         runtime: impl FnOnce() -> Result<AppRuntime, Error>,
         app: &AppBlock,
     ) -> Result<Self, Error> {
+        let source = app.files.source();
         let (worker, report) = match cached {
-            Some(hosted) if hosted.worker.loads(&app.entry, &app.files) => return Ok(hosted),
+            Some(hosted) if hosted.worker.loads(&app.entry, &source) => return Ok(hosted),
             Some(mut hosted) => {
-                let report = hosted
-                    .worker
-                    .load(&app.entry, app.files.clone())
-                    .map_err(app_error)?;
+                let report = hosted.worker.load(&app.entry, source).map_err(app_error)?;
                 (hosted.worker, report)
             }
-            None => runtime()?.load(&app.entry, app.files.clone())?,
+            None => runtime()?.load(&app.entry, source)?,
         };
         Ok(Self {
             worker,
@@ -247,21 +243,11 @@ pub(crate) fn app_error(error: AppError) -> Error {
     Error::App(error.message().to_owned())
 }
 
-pub(crate) fn check_files(entry: &str, files: &BTreeMap<String, String>) -> Result<(), Error> {
-    if !files.contains_key(entry) {
+pub(crate) fn check_files(entry: &str, files: &AppFiles) -> Result<(), Error> {
+    if !files.texts.contains_key(entry) {
         return Err(Error::App(format!("the App has no entry file {entry}")));
     }
-    check_size(files)
-}
-
-pub(crate) fn check_size(files: &BTreeMap<String, String>) -> Result<(), Error> {
-    if files.values().map(String::len).sum::<usize>() > MAX_APP_BYTES {
-        return Err(Error::Limit(Limit {
-            name: "MAX_APP_BYTES",
-            value: MAX_APP_BYTES,
-        }));
-    }
-    Ok(())
+    files.check()
 }
 
 pub(crate) fn validate_args(declared: &[DeclaredField], value: &Value) -> Result<(), Error> {
@@ -302,48 +288,6 @@ pub(crate) fn validate_args(declared: &[DeclaredField], value: &Value) -> Result
         }
     }
     Ok(())
-}
-
-pub(crate) fn put_files(
-    doc: &mut AutoCommit,
-    app: &ObjId,
-    files: &BTreeMap<String, String>,
-) -> Result<(), Error> {
-    let map = match model::child(doc, app, FILES) {
-        Some(map) => map,
-        None => doc.put_object(app, FILES, ObjType::Map)?,
-    };
-    let stored: Vec<String> = doc
-        .map_range(&map, ..)
-        .filter(|item| !files.contains_key::<str>(item.key.as_ref()))
-        .map(|item| item.key.to_string())
-        .collect();
-    for path in stored {
-        doc.delete(&map, path.as_str())?;
-    }
-    for (path, text) in files {
-        match model::child(doc, &map, path) {
-            Some(file) => doc.update_text(&file, text)?,
-            None => {
-                let file = doc.put_object(&map, path.as_str(), ObjType::Text)?;
-                doc.splice_text(&file, 0, 0, text)?;
-            }
-        }
-    }
-    Ok(())
-}
-
-pub(crate) fn read_files(doc: &AutoCommit, app: &ObjId) -> Result<BTreeMap<String, String>, Error> {
-    let Some(map) = model::child(doc, app, FILES) else {
-        return Ok(BTreeMap::new());
-    };
-    let mut files = BTreeMap::new();
-    for item in doc.map_range(&map, ..) {
-        if let ValueRef::Object(ObjType::Text) = item.value {
-            files.insert(item.key.to_string(), doc.text(item.id())?);
-        }
-    }
-    Ok(files)
 }
 
 pub(crate) fn put_connections(
@@ -602,12 +546,8 @@ impl<S: Store> Workspace<S> {
         outcome
     }
 
-    pub(crate) fn open_app(
-        &self,
-        entry: &str,
-        files: BTreeMap<String, String>,
-    ) -> Result<Declaration, Error> {
-        let (_, report) = self.app_runtime()?.load(entry, files)?;
+    pub(crate) fn open_app(&self, entry: &str, files: &AppFiles) -> Result<Declaration, Error> {
+        let (_, report) = self.app_runtime()?.load(entry, files.source())?;
         Declaration::read(report.declaration)
     }
 
@@ -659,7 +599,7 @@ impl<S: Store> Workspace<S> {
     pub(crate) fn new_app_document(
         &self,
         entry: &str,
-        files: &BTreeMap<String, String>,
+        files: &AppFiles,
     ) -> Result<AutoCommit, Error> {
         let mut doc = root_map::document(root_map::APP, &self.device);
         doc.put(ROOT, ENTRY, entry)?;
@@ -693,10 +633,14 @@ impl<S: Store> Workspace<S> {
         entry: &str,
         files: &BTreeMap<String, String>,
     ) -> Result<Written, Error> {
+        let files = &AppFiles {
+            texts: files.clone(),
+            ..AppFiles::default()
+        };
         check_files(entry, files)?;
         let area = self.area_of(page)?;
         let template = self.template_of(page)?;
-        let declaration = self.open_app(entry, files.clone())?;
+        let declaration = self.open_app(entry, files)?;
         let app = BlockId::new()?;
         let mut doc = self.new_app_document(entry, files)?;
         doc.put(ROOT, AREA, area.as_str())?;
