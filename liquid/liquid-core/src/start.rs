@@ -4,17 +4,18 @@ use serde::{Deserialize, Serialize};
 
 use crate::agent::OTHER_AGENTS;
 use crate::assign::{MAX_NAME, agent_field, fingerprint, known, on_one_line};
-use crate::automation::{Assigned, Told, encode};
+use crate::automation::{Assigned, Course, Given, Told, encode};
 use crate::skipped_step::{SkipReason, StepKind};
 use crate::store::{KeptKind, Store, Write};
 use crate::told_name::quoted;
 use crate::{
-    ActionId, AgentProfileId, Assign, Assignee, Automation, AutomationId, BlockId, Broken, Cell,
-    Changed, ChosenPairing, CommentId, Document, Error, PageId, Permission, Ran, RoleId, RowId,
-    Worker, Workspace,
+    ActionId, Actor, AgentProfileId, Assign, Assignee, Automation, AutomationId, BlockId, Broken,
+    Cell, Changed, ChosenPairing, CommentId, Document, Error, FieldId, PageId, Permission, Ran,
+    RoleId, RowId, Worker, Workspace,
 };
 
 const THREAD: &str = "thread row ";
+const HELD_BACK: &str = "A row from outside is held back. Let it through before you move it.";
 const MAX_REASON: usize = 500;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -50,6 +51,7 @@ pub struct Start {
     pub over: Option<String>,
     pub held: bool,
     pub state: StartState,
+    pub outside: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -82,6 +84,20 @@ pub(crate) struct ForRow {
     table: BlockId,
     row: RowId,
     cause: Option<ActionId>,
+    #[serde(default)]
+    run: Option<ActionId>,
+    #[serde(default)]
+    from: usize,
+    #[serde(default)]
+    waited: Option<String>,
+    #[serde(default)]
+    question: u64,
+    #[serde(default)]
+    open: Vec<FieldId>,
+    #[serde(default)]
+    filled: Vec<FieldId>,
+    #[serde(default)]
+    outside: bool,
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -127,6 +143,10 @@ impl Kept {
             What::Row(row) => Some(row),
             What::Comment { .. } => None,
         }
+    }
+
+    fn outside(&self) -> bool {
+        self.row().is_some_and(|row| row.outside)
     }
 
     fn worker(&self) -> Result<Worker, Error> {
@@ -182,7 +202,7 @@ fn thread_key(host: &str, thread: &str) -> String {
     format!("{THREAD}{}", crate::agent_grant::key(host, thread))
 }
 
-fn interrupted(error: &Error) -> bool {
+pub(crate) fn interrupted(error: &Error) -> bool {
     matches!(
         error,
         Error::Storage(_) | Error::Document(_) | Error::Random
@@ -220,6 +240,7 @@ impl<S: Store> Workspace<S> {
     pub fn starts(&mut self) -> Result<Vec<Start>, Error> {
         let mut found = Vec::new();
         for kept in self.kept_starts()? {
+            let outside = kept.outside();
             let over = kept.link.filter(|_| kept.thread.is_some());
             let held = match &over {
                 Some(link) => self.holds(&kept.to.host, link)?,
@@ -249,19 +270,18 @@ impl<S: Store> Workspace<S> {
                 over,
                 held,
                 state: kept.state,
+                outside,
             });
         }
         Ok(found)
     }
 
-    pub(crate) fn ask_start(
+    pub(crate) fn start_write(
         &mut self,
         automation: &Automation,
-        table: &BlockId,
-        row: &RowId,
-        cause: Option<ActionId>,
-        test: bool,
-    ) -> Result<(), Error> {
+        (table, row): (&BlockId, &RowId),
+        course: &Course,
+    ) -> Result<Write, Error> {
         let assign = automation.setup.assigns().ok_or(Error::NotFound)?;
         if assign.task.trim().is_empty() {
             return Err(Error::Refused(
@@ -302,13 +322,20 @@ impl<S: Store> Workspace<S> {
                 role: automation.role.clone(),
                 name: automation.setup.name.clone(),
                 setup,
-                test,
+                test: course.test,
                 table: table.clone(),
                 row: row.clone(),
-                cause,
+                cause: course.cause.clone(),
+                run: course.run.clone(),
+                from: course.from,
+                waited: course.id.clone(),
+                question: course.question,
+                open: course.open.clone(),
+                filled: course.filled.clone(),
+                outside: self.outside_state(table, row)?.is_some() && !automation.setup.outside,
             })),
         };
-        self.store.migrate(&[kept.write()?])
+        kept.write()
     }
 
     pub fn confirm_starts(
@@ -323,12 +350,59 @@ impl<S: Store> Workspace<S> {
             }
             if declined.contains(&kept.id) {
                 writes.push(kept.given_up()?);
-            } else if confirmed.contains(&kept.id) {
+            } else if confirmed.contains(&kept.id) && !kept.outside() {
                 kept.state = StartState::Ready;
                 writes.push(kept.write()?);
             }
         }
         self.store.migrate(&writes)
+    }
+
+    pub(crate) fn stopped_starts(
+        &mut self,
+        stops: impl Fn(Option<&String>, Option<&ActionId>) -> bool,
+    ) -> Result<Vec<Write>, Error> {
+        let mut stopped = self.kept_starts()?;
+        stopped.retain(|kept| {
+            let stops = |row: &ForRow| stops(row.waited.as_ref(), row.run.as_ref());
+            kept.state != StartState::Canceled && kept.row().is_some_and(stops)
+        });
+        stopped.into_iter().map(Kept::given_up).collect()
+    }
+
+    pub(crate) fn starts_of(
+        &mut self,
+        automation: &AutomationId,
+        table: &BlockId,
+        row: Option<&RowId>,
+    ) -> Result<Vec<(RowId, bool)>, Error> {
+        let kept = self.kept_starts()?.into_iter();
+        Ok(kept
+            .filter(|kept| kept.state != StartState::Canceled)
+            .filter_map(|kept| {
+                Some((
+                    matches!(kept.state, StartState::Refused(_)),
+                    kept.row()?.clone(),
+                ))
+            })
+            .filter(|(_, of)| {
+                of.automation == *automation
+                    && of.table == *table
+                    && row.is_none_or(|row| of.row == *row)
+            })
+            .map(|(refused, of)| (of.row, refused && of.waited.is_none()))
+            .collect())
+    }
+
+    pub fn start_outside(&mut self, actor: &Actor, id: &str) -> Result<bool, Error> {
+        self.permit(actor)?;
+        self.advance(id, |kept| {
+            let waits = kept.outside() && kept.state == StartState::Asked;
+            if waits {
+                kept.state = StartState::Ready;
+            }
+            waits
+        })
     }
 
     fn other_pairing(&mut self, kept: &Kept, over: Option<&str>) -> Result<bool, Error> {
@@ -423,12 +497,23 @@ impl<S: Store> Workspace<S> {
     }
 
     fn unfit(&mut self, automation: &Automation, kept: &ForRow) -> Result<Option<String>, Error> {
+        if self.withheld(&kept.table, &kept.row)? {
+            return Ok(Some("its row is held back".into()));
+        }
         if let Some(broken) = known(self.broken(automation))?.flatten() {
             return Ok(Some(self.broken_text(&broken)?));
         }
-        Ok(match known(self.meets(&automation.setup, &kept.row))? {
+        let mut setup = automation.setup.clone();
+        let index = known(self.table_index(&kept.table))?.map(|(_, index)| index);
+        let marks = index.and_then(|index| index.marks(&kept.row));
+        let filled = |field: &FieldId| {
+            let mark = marks.and_then(|marks| marks.get(field.as_str()));
+            mark.is_some_and(|mark| !mark.open() && mark.automation == kept.automation)
+        };
+        let own = |field: &FieldId| kept.test || kept.filled.contains(field) && filled(field);
+        setup.conditions.retain(|condition| !own(&condition.field));
+        Ok(match known(self.meets(&setup, &kept.row))? {
             Some(true) => None,
-            Some(false) if kept.test && self.has_row(kept)? => None,
             _ => Some("the row no longer meets the conditions".to_owned()),
         })
     }
@@ -442,7 +527,7 @@ impl<S: Store> Workspace<S> {
     ) -> Result<(String, String), Error> {
         let (table, row) = (&kept.table, &kept.row);
         let (at, step) = automation.setup.assign_step().ok_or(Error::NotFound)?;
-        self.rehearse(automation, table, row, at, |this| {
+        self.rehearse(automation, table, row, kept.from..at, |this| {
             if let Some(reason) = this.unmet(table, row, &step.only_if)? {
                 let fields = this.fields_of(table)?;
                 let what = this.step_text(&fields, &StepKind::of(&step.act))?;
@@ -471,11 +556,6 @@ impl<S: Store> Workspace<S> {
             )),
             Err(error) => Err(error),
         }
-    }
-
-    fn has_row(&mut self, kept: &ForRow) -> Result<bool, Error> {
-        let index = known(self.database_index(&kept.table))?;
-        Ok(index.is_some_and(|(_, index)| index.cells(&kept.row).is_some()))
     }
 
     fn worker_of(&mut self, kept: &ForRow) -> Result<Option<Worker>, Error> {
@@ -638,7 +718,18 @@ impl<S: Store> Workspace<S> {
                     worker: worker.clone(),
                 };
                 self.pending = kept.settled(&worker)?;
-                self.run_steps(automation, &row.row, row.cause.clone(), Some(&assigned))
+                let course = Course {
+                    id: row.waited.clone(),
+                    question: row.question,
+                    open: row.open.clone(),
+                    filled: row.filled.clone(),
+                    run: row.run.clone(),
+                    from: row.from,
+                    cause: row.cause.clone(),
+                    test: row.test,
+                    ..Course::default()
+                };
+                self.run_steps(automation, &row.row, &course, Given::Worker(&assigned))
             }
             Err(reason) => Ran {
                 automation: row.automation.clone(),
@@ -680,12 +771,10 @@ impl<S: Store> Workspace<S> {
         stopped: Option<(&Automation, &Broken)>,
     ) -> Result<Vec<Changed>, Error> {
         self.pending = kept.settled(worker)?;
-        match self.write_worker(row, worker, stopped) {
-            Ok(()) => {
-                let mut changed = vec![Changed::Table(row.table.clone())];
-                changed.extend(stopped.map(|_| Changed::Automations));
-                Ok(changed)
-            }
+        let mut changed = vec![Changed::Table(row.table.clone())];
+        changed.extend(stopped.map(|_| Changed::Automations));
+        match self.write_worker(row, worker, stopped, &mut changed) {
+            Ok(()) => Ok(changed),
             Err(error) => {
                 self.rollback();
                 if interrupted(&error) {
@@ -702,6 +791,7 @@ impl<S: Store> Workspace<S> {
         kept: &ForRow,
         worker: &Worker,
         stopped: Option<(&Automation, &Broken)>,
+        changed: &mut Vec<Changed>,
     ) -> Result<(), Error> {
         let database = self.database(&kept.table)?.ok_or(Error::NotFound)?;
         let field = agent_field(&database).ok_or(Error::NotFound)?;
@@ -715,13 +805,18 @@ impl<S: Store> Workspace<S> {
             }
             None => Told::default(),
         };
+        let told = Told {
+            cause: kept.cause.clone(),
+            run: kept.run.clone(),
+            ..told
+        };
         self.record_run(
             &kept.automation,
             Permission::Role(kept.role.clone()),
-            kept.cause.clone(),
             touched,
             Vec::new(),
             told,
+            changed,
         )?;
         Ok(())
     }
@@ -774,6 +869,11 @@ impl<S: Store> Workspace<S> {
         rows: &[RowId],
         apart: bool,
     ) -> Result<(), Error> {
+        for row in rows {
+            if self.withheld(table, row)? {
+                return Err(Error::Refused(HELD_BACK.into()));
+            }
+        }
         let moving: HashSet<&RowId> = rows.iter().collect();
         for kept in self.kept_starts()? {
             let waits = matches!(
@@ -805,11 +905,25 @@ impl<S: Store> Workspace<S> {
         table: &BlockId,
         removed: bool,
     ) -> Result<Vec<Write>, Error> {
-        let rows: Vec<RowId> = match known(self.database_index(table))? {
-            Some((_, index)) if !removed => index.rows.iter().map(|row| row.id.clone()).collect(),
-            _ => Vec::new(),
+        let rows: HashSet<RowId> = match known(self.database_index(table))? {
+            Some((_, index)) if !removed => {
+                let rows = index.rows.iter();
+                rows.map(|row| row.id.clone()).collect()
+            }
+            _ => HashSet::new(),
         };
         let mut forgotten = Vec::new();
+        let prefix = format!("{table} ");
+        for (id, _) in self.store.kept_under(KeptKind::Run, &prefix)? {
+            let row = id[prefix.len()..].split(' ').next();
+            if row.is_none_or(|row| !rows.contains(&RowId::stored(row))) {
+                forgotten.push(Write::Keep {
+                    kind: KeptKind::Run,
+                    id,
+                    value: None,
+                });
+            }
+        }
         for kind in [KeptKind::Start, KeptKind::Assigned] {
             for (id, value) in self.store.kept_under(kind, "")? {
                 let Some((home, row)) = id.split_once(' ') else {

@@ -110,6 +110,10 @@ impl Indexed {
             page: self.written,
             kept_page: None,
             comments: 0,
+            marks: (self.marks.iter())
+                .map(|(field, mark)| (FieldId::stored(field), mark.clone()))
+                .collect(),
+            outside: self.outside,
         }
     }
 

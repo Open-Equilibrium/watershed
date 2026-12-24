@@ -10,7 +10,58 @@ import 'media.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
+
+class BridgeAiMark {
+  final String id;
+  final String field;
+  final PlatformInt64 at;
+  final String automation;
+  final BridgeMarkState state;
+  final String? computer;
+  final bool here;
+  final List<BridgeChance> chances;
+  final int? unsure;
+
+  const BridgeAiMark({
+    required this.id,
+    required this.field,
+    required this.at,
+    required this.automation,
+    required this.state,
+    this.computer,
+    this.here = false,
+    required this.chances,
+    this.unsure,
+  });
+
+  @override
+  int get hashCode =>
+      id.hashCode ^
+      field.hashCode ^
+      at.hashCode ^
+      automation.hashCode ^
+      state.hashCode ^
+      computer.hashCode ^
+      here.hashCode ^
+      chances.hashCode ^
+      unsure.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeAiMark &&
+          runtimeType == other.runtimeType &&
+          id == other.id &&
+          field == other.field &&
+          at == other.at &&
+          automation == other.automation &&
+          state == other.state &&
+          computer == other.computer &&
+          here == other.here &&
+          chances == other.chances &&
+          unsure == other.unsure;
+}
 
 class BridgeCell {
   final BridgeCellKind kind;
@@ -75,6 +126,30 @@ enum BridgeCellKind {
   options,
   agent,
   id,
+}
+
+class BridgeChance {
+  final String? option;
+  final bool checked;
+  final int percent;
+
+  const BridgeChance({
+    this.option,
+    required this.checked,
+    required this.percent,
+  });
+
+  @override
+  int get hashCode => option.hashCode ^ checked.hashCode ^ percent.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeChance &&
+          runtimeType == other.runtimeType &&
+          option == other.option &&
+          checked == other.checked &&
+          percent == other.percent;
 }
 
 class BridgeComputed {
@@ -406,6 +481,8 @@ class BridgeLinkedRow {
           moved == other.moved;
 }
 
+enum BridgeMarkState { filled, unsure, waits }
+
 enum BridgeMatch {
   empty,
   notEmpty,
@@ -478,6 +555,8 @@ class BridgeOption {
           color == other.color;
 }
 
+enum BridgeOutside { unchecked, held, unfit, passed, letThrough }
+
 class BridgeRegroup {
   final String field;
   final BridgeCell value;
@@ -502,6 +581,8 @@ class BridgeRow {
   final String id;
   final List<BridgeFieldCell> cells;
   final List<BridgeComputed> computed;
+  final List<BridgeAiMark> marks;
+  final BridgeOutside? outside;
   final bool page;
   final PlatformInt64 comments;
   final String? table;
@@ -510,6 +591,8 @@ class BridgeRow {
     required this.id,
     required this.cells,
     required this.computed,
+    this.marks = const [],
+    this.outside,
     this.page = false,
     this.comments = 0,
     this.table,
@@ -520,6 +603,8 @@ class BridgeRow {
       id.hashCode ^
       cells.hashCode ^
       computed.hashCode ^
+      marks.hashCode ^
+      outside.hashCode ^
       page.hashCode ^
       comments.hashCode ^
       table.hashCode;
@@ -532,6 +617,8 @@ class BridgeRow {
           id == other.id &&
           cells == other.cells &&
           computed == other.computed &&
+          marks == other.marks &&
+          outside == other.outside &&
           page == other.page &&
           comments == other.comments &&
           table == other.table;

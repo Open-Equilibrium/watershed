@@ -567,7 +567,7 @@ impl<S: Store> Workspace<S> {
         {
             return Ok(());
         }
-        let tried = self.write(mutation);
+        let tried = self.write(mutation, false);
         let tried = tried.and_then(|written| self.check_begun(permission, &written.touched));
         self.rollback();
         tried

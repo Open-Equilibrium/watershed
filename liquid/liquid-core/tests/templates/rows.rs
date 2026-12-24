@@ -162,6 +162,7 @@ fn a_step_that_makes_a_page_marks_the_rows_that_have_one() {
         trigger: Some(Trigger::RowAdded(b.epics.clone())),
         conditions: Vec::new(),
         steps: vec![step.into()],
+        outside: false,
     });
     created(&mut b.w, CreateAutomation { setup });
     let on = b.w.automations().unwrap()[0].id.clone();

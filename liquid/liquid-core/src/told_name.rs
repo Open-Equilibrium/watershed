@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 use crate::capability::CapabilityRef;
 use crate::revision::Known;
 use crate::role::Scope;
+use crate::skipped_step::listed;
 use crate::store::Store;
 use crate::{
     AreaId, AutomationId, BlockId, Error, FieldId, Filter, PageId, Permission, RoleId, RowId,
@@ -36,6 +37,11 @@ impl ToldName {
         let name = serde_json::to_string(self).unwrap_or_default();
         format!("{OPEN}{name}{CLOSE}")
     }
+}
+
+pub(crate) fn fields_later(table: &BlockId, fields: &[FieldId]) -> String {
+    let name = |field: &FieldId| ToldName::Field(table.clone(), field.clone()).later();
+    listed(fields.iter().map(name).collect())
 }
 
 pub fn quoted(name: &str) -> String {

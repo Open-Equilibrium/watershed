@@ -884,6 +884,7 @@ impl Walk {
             steps.push(step.into());
         }
         let setup = Box::new(AutomationSetup {
+            outside: false,
             name: "Begin".into(),
             trigger: Some(Trigger::RowAdded(table)),
             conditions: Vec::new(),
@@ -1104,6 +1105,7 @@ impl Walk {
             return None;
         }
         let setup = Box::new(AutomationSetup {
+            outside: false,
             name: "Run".into(),
             trigger: Some(Trigger::RowAdded(table)),
             conditions: Vec::new(),

@@ -9,6 +9,7 @@ import 'package:liquid/src/workspace/css/css_geometry.dart';
 import 'package:liquid/src/workspace/css/css_lines.dart';
 import 'package:liquid/src/workspace/css/css_ruby.dart';
 import 'package:liquid/src/workspace/css/css_scene.dart';
+import 'package:liquid/src/workspace/css/css_tree.dart';
 import 'package:liquid/src/workspace/css/css_shape.dart';
 
 import 'cases.dart';
@@ -31,17 +32,20 @@ List<Shown> shownOf(Scene scene, Map<String, Object?> tree) {
     for (final box in root.all)
       if (box.id != null) box.id!: box,
   };
+  final numbers = numbersOf(tree);
   final made = <Shown>[];
   void visit(Object? children) {
     final nodes = [
       for (final child in children as List? ?? const [])
-        if (child case {'id': int(), 'type': final String type}
-            when type != 'br' && !type.startsWith(':'))
+        if (child case {'type': final String type}
+            when numbers.containsKey(child) &&
+                type != 'br' &&
+                !type.startsWith(':'))
           child as Map<String, Object?>,
-    ]..sort((one, other) => (one['id']! as int) - (other['id']! as int));
+    ]..sort((one, other) => numbers[one]! - numbers[other]!);
     for (final node in nodes) {
       final tag = node['type']! as String;
-      made.add((tag: tag, box: boxes[node['id']]));
+      made.add((tag: tag, box: boxes[numbers[node]]));
       if (const {'svg', 'select', 'img'}.contains(tag)) continue;
       if (!_writes(node['props'])) visit(node['children']);
     }
@@ -116,7 +120,7 @@ final class _Words(final Rect Function(Box box, [Rect? inner]) bounds) {
 
   void read(Box text, TextShaper shaper) {
     final pieces = text.drawn;
-    final parts = text.lines!.parts.whereType<TextPart>();
+    final parts = text.lines!.placed.whereType<TextPart>();
     final count = text.pieces!.length;
     final order = [
       for (var at = 0; at < count; at++) ...[
@@ -162,13 +166,13 @@ final class _Words(final Rect Function(Box box, [Rect? inner]) bounds) {
     final block = text.parent!;
     if (block.tag != baseTag && !block.style.reads) return rect;
     final row = [
-      for (final part in text.lines!.parts)
+      for (final part in text.lines!.placed)
         if (part is TextPart &&
             part.rect.top < rect.bottom &&
             part.rect.bottom > rect.top)
           part.rect,
     ];
-    final far = text.lines!.parts.first.stood == null
+    final far = text.lines!.placed.first.stood == null
         ? text.size.width
         : text.size.height;
     return .fromLTRB(

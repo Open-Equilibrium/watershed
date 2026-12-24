@@ -16,7 +16,7 @@ pub type MeasureFn = extern "C" fn(u32, f32, f32, f32, f32, f32, *const f32, i32
 
 pub struct Handle(RefCell<LayoutTree>);
 
-const ANSWER: usize = 4;
+const ANSWER: usize = 5;
 const BAND: usize = 3;
 const FLOATED: usize = 4;
 const LONGEST: f32 = 1e6;
@@ -79,6 +79,7 @@ fn answered(measure: MeasureFn, node: usize, asked: Asked) -> Measured {
         width: sizes[0],
         height: sizes[1],
         reach: sizes[3],
+        deep: sizes[4],
         baseline: (sizes[2] >= 0.0).then_some(sizes[2]),
         floats: floats.as_chunks().0.iter().map(floated).collect(),
     }

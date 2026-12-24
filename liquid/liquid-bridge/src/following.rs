@@ -7,7 +7,7 @@ use liquid_core::{AppCall, BlockId, Changed, Document, Permission};
 use serde_json::Value;
 
 use crate::api::replica::LiquidWorkspace;
-use crate::api::workspace::{BridgeChange, BridgeResource};
+use crate::api::workspace::{BridgeChange, BridgeResource, BridgeResourceKind};
 use crate::app_view::{self, ViewMsg, ViewThread};
 use crate::given::given;
 use crate::state::Inner;
@@ -107,6 +107,10 @@ impl LiquidWorkspace {
 }
 
 impl Inner {
+    pub(crate) fn notify_all_of(&mut self, kind: BridgeResourceKind) {
+        self.subscriptions.notify(BridgeResource::all_of(kind));
+    }
+
     fn with_shown(&mut self, changed: &[Changed]) -> Vec<Changed> {
         let heard = self.subscriptions.heard();
         let mut all = changed.to_vec();

@@ -69,6 +69,7 @@ class CssViewState()
     scene: scene,
     app: widget.app,
     fresh: elements.fresh,
+    now: (box) => input.now(box),
   );
   bool get loading => _assets.loading;
   late final _scrolls = CssScroll(
@@ -103,11 +104,11 @@ class CssViewState()
   });
   Json? _tree;
   Json _state = const {};
+  Object get _held => _state['containers'] ?? const <String, Object?>{};
   int _measured = 0;
   var _settling = false;
   var _steadied = Duration.zero;
   Json _around = const {};
-  Json _containers = const {};
   var _passes = 0;
   double _width = 0;
   double _window = 0;
@@ -260,17 +261,18 @@ class CssViewState()
     if (css['turn'] == null && _shown) return _reopened();
     if (css['turn'] == _asked) _awaiting = false;
     _framing = false;
-    if (_restyleAgain && !_awaiting) _restyle();
     if (!_shown) {
-      if (css['turn'] == null) return;
+      if (css['turn'] == null) return _waited();
       _shown = true;
     }
     _assets.declare(css['fonts']! as List);
     final version = number(css['version']).toInt();
     if (version != _events.version) _passes = 0;
     _events.version = version;
+    _state = css;
     scene.update(tree);
     input.rebind();
+    _waited();
     elements.track();
     for (final box in scene.canvases) {
       _pendingFrames.add(box.canvas!);
@@ -278,6 +280,10 @@ class CssViewState()
     _accept(css);
     _look();
     if (mounted) setState(() {});
+  }
+
+  void _waited() {
+    if (_restyleAgain && !_awaiting) _restyle();
   }
 
   double _visibleHeight() {
@@ -315,18 +321,17 @@ class CssViewState()
     _awaiting = false;
     _framing = false;
     _beating = false;
-    _measured = 0;
+    _measured = _passes = 0;
     _notices.clear();
     _timers.clear();
     elements.reset();
     _draws.clear();
     _files.release();
     _events.release();
-    _restyle(fresh: true);
+    _restyle();
   }
 
   void _accept(Json css) {
-    _state = css;
     _timers.want((css['timers'] as List?) ?? const []);
     _events.heard(css);
     unawaited(_files.read(css['read']));
@@ -366,16 +371,17 @@ class CssViewState()
   }
 
   void _contain() {
-    if (_passes >= _mostPasses) return;
+    if (_awaiting || _passes >= _mostPasses) return;
     final sizes = {
       for (final box in scene.containers)
-        '${box.id}': [
-          for (final side in [box.contentRect.width, box.contentRect.height])
-            tidy(side / box.style.zoom),
-        ],
+        if (box.id case final id?)
+          '$id': [
+            for (final side in [box.contentRect.width, box.contentRect.height])
+              tidy(side / box.style.zoom),
+          ],
     };
-    if (same(sizes, _containers)) return;
-    _containers = sizes;
+    if (same(sizes, _held)) return;
+    _state = {..._state, 'containers': sizes};
     _passes++;
     _restyle();
   }
@@ -385,7 +391,7 @@ class CssViewState()
     widget.app.send(0, {...message, ...widget.app.done});
   }
 
-  void _restyle({bool fresh = false}) {
+  void _restyle() {
     if (_awaiting) {
       _restyleAgain = true;
       return;
@@ -399,11 +405,11 @@ class CssViewState()
       'version': _tree == null ? 0 : _css['version'],
       'around': {
         ..._around,
-        'containers': _containers,
+        'containers': _shown ? _held : const {},
         'width': _width,
         'ratio': scene.ink.ratio,
         'height': scene.view = _height = _visibleHeight(),
-        if (!fresh) ...input.states,
+        if (_shown) ...input.states,
       },
     });
   }
@@ -513,7 +519,7 @@ class CssViewState()
   void _framed(Json frame) {
     if (frame['css'] case final Json css) {
       admitState(css);
-      _accept(css);
+      _accept(_state = css);
     }
     if (frame['canvas'] == null) return;
     _framing = false;
@@ -548,11 +554,14 @@ class CssViewState()
         style: const TextStyle(),
         child: Zoomed(
           by: 1 / scene.scale,
-          child: SceneView(
-            scene: scene,
-            input: input,
-            guard: _guarded,
-            children: parts,
+          child: FocusTraversalGroup(
+            policy: OrderedTraversalPolicy(),
+            child: SceneView(
+              scene: scene,
+              input: input,
+              guard: _guarded,
+              children: parts,
+            ),
           ),
         ),
       );

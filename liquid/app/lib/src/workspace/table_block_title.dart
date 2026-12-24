@@ -172,7 +172,12 @@ extension _TableBlockTitle on _TableBlockState {
     },
   );
 
-  Widget _titleLine(BridgeDatabase? database) {
+  Widget _titleLine(BridgeDatabase? database) => LayoutBuilder(
+    builder: (context, constraints) =>
+        _titleRow(database, constraints.maxWidth),
+  );
+
+  Widget _titleRow(BridgeDatabase? database, double width) {
     final ws = context.ws;
     return MouseRegion(
       onEnter: (_) => _update(() => _hovered = true),
@@ -200,42 +205,46 @@ extension _TableBlockTitle on _TableBlockState {
             ),
             if (database != null) ...[
               const SizedBox(width: WsMetrics.space3),
-              Flexible(
-                child: Align(
-                  alignment: .centerRight,
-                  child: Row(
-                    mainAxisSize: .min,
-                    spacing: WsMetrics.space3,
-                    children: [
-                      ValueListenableBuilder(
-                        valueListenable: _state.tables,
-                        builder: (context, tables, _) =>
-                            tables.any(
-                              (table) =>
-                                  !_overTables &&
-                                  table.id == _block &&
-                                  table.protected,
-                            )
-                            ? const ProtectedMark()
-                            : const SizedBox.shrink(),
+              ConstrainedBox(
+                constraints: BoxConstraints(maxWidth: width * 0.75),
+                child: Row(
+                  mainAxisSize: .min,
+                  spacing: WsMetrics.space3,
+                  children: [
+                    ValueListenableBuilder(
+                      valueListenable: _state.tables,
+                      builder: (context, tables, _) =>
+                          tables.any(
+                            (table) =>
+                                !_overTables &&
+                                table.id == _block &&
+                                table.protected,
+                          )
+                          ? const ProtectedMark()
+                          : const SizedBox.shrink(),
+                    ),
+                    if (_tab.layout == .calendar) _spanControl(),
+                    Flexible(
+                      child: _modelLine(
+                        database,
+                        ConstrainedBox(
+                          constraints: BoxConstraints(maxWidth: width * 0.4),
+                          child: switch (_joined) {
+                            final joined? => TableNote.joined(
+                              joined: [
+                                for (final table in joined.tables) table.name,
+                              ],
+                              onOpen: () => unawaited(_chooseTables()),
+                            ),
+                            null => TableNote(
+                              name: database.name,
+                              onOpen: _openTable,
+                            ),
+                          },
+                        ),
                       ),
-                      if (_tab.layout == .calendar) _spanControl(),
-                      Flexible(
-                        child: switch (_joined) {
-                          final joined? => TableNote.joined(
-                            joined: [
-                              for (final table in joined.tables) table.name,
-                            ],
-                            onOpen: () => unawaited(_chooseTables()),
-                          ),
-                          null => TableNote(
-                            name: database.name,
-                            onOpen: _openTable,
-                          ),
-                        },
-                      ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
               ),
             ],
