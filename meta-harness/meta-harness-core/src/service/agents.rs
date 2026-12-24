@@ -29,6 +29,8 @@ pub(super) struct Watchers {
     listed: std::sync::Mutex<HashMap<String, Vec<Value>>>,
     unreachable: std::sync::Mutex<HashSet<String>>,
     pub(super) retrying: std::sync::Mutex<HashSet<String>>,
+    pub(super) left_behind: tokio::sync::Notify,
+    pub(super) carrying: tokio::sync::watch::Sender<HashMap<String, bool>>,
     pub(super) serial: Arc<tokio::sync::Mutex<()>>,
 }
 
@@ -158,7 +160,7 @@ fn at_rest(shared: &Shared, agent: &str, thread: &str) -> Result<Option<Thread>,
     Ok(rests.then_some(followed))
 }
 
-fn bound(list: &Value, thread: &str) -> Vec<Value> {
+pub(super) fn bound(list: &Value, thread: &str) -> Vec<Value> {
     crate::thread::details::bound(list, thread)
         .map(agents::routine_copy)
         .collect()
@@ -660,7 +662,7 @@ fn stays(shared: &Shared, agent: &Agent, handoff: Option<&Handoff>) -> Result<()
     let failed = if crate::util::lock(&shared.agents.retrying).contains(&agent.thread) {
         None
     } else {
-        agents::mark_of(&shared.store.db(), &agent.id, agents::Mark::MoveFailed)?
+        crate::unfinished_moves::failed_move(&shared.store.db(), &agent.thread)?
     };
     match super::carry::moving(handoff, failed) {
         Some(host) => Err(format!(
@@ -907,7 +909,7 @@ async fn after_deletion(
         _ => &agent.thread,
     };
     advance(shared, &agent.id, &agent.thread, previous)?;
-    thread_sets::forget(&shared.store.db(), &agent.thread)?;
+    super::carry::leave_behind(shared, &agent.thread)?;
     named(shared, &agent.id)
 }
 
@@ -1068,7 +1070,10 @@ async fn open_agent(
         outgoing: Default::default(),
     };
     let tools = sets::tools(shared, &agent.thread)?;
-    project.launch(&agent.thread, left, start, &tools).await?;
+    let using = project.client.using(&start.model.instance).await?;
+    project
+        .launch(using, &agent.thread, left, start, &tools)
+        .await?;
     match project.open_started(&agent.thread).await {
         Ok(thread) => {
             sets::note_begun(shared, &thread, &agent.thread).await;

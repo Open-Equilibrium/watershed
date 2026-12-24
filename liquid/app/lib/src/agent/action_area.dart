@@ -16,6 +16,7 @@ import 'model_stand_in_notice.dart';
 import 'provider_subagent_bar.dart';
 import 'question_card.dart';
 import 'reply_chip.dart';
+import 'unfinished_move_notice.dart';
 
 bool asksQuestions(BridgeRequest? request) =>
     request != null && request.approval == null;
@@ -60,6 +61,7 @@ class _ActionAreaState() extends State<ActionArea> with Listening {
       children: [
         _HostReconnecting(state: state),
         ModelStandInNotice(state: state),
+        _ArrivedWithout(state: state),
         ReplyChip(
           state: state,
           focus: widget.composerFocus,
@@ -71,17 +73,32 @@ class _ActionAreaState() extends State<ActionArea> with Listening {
               state.thread.request,
               state.thread.handoff,
               (state.main ?? state).recent,
+              state.unfinishedMoves,
             ]),
             builder: (context, _) {
               final move = state.thread.handoff.value;
+              final unfinished = state.unfinishedMoves.of(state.thread.key);
               if (move != null) {
-                return SizedBox(
-                  height: actionAreaHeight,
-                  child: HandoffNotice(
-                    state: state,
-                    handoff: move,
-                    onRetry: () => unawaited(handoffOpenThread(context, state)),
+                return ConstrainedBox(
+                  constraints: const BoxConstraints(
+                    minHeight: actionAreaHeight,
                   ),
+                  child:
+                      move.state == .departed &&
+                          unfinished != null &&
+                          !unfinished.arrived
+                      ? UnfinishedMoveNotice(
+                          state: state,
+                          unfinished: unfinished,
+                          onOpen: () =>
+                              unawaited(state.openHandoffTarget(move)),
+                        )
+                      : HandoffNotice(
+                          state: state,
+                          handoff: move,
+                          onRetry: () =>
+                              unawaited(handoffOpenThread(context, state)),
+                        ),
                 );
               }
               if (state.thread.listed?.thread.signals.providerSubagent ??
@@ -112,6 +129,26 @@ class _ActionAreaState() extends State<ActionArea> with Listening {
       ],
     );
   }
+}
+
+class const _ArrivedWithout({required final SessionState state})
+    extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: .merge([state.unfinishedMoves, state.thread.handoff]),
+    builder: (context, _) {
+      final unfinished = state.unfinishedMoves.of(state.thread.key);
+      if (unfinished == null ||
+          !unfinished.arrived ||
+          state.thread.handoff.value != null) {
+        return const SizedBox.shrink();
+      }
+      return Padding(
+        padding: const .only(bottom: WsMetrics.space2),
+        child: UnfinishedMoveNotice(state: state, unfinished: unfinished),
+      );
+    },
+  );
 }
 
 const reconnectWarningGrace = Duration(seconds: 2);
