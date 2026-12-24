@@ -11,6 +11,7 @@ import 'package:liquid/src/workspace/css/css_fonts.dart';
 import 'package:liquid/src/workspace/css/css_kinds.dart';
 import 'package:liquid/src/workspace/css/css_render.dart';
 import 'package:liquid/src/workspace/css/css_value.dart';
+import 'package:liquid/src/workspace/css/css_view.dart';
 
 import 'css_kit.dart';
 
@@ -133,6 +134,8 @@ final _gone = _styles.indexWhere((style) => style['display'] == 'none');
 final class _Model(final Random chance) {
   late Json tree = {..._node(4), 'type': 'html', 's': 0};
   final _keys = Random(3);
+  final _marks = Random(4);
+  var _named = 0;
 
   Json _node(int depth) {
     final tag = _tags[chance.nextInt(_tags.length)];
@@ -140,7 +143,12 @@ final class _Model(final Random chance) {
     return {
       'type': tag,
       's': chance.nextInt(_styles.length),
+      if (_marks.nextInt(6) == 0) 'ct': true,
+      if (_marks.nextInt(3) == 0) 'd': 3,
       'props': <String, Object?>{
+        if (_marks.nextInt(8) == 0) 'ref': ++_named,
+        if (_marks.nextInt(3) == 0)
+          'onClick': <String, Object?>{'handler': 100 + ++_named},
         if (tag == 'input') 'value': 'v${chance.nextInt(3)}',
         if (tag == 'img') 'src': 'p.png',
         if (tag == 'svg') 'viewBox': '0 0 9 9',
@@ -162,6 +170,11 @@ final class _Model(final Random chance) {
     };
   }
 
+  void _dress(Json node) {
+    node['s'] = chance.nextInt(_styles.length);
+    (node['children']! as List).whereType<Json>().forEach(_dress);
+  }
+
   String _words() => 'some ${'words ' * chance.nextInt(6)}${chance.nextInt(9)}';
 
   void change() {
@@ -179,7 +192,10 @@ final class _Model(final Random chance) {
     final at = children.isEmpty ? 0 : chance.nextInt(children.length);
     final props = node['props']! as Json;
     final open = !const ['input', 'img', 'svg'].contains(node['type']);
-    switch (chance.nextInt(8)) {
+    switch (chance.nextInt(9)) {
+      case 8 when open && !identical(node, tree):
+        _dress(node);
+        children.insert(at, _node(max(0, depth - 1)));
       case 7 when !identical(node, tree):
         final shown = node.remove('shown');
         node['shown'] = shown == null ? node['s'] : null;
@@ -207,13 +223,22 @@ final class _Model(final Random chance) {
         ? child
         : {
             ...child,
-            'id': id++,
+            'id': switch (child['type']) {
+              'rect' => null,
+              'img' => id += 2,
+              _ => id++,
+            },
             'shown': null,
             'props': {...child['props']! as Json},
             'children': (child['children']! as List).map(copy).toList(),
           };
     return copy(tree)! as Json;
   }
+}
+
+Json? _root(Json last, Json next) {
+  final (old, now) = (relative(last), relative(next));
+  return same(old, now) ? null : _changed(old, now);
 }
 
 Json _changed(Json old, Json next) {
@@ -338,10 +363,14 @@ void main() {
       ..pictures['p.png'] = _picture
       ..arriving = picture.future;
     var state = <String, Object?>{};
+    final told = kit.workspace.sent;
+    var heard = 0;
     var (light, width) = (true, 200.0);
     _calm(tester, false);
     tester.view.physicalSize = const Size(800, 3000);
     await kit.show({...last, 'sent': sent}, _styles);
+    final mouse = await tester.createGesture(kind: .mouse, pointer: 9);
+    await mouse.addPointer(location: .zero);
     for (var turn = 0; turn < 24; turn++) {
       switch (outside.nextInt(12)) {
         case 0:
@@ -379,11 +408,7 @@ void main() {
         kit.answer({...next, 'sent': ++sent}, _styles, state: state);
       } else {
         kit.answer(
-          {
-            'since': sent,
-            'sent': ++sent,
-            'root': same(last, next) ? null : _changed(last, next),
-          },
+          {'since': sent, 'sent': ++sent, 'root': _root(last, next)},
           const [],
           state: state,
         );
@@ -400,6 +425,16 @@ void main() {
         for (final (at, field) in all.indexed)
           if (field.isField && view.input.focusOf(field).hasFocus) at,
       ];
+      final head = tester.getTopLeft(find.byType(CssView));
+      final spot = Offset(
+        outside.nextInt(200).toDouble(),
+        outside.nextInt(300).toDouble(),
+      );
+      await mouse.moveTo(head + spot);
+      if (outside.nextInt(3) == 0) {
+        await mouse.down(head + spot);
+        await mouse.up();
+      }
       if (box.style.scrolls) {
         view.input.scrolls.to(box, null, to, smooth: false);
       } else if (box.isField) {
@@ -416,8 +451,18 @@ void main() {
         await tester.pump();
         expect(kept, _shown(kit), reason: 'seed $seed turn $turn');
       }
-      seen.add(['$bytes', '$focused', ..._shown(kit), ..._spoken(tester)]);
+      seen.add([
+        '$bytes',
+        '$focused',
+        ..._shown(kit),
+        ..._spoken(tester),
+        jsonEncode([
+          for (final (handler, value) in told.skip(heard)) [handler, value],
+        ]),
+      ]);
+      heard = told.length;
     }
+    await mouse.removePointer();
     await tester.pumpWidget(const SizedBox());
     speech.dispose();
     return seen;
@@ -448,6 +493,155 @@ void main() {
       [true, true, false],
     );
   });
+
+  testWidgets('a kept part answers to its new number', (tester) async {
+    final kit = CssKit(tester);
+    Json row(int id, String key) => {
+      ...el(
+        'p',
+        id,
+        1,
+        [key],
+        {
+          'key': key,
+          'onClick': {'handler': 5},
+        },
+        3,
+      ),
+      'ct': true,
+    };
+    List<Object?> rows(String keys) => [
+      for (final (at, key) in keys.split('').indexed) row(at + 1, key),
+    ];
+    final styles = [
+      {'display': 'block'},
+      {'display': 'block', 'height': 30},
+      {'display': 'block', 'height': 50},
+    ];
+    Json last = el('main', 0, 0, rows('abc'));
+    await kit.show({...last, 'sent': 1}, styles);
+    final box = kit.state.scene.root!.children[1];
+    final head = tester.getTopLeft(find.byType(CssView));
+    final mouse = await tester.createGesture(kind: .mouse);
+    await mouse.addPointer(location: head + const Offset(5, 45));
+    await tester.pump();
+    var turn = 1;
+    for (final (keys, at) in [('nabc', 2), ('bca', 0), ('cxb', 2), ('b', 0)]) {
+      final next = el('main', 0, 0, rows(keys));
+      kit.answer({
+        'since': turn,
+        'sent': ++turn,
+        'root': _root(last, next),
+      }, const []);
+      last = next;
+      await tester.pump();
+      expect(identical(kit.state.scene.root!.children[at], box), true);
+      final from = kit.workspace.sent.length;
+      await mouse.moveTo(head + Offset(5, at * 30 + 15));
+      await mouse.down(head + Offset(5, at * 30 + 15));
+      await mouse.up();
+      await tester.pump(const Duration(milliseconds: 20));
+      expect(
+        [
+          for (final (_, value) in kit.workspace.sent.skip(from))
+            if (value case {'sent': {'on': 'onClick', 'target': final target}})
+              target,
+        ],
+        [at + 1],
+        reason: keys,
+      );
+      final view = tester.widget<SceneView>(find.byType(SceneView));
+      expect(view.input.states['hover'], containsAll([0, at + 1]));
+    }
+    await mouse.removePointer();
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('a question that waited names parts by the new tree', (
+    tester,
+  ) async {
+    final kit = CssKit(tester);
+    Json tree(String keys) => el('main', 0, 0, [
+      for (final (at, key) in keys.split('').indexed)
+        {
+          ...el('p', at + 1, key == 'a' ? 1 : 0, const [], {'key': key}, 1),
+          if (key == 'a') 'ct': true,
+        },
+    ]);
+    await kit.show(
+      {...tree('ab'), 'sent': 1},
+      [
+        {'display': 'block'},
+        {'display': 'block', 'height': 30},
+      ],
+    );
+    final mouse = await tester.createGesture(kind: .mouse);
+    await mouse.addPointer(location: .zero);
+    await mouse.moveTo(
+      tester.getTopLeft(find.byType(CssView)) + const Offset(5, 15),
+    );
+    for (final width in [150.0, 160.0]) {
+      await kit.place(.light, width: width);
+      await tester.pump();
+    }
+    final asked = kit.asked('style').length;
+    kit.answer({
+      'since': 1,
+      'sent': 2,
+      'root': _root(tree('ab'), tree('nab')),
+    }, const []);
+    final again = kit.asked('style').skip(asked).single['around']! as Json;
+    expect(again['hover'], containsAll([0, 2]));
+    expect((again['containers']! as Json).keys, ['2']);
+    await mouse.removePointer();
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  for (final gone in [false, true]) {
+    testWidgets('a late event of a ${gone ? 'gone' : 'changed'} part', (
+      tester,
+    ) async {
+      final kit = CssKit(tester);
+      Json tree(String keys, String title) => el('main', 0, 0, [
+        for (final (at, key) in keys.split('').indexed)
+          el(
+            'div',
+            at + 1,
+            1,
+            ['words ' * 90],
+            {
+              'key': key,
+              'title': title,
+              'onScroll': {'handler': 5},
+            },
+          ),
+      ]);
+      await kit.show(
+        {...tree('ab', 'one'), 'sent': 1},
+        [
+          {'display': 'block'},
+          {'display': 'block', 'height': 30, 'overflow-y': 'auto'},
+        ],
+      );
+      final view = tester.widget<SceneView>(find.byType(SceneView));
+      final box = kit.state.scene.root!.children.first;
+      view.input.scrolls.to(box, null, 20, smooth: false);
+      kit.answer({
+        'since': 1,
+        'sent': 2,
+        'root': _root(tree('ab', 'one'), tree(gone ? 'nb' : 'nab', 'two')),
+      }, const []);
+      await tester.pump();
+      expect(
+        [
+          for (final (_, value) in kit.workspace.sent)
+            if (value case {'sent': {'on': 'onScroll', 'target': final target}})
+              target,
+        ],
+        [gone ? null : 2],
+      );
+    });
+  }
 
   for (final (name, held, outside) in <(String, Json, _Outside)>[
     (

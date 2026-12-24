@@ -84,6 +84,25 @@ Map<String, Object?> el(
   if (states != 0) 'd': states,
 };
 
+Map<String, Object?> relative(Map<String, Object?> tree) {
+  var next = 0;
+  Object? told(Object? node) {
+    if (node is! Map<String, Object?> || node['type'] == null) return node;
+    final id = node['id'] as int?;
+    final by = id == null ? null : id - next;
+    if (id != null) next = id + 1;
+    return {
+      for (final MapEntry(:key, :value) in node.entries)
+        if (key != 'id') key: value,
+      if (by != 0) 'id': by,
+      if (node['children'] case final List<Object?> children)
+        'children': children.map(told).toList(),
+    };
+  }
+
+  return told(tree)! as Map<String, Object?>;
+}
+
 final class CssKit(final WidgetTester tester) {
   final workspace = CssWorkspace();
   final reported = <String>[];
@@ -113,7 +132,7 @@ final class CssKit(final WidgetTester tester) {
     final turn = asked('style').last['turn'];
     arrive(
       jsonEncode({
-        ...tree,
+        ...tree['since'] == null ? relative(tree) : tree,
         'css': {
           'styles': styles,
           'fonts': fonts,

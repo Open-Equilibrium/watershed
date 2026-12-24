@@ -112,8 +112,13 @@ final class Scene(final AppInk ink) extends ChangeNotifier {
     drawings = [];
     _follows = false;
     final all = next.all;
+    for (final box in old?.all ?? const <Box>[]) {
+      box.id = null;
+    }
     kept.hold(all);
+    final numbers = numbersOf(tree);
     for (final box in all) {
+      box.id = numbers[box.origin];
       final before = box.style;
       _move(box);
       anew |=

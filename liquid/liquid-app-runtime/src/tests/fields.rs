@@ -400,6 +400,40 @@ fn drawings_take_patterns_and_filters_and_name_what_is_missing() {
 }
 
 #[test]
+fn a_press_on_its_way_reaches_its_own_row_after_the_rows_change() {
+    let ui = r#"import { useState } from "liquid:app";
+export default function View() {
+  const [rows, setRows] = useState(["a", "b", "c"]);
+  const [said, say] = useState("");
+  return <main><i id="new" onClick={() => setRows(["n", ...rows])} /><i id="cut" onClick={() => setRows(rows.slice(1))} /><i id="turn" onClick={() => setRows([...rows].reverse())} />
+    <ul onClick={(event) => say(`pressed ${event.target.id}`)}>{rows.map((row) => <li key={row} id={row}>{row}</li>)}</ul><p id="said">{said}</p></main>;
+}"#;
+    let first = run(ui, &[]);
+    let old = tree(&first[0]);
+    let version = css(&first[0])["version"].as_u64().expect("a version");
+    let press = |id: &str, version: u64| {
+        let path = heard(old, id, "onClick").expect(id);
+        sent("onClick", find(old, id), path, version, &json!({}))
+    };
+    for (change, row, said) in [
+        ("new", "b", "pressed b"),
+        ("cut", "b", "pressed b"),
+        ("turn", "a", "pressed a"),
+        ("turn", "c", "pressed c"),
+    ] {
+        let seen = run(ui, &[press(change, version), press(row, version)]);
+        assert_eq!(
+            find(tree(&seen[2]), "said")["children"][0],
+            said,
+            "{change}"
+        );
+        let seen = run(ui, &[press(change, version), press(row, version + 9)]);
+        let said = &find(tree(&seen[2]), "said")["children"][0];
+        assert_eq!(said, "pressed ", "{change}");
+    }
+}
+
+#[test]
 fn what_the_pointer_is_over_survives_a_new_field_before_it() {
     let source = r#"
 import { useState } from "liquid:app";

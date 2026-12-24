@@ -93,13 +93,14 @@ final class Box(
   final String tag,
   final Json props,
   var CssStyle base, {
-  final int? id,
+  final Json? origin,
   final List<Piece>? pieces,
 }) {
   this : style = base;
 
   CssStyle style;
   CssStyle? placeholder;
+  int? id;
   int sensitive = 0;
   int touch = 0;
   bool picked = false;

@@ -62,10 +62,11 @@ class CssViewState()
     },
   );
   late final elements = CssElements(scene);
-  late final _events = CssEvents(
+  late final CssEvents _events = CssEvents(
     scene: scene,
     app: widget.app,
     fresh: elements.fresh,
+    now: (box) => input.now(box),
   );
   bool get loading => _assets.loading;
   late final _scrolls = CssScroll(
@@ -104,7 +105,7 @@ class CssViewState()
   var _settling = false;
   var _steadied = Duration.zero;
   Json _around = const {};
-  Json _containers = const {};
+  var _containers = const <Object, List<Object>>{};
   var _passes = 0;
   double _width = 0;
   double _window = 0;
@@ -257,9 +258,8 @@ class CssViewState()
     if (css['turn'] == null && _shown) return _reopened();
     if (css['turn'] == _asked) _awaiting = false;
     _framing = false;
-    if (_restyleAgain && !_awaiting) _restyle();
     if (!_shown) {
-      if (css['turn'] == null) return;
+      if (css['turn'] == null) return _waited();
       _shown = true;
     }
     _assets.declare(css['fonts']! as List);
@@ -268,6 +268,7 @@ class CssViewState()
     _events.version = version;
     scene.update(tree);
     input.rebind();
+    _waited();
     elements.track();
     for (final box in scene.canvases) {
       _pendingFrames.add(box.canvas!);
@@ -275,6 +276,10 @@ class CssViewState()
     _accept(css);
     _look();
     if (mounted) setState(() {});
+  }
+
+  void _waited() {
+    if (_restyleAgain && !_awaiting) _restyle();
   }
 
   double _visibleHeight() {
@@ -319,7 +324,7 @@ class CssViewState()
     _draws.clear();
     _files.release();
     _events.release();
-    _restyle(fresh: true);
+    _restyle();
   }
 
   void _accept(Json css) {
@@ -366,7 +371,7 @@ class CssViewState()
     if (_passes >= _mostPasses) return;
     final sizes = {
       for (final box in scene.containers)
-        '${box.id}': [
+        box.token: [
           for (final side in [box.contentRect.width, box.contentRect.height])
             tidy(side / box.style.zoom),
         ],
@@ -382,7 +387,7 @@ class CssViewState()
     widget.app.send(0, {...message, ...widget.app.done});
   }
 
-  void _restyle({bool fresh = false}) {
+  void _restyle() {
     if (_awaiting) {
       _restyleAgain = true;
       return;
@@ -396,11 +401,15 @@ class CssViewState()
       'version': _tree == null ? 0 : _css['version'],
       'around': {
         ..._around,
-        'containers': _containers,
+        'containers': {
+          if (_shown)
+            for (final box in scene.containers)
+              '${box.id}': ?_containers[box.token],
+        },
         'width': _width,
         'ratio': scene.ink.ratio,
         'height': scene.view = _height = _visibleHeight(),
-        if (!fresh) ...input.states,
+        if (_shown) ...input.states,
       },
     });
   }
