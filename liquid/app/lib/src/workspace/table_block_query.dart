@@ -67,7 +67,6 @@ extension _TableBlockQuery on _TableBlockState {
     (now) => copiedTab(
       now,
       group: (field,),
-      emptyGroups: now.group == field ? null : (null,),
       subGroup: now.subGroup == field ? (null,) : null,
     ),
   );
@@ -97,9 +96,10 @@ extension _TableBlockQuery on _TableBlockState {
     (now) => unit == groupUnitOf(now) ? now : copiedTab(now, groupUnit: unit),
   );
 
-  void _setEmptyGroups(bool shown) => _edit(
+  void _setEmptyGroups(String field, bool shown) => _edit(
     .setTabEmptyGroups,
-    (now) => copiedTab(now, emptyGroups: (shown,)),
+    (now) => showingEmptyGroups(now, field, shown),
+    field: field,
     on: shown,
   );
 
@@ -181,7 +181,8 @@ extension _TableBlockQuery on _TableBlockState {
               toggled: showsEmptyGroups(_tab, chosen),
               child: SwitchMark(on: showsEmptyGroups(_tab, chosen)),
             ),
-            onTap: () => _setEmptyGroups(!showsEmptyGroups(_tab, chosen)),
+            onTap: () =>
+                _setEmptyGroups(chosen.id, !showsEmptyGroups(_tab, chosen)),
           ),
         ],
       ]),

@@ -54,7 +54,8 @@ List<Object?>? _parts(Object? of) => switch (of) {
       for (final limit in of.limits)
         ('${limit.field} ${limit.rows}', limit.value),
     ]),
-    of.emptyGroups,
+    [for (final chosen in of.emptyGroups) '${chosen.field} ${chosen.shown}']
+      ..sort(),
     _keys([for (final group in of.hidden) (group.field, group.value)]),
   ],
   BridgeChartSetup() => [

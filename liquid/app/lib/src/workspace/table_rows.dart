@@ -184,7 +184,7 @@ class TableRows({
           groupUnit: groupUnitOf(current.tab),
           totals: totals,
           sub: sub,
-          emptyGroups: emptyGroupsUnder(current.search, current.tab),
+          emptyGroups: emptyGroupsUnder(current.search, current.tab, grouped),
         ),
       );
       final wanted = setup().tab.totals;
@@ -203,7 +203,7 @@ class TableRows({
           : apart;
       final tab = setup().tab;
       final totals = await readTotals(current.filters, current.search);
-      follows.addAll([...whole.follows, ...totals]);
+      follows.addAll([...whole.follows, ...?apart?.follows, ...totals]);
       lines = _lines = GroupLines(
         apart == null || identical(apart, whole)
             ? whole.groups

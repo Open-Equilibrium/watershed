@@ -143,7 +143,11 @@ class _BoardLayoutState() extends CardLayoutState<BoardLayout> {
         search: all ? null : widget.search,
         groupUnit: groupUnitOf(tab),
         totals: all || sub != null ? const [] : tab.totals,
-        emptyGroups: emptyGroupsUnder(all ? null : widget.search, tab),
+        emptyGroups: emptyGroupsUnder(
+          all ? null : widget.search,
+          tab,
+          widget.group!,
+        ),
         sub: sub == null
             ? null
             : BridgeSubGrouping(
@@ -676,9 +680,9 @@ class _BoardLayoutState() extends CardLayoutState<BoardLayout> {
     );
   }
 
-  Widget _lane(BridgeField split, _Lane lane) {
+  Widget _lane(BridgeField split, _Lane lane, Set<String> drawn) {
     final ws = context.ws;
-    final cells = _visible(lane.cells, (cell) => cell.group);
+    final cells = _cellsOf(lane, drawn);
     return Column(
       key: const Key('board lane'),
       crossAxisAlignment: .start,
@@ -717,15 +721,37 @@ class _BoardLayoutState() extends CardLayoutState<BoardLayout> {
     );
   }
 
+  List<_Cell> _cellsOf(_Lane lane, Set<String> drawn) => [
+    for (final cell in lane.cells)
+      if (drawn.contains(groupKey(cell.group.value))) cell,
+  ];
+
   bool _hides(BridgeGroup group) =>
       hidesGroup(widget.tab, widget.group!, group.value);
 
-  List<T> _visible<T>(List<T> of, BridgeGroup Function(T) group) =>
-      of.where((each) => !_hides(group(each))).take(_columns).toList();
+  ({Set<String> keys, int more}) _drawn(List<BridgeGroup> groups) {
+    final keys = <String>{};
+    var (at, hits, more) = (0, 0, 0);
+    for (final group in groups) {
+      if (_hides(group)) continue;
+      final hit = widget.search == null || group.count > 0;
+      if (at < _columns || hit && hits < _columns) {
+        keys.add(groupKey(group.value));
+      } else if (hit) {
+        more++;
+      }
+      at++;
+      if (hit) hits++;
+    }
+    return (keys: keys, more: more);
+  }
 
-  Widget _lanes(BridgeField split, _Shown shown) {
+  Widget _lanes(BridgeField split, _Shown shown, Set<String> drawn) {
     final ws = context.ws;
-    final groups = _visible(shown.groups, (group) => group);
+    final groups = [
+      for (final group in shown.groups)
+        if (drawn.contains(groupKey(group.value))) group,
+    ];
     final lanes = Column(
       crossAxisAlignment: .start,
       mainAxisSize: .min,
@@ -733,7 +759,7 @@ class _BoardLayoutState() extends CardLayoutState<BoardLayout> {
         for (final lane in shown.lanes)
           KeyedSubtree(
             key: ValueKey(groupKey(lane.sub!.value)),
-            child: _lane(split, lane),
+            child: _lane(split, lane, drawn),
           ),
         if (shown.left > 0)
           _stuck(
@@ -797,7 +823,7 @@ class _BoardLayoutState() extends CardLayoutState<BoardLayout> {
     final shown = _shown;
     if (shown == null) return const SizedBox(height: 120);
     final hidden = shown.groups.where(_hides).toList();
-    final more = shown.groups.length - hidden.length - _columns;
+    final (keys: drawn, :more) = _drawn(shown.groups);
     final board = SingleChildScrollView(
       key: const Key('board columns'),
       controller: _across,
@@ -806,12 +832,9 @@ class _BoardLayoutState() extends CardLayoutState<BoardLayout> {
         crossAxisAlignment: .start,
         children: [
           if (shown.split case final split?)
-            _lanes(split, shown)
+            _lanes(split, shown, drawn)
           else
-            for (final cell in _visible(
-              shown.lanes.expand((lane) => lane.cells).toList(),
-              (cell) => cell.group,
-            ))
+            for (final cell in _cellsOf(shown.lanes.single, drawn))
               _column(cell),
           if (more > 0) _moreColumns(more),
           if (hidden.isNotEmpty)

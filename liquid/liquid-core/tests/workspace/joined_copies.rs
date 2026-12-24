@@ -132,6 +132,15 @@ impl Desk {
 fn a_view_over_several_tables_keeps_its_setup_over_their_copies() {
     let mut desk = Desk::new();
     desk.set_up();
+    let view = only_view(&mut desk.w, &desk.page);
+    let empty = Mutation::SetTabEmptyGroups {
+        page: desk.page.clone(),
+        view: view.id,
+        tab: view.tabs[0].id.clone(),
+        field: desk.column("State").field.id,
+        shown: false,
+    };
+    apply(&mut desk.w, empty).unwrap();
     let (told, order) = (desk.told(), desk.names(&all()));
     assert_eq!(order[0], "Refund");
     let first = [desk.tickets.id.clone(), desk.requests.id.clone()];
@@ -142,6 +151,9 @@ fn a_view_over_several_tables_keeps_its_setup_over_their_copies() {
         (desk.told(), desk.names(&all())),
         (told.clone(), order.clone())
     );
+    let state = desk.column("State").field.id;
+    let tab = only_view(&mut desk.w, &template).tabs[0].setup.clone();
+    assert_eq!(tab.shows_empty_groups(&state), Some(false));
     let page = from(&mut desk.w, &template);
     let third = desk.look_at(&page);
     assert_eq!((desk.told(), desk.names(&all())), (told, order));

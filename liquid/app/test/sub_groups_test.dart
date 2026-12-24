@@ -38,6 +38,14 @@ const _epic = BridgeField(
   formula: '',
 );
 
+BridgeField _phase(List<BridgeOption> options) => BridgeField(
+  id: 'phase',
+  name: 'Phase',
+  kind: .select,
+  options: options,
+  formula: '',
+);
+
 const _points = BridgeField(
   id: 'points',
   name: 'Points',
@@ -381,7 +389,9 @@ void main() {
     await show(tester, layout: .table, group: 'epic', sub: null);
     expectNone(inside(groupLines, find.text('Next')));
     await toggleEmptyGroups(tester);
-    expect(view().tabs.first.emptyGroups, isTrue);
+    expect(view().tabs.first.emptyGroups, [
+      BridgeEmptyGroups(field: kit.id('epic'), shown: true),
+    ]);
     expectOne(inside(groupLines, find.text('Next')));
     final mouse = await tester.createGesture(kind: .mouse);
     await mouse.addPointer(location: const Offset(1300, 850));
@@ -473,9 +483,87 @@ void main() {
     await set(tester, .setTabGroup, field: kit.id('status'));
     expectOne(head('Done'));
     await set(tester, .setTabGroup, field: kit.id('epic'));
-    await toggleEmptyGroups(tester);
     await search(tester, '');
     expectOne(head('Next'));
+  });
+
+  testWidgets('a search on a Board draws the column of a hit after more than '
+      'fifty columns', (tester) async {
+    final options = [
+      for (var at = 0; at < 60; at++)
+        BridgeOption(id: 'o$at', name: 'Option $at', color: 0),
+    ];
+    await show(
+      tester,
+      sub: null,
+      fields: [_name, _status, _epic, _phase(options)],
+      group: 'phase',
+      rows: [
+        _row('first', 'First card', {'phase': textValue(.select, 'o0')}),
+        _row('late', 'Late card', {'phase': textValue(.select, 'o55')}),
+      ],
+    );
+    expectNone(card('Late card'));
+    expectOne(find.byKey(const Key('more columns')));
+    await search(tester, 'Late');
+    expectOne(card('Late card'));
+    expectOne(head('Option 55'));
+    expectOne(head('Option 0'));
+    expectNone(head('Option 54'));
+    expectNone(find.byKey(const Key('more columns')));
+  });
+
+  testWidgets('a Board whose Group field is deleted shows the columns of the '
+      'next field as that field has them', (tester) async {
+    await show(
+      tester,
+      sub: null,
+      fields: [
+        _name,
+        _status,
+        _epic,
+        _phase([const BridgeOption(id: 'plan', name: 'Plan', color: 0)]),
+      ],
+      group: 'phase',
+    );
+    await toggleEmptyGroups(tester);
+    expectNone(head('Plan'));
+    await kit.workspace.apply(
+      mutation(.removeField, block: view().block, field: kit.id('phase')),
+    );
+    await tester.pumpAndSettle();
+    expectOne(head('Backlog'));
+    expectOne(head('Done'));
+  });
+
+  testWidgets('a Sub-group of a Table with a total takes the new name of its '
+      'linked row', (tester) async {
+    await show(tester, layout: .table);
+    await kit.workspace.apply(
+      mutation(
+        .setTabTotal,
+        page: kit.page,
+        view: view().id,
+        tab: view().tabs.first.id,
+        field: kit.id('status'),
+        total: .filled,
+      ),
+    );
+    await tester.pumpAndSettle();
+    final subs = find.byKey(const Key('sub-group header'));
+    expect(inside(subs, find.text('Sign-in')), findsWidgets);
+    await kit.workspace.apply(
+      mutation(
+        .setCell,
+        block: kit.id('epics'),
+        row: kit.id('login'),
+        field: kit.id('name'),
+        cell: textValue(.text, 'Single sign-in'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expectNone(inside(subs, find.text('Sign-in')));
+    expect(inside(subs, find.text('Single sign-in')), findsWidgets);
   });
 
   testWidgets('groups hidden one right after the other all stay hidden, and '

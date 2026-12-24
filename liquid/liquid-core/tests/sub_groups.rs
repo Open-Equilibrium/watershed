@@ -135,7 +135,11 @@ impl Board {
     }
 
     fn limit(&mut self, value: &Cell, rows: Option<u32>) -> Result<(), Error> {
-        let field = self.status.clone();
+        let status = self.status.clone();
+        self.limit_of(&status, value, rows)
+    }
+
+    fn limit_of(&mut self, field: &FieldId, value: &Cell, rows: Option<u32>) -> Result<(), Error> {
         self.set(|page, view, tab| Mutation::SetTabLimit {
             page,
             view,
@@ -146,11 +150,16 @@ impl Board {
         })
     }
 
-    fn empty_groups(&mut self, shown: bool) {
+    fn shows_empty(&mut self, field: &FieldId) -> Option<bool> {
+        self.setup().shows_empty_groups(field)
+    }
+
+    fn empty_groups(&mut self, field: &FieldId, shown: bool) {
         self.set(|page, view, tab| Mutation::SetTabEmptyGroups {
             page,
             view,
             tab,
+            field: field.clone(),
             shown,
         })
         .unwrap();
@@ -479,22 +488,73 @@ fn a_group_shows_without_rows_when_asked_for() {
 }
 
 #[test]
-fn a_tab_shows_empty_groups_until_it_groups_by_another_field() {
+fn showing_empty_groups_belongs_to_the_field_it_was_chosen_for() {
     let mut b = board();
     b.add(Some(0), &[0], &[]);
     let (epic, status) = (b.epic.clone(), b.status.clone());
     b.group(&epic).unwrap();
-    assert_eq!(b.setup().empty_groups, None);
-    b.empty_groups(true);
+    assert_eq!(b.shows_empty(&epic), None);
+    b.empty_groups(&epic, true);
     assert_eq!(b.group(&epic), Err(Error::NoChange));
-    assert_eq!(b.setup().empty_groups, Some(true));
+    assert_eq!(b.shows_empty(&epic), Some(true));
     let asked = json!({"table": b.table.to_string()});
     let read = b.w.cli(owner(), "table read", asked).unwrap().0;
     let rows = read["boards"][0]["groups"].as_array().unwrap().iter();
     let rows: Vec<_> = rows.map(|group| group["rows"].as_u64().unwrap()).collect();
     assert_eq!(rows, [1, 0, 0]);
     b.group(&status).unwrap();
-    assert_eq!(b.setup().empty_groups, None);
+    assert_eq!(b.shows_empty(&status), None);
+    b.group(&epic).unwrap();
+    assert_eq!(b.shows_empty(&epic), Some(true));
+}
+
+#[test]
+fn a_device_that_groups_anew_does_not_get_what_another_chose_for_the_field_before() {
+    let mut b = board();
+    let (epic, status) = (b.epic.clone(), b.status.clone());
+    b.group(&epic).unwrap();
+    let (mut one, mut two) = b.apart();
+    one.group(&status).unwrap();
+    two.empty_groups(&epic, true);
+    let mut b = one.joined(two);
+    assert_eq!(b.setup().group, Some(status.clone()));
+    assert_eq!(b.shows_empty(&status), None);
+    assert_eq!(b.shows_empty(&epic), Some(true));
+}
+
+#[test]
+fn groups_two_devices_hid_above_the_limit_can_be_shown_again_one_by_one() {
+    let mut b = board();
+    let table = b.table.clone();
+    let person = field(&mut b.w, &table, "Owner", FieldKind::Text);
+    b.group(&person).unwrap();
+    let names = |from: usize| (from..from + 300).map(|at| Cell::Text(format!("Person {at}")));
+    let (mut one, mut two) = b.apart();
+    for (b, from) in [(&mut one, 0), (&mut two, 300)] {
+        for value in names(from) {
+            b.hide(&person, &value, true).unwrap();
+        }
+        let folded: Vec<Cell> = names(from).collect();
+        let fold = |page, view, tab| Mutation::SetTabFolded {
+            page,
+            view,
+            tab,
+            folded: folded.clone(),
+        };
+        b.set(fold).unwrap();
+        b.limit_of(&person, &names(from).next().unwrap(), Some(1))
+            .unwrap();
+    }
+    let mut b = one.joined(two);
+    let held = |b: &mut Board| (b.setup().hidden.len(), b.setup().folded.len());
+    assert_eq!(held(&mut b), (600, 600));
+    let more = Cell::Text("Another".into());
+    assert_eq!(b.hide(&person, &more, true), Err(Error::TooMany));
+    let first = names(0).next().unwrap();
+    b.hide(&person, &first, false).unwrap();
+    assert_eq!(held(&mut b), (599, 599));
+    b.fold(&names(1).next().unwrap(), false);
+    assert_eq!(held(&mut b), (599, 598));
 }
 
 #[test]
@@ -570,7 +630,7 @@ fn a_group_field_that_is_deleted_takes_its_empty_groups_along() {
     let table = b.table.clone();
     let phase = field(&mut b.w, &table, "Phase", FieldKind::Select);
     b.group(&phase).unwrap();
-    b.empty_groups(false);
+    b.empty_groups(&phase, false);
     let gone = Mutation::RemoveField {
         block: table.clone(),
         field: phase,
@@ -594,7 +654,7 @@ fn liq_lists_the_columns_with_rows_or_a_limit_before_empty_ones() {
     b.add(None, &[], &[]);
     let (epic, limited) = (b.epic.clone(), b.theme(120));
     b.group(&epic).unwrap();
-    b.empty_groups(true);
+    b.empty_groups(&epic, true);
     b.set(|page, view, tab| Mutation::SetTabLimit {
         page,
         view,
@@ -637,6 +697,17 @@ struct Model {
     deleted: Option<ActionId>,
     hidden: Vec<HiddenGroup>,
     folded: Vec<Cell>,
+    empty: Vec<(FieldId, bool)>,
+    group: Option<FieldId>,
+}
+
+const MOST: usize = 501;
+
+fn sorted<T: serde::Serialize>(values: &[T]) -> Vec<String> {
+    let json = |value| serde_json::to_string(value).unwrap();
+    let mut sorted: Vec<String> = values.iter().map(json).collect();
+    sorted.sort();
+    sorted
 }
 
 impl Model {
@@ -707,6 +778,32 @@ impl Model {
         subs.collect()
     }
 
+    fn fill(&mut self, b: &mut Board) {
+        let names = (2..MOST).map(|at| Cell::Text(format!("Person {at}")));
+        self.folded = names.collect();
+        let hidden = self.folded.iter().map(|value| HiddenGroup {
+            field: b.status.clone(),
+            value: value.clone(),
+        });
+        self.hidden = hidden.collect();
+        let mut setup = TabSetup::of(Layout::Board);
+        self.group = Some(b.status.clone());
+        setup.group.clone_from(&self.group);
+        setup.folded.clone_from(&self.folded);
+        setup.hidden.clone_from(&self.hidden);
+        let add = Mutation::AddTab {
+            page: b.page.clone(),
+            view: b.view.clone(),
+            after: None,
+            setup: Box::new(setup),
+        };
+        apply(&mut b.w, add).unwrap();
+        b.set(|page, view, tab| Mutation::RemoveTab { page, view, tab })
+            .unwrap();
+        let views = b.w.views(&b.page, 0, 9).unwrap();
+        b.tab = views[0].tabs[0].id.clone();
+    }
+
     fn arrange(&mut self, b: &mut Board, dice: &mut Dice, odd: Option<usize>) {
         let status = dice.below(2) == 0;
         let known = if status { 3 } else { self.themes.len() };
@@ -719,14 +816,36 @@ impl Model {
             false => (b.epic.clone(), b.theme(at)),
         };
         let on = dice.below(3) > 0;
+        let apart = odd.is_none_or(|odd| usize::from(status) == odd);
+        if dice.below(5) == 0 && apart {
+            let on = b.shows_empty(&field) != Some(true);
+            b.empty_groups(&field, on);
+            self.empty.retain(|(known, _)| *known != field);
+            self.empty.push((field, on));
+            return;
+        }
+        if dice.below(5) == 0 && odd != Some(1) {
+            let _ = b.group(&field);
+            self.group = Some(field);
+            return;
+        }
         if dice.below(2) == 0 {
+            let held = b.setup().folded;
             b.fold(&value, on);
+            if on && held.len() >= MOST && !held.contains(&value) {
+                return;
+            }
             self.folded.retain(|known| *known != value);
             self.folded.extend(on.then_some(value));
             return;
         }
-        let _ = b.hide(&field, &value, on);
+        let held = b.setup().hidden;
+        let hid = b.hide(&field, &value, on);
         let group = HiddenGroup { field, value };
+        if on && held.len() >= MOST && !held.contains(&group) {
+            assert_eq!(hid, Err(Error::TooMany));
+            return;
+        }
         self.hidden.retain(|known| *known != group);
         if on {
             self.hidden.push(group);
@@ -777,10 +896,17 @@ impl Model {
 
     fn check(&self, b: &mut Board) {
         let setup = b.setup();
-        assert_eq!(setup.hidden.len(), self.hidden.len());
-        assert!(self.hidden.iter().all(|group| setup.hidden.contains(group)));
-        assert_eq!(setup.folded.len(), self.folded.len());
-        assert!(self.folded.iter().all(|value| setup.folded.contains(value)));
+        assert_eq!(sorted(&setup.hidden), sorted(&self.hidden));
+        assert_eq!(sorted(&setup.folded), sorted(&self.folded));
+        assert_eq!(setup.group, self.group);
+        for field in [&b.status, &b.epic] {
+            let mut chosen = self.empty.iter();
+            let chosen = chosen.find(|(known, _)| known == field);
+            assert_eq!(
+                setup.shows_empty_groups(field),
+                chosen.map(|chosen| chosen.1)
+            );
+        }
         let every: Vec<usize> = (0..self.rows.len()).collect();
         let nothing = Filter {
             field: b.status.clone(),
@@ -832,6 +958,9 @@ fn groups_follow_their_tables_and_what_two_devices_hide_and_fold() {
             themes: themes.map(|name| (name.to_string(), true)).into(),
             ..Model::default()
         };
+        if seed % 6 == 0 {
+            model.fill(&mut b);
+        }
         for _ in 0..30 {
             if model.deleted.is_none() && dice.below(6) == 0 {
                 let (mut one, mut two) = b.apart();
@@ -1201,6 +1330,6 @@ fn liq_tells_what_each_column_of_a_board_holds_and_its_limit() {
     let epics = json!([{"value": null, "rows": 1}, {"value": theme_id, "rows": 2}]);
     let whole = shown(&b, "Epic", Value::Null, epics);
     assert_eq!(read(&mut b, owner()), whole);
-    b.empty_groups(true);
+    b.empty_groups(&epic, true);
     assert_eq!(read(&mut b, scribe), json!([]));
 }

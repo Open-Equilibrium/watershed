@@ -109,11 +109,28 @@ List<BridgeCell> foldedToggled(List<BridgeCell> folded, BridgeCell value) =>
       ]
     : [...folded, unnamed(value)];
 
-bool showsEmptyGroups(BridgeTab tab, BridgeField field) =>
-    tab.emptyGroups ?? field.kind != .link;
+bool? _emptyGroups(BridgeTab tab, BridgeField field) => tab.emptyGroups
+    .where((chosen) => chosen.field == field.id)
+    .firstOrNull
+    ?.shown;
 
-bool? emptyGroupsUnder(String? search, BridgeTab tab) =>
-    search != null && tab.emptyGroups == true ? null : tab.emptyGroups;
+bool showsEmptyGroups(BridgeTab tab, BridgeField field) =>
+    _emptyGroups(tab, field) ?? field.kind != .link;
+
+bool? emptyGroupsUnder(String? search, BridgeTab tab, BridgeField field) {
+  final chosen = _emptyGroups(tab, field);
+  return search != null && chosen == true ? null : chosen;
+}
+
+BridgeTab showingEmptyGroups(BridgeTab tab, String field, bool shown) =>
+    copiedTab(
+      tab,
+      emptyGroups: [
+        for (final chosen in tab.emptyGroups)
+          if (chosen.field != field) chosen,
+        BridgeEmptyGroups(field: field, shown: shown),
+      ],
+    );
 
 bool hidesGroup(BridgeTab tab, BridgeField field, BridgeCell value) =>
     tab.hidden.any(

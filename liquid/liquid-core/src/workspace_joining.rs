@@ -773,7 +773,16 @@ fn owned(setup: &TabSetup, table: &BlockId, columns: &[JoinedColumn]) -> TabSetu
         } else {
             Vec::new()
         },
-        empty_groups: setup.empty_groups.filter(|_| group.is_some()),
+        empty_groups: setup
+            .empty_groups
+            .iter()
+            .filter_map(|chosen| {
+                Some(crate::EmptyGroups {
+                    field: field(&chosen.field)?,
+                    shown: chosen.shown,
+                })
+            })
+            .collect(),
         group,
         sub_folded: if sub_group.is_some() {
             setup.sub_folded.iter().filter_map(cell).collect()

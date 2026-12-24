@@ -777,8 +777,11 @@ impl<S: Store> Workspace<S> {
                 page,
                 view,
                 tab,
+                field,
                 shown,
-            } => self.write_tab(page, view, tab, |setup| setup.empty_groups = Some(*shown)),
+            } => self.write_tab(page, view, tab, |setup| {
+                setup.set_empty_groups(field, *shown);
+            }),
             Mutation::SetTabHidden {
                 page,
                 view,

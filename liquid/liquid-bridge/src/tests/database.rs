@@ -1,9 +1,9 @@
 use super::space::{Space, cell, mutation, number, query, written};
 use crate::api::calculation::BridgeValueKind;
 use crate::api::database::{
-    BridgeCell, BridgeCellKind, BridgeFieldKind, BridgeFieldTotal, BridgeFilter, BridgeGroupLimit,
-    BridgeGroupUnit, BridgeHiddenGroup, BridgeLayout, BridgeLinkedRow, BridgeMatch,
-    BridgeNumberFormat, BridgeNumberStyle, BridgeSort, BridgeTab, BridgeTotal,
+    BridgeCell, BridgeCellKind, BridgeEmptyGroups, BridgeFieldKind, BridgeFieldTotal, BridgeFilter,
+    BridgeGroupLimit, BridgeGroupUnit, BridgeHiddenGroup, BridgeLayout, BridgeLinkedRow,
+    BridgeMatch, BridgeNumberFormat, BridgeNumberStyle, BridgeSort, BridgeTab, BridgeTotal,
 };
 use crate::api::media::BridgeMedia;
 use crate::api::workspace::{BridgeQuery, BridgeResourceKind, BridgeView};
@@ -528,7 +528,7 @@ fn a_view_s_tabs_keep_their_layout_groups_filters_and_totals() {
             cell = folded[0].clone(),
             limit = 3
         ),
-        mutation!(SetTabEmptyGroups, on = true),
+        mutation!(SetTabEmptyGroups, field = &paid, on = true),
         mutation!(
             SetTabHidden,
             field = &paid,
@@ -559,13 +559,16 @@ fn a_view_s_tabs_keep_their_layout_groups_filters_and_totals() {
         id: tab.clone(),
         name: "Open".into(),
         layout: BridgeLayout::Board,
-        group: Some(paid),
+        group: Some(paid.clone()),
         group_unit: tabs[0].group_unit,
         cards: Some(vec![due.clone()]),
         sub_group: Some(due.clone()),
         sub_folded: vec![day],
         limits,
-        empty_groups: Some(true),
+        empty_groups: vec![BridgeEmptyGroups {
+            field: paid.clone(),
+            shown: true,
+        }],
         hidden,
         date: Some(due),
         week: true,

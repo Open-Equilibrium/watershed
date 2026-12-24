@@ -289,6 +289,7 @@ pub(crate) fn sub_groups<'c, T: Copy>(
     }
     let across = groups.finish();
     let mut down = subs.finish();
+    cells.resize_with(subs.groups.len(), Vec::new);
     if down
         .first()
         .is_some_and(|&at| subs.groups[at].value == Cell::Empty)

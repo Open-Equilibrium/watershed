@@ -29,7 +29,7 @@ const LIMIT: &str = "limit/";
 const HIDDEN: &str = "hidden/";
 const FOLDED_EACH: &str = "folded/";
 const SUB_FOLDED_EACH: &str = "sub-folded/";
-const EMPTY_GROUPS: &str = "empty-groups";
+const EMPTY_GROUPS: &str = "empty-groups/";
 const MAX_LIMIT: u32 = 100_000;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -72,6 +72,12 @@ pub struct HiddenGroup {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct EmptyGroups {
+    pub field: FieldId,
+    pub shown: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TabSetup {
     pub name: String,
     pub layout: Layout,
@@ -92,8 +98,8 @@ pub struct TabSetup {
     pub sub_folded: Vec<Cell>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub limits: Vec<GroupLimit>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub empty_groups: Option<bool>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub empty_groups: Vec<EmptyGroups>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub hidden: Vec<HiddenGroup>,
 }
@@ -120,15 +126,12 @@ impl TabSetup {
             sub_group: None,
             sub_folded: Vec::new(),
             limits: Vec::new(),
-            empty_groups: None,
+            empty_groups: Vec::new(),
             hidden: Vec::new(),
         }
     }
 
     pub(crate) fn set_group(&mut self, group: Option<&FieldId>) {
-        if self.group.as_ref() != group {
-            self.empty_groups = None;
-        }
         self.group = group.cloned();
         if self.sub_group == self.group {
             self.sub_group = None;
@@ -143,6 +146,21 @@ impl TabSetup {
             value: value.clone(),
             rows,
         }));
+    }
+
+    pub(crate) fn set_empty_groups(&mut self, field: &FieldId, shown: bool) {
+        self.empty_groups.retain(|known| known.field != *field);
+        self.empty_groups.push(EmptyGroups {
+            field: field.clone(),
+            shown,
+        });
+        self.empty_groups.sort_by(|a, b| a.field.cmp(&b.field));
+    }
+
+    pub fn shows_empty_groups(&self, field: &FieldId) -> Option<bool> {
+        let mut chosen = self.empty_groups.iter();
+        let known = chosen.find(|known| known.field == *field);
+        known.map(|known| known.shown)
     }
 
     pub(crate) fn set_hidden(&mut self, field: &FieldId, value: &Cell, hidden: bool) {
@@ -175,7 +193,7 @@ fn stored_group(kind: &str, key: &str) -> Option<(FieldId, Cell)> {
 }
 
 pub(crate) fn copied(key: String, names: &Names) -> String {
-    let kinds = [LIMIT, HIDDEN, FOLDED_EACH, SUB_FOLDED_EACH];
+    let kinds = [LIMIT, HIDDEN, EMPTY_GROUPS, FOLDED_EACH, SUB_FOLDED_EACH];
     if kinds.iter().any(|kind| key.starts_with(kind)) {
         names.within(&key)
     } else {
@@ -207,6 +225,13 @@ fn stored_hidden((key, _): (&str, &str)) -> Option<HiddenGroup> {
     Some(HiddenGroup { field, value })
 }
 
+fn stored_empty((key, shown): (&str, &str)) -> Option<EmptyGroups> {
+    Some(EmptyGroups {
+        field: FieldId::stored(key.strip_prefix(EMPTY_GROUPS)?),
+        shown: stored(Some(shown))?,
+    })
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Tab {
     pub id: TabId,
@@ -234,7 +259,7 @@ pub(crate) fn read(doc: &AutoCommit, view: &ObjId, id: &str) -> Vec<Tab> {
                     sub_group: entry.get(SUB_GROUP).map(FieldId::stored),
                     sub_folded: stored_folds(&entry, SUB_FOLDED, SUB_FOLDED_EACH),
                     limits: entry.fields().filter_map(stored_limit).collect(),
-                    empty_groups: stored(entry.get(EMPTY_GROUPS)),
+                    empty_groups: entry.fields().filter_map(stored_empty).collect(),
                     hidden: entry.fields().filter_map(stored_hidden).collect(),
                 },
             })
@@ -322,8 +347,10 @@ pub(crate) fn live(database: &Database, setup: &TabSetup) -> TabSetup {
     let limits = limits.filter(|limit| stands(&limit.field, &limit.value));
     let hidden = setup.hidden.iter();
     let hidden = hidden.filter(|group| stands(&group.field, &group.value));
+    let empty_groups = setup.empty_groups.iter();
+    let empty_groups = empty_groups.filter(|chosen| !gone(field(&chosen.field)));
     TabSetup {
-        empty_groups: setup.empty_groups.filter(|_| group == setup.group),
+        empty_groups: empty_groups.cloned().collect(),
         folded: if group.is_some() {
             setup.folded.clone()
         } else {
@@ -454,16 +481,27 @@ pub(crate) fn check(
         }
     }
     if !kept(|a, b| a.folded == b.folded) {
-        check_values(after.folded.iter())?;
+        check_values(before.map_or(0, |b| b.folded.len()), after.folded.iter())?;
     }
     if !kept(|a, b| a.sub_folded == b.sub_folded) {
-        check_values(after.sub_folded.iter())?;
+        check_values(
+            before.map_or(0, |b| b.sub_folded.len()),
+            after.sub_folded.iter(),
+        )?;
     }
     if !kept(|a, b| a.hidden == b.hidden) {
-        check_values(after.hidden.iter().map(|group| &group.value))?;
+        let hidden = after.hidden.iter().map(|group| &group.value);
+        check_values(before.map_or(0, |b| b.hidden.len()), hidden)?;
+    }
+    for chosen in &after.empty_groups {
+        let known = before.is_some_and(|before| before.empty_groups.contains(chosen));
+        if !known && !groups(&chosen.field)? {
+            return Err(Error::WrongKind);
+        }
     }
     if !kept(|a, b| a.limits == b.limits) {
-        check_values(after.limits.iter().map(|limit| &limit.value))?;
+        let limits = after.limits.iter().map(|limit| &limit.value);
+        check_values(before.map_or(0, |b| b.limits.len()), limits)?;
         for limit in &after.limits {
             if !(1..=MAX_LIMIT).contains(&limit.rows) {
                 return Err(Error::OutOfRange);
@@ -473,8 +511,11 @@ pub(crate) fn check(
     Ok(())
 }
 
-fn check_values<'a>(values: impl ExactSizeIterator<Item = &'a Cell>) -> Result<(), Error> {
-    if values.len() > MAX_OPTIONS + 1 {
+fn check_values<'a>(
+    before: usize,
+    values: impl ExactSizeIterator<Item = &'a Cell>,
+) -> Result<(), Error> {
+    if values.len() > before.max(MAX_OPTIONS + 1) {
         return Err(Error::TooMany);
     }
     for value in values {
@@ -568,7 +609,9 @@ fn write(
     }
     let nothing = TabSetup::of(after.layout);
     let before = before.unwrap_or(&nothing);
-    if (&before.limits, &before.hidden) != (&after.limits, &after.hidden) {
+    if (&before.limits, &before.hidden, &before.empty_groups)
+        != (&after.limits, &after.hidden, &after.empty_groups)
+    {
         let (was, now) = (group_entries(before)?, group_entries(after)?);
         for key in was.keys().filter(|key| !now.contains_key(*key)) {
             doc.delete(entry, key.as_str())?;
@@ -599,7 +642,11 @@ fn group_entries(setup: &TabSetup) -> Result<BTreeMap<String, String>, Error> {
         let key = group_key(HIDDEN, &group.field, &group.value)?;
         Ok((key, "true".to_string()))
     });
-    limits.chain(hidden).collect()
+    let empty = setup.empty_groups.iter().map(|chosen| {
+        let key = format!("{EMPTY_GROUPS}{}", chosen.field);
+        Ok((key, chosen.shown.to_string()))
+    });
+    limits.chain(hidden).chain(empty).collect()
 }
 
 fn write_folds(
@@ -626,7 +673,7 @@ fn write_folds(
     Ok(())
 }
 
-fn values(setup: &TabSetup) -> Result<[(&'static str, Option<String>); 12], Error> {
+fn values(setup: &TabSetup) -> Result<[(&'static str, Option<String>); 11], Error> {
     let id = |field: &Option<FieldId>| field.as_ref().map(|field| field.as_str().to_string());
     Ok([
         (NAME, Some(setup.name.clone())),
@@ -660,10 +707,6 @@ fn values(setup: &TabSetup) -> Result<[(&'static str, Option<String>); 12], Erro
                 .transpose()?,
         ),
         (SUB_GROUP, id(&setup.sub_group)),
-        (
-            EMPTY_GROUPS,
-            setup.empty_groups.as_ref().map(encode).transpose()?,
-        ),
     ])
 }
 

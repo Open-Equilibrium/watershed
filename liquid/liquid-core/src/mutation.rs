@@ -449,6 +449,7 @@ pub enum Mutation {
         page: PageId,
         view: ViewId,
         tab: TabId,
+        field: FieldId,
         shown: bool,
     },
     SetTabHidden {

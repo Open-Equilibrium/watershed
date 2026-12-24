@@ -207,7 +207,7 @@ impl<S: Store> Workspace<S> {
                 limit: 0,
                 search: None,
                 totals: Vec::new(),
-                empty_groups: setup.empty_groups,
+                empty_groups: setup.shows_empty_groups(&field.id),
             };
             let found = self.planned_groups(&plan, page, &query, &field.id)?;
             let left = found.groups.len().saturating_sub(GROUPS_MAX);
