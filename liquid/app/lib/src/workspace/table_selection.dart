@@ -16,6 +16,7 @@ import 'file_cells.dart';
 import 'lookup.dart';
 import 'media_block.dart';
 import 'paste.dart';
+import 'same_content.dart';
 import 'table_cells.dart';
 import 'table_data.dart';
 
@@ -207,7 +208,7 @@ class CellSelection({
       _toggle(read, column, cell);
     } else if (again && _edits(column.kind)) {
       _startEdit(
-        _unwritten[(rowKey(read), column.id)] ??
+        _unwritten[(rowKey(read), column.id)]?.text ??
             typedText(column, cell, numbers),
       );
     } else if (again && _picks(column.kind)) {
@@ -244,7 +245,7 @@ class CellSelection({
   Future<void> _adding = Future.value();
 
   final _written = <(String, String), List<BridgeMedia>>{};
-  final _unwritten = <(String, String), String>{};
+  final _unwritten = <(String, String), ({String text, BridgeCell? over})>{};
 
   final _uploads = <(String, String), List<PendingUpload>>{};
 
@@ -610,7 +611,8 @@ class CellSelection({
       onError: (Object problem) {
         final refusal = 'Liquid did not write “$typed”: $problem';
         if (_disposed) return report(refusal);
-        _unwritten[at] = typed;
+        final now = _rowById(at.$1) ?? row;
+        _unwritten[at] = (text: typed, over: cellOf(now, at.$2));
         refuse(refusal);
       },
     );
@@ -657,18 +659,25 @@ class CellSelection({
   }
 
   void read(int? Function(String row) rowIndex) {
-    BridgeCell? shown((String, String) at) {
-      final index = rowIndex(at.$1);
-      final row = index == null ? null : rowAt(index);
-      return row?.cells.where((cell) => cell.field == at.$2).firstOrNull?.value;
-    }
+    BridgeRow? rowOf((String, String) at) => switch (rowIndex(at.$1)) {
+      final index? => rowAt(index),
+      null => null,
+    };
+    BridgeCell? shown((String, String) at) => switch (rowOf(at)) {
+      final row? => cellOf(row, at.$2),
+      null => null,
+    };
 
     _ticks.removeWhere((at, checked) {
-      final index = rowIndex(at.$1);
-      if (index == null || rowAt(index) == null) return false;
+      if (rowOf(at) == null) return false;
       return (shown(at)?.checked ?? false) == checked;
     });
     _written.removeWhere(
+    _unwritten.removeWhere(
+      (at, kept) =>
+          rowOf(at) != null &&
+          !sameContent(shown(at) ?? emptyValue, kept.over ?? emptyValue),
+    );
       (at, files) => _sameFiles(shown(at)?.files ?? const [], files),
     );
   }
@@ -720,6 +729,7 @@ class CellSelection({
       return .handled;
     }
     if (rangeKeys?.call(event) == .handled) return .handled;
+    if (!cellsFocus.hasPrimaryFocus) return .ignored;
     final row = _selectedRow;
     if (row == null || fields().isEmpty) return .ignored;
     final target = this.target;

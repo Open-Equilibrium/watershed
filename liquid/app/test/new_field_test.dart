@@ -216,6 +216,29 @@ void main() {
     expect(find.text('20'), findsNWidgets(3));
   });
 
+  testWidgets('a refused text goes once its cell holds another value', (
+    tester,
+  ) async {
+    await show(tester);
+    await add(tester, 'Gross');
+    await type(tester, '= Amount * (');
+    final table = kit.blockAt(0);
+    kit.change(
+      mutation(
+        .setCell,
+        block: table,
+        row: kit.core.rowsOf(table).first.id,
+        field: fields().last.id,
+        cell: textValue(.text, 'none'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await key(tester, .enter);
+    expect(textIn(tester, editor).controller.text, 'none');
+    await key(tester, .enter);
+    expect(last(), ['none', null, null]);
+  });
+
   testWidgets(
     'a formula refused after its Table closed is told with its text',
     (tester) async {
