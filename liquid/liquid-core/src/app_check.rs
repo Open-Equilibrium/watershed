@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::{cmp::Reverse, collections::BTreeMap};
 
 use liquid_app_runtime::{AppError, AppWorker, Host, MAX_CSS_EFFECTS};
 use serde_json::{Value, json};
@@ -25,7 +25,7 @@ pub(crate) struct AppCheck {
     reading: Vec<String>,
     heard: u64,
     refreshed: usize,
-    places: usize,
+    places: (usize, usize),
 }
 
 impl AppCheck {
@@ -50,7 +50,7 @@ impl AppCheck {
             reading: Vec::new(),
             heard: 0,
             refreshed: 0,
-            places: 0,
+            places: (0, 0),
         }
     }
 
@@ -161,10 +161,17 @@ impl AppCheck {
         let mut fine = self.ask(&mut worker, around(all));
         if self.tree["css"]["crowded"] == true {
             let places = pointed(&self.tree);
-            self.places = self.places.max(places.len());
+            let (all, mut tried) = (places.len(), 0);
             for place in places.into_iter().take(MAX_POINTED) {
+                if !fine {
+                    break;
+                }
+                tried += 1;
                 let here = json!({"dark": true, "width": 340, "hover": place, "active": place});
-                fine = fine && self.ask(&mut worker, around(here));
+                fine = self.ask(&mut worker, around(here));
+            }
+            if all - tried > self.places.1 - self.places.0 {
+                self.places = (tried, all);
             }
         }
         fine = fine && self.ask(&mut worker, around(json!({})));
@@ -356,29 +363,57 @@ fn count_nodes(node: &Value) -> usize {
     usize::from(node["id"].is_u64()) + children(node).map(count_nodes).sum::<usize>()
 }
 
-fn pointed(tree: &Value) -> Vec<Vec<u64>> {
-    type Places = BTreeMap<String, Vec<u64>>;
-    fn visit(node: &Value, way: &mut (String, Vec<u64>), found: &mut Places) -> bool {
-        let (length, depth) = (way.0.len(), way.1.len());
-        let class = &node["props"]["className"];
-        way.0
-            .push_str(&format!("{}{class}{}", node["type"], node["s"]));
-        way.1.extend(node["id"].as_u64());
-        let mut inner = false;
-        for child in children(node) {
-            inner |= visit(child, way, found);
+type Kinds<'t> = BTreeMap<(&'t str, &'t str), usize>;
+
+#[derive(Default)]
+struct Pointed<'t> {
+    way: String,
+    ids: Vec<u64>,
+    found: BTreeMap<String, Vec<(Kinds<'t>, Vec<u64>)>>,
+}
+
+impl<'t> Pointed<'t> {
+    fn visit(&mut self, node: &'t Value) -> Kinds<'t> {
+        let (length, depth) = (self.way.len(), self.ids.len());
+        let kind = node["type"].as_str().unwrap_or_default();
+        let class = node["props"]["className"].as_str().unwrap_or_default();
+        self.way
+            .push_str(&format!("{kind}\"{class}\"{}", node["s"]));
+        self.ids.extend(node["id"].as_u64());
+        let mut inside = Kinds::new();
+        for child in children(node).filter(|child| child.is_object()) {
+            for (kind, count) in self.visit(child) {
+                *inside.entry(kind).or_default() += count;
+            }
         }
-        let reacts = inner || node["d"].is_u64();
-        if reacts && !inner {
-            found.entry(way.0.clone()).or_insert_with(|| way.1.clone());
+        if node["d"].is_u64() {
+            self.add(&inside);
         }
-        way.0.truncate(length);
-        way.1.truncate(depth);
-        reacts
+        self.way.truncate(length);
+        self.ids.truncate(depth);
+        *inside.entry((kind, class)).or_default() += 1;
+        inside
     }
-    let mut found = Places::new();
-    visit(tree, &mut Default::default(), &mut found);
-    found.into_values().collect()
+
+    fn add(&mut self, inside: &Kinds<'t>) {
+        let holds = |more: &Kinds, less: &Kinds| {
+            less.iter()
+                .all(|(kind, count)| more.get(kind).is_some_and(|more| more >= count))
+        };
+        let alike = self.found.entry(self.way.clone()).or_default();
+        if !alike.iter().any(|(held, _)| holds(held, inside)) {
+            alike.retain(|(held, _)| !holds(inside, held));
+            alike.push((inside.clone(), self.ids.clone()));
+        }
+    }
+}
+
+fn pointed(tree: &Value) -> Vec<Vec<u64>> {
+    let mut pointed = Pointed::default();
+    pointed.visit(tree);
+    let mut found: Vec<_> = pointed.found.into_values().flatten().collect();
+    found.sort_by_key(|(inside, _)| Reverse(inside.values().sum::<usize>()));
+    found.into_iter().map(|(_, ids)| ids).collect()
 }
 
 fn canvases(node: &Value) -> Vec<u64> {
@@ -419,9 +454,9 @@ fn dead_link_note(tree: &Value) -> Option<String> {
     ))
 }
 
-fn untried_note(places: usize) -> Option<String> {
-    (places > MAX_POINTED).then(|| format!(
-        "this check tried the pointer on {MAX_POINTED} of {places} kinds of places that react to it; where an untried one leads to more than {MAX_CSS_EFFECTS} elements with filter, backdrop-filter, mix-blend-mode or mask-image, the App shows an error instead of its view"
+fn untried_note((tried, places): (usize, usize)) -> Option<String> {
+    (tried < places).then(|| format!(
+        "this check tried the pointer on {tried} of {places} kinds of places that react to it; where an untried one leads to more than {MAX_CSS_EFFECTS} elements with filter, backdrop-filter, mix-blend-mode or mask-image, the App shows an error instead of its view"
     ))
 }
 

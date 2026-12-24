@@ -386,6 +386,33 @@ export default () => <main>{Array.from({ length: 90 }, (_, at) =>
 }
 
 #[test]
+fn a_check_tries_a_parent_alone_and_the_largest_of_alike_sections() {
+    let mut session = Session::new();
+    let mut check = |css: &str, counts: &str| {
+        let ui = format!(
+            r#"import "./look.css";
+export default () => <main>{{{counts}.map((count, key) => <section key={{key}}>
+  {{Array.from({{ length: count }}, (_, at) => <i key={{at}}>{{at}}</i>)}}<button>a</button></section>)}}</main>;"#
+        );
+        session.write("look.css", css).unwrap();
+        session.write("ui.tsx", &ui).unwrap();
+        session.run("app check", json!({})).unwrap()
+    };
+    let parent = "section:hover i { filter: blur(2px) } section:has(button:hover) i { filter: none } button:hover { color: red }";
+    for (css, counts) in [
+        (parent, "[70]"),
+        ("section:hover i { filter: blur(2px) }", "[5, 70, 9]"),
+    ] {
+        let found = check(css, counts);
+        let said = found["errors"][0].as_str().unwrap_or_default();
+        assert!(said.contains("at most 64 can"), "{css}: {found}");
+    }
+    let found = check("section:hover i { filter: blur(3px) }", "[60, 5, 9]");
+    assert_eq!(found["errors"], json!([]));
+    assert!(!found["notes"].to_string().contains("tried the pointer"));
+}
+
+#[test]
 fn a_check_names_the_pointer_places_it_left_untried_and_only_those() {
     let mut session = Session::new();
     let css = ".key:hover { filter: blur(2px) }";
@@ -410,6 +437,16 @@ export default () => <main>{{Array.from({{ length: 90 }}, (_, at) =>
     let note = untried(33).unwrap();
     assert!(note.contains("32 of 33 kinds"), "{note}");
     assert!(note.contains("more than 64 elements"), "{note}");
+    session
+        .write(
+            "look.css",
+            "main:has(.key:hover) .key { filter: blur(2px) }",
+        )
+        .unwrap();
+    let check = session.run("app check", json!({})).unwrap();
+    assert!(check["errors"][0].is_string(), "{check}");
+    let notes = check["notes"].to_string();
+    assert!(notes.contains("tried the pointer on 1 of 33"), "{notes}");
 }
 
 #[test]
