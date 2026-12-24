@@ -1,29 +1,52 @@
 use std::collections::{HashMap, HashSet};
+use std::ops::Range;
 
-use automerge::legacy::OpType;
 use automerge::{AutoCommit, ChangeHash, ObjId, ObjType, ScalarValue, Value};
 
-use crate::copies::{Copies, Heads, Held, Unit, Units};
-use crate::model::{BLOCKS, DELETED, TEXT};
-use crate::review_lines::thread_of;
+use crate::copies::{Heads, Held, Unit, Units};
+use crate::model::{BLOCKS, TEXT};
 use crate::review_stand::{Path, deletions, value_in};
-use crate::review_work::is_work;
-use crate::revision::batch_after;
-use crate::revision_changes::{written_by, written_paths};
-use crate::store::Store;
-use crate::workspace::Workspace;
-use crate::{ActionId, Actor, Document, Error, Operation};
+use crate::revision_changes::written_paths;
+
+const STEPS_PER_WORD: usize = 64;
 
 pub(crate) struct Moved {
-    pub(crate) into: String,
-    from: String,
-    units: Vec<(ObjId, ObjId)>,
+    pub(crate) cuts: Vec<Vec<ObjId>>,
+    pub(crate) puts: Vec<Vec<ObjId>>,
+    pub(crate) in_doubt: bool,
 }
 
-struct Passage<'a> {
-    units: Vec<&'a Unit>,
-    text: String,
+pub(crate) struct Moves {
+    pub(crate) before: Vec<(String, Units)>,
+    pub(crate) moved: Vec<Moved>,
+}
+
+struct Word {
+    name: u32,
+    letters: Range<usize>,
+    is_told: bool,
+}
+
+struct Run {
+    words: Range<usize>,
+    told: usize,
     is_line: bool,
+}
+
+#[derive(Default)]
+struct Side<'a> {
+    letters: Vec<&'a ObjId>,
+    words: Vec<Word>,
+    runs: Vec<Run>,
+}
+
+type Names = HashMap<String, u32>;
+type Found = HashMap<usize, Vec<Range<usize>>>;
+
+#[derive(Default)]
+struct Tree {
+    next: HashMap<(usize, u32), usize>,
+    ends: HashMap<usize, Vec<usize>>,
 }
 
 fn char_of(unit: &Unit) -> Option<char> {
@@ -33,77 +56,153 @@ fn char_of(unit: &Unit) -> Option<char> {
     }
 }
 
-fn is_word(unit: Option<&Unit>) -> bool {
-    unit.and_then(char_of).is_some_and(char::is_alphanumeric)
-}
+impl<'a> Side<'a> {
+    fn read(&mut self, units: &'a [Unit], known: &[Unit], names: &mut Names) {
+        let known: HashSet<&ObjId> = known.iter().map(|unit| &unit.id).collect();
+        for line in units.split(|unit| char_of(unit).is_none()) {
+            let first = self.words.len();
+            let mut touched = Vec::new();
+            let mut at = 0;
+            while at < line.len() {
+                let is_told = char_of(&line[at]).is_some_and(char::is_alphanumeric);
+                let is_same = |unit: &&Unit| char_of(unit).is_some_and(char::is_alphanumeric);
+                let more = line[at + 1..].iter().take_while(is_same).count();
+                let end = at + 1 + if is_told { more } else { 0 };
+                let word: String = line[at..end].iter().filter_map(char_of).collect();
+                if !word.trim().is_empty() {
+                    let next = u32::try_from(names.len()).unwrap_or(u32::MAX);
+                    let start = self.letters.len();
+                    self.letters
+                        .extend(line[at..end].iter().map(|unit| &unit.id));
+                    self.words.push(Word {
+                        name: *names.entry(word).or_insert(next),
+                        letters: start..self.letters.len(),
+                        is_told,
+                    });
+                    touched.push(line[at..end].iter().any(|unit| !known.contains(&unit.id)));
+                }
+                at = end;
+            }
+            self.runs_in(first, &touched);
+        }
+    }
 
-fn passage(line: &[Unit], (mut start, mut end): (usize, usize)) -> Option<Passage<'_>> {
-    let before = |at: usize| at.checked_sub(1).and_then(|at| line.get(at));
-    let is_split = |at: usize| is_word(before(at)) && is_word(line.get(at));
-    while start < end && is_split(start) {
-        start += 1;
-    }
-    while start < end && is_split(end) {
-        end -= 1;
-    }
-    let is_blank = |at: usize| char_of(&line[at]).is_none_or(char::is_whitespace);
-    while start < end && is_blank(start) {
-        start += 1;
-    }
-    while start < end && is_blank(end - 1) {
-        end -= 1;
-    }
-    let units: Vec<&Unit> = line[start..end].iter().collect();
-    let text: String = units.iter().filter_map(|unit| char_of(unit)).collect();
-    let mut around = (0..start).chain(end..line.len());
-    let is_line = around.all(is_blank);
-    (!units.is_empty()).then_some(Passage {
-        units,
-        text,
-        is_line,
-    })
-}
-
-fn passages<'a>(units: &'a [Unit], known: &[Unit]) -> Vec<Passage<'a>> {
-    let known: HashSet<&ObjId> = known.iter().map(|unit| &unit.id).collect();
-    let mut found = Vec::new();
-    for line in units.split(|unit| char_of(unit).is_none()) {
+    fn runs_in(&mut self, first: usize, touched: &[bool]) {
         let mut at = 0;
-        while at < line.len() {
-            let is_new = |unit: &&Unit| !known.contains(&unit.id);
-            let end = at + line[at..].iter().take_while(is_new).count();
-            found.extend(passage(line, (at, end)));
+        while at < touched.len() {
+            let end = at + touched[at..].iter().take_while(|touched| **touched).count();
+            if end > at {
+                let words = first + at..first + end;
+                let told = self.words[words.clone()].iter();
+                self.runs.push(Run {
+                    told: told.filter(|word| word.is_told).count(),
+                    is_line: at == 0 && end == touched.len(),
+                    words,
+                });
+            }
             at = end + 1;
         }
     }
-    found
+
+    fn tree(&self) -> Tree {
+        let mut tree = Tree::default();
+        for (at, run) in self.runs.iter().enumerate() {
+            let mut node = 0;
+            for word in &self.words[run.words.clone()] {
+                let next = tree.next.len() + 1;
+                node = *tree.next.entry((node, word.name)).or_insert(next);
+            }
+            tree.ends.entry(node).or_default().push(at);
+        }
+        tree
+    }
+
+    fn ids(&self, words: Range<usize>) -> Vec<ObjId> {
+        let letters = self.words[words].iter();
+        let letters = letters.flat_map(|word| &self.letters[word.letters.clone()]);
+        letters.map(|id| (*id).clone()).collect()
+    }
+
+    fn all_ids(&self) -> Vec<ObjId> {
+        let runs = self.runs.iter();
+        runs.flat_map(|run| self.ids(run.words.clone())).collect()
+    }
 }
 
-fn place_in(text: &str, part: &str) -> Option<usize> {
-    let ends = |text: &str| text.chars().next_back().is_some_and(char::is_alphanumeric);
-    let begins = |text: &str| text.starts_with(char::is_alphanumeric);
-    let mut found = text.match_indices(part).map(|(at, _)| at);
-    let at = found.find(|at| {
-        let (before, after) = (&text[..*at], &text[at + part.len()..]);
-        !(ends(before) && begins(part) || ends(part) && begins(after))
+impl Tree {
+    fn found_in(
+        &self,
+        side: &Side,
+        mut left: usize,
+        counts: impl Fn(&[usize], bool) -> bool,
+    ) -> Option<Found> {
+        let mut found = Found::new();
+        for run in &side.runs {
+            for first in run.words.clone() {
+                let mut node = 0;
+                for at in first..run.words.end {
+                    let Some(next) = self.next.get(&(node, side.words[at].name)) else {
+                        break;
+                    };
+                    #[cfg(test)]
+                    crate::tests::worked(1);
+                    left = left.checked_sub(1)?;
+                    node = *next;
+                    let within = first..at + 1;
+                    let ends = self.ends.get(&node);
+                    if ends.is_some_and(|ends| counts(ends, within == run.words)) {
+                        found.entry(node).or_default().push(within);
+                    }
+                }
+            }
+        }
+        Some(found)
+    }
+}
+
+fn moved(cut: &Side, put: &Side, is_sought: impl Fn(&ObjId) -> bool) -> Vec<Moved> {
+    let most = STEPS_PER_WORD * (cut.words.len() + put.words.len());
+    let (cuts, puts) = (cut.tree(), put.tree());
+    let whole_cut = cuts.found_in(put, most, |ends, is_whole| {
+        ends.iter().any(|run| {
+            let run = &cut.runs[*run];
+            run.is_line || run.told > 1 || is_whole && run.told > 0
+        })
     });
-    at.map(|at| text[..at].chars().count())
+    let whole_put = puts.found_in(cut, most, |ends, is_whole| {
+        !is_whole && put.runs[ends[0]].told > 1
+    });
+    let (Some(whole_cut), Some(whole_put)) = (whole_cut, whole_put) else {
+        return vec![Moved {
+            cuts: vec![cut.all_ids()],
+            puts: vec![put.all_ids()],
+            in_doubt: true,
+        }];
+    };
+    let of = |side: &Side, tree: &Tree, node: usize| -> Vec<Range<usize>> {
+        let runs = tree.ends[&node].iter();
+        runs.map(|run| side.runs[*run].words.clone()).collect()
+    };
+    let whole_cut = whole_cut.into_iter();
+    let whole_cut = whole_cut.map(|(node, found)| (of(cut, &cuts, node), found));
+    let whole_put = whole_put.into_iter();
+    let whole_put = whole_put.map(|(node, found)| (found, of(put, &puts, node)));
+    let mut moved = Vec::new();
+    for (cuts, puts) in whole_cut.chain(whole_put) {
+        let puts = puts.into_iter().map(|words| put.ids(words));
+        let puts: Vec<_> = puts.filter(|ids| ids.iter().any(&is_sought)).collect();
+        if !puts.is_empty() {
+            moved.push(Moved {
+                cuts: cuts.into_iter().map(|words| cut.ids(words)).collect(),
+                puts,
+                in_doubt: false,
+            });
+        }
+    }
+    moved
 }
 
-fn shared(put: &Passage, cut: &Passage) -> Option<Vec<(ObjId, ObjId)>> {
-    let is_cut_whole = put.text.len() >= cut.text.len();
-    let (more, less) = if is_cut_whole { (put, cut) } else { (cut, put) };
-    let at = place_in(&more.text, &less.text)?;
-    let is_told = more.text == less.text
-        || is_cut_whole && cut.is_line
-        || less.text.split_whitespace().nth(1).is_some();
-    let first = if is_cut_whole { (at, 0) } else { (0, at) };
-    let units = put.units[first.0..].iter().zip(&cut.units[first.1..]);
-    let units = units.map(|(put, cut)| (put.id.clone(), cut.id.clone()));
-    is_told.then(|| units.take(less.units.len()).collect())
-}
-
-fn text_in(doc: &AutoCommit, block: &str, heads: Heads) -> Units {
+pub(crate) fn text_in(doc: &AutoCommit, block: &str, heads: Heads) -> Units {
     let entry = [BLOCKS, block].map(str::to_owned);
     if !deletions(doc, &entry, heads).is_empty() {
         return Units::default();
@@ -117,235 +216,46 @@ fn text_in(doc: &AutoCommit, block: &str, heads: Heads) -> Units {
     }
 }
 
-pub(crate) fn blocks_written(paths: &[Path]) -> HashSet<&str> {
-    let blocks = paths.iter().filter_map(|path| match path.as_slice() {
+pub(crate) fn blocks_written<'a>(paths: impl IntoIterator<Item = &'a Path>) -> HashSet<&'a str> {
+    let blocks = paths.into_iter().filter_map(|path| match path.as_slice() {
         [blocks, block, ..] if blocks == BLOCKS => Some(block.as_str()),
         _ => None,
     });
     blocks.collect()
 }
 
-pub(crate) fn moves_of(doc: &mut AutoCommit, hash: &ChangeHash) -> Vec<Moved> {
-    let mut put: HashSet<String> = HashSet::new();
-    let mut cut: HashSet<String> = HashSet::new();
-    written_by(doc, hash, |map, key, action| match (map, key, action) {
-        ([blocks, block, text], None, OpType::Put(ScalarValue::Str(_)))
-            if blocks == BLOCKS && text == TEXT =>
-        {
-            put.insert(block.clone());
-        }
-        ([blocks, block, text], None, OpType::Delete) if blocks == BLOCKS && text == TEXT => {
-            cut.insert(block.clone());
-        }
-        ([blocks, block], Some(DELETED), OpType::Put(ScalarValue::Boolean(true)))
-            if blocks == BLOCKS =>
-        {
-            cut.insert(block.clone());
-        }
-        _ => {}
-    });
-    if put.is_empty() || !cut.iter().any(|from| put.iter().any(|into| into != from)) {
-        return Vec::new();
-    }
+pub(crate) fn texts_written<'a>(paths: impl IntoIterator<Item = &'a Path>) -> HashSet<&'a str> {
+    let is_text = |path: &&Path| matches!(path.as_slice(), [_, _, text] if text == TEXT);
+    blocks_written(paths.into_iter().filter(is_text))
+}
+
+pub(crate) fn moves_of(
+    doc: &mut AutoCommit,
+    hash: &ChangeHash,
+    is_sought: impl Fn(&ObjId) -> bool,
+) -> Moves {
+    #[cfg(test)]
+    crate::tests::worked(1);
+    let written = written_paths(doc, hash);
     let before = doc.get_change_meta_by_hash(hash);
     let before = before.map_or_else(Vec::new, |change| change.deps.to_vec());
     let after = [*hash];
-    let read = |block: &String| {
-        let then = text_in(doc, block, Some(&before));
-        (block.clone(), then, text_in(doc, block, Some(&after)))
+    let mut blocks: Vec<&str> = blocks_written(&written).into_iter().collect();
+    blocks.sort_unstable();
+    let read = |heads: &[ChangeHash]| -> Vec<(String, Units)> {
+        let read = |block: &&str| ((*block).to_owned(), text_in(doc, block, Some(heads)));
+        blocks.iter().map(read).collect()
     };
-    let (put, cut): (Vec<_>, Vec<_>) = (
-        put.iter().map(read).collect(),
-        cut.iter().map(read).collect(),
-    );
-    let mut moves = Vec::new();
-    for (from, then, now) in &cut {
-        let lost = passages(&then.items, &now.items);
-        let stays: Vec<String> = now
-            .items
-            .split(|unit| char_of(unit).is_none())
-            .map(|line| line.iter().filter_map(char_of).collect())
-            .collect();
-        for (into, then, now) in put.iter().filter(|(into, ..)| into != from) {
-            let typed = passages(&now.items, &then.items);
-            let pairs = typed
-                .iter()
-                .flat_map(|put| lost.iter().map(move |cut| (put, cut)));
-            let units: Vec<_> = pairs
-                .filter(|(put, cut)| {
-                    let less = if put.text.len() < cut.text.len() {
-                        put
-                    } else {
-                        cut
-                    };
-                    !stays.iter().any(|line| line.contains(&less.text))
-                })
-                .filter_map(|(put, cut)| shared(put, cut))
-                .flatten()
-                .collect();
-            if !units.is_empty() {
-                moves.push(Moved {
-                    into: into.clone(),
-                    from: from.clone(),
-                    units,
-                });
-            }
-        }
+    let (then, now) = (read(&before), read(&after));
+    let mut names = Names::new();
+    let (mut cut, mut put) = (Side::default(), Side::default());
+    for ((_, then), (_, now)) in then.iter().zip(&now) {
+        cut.read(&then.items, &now.items, &mut names);
+        put.read(&now.items, &then.items, &mut names);
     }
-    moves
-}
-
-fn has_own_value(value: &ScalarValue) -> bool {
-    matches!(value, ScalarValue::Str(_))
-}
-
-fn marked(units: &Units) -> HashSet<(&ObjId, &str, String)> {
-    let marks = units
-        .marks
-        .iter()
-        .filter(|mark| has_own_value(mark.value()));
-    let marked = marks.flat_map(|mark| {
-        let first = units.items.partition_point(|unit| unit.start < mark.start);
-        let inside = units.items[first..].iter();
-        let inside = inside.take_while(|unit| unit.start < mark.end);
-        inside.map(|unit| (&unit.id, mark.name(), mark.value().to_string()))
-    });
-    marked.collect()
-}
-
-struct Behind {
-    of: HashMap<ObjId, String>,
-    is_marked: bool,
-}
-
-impl Behind {
-    fn made(&self, change: &automerge::Change) -> Vec<ObjId> {
-        let made = change.start_op().get()..=change.max_op();
-        let ids = self.of.keys().filter(|id| {
-            matches!(id, ObjId::Id(counter, by, _) if by == change.actor_id() && made.contains(counter))
-        });
-        ids.cloned().collect()
-    }
-
-    fn is_shaped(&self, doc: &mut AutoCommit, change: &automerge::Change) -> bool {
-        let held: HashSet<&String> = self.of.values().collect();
-        let paths = written_paths(doc, &change.hash());
-        let (after, before) = ([change.hash()], change.deps());
-        paths.iter().any(|path| match path.as_slice() {
-            [blocks, block, text] if blocks == BLOCKS && text == TEXT => {
-                let is_held = self.is_marked && held.contains(block);
-                is_held && {
-                    let now = text_in(doc, block, Some(&after));
-                    let then = text_in(doc, block, Some(before));
-                    let then = marked(&then);
-                    let mut new = marked(&now).into_iter().filter(|mark| !then.contains(mark));
-                    new.any(|(id, ..)| self.of.contains_key(id))
-                }
-            }
-            [blocks, block, .., last] if path.len() > 2 => {
-                blocks == BLOCKS
-                    && last != DELETED
-                    && held.contains(block)
-                    && is_work(path, &path[..2])
-            }
-            _ => false,
-        })
-    }
-}
-
-impl<S: Store> Workspace<S> {
-    pub(crate) fn person_behind(
-        &mut self,
-        page: &Document,
-        at: &ActionId,
-        moved: Moved,
-        copies: &Copies,
-    ) -> Result<Option<(ActionId, Actor)>, Error> {
-        let now = text_in(self.doc(page)?, &moved.into, None);
-        let stands: HashSet<ObjId> = now
-            .items
-            .iter()
-            .flat_map(|unit| copies.line(unit.id.clone()))
-            .collect();
-        let put: HashSet<&ObjId> = moved.units.iter().map(|(put, _)| put).collect();
-        let mut marks = marked(&now).into_iter();
-        let is_marked =
-            marks.any(|(id, ..)| copies.line(id.clone()).any(|older| put.contains(&older)));
-        let units = moved.units.into_iter();
-        let units = units.filter(|(put, _)| stands.contains(put));
-        let mut behind = Behind {
-            of: units.map(|(_, cut)| (cut, moved.from.clone())).collect(),
-            is_marked,
-        };
-        let mut before = at.clone();
-        let mut count = 0;
-        while !behind.of.is_empty() {
-            let limit = batch_after(count);
-            let actions =
-                self.store
-                    .history_of(std::slice::from_ref(page), Some(&before), limit)?;
-            let Some(last) = actions.last() else {
-                break;
-            };
-            before = last.id.clone();
-            count += actions.len();
-            for action in actions {
-                let by = action.approver.unwrap_or(action.actor);
-                let is_agent = matches!(thread_of(&by), Actor::Agent { .. });
-                let mut copies = Copies::none();
-                let is_revert = match &action.operation {
-                    Operation::Revert { copied, .. } | Operation::Restore { copied, .. } => {
-                        copied
-                            .iter()
-                            .filter(|run| run.document == *page)
-                            .for_each(|run| {
-                                copies.follow(run);
-                            });
-                        true
-                    }
-                    _ => false,
-                };
-                for (_, hash) in action.changes.iter().filter(|(known, _)| known == page) {
-                    let doc = self.doc(page)?;
-                    let Some(change) = doc.get_change_by_hash(hash) else {
-                        continue;
-                    };
-                    let made = behind.made(&change);
-                    if !is_agent && !is_revert {
-                        if !made.is_empty() || behind.is_shaped(doc, &change) {
-                            return Ok(Some((action.id, by)));
-                        }
-                        continue;
-                    }
-                    if made.is_empty() {
-                        continue;
-                    }
-                    if is_revert {
-                        for id in made {
-                            let older = copies.line(id.clone()).last();
-                            if let Some(block) = behind.of.remove(&id)
-                                && let Some(older) = older.filter(|older| *older != id)
-                            {
-                                behind.of.insert(older, block);
-                            }
-                        }
-                        continue;
-                    }
-                    let moves = moves_of(doc, hash).into_iter();
-                    let moves: Vec<(ObjId, (ObjId, String))> = moves
-                        .flat_map(|moved| {
-                            let from = moved.from;
-                            let units = moved.units.into_iter();
-                            units.map(move |(put, cut)| (put, (cut, from.clone())))
-                        })
-                        .collect();
-                    let made: HashSet<ObjId> = made.into_iter().collect();
-                    behind.of.retain(|id, _| !made.contains(id));
-                    let moves = moves.into_iter().filter(|(put, _)| made.contains(put));
-                    behind.of.extend(moves.map(|(_, cut)| cut));
-                }
-            }
-        }
-        Ok(None)
+    let moved = moved(&cut, &put, is_sought);
+    Moves {
+        before: then,
+        moved,
     }
 }

@@ -6,14 +6,14 @@ use automerge::{AutoCommit, ChangeHash, ROOT, ReadDoc};
 use sha2::{Digest, Sha256};
 
 use crate::app::ENTRY;
-use crate::copies::Copies;
 use crate::database::{FIELDS, OPTIONS, ROWS};
 use crate::joined::{own_column, own_value};
 use crate::model::{self, APP, BLOCK, BLOCKS, NAME, PAGES, SORT, TABLE, TITLE, VIEWS};
 use crate::patch::is_mark_key;
 use crate::review::Compared;
+use crate::review_behind::Sought as TextSought;
 use crate::review_lines::thread_of;
-use crate::review_moves::{blocks_written, moves_of};
+use crate::review_moves::{blocks_written, texts_written};
 use crate::review_stand::{Path, Standing, cell_of, of_cell, rewritten_fields, value_in};
 use crate::review_uses::{Sought, ids_in};
 use crate::revision::batch_after;
@@ -93,25 +93,55 @@ pub(crate) struct Since {
     made: HashMap<ActionId, Vec<Made>>,
     later: Vec<Later>,
     taken: Vec<Taken>,
-    copies: HashMap<Document, Copies>,
 }
 
 impl Since {
-    fn moves(&self) -> impl Iterator<Item = (usize, &ActionId, &Document, &ChangeHash)> {
+    fn text_sought(
+        &self,
+        document: &Document,
+        is_made: impl Fn(&str) -> bool,
+        is_gone: impl Fn(&str) -> bool,
+    ) -> TextSought {
         let chosen = self.chosen.iter().map(|(_, action)| &action.id);
         let chosen: HashSet<&ActionId> = chosen.collect();
-        let taken = self.taken.iter().map(|taken| {
-            let of = (taken.at, &taken.id, &taken.document, &taken.hash);
-            (of, &taken.change.paths)
-        });
-        let taken = taken.filter(move |((_, id, ..), _)| !chosen.contains(id));
+        let returns = |taken: &&Taken| {
+            let mut blocks = blocks_written(&taken.change.paths).into_iter();
+            chosen.contains(&taken.id) && !blocks.any(&is_gone)
+        };
+        let taken = self
+            .taken
+            .iter()
+            .filter(|taken| taken.document == *document);
+        let (own, stay): (Vec<&Taken>, Vec<&Taken>) = taken.partition(returns);
         let later = self.later.iter().filter(|later| is_agent(&later.by));
-        let later = later.flat_map(|later| {
-            let written = later.written.iter();
-            written.map(|(document, hash, paths)| ((later.at, &later.id, document, hash), paths))
-        });
-        let moves = taken.chain(later);
-        moves.filter_map(|(of, paths)| (blocks_written(paths).len() > 1).then_some(of))
+        let later = later.flat_map(|later| &later.written);
+        let later = later.filter(|(known, ..)| known == document);
+        let other = stay.iter().flat_map(|taken| &taken.change.paths);
+        let blocks = texts_written(other.chain(later.flat_map(|(.., paths)| paths)));
+        let blocks = blocks
+            .into_iter()
+            .filter(|block| is_made(block) && !is_gone(block));
+        let blocks: BTreeSet<String> = blocks.map(str::to_owned).collect();
+        let stay = stay.iter().filter(|taken| chosen.contains(&taken.id));
+        let mut put = Vec::new();
+        for taken in stay.clone() {
+            let written = texts_written(&taken.change.paths).into_iter();
+            let written = written.filter(|block| !is_made(block) && !is_gone(block));
+            put.extend(written.map(|block| (block.to_owned(), taken.hash)));
+        }
+        let into: HashSet<&str> = put.iter().map(|(block, _)| block.as_str()).collect();
+        let mut cut = Vec::new();
+        for taken in own.iter().chain(stay) {
+            let written = blocks_written(&taken.change.paths).into_iter();
+            let written = written.filter(|block| blocks.contains(*block) || into.contains(block));
+            cut.extend(written.map(|block| (block.to_owned(), taken.hash)));
+        }
+        TextSought {
+            blocks,
+            cut,
+            put,
+            returned: own.iter().map(|taken| taken.hash).collect(),
+        }
     }
 }
 
@@ -154,6 +184,23 @@ pub(crate) struct Counted {
     from: BTreeSet<ActionId>,
 }
 
+impl Counted {
+    fn of_text(people: Vec<(ActionId, Actor)>) -> Self {
+        let mut by = Vec::new();
+        people.iter().for_each(|(_, person)| add(&mut by, person));
+        let work = Work {
+            on: WorkedOn::Block,
+            name: String::new(),
+            values: 0,
+            shaped: true,
+            uses: 0,
+            by,
+        };
+        let from = people.into_iter().map(|(from, _)| from).collect();
+        Self { work, from }
+    }
+}
+
 fn add(by: &mut Vec<Actor>, actor: &Actor) {
     if !by.contains(actor) {
         by.push(actor.clone());
@@ -164,8 +211,9 @@ fn is_agent(by: &Actor) -> bool {
     matches!(thread_of(by), Actor::Agent { .. })
 }
 
-fn shown_first(a: &Work, b: &Work) -> Ordering {
-    (&a.name, a.values).cmp(&(&b.name, b.values))
+fn shown_first(a: &Counted, b: &Counted) -> Ordering {
+    let of = |counted: &Counted| (counted.work.name.clone(), counted.work.values);
+    of(a).cmp(&of(b)).then_with(|| a.from.cmp(&b.from))
 }
 
 pub(crate) fn is_work(path: &[String], on: &[String]) -> bool {
@@ -323,16 +371,6 @@ impl<S: Store> Workspace<S> {
         let ids: HashSet<&ActionId> = ids.iter().collect();
         let oldest = all.iter().rposition(|action| ids.contains(&action.id));
         all.truncate(oldest.map_or(0, |at| at + 1));
-        let mut copies: HashMap<Document, Copies> = HashMap::new();
-        for action in &all {
-            if let Operation::Revert { copied, .. } | Operation::Restore { copied, .. } =
-                &action.operation
-            {
-                for run in copied {
-                    copies.entry(run.document.clone()).or_default().follow(run);
-                }
-            }
-        }
         let documents: HashSet<Document> = documents.into_iter().collect();
         let (mut chosen, mut later) = (Vec::new(), Vec::new());
         let mut taken = Vec::new();
@@ -378,7 +416,6 @@ impl<S: Store> Workspace<S> {
             made,
             later,
             taken,
-            copies,
         })
     }
 
@@ -473,28 +510,44 @@ impl<S: Store> Workspace<S> {
                 }
             }
         }
-        let none = Copies::none();
-        for (at, id, document, hash) in since.moves() {
-            let copies = since.copies.get(document).unwrap_or(&none);
-            let (Some(places), Document::Page(_)) = (places.get(document), document) else {
+        let mut found: HashMap<ActionId, Vec<Counted>> = HashMap::new();
+        let none = HashMap::new();
+        let taken = since.taken.iter().map(|taken| &taken.document);
+        let pages = places.keys().copied().chain(taken);
+        let pages = pages.filter(|document| matches!(document, Document::Page(_)));
+        for document in pages.collect::<HashSet<_>>() {
+            let places = places.get(document).unwrap_or(&none);
+            let on = |block: &str| -> Vec<usize> {
+                let path = [BLOCKS, block].map(str::to_owned);
+                let within = (0..=path.len()).filter_map(|end| places.get(&path[..end]));
+                within.flatten().copied().collect()
+            };
+            let Some(known) = standing.get(document) else {
                 continue;
             };
-            for moved in moves_of(self.doc(document)?, hash) {
-                let path = [BLOCKS.to_owned(), moved.into.clone()];
-                let within = (0..=path.len()).filter_map(|end| places.get(&path[..end]));
-                let on = within.flatten().copied().filter(|made| all[*made].0 > at);
-                let on: Vec<usize> = on.collect();
-                if on.is_empty() || standing[document].is_gone(self.doc(document)?, &path) {
+            let doc = self.doc(document)?;
+            let is_gone = |block: &str| known.is_gone(doc, &[BLOCKS, block].map(str::to_owned));
+            let sought = since.text_sought(document, |block| !on(block).is_empty(), is_gone);
+            if sought.blocks.is_empty() && sought.put.is_empty() {
+                continue;
+            }
+            for ((block, put), people) in self.people_behind(document, &sought)? {
+                if let Some(put) = put {
+                    let mut taken = since.taken.iter();
+                    let taken = taken.find(|taken| taken.hash == put);
+                    if let Some(taken) = taken {
+                        let known = found.entry(taken.id.clone()).or_default();
+                        known.push(Counted::of_text(people));
+                    }
                     continue;
                 }
-                let Some((from, by)) = self.person_behind(document, id, moved, copies)? else {
-                    continue;
-                };
-                for made in on {
-                    let worked = &mut all[made].3;
-                    add(&mut worked.by, &by);
-                    worked.from.insert(from.clone());
-                    worked.shaped = true;
+                for (from, by) in people {
+                    for made in on(&block) {
+                        let worked = &mut all[made].3;
+                        add(&mut worked.by, &by);
+                        worked.from.insert(from.clone());
+                        worked.shaped = true;
+                    }
                 }
             }
         }
@@ -505,7 +558,6 @@ impl<S: Store> Workspace<S> {
         if let Some(((_, oldest, _, _), _)) = named.next() {
             self.read_mentions(oldest)?;
         }
-        let mut found: HashMap<ActionId, Vec<Counted>> = HashMap::new();
         for ((_, action, made, mut worked), sought) in all.into_iter().zip(sought) {
             let mut uses: HashSet<(Document, Path)> = HashSet::new();
             for found in self.uses_of(&sought)? {
@@ -541,7 +593,7 @@ impl<S: Store> Workspace<S> {
             }
         }
         for work in found.values_mut() {
-            work.sort_by(|a, b| shown_first(&a.work, &b.work));
+            work.sort_by(shown_first);
         }
         Ok(found)
     }
@@ -702,7 +754,7 @@ impl<S: Store> Workspace<S> {
         let since = self.since(&by_agents)?;
         let found = self.work_since(&since)?.into_values().flatten();
         let mut found: Vec<Counted> = found.collect();
-        found.sort_by(|a, b| shown_first(&a.work, &b.work).then_with(|| a.from.cmp(&b.from)));
+        found.sort_by(shown_first);
         let mut hasher = Sha256::new();
         for Counted { work, from } in &found {
             hasher.update(format!("{work:?} {from:?}"));

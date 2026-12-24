@@ -108,6 +108,7 @@ mod commands;
 mod forked_undo;
 mod growing_markdown;
 mod history_entries;
+mod people_moves;
 mod people_work;
 mod references;
 mod review_marks;
