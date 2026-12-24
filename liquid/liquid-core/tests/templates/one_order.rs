@@ -1,8 +1,9 @@
-use super::brought_templates::page;
+use super::brought_templates::{as_template, page};
 use super::*;
 use automerge::AutoCommit;
 use liquid_core::{
-    AutomationSetup, Document, MemoryStore, Place, Step, Store, TabId, TabSetup, Write,
+    AutomationSetup, Document, JoinedRow, MemoryStore, Permission, Place, Step, Store, TabId,
+    TabSetup, ViewRow, Write,
 };
 
 type Orders = Vec<(&'static str, Vec<String>)>;
@@ -249,5 +250,94 @@ fn what_two_devices_put_at_one_place_keeps_its_order_in_a_template_and_its_pages
         let copy = Sheet::of(&mut b, &page);
         assert_ne!(copy.table, sheet.table);
         assert_eq!(copy.orders(&mut b.w), expected);
+    }
+}
+
+fn shown_together(b: &mut Board, page: &PageId) -> Vec<String> {
+    let views = b.w.views(page, 0, usize::MAX).unwrap();
+    let view = &views[0].id;
+    let read = b.w.joined_rows(&Permission::Owner, page, view, &all());
+    let rows = read.unwrap().rows;
+    let name = |row: &JoinedRow| format!("{:?}", row.row.cell(&b.title));
+    rows.iter().map(name).collect()
+}
+
+#[test]
+fn rows_two_devices_put_at_one_place_among_several_tables_keep_their_order_in_a_template() {
+    let mut b = Board::new();
+    let area = b.area.clone();
+    let board = page(&mut b.w, &area, None, "Both");
+    let (tickets, view) = table(&mut b.w, &board, "Tickets");
+    let title = b.w.database(&tickets).unwrap().unwrap().fields[0]
+        .id
+        .clone();
+    b.title.clone_from(&title);
+    let rows: Vec<RowId> = (0..7).map(|_| common::row(&mut b.w, &tickets)).collect();
+    let twin = DuplicateTable {
+        page: board.clone(),
+        after: Some(view.clone()),
+        table: tickets.clone(),
+        name: "Twin".into(),
+        tabs: Vec::new(),
+        id: None,
+    };
+    let (twin, second) = block(&mut b.w, twin);
+    for (at, row) in rows.iter().enumerate() {
+        for (table, name) in [(&tickets, "ticket"), (&twin, "twin")] {
+            let name = Cell::Text(format!("{name} {at}"));
+            set_cell(&mut b.w, table, row, &title, name);
+        }
+    }
+    let remove = RemoveView {
+        page: board.clone(),
+        view: second,
+    };
+    apply(&mut b.w, remove).unwrap();
+    let join = SetViewTables {
+        page: board.clone(),
+        view: view.clone(),
+        tables: vec![tickets.clone(), twin.clone()],
+    };
+    apply(&mut b.w, join).unwrap();
+    let put = |w: &mut Workspace, table: &BlockId, row: &RowId, after: (&BlockId, &RowId)| {
+        let after = ViewRow {
+            table: after.0.clone(),
+            row: after.1.clone(),
+        };
+        let moved = MoveViewRow {
+            page: board.clone(),
+            view: view.clone(),
+            block: table.clone(),
+            row: row.clone(),
+            place: Place::After(after),
+            group: None,
+            from: None,
+            sub: None,
+        };
+        apply(w, moved).unwrap();
+    };
+    let store = b.w.into_store();
+    let mut devices = [store.clone(), store].map(|store| Workspace::open(store).unwrap());
+    for (w, table) in devices.iter_mut().zip([&tickets, &twin]) {
+        for row in &rows[1..5] {
+            put(w, table, row, (&tickets, &rows[0]));
+        }
+    }
+    let [one, other] = devices;
+    b.w = joined(one, other, &[Document::Page(board.clone())]);
+    put(&mut b.w, &tickets, &rows[5], (&tickets, &rows[1]));
+    put(&mut b.w, &tickets, &rows[6], (&twin, &rows[1]));
+    put(&mut b.w, &twin, &rows[5], (&tickets, &rows[2]));
+    put(&mut b.w, &twin, &rows[6], (&twin, &rows[2]));
+
+    let expected = shown_together(&mut b, &board);
+    assert_eq!(expected.len(), 14);
+    for _ in 0..4 {
+        let with = copied(&[(&tickets, true), (&twin, true)], false);
+        let template = as_template(&mut b.w, &board, with);
+        let made = b.from(&template);
+        for page in [template, made] {
+            assert_eq!(shown_together(&mut b, &page), expected);
+        }
     }
 }
