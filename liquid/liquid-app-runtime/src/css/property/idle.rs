@@ -1,7 +1,5 @@
 const ANY: &str = "-webkit-font-smoothing -webkit-tap-highlight-color -webkit-overflow-scrolling -webkit-locale -webkit-rtl-ordering -webkit-user-drag -webkit-user-modify -webkit-app-region app-region text-size-adjust print-color-adjust color-rendering buffered-rendering page page-orientation page-margin-safety speak dynamic-range-limit forced-color-adjust view-transition-name view-transition-class view-transition-group view-transition-scope overlay math-depth math-shift math-style interest-delay interest-delay-start interest-delay-end scroll-target-group scroll-initial-target scroll-axis-lock reading-flow reading-order hyphenate-limit-chars anchor-name anchor-scope position-anchor position-visibility position-try position-try-order position-try-fallbacks timeline-scope trigger-scope scroll-timeline scroll-timeline-name scroll-timeline-axis view-timeline view-timeline-name view-timeline-axis view-timeline-inset pointer-timeline scrollbar-gutter overflow-anchor overscroll-behavior overscroll-behavior-x overscroll-behavior-y overscroll-behavior-inline overscroll-behavior-block window-drag lighting-color frame-sizing shape-margin shape-image-threshold offset-distance offset-rotate offset-anchor offset-position text-emphasis-color text-emphasis-position animation-trigger text-box-edge -webkit-backdrop-filter";
 
-const RANGE: &str = "place the changes at the percentages of @keyframes";
-
 const ONLY: &[(&str, &str, &str)] = &[
     (
         "text-combine-upright",
@@ -41,9 +39,6 @@ const ONLY: &[(&str, &str, &str)] = &[
         "put one of the animations on a wrapper",
     ),
     ("transition-behavior", "normal", "leave it out"),
-    ("animation-range", "normal", RANGE),
-    ("animation-range-start", "normal", RANGE),
-    ("animation-range-end", "normal", RANGE),
     ("scroll-marker-group", "none", "leave it out"),
     (
         "position-area",
