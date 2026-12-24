@@ -9,6 +9,7 @@ class SourceFiles(final WorkspaceState _state) {
   final _watched = <String, String>{};
   final _folders = <String, StreamSubscription<String>>{};
   final _settling = <String, Timer>{};
+  final _again = <String, Timer>{};
 
   void follow(String source) {
     final readers = _readers.update(
@@ -60,10 +61,22 @@ class SourceFiles(final WorkspaceState _state) {
       unawaited(watched.cancel());
       return true;
     });
+    _again.removeWhere((folder, again) {
+      if (read.contains(folder)) return false;
+      again.cancel();
+      return true;
+    });
     for (final folder in read) {
       void ended() {
         _folders.remove(folder);
-        if (!Directory(folder).existsSync()) _watch();
+        if (!Directory(folder).existsSync()) return _watch();
+        _again[folder] ??= Timer(const Duration(milliseconds: 200), () {
+          _watch();
+          for (final MapEntry(key: source, value: watched)
+              in _watched.entries) {
+            if (watched == folder) _changed(source);
+          }
+        });
       }
 
       _folders[folder] ??= SourcePlatform.watchFolder(folder).listen(
@@ -75,6 +88,7 @@ class SourceFiles(final WorkspaceState _state) {
   }
 
   void _happened(String folder, String path) {
+    _again.remove(folder)?.cancel();
     var moved = path == folder;
     for (final MapEntry(key: source, value: read) in _paths.entries) {
       if (read == path) _changed(source);

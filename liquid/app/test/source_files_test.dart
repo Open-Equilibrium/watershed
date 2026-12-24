@@ -206,6 +206,48 @@ void main() {
     expectOne(shown('950'));
   });
 
+  testWidgets('a folder is watched on when it was made anew', (tester) async {
+    await kit.show(tester, []);
+    final path = kit.core.path('bank.csv');
+    final source = kit.core.addSource('bank.csv', utf8.encode('${spent}900\n'));
+    final amount = kit.core
+        .now((bridge) => bridge.sourceFile(sourceId: source, inside: ''))
+        .columns
+        .last
+        .id;
+    final folder = File(path).parent;
+    value('SUM({$source.$amount})');
+    await tester.pumpAndSettle();
+    Finder shown(String text) =>
+        inside(find.byType(SectionBlock), find.text(text));
+    expectOne(shown('900'));
+
+    Future<void> watchEnds() async {
+      unawaited(folders[folder.path]!.close());
+      await tester.pump();
+      expect(folders, isEmpty);
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pumpAndSettle();
+    }
+
+    folder.deleteSync(recursive: true);
+    folder.createSync();
+    kit.core.file('bank.csv', utf8.encode('${spent}950\n'));
+    folders[folder.path]!.add(folder.path);
+    await watchEnds();
+    expect(folders.keys, [folder.path]);
+    expectOne(shown('950'));
+    kit.core.file('bank.csv', utf8.encode('${spent}970\n'));
+    await happens(tester, path);
+    expectOne(shown('970'));
+
+    await watchEnds();
+    expect(folders.keys, [folder.path]);
+    await watchEnds();
+    expect(folders, isEmpty, reason: 'a folder nobody can watch is left alone');
+  });
+
   testWidgets('a Source stays found when what reads it fails', (tester) async {
     await kit.show(tester, []);
     final source = kit.core.addSource('bank.csv', utf8.encode('${spent}900\n'));
