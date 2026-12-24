@@ -669,6 +669,15 @@ fn allowing_tells_two_formulas_apart_that_read_the_same() {
     let now = desk.w.proposed_loss(&waiting).unwrap().unwrap();
     assert_eq!(seen.fields, now.fields);
     assert_ne!(seen.mark, now.mark);
+    let rename = Mutation::RenameField {
+        block: tasks,
+        field: hours[1].clone(),
+        name: "Days".into(),
+    };
+    apply(&mut desk.w, rename).unwrap();
+    let renamed = desk.w.proposed_loss(&waiting).unwrap().unwrap();
+    assert_eq!(renamed.fields[0].shown[0].from, "{Days} * 80");
+    assert_ne!(renamed.mark, now.mark);
 }
 
 #[test]
@@ -712,4 +721,26 @@ fn a_field_filters_rows_and_views_by_the_same_rules() {
     assert_eq!(found(&format!("{marked}=yes")), only("Door"));
     assert_eq!(found(&format!("{marked}!=yes")), only("Printer"));
     assert_eq!(found("New!=yes"), only("Printer"));
+}
+
+#[test]
+fn an_id_says_which_field_a_condition_turns_round() {
+    let mut desk = Desk::new(Template::CanEdit);
+    desk.table_new("Tickets", json!([{"name": "Ticket"}, {"name": "State"}]))
+        .unwrap();
+    let read = desk.liq("table read", json!({"table": "Tickets"})).unwrap();
+    let state = read["fields"][1]["id"].as_str().unwrap().to_owned();
+    for name in ["State!".to_owned(), format!("{state}!")] {
+        let add = json!({"table": "Tickets", "name": name});
+        desk.liq("field add", add).unwrap();
+    }
+    for (ticket, held) in [("Printer", "Open"), ("Door", "Done")] {
+        let set = json!([format!("Ticket={ticket}"), format!("{state}={held}")]);
+        let ticket = json!({"table": "Tickets", "set": set});
+        desk.liq("row add", ticket).unwrap();
+    }
+    let rows = json!({"table": "Tickets", "where": [format!("{state}!=Open")]});
+    let rows = desk.liq("table rows", rows).unwrap();
+    assert_eq!(rows["rows"].as_array().unwrap().len(), 1);
+    assert_eq!(rows["rows"][0]["cells"]["Ticket"], "Door");
 }

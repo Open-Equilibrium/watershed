@@ -144,6 +144,14 @@ impl<'a> Asked<'a> {
             fields.any(|field| field.id.as_str() == name || field.name == name)
         };
         let not = name.strip_suffix('!');
+        let is_id = |name: &&str| fields.clone().any(|field| field.id.as_str() == *name);
+        if let Some(name) = not.filter(is_id) {
+            return Ok(Self {
+                name,
+                value,
+                not: true,
+            });
+        }
         match (named(name), not) {
             (true, Some(other)) if named(other) => Err(Failure::new(
                 "ambiguous",

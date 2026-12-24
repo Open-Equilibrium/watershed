@@ -1,3 +1,4 @@
+use std::cell::LazyCell;
 use std::collections::HashMap;
 use std::io;
 
@@ -235,11 +236,12 @@ impl<S: Store> Workspace<S> {
         made: &Made,
         told: &mut Told,
     ) -> Result<(), Error> {
-        let made = made
-            .iter()
-            .map(|(proposed, row)| (row.as_str(), proposed.as_str()));
-        let made: HashMap<&str, &str> = made.collect();
-        let proposed = |id: &str| made.get(id).copied().unwrap_or(id).to_owned();
+        let known = LazyCell::new(|| {
+            let made = made.iter();
+            made.map(|(proposed, row)| (row.as_str(), proposed.as_str()))
+                .collect::<HashMap<&str, &str>>()
+        });
+        let proposed = |id: &str| known.get(id).copied().unwrap_or(id).to_owned();
         let was = match self.replaced_formula(mutation) {
             Err(Error::NotFound) => return Ok(()),
             was => was?,
@@ -254,9 +256,15 @@ impl<S: Store> Workspace<S> {
         ) = (was, mutation)
         {
             let held = fill(&was, |id| format!("{{{}}}", proposed(id)));
-            let mut hasher = Hashed(&mut told.hasher);
-            serde_json::to_writer(&mut hasher, &(mutation, held)).map_err(|_| Error::WrongKind)?;
             let loss = self.formula_loss((block, field), (&was, formula))?;
+            let shown: Vec<_> = loss
+                .shown
+                .iter()
+                .map(|lost| (&lost.from, &lost.to))
+                .collect();
+            let mut hasher = Hashed(&mut told.hasher);
+            serde_json::to_writer(&mut hasher, &(mutation, held, shown))
+                .map_err(|_| Error::WrongKind)?;
             told.fields.push(loss);
             return Ok(());
         }
