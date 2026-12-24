@@ -9,7 +9,7 @@ use crate::database::Waiting;
 use crate::inverse::{self, Gone, Taken};
 use crate::inverse_staying::Others;
 use crate::model::{self, APPS, AREAS, PAGES, TABLES, VIEWS};
-use crate::revision::{Listed, Part, Parts, batch_after, revertable, together};
+use crate::revision::{Listed, Part, Parts, batch_after, taking_back, together};
 use crate::revision_hidden::by;
 use crate::run_history::run_of;
 use crate::source::SOURCES;
@@ -188,17 +188,9 @@ impl<S: Store> Workspace<S> {
                 carriers.push(carried);
             }
         }
-        let actions = past.chosen(&carriers)?;
-        if actions.iter().any(|action| !revertable(action)) {
-            return Err(Error::Purged);
-        }
-        let wrote = |action: &Action| {
-            !matches!(action.operation, Operation::Revert { .. }) || !action.changes.is_empty()
-        };
-        let actions: Vec<Action> = actions.into_iter().filter(wrote).collect();
-        if actions.is_empty() {
-            return Err(Error::NoChange);
-        }
+        let chosen = past.chosen(&carriers)?;
+        let actions = taking_back(chosen.iter().collect())?;
+        let actions: Vec<Action> = actions.into_iter().cloned().collect();
         self.revert_actions(actor, &actions, RevertKind::Revert, &mut past)
     }
 

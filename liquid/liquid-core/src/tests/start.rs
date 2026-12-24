@@ -1,8 +1,11 @@
 use super::{Flaky, apply, created, new_page};
+use crate::workspace::Written;
+use crate::workspace_commit::Turn;
 use crate::{
-    Allows, Assign, Assignee, AutomationId, AutomationSetup, BlockId, Created, Document, Error,
-    FieldKind, Grant, ModelPick, Mutation, NewThread, PersonId, Place, RoleId, RoleSetup, RowId,
-    StartState, Step, Store, Target, ThreadPermissions, Trigger, Workspace, model,
+    Allows, AskState, Assign, Assignee, AutomationId, AutomationSetup, BlockId, Created, Document,
+    EntryQuery, Error, FieldKind, Fill, Grant, ModelPick, Mutation, NewThread, Origin,
+    OutsideState, Permission, PersonId, Place, RoleId, RoleSetup, RowId, StartState, Step, Store,
+    Target, ThreadPermissions, Trigger, Unsure, Workspace, database, model,
 };
 
 struct Shop {
@@ -358,4 +361,142 @@ fn a_row_moves_once_its_agent_has_started_and_takes_the_agent_along() {
     shop.w.purge(&owner, &source).unwrap();
     assert_eq!(at(&mut shop), here);
     assert_eq!(threads(&mut shop), ["t1"]);
+}
+
+#[test]
+fn a_refused_let_through_leaves_nothing_staged() {
+    let mut shop = Shop::sending();
+    let table = shop.table.clone();
+    let (doc, index) = shop.w.table_index(&table).unwrap();
+    let added = database::add_row(doc, index, &table, Place::Last).unwrap();
+    let owner = crate::Actor::Person(PersonId::new("benni"));
+    let document = Document::Table(table.clone());
+    let refused = shop.w.commit(Turn {
+        actor: owner.clone(),
+        origin: Origin::Ui,
+        permission: Permission::Owner,
+        approver: Some(owner),
+        mutation: Mutation::SetOutsideRow {
+            block: table,
+            row: added,
+            state: OutsideState::LetThrough,
+            left_out: Vec::new(),
+        },
+        prelude: Written::default(),
+    });
+    assert_eq!(refused, Err(Error::NotAllowed));
+    assert!(!shop.w.written(&[document]));
+    assert_eq!(shop.rows(), 1);
+}
+
+#[test]
+fn a_confirmation_that_fails_confirms_nothing() {
+    let mut whole = false;
+    for writes in 0..9 {
+        let mut shop = Shop::sending();
+        let button = Mutation::AddField {
+            block: shop.table.clone(),
+            place: Place::Last,
+            name: "Urgent".into(),
+            kind: FieldKind::Checkbox,
+        };
+        let Created::Field(urgent) = created(&mut shop.w, button) else {
+            panic!("a field")
+        };
+        let name = shop.w.database(&shop.table).unwrap().unwrap().fields[0]
+            .id
+            .clone();
+        for _ in 0..2 {
+            let setup = Box::new(AutomationSetup {
+                name: "Triage".into(),
+                trigger: Some(Trigger::RowAdded(shop.table.clone())),
+                conditions: Vec::new(),
+                steps: vec![
+                    Step::Fill(Box::new(Fill {
+                        read: vec![name.clone()],
+                        fill: vec![urgent.clone()],
+                        instruction: String::new(),
+                        like: 0,
+                        unsure: Unsure::default(),
+                    }))
+                    .into(),
+                ],
+                outside: false,
+            });
+            let made = created(&mut shop.w, Mutation::CreateAutomation { setup });
+            let Created::Automation(automation) = made else {
+                panic!("an Automation")
+            };
+            let on = true;
+            apply(&mut shop.w, Mutation::SetAutomationOn { automation, on }).unwrap();
+        }
+        let row = Mutation::AddRow {
+            block: shop.table.clone(),
+            place: Place::Last,
+            cells: Vec::new(),
+        };
+        created(&mut shop.w, row);
+        let asks = shop.w.asks().unwrap();
+        let [confirmed, declined] = &asks[..] else {
+            panic!("two runs wait, not {asks:?}")
+        };
+        assert_eq!(confirmed.state, AskState::Unconfirmed);
+        let (confirmed, declined) = ([confirmed.id.clone()], [declined.id.clone()]);
+        let mut saved = false;
+        whole = shop.cut_short(writes, |shop| {
+            saved = shop.w.confirm_asks(&confirmed, &declined).is_ok();
+            saved
+        });
+        let asks = shop.w.asks().unwrap();
+        let known = asks.iter().find(|ask| ask.id == confirmed[0]).unwrap();
+        assert_eq!(known.state == AskState::Ready, saved, "{writes} writes");
+        if whole {
+            assert_eq!(asks.len(), 1);
+            break;
+        }
+    }
+    assert!(whole);
+}
+
+#[test]
+fn a_page_of_history_looks_the_parts_of_its_runs_up_together() {
+    let mut shop = Shop::sending();
+    let log = shop.table.clone();
+    let setup = Box::new(AutomationSetup {
+        name: "Log".into(),
+        trigger: Some(Trigger::RowAdded(log.clone())),
+        conditions: Vec::new(),
+        steps: vec![
+            Step::AddRow {
+                table: log.clone(),
+                cells: Vec::new(),
+            }
+            .into(),
+        ],
+        outside: false,
+    });
+    created(&mut shop.w, Mutation::CreateAutomation { setup });
+    for _ in 0..6 {
+        let row = Mutation::AddRow {
+            block: log.clone(),
+            place: Place::Last,
+            cells: Vec::new(),
+        };
+        assert_eq!(apply(&mut shop.w, row).unwrap().ran.len(), 1);
+    }
+    let mut query = EntryQuery {
+        page: None,
+        actor: None,
+        origin: Some(Origin::Automation),
+        before: None,
+        block: None,
+        agents: false,
+        to_review: false,
+        limit: 1,
+    };
+    query.before = Some(shop.w.entries(&query).unwrap().entries[0].cursor.clone());
+    query.limit = 5;
+    shop.w.store.targeted = 0;
+    assert_eq!(shop.w.entries(&query).unwrap().entries.len(), 5);
+    assert_eq!(shop.w.store.targeted, 2);
 }

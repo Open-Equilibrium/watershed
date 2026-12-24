@@ -472,6 +472,7 @@ fn a_reverted_conversion_shows_the_same_of_two_values_chosen_at_once() {
         store.migrate(&[write]).unwrap();
         t.w = Workspace::open(store).unwrap();
         let before = t.held();
+        assert!(before == [t.one(0)] || before == [t.one(1)]);
         let convert = Mutation::SetFieldKind {
             block: t.table.clone(),
             field: t.labels.clone(),

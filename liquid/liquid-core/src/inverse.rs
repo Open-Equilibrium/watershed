@@ -62,7 +62,7 @@ enum Step {
     Item(ObjId, ObjId),
 }
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 struct Touched {
     path: Vec<Step>,
     made: bool,
@@ -209,6 +209,21 @@ fn entries_in(touched: &BTreeMap<ObjId, Touched>) -> BTreeSet<(String, String)> 
         }
     }
     entries
+}
+
+fn moved_away(
+    document: &Document,
+    gone: &Gone,
+    touched: &BTreeMap<ObjId, Touched>,
+) -> BTreeMap<ObjId, Touched> {
+    let mut away = BTreeMap::new();
+    if matches!(document, Document::Table(_)) && !gone.is_empty() {
+        let of = touched
+            .iter()
+            .filter(|(_, found)| stays(document, gone, &found.path, ""));
+        away.extend(of.map(|(id, found)| (id.clone(), found.clone())));
+    }
+    away
 }
 
 fn runs(changes: &[Change]) -> Vec<&[Change]> {
@@ -470,9 +485,9 @@ fn shown(
         let row = by_keys(doc, table, heads)?;
         if let Some(Held::Scalar(mark)) = held(doc, &row, &format!("{MARK}{key}"), heads)
             && let Some(filled) = mark.as_str().and_then(filled_by)
-            && let Some(own) = chosen.iter().find(|chosen| **chosen != filled)
+            && chosen.iter().any(|chosen| *chosen != filled)
         {
-            return Some(own.clone());
+            chosen.retain(|chosen| *chosen != filled);
         }
         chosen.sort_by_cached_key(|chosen| place_of(doc, path, (key, chosen), heads));
     }
@@ -680,7 +695,8 @@ fn changed_since(
                     Err(open) => return Ok(Err(open)),
                 }
             }
-            if changed && !back {
+            let left_there = |key: &String| left.cells.contains_key(&(row.clone(), key.clone()));
+            if changed && !back || together.iter().any(left_there) {
                 let marked = beside.iter().filter_map(|key| beside_cell(key));
                 let marked: Vec<String> = marked.map(str::to_owned).collect();
                 left.cells.extend(
@@ -745,6 +761,10 @@ impl Inverse {
         left: &mut Left,
     ) -> Settled<Self> {
         let mut touched = touched(doc, changes);
+        let away = moved_away(document, gone, &touched);
+        if let Err(open) = changed_since(doc, &away, (&before, &after), copies, left)? {
+            return Ok(Err(open));
+        }
         let staying = Staying::of(
             doc,
             document,

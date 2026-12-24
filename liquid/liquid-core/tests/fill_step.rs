@@ -378,6 +378,21 @@ impl Desk {
             .unwrap()
     }
 
+    fn chosen_by(&mut self, agent: &liquid_core::Actor, option: &OptionId) {
+        let mutation = SetCell {
+            block: self.table.clone(),
+            row: self.row.clone(),
+            field: self.priority.clone(),
+            value: Select(option.clone()),
+        };
+        let request = liquid_core::Request {
+            actor: agent.clone(),
+            origin: liquid_core::Origin::Cli,
+            mutation,
+        };
+        self.w.apply(request).unwrap();
+    }
+
     fn newest(&mut self) -> ActionId {
         self.w.history(None, 1).unwrap().remove(0).id
     }
@@ -588,8 +603,11 @@ fn a_changed_setup_ends_every_waiting_run_and_says_so_once() {
         let told = "“Triage” was changed while 2 rows waited for AI, so AI left them as they were";
         assert_eq!(refusal(&ended.outcome.unwrap_err()), told);
         assert!(d.w.asks().unwrap().is_empty());
-        assert_eq!(d.mark(), None);
-        assert_eq!(d.cell(&d.priority.clone()), Empty);
+        for row in d.w.rows(&d.table, &all()).unwrap().rows {
+            d.row = row.id;
+            assert_eq!(d.mark(), None);
+            assert_eq!(d.cell(&d.priority.clone()), Empty);
+        }
     }
 }
 
@@ -626,6 +644,7 @@ fn a_run_keeps_its_id_and_never_starts_twice_on_a_row() {
 
 #[test]
 fn a_row_that_fails_goes_behind_the_others_and_is_shown_as_failed_after_three_times() {
+    assert_eq!(MAX_FAILURES, 3);
     let mut d = Desk::filling(|_| Vec::new());
     d.add("Broken");
     let broken = d.row.clone();
@@ -899,6 +918,115 @@ fn reverting_a_run_keeps_and_counts_the_values_a_person_changed_since() {
 }
 
 #[test]
+fn reverting_a_run_counts_the_values_in_rows_that_moved_away() {
+    for moved in 1..=2 {
+        let mut d = Desk::new();
+        let done = d.done();
+        d.add("Slow list");
+        d.save(vec![d.fill(&[&d.priority]).into()]).unwrap();
+        let automation = d.automation.clone().unwrap();
+        d.w.fill_empty_rows(&owner(), &automation).unwrap();
+        for _ in 0..2 {
+            d.answers(&[&[97, 3]]);
+        }
+        let actions = d.entries().remove(0).actions;
+        let rows = d.w.rows(&d.table, &all()).unwrap().rows;
+        for row in &rows[..moved] {
+            d.row = row.id.clone();
+            d.move_over(&done, done.level(&d));
+        }
+        let reverted = d.w.revert(&owner(), &actions);
+        assert_eq!(reverted.unwrap().left.cells, moved);
+        for row in d.w.rows(&d.table, &all()).unwrap().rows {
+            assert_eq!(row.cell(&d.priority), None);
+        }
+        let stays = done.row(&mut d);
+        assert_eq!(stays.cell(&done.priority), Some(&Select(done.high.clone())));
+    }
+}
+
+#[test]
+fn history_offers_a_run_for_reverting_whenever_a_revert_takes_something_back() {
+    let mut d = Desk::new();
+    let points = d.points.clone();
+    let set = Set {
+        field: points.clone(),
+        value: Number(8.0),
+    };
+    let button = d.button(vec![set.into(), d.fill(&[&d.priority]).into()]);
+    d.press(&button);
+    d.answers(&[&[97, 3]]);
+    let answered = d.newest();
+    let parts = d.entries().remove(0).actions;
+    assert_eq!(parts.len(), 2);
+    d.w.revert(&owner(), std::slice::from_ref(&answered))
+        .unwrap();
+    let undone = d.newest();
+    d.choose(&d.low.clone());
+    let row = d.row.clone();
+    let mut waits = Vec::new();
+    for _ in 0..2 {
+        d.automation = None;
+        d.save(vec![d.fill(&[&d.urgent]).into()]).unwrap();
+        let other = d.automation.clone().unwrap();
+        d.w.fill_empty_rows(&owner(), &other).unwrap();
+        waits.push(d.newest());
+    }
+    d.add("Typo");
+    d.press(&button);
+    d.row = row;
+    d.w.revert(&owner(), &[undone, waits.remove(0)]).unwrap();
+    assert!(d.w.history(None, 1).unwrap()[0].changes.is_empty());
+
+    let entries = d.entries();
+    let run = entries.iter().find(|entry| entry.actions == parts).unwrap();
+    assert!(run.revertable && !run.undone);
+    d.w.revert(&owner(), &parts).unwrap();
+    assert_eq!(d.cell(&points), Empty);
+}
+
+#[test]
+fn the_history_of_a_page_shows_a_run_as_undone_once_nothing_of_it_is_left_there() {
+    let mut d = Desk::new();
+    let area = area(&mut d.w, "Log");
+    let other = page(&mut d.w, &area, "Log");
+    let log = table(&mut d.w, &other, "Log").0;
+    let log_it = Step::AddRow {
+        table: log,
+        cells: Vec::new(),
+    };
+    d.save(vec![d.fill(&[&d.priority]).into(), log_it.into()])
+        .unwrap();
+    d.on();
+    d.add("Slow list");
+    let parts = |d: &mut Desk, page: &PageId| {
+        let query = EntryQuery {
+            page: Some(page.clone()),
+            ..everything(1)
+        };
+        d.w.entries(&query).unwrap().entries.remove(0)
+    };
+    let waited = d.newest();
+    d.answers(&[&[97, 3]]);
+    let answered = d.newest();
+    let whole = parts(&mut d, &other);
+    assert_eq!(whole.actions, [waited.clone(), answered.clone()]);
+    d.w.revert(&owner(), std::slice::from_ref(&answered))
+        .unwrap();
+
+    let query = EntryQuery {
+        page: Some(other),
+        ..everything(10)
+    };
+    let there = d.w.entries(&query).unwrap().entries;
+    assert!(there[1].undone && !there[1].revertable);
+    assert_eq!(there[1].actions, [answered]);
+    let here = d.entries().remove(1);
+    assert!(!here.undone);
+    assert_eq!(here.actions, [waited]);
+}
+
+#[test]
 fn an_older_run_is_taken_back_after_a_newer_one_of_the_same_automation() {
     let mut d = Desk::filling(|_| Vec::new());
     d.add("Slow list");
@@ -1100,6 +1228,31 @@ fn a_persons_value_beside_an_answer_comes_back_after_a_conversion_and_after_a_th
 }
 
 #[test]
+fn an_answer_does_not_decide_which_of_two_persons_values_shows() {
+    for _ in 0..12 {
+        let mut d = Desk::filling(|_| Vec::new());
+        let third = option(&mut d.w, &d.table, &d.priority, "Later");
+        d.add("Slow list");
+        let low = d.low.clone();
+        d.at_once(
+            |there| {
+                there.at_once(
+                    |one| drop(one.choose(&third)),
+                    |other| drop(other.choose(&low)),
+                );
+                assert_eq!(there.cell(&there.priority.clone()), Select(low.clone()));
+            },
+            |here| drop(here.answers(&[&[98, 1, 1]])),
+        );
+        let priority = d.priority.clone();
+        assert_eq!(d.cell(&priority), Select(low.clone()));
+        d.choose(&third);
+        d.w.undo(&owner()).unwrap().unwrap();
+        assert_eq!(d.cell(&priority), Select(low));
+    }
+}
+
+#[test]
 fn a_row_that_comes_back_shows_the_same_of_two_values_chosen_at_once() {
     for by_ai in [true, false] {
         for _ in 0..8 {
@@ -1230,6 +1383,56 @@ fn a_restored_page_keeps_a_persons_value_that_was_chosen_beside_ais_at_once() {
     d.w.restore(&owner(), &page, &chosen).unwrap();
     assert_eq!(d.cell(&d.priority.clone()), Select(low));
     assert_eq!(d.mark(), None);
+}
+
+#[test]
+fn restored_fields_stay_the_value_of_whoever_wrote_them() {
+    for moved in [false, true] {
+        for by_ai in [true, false] {
+            let mut d = Desk::filling(|_| Vec::new());
+            let done = d.done();
+            d.add("Slow list");
+            if by_ai {
+                d.answers(&[&[10, 90]]);
+            } else {
+                let agent = scribe(&mut d.w, Template::CanManage);
+                let request = liquid_core::Request {
+                    actor: agent,
+                    origin: liquid_core::Origin::Cli,
+                    mutation: SetCell {
+                        block: d.table.clone(),
+                        row: d.row.clone(),
+                        field: d.priority.clone(),
+                        value: Select(d.low.clone()),
+                    },
+                };
+                d.w.apply(request).unwrap();
+            }
+            let (mark, then) = (d.mark(), d.newest());
+            assert_eq!(mark.is_some(), by_ai);
+            let page = d.w.row_page(&d.table, &d.row).unwrap();
+            d.choose(&d.high.clone());
+            let (field, low) = match moved {
+                true => (done.priority.clone(), done.low.clone()),
+                false => (d.priority.clone(), d.low.clone()),
+            };
+            if moved {
+                d.move_over(&done, done.level(&d));
+            }
+            d.w.restore_fields(&owner(), &page, &then).unwrap();
+            if moved {
+                let row = done.row(&mut d);
+                assert_eq!(row.cell(&field), Some(&Select(low)));
+                assert_eq!(row.marks.len(), usize::from(by_ai));
+                assert!(done.examples(&mut d, &field).is_empty());
+            } else {
+                assert_eq!(d.cell(&field), Select(low));
+                assert_eq!(d.mark(), mark);
+                d.add("New");
+                assert!(d.next().2.examples.is_empty());
+            }
+        }
+    }
 }
 
 #[test]
@@ -1408,22 +1611,27 @@ fn a_choice_an_agent_made_again_since_stays_the_agents() {
     let first = d.newest();
     d.choose(&low);
     let second = d.newest();
-    let mutation = SetCell {
-        block: d.table.clone(),
-        row: d.row.clone(),
-        field: d.priority.clone(),
-        value: Select(high.clone()),
-    };
-    let request = liquid_core::Request {
-        actor: agent,
-        origin: liquid_core::Origin::Cli,
-        mutation,
-    };
-    d.w.apply(request).unwrap();
+    d.chosen_by(&agent, &high);
     for (step, refused) in [(second, Error::NoChange), (first, Error::Conflict)] {
         assert_eq!(d.w.revert(&owner(), &[step]).err(), Some(refused));
         assert_eq!(d.cell(&d.priority.clone()), Select(high.clone()));
     }
+}
+
+#[test]
+fn an_older_step_leaves_a_value_alone_that_a_newer_one_had_to_leave() {
+    let mut d = Desk::new();
+    let agent = scribe(&mut d.w, Template::CanManage);
+    let (high, low) = (d.high.clone(), d.low.clone());
+    let mut steps = Vec::new();
+    for (theirs, mine) in [(&high, &low), (&low, &high)] {
+        d.choose(mine);
+        d.chosen_by(&agent, theirs);
+        d.choose(mine);
+        steps.push(d.newest());
+    }
+    d.choose(&low);
+    assert_eq!(d.w.revert(&owner(), &steps).err(), Some(Error::Conflict));
 }
 
 #[test]
@@ -1465,7 +1673,7 @@ fn a_reverted_wait_asks_nothing_more() {
 
 #[test]
 fn a_waiting_row_that_cannot_be_read_is_shown_and_kept_until_the_person_decides() {
-    for again in [true, false] {
+    for (again, declined) in [(true, false), (true, true), (false, true)] {
         let mut d = Desk::filling(|_| Vec::new());
         d.add("Slow list");
         let mut store = d.w.into_store();
@@ -1494,13 +1702,14 @@ fn a_waiting_row_that_cannot_be_read_is_shown_and_kept_until_the_person_decides(
             ("Slow list", "Triage")
         );
         let ids = [shown[0].id.clone()];
-        if again {
-            d.w.confirm_asks(&ids, &[]).unwrap();
+        let confirmed = if again { &ids[..] } else { &[] };
+        d.w.confirm_asks(confirmed, if declined { &ids } else { &[] })
+            .unwrap();
+        if !declined {
             assert!(d.waits());
             d.answers(&[&[90, 10]]).outcome.unwrap();
             assert_eq!(d.cell(&d.priority.clone()), Select(d.high.clone()));
         } else {
-            d.w.confirm_asks(&[], &ids).unwrap();
             assert_eq!(d.mark(), None);
         }
         assert!(d.w.asks().unwrap().is_empty());
@@ -2213,6 +2422,34 @@ fn an_agent_starts_only_while_conditions_on_fields_ai_did_not_fill_hold() {
 }
 
 #[test]
+fn an_agent_starts_no_more_once_a_person_changed_what_ai_filled_in() {
+    for confirms in [true, false] {
+        let mut d = Desk::new();
+        let mut setup = d.setup(vec![d.fill(&[&d.priority]).into(), d.assign().into()]);
+        setup.conditions = vec![Filter {
+            field: d.priority.clone(),
+            matches: Match::Empty,
+        }];
+        let setup = Box::new(setup);
+        let Created::Automation(automation) = created(&mut d.w, CreateAutomation { setup }) else {
+            panic!("an Automation")
+        };
+        d.automation = Some(automation);
+        d.on();
+        d.add("Nobody can sign in");
+        d.answers(&[&[95, 5]]).outcome.unwrap();
+        let start = d.w.starts().unwrap().remove(0).id;
+        assert_eq!(d.w.start_order(&start).unwrap().unwrap().stale, None);
+        d.choose(&if confirms { &d.high } else { &d.low }.clone());
+        let stale = d.w.start_order(&start).unwrap().unwrap().stale;
+        assert_eq!(
+            stale.as_deref(),
+            Some("the row no longer meets the conditions")
+        );
+    }
+}
+
+#[test]
 fn an_agent_starts_only_after_the_answer_and_only_when_it_says_so() {
     for (percents, starts) in [([95, 5], 1), ([5, 95], 0)] {
         let mut d = Desk::new();
@@ -2506,6 +2743,26 @@ fn a_moved_row_keeps_what_ai_filled_in_and_how_sure_it_was() {
     done.back(&mut d, &made);
     assert_eq!(d.cell(&d.priority.clone()), Select(d.low.clone()));
     assert_eq!(d.mark(), Some(mark));
+}
+
+#[test]
+fn chances_of_options_that_become_one_are_added_up_when_the_row_moves() {
+    let mut d = Desk::filling(|_| Vec::new());
+    let done = d.done();
+    let urgent = option(&mut d.w, &d.table, &d.priority, "Urgent");
+    d.add("By AI");
+    d.answers(&[&[60, 10, 30]]);
+    let mut how = done.level(&d);
+    if let FieldMove::Into { options, .. } = &mut how {
+        options.push((urgent, done.high.clone()));
+    }
+    d.move_over(&done, how);
+    let mark = done.row(&mut d).marks.remove(0).1;
+    let mut chances: Vec<_> = (mark.chances.into_iter())
+        .map(|one| (one.choice.cell() == Select(done.high.clone()), one.percent))
+        .collect();
+    chances.sort_unstable();
+    assert_eq!(chances, [(false, 10), (true, 90)]);
 }
 
 #[test]

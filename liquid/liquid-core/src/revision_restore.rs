@@ -11,13 +11,14 @@ use crate::joined;
 use crate::model;
 use crate::order::Order;
 use crate::revision::{HISTORY_BATCH, Parts, RowPage, SAVE_POINT_GAP_MS, Version};
-use crate::row_move::{self, RowAt};
+use crate::row_move::{self, Landing, RowAt};
 use crate::store::Store;
-use crate::workspace::Workspace;
+use crate::workspace::{Workspace, Written};
+use crate::workspace_commit::Turn;
 use crate::{
     Action, ActionId, Actor, Applied, BlockId, BlockKind, Cell, ChartSource, Document, Error,
     Field, FieldId, FieldKind, FieldMove, MemoryStore, Mutation, Operation, Origin, PageId,
-    Permission, Purge, Request, RowId, chart, database, inverse, root_map, section, source,
+    Permission, Purge, RowId, chart, database, inverse, root_map, section, source,
 };
 
 fn all_gone(
@@ -191,7 +192,12 @@ fn heads_of(action: &Action, document: &Document) -> Option<Vec<ChangeHash>> {
     })
 }
 
-type RowThen = (BlockId, RowId, Vec<(FieldId, Cell)>);
+fn cell_of(row: &database::Indexed, field: &FieldId) -> Cell {
+    let held = row.cells.get(field.as_str());
+    held.cloned().unwrap_or(Cell::Empty)
+}
+
+type RowThen = (BlockId, RowId, Vec<Landing>);
 
 fn hide(doc: &mut AutoCommit, views: Vec<String>) -> Result<Vec<String>, Error> {
     let mut hidden = Vec::new();
@@ -496,19 +502,26 @@ impl<S: Store> Workspace<S> {
         (table, row): &RowAt,
         then: &AutoCommit,
         now: &RowAt,
-    ) -> Result<Vec<(FieldId, Cell)>, Error> {
+    ) -> Result<Vec<Landing>, Error> {
         let doc = self.table_doc(&now.0)?;
         let target = database::live(doc, &now.0)?;
         let fields = &target.fields;
-        let held =
-            |field: &Field| database::any_cell(then, table, row, field).unwrap_or(Cell::Empty);
         if *table == now.0 {
+            let held = database::any_indexed(then, table, row, fields).ok_or(Error::NotFound)?;
+            let marks = |field: &Field| held.marks.get(field.id.as_str());
             return Ok(fields
                 .iter()
-                .map(|field| (field.id.clone(), held(field)))
+                .map(|field| Landing {
+                    field: field.id.clone(),
+                    cell: cell_of(&held, &field.id),
+                    by_ai: held.by_ai(&field.id),
+                    mark: marks(field).filter(|mark| !mark.open()).cloned(),
+                })
                 .collect());
         }
         let source = database::live(then, table)?;
+        let held =
+            database::any_indexed(then, table, row, &source.fields).ok_or(Error::NotFound)?;
         let doc = self.doc(&Document::Table(table.clone()))?;
         let matching = row_move::moved(doc, table, row).map_or_else(Vec::new, |moved| moved.fields);
         let mut cells = Vec::new();
@@ -527,12 +540,18 @@ impl<S: Store> Workspace<S> {
             let Some(into) = into else {
                 continue;
             };
-            let cell = match held(from) {
-                Cell::Empty => Some(Cell::Empty),
+            let made = (
+                from,
+                &held.by_ai(&from.id)[..],
+                held.marks.get(from.id.as_str()),
+            );
+            cells.extend(match cell_of(&held, &from.id) {
+                Cell::Empty => Some(Landing::empty(&into.id)),
                 Cell::Links(_) if into.kind != FieldKind::Link => None,
-                cell => row_move::carried((from, &cell, &cell.text(from)), (into, options)).taken,
-            };
-            cells.extend(cell.map(|cell| (into.id.clone(), cell)));
+                cell => row_move::carried((from, &cell, &cell.text(from)), (into, options))
+                    .taken
+                    .map(|taken| Landing::of(made, (into, options), taken)),
+            });
         }
         Ok(cells)
     }
@@ -549,16 +568,16 @@ impl<S: Store> Workspace<S> {
             .ok_or(Error::NotFound)?;
         let at = (table, row);
         let mut changed = Vec::new();
-        for (field, before) in self.cells_then(&place, &then, &at)? {
+        for landing in self.cells_then(&place, &then, &at)? {
+            let (field, before) = (&landing.field, &landing.cell);
             let held = now.get(field.as_str()).map_or(0, crate::values::count);
-            if now.get(field.as_str()).unwrap_or(&Cell::Empty) == &before
-                || database::check_cell(self.table_doc(&at.0)?, &at.0, &field, &before, held)
-                    .is_err()
+            if now.get(field.as_str()).unwrap_or(&Cell::Empty) == before
+                || database::check_cell(self.table_doc(&at.0)?, &at.0, field, before, held).is_err()
             {
                 continue;
             }
-            match self.held_cell(&at.0, &field, &before) {
-                Ok(_) => changed.push((field, before)),
+            match self.held_cell(&at.0, field, before) {
+                Ok(_) => changed.push(landing),
                 Err(Error::NotFound | Error::WrongKind) => {}
                 Err(error) => return Err(error),
             }
@@ -594,14 +613,31 @@ impl<S: Store> Workspace<S> {
     ) -> Result<Applied, Error> {
         self.permit(actor)?;
         self.readable_after(std::slice::from_ref(to))?;
-        let (block, row, cells) = self.row_at(page, to)?;
-        if cells.is_empty() {
+        let (block, row, landings) = self.row_at(page, to)?;
+        if landings.is_empty() {
             return Err(Error::NoChange);
         }
-        self.apply(Request {
+        let cells = landings.iter();
+        let cells = cells.map(|landing| (landing.field.clone(), landing.cell.clone()));
+        let turn = Turn {
             actor: actor.clone(),
             origin: Origin::Ui,
-            mutation: Mutation::SetCells { block, row, cells },
+            permission: Permission::Owner,
+            approver: None,
+            mutation: Mutation::SetCells {
+                block: block.clone(),
+                row: row.clone(),
+                cells: cells.collect(),
+            },
+            prelude: Written::default(),
+        };
+        self.commit_with(turn, |this| {
+            for landing in &landings {
+                let (doc, index) = this.table_index(&block)?;
+                let writer = (&landing.by_ai[..], landing.mark.as_ref());
+                database::keep_writer(doc, index, (&block, &row, &landing.field), writer)?;
+            }
+            Ok(())
         })
     }
 

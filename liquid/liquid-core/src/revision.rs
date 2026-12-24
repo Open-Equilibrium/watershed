@@ -211,6 +211,20 @@ pub(crate) fn revertable(action: &Action) -> bool {
     )
 }
 
+pub(crate) fn taking_back(carriers: Vec<&Action>) -> Result<Vec<&Action>, Error> {
+    let wrote = |action: &Action| !action.changes.is_empty();
+    let empties = |action: &Action| matches!(action.operation, Operation::Revert { .. });
+    let taken = |action: &&Action| revertable(action) && (wrote(action) || empties(action));
+    if !carriers.iter().all(taken) {
+        return Err(Error::Purged);
+    }
+    let carriers: Vec<&Action> = carriers.into_iter().filter(|kept| wrote(kept)).collect();
+    match carriers.is_empty() {
+        true => Err(Error::NoChange),
+        false => Ok(carriers),
+    }
+}
+
 pub(crate) fn content_purged(action: &Action) -> bool {
     matches!(
         action.operation,
@@ -305,31 +319,33 @@ impl<S: Store> Workspace<S> {
             };
             before = Some(last.id.clone());
             read += page.len();
+            let mut found = Vec::with_capacity(page.len());
             for action in page {
                 reviewed += usize::from(pending.contains(&action.id));
-                if !self.listed(query, &pending, own.as_ref(), &action)? {
-                    continue;
+                if self.listed(query, &pending, own.as_ref(), &action)? {
+                    found.push(action);
                 }
+            }
+            let fresh = found.iter().filter_map(run_of);
+            let fresh: HashSet<&ActionId> = match query.before {
+                Some(_) => fresh.filter(|run| !runs.contains(*run)).collect(),
+                None => HashSet::new(),
+            };
+            let fresh: Vec<ActionId> = fresh.into_iter().cloned().collect();
+            let parts = match fresh.is_empty() {
+                true => HashMap::new(),
+                false => parts_of(self.store.targeting(&fresh)?.iter()),
+            };
+            for action in found {
                 if let Some(run) = run_of(&action) {
                     if !runs.insert(run.clone()) {
                         continue;
                     }
-                    let documents = documents.as_deref();
-                    if query.before.is_some() {
-                        let parts = self.store.targeting(std::slice::from_ref(run))?;
-                        let mut newer = parts.iter().take_while(|part| part.id != action.id);
-                        let shown = newer.try_fold(false, |shown, part| {
-                            let within = documents.is_none_or(|all| changes_any(part, all));
-                            Ok::<_, Error>(
-                                shown
-                                    || run_of(part) == Some(run)
-                                        && within
-                                        && self.listed(query, &pending, own.as_ref(), part)?,
-                            )
-                        })?;
-                        if shown {
-                            continue;
-                        }
+                    let newer = parts.get(run).into_iter().flatten();
+                    let newer = newer.take_while(|part| part.id != action.id);
+                    let within = (documents.as_deref(), own.as_ref());
+                    if !self.concerning(query, &pending, within, newer)?.is_empty() {
+                        continue;
                     }
                 }
                 if listed.last().is_none_or(|newer| !together(newer, &action)) {
@@ -424,17 +440,22 @@ impl<S: Store> Workspace<S> {
             let mut run = run_of(&action)
                 .and_then(|run| parts.remove(run))
                 .unwrap_or_else(|| vec![action.clone()]);
-            let all_undone = run.iter().all(|part| undone.contains(&part.id));
-            run.retain(|part| all_undone || !undone.contains(&part.id));
-            let mut can_revert = !all_undone;
-            for part in run.iter().filter(|_| !all_undone) {
-                let carried = known.get(&carrier(&reverters, &part.id));
-                can_revert = can_revert
-                    && carried.is_some_and(|carried| {
-                        let changes = revertable(carried) && !carried.changes.is_empty();
-                        changes && self.kept(carried).unwrap_or(false)
-                    });
+            let mut all_undone = run.iter().all(|part| undone.contains(&part.id));
+            if !all_undone && run.iter().any(|part| undone.contains(&part.id)) {
+                let within = (documents.as_deref(), own.as_ref());
+                let here = self.concerning(query, &pending, within, run.iter())?;
+                if here.iter().all(|part| undone.contains(part)) {
+                    all_undone = true;
+                    run.retain(|part| here.contains(&part.id));
+                }
             }
+            run.retain(|part| all_undone || !undone.contains(&part.id));
+            let carried = run.iter();
+            let carried = carried.map(|part| known.get(&carrier(&reverters, &part.id)));
+            let carried: Option<Vec<&Action>> = carried.collect();
+            let can_revert = !all_undone
+                && (carried.and_then(|carried| taking_back(carried).ok()))
+                    .is_some_and(|all| all.iter().all(|kept| self.kept(kept).unwrap_or(false)));
             let filled = nameless_filled(&run);
             entries.push(Entry {
                 actions: run.iter().rev().map(|part| part.id.clone()).collect(),
@@ -474,6 +495,24 @@ impl<S: Store> Workspace<S> {
             last = Some(action);
         }
         Ok(Entries { entries, more })
+    }
+
+    fn concerning<'a>(
+        &mut self,
+        query: &EntryQuery,
+        pending: &HashSet<ActionId>,
+        (documents, own): (Option<&[Document]>, Option<&Own<'_>>),
+        parts: impl Iterator<Item = &'a Action>,
+    ) -> Result<Vec<ActionId>, Error> {
+        let mut found = Vec::new();
+        for part in parts {
+            if documents.is_none_or(|all| changes_any(part, all))
+                && self.listed(query, pending, own, part)?
+            {
+                found.push(part.id.clone());
+            }
+        }
+        Ok(found)
     }
 
     fn listed(

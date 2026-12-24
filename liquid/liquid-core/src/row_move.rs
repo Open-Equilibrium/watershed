@@ -323,15 +323,15 @@ pub(crate) fn has_room(field: &Field, values: usize) -> bool {
     values <= if field.several { values::MAX_VALUES } else { 1 }
 }
 
-struct Landing {
-    field: FieldId,
-    cell: Cell,
-    by_ai: Vec<String>,
-    mark: Option<AiMark>,
+pub(crate) struct Landing {
+    pub(crate) field: FieldId,
+    pub(crate) cell: Cell,
+    pub(crate) by_ai: Vec<String>,
+    pub(crate) mark: Option<AiMark>,
 }
 
 impl Landing {
-    fn empty(field: &FieldId) -> Self {
+    pub(crate) fn empty(field: &FieldId) -> Self {
         Self {
             field: field.clone(),
             cell: Cell::Empty,
@@ -340,7 +340,7 @@ impl Landing {
         }
     }
 
-    fn of(
+    pub(crate) fn of(
         (from, by_ai, mark): (&Field, &[String], Option<&AiMark>),
         (to, options): (&Field, &[(OptionId, OptionId)]),
         cell: Cell,
@@ -374,11 +374,13 @@ impl Landing {
             };
             let mut chances: Vec<Chance> = Vec::new();
             for chance in &mark.chances {
-                if let Some(choice) = chosen(&chance.choice)
-                    && !chances.iter().any(|known| known.choice == choice)
-                {
-                    let percent = chance.percent;
-                    chances.push(Chance { choice, percent });
+                let Some(choice) = chosen(&chance.choice) else {
+                    continue;
+                };
+                let percent = chance.percent;
+                match chances.iter_mut().find(|known| known.choice == choice) {
+                    Some(known) => known.percent = known.percent.saturating_add(percent).min(100),
+                    None => chances.push(Chance { choice, percent }),
                 }
             }
             Some(AiMark {

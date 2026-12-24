@@ -117,6 +117,7 @@ struct Flaky {
     written_index: Vec<crate::IndexWrite>,
     actions_read: usize,
     actions_found: Vec<ActionId>,
+    targeted: usize,
     chunk_reads: usize,
     kept_asked: Vec<String>,
     texts_read: usize,
@@ -202,6 +203,7 @@ impl Store for Flaky {
     }
 
     fn targeting(&mut self, ids: &[ActionId]) -> Result<Vec<Action>, Error> {
+        self.targeted += 1;
         let read = self.inner.targeting(ids)?;
         self.actions_read += read.len();
         Ok(read)
