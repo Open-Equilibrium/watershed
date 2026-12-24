@@ -24874,16 +24874,17 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   BridgeChart dco_decode_bridge_chart(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 7)
-      throw Exception('unexpected arr length: expect 7 but see ${arr.length}');
+    if (arr.length != 8)
+      throw Exception('unexpected arr length: expect 8 but see ${arr.length}');
     return BridgeChart(
       setup: dco_decode_bridge_chart_setup(arr[0]),
       source: dco_decode_opt_String(arr[1]),
-      points: dco_decode_list_bridge_chart_point(arr[2]),
-      axis: dco_decode_opt_box_autoadd_bridge_chart_axis(arr[3]),
-      columns: dco_decode_list_bridge_column(arr[4]),
-      usedBy: dco_decode_list_bridge_resource(arr[5]),
-      drawnAt: dco_decode_opt_box_autoadd_bridge_drawn_at(arr[6]),
+      problem: dco_decode_opt_String(arr[2]),
+      points: dco_decode_list_bridge_chart_point(arr[3]),
+      axis: dco_decode_opt_box_autoadd_bridge_chart_axis(arr[4]),
+      columns: dco_decode_list_bridge_column(arr[5]),
+      usedBy: dco_decode_list_bridge_resource(arr[6]),
+      drawnAt: dco_decode_opt_box_autoadd_bridge_drawn_at(arr[7]),
     );
   }
 
@@ -38009,6 +38010,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_setup = sse_decode_bridge_chart_setup(deserializer);
     var var_source = sse_decode_opt_String(deserializer);
+    var var_problem = sse_decode_opt_String(deserializer);
     var var_points = sse_decode_list_bridge_chart_point(deserializer);
     var var_axis = sse_decode_opt_box_autoadd_bridge_chart_axis(deserializer);
     var var_columns = sse_decode_list_bridge_column(deserializer);
@@ -38017,6 +38019,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     return BridgeChart(
       setup: var_setup,
       source: var_source,
+      problem: var_problem,
       points: var_points,
       axis: var_axis,
       columns: var_columns,
@@ -55249,6 +55252,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_bridge_chart_setup(self.setup, serializer);
     sse_encode_opt_String(self.source, serializer);
+    sse_encode_opt_String(self.problem, serializer);
     sse_encode_list_bridge_chart_point(self.points, serializer);
     sse_encode_opt_box_autoadd_bridge_chart_axis(self.axis, serializer);
     sse_encode_list_bridge_column(self.columns, serializer);

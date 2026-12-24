@@ -28020,6 +28020,7 @@ impl SseDecode for crate::api::chart::BridgeChart {
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         let mut var_setup = <crate::api::chart::BridgeChartSetup>::sse_decode(deserializer);
         let mut var_source = <Option<String>>::sse_decode(deserializer);
+        let mut var_problem = <Option<String>>::sse_decode(deserializer);
         let mut var_points = <Vec<crate::api::chart::BridgeChartPoint>>::sse_decode(deserializer);
         let mut var_axis = <Option<crate::api::chart::BridgeChartAxis>>::sse_decode(deserializer);
         let mut var_columns = <Vec<crate::api::source::BridgeColumn>>::sse_decode(deserializer);
@@ -28028,6 +28029,7 @@ impl SseDecode for crate::api::chart::BridgeChart {
         return crate::api::chart::BridgeChart {
             setup: var_setup,
             source: var_source,
+            problem: var_problem,
             points: var_points,
             axis: var_axis,
             columns: var_columns,
@@ -47927,6 +47929,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::chart::BridgeChart {
         [
             self.setup.into_into_dart().into_dart(),
             self.source.into_into_dart().into_dart(),
+            self.problem.into_into_dart().into_dart(),
             self.points.into_into_dart().into_dart(),
             self.axis.into_into_dart().into_dart(),
             self.columns.into_into_dart().into_dart(),
@@ -62059,6 +62062,7 @@ impl SseEncode for crate::api::chart::BridgeChart {
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <crate::api::chart::BridgeChartSetup>::sse_encode(self.setup, serializer);
         <Option<String>>::sse_encode(self.source, serializer);
+        <Option<String>>::sse_encode(self.problem, serializer);
         <Vec<crate::api::chart::BridgeChartPoint>>::sse_encode(self.points, serializer);
         <Option<crate::api::chart::BridgeChartAxis>>::sse_encode(self.axis, serializer);
         <Vec<crate::api::source::BridgeColumn>>::sse_encode(self.columns, serializer);
