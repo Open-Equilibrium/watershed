@@ -233,6 +233,30 @@ void main() {
     );
   });
 
+  testWidgets(
+    'a held row shows what would be left out before it goes through',
+    (tester) async {
+      final kit = await _show(tester, const []);
+      kit.automate(sorting(kit));
+      kit.core.receive(kit.table, {
+        kit.id('name'): {'Text': 'A question'},
+        kit.id('amount'): {'Number': 8151.0},
+      });
+      kit.change(
+        mutation(.removeField, block: kit.table, field: kit.id('amount')),
+      );
+      await tester.pump(LocalModelState.burst);
+      await tester.pumpAndSettle();
+      await tap(tester, find.text('Held back'));
+      expect(find.text('Held back: not every value fits'), findsOneWidget);
+      expect(find.text('Name: A question'), findsOneWidget);
+      expect(find.text('Amount: 8151'), findsOneWidget);
+      await tap(tester, find.text('Let it through'));
+      expect(find.text('1 row held back'), findsNothing);
+      expect(kit.core.rowsOf(kit.table).single.cells, isNotEmpty);
+    },
+  );
+
   testWidgets('a held row this version cannot read can only be deleted', (
     tester,
   ) async {

@@ -61,18 +61,34 @@ Future<void> showHeldRow(
     context: context,
     builder: (context) {
       final ws = context.ws;
+      final leftOut = {for (final out in held.leftOut) out.field};
       final texts = [
         for (final cell in held.cells)
-          if (database.fields.byId(cell.field) case final field?)
-            if (textOf(field, cell.value) case final text when text.isNotEmpty)
-              (field.name, text),
+          if (!leftOut.contains(cell.field))
+            if (database.fields.byId(cell.field) case final field?)
+              if (textOf(field, cell.value) case final text
+                  when text.isNotEmpty)
+                (field.name, text),
       ];
+      Widget listed(Iterable<(String, String)> texts) => Container(
+        constraints: const BoxConstraints(maxHeight: 240),
+        padding: const .all(WsMetrics.space4),
+        decoration: roundedBox(ws.subtle, border: ws.border),
+        child: SingleChildScrollView(
+          child: SelectableText(
+            [for (final (name, text) in texts) '$name: $text'].join('\n'),
+            style: compactStyle(ws.text),
+          ),
+        ),
+      );
       void pick(bool letThrough) => Navigator.of(context).pop(letThrough);
       return ActionDialog(
         title: !held.readable
             ? 'Held back: this text cannot be shown'
             : held.checked
             ? 'Held back: this text looks suspicious'
+            : held.harmless
+            ? 'Held back: not every value fits'
             : 'Held back: this text is not checked yet',
         dismiss: 'Close',
         actions: [
@@ -90,21 +106,20 @@ Future<void> showHeldRow(
                 : held.checked
                 ? 'It may give orders to an AI, or ask for passwords or '
                       'money. It can also be harmless.'
+                : held.harmless
+                ? 'Its text looks harmless.'
                 : 'Nobody has looked at it yet. It comes from outside.',
             style: DangerDialog.text(context),
           ),
-          if (held.readable)
-            Container(
-              constraints: const BoxConstraints(maxHeight: 240),
-              padding: const .all(WsMetrics.space4),
-              decoration: roundedBox(ws.subtle, border: ws.border),
-              child: SingleChildScrollView(
-                child: SelectableText(
-                  [for (final (name, text) in texts) '$name: $text'].join('\n'),
-                  style: compactStyle(ws.text),
-                ),
-              ),
+          if (texts.isNotEmpty) listed(texts),
+          if (held.leftOut.isNotEmpty) ...[
+            Text(
+              'These values no longer fit the row. They are left out when you '
+              'let it through:',
+              style: DangerDialog.text(context),
             ),
+            listed([for (final out in held.leftOut) (out.name, out.text)]),
+          ],
           Text(
             'From outside, ${dayAndClock(.fromMillisecondsSinceEpoch(held.at))}. No Automation and no '
             'agent has used this row.',
@@ -122,6 +137,10 @@ Future<void> showHeldRow(
           block: table,
           row: held.row,
           on: letThrough,
+          values: [
+            if (letThrough)
+              for (final out in held.leftOut) out.field,
+          ],
         ),
       )
       .then<void>((_) {}, onError: (Object _) {});
