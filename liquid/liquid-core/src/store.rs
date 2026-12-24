@@ -40,12 +40,15 @@ pub enum Write {
 
 pub const MAX_KEPT_ROWS: usize = 100_000;
 pub const MAX_ARMED: usize = 10_000;
+const MAX_HOST_LINKS: usize = 1_000;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum KeptKind {
     Start,
     Assigned,
     Armed,
+    Chosen,
+    Link,
     Known,
 }
 
@@ -55,6 +58,8 @@ impl KeptKind {
             Self::Start => "start",
             Self::Assigned => "assigned",
             Self::Armed => "armed",
+            Self::Chosen => "chosen",
+            Self::Link => "link",
             Self::Known => "known",
         }
     }
@@ -70,6 +75,16 @@ impl KeptKind {
                 kinds: &[Self::Armed],
                 most: MAX_ARMED,
                 of: "Automations that start agents",
+            },
+            Self::Chosen => Room {
+                kinds: &[Self::Chosen],
+                most: MAX_ARMED,
+                of: "Automations with access on an agent host",
+            },
+            Self::Link => Room {
+                kinds: &[Self::Link],
+                most: MAX_HOST_LINKS,
+                of: "linked agent hosts",
             },
             Self::Known => Room {
                 kinds: &[Self::Known],

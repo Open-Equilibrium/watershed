@@ -9,6 +9,7 @@ use crate::given::stored;
 use crate::keys::random_hex;
 use crate::message::message;
 use crate::mirror::Mirror;
+use crate::state::Door;
 
 pub const MAX_SHOWN: i64 = 100 << 20;
 
@@ -25,6 +26,63 @@ pub struct BridgeUpload {
     pub written: i64,
     pub size: i64,
     pub attachment: Option<String>,
+}
+
+impl Door {
+    pub(crate) fn upload_with(
+        &self,
+        label: &str,
+        size: u64,
+        source: &mut dyn Read,
+        mut deliver: impl FnMut(BridgeUpload) -> bool,
+    ) -> Result<(), String> {
+        let failed = |error: std::io::Error| format!("{label}: {error}");
+        let mut upload = self.open()?.begin(size)?;
+        let mut buffer = vec![0; PART];
+        loop {
+            let read = match fill(source, &mut buffer) {
+                Ok(read) => read,
+                Err(error) => return Err(self.discard(upload, failed(error))),
+            };
+            if read == 0 {
+                break;
+            }
+            let part = &buffer[..read];
+            let written = self
+                .open()
+                .and_then(|open| open.ask(|workspace| workspace.upload(&mut upload, part)))
+                .map(|()| upload.written());
+            let written = match written {
+                Ok(written) => written,
+                Err(error) => return Err(self.discard(upload, error)),
+            };
+            let progress = BridgeUpload {
+                written: written.mirror(),
+                size: size.mirror(),
+                attachment: None,
+            };
+            if !deliver(progress) {
+                let _ = self.discard(upload, String::new());
+                return Ok(());
+            }
+        }
+        let finished = self
+            .open()?
+            .ask(|workspace| workspace.finish_upload(upload))?;
+        deliver(BridgeUpload {
+            written: finished.size.mirror(),
+            size: finished.size.mirror(),
+            attachment: Some(finished.id.mirror()),
+        });
+        Ok(())
+    }
+
+    fn discard(&self, upload: Upload, error: String) -> String {
+        match self.open() {
+            Ok(workspace) => workspace.discard(upload, error),
+            Err(_) => error,
+        }
+    }
 }
 
 impl LiquidWorkspace {
@@ -45,51 +103,7 @@ impl LiquidWorkspace {
         let failed = |error: std::io::Error| format!("{path}: {error}");
         let mut file = File::open(&path).map_err(failed)?;
         let size = file.metadata().map_err(failed)?.len();
-        self.upload_with(&path, size, &mut file, deliver)
-    }
-
-    pub(crate) fn upload_with(
-        &self,
-        label: &str,
-        size: u64,
-        source: &mut dyn Read,
-        mut deliver: impl FnMut(BridgeUpload) -> bool,
-    ) -> Result<(), String> {
-        let failed = |error: std::io::Error| format!("{label}: {error}");
-        let mut upload = self.begin(size)?;
-        let mut buffer = vec![0; PART];
-        loop {
-            let read = match fill(source, &mut buffer) {
-                Ok(read) => read,
-                Err(error) => return Err(self.discard(upload, failed(error))),
-            };
-            if read == 0 {
-                break;
-            }
-            let written = self
-                .ask(|workspace| workspace.upload(&mut upload, &buffer[..read]))
-                .map(|()| upload.written());
-            let written = match written {
-                Ok(written) => written,
-                Err(error) => return Err(self.discard(upload, error)),
-            };
-            let progress = BridgeUpload {
-                written: written.mirror(),
-                size: size.mirror(),
-                attachment: None,
-            };
-            if !deliver(progress) {
-                let _ = self.discard(upload, String::new());
-                return Ok(());
-            }
-        }
-        let finished = self.ask(|workspace| workspace.finish_upload(upload))?;
-        deliver(BridgeUpload {
-            written: finished.size.mirror(),
-            size: finished.size.mirror(),
-            attachment: Some(finished.id.mirror()),
-        });
-        Ok(())
+        self.door().upload_with(&path, size, &mut file, deliver)
     }
 
     pub fn add_bytes(&self, bytes: Vec<u8>) -> Result<String, String> {

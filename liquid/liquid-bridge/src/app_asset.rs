@@ -1,13 +1,14 @@
 use std::io::BufRead;
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::Instant;
 
-use liquid_channel::{CLIENT_WAIT, Failure, MAX_FONT_BYTES, MAX_PICTURE_BYTES, is_font};
-use liquid_core::{Actor, AppAsset, Error};
+use liquid_channel::{Failure, MAX_FONT_BYTES, MAX_PICTURE_BYTES, RENDER_WAIT, is_font};
+use liquid_core::{AppAsset, Error};
 use serde_json::Value;
 
 use crate::api::replica::LiquidWorkspace;
-use crate::render::received;
+use crate::channel::Who;
+use crate::life::Life;
+use crate::render::{in_time, received};
+use crate::state::Door;
 
 fn sized(path: &str, args: &Value) -> Result<u64, Failure> {
     let (name, most) = match is_font(path) {
@@ -28,30 +29,28 @@ impl LiquidWorkspace {
         let mut state = self.state().map_err(Error::Storage)?;
         state.workspace.asset_bytes(asset)
     }
+}
 
+impl Door {
     pub(crate) fn write_asset_for(
         &self,
-        actor: &Actor,
+        who: &Who<'_>,
         args: &Value,
         reader: &mut dyn BufRead,
-        stop: &AtomicBool,
+        life: &Life,
     ) -> Result<Value, Failure> {
-        let stopped = |error| Failure::new("stopped", error);
-        let (path, runtime) = {
-            let mut inner = self.state().map_err(stopped)?;
-            let path = inner.workspace.asset_target(actor, args)?;
-            (path, inner.workspace.app_runtime()?)
-        };
+        let (path, runtime) = self.step(who, |inner, actor| {
+            let path = inner.workspace.asset_target(&actor, args)?;
+            Ok((path, inner.workspace.app_runtime()?))
+        })?;
         let size = sized(&path, args)?;
-        let since = Instant::now();
-        let cut = || stop.load(Ordering::SeqCst) || since.elapsed() > CLIENT_WAIT;
-        let bytes = received(reader, &[size], cut)?.concat();
+        let bytes = received(reader, &[size], in_time(life, RENDER_WAIT))?.concat();
         let facts = runtime.inspect(&path, &bytes)?;
-        let mut inner = self.state().map_err(stopped)?;
-        let asset = inner.workspace.keep_asset(facts, &bytes)?;
-        let (value, changed) = inner.workspace.write_asset(actor, args, asset)?;
-        inner.notify(&changed);
-        inner.release_unfollowed();
-        Ok(value)
+        self.step(who, |inner, actor| {
+            let asset = inner.workspace.keep_asset(facts, &bytes)?;
+            let (value, changed) = inner.workspace.write_asset(&actor, args, asset)?;
+            inner.notify(&changed);
+            Ok(value)
+        })
     }
 }

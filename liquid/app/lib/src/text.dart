@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge.dart'
     show AnyhowException;
 
+const thisMacName = 'This Mac';
+
 bool writeText(TextEditingController controller, TextEditingValue value) {
   if (controller.text != value.text) {
     controller.value = value;

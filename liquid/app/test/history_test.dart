@@ -6,13 +6,18 @@ import 'package:liquid/src/rust/api/automation.dart';
 import 'package:liquid/src/rust/api/database.dart';
 import 'package:liquid/src/rust/api/role.dart';
 import 'package:liquid/src/rust/api/section.dart';
+import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/settings_page.dart';
+import 'package:liquid/src/workspace/host_names.dart';
 import 'package:liquid/src/workspace/field_panel.dart' show fieldKindName;
 import 'package:liquid/src/workspace/section/section_model.dart';
 
 import 'automations_test.dart' show addAutomation;
 import 'core_kit.dart';
+import 'core_workspace.dart' show canEdit;
+import 'fake_backend.dart';
 import 'focus_kit.dart';
+import 'row_agents_kit.dart';
 
 Finder inHistory(Finder finder) =>
     inside(find.byKey(const Key('history')), finder);
@@ -197,6 +202,115 @@ void main() {
       expectOne(inHistory(find.text('Tide for you, approved by you · App')));
     },
   );
+
+  testWidgets('an agent on a linked host is named with its host, also after '
+      'the host was unlinked', (tester) async {
+    final kit = CoreKit();
+    await kit.show(tester, const [TablePart([], fields: assigningFields)]);
+    final core = kit.core..link(desk);
+    AssigningTable(core, kit.blockAt(0))
+      ..automate(assignOf(hostName: 'Build server', role: canEdit))
+      ..accept('r1', 'thread-1', over: 'link of $desk');
+    core.agent('row add', {'table': 'Expenses'}, over: 'link of $desk');
+    await tap(tester, find.byKey(const Key('sidebar history')));
+    expectOne(inHistory(find.text('An agent on Build server for you · CLI')));
+
+    core.unlink(desk);
+    await tester.pumpAndSettle();
+    final by = inHistory(
+      find.text('An agent on Build server (no longer linked) for you · CLI'),
+    );
+    expectOne(by);
+    expectOne(
+      find.ancestor(
+        of: by,
+        matching: find.byWidgetPredicate(
+          (widget) => widget is Tooltip && widget.message == 'Host ID: $desk',
+        ),
+      ),
+    );
+  });
+
+  testWidgets('a linked host that shares its name is told apart by its '
+      'address, and names no agent of its own', (tester) async {
+    final host = FakeAgentHost()
+      ..agentList = [agentOf('others', id: 'other-agents', title: 'Tide')];
+    final state = SessionState(null);
+    await state.addHost('build-box', host);
+    final kit = CoreKit();
+    await kit.show(tester, const [
+      TablePart([], fields: assigningFields),
+    ], session: state);
+    final core = kit.core..link(desk);
+    AssigningTable(core, kit.blockAt(0))
+      ..automate(assignOf(hostName: 'Build server', role: canEdit))
+      ..accept('r1', 'thread-1', over: 'link of $desk');
+    core.agent('row add', {'table': 'Expenses'}, over: 'link of $desk');
+    await tap(tester, find.byKey(const Key('sidebar history')));
+    void isNamed(String name) =>
+        expectOne(inHistory(find.text('$name for you · CLI')));
+    isNamed('An agent on Build server');
+
+    core.link('env-other', name: ' build  Server ');
+    await tester.pumpAndSettle();
+    isNamed('An agent on “Build server” at address $desk');
+    core.unlink(desk);
+    await tester.pumpAndSettle();
+    isNamed('An agent on “Build server” at address $desk (no longer linked)');
+  });
+
+  testWidgets('a linked host without a usable name is known by its address', (
+    tester,
+  ) async {
+    final kit = CoreKit();
+    await kit.show(tester, const [TablePart([], fields: assigningFields)]);
+    final core = kit.core..link(desk, name: '“”');
+    AssigningTable(core, kit.blockAt(0))
+      ..automate(assignOf(hostName: '“”', role: canEdit))
+      ..accept('r1', 'thread-1', over: 'link of $desk');
+    core.agent('row add', {'table': 'Expenses'}, over: 'link of $desk');
+    await tap(tester, find.byKey(const Key('sidebar history')));
+    expectOne(inHistory(find.text('An agent on $desk for you · CLI')));
+  });
+
+  testWidgets('a name that imitates another host stands beside its address', (
+    tester,
+  ) async {
+    final kit = CoreKit();
+    await kit.show(tester, const [TablePart([])]);
+    final shown = kit.workspace.hostShown;
+    kit.core
+      ..link('real', name: 'Build server')
+      ..link('fake', name: 'any');
+    await tester.pumpAndSettle();
+    for (final name in [
+      'Build server',
+      'build  server at real',
+      '“Build server” at real',
+      'Mine at REAL',
+      'Attic (no longer linked)',
+      'This Mac 2',
+    ]) {
+      kit.core.link('fake', name: name);
+      await tester.pumpAndSettle();
+      final plain = name.replaceAll(RegExp('[“”]'), '');
+      expect(
+        shown('fake', name),
+        '“${plain.replaceAll('  ', ' ')}” at \u2068fake\u2069',
+      );
+      expect(shown('real', 'Build server'), isNot(shown('fake', name)));
+    }
+    final long = 'Build server${' and on' * 9}';
+    kit.core.link('fake', name: long);
+    await tester.pumpAndSettle();
+    expect(
+      shown('fake', long),
+      '“${long.substring(0, 40)}…” at \u2068fake\u2069',
+    );
+    kit.core.link('fake', name: 'Attic');
+    await tester.pumpAndSettle();
+    expect(shown('fake', 'Attic'), 'Attic');
+  });
 
   testWidgets('a change that would have started an Automation says that it '
       'started none', (tester) async {

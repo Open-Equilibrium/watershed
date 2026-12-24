@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
+import '../addressed_text.dart';
 import '../after_build.dart';
 import '../agent/model_picker.dart';
 import '../agent/permissions_menu.dart' show permissionsText;
@@ -11,6 +12,7 @@ import '../text.dart';
 import '../rust/api/agents.dart' show BridgeAgent;
 import '../rust/api/automation.dart';
 import '../rust/api/database.dart';
+import '../rust/api/hosts.dart' show BridgeHostAccess;
 import '../rust/api/session.dart'
     show BridgeModelChoice, BridgeModelFavorite, BridgePermissions;
 import '../rust/api/workspace.dart';
@@ -26,6 +28,7 @@ import 'automation_tokens.dart';
 import 'automations.dart';
 import 'explorer.dart' show untitled;
 import 'follow.dart';
+import 'host_names.dart';
 import 'lookup.dart';
 import 'pending_setup.dart';
 import 'assign_choices.dart';
@@ -71,6 +74,8 @@ class _AutomationEditorState() extends State<AutomationEditor> {
   String? _field;
   BridgeTrigger? _stored;
 
+  late final _hosts = _state.rowAgents;
+
   WorkspaceState get _state => widget.state;
 
   BridgeWorkspaceAutomation? get _automation => _state.automations.value
@@ -100,6 +105,7 @@ class _AutomationEditorState() extends State<AutomationEditor> {
     super.initState();
     _state.automations.addListener(_changed);
     _state.tables.addListener(_changed);
+    _hosts?.addListener(_changed);
     _sync();
   }
 
@@ -107,6 +113,7 @@ class _AutomationEditorState() extends State<AutomationEditor> {
   void dispose() {
     _state.automations.removeListener(_changed);
     _state.tables.removeListener(_changed);
+    _hosts?.removeListener(_changed);
     _role.dispose();
     _name.dispose();
     for (final follow in _follows.values) {

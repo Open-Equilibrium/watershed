@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'addressed_text.dart';
 import 'controls.dart';
 import 'owned_subtree.dart';
 import 'shortcuts/keymap.dart';
@@ -1083,7 +1084,7 @@ Widget choiceMenu(List<(String, bool, VoidCallback)> choices) => FloatingPanel(
             spacing: WsMetrics.space2,
             children: [
               Expanded(
-                child: Text(
+                child: AddressedText(
                   label,
                   maxLines: 1,
                   overflow: .ellipsis,
