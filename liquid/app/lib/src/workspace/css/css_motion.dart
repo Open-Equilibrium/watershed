@@ -97,7 +97,7 @@ final class _Transition(
 ) {
   bool over(double now) => now >= start + length;
 
-  Object? at(double now) => now <= start
+  Object? at(double now) => now < start
       ? from
       : _mixed(name, from, to, eased(curve, (now - start) / length));
 }

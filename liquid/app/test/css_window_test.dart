@@ -7,7 +7,9 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/theme/theme.dart';
 import 'package:liquid/src/workspace/css/css_limits.dart';
+import 'package:liquid/src/workspace/css/css_motion.dart';
 import 'package:liquid/src/workspace/css/css_render.dart';
+import 'package:liquid/src/workspace/css/css_style.dart';
 import 'package:liquid/src/workspace/css/css_view.dart';
 
 import 'css_kit.dart';
@@ -271,6 +273,20 @@ void main() {
 
     expect(await pressed(refused: true), isFalse);
     expect(await pressed(refused: false), isTrue);
+  });
+
+  test('a transition that jumps at its start does so at once', () {
+    CssStyle look(double opacity) => CssStyle({
+      'opacity': opacity,
+      'transition-property': const ['all'],
+      'transition-duration': const [2],
+      'transition-timing-function': const [
+        ['steps', 4, 'start'],
+      ],
+      'transition-delay': const [0],
+    });
+    final motion = Motion()..retarget(look(1), look(0), 5);
+    expect(motion.sample(look(0), 5).n('opacity'), 0.75);
   });
 
   testWidgets('scrolling and the end of a transition are heard', (

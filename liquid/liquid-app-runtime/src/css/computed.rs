@@ -590,8 +590,13 @@ impl Pass<'_, '_> {
             self.spend(held.cost, Some(held))?;
             raw.insert((*name).into(), Rc::new(held.value.clone()));
         }
+        let glides = glides.unwrap_or_default();
+        raw.extend(glides.iter().cloned());
         let mut own = raw.clone();
         for (name, held) in set {
+            if glides.iter().any(|(glided, _)| **glided == *name) {
+                continue;
+            }
             let registered = self.open.registered.get(name);
             let wide =
                 is_wide(&held.value).filter(|word| *word != "initial" || registered.is_some());
@@ -628,7 +633,6 @@ impl Pass<'_, '_> {
             }
             own.insert(name.into(), Rc::new(value));
         }
-        own.extend(glides.into_iter().flatten());
         Ok(Rc::new(own))
     }
 

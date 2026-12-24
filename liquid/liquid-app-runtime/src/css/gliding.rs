@@ -30,7 +30,7 @@ impl Glide {
     fn at(&self, now: f64) -> Value {
         let share = ((now - self.start) / self.length).clamp(0.0, 1.0);
         match share {
-            _ if now <= self.start => self.from.clone(),
+            _ if now < self.start => self.from.clone(),
             1.0 => self.to.clone(),
             _ => mixed(&self.from, &self.to, eased(&self.curve, share))
                 .map_or_else(|| self.to.clone(), Rc::new),
@@ -100,13 +100,17 @@ fn cycled(values: &Json, at: usize) -> &Json {
     }
 }
 
-fn timing(computed: &Computed, name: &str) -> Option<(f64, f64, Json)> {
-    let held = |name: &str| computed.values.get(name).unwrap_or(&Json::Null);
-    let names = held("transition-property").as_array()?;
-    let at = names.iter().rposition(|entry| {
+fn listed(computed: &Computed, name: &str) -> Option<usize> {
+    let names = computed.values.get("transition-property")?.as_array()?;
+    names.iter().rposition(|entry| {
         let listed = entry.as_array();
         listed.is_some_and(|listed| listed.iter().any(|held| held == name))
-    })?;
+    })
+}
+
+fn timing(computed: &Computed, name: &str) -> Option<(f64, f64, Json)> {
+    let held = |name: &str| computed.values.get(name).unwrap_or(&Json::Null);
+    let at = listed(computed, name)?;
     let seconds = |name| cycled(held(name), at).as_f64().unwrap_or(0.0);
     let (length, delay) = (seconds("transition-duration"), seconds("transition-delay"));
     let curve = cycled(held("transition-timing-function"), at).clone();
@@ -130,7 +134,7 @@ impl Moves {
                 };
                 let running = old.glides.get(*name).filter(|glide| glide.end() > now);
                 if running.map_or(was, |glide| &glide.to) == to {
-                    if let Some(glide) = running {
+                    if let Some(glide) = running.filter(|_| listed(computed, name).is_some()) {
                         glides.insert((*name).into(), glide.clone());
                     }
                     continue;
@@ -151,13 +155,22 @@ impl Moves {
                     glides.insert((*name).into(), glide);
                 }
             }
-            if !glides.is_empty() && moving.len() < MAX_CSS_GLIDES {
+            if moving.len() == MAX_CSS_GLIDES {
+                glides.clear();
+            }
+            if !glides.is_empty() {
                 moving.push((*part, glides.clone()));
             }
             let variables = computed.variables.clone();
             self.seen.insert(key, Seen { variables, glides });
         }
         moving
+    }
+
+    fn halt(&mut self) {
+        for seen in self.seen.values_mut() {
+            seen.glides.clear();
+        }
     }
 }
 
@@ -208,6 +221,7 @@ pub fn glide(
             Ok(made) if !heavy => shown.push(made),
             _ => {
                 pass.table.truncate(styles);
+                moves.halt();
                 return;
             }
         }
@@ -239,12 +253,40 @@ fn times(
         .collect();
     jumps.sort_by(f64::total_cmp);
     jumps.dedup_by(|one, other| (*one - *other).abs() < 2.0 * JUMP);
-    if 2 * jumps.len() + 2 > most {
+    let glides = || moving.iter().flat_map(|(_, glides)| glides.values());
+    let mut edges: Vec<f64> = glides()
+        .flat_map(|glide| [glide.start - now, glide.end() - now])
+        .filter(|edge| *edge > JUMP && *edge < span - JUMP)
+        .chain([0.0, span])
+        .collect();
+    edges.sort_by(f64::total_cmp);
+    edges.dedup_by(|one, other| (*one - *other).abs() < 2.0 * JUMP);
+    if edges.len() > most {
+        edges = vec![0.0, span];
+    }
+    if 2 * jumps.len() + edges.len() > most {
         jumps.clear();
     }
-    let steps = most - 2 * jumps.len();
-    let mut times: Vec<f64> = (0..steps)
-        .map(|step| span * step as f64 / steps as f64)
+    let moves = |lane: &&[f64]| {
+        glides()
+            .any(|glide| glide.start - now < lane[1] - JUMP && glide.end() - now > lane[0] + JUMP)
+    };
+    let lanes: Vec<&[f64]> = edges.windows(2).filter(moves).collect();
+    let rest = most - 2 * jumps.len() - (edges.len() - 1);
+    let mut shares = vec![1.0; lanes.len()];
+    let gap = |(lane, share): (&&[f64], &f64)| (lane[1] - lane[0]) / share;
+    for _ in 0..rest {
+        let gaps = lanes.iter().zip(&shares).map(gap).enumerate();
+        let widest = gaps.max_by(|(_, one), (_, other)| one.total_cmp(other));
+        let Some((at, _)) = widest else { break };
+        shares[at] += 1.0;
+    }
+    let inner = lanes.iter().zip(&shares).flat_map(|(lane, share)| {
+        let step = (lane[1] - lane[0]) / share;
+        (1..*share as usize).map(move |at| lane[0] + step * at as f64)
+    });
+    let mut times: Vec<f64> = inner
+        .chain(edges[..edges.len() - 1].iter().copied())
         .filter(|time| jumps.iter().all(|jump| (jump - time).abs() > JUMP))
         .chain(
             jumps
@@ -321,7 +363,8 @@ fn mixed(from: &[Token], to: &[Token], share: f64) -> Option<Vec<Token>> {
 }
 
 fn is_length(token: &Token) -> bool {
-    matches!(token, Token::Percent(_) | Token::Dimension(..))
+    matches!(token, Token::Percent(_))
+        || matches!(token, Token::Dimension(_, unit) if unit == "px")
         || matches!(token, Token::Function(name, _) if name == "calc")
 }
 
@@ -403,7 +446,7 @@ fn bent([x1, y1, x2, y2]: [f64; 4], share: f64) -> f64 {
 
 #[cfg(test)]
 mod tests {
-    use super::Moves;
+    use super::{Moves, Token, mixed};
     use crate::MAX_CSS_GLIDE_STEPS;
     use crate::css::{Styles, Surroundings, style_after};
     use serde_json::{Value as Json, json};
@@ -487,6 +530,104 @@ mod tests {
         for (jump, near) in jumps.iter().zip([0.5, 1.0, 1.5]) {
             assert!((jump.0 - near).abs() < 0.001 && jump.1, "{jumps:?}");
         }
+    }
+
+    fn on(css: &str, first: f64) -> (Moves, Json) {
+        let mut moves = Moves::default();
+        shown(css, &mut moves, "", 0.0);
+        let tree = shown(css, &mut moves, "on", first);
+        (moves, tree)
+    }
+
+    fn times(tree: &Json) -> Vec<f64> {
+        let times = &tree["children"][0]["children"][0]["mv"][0];
+        let times = times.as_array().into_iter().flatten();
+        times.filter_map(Json::as_f64).collect()
+    }
+
+    #[test]
+    fn a_property_no_longer_in_the_transition_stops() {
+        let css = format!(
+            "@property --v {{ syntax: '<length>'; inherits: true; initial-value: 0px; }} {CSS}
+             div.on.off {{ transition-property: --v; }}"
+        );
+        let (mut moves, tree) = on(&css, 1.0);
+        assert!(!widths(&tree).is_empty());
+        assert!(widths(&shown(&css, &mut moves, "on off", 1.5)).is_empty());
+        assert!(widths(&shown(&css, &mut moves, "on", 1.6)).is_empty());
+    }
+
+    #[test]
+    fn a_transition_that_jumps_at_its_start_does_so_at_once() {
+        let css = CSS.replacen("1s linear", "2s steps(4, start)", 1);
+        let (_, tree) = on(&css, 1.0);
+        assert_eq!(widths(&tree)[0], 25.0);
+        let late = css.replacen("start)", "start) 1s", 1);
+        let (_, tree) = on(&late, 1.0);
+        let widths = widths(&tree);
+        let first = widths.iter().position(|width| *width > 0.0).expect("moves");
+        assert_eq!((widths[0], widths[first]), (0.0, 25.0));
+        assert!((times(&tree)[first] - 1.0).abs() < 0.001);
+    }
+
+    #[test]
+    fn a_short_transition_beside_a_long_one_starts_and_ends_on_time() {
+        let css = format!(
+            "@property --v {{ syntax: '<length>'; inherits: true; initial-value: 0px; }} {CSS}
+             div {{ transition: --v 10s linear, --w 30ms linear 3.01s; }}
+             div.on {{ --v: 9px; }} p {{ margin-left: var(--v); }}"
+        );
+        let (_, tree) = on(&css, 1.0);
+        let (times, widths) = (times(&tree), widths(&tree));
+        assert!(widths.len() <= MAX_CSS_GLIDE_STEPS);
+        let near = |time: f64| {
+            let at = times.iter().position(|at| (at - time).abs() < 1e-6);
+            at.unwrap_or_else(|| panic!("{time} is not in {times:?}"))
+        };
+        assert_eq!(widths[near(3.01)], 0.0);
+        assert_eq!(widths[near(3.04)], 100.0);
+    }
+
+    #[test]
+    fn values_of_different_kinds_do_not_glide() {
+        let one = |value: f64, unit: &str| [Token::Dimension(value, unit.into())];
+        assert!(mixed(&one(1.0, "px"), &[Token::Percent(5.0)], 0.5).is_some());
+        assert!(mixed(&one(1.0, "px"), &one(3.0, "s"), 0.5).is_none());
+        assert!(mixed(&one(1.0, "deg"), &[Token::Percent(5.0)], 0.5).is_none());
+    }
+
+    #[test]
+    fn a_moving_property_reaches_what_is_made_of_it_on_its_own_element() {
+        let css = CSS
+            .replacen("div {", "div { --half: calc(var(--w) / 2);", 1)
+            .replacen("var(--w, 0px)", "var(--half)", 1);
+        let widths = widths(&on(&css, 1.0).1);
+        assert_eq!((widths[0], widths[16]), (0.0, 25.0));
+    }
+
+    #[test]
+    fn a_transition_whose_frames_were_left_out_is_over() {
+        let css = CSS.replacen("1s linear", "80ms linear", 1);
+        let styles = Styles::new(&[("a.css", &css)]).expect("styles");
+        let mut moves = Moves::default();
+        let mut answer = |class: &str, from: usize, now| {
+            let one = |at: usize| {
+                let words = json!({"type": "p", "props": {}, "children": ["x"]});
+                json!({"type": "div", "props": {"className": class, "key": at.to_string()}, "children": [words]})
+            };
+            let all: Vec<_> = (from..80).map(one).collect();
+            let page = json!({"type": "main", "props": {}, "children": all});
+            let around = Surroundings::default();
+            let tree = style_after(&styles, &page, &around, Some((&mut moves, now))).expect("tree");
+            let moving = tree["children"][0]["children"].as_array().cloned();
+            let moving = moving.unwrap_or_default().into_iter();
+            moving
+                .filter(|div| div["children"][0]["mv"].is_array())
+                .count()
+        };
+        answer("", 0, 0.0);
+        assert_eq!(answer("on", 0, 1.0), crate::MAX_CSS_GLIDES);
+        assert_eq!(answer("on", 60, 1.04), 4);
     }
 
     #[test]
