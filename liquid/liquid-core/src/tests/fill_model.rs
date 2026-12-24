@@ -163,14 +163,17 @@ fn taken_back(
         let changes = diff.iter();
         changes.map(|(spot, was, made)| (converted(&spot.1, *as_words), spot, was, made))
     });
-    let mut stays: HashSet<&Spot> = HashSet::new();
+    let (mut changed, mut stays) = (HashSet::new(), HashSet::new());
     for (converted, spot, was, made) in changes {
         let now = taken.known.get(spot);
-        let differs = now != was.as_ref() && (converted || now != made.as_ref());
-        if !rows.contains(&spot.0) || differs || stays.contains(spot) {
-            taken.left = true;
+        if converted || now != made.as_ref() {
+            changed.insert(spot);
+        }
+        if now == was.as_ref() {
+            stays.remove(spot);
+        } else if !rows.contains(&spot.0) || changed.contains(spot) {
             stays.insert(spot);
-        } else if now == made.as_ref() && now != was.as_ref() {
+        } else {
             taken.restores = true;
             match was {
                 Some(was) => taken.known.insert(spot.clone(), was.clone()),
@@ -178,6 +181,7 @@ fn taken_back(
             };
         }
     }
+    taken.left = !stays.is_empty();
     taken
 }
 
@@ -248,6 +252,7 @@ struct Shop {
     revived: HashSet<(RowId, FieldId)>,
     back: HashSet<RowId>,
     tried: HashMap<String, u32>,
+    poisoned: HashSet<String>,
     drags: HashSet<ActionId>,
     written: Vec<(ActionId, bool, Diff)>,
     own: Vec<Own>,
@@ -353,6 +358,7 @@ impl Shop {
             revived: HashSet::new(),
             back: HashSet::new(),
             tried: HashMap::new(),
+            poisoned: HashSet::new(),
             drags: HashSet::new(),
             written: Vec::new(),
             own: Vec::new(),
@@ -1597,6 +1603,9 @@ impl Shop {
             Task::Fill { id, .. } => id.clone(),
             Task::Check { row, .. } => row.to_string(),
         };
+        if poison {
+            self.poisoned.insert(tried.clone());
+        }
         let tried = self.tried.entry(tried).or_default();
         let roll = match self.dice.roll(6) {
             _ if poison => 0,
@@ -1776,6 +1785,10 @@ impl Shop {
         let table = self.table.clone();
         let mut theirs = HashMap::new();
         let written = self.written[then..].iter();
+        let kinds = written.clone().filter(|(id, ..)| self.kinds.contains(id));
+        let with_kinds: HashSet<Spot> = kinds
+            .flat_map(|(.., diff)| diff.iter().map(|(spot, ..)| spot.clone()))
+            .collect();
         let at_once: Vec<Spot> = written
             .filter(|(id, ..)| !self.gone.contains_key(id) && !self.kinds.contains(id))
             .flat_map(|(.., diff)| diff.iter().map(|(spot, ..)| spot.clone()))
@@ -1850,7 +1863,11 @@ impl Shop {
             } else {
                 assert_eq!(shown, value);
                 self.hot = Some(spot.0.clone());
-                self.known.insert(spot, Held::by(now, By::Person));
+                let held = match with_kinds.contains(&spot) {
+                    true => read[&spot].clone(),
+                    false => Held::by(now, By::Person),
+                };
+                self.known.insert(spot, held);
             }
         }
         self.veil();
@@ -1961,6 +1978,10 @@ impl Shop {
         let converted =
             |field: &FieldId, as_words| *field == self.done && as_words != self.words.is_some();
         let mut taken = taken_back(&self.known, &rows, converted, &diffs);
+        if let Some(words) = &self.words {
+            let shown = |cell: &Cell| matches!(cell, Cell::Select(word) if words.contains(word));
+            (taken.known).retain(|spot, held| spot.1 != self.done || shown(&held.cell));
+        }
         taken.restores |= !back.is_empty();
         taken.nothing &= back.is_empty();
         let since = back
@@ -2182,6 +2203,7 @@ impl Shop {
                             Task::Check { row, .. } => row.to_string(),
                             Task::Fill { id, .. } => id.clone(),
                         };
+                        self.poisoned.insert(of.clone());
                         let failed = failures.entry(of).or_default();
                         *failed += 1;
                         assert!(*failed <= MAX_FAILURES, "a failing row ends");
@@ -2197,7 +2219,7 @@ impl Shop {
         let asks = self.w.asks().unwrap();
         for waiting in asks {
             assert_eq!(waiting.state, AskState::Failed("It stopped".into()));
-            assert!(waiting.title.contains("poison"));
+            assert!(self.poisoned.contains(&waiting.id));
             assert_eq!(self.w.ask(&waiting.id).unwrap(), Asking::Gone);
         }
         let table = self.table.clone();

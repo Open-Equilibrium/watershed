@@ -1635,6 +1635,73 @@ fn an_older_step_leaves_a_value_alone_that_a_newer_one_had_to_leave() {
 }
 
 #[test]
+fn a_value_a_person_cleared_since_stays_empty_whatever_happened_between_the_steps() {
+    for between in [false, true] {
+        let mut d = Desk::new();
+        let row = d.row.clone();
+        let other = d.add("Typo").created;
+        let Some(Created::Row(other)) = other else {
+            panic!("a row")
+        };
+        let link = field(&mut d.w, &d.table, "Same as", Kind::Link);
+        let target = SetFieldLink {
+            block: d.table.clone(),
+            field: link.clone(),
+            table: Some(d.table.clone()),
+        };
+        apply(&mut d.w, target).unwrap();
+        let single = SetFieldSeveral {
+            block: d.table.clone(),
+            field: link.clone(),
+            several: false,
+            rest: None,
+        };
+        apply(&mut d.w, single).unwrap();
+        let links = |row: &RowId| Links(vec![row.clone()]);
+        let (priority, high, low) = (d.priority.clone(), d.high.clone(), d.low.clone());
+        for (field, first, second) in [
+            (&priority, Select(high.clone()), Select(low.clone())),
+            (&link, links(&row), links(&other)),
+        ] {
+            d.row = row.clone();
+            d.set(field, first);
+            let mut steps = Vec::new();
+            for value in [Empty, second] {
+                d.set(field, value);
+                steps.push(d.newest());
+                if between {
+                    d.add("Slow list");
+                    d.row = row.clone();
+                }
+            }
+            d.set(field, Empty);
+            let reverted = d.w.revert(&owner(), &steps);
+            assert_eq!(reverted.err(), Some(Error::Conflict));
+            assert_eq!(d.cell(field), Empty);
+        }
+
+        d.choose(&high);
+        let clear = Step::Set {
+            field: priority.clone(),
+            value: Empty,
+        };
+        let button = d.button(vec![clear.into(), d.fill(&[&priority]).into()]);
+        d.press(&button);
+        if between {
+            d.add("Slow list");
+            d.row = row;
+        }
+        d.answers(&[&[3, 97]]);
+        assert_eq!(d.cell(&priority), Select(low));
+        let run = d.entries().remove(0).actions;
+        assert_eq!(run.len(), 2);
+        d.set(&priority, Empty);
+        assert_eq!(d.w.revert(&owner(), &run).unwrap().left.cells, 1);
+        assert_eq!(d.cell(&priority), Empty);
+    }
+}
+
+#[test]
 fn a_step_that_only_moved_a_waiting_mark_changed_no_value() {
     let mut d = Desk::new();
     d.choose(&d.high.clone());

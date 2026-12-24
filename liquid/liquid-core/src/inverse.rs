@@ -277,7 +277,7 @@ pub(crate) fn take_back(
     let mut taken = Taken::default();
     let mut left = Left {
         ends,
-        cells: BTreeMap::new(),
+        ..Left::default()
     };
     let mut entries: BTreeSet<Vec<String>> = BTreeSet::new();
     let runs = runs(changes);
@@ -396,6 +396,7 @@ type Cell = (String, String);
 struct Left {
     ends: bool,
     cells: BTreeMap<Cell, bool>,
+    changed: HashSet<Cell>,
 }
 
 fn cell(path: &[Step], key: &str) -> Option<Cell> {
@@ -645,8 +646,12 @@ fn changed_since(
                 continue;
             }
             let whole = !rows.several(doc, path, values::field_of(&field));
-            let place = (row.clone(), values::field_of(&field).to_owned());
-            if whole && !settled.insert(place) {
+            let part = |of: &str| match whole {
+                true => values::field_of(of).to_owned(),
+                false => of.to_owned(),
+            };
+            let place = (row.clone(), part(&field));
+            if whole && !settled.insert(place.clone()) {
                 continue;
             }
             let lives = |heads| {
@@ -695,8 +700,13 @@ fn changed_since(
                     Err(open) => return Ok(Err(open)),
                 }
             }
-            let left_there = |key: &String| left.cells.contains_key(&(row.clone(), key.clone()));
-            if changed && !back || together.iter().any(left_there) {
+            changed |= left.changed.contains(&place);
+            if changed {
+                left.cells
+                    .retain(|(at, key), _| *at != row || part(key) != place.1);
+                left.changed.insert(place);
+            }
+            if changed && !back {
                 let marked = beside.iter().filter_map(|key| beside_cell(key));
                 let marked: Vec<String> = marked.map(str::to_owned).collect();
                 left.cells.extend(
