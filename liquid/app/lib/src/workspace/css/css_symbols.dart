@@ -134,6 +134,8 @@ bool isLeading(int code) => const {
   ...{0xb47, 0xb48, 0xb4b, 0xb4c},
 }.contains(code);
 
+bool isJoined(int code) => code >= 0x300 && code < 0x370;
+
 bool isAccented(int code) => code >= 0x1e00 && code < 0x2000;
 
 bool isPolytonic(int code) => code >= 0x1efa && code < 0x2000;

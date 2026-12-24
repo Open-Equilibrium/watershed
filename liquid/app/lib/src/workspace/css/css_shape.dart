@@ -295,16 +295,14 @@ final class TextShaper(final AppInk ink) {
     final own = home || strangers.isNotEmpty
         ? [
             for (final code in text.runes)
-              if (holds(code)) String.fromCharCode(code),
+              if (holds(code) && !isJoined(code)) String.fromCharCode(code),
           ]
         : const <String>[];
     if (own.isEmpty && !home) return undrifted;
     if (_drifts.length > maxShapes) _drifts.clear();
     final drifts = [
       for (final letter in own)
-        if (letter.codeUnitAt(0) > 0x20 &&
-            letter.codeUnitAt(0) <= 0x2100 &&
-            !_joins.hasMatch(letter))
+        if (letter.codeUnitAt(0) > 0x20 && letter.codeUnitAt(0) <= 0x2100)
           _rounding(letter, style, CssFonts.systemUnits, strange: false),
     ];
     return (
@@ -337,8 +335,6 @@ final class TextShaper(final AppInk ink) {
       return (_whole(parts) + _whole(whole - parts) - whole) / units;
     }();
   }
-
-  static final _joins = RegExp(r'\p{Mn}', unicode: true);
 
   static double _whole(double units) => (units + 1 / 64).roundToDouble();
 
@@ -418,7 +414,7 @@ final class TextShaper(final AppInk ink) {
         text,
         _set(spans, rtl: rtl),
         _metricsOf(style),
-        style.fontSize,
+        CssFonts.cast(style.fontSize),
         lead: spans.first.$2.letterSpacing! / 2,
         more: [
           for (final (:ink, :over) in inks.skip(1))
@@ -466,7 +462,7 @@ final class TextShaper(final AppInk ink) {
   }
 
   (double, double) _upright(String cluster, CssStyle style) {
-    final size = style.fontSize;
+    final size = CssFonts.cast(style.fontSize);
     final code = cluster.runes.first;
     Metrics of(int code) {
       final pick = ink.fonts.pick(style.faces, code);
@@ -513,7 +509,7 @@ final class TextShaper(final AppInk ink) {
           ? 0.5
           : (borrowed ? null : CssFonts.topOf(family)) ??
                 font.ascent / (font.ascent + font.descent);
-      final size = style.fontSize * scale;
+      final size = CssFonts.cast(style.fontSize) * scale;
       double whole(double part) => (size * part - 1e-3).ceilToDouble();
       up = math.max(up, whole(share));
       down = math.max(down, whole(1 - share));
