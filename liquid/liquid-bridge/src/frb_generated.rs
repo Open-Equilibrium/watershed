@@ -36089,11 +36089,15 @@ impl SseDecode for crate::api::history::BridgeWork {
         let mut var_what = <crate::api::history::BridgeWorkedOn>::sse_decode(deserializer);
         let mut var_name = <String>::sse_decode(deserializer);
         let mut var_values = <i64>::sse_decode(deserializer);
+        let mut var_shaped = <bool>::sse_decode(deserializer);
+        let mut var_uses = <i64>::sse_decode(deserializer);
         let mut var_by = <Vec<crate::api::history::BridgeActor>>::sse_decode(deserializer);
         return crate::api::history::BridgeWork {
             what: var_what,
             name: var_name,
             values: var_values,
+            shaped: var_shaped,
+            uses: var_uses,
             by: var_by,
         };
     }
@@ -57889,6 +57893,8 @@ impl flutter_rust_bridge::IntoDart for crate::api::history::BridgeWork {
             self.what.into_into_dart().into_dart(),
             self.name.into_into_dart().into_dart(),
             self.values.into_into_dart().into_dart(),
+            self.shaped.into_into_dart().into_dart(),
+            self.uses.into_into_dart().into_dart(),
             self.by.into_into_dart().into_dart(),
         ]
         .into_dart()
@@ -66228,6 +66234,8 @@ impl SseEncode for crate::api::history::BridgeWork {
         <crate::api::history::BridgeWorkedOn>::sse_encode(self.what, serializer);
         <String>::sse_encode(self.name, serializer);
         <i64>::sse_encode(self.values, serializer);
+        <bool>::sse_encode(self.shaped, serializer);
+        <i64>::sse_encode(self.uses, serializer);
         <Vec<crate::api::history::BridgeActor>>::sse_encode(self.by, serializer);
     }
 }

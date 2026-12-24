@@ -592,18 +592,27 @@ class BridgeWork {
   final BridgeWorkedOn what;
   final String name;
   final PlatformInt64 values;
+  final bool shaped;
+  final PlatformInt64 uses;
   final List<BridgeActor> by;
 
   const BridgeWork({
     required this.what,
     required this.name,
     required this.values,
+    required this.shaped,
+    required this.uses,
     required this.by,
   });
 
   @override
   int get hashCode =>
-      what.hashCode ^ name.hashCode ^ values.hashCode ^ by.hashCode;
+      what.hashCode ^
+      name.hashCode ^
+      values.hashCode ^
+      shaped.hashCode ^
+      uses.hashCode ^
+      by.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -613,6 +622,8 @@ class BridgeWork {
           what == other.what &&
           name == other.name &&
           values == other.values &&
+          shaped == other.shaped &&
+          uses == other.uses &&
           by == other.by;
 }
 
