@@ -24,7 +24,7 @@ pub struct PackedDocument {
 }
 
 impl LooseDocument {
-    pub fn packed(self) -> Result<PackedDocument, Error> {
+    pub fn packed_while(self, goes_on: impl Fn() -> bool) -> Result<Option<PackedDocument>, Error> {
         let whole = |doc: &mut AutoCommit| -> HashSet<_> {
             let changes = doc.get_changes(&[]);
             changes.iter().map(|change| change.hash()).collect()
@@ -35,16 +35,35 @@ impl LooseDocument {
                 None => model::load(&self.chunks.concat(), &self.device)?,
             };
             let complete = doc.get_missing_deps(&[]).is_empty();
-            (doc.save(), complete, whole(&mut doc))
+            if !goes_on() {
+                return Ok(None);
+            }
+            let snapshot = doc.save();
+            if !goes_on() {
+                return Ok(None);
+            }
+            (snapshot, complete, whole(&mut doc))
         };
-        if !complete || changes != whole(&mut model::load(&snapshot, &self.device)?) {
+        if !goes_on() {
+            return Ok(None);
+        }
+        let mut again = model::load(&snapshot, &self.device)?;
+        if !goes_on() {
+            return Ok(None);
+        }
+        if !complete || changes != whole(&mut again) {
             return Err(Error::Document("the document does not pack whole".into()));
         }
-        Ok(PackedDocument {
+        Ok(Some(PackedDocument {
             document: self.document,
             chunks: self.chunks,
             snapshot,
-        })
+        }))
+    }
+
+    pub fn packed(self) -> Result<PackedDocument, Error> {
+        self.packed_while(|| true)
+            .map(|packed| packed.expect("nothing stops it"))
     }
 }
 

@@ -29,18 +29,26 @@ pub(crate) enum Stop {
 }
 
 pub(crate) fn start(shared: &Arc<Mutex<Inner>>) -> std::io::Result<()> {
+    start_with(shared, PACE, || ())
+}
+
+pub(crate) fn start_with(
+    shared: &Arc<Mutex<Inner>>,
+    pace: Pace,
+    between: impl Fn() + Send + 'static,
+) -> std::io::Result<()> {
     let (waker, woken) = channel();
     let weak = Arc::downgrade(shared);
-    let thread = std::thread::Builder::new()
+    std::thread::Builder::new()
         .name("liquid-tidy".into())
         .spawn(move || {
             let tell = |error: Error| {
                 eprintln!("the replica stays larger than needed: {}", message(error));
             };
-            run(&woken, &PACE, || tidy(&weak, || pause(&woken)), tell);
+            let goes_on = || pause(&woken);
+            run(&woken, &pace, || tidy_while(&weak, goes_on, &between), tell);
         })?;
     let mut inner = locked(shared);
-    inner.keep_thread(thread);
     let _ = waker.send(());
     inner.tidy = Some(waker);
     Ok(())
@@ -86,14 +94,20 @@ fn pause(woken: &Receiver<()>) -> bool {
     matches!(woken.try_recv(), Err(TryRecvError::Empty))
 }
 
-pub(crate) fn tidy(
+#[cfg(test)]
+pub(crate) fn tidy(shared: &Weak<Mutex<Inner>>, goes_on: impl FnMut() -> bool) -> Result<(), Stop> {
+    tidy_while(shared, goes_on, &|| ())
+}
+
+fn tidy_while(
     shared: &Weak<Mutex<Inner>>,
     mut goes_on: impl FnMut() -> bool,
+    between: &dyn Fn(),
 ) -> Result<(), Stop> {
     let mut pause = || goes_on().then_some(()).ok_or(Stop::Woken);
     let mut left = Ok(());
     for document in with(shared, |inner| inner.workspace.loose_documents())? {
-        match pack(shared, &document) {
+        match pack(shared, &document, between) {
             Ok(()) | Err(Stop::Failed(Error::NotFound)) => {}
             Err(Stop::Failed(error)) => left = left.and(Err(Stop::Failed(error))),
             stop => return stop,
@@ -106,10 +120,19 @@ pub(crate) fn tidy(
     left
 }
 
-fn pack(shared: &Weak<Mutex<Inner>>, document: &Document) -> Result<(), Stop> {
+fn pack(shared: &Weak<Mutex<Inner>>, document: &Document, between: &dyn Fn()) -> Result<(), Stop> {
     let taken = with(shared, |inner| inner.workspace.loose_document(document))?;
-    let packed = taken.packed().map_err(Stop::Failed)?;
-    with(shared, |inner| inner.workspace.replace_packed(packed)).map(drop)
+    let open = || {
+        between();
+        shared.strong_count() > 0
+    };
+    let packed = taken.packed_while(open).map_err(Stop::Failed)?;
+    let packed = packed.ok_or(Stop::Closed)?;
+    with(shared, |inner| match inner.closing {
+        true => Ok(false),
+        false => inner.workspace.replace_packed(packed),
+    })
+    .map(drop)
 }
 
 fn with<T>(
