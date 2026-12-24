@@ -268,11 +268,12 @@ globalThis.IntersectionObserver = class IntersectionObserver extends Observer {
   }
   changed(box) {
     const seen = this.#seen(box);
-    const isIntersecting = seen[2] >= 0;
+    const touches = seen[2] >= 0;
     const area = box[2] * box[3];
-    const ratio = !isIntersecting ? 0 : area > 0 ? Math.min(1, seen[2] * seen[3] / area) : 1;
-    const passed = this.#steps.filter((step) => ratio >= step).length;
-    const intersectionRect = onPage(isIntersecting ? seen : NONE);
-    return { state: `${isIntersecting} ${isIntersecting ? passed : 0}`, entry: { isIntersecting, intersectionRatio: ratio, boundingClientRect: onPage(box), intersectionRect } };
+    const ratio = !touches ? 0 : area > 0 ? Math.min(1, seen[2] * seen[3] / area) : 1;
+    const passed = touches ? this.#steps.filter((step) => ratio >= step).length : 0;
+    const isIntersecting = passed > 0;
+    const intersectionRect = onPage(touches ? seen : NONE);
+    return { state: passed, entry: { isIntersecting, intersectionRatio: ratio, boundingClientRect: onPage(box), intersectionRect } };
   }
 };

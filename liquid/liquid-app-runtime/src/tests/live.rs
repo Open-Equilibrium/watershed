@@ -338,6 +338,8 @@ export default function View() {
         said("{ rootMargin: \"200px 0%\" }", &[790.0, 811.0]),
         "in out "
     );
+    let most = "{ root: box.current, threshold: [1, 0.6] }";
+    assert_eq!(said(most, &[98.0, 97.0, 92.0, 98.0]), "out in out ");
 }
 
 #[test]
