@@ -5,7 +5,7 @@ use automerge::{
 };
 
 use crate::Error;
-use crate::model::{self, WRITTEN};
+use crate::model::{self, DELETED, WRITTEN};
 use crate::numbering;
 use crate::template::Names;
 
@@ -85,9 +85,27 @@ pub(crate) fn touched(patches: &[Patch]) -> Vec<(ObjId, String)> {
         .collect()
 }
 
+pub(crate) fn remove(doc: &mut AutoCommit, obj: &ObjId, key: &str) -> Result<(), Error> {
+    if let Some(entry) = model::child(doc, obj, key)
+        && doc.object_type(&entry)? == ObjType::Map
+        && let Some((deleted, _)) = doc.get(&entry, DELETED)?
+    {
+        if model::is_lost(doc, &entry) {
+            doc.delete(&entry, model::LOST)?;
+        } else if deleted.as_bool() == Some(true) {
+            return Ok(());
+        }
+        return model::mark_undone(doc, &entry);
+    }
+    if doc.get(obj, key)?.is_some() {
+        doc.delete(obj, key)?;
+    }
+    Ok(())
+}
+
 fn tombstone(source: &AutoCommit, obj: &ObjId) -> bool {
     matches!(
-        source.get(obj, model::DELETED),
+        source.get(obj, DELETED),
         Ok(Some((Value::Scalar(value), _))) if value.as_ref() == &ScalarValue::Boolean(true)
     )
 }
