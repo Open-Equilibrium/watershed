@@ -3,7 +3,8 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use liquid_core::{
-    Action, Document, Mutation, Operation, Origin, PageId, PersonId, Request, Store, Workspace,
+    Action, BlockId, Document, Mutation, Operation, Origin, PageId, PersonId, Request, Store,
+    Workspace,
 };
 
 use super::opening::Memory;
@@ -15,7 +16,7 @@ use crate::api::workspace::{BridgeChange, BridgeResource, BridgeResourceKind};
 use crate::replica_store::{Fails, Replica};
 use crate::state::{Inner, locked};
 use crate::tidy::tidy;
-use crate::typing::rest;
+use crate::typing::{Retry, rest};
 
 fn is_open(workspace: &LiquidWorkspace) -> bool {
     let inner = locked(&workspace.inner);
@@ -397,23 +398,83 @@ fn a_failed_end_of_typing_is_tried_again_after_growing_pauses() {
     failing.open_a_draft();
     failing.fail(Fails::EveryWrite);
     let shared = Arc::downgrade(&failing.workspace.inner);
-    let mut pause = Duration::from_secs(1);
-    while rest(&shared, &mut pause).is_some_and(|left| !left.is_zero())
+    let mut retry = Retry::default();
+    let mut now = Instant::now();
+    while rest(&shared, &mut retry, now).is_some_and(|left| !left.is_zero())
         && is_open(&failing.workspace)
     {
         std::thread::sleep(Duration::from_millis(50));
     }
-    let pauses: Vec<u64> = (0..7)
-        .map(|_| rest(&shared, &mut pause).unwrap().as_secs())
-        .collect();
+    let mut left = rest(&shared, &mut retry, now).unwrap();
+    assert_eq!(left, Duration::from_secs(1));
+    let mut again = || {
+        now += left;
+        left = rest(&shared, &mut retry, now).unwrap();
+        left.as_secs()
+    };
+    let pauses: Vec<u64> = (0..7).map(|_| again()).collect();
     assert_eq!(pauses, [2, 4, 8, 16, 32, 60, 60]);
     failing.fail(Fails::Nothing);
-    assert_eq!(rest(&shared, &mut pause), None);
+    now += left;
+    assert_eq!(rest(&shared, &mut retry, now), None);
     assert_eq!(stored_actions(&failing.workspace), 1);
     failing.open_a_draft();
-    let left = rest(&shared, &mut pause).unwrap();
+    let left = rest(&shared, &mut retry, now).unwrap();
     assert!(left <= Duration::from_secs(1));
-    assert_eq!(pause, Duration::from_secs(1), "the pauses begin anew");
+    failing.fail(Fails::EveryWrite);
+    locked(&failing.workspace.inner)
+        .finish_typing()
+        .unwrap_err();
+    let left = rest(&shared, &mut retry, now).unwrap();
+    assert_eq!(left, Duration::from_secs(1), "the pauses begin anew");
+}
+
+#[test]
+fn reads_of_a_big_table_leave_a_held_draft_its_pause() {
+    let failing = Failing::new("typing-beside-a-table");
+    let workspace = &failing.workspace;
+    let table = workspace.make(mutation!(CreateTable, area = &failing.area, text = "Costs"));
+    let table = BlockId::parse(&table.block.unwrap()).unwrap();
+    failing.open_a_draft();
+    failing.fail(Fails::PageWrites);
+    locked(&workspace.inner).finish_typing().unwrap_err();
+    workspace.rest_last_table(Duration::from_secs(600));
+    crate::typing::start(&workspace.inner).unwrap();
+    for _ in 0..12 {
+        let mut inner = locked(&workspace.inner);
+        inner.workspace.database(&table).unwrap();
+        inner.release_unfollowed();
+        drop(inner);
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert!(workspace.is_table_loaded(&table));
+    failing.fail(Fails::Nothing);
+    let read = Instant::now();
+    while stored_actions(workspace) == 0 {
+        assert!(read.elapsed().as_secs() < 20, "the draft waits too long");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
+#[test]
+fn a_held_draft_is_not_tried_before_its_pause_is_over() {
+    let failing = Failing::new("typing-not-early");
+    failing.open_a_draft();
+    failing.fail(Fails::EveryWrite);
+    locked(&failing.workspace.inner)
+        .finish_typing()
+        .unwrap_err();
+    failing.fail(Fails::Nothing);
+    let shared = Arc::downgrade(&failing.workspace.inner);
+    let (mut retry, now) = (Retry::default(), Instant::now());
+    for passed in [0, 300, 999] {
+        let now = now + Duration::from_millis(passed);
+        let left = rest(&shared, &mut retry, now);
+        assert_eq!(left, Some(Duration::from_millis(1_000 - passed)));
+        assert_eq!(stored_actions(&failing.workspace), 0);
+    }
+    let left = rest(&shared, &mut retry, now + Duration::from_secs(1));
+    assert_eq!((left, stored_actions(&failing.workspace)), (None, 1));
 }
 
 #[test]
