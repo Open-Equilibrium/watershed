@@ -951,6 +951,9 @@ fn every_change_of_a_row_page_needs_the_rights_of_its_table() {
         "line": {"label": "L", "formula": "1", "style": "Plain"}, "style": "Clean", "add": [],
         "change": [], "remove": [], "entry": "app.ts", "files": {"app.ts": source},
         "path": "notes.ts", "summary": "S", "number": 1, "alias": "a", "app": app, "skill": page,
+        "asset": {
+            "attachment": "0".repeat(64), "size": 1, "facts": {"picture": {"width": 1, "height": 1}},
+        },
         "with": {"tables": [{"part": other, "rows": true}]},
     });
     let setup = json!({
