@@ -1,0 +1,372 @@
+use std::fs::File;
+use std::path::{Path, PathBuf};
+use std::pin::Pin;
+use std::process::Stdio;
+use std::sync::Arc;
+use std::time::Duration;
+
+use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader, Lines};
+use tokio::process::{Child, ChildStdin, ChildStdout, Command};
+use tokio::time::timeout;
+
+use crate::copies;
+use crate::installation::{Held, Installation, Outcome, Phase, State, Update, version_of};
+use crate::message::{FromVersion, ToVersion};
+
+const INTERRUPTED: &str = "The update was interrupted.";
+
+#[derive(Clone, Copy, Debug)]
+pub struct Limits {
+    pub stop: Duration,
+    pub settle: Duration,
+    pub trial: Duration,
+}
+
+impl Default for Limits {
+    fn default() -> Self {
+        Self {
+            stop: Duration::from_secs(25),
+            settle: Duration::from_secs(60),
+            trial: Duration::from_secs(300),
+        }
+    }
+}
+
+pub struct Launcher<C> {
+    pub installation: Installation,
+    pub command: C,
+    pub limits: Limits,
+}
+
+impl<C: Fn(&str, &str) -> Result<Command, String>> Launcher<C> {
+    pub async fn run(&self, stop: impl Future<Output = ()>) -> Result<i32, String> {
+        let mut stop = std::pin::pin!(stop);
+        let mut version = tokio::select! {
+            () = &mut stop => return Ok(0),
+            started = self.recover() => started?,
+        };
+        loop {
+            let heard = tokio::select! {
+                () = &mut stop => {
+                    version.stop(self.limits.stop).await;
+                    return Ok(0);
+                }
+                heard = version.next() => heard,
+            };
+            match heard {
+                Heard::Said(FromVersion::Update {
+                    to,
+                    home,
+                    databases,
+                }) => match self.begin(to, home, databases) {
+                    Err(reason) => version.say(&ToVersion::Refused { reason }).await,
+                    Ok((held, state)) => {
+                        version.stop(self.limits.stop).await;
+                        version = match self.update(&held, state, stop.as_mut()).await? {
+                            Some(version) => version,
+                            None => return Ok(0),
+                        };
+                    }
+                },
+                Heard::Said(_) => {}
+                Heard::Ended(code) => return Ok(code),
+            }
+        }
+    }
+
+    async fn recover(&self) -> Result<Running, String> {
+        let mut state = self.state()?;
+        if state.update.is_some() {
+            let held = Arc::new(self.installation.hold()?);
+            state = self.state()?;
+            self.go_back(&held, &mut state, INTERRUPTED.to_owned())
+                .await?;
+            return self.start_and_clear(&held, &state);
+        }
+        self.start(&state.current, "serve")
+    }
+
+    fn state(&self) -> Result<State, String> {
+        self.installation
+            .state()?
+            .ok_or_else(|| "No Meta-Harness version is installed. Install it again.".to_owned())
+    }
+
+    fn start(&self, folder: &str, verb: &str) -> Result<Running, String> {
+        let folder_lock = self.installation.running(folder)?;
+        Running::start((self.command)(folder, verb)?, folder_lock)
+            .map_err(|e| format!("Could not start Meta-Harness {}: {e}", version_of(folder)))
+    }
+
+    fn begin(
+        &self,
+        to: String,
+        home: PathBuf,
+        databases: Vec<PathBuf>,
+    ) -> Result<(Arc<Held>, State), String> {
+        let held = self.installation.hold()?;
+        let mut state = self.state()?;
+        held.check_version(&to)?;
+        if to == state.current {
+            return Err(format!("Meta-Harness {} runs already.", version_of(&to)));
+        }
+        for folder in databases.iter().chain([&home]) {
+            copies::check(folder)?;
+        }
+        state.update = Some(Update {
+            to,
+            home,
+            databases: copies::once_each(databases),
+            phase: Phase::Copying,
+            copied: Vec::new(),
+            returning: 0,
+            failed: None,
+        });
+        state.last = None;
+        held.record(&state)?;
+        Ok((Arc::new(held), state))
+    }
+
+    async fn update(
+        &self,
+        held: &Arc<Held>,
+        mut state: State,
+        mut stop: Pin<&mut impl Future<Output = ()>>,
+    ) -> Result<Option<Running>, String> {
+        let mut trial = None;
+        let tried = tokio::select! {
+            () = &mut stop => None,
+            tried = self.try_out(held, &mut state, &mut trial) => Some(tried),
+        };
+        if tried == Some(Ok(())) {
+            held.clear("");
+            return Ok(trial);
+        }
+        if let Some(mut version) = trial {
+            version.stop(self.limits.stop).await;
+        }
+        let Some(Err(failed)) = tried else {
+            return Ok(None);
+        };
+        tokio::select! {
+            () = &mut stop => return Ok(None),
+            back = self.go_back(held, &mut state, failed) => back?,
+        }
+        self.start_and_clear(held, &state).map(Some)
+    }
+
+    fn start_and_clear(&self, held: &Held, state: &State) -> Result<Running, String> {
+        let version = self.start(&state.current, "serve")?;
+        held.clear("");
+        Ok(version)
+    }
+
+    async fn try_out(
+        &self,
+        held: &Arc<Held>,
+        state: &mut State,
+        trial: &mut Option<Running>,
+    ) -> Result<(), String> {
+        self.settle(state).await?;
+        let update = state.update.as_mut().ok_or(INTERRUPTED)?;
+        let folders = update.databases.clone();
+        update.copied = holding(held, move || copies::copy(&folders)).await?;
+        update.phase = Phase::Trying;
+        let to = update.to.clone();
+        held.record(state)?;
+        let version = trial.insert(self.start(&to, "try")?);
+        let tried = async {
+            version.until(&FromVersion::Prepared).await?;
+            enter(held, state, Phase::Begun)?;
+            version.say(&ToVersion::Open).await;
+            version.until(&FromVersion::Ready).await
+        };
+        let named = version_of(&to);
+        timeout(self.limits.trial, tried)
+            .await
+            .map_err(|_| format!("Meta-Harness {named} did not start in time."))?
+            .map_err(|reason| format!("Meta-Harness {named} did not start: {reason}"))?;
+        end(held, state, true, None)
+    }
+
+    async fn go_back(
+        &self,
+        held: &Arc<Held>,
+        state: &mut State,
+        failed: String,
+    ) -> Result<(), String> {
+        let update = state.update.as_mut().ok_or(INTERRUPTED)?;
+        let failed = Some(update.failed.get_or_insert(failed).clone());
+        let update = update.clone();
+        if update.phase == Phase::Copying {
+            for folder in &update.databases {
+                let _ = copies::discard(folder);
+            }
+            return end(held, state, false, failed);
+        }
+        if update.phase == Phase::Begun {
+            held.record(state)?;
+            if self.ask(&update.to, "undo", &update.home).await.is_err() {
+                return end(held, state, true, failed);
+            }
+        }
+        if update.phase != Phase::GoingBack {
+            copies::check_whole(&update.copied, 0)?;
+            enter(held, state, Phase::GoingBack)?;
+        }
+        self.settle(state).await?;
+        let (notes, mut noted) = (Arc::clone(held), state.clone());
+        holding(held, move || {
+            copies::put_back(
+                &update.databases,
+                &update.copied,
+                update.returning,
+                |returning| {
+                    noted.update.as_mut().ok_or(INTERRUPTED)?.returning = returning;
+                    notes.record(&noted)
+                },
+            )
+        })
+        .await?;
+        end(held, state, false, failed)
+    }
+
+    async fn settle(&self, state: &State) -> Result<(), String> {
+        let folder = &state.current;
+        let home = &state.update.as_ref().ok_or(INTERRUPTED)?.home;
+        self.ask(folder, "settle", home).await.map_err(|()| {
+            format!(
+                "Meta-Harness {} did not stop completely.",
+                version_of(folder)
+            )
+        })
+    }
+
+    async fn ask(&self, folder: &str, verb: &str, home: &Path) -> Result<(), ()> {
+        let ended = (self.command)(folder, verb)
+            .map_err(drop)?
+            .arg("--home")
+            .arg(home)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .kill_on_drop(true)
+            .status();
+        match timeout(self.limits.settle, ended).await {
+            Ok(Ok(status)) if status.success() => Ok(()),
+            _ => Err(()),
+        }
+    }
+}
+
+fn enter(held: &Held, state: &mut State, phase: Phase) -> Result<(), String> {
+    state.update.as_mut().ok_or(INTERRUPTED)?.phase = phase;
+    held.record(state)
+}
+
+fn end(held: &Held, state: &mut State, kept: bool, failed: Option<String>) -> Result<(), String> {
+    let mut ended = state.clone();
+    let to = ended.update.take().ok_or(INTERRUPTED)?.to;
+    ended.last = Some(Outcome {
+        to: version_of(&to).to_owned(),
+        kept,
+        failed,
+    });
+    if kept {
+        ended.previous = Some(std::mem::replace(&mut ended.current, to));
+    }
+    held.record(&ended)?;
+    *state = ended;
+    Ok(())
+}
+
+pub(crate) async fn holding<T: Send + 'static>(
+    held: &Arc<Held>,
+    work: impl FnOnce() -> Result<T, String> + Send + 'static,
+) -> Result<T, String> {
+    let held = Arc::clone(held);
+    tokio::task::spawn_blocking(move || {
+        let done = work();
+        drop(held);
+        done
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+enum Heard {
+    Said(FromVersion),
+    Ended(i32),
+}
+
+struct Running {
+    child: Child,
+    input: Option<ChildStdin>,
+    output: Lines<BufReader<ChildStdout>>,
+    _folder: File,
+}
+
+impl Running {
+    fn start(mut command: Command, folder: File) -> std::io::Result<Self> {
+        let mut child = command
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()?;
+        let input = child.stdin.take();
+        let output = child.stdout.take().expect("the output is a pipe");
+        Ok(Self {
+            child,
+            input,
+            output: BufReader::new(output).lines(),
+            _folder: folder,
+        })
+    }
+
+    async fn next(&mut self) -> Heard {
+        loop {
+            tokio::select! {
+                biased;
+                line = self.output.next_line() => match line {
+                    Ok(Some(line)) => {
+                        if let Ok(said) = serde_json::from_str(&line) {
+                            return Heard::Said(said);
+                        }
+                    }
+                    _ => return Heard::Ended(self.ended().await),
+                },
+                _ = self.child.wait() => return Heard::Ended(self.ended().await),
+            }
+        }
+    }
+
+    async fn ended(&mut self) -> i32 {
+        let status = self.child.wait().await;
+        status.ok().and_then(|status| status.code()).unwrap_or(1)
+    }
+
+    async fn until(&mut self, expected: &FromVersion) -> Result<(), String> {
+        loop {
+            match self.next().await {
+                Heard::Said(said) if said == *expected => return Ok(()),
+                Heard::Said(FromVersion::Failed { reason }) => return Err(reason),
+                Heard::Said(_) => {}
+                Heard::Ended(code) => return Err(format!("it ended with exit code {code}.")),
+            }
+        }
+    }
+
+    async fn say(&mut self, message: &ToVersion) {
+        let mut line = serde_json::to_vec(message).expect("messages serialize");
+        line.push(b'\n');
+        if let Some(input) = &mut self.input {
+            let _ = input.write_all(&line).await;
+            let _ = input.flush().await;
+        }
+    }
+
+    async fn stop(&mut self, limit: Duration) {
+        self.input = None;
+        if timeout(limit, self.child.wait()).await.is_err() {
+            let _ = self.child.kill().await;
+        }
+    }
+}

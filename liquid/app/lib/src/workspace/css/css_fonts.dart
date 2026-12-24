@@ -2,15 +2,53 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
+import '../../theme/families.dart';
 import 'css_limits.dart';
 import 'css_symbols.dart';
 import 'css_value.dart';
+
+typedef FontHead = ({double ascent, double descent, double gap});
+
+FontHead? headOf(Uint8List font) {
+  final data = ByteData.sublistView(font);
+  int? table(String name) {
+    if (font.length < 12) return null;
+    for (var at = 12; at + 16 <= font.length; at += 16) {
+      if ((at - 12) ~/ 16 >= data.getUint16(4)) return null;
+      if (String.fromCharCodes(font, at, at + 4) != name) continue;
+      final start = data.getUint32(at + 8);
+      return start + 36 <= font.length ? start : null;
+    }
+    return null;
+  }
+
+  final (head, lines) = (table('head'), table('hhea'));
+  if (head == null || lines == null) return null;
+  final units = data.getUint16(head + 18);
+  if (units == 0) return null;
+  double share(int at) => _fixed(data.getInt16(lines + at) / units);
+  return (ascent: share(4), descent: -share(6), gap: share(8));
+}
+
+double _fixed(double part) => (part * 65536).roundToDouble() / 65536;
+
+double shareOf(double part) {
+  double snapped(int units) => (part * units).roundToDouble() / units;
+  final exact = [
+    for (final units in const [1000, 2048]) snapped(units),
+  ];
+  exact.sort((a, b) => (a - part).abs().compareTo((b - part).abs()));
+  return (exact.first - part).abs() < 1e-6 ? exact.first : _fixed(part);
+}
+
+double wholeOf(double pixels) => (pixels + 1e-6).roundToDouble();
 
 final class CssFace(
   final String family,
   Json made, {
   final int? weight,
   final bool italic = false,
+  FontHead? head,
 }) {
   this
     : ranges = [
@@ -20,9 +58,9 @@ final class CssFace(
           if (pair case [final int low, final int high]) (low, high),
       ],
       adjust = number(made['adjust'], 1).clamp(0, 10),
-      ascent = _share(made['ascent']),
-      descent = _share(made['descent']),
-      gap = _share(made['gap']);
+      ascent = _share(made['ascent']) ?? head?.ascent,
+      descent = _share(made['descent']) ?? head?.descent,
+      gap = _share(made['gap']) ?? head?.gap;
 
   final List<(int, int)> ranges;
   final double adjust;
@@ -53,7 +91,10 @@ typedef FontPick = ({
   double scale,
 });
 
-final class const CssFonts([final Map<int, CssFace> _own = const {}]) {
+final class const CssFonts([
+  final Map<int, CssFace> _own = const {},
+  final Map<int, String> _lent = const {},
+]) {
   static final _single = Float32List(1);
 
   static double _short(double value) => (_single..[0] = value)[0];
@@ -237,8 +278,12 @@ final class const CssFonts([final Map<int, CssFace> _own = const {}]) {
   static const _sampled = 100.0;
   static const _sample = 'mmmmiiiiilW0';
 
-  static (double, double, double) _boxed(String family, String sample) {
-    final made = _made(family, last, sample: sample);
+  static (double, double, double) _boxed(
+    String family,
+    String sample, [
+    String other = last,
+  ]) {
+    final made = _made(family, other, sample: sample);
     final line = made.computeLineMetrics().first;
     made.dispose();
     return (line.width, line.ascent, line.descent);
@@ -336,6 +381,84 @@ final class const CssFonts([final Map<int, CssFace> _own = const {}]) {
         _boxed(first, .fromCharCode(code)) == _boxed(first, '\uffff');
   }
 
+  static const _lenders = [
+    'Hiragino Sans',
+    'Hiragino Mincho ProN',
+    'PingFang SC',
+    'Apple SD Gothic Neo',
+    'Lucida Grande',
+    'Apple Symbols',
+    'Zapf Dingbats',
+    'STIX Two Math',
+    'Menlo',
+  ];
+
+  static final _homes = <(String, int), String?>{};
+
+  static final _held = <(String, int), bool>{};
+
+  static bool _holds(String family, int code) {
+    if (_held.length > maxShapes) _held.clear();
+    return _held[(family, code)] ??= () {
+      final sign = String.fromCharCode(code);
+      final (_, up, down) = _boxed(family, ' ');
+      final (wide, above, below) = _boxed(family, sign);
+      return up == above &&
+          down == below &&
+          _others.every((other) => _boxed(family, sign, other).$1 == wide);
+    }();
+  }
+
+  static String? _homeOf(int code, String base) {
+    if (_homes.length > maxShapes) _homes.clear();
+    return _homes[(base, code)] ??=
+        symbolFont(code, base, system: base == system) ??
+        _lenders
+            .where(
+              (font) =>
+                  _boxed(font, .fromCharCode(code)) ==
+                      _boxed(base, .fromCharCode(code)) &&
+                  _holds(font, code),
+            )
+            .firstOrNull;
+  }
+
+  bool _borrows(List<Object?> faces, int code) {
+    final families = pick(faces, code).families;
+    final base = families.first;
+    if (base == system && symbolFont(code, base, system: true) != null) {
+      return true;
+    }
+    return !families
+        .take(math.max(1, families.length - 1))
+        .takeWhile((family) => family != symbolFont(code, base, system: false))
+        .any((family) => _holds(family, code));
+  }
+
+  CssFonts lending(List<Object?> faces, String text) {
+    final lent = <int, String>{};
+    for (final run in scriptRuns(text)) {
+      var waiting = [
+        for (final code in run)
+          if (_borrows(faces, code)) code,
+      ];
+      while (waiting.length > 1) {
+        final base = pick(faces, waiting.first).families.first;
+        final home = _homeOf(waiting.first, base);
+        final rest = <int>[];
+        for (final code in waiting.skip(1)) {
+          if (home != null && isSign(code) && _holds(home, code)) {
+            lent.putIfAbsent(code, () => home);
+          } else {
+            rest.add(code);
+          }
+        }
+        waiting = rest;
+      }
+    }
+    return lent.isEmpty ? this : CssFonts(_own, lent);
+  }
+
   String? tracksFor(int code) =>
       tracksOf(code) ?? (_lettered(code) && _covers(system, code) ? '' : null);
 
@@ -343,10 +466,11 @@ final class const CssFonts([final Map<int, CssFace> _own = const {}]) {
     if (_present.length > maxShapes) _present.clear();
     return _present[family] ??=
         _generic.containsValue(family) ||
-        _wide(family, 'Courier') == _wide(family, last) ||
-        _scripts.any(
-          (text) => _wide(family, last, sample: text) != _bare(text),
-        );
+        Families.system.holds(family) &&
+            (_wide(family, 'Courier') == _wide(family, last) ||
+                _scripts.any(
+                  (text) => _wide(family, last, sample: text) != _bare(text),
+                ));
   }
 
   static const _scripts = [
@@ -381,6 +505,7 @@ final class const CssFonts([final Map<int, CssFace> _own = const {}]) {
   String _named(String family) => _spelled[family.toLowerCase()] ?? family;
 
   bool varies(List<Object?> faces, String text) =>
+      _lent.isNotEmpty ||
       text.runes.any(isSymbol) ||
       ranged(faces) ||
       _defers(faces, text) ||
@@ -476,7 +601,7 @@ final class const CssFonts([final Map<int, CssFace> _own = const {}]) {
     if (!emoji) {
       final base = families.firstOrNull ?? last;
       final own = base == system;
-      final symbol = symbolFont(code, base, system: own);
+      final symbol = _lent[code] ?? symbolFont(code, base, system: own);
       if (symbol != null) families.insert(own ? 0 : families.length, symbol);
       if (own && symbol == interfaceFont) scale = interfaceScale;
     }

@@ -5,19 +5,14 @@ use std::time::{Duration, Instant};
 
 use rustix::process::{Pid, Signal, kill_process, kill_process_group};
 
+use super::process::{Held, all};
+
 const GRACE: Duration = Duration::from_secs(2);
 const LIMIT: Duration = Duration::from_secs(5);
 const PAUSE: Duration = Duration::from_millis(20);
 const QUIET_LOOKS: usize = 2;
 
-struct Process {
-    parent: i32,
-    group: i32,
-    started: u64,
-    own: bool,
-}
-
-type Processes = HashMap<i32, Process>;
+type Processes = HashMap<i32, Held>;
 
 #[derive(Clone, Copy, PartialEq)]
 enum Home {
@@ -33,7 +28,7 @@ pub(crate) fn end_leftovers(variable: &OsStr, t3: Option<u32>) {
     let mut known: HashMap<i32, u64> = HashMap::new();
     let mut quiet = 0;
     while quiet < QUIET_LOOKS && started.elapsed() < LIMIT {
-        let processes = os::processes();
+        let processes = all();
         known.retain(|pid, started| {
             let held = processes.get(pid);
             held.is_some_and(|held| held.started == *started)
@@ -144,10 +139,9 @@ impl<'a> Look<'a> {
 #[cfg(not(target_os = "macos"))]
 mod os {
     use std::io::{Read, Write};
-    use std::os::unix::fs::MetadataExt;
     use std::process::{Command, Stdio};
 
-    use super::{Process, Processes};
+    use crate::platform::process::parse;
 
     const ORPHAN: &str = "exec 3<&0; (read _ <&3; read held </proc/self/stat; echo \"$held\") &";
 
@@ -168,36 +162,8 @@ mod os {
         });
         asked
             .ok()
-            .and_then(|stat| process(&stat, true))
+            .and_then(|stat| parse(&stat, true).ok()?)
             .map_or(1, |orphan| orphan.parent)
-    }
-
-    fn process(stat: &[u8], own: bool) -> Option<Process> {
-        let name_ends = stat.iter().rposition(|byte| *byte == b')')?;
-        let fields = std::str::from_utf8(&stat[name_ends + 1..]).ok()?;
-        let fields: Vec<&str> = fields.split_whitespace().collect();
-        if *fields.first()? == "Z" {
-            return None;
-        }
-        Some(Process {
-            parent: fields.get(1)?.parse().ok()?,
-            group: fields.get(2)?.parse().ok()?,
-            started: fields.get(19)?.parse().ok()?,
-            own,
-        })
-    }
-
-    pub(super) fn processes() -> Processes {
-        let user = rustix::process::geteuid().as_raw();
-        let listed = std::fs::read_dir("/proc").into_iter().flatten().flatten();
-        listed
-            .filter_map(|entry| {
-                let pid = entry.file_name().to_str()?.parse().ok()?;
-                let own = entry.metadata().ok()?.uid() == user;
-                let stat = std::fs::read(entry.path().join("stat")).ok()?;
-                Some((pid, process(&stat, own)?))
-            })
-            .collect()
     }
 
     pub(super) fn environment(pid: i32) -> Option<Vec<Vec<u8>>> {
@@ -217,41 +183,10 @@ mod os {
 
 #[cfg(target_os = "macos")]
 mod os {
-    use super::{Process, Processes};
+    use crate::platform::process::info;
 
     pub(super) fn adopter() -> i32 {
         1
-    }
-
-    fn info<T>(pid: i32, flavor: i32, into: &mut [T]) -> usize {
-        let size = i32::try_from(std::mem::size_of_val(into)).unwrap_or(0);
-        let read = unsafe { libc::proc_pidinfo(pid, flavor, 0, into.as_mut_ptr().cast(), size) };
-        usize::try_from(read).unwrap_or(0) / std::mem::size_of::<T>()
-    }
-
-    pub(super) fn processes() -> Processes {
-        let mut pids = vec![0i32; 16_384];
-        let size = i32::try_from(std::mem::size_of_val(&pids[..])).unwrap_or(0);
-        let found = unsafe { libc::proc_listallpids(pids.as_mut_ptr().cast(), size) };
-        pids.truncate(usize::try_from(found).unwrap_or(0));
-        let user = rustix::process::geteuid().as_raw();
-        pids.into_iter()
-            .filter_map(|pid| {
-                let mut held: [libc::proc_bsdinfo; 1] = unsafe { std::mem::zeroed() };
-                let read = info(pid, libc::PROC_PIDTBSDINFO, &mut held);
-                let [held] = held;
-                if read == 0 || held.pbi_status == libc::SZOMB {
-                    return None;
-                }
-                let process = Process {
-                    parent: i32::try_from(held.pbi_ppid).ok()?,
-                    group: i32::try_from(held.pbi_pgid).ok()?,
-                    started: held.pbi_start_tvsec * 1_000_000 + held.pbi_start_tvusec,
-                    own: held.pbi_uid == user,
-                };
-                Some((pid, process))
-            })
-            .collect()
     }
 
     pub(super) fn environment(pid: i32) -> Option<Vec<Vec<u8>>> {

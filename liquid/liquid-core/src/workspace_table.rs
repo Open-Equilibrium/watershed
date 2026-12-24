@@ -6,7 +6,8 @@ use automerge::{AutoCommit, ROOT};
 use crate::app::OWNING_APP;
 use crate::database::Rest;
 use crate::model::{
-    self, AREA, BLOCK, BLOCKS, ICON, KIND, NAME, PAGE, SORT, TABLE, TABLES, TEMPLATE, VIEWS,
+    self, AREA, BLOCK, BLOCKS, ICON, KIND, NAME, PAGE, SORT, Siblings, TABLE, TABLES, TEMPLATE,
+    VIEWS,
 };
 use crate::root_map;
 use crate::store::Store;
@@ -267,7 +268,7 @@ impl<S: Store> Workspace<S> {
                 model::insert(&mut doc, VIEWS, view, &[(PAGE, page.as_str())])?;
             }
             let workspace = self.doc(&Document::Workspace)?;
-            let sort = model::sort_at(&model::sorted(workspace, TABLES), Place::Last)?;
+            let sort = Siblings::of(workspace, TABLES).key(Place::Last)?;
             model::insert(
                 workspace,
                 TABLES,
@@ -331,7 +332,7 @@ impl<S: Store> Workspace<S> {
             pages: _,
         } = part;
         let workspace = self.doc(&Document::Workspace)?;
-        let sort = model::sort_at(&model::sorted(workspace, TABLES), Place::Last)?;
+        let sort = Siblings::of(workspace, TABLES).key(Place::Last)?;
         let mut fields = vec![
             (NAME, name.as_str()),
             (AREA, area.as_str()),

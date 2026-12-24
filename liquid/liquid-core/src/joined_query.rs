@@ -7,6 +7,7 @@ use crate::database::{Database, Field, Index, NumberStyle};
 use crate::database_query::{self, Gone, QueryRow, fulfils, matches};
 use crate::joined::{self, Joined, JoinedTables, Member, Rank, table_column};
 use crate::row_move::{self, RowAt};
+use crate::sort_key::{self, Ordered};
 use crate::{
     BlockId, Cell, FieldId, FieldKind, Filter, Match, OptionId, Permission, Row, RowId, RowQuery,
     Sort,
@@ -624,7 +625,7 @@ pub(crate) fn ranked(
     for list in lists {
         starts.push(starts[starts.len() - 1] + list.rows.len());
     }
-    let mut lifted: Vec<(usize, usize, &str, &RowId, &str, usize)> = Vec::new();
+    let mut lifted: Vec<(usize, usize, &Rank, String, usize)> = Vec::new();
     for &Moved { table, row, rank } in moved {
         let Some(place) = order.iter().position(|known| *known == rank.table) else {
             continue;
@@ -637,21 +638,20 @@ pub(crate) fn ranked(
             let index = &indexes[near].rows;
             starts[near]
                 + lists[near].rows.partition_point(|&row| {
-                    (index[row].sort.as_str(), &index[row].id) <= (rank.sort.as_str(), &rank.row)
+                    sort_key::compare(index[row].spot(), rank.anchor()).is_le()
                 })
         } else {
             starts[near]
         };
-        lifted.push((
-            after,
-            place,
-            rank.sort.as_str(),
-            &rank.row,
-            rank.key.as_str(),
-            starts[table] + at,
-        ));
+        let id = joined::ranked_as(&order[places[table]], &indexes[table].rows[row].id);
+        lifted.push((after, place, rank, id, starts[table] + at));
     }
-    lifted.sort_unstable();
+    lifted.sort_unstable_by(|a, b| {
+        (a.0, a.1)
+            .cmp(&(b.0, b.1))
+            .then_with(|| sort_key::compare(a.2.anchor(), b.2.anchor()))
+            .then_with(|| sort_key::compare((Some(&a.2.key), &a.3), (Some(&b.2.key), &b.3)))
+    });
     let gone: HashSet<usize> = lifted.iter().map(|(.., at)| *at).collect();
     let mut placed = Vec::with_capacity(all.len());
     let mut next = lifted.iter().peekable();

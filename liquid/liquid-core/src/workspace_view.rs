@@ -349,7 +349,7 @@ impl<S: Store> Workspace<S> {
             }
         }
         for view in &run {
-            order.remove(&view.id);
+            order.lift(&view.id);
         }
         let mut previous = after.cloned();
         for view in run {

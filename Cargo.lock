@@ -1758,6 +1758,7 @@ name = "liquid-app-runtime"
 version = "0.0.0"
 dependencies = [
  "base64",
+ "encoding_rs",
  "flate2",
  "kurbo",
  "liquid-app-runtime",
@@ -1903,6 +1904,8 @@ version = "0.0.0"
 dependencies = [
  "getrandom 0.4.4",
  "meta-harness-core",
+ "meta-harness-launcher",
+ "rusqlite",
  "rustix",
  "serde",
  "serde_json",
@@ -1914,6 +1917,7 @@ dependencies = [
 name = "meta-harness-core"
 version = "0.0.0"
 dependencies = [
+ "aws-lc-rs",
  "base64",
  "futures-util",
  "getrandom 0.4.4",
@@ -1930,6 +1934,17 @@ dependencies = [
  "tokio-tungstenite",
  "visible-text",
  "windows-sys 0.101.0",
+]
+
+[[package]]
+name = "meta-harness-launcher"
+version = "0.0.0"
+dependencies = [
+ "getrandom 0.4.4",
+ "rustix",
+ "serde",
+ "serde_json",
+ "tokio",
 ]
 
 [[package]]

@@ -1041,21 +1041,19 @@ async fn a_broken_page_ends_a_read_and_never_the_thread() {
     asked.answer.send(broken(None)).unwrap();
     let error = read.await.unwrap().unwrap_err();
     assert!(error.contains("cursor"), "{error}");
-    let read = reads(Reach::Start);
+    let mut read = reads(Reach::Start);
     let circle = async {
         for next in ["1500", "1400", "1300"].iter().cycle() {
-            let asked = pages.recv().await.unwrap();
-            if asked.answer.send(broken(Some(next))).is_err() || read.is_finished() {
-                return;
-            }
-            tokio::time::sleep(Duration::from_millis(1)).await;
-            if read.is_finished() {
-                return;
+            tokio::select! {
+                ended = &mut read => return ended.unwrap().unwrap_err(),
+                asked = pages.recv() => {
+                    let _ = asked.unwrap().answer.send(broken(Some(next)));
+                }
             }
         }
+        unreachable!("a cycle has no end")
     };
-    within("the end of a circle", circle).await;
-    let error = read.await.unwrap().unwrap_err();
+    let error = within("the end of a circle", circle).await;
     assert!(error.contains("same page"), "{error}");
     host.there.lock().unwrap().asked = None;
     let _ = recall.answer.send(broken(None));

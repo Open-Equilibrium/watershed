@@ -64,6 +64,7 @@ impl<S: Store> Workspace<S> {
         for view in &views {
             let whole = self.whole_joined(page, view)?;
             let renamed = whole.as_ref().map(|whole| whole.renamed(names));
+            let renamed = renamed.transpose()?;
             turned.push(renamed.filter(|renamed| whole.as_ref() != Some(renamed)));
         }
         let doc = self.page_doc(page)?;
