@@ -678,7 +678,7 @@ p { margin: 0 0 6px; font: 30px/40px Ahem; color: rgb(0 0 0 / .3); text-decorati
 </div>
 
 === parts-a-line-cuts-away paint=1
-.page { padding: 4px; font: 10px Ahem; line-height: 14px; color: #369; } .page > * { width: 90px; margin-bottom: 6px; overflow: hidden; background: #eee; } .b { display: inline-block; width: 24px; height: 8px; background: #c33; } .r { position: relative; top: 1px; background: #3c3; } .a { position: absolute; width: 6px; height: 6px; background: #000; } .i { background: #cc3; } .e { white-space: nowrap; text-overflow: ellipsis; } .c { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; } .t { direction: rtl; }
+i { font-style: normal; } .page { padding: 4px; font: 10px Ahem; line-height: 14px; color: #369; } .page > * { width: 90px; margin-bottom: 6px; overflow: hidden; background: #eee; } .b { display: inline-block; width: 24px; height: 8px; background: #c33; } .r { position: relative; top: 1px; background: #3c3; } .a { position: absolute; width: 6px; height: 6px; background: #000; } .i { background: #cc3; } .e { white-space: nowrap; text-overflow: ellipsis; } .c { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; } .t { direction: rtl; }
 ---
 <div className="page">
 <div className="e">XXX XXX XXX <b className="b" /></div>
@@ -694,7 +694,7 @@ p { margin: 0 0 6px; font: 30px/40px Ahem; color: rgb(0 0 0 / .3); text-decorati
 
 === what-an-ellipsis-hides paint=1
 @font-face { font-family: "Ahem RTL"; src: url("./ahem-rtl.ttf"); }
-.page { padding: 4px; font: 10px Ahem, "Ahem RTL"; line-height: 14px; color: #369; } .page > * { width: 90px; margin-bottom: 6px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; background: #eee; } .b { display: inline-block; width: 24px; height: 8px; background: #c33; } .w { width: 120px; } .r { position: relative; background: #cc3; } .i { background: #3c3; padding: 0 3px; } .a { position: absolute; left: 0; bottom: 100%; width: 6px; height: 6px; background: #000; } .m { margin: 0 10px; } .t { direction: rtl; } u { text-decoration: none; }
+i { font-style: normal; } .page { padding: 4px; font: 10px Ahem, "Ahem RTL"; line-height: 14px; color: #369; } .page > * { width: 90px; margin-bottom: 6px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; background: #eee; } .b { display: inline-block; width: 24px; height: 8px; background: #c33; } .w { width: 120px; } .r { position: relative; background: #cc3; } .i { background: #3c3; padding: 0 3px; } .a { position: absolute; left: 0; bottom: 100%; width: 6px; height: 6px; background: #000; } .m { margin: 0 10px; } .t { direction: rtl; } u { text-decoration: none; }
 ---
 <div className="page">
 <div className="e">XXXXXX <b className="b" /></div>
@@ -720,7 +720,7 @@ p { margin: 0 0 6px; font: 30px/40px Ahem; color: rgb(0 0 0 / .3); text-decorati
 </div>
 
 === parts-inside-a-hidden-inline paint=1
-.page { padding: 4px; font: 10px Ahem; line-height: 14px; color: #369; } .page > * { width: 90px; margin-bottom: 6px; background: #eee; } .r { position: relative; background: #cc3; } .a { position: absolute; left: 0; bottom: 100%; width: 6px; height: 6px; background: #000; } .c { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; overflow: hidden; } .e { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; } .l { bottom: 2px; left: -60px; } .b { display: inline-block; } .f { left: 60px; bottom: 100%; }
+i { font-style: normal; } .page { padding: 4px; font: 10px Ahem; line-height: 14px; color: #369; } .page > * { width: 90px; margin-bottom: 6px; background: #eee; } .r { position: relative; background: #cc3; } .a { position: absolute; left: 0; bottom: 100%; width: 6px; height: 6px; background: #000; } .c { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; overflow: hidden; } .e { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; } .l { bottom: 2px; left: -60px; } .b { display: inline-block; } .f { left: 60px; bottom: 100%; }
 ---
 <div className="page">
 <div className="c">XXX XXX <b className="r">XXXX<i className="a f" /></b></div>
