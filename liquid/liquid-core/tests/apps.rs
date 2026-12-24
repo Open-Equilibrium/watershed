@@ -11,8 +11,9 @@ use automerge::{AutoCommit, ObjType, ROOT};
 use common::*;
 use liquid_core::{
     Actor, AgentProfileId, Allows, AppCall, AreaId, Assign, Assignee, AutomationSetup, BlockId,
-    Cell, Created, Document, Error, FieldKind, Found, Grant, Mutation, NamedAgent, Origin, PageId,
-    Permission, PersonId, Purge, Sensitive, Step, Store, Target, Trigger, Write,
+    Cell, Changed, Created, Document, Error, FieldKind, Fill, Found, Grant, Mutation, NamedAgent,
+    Origin, PageId, Permission, PersonId, Purge, Sensitive, Step, Store, Target, Trigger, Unsure,
+    Write,
 };
 use serde_json::{Value, json};
 
@@ -1472,4 +1473,58 @@ fn an_app_action_starts_an_automation_only_for_a_person() {
     };
     assert_eq!(ran(&scribe), 0);
     assert_eq!(ran(&owner_call()), 1);
+}
+
+#[test]
+fn an_app_that_removes_a_waiting_row_says_that_waiting_rows_changed() {
+    let (mut w, _, page) = app_workspace();
+    let source = HABITS.replace(
+        r#"db.table("tasks").insert({ title: args.title }); return "task";"#,
+        r#"for (const row of db.table("tasks").list()) db.table("tasks").remove(row.id); return "none";"#,
+    );
+    assert_ne!(source, HABITS);
+    let (app, _) = create_app(&mut w, &page, &source);
+    let tasks = table(&mut w, &page, "Tasks").0;
+    let title = field(&mut w, &tasks, "title", FieldKind::Text);
+    let sort = field(&mut w, &tasks, "Sort", FieldKind::Checkbox);
+    let bind = Mutation::BindAppConnection {
+        page: page.clone(),
+        block: app.clone(),
+        alias: "tasks".into(),
+        table: tasks.clone(),
+    };
+    apply(&mut w, bind).unwrap();
+    let fill = Fill {
+        read: vec![title],
+        fill: vec![sort],
+        instruction: "Yes when it is urgent".into(),
+        like: 10,
+        unsure: Unsure::default(),
+    };
+    let setup = Box::new(AutomationSetup {
+        name: "Triage".into(),
+        trigger: Some(Trigger::RowAdded(tasks.clone())),
+        conditions: vec![],
+        steps: vec![Step::Fill(Box::new(fill)).into()],
+        outside: false,
+    });
+    let Created::Automation(automation) = created(&mut w, Mutation::CreateAutomation { setup })
+    else {
+        panic!("an Automation")
+    };
+    apply(
+        &mut w,
+        Mutation::SetAutomationOn {
+            automation,
+            on: true,
+        },
+    )
+    .unwrap();
+    row(&mut w, &tasks);
+    assert_eq!(w.asks().unwrap().len(), 1);
+    let args = json!({"title": "x"});
+    let run = w
+        .run_action(&page, &app, &owner_call(), "addTask", args)
+        .unwrap();
+    assert!(run.applied.unwrap().changed.contains(&Changed::Asks));
 }

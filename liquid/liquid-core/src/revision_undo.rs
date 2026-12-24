@@ -378,10 +378,7 @@ impl<S: Store> Workspace<S> {
         touched.sort_by_key(Document::key);
         touched.dedup();
         let id = action.id.clone();
-        self.record(action, &touched, Vec::new(), index)?;
-        if self.anything_waits(&touched).unwrap_or(true) {
-            changed.push(crate::Changed::Asks);
-        }
+        self.record(action, &touched, Vec::new(), index, &mut changed)?;
         Ok(Applied {
             action: id,
             created: None,

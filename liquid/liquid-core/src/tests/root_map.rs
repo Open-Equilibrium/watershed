@@ -74,7 +74,7 @@ fn record<S: Store>(workspace: &mut Workspace<S>, document: &Document) {
     };
     let touched = std::slice::from_ref(document);
     workspace
-        .record(action, touched, Vec::new(), Vec::new())
+        .record(action, touched, Vec::new(), Vec::new(), &mut Vec::new())
         .unwrap();
 }
 

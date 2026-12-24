@@ -375,11 +375,13 @@ impl<S: Store> Workspace<S> {
             approver: None,
             quiet: false,
         };
-        self.record(action, &[Document::Workspace], Vec::new(), Vec::new())?;
+        let mut changed = vec![Changed::Proposals];
+        let touched = [Document::Workspace];
+        self.record(action, &touched, Vec::new(), Vec::new(), &mut changed)?;
         Ok(Applied {
             action: id,
             created: Some(Created::Proposal(proposal.id)),
-            changed: vec![Changed::Proposals],
+            changed,
             ran: Vec::new(),
             left: crate::Left::default(),
         })
@@ -507,11 +509,13 @@ impl<S: Store> Workspace<S> {
             approver: Some(approver.clone()),
             quiet: false,
         };
-        self.record(action, &written.touched, Vec::new(), Vec::new())?;
+        let mut changed = vec![Changed::Proposals];
+        let touched = &written.touched;
+        self.record(action, touched, Vec::new(), Vec::new(), &mut changed)?;
         Ok(Applied {
             action: id,
             created: None,
-            changed: vec![Changed::Proposals],
+            changed,
             ran: Vec::new(),
             left: crate::Left::default(),
         })

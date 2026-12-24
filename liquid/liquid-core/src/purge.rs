@@ -582,7 +582,7 @@ impl<S: Store> Workspace<S> {
             changed.push(Changed::App(app.clone()));
             changed.extend(owned.iter().cloned().map(Changed::Table));
         }
-        self.record_with(action, &[], Vec::new(), index, recorded)?;
+        self.record_with(action, &[], Vec::new(), index, recorded, &mut changed)?;
         changed.dedup();
         Ok(Applied {
             action: id,

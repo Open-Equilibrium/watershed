@@ -235,6 +235,7 @@ impl<S: Store> Workspace<S> {
             &[Document::Workspace],
             vec![(Document::Workspace, doc)],
             Vec::new(),
+            &mut Vec::new(),
         )?;
         this.store.index(&[], Some(INDEX_VERSION)).ok();
         Ok(this)

@@ -244,14 +244,13 @@ impl<S: Store> Workspace<S> {
                 Err(_) => self.end_runs(std::slice::from_ref(run))?,
             };
         }
-        ran.changed.push(Changed::Asks);
+        if !ran.changed.contains(&Changed::Asks) {
+            ran.changed.push(Changed::Asks);
+        }
         Ok(ran)
     }
 
-    pub(crate) fn fired_runs(
-        &mut self,
-        fired: &[(Trigger, RowId)],
-    ) -> Result<Vec<WaitingRun>, Error> {
+    fn fired_runs(&mut self, fired: &[(Trigger, RowId)]) -> Result<Vec<WaitingRun>, Error> {
         let mut rows: HashMap<&BlockId, HashSet<&RowId>> = HashMap::new();
         for (trigger, row) in fired {
             if matches!(trigger, Trigger::FieldChanged(..)) {
@@ -274,10 +273,8 @@ impl<S: Store> Workspace<S> {
         &mut self,
         fired: &[(Trigger, RowId)],
         ran: &mut Vec<Ran>,
-    ) -> Result<bool, Error> {
-        let runs = self.fired_runs(fired)?;
-        let reached = !runs.is_empty();
-        for known in runs {
+    ) -> Result<(), Error> {
+        for known in self.fired_runs(fired)? {
             let now = self.run_on(&known.automation, known.place())?;
             let Some(mut run) = now else {
                 continue;
@@ -292,7 +289,7 @@ impl<S: Store> Workspace<S> {
                 ran.push(*more);
             }
         }
-        Ok(reached)
+        Ok(())
     }
 
     fn way(&mut self, automation: &Automation, row: &RowId) -> Result<Way, Error> {
@@ -458,7 +455,15 @@ impl<S: Store> Workspace<S> {
         };
         let role = Permission::Role(automation.role.clone());
         let touched = vec![Document::Table(table.clone())];
-        self.record_run(&automation.id, role, touched, Vec::new(), told)?;
-        Ok(vec![Changed::Table(table), Changed::Asks])
+        let mut changed = vec![Changed::Table(table)];
+        self.record_run(
+            &automation.id,
+            role,
+            touched,
+            Vec::new(),
+            told,
+            &mut changed,
+        )?;
+        Ok(changed)
     }
 }

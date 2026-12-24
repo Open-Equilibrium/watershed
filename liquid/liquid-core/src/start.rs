@@ -558,12 +558,10 @@ impl<S: Store> Workspace<S> {
         stopped: Option<(&Automation, &Broken)>,
     ) -> Result<Vec<Changed>, Error> {
         self.pending = kept.settled(worker)?;
-        match self.write_worker(kept, worker, stopped) {
-            Ok(()) => {
-                let mut changed = vec![Changed::Table(kept.table.clone())];
-                changed.extend(stopped.map(|_| Changed::Automations));
-                Ok(changed)
-            }
+        let mut changed = vec![Changed::Table(kept.table.clone())];
+        changed.extend(stopped.map(|_| Changed::Automations));
+        match self.write_worker(kept, worker, stopped, &mut changed) {
+            Ok(()) => Ok(changed),
             Err(error) => {
                 self.rollback();
                 if interrupted(&error) {
@@ -580,6 +578,7 @@ impl<S: Store> Workspace<S> {
         kept: &Kept,
         worker: &Worker,
         stopped: Option<(&Automation, &Broken)>,
+        changed: &mut Vec<Changed>,
     ) -> Result<(), Error> {
         let database = self.database(&kept.table)?.ok_or(Error::NotFound)?;
         let field = agent_field(&database).ok_or(Error::NotFound)?;
@@ -604,6 +603,7 @@ impl<S: Store> Workspace<S> {
             touched,
             Vec::new(),
             told,
+            changed,
         )?;
         Ok(())
     }

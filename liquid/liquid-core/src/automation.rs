@@ -1155,16 +1155,11 @@ impl<S: Store> Workspace<S> {
         changed: &mut Vec<Changed>,
     ) -> Vec<Ran> {
         let mut ran = Vec::new();
-        let person = starts_automations(actor);
-        let missed = match person {
-            true => self.go_on(fired, &mut ran),
-            false => self.fired_runs(fired).map(|runs| !runs.is_empty()),
-        };
-        if missed.unwrap_or(true) {
-            changed.push(Changed::Asks);
-        }
-        if !person {
+        if !starts_automations(actor) {
             return ran;
+        }
+        if self.go_on(fired, &mut ran).is_err() {
+            changed.push(Changed::Asks);
         }
         let mut known = Triggered::default();
         for (trigger, row) in fired {
@@ -1222,9 +1217,10 @@ impl<S: Store> Workspace<S> {
         cause: Option<&ActionId>,
         broken: &Broken,
     ) -> Ran {
-        match self.record_stop(automation, cause, broken) {
+        let mut changed = vec![Changed::Automations];
+        match self.record_stop(automation, cause, broken, &mut changed) {
             Ok(reason) => Ran {
-                changed: vec![Changed::Automations],
+                changed,
                 ..failed(automation, Error::Refused(reason))
             },
             Err(error) => {
@@ -1239,6 +1235,7 @@ impl<S: Store> Workspace<S> {
         automation: &Automation,
         cause: Option<&ActionId>,
         broken: &Broken,
+        changed: &mut Vec<Changed>,
     ) -> Result<String, Error> {
         let told = Told {
             cause: cause.cloned(),
@@ -1246,7 +1243,7 @@ impl<S: Store> Workspace<S> {
         };
         let role = Permission::Role(automation.role.clone());
         let touched = vec![Document::Workspace];
-        self.record_run(&automation.id, role, touched, Vec::new(), told)?;
+        self.record_run(&automation.id, role, touched, Vec::new(), told, changed)?;
         self.broken_text(broken)
     }
 
@@ -1444,7 +1441,6 @@ impl<S: Store> Workspace<S> {
             Some(Halt::Ask(at, fields)) => {
                 self.mark_waiting(automation, &table, row, &fields)?;
                 run.touch(&table);
-                run.changed.push(Changed::Asks);
                 let course = Course {
                     from: at,
                     ..course.clone()
@@ -1746,7 +1742,7 @@ impl<S: Store> Workspace<S> {
             filled: run.filled,
         };
         let by = &run.automation.id;
-        self.record_run(by, role, run.touched, writes, told)?;
+        self.record_run(by, role, run.touched, writes, told, &mut changed)?;
         Ok((id, run.notices, changed))
     }
 
@@ -1757,6 +1753,7 @@ impl<S: Store> Workspace<S> {
         mut touched: Vec<Document>,
         writes: Vec<crate::IndexWrite>,
         told: Told,
+        changed: &mut Vec<Changed>,
     ) -> Result<(), Error> {
         touched.sort_by_key(Document::key);
         touched.dedup();
@@ -1784,7 +1781,7 @@ impl<S: Store> Workspace<S> {
             approver: None,
             quiet: false,
         };
-        self.record(action, &touched, Vec::new(), writes)
+        self.record(action, &touched, Vec::new(), writes, changed)
     }
 
     fn render(

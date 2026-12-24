@@ -464,7 +464,7 @@ impl<S: Store> Workspace<S> {
         };
         let (mut changed, index) = self.reindex(&touched, before, &Parts::new())?;
         changed.append(&mut linked_changes);
-        self.record(action, &touched, Vec::new(), index)?;
+        self.record(action, &touched, Vec::new(), index, &mut changed)?;
         Ok(Applied {
             action: id,
             created: None,

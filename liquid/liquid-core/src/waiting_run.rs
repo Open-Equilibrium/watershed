@@ -1,12 +1,16 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
+use automerge::ChangeHash;
 use serde::{Deserialize, Serialize};
 
 use crate::ai_mark::MarkState;
 use crate::assign::{fingerprint, known};
-use crate::automation::{Course, Told, encode};
+use crate::automation::{AUTOMATIONS, Course, LAST, Told, encode};
 use crate::clock::now_ms;
+use crate::database::{FIELDS, ROWS, SEVERAL};
 use crate::fill::Fill;
+use crate::model::{BLOCKS, DELETED, KIND, TABLES};
+use crate::revision_changes::written_paths;
 use crate::store::{KeptKind, Store, Write};
 use crate::{
     ActionId, Automation, AutomationId, BlockId, Changed, Document, Error, FieldId, Permission,
@@ -88,6 +92,23 @@ fn place_of(key: &str) -> Option<Place> {
         RowId::stored(row),
         AutomationId::stored(automation),
     ))
+}
+
+fn reached(path: &[String]) -> Option<String> {
+    let path: Vec<&str> = path.iter().map(String::as_str).collect();
+    match path[..] {
+        [BLOCKS, table, ROWS, row, ..] => Some(format!("{table} {row} ")),
+        [BLOCKS, table, FIELDS, .., KIND | SEVERAL | DELETED] | [TABLES, table, DELETED] => {
+            Some(format!("{table} "))
+        }
+        [AUTOMATIONS, _, key] if key != LAST => Some(String::new()),
+        _ => None,
+    }
+}
+
+fn is_under(key: &str, reached: &HashSet<String>) -> bool {
+    let mut prefixes = key.match_indices(' ').map(|(at, _)| &key[..=at]);
+    reached.contains("") || prefixes.any(|prefix| reached.contains(prefix))
 }
 
 pub(crate) enum Stage {
@@ -284,56 +305,26 @@ impl<S: Store> Workspace<S> {
             .collect())
     }
 
-    pub(crate) fn tell_woken(
+    pub(crate) fn reaches_runs(
         &mut self,
-        reached: &[String],
-        touched: &[Document],
-        changed: &mut Vec<Changed>,
-    ) {
-        if !changed.contains(&Changed::Asks)
-            && self.wakes_runs(reached, touched, changed).unwrap_or(true)
-        {
-            changed.push(Changed::Asks);
-        }
-    }
-
-    fn wakes_runs(
-        &mut self,
-        reached: &[String],
-        touched: &[Document],
-        changed: &[Changed],
+        changes: &[(Document, ChangeHash)],
     ) -> Result<bool, Error> {
-        for prefix in reached {
-            if !self.store.kept_under(KeptKind::Run, prefix)?.is_empty() {
+        for (document, hash) in changes {
+            let whole = match document {
+                Document::Table(table) => format!("{table} "),
+                Document::Workspace => String::new(),
+                _ => continue,
+            };
+            let paths = written_paths(self.doc(document)?, hash);
+            let reached: HashSet<String> = paths.iter().filter_map(|path| reached(path)).collect();
+            let within = match reached.iter().next() {
+                None => continue,
+                Some(only) if reached.len() == 1 => only,
+                Some(_) => &whole,
+            };
+            let kept = self.store.kept_under(KeptKind::Run, within)?;
+            if kept.iter().any(|(key, _)| is_under(key, &reached)) {
                 return Ok(true);
-            }
-        }
-        if !touched.contains(&Document::Workspace) {
-            return Ok(false);
-        }
-        let kept = self.store.kept_under(KeptKind::Run, "")?;
-        if !kept.is_empty() && changed.contains(&Changed::Automations) {
-            return Ok(true);
-        }
-        let tables = kept.iter().filter_map(|(key, _)| key.split(' ').next());
-        for table in tables.collect::<BTreeSet<_>>() {
-            if known(self.table_doc(&BlockId::stored(table)))?.is_none() {
-                return Ok(true);
-            }
-        }
-        Ok(false)
-    }
-
-    pub(crate) fn anything_waits(&mut self, touched: &[Document]) -> Result<bool, Error> {
-        if touched.contains(&Document::Workspace) {
-            return Ok(!self.store.kept_under(KeptKind::Run, "")?.is_empty());
-        }
-        for document in touched {
-            if let Document::Table(table) = document {
-                let prefix = format!("{table} ");
-                if !self.store.kept_under(KeptKind::Run, &prefix)?.is_empty() {
-                    return Ok(true);
-                }
             }
         }
         Ok(false)
@@ -582,9 +573,6 @@ impl<S: Store> Workspace<S> {
         }
         let mut ended = self.waiting_runs("")?;
         ended.retain(|run| runs.contains(&&run.first));
-        if !ended.is_empty() {
-            changed.push(Changed::Asks);
-        }
         let gone: HashSet<&str> = ended.iter().map(|run| run.id.as_str()).collect();
         for run in &ended {
             self.pending.push(run.removal());
@@ -711,7 +699,8 @@ impl<S: Store> Workspace<S> {
             return Ok(Vec::new());
         };
         let touched = vec![Document::Table(table.clone())];
-        self.record_run(automation, role, touched, Vec::new(), told)?;
-        Ok(vec![Changed::Table(table)])
+        let mut changed = vec![Changed::Table(table)];
+        self.record_run(automation, role, touched, Vec::new(), told, &mut changed)?;
+        Ok(changed)
     }
 }

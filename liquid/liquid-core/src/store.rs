@@ -38,6 +38,12 @@ pub enum Write {
     },
 }
 
+impl Write {
+    pub(crate) fn keeps_run(&self) -> bool {
+        matches!(self, Self::Keep { kind, .. } if *kind == KeptKind::Run)
+    }
+}
+
 pub const MAX_KEPT_ROWS: usize = 100_000;
 pub const MAX_ARMED: usize = 10_000;
 

@@ -7,8 +7,8 @@ use crate::review::Reviewed;
 use crate::store::{Commit, Store, Write};
 use crate::workspace::{Loaded, Recorded, Workspace, Written, header};
 use crate::{
-    Action, ActionId, Actor, Applied, BlockId, Cell, Created, Document, Error, FieldId, IndexWrite,
-    Mutation, Operation, Origin, Permission, Request, RowId,
+    Action, ActionId, Actor, Applied, BlockId, Cell, Changed, Created, Document, Error, FieldId,
+    IndexWrite, Mutation, Operation, Origin, Permission, Request, RowId,
 };
 
 pub(crate) struct Turn {
@@ -101,21 +101,6 @@ pub(crate) fn trigger(
     }
 }
 
-fn runs_reached(mutation: &Mutation) -> Vec<String> {
-    match mutation {
-        Mutation::RemoveRow { block, row } => vec![format!("{block} {row} ")],
-        Mutation::RemoveRows { block, rows } => {
-            let rows = rows.iter();
-            rows.map(|row| format!("{block} {row} ")).collect()
-        }
-        Mutation::SetFieldKind { block, .. }
-        | Mutation::SetFieldSeveral { block, .. }
-        | Mutation::RemoveField { block, .. }
-        | Mutation::RemoveOption { block, .. } => vec![format!("{block} ")],
-        _ => Vec::new(),
-    }
-}
-
 fn is_oversized(document: &Document, loaded: &Loaded, cap: usize) -> bool {
     matches!(document, Document::Page(_)) && loaded.bytes > cap
 }
@@ -189,7 +174,6 @@ impl<S: Store> Workspace<S> {
         let arming = self.arming(&actor, approver.as_ref(), &mutation)?;
         let id = ActionId::new()?;
         let leaving = self.leaving(&mutation);
-        let reached = runs_reached(&mutation);
         let mut written = match self.write(&mutation, by_person) {
             Ok(written) => written,
             Err(error) => {
@@ -198,10 +182,10 @@ impl<S: Store> Workspace<S> {
             }
         };
         written.absorb(prelude);
-        if !written.changed.contains(&crate::Changed::Capabilities)
+        if !written.changed.contains(&Changed::Capabilities)
             && self.touches_capabilities(&written.touched)
         {
-            written.changed.push(crate::Changed::Capabilities);
+            written.changed.push(Changed::Capabilities);
         }
         match self.refresh_section_values(&mut written.touched, Some(&written.changed)) {
             Ok(changed) => written.changed.extend(changed),
@@ -260,7 +244,7 @@ impl<S: Store> Workspace<S> {
             quiet,
         };
         if crate::review::awaits_review(&action) {
-            written.changed.push(crate::Changed::Reviews);
+            written.changed.push(Changed::Reviews);
         }
         if let Some((automation, on)) = arming
             && let Err(error) = self.arm(&automation, on)
@@ -268,9 +252,9 @@ impl<S: Store> Workspace<S> {
             self.rollback();
             return Err(error);
         }
-        self.record(action, &written.touched, Vec::new(), index)?;
-        let ran = self.run_fired(&actor, &fired, &id, &mut written.changed);
-        self.tell_woken(&reached, &written.touched, &mut written.changed);
+        let changed = &mut written.changed;
+        self.record(action, &written.touched, Vec::new(), index, changed)?;
+        let ran = self.run_fired(&actor, &fired, &id, changed);
         Ok(Applied {
             action: id,
             created: written.created,
@@ -297,13 +281,14 @@ impl<S: Store> Workspace<S> {
         touched: &[Document],
         new: Vec<(Document, AutoCommit)>,
         index: Vec<IndexWrite>,
+        changed: &mut Vec<Changed>,
     ) -> Result<(), Error> {
         let settled = self
             .settle_ids(touched, None)
             .inspect_err(|_| self.rollback())?;
         let mut touched = touched.to_vec();
         touched.extend(settled.into_iter().take(1));
-        self.record_with(action, &touched, new, index, Recorded::default())
+        self.record_with(action, &touched, new, index, Recorded::default(), changed)
     }
 
     pub(crate) fn record_with(
@@ -313,6 +298,7 @@ impl<S: Store> Workspace<S> {
         new: Vec<(Document, AutoCommit)>,
         index: Vec<IndexWrite>,
         recorded: Recorded,
+        changed: &mut Vec<Changed>,
     ) -> Result<(), Error> {
         self.changes += 1;
         let elapsed = clock::since_epoch();
@@ -397,6 +383,7 @@ impl<S: Store> Workspace<S> {
             }
         }
         let redacts = !recorded.redact.is_empty();
+        let keeps_run = writes.iter().any(Write::keeps_run);
         let commit = Commit {
             action: &action,
             writes,
@@ -416,6 +403,11 @@ impl<S: Store> Workspace<S> {
         }
         if redacts {
             self.reviewed = Reviewed::default();
+        }
+        if !changed.contains(&Changed::Asks)
+            && (keeps_run || self.reaches_runs(&action.changes).unwrap_or(true))
+        {
+            changed.push(Changed::Asks);
         }
         Ok(())
     }

@@ -121,7 +121,7 @@ impl<S: Store> Workspace<S> {
             quiet: false,
         };
         let touched = [Document::Table(table.clone())];
-        self.record(action, &touched, Vec::new(), Vec::new())?;
+        self.record(action, &touched, Vec::new(), Vec::new(), &mut Vec::new())?;
         Ok(row)
     }
 
