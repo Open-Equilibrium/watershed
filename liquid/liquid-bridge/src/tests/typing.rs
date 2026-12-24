@@ -10,7 +10,7 @@ use super::opening::Memory;
 use super::space::{Space, all_of, every_entry, mutation, query};
 use super::workspace::{Folder, typed};
 use crate::api::replica::LiquidWorkspace;
-use crate::api::templates::BridgeCopied;
+use crate::api::templates::{BridgeCopied, BridgeCopiedPart};
 use crate::api::workspace::{BridgeChange, BridgeResource, BridgeResourceKind};
 use crate::replica_store::{Fails, Replica};
 use crate::state::{Inner, locked};
@@ -71,7 +71,36 @@ fn a_call_ends_typing_first_and_the_typed_section_reads_beside_it() {
     let (table, other) = (space.table("Costs"), space.table("Bills"));
     let row = space.row(&table);
     let shared = Arc::downgrade(&space.inner);
-    let calls: [(&str, &dyn Fn()); 25] = [
+    let whole = || BridgeCopied {
+        pages: false,
+        parts: vec![BridgeCopiedPart {
+            id: table.clone(),
+            app: false,
+            rows: true,
+        }],
+    };
+    let listed = space.templates().unwrap();
+    let shipped = |title: &str| {
+        let mut known = listed.iter();
+        known.find(|entry| entry.title == title).unwrap().id.clone()
+    };
+    let (edited, removed) = (shipped("CRM"), shipped("Ticket board"));
+    let save = |title: &str| {
+        let made = mutation!(CreatePage, area = &space.area, text = title);
+        let draft = space.make(made).page.unwrap();
+        let save = mutation!(
+            DuplicatePage,
+            page = &draft,
+            on = true,
+            copied = BridgeCopied {
+                pages: false,
+                parts: Vec::new(),
+            }
+        );
+        space.make(save).page.unwrap()
+    };
+    let template = save("Trip");
+    let calls: [(&str, &dyn Fn()); 34] = [
         ("query", &|| drop(space.find(query!(Areas)))),
         ("history", &|| drop(space.entries(every_entry()))),
         ("pages", &|| {
@@ -144,6 +173,47 @@ fn a_call_ends_typing_first_and_the_typed_section_reads_beside_it() {
                 parts: Vec::new(),
             };
             space.template_along(space.page.clone(), copied).unwrap();
+        }),
+        ("template preview", &|| {
+            drop(space.template_preview(template.clone()).unwrap());
+        }),
+        ("template choices", &|| {
+            drop(space.template_choices(template.clone()).unwrap());
+        }),
+        ("save a template", &|| {
+            let page = &space.page;
+            space.make(mutation!(
+                DuplicatePage,
+                page = page,
+                on = true,
+                copied = whole()
+            ));
+        }),
+        ("tables of a template", &|| {
+            let page = &template;
+            space.make(mutation!(SetTemplateTables, page = page, copied = whole()));
+        }),
+        ("page from a template", &|| {
+            let area = &space.area;
+            space.make(mutation!(CreatePageFrom, area = area, template = &template));
+        }),
+        ("template into a page", &|| {
+            let page = &space.page;
+            space.make(mutation!(InsertTemplate, page = page, template = &template));
+        }),
+        ("edit a template", &|| {
+            let area = &space.area;
+            space.make(mutation!(EditTemplate, area = area, template = &edited));
+        }),
+        ("remove a template", &|| {
+            space.make(mutation!(
+                SetTemplateRemoved,
+                template = &removed,
+                on = true
+            ));
+        }),
+        ("delete a template", &|| {
+            space.make(mutation!(DeletePage, page = &template));
         }),
     ];
     let mut text = "Five days".to_owned();
@@ -267,7 +337,7 @@ impl Failing {
         *self.fails.lock().unwrap()
     }
 
-    fn text(&self) -> String {
+    pub(super) fn text(&self) -> String {
         let section = query!(Section, page = &self.page, block = &self.block);
         self.workspace.find(section).section[0].runs[0].text.clone()
     }
@@ -288,7 +358,7 @@ impl Failing {
         heard
     }
 
-    fn open_a_draft(&self) {
+    pub(super) fn open_a_draft(&self) {
         locked(&self.workspace.inner).typing = Some(channel().0);
         self.workspace.make(typed(&self.page, &self.block, 1, "a"));
         assert!(is_open(&self.workspace));
