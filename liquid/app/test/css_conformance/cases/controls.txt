@@ -606,3 +606,15 @@ input { font: inherit; } .a { padding: 0 12px; } .b { border: 1px solid; } .c { 
 <div className="j"><label>Aa <input type="number" min={1} max={31} /></label><label>Bb<input /></label><button>Go</button></div>
 <div className="k"><label>Aa <input type="number" min={1} max={31} /></label><label>Bb<input /></label><button>Go</button></div><div className="m"><input type="number" min={1} max={31} /></div><div className="n"><input type="number" min={1} max={31} /></div>
 </div>
+
+=== a-look-named-is-the-usual-look paint=1
+main { padding: 10px; font: 10px Ahem; } input, button, textarea, select, progress { display: block; margin: 4px; font: inherit; }
+.a > * { appearance: textfield; } .b > * { -webkit-appearance: button; } .c > * { appearance: searchfield; } .d > * { appearance: checkbox; } .e > * { appearance: menulist; }
+---
+<main>
+<div className="a"><input type="number" defaultValue="12" /><input type="checkbox" defaultChecked={true} /><p>x</p></div>
+<div className="b"><input defaultValue="x" /><button>x</button></div>
+<div className="c"><progress value="0.3" /><textarea defaultValue="x" /></div>
+<div className="d"><input type="range" /><input type="radio" /></div>
+<div className="e"><select><option>x</option></select><b>x</b></div>
+</main>

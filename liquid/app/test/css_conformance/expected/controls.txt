@@ -5179,3 +5179,286 @@ div.page 0 0 640 394
   input 0 330 77 32
  div.n 0 362 77 32
   input 0 362 77 32
+=== a-look-named-is-the-usual-look a8cd9e2f
+# 400
+main 0 0 400 236
+ div.a 10 14 380 53
+  input 14 14 208 16
+  input 14 34 13 13
+  p 10 57 380 10 | 10 57 10 10
+ div.b 10 77 380 36
+  input 14 77 208 16
+  button 14 97 26 16 | 22 100 10 10
+ div.c 10 117 380 40
+  progress 14 117 100 10
+  textarea 14 131 222 26
+ div.d 10 161 380 33
+  input 14 161 129 16
+  input 14 181 13 13
+ div.e 10 198 380 28
+  select 14 198 28 14
+  b 10 216 10 10 | 10 216 10 10
+:
+13x fff
+1x fff*14 -*208
+2x fff*13 -*210
+1x fff*13 -*26 fff*180 -*4
+1x fff*13 -*3 fff -*22 fff*181 -*3
+8x fff*13 -*3 fff -*2 000*18 -*2 fff*181 -*3
+1x fff*13 -*3 fff -*22 fff*181 -*3
+1x fff*13 -*26 fff*180 -*4
+2x fff*13 -*210
+1x fff*14 -*208
+2x fff
+2x fff*13 -*15
+1x fff*13 -*4 0075ff*5 -*6
+1x fff*13 -*3 0075ff*5 -*7
+1x fff*13 -*2 0075ff*5 -*8
+1x fff*13 -*2 0075ff*4 -*9
+1x fff*13 -*15
+1x fff*13 -*12 0075ff -*2
+1x fff*13 -*11 0075ff*2 -*2
+1x fff*13 -*10 0075ff*3 -*2
+1x fff*13 -*2 0075ff -*7 0075ff*3 -*2
+1x fff*13 -*3 0075ff -*5 0075ff*3 -*3
+1x fff*13 -*4 0075ff -*3 0075ff*3 -*4
+2x fff*13 -*15
+7x fff
+3x fff*9 -*12
+8x fff*9 -*2 000*8 -*2
+2x fff*9 -*12
+8x fff
+1x fff*14 -*208
+2x fff*13 -*210
+1x fff*13 -*16 fff*190 -*4
+1x fff*13 -*3 fff -*12 fff*191 -*3
+8x fff*13 -*3 fff -*2 000*8 -*2 fff*191 -*3
+1x fff*13 -*3 fff -*12 fff*191 -*3
+1x fff*13 -*16 fff*190 -*4
+2x fff*13 -*210
+1x fff*14 -*208
+2x fff
+1x fff*14 -*26
+2x fff*13 -*28
+1x fff*13 -*4 efefef*4 -*12 efefef*4 -*4
+1x fff*13 -*3 efefef*5 -*12 efefef*5 -*3
+8x fff*13 -*3 efefef*5 -*2 000*8 -*2 efefef*5 -*3
+1x fff*13 -*3 efefef*5 -*12 efefef*5 -*3
+1x fff*13 -*4 efefef*4 -*12 efefef*4 -*4
+2x fff*13 -*28
+1x fff*14 -*26
+4x fff
+1x fff*14 -*100
+6x fff*13 -*102
+1x fff*14 -*100
+4x fff
+1x fff*14 -*222
+2x fff*13 -*224
+1x fff*13 -*15 fff*205 -*4
+1x fff*13 -*15 fff*206 -*3
+8x fff*13 -*5 000*8 -*2 fff*206 -*3
+2x fff*13 -*15 fff*206 -*3
+1x fff*13 -*3 fff*215 -*6
+1x fff*13 -*3 fff*214 -*7
+1x fff*13 -*3 fff*213 -*8
+1x fff*13 -*3 fff*212 -*9
+1x fff*13 -*3 fff*211 -*10
+1x fff*13 -*3 fff*210 -*11
+2x fff*13 -*3 fff*209 -*12
+1x fff*13 -*3 fff*209 -*8 fff -*3
+1x fff*13 -*4 fff*208 -*3 fff -*3 fff -*4
+2x fff*13 -*224
+1x fff*14 -*222
+2x fff
+1x fff*75 -*8
+1x fff*74 -*10
+1x fff*72 -*14
+1x fff*72 -*5 0075ff*4 -*5
+1x fff*15 -*61 0075ff*6 -*59
+1x fff*14 -*61 0075ff*8 -*59
+1x fff*14 -*60 0075ff*10 -*59
+1x fff*14 -*5 0075ff*66 -*3 efefef*50 -*5
+2x fff*14 -*4 0075ff*67 -*3 efefef*51 -*4
+1x fff*14 -*5 0075ff*66 -*3 efefef*50 -*5
+1x fff*14 -*60 0075ff*10 -*59
+1x fff*14 -*61 0075ff*8 -*59
+1x fff*15 -*61 0075ff*6 -*59
+1x fff*72 -*5 0075ff*4 -*5
+1x fff*72 -*14
+1x fff*74 -*10
+1x fff*75 -*8
+2x fff
+1x fff*16 -*9
+1x fff*15 -*11
+1x fff*14 -*13
+1x fff*13 -*15
+1x fff*13 -*5 fff*5 -*5
+5x fff*13 -*4 fff*7 -*4
+1x fff*13 -*5 fff*5 -*5
+1x fff*13 -*15
+1x fff*14 -*13
+1x fff*15 -*11
+1x fff*16 -*9
+2x fff
+1x fff*14 -*28
+2x fff*13 -*30
+1x fff*13 -*4 fff -*12 fff*9 -*4
+1x fff*13 -*3 fff*2 -*2 000*8 -*5 fff*4 -*6
+5x fff*13 -*3 fff*2 -*2 000*8 -*15
+1x fff*13 -*3 fff*2 -*2 000*8 -*2 fff -*8 fff -*3
+1x fff*13 -*3 fff*2 -*2 000*8 -*2 fff*2 -*6 fff*2 -*3
+1x fff*13 -*4 fff -*12 fff*3 -*4 fff*2 -*4
+2x fff*13 -*30
+1x fff*14 -*28
+1x fff
+1x fff*9 -*12
+2x fff*8 -*14
+8x fff*8 -*4 000*6 -*4
+2x fff*8 -*14
+1x fff*9 -*12
+# 400 2x
+main 0 0 400 236
+ div.a 10 14 380 53
+  input 14 14 208 16
+  input 14 34 13 13
+  p 10 57 380 10 | 10 57 10 10
+ div.b 10 77 380 36
+  input 14 77 208 16
+  button 14 97 26 16 | 22 100 10 10
+ div.c 10 117 380 40
+  progress 14 117 100 10
+  textarea 14 131 222 26
+ div.d 10 161 380 33
+  input 14 161 129 16
+  input 14 181 13 13
+ div.e 10 198 380 28
+  select 14 198 28 14
+  b 10 216 10 10 | 10 216 10 10
+:
+13x fff
+1x fff*14 -*207
+1x fff*13 -*209
+1x fff*13 -*3 fff*203 -*3
+1x fff*13 -*2 fff*2 -*22 fff*181 -*2
+9x fff*13 -*2 fff*2 - 000*19 -*2 fff*181 -*2
+1x fff*13 -*2 fff*2 -*22 fff*181 -*2
+1x fff*13 -*3 fff*204 -*2
+1x fff*13 -*209
+1x fff*14 -*208
+3x fff
+1x fff*14 -*13
+1x fff*13 -*3 0075ff*9 -*2
+1x fff*13 -*2 0075ff*7 -*2 0075ff*2 -
+1x fff*13 - 0075ff*8 -*5
+1x fff*13 - 0075ff*7 -*6
+1x fff*13 - 0075ff*6 -*2 fff -*2 0075ff -
+1x fff*13 - 0075ff*2 -*2 0075ff -*2 fff -*2 0075ff*2 -
+1x fff*13 - 0075ff -*8 0075ff*3 -
+1x fff*13 - 0075ff -*2 fff -*4 0075ff*4 -
+1x fff*13 - 0075ff*2 -*2 fff -*3 0075ff*4 -
+1x fff*13 - 0075ff*3 -*4 0075ff*5 -
+1x fff*13 - 0075ff*4 -*2 0075ff*6 -
+1x fff*13 -*2 0075ff*11 -
+1x fff*13 -*14
+9x fff
+1x fff*9 -*12
+9x fff*9 - 000*9 -*2
+1x fff*9 -*12
+9x fff
+1x fff*14 -*207
+1x fff*13 -*209
+1x fff*13 -*3 fff*203 -*3
+1x fff*13 -*2 fff*2 -*12 fff*191 -*2
+9x fff*13 -*2 fff*2 - 000*9 -*2 fff*191 -*2
+1x fff*13 -*2 fff*2 -*12 fff*191 -*2
+1x fff*13 -*3 fff*204 -*2
+1x fff*13 -*209
+1x fff*14 -*208
+3x fff
+1x fff*14 -*25
+1x fff*13 -*27
+1x fff*13 -*3 efefef*21 -*3
+1x fff*13 -*2 efefef*6 -*12 efefef*5 -*2
+9x fff*13 -*2 efefef*6 - 000*9 -*2 efefef*5 -*2
+1x fff*13 -*2 efefef*6 -*12 efefef*5 -*2
+1x fff*13 -*3 efefef*22 -*2
+1x fff*13 -*27
+1x fff*14 -*26
+6x fff
+1x fff*14 -*100
+1x fff*13 -*101
+1x fff*13 -*3 0075ff*27 - efefef*68 -*2
+1x fff*13 -*3 0075ff*27 - efefef*67 -*3
+1x fff*13 -*101
+1x fff*14 -*99
+5x fff
+1x fff*14 -*221
+1x fff*13 -*223
+1x fff*13 -*3 fff*217 -*3
+1x fff*13 -*2 fff -*12 fff*206 -*2
+9x fff*13 -*2 fff - 000*9 -*2 fff*206 -*2
+1x fff*13 -*2 fff -*12 fff*206 -*2
+2x fff*13 -*2 fff*219 -*2
+1x fff*13 -*2 fff*216 -*5
+1x fff*13 -*2 fff*215 -*6
+1x fff*13 -*2 fff*214 -*4 fff -*2
+1x fff*13 -*2 fff*213 -*5 fff -*2
+1x fff*13 -*2 fff*212 -*9
+1x fff*13 -*2 fff*211 -*7 fff -*2
+1x fff*13 -*2 fff*210 -*7 fff*2 -*2
+1x fff*13 -*2 fff*210 -*6 fff*3 -*2
+1x fff*13 -*3 fff*209 -*2 fff*2 - fff*4 -*2
+1x fff*13 -*223
+1x fff*14 -*222
+3x fff
+1x fff*76 -*5
+1x fff*74 -*9
+1x fff*72 -*3 0075ff*6 -*3
+1x fff*71 -*3 0075ff*9 -*2
+1x fff*16 -*57 0075ff*11 -*56
+1x fff*14 -*58 0075ff*12 -*58
+1x fff*14 -*4 0075ff*67 -*2 efefef*52 -*3
+1x fff*14 -*2 0075ff*69 -*2 efefef*53 -*3
+1x fff*14 -*2 0075ff*69 -*2 efefef*54 -*2
+1x fff*14 -*2 0075ff*69 -*2 efefef*53 -*3
+1x fff*14 -*3 0075ff*68 -*2 efefef*53 -*3
+1x fff*14 -*58 0075ff*13 -*57
+1x fff*15 -*58 0075ff*11 -*57
+1x fff*71 -*2 0075ff*10 -*2
+1x fff*72 -*3 0075ff*7 -*3
+1x fff*73 -*4 0075ff*3 -*4
+1x fff*74 -*8
+3x fff
+1x fff*17 -*6
+1x fff*16 -*9
+1x fff*15 -*5 fff -*5
+1x fff*14 -*4 fff*5 -*4
+1x fff*13 -*4 fff*7 -*3
+2x fff*13 -*3 fff*9 -*2
+1x fff*13 -*2 fff*10 -*2
+1x fff*13 -*3 fff*9 -*2
+1x fff*13 -*3 fff*8 -*3
+1x fff*14 -*3 fff*7 -*3
+1x fff*14 -*4 fff*4 -*4
+1x fff*15 -*10
+1x fff*16 -*8
+3x fff
+1x fff*14 -*27
+1x fff*13 -*29
+1x fff*13 -*3 fff*2 -*11 fff*10 -*3
+2x fff*13 -*2 fff*3 - 000*9 - fff*11 -*2
+1x fff*13 -*2 fff*3 - 000*9 - fff -*3 fff*4 -*5
+1x fff*13 -*2 fff*3 - 000*9 - fff -*4 fff*3 -*5
+1x fff*13 -*2 fff*3 - 000*9 - fff*2 -*4 fff -*3 fff -*2
+1x fff*13 -*2 fff*3 - 000*9 - fff*3 -*7 fff -*2
+1x fff*13 -*2 fff*3 - 000*9 - fff*4 -*5 fff*2 -*2
+1x fff*13 -*2 fff*3 - 000*9 - fff*5 -*3 fff*3 -*2
+1x fff*13 -*2 fff*3 - 000*9 - fff*11 -*2
+1x fff*13 -*3 fff*2 -*11 fff*11 -*2
+1x fff*13 -*29
+1x fff*14 -*28
+3x fff
+1x fff*9 -*12
+9x fff*9 -*2 000*8 -*2
+1x fff*9 -*12
+1x fff*9 -*11

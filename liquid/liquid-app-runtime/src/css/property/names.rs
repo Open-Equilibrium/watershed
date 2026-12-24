@@ -267,7 +267,10 @@ pub const KEYWORDS: &[(&str, &str)] = &[
     ("text-anchor", "start middle end"),
     ("grid-auto-flow", "row column dense"),
     ("user-select", "none auto text all"),
-    ("appearance", "none auto"),
+    (
+        "appearance",
+        "none auto button checkbox listbox menulist meter progress-bar radio searchfield textarea textfield",
+    ),
 ];
 
 pub const LENGTHS: &[(&str, u8, &str)] = &[

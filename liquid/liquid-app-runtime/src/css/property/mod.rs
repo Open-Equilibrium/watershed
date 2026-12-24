@@ -115,7 +115,10 @@ fn declare_known(name: &str, value: &[Token], context: &Context, out: &mut Props
         return Ok(());
     }
     if let Some((name, allowed)) = names::KEYWORDS.iter().find(|(known, _)| *known == name) {
-        out.push((name, json!(keywords(name, value, allowed)?)));
+        let given = keywords(name, value, allowed)?;
+        let as_named = *name == "appearance" && given != "none";
+        let given = if as_named { "auto" } else { &given };
+        out.push((name, json!(given)));
         return Ok(());
     }
     if let Some((name, flags, allowed)) = names::LENGTHS.iter().find(|(known, ..)| *known == name) {
