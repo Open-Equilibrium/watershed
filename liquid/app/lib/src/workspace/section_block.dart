@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 
 import '../after_build.dart';
 import '../menu.dart';
+import '../rust/api/cells.dart' show cellsForTable;
 import '../rust/api/markdown.dart' show BridgePasted;
 import '../rust/api/section.dart';
 import '../rust/api/workspace.dart';
@@ -24,8 +25,10 @@ import 'history_dialog.dart' show LiveFocusNode;
 import 'kept_read.dart';
 import 'media_block.dart';
 import 'page_block.dart';
+import 'page_table_paste.dart';
 import 'page_views.dart';
 import 'paste.dart';
+import 'region.dart';
 import 'row_offer.dart';
 import 'section/section_editor.dart';
 import 'section/section_links.dart';
@@ -743,6 +746,9 @@ class SectionBlockState()
       _state.report('Liquid could not read the clipboard: $error');
       return;
     }
+    final table = pasted.text == null && pasted.html == null
+        ? null
+        : await cellsForTable(clipboard: cellsOf(pasted));
     final editor = this.editor;
     if (!mounted || editor == null) return;
     if (at != null) editor.select(at.base, at.extent);
@@ -781,6 +787,14 @@ class SectionBlockState()
       if (await views.pasteBlock(copied, _view)) return;
       if (!mounted) return;
       _state.copiedBlock = null;
+    }
+    if (table != null) {
+      final region = regionIn(context);
+      return _insert(
+        _emptyAt(editor.caret.para),
+        (after) =>
+            pasteTable(widget.views, table, region, text: text, after: after),
+      );
     }
     if (text == null || text.isEmpty || !mounted) return;
     final items = SectionMarkdown.pasted(text.replaceAll('\r\n', '\n'));

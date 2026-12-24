@@ -263,7 +263,7 @@ impl<S: Store> Workspace<S> {
         pick(given, "row", found)
     }
 
-    fn row_ids(&mut self, call: &Call, table: &BlockId) -> Result<Vec<RowId>, Failure> {
+    fn given_rows(&mut self, call: &Call, table: &BlockId) -> Result<Vec<RowId>, Failure> {
         let mut named = HashSet::new();
         let mut rows = Vec::new();
         for given in call.strings("rows")? {
@@ -704,7 +704,7 @@ impl<S: Store> Workspace<S> {
 
     pub(crate) fn row_set(&mut self, call: &mut Call) -> Answer {
         let (block, database) = self.table_named(call)?;
-        let given = self.row_ids(call, &block)?;
+        let given = self.given_rows(call, &block)?;
         let set = self.given_cells(call, &database, "set")?;
         let mut values = Vec::new();
         for (field, add) in self.given_cells(call, &database, "add")? {
@@ -761,7 +761,7 @@ impl<S: Store> Workspace<S> {
 
     pub(crate) fn row_rm(&mut self, call: &mut Call) -> Answer {
         let block = self.table_id(call)?;
-        let rows = self.row_ids(call, &block)?;
+        let rows = self.given_rows(call, &block)?;
         if rows.is_empty() {
             return Err(usage("row rm takes at least one row."));
         }

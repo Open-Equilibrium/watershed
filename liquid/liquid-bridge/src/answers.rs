@@ -6,6 +6,7 @@ use liquid_core::{
     Workspace,
 };
 
+use crate::api::cells::BridgeRowId;
 use crate::api::comment::BridgeComments;
 use crate::api::database::BridgeRow;
 use crate::api::joined::{BridgeConversion, BridgeJoinedTable, BridgeJoinedTables};
@@ -16,7 +17,7 @@ use crate::api::workspace::{
     BridgeResource, BridgeShown,
 };
 use crate::charts::Settled;
-use crate::given::{each_given, given, window};
+use crate::given::{each_given, given, units, window};
 use crate::message::message;
 use crate::mirror::Mirror;
 use crate::mirror::database::{filters, sorts, totals};
@@ -47,6 +48,14 @@ impl<'a> Asked<'a> {
             query,
             start,
             limit,
+        })
+    }
+
+    pub(crate) fn every(query: &'a BridgeQuery) -> Result<Self, String> {
+        Ok(Self {
+            query,
+            start: units(query.start, "start")?,
+            limit: units(query.limit, "limit")?,
         })
     }
 
@@ -117,6 +126,42 @@ impl<'a> Asked<'a> {
     ) -> Result<RowQuery, Unread> {
         let page: Option<PageId> = given(&self.query.page, "page")?;
         Ok(workspace.on_page(page.as_ref(), table, self.asked_rows()?)?)
+    }
+
+    pub(crate) fn row_ids(
+        &self,
+        workspace: &mut Workspace<Replica>,
+    ) -> Result<Vec<BridgeRowId>, String> {
+        self.found_ids(workspace).map_err(|Unread(refusal)| refusal)
+    }
+
+    fn found_ids(&self, workspace: &mut Workspace<Replica>) -> Result<Vec<BridgeRowId>, Unread> {
+        if let Some(view) = self.view()? {
+            let (page, query) = (self.page()?, self.asked_rows()?);
+            let owner = &Permission::Owner;
+            let rows = workspace.joined_row_ids(owner, &page, &view, &query)?;
+            let shown = rows.into_iter().map(|(table, row)| BridgeRowId {
+                table: Some(table.mirror()),
+                row: row.mirror(),
+            });
+            return Ok(shown.collect());
+        }
+        let table = self.block()?;
+        let rows = match self.row()? {
+            Some(row) => {
+                let rows = workspace.one_row(&table, &row)?.rows.into_iter();
+                rows.map(|row| row.id).collect()
+            }
+            None => {
+                let query = self.rows(workspace, &table)?;
+                workspace.row_ids(&table, &query)?
+            }
+        };
+        let shown = rows.into_iter().map(|row| BridgeRowId {
+            table: None,
+            row: row.mirror(),
+        });
+        Ok(shown.collect())
     }
 
     fn planned(

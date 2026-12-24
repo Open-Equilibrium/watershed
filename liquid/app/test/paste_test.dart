@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/rust/api/database.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/workspace/paste.dart';
 
@@ -143,5 +144,51 @@ void main() {
     await tester.pumpAndSettle();
     expect(kinds(), [BridgeBlockKind.section, BridgeBlockKind.code]);
     expect(kit.core.textsOf(kit.page), ['Shares round:']);
+  });
+
+  testWidgets('⌘V with copied cells makes a Table, which can be kept as text', (
+    tester,
+  ) async {
+    await kit.show(tester, [const TextPart('Open:'), const TextPart('After')]);
+    clipboard = const Pasted(text: 'Name\tAmount\nAster\t415\nBirch\t20\n');
+    final told = <(String, VoidCallback?)>[];
+    kit.workspace.notify = (_, text, {undo, open, openLabel}) =>
+        told.add((text, open));
+    await paste(tester, 0, 5);
+    expect(kinds(), [
+      BridgeBlockKind.section,
+      BridgeBlockKind.database,
+      BridgeBlockKind.section,
+    ]);
+    final table = kit.views[1].block;
+    expect(kit.core.database(table).fields.map((it) => (it.name, it.kind)), [
+      ('Name', BridgeFieldKind.text),
+      ('Amount', BridgeFieldKind.number),
+    ]);
+    expect(kit.core.rowsOf(table), hasLength(2));
+
+    final (text, keep) = told.single;
+    expect(text, 'Made a Table from 2 rows');
+    keep!();
+    await tester.pumpAndSettle();
+    expect(kinds().toSet(), {BridgeBlockKind.section});
+    expect(kit.core.textsOf(kit.page), [
+      'Open:',
+      'Name\tAmount',
+      'Aster\t415',
+      'Birch\t20',
+      'After',
+    ]);
+  });
+
+  testWidgets('⌘V with one copied cell is text', (tester) async {
+    await kit.show(tester, [const TextPart('Open:')]);
+    clipboard = const Pasted(
+      text: '415',
+      html: '<table><tr><td>415</td></tr></table>',
+    );
+    await paste(tester, 0, 5);
+    expect(kinds(), [BridgeBlockKind.section]);
+    expect(kit.core.textsOf(kit.page), ['Open:415']);
   });
 }

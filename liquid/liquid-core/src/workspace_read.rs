@@ -335,6 +335,29 @@ impl<S: Store> Workspace<S> {
         Ok(rows)
     }
 
+    pub fn row_ids(
+        &mut self,
+        table: &BlockId,
+        query: &database_query::RowQuery,
+    ) -> Result<Vec<RowId>, Error> {
+        let database = self.database(table)?.ok_or(Error::NotFound)?;
+        let query = &database_query::checked(&database, query)?;
+        if database_query::by_formula(&database, query) {
+            let (rows, _) = self.formula_rows(&Permission::Owner, table, &database, query, &[])?;
+            let rows = rows.into_iter().skip(query.start).take(query.limit);
+            return Ok(rows.map(|row| row.id).collect());
+        }
+        let gone = self.gone_links(
+            &Permission::Owner,
+            table,
+            database_query::asked_links(&database, query.asked()),
+        )?;
+        let (_, index) = self.table_index(table)?;
+        let rows = database_query::matching(&database, query, &gone, index.rows.iter());
+        let rows = rows.into_iter().skip(query.start).take(query.limit);
+        Ok(rows.map(|row| row.id.clone()).collect())
+    }
+
     pub fn one_row(&mut self, table: &BlockId, row: &RowId) -> Result<database_query::Rows, Error> {
         let fields = self.table_fields(table)?;
         let live: Vec<&FieldId> = fields.iter().map(|field| &field.id).collect();

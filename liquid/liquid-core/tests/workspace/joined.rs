@@ -225,9 +225,21 @@ impl Desk {
     }
 
     pub(crate) fn rows(&mut self, reader: &Permission, query: &RowQuery) -> JoinedRows {
-        self.w
+        let shown = self
+            .w
             .joined_rows(reader, &self.page, &self.view, query)
-            .unwrap()
+            .unwrap();
+        let ids = shown
+            .rows
+            .iter()
+            .map(|it| (it.table.clone(), it.row.id.clone()));
+        assert_eq!(
+            self.w
+                .joined_row_ids(reader, &self.page, &self.view, query)
+                .unwrap(),
+            ids.collect::<Vec<_>>()
+        );
+        shown
     }
 
     pub(crate) fn groups(
