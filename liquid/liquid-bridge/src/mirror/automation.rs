@@ -1,16 +1,17 @@
 use liquid_core::{
     Access, Assign, AssignedRow, Assignee, Attention, Automation, AutomationSetup, AutomationStep,
-    CellInput, FieldId, LastRun, ModelPick, NamedAgent, NewThread, Order, PlannedStep, Ran, Start,
-    StartState, Step, TestPlan, ThreadPermissions, Trigger, Worker,
+    CellInput, ChosenPairing, FieldId, LastRun, ModelPick, NamedAgent, NewThread, Order,
+    PlannedStep, Ran, Start, StartState, Step, TestPlan, ThreadPermissions, Trigger, Worker,
 };
 
 use super::database::filters;
 use super::{Mirror, mirrors, same_fields, same_kinds};
 use crate::api::automation::{
     BridgeAssign, BridgeAssignedRow, BridgeAttention, BridgeAttentionKind, BridgeAutomationSetup,
-    BridgeLastRun, BridgeNamedAgent, BridgeNewThread, BridgeOrder, BridgePlannedStep, BridgeRan,
-    BridgeStart, BridgeStartState, BridgeStep, BridgeStepCell, BridgeStepKind, BridgeTestPlan,
-    BridgeTrigger, BridgeTriggerKind, BridgeWorker, BridgeWorkspaceAutomation,
+    BridgeChosenPairing, BridgeLastRun, BridgeNamedAgent, BridgeNewThread, BridgeOrder,
+    BridgePlannedStep, BridgeRan, BridgeStart, BridgeStartState, BridgeStep, BridgeStepCell,
+    BridgeStepKind, BridgeTestPlan, BridgeTrigger, BridgeTriggerKind, BridgeWorker,
+    BridgeWorkspaceAutomation,
 };
 use crate::api::session::{BridgeModelChoice, BridgePermissions};
 use crate::given::{each, given, needed};
@@ -19,7 +20,7 @@ use crate::message::message;
 mirrors! {
     (automation: Automation) -> BridgeWorkspaceAutomation {
         missing: automation.setup.missing().mirror(),
-        id, setup, on, attention, last, owner, role, template, came_with,
+        id, setup, on, attention, last, owner, role, template, came_with, pairing,
     }
     (setup: AutomationSetup) -> BridgeAutomationSetup { name, trigger, conditions, steps }
     (last: LastRun) -> BridgeLastRun {
@@ -70,6 +71,7 @@ same_fields! {
 
 same_kinds! {
     BridgePermissions = ThreadPermissions { Supervised, AutoAcceptEdits, Auto, FullAccess }
+    BridgeChosenPairing = ChosenPairing { Same, Other, Missing }
 }
 
 impl Mirror<BridgeWorker> for Box<Worker> {

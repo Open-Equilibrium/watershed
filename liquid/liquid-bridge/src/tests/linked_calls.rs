@@ -221,6 +221,7 @@ struct Desk {
     table: String,
     area: String,
     buttons: Vec<String>,
+    automations: Vec<String>,
 }
 
 impl Desk {
@@ -229,7 +230,7 @@ impl Desk {
         let workspace = LiquidWorkspace::open_with(&folder.0, &keys).unwrap();
         let space = Space::filled(folder, workspace);
         let table = space.table("Tickets");
-        let buttons = IDS.map(|id| {
+        let made = IDS.map(|id| {
             let button = space.field(&table, id, BridgeFieldKind::Button);
             let assign = BridgeAssign {
                 host: id.into(),
@@ -248,8 +249,9 @@ impl Desk {
                 automation = &automation,
                 on = true
             ));
-            button
+            (button, automation)
         });
+        let (buttons, automations) = made.into_iter().unzip();
         let Space {
             workspace,
             folder,
@@ -263,7 +265,8 @@ impl Desk {
             tokens: Memory::default(),
             table,
             area,
-            buttons: buttons.into(),
+            buttons,
+            automations,
         }
     }
 
@@ -283,6 +286,19 @@ impl Desk {
         (rows, pages.len())
     }
 
+    fn chooses(&self, id: usize) {
+        let automation = self.automations[id].clone();
+        self.open().choose_pairing(automation).unwrap();
+    }
+
+    fn switches(&self, id: usize) {
+        for on in [false, true] {
+            let automation = &self.automations[id];
+            let switch = mutation!(SetAutomationOn, automation = automation, on = on);
+            self.open().apply(switch).unwrap();
+        }
+    }
+
     fn ordered(&self, id: usize, over: &str) -> (String, bool) {
         let space = self.open();
         let row = space.row(&self.table);
@@ -300,6 +316,7 @@ impl Desk {
     }
 
     fn started(&self, id: usize, over: &str, thread: &str) {
+        self.chooses(id);
         let (start, calls) = self.ordered(id, over);
         assert!(calls);
         let over = || Some(over.to_owned());
@@ -345,10 +362,12 @@ struct World {
     paired: usize,
     said: Vec<String>,
     known: HashMap<usize, String>,
+    chosen: HashMap<usize, String>,
     answering: [bool; 2],
     grants: HashMap<(usize, &'static str), String>,
     under: Vec<Under>,
     importing: Vec<Importing>,
+    ends: Vec<bool>,
 }
 
 impl World {
@@ -371,10 +390,12 @@ impl World {
             paired: 0,
             said: vec![format!("seed {seed}")],
             known: HashMap::new(),
+            chosen: HashMap::new(),
             answering: [false; 2],
             grants: HashMap::new(),
             under: Vec::new(),
             importing: Vec::new(),
+            ends: Vec::new(),
         }
     }
 
@@ -409,7 +430,7 @@ impl World {
 
     fn step(&mut self) {
         let at = self.rng.below(2);
-        let kind = self.rng.below(14);
+        let kind = self.rng.below(15);
         self.said.push(format!("{kind} at {at}"));
         match kind {
             0 | 1 => self.answer(at),
@@ -422,6 +443,7 @@ impl World {
             10 => self.list(at),
             11 => self.revoke(at),
             12 => self.forget_or_pair(at),
+            13 => self.choose_or_switch(at),
             _ => self.reopen_or_answer_an_old_one(),
         }
     }
@@ -442,13 +464,55 @@ impl World {
         self.unlink(&link, Some(id));
         self.known.insert(id, link);
         self.answering[at] = true;
+        if self.rng.below(2) == 0 {
+            self.choose(id);
+        }
+    }
+
+    fn choose(&mut self, id: usize) {
+        self.desk.chooses(id);
+        match self.known.get(&id) {
+            Some(link) => self.chosen.insert(id, link.clone()),
+            None => self.chosen.remove(&id),
+        };
+    }
+
+    fn choose_or_switch(&mut self, id: usize) {
+        if self.rng.below(2) == 0 {
+            return self.choose(id);
+        }
+        self.desk.switches(id);
+        if let Some(link) = self.known.get(&id) {
+            self.chosen.entry(id).or_insert_with(|| link.clone());
+        }
     }
 
     fn order(&mut self, at: usize) {
         let id = self.rng.below(2);
+        self.order_on(at, id);
+        if self.rng.below(3) > 0 {
+            self.send(at);
+            self.accept(at);
+        }
+    }
+
+    fn granted(&mut self, at: usize) -> Option<&'static str> {
+        let link = self.link(at);
+        let known = self.known.iter().find(|(_, known)| **known == link);
+        let id = *known?.0;
+        self.choose(id);
+        self.order_on(at, id);
+        self.send(at);
+        let thread = self.under.last()?.thread;
+        self.accept(at);
+        thread
+    }
+
+    fn order_on(&mut self, at: usize, id: usize) {
         let link = self.link(at);
         let (start, calls) = self.desk.ordered(id, &link);
-        assert_eq!(calls, self.known.get(&id) == Some(&link));
+        let chosen = [&self.known, &self.chosen].map(|of| of.get(&id));
+        assert_eq!(calls, chosen == [Some(&link); 2]);
         let thread = None;
         self.under.push(Under {
             start,
@@ -458,10 +522,6 @@ impl World {
             calls,
             thread,
         });
-        if self.rng.below(3) > 0 {
-            self.send(at);
-            self.accept(at);
-        }
     }
 
     fn other(&self, under: &Under) -> Option<String> {
@@ -537,7 +597,11 @@ impl World {
         if self.places(at) == 2 {
             return;
         }
-        let thread = self.thread();
+        let given = match self.rng.below(2) {
+            0 => self.granted(at),
+            _ => None,
+        };
+        let thread = given.unwrap_or_else(|| self.thread());
         let may = self.may_write(at, thread);
         let link = self.link(at);
         let liq = self.pairs[at].fake.call(thread);
@@ -576,6 +640,7 @@ impl World {
         let (rows, pages) = self.desk.content();
         import.liq.say(&json!({"kind": "end"}));
         assert_eq!(import.liq.answer().is_ok(), may, "the end of an import");
+        self.ends.push(may);
         let after = (rows, pages + usize::from(may));
         assert_eq!(self.desk.content(), after, "the end of an import");
     }
@@ -639,6 +704,7 @@ impl World {
 
 #[test]
 fn only_a_live_grant_over_an_answering_pairing_ever_writes() {
+    let mut ends = Vec::new();
     for seed in 0..12 {
         let mut world = World::new(seed);
         let said = Mutex::new(Vec::new());
@@ -652,7 +718,26 @@ fn only_a_live_grant_over_an_answering_pairing_ever_writes() {
             eprintln!("after {:?}, then {:?}", said.lock(), world.said.last());
             std::panic::resume_unwind(panic);
         }
+        ends.extend(world.ends);
     }
+    assert!(ends.contains(&true) && ends.contains(&false), "{ends:?}");
+}
+
+#[test]
+fn an_import_over_a_pairing_adds_its_page() {
+    let desk = Desk::new("linked-import");
+    let pair = Pairing::new(&desk.tokens, "wss://a", "an import token");
+    let access = pair.answered(desk.open(), &desk.tokens, IDS[0]);
+    assert_eq!(access, Ok(BridgeHostAccess::Ready));
+    desk.started(0, pair.link(), "t1");
+    let (rows, pages) = desk.content();
+    let mut liq = pair.fake.call("t1").unwrap();
+    liq.sends_a_page();
+    assert_eq!(liq.hear(), Some(json!({"wants": []})));
+    assert_eq!(desk.content(), (rows, pages));
+    liq.say(&json!({"kind": "end"}));
+    liq.answer().unwrap();
+    assert_eq!(desk.content(), (rows, pages + 1));
 }
 
 #[test]

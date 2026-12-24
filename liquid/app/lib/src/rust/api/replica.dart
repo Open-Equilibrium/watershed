@@ -253,6 +253,8 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
 
   Future<String?> channelNotice();
 
+  Future<void> choosePairing({required String automation});
+
   Future<void> close({required PlatformInt64 subscription});
 
   Future<void> closeAppView({required PlatformInt64 view});

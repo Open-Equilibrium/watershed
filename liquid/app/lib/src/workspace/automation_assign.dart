@@ -130,7 +130,9 @@ extension _AssignEditing on _AutomationEditorState {
         if (assign.thread case final thread?) ...[
           _settings(index, assign, thread, set),
           _access(index, assign, thread, set),
-          if (_hostSees(assign, thread) case final seen?)
+          if (_otherPairing(assign, thread) case final other?)
+            WarningNotice(other)
+          else if (_hostSees(assign, thread) case final seen?)
             WarningNotice(seen.text, info: !seen.warns),
         ],
         _Line(keyword: 'to do', children: [_task(index, assign, set)]),
@@ -313,6 +315,27 @@ extension _AssignEditing on _AutomationEditorState {
     );
   }
 
+  void _chooseAccess(
+    void Function(BridgeAssign Function(BridgeAssign now)) set,
+    BridgeNewThread thread,
+    (String?, String?) access,
+  ) => access.$1 != null && (thread.role, thread.area) == access
+      ? unawaited(_state.choosePairing(widget.automation))
+      : _setThread(set, access: access);
+
+  String? _otherPairing(BridgeAssign assign, BridgeNewThread thread) {
+    if (thread.role == null || !_onLinkedHost(assign)) return null;
+    final host = _hostNamed(assign);
+    return switch (_automation) {
+      BridgeWorkspaceAutomation(pairing: .other) =>
+        'This is another pairing of $host. Choose the access again.',
+      BridgeWorkspaceAutomation(pairing: .missing, on_: true) =>
+        'The access was not chosen for this pairing of $host. '
+            'Choose the access again.',
+      _ => null,
+    };
+  }
+
   ({String text, bool warns})? _hostSees(
     BridgeAssign assign,
     BridgeNewThread thread,
@@ -340,6 +363,7 @@ extension _AssignEditing on _AutomationEditorState {
         ? _agents?.accessOn(_hostFor(assign)?.environment ?? assign.host)
         : BridgeHostAccess.ready;
     final without = withoutCalls(_hostNamed(assign), access);
+    final again = _otherPairing(assign, thread) != null;
     final area = _state.areas.value.byId(thread.area);
     final first = thread.role == null
         ? _state.tables.value.byId(_table)?.area
@@ -367,8 +391,8 @@ extension _AssignEditing on _AutomationEditorState {
               for (final role in _state.roles.value)
                 (
                   role.setup.name,
-                  role.id == thread.role,
-                  () => _setThread(set, access: (role.id, first)),
+                  role.id == thread.role && !again,
+                  () => _chooseAccess(set, thread, (role.id, first)),
                 ),
           ],
         ),
@@ -382,27 +406,29 @@ extension _AssignEditing on _AutomationEditorState {
             choices: [
               (
                 'all areas',
-                thread.area == null,
-                () => _setThread(set, access: (thread.role, null)),
+                thread.area == null && !again,
+                () => _chooseAccess(set, thread, (thread.role, null)),
               ),
               ..._choices(
                 _state.areas.value,
                 (known) => (titled(known.name), known.id),
-                thread.area,
-                (known) => _setThread(set, access: (thread.role, known.id)),
+                again ? null : thread.area,
+                (known) => _chooseAccess(set, thread, (thread.role, known.id)),
               ),
             ],
           ),
         ],
         if ([
-              if (thread.role != null && (access == null || access == .ready))
+              if (thread.role != null &&
+                  !again &&
+                  (access == null || access == .ready))
                 'until the thread is archived${linked ? ', 7 days at most' : ''}',
               ?without,
               if (thread.role == null && without == null && linked)
                 'The agent sees only the row in its message.',
             ]
             case final notes when notes.isNotEmpty)
-          Text(notes.join('. '), style: muted),
+          AddressedText(notes.join('. '), style: muted),
       ],
     );
   }

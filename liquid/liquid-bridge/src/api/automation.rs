@@ -1,4 +1,5 @@
 use flutter_rust_bridge::frb;
+use liquid_core::Changed;
 
 use super::database::{BridgeCell, BridgeFilter};
 use super::replica::LiquidWorkspace;
@@ -202,6 +203,14 @@ pub struct BridgeWorkspaceAutomation {
     pub template: Option<String>,
     pub came_with: Option<String>,
     pub missing: Vec<BridgeMissing>,
+    pub pairing: BridgeChosenPairing,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BridgeChosenPairing {
+    Same,
+    Other,
+    Missing,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -231,6 +240,15 @@ impl LiquidWorkspace {
         let automation = given(&automation, "automation")?;
         self.ask(|workspace| workspace.test_plan(&automation))
             .map(Mirror::mirror)
+    }
+
+    pub fn choose_pairing(&self, automation: String) -> Result<(), String> {
+        let automation = given(&automation, "automation")?;
+        let mut inner = self.writable().map_err(message)?;
+        inner.know_this_computer().map_err(message)?;
+        let chosen = inner.workspace.choose_pairing(&automation);
+        inner.notify(&[Changed::Automations]);
+        chosen.map_err(message)
     }
 
     pub fn starts(&self) -> Result<Vec<BridgeStart>, String> {

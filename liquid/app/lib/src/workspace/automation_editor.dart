@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
+import '../addressed_text.dart';
 import '../after_build.dart';
 import '../agent/model_picker.dart';
 import '../agent/permissions_menu.dart' show permissionsText;

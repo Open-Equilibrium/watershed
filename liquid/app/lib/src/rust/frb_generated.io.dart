@@ -1239,6 +1239,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeChecksState dco_decode_bridge_checks_state(dynamic raw);
 
   @protected
+  BridgeChosenPairing dco_decode_bridge_chosen_pairing(dynamic raw);
+
+  @protected
   BridgeCliEntry dco_decode_bridge_cli_entry(dynamic raw);
 
   @protected
@@ -5653,6 +5656,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeChecksState sse_decode_bridge_checks_state(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  BridgeChosenPairing sse_decode_bridge_chosen_pairing(
     SseDeserializer deserializer,
   );
 
@@ -11452,6 +11460,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_bridge_checks_state(
     BridgeChecksState self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_bridge_chosen_pairing(
+    BridgeChosenPairing self,
     SseSerializer serializer,
   );
 

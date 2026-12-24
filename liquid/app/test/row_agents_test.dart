@@ -93,6 +93,8 @@ Future<_Bench> _bench(
       fieldKind: .button,
     ),
   );
+  void link() => core.link(desk, liq: at.access == .noLiq ? null : '/bin/liq');
+  if (linked) link();
   final table = AssigningTable(core, tickets)
     ..automate(
       assignOf(
@@ -105,8 +107,7 @@ Future<_Bench> _bench(
   if (linked) {
     at
       ..pairing = _pairing
-      ..answered = () =>
-          core.link(desk, liq: at.access == .noLiq ? null : '/bin/liq');
+      ..answered = link;
     await session.addHost('build-box', at);
   }
   final workspace = WorkspaceState(core.bridge);
@@ -734,7 +735,7 @@ void main() {
   });
 
   testWidgets('a refused host is asked again once the host before it is '
-      'forgotten', (tester) async {
+      'forgotten, and gets access once a person chooses it', (tester) async {
     final bench = await _bench(tester, linked: true);
     final other = await claimant(bench);
     await tester.pumpAndSettle();
@@ -745,6 +746,12 @@ void main() {
     expect(other.reads['answer'], 2);
     expect(bench.agents.accessOn(desk), BridgeHostAccess.ready);
     bench.press('r1');
+    await _settle(tester);
+    expect(other.startThreads, hasLength(1));
+    expect([...other.callingThreads, ...bench.core.grants], isEmpty);
+
+    await bench.workspace.choosePairing(bench.table.automation);
+    bench.press('r2');
     await _settle(tester);
     expect(bench.core.grants.single.thread, other.callingThreads.single);
   });
