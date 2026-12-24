@@ -567,8 +567,9 @@ fn a_text_with_very_many_signs_is_written_in_time_that_grows_with_its_length() {
         runs.min().unwrap().as_secs_f64()
     };
     for text in ["&", "&a", "&a;", "\\$", "$", "$a ", "${", "$}", "$\\$x$ "] {
-        let mut tries = (0..5).map(|_| time(text, 8_000) / time(text, 500));
-        assert!(tries.any(|growth| growth < 64.), "{text}");
+        let mut tries = [(); 5].map(|()| time(text, 8_000) / time(text, 500));
+        tries.sort_by(f64::total_cmp);
+        assert!(tries[2] < 64., "{text} {tries:?}");
     }
 }
 
