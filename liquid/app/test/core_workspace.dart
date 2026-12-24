@@ -303,6 +303,8 @@ class CoreWorkspace({var Map<String, Object?>? model}) implements CoreCalls {
   final otherIds = <String, BridgeCell>{};
   final elsewhere = <String, String>{};
   bool closedTables = false;
+
+  String? unsaved;
   @override
   Completer<void>? uploadGate;
   String? refuse;
@@ -428,6 +430,12 @@ class CoreWorkspace({var Map<String, Object?>? model}) implements CoreCalls {
         BridgeJoinedTables(tables: tables, columns: columns, incomplete: true),
       ) as T;
     }
+    if (answer case BridgeAnswer(:final text, :final icon)
+        when query.kind == .workspace && unsaved != null) {
+      final why = unsaved;
+      unsaved = null;
+      return _Unsaved(text, icon, why) as T;
+    }
     return answer;
   }
 }
@@ -442,6 +450,12 @@ BridgeAiMark _markAt(BridgeAiMark mark, String computer) => BridgeAiMark(
   here: false,
   chances: mark.chances,
 );
+
+class _Unsaved(
+  @override final String? text,
+  @override final String? icon,
+  @override final String? unsaved,
+) extends Fake implements BridgeAnswer;
 
 class _Joined(@override final BridgeJoinedTables joined)
     extends Fake

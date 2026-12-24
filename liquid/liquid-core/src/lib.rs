@@ -128,6 +128,7 @@ mod text_diff;
 mod tidy;
 mod told_name;
 mod total;
+mod typing;
 mod values;
 mod waiting_run;
 mod workspace;

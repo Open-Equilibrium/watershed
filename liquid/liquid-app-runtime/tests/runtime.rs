@@ -432,6 +432,9 @@ fn the_seatbelt_profile_runs_only_the_worker_and_denies_reading_writing_and_loop
         vec!["/bin/cat", secret.to_str().unwrap()],
         vec!["/bin/cat", "/etc/hosts"],
         vec!["/bin/cat", "/usr/share/dict/README"],
+        vec!["/bin/cat", "/bin/cat"],
+        vec!["/bin/ls", "/System"],
+        vec!["/bin/ls", "/usr/lib"],
         vec!["/bin/ls", "/usr/share"],
         vec!["/bin/ls", zones.parent().unwrap().to_str().unwrap()],
         vec!["/bin/ls", "/private/etc"],
@@ -453,6 +456,69 @@ fn the_seatbelt_profile_runs_only_the_worker_and_denies_reading_writing_and_loop
     std::fs::remove_file(&secret).unwrap();
     assert!(!written.exists());
     assert!(listener.accept().is_err());
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn a_worker_holds_nothing_of_its_host_but_the_two_pipes() {
+    use rustix::fs::{Mode, OFlags, open};
+    let _inherited = open("/etc/hosts", OFlags::RDONLY, Mode::empty()).unwrap();
+    let worker = loaded();
+    let id = worker.pid().unwrap().to_string();
+    let mut held = Command::new("/usr/sbin/lsof");
+    held.args(["-w", "-a", "-p", &id, "-d", "0-9999", "-F", "ftn"]);
+    let held = String::from_utf8(held.output().unwrap().stdout).unwrap();
+    let held = held.lines().filter(|line| !line.starts_with(['p', '\0']));
+    let held: Vec<_> = held.filter(|line| !line.starts_with("n->")).collect();
+    let pipes_and_nothing = ["f0", "tPIPE", "f1", "tPIPE", "f2", "tCHR", "n/dev/null"];
+    assert_eq!(held, pipes_and_nothing);
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn the_seatbelt_profile_hides_the_other_programs_and_which_mac_this_is() {
+    let folder = std::env::temp_dir().canonicalize().unwrap();
+    let probe = folder.join(format!("liquid-app-probe-{}", std::process::id()));
+    let source = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/probe.c");
+    let mut compiler = Command::new("/usr/bin/cc");
+    compiler
+        .args(["-Wno-deprecated-declarations", "-framework", "IOKit"])
+        .args(["-framework", "CoreFoundation", source, "-o"])
+        .arg(&probe);
+    assert!(compiler.status().unwrap().success());
+    let marker = "a-marker-only-this-test-knows";
+    let mut other = Command::new("/bin/sh")
+        .args(["-c", "read line; exit 0", marker])
+        .stdin(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    let program = probe.to_str().unwrap();
+    let asked = [program, &other.id().to_string(), marker];
+    let learned = |mut command: Command| {
+        let output = command.output().unwrap();
+        let lines = String::from_utf8(output.stdout).unwrap();
+        lines.lines().map(str::to_owned).collect::<Vec<_>>()
+    };
+    let mut free = Command::new(program);
+    free.args(&asked[1..]);
+    let free = learned(free);
+    let hidden = learned(confined(program, &asked));
+    drop(other.stdin.take());
+    other.wait().unwrap();
+    std::fs::remove_file(&probe).unwrap();
+    for known in [
+        "the running programs",
+        "the path of a program",
+        "the arguments of a program",
+        "the signing name of a program",
+        "the end of a program",
+        "the serial number",
+        "the hardware ID",
+        "asked everything",
+    ] {
+        assert!(free.iter().any(|line| line == known), "{known}: {free:?}");
+    }
+    assert_eq!(hidden, ["asked everything"]);
 }
 
 #[test]

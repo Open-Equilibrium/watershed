@@ -1359,7 +1359,7 @@ impl<S: Store> Workspace<S> {
         };
         Ok(match stopped {
             Some(stopped) => stopped,
-            None => joined(self.begin(&automation, &row, &course)),
+            None => joined(self.begin_run(&automation, &row, &course)),
         })
     }
 
@@ -1391,7 +1391,7 @@ impl<S: Store> Workspace<S> {
             test,
             ..Course::default()
         };
-        self.begin(automation, row, &course)
+        self.begin_run(automation, row, &course)
     }
 
     pub(crate) fn run_steps(
@@ -1810,6 +1810,7 @@ impl<S: Store> Workspace<S> {
             changes: Vec::new(),
             heads: Vec::new(),
             at: 0,
+            began: None,
             approver: None,
             quiet: false,
         };

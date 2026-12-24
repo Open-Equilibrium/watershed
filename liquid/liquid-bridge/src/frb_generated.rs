@@ -27820,6 +27820,7 @@ impl SseDecode for crate::api::workspace::BridgeAnswer {
         let mut var_tables = <Vec<crate::api::workspace::BridgeTable>>::sse_decode(deserializer);
         let mut var_shown = <Vec<crate::api::workspace::BridgeShown>>::sse_decode(deserializer);
         let mut var_icon = <Option<String>>::sse_decode(deserializer);
+        let mut var_unsaved = <Option<String>>::sse_decode(deserializer);
         let mut var_lines = <Vec<crate::api::calculation::BridgeLine>>::sse_decode(deserializer);
         let mut var_totals = <Vec<crate::api::database::BridgeComputed>>::sse_decode(deserializer);
         let mut var_chart = <Option<crate::api::chart::BridgeChart>>::sse_decode(deserializer);
@@ -27872,6 +27873,7 @@ impl SseDecode for crate::api::workspace::BridgeAnswer {
             tables: var_tables,
             shown: var_shown,
             icon: var_icon,
+            unsaved: var_unsaved,
             lines: var_lines,
             totals: var_totals,
             chart: var_chart,
@@ -48046,6 +48048,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::workspace::BridgeAnswer {
             self.tables.into_into_dart().into_dart(),
             self.shown.into_into_dart().into_dart(),
             self.icon.into_into_dart().into_dart(),
+            self.unsaved.into_into_dart().into_dart(),
             self.lines.into_into_dart().into_dart(),
             self.totals.into_into_dart().into_dart(),
             self.chart.into_into_dart().into_dart(),
@@ -63363,6 +63366,7 @@ impl SseEncode for crate::api::workspace::BridgeAnswer {
         <Vec<crate::api::workspace::BridgeTable>>::sse_encode(self.tables, serializer);
         <Vec<crate::api::workspace::BridgeShown>>::sse_encode(self.shown, serializer);
         <Option<String>>::sse_encode(self.icon, serializer);
+        <Option<String>>::sse_encode(self.unsaved, serializer);
         <Vec<crate::api::calculation::BridgeLine>>::sse_encode(self.lines, serializer);
         <Vec<crate::api::database::BridgeComputed>>::sse_encode(self.totals, serializer);
         <Option<crate::api::chart::BridgeChart>>::sse_encode(self.chart, serializer);

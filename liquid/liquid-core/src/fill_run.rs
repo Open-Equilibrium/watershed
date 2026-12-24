@@ -312,7 +312,7 @@ impl<S: Store> Workspace<S> {
         Ok(Way::Free(Some(Box::new(ended))))
     }
 
-    pub(crate) fn begin(
+    pub(crate) fn begin_run(
         &mut self,
         automation: &Automation,
         row: &RowId,

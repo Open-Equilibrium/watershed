@@ -48,5 +48,7 @@ mod templates;
 #[cfg(feature = "test-harness")]
 mod test_entry;
 mod tidy;
+mod typing;
+mod typing_model;
 mod values;
 mod workspace;

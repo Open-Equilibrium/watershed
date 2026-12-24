@@ -37,6 +37,7 @@ mod subscriptions;
 mod threads;
 mod tidy;
 mod turns;
+mod typing;
 mod wire;
 
 pub use liquid_app_layout;

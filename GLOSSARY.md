@@ -42,6 +42,7 @@ Use these names consistently. For behavior see the [topic index](README.md#topic
 - **Grant** — authorization for one thread on one agent host, naming a profile, Role, optional Area and optional expiry, bounded by the profile and person granting it.
 - **Sensitive change** — agent operation a Role holds for approval, by default deletion, permission, grant and Automation changes. **Proposal** — pending Workspace change awaiting approval or denial.
 - **Action** — recorded mutation with actor, origin, target, operation, change, permission result, review status, correlation and reversal data. **Mutation pipeline** — shared validation, authorization, atomic write, recording and event path.
+- **Typing stretch** — keys typed in a row at one place in a Section, recorded as one Action. **Typing draft** — durable copy of a stretch in the replica until its Action is committed.
 - **History** — attributed Workspace Actions supporting undo, revert and version restoration. **Delete for good** (purge) — [irreversible local removal](SECURITY.md#liquid-workspace-access--external-agent-edits) of earlier versions or deleted data.
 - **Light seam** — [violet glowing edge](docs/design/guidelines.md#light-seam) around what an agent or AI made or changed until a person settles it; its light runs once when first seen.
 - **Workspace CLI/API** — typed access to permitted reads, mutations and App actions. **Workspace channel** — owner-only local socket carrying one JSON request per `liq` call.
