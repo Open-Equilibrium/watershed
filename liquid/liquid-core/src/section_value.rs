@@ -260,7 +260,13 @@ impl<S: Store> Workspace<S> {
         for (table, _, deleted) in model::placements(doc, model::TABLES) {
             let table = BlockId::stored(&table);
             let held = self.visiting(Document::Table(table.clone()), |w| {
-                let mut held = w.pages_of_gone_rows(&table)?;
+                let gone = w.documents_of_gone_rows(&table)?.into_iter();
+                let mut held: Vec<PageId> = gone
+                    .filter_map(|document| match document {
+                        Document::Page(page) => Some(page),
+                        _ => None,
+                    })
+                    .collect();
                 if !deleted {
                     held.extend(w.written_row_pages(&table)?);
                 }

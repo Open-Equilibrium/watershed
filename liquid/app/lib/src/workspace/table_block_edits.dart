@@ -75,6 +75,12 @@ extension _TableBlockEdits on _TableBlockState {
     }
   }
 
+  Future<void> _moveRow(String row) async {
+    if (_rowNamed(row) case final shown?) {
+      await moveRows(context, _state, shown.table ?? _block, [shown.id]);
+    }
+  }
+
   void _openRow(String key, {bool aside = false}) {
     final (row, database) = (_rowNamed(key), _database);
     if (row == null || database == null) return;

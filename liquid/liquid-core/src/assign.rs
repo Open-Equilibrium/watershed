@@ -7,6 +7,7 @@ use crate::Capability::Read;
 use crate::automation::{encode, field_text, fill};
 use crate::database::Database;
 use crate::store::{KeptKind, Store, Write};
+use crate::told_name::{self, ToldName};
 use crate::{
     Actor, AreaId, Automation, AutomationId, AutomationSetup, BlockId, Error, FieldId, FieldKind,
     Mutation, Permission, RoleId, Row, RowId, Step, Workspace,
@@ -189,10 +190,6 @@ pub(crate) fn on_one_line(text: &str, most: usize) -> String {
     kept.chars().take(most).collect()
 }
 
-pub(crate) fn plain(name: &str) -> String {
-    on_one_line(&name.replace(['“', '”', '"', '„', '‟'], ""), MAX_FIELD_NAME)
-}
-
 impl Worker {
     pub(crate) fn label(&self) -> &str {
         self.agent.as_ref().map_or("Thread", |agent| &agent.name)
@@ -268,9 +265,14 @@ impl<S: Store> Workspace<S> {
         Ok(())
     }
 
-    pub(crate) fn shown_title(&mut self, table: &BlockId, row: &RowId) -> Result<String, Error> {
+    pub(crate) fn shown_title(
+        &mut self,
+        reader: &Permission,
+        table: &BlockId,
+        row: &RowId,
+    ) -> Result<String, Error> {
         let database = self.database(table)?.ok_or(Error::NotFound)?;
-        let shown = self.shown_row(table, row)?;
+        let shown = self.shown_row(reader, table, row)?;
         Ok(database
             .title()
             .map(|field| field_text(field, &shown))
@@ -291,13 +293,18 @@ impl<S: Store> Workspace<S> {
         let hidden = self.hidden_fields(&role, table, &database, &[])?;
         match database.title() {
             Some(first) if hidden.contains(&first.id) => Ok(String::new()),
-            _ => Ok(on_one_line(&self.shown_title(table, row)?, MAX_NAME)),
+            _ => Ok(on_one_line(&self.shown_title(&role, table, row)?, MAX_NAME)),
         }
     }
 
-    fn shown_row(&mut self, table: &BlockId, row: &RowId) -> Result<Row, Error> {
+    fn shown_row(
+        &mut self,
+        reader: &Permission,
+        table: &BlockId,
+        row: &RowId,
+    ) -> Result<Row, Error> {
         let mut shown = self.calculated_row(table, row)?;
-        self.link_names(table, std::slice::from_mut(&mut shown))?;
+        self.link_names(reader, table, std::slice::from_mut(&mut shown))?;
         Ok(shown)
     }
 
@@ -322,7 +329,7 @@ impl<S: Store> Workspace<S> {
         let database = self.database(table)?.ok_or(Error::NotFound)?;
         let role = Permission::Role(automation.role.clone());
         let hidden = self.hidden_fields(&role, table, &database, &[])?;
-        let shown = self.shown_row(table, row)?;
+        let shown = self.shown_row(&role, table, row)?;
         let name = self.table_name(table)?.unwrap_or_default();
         let mut text = format!(
             "{DATA_NOTE}\n\nRow\nTable: {} ({table})\nRow: {row}\n",
@@ -351,37 +358,36 @@ impl<S: Store> Workspace<S> {
         text.push_str(named(&assign.task, &database).trim());
         Ok(text)
     }
+}
 
-    pub(crate) fn assign_summary(&mut self, assign: &Assign) -> Result<String, Error> {
-        let host = &assign.host_name;
-        Ok(match &assign.to {
-            Assignee::Agent(agent) => format!("assigns rows to {} on {host}", agent.name),
-            Assignee::Thread(thread) => {
-                let access = match &thread.access {
-                    None => "no Workspace access".to_owned(),
-                    Some(access) => {
-                        let role = self.role(&access.role)?.setup.name;
-                        let whole = "the whole Workspace".to_owned();
-                        let area = match &access.area {
-                            None => whole,
-                            Some(area) => {
-                                let areas = self.areas()?;
-                                let known = areas.into_iter().find(|known| known.id == *area);
-                                format!("“{}”", known.map_or_else(String::new, |area| area.name))
-                            }
-                        };
-                        format!("Workspace access as “{role}” in {area}")
-                    }
-                };
-                format!(
-                    "assigns rows to a new thread in {} on {host} with {}, permissions {}, {access}",
-                    thread.project,
-                    thread.model.model,
-                    thread.permissions.label(),
-                )
-            }
-        })
-    }
+pub(crate) fn assign_summary(assign: &Assign) -> String {
+    let host = told_name::quoted(&assign.host_name);
+    let thread = match &assign.to {
+        Assignee::Agent(agent) => {
+            return format!(
+                "assigns rows to {} on {host}",
+                told_name::quoted(&agent.name)
+            );
+        }
+        Assignee::Thread(thread) => thread,
+    };
+    let access = match &thread.access {
+        None => "no Workspace access".to_owned(),
+        Some(Access { role, area }) => {
+            let area = area.as_ref().map_or_else(
+                || "the whole Workspace".to_owned(),
+                |area| ToldName::Area(area.clone()).later(),
+            );
+            let role = ToldName::Role(role.clone()).later();
+            format!("Workspace access as {role} in {area}")
+        }
+    };
+    format!(
+        "assigns rows to a new thread in {} on {host} with {}, permissions {}, {access}",
+        told_name::quoted(&thread.project),
+        told_name::quoted(&thread.model.model),
+        thread.permissions.label(),
+    )
 }
 
 pub(crate) fn agent_field(database: &Database) -> Option<FieldId> {
@@ -404,10 +410,11 @@ pub(crate) fn agent_name<'a>(taken: impl Iterator<Item = &'a str>) -> String {
     name
 }
 
-fn named(task: &str, database: &Database) -> String {
+pub(crate) fn named(task: &str, database: &Database) -> String {
     fill(task, |id| {
         let known = database.fields.iter().find(|field| field.id.as_str() == id);
-        let name = known.map_or_else(String::new, |field| plain(&field.name));
-        format!("the field “{name}”")
+        let name = known.map_or("", |field| &field.name);
+        let name = told_name::quoted(&on_one_line(name, MAX_FIELD_NAME));
+        format!("the field {name}")
     })
 }

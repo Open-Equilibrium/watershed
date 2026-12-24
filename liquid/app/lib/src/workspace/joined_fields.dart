@@ -56,7 +56,7 @@ class _FieldsDialogState() extends State<_FieldsDialog> {
   void _close() => Navigator.of(context).pop();
 
   @override
-  Widget build(BuildContext context) => _framed(
+  Widget build(BuildContext context) => framedDialog(
     key: const Key('view fields'),
     width: _fieldsWidth,
     onClose: _close,

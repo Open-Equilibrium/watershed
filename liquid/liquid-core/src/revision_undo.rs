@@ -8,16 +8,15 @@ use crate::copies::{Copies, Open};
 use crate::inverse::{self, Gone, Taken};
 use crate::inverse_staying::Others;
 use crate::model::{self, APPS, AREAS, PAGES, TABLES, VIEWS};
-use crate::revision::{Part, Parts, batch_after, revertable, together};
+use crate::revision::{Listed, Part, Parts, batch_after, revertable, together};
 use crate::revision_hidden::by;
-use crate::row_page::id_of;
 use crate::source::SOURCES;
 use crate::store::Store;
 use crate::workspace::{Workspace, Written};
 use crate::{
     Action, ActionId, Actor, Applied, AreaId, BlockId, Changed, CopiedRun, Database, Document,
     Error, Left, Mutation, Operation, Origin, PageId, Permission, RevertKind, SourceId, Target,
-    ViewId, section,
+    ViewId, row_move, section,
 };
 
 #[derive(Default)]
@@ -257,6 +256,7 @@ impl<S: Store> Workspace<S> {
         };
         let oldest = |kept: &Action| actions.iter().any(|action| action.id == kept.id);
         let since = past.actions.iter().rposition(oldest).unwrap_or(0);
+        self.refuse_moved_since(actions, &past.actions[..since])?;
         let others = self.others_since(actor, &stepped, &past.actions[..since])?;
         let purged = self.staying_gone(actions, &stepped)?;
         past.others = past.others_than(&replayed, since);
@@ -375,7 +375,7 @@ impl<S: Store> Workspace<S> {
                     Some(Part::Rows { rows, .. }) => {
                         let (_, index) = self.database_index(table)?;
                         let written = index.named(rows).into_iter().filter(|row| row.written);
-                        shown.extend(written.map(|row| Document::Page(id_of(table, &row.id))));
+                        shown.extend(written.map(|row| Document::Page(row.page_in(table))));
                     }
                     _ => shown.extend(self.held_row_pages(table)?),
                 },
@@ -387,8 +387,8 @@ impl<S: Store> Workspace<S> {
 
     fn held_row_pages(&mut self, table: &BlockId) -> Result<Vec<Document>, Error> {
         let (_, index) = self.database_index(table)?;
-        let rows = index.written_rows();
-        Ok(rows.map(|row| Document::Page(id_of(table, row))).collect())
+        let pages = index.written_pages(table);
+        Ok(pages.map(Document::Page).collect())
     }
 
     pub(crate) fn live_row_pages(
@@ -887,9 +887,12 @@ impl<S: Store> Workspace<S> {
         let mut sections: Vec<(PageId, BlockId)> = Vec::new();
         let mut all = Taken::default();
         for document in documents {
-            let gone = self.gone_from(document)?;
+            let mut gone = self.gone_from(document)?;
             let doc = self.doc(document)?;
             let changes = loaded_changes(doc, &oldest_first(actions.iter(), document))?;
+            if let Document::Table(table) = document {
+                gone.extend(row_move::left_alone(doc, table, &changes));
+            }
             let others = past.others.get(document).map_or(&[][..], Vec::as_slice);
             let others = Others::of(doc, others);
             let copies = past.copies.get(document).unwrap_or(&none);
@@ -963,7 +966,7 @@ impl<S: Store> Workspace<S> {
         &mut self,
         (action, left): (Action, Left),
         written: Written,
-        before: HashSet<(crate::Found, String)>,
+        before: Listed,
         parts: &Parts,
     ) -> Result<Applied, Error> {
         let mut touched = written.touched;
@@ -1078,9 +1081,10 @@ impl<S: Store> Workspace<S> {
 
     fn pass(&mut self, error: Error, group: &[Action], past: &mut Past) -> Result<(), Error> {
         let ids = || group.iter().map(|action| action.id.clone());
+        let refused = matches!(error, Error::Conflict | Error::MovedSince(_));
         let known = match error {
             Error::NoChange => true,
-            Error::Conflict => ids().all(|id| self.told.contains(&id)),
+            Error::Conflict | Error::MovedSince(_) => ids().all(|id| self.told.contains(&id)),
             _ => false,
         };
         if known {
@@ -1089,7 +1093,7 @@ impl<S: Store> Workspace<S> {
             past.passed.extend(ids().chain(again));
             return Ok(());
         }
-        if error == Error::Conflict {
+        if refused {
             self.told.extend(ids());
         }
         Err(error)

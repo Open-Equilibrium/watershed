@@ -119,8 +119,9 @@ Future<int?> askManyRows(BuildContext context, ManyRows many, String table) =>
           children: [
             Text(
               'One change of yours reached ${plural(count, 'row')} of $table. '
-              '“${first.name}” would assign each to ${assignedTo(first.to)}. '
-              'Nothing has started yet. Your change itself is saved.',
+              '“${first.row!.name}” would assign each to '
+              '${assignedTo(first.to)}. Nothing has started yet. '
+              'Your change itself is saved.',
               style: DangerDialog.text(context),
             ),
             Text(
