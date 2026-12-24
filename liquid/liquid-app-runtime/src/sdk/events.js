@@ -107,11 +107,6 @@ function focusedBy(on, node) {
   for (let up = node; up; up = up.host) if (takesFocus(up)) return void (view.focused = up);
 }
 
-const pasted = ({ text, ...value }) => ({
-  ...value,
-  clipboardData: { types: ["text/plain"], items: [], files: [], getData: (kind) => /^text(\/plain)?$/i.test(kind) ? text : "" },
-});
-
 function happen({ on, path, value, boxes }, target) {
   if (boxes) laid(boxes);
   if (on === "onFiles") return picked(value) === true;
@@ -120,7 +115,6 @@ function happen({ on, path, value, boxes }, target) {
   if (!source) return false;
   if (typeof value.from === "number" && source.own) Object.assign(source.own, { from: value.from, to: value.to });
   if (typeof value.clientX === "number") Object.assign(value, { clientX: value.clientX - page.x, clientY: value.clientY - page.y });
-  if (on === "onPaste") return emit(on, source, pasted(value), heard).defaultPrevented;
   if (on in MOUSE) return pointed(on, source, value, heard);
   focusedBy(on, source);
   const act = DEFAULTS[on];

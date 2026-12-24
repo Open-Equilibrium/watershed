@@ -88,11 +88,10 @@ export interface AppEvent {
   key: string; code: string; repeat: boolean; shiftKey: boolean; metaKey: boolean; ctrlKey: boolean; altKey: boolean;
   readonly propertyName: string; readonly animationName: string; readonly elapsedTime: number;
   submitter: AppElement | null; oldState: "open" | "closed"; newState: "open" | "closed";
-  readonly clipboardData: { readonly types: string[]; getData(type: "text/plain" | "text"): string };
   preventDefault(): void; stopPropagation(): void; stopImmediatePropagation(): void;
 }
 export type AppEventName = "click" | "dblclick" | "pointerdown" | "pointermove" | "pointerup" | "pointercancel" | "pointerenter" | "pointerleave"
-  | "mousedown" | "mousemove" | "mouseup" | "mouseenter" | "mouseleave" | "keydown" | "keyup" | "input" | "change" | "select" | "paste" | "focus" | "blur" | "wheel" | "scroll"
+  | "mousedown" | "mousemove" | "mouseup" | "mouseenter" | "mouseleave" | "keydown" | "keyup" | "input" | "change" | "select" | "focus" | "blur" | "wheel" | "scroll"
   | "submit" | "reset" | "invalid" | "toggle" | "close" | "cancel" | "transitionend" | "animationstart" | "animationiteration" | "animationend";
 type Listener = (event: AppEvent) => void | Promise<void>;
 
@@ -111,7 +110,7 @@ export interface Markup {
   dir?: "ltr" | "rtl" | "auto"; className?: string; style?: Record<string, string | number>; id?: string; title?: string; role?: string; tabIndex?: number; key?: string | number;
   ref?: Ref<AppElement>; autoFocus?: boolean; children?: Child;
   onClick?: Listener; onDoubleClick?: Listener; onPointerDown?: Listener; onPointerMove?: Listener; onPointerUp?: Listener; onPointerCancel?: Listener;
-  onPointerEnter?: Listener; onPointerLeave?: Listener; onKeyDown?: Listener; onKeyUp?: Listener; onChange?: Listener; onInput?: Listener; onSelect?: Listener; onPaste?: Listener;
+  onPointerEnter?: Listener; onPointerLeave?: Listener; onKeyDown?: Listener; onKeyUp?: Listener; onChange?: Listener; onInput?: Listener; onSelect?: Listener;
   onMouseDown?: Listener; onMouseMove?: Listener; onMouseUp?: Listener; onMouseEnter?: Listener; onMouseLeave?: Listener; onScroll?: Listener;
   onTransitionEnd?: Listener; onAnimationStart?: Listener; onAnimationIteration?: Listener; onAnimationEnd?: Listener;
   onFocus?: Listener; onBlur?: Listener; onWheel?: Listener; onSubmit?: Listener;

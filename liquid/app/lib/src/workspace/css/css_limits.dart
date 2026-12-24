@@ -50,7 +50,6 @@ const maxFontTries = 4;
 const maxRanges = 1000;
 const maxAppFontBytes = 16 * 1024 * 1024;
 const maxFiles = 20;
-const maxPastedText = 1 << 20;
 const maxGlideSteps = 32;
 const maxFileBytes = 10 * 1024 * 1024;
 const filePart = 1024 * 1024;

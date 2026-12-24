@@ -64,20 +64,3 @@ fn a_style_from_a_ref_is_checked_and_bounded() {
         assert!(answer.contains(hint), "{body}: {answer}");
     }
 }
-
-#[test]
-fn a_paste_gives_the_app_its_plain_text_alone() {
-    let ui = r#"import { useState } from "liquid:app";
-export default function View() {
-  const [said, say] = useState("");
-  const pasted = (event) => {
-    const { clipboardData: held } = event;
-    event.preventDefault();
-    say([held.getData("text/plain"), held.getData("text/html"), held.files.length, held.items.length, held.types].join("|"));
-  };
-  return <main><input onPaste={pasted} /><p>{said}</p></main>;
-}"#;
-    let paste = json!({"value": "", "from": 0, "to": 0, "text": "a b"});
-    let seen = run(ui, &[dispatch(1, paste)]);
-    assert_eq!(shown(&seen[1]), "a b||0|0|text/plain", "{}", seen[1]);
-}
