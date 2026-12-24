@@ -54,6 +54,7 @@ mod comment;
 mod connection;
 mod conversation;
 mod copies;
+mod csv_file;
 mod database;
 mod database_query;
 mod drawing;
@@ -225,6 +226,7 @@ pub use conversation::{
     Conversation, ConversationThread, MAX_CONVERSATION_HEIGHT, MAX_CONVERSATION_TEXT,
     MIN_CONVERSATION_HEIGHT,
 };
+pub use csv_file::{CsvFile, MAX_IMPORTED_CELLS, MAX_IMPORTED_ROWS, read_csv};
 pub use database::{
     Conversion, Database, Field, LinkedRow, MAX_FIELDS, MAX_FILES, MAX_OPTIONS, NumberFormat,
     NumberStyle, Row, SelectOption, Surplus,
