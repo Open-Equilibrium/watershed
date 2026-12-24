@@ -500,6 +500,8 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
     required String query,
   });
 
+  Future<List<String>> tablesShowing({required String template});
+
   Future<BridgeTemplateAlong> templateAlong({
     required String page,
     required BridgeCopied copied,
