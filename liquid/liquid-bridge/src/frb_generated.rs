@@ -27928,6 +27928,18 @@ impl SseDecode for crate::api::drawing::BridgeElementKind {
     }
 }
 
+impl SseDecode for crate::api::database::BridgeEmptyGroups {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_field = <String>::sse_decode(deserializer);
+        let mut var_shown = <bool>::sse_decode(deserializer);
+        return crate::api::database::BridgeEmptyGroups {
+            field: var_field,
+            shown: var_shown,
+        };
+    }
+}
+
 impl SseDecode for crate::api::history::BridgeEntry {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -34481,7 +34493,8 @@ impl SseDecode for crate::api::database::BridgeTab {
         let mut var_subFolded = <Vec<crate::api::database::BridgeCell>>::sse_decode(deserializer);
         let mut var_limits =
             <Vec<crate::api::database::BridgeGroupLimit>>::sse_decode(deserializer);
-        let mut var_emptyGroups = <Option<bool>>::sse_decode(deserializer);
+        let mut var_emptyGroups =
+            <Vec<crate::api::database::BridgeEmptyGroups>>::sse_decode(deserializer);
         let mut var_hidden =
             <Vec<crate::api::database::BridgeHiddenGroup>>::sse_decode(deserializer);
         return crate::api::database::BridgeTab {
@@ -36992,6 +37005,20 @@ impl SseDecode for Vec<crate::api::drawing::BridgeElementChange> {
         let mut ans_ = Vec::with_capacity(len_ as usize);
         for idx_ in 0..len_ {
             ans_.push(<crate::api::drawing::BridgeElementChange>::sse_decode(
+                deserializer,
+            ));
+        }
+        return ans_;
+    }
+}
+
+impl SseDecode for Vec<crate::api::database::BridgeEmptyGroups> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ {
+            ans_.push(<crate::api::database::BridgeEmptyGroups>::sse_decode(
                 deserializer,
             ));
         }
@@ -47434,6 +47461,27 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::drawing::BridgeElementKind>
     for crate::api::drawing::BridgeElementKind
 {
     fn into_into_dart(self) -> crate::api::drawing::BridgeElementKind {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::database::BridgeEmptyGroups {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.field.into_into_dart().into_dart(),
+            self.shown.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::database::BridgeEmptyGroups
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::database::BridgeEmptyGroups>
+    for crate::api::database::BridgeEmptyGroups
+{
+    fn into_into_dart(self) -> crate::api::database::BridgeEmptyGroups {
         self
     }
 }
@@ -60438,6 +60486,14 @@ impl SseEncode for crate::api::drawing::BridgeElementKind {
     }
 }
 
+impl SseEncode for crate::api::database::BridgeEmptyGroups {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.field, serializer);
+        <bool>::sse_encode(self.shown, serializer);
+    }
+}
+
 impl SseEncode for crate::api::history::BridgeEntry {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -65256,7 +65312,7 @@ impl SseEncode for crate::api::database::BridgeTab {
         <Option<String>>::sse_encode(self.sub_group, serializer);
         <Vec<crate::api::database::BridgeCell>>::sse_encode(self.sub_folded, serializer);
         <Vec<crate::api::database::BridgeGroupLimit>>::sse_encode(self.limits, serializer);
-        <Option<bool>>::sse_encode(self.empty_groups, serializer);
+        <Vec<crate::api::database::BridgeEmptyGroups>>::sse_encode(self.empty_groups, serializer);
         <Vec<crate::api::database::BridgeHiddenGroup>>::sse_encode(self.hidden, serializer);
     }
 }
@@ -67056,6 +67112,16 @@ impl SseEncode for Vec<crate::api::drawing::BridgeElementChange> {
         <i32>::sse_encode(self.len() as _, serializer);
         for item in self {
             <crate::api::drawing::BridgeElementChange>::sse_encode(item, serializer);
+        }
+    }
+}
+
+impl SseEncode for Vec<crate::api::database::BridgeEmptyGroups> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <crate::api::database::BridgeEmptyGroups>::sse_encode(item, serializer);
         }
     }
 }

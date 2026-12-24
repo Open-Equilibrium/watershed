@@ -1341,6 +1341,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeElementKind dco_decode_bridge_element_kind(dynamic raw);
 
   @protected
+  BridgeEmptyGroups dco_decode_bridge_empty_groups(dynamic raw);
+
+  @protected
   BridgeEntry dco_decode_bridge_entry(dynamic raw);
 
   @protected
@@ -2858,6 +2861,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<BridgeElementChange> dco_decode_list_bridge_element_change(dynamic raw);
+
+  @protected
+  List<BridgeEmptyGroups> dco_decode_list_bridge_empty_groups(dynamic raw);
 
   @protected
   List<BridgeEntry> dco_decode_list_bridge_entry(dynamic raw);
@@ -5753,6 +5759,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  BridgeEmptyGroups sse_decode_bridge_empty_groups(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   BridgeEntry sse_decode_bridge_entry(SseDeserializer deserializer);
 
   @protected
@@ -7776,6 +7787,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<BridgeElementChange> sse_decode_list_bridge_element_change(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<BridgeEmptyGroups> sse_decode_list_bridge_empty_groups(
     SseDeserializer deserializer,
   );
 
@@ -11546,6 +11562,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_bridge_empty_groups(
+    BridgeEmptyGroups self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_bridge_entry(BridgeEntry self, SseSerializer serializer);
 
   @protected
@@ -14257,6 +14279,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_bridge_element_change(
     List<BridgeElementChange> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_bridge_empty_groups(
+    List<BridgeEmptyGroups> self,
     SseSerializer serializer,
   );
 
