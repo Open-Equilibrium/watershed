@@ -426,6 +426,7 @@ fn bring(store: &Store, workspace: &str, set: Option<&str>, limited: &[&str]) {
     }
     let carried = CarriedTools {
         workspace: workspace.to_owned(),
+        given: false,
         set: set.map(str::to_owned),
         changes: ToolChanges::default(),
         ceilings,
@@ -492,6 +493,94 @@ async fn a_thread_keeps_its_own_tools_in_t3_while_an_adoption_is_decided_and_aft
         let tools = store.offered().unwrap().tools(&bound.unwrap().unwrap());
         assert_eq!(tools, ToolChanges::default(), "{thread} keeps the limit");
     }
+}
+
+#[test]
+fn a_set_only_given_by_an_earlier_host_makes_way_for_the_one_the_thread_had() {
+    let both: &[(&str, &[&str], &[&str])] =
+        &[("everyday", &[], &["mail"]), ("hiring", &[], &["wiki"])];
+    let (_dir, store) = opened();
+    apply(&store, &sets(Some("everyday"), both));
+    let arrives = |set: &str, given: bool| {
+        let carried = CarriedTools {
+            workspace: store.follows().unwrap().unwrap().workspace,
+            set: Some(set.to_owned()),
+            given,
+            changes: ToolChanges::default(),
+            ceilings: Ceilings::default(),
+        };
+        let bound = store.arrive("moved", 1, carried, false).unwrap();
+        (bound.unwrap().set.unwrap(), given_only(&store))
+    };
+    assert_eq!(arrives("everyday", true), ("everyday".to_owned(), true));
+    assert_eq!(arrives("hiring", false), ("hiring".to_owned(), false));
+    assert_eq!(arrives("everyday", true), ("hiring".to_owned(), false));
+}
+
+fn given_only(store: &Store) -> bool {
+    thread_sets::only_given(&store.db(), "moved").unwrap()
+}
+
+#[test]
+fn a_refused_adoption_leaves_the_set_the_host_had_given_the_thread() {
+    let both: &[(&str, &[&str], &[&str])] =
+        &[("everyday", &[], &["mail"]), ("hiring", &[], &["wiki"])];
+    let (_dir, store) = opened();
+    let sets = sets(Some("everyday"), both);
+    apply(&store, &sets);
+    thread_sets::bind_existing(&mut store.db(), &sets, ["moved"].into_iter()).unwrap();
+    let bound = || thread_sets::bound(&store.db(), "moved").unwrap();
+    for _ in 0..2 {
+        bring(&store, &north().workspace, Some("hiring"), &["mail"]);
+        assert_eq!(bound(), None);
+        thread_sets::empty_copy(&store.db(), "moved").unwrap();
+        let given = bound().expect("the set the host gave");
+        assert_eq!(given.set.as_deref(), Some("everyday"));
+        assert!(
+            !given.ceilings.is_empty(),
+            "what the move brought still limits it"
+        );
+    }
+    bring(&store, &north().workspace, Some("hiring"), &[]);
+    thread_sets::keep_copy(&store.db(), "moved").unwrap();
+    assert_eq!(bound().unwrap().set.as_deref(), Some("hiring"));
+    let again = CarriedTools {
+        workspace: north().workspace,
+        given: false,
+        set: Some("everyday".to_owned()),
+        changes: ToolChanges::default(),
+        ceilings: Ceilings::default(),
+    };
+    store.arrive("moved", 1, again, false).unwrap();
+    assert_eq!(
+        bound().unwrap().set.as_deref(),
+        Some("hiring"),
+        "its own by now"
+    );
+}
+
+#[test]
+fn a_host_without_sets_holds_limits_only_while_its_threads_get_nothing_from_it() {
+    let skill = |folder: &str| {
+        let files = [("SKILL.md".to_owned(), format!("---\nname: {folder}\n---\n"))];
+        [(folder.to_owned(), files.into())].into()
+    };
+    let holds = |sets: Option<Sets>, skills, servers: &[&str]| {
+        let blocks = Blocks {
+            skills,
+            ..Default::default()
+        };
+        let managed = Managed {
+            servers: servers.iter().map(|name| (*name).to_owned()).collect(),
+            ..Default::default()
+        };
+        Offered::of(sets, &blocks, managed, Ceilings::default()).holds_limits()
+    };
+    assert!(holds(None, Default::default(), &[]));
+    assert!(!holds(None, Default::default(), &["mail"]));
+    assert!(!holds(None, skill("draw"), &[]), "its Skills are on");
+    assert!(holds(None, skill("liquid-apps"), &[]), "on everywhere");
+    assert!(holds(Some(sets(None, &[])), skill("draw"), &["mail"]));
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -1332,6 +1421,7 @@ fn a_copied_a_sub_agents_and_a_carried_thread_keep_what_limits_them() {
         let bound = chosen(&store);
         CarriedTools {
             workspace: "south".to_owned(),
+            given: false,
             set: Some(set.to_owned()),
             changes: bound.changes,
             ceilings: bound.ceilings,
@@ -1806,6 +1896,7 @@ fn a_thread_arrives_in_one_state_of_the_host_whenever_the_host_moves_meanwhile()
         }));
         let carried = CarriedTools {
             workspace: "north".to_owned(),
+            given: false,
             set: Some("s1".to_owned()),
             changes: changes(&[], &[("mail", true)]),
             ceilings: Ceilings::default(),
@@ -1829,10 +1920,14 @@ fn a_thread_arrives_in_one_state_of_the_host_whenever_the_host_moves_meanwhile()
 #[tokio::test(flavor = "multi_thread")]
 async fn the_first_sets_bind_existing_threads_and_agents_to_the_default_once() {
     let none = || row("none", json!({}), Value::Null);
+    let mut departed = row("departed", json!({}), Value::Null);
+    departed["handoff"] = json!({"state": "departed", "handoffId": "h1", "at": "",
+        "environmentId": "e2", "label": "Studio", "threadId": "there"});
     let fake = Fake::start(answering(vec![
         row("old", json!({}), Value::Null),
         none(),
         row("copied", json!({"mcpServers": {"mail": true}}), Value::Null),
+        departed,
     ]))
     .await;
     let following = Following::start(&fake, &[], None).await;
@@ -1848,6 +1943,7 @@ async fn the_first_sets_bind_existing_threads_and_agents_to_the_default_once() {
     assert_eq!(bound("fresh"), Some(to("everyday")));
     assert_eq!(bound("none"), Some(Binding::default()));
     assert_eq!(bound("copied"), None);
+    assert_eq!(bound("departed"), None, "nothing new travels after it");
     let agent = crate::agents::get(&db(), &following._dir, &agent.id).unwrap();
     assert_eq!(agent.unwrap().set.as_deref(), Some("everyday"));
 
@@ -2131,6 +2227,7 @@ fn a_moved_thread_keeps_a_set_its_new_host_knows_and_otherwise_says_that_it_has_
     store.db().execute_batch(stopped).unwrap();
     let carried = |workspace: &str, set: Option<&str>| CarriedTools {
         workspace: workspace.to_owned(),
+        given: false,
         set: set.map(str::to_owned),
         changes: changes(&[], &[("beta", true)]),
         ceilings: Ceilings::default(),
@@ -2142,11 +2239,11 @@ fn a_moved_thread_keeps_a_set_its_new_host_knows_and_otherwise_says_that_it_has_
         (bound, thread_sets::notice(&store.db(), thread).unwrap())
     };
     let known = carried("w1", Some("everyday"));
+    let (nothing, left) = (Some(Binding::default()), Some(2));
     let without_sets = arrive(&offered, "t", known.clone());
-    assert_eq!(without_sets, (None, None));
+    assert_eq!(without_sets, (nothing.clone(), left));
 
     offered.sets = Some(sets(None, &[("everyday", &[], &["alpha"])]));
-    let (nothing, left) = (Some(Binding::default()), Some(2));
     let own = |set: Option<&str>| Binding {
         set: set.map(str::to_owned),
         changes: changes(&[], &[("beta", true)]),

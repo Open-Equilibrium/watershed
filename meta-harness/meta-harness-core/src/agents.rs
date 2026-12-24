@@ -603,6 +603,7 @@ pub(crate) fn with_heading(instructions: &str, name: &str) -> String {
 }
 
 pub(crate) fn migrate(db: &Connection) -> Result<(), String> {
+    let _ = db.execute_batch("ALTER TABLE agent_profile DROP COLUMN move_failed");
     crate::store::add_columns(
         db,
         "agent_profile",

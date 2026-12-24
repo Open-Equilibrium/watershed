@@ -196,7 +196,7 @@ impl Store {
         servers.retain(|name, _| blocks.mcp_servers.contains_key(name));
         let offered = offered(&tx)?;
         let workspace = follows.as_ref().map(|follows| follows.workspace.as_str());
-        thread_sets::drop_given(&tx, thread)?;
+        let given = thread_sets::take_given(&tx, thread)?;
         let own = thread_sets::bound(&tx, thread)?.is_some();
         if let Some(copy) = thread_sets::earlier(&tx, thread)?.filter(|_| !own) {
             carried.ceilings.extend(copy.ceilings);
@@ -205,7 +205,7 @@ impl Store {
         thread_sets::arrive(&tx, &offered, workspace, thread, turn, carried)?;
         let bound = thread_sets::bound(&tx, thread)?;
         if adopting && !own {
-            thread_sets::mark_copy(&tx, thread)?;
+            thread_sets::mark_copy(&tx, thread, given.as_deref())?;
         }
         tx.commit().map_err(failed)?;
         Ok(bound)

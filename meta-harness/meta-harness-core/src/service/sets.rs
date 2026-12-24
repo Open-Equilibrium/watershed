@@ -249,7 +249,8 @@ impl Threads {
     fn renew(&mut self, store: &Store) -> Result<(), String> {
         self.offered = store.offered()?;
         if let Some(sets) = &self.offered.sets {
-            let plain = self.rows.iter().filter(|(_, row)| row.tools.is_empty());
+            let plain = self.rows.iter();
+            let plain = plain.filter(|(_, row)| row.tools.is_empty() && !row.departed);
             let plain = plain.map(|(thread, _)| thread.as_str());
             thread_sets::bind_existing(&mut store.db(), sets, plain)?;
         }
@@ -358,6 +359,7 @@ struct Row {
     tools: ToolChanges,
     sequence: u64,
     idle: bool,
+    departed: bool,
     ask: Option<Ask>,
     retry: Option<Instant>,
 }
@@ -389,6 +391,7 @@ fn row(thread: &Value, sequence: u64, before: Option<Row>) -> Row {
         tools,
         sequence,
         idle,
+        departed: thread["handoff"]["state"] == "departed",
     }
 }
 
@@ -557,12 +560,12 @@ async fn instructions(shared: &Shared, thread: &Thread, id: &str) -> Result<Vec<
 
 pub(super) fn carried(shared: &Shared, thread: &str) -> Result<Option<CarriedTools>, String> {
     let (offered, bound) = shared.store.offered_after(thread)?;
-    let (Some(follows), Some(_)) = (shared.store.follows()?, &offered.sets) else {
-        return Ok(None);
-    };
+    let follows = shared.store.follows()?;
+    let given = thread_sets::only_given(&shared.store.db(), thread)?;
     Ok(bound.map(|bound| CarriedTools {
-        workspace: follows.workspace,
+        workspace: follows.map(|follows| follows.workspace).unwrap_or_default(),
         set: offered.set(&bound).map(|set| set.id.clone()),
+        given,
         ceilings: offered.seen(&bound),
         changes: bound.changes,
     }))
@@ -643,8 +646,8 @@ pub(super) fn limits_hold(shared: &Shared) -> Result<bool, String> {
     Ok(offered(shared)?.holds_limits())
 }
 
-pub(super) fn limits(shared: &Shared) -> Result<bool, String> {
-    Ok(shared.store.follows()?.is_some() && offered(shared)?.sets.is_some())
+pub(super) fn brings_limits(shared: &Shared, thread: &str) -> Result<bool, String> {
+    Ok(offered(shared)?.sets.is_some() || carried(shared, thread)?.is_some())
 }
 
 pub(super) fn forget(shared: &Shared, thread: &str) -> Result<(), String> {

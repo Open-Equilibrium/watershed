@@ -3,7 +3,7 @@ use futures_util::StreamExt;
 use meta_harness_core::{CarriedTools, ChatItem, Handoff, UnfinishedMove};
 use tokio::io::AsyncWriteExt;
 
-fn departed(snapshot: &Snapshot) -> Option<String> {
+pub(super) fn departed(snapshot: &Snapshot) -> Option<String> {
     match &snapshot.handoff {
         Some(Handoff::Departed { thread_id, .. }) => Some(thread_id.clone()),
         _ => None,
@@ -111,7 +111,7 @@ pub(super) async fn depart_by_t3(dir: &Path, link: &Hosts, thread: &remote::Thre
     departed(&wait(thread, |s| departed(s).is_some()).await).unwrap()
 }
 
-async fn unfinished(host: &remote::Host, thread: &str) -> UnfinishedMove {
+pub(super) async fn unfinished(host: &remote::Host, thread: &str) -> UnfinishedMove {
     settle("the move is unfinished", async || {
         let moves = host.unfinished_moves().await.unwrap().into_iter();
         moves
@@ -121,7 +121,7 @@ async fn unfinished(host: &remote::Host, thread: &str) -> UnfinishedMove {
     .await
 }
 
-async fn finished(host: &remote::Host) {
+pub(super) async fn finished(host: &remote::Host) {
     settle("no move is unfinished", async || {
         let moves = host.unfinished_moves().await.unwrap();
         moves.is_empty().then_some(())
@@ -206,6 +206,7 @@ async fn only_the_paired_origin_can_retry_a_failed_carry_and_introduce_the_renam
     );
     let tools = CarriedTools {
         workspace: "w1".to_owned(),
+        given: false,
         set: None,
         changes: Default::default(),
         ceilings: Default::default(),
@@ -549,6 +550,7 @@ async fn a_refused_adoption_leaves_no_capability_set_and_the_next_one_brings_its
     let on = |set: &str| {
         Some(CarriedTools {
             workspace: "w1".to_owned(),
+            given: false,
             set: Some(set.to_owned()),
             changes: Default::default(),
             ceilings: Default::default(),
@@ -587,6 +589,7 @@ async fn an_agent_that_arrived_starts_with_its_tools_although_the_link_drops() {
         handoff: "this-move".to_owned(),
         set: Some(CarriedTools {
             workspace: "w1".to_owned(),
+            given: false,
             set: Some("everyday".to_owned()),
             changes: Default::default(),
             ceilings: Default::default(),
@@ -660,7 +663,7 @@ fn hiring() -> ThreadSet {
     ThreadSet::Id("hiring".to_owned())
 }
 
-async fn hiring_thread(project: &remote::Project) -> remote::Thread {
+pub(super) async fn hiring_thread(project: &remote::Project) -> remote::Thread {
     let begun = StartThread {
         set: SetChoice::Id("hiring".to_owned()),
         changes: threads::servers(&[("only-here", true)]),
@@ -986,7 +989,7 @@ pub(super) async fn titles(host: &remote::Host) -> Vec<String> {
     routines.into_iter().map(|routine| routine.title).collect()
 }
 
-async fn answer_lost(
+pub(super) async fn answer_lost(
     listener: tokio::net::TcpListener,
     address: String,
     b: &remote::Host,
@@ -1049,7 +1052,7 @@ async fn passed_until_large(here: tokio::net::TcpStream, address: &str, arrives:
     }
 }
 
-const LARGE: usize = 512 * 1024;
+pub(super) const LARGE: usize = 512 * 1024;
 
 pub(super) async fn answer_lost_once(
     dir: &Path,
@@ -1250,11 +1253,25 @@ async fn refuse_alike(dir: &Path, link: &Hosts, id: &str) {
     assert!(link.b.1.agents().await.unwrap().is_empty());
 }
 
-async fn without_sets(host: &remote::Host) {
-    let blocks = Blocks {
+pub(super) async fn without_sets(host: &remote::Host) {
+    let servers = Blocks {
         mcp_servers: alpha_and_beta().into(),
         ..Default::default()
     };
+    gives_all(host, servers).await;
+}
+
+async fn only_skills(host: &remote::Host) {
+    let text = "---\nname: draw\ndescription: Draws.\n---\n".to_owned();
+    let files = [("SKILL.md".to_owned(), text)];
+    let skills = Blocks {
+        skills: [("draw".to_owned(), files.into())].into(),
+        ..Default::default()
+    };
+    gives_all(host, skills).await;
+}
+
+async fn gives_all(host: &remote::Host, blocks: Blocks) {
     let follows = Follows {
         workspace: "w1".to_owned(),
         name: "w1".to_owned(),
@@ -1292,11 +1309,13 @@ async fn a_thread_stays_when_its_agent_or_its_limits_could_not_go_with_it() {
         .unwrap();
     wait(&plain, completed(1)).await;
     apply_sets(a, "w1", vec![set_of("everyday", &["alpha"])]).await;
-    without_sets(&link.b.1).await;
     let name = a.hosts().await.unwrap().hosts[0].name.clone();
     let limits = format!(
         "{name} uses no capability sets, so the limits of this thread would not hold there. Connect {name} under Agent hosts in Liquid's Settings, so that it follows your Workspace, then move the thread again."
     );
+    only_skills(&link.b.1).await;
+    stays(&plain, &limits).await;
+    without_sets(&link.b.1).await;
     stays(&plain, &limits).await;
     apply_sets(&link.b.1, "w1", vec![set_of("everyday", &["alpha"])]).await;
     depart(&link, &plain).await;

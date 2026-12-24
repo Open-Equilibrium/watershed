@@ -861,13 +861,15 @@ impl Session {
             HostsCall::Carry { thread, carry } => {
                 let (root, handle) = self.arrived(&thread).await?;
                 adoption::adopt(shared, &root, &handle, *carry, self.caller.access()).await?;
-                to(())
+                to(carry::onward(shared, handle).await?)
             }
             HostsCall::CarryTools { thread, tools } => {
                 let (_, handle) = self.arrived(&thread).await?;
-                to(sets::arrive(shared, &handle, tools, false)
-                    .await
-                    .map(|_| ())?)
+                {
+                    let _serial = shared.agents.serial.lock().await;
+                    sets::arrive(shared, &handle, tools, false).await?;
+                }
+                to(carry::onward(shared, handle).await?)
             }
             HostsCall::Adopted { thread, handoff } => {
                 let (_, handle) = self.arrived(&thread).await?;

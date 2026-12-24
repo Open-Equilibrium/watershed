@@ -4,7 +4,7 @@ use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use crate::config::tools::skill_names;
+use crate::config::tools::{may_be_off, skill_names};
 use crate::config::{Managed, json as text_of};
 use crate::store::failed;
 use crate::{Blocks, CapabilitySet, SetChoice, Sets, ToolChanges, ToolChoice};
@@ -26,7 +26,7 @@ pub(crate) fn migrate(db: &Connection) -> Result<(), String> {
     let added = [
         ("copied", "INTEGER NOT NULL DEFAULT 0"),
         ("ceilings", "TEXT NOT NULL DEFAULT '[]'"),
-        ("given", "INTEGER NOT NULL DEFAULT 0"),
+        ("given", "TEXT"),
     ];
     crate::store::add_columns(db, "thread_set", &added).map(|_| ())
 }
@@ -50,6 +50,8 @@ pub struct ThreadTools {
 pub struct CarriedTools {
     pub workspace: String,
     pub set: Option<String>,
+    #[serde(default)]
+    pub given: bool,
     pub changes: ToolChanges,
     #[serde(default)]
     pub ceilings: Ceilings,
@@ -109,6 +111,7 @@ pub(crate) struct Offered {
     limited: BTreeMap<String, String>,
     pub servers: Servers,
     ceilings: Ceilings,
+    gives_all: bool,
 }
 
 fn set_of<'a>(sets: Option<&'a Sets>, bound: &Binding) -> Option<&'a CapabilitySet> {
@@ -149,7 +152,9 @@ impl Offered {
         }
         let mut limited = sets.as_ref().map(Sets::limited_servers).unwrap_or_default();
         limited.retain(|name, _| managed.servers.contains(name));
+        let gives = !managed.servers.is_empty() || may_be_off(&blocks.skills);
         Self {
+            gives_all: sets.is_none() && gives,
             servers: Servers::of(sets.as_ref(), blocks),
             sets,
             named,
@@ -201,7 +206,7 @@ impl Offered {
     }
 
     pub(crate) fn holds_limits(&self) -> bool {
-        self.sets.is_some() || self.managed.servers.is_empty() && self.managed.skills.is_empty()
+        !self.gives_all
     }
 
     pub(crate) fn seen(&self, bound: &Binding) -> Ceilings {
@@ -683,15 +688,13 @@ pub(crate) fn arrive(
     let here = workspace == Some(carried.workspace.as_str());
     let CarriedTools {
         set,
+        given,
         changes,
         mut ceilings,
         ..
     } = carried;
     ceilings.spread(&offered.servers);
     let known = bound(db, thread)?;
-    if known.is_none() && offered.sets.is_none() && ceilings.is_empty() {
-        return Ok(());
-    }
     let mut binding = Binding {
         set,
         changes,
@@ -724,16 +727,27 @@ pub(crate) fn arrive(
         binding = nothing;
     }
     binding.ceilings = ceilings;
-    bind(db, thread, &binding, notice)
+    bind(db, thread, &binding, notice)?;
+    if given {
+        let sql = "UPDATE thread_set SET given = set_id WHERE thread = ?1";
+        db.execute(sql, [thread]).map_err(failed)?;
+    }
+    Ok(())
 }
 
-pub(crate) fn drop_given(db: &Connection, thread: &str) -> Result<(), String> {
-    db.execute(
-        "DELETE FROM thread_set WHERE thread = ?1 AND given",
-        [thread],
-    )
-    .map_err(failed)
-    .map(|_| ())
+pub(crate) fn only_given(db: &Connection, thread: &str) -> Result<bool, String> {
+    let sql = "SELECT 1 FROM thread_set WHERE thread = ?1 AND given IS NOT NULL AND NOT copied";
+    let given = db.query_row(sql, [thread], |_| Ok(()));
+    Ok(given.optional().map_err(failed)?.is_some())
+}
+
+pub(crate) fn take_given(db: &Connection, thread: &str) -> Result<Option<String>, String> {
+    let sql = "SELECT given FROM thread_set WHERE thread = ?1 AND given IS NOT NULL";
+    let given = db.query_row(sql, [thread], |row| row.get(0));
+    let given = given.optional().map_err(failed)?;
+    let hidden = "UPDATE thread_set SET copied = 1 WHERE thread = ?1 AND given IS NOT NULL";
+    db.execute(hidden, [thread]).map_err(failed)?;
+    Ok(given)
 }
 
 pub(crate) fn drop_copy(db: &Connection, thread: &str) -> Result<(), String> {
@@ -741,7 +755,8 @@ pub(crate) fn drop_copy(db: &Connection, thread: &str) -> Result<(), String> {
 }
 
 pub(crate) fn empty_copy(db: &Connection, thread: &str) -> Result<(), String> {
-    let emptied = "UPDATE thread_set SET set_id = NULL, changes = '{}', notice = NULL";
+    let emptied = "UPDATE thread_set
+         SET set_id = given, changes = '{}', notice = NULL, copied = given IS NULL";
     on_copy(db, thread, emptied)?;
     if brought(db, thread)?.is_empty() {
         drop_copy(db, thread)?;
@@ -750,7 +765,7 @@ pub(crate) fn empty_copy(db: &Connection, thread: &str) -> Result<(), String> {
 }
 
 pub(crate) fn keep_copy(db: &Connection, thread: &str) -> Result<(), String> {
-    on_copy(db, thread, "UPDATE thread_set SET copied = 0")
+    on_copy(db, thread, "UPDATE thread_set SET copied = 0, given = NULL")
 }
 
 fn on_copy(db: &Connection, thread: &str, change: &str) -> Result<(), String> {
@@ -759,10 +774,10 @@ fn on_copy(db: &Connection, thread: &str, change: &str) -> Result<(), String> {
         .map(|_| ())
 }
 
-pub(crate) fn mark_copy(db: &Connection, thread: &str) -> Result<(), String> {
+pub(crate) fn mark_copy(db: &Connection, thread: &str, given: Option<&str>) -> Result<(), String> {
     db.execute(
-        "UPDATE thread_set SET copied = 1 WHERE thread = ?1",
-        [thread],
+        "UPDATE thread_set SET copied = 1, given = ?2 WHERE thread = ?1",
+        params![thread, given],
     )
     .map_err(failed)
     .map(|_| ())
@@ -813,13 +828,13 @@ pub(crate) fn bind_existing<'a>(
     .map_err(failed)?;
     let unbound = "INSERT OR IGNORE INTO thread_set (thread, set_id, changes, given)";
     tx.execute(
-        &format!("{unbound} SELECT thread, set_id, '{{}}', 1 FROM agent_profile"),
+        &format!("{unbound} SELECT thread, set_id, '{{}}', set_id FROM agent_profile"),
         [],
     )
     .map_err(failed)?;
     for thread in threads {
         tx.execute(
-            &format!("{unbound} VALUES (?1, ?2, '{{}}', 1)"),
+            &format!("{unbound} VALUES (?1, ?2, '{{}}', ?2)"),
             [thread, default],
         )
         .map_err(failed)?;
