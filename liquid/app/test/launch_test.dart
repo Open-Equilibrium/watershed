@@ -249,6 +249,27 @@ void main() {
       expect(launch.state.answers(studio), isFalse);
     });
 
+    testWidgets('a host lost again while its first reads run is tried again', (
+      tester,
+    ) async {
+      var opens = 0;
+      final first = FakeAgentHost()..failures['threads'] = StateError('gone');
+      final slow = first.gates['providers'] = Completer();
+      final (:launch, :links) = windowFor(
+        environment,
+        random: FixedRandom(0),
+        open: (_) async => ++opens == 1 ? first : FakeAgentHost(),
+      );
+      launch.state.chooseStartRoot('/work/acme-api');
+      unawaited(links.connect(null));
+      await tester.pump(const Duration(minutes: 1));
+      expect(launch.state.answers(null), isFalse);
+      slow.complete();
+      await tester.pump(const Duration(minutes: 1));
+      expect(launch.state.answers(null), isTrue);
+      expect(opens, 2);
+    });
+
     testWidgets(
       'a changed network probes the connected remote hosts and connects the lost ones at once',
       (tester) async {

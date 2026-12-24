@@ -16,6 +16,14 @@ class _BusyHost(Iterable<String> ids) extends FakeAgentHost {
     threadList = [for (final id in ids) threadOf(id)];
   }
 
+  Completer<void>? asleep;
+
+  @override
+  Future<void> hook(String call) async {
+    if (asleep case final asleep?) await asleep.future;
+    await super.hook(call);
+  }
+
   final asked = <String, Completer<void>>{};
   int most = 0;
 
@@ -153,4 +161,116 @@ void main() {
     expect(mac.reads['threads'], before['threads']);
     expect(mac.reads['providers'], before['providers']);
   });
+
+  test(
+    'A listing is not complete when a host joined that it did not read',
+    () async {
+      final near = mac.gates['threads'] = Completer();
+      final all = state.loadThreads();
+      final lab = _BusyHost(['lab'])..environment = 'env-lab';
+      final late = lab.gates['threads'] = Completer();
+      final joined = state.addHost('lab', lab);
+      await pumpEventQueue();
+      near.complete();
+      expect(await all, isFalse);
+      late.complete();
+      await joined;
+      expect(await state.loadThreads(), isTrue);
+    },
+  );
+
+  test('A late answer of the host left never picks the model for the next '
+      'one', () async {
+    box.providerList = [providerOf(instance: 'far-only')];
+    mac.providerList = [providerOf(instance: 'near-only')];
+    await state.startOn(_box);
+    final far = box.gates['providers'] = Completer();
+    state.chooseStartRoot('/work/acme-api');
+    await pumpEventQueue();
+    final near = mac.gates['providers'] = Completer();
+    state.chooseStartRoot(null);
+    await pumpEventQueue();
+    far.complete();
+    await pumpEventQueue();
+    near.complete();
+    await pumpEventQueue();
+    expect(state.thread.model.value?.instance, 'near-only');
+    expect(state.thread.providers.value.single.instance, 'near-only');
+  });
+
+  test('The agents of a connection that ended never come back', () async {
+    box.agentList = [agentOf('old')];
+    await state.agents.load();
+    expect([for (final one in state.agents.list.value) one.name], ['old']);
+    await state.removeHost(_box);
+    final next = _BusyHost(['far'])
+      ..environment = 'env-next'
+      ..agentList = [agentOf('new')];
+    final slow = next.gates['agents'] = Completer();
+    await state.addHost(_box, next);
+    await pumpEventQueue();
+    expect(state.agents.list.value, isEmpty);
+    slow.complete();
+    await pumpEventQueue();
+    expect(state.agents.list.value.single.name, 'new');
+    expect(state.agents.list.value.single.host, same(next));
+  });
+
+  test('An answer about agents counts until its own host gave a newer '
+      'one', () async {
+    box.agentList = [agentOf('far')];
+    final first = box.gates['agents'] = Completer();
+    unawaited(state.agents.load());
+    await pumpEventQueue();
+    box
+      ..gates['agents'] = Completer()
+      ..failures['agents'] = StateError('busy');
+    final second = box.gates['agents']!;
+    unawaited(state.agents.load());
+    await pumpEventQueue();
+    second.complete();
+    await pumpEventQueue();
+    first.complete();
+    await pumpEventQueue();
+    expect(state.agents.list.value.single.name, 'far');
+  });
+
+  test('Starting, changing and removing an agent waits for its own host '
+      'only', () async {
+    state.chooseStartRoot('/work/acme-api');
+    await pumpEventQueue();
+    box.asleep = Completer();
+    addTearDown(box.asleep!.complete);
+    expect(
+      await state.agents.start(state.thread, 'Watch the news').within,
+      isTrue,
+    );
+    final started = state.agents.list.value.single;
+    await state.agents.update(started, 'rename it', rename: 'watch').within;
+    await state.agents.remove(started).within;
+    expect(state.agents.list.value, isEmpty);
+  });
+
+  for (final first in ['threads', 'providers']) {
+    test('A lost host is reported once, its $first failing first', () async {
+      state.chooseStartRoot('/work/acme-api');
+      await pumpEventQueue();
+      final told = state.notices.value.length;
+      final other = mac.gates[first == 'threads' ? 'providers' : 'threads'] =
+          Completer();
+      for (final call in ['threads', 'providers', 'favorites']) {
+        mac.failures[call] = StateError('gone');
+      }
+      unawaited(state.loadStart());
+      await pumpEventQueue();
+      other.complete();
+      await pumpEventQueue();
+      expect(state.answers(null), isFalse);
+      expect(state.notices.value.skip(told).map((one) => one.text), isEmpty);
+    });
+  }
+}
+
+extension<T> on Future<T> {
+  Future<T> get within => timeout(const Duration(seconds: 5));
 }

@@ -7,6 +7,7 @@ import '../rust/api/details.dart';
 import '../rust/api/session.dart';
 import '../rust/api/thread_tools.dart';
 import 'backend.dart';
+import 'host_answers.dart';
 import 'session_state.dart';
 
 @immutable
@@ -35,15 +36,13 @@ class AgentsState(final SessionState _state) {
 
   ValueNotifier<List<BridgeMention>> get mentions => _state.thread.mentions;
 
-  int _loads = 0;
-
   bool get earlier {
     final agent = open.value?.agent;
     return agent != null && _state.thread.key.thread != agent.thread;
   }
 
   final _listed = <String, _Listed>{};
-  final _hosted = <String?, List<HostAgent>>{};
+  late final _told = HostAnswers<List<BridgeAgent>>(_state.hostOf);
 
   bool ownsThread(HostThread listed) =>
       _listed[listed.environment]?.threads.contains(listed.thread.id) ?? false;
@@ -69,38 +68,37 @@ class AgentsState(final SessionState _state) {
 
   Future<void> load() async {
     if (_state.main case final main?) return main.agents.load();
-    final loading = ++_loads;
-    await Future.wait([
-      for (final address in _state.hostAddresses)
-        if (_state.hostOf(address) case final host?)
-          _read(address, host, loading),
-    ]);
-    if (loading == _loads) _show();
+    await Future.wait(_state.hostAddresses.map(loadOf));
+    _show();
   }
 
-  Future<void> _read(String? address, HostBackend host, int loading) async {
-    final environment = _state.environmentOf(address)!;
-    List<BridgeAgent>? agents;
-    try {
-      agents = await host.agents();
-    } on Object catch (_) {}
-    if (loading != _loads) return;
-    if (agents != null) {
-      _listed[environment] = (
+  Future<void> loadOf(String? address) async {
+    if (_state.main case final main?) return main.agents.loadOf(address);
+    final answered = await _told.ask(address, (host) async {
+      try {
+        return await host.agents();
+      } on Object catch (_) {
+        return null;
+      }
+    });
+    if (answered) {
+      final agents = _told.last(address)!;
+      _listed[_state.environmentOf(address)!] = (
         agents: agents,
         threads: {for (final agent in agents) ...agent.threads},
       );
     }
-    _hosted[address] = [
-      for (final agent in agents ?? listedOn(environment) ?? const [])
-        HostAgent(host: host, address: address, agent: agent),
-    ];
     _show();
   }
 
   void _show() => list.value = [
     for (final address in _state.hostAddresses)
-      if (_state.hostOf(address) != null) ...?_hosted[address],
+      if (_state.hostOf(address) case final host?)
+        for (final agent
+            in _told.now(address) ??
+                listedOn(_state.environmentOf(address)!) ??
+                const <BridgeAgent>[])
+          HostAgent(host: host, address: address, agent: agent),
   ];
 
   Future<void> show(HostAgent hosted, [String? thread]) => _state.openThread(
@@ -176,7 +174,7 @@ class AgentsState(final SessionState _state) {
       }
       _state.markStarted(draft);
       unawaited(_state.loadThreadsOf(draft.startHostAddress));
-      await load();
+      await loadOf(draft.startHostAddress);
       if (identical(_state.thread, draft)) {
         await show(
           HostAgent(host: host, address: draft.startHostAddress, agent: agent),
@@ -202,9 +200,9 @@ class AgentsState(final SessionState _state) {
           .where((agent) => agent.threads.contains(thread))
           .firstOrNull;
 
-  Future<void> agentChanged() async {
+  Future<void> agentChanged(String? address) async {
     final threads = [for (final state in _state.together) state.thread];
-    await load();
+    await loadOf(address);
     await Future.wait([
       for (final thread in threads) thread.readAgentChanges(),
     ]);
@@ -213,7 +211,7 @@ class AgentsState(final SessionState _state) {
   Future<void> turnEnded() async {
     final thread = _state.thread;
     if (hostedOf(thread) == null) return;
-    await load();
+    await loadOf(thread.address);
     await thread.readAgentChanges();
   }
 
@@ -308,7 +306,7 @@ class AgentsState(final SessionState _state) {
       schedule,
       delivery,
     );
-    await load();
+    await loadOf(hosted.address);
     return added;
   }, 'add the routine');
 
@@ -317,7 +315,7 @@ class AgentsState(final SessionState _state) {
     if (isOpen(hosted)) _state.newSession();
     await _state.act(() async {
       final memory = await hosted.host.agentRemove(hosted.agent.id);
-      await load();
+      await loadOf(hosted.address);
       _state.notify(
         .info,
         'Removed ${hosted.name}; its memory stays in $memory.',
@@ -333,7 +331,7 @@ class AgentsState(final SessionState _state) {
     final thread = _state.thread;
     await _state.act(() async {
       await action(hosted.host, hosted.agent.id);
-      await load();
+      await loadOf(hosted.address);
       await Future.wait([
         for (final view in _state.viewsOf(thread)) view.readAgentChanges(),
       ]);

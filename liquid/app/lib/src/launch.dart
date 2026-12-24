@@ -120,11 +120,15 @@ class RustAgentHostLinks(
           wanted: current,
         );
         if (!current()) return;
-        if (address == null) {
-          _ownStart?.cancel();
-          _ownStart = null;
+        if (state.answers(address)) {
+          if (address == null) {
+            _ownStart?.cancel();
+            _ownStart = null;
+          }
+          _connectedAt[address] = _clock();
+        } else if (!_retries.containsKey(address)) {
+          _retryLater(address);
         }
-        _connectedAt[address] = _clock();
       }
     } on Object catch (error) {
       if (current()) state.failHost(address, hostProblem(address, error));
