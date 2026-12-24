@@ -8,6 +8,7 @@ import '../rust/api/templates.dart';
 import '../rust/api/workspace.dart';
 import '../session/session_state.dart';
 import '../workspace/lookup.dart';
+import '../workspace/moved_rows.dart' show tellWork;
 import '../workspace/template_parts.dart';
 import 'agent_card_frame.dart';
 import 'agent_cards.dart';
@@ -85,7 +86,9 @@ class _ProposalCardState() extends State<ProposalCard> {
       final allow = await showOwnedDialog<bool>(
         context: context,
         builder: (context) => DangerDialog(
-          title: kind == .deletion
+          title: proposal.moves
+              ? 'Allow this move?'
+              : kind == .deletion
               ? 'Allow this deletion?'
               : 'Allow this permission change?',
           action: 'Allow',
@@ -96,6 +99,12 @@ class _ProposalCardState() extends State<ProposalCard> {
       );
       if (allow != true || !mounted) return;
     }
-    await cards.approve(widget.thread, proposal);
+    await cards.approve(
+      widget.thread,
+      proposal,
+      busy: (agents, work) {
+        if (context.mounted) unawaited(tellWork(context, agents, work));
+      },
+    );
   }
 }

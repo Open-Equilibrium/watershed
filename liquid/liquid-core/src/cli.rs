@@ -5,6 +5,7 @@ use serde_json::{Value, json};
 
 use crate::agent::OTHER_AGENTS;
 use crate::agent_grant::{self, GrantState};
+use crate::agent_link::{no_access, still_starting};
 use crate::role::Scope;
 use crate::store::Store;
 use crate::workspace::Written;
@@ -37,6 +38,10 @@ impl From<Error> for Failure {
             Error::Conflict | Error::Changed => {
                 Failure::new("conflict", "A later change got there first.")
             }
+            Error::MovedSince(since) => Failure::new(
+                "conflict",
+                format!("The row in {} was changed or moved since.", since.table),
+            ),
             Error::Limit(limit) => Failure::limit(
                 "limit",
                 format!("{} is reached: it allows {}.", limit.name, limit.value),
@@ -248,14 +253,16 @@ impl<S: Store> Workspace<S> {
             profile,
             for_person: self.owner().clone(),
             host: host.to_owned(),
+            host_name: String::new(),
             thread: thread.to_owned(),
         };
+        let live = self.live_agent_grant(&agent_grant::key(host, thread))?;
+        if live.is_some_and(|grant| grant.link.is_some()) {
+            return Err(no_access());
+        }
         match self.authority(&actor) {
             Ok(_) => Ok(actor),
-            Err(Error::NoGrant) if self.starting(host, thread)? => Err(Failure::new(
-                "busy",
-                "Liquid is still handing this thread its row. Run the command again.",
-            )),
+            Err(Error::NoGrant) if self.starting(host, thread)? => Err(still_starting()),
             Err(Error::NoGrant) => {
                 if self.request_agent_grant(&actor)? {
                     changed.push(Changed::Workspace);
@@ -338,6 +345,10 @@ impl<S: Store> Workspace<S> {
             "page read" => self.page_read(call),
             "page new" => self.page_new(call),
             "chart read" => self.chart_read(call),
+            "comment list" => self.comments_listed(call),
+            "comment add" => self.comment_added(call),
+            "comment reply" => self.comment_answered(call),
+            "comment resolve" => self.comment_resolved(call),
             "templates" => self.templates_listed(call),
             "code read" => self.code_read(call),
             "code set" => self.code_set(call),
@@ -349,6 +360,7 @@ impl<S: Store> Workspace<S> {
             "row add" => self.row_add(call),
             "row set" => self.row_set(call),
             "row rm" => self.row_rm(call),
+            "row move" => self.row_move(call),
             "proposals" => self.proposals_listed(call),
             "history" => self.history_listed(call),
             "apps" => self.apps_listed(call),
@@ -408,6 +420,7 @@ impl<S: Store> Workspace<S> {
             for_person,
             host,
             thread,
+            ..
         } = call.actor
         else {
             return Err(Failure::new("not_allowed", "Liquid does not allow that."));
@@ -439,7 +452,7 @@ impl<S: Store> Workspace<S> {
     }
 
     fn proposals_listed(&mut self, call: &Call) -> Answer {
-        let mut proposals = self.proposals()?;
+        let mut proposals = self.proposals_for(call.permission)?;
         proposals.retain(|proposal| proposal.actor == *call.actor);
         let listed = proposals.iter().map(|proposal| {
             json!({
@@ -470,7 +483,7 @@ impl<S: Store> Workspace<S> {
             to_review: false,
             limit: call.limit("history", holds, HISTORY_MAX, HISTORY_DEFAULT)?,
         };
-        let entries = self.entries(&query)?.entries;
+        let entries = self.entries_for(call.permission, &query)?.entries;
         let listed = entries.iter().map(|entry| {
             json!({
                 "at": entry.at,

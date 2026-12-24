@@ -276,7 +276,7 @@ void main() {
     }
 
     expectWanted(
-      kit.core.called('template_automations').last['copied'] as BridgeCopied,
+      kit.core.called('template_along').last['copied'] as BridgeCopied,
     );
     await tap(tester, find.byKey(const Key('keep template')));
     final saved = kit.applied(.duplicatePage).single;

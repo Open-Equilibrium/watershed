@@ -1,13 +1,13 @@
 use liquid_core::{
-    Copied, CopiedPart, Missing, PreviewTable, PreviewView, SelectOption, Stays,
+    Copied, CopiedPart, Missing, PreviewTable, PreviewView, SelectOption, Stays, TemplateAlong,
     TemplateAutomation, TemplateChoice, TemplateChoices, TemplateEntry, TemplatePreview,
 };
 
 use super::{mirrors, same_kinds};
 use crate::api::templates::{
     BridgeCopied, BridgeMissing, BridgePreviewAutomation, BridgePreviewColumn, BridgePreviewTable,
-    BridgePreviewView, BridgeTemplateAutomation, BridgeTemplateChoice, BridgeTemplateChoices,
-    BridgeTemplateEntry, BridgeTemplatePreview,
+    BridgePreviewView, BridgeTemplateAlong, BridgeTemplateAutomation, BridgeTemplateChoice,
+    BridgeTemplateChoices, BridgeTemplateEntry, BridgeTemplatePreview,
 };
 use crate::given::given;
 
@@ -37,12 +37,12 @@ mirrors! {
     (choices: TemplateChoices) -> BridgeTemplateChoices { pages, parts }
     (automation: TemplateAutomation) -> BridgeTemplateAutomation {
         name: automation.name,
-        brings: automation.brings,
         for_rows: matches!(automation.stays, Some(Stays::RowsStay(_))),
         stays_for: automation.stays.map(|stays| match stays {
             Stays::TableStays(table) | Stays::RowsStay(table) => table,
         }),
     }
+    (along: TemplateAlong) -> BridgeTemplateAlong { automations, templates }
 }
 
 impl BridgeCopied {

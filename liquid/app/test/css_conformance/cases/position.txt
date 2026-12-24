@@ -1,0 +1,253 @@
+=== relative
+.a, .b { width: 40px; height: 20px; }
+.a { position: relative; top: 5px; left: 10px; }
+.b { position: static; }
+.c { position: relative; bottom: 5px; right: -10px; width: 40px; height: 20px; }
+.share { position: relative; left: 10%; width: 40px; height: 20px; }
+---
+<div className="page"><div className="a" /><div className="b" /><div className="c" /><div className="share" /></div>
+
+=== absolute
+.frame { position: relative; width: 200px; height: 80px; margin-bottom: 10px; }
+.frame > div { position: absolute; }
+.tl { top: 5px; left: 10px; width: 20px; height: 20px; }
+.br { bottom: 5px; right: 10px; width: 20px; height: 20px; }
+.inset { inset: 10px 20px; }
+.share { inset: 10% 20% 30% 40%; }
+.wide { left: 0; right: 0; height: 10px; }
+.both { left: 10px; right: 10px; width: 50px; height: 10px; }
+.auto { width: 15px; height: 15px; }
+.axes { inset-inline: 5px 50px; inset-block: 20px; }
+---
+<div className="page">
+  <div className="frame"><div className="tl" /></div>
+  <div className="frame"><div className="br" /></div>
+  <div className="frame"><div className="inset" /></div>
+  <div className="frame"><div className="share" /></div>
+  <div className="frame"><div className="wide" /></div>
+  <div className="frame"><div className="both" /></div>
+  <div className="frame"><div className="auto" /></div>
+  <div className="frame"><div className="axes" /></div>
+</div>
+
+=== absolute-centre
+.frame { position: relative; width: 200px; height: 80px; margin-bottom: 10px; }
+.margin { position: absolute; inset: 0; margin: auto; width: 60px; height: 20px; }
+.shift { position: absolute; top: 50%; left: 50%; width: 60px; height: 20px; transform: translate(-50%, -50%); }
+---
+<div className="page">
+  <div className="frame"><div className="margin" /></div>
+  <div className="frame"><div className="shift" /></div>
+</div>
+
+=== absolute-shrink
+.frame { position: relative; width: 200px; height: 80px; margin-bottom: 10px; }
+.text { position: absolute; left: 20px; }
+.right { position: absolute; right: 0; }
+.narrow { position: absolute; left: 150px; }
+---
+<div className="page">
+  <div className="frame"><div className="text">xx xx</div></div>
+  <div className="frame"><div className="right">xx</div></div>
+  <div className="frame"><div className="narrow">xx xx xx</div></div>
+</div>
+
+=== absolute-static-place
+.frame { position: relative; padding: 15px; }
+.a { height: 20px; }
+.pin { position: absolute; width: 10px; height: 10px; }
+---
+<div className="page">
+  <div className="frame"><div className="a" /><div className="pin" /><div className="a" /></div>
+</div>
+
+=== containing-block
+.outer { position: relative; width: 200px; height: 100px; padding: 10px; border: 5px solid #000; }
+.plain { width: 50px; height: 50px; margin: 10px; }
+.pin { position: absolute; right: 0; bottom: 0; width: 10px; height: 10px; }
+.turned { transform: translateX(0); width: 50px; height: 30px; }
+---
+<div className="page">
+  <div className="outer"><div className="plain"><div className="pin" /></div></div>
+  <div className="outer"><div className="turned"><div className="pin" /></div></div>
+</div>
+
+=== fixed
+.pin { position: fixed; top: 10px; left: 20px; width: 50px; height: 20px; }
+.a { height: 60px; margin-top: 30px; }
+---
+<div className="page"><div className="a" /><div className="box"><div className="pin" /></div></div>
+
+=== percent-size
+.frame { position: relative; width: 200px; height: 80px; margin-bottom: 10px; }
+.pin { position: absolute; width: 50%; height: 25%; top: 25%; left: 25%; }
+.pad { position: absolute; padding: 10%; }
+---
+<div className="page"><div className="frame"><div className="pin" /><div className="pad" /></div></div>
+
+=== z-index paint=10
+.frame { position: relative; height: 60px; background: #fff; }
+.frame > div { position: absolute; width: 40px; height: 40px; }
+.a { background: #f00; left: 0; top: 0; z-index: 2; }
+.b { background: #0f0; left: 20px; top: 10px; z-index: 1; }
+.c { background: #00f; left: 40px; top: 0; z-index: auto; }
+.under { background: #ff0; left: 60px; top: 10px; z-index: -1; }
+---
+<div className="page">
+  <div className="frame"><div className="a" /><div className="b" /><div className="c" /><div className="under" /></div>
+</div>
+
+=== stacking-context paint=10
+.frame { position: relative; height: 60px; }
+.low { position: absolute; z-index: 1; width: 60px; height: 40px; background: #f00; }
+.high { position: absolute; z-index: 99; left: 20px; top: 10px; width: 60px; height: 40px; background: #0f0; }
+.next { position: absolute; z-index: 2; left: 40px; top: 0; width: 20px; height: 60px; background: #00f; }
+---
+<div className="page">
+  <div className="frame"><div className="low"><div className="high" /></div><div className="next" /></div>
+</div>
+
+=== stacking-triggers paint=10
+.frame { position: relative; height: 50px; }
+.child { position: absolute; z-index: 5; width: 60px; height: 30px; background: #f00; }
+.over { position: absolute; z-index: 1; left: 30px; top: 0; width: 60px; height: 40px; background: #00f; }
+.fade { opacity: 0.99; }
+.turn { transform: translateX(0); }
+.isolate { isolation: isolate; }
+.auto { isolation: auto; }
+.blur { filter: brightness(1); }
+---
+<div className="page">
+  <div className="frame"><div className="fade"><div className="child" /></div><div className="over" /></div>
+  <div className="frame"><div className="turn"><div className="child" /></div><div className="over" /></div>
+  <div className="frame"><div className="isolate"><div className="child" /></div><div className="over" /></div>
+  <div className="frame"><div className="auto"><div className="child" /></div><div className="over" /></div>
+  <div className="frame"><div className="blur"><div className="child" /></div><div className="over" /></div>
+</div>
+
+=== negative-z paint=10
+.frame { background: #ccc; height: 50px; }
+.card { position: relative; width: 60px; height: 30px; background: #0f0; }
+.under { position: absolute; z-index: -1; left: 20px; top: 10px; width: 80px; height: 30px; background: #f00; }
+.own { isolation: isolate; }
+---
+<div className="page">
+  <div className="frame"><div className="card"><div className="under" /></div></div>
+  <div className="frame own"><div className="card"><div className="under" /></div></div>
+  <div className="frame"><div className="card own"><div className="under" /></div></div>
+</div>
+
+=== flex-item-z paint=10
+.frame { display: flex; height: 50px; }
+.a { width: 40px; background: #f00; z-index: 1; }
+.b { width: 40px; margin-left: -20px; background: #00f; }
+---
+<div className="page"><div className="frame"><div className="a" /><div className="b" /></div></div>
+
+=== paint-order paint=10
+.a { height: 30px; background: #f00; }
+.b { height: 30px; margin-top: -20px; background: #0f0; }
+.c { position: relative; height: 20px; margin-top: -30px; width: 30px; background: #00f; }
+.d { height: 30px; margin-top: -10px; background: #ff0; }
+---
+<div className="page">
+  <div className="a">xx</div>
+  <div className="b" />
+  <div className="c" />
+  <div className="d" />
+</div>
+
+=== auto-insets
+.page { position: relative; height: 100px; }
+.page > div { position: absolute; top: 10px; right: 10px; bottom: 10px; left: 10px; width: 20px; height: 20px; }
+.page > .top { top: auto; }
+.page > .left { left: auto; }
+.page > .late { right: auto; bottom: auto; }
+.page > .none { inset: auto; }
+---
+<div className="page">
+  <div className="top" />
+  <div className="left" />
+  <div className="late" />
+  <div className="none" />
+</div>
+
+=== flex-item-layers paint=5
+.frame { display: grid; grid-template-columns: 60px; width: 60px; margin-bottom: 10px; }
+.frame > div { height: 30px; grid-area: 1 / 1; }
+.a { background: #f00; width: 30px; z-index: 2; }
+.b { background: #00f; width: 60px; z-index: 1; }
+.c { background: #0f0; width: 45px; }
+.d { background: #000; width: 50px; z-index: -1; height: 40px; }
+.block .a { opacity: 0.99; z-index: -5; }
+.block .b { margin-top: -20px; height: 20px; }
+.block .a { height: 20px; }
+---
+<div className="page">
+  <div className="frame"><div className="a" /><div className="b" /><div className="c" /><div className="d" /></div>
+  <div className="block"><div className="a" /><div className="b" /></div>
+</div>
+
+=== window-tall paint=10
+.tall { height: 900px; background: #cde; }
+.foot { position: fixed; left: 0; right: 10px; bottom: 0; height: 40px; background: #06c; }
+.half { position: fixed; top: 50%; left: 50px; width: 40px; height: 10%; background: #c60; }
+.over { position: fixed; inset: 20px 300px 40px 20px; background: #0c6; }
+.loose { position: absolute; right: 0; bottom: 60px; width: 30px; height: 30px; background: #60c; }
+.still { position: fixed; width: 20px; height: 20px; background: #000; }
+---
+<div className="page">
+  <div className="tall"><div className="foot" /><div className="half" /><div className="over" /><div className="loose" /></div>
+  <div className="still" />
+</div>
+
+=== window-short
+.low { height: 100px; }
+.foot { position: fixed; left: 0; right: 0; bottom: 10px; height: 40px; }
+---
+<div className="page"><div className="low" /><div className="foot" /></div>
+
+=== window-sticky paint=10
+.tall { height: 700px; background: #cde; }
+.head { position: sticky; top: 0; height: 30px; background: #0c6; }
+.foot { position: sticky; bottom: 0; height: 40px; margin-top: 12px; background: #06c; }
+.held { height: 20px; }
+.inner { position: sticky; bottom: 60px; height: 20px; background: #c60; }
+.grid { display: grid; grid-template-columns: 100px 1fr; align-items: start; }
+.side { position: sticky; bottom: 0; height: 30px; background: #60c; }
+---
+<div className="page">
+  <div className="head" />
+  <div className="tall" />
+  <div className="held"><div className="inner" /></div>
+  <div className="grid"><div className="side" /><div className="inner" /></div>
+  <div className="foot" />
+</div>
+
+=== window-sticky-in-fixed
+.pin { position: fixed; top: 500px; left: 0; width: 200px; height: 200px; }
+.foot { position: sticky; bottom: 0; height: 40px; }
+.fill { height: 150px; }
+.tall { height: 900px; }
+---
+<div className="page"><div className="tall" /><div className="pin"><div className="fill" /><div className="foot" /></div></div>
+
+=== hidden-words-in-buttons
+.page { width: 200px; }
+li { display: grid; list-style: none; }
+button { font: 20px Ahem; width: 100%; aspect-ratio: 1.3; border: 1px solid; padding: 0; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; }
+.r { text-align: right; }
+.m { text-align: center; }
+---
+<div className="page">
+  <li><button><span className="sr">xx xx</span></button></li>
+  <button><span className="sr">xx xx</span>xx</button>
+  <button>xx<span className="sr">xx xx</span></button>
+  <button><div className="sr">xx xx</div></button>
+  <button></button><button><b></b></button><button><div></div></button>
+  <button className="r"><span className="sr">xx xx</span></button>
+  <div className="m"><span className="sr">xx xx</span></div>
+  <div className="r"><span className="sr">xx xx</span></div>
+  <div className="r"><b><span className="sr">xx xx</span></b></div>
+</div>

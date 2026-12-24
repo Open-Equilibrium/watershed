@@ -7,7 +7,6 @@ use crate::cli::{Answer, Call, answer, pick};
 use crate::model::{PAGES, live};
 use crate::role::Scope;
 use crate::store::Store;
-use crate::template_brought::Becomes;
 use crate::{
     AreaId, BlockId, CapabilityRef, Created, Document, Error, Mutation, PageEntry, PageId,
     Repository, RowId, SourceKind, TemplateEntry, Workspace, github_view, source_link,
@@ -149,7 +148,11 @@ impl<S: Store> Workspace<S> {
         }
     }
 
-    fn page_of_row(&mut self, call: &Call, given: &str) -> Result<Option<PageId>, Failure> {
+    pub(crate) fn page_of_row(
+        &mut self,
+        call: &Call,
+        given: &str,
+    ) -> Result<Option<PageId>, Failure> {
         let mut named = Vec::new();
         if let Some(row) = RowId::parse(given) {
             let tables = self.readable_tables(call)?.into_iter();
@@ -166,7 +169,11 @@ impl<S: Store> Workspace<S> {
             let place = self.visiting(Document::Table(table.clone()), |w| {
                 w.place_of_row(&table, &row)
             })?;
-            found.extend(place.map(|place| (place.page, given.to_owned())));
+            if let Some(place) = place
+                && self.may_read(call, &Scope::Table(place.table))?
+            {
+                found.push((place.page, given.to_owned()));
+            }
         }
         if found.is_empty() {
             return Ok(None);
@@ -226,7 +233,7 @@ impl<S: Store> Workspace<S> {
     fn usable_templates(&mut self, call: &Call) -> Result<Vec<TemplateEntry>, Failure> {
         let mut usable = Vec::new();
         for entry in self.templates()?.into_iter().filter(|entry| !entry.removed) {
-            let copying = self.copies_of(&entry.id, Becomes::Page(None))?;
+            let copying = self.copies_of(&entry.id, None, false)?;
             match self.check_copied(call.permission, copying) {
                 Ok(_) => usable.push(entry),
                 Err(Error::Denied { .. }) => {}

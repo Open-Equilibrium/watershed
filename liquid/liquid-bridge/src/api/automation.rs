@@ -1,4 +1,5 @@
 use flutter_rust_bridge::frb;
+use liquid_core::Changed;
 
 use super::database::{BridgeCell, BridgeFilter};
 use super::replica::LiquidWorkspace;
@@ -88,15 +89,29 @@ pub enum BridgeStartState {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct BridgeStart {
-    pub id: String,
+pub struct BridgeStartRow {
     pub automation: String,
     pub name: String,
     pub table: String,
     pub row: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeStartComment {
+    pub page: String,
+    pub comment: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeStart {
+    pub id: String,
+    pub row: Option<BridgeStartRow>,
+    pub comment: Option<BridgeStartComment>,
     pub title: String,
     pub to: BridgeAssign,
     pub thread: Option<String>,
+    pub over: Option<String>,
+    pub held: bool,
     pub state: BridgeStartState,
     pub refused: Option<String>,
 }
@@ -106,6 +121,8 @@ pub struct BridgeOrder {
     pub title: String,
     pub message: String,
     pub previous: Option<BridgeWorker>,
+    pub calls: bool,
+    pub fresh: bool,
     pub stale: Option<String>,
 }
 
@@ -198,6 +215,14 @@ pub struct BridgeWorkspaceAutomation {
     pub template: Option<String>,
     pub came_with: Option<String>,
     pub missing: Vec<BridgeMissing>,
+    pub pairing: BridgeChosenPairing,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BridgeChosenPairing {
+    Same,
+    Other,
+    Missing,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -229,6 +254,15 @@ impl LiquidWorkspace {
             .map(Mirror::mirror)
     }
 
+    pub fn choose_pairing(&self, automation: String) -> Result<(), String> {
+        let automation = given(&automation, "automation")?;
+        let mut inner = self.writable().map_err(message)?;
+        inner.know_this_computer().map_err(message)?;
+        let chosen = inner.workspace.choose_pairing(&automation);
+        inner.notify(&[Changed::Automations]);
+        chosen.map_err(message)
+    }
+
     pub fn starts(&self) -> Result<Vec<BridgeStart>, String> {
         self.ask(|workspace| workspace.starts()).map(Mirror::mirror)
     }
@@ -241,13 +275,24 @@ impl LiquidWorkspace {
         self.change_start(|workspace| workspace.confirm_starts(&confirmed, &declined))
     }
 
-    pub fn start_order(&self, start: String) -> Result<Option<BridgeOrder>, String> {
-        self.ask(|workspace| workspace.start_order(&start))
-            .map(Mirror::mirror)
+    pub fn start_order(
+        &self,
+        start: String,
+        over: Option<String>,
+    ) -> Result<Option<BridgeOrder>, String> {
+        let mut inner = self.writable().map_err(message)?;
+        inner.know_this_computer().map_err(message)?;
+        let order = inner.workspace.start_order(&start, over.as_deref());
+        order.map(Mirror::mirror).map_err(message)
     }
 
-    pub fn send_start(&self, start: String, thread: String) -> Result<bool, String> {
-        self.change_start(|workspace| workspace.send_start(&start, &thread))
+    pub fn send_start(
+        &self,
+        start: String,
+        thread: String,
+        over: Option<String>,
+    ) -> Result<bool, String> {
+        self.change_start(|workspace| workspace.send_start(&start, &thread, over.as_deref()))
     }
 
     pub fn unsend_start(&self, start: String, thread: String) -> Result<bool, String> {
@@ -270,8 +315,13 @@ impl LiquidWorkspace {
         self.change_start(|workspace| workspace.drop_start(&start))
     }
 
-    pub fn accept_start(&self, start: String) -> Result<Option<BridgeRan>, String> {
+    pub fn accept_start(
+        &self,
+        start: String,
+        over: Option<String>,
+    ) -> Result<Option<BridgeRan>, String> {
         let mut inner = self.writable().map_err(message)?;
+        inner.know_this_computer().map_err(message)?;
         let starts = inner.workspace.starts().map_err(message)?;
         let Some(known) = starts.into_iter().find(|known| known.id == start) else {
             return Ok(None);
@@ -284,8 +334,20 @@ impl LiquidWorkspace {
                 .and_then(|folder| threads::profile_on(folder, &known.to.host, thread))
                 .unwrap_or_else(|| liquid_core::AgentProfileId::new(liquid_core::OTHER_AGENTS))
         });
-        let ran = inner.workspace.accept_start(&start, profile.as_ref());
+        let ran = inner
+            .workspace
+            .accept_start(&start, over.as_deref(), profile.as_ref());
         inner.settle(ran).map(Mirror::mirror).map_err(message)
+    }
+
+    pub fn accept_mention(&self, start: String) -> Result<bool, String> {
+        let mut inner = self.writable().map_err(message)?;
+        let page = inner.workspace.accept_mention(&start).map_err(message)?;
+        let Some(page) = page else {
+            return Ok(false);
+        };
+        inner.notify(&[Changed::Starts, Changed::Comments(page, None)]);
+        Ok(true)
     }
 
     pub fn test_without_agent(&self, automation: String) -> Result<BridgeRan, String> {
@@ -298,6 +360,9 @@ impl LiquidWorkspace {
 
     pub fn test_message(&self, automation: String) -> Result<BridgeTestMessage, String> {
         let automation = given(&automation, "automation")?;
+        if !self.read_only {
+            self.state()?.know_this_computer().map_err(message)?;
+        }
         let (title, message) = self.ask(|workspace| workspace.test_message(&automation))?;
         Ok(BridgeTestMessage { title, message })
     }

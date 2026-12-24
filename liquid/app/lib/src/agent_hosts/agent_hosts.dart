@@ -13,8 +13,6 @@ import '../workspace/workspaces.dart';
 
 export '../text.dart' show messageOf;
 
-const thisMacName = 'This Mac';
-
 @immutable
 class const SavedAgentHost({
   required final String name,
@@ -62,6 +60,8 @@ class const SavedAgentHost({
       'follows': {'workspace': follows.workspace, 'name': follows.name},
   };
 }
+
+typedef UpdateScope = ({String? address});
 
 List<String?> pinnedFirst(Iterable<String?> addresses, Set<String?> pinned) => [
   ...addresses.where(pinned.contains),

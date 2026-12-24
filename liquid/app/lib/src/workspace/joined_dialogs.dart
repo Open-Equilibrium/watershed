@@ -32,7 +32,7 @@ const _fieldsWidth = 760.0;
 const _tablesWidth = 440.0;
 const _dialogHeight = 640.0;
 
-Widget _framed({
+Widget framedDialog({
   required Key key,
   required double width,
   required VoidCallback onClose,
@@ -294,7 +294,7 @@ class _TablesDialogState() extends State<_TablesDialog> {
     final columns = _told?.columns ?? const <BridgeJoinedColumn>[];
     final joined = columns.where((column) => column.members.length > 1).length;
     final checks = columns.where((column) => column.check).length;
-    return _framed(
+    return framedDialog(
       key: const Key('view tables'),
       width: _tablesWidth,
       onClose: () => Navigator.of(context).pop(),

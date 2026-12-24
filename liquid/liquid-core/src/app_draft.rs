@@ -5,10 +5,8 @@ use automerge::{AutoCommit, ChangeHash, ObjId, ObjType, ROOT, ReadDoc, ValueRef}
 use sha2::{Digest, Sha256};
 
 use crate::Limit;
-use crate::app::{
-    CONNECTIONS, ENTRY, check_files, check_size, put_connections, put_files, read_connections,
-    read_files,
-};
+use crate::app::{CONNECTIONS, ENTRY, check_files, put_connections, read_connections};
+use crate::app_files::{AppAsset, AppFiles, put_files, read_files};
 use crate::id;
 use crate::model;
 use crate::patch;
@@ -32,16 +30,11 @@ const SUMMARY: &str = "summary";
 const IN_USE: &str = "version";
 const FIRST: &str = "First version";
 
-type VersionFiles = (
-    ActionId,
-    String,
-    BTreeMap<String, String>,
-    BTreeMap<String, BlockId>,
-);
+type VersionFiles = (ActionId, String, AppFiles, BTreeMap<String, BlockId>);
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AppDraft {
-    pub files: BTreeMap<String, String>,
+    pub files: AppFiles,
     pub summary: Option<String>,
     pub check: Option<String>,
     pub author: Option<Actor>,
@@ -124,10 +117,8 @@ fn stored_versions(doc: &AutoCommit, app: &ObjId) -> Vec<(ActionId, String)> {
         .collect()
 }
 
-fn changes(
-    current: &BTreeMap<String, String>,
-    draft: &BTreeMap<String, String>,
-) -> Vec<DraftChange> {
+fn changes(current: &AppFiles, draft: &AppFiles) -> Vec<DraftChange> {
+    let (current, draft) = (current.described(), draft.described());
     let paths: BTreeSet<&String> = current.keys().chain(draft.keys()).collect();
     paths
         .into_iter()
@@ -237,10 +228,10 @@ fn first_draft(doc: &AutoCommit) -> Option<(String, ObjId)> {
     })
 }
 
-pub(crate) fn begun_since(doc: &AutoCommit, then: &[ChangeHash]) -> bool {
+pub(crate) fn other_begun_since(doc: &AutoCommit, own: &str, then: &[ChangeHash]) -> bool {
     model::child(doc, &ROOT, DRAFTS).is_some_and(|drafts| {
         doc.keys(&drafts)
-            .any(|id| !matches!(doc.get_at(&drafts, id, then), Ok(Some(_))))
+            .any(|id| id != own && !matches!(doc.get_at(&drafts, id, then), Ok(Some(_))))
     })
 }
 
@@ -294,10 +285,7 @@ fn existing_draft(doc: &AutoCommit, action: &str) -> Result<ObjId, Error> {
     draft(doc).ok_or_else(|| Error::App(format!("the App has no draft to {action}")))
 }
 
-fn draft_source(
-    doc: &AutoCommit,
-    draft: &ObjId,
-) -> Result<(String, BTreeMap<String, String>), Error> {
+fn draft_source(doc: &AutoCommit, draft: &ObjId) -> Result<(String, AppFiles), Error> {
     Ok((
         model::string(doc, &ROOT, ENTRY).unwrap_or_default(),
         read_files(doc, draft)?,
@@ -396,16 +384,40 @@ impl<S: Store> Workspace<S> {
         path: &str,
         text: &str,
     ) -> Result<Written, Error> {
-        self.end_checks(block);
+        self.change_draft_files(page, block, path, |files| {
+            files.texts.insert(path.to_owned(), text.to_owned());
+        })
+    }
+
+    pub(crate) fn write_set_app_draft_asset(
+        &mut self,
+        page: &PageId,
+        block: &BlockId,
+        path: &str,
+        asset: &AppAsset,
+    ) -> Result<Written, Error> {
+        self.check_stored(path, asset)?;
+        self.change_draft_files(page, block, path, |files| {
+            files.texts.remove(path);
+            files.assets.insert(path.to_owned(), asset.clone());
+        })
+    }
+
+    fn change_draft_files(
+        &mut self,
+        page: &PageId,
+        block: &BlockId,
+        path: &str,
+        change: impl FnOnce(&mut AppFiles),
+    ) -> Result<Written, Error> {
         if path.is_empty() {
             return Err(Error::App("a file needs a name".into()));
         }
-        self.app_on(page, block)?;
-        let doc = self.app_doc(block)?;
+        let doc = self.editing(page, block)?;
         let draft = draft_of(doc)?;
         let mut files = read_files(doc, &draft)?;
-        files.insert(path.to_owned(), text.to_owned());
-        check_size(&files)?;
+        change(&mut files);
+        files.check()?;
         put_files(doc, &draft, &files)?;
         Ok(Written::app(block))
     }
@@ -417,9 +429,9 @@ impl<S: Store> Workspace<S> {
         path: &str,
     ) -> Result<Written, Error> {
         let doc = self.editing(page, block)?;
-        let draft = draft_to_change(doc)?.ok_or(Error::NoChange)?;
+        let draft = draft_of(doc)?;
         let mut files = read_files(doc, &draft)?;
-        if files.remove(path).is_none() {
+        if files.texts.remove(path).is_none() && files.assets.remove(path).is_none() {
             return Err(Error::NoChange);
         }
         put_files(doc, &draft, &files)?;
@@ -442,7 +454,7 @@ impl<S: Store> Workspace<S> {
             let draft = draft_of(doc)?;
             draft_source(doc, &draft)?
         };
-        let declaration = self.open_app(&entry, files)?;
+        let declaration = self.open_app(&entry, &files)?;
         declaration.require_connection(alias)?;
         self.end_checks(block);
         let doc = self.app_doc(block)?;
@@ -535,7 +547,7 @@ impl<S: Store> Workspace<S> {
                 draft_source(doc, &existing_draft(doc, "apply")?)?
             }
         };
-        let declaration = self.open_app(&entry, files)?;
+        let declaration = self.open_app(&entry, &files)?;
         self.drops_of(block, &declaration)
     }
 
@@ -561,7 +573,7 @@ impl<S: Store> Workspace<S> {
         if number != next {
             return Err(Error::App(format!("the next version is v{next}")));
         }
-        let declaration = self.open_app(&entry, files)?;
+        let declaration = self.open_app(&entry, &files)?;
         let mut written = Written::app(block);
         let template = self.app_template(block)?;
         let tables = self.reconcile_app(block, &area, &declaration, confirm, template.as_ref())?;
@@ -590,7 +602,7 @@ impl<S: Store> Workspace<S> {
                 )));
             }
         }
-        let declaration = self.open_app(&entry, files.clone())?;
+        let declaration = self.open_app(&entry, &files)?;
         let doc = self.app_doc(block)?;
         doc.put(ROOT, ENTRY, entry.as_str())?;
         put_files(doc, &ROOT, &files)?;
@@ -629,10 +641,11 @@ impl<S: Store> Workspace<S> {
             return Err(Error::Purged);
         }
         let then = crate::model::as_of(doc, &target)?;
+        let files = read_files(&then, &ROOT)?;
         Ok((
             action,
             model::string(&then, &ROOT, ENTRY).unwrap_or_default(),
-            read_files(&then, &ROOT)?,
+            files,
             read_connections(&then, &ROOT),
         ))
     }
@@ -686,6 +699,7 @@ impl<S: Store> Workspace<S> {
                 self.record_version(block, action, &summary)
             }
             Mutation::SetAppDraftFile { page, block, .. }
+            | Mutation::SetAppDraftAsset { page, block, .. }
             | Mutation::RemoveAppDraftFile { page, block, .. }
             | Mutation::SetAppDraftConnection { page, block, .. }
             | Mutation::RemoveAppDraftConnection { page, block, .. }

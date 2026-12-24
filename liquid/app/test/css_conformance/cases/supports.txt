@@ -1,0 +1,1479 @@
+=== boxes
+.page > div { width: 10px; height: 4px; }
+@supports (border: 1px solid red) { .page > .d1 { width: 20px; } }
+@supports (border: 1px 2px solid red) { .page > .d2 { width: 20px; } }
+@supports (border: solid dashed 1px) { .page > .d3 { width: 20px; } }
+@supports (border: red blue) { .page > .d4 { width: 20px; } }
+@supports (border: 1px auto red) { .page > .d5 { width: 20px; } }
+@supports (outline: 1px auto red) { .page > .d6 { width: 20px; } }
+@supports (outline: 1px 2px solid) { .page > .d7 { width: 20px; } }
+@supports (column-rule: 1px 2px solid) { .page > .d8 { width: 20px; } }
+@supports (border-block-width: 1px 2px) { .page > .d9 { width: 20px; } }
+@supports (border-block-width: 1px 2px 3px) { .page > .d10 { width: 20px; } }
+@supports (border-inline-style: solid dashed solid) { .page > .d11 { width: 20px; } }
+@supports (border-top-left-radius: 1px 2px) { .page > .d12 { width: 20px; } }
+@supports (border-top-left-radius: 1px 2px 3px) { .page > .d13 { width: 20px; } }
+@supports (border-radius: 1px 2px 3px 4px / 5px) { .page > .d14 { width: 20px; } }
+@supports (border-radius: 1px 2px 3px 4px 5px) { .page > .d15 { width: 20px; } }
+@supports (border-radius: 1px / 2px / 3px) { .page > .d16 { width: 20px; } }
+@supports (border-radius: 1px /) { .page > .d17 { width: 20px; } }
+@supports (border-image: linear-gradient(red, blue) 30 stretch) { .page > .d18 { width: 20px; } }
+@supports (border-image: linear-gradient(red, blue) linear-gradient(red, blue)) { .page > .d19 { width: 20px; } }
+@supports (border-image: none linear-gradient(red, blue)) { .page > .d20 { width: 20px; } }
+@supports (border-image: linear-gradient(red, blue) 30 fill) { .page > .d21 { width: 20px; } }
+@supports (border-image: linear-gradient(red, blue) fill 30) { .page > .d22 { width: 20px; } }
+@supports (border-image: linear-gradient(red, blue) 30 / 1 / 2 / 3) { .page > .d23 { width: 20px; } }
+@supports (border-image: linear-gradient(red, blue) 30 / / 3) { .page > .d24 { width: 20px; } }
+@supports (border-image-slice: 30 fill) { .page > .d25 { width: 20px; } }
+@supports (border-image-slice: fill 30 fill) { .page > .d26 { width: 20px; } }
+@supports (border-image-slice: 10 fill 20) { .page > .d27 { width: 20px; } }
+@supports (border-image-slice: fill) { .page > .d28 { width: 20px; } }
+@supports (margin-inline: 1px 2px) { .page > .d29 { width: 20px; } }
+@supports (margin-inline: 1px 2px 3px) { .page > .d30 { width: 20px; } }
+@supports (padding-block: 1px 2px 3px) { .page > .d31 { width: 20px; } }
+@supports (inset-inline: 1px 2px 3px 4px) { .page > .d32 { width: 20px; } }
+@supports (gap: 1px 2px) { .page > .d33 { width: 20px; } }
+@supports (gap: 1px 2px 3px) { .page > .d34 { width: 20px; } }
+@supports (overflow: hidden auto) { .page > .d35 { width: 20px; } }
+@supports (overflow: hidden auto hidden) { .page > .d36 { width: 20px; } }
+@supports (place-items: center start) { .page > .d37 { width: 20px; } }
+@supports (place-items: center start end) { .page > .d38 { width: 20px; } }
+@supports (place-content: center start end) { .page > .d39 { width: 20px; } }
+@supports (scroll-margin-inline: 1px 2px 3px) { .page > .d40 { width: 20px; } }
+@supports (flex: 1 1 10px) { .page > .d41 { width: 20px; } }
+@supports (flex: 1 10px) { .page > .d42 { width: 20px; } }
+@supports (flex: 10px 1 1) { .page > .d43 { width: 20px; } }
+@supports (flex: 1 10px 1) { .page > .d44 { width: 20px; } }
+@supports (flex: 1 10px 20px) { .page > .d45 { width: 20px; } }
+@supports (flex: 1 1 1) { .page > .d46 { width: 20px; } }
+@supports (flex: 1 1 0) { .page > .d47 { width: 20px; } }
+@supports (flex: -1 1 10px) { .page > .d48 { width: 20px; } }
+@supports (flex-flow: row wrap) { .page > .d49 { width: 20px; } }
+@supports (flex-flow: wrap row) { .page > .d50 { width: 20px; } }
+@supports (flex-flow: row column) { .page > .d51 { width: 20px; } }
+@supports (flex-flow: wrap nowrap) { .page > .d52 { width: 20px; } }
+@supports (aspect-ratio: 1 / 2) { .page > .d53 { width: 20px; } }
+@supports (aspect-ratio: 1 / 2 / 3) { .page > .d54 { width: 20px; } }
+@supports (grid-row: 1 / 2) { .page > .d55 { width: 20px; } }
+@supports (grid-row: 1 / 2 / 3) { .page > .d56 { width: 20px; } }
+@supports (grid-area: 1 / 2 / 3 / 4) { .page > .d57 { width: 20px; } }
+@supports (grid-area: 1 / 2 / 3 / 4 / 5) { .page > .d58 { width: 20px; } }
+@supports (grid-template: "a" 10px "b" 20px / 30px) { .page > .d59 { width: 20px; } }
+@supports (grid-template: "a" 10px 20px) { .page > .d60 { width: 20px; } }
+@supports (grid-template-areas: none "a") { .page > .d61 { width: 20px; } }
+@supports (grid-auto-flow: row dense) { .page > .d62 { width: 20px; } }
+@supports (grid-auto-flow: dense) { .page > .d63 { width: 20px; } }
+@supports (grid-auto-flow: row column) { .page > .d64 { width: 20px; } }
+@supports (grid-auto-flow: dense dense) { .page > .d65 { width: 20px; } }
+---
+<div className="page">
+  <div className="d1" />
+  <div className="d2" />
+  <div className="d3" />
+  <div className="d4" />
+  <div className="d5" />
+  <div className="d6" />
+  <div className="d7" />
+  <div className="d8" />
+  <div className="d9" />
+  <div className="d10" />
+  <div className="d11" />
+  <div className="d12" />
+  <div className="d13" />
+  <div className="d14" />
+  <div className="d15" />
+  <div className="d16" />
+  <div className="d17" />
+  <div className="d18" />
+  <div className="d19" />
+  <div className="d20" />
+  <div className="d21" />
+  <div className="d22" />
+  <div className="d23" />
+  <div className="d24" />
+  <div className="d25" />
+  <div className="d26" />
+  <div className="d27" />
+  <div className="d28" />
+  <div className="d29" />
+  <div className="d30" />
+  <div className="d31" />
+  <div className="d32" />
+  <div className="d33" />
+  <div className="d34" />
+  <div className="d35" />
+  <div className="d36" />
+  <div className="d37" />
+  <div className="d38" />
+  <div className="d39" />
+  <div className="d40" />
+  <div className="d41" />
+  <div className="d42" />
+  <div className="d43" />
+  <div className="d44" />
+  <div className="d45" />
+  <div className="d46" />
+  <div className="d47" />
+  <div className="d48" />
+  <div className="d49" />
+  <div className="d50" />
+  <div className="d51" />
+  <div className="d52" />
+  <div className="d53" />
+  <div className="d54" />
+  <div className="d55" />
+  <div className="d56" />
+  <div className="d57" />
+  <div className="d58" />
+  <div className="d59" />
+  <div className="d60" />
+  <div className="d61" />
+  <div className="d62" />
+  <div className="d63" />
+  <div className="d64" />
+  <div className="d65" />
+</div>
+
+=== places
+.page > div { width: 10px; height: 4px; }
+@supports (transform: translate(1px, 2px)) { .page > .d1 { width: 20px; } }
+@supports (transform: translate(1px, 2px, 3px)) { .page > .d2 { width: 20px; } }
+@supports (transform: translate(1px 2px)) { .page > .d3 { width: 20px; } }
+@supports (transform: translatex(1px, 2px)) { .page > .d4 { width: 20px; } }
+@supports (transform: translatey(1px, 2px)) { .page > .d5 { width: 20px; } }
+@supports (transform: translatez(1px, 2px)) { .page > .d6 { width: 20px; } }
+@supports (transform: translate3d(1px, 2px, 3px)) { .page > .d7 { width: 20px; } }
+@supports (transform: translate3d(1px, 2px, 3px, 4px)) { .page > .d8 { width: 20px; } }
+@supports (transform: rotate(1deg, 2deg)) { .page > .d9 { width: 20px; } }
+@supports (transform: rotatex(1deg, 2deg)) { .page > .d10 { width: 20px; } }
+@supports (transform: rotate3d(1, 0, 0, 1deg)) { .page > .d11 { width: 20px; } }
+@supports (transform: rotate3d(1, 0, 0, 1deg, 2deg)) { .page > .d12 { width: 20px; } }
+@supports (transform: skew(1deg, 2deg)) { .page > .d13 { width: 20px; } }
+@supports (transform: skew(1deg, 2deg, 3deg)) { .page > .d14 { width: 20px; } }
+@supports (transform: skewx(1deg, 2deg)) { .page > .d15 { width: 20px; } }
+@supports (transform: perspective(10px, 20px)) { .page > .d16 { width: 20px; } }
+@supports (transform: scale(1, 2, 3)) { .page > .d17 { width: 20px; } }
+@supports (transform: scale(1 2)) { .page > .d18 { width: 20px; } }
+@supports (transform: matrix(1 0 0 1 0 0)) { .page > .d19 { width: 20px; } }
+@supports (translate: 1px 2px 3px) { .page > .d20 { width: 20px; } }
+@supports (translate: 1px 2px 3px 4px) { .page > .d21 { width: 20px; } }
+@supports (translate: 1px, 2px) { .page > .d22 { width: 20px; } }
+@supports (scale: 1 2 3) { .page > .d23 { width: 20px; } }
+@supports (scale: 1 2 3 4) { .page > .d24 { width: 20px; } }
+@supports (scale: 1, 2) { .page > .d25 { width: 20px; } }
+@supports (rotate: x 10deg) { .page > .d26 { width: 20px; } }
+@supports (rotate: 10deg 20deg) { .page > .d27 { width: 20px; } }
+@supports (transform-origin: left top) { .page > .d28 { width: 20px; } }
+@supports (transform-origin: left left) { .page > .d29 { width: 20px; } }
+@supports (transform-origin: top left 3px) { .page > .d30 { width: 20px; } }
+@supports (transform-origin: top top 3px) { .page > .d31 { width: 20px; } }
+@supports (transform-origin: 1px 2px 3px 4px) { .page > .d32 { width: 20px; } }
+@supports (transform-origin: top 10px) { .page > .d33 { width: 20px; } }
+@supports (transform-origin: 10px left) { .page > .d34 { width: 20px; } }
+@supports (object-position: 10px 20px) { .page > .d35 { width: 20px; } }
+@supports (object-position: 10px left) { .page > .d36 { width: 20px; } }
+@supports (object-position: left 10px) { .page > .d37 { width: 20px; } }
+@supports (object-position: top 10px) { .page > .d38 { width: 20px; } }
+@supports (object-position: 10px top) { .page > .d39 { width: 20px; } }
+@supports (object-position: left right) { .page > .d40 { width: 20px; } }
+@supports (object-position: top bottom) { .page > .d41 { width: 20px; } }
+@supports (object-position: center center) { .page > .d42 { width: 20px; } }
+@supports (object-position: center left) { .page > .d43 { width: 20px; } }
+@supports (object-position: 1px 2px 3px) { .page > .d44 { width: 20px; } }
+@supports (object-position: left 10px top) { .page > .d45 { width: 20px; } }
+@supports (object-position: left 10px top 20px) { .page > .d46 { width: 20px; } }
+@supports (object-position: left 10px right 20px) { .page > .d47 { width: 20px; } }
+@supports (object-position: top 10px left 20px) { .page > .d48 { width: 20px; } }
+@supports (object-position: center 10px top 20px) { .page > .d49 { width: 20px; } }
+@supports (object-position: left 10px top 20px 30px) { .page > .d50 { width: 20px; } }
+@supports (perspective-origin: left left) { .page > .d51 { width: 20px; } }
+@supports (background-position: left 10px top) { .page > .d52 { width: 20px; } }
+@supports (background-position: top right 10px) { .page > .d53 { width: 20px; } }
+@supports (background-position: left 10px right) { .page > .d54 { width: 20px; } }
+@supports (background-position: 10px top 20px) { .page > .d55 { width: 20px; } }
+@supports (background-position: 1px 2px 3px) { .page > .d56 { width: 20px; } }
+@supports (background-position: center top 10px) { .page > .d57 { width: 20px; } }
+@supports (background-size: 1px 2px 3px) { .page > .d58 { width: 20px; } }
+@supports (background-size: cover 10px) { .page > .d59 { width: 20px; } }
+@supports (background-repeat: repeat round space) { .page > .d60 { width: 20px; } }
+@supports (background: red blue) { .page > .d61 { width: 20px; } }
+@supports (background: red 0 0 / cover) { .page > .d62 { width: 20px; } }
+@supports (background: cover red) { .page > .d63 { width: 20px; } }
+@supports (background: red / cover) { .page > .d64 { width: 20px; } }
+@supports (background: url(a.png) none) { .page > .d65 { width: 20px; } }
+@supports (background: fixed scroll) { .page > .d66 { width: 20px; } }
+@supports (background: 0 0 / 10px 20px 30px) { .page > .d67 { width: 20px; } }
+@supports (background: 0 0 red 10px) { .page > .d68 { width: 20px; } }
+@supports (background: border-box content-box) { .page > .d69 { width: 20px; } }
+@supports (background: border-box content-box padding-box) { .page > .d70 { width: 20px; } }
+@supports (background: repeat round space) { .page > .d71 { width: 20px; } }
+@supports (background: repeat red round) { .page > .d72 { width: 20px; } }
+@supports (background: linear-gradient(red, blue) linear-gradient(red, blue)) { .page > .d73 { width: 20px; } }
+@supports (mask: linear-gradient(red, blue) 0 0 / cover add alpha) { .page > .d74 { width: 20px; } }
+@supports (mask: linear-gradient(red, blue) add subtract) { .page > .d75 { width: 20px; } }
+@supports (mask: linear-gradient(red, blue) alpha luminance) { .page > .d76 { width: 20px; } }
+---
+<div className="page">
+  <div className="d1" />
+  <div className="d2" />
+  <div className="d3" />
+  <div className="d4" />
+  <div className="d5" />
+  <div className="d6" />
+  <div className="d7" />
+  <div className="d8" />
+  <div className="d9" />
+  <div className="d10" />
+  <div className="d11" />
+  <div className="d12" />
+  <div className="d13" />
+  <div className="d14" />
+  <div className="d15" />
+  <div className="d16" />
+  <div className="d17" />
+  <div className="d18" />
+  <div className="d19" />
+  <div className="d20" />
+  <div className="d21" />
+  <div className="d22" />
+  <div className="d23" />
+  <div className="d24" />
+  <div className="d25" />
+  <div className="d26" />
+  <div className="d27" />
+  <div className="d28" />
+  <div className="d29" />
+  <div className="d30" />
+  <div className="d31" />
+  <div className="d32" />
+  <div className="d33" />
+  <div className="d34" />
+  <div className="d35" />
+  <div className="d36" />
+  <div className="d37" />
+  <div className="d38" />
+  <div className="d39" />
+  <div className="d40" />
+  <div className="d41" />
+  <div className="d42" />
+  <div className="d43" />
+  <div className="d44" />
+  <div className="d45" />
+  <div className="d46" />
+  <div className="d47" />
+  <div className="d48" />
+  <div className="d49" />
+  <div className="d50" />
+  <div className="d51" />
+  <div className="d52" />
+  <div className="d53" />
+  <div className="d54" />
+  <div className="d55" />
+  <div className="d56" />
+  <div className="d57" />
+  <div className="d58" />
+  <div className="d59" />
+  <div className="d60" />
+  <div className="d61" />
+  <div className="d62" />
+  <div className="d63" />
+  <div className="d64" />
+  <div className="d65" />
+  <div className="d66" />
+  <div className="d67" />
+  <div className="d68" />
+  <div className="d69" />
+  <div className="d70" />
+  <div className="d71" />
+  <div className="d72" />
+  <div className="d73" />
+  <div className="d74" />
+  <div className="d75" />
+  <div className="d76" />
+</div>
+
+=== paints-and-text
+.page > div { width: 10px; height: 4px; }
+@supports (background-image: linear-gradient(to left top, red, blue)) { .page > .d1 { width: 20px; } }
+@supports (background-image: linear-gradient(to left left, red, blue)) { .page > .d2 { width: 20px; } }
+@supports (background-image: linear-gradient(to left right, red, blue)) { .page > .d3 { width: 20px; } }
+@supports (background-image: linear-gradient(to left top bottom, red, blue)) { .page > .d4 { width: 20px; } }
+@supports (background-image: linear-gradient(to, red, blue)) { .page > .d5 { width: 20px; } }
+@supports (background-image: linear-gradient(red 0% 10%, blue)) { .page > .d6 { width: 20px; } }
+@supports (background-image: linear-gradient(red 0% 10% 20%, blue)) { .page > .d7 { width: 20px; } }
+@supports (background-image: linear-gradient(red, 10% 20%, blue)) { .page > .d8 { width: 20px; } }
+@supports (background-image: linear-gradient(red blue, blue)) { .page > .d9 { width: 20px; } }
+@supports (background-image: radial-gradient(circle 10px, red, blue)) { .page > .d10 { width: 20px; } }
+@supports (background-image: radial-gradient(circle 10px 20px, red, blue)) { .page > .d11 { width: 20px; } }
+@supports (background-image: radial-gradient(ellipse 10px, red, blue)) { .page > .d12 { width: 20px; } }
+@supports (background-image: radial-gradient(10px 20px 30px, red, blue)) { .page > .d13 { width: 20px; } }
+@supports (background-image: radial-gradient(circle ellipse, red, blue)) { .page > .d14 { width: 20px; } }
+@supports (background-image: radial-gradient(closest-side farthest-side, red, blue)) { .page > .d15 { width: 20px; } }
+@supports (background-image: radial-gradient(closest-side 10px, red, blue)) { .page > .d16 { width: 20px; } }
+@supports (background-image: radial-gradient(circle at, red, blue)) { .page > .d17 { width: 20px; } }
+@supports (background-image: radial-gradient(circle at left left, red, blue)) { .page > .d18 { width: 20px; } }
+@supports (background-image: conic-gradient(from 10deg 20deg, red, blue)) { .page > .d19 { width: 20px; } }
+@supports (background-image: image-set(linear-gradient(red, blue) 1x 2x)) { .page > .d20 { width: 20px; } }
+@supports (box-shadow: 1px 2px 3px 4px red inset) { .page > .d21 { width: 20px; } }
+@supports (box-shadow: 1px 2px 3px 4px 5px red) { .page > .d22 { width: 20px; } }
+@supports (box-shadow: 1px 2px red blue) { .page > .d23 { width: 20px; } }
+@supports (box-shadow: inset 1px 2px inset) { .page > .d24 { width: 20px; } }
+@supports (box-shadow: 1px red 2px) { .page > .d25 { width: 20px; } }
+@supports (text-shadow: 1px 2px 3px 4px red) { .page > .d26 { width: 20px; } }
+@supports (filter: drop-shadow(1px 2px 3px red)) { .page > .d27 { width: 20px; } }
+@supports (filter: drop-shadow(1px 2px 3px 4px red)) { .page > .d28 { width: 20px; } }
+@supports (filter: brightness(1 2)) { .page > .d29 { width: 20px; } }
+@supports (clip-path: inset(1px 2px 3px 4px)) { .page > .d30 { width: 20px; } }
+@supports (clip-path: inset(1px 2px 3px 4px 5px)) { .page > .d31 { width: 20px; } }
+@supports (clip-path: inset(1px round)) { .page > .d32 { width: 20px; } }
+@supports (clip-path: inset(1px round 2px)) { .page > .d33 { width: 20px; } }
+@supports (clip-path: xywh(1px 2px 3px 4px)) { .page > .d34 { width: 20px; } }
+@supports (clip-path: xywh(1px 2px 3px 4px 5px)) { .page > .d35 { width: 20px; } }
+@supports (clip-path: rect(1px 2px 3px 4px)) { .page > .d36 { width: 20px; } }
+@supports (clip-path: rect(1px 2px 3px 4px 5px)) { .page > .d37 { width: 20px; } }
+@supports (clip-path: circle(1px)) { .page > .d38 { width: 20px; } }
+@supports (clip-path: circle(1px 2px)) { .page > .d39 { width: 20px; } }
+@supports (clip-path: circle(1px at)) { .page > .d40 { width: 20px; } }
+@supports (clip-path: ellipse(1px 2px)) { .page > .d41 { width: 20px; } }
+@supports (clip-path: ellipse(1px)) { .page > .d42 { width: 20px; } }
+@supports (clip-path: ellipse(1px 2px 3px)) { .page > .d43 { width: 20px; } }
+@supports (clip-path: circle(1px) border-box) { .page > .d44 { width: 20px; } }
+@supports (clip-path: border-box circle(1px) padding-box) { .page > .d45 { width: 20px; } }
+@supports (clip-path: circle(1px) circle(1px)) { .page > .d46 { width: 20px; } }
+@supports (clip-path: polygon(evenodd, 0 0, 1px 1px)) { .page > .d47 { width: 20px; } }
+@supports (clip-path: polygon(0 0, evenodd, 1px 1px)) { .page > .d48 { width: 20px; } }
+@supports (clip-path: path(evenodd, "M0 0L1 1")) { .page > .d49 { width: 20px; } }
+@supports (clip-path: path(evenodd, nonzero, "M0 0L1 1")) { .page > .d50 { width: 20px; } }
+@supports (text-decoration: underline red wavy) { .page > .d51 { width: 20px; } }
+@supports (text-decoration: underline underline) { .page > .d52 { width: 20px; } }
+@supports (text-decoration: underline overline) { .page > .d53 { width: 20px; } }
+@supports (text-decoration: underline red blue) { .page > .d54 { width: 20px; } }
+@supports (text-decoration: underline wavy dotted) { .page > .d55 { width: 20px; } }
+@supports (text-decoration: underline none) { .page > .d56 { width: 20px; } }
+@supports (text-decoration: underline 1px 2px) { .page > .d57 { width: 20px; } }
+@supports (text-decoration-line: underline underline) { .page > .d58 { width: 20px; } }
+@supports (text-decoration-line: none underline) { .page > .d59 { width: 20px; } }
+@supports (list-style: none none) { .page > .d60 { width: 20px; } }
+@supports (list-style: none none none) { .page > .d61 { width: 20px; } }
+@supports (list-style: disc square) { .page > .d62 { width: 20px; } }
+@supports (list-style: none disc) { .page > .d63 { width: 20px; } }
+@supports (list-style: none none disc) { .page > .d64 { width: 20px; } }
+@supports (list-style: none disc inside) { .page > .d65 { width: 20px; } }
+@supports (white-space: nowrap) { .page > .d66 { width: 20px; } }
+@supports (white-space: nowrap nowrap) { .page > .d67 { width: 20px; } }
+@supports (white-space: normal nowrap) { .page > .d68 { width: 20px; } }
+@supports (white-space: collapse nowrap) { .page > .d69 { width: 20px; } }
+@supports (white-space: collapse preserve) { .page > .d70 { width: 20px; } }
+@supports (text-wrap: wrap balance) { .page > .d71 { width: 20px; } }
+@supports (text-wrap: wrap nowrap) { .page > .d72 { width: 20px; } }
+@supports (text-wrap: balance pretty) { .page > .d73 { width: 20px; } }
+@supports (font: italic bold 10px serif) { .page > .d74 { width: 20px; } }
+@supports (font: italic italic 10px serif) { .page > .d75 { width: 20px; } }
+@supports (font: bold 700 10px serif) { .page > .d76 { width: 20px; } }
+@supports (font: normal normal normal normal 10px serif) { .page > .d77 { width: 20px; } }
+@supports (font: normal normal normal normal normal 10px serif) { .page > .d78 { width: 20px; } }
+@supports (font: italic normal bold 10px serif) { .page > .d79 { width: 20px; } }
+@supports (font: small-caps small-caps 10px serif) { .page > .d80 { width: 20px; } }
+@supports (font: 10px 20px serif) { .page > .d81 { width: 20px; } }
+@supports (font-variant: small-caps tabular-nums) { .page > .d82 { width: 20px; } }
+@supports (font-variant: small-caps all-small-caps) { .page > .d83 { width: 20px; } }
+@supports (font-variant: normal small-caps) { .page > .d84 { width: 20px; } }
+@supports (font-variant: tabular-nums tabular-nums) { .page > .d85 { width: 20px; } }
+@supports (font-variant-numeric: lining-nums tabular-nums) { .page > .d86 { width: 20px; } }
+@supports (font-variant-numeric: lining-nums oldstyle-nums) { .page > .d87 { width: 20px; } }
+@supports (font-variant-numeric: normal lining-nums) { .page > .d88 { width: 20px; } }
+@supports (font-synthesis: weight style) { .page > .d89 { width: 20px; } }
+@supports (font-synthesis: weight weight) { .page > .d90 { width: 20px; } }
+@supports (font-synthesis: none weight) { .page > .d91 { width: 20px; } }
+@supports (color-scheme: light dark) { .page > .d92 { width: 20px; } }
+@supports (color-scheme: only light) { .page > .d93 { width: 20px; } }
+@supports (color-scheme: normal light) { .page > .d94 { width: 20px; } }
+@supports (-webkit-text-stroke: 1px red) { .page > .d95 { width: 20px; } }
+@supports (-webkit-text-stroke: 1px 2px) { .page > .d96 { width: 20px; } }
+@supports (-webkit-text-stroke: red blue) { .page > .d97 { width: 20px; } }
+---
+<div className="page">
+  <div className="d1" />
+  <div className="d2" />
+  <div className="d3" />
+  <div className="d4" />
+  <div className="d5" />
+  <div className="d6" />
+  <div className="d7" />
+  <div className="d8" />
+  <div className="d9" />
+  <div className="d10" />
+  <div className="d11" />
+  <div className="d12" />
+  <div className="d13" />
+  <div className="d14" />
+  <div className="d15" />
+  <div className="d16" />
+  <div className="d17" />
+  <div className="d18" />
+  <div className="d19" />
+  <div className="d20" />
+  <div className="d21" />
+  <div className="d22" />
+  <div className="d23" />
+  <div className="d24" />
+  <div className="d25" />
+  <div className="d26" />
+  <div className="d27" />
+  <div className="d28" />
+  <div className="d29" />
+  <div className="d30" />
+  <div className="d31" />
+  <div className="d32" />
+  <div className="d33" />
+  <div className="d34" />
+  <div className="d35" />
+  <div className="d36" />
+  <div className="d37" />
+  <div className="d38" />
+  <div className="d39" />
+  <div className="d40" />
+  <div className="d41" />
+  <div className="d42" />
+  <div className="d43" />
+  <div className="d44" />
+  <div className="d45" />
+  <div className="d46" />
+  <div className="d47" />
+  <div className="d48" />
+  <div className="d49" />
+  <div className="d50" />
+  <div className="d51" />
+  <div className="d52" />
+  <div className="d53" />
+  <div className="d54" />
+  <div className="d55" />
+  <div className="d56" />
+  <div className="d57" />
+  <div className="d58" />
+  <div className="d59" />
+  <div className="d60" />
+  <div className="d61" />
+  <div className="d62" />
+  <div className="d63" />
+  <div className="d64" />
+  <div className="d65" />
+  <div className="d66" />
+  <div className="d67" />
+  <div className="d68" />
+  <div className="d69" />
+  <div className="d70" />
+  <div className="d71" />
+  <div className="d72" />
+  <div className="d73" />
+  <div className="d74" />
+  <div className="d75" />
+  <div className="d76" />
+  <div className="d77" />
+  <div className="d78" />
+  <div className="d79" />
+  <div className="d80" />
+  <div className="d81" />
+  <div className="d82" />
+  <div className="d83" />
+  <div className="d84" />
+  <div className="d85" />
+  <div className="d86" />
+  <div className="d87" />
+  <div className="d88" />
+  <div className="d89" />
+  <div className="d90" />
+  <div className="d91" />
+  <div className="d92" />
+  <div className="d93" />
+  <div className="d94" />
+  <div className="d95" />
+  <div className="d96" />
+  <div className="d97" />
+</div>
+
+=== words-and-motion
+.page > div { width: 10px; height: 4px; }
+@supports (contain: layout paint) { .page > .d1 { width: 20px; } }
+@supports (contain: layout layout) { .page > .d2 { width: 20px; } }
+@supports (contain: strict layout) { .page > .d3 { width: 20px; } }
+@supports (contain: none layout) { .page > .d4 { width: 20px; } }
+@supports (container-type: size inline-size) { .page > .d5 { width: 20px; } }
+@supports (container-type: inline-size inline-size) { .page > .d6 { width: 20px; } }
+@supports (container: a b / size) { .page > .d7 { width: 20px; } }
+@supports (container: none a) { .page > .d8 { width: 20px; } }
+@supports (container: a /) { .page > .d9 { width: 20px; } }
+@supports (container: a / size / size) { .page > .d10 { width: 20px; } }
+@supports (container-name: none a) { .page > .d11 { width: 20px; } }
+@supports (container-name: a a) { .page > .d12 { width: 20px; } }
+@supports (paint-order: stroke fill) { .page > .d13 { width: 20px; } }
+@supports (paint-order: stroke stroke) { .page > .d14 { width: 20px; } }
+@supports (paint-order: normal stroke) { .page > .d15 { width: 20px; } }
+@supports (quotes: "a" "b") { .page > .d16 { width: 20px; } }
+@supports (quotes: "a" "b" none) { .page > .d17 { width: 20px; } }
+@supports (quotes: auto "a" "b") { .page > .d18 { width: 20px; } }
+@supports (content: "a" "b") { .page > .d19 { width: 20px; } }
+@supports (content: none "a") { .page > .d20 { width: 20px; } }
+@supports (content: "a" none) { .page > .d21 { width: 20px; } }
+@supports (content: "a" / "b") { .page > .d22 { width: 20px; } }
+@supports (content: "a" / "b" / "c") { .page > .d23 { width: 20px; } }
+@supports (content: counter(a, decimal)) { .page > .d24 { width: 20px; } }
+@supports (content: counter(a, decimal, decimal)) { .page > .d25 { width: 20px; } }
+@supports (content: counters(a, ".", decimal)) { .page > .d26 { width: 20px; } }
+@supports (content: counters(a, ".", decimal, decimal)) { .page > .d27 { width: 20px; } }
+@supports (counter-reset: a 1 b 2) { .page > .d28 { width: 20px; } }
+@supports (counter-reset: a 1 2) { .page > .d29 { width: 20px; } }
+@supports (counter-reset: none a) { .page > .d30 { width: 20px; } }
+@supports (counter-reset: a none) { .page > .d31 { width: 20px; } }
+@supports (counter-increment: a 1 2) { .page > .d32 { width: 20px; } }
+@supports (stroke-dasharray: 1 2, 3) { .page > .d33 { width: 20px; } }
+@supports (stroke-dasharray: none 1) { .page > .d34 { width: 20px; } }
+@supports (transition: opacity 1s 2s ease) { .page > .d35 { width: 20px; } }
+@supports (transition: opacity 1s 2s 3s) { .page > .d36 { width: 20px; } }
+@supports (transition: opacity 1s ease linear) { .page > .d37 { width: 20px; } }
+@supports (transition: opacity color 1s) { .page > .d38 { width: 20px; } }
+@supports (transition: none, opacity 1s) { .page > .d39 { width: 20px; } }
+@supports (transition: none 1s) { .page > .d40 { width: 20px; } }
+@supports (animation: a 1s 2s) { .page > .d41 { width: 20px; } }
+@supports (animation: a 1s 2s 3s) { .page > .d42 { width: 20px; } }
+@supports (animation: a b 1s) { .page > .d43 { width: 20px; } }
+@supports (animation: a 1s ease linear) { .page > .d44 { width: 20px; } }
+@supports (animation: a 1s 2 3) { .page > .d45 { width: 20px; } }
+@supports (animation: a 1s infinite 2) { .page > .d46 { width: 20px; } }
+@supports (animation: a 1s reverse alternate) { .page > .d47 { width: 20px; } }
+@supports (animation: a 1s both forwards) { .page > .d48 { width: 20px; } }
+@supports (animation: a 1s running paused) { .page > .d49 { width: 20px; } }
+@supports (animation: a 1s none) { .page > .d50 { width: 20px; } }
+@supports (animation: none 1s) { .page > .d51 { width: 20px; } }
+@supports (animation: none none 1s) { .page > .d52 { width: 20px; } }
+@supports (animation-timing-function: cubic-bezier(0, 0, 1, 1)) { .page > .d53 { width: 20px; } }
+@supports (animation-timing-function: cubic-bezier(0 0 1 1)) { .page > .d54 { width: 20px; } }
+@supports (animation-timing-function: steps(2, start, end)) { .page > .d55 { width: 20px; } }
+@supports (animation-timing-function: steps(2, middle)) { .page > .d56 { width: 20px; } }
+@supports (animation-timing-function: steps(1.5)) { .page > .d57 { width: 20px; } }
+@supports (animation-timing-function: linear(0, 1)) { .page > .d58 { width: 20px; } }
+@supports (animation-timing-function: linear(0, 0.5 10% 20%, 1)) { .page > .d59 { width: 20px; } }
+@supports (animation-timing-function: linear(0, 0.5 10% 20% 30%, 1)) { .page > .d60 { width: 20px; } }
+@supports (animation-timing-function: linear(0, 0.5 0.6, 1)) { .page > .d61 { width: 20px; } }
+@supports (border-spacing: 1px 2px) { .page > .d62 { width: 20px; } }
+@supports (border-spacing: 1px 2px 3px) { .page > .d63 { width: 20px; } }
+@supports (columns: 2 10px) { .page > .d64 { width: 20px; } }
+@supports (columns: 2 3) { .page > .d65 { width: 20px; } }
+@supports (grid-column: span 2 / 3) { .page > .d66 { width: 20px; } }
+@supports (overflow-x: hidden hidden) { .page > .d67 { width: 20px; } }
+@supports (flex-direction: row row) { .page > .d68 { width: 20px; } }
+---
+<div className="page">
+  <div className="d1" />
+  <div className="d2" />
+  <div className="d3" />
+  <div className="d4" />
+  <div className="d5" />
+  <div className="d6" />
+  <div className="d7" />
+  <div className="d8" />
+  <div className="d9" />
+  <div className="d10" />
+  <div className="d11" />
+  <div className="d12" />
+  <div className="d13" />
+  <div className="d14" />
+  <div className="d15" />
+  <div className="d16" />
+  <div className="d17" />
+  <div className="d18" />
+  <div className="d19" />
+  <div className="d20" />
+  <div className="d21" />
+  <div className="d22" />
+  <div className="d23" />
+  <div className="d24" />
+  <div className="d25" />
+  <div className="d26" />
+  <div className="d27" />
+  <div className="d28" />
+  <div className="d29" />
+  <div className="d30" />
+  <div className="d31" />
+  <div className="d32" />
+  <div className="d33" />
+  <div className="d34" />
+  <div className="d35" />
+  <div className="d36" />
+  <div className="d37" />
+  <div className="d38" />
+  <div className="d39" />
+  <div className="d40" />
+  <div className="d41" />
+  <div className="d42" />
+  <div className="d43" />
+  <div className="d44" />
+  <div className="d45" />
+  <div className="d46" />
+  <div className="d47" />
+  <div className="d48" />
+  <div className="d49" />
+  <div className="d50" />
+  <div className="d51" />
+  <div className="d52" />
+  <div className="d53" />
+  <div className="d54" />
+  <div className="d55" />
+  <div className="d56" />
+  <div className="d57" />
+  <div className="d58" />
+  <div className="d59" />
+  <div className="d60" />
+  <div className="d61" />
+  <div className="d62" />
+  <div className="d63" />
+  <div className="d64" />
+  <div className="d65" />
+  <div className="d66" />
+  <div className="d67" />
+  <div className="d68" />
+</div>
+
+=== values
+.page > div { width: 10px; height: 4px; }
+@supports (place-items: safe center) { .page > .d1 { width: 20px; } }
+@supports (place-items: first baseline) { .page > .d2 { width: 20px; } }
+@supports (place-items: safe center unsafe end) { .page > .d3 { width: 20px; } }
+@supports (place-items: center safe) { .page > .d4 { width: 20px; } }
+@supports (place-items: baseline center) { .page > .d5 { width: 20px; } }
+@supports (place-content: safe center) { .page > .d6 { width: 20px; } }
+@supports (place-content: center safe end) { .page > .d7 { width: 20px; } }
+@supports (place-content: first baseline) { .page > .d8 { width: 20px; } }
+@supports (place-self: safe end start) { .page > .d9 { width: 20px; } }
+@supports (place-self: safe baseline) { .page > .d10 { width: 20px; } }
+@supports (align-items: safe baseline) { .page > .d11 { width: 20px; } }
+@supports (justify-content: safe center) { .page > .d12 { width: 20px; } }
+@supports (justify-content: baseline) { .page > .d13 { width: 20px; } }
+@supports (place-items: legacy) { .page > .d14 { width: 20px; } }
+@supports (place-items: normal legacy) { .page > .d15 { width: 20px; } }
+@supports (flex: 1 1 min-content) { .page > .d16 { width: 20px; } }
+@supports (flex: 1 max-content) { .page > .d17 { width: 20px; } }
+@supports (flex: fit-content) { .page > .d18 { width: 20px; } }
+@supports (flex: 1 1 stretch) { .page > .d19 { width: 20px; } }
+@supports (flex: content) { .page > .d20 { width: 20px; } }
+@supports (flex: auto 2) { .page > .d21 { width: 20px; } }
+@supports (flex: none 1) { .page > .d22 { width: 20px; } }
+@supports (flex: 1 auto 1) { .page > .d23 { width: 20px; } }
+@supports (font: 0 serif) { .page > .d24 { width: 20px; } }
+@supports (font: 0/0 serif) { .page > .d25 { width: 20px; } }
+@supports (font: 400 0 serif) { .page > .d26 { width: 20px; } }
+@supports (font: 1 serif) { .page > .d27 { width: 20px; } }
+@supports (font: 12px/1.5 serif) { .page > .d28 { width: 20px; } }
+@supports (font: 12px) { .page > .d29 { width: 20px; } }
+@supports (font: serif) { .page > .d30 { width: 20px; } }
+@supports (font-size: smaller) { .page > .d31 { width: 20px; } }
+@supports (contain-intrinsic-size: auto 10px 20px) { .page > .d32 { width: 20px; } }
+@supports (contain-intrinsic-size: 10px auto 20px) { .page > .d33 { width: 20px; } }
+@supports (contain-intrinsic-size: auto 10px auto 20px) { .page > .d34 { width: 20px; } }
+@supports (contain-intrinsic-size: auto 10px) { .page > .d35 { width: 20px; } }
+@supports (contain-intrinsic-size: 10px auto) { .page > .d36 { width: 20px; } }
+@supports (contain-intrinsic-size: auto auto 10px) { .page > .d37 { width: 20px; } }
+@supports (contain-intrinsic-size: 10px 20px 30px) { .page > .d38 { width: 20px; } }
+@supports (contain-intrinsic-size: auto none) { .page > .d39 { width: 20px; } }
+@supports (contain-intrinsic-size: none auto 10px) { .page > .d40 { width: 20px; } }
+@supports (contain-intrinsic-size: 10%) { .page > .d41 { width: 20px; } }
+@supports (container: a / scroll-state) { .page > .d42 { width: 20px; } }
+@supports (container: a / size scroll-state) { .page > .d43 { width: 20px; } }
+@supports (container-type: scroll-state inline-size) { .page > .d44 { width: 20px; } }
+@supports (container-type: normal scroll-state) { .page > .d45 { width: 20px; } }
+@supports (animation-timing-function: steps(2, jump-none)) { .page > .d46 { width: 20px; } }
+@supports (animation-timing-function: steps(1, jump-none)) { .page > .d47 { width: 20px; } }
+@supports (animation-timing-function: steps(2, jump-both)) { .page > .d48 { width: 20px; } }
+@supports (animation-timing-function: steps(2, jump-start)) { .page > .d49 { width: 20px; } }
+@supports (animation-timing-function: steps(2, jump-end)) { .page > .d50 { width: 20px; } }
+@supports (animation-timing-function: steps(0)) { .page > .d51 { width: 20px; } }
+@supports (animation-timing-function: linear(0 20% 10%, 1)) { .page > .d52 { width: 20px; } }
+@supports (animation-timing-function: linear(10% 0 20%, 1)) { .page > .d53 { width: 20px; } }
+@supports (animation-timing-function: linear(10% 20%, 1)) { .page > .d54 { width: 20px; } }
+@supports (animation-timing-function: linear(0)) { .page > .d55 { width: 20px; } }
+@supports (animation-timing-function: linear()) { .page > .d56 { width: 20px; } }
+@supports (grid-template-areas: none) { .page > .d57 { width: 20px; } }
+@supports (grid-template-areas: "a b" "a") { .page > .d58 { width: 20px; } }
+@supports (grid-template-areas: "a b" "b a") { .page > .d59 { width: 20px; } }
+@supports (background-image: url( "a.png" )) { .page > .d60 { width: 20px; } }
+@supports (background-image: url("a.png" )) { .page > .d61 { width: 20px; } }
+@supports (background-image: url( a.png )) { .page > .d62 { width: 20px; } }
+@supports (background-image: url("a.png" "b.png")) { .page > .d63 { width: 20px; } }
+@supports (background-image: url(a.png b.png)) { .page > .d64 { width: 20px; } }
+@supports (background-image: url()) { .page > .d65 { width: 20px; } }
+@supports (place-items: left) { .page > .d66 { width: 20px; } }
+@supports (place-items: legacy center) { .page > .d67 { width: 20px; } }
+@supports (justify-items: legacy start) { .page > .d68 { width: 20px; } }
+@supports (align-self: unsafe end) { .page > .d69 { width: 20px; } }
+@supports (align-self: center center) { .page > .d70 { width: 20px; } }
+@supports (align-self: safe stretch) { .page > .d71 { width: 20px; } }
+@supports (justify-content: safe space-between) { .page > .d72 { width: 20px; } }
+@supports (justify-content: unsafe left) { .page > .d73 { width: 20px; } }
+@supports (justify-self: safe) { .page > .d74 { width: 20px; } }
+@supports (align-content: first baseline) { .page > .d75 { width: 20px; } }
+---
+<div className="page">
+  <div className="d1" />
+  <div className="d2" />
+  <div className="d3" />
+  <div className="d4" />
+  <div className="d5" />
+  <div className="d6" />
+  <div className="d7" />
+  <div className="d8" />
+  <div className="d9" />
+  <div className="d10" />
+  <div className="d11" />
+  <div className="d12" />
+  <div className="d13" />
+  <div className="d14" />
+  <div className="d15" />
+  <div className="d16" />
+  <div className="d17" />
+  <div className="d18" />
+  <div className="d19" />
+  <div className="d20" />
+  <div className="d21" />
+  <div className="d22" />
+  <div className="d23" />
+  <div className="d24" />
+  <div className="d25" />
+  <div className="d26" />
+  <div className="d27" />
+  <div className="d28" />
+  <div className="d29" />
+  <div className="d30" />
+  <div className="d31" />
+  <div className="d32" />
+  <div className="d33" />
+  <div className="d34" />
+  <div className="d35" />
+  <div className="d36" />
+  <div className="d37" />
+  <div className="d38" />
+  <div className="d39" />
+  <div className="d40" />
+  <div className="d41" />
+  <div className="d42" />
+  <div className="d43" />
+  <div className="d44" />
+  <div className="d45" />
+  <div className="d46" />
+  <div className="d47" />
+  <div className="d48" />
+  <div className="d49" />
+  <div className="d50" />
+  <div className="d51" />
+  <div className="d52" />
+  <div className="d53" />
+  <div className="d54" />
+  <div className="d55" />
+  <div className="d56" />
+  <div className="d57" />
+  <div className="d58" />
+  <div className="d59" />
+  <div className="d60" />
+  <div className="d61" />
+  <div className="d62" />
+  <div className="d63" />
+  <div className="d64" />
+  <div className="d65" />
+  <div className="d66" />
+  <div className="d67" />
+  <div className="d68" />
+  <div className="d69" />
+  <div className="d70" />
+  <div className="d71" />
+  <div className="d72" />
+  <div className="d73" />
+  <div className="d74" />
+  <div className="d75" />
+</div>
+
+=== colours
+.page > div { width: 10px; height: 4px; }
+@supports (color: rgb(1 2 3)) { .page > .d1 { width: 20px; } }
+@supports (color: rgb(1, 2, 3)) { .page > .d2 { width: 20px; } }
+@supports (color: rgb(1, 2 3)) { .page > .d3 { width: 20px; } }
+@supports (color: rgb(1 2, 3)) { .page > .d4 { width: 20px; } }
+@supports (color: rgb(1, 2, 3, .5)) { .page > .d5 { width: 20px; } }
+@supports (color: rgb(1, 2, 3 / .5)) { .page > .d6 { width: 20px; } }
+@supports (color: rgb(1 2 3 / .5)) { .page > .d7 { width: 20px; } }
+@supports (color: rgb(1 2 3 .5)) { .page > .d8 { width: 20px; } }
+@supports (color: rgb(1 2 3 /)) { .page > .d9 { width: 20px; } }
+@supports (color: rgb(1 2 / 3)) { .page > .d10 { width: 20px; } }
+@supports (color: rgb(1 / 2 3 4)) { .page > .d11 { width: 20px; } }
+@supports (color: rgb(1 2 3 / 4 / 5)) { .page > .d12 { width: 20px; } }
+@supports (color: rgb(1 2 3 / 50%)) { .page > .d13 { width: 20px; } }
+@supports (color: rgb(1 2 3 / none)) { .page > .d14 { width: 20px; } }
+@supports (color: rgb(none 2 3)) { .page > .d15 { width: 20px; } }
+@supports (color: rgb(none, 2, 3)) { .page > .d16 { width: 20px; } }
+@supports (color: rgb(1, 2, 3, none)) { .page > .d17 { width: 20px; } }
+@supports (color: rgb(10%, 20%, 30%)) { .page > .d18 { width: 20px; } }
+@supports (color: rgb(10%, 20, 30%)) { .page > .d19 { width: 20px; } }
+@supports (color: rgb(10% 20 30%)) { .page > .d20 { width: 20px; } }
+@supports (color: rgb(1, 2, 3,)) { .page > .d21 { width: 20px; } }
+@supports (color: rgb(, 1, 2, 3)) { .page > .d22 { width: 20px; } }
+@supports (color: rgb(1 2)) { .page > .d23 { width: 20px; } }
+@supports (color: rgb(1px 2 3)) { .page > .d24 { width: 20px; } }
+@supports (color: rgb(1deg 2 3)) { .page > .d25 { width: 20px; } }
+@supports (color: rgb(1 2 3deg)) { .page > .d26 { width: 20px; } }
+@supports (color: rgb(calc(1 + 2) 2 3)) { .page > .d27 { width: 20px; } }
+@supports (color: rgba(1 2 3)) { .page > .d28 { width: 20px; } }
+@supports (color: rgba(1, 2, 3)) { .page > .d29 { width: 20px; } }
+@supports (color: hsl(120 50% 50%)) { .page > .d30 { width: 20px; } }
+@supports (color: hsl(120, 50%, 50%)) { .page > .d31 { width: 20px; } }
+@supports (color: hsl(120deg, 50%, 50%, .5)) { .page > .d32 { width: 20px; } }
+@supports (color: hsl(120, 50, 50)) { .page > .d33 { width: 20px; } }
+@supports (color: hsl(120 50 50)) { .page > .d34 { width: 20px; } }
+@supports (color: hsl(120%, 50%, 50%)) { .page > .d35 { width: 20px; } }
+@supports (color: hsl(120% 50% 50%)) { .page > .d36 { width: 20px; } }
+@supports (color: hsl(120 50deg 50%)) { .page > .d37 { width: 20px; } }
+@supports (color: hsl(none 50% 50%)) { .page > .d38 { width: 20px; } }
+@supports (color: hsl(none, 50%, 50%)) { .page > .d39 { width: 20px; } }
+@supports (color: hsl(.5turn 50% 50% / 20%)) { .page > .d40 { width: 20px; } }
+@supports (color: hsl(120 50%, 50%)) { .page > .d41 { width: 20px; } }
+@supports (color: hwb(120 10% 20%)) { .page > .d42 { width: 20px; } }
+@supports (color: hwb(120, 10%, 20%)) { .page > .d43 { width: 20px; } }
+@supports (color: hwb(120 10% 20% / .5)) { .page > .d44 { width: 20px; } }
+@supports (color: hwb(120 10 20)) { .page > .d45 { width: 20px; } }
+@supports (color: lab(50% 20 30)) { .page > .d46 { width: 20px; } }
+@supports (color: lab(50, 20, 30)) { .page > .d47 { width: 20px; } }
+@supports (color: lab(50 20% 30%)) { .page > .d48 { width: 20px; } }
+@supports (color: lab(50 20 30deg)) { .page > .d49 { width: 20px; } }
+@supports (color: lch(50% 20 30deg)) { .page > .d50 { width: 20px; } }
+@supports (color: lch(50% 20 30%)) { .page > .d51 { width: 20px; } }
+@supports (color: lch(50% 20deg 30)) { .page > .d52 { width: 20px; } }
+@supports (color: oklab(.5 .1 .1)) { .page > .d53 { width: 20px; } }
+@supports (color: oklab(.5 .1 .1 / .5)) { .page > .d54 { width: 20px; } }
+@supports (color: oklab(.5 .1 .1 .5)) { .page > .d55 { width: 20px; } }
+@supports (color: oklch(.5 .1 120)) { .page > .d56 { width: 20px; } }
+@supports (color: oklch(50% 10% 120deg / 50%)) { .page > .d57 { width: 20px; } }
+@supports (color: oklch(.5, .1, 120)) { .page > .d58 { width: 20px; } }
+@supports (color: oklch(.5 .1 120%)) { .page > .d59 { width: 20px; } }
+@supports (color: color(srgb 1 0 0)) { .page > .d60 { width: 20px; } }
+@supports (color: color(srgb 1 0)) { .page > .d61 { width: 20px; } }
+@supports (color: color(srgb 1)) { .page > .d62 { width: 20px; } }
+@supports (color: color(srgb)) { .page > .d63 { width: 20px; } }
+@supports (color: color(srgb 1, 0, 0)) { .page > .d64 { width: 20px; } }
+@supports (color: color(srgb 100% 0 0 / .5)) { .page > .d65 { width: 20px; } }
+@supports (color: color(srgb 1 0 0 0)) { .page > .d66 { width: 20px; } }
+@supports (color: color(srgb 1deg 0 0)) { .page > .d67 { width: 20px; } }
+@supports (color: color(srgb none 0 0)) { .page > .d68 { width: 20px; } }
+@supports (color: color(xyz 1 0 0)) { .page > .d69 { width: 20px; } }
+@supports (color: color(display-p3 1 0 0)) { .page > .d70 { width: 20px; } }
+@supports (color: color(1 0 0)) { .page > .d71 { width: 20px; } }
+@supports (color: color(nonsense 1 0 0)) { .page > .d72 { width: 20px; } }
+@supports (color: rgb(from red r g b)) { .page > .d73 { width: 20px; } }
+@supports (color: rgb(from red r g b / alpha)) { .page > .d74 { width: 20px; } }
+@supports (color: rgb(from red r g b / .5)) { .page > .d75 { width: 20px; } }
+@supports (color: rgb(from red r g b alpha)) { .page > .d76 { width: 20px; } }
+@supports (color: rgb(from red r, g, b)) { .page > .d77 { width: 20px; } }
+@supports (color: rgb(from red r g)) { .page > .d78 { width: 20px; } }
+@supports (color: rgb(from red b g r)) { .page > .d79 { width: 20px; } }
+@supports (color: rgb(from red h g r)) { .page > .d80 { width: 20px; } }
+@supports (color: rgb(from red calc(r / 2) g b)) { .page > .d81 { width: 20px; } }
+@supports (color: hsl(from red h s l)) { .page > .d82 { width: 20px; } }
+@supports (color: hsl(from red h s calc(l + 10))) { .page > .d83 { width: 20px; } }
+@supports (color: hsl(from red h s calc(l + 10%))) { .page > .d84 { width: 20px; } }
+@supports (color: rgb(from red)) { .page > .d85 { width: 20px; } }
+@supports (color: rgb(from)) { .page > .d86 { width: 20px; } }
+@supports (color: #12) { .page > .d87 { width: 20px; } }
+@supports (color: #123) { .page > .d88 { width: 20px; } }
+@supports (color: #1234) { .page > .d89 { width: 20px; } }
+@supports (color: #12345) { .page > .d90 { width: 20px; } }
+@supports (color: #123456) { .page > .d91 { width: 20px; } }
+@supports (color: #12345678) { .page > .d92 { width: 20px; } }
+@supports (color: #ggg) { .page > .d93 { width: 20px; } }
+@supports (color: color-mix(in srgb, red, blue)) { .page > .d94 { width: 20px; } }
+@supports (color: color-mix(in srgb, red 20%, blue)) { .page > .d95 { width: 20px; } }
+@supports (color: color-mix(in srgb, 20% red, blue)) { .page > .d96 { width: 20px; } }
+@supports (color: color-mix(in srgb, red 20% 30%, blue)) { .page > .d97 { width: 20px; } }
+@supports (color: color-mix(in srgb, 20% red 30%, blue)) { .page > .d98 { width: 20px; } }
+@supports (color: color-mix(in srgb, red blue, blue)) { .page > .d99 { width: 20px; } }
+@supports (color: color-mix(in srgb, red 120%, blue)) { .page > .d100 { width: 20px; } }
+@supports (color: color-mix(in srgb, red -10%, blue)) { .page > .d101 { width: 20px; } }
+@supports (color: color-mix(in srgb, red 0%, blue 0%)) { .page > .d102 { width: 20px; } }
+@supports (color: color-mix(in srgb, red 0%, blue)) { .page > .d103 { width: 20px; } }
+@supports (color: color-mix(in srgb, red 20px, blue)) { .page > .d104 { width: 20px; } }
+@supports (color: color-mix(in srgb, red .2, blue)) { .page > .d105 { width: 20px; } }
+@supports (color: color-mix(in srgb, red)) { .page > .d106 { width: 20px; } }
+@supports (color: color-mix(in srgb red, blue)) { .page > .d107 { width: 20px; } }
+@supports (color: color-mix(in srgb, , blue)) { .page > .d108 { width: 20px; } }
+@supports (color: color-mix(in lch longer hue, red, blue)) { .page > .d109 { width: 20px; } }
+@supports (color: color-mix(in lch longer, red, blue)) { .page > .d110 { width: 20px; } }
+@supports (color: color-mix(in srgb longer hue, red, blue)) { .page > .d111 { width: 20px; } }
+@supports (color: color-mix(in lch hue longer, red, blue)) { .page > .d112 { width: 20px; } }
+@supports (color: color-mix(in nonsense, red, blue)) { .page > .d113 { width: 20px; } }
+@supports (color: color-mix(in xyz-d50, red, blue)) { .page > .d114 { width: 20px; } }
+@supports (color: light-dark(red, blue)) { .page > .d115 { width: 20px; } }
+@supports (color: light-dark(red)) { .page > .d116 { width: 20px; } }
+@supports (color: light-dark(red, blue, green)) { .page > .d117 { width: 20px; } }
+@supports (color: light-dark(red blue)) { .page > .d118 { width: 20px; } }
+@supports (color: light-dark(red, 1px)) { .page > .d119 { width: 20px; } }
+@supports (color: contrast-color(red)) { .page > .d120 { width: 20px; } }
+@supports (color: contrast-color(red, blue)) { .page > .d121 { width: 20px; } }
+@supports (color: contrast-color()) { .page > .d122 { width: 20px; } }
+---
+<div className="page">
+  <div className="d1" />
+  <div className="d2" />
+  <div className="d3" />
+  <div className="d4" />
+  <div className="d5" />
+  <div className="d6" />
+  <div className="d7" />
+  <div className="d8" />
+  <div className="d9" />
+  <div className="d10" />
+  <div className="d11" />
+  <div className="d12" />
+  <div className="d13" />
+  <div className="d14" />
+  <div className="d15" />
+  <div className="d16" />
+  <div className="d17" />
+  <div className="d18" />
+  <div className="d19" />
+  <div className="d20" />
+  <div className="d21" />
+  <div className="d22" />
+  <div className="d23" />
+  <div className="d24" />
+  <div className="d25" />
+  <div className="d26" />
+  <div className="d27" />
+  <div className="d28" />
+  <div className="d29" />
+  <div className="d30" />
+  <div className="d31" />
+  <div className="d32" />
+  <div className="d33" />
+  <div className="d34" />
+  <div className="d35" />
+  <div className="d36" />
+  <div className="d37" />
+  <div className="d38" />
+  <div className="d39" />
+  <div className="d40" />
+  <div className="d41" />
+  <div className="d42" />
+  <div className="d43" />
+  <div className="d44" />
+  <div className="d45" />
+  <div className="d46" />
+  <div className="d47" />
+  <div className="d48" />
+  <div className="d49" />
+  <div className="d50" />
+  <div className="d51" />
+  <div className="d52" />
+  <div className="d53" />
+  <div className="d54" />
+  <div className="d55" />
+  <div className="d56" />
+  <div className="d57" />
+  <div className="d58" />
+  <div className="d59" />
+  <div className="d60" />
+  <div className="d61" />
+  <div className="d62" />
+  <div className="d63" />
+  <div className="d64" />
+  <div className="d65" />
+  <div className="d66" />
+  <div className="d67" />
+  <div className="d68" />
+  <div className="d69" />
+  <div className="d70" />
+  <div className="d71" />
+  <div className="d72" />
+  <div className="d73" />
+  <div className="d74" />
+  <div className="d75" />
+  <div className="d76" />
+  <div className="d77" />
+  <div className="d78" />
+  <div className="d79" />
+  <div className="d80" />
+  <div className="d81" />
+  <div className="d82" />
+  <div className="d83" />
+  <div className="d84" />
+  <div className="d85" />
+  <div className="d86" />
+  <div className="d87" />
+  <div className="d88" />
+  <div className="d89" />
+  <div className="d90" />
+  <div className="d91" />
+  <div className="d92" />
+  <div className="d93" />
+  <div className="d94" />
+  <div className="d95" />
+  <div className="d96" />
+  <div className="d97" />
+  <div className="d98" />
+  <div className="d99" />
+  <div className="d100" />
+  <div className="d101" />
+  <div className="d102" />
+  <div className="d103" />
+  <div className="d104" />
+  <div className="d105" />
+  <div className="d106" />
+  <div className="d107" />
+  <div className="d108" />
+  <div className="d109" />
+  <div className="d110" />
+  <div className="d111" />
+  <div className="d112" />
+  <div className="d113" />
+  <div className="d114" />
+  <div className="d115" />
+  <div className="d116" />
+  <div className="d117" />
+  <div className="d118" />
+  <div className="d119" />
+  <div className="d120" />
+  <div className="d121" />
+  <div className="d122" />
+</div>
+
+=== math
+.page > div { width: 10px; height: 4px; }
+@supports (width: calc(1px + 2px)) { .page > .d1 { width: 20px; } }
+@supports (width: calc(1px + 2)) { .page > .d2 { width: 20px; } }
+@supports (width: calc(1px+2px)) { .page > .d3 { width: 20px; } }
+@supports (width: calc(1px +2px)) { .page > .d4 { width: 20px; } }
+@supports (width: calc(1px * 2)) { .page > .d5 { width: 20px; } }
+@supports (width: calc(1px * 2px)) { .page > .d6 { width: 20px; } }
+@supports (width: calc(2 / 1px)) { .page > .d7 { width: 20px; } }
+@supports (width: calc(1px / 2px * 1px)) { .page > .d8 { width: 20px; } }
+@supports (width: calc(1px / 1em * 1px)) { .page > .d9 { width: 20px; } }
+@supports (width: calc(10% / 5% * 1px)) { .page > .d10 { width: 20px; } }
+@supports (width: calc(1px / 0)) { .page > .d11 { width: 20px; } }
+@supports (width: calc()) { .page > .d12 { width: 20px; } }
+@supports (width: calc(1px,2px)) { .page > .d13 { width: 20px; } }
+@supports (width: calc((1px + 2px) * 3)) { .page > .d14 { width: 20px; } }
+@supports (width: calc(1px + (2px))) { .page > .d15 { width: 20px; } }
+@supports (width: min(1px)) { .page > .d16 { width: 20px; } }
+@supports (width: min(1px, 2px, 50%)) { .page > .d17 { width: 20px; } }
+@supports (width: min()) { .page > .d18 { width: 20px; } }
+@supports (width: min(1px, 2)) { .page > .d19 { width: 20px; } }
+@supports (width: min(1px 2px)) { .page > .d20 { width: 20px; } }
+@supports (width: max(1px, 1s)) { .page > .d21 { width: 20px; } }
+@supports (width: clamp(1px, 2px, 3px)) { .page > .d22 { width: 20px; } }
+@supports (width: clamp(1px, 2px)) { .page > .d23 { width: 20px; } }
+@supports (width: clamp(1px, 2px, 3px, 4px)) { .page > .d24 { width: 20px; } }
+@supports (width: clamp(none, 2px, 3px)) { .page > .d25 { width: 20px; } }
+@supports (width: clamp(1px, none, 3px)) { .page > .d26 { width: 20px; } }
+@supports (width: clamp(1px, 50%, none)) { .page > .d27 { width: 20px; } }
+@supports (width: round(3px, 2px)) { .page > .d28 { width: 20px; } }
+@supports (width: round(3px)) { .page > .d29 { width: 20px; } }
+@supports (width: round(3px, 2)) { .page > .d30 { width: 20px; } }
+@supports (width: round(up, 3px, 2px)) { .page > .d31 { width: 20px; } }
+@supports (width: round(up, 3px)) { .page > .d32 { width: 20px; } }
+@supports (width: round(3px, 2px, 1px)) { .page > .d33 { width: 20px; } }
+@supports (width: round(up, down, 3px, 2px)) { .page > .d34 { width: 20px; } }
+@supports (width: round(sideways, 3px, 2px)) { .page > .d35 { width: 20px; } }
+@supports (width: calc(round(3.4) * 1px)) { .page > .d36 { width: 20px; } }
+@supports (width: mod(5px, 3px)) { .page > .d37 { width: 20px; } }
+@supports (width: mod(5px)) { .page > .d38 { width: 20px; } }
+@supports (width: mod(5px, 3)) { .page > .d39 { width: 20px; } }
+@supports (width: mod(5px, 3px, 1px)) { .page > .d40 { width: 20px; } }
+@supports (width: rem(5px, 3px)) { .page > .d41 { width: 20px; } }
+@supports (width: rem(5px)) { .page > .d42 { width: 20px; } }
+@supports (width: abs(-5px)) { .page > .d43 { width: 20px; } }
+@supports (width: abs(-5px, 1px)) { .page > .d44 { width: 20px; } }
+@supports (width: abs()) { .page > .d45 { width: 20px; } }
+@supports (width: calc(sign(5px) * 1px)) { .page > .d46 { width: 20px; } }
+@supports (width: calc(sign(5px, 1px) * 1px)) { .page > .d47 { width: 20px; } }
+@supports (width: sign(5px)) { .page > .d48 { width: 20px; } }
+@supports (width: calc(sin(1) * 1px)) { .page > .d49 { width: 20px; } }
+@supports (width: calc(sin(45deg) * 1px)) { .page > .d50 { width: 20px; } }
+@supports (width: calc(sin(1px) * 1px)) { .page > .d51 { width: 20px; } }
+@supports (width: calc(sin(1, 2) * 1px)) { .page > .d52 { width: 20px; } }
+@supports (width: calc(sin(10%) * 1px)) { .page > .d53 { width: 20px; } }
+@supports (width: calc(cos(1s) * 1px)) { .page > .d54 { width: 20px; } }
+@supports (width: calc(tan(1) * 1px)) { .page > .d55 { width: 20px; } }
+@supports (width: calc(sin(asin(.5)) * 1px)) { .page > .d56 { width: 20px; } }
+@supports (width: calc(sin(asin(1px)) * 1px)) { .page > .d57 { width: 20px; } }
+@supports (width: calc(sin(asin(45deg)) * 1px)) { .page > .d58 { width: 20px; } }
+@supports (width: calc(sin(atan(1, 2)) * 1px)) { .page > .d59 { width: 20px; } }
+@supports (width: calc(sin(acos(.5)) * 1px)) { .page > .d60 { width: 20px; } }
+@supports (width: calc(sin(atan2(1px, 2px)) * 1px)) { .page > .d61 { width: 20px; } }
+@supports (width: calc(sin(atan2(1px, 2)) * 1px)) { .page > .d62 { width: 20px; } }
+@supports (width: calc(sin(atan2(1)) * 1px)) { .page > .d63 { width: 20px; } }
+@supports (width: calc(sin(atan2(1, 2, 3)) * 1px)) { .page > .d64 { width: 20px; } }
+@supports (width: calc(sqrt(4) * 1px)) { .page > .d65 { width: 20px; } }
+@supports (width: sqrt(4px)) { .page > .d66 { width: 20px; } }
+@supports (width: calc(sqrt(4, 2) * 1px)) { .page > .d67 { width: 20px; } }
+@supports (width: calc(pow(2, 3) * 1px)) { .page > .d68 { width: 20px; } }
+@supports (width: pow(2px, 3)) { .page > .d69 { width: 20px; } }
+@supports (width: calc(pow(2) * 1px)) { .page > .d70 { width: 20px; } }
+@supports (width: calc(pow(2, 3, 4) * 1px)) { .page > .d71 { width: 20px; } }
+@supports (width: hypot(3px, 4px)) { .page > .d72 { width: 20px; } }
+@supports (width: hypot(3px)) { .page > .d73 { width: 20px; } }
+@supports (width: hypot(3px, 4)) { .page > .d74 { width: 20px; } }
+@supports (width: hypot()) { .page > .d75 { width: 20px; } }
+@supports (width: calc(hypot(3, 4) * 1px)) { .page > .d76 { width: 20px; } }
+@supports (width: calc(log(8, 2) * 1px)) { .page > .d77 { width: 20px; } }
+@supports (width: calc(log(8) * 1px)) { .page > .d78 { width: 20px; } }
+@supports (width: calc(log(8, 2, 1) * 1px)) { .page > .d79 { width: 20px; } }
+@supports (width: log(8px)) { .page > .d80 { width: 20px; } }
+@supports (width: calc(exp(1) * 1px)) { .page > .d81 { width: 20px; } }
+@supports (width: exp(1px)) { .page > .d82 { width: 20px; } }
+@supports (width: calc(exp(1, 2) * 1px)) { .page > .d83 { width: 20px; } }
+@supports (width: calc(progress(5px, 0px, 10px) * 1px)) { .page > .d84 { width: 20px; } }
+@supports (width: calc(progress(5px, 0px) * 1px)) { .page > .d85 { width: 20px; } }
+@supports (width: calc(progress(5px, 0, 10px) * 1px)) { .page > .d86 { width: 20px; } }
+@supports (width: calc(pi * 1px)) { .page > .d87 { width: 20px; } }
+@supports (width: calc(e * 1px)) { .page > .d88 { width: 20px; } }
+@supports (width: calc(infinity * 1px)) { .page > .d89 { width: 20px; } }
+@supports (width: calc(NaN * 1px)) { .page > .d90 { width: 20px; } }
+@supports (width: calc(nonsense * 1px)) { .page > .d91 { width: 20px; } }
+@supports (width: calc(1px - -2px)) { .page > .d92 { width: 20px; } }
+@supports (width: calc(1px * -1)) { .page > .d93 { width: 20px; } }
+@supports (width: calc(-1px)) { .page > .d94 { width: 20px; } }
+@supports (width: calc(1px * (1 + 1))) { .page > .d95 { width: 20px; } }
+@supports (width: calc(1px * 1 +)) { .page > .d96 { width: 20px; } }
+@supports (width: calc(* 1px)) { .page > .d97 { width: 20px; } }
+@supports (width: calc(1px 2px)) { .page > .d98 { width: 20px; } }
+@supports (width: abs(50%)) { .page > .d99 { width: 20px; } }
+@supports (width: mod(50%, 20%)) { .page > .d100 { width: 20px; } }
+@supports (width: calc(sign(50%) * 1px)) { .page > .d101 { width: 20px; } }
+@supports (width: calc(progress(50%, 0px, 10px) * 1px)) { .page > .d102 { width: 20px; } }
+@supports (width: round(50%, 20%)) { .page > .d103 { width: 20px; } }
+@supports (rotate: calc(1deg + 1rad)) { .page > .d104 { width: 20px; } }
+@supports (rotate: calc(1deg + 1)) { .page > .d105 { width: 20px; } }
+@supports (rotate: max(1deg, 1turn)) { .page > .d106 { width: 20px; } }
+@supports (rotate: atan2(1, 1)) { .page > .d107 { width: 20px; } }
+@supports (rotate: calc(1deg / 2deg)) { .page > .d108 { width: 20px; } }
+@supports (opacity: calc(1px / 2px)) { .page > .d109 { width: 20px; } }
+@supports (opacity: calc(50%)) { .page > .d110 { width: 20px; } }
+@supports (opacity: calc(50% + .1)) { .page > .d111 { width: 20px; } }
+@supports (opacity: min(1, 50%)) { .page > .d112 { width: 20px; } }
+@supports (opacity: sin(1)) { .page > .d113 { width: 20px; } }
+@supports (transition-duration: calc(1s + 20ms)) { .page > .d114 { width: 20px; } }
+@supports (transition-duration: calc(1s + 1)) { .page > .d115 { width: 20px; } }
+@supports (transition-duration: max(1s, 20ms)) { .page > .d116 { width: 20px; } }
+---
+<div className="page">
+  <div className="d1" />
+  <div className="d2" />
+  <div className="d3" />
+  <div className="d4" />
+  <div className="d5" />
+  <div className="d6" />
+  <div className="d7" />
+  <div className="d8" />
+  <div className="d9" />
+  <div className="d10" />
+  <div className="d11" />
+  <div className="d12" />
+  <div className="d13" />
+  <div className="d14" />
+  <div className="d15" />
+  <div className="d16" />
+  <div className="d17" />
+  <div className="d18" />
+  <div className="d19" />
+  <div className="d20" />
+  <div className="d21" />
+  <div className="d22" />
+  <div className="d23" />
+  <div className="d24" />
+  <div className="d25" />
+  <div className="d26" />
+  <div className="d27" />
+  <div className="d28" />
+  <div className="d29" />
+  <div className="d30" />
+  <div className="d31" />
+  <div className="d32" />
+  <div className="d33" />
+  <div className="d34" />
+  <div className="d35" />
+  <div className="d36" />
+  <div className="d37" />
+  <div className="d38" />
+  <div className="d39" />
+  <div className="d40" />
+  <div className="d41" />
+  <div className="d42" />
+  <div className="d43" />
+  <div className="d44" />
+  <div className="d45" />
+  <div className="d46" />
+  <div className="d47" />
+  <div className="d48" />
+  <div className="d49" />
+  <div className="d50" />
+  <div className="d51" />
+  <div className="d52" />
+  <div className="d53" />
+  <div className="d54" />
+  <div className="d55" />
+  <div className="d56" />
+  <div className="d57" />
+  <div className="d58" />
+  <div className="d59" />
+  <div className="d60" />
+  <div className="d61" />
+  <div className="d62" />
+  <div className="d63" />
+  <div className="d64" />
+  <div className="d65" />
+  <div className="d66" />
+  <div className="d67" />
+  <div className="d68" />
+  <div className="d69" />
+  <div className="d70" />
+  <div className="d71" />
+  <div className="d72" />
+  <div className="d73" />
+  <div className="d74" />
+  <div className="d75" />
+  <div className="d76" />
+  <div className="d77" />
+  <div className="d78" />
+  <div className="d79" />
+  <div className="d80" />
+  <div className="d81" />
+  <div className="d82" />
+  <div className="d83" />
+  <div className="d84" />
+  <div className="d85" />
+  <div className="d86" />
+  <div className="d87" />
+  <div className="d88" />
+  <div className="d89" />
+  <div className="d90" />
+  <div className="d91" />
+  <div className="d92" />
+  <div className="d93" />
+  <div className="d94" />
+  <div className="d95" />
+  <div className="d96" />
+  <div className="d97" />
+  <div className="d98" />
+  <div className="d99" />
+  <div className="d100" />
+  <div className="d101" />
+  <div className="d102" />
+  <div className="d103" />
+  <div className="d104" />
+  <div className="d105" />
+  <div className="d106" />
+  <div className="d107" />
+  <div className="d108" />
+  <div className="d109" />
+  <div className="d110" />
+  <div className="d111" />
+  <div className="d112" />
+  <div className="d113" />
+  <div className="d114" />
+  <div className="d115" />
+  <div className="d116" />
+</div>
+
+=== selectors
+.page > div { width: 10px; height: 4px; }
+@supports selector(a > b) { .page > .d1 { width: 20px; } }
+@supports selector(a >) { .page > .d2 { width: 20px; } }
+@supports selector(a > ) { .page > .d3 { width: 20px; } }
+@supports selector(> a) { .page > .d4 { width: 20px; } }
+@supports selector(+ a) { .page > .d5 { width: 20px; } }
+@supports selector(a > > b) { .page > .d6 { width: 20px; } }
+@supports selector(a > + b) { .page > .d7 { width: 20px; } }
+@supports selector(a ~ + b) { .page > .d8 { width: 20px; } }
+@supports selector(a + ~ b) { .page > .d9 { width: 20px; } }
+@supports selector(a  >  b) { .page > .d10 { width: 20px; } }
+@supports selector(a>b) { .page > .d11 { width: 20px; } }
+@supports selector(a ~) { .page > .d12 { width: 20px; } }
+@supports selector(a +) { .page > .d13 { width: 20px; } }
+@supports selector(a, b) { .page > .d14 { width: 20px; } }
+@supports selector(a,) { .page > .d15 { width: 20px; } }
+@supports selector(a, , b) { .page > .d16 { width: 20px; } }
+@supports selector() { .page > .d17 { width: 20px; } }
+@supports selector(*) { .page > .d18 { width: 20px; } }
+@supports selector(*a) { .page > .d19 { width: 20px; } }
+@supports selector(a*) { .page > .d20 { width: 20px; } }
+@supports selector(a b) { .page > .d21 { width: 20px; } }
+@supports selector(.a.b) { .page > .d22 { width: 20px; } }
+@supports selector(.a . b) { .page > .d23 { width: 20px; } }
+@supports selector(. a) { .page > .d24 { width: 20px; } }
+@supports selector(.) { .page > .d25 { width: 20px; } }
+@supports selector(#a) { .page > .d26 { width: 20px; } }
+@supports selector(#) { .page > .d27 { width: 20px; } }
+@supports selector(a#b.c) { .page > .d28 { width: 20px; } }
+@supports selector(.a b#c) { .page > .d29 { width: 20px; } }
+@supports selector(.ab) { .page > .d30 { width: 20px; } }
+@supports selector([a]) { .page > .d31 { width: 20px; } }
+@supports selector([a=b]) { .page > .d32 { width: 20px; } }
+@supports selector([a="b"]) { .page > .d33 { width: 20px; } }
+@supports selector([a="b" i]) { .page > .d34 { width: 20px; } }
+@supports selector([a=b i]) { .page > .d35 { width: 20px; } }
+@supports selector([a=b s]) { .page > .d36 { width: 20px; } }
+@supports selector([a=b x]) { .page > .d37 { width: 20px; } }
+@supports selector([a="b"i]) { .page > .d38 { width: 20px; } }
+@supports selector([a|=b]) { .page > .d39 { width: 20px; } }
+@supports selector([a|=b i]) { .page > .d40 { width: 20px; } }
+@supports selector([a^=b]) { .page > .d41 { width: 20px; } }
+@supports selector([a~=b]) { .page > .d42 { width: 20px; } }
+@supports selector([a$=b]) { .page > .d43 { width: 20px; } }
+@supports selector([a*=b]) { .page > .d44 { width: 20px; } }
+@supports selector([a*="b" s]) { .page > .d45 { width: 20px; } }
+@supports selector([a*=b c]) { .page > .d46 { width: 20px; } }
+@supports selector([a^=b i s]) { .page > .d47 { width: 20px; } }
+@supports selector([a=]) { .page > .d48 { width: 20px; } }
+@supports selector([a^=]) { .page > .d49 { width: 20px; } }
+@supports selector([=b]) { .page > .d50 { width: 20px; } }
+@supports selector([]) { .page > .d51 { width: 20px; } }
+@supports selector([a b]) { .page > .d52 { width: 20px; } }
+@supports selector([a=1]) { .page > .d53 { width: 20px; } }
+@supports selector([a="1"]) { .page > .d54 { width: 20px; } }
+@supports selector([a i]) { .page > .d55 { width: 20px; } }
+@supports selector([a=i]) { .page > .d56 { width: 20px; } }
+@supports selector([a^=i]) { .page > .d57 { width: 20px; } }
+@supports selector([a^=s]) { .page > .d58 { width: 20px; } }
+@supports selector([a^=i i]) { .page > .d59 { width: 20px; } }
+@supports selector([a ^= b]) { .page > .d60 { width: 20px; } }
+@supports selector([a ^ = b]) { .page > .d61 { width: 20px; } }
+@supports selector(:hover) { .page > .d62 { width: 20px; } }
+@supports selector(: hover) { .page > .d63 { width: 20px; } }
+@supports selector(:nonsense) { .page > .d64 { width: 20px; } }
+@supports selector(::before) { .page > .d65 { width: 20px; } }
+@supports selector(::nonsense) { .page > .d66 { width: 20px; } }
+@supports selector(:is(a, b)) { .page > .d67 { width: 20px; } }
+@supports selector(:is(a >)) { .page > .d68 { width: 20px; } }
+@supports selector(:is()) { .page > .d69 { width: 20px; } }
+@supports selector(:is(> a)) { .page > .d70 { width: 20px; } }
+@supports selector(:where(a > > b)) { .page > .d71 { width: 20px; } }
+@supports selector(:not(a)) { .page > .d72 { width: 20px; } }
+@supports selector(:not(a >)) { .page > .d73 { width: 20px; } }
+@supports selector(:not()) { .page > .d74 { width: 20px; } }
+@supports selector(:not(> a)) { .page > .d75 { width: 20px; } }
+@supports selector(:has(> a)) { .page > .d76 { width: 20px; } }
+@supports selector(:has(a)) { .page > .d77 { width: 20px; } }
+@supports selector(:has(a >)) { .page > .d78 { width: 20px; } }
+@supports selector(:has(> > a)) { .page > .d79 { width: 20px; } }
+@supports selector(:has()) { .page > .d80 { width: 20px; } }
+@supports selector(:has(+ a, ~ b)) { .page > .d81 { width: 20px; } }
+@supports selector(:has(:has(a))) { .page > .d82 { width: 20px; } }
+@supports selector(:nth-child(2n + 1)) { .page > .d83 { width: 20px; } }
+@supports selector(:nth-child(odd)) { .page > .d84 { width: 20px; } }
+@supports selector(:nth-child(2n + 1 of a)) { .page > .d85 { width: 20px; } }
+@supports selector(:nth-child(2n + 1 of a >)) { .page > .d86 { width: 20px; } }
+@supports selector(:nth-child()) { .page > .d87 { width: 20px; } }
+@supports selector(:nth-child(a)) { .page > .d88 { width: 20px; } }
+@supports selector(:nth-of-type(2n + 1 of a)) { .page > .d89 { width: 20px; } }
+@supports selector(a::before) { .page > .d90 { width: 20px; } }
+@supports selector(a::before b) { .page > .d91 { width: 20px; } }
+@supports selector(a::before > b) { .page > .d92 { width: 20px; } }
+@supports selector(a::before:hover) { .page > .d93 { width: 20px; } }
+@supports selector(a::before.b) { .page > .d94 { width: 20px; } }
+@supports selector(&) { .page > .d95 { width: 20px; } }
+@supports selector(& > a) { .page > .d96 { width: 20px; } }
+@supports selector(a &) { .page > .d97 { width: 20px; } }
+---
+<div className="page">
+  <div className="d1" />
+  <div className="d2" />
+  <div className="d3" />
+  <div className="d4" />
+  <div className="d5" />
+  <div className="d6" />
+  <div className="d7" />
+  <div className="d8" />
+  <div className="d9" />
+  <div className="d10" />
+  <div className="d11" />
+  <div className="d12" />
+  <div className="d13" />
+  <div className="d14" />
+  <div className="d15" />
+  <div className="d16" />
+  <div className="d17" />
+  <div className="d18" />
+  <div className="d19" />
+  <div className="d20" />
+  <div className="d21" />
+  <div className="d22" />
+  <div className="d23" />
+  <div className="d24" />
+  <div className="d25" />
+  <div className="d26" />
+  <div className="d27" />
+  <div className="d28" />
+  <div className="d29" />
+  <div className="d30" />
+  <div className="d31" />
+  <div className="d32" />
+  <div className="d33" />
+  <div className="d34" />
+  <div className="d35" />
+  <div className="d36" />
+  <div className="d37" />
+  <div className="d38" />
+  <div className="d39" />
+  <div className="d40" />
+  <div className="d41" />
+  <div className="d42" />
+  <div className="d43" />
+  <div className="d44" />
+  <div className="d45" />
+  <div className="d46" />
+  <div className="d47" />
+  <div className="d48" />
+  <div className="d49" />
+  <div className="d50" />
+  <div className="d51" />
+  <div className="d52" />
+  <div className="d53" />
+  <div className="d54" />
+  <div className="d55" />
+  <div className="d56" />
+  <div className="d57" />
+  <div className="d58" />
+  <div className="d59" />
+  <div className="d60" />
+  <div className="d61" />
+  <div className="d62" />
+  <div className="d63" />
+  <div className="d64" />
+  <div className="d65" />
+  <div className="d66" />
+  <div className="d67" />
+  <div className="d68" />
+  <div className="d69" />
+  <div className="d70" />
+  <div className="d71" />
+  <div className="d72" />
+  <div className="d73" />
+  <div className="d74" />
+  <div className="d75" />
+  <div className="d76" />
+  <div className="d77" />
+  <div className="d78" />
+  <div className="d79" />
+  <div className="d80" />
+  <div className="d81" />
+  <div className="d82" />
+  <div className="d83" />
+  <div className="d84" />
+  <div className="d85" />
+  <div className="d86" />
+  <div className="d87" />
+  <div className="d88" />
+  <div className="d89" />
+  <div className="d90" />
+  <div className="d91" />
+  <div className="d92" />
+  <div className="d93" />
+  <div className="d94" />
+  <div className="d95" />
+  <div className="d96" />
+  <div className="d97" />
+</div>

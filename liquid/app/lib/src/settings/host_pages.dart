@@ -201,7 +201,8 @@ class const ThreadsPane({
               BridgeHostSettingsPatch(settleAfterOff: false, keepAwake: on),
             ),
           ),
-          AdvancedFold(
+          SettingsFold(
+            title: 'Advanced',
             children: [
               textSetting(
                 threadTitleInstructionsText,

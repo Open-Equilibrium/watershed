@@ -88,7 +88,7 @@ fn encrypted_replica_is_searchable_after_compaction() {
     sql.migrate(&several).unwrap();
     assert_eq!(sql.remembered("two").unwrap().as_deref(), Some("two"));
     assert_eq!(sql.index_version().unwrap(), liquid_core::INDEX_VERSION);
-    assert_eq!(sql.text_entries().unwrap()[0].1.as_ref(), Some(&p));
+    assert_eq!(sql.indexed_of(Found::Text).unwrap()[0].1.as_ref(), Some(&p));
     let wal = fs::read(path().with_extension("db-wal")).unwrap();
     assert!(!wal.is_empty());
     drop(sql);
@@ -461,8 +461,10 @@ fn pending_reviews_survive_reopen_and_migration() {
     let mut db = create(&path());
     let p = page(&mut db);
     let actor = scribe(&mut db);
-    let [kept, left, reverted, restored] = ["A", "B", "C", "D"].map(|text| {
+    let mut last = None;
+    let [kept, left, reverted, restored, twice] = ["A", "B", "C", "D", "E"].map(|text| {
         let block = section(&mut db, &p);
+        last = Some(block.clone());
         db.apply(Request {
             actor: actor.clone(),
             origin: Origin::Cli,
@@ -476,6 +478,19 @@ fn pending_reviews_survive_reopen_and_migration() {
     db.revert(&owner(), std::slice::from_ref(&restored))
         .unwrap();
     db.undo(&owner()).unwrap().unwrap();
+    let revert = |db: &mut Replica, id: &ActionId| {
+        db.revert(&owner(), std::slice::from_ref(id))
+            .unwrap()
+            .action
+    };
+    let gone = revert(&mut db, &twice);
+    revert(&mut db, &gone);
+    let undone = db.undo(&owner()).unwrap().unwrap().action;
+    assert_eq!(db.to_review().unwrap().len(), 2);
+    db.undo(&owner()).unwrap().unwrap();
+    apply(&mut db, edit(&p, &last.unwrap(), 1, 1, ""));
+    revert(&mut db, &undone);
+    db.undo(&owner()).unwrap().unwrap();
     drop(db);
     for upgrade in [false, true] {
         if upgrade {
@@ -484,9 +499,8 @@ fn pending_reviews_survive_reopen_and_migration() {
                 .unwrap();
         }
         let pending = reopen().to_review().unwrap();
-        assert_eq!(pending.len(), 2);
-        assert_eq!(pending[0].action, restored);
-        assert_eq!(pending[1].action, left);
+        let pending: Vec<ActionId> = pending.into_iter().map(|kept| kept.action).collect();
+        assert_eq!(pending, [&twice, &restored, &left].map(Clone::clone));
     }
 }
 

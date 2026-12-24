@@ -36,13 +36,14 @@ void main() {
   }
 
   Future<void> comeBackWithout(List<String> tables) async {
-    final removed = await kit.workspace.apply(
-      mutation(.removeView, page: kit.page, view: view().id),
+    final shown = view().id;
+    await kit.workspace.apply(
+      mutation(.removeView, page: kit.page, view: shown),
     );
     for (final table in tables) {
       await kit.workspace.apply(mutation(.deleteTable, block: table));
     }
-    await kit.workspace.revertChanges([removed.action]);
+    kit.core.showWithoutTable(kit.page, shown);
     kit.core.applied.clear();
   }
 

@@ -21,7 +21,7 @@ pub(crate) enum ViewMsg {
         view: i64,
         page: PageId,
         block: BlockId,
-        call: AppCall,
+        call: Box<AppCall>,
         deliver: Delivery<ViewOutcome>,
     },
     Event {
@@ -127,7 +127,7 @@ impl Driver {
                     ViewState {
                         page,
                         block,
-                        call,
+                        call: *call,
                         latest: Latest::new(deliver),
                         watches: HashMap::new(),
                         received: HashMap::new(),
@@ -328,6 +328,8 @@ impl Driver {
             return;
         };
         let outcome = match outcome {
+            Ok(tree) if tree["type"] == "same" => return,
+            Ok(frame) if frame["type"] == "frame" => joined(frame, state.latest.waiting()),
             Ok(tree) => ViewOutcome::Tree(tree.to_string()),
             Err(failure) => failure,
         };
@@ -371,6 +373,30 @@ impl Driver {
     }
 }
 
+pub(crate) fn joined(frame: Value, waiting: Option<ViewOutcome>) -> ViewOutcome {
+    match waiting {
+        Some(ViewOutcome::Tree(held)) => {
+            let held = serde_json::from_str(&held).unwrap_or(Value::Null);
+            ViewOutcome::Tree(merged(frame, held).to_string())
+        }
+        Some(failure) if frame["tree"].is_null() => failure,
+        _ => ViewOutcome::Tree(frame.to_string()),
+    }
+}
+
+pub(crate) fn merged(mut frame: Value, mut held: Value) -> Value {
+    let framed = held["type"] == "frame";
+    if framed && frame["canvas"].is_null() {
+        for name in ["canvas", "draw", "turn"] {
+            frame[name] = held[name].take();
+        }
+    }
+    if frame["tree"].is_null() {
+        frame["tree"] = if framed { held["tree"].take() } else { held };
+    }
+    frame
+}
+
 fn checked_app(
     shared: &Arc<Mutex<Inner>>,
     state: &ViewState,
@@ -401,11 +427,12 @@ fn worker_for(
         None => AppWorker::spawn(&runtime.program, runtime.confinement)
             .map_err(|error| ViewOutcome::Crashed(error.message().to_owned()))?,
     };
-    if worker.loads(&app.entry, &app.files) {
+    let source = app.files.source();
+    if worker.loads(&app.entry, &source) {
         return Ok((worker, false));
     }
     worker
-        .load(&app.entry, app.files)
+        .load(&app.entry, source)
         .map_err(|error| ViewOutcome::Crashed(error.message().to_owned()))?;
     Ok((worker, true))
 }

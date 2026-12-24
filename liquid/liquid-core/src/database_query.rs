@@ -405,6 +405,10 @@ pub(crate) fn numbered(database: &Database, filters: &mut [Filter]) -> Result<()
                 }
                 continue;
             }
+            if let Some(brought) = field.brought_id(typed) {
+                *value = Cell::Text(brought);
+                continue;
+            }
             let number = field.typed_number(typed).ok_or_else(|| {
                 Error::Refused(format!("“{}” is no ID of this Table.", typed.trim()))
             })?;
@@ -491,7 +495,7 @@ pub(crate) fn usable(database: &Database, query: RowQuery) -> RowQuery {
 }
 
 pub(crate) fn names(id: &shown_id::NumberedId, numbers: &HashSet<u64>, search: &str) -> bool {
-    match numbers.is_empty() {
+    match numbers.is_empty() || id.brought {
         true => id.to_string().to_lowercase().contains(search),
         false => id.number.is_some_and(|number| numbers.contains(&number)),
     }
@@ -671,6 +675,11 @@ pub(crate) fn check_filter(database: &Database, filter: &Filter) -> Result<(), E
             | Match::Above(Cell::Number(number))
             | Match::Below(Cell::Number(number)),
         ) if number.is_finite() => Ok(()),
+        (FieldKind::Id, Match::Is(Cell::Text(text)) | Match::IsNot(Cell::Text(text)))
+            if field.brought_id(text).is_some() =>
+        {
+            Ok(())
+        }
         (
             FieldKind::Id,
             Match::Is(Cell::Text(text))
@@ -727,6 +736,8 @@ pub(crate) fn shown(live: &[&FieldId], row: &Indexed) -> Row {
         computed: Vec::new(),
         links: Vec::new(),
         page: row.written,
+        kept_page: row.kept.as_ref().and_then(|kept| kept.page.clone()),
+        comments: 0,
     }
 }
 
@@ -791,6 +802,7 @@ fn given(cell: Option<&Cell>) -> Option<&Cell> {
 pub(crate) fn matches(cell: Option<&Cell>, matches: &Match) -> bool {
     if let Some(Cell::Id(id)) = given(cell) {
         let value = match (matches, id.number) {
+            (_, Some(_)) if id.brought => Some(Cell::Text(id.to_string())),
             (Match::Contains(_), _) => Some(Cell::Text(id.to_string())),
             (_, number) => number.map(|number| Cell::Number(number as f64)),
         };

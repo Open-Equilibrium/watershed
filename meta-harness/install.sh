@@ -77,7 +77,7 @@ set -- "$bundle"/lib/meta-harness/t3-*-"$platform"
 [ "$#" -eq 1 ] && [ -d "$1" ] || fail "download lacks one T3 Code folder for $platform"
 t3_source=$1
 t3_name=${t3_source##*/}
-for relative in bin/meta "lib/meta-harness/$t3_name/t3" LICENSE LICENSE-t3code THIRD_PARTY_NOTICES.md; do
+for relative in bin/liq bin/meta "lib/meta-harness/$t3_name/t3" LICENSE LICENSE-t3code THIRD_PARTY_NOTICES.md; do
     [ -f "$bundle/$relative" ] || fail "download lacks $relative"
 done
 
@@ -90,31 +90,77 @@ case "$data/" in
         fail "the data folder $data lies in the installation, so nothing was installed"
         ;;
 esac
-t3_stage=$lib/.$t3_name.install.$$
-meta_stage=$bin/.meta.install.$$
+t3=$lib/$t3_name
+liq_copy=$lib/liq
+liq_next=$lib/liq.next
+refuse() {
+    fail "Meta-Harness did not install $1, so nothing was changed. Move it elsewhere or pass another --prefix"
+}
+for file in "$bin/liq" "$bin/meta" "$liq_copy" "$liq_next"; do
+    if [ -L "$file" ] || { [ -e "$file" ] && [ ! -f "$file" ]; }; then refuse "$file"; fi
+done
+if [ -L "$t3" ] || { [ -e "$t3" ] && [ ! -d "$t3" ]; }; then refuse "$t3"; fi
+if [ -e "$bin/liq" ] && ! cmp -s "$bin/liq" "$liq_copy" && ! cmp -s "$bin/liq" "$liq_next"; then
+    refuse "$bin/liq"
+fi
+
+staged() { printf '%s/.%s.install.%s' "${1%/*}" "${1##*/}" "$$"; }
+aside() { printf '%s/.%s.old.%s' "${1%/*}" "${1##*/}" "$$"; }
+replacing=0
+put_back() {
+    if [ ! -e "$(staged "$1")" ] && ! rm -rf -- "$1"; then
+        printf '%s\n' "meta-install: the new $1 stays there" >&2
+    elif [ -e "$(aside "$1")" ] && ! mv -- "$(aside "$1")" "$1"; then
+        printf '%s\n' "meta-install: the earlier $1 is now $(aside "$1")" >&2
+    fi
+}
+note_liq() {
+    if cmp -s "$bin/liq" "$liq_next"; then
+        mv -f -- "$liq_next" "$liq_copy"
+    else
+        rm -f -- "$liq_next"
+    fi
+}
 cleanup() {
     status=$?
-    rm -rf -- "$t3_stage"
-    rm -f -- "$meta_stage"
+    trap '' HUP INT TERM
+    set +e
+    for target in "$bin/meta" "$bin/liq" "$t3"; do
+        [ "$replacing" -eq 0 ] || put_back "$target"
+        rm -rf -- "$(staged "$target")"
+    done
+    rm -f -- "$(staged "$liq_next")"
+    note_liq
     exit "$status"
 }
 trap cleanup EXIT
 trap 'exit 1' HUP INT TERM
 
 mkdir -p -- "$lib" "$bin" "$share"
-cp -R "$t3_source" "$t3_stage"
-cp "$bundle/bin/meta" "$meta_stage"
-chmod 755 "$meta_stage"
+cp -R "$t3_source" "$(staged "$t3")"
+cp "$bundle/bin/liq" "$(staged "$liq_next")"
+cp "$bundle/bin/liq" "$(staged "$bin/liq")"
+cp "$bundle/bin/meta" "$(staged "$bin/meta")"
+chmod 755 "$(staged "$bin/liq")" "$(staged "$bin/meta")"
+cp -f "$bundle/LICENSE" "$bundle/LICENSE-t3code" "$bundle/THIRD_PARTY_NOTICES.md" "$share/"
 
-rm -rf -- "$lib/$t3_name"
-mv -- "$t3_stage" "$lib/$t3_name"
-mv -f -- "$meta_stage" "$bin/meta"
-for old in "$lib"/t3-*; do
-    if [ -d "$old" ] && [ "$old" != "$lib/$t3_name" ]; then
+note_liq
+mv -f -- "$(staged "$liq_next")" "$liq_next"
+replacing=1
+for target in "$t3" "$bin/liq" "$bin/meta"; do
+    [ ! -e "$target" ] || mv -- "$target" "$(aside "$target")"
+    mv -- "$(staged "$target")" "$target"
+done
+replacing=0
+note_liq
+for target in "$t3" "$bin/liq" "$bin/meta"; do
+    rm -rf -- "$(aside "$target")"
+done
+for old in "$lib"/t3-*-"$platform"; do
+    if [ -d "$old" ] && [ ! -L "$old" ] && [ "$old" != "$t3" ]; then
         rm -rf -- "$old"
     fi
 done
-cp -f "$bundle/LICENSE" "$bundle/LICENSE-t3code" "$bundle/THIRD_PARTY_NOTICES.md" "$share/"
 
 if [ "$service" -eq 1 ] && ! "$bin/meta" service install; then
     fail "the files are installed in $prefix, but the login service did not start; \

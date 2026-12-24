@@ -10,12 +10,12 @@ use crate::proposal::Staged;
 use crate::role::Scope;
 use crate::row_json::row_fields;
 use crate::store::Store;
-use crate::workspace::{Workspace, Written};
+use crate::workspace::{Loaded, Workspace, Written};
 use crate::workspace_commit::trigger;
 use crate::{
     Action, ActionId, Actor, Allows, Applied, AreaId, BlockId, Capability, Cell, Changed, Created,
-    Document, Error, Field, FieldId, FieldKind, IndexWrite, Mutation, Operation, OptionId, Origin,
-    PageId, Permission, Place, Row, RowId, Trigger,
+    Document, Error, Field, FieldId, FieldKind, IndexWrite, MemoryStore, Mutation, Operation,
+    OptionId, Origin, PageId, Permission, Place, Row, RowId, Trigger,
 };
 
 pub use liquid_channel::APP_PAGE_ROWS;
@@ -183,10 +183,37 @@ impl<S: Store> Workspace<S> {
         action: &str,
         args: Value,
     ) -> Result<ActionRun, Error> {
+        let (value, pending) = self.act(page, block, call, action, args)?;
+        if pending.held {
+            self.rollback();
+            let applied = self.propose_staged(
+                call.actor.clone(),
+                call.origin.clone(),
+                call.permission.clone(),
+                pending.steps,
+                Some((block.clone(), action.to_owned())),
+            )?;
+            return Ok(ActionRun {
+                value,
+                applied: Some(applied),
+            });
+        }
+        let applied = self.commit_app_action(call, block, action, pending, None)?;
+        Ok(ActionRun { value, applied })
+    }
+
+    fn act(
+        &mut self,
+        page: &PageId,
+        block: &BlockId,
+        call: &AppCall,
+        action: &str,
+        args: Value,
+    ) -> Result<(Value, Pending), Error> {
         self.check_call(call)?;
         let app = self.app(page, block)?;
         let area = self.app_area(block)?;
-        let (value, pending) = self.hosting(block, &app, |workspace, hosted| {
+        self.hosting(block, &app, |workspace, hosted| {
             let declared = hosted
                 .declaration
                 .actions
@@ -223,23 +250,7 @@ impl<S: Store> Workspace<S> {
                     Err(app_error(error))
                 }
             }
-        })?;
-        if pending.held {
-            self.rollback();
-            let applied = self.propose_staged(
-                call.actor.clone(),
-                call.origin.clone(),
-                call.permission.clone(),
-                pending.steps,
-                Some((block.clone(), action.to_owned())),
-            )?;
-            return Ok(ActionRun {
-                value,
-                applied: Some(applied),
-            });
-        }
-        let applied = self.commit_app_action(call, block, action, pending, None)?;
-        Ok(ActionRun { value, applied })
+        })
     }
 
     pub(crate) fn approve_run(
@@ -394,6 +405,39 @@ impl QueryLease {
             )));
         }
         Ok(hosted.worker)
+    }
+}
+
+impl Workspace<MemoryStore> {
+    pub(crate) fn rehearse_action(
+        &mut self,
+        page: &PageId,
+        block: &BlockId,
+        call: &AppCall,
+        action: &str,
+        args: Value,
+    ) -> Result<Value, Error> {
+        let (value, pending) = self.act(page, block, call, action, args)?;
+        self.commit_app_action(call, block, action, pending, None)?;
+        Ok(value)
+    }
+
+    pub(crate) fn rehearse_tables(
+        &mut self,
+        block: &BlockId,
+        call: &AppCall,
+        written: Written,
+    ) -> Result<(), Error> {
+        for (document, doc) in written.new {
+            self.docs.insert(document, Loaded::new(doc, 0));
+        }
+        let pending = Pending {
+            touched: written.touched,
+            changed: written.changed,
+            ..Pending::default()
+        };
+        self.commit_app_action(call, block, "tables", pending, None)?;
+        Ok(())
     }
 }
 
@@ -635,7 +679,7 @@ impl<'a, S: Store> Access<'a, S> {
             search: None,
             totals: Vec::new(),
         };
-        let page = self.workspace.rows(table, &query)?;
+        let page = self.workspace.rows_for(self.permission, table, &query)?;
         let rows: Vec<Value> = page
             .rows
             .iter()
@@ -843,9 +887,7 @@ fn cell_of(field: &Field, value: &Value) -> Result<Cell, Error> {
         (FieldKind::Number, Value::Number(number)) => {
             Cell::Number(number.as_f64().ok_or_else(refused)?)
         }
-        (FieldKind::Id, Value::String(id)) => {
-            Cell::Number(field.typed_number(id).ok_or_else(refused)? as f64)
-        }
+        (FieldKind::Id, Value::String(id)) => field.typed_id(id).ok_or_else(refused)?,
         (FieldKind::Checkbox, Value::Bool(checked)) => Cell::Checkbox(*checked),
         (FieldKind::Select, Value::String(name)) => Cell::Select(option_named(field, name)?),
         (FieldKind::Select, Value::Array(names)) if names.is_empty() => Cell::Empty,

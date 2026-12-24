@@ -237,17 +237,17 @@ class _LinkedThreadPaneState() extends State<LinkedThreadPane> {
   );
 }
 
-class const EarlierTurnsRow(final LinkedThread linked, {super.key})
+class const EarlierTurnsRow(final ThreadSession thread, {super.key})
     extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ValueListenableBuilder(
-    valueListenable: linked.earlier,
+    valueListenable: thread.earlier,
     builder: (context, earlier, _) {
       final small = smallStyle(context.ws.textMuted);
       final load = Center(
         child: GhostButton(
           label: 'Load earlier turns',
-          onPressed: () => unawaited(linked.loadEarlier()),
+          onPressed: () => unawaited(thread.loadEarlier()),
         ),
       );
       return switch (earlier) {
@@ -265,7 +265,8 @@ class const EarlierTurnsRow(final LinkedThread linked, {super.key})
           ],
         ),
         BridgeEarlierTurns.full => Text(
-          'No more turns fit here. The earlier ones are on ${linked.label}.',
+          'No more turns fit here. The earlier ones are on '
+          '${thread.linked?.label}.',
           textAlign: .center,
           style: small,
         ),

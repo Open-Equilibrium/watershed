@@ -331,8 +331,9 @@ class CiWorkflowContractTest(unittest.TestCase):
                 "1|build -p liquid-app-runtime --features worker,unconfined-for-tests --locked",
                 f"1|{nextest} --workspace --all-features",
                 f"1|llvm-cov report --fail-under-lines 85 --ignore-filename-regex {EXCLUSIONS} --show-missing-lines"]))
+            liq = "|build --locked -p liquid-cli"
             worker = "|build --locked -p liquid-app-runtime --features worker,unconfined-for-tests"
-            self.assertEqual(gate("windows"), (0, [f"|{nextest} -p meta-harness-core"]))
+            self.assertEqual(gate("windows"), (0, [liq, f"|{nextest} -p meta-harness-core"]))
             for suite in ("coverage", "windows"):
                 self.assertNotEqual(gate(suite, STUB_FAIL="nextest")[0], 0)
             shards, build = root / "target/shards", "build -p liquid-app-runtime --features worker,unconfined-for-tests --locked"
@@ -413,7 +414,14 @@ class CiWorkflowContractTest(unittest.TestCase):
             self.assertEqual(gate("flutter-platform", GATE_BASE="HEAD~1"), (0, [worker, both]))
             commit("liquid/app/test/a_test.dart", "scripts/check-new.mjs")
             self.assertEqual(gate("flutter-platform", GATE_BASE="HEAD~1"), (0, [worker, both]))
-            self.assertEqual(gate("windows", GATE_BASE="HEAD~1"), (0, [f"|{nextest} -p meta-harness-core"]))
+            self.assertEqual(gate("windows", GATE_BASE="HEAD~1"), (0, [liq, f"|{nextest} -p meta-harness-core"]))
+            commit("liquid/app/test/css_glass_test.dart")
+            drawn = "test/css_glass_test.dart"
+            self.assertEqual(gate("flutter-platform"), (0, [
+                worker, f"|{flutter} test/core_workspace_test.dart {drawn} test/e_test.dart",
+                worker, f"|{flutter} --enable-impeller {drawn}"]))
+            self.assertEqual(gate("dart-shard", SHARD="1/1", STUB_SKIPPED=drawn)[0], 0)
+            self.assertNotEqual(gate("flutter-platform", STUB_SKIPPED=drawn)[0], 0)
             (root / "liquid/app/test/core_workspace_test.dart").unlink()
             self.assertNotEqual(gate("flutter-platform")[0], 0)
 

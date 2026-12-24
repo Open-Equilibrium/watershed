@@ -1,0 +1,167 @@
+const exact = (value) => {
+  if (typeof value === "number" && value - value !== 0) throw new Error("a <canvas> command got a value that is not a finite number");
+  return value;
+};
+const round = (value) => typeof exact(value) === "number" ? Math.round(value * 100) / 100 : value;
+
+class Gradient {
+  constructor(kind, line) { this.kind = kind; this.line = line.map(round); this.stops = []; }
+  addColorStop(at, colour) { this.stops.push([at, colour]); }
+}
+
+const START = {
+  fillStyle: "#000000", strokeStyle: "#000000", lineWidth: 1, globalAlpha: 1, font: "10px sans-serif", textAlign: "start", textBaseline: "alphabetic",
+  lineCap: "butt", lineJoin: "miter", shadowBlur: 0, shadowColor: "rgba(0, 0, 0, 0)", globalCompositeOperation: "source-over",
+};
+
+const PACK = globalThis.__liquid_pixels;
+const MOST_POINTS = 1048576;
+const CHUNK = 8192;
+
+function packed(data) {
+  const parts = [];
+  for (let at = 0; at < data.length; at += CHUNK) parts.push(String.fromCharCode.apply(null, data.subarray(at, at + CHUNK)));
+  return PACK(parts.join(""));
+}
+
+globalThis.ImageData = class ImageData {
+  constructor(...given) {
+    const ready = given[0] instanceof Uint8ClampedArray;
+    const [width, height = ready ? given[0].length / 4 / width : undefined] = ready ? given.slice(1) : given;
+    if (![width, height].every((side) => Number.isInteger(side) && side > 0)) throw new Error("ImageData takes a whole width and height above 0");
+    if (width * height > MOST_POINTS) throw new Error("ImageData has at most 1,048,576 pixels; make it smaller and scale the canvas with CSS");
+    const data = ready ? given[0] : new Uint8ClampedArray(width * height * 4);
+    if (data.length !== width * height * 4) throw new Error("ImageData takes four values for each pixel");
+    for (const [name, value] of Object.entries({ width, height, data })) Object.defineProperty(this, name, { value, enumerable: true });
+  }
+};
+
+class Drawing2D {
+  constructor(width, height, canvas = null) {
+    Object.assign(this, { width, height, canvas, out: [], held: { ...START }, saved: [] });
+    Object.seal(this);
+  }
+  reset() {
+    this.out.push(50);
+    Object.assign(this, { held: { ...START }, saved: [] });
+  }
+  createLinearGradient(...line) { return new Gradient("linear", line); }
+  createRadialGradient(...line) { return new Gradient("radial", line); }
+  createConicGradient() { throw new Error("createConicGradient is not supported; use createRadialGradient"); }
+  measureText() { throw new Error("measureText is not supported; place text with textAlign and textBaseline"); }
+  getImageData() { throw new Error("getImageData is not supported; Apps cannot read pixels"); }
+  createImageData(width, height) {
+    if (width instanceof ImageData) return new ImageData(width.width, width.height);
+    return new ImageData(Math.abs(Math.trunc(width)), Math.abs(Math.trunc(height)));
+  }
+  putImageData(image, x, y, ...part) {
+    if (!(image instanceof ImageData)) throw new Error("putImageData takes what createImageData gives");
+    if (part.length > 0) throw new Error("putImageData takes image, x and y; make a smaller image for a part of it");
+    const { width, height, data } = image;
+    this.out.push(51, Math.trunc(exact(Number(x))), Math.trunc(exact(Number(y))), width, height, packed(data));
+  }
+}
+const SETTERS = Object.keys(START);
+const MISSING = {
+  filter: "use the CSS property filter on the canvas", shadowOffsetX: "draw the shadow as its own shape",
+  shadowOffsetY: "draw the shadow as its own shape", lineDashOffset: "start the line elsewhere",
+  miterLimit: "use lineJoin", imageSmoothingEnabled: "draw at the size of the picture",
+  letterSpacing: "draw each letter", direction: "use textAlign",
+};
+for (const [name, hint] of Object.entries(MISSING)) {
+  Object.defineProperty(Drawing2D.prototype, name, {
+    set() { throw new Error(`the canvas has no ${name}; ${hint}`); },
+  });
+}
+SETTERS.forEach((name, at) => {
+  Object.defineProperty(Drawing2D.prototype, name, {
+    get() { return this.held[name]; },
+    set(value) {
+      if (value === "" || this.held[name] === value && !(value instanceof Gradient)) return;
+      this.held[name] = value;
+      this.out.push(at + 1, value instanceof Gradient ? { kind: value.kind, line: value.line, stops: value.stops } : round(value));
+    },
+  });
+});
+const CALLS = {
+  beginPath: 0, closePath: 0, stroke: 0, save: 0, restore: 0, fillRect: 4, strokeRect: 4, clearRect: 4, rect: 4, moveTo: 2, lineTo: 2,
+  quadraticCurveTo: 4, bezierCurveTo: 6, translate: 2, rotate: 1, scale: 2,
+};
+Object.entries(CALLS).forEach(([name, count], at) => {
+  Drawing2D.prototype[name] = function (...args) {
+    if (args.length < count) throw new Error(`${name}() takes ${count} numbers`);
+    this.out.push(at + 20);
+    for (let index = 0; index < count; index++) this.out.push(name === "rotate" || name === "scale" ? exact(args[index]) : round(args[index]));
+    if (name === "save") this.saved.push({ ...this.held });
+    if (name === "restore") this.held = this.saved.pop() ?? this.held;
+  };
+});
+Object.assign(Drawing2D.prototype, {
+  fill(rule) { this.out.push(40, rule === "evenodd" ? 1 : 0); },
+  clip() { this.out.push(41); },
+  arc(x, y, r, from, to, back) { this.out.push(42, round(x), round(y), round(r), exact(from), exact(to), back ? 1 : 0); },
+  ellipse(x, y, rx, ry, turn, from, to, back) { this.out.push(43, round(x), round(y), round(rx), round(ry), exact(turn), exact(from), exact(to), back ? 1 : 0); },
+  roundRect(x, y, w, h, r) { this.out.push(44, round(x), round(y), round(w), round(h), round(Array.isArray(r) ? r[0] : r ?? 0)); },
+  fillText(text, x, y, most) {
+    if (most !== undefined) throw new Error("fillText takes text, x and y; choose a smaller font instead of a width");
+    this.out.push(45, `${text}`, round(x), round(y));
+  },
+  strokeText(text, x, y) { this.out.push(46, `${text}`, round(x), round(y)); },
+  drawImage(given, x, y, w, h, ...rest) {
+    const image = given instanceof AppElement ? given.getAttribute("src") : given;
+    if (rest.length > 0) throw new Error("drawImage takes image, x, y, width, height; put one picture in each file");
+    if (/\.svg$/i.test(image)) throw new Error("drawImage takes PNG, JPEG, GIF, WebP and BMP files, not SVG; draw the shapes, or show the file in <img>");
+    this.out.push(47, image, round(x), round(y), round(w ?? 0), round(h ?? 0));
+  },
+  setLineDash(dashes) { this.out.push(48, dashes.map(round)); },
+  setTransform(a, b, c, d, e, f) { this.out.push(49, ...[a, b, c, d, e, f].map(exact)); },
+  resetTransform() { this.out.push(49, 1, 0, 0, 1, 0, 0); },
+});
+
+const LARGEST = 16777216;
+
+function sizeOf(node) {
+  const [width, height] = [["width", 300], ["height", 150]].map(([name, usual]) => {
+    const given = Number.parseInt(node.props[name], 10);
+    return given >= 0 ? given : usual;
+  });
+  if (width * height > LARGEST) throw new Error(`a <canvas> has at most 16,777,216 pixels; make width and height smaller`);
+  return [width, height];
+}
+
+function penOf(node, kind) {
+  if (node.type !== "canvas") throw new Error(`a <${node.type}> has no getContext; only a <canvas> has`);
+  if (kind !== "2d") throw new Error(`a <canvas> has the context "2d", not ${JSON.stringify(kind)}`);
+  if (typeof node.props.draw === "function") throw new Error("a <canvas> takes either the prop draw or getContext");
+  if (!node.pen) {
+    node.pen = new Drawing2D(...sizeOf(node), handle(node));
+    node.pen.reset();
+  }
+  view.pens.add(track(node));
+  return node.pen;
+}
+
+function resized(node) {
+  const [width, height] = sizeOf(node);
+  if (node.pen.width === width && node.pen.height === height) return;
+  Object.assign(node.pen, { width, height });
+  node.pen.reset();
+}
+
+function drawings() {
+  for (const node of view.pens) {
+    if (node.order < 0) view.pens.delete(node);
+    else if (node.pen.out.length > 0) ask(node, "draw", node.pen.width, node.pen.height, node.pen.out.splice(0));
+  }
+}
+
+globalThis.getComputedStyle = (element) => {
+  const node = nodeOf(element);
+  if (node.type !== "canvas") throw new Error("getComputedStyle takes a <canvas>, to read custom properties for a drawing; write other styles in the stylesheet");
+  return {
+    getPropertyValue(name) {
+      if (!`${name}`.startsWith("--")) throw new Error(`getComputedStyle reads custom properties such as --ink, not ${name}`);
+      return view.themes[view.canvases.indexOf(node)]?.[name] ?? "";
+    },
+  };
+};

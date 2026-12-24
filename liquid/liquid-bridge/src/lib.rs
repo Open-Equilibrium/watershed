@@ -3,6 +3,7 @@ compile_error!("test-harness opens a Workspace with a given key and never ships"
 
 mod answers;
 pub mod api;
+mod app_asset;
 mod app_query;
 mod app_view;
 mod channel;
@@ -18,9 +19,12 @@ pub mod harness;
 mod host_sets;
 mod import;
 mod keys;
+mod life;
+mod linked;
 mod message;
 mod mirror;
 mod opening;
+mod render;
 mod replica_store;
 mod screen;
 mod state;
@@ -28,6 +32,10 @@ mod stream;
 mod subscriptions;
 mod threads;
 mod tidy;
+mod turns;
+mod wire;
+
+pub use liquid_app_layout;
 
 #[cfg(test)]
 mod tests;

@@ -6,6 +6,8 @@ import '../rust/api/workspace.dart';
 import '../session/agents_state.dart';
 import '../session/session_state.dart';
 import '../workspace/app_draft.dart';
+import '../workspace/moved_rows.dart' show workOn;
+import '../workspace/row_agents.dart' show RowAgents, RowWork;
 import '../workspace/workspace_state.dart';
 import 'agent_card_frame.dart';
 import 'draft_card.dart';
@@ -228,13 +230,32 @@ class AgentCards({
     ),
   );
 
-  Future<void> approve(ThreadKey thread, BridgeProposal proposal) => _settle(
-    'approve the change',
-    thread,
-    proposal,
-    true,
-    () => workspace.workspace.approve(proposal: proposal.id),
-  );
+  Future<void> approve(
+    ThreadKey thread,
+    BridgeProposal proposal, {
+    required void Function(RowAgents agents, RowWork work) busy,
+  }) async {
+    const what = 'approve the change';
+    if (workspace.rowAgents case final agents?) {
+      final RowWork? work;
+      try {
+        final workers = await workspace.workspace.proposedWorkers(
+          proposal: proposal.id,
+        );
+        work = workOn(agents, workers: workers);
+      } on Object catch (error) {
+        return _failed(what, error);
+      }
+      if (work != null) return busy(agents, work);
+    }
+    await _settle(
+      what,
+      thread,
+      proposal,
+      true,
+      () => workspace.workspace.approve(proposal: proposal.id),
+    );
+  }
 
   Future<void> denyProposal(ThreadKey thread, BridgeProposal proposal) =>
       _settle(
@@ -244,6 +265,9 @@ class AgentCards({
         false,
         () => workspace.workspace.deny(proposal: proposal.id),
       );
+
+  void _failed(String what, Object error) =>
+      state.notify(.error, 'Could not $what, and nothing changed: $error');
 
   Future<void> _settle(
     String what,
@@ -263,7 +287,7 @@ class AgentCards({
         ),
       };
     } on Object catch (error) {
-      state.notify(.error, 'Could not $what, and nothing changed: $error');
+      _failed(what, error);
     }
   }
 
@@ -271,7 +295,7 @@ class AgentCards({
     try {
       await change();
     } on Object catch (error) {
-      state.notify(.error, 'Could not $what, and nothing changed: $error');
+      _failed(what, error);
     }
   }
 }

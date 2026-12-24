@@ -3,14 +3,17 @@ use std::sync::Arc;
 
 use crate::database::{self, Index};
 use crate::joined::{self, Member};
+use crate::liquid_template::Shipped;
 use crate::order::Order;
+use crate::role::Scope;
 use crate::store::Store;
 use crate::template::{Copied, CopiedPart, Definition, PagePart};
 use crate::template_brought::{Becomes, Nodes, Plan};
+use crate::told_name::quoted;
 use crate::workspace::Workspace;
 use crate::{
     BlockId, BlockKind, Cell, ChartValue, Database, Document, Error, FieldId, FieldKind, Layout,
-    Missing, PageId, SelectOption, Stays, chart, link_index, model, values,
+    Missing, PageId, Permission, SelectOption, Stays, chart, link_index, model, values,
 };
 
 const CARDS: usize = 3;
@@ -32,7 +35,12 @@ pub struct TemplatePreview {
 pub struct TemplateAutomation {
     pub name: String,
     pub stays: Option<Stays>,
-    pub brings: Vec<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TemplateAlong {
+    pub automations: Vec<TemplateAutomation>,
+    pub templates: Vec<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -71,7 +79,8 @@ pub struct TemplateChoice {
 impl<S: Store> Workspace<S> {
     pub fn template_preview(&mut self, template: &PageId) -> Result<TemplatePreview, Error> {
         let about = self.template_about(template)?;
-        let parts = self.template_definition(template, PageId::new()?, &Becomes::Page(None))?;
+        let copying = self.copies_of(template, None, false)?;
+        let parts = self.template_definition(copying, PageId::new()?)?;
         let own = own_pages(&parts.pages);
         let titles = |pages: Vec<&PagePart>| -> Vec<String> {
             pages.iter().map(|page| page.title.clone()).collect()
@@ -132,19 +141,82 @@ impl<S: Store> Workspace<S> {
         Ok(preview)
     }
 
-    pub(crate) fn template_summary(&mut self, template: &PageId) -> Result<String, Error> {
-        let preview = self.template_preview(template)?;
-        let tables = preview.tables.into_iter().map(|table| table.name);
-        let automations = preview.automations.into_iter().map(|(name, _)| name);
-        Ok([
-            ("Tables", tables.collect::<Vec<_>>()),
-            ("Templates", preview.templates),
-            ("Automations, switched off", automations.collect()),
-        ]
-        .into_iter()
-        .filter(|(_, names)| !names.is_empty())
-        .map(|(kind, names)| format!("; {kind}: {}", names.join(", ")))
-        .collect())
+    pub(crate) fn template_summary(
+        &mut self,
+        reader: &Permission,
+        template: &PageId,
+    ) -> Result<String, Error> {
+        let [tables, templates, automations] = match self.template_origin(template)? {
+            Shipped::File(file) => {
+                let (tables, automations) = file.names();
+                [tables, Vec::new(), automations]
+            }
+            Shipped::Page(page) => self.template_names(reader, &page)?,
+        };
+        let listed = [
+            ("Tables", tables),
+            ("Templates", templates),
+            ("Automations, switched off", automations),
+        ];
+        let listed = listed.into_iter().filter(|(_, names)| !names.is_empty());
+        Ok(listed
+            .map(|(kind, names)| {
+                let names: Vec<_> = names.iter().map(|name| quoted(name)).collect();
+                format!("; {kind}: {}", names.join(", "))
+            })
+            .collect())
+    }
+
+    fn template_names(
+        &mut self,
+        reader: &Permission,
+        template: &PageId,
+    ) -> Result<[Vec<String>; 3], Error> {
+        self.area_of(template)?;
+        if !self.opens(reader, Scope::Page(template.clone()))? {
+            return Err(Error::NotFound);
+        }
+        let with = self.brought(template)?;
+        let becomes = Becomes::Page(None);
+        let plan = self.plan(template, &with, &becomes, &mut Nodes::default())?;
+        let chosen = self.chosen(template, &plan.with)?;
+        let mut tables = Vec::new();
+        for (table, _) in &chosen.tables {
+            if self.shows_table(reader, table)? {
+                tables.extend(self.table_name(table)?);
+            }
+        }
+        let mut automations = Vec::new();
+        let again = plan.again.iter();
+        let again = again.map(|node| (node.root.clone(), node.parts.clone()));
+        for (root, with) in std::iter::once((template.clone(), plan.all())).chain(again) {
+            let chosen = self.chosen(&root, &with)?;
+            for (automation, stays) in self.automations_copied(&chosen)? {
+                let mut shown = stays.is_none();
+                for table in automation.setup.tables() {
+                    shown = shown && self.shows_table(reader, table)?;
+                }
+                automations.extend(shown.then_some(automation.setup.name));
+            }
+        }
+        Ok([tables, self.titles_along(reader, &plan)?, automations])
+    }
+
+    fn titles_along(&mut self, reader: &Permission, plan: &Plan) -> Result<Vec<String>, Error> {
+        let mut titles = Vec::new();
+        for node in plan.templates() {
+            let area = self.area_of(&node.root)?;
+            for page in &node.pages {
+                let known = model::page(self.doc(&Document::Area(area.clone()))?, page.as_str());
+                let Some(known) = known.filter(|known| known.template) else {
+                    continue;
+                };
+                if self.opens(reader, Scope::Page(page.clone()))? {
+                    titles.push(known.title);
+                }
+            }
+        }
+        Ok(titles)
     }
 
     fn preview_tabs(
@@ -417,15 +489,10 @@ impl<S: Store> Workspace<S> {
         Ok(())
     }
 
-    pub fn template_automations(
-        &mut self,
-        page: &PageId,
-        with: &Copied,
-    ) -> Result<Vec<TemplateAutomation>, Error> {
+    pub fn template_along(&mut self, page: &PageId, with: &Copied) -> Result<TemplateAlong, Error> {
         let mut all = Copied::default();
         let mut becomes = Becomes::Template(None);
-        let own = self.template_of(page)?;
-        if own.as_ref() == Some(page) {
+        if self.template_of(page)?.as_ref() == Some(page) {
             all = self.brought(page)?;
             becomes = Becomes::Same(page.clone());
         }
@@ -433,27 +500,19 @@ impl<S: Store> Workspace<S> {
         let plan = self.plan(page, &all, &becomes, &mut Nodes::default())?;
         let chosen = self.chosen(page, &plan.with)?;
         let new = self.copied_tables(with)?;
-        let titles = self.page_titles()?;
-        let mut listed = Vec::new();
+        let mut automations = Vec::new();
         for (automation, stays) in self.automations_copied(&chosen)? {
             let uses = |(table, _): &_| automation.setup.tables().any(|used| used == table);
             if stays.is_some() || new.iter().any(uses) {
-                let mut brings = Vec::new();
-                for (_, page) in self.page_templates(&automation.setup)? {
-                    if stays.is_none() {
-                        let near = self.near(own.as_ref(), automation.template.as_ref())?;
-                        let brought = plan.brings(&page, near).into_iter();
-                        brings.extend(brought.filter_map(|page| titles.get(&page).cloned()));
-                    }
-                }
-                listed.push(TemplateAutomation {
-                    name: automation.setup.name,
-                    stays,
-                    brings,
-                });
+                let name = automation.setup.name;
+                automations.push(TemplateAutomation { name, stays });
             }
         }
-        Ok(listed)
+        let templates = self.titles_along(&Permission::Owner, &plan)?;
+        Ok(TemplateAlong {
+            automations,
+            templates,
+        })
     }
 }
 

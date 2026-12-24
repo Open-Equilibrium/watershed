@@ -8,7 +8,8 @@ use super::{Chance, Flaky, apply, linked_table, new_page, new_table};
 use crate::{
     Action, ActionId, Actor, BlockId, Document, Error, Joined, MemoryStore, Mutation, Operation,
     Origin, PageId, Permission, PersonId, Place, RoleSetup, SourceId, Store, Workspace,
-    copies::Copies, database, entry_map, inverse, joined, model, root_map,
+    copies::Copies, database, entry_map, inverse, inverse::Gone, inverse_staying::Others, joined,
+    model, root_map,
 };
 
 fn device() -> ActorId {
@@ -274,7 +275,7 @@ fn maps_added_on_loading_leave_what_rests_in_memory() {
 
 #[test]
 fn neither_undo_nor_an_older_version_removes_a_map() {
-    let table = Document::Table(BlockId::new().unwrap());
+    let page = Document::Page(PageId::new().unwrap());
     let mut doc = model::document(&device());
     doc.put(ROOT, "name", "Trips").unwrap();
     doc.commit().unwrap();
@@ -284,23 +285,30 @@ fn neither_undo_nor_an_older_version_removes_a_map() {
     let first = doc.commit().unwrap();
     let first = doc.get_change_by_hash(&first).unwrap();
     assert_eq!(
-        root_map::complete(&mut doc, root_map::TABLE).unwrap(),
+        root_map::complete(&mut doc, root_map::PAGE).unwrap(),
         ["views"]
     );
 
     let mut undone = doc.clone();
-    let taken = inverse::take_back(&mut undone, &table, &[first], &Copies::none()).unwrap();
+    let taken = inverse::take_back(
+        &mut undone,
+        (&page, &Gone::new()),
+        &[first],
+        (&Others::default(), &Copies::none()),
+    )
+    .unwrap();
     assert!(taken.is_ok());
     assert_eq!(model::top(&undone, "blocks").unwrap(), blocks);
-    assert!(keys(&undone, "blocks").is_empty());
+    assert!(model::sorted(&undone, "blocks").is_empty());
 
     model::insert(&mut doc, "views", "b", &[]).unwrap();
     doc.commit().unwrap();
     let views = model::top(&doc, "views").unwrap();
-    inverse::restore(&mut doc, &table, then).unwrap();
+    inverse::restore(&mut doc, (&page, &Gone::new()), then).unwrap();
     assert_eq!(model::top(&doc, "blocks").unwrap(), blocks);
     assert_eq!(model::top(&doc, "views").unwrap(), views);
-    assert!(keys(&doc, "blocks").is_empty() && keys(&doc, "views").is_empty());
+    assert!(model::sorted(&doc, "blocks").is_empty());
+    assert!(model::sorted(&doc, "views").is_empty());
 }
 
 #[test]
@@ -443,6 +451,7 @@ fn the_fixed_changes_are_the_same_bytes_for_ever() {
         root_map::TABLE,
         root_map::APP,
         root_map::SOURCE,
+        root_map::COMMENTS,
     ];
     let mut names: Vec<&str> = every.concat();
     names.sort_unstable();
@@ -532,14 +541,26 @@ fn an_app_apply_from_before_is_taken_back_inside_the_map_that_is_there() {
     let pair = |alias: &str, table: &String| (alias.to_owned(), table.clone());
 
     let mut copies = Copies::none();
-    let taken = inverse::take_back(&mut doc, &app, &[applied], &copies).unwrap();
+    let taken = inverse::take_back(
+        &mut doc,
+        (&app, &Gone::new()),
+        &[applied],
+        (&Others::default(), &copies),
+    )
+    .unwrap();
     let Ok(taken) = taken else { panic!("settled") };
     doc.commit().unwrap();
     assert_eq!(model::top(&doc, "connections").unwrap(), applied_map);
     assert_eq!(held(&doc), [pair("notes", &first), pair("tasks", &second)]);
 
     taken.copied.iter().for_each(|run| copies.follow_newer(run));
-    let taken = inverse::take_back(&mut doc, &app, &[edited], &copies).unwrap();
+    let taken = inverse::take_back(
+        &mut doc,
+        (&app, &Gone::new()),
+        &[edited],
+        (&Others::default(), &copies),
+    )
+    .unwrap();
     assert!(taken.is_ok());
     assert_eq!(model::top(&doc, "connections").unwrap(), applied_map);
     assert_eq!(held(&doc), [pair("notes", &first), pair("tasks", &first)]);

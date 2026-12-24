@@ -19,6 +19,7 @@ import '../rust/api/templates.dart';
 import '../settings_file.dart';
 import '../rust/api/drawing.dart';
 import '../rust/api/history.dart';
+import '../rust/api/moving.dart';
 import '../rust/api/workspace.dart';
 import '../session/session_state.dart';
 import '../theme/seam_lights.dart';
@@ -26,11 +27,13 @@ import 'agent_work.dart';
 import 'follow.dart';
 import 'kept_read.dart';
 import 'kept_tabs.dart';
+import 'lookup.dart';
 import 'page_views.dart';
 import 'pending_setup.dart';
 import 'repository_rows.dart';
 import 'row_agents.dart';
 import 'row_pages.dart';
+import 'undo_notice.dart';
 import 'unsaved_pages.dart';
 import 'workspace_templates.dart';
 import 'zone.dart';
@@ -46,11 +49,16 @@ typedef NoticeSink = void Function(
   String text, {
   VoidCallback? undo,
   VoidCallback? open,
+  String? openLabel,
 });
 
 typedef HistoryShown = ({String? block, String name, String? page});
 
 String newId() => randomHex(16);
+
+extension RefusedRevert on BridgeReverted {
+  bool get refused => conflict || moved != null;
+}
 
 String conflictOf(BridgeReverted reverted) => switch (reverted.laterTitle) {
   final title? => 'It cannot be reverted cleanly: “$title” changed it later.',
@@ -121,6 +129,9 @@ BridgeMutation mutation(
   List<String> values = const [],
   String? afterTable,
   List<BridgeFieldCell> cells = const [],
+  String? comment,
+  List<String> rows = const [],
+  List<BridgeFieldMove> moves = const [],
   BridgeRegroup? sub,
   int? limit,
 }) => BridgeMutation(
@@ -186,6 +197,9 @@ BridgeMutation mutation(
   values: values,
   afterTable: afterTable,
   cells: cells,
+  comment: comment,
+  rows: rows,
+  moves: moves,
   sub: sub,
   limit: limit,
 );
@@ -251,7 +265,7 @@ class EditChain() {
 }
 
 class _Wanted(
-  final bool Function(BridgeRowPage place) is_, {
+  final bool Function(BridgeRowPage place, RowOf? asked) is_, {
   final bool aside = false,
   final bool write = false,
 });
@@ -499,6 +513,8 @@ class WorkspaceState(
 
   void Function([String? automation])? showAutomation;
 
+  void Function(BridgeMovedSince since)? movedSince;
+
   Future<void> _readStarts() async {
     final read = await workspace.starts();
     if (!_disposed) starts.value = read;
@@ -513,7 +529,8 @@ class WorkspaceState(
   late final agentWork = AgentWork(this);
   final _summaries = <String, Future<BridgeApp>>{};
 
-  late final rowPages = RowPages(this, found: _openWanted);
+  late final rowPages = RowPages(this, found: _openWanted)
+    ..addListener(_followMoved);
 
   final pageHistory = ValueNotifier<String?>(null);
   final history = ValueNotifier<HistoryShown?>(null);
@@ -559,20 +576,31 @@ class WorkspaceState(
     }
     if (reverted.purged) {
       report('Its content was deleted for good, so it cannot be reverted.');
-    } else if (reverted.conflict && explain) {
+    } else if (reverted.refused && explain) {
       reportConflict(reverted);
-    } else if (!reverted.conflict) {
+    } else if (!reverted.refused) {
       rowAgents?.reverted(actions);
+      tellLeft(reverted.left);
     }
     return reverted;
   }
 
-  void reportConflict(BridgeReverted reverted) => report(
-    [
-      conflictOf(reverted),
-      if (reverted.page != null) 'History can restore a version of the Page.',
-    ].join(' '),
-  );
+  void tellLeft(BridgeLeft? left) {
+    if (left == null) return;
+    if (undoNotice(left) case final told?) _notify(.info, told);
+  }
+
+  void reportConflict(BridgeReverted reverted) {
+    if ((reverted.moved, movedSince) case (final since?, final tell?)) {
+      return tell(since);
+    }
+    report(
+      [
+        conflictOf(reverted),
+        if (reverted.page != null) 'History can restore a version of the Page.',
+      ].join(' '),
+    );
+  }
 
   Future<void> purge(
     String what, {
@@ -608,10 +636,13 @@ class WorkspaceState(
 
   Future<void> redo() => track(_revise(() => edited(workspace.redo()), 'redo'));
 
-  Future<void> _revise(Future<bool> Function() revise, String what) async {
+  Future<void> _revise(
+    Future<BridgeLeft?> Function() revise,
+    String what,
+  ) async {
     await settled;
     try {
-      await revise();
+      tellLeft(await revise());
     } on Object catch (error) {
       report('Liquid did not $what this: $error');
     }
@@ -665,6 +696,15 @@ class WorkspaceState(
         : started.firstOrNull?.id;
   }
 
+  Future<void> choosePairing(String automation) => track(() async {
+    await settled;
+    try {
+      await workspace.choosePairing(automation: automation);
+    } on Object catch (error) {
+      report('Liquid did not save this: $error');
+    }
+  }());
+
   Future<void> testAutomation(String automation) =>
       track(_tested(() => workspace.test(automation: automation)));
 
@@ -707,6 +747,7 @@ class WorkspaceState(
   final currentPage = ValueNotifier<PageViews?>(null);
 
   final reveal = ValueNotifier<Reveal?>(null);
+  final commentReveal = ValueNotifier<({String page, String comment})?>(null);
 
   final pendingPlacementsDropped = ValueNotifier<int>(0);
 
@@ -757,8 +798,27 @@ class WorkspaceState(
     return page;
   }
 
+  void _followMoved() {
+    if (open.value case OpenPage(
+      :final page,
+      rowOf: final table?,
+      :final row?,
+    )) {
+      if (rowPages[page] case final place?
+          when place.table != table || place.row != row) {
+        open.value = .rowPage(
+          place.area,
+          page,
+          table: place.table,
+          row: place.row,
+        );
+      }
+    }
+  }
+
   void _opened() {
     _wanted = null;
+    _followMoved();
     final page = open.value?.page;
     if (open.value case OpenPage(rowOf: final table?, :final row?)) {
       _recentRows[page!] = (table: table, row: row);
@@ -833,9 +893,15 @@ class WorkspaceState(
       _trees.putIfAbsent(area, () => ValueNotifier(const []));
 
   final _sources = <String, ValueNotifier<List<BridgeSource>>>{};
+  final _placedSources = <String, ValueNotifier<List<BridgeSource>>>{};
 
   ValueListenable<List<BridgeSource>> sources(String area) =>
       _sources.putIfAbsent(area, () => ValueNotifier(const []));
+
+  ValueListenable<List<BridgeSource>> placedSources(String area) =>
+      _placedSources.putIfAbsent(area, () => ValueNotifier(const []));
+
+  final goneSources = ValueNotifier(const <String>{});
 
   Stream<void> watchSource(String source) async* {
     final path = await workspace.sourcePath(sourceId: source);
@@ -923,7 +989,7 @@ class WorkspaceState(
       return true;
     }
     return _whenFound(
-      _Wanted((place) => place.page == page),
+      _Wanted((place, _) => place.page == page),
       () => rowPages.find(page),
     );
   }
@@ -942,9 +1008,10 @@ class WorkspaceState(
     }
   }
 
-  void _openWanted(BridgeRowPage place) {
+  void _openWanted(BridgeRowPage place, RowOf? asked) {
     final wanted = _wanted;
-    if (wanted == null || !wanted.is_(place)) return;
+    if (wanted == null || !wanted.is_(place, asked)) return;
+    _wanted = null;
     openRowPage(place, aside: wanted.aside, write: wanted.write);
   }
 
@@ -989,7 +1056,7 @@ class WorkspaceState(
     try {
       final found = await _whenFound(
         _Wanted(
-          (place) => place.table == table && place.row == row,
+          (_, asked) => asked == (table: table, row: row),
           aside: aside,
           write: write,
         ),
@@ -1206,6 +1273,39 @@ class WorkspaceState(
       .info,
       place.written ? 'Deleted “$title” with its Page' : 'Deleted “$title”',
       undo: () => unawaited(undo()),
+    );
+  }
+
+  Future<void> moveRows(
+    String from,
+    List<String> rows,
+    BridgeTable to, {
+    required List<BridgeFieldMove> moves,
+    required bool apart,
+  }) async {
+    final BridgeApplied applied;
+    try {
+      applied = await track(
+        apply(
+          mutation(
+            .moveRows,
+            block: from,
+            rows: rows,
+            table: to.id,
+            moves: moves,
+            on: apart,
+          ),
+          shouldReport: unreported,
+        ),
+      );
+    } on Object catch (error) {
+      report('Liquid moved nothing: $error');
+      return;
+    }
+    _notify(
+      .info,
+      'Moved to ${titled(to.name)}',
+      undo: () => unawaited(revertChanges([applied.action])),
     );
   }
 
@@ -1682,15 +1782,28 @@ class WorkspaceState(
     );
     final read = await kept();
     readSucceeded();
-    final sources = await workspace.sources(area: area);
+    final placed = await workspace.sources(area: area);
     if (_disposed) return;
     _trees[area]!.value = [
       for (final page in read) _heldTitle(area, page, since),
     ];
-    (this.sources(area) as ValueNotifier<List<BridgeSource>>).value = sources;
+    placedSources(area);
+    _placedSources[area]!.value = placed;
+    sources(area);
+    _sources[area]!.value = [
+      for (final source in placed)
+        if (!source.gone) source,
+    ];
+    final gone = {
+      for (final placed in _placedSources.values)
+        for (final source in placed.value)
+          if (source.gone) source.id,
+    };
+    if (!setEquals(gone, goneSources.value)) goneSources.value = gone;
   }
 
   final finishing = <VoidCallback>{};
+  final commentDrafts = <String, String>{};
 
   bool get quitting => _quitting;
   bool _quitting = false;
@@ -1758,9 +1871,10 @@ class WorkspaceState(
     for (final tree in _trees.values) {
       tree.dispose();
     }
-    for (final sources in _sources.values) {
+    for (final sources in [..._sources.values, ..._placedSources.values]) {
       sources.dispose();
     }
+    goneSources.dispose();
     agentWork.dispose();
     await _located.close();
     await _rereads.close();

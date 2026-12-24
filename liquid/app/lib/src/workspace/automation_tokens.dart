@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../addressed_text.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
@@ -50,7 +51,7 @@ class const Token({
                   const SizedBox(width: WsMetrics.space2),
                 ],
                 Flexible(
-                  child: Text(
+                  child: AddressedText(
                     label,
                     maxLines: 1,
                     overflow: .ellipsis,

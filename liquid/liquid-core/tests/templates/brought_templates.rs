@@ -3,12 +3,12 @@ use liquid_core::{
     AgentProfileId, Automation, AutomationSetup, Origin, Place, Request, Step, Template as Role,
 };
 
-struct Reports {
-    b: Board,
-    report: PageId,
+pub(super) struct Reports {
+    pub(super) b: Board,
+    pub(super) report: PageId,
 }
 
-fn fills(b: &Board, template: &PageId) -> Step {
+pub(super) fn fills(b: &Board, template: &PageId) -> Step {
     Step::CreatePage {
         template: template.clone(),
         area: b.area.clone(),
@@ -18,11 +18,11 @@ fn fills(b: &Board, template: &PageId) -> Step {
     }
 }
 
-fn on_new_row(b: &mut Board, table: &BlockId, step: Step) {
+pub(super) fn on_new_row(b: &mut Board, table: &BlockId, step: Step) {
     on_new_row_all(b, table, vec![step]);
 }
 
-fn on_new_row_all(b: &mut Board, table: &BlockId, steps: Vec<Step>) {
+pub(super) fn on_new_row_all(b: &mut Board, table: &BlockId, steps: Vec<Step>) {
     let setup = AutomationSetup {
         name: "Begin the report".into(),
         trigger: Some(Trigger::RowAdded(table.clone())),
@@ -33,7 +33,12 @@ fn on_new_row_all(b: &mut Board, table: &BlockId, steps: Vec<Step>) {
     apply(&mut b.w, CreateAutomation { setup }).unwrap();
 }
 
-fn page(w: &mut Workspace, area: &AreaId, parent: Option<&PageId>, title: &str) -> PageId {
+pub(super) fn page(
+    w: &mut Workspace,
+    area: &AreaId,
+    parent: Option<&PageId>,
+    title: &str,
+) -> PageId {
     let create = CreatePage {
         table: None,
         id: None,
@@ -44,7 +49,7 @@ fn page(w: &mut Workspace, area: &AreaId, parent: Option<&PageId>, title: &str) 
     page_of(created(w, create))
 }
 
-fn as_template(w: &mut Workspace, page: &PageId, with: Copied) -> PageId {
+pub(super) fn as_template(w: &mut Workspace, page: &PageId, with: Copied) -> PageId {
     let save = DuplicatePage {
         id: None,
         page: page.clone(),
@@ -55,7 +60,7 @@ fn as_template(w: &mut Workspace, page: &PageId, with: Copied) -> PageId {
 }
 
 impl Reports {
-    fn new() -> Self {
+    pub(super) fn new() -> Self {
         let mut b = Board::new();
         let area = b.area.clone();
         let draft = page(&mut b.w, &area, None, "Report");
@@ -75,7 +80,7 @@ impl Reports {
         found.remove(0)
     }
 
-    fn used(&mut self, page: &PageId) -> PageId {
+    pub(super) fn used(&mut self, page: &PageId) -> PageId {
         match &self.automation(page).setup.steps[0].act {
             Step::CreatePage { template, .. } => template.clone(),
             other => panic!("a Page step, not {other:?}"),
@@ -318,8 +323,8 @@ fn a_template_that_leads_to_the_copy_through_another_comes_along() {
     let choices = r.b.w.template_choices(&board).unwrap().parts;
     let chosen = choices.iter().find(|part| part.part == tickets).unwrap();
     assert_eq!((chosen.own, chosen.elsewhere), (true, 0));
-    let said = r.b.w.template_automations(&board, &r.b.whole()).unwrap();
-    assert_eq!(said[0].brings, ["Report", "Follow-up"]);
+    let said = r.b.w.template_along(&board, &r.b.whole()).unwrap();
+    assert_eq!(said.templates, ["Report", "Follow-up"]);
 
     let template = r.b.save(r.b.whole());
     let made = r.b.from(&template);
@@ -410,6 +415,24 @@ fn a_template_below_another_that_comes_along_is_there_once() {
 }
 
 #[test]
+fn a_template_below_one_that_comes_along_is_named_too() {
+    let mut r = Reports::new();
+    let outer = r.b.save(r.b.whole());
+    let nested = r.used(&outer);
+    let area = r.b.area.clone();
+    let plan = page(&mut r.b.w, &area, None, "Plan");
+    let (tasks, _) = table(&mut r.b.w, &plan, "Tasks");
+    for template in [&nested, &outer] {
+        show(&mut r.b.w, template, &tasks);
+        let step = fills(&r.b, template);
+        on_new_row(&mut r.b, &tasks, step);
+    }
+    let with = copied(&[(&tasks, true)], true);
+    let said = r.b.w.template_along(&plan, &with).unwrap();
+    assert_eq!(said.templates, ["Ticket board", "Report"]);
+}
+
+#[test]
 fn a_template_below_that_shows_nothing_of_the_copy_stays_shared() {
     let mut r = Reports::new();
     let template = r.b.save(r.b.whole());
@@ -488,9 +511,9 @@ fn a_table_the_brought_template_shows_is_not_used_elsewhere() {
     let tickets = choices.parts.iter().find(|part| part.part == r.b.tickets);
     let tickets = tickets.unwrap();
     assert_eq!((tickets.own, tickets.elsewhere), (true, 0));
-    let said = r.b.w.template_automations(&r.b.page, &r.b.whole()).unwrap();
-    let said: Vec<_> = said.into_iter().map(|known| known.brings).collect();
-    assert_eq!(said, [["Report"]]);
+    let said = r.b.w.template_along(&r.b.page, &r.b.whole()).unwrap();
+    assert_eq!(said.automations.len(), 1);
+    assert_eq!(said.templates, ["Report"]);
     let template = r.b.save(r.b.whole());
     let preview = r.b.w.template_preview(&template).unwrap();
     assert_eq!(preview.pages, ["How we triage"]);
@@ -550,5 +573,5 @@ fn a_proposal_names_the_template_that_comes_along() {
     };
     r.b.w.apply(request).unwrap();
     let described = r.b.w.proposals().unwrap().remove(0).description;
-    assert!(described.contains("; Templates: Report; "), "{described}");
+    assert!(described.contains("; Templates: “Report”; "), "{described}");
 }

@@ -1,13 +1,14 @@
-use crate::{AppError, error::build as build_error};
+use crate::{AppError, AppSource, css, error::build as build_error, is_asset, names};
 use oxc_allocator::Allocator;
 use oxc_codegen::{Codegen, CodegenOptions};
 use oxc_diagnostics::Diagnostic;
 use oxc_parser::Parser;
 use oxc_semantic::{Scoping, SemanticBuilder};
-use oxc_span::SourceType;
+use oxc_span::{SourceType, Span};
 use oxc_syntax::module_record::{ExportExportName, ImportImportName};
 use oxc_transformer::{JsxOptions, JsxRuntime, TransformOptions, Transformer};
 use std::{
+    borrow::Cow,
     collections::{BTreeMap, BTreeSet},
     path::Path,
     rc::Rc,
@@ -15,15 +16,62 @@ use std::{
 };
 
 pub const SDK_MODULE: &str = "liquid:app";
-pub const SDK_SOURCE: &str = include_str!("sdk.js");
+const SDK_SOURCE: &str = concat!(
+    include_str!("sdk/markup.js"),
+    include_str!("sdk/data.js"),
+    include_str!("sdk/editable.js"),
+    include_str!("sdk/view.js"),
+    include_str!("sdk/hooks.js"),
+    include_str!("sdk/timers.js"),
+    include_str!("sdk/values.js"),
+    include_str!("sdk/parts.js"),
+    include_str!("sdk/fields.js"),
+    include_str!("sdk/forms.js"),
+    include_str!("sdk/files.js"),
+    include_str!("sdk/layers.js"),
+    include_str!("sdk/events.js"),
+    include_str!("sdk/elements.js"),
+    include_str!("sdk/states.js"),
+    include_str!("sdk/canvas.js"),
+    include_str!("sdk/window.js"),
+);
+const LOCALES: &str = concat!(
+    include_str!("sdk/locales.js"),
+    include_str!("sdk/patterns.js"),
+    include_str!("sdk/intl.js"),
+);
+
+const ORDER: &str = concat!(include_str!("sdk/order.js"), include_str!("sdk/collate.js"));
 
 pub type Modules = BTreeMap<String, Rc<Built>>;
+
+#[derive(Clone, Debug)]
+pub struct Import {
+    pub name: String,
+    pub at: usize,
+    pub bound: bool,
+    pub erased: bool,
+}
 
 #[derive(Clone, Debug, Default)]
 pub struct Built {
     pub code: String,
     pub map: String,
-    pub imports: Vec<(String, usize)>,
+    pub imports: Vec<Import>,
+}
+
+pub fn sdk_for(modules: &Modules) -> Cow<'static, str> {
+    let speaks = |built: &Rc<Built>| built.code.contains("toLocale") || built.code.contains("Intl");
+    let sorts = |built: &Rc<Built>| {
+        ["localeCompare", "Collator"]
+            .iter()
+            .any(|name| built.code.contains(name))
+    };
+    match (modules.values().any(sorts), modules.values().any(speaks)) {
+        (true, _) => Cow::Owned([SDK_SOURCE, LOCALES, ORDER].concat()),
+        (false, true) => Cow::Owned([SDK_SOURCE, LOCALES].concat()),
+        _ => Cow::Borrowed(SDK_SOURCE),
+    }
 }
 
 fn sdk_exports() -> &'static BTreeSet<String> {
@@ -41,7 +89,21 @@ fn sdk_exports() -> &'static BTreeSet<String> {
     })
 }
 
+fn named(path: &str) -> Built {
+    Built {
+        code: format!("export default {};", serde_json::json!(path)),
+        ..Built::default()
+    }
+}
+
 pub fn build(path: &str, source: &str) -> Result<Built, AppError> {
+    if path.ends_with(".css") {
+        return Ok(Built::default());
+    }
+    if css::is_asset(path) {
+        css::parse_svg(source).map_err(|message| build_error(format!("{path}: {message}")))?;
+        return Ok(named(path));
+    }
     let fail = |offset: u32, message: &str| -> Result<Built, AppError> {
         Err(error_at(path, source, offset as usize, message))
     };
@@ -59,34 +121,47 @@ pub fn build(path: &str, source: &str) -> Result<Built, AppError> {
     for entry in record
         .import_entries
         .iter()
-        .filter(|entry| entry.module_request.name == SDK_MODULE)
+        .filter(|entry| entry.module_request.name == SDK_MODULE && !entry.is_type)
     {
         match &entry.import_name {
             ImportImportName::Name(name) if !sdk_exports().contains(name.name.as_str()) => {
                 return fail(
                     name.span.start,
-                    &format!("{SDK_MODULE} has no export named {}", name.name),
+                    &format!(
+                        "{SDK_MODULE} has no export named {}; {}",
+                        name.name,
+                        names::instead(&name.name)
+                    ),
                 );
             }
             ImportImportName::Default(_) => {
                 return fail(
                     entry.statement_span.start,
-                    &format!("{SDK_MODULE} has no default export"),
+                    &format!(
+                        "{SDK_MODULE} has no default export; write import {{ useState }} from \"{SDK_MODULE}\""
+                    ),
                 );
             }
             _ => {}
         }
     }
-    let mut imports: Vec<(String, usize)> = record
+    let bound = |at: Span| {
+        let mut entries = record.import_entries.iter();
+        entries.any(|entry| entry.statement_span == at)
+    };
+    let mut imports: Vec<Import> = record
         .requested_modules
         .iter()
         .flat_map(|(specifier, requests)| {
-            requests
-                .iter()
-                .map(|request| (specifier.to_string(), request.span.start as usize))
+            requests.iter().map(|request| Import {
+                name: specifier.to_string(),
+                at: request.span.start as usize,
+                bound: bound(request.statement_span),
+                erased: request.is_type,
+            })
         })
         .collect();
-    imports.sort_by_key(|(_, offset)| *offset);
+    imports.sort_by_key(|import| import.at);
     let mut program = parsed.program;
     let scoping = SemanticBuilder::new()
         .build(&program)
@@ -130,24 +205,51 @@ pub fn build(path: &str, source: &str) -> Result<Built, AppError> {
 }
 
 pub fn link(
-    files: &BTreeMap<String, String>,
+    app: &AppSource,
     mut build: impl FnMut(&str, &str) -> Result<Rc<Built>, AppError>,
 ) -> Result<Modules, AppError> {
     let mut modules = Modules::new();
-    for (name, source) in files {
+    for name in app.texts.keys().chain(app.assets.keys()) {
         if !is_app_file(name) {
-            let message = format!("{name}: Apps hold .ts, .tsx and .js files at relative paths");
+            let message = format!(
+                "{name}: Apps hold .ts, .tsx, .js, .css, .png, .jpg, .gif, .webp, .svg, .woff2, .woff, .ttf and .otf files at relative paths"
+            );
             return Err(build_error(message));
+        }
+    }
+    for (name, source) in &app.texts {
+        if is_asset(name) {
+            return Err(build_error(format!(
+                "{name}: a picture or font is a file, not text; add it with liq app draft write <app> {name} --file <file>"
+            )));
         }
         modules.insert(name.clone(), build(name, source)?);
     }
+    if let Some(name) = app.assets.keys().find(|name| !is_asset(name)) {
+        let message = format!("{name}: only a picture or font is kept as a file");
+        return Err(build_error(message));
+    }
+    let assets = app.assets.keys();
+    modules.extend(assets.map(|name| (name.clone(), Rc::new(named(name)))));
     for (name, built) in &modules {
-        for (specifier, offset) in &built.imports {
-            if resolve(|file| modules.contains_key(file), name, specifier).is_none() {
-                let message = format!(
-                    "'{specifier}' is not an App file or '{SDK_MODULE}'; Apps import only their own files"
+        for import in &built.imports {
+            let specifier = &import.name;
+            let fail = |message: &str| Err(error_at(name, &app.texts[name], import.at, message));
+            let file = resolve(|file| modules.contains_key(file), name, specifier);
+            if import.bound && file.as_ref().is_some_and(|file| file.ends_with(".css")) {
+                return fail(
+                    "a stylesheet exports nothing; write import \"./styles.css\" and use className=\"card\"",
                 );
-                return Err(error_at(name, &files[name], *offset, &message));
+            }
+            if file.is_none() {
+                let instead = if names::is_react(specifier) {
+                    format!("import useState and the other names from \"{SDK_MODULE}\"")
+                } else {
+                    "Apps import only their own files".to_owned()
+                };
+                let message =
+                    format!("'{specifier}' is not an App file or '{SDK_MODULE}'; {instead}");
+                return fail(&message);
             }
         }
     }
@@ -156,7 +258,10 @@ pub fn link(
 
 fn is_app_file(name: &str) -> bool {
     let relative = !name.split('/').any(|part| matches!(part, "" | "." | ".."));
-    let typed = [".ts", ".tsx", ".js"].iter().any(|ext| name.ends_with(ext));
+    let typed = [".ts", ".tsx", ".js", ".css"]
+        .iter()
+        .any(|ext| name.ends_with(ext));
+    let typed = typed || css::is_asset(name);
     relative && typed && !name.contains('\\')
 }
 
@@ -191,18 +296,55 @@ fn located(path: &str, source: &str, diagnostic: &oxc_diagnostics::OxcDiagnostic
     error_at(path, source, offset, &diagnostic.to_string())
 }
 
-fn error_at(path: &str, source: &str, offset: usize, message: &str) -> AppError {
+pub fn stylesheets(modules: &Modules, entry: &str) -> Result<Vec<String>, AppError> {
+    let (mut seen, mut found) = (BTreeSet::new(), Vec::new());
+    visit(modules, entry, &mut seen, &mut found);
+    let forgotten = modules
+        .keys()
+        .find(|name| name.ends_with(".css") && !found.contains(name));
+    match forgotten {
+        Some(name) => Err(build_error(format!(
+            "{name}: no file imports it; write import \"./{name}\" in {entry}"
+        ))),
+        None => Ok(found),
+    }
+}
+
+fn visit(modules: &Modules, name: &str, seen: &mut BTreeSet<String>, found: &mut Vec<String>) {
+    if !seen.insert(name.to_owned()) {
+        return;
+    }
+    if name.ends_with(".css") {
+        found.push(name.to_owned());
+    }
+    let imports = modules
+        .get(name)
+        .map(|built| built.imports.as_slice())
+        .unwrap_or_default();
+    for import in imports.iter().filter(|import| !import.erased) {
+        if let Some(file) = resolve(|file| modules.contains_key(file), name, &import.name) {
+            visit(modules, &file, seen, found);
+        }
+    }
+}
+
+pub(crate) fn error_at(path: &str, source: &str, offset: usize, message: &str) -> AppError {
+    build_error(format!("{}: {message}", place(path, source, offset)))
+}
+
+fn place(path: &str, source: &str, offset: usize) -> String {
     let prefix = source.get(..offset).unwrap_or(source);
     let line = prefix.matches('\n').count() + 1;
     let last = prefix.rsplit('\n').next().unwrap_or(prefix);
     let column = last.chars().count() + 1;
-    build_error(format!("{path}:{line}:{column}: {message}"))
+    format!("{path}:{line}:{column}")
 }
 
 fn unused_name(scoping: &Scoping, name: &str) -> String {
+    let known: BTreeSet<&str> = scoping.symbol_names().collect();
     let mut candidate = name.to_owned();
     let mut taken = 0;
-    while scoping.symbol_names().any(|known| known == candidate) {
+    while known.contains(candidate.as_str()) {
         taken += 1;
         candidate = format!("__liquid_{name}_{taken}");
     }

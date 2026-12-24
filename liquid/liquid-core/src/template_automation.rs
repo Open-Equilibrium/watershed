@@ -367,26 +367,39 @@ impl<S: Store> Workspace<S> {
                 template, parent, ..
             } => {
                 let within = self.template_above(parent.as_ref())?;
-                Some(self.copies_of(template, Becomes::Page(within))?)
+                Some(self.copies_of(template, within, false)?)
             }
             Mutation::InsertTemplate { page, template, .. } => {
-                let within = self.template_of(page)?;
-                Some(self.copies_of(template, Becomes::Page(within))?)
+                Some(self.copies_onto(page, template)?)
             }
             _ => None,
         })
     }
 
+    pub(crate) fn copies_onto(
+        &mut self,
+        page: &PageId,
+        template: &PageId,
+    ) -> Result<Copying, Error> {
+        let within = self.template_of(page)?;
+        let row = self.row_of(page)?.is_some();
+        self.copies_of(template, within, row)
+    }
+
     pub(crate) fn copies_of(
         &mut self,
         template: &PageId,
-        becomes: Becomes,
+        within: Option<PageId>,
+        row: bool,
     ) -> Result<Copying, Error> {
         Ok(match self.template_origin(template)? {
             Shipped::File(file) => Copying::File(file),
             Shipped::Page(page) => {
-                let with = self.brought(&page)?;
-                Copying::Page(page, with, becomes)
+                let with = match row {
+                    true => self.shown_with(&page, within.as_ref())?,
+                    false => self.brought(&page)?,
+                };
+                Copying::Page(page, with, Becomes::Page(within))
             }
         })
     }

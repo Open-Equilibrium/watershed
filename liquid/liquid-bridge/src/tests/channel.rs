@@ -11,6 +11,7 @@ use liquid_core::{
 };
 use serde_json::{Value, json};
 
+use super::app::held_app;
 use super::opening::Memory;
 use super::space::{all_of, mutation, query};
 use super::workspace::Folder;
@@ -128,7 +129,7 @@ fn requests_clients_and_answers_over_their_cap_are_refused_naming_it() {
     refused(served.send(b"{}"), "busy", MAX_CLIENTS);
     drop(idle);
     let (near, far) = UnixStream::pair().unwrap();
-    answer(&near, &Ok(json!("x".repeat(MAX_RESPONSE_BYTES)))).unwrap();
+    answer(&mut &near, &Ok(json!("x".repeat(MAX_RESPONSE_BYTES)))).unwrap();
     refused(read(far), "too_large", MAX_RESPONSE_BYTES);
 }
 
@@ -345,6 +346,35 @@ fn a_grant_ends_and_is_announced_when_a_later_host_listing_lacks_its_thread() {
     assert!(served.status("kept").is_ok());
     assert!(heard() > before);
     assert_eq!(served.status("gone").unwrap_err().code, "no_grant");
+}
+
+#[test]
+fn liquid_answers_while_a_check_runs_and_a_grant_decision_ends_it() {
+    let served = Served::new("checking");
+    let area = served
+        .workspace
+        .make(mutation!(CreateArea, text = "Private"));
+    let (app, held) = held_app(&served.workspace, &area.area.unwrap(), &served.folder.0);
+    let expires = Some(threads::now_ms() + 3_600_000);
+    served.remember("maker", "scribe");
+    served.allow("maker", "scribe", expires);
+    let check = json!({"thread": "maker", "command": "app check", "args": {"app": app}});
+    std::thread::scope(|scope| {
+        let check = &check;
+        let served = &served;
+        let checking = scope.spawn(move || served.send(check.to_string().as_bytes()));
+        held.started();
+        assert_eq!(served.status("maker").unwrap()["agent"], "scribe");
+        let second =
+            json!({"thread": "maker", "command": "app check", "args": {"app": app, "done": true}});
+        let second = served.send(second.to_string().as_bytes());
+        assert_eq!(second.error.unwrap().code, "busy");
+        served.allow("maker", "scribe", expires);
+        assert!(!checking.is_finished());
+        drop(held);
+        let ended = checking.join().unwrap().error.unwrap();
+        assert_eq!(ended.code, "no_check");
+    });
 }
 
 #[test]

@@ -6,8 +6,8 @@ use crate::store::Store;
 use crate::workspace::{Workspace, Written};
 use crate::{
     BlockId, BlockKind, Cell, Changed, Created, Document, Error, Field, FieldId, Found, Hit,
-    INDEX_VERSION, IndexEntry, IndexMatch, IndexWrite, Mutation, PageId, RowId, SourceId, ViewId,
-    database, model, search_words,
+    INDEX_VERSION, IndexEntry, IndexMatch, IndexWrite, Mutation, PageId, Permission, RowId,
+    SourceId, ViewId, database, model, search_words,
 };
 
 pub(crate) fn row_key(table: &BlockId, row: &RowId) -> String {
@@ -108,6 +108,11 @@ impl<S: Store> Workspace<S> {
             }
         }
         hits.truncate(limit);
+        if found == Found::Comment {
+            for hit in &mut hits {
+                hit.id = crate::comment::id_of_entry(&hit.id).to_string();
+            }
+        }
         if found == Found::Source {
             for hit in &mut hits {
                 hit.text = self.source_content(&SourceId::stored(&hit.id))?.0;
@@ -130,9 +135,14 @@ impl<S: Store> Workspace<S> {
             self.store.index(&sources, None)?;
             for page in self.pages(&area.id)? {
                 let mut writes = vec![page_entry(&page.id, &page.title)];
-                match self.page_text(&page.id) {
-                    Ok(text) => writes.extend(text),
-                    Err(_) => complete = false,
+                for found in [
+                    self.page_text(&page.id),
+                    self.comment_writes(&page.id, None),
+                ] {
+                    match found {
+                        Ok(found) => writes.extend(found),
+                        Err(_) => complete = false,
+                    }
                 }
                 self.close_page(&page.id);
                 self.store.index(&writes, None)?;
@@ -145,6 +155,10 @@ impl<S: Store> Workspace<S> {
             }
             match self.row_writes(&table.id, None) {
                 Ok(rows) => tables.extend(rows),
+                Err(_) => complete = false,
+            }
+            match self.row_comments(&table.id) {
+                Ok(comments) => tables.extend(comments),
                 Err(_) => complete = false,
             }
             let pages = match self.written_row_pages(&table.id) {
@@ -166,7 +180,9 @@ impl<S: Store> Workspace<S> {
             Ok(stale) => self.store.index(&stale, None)?,
             Err(_) => complete = false,
         }
-        self.store.index(&tables, complete.then_some(INDEX_VERSION))
+        let indexed = self.store.index(&tables, complete.then_some(INDEX_VERSION));
+        self.commented = None;
+        indexed
     }
 
     pub(crate) fn migrate_content(&mut self) -> Result<bool, Error> {
@@ -180,7 +196,7 @@ impl<S: Store> Workspace<S> {
     fn stale_text(&mut self) -> Result<Vec<IndexWrite>, Error> {
         let mut pages: HashMap<PageId, Option<HashSet<String>>> = HashMap::new();
         let mut stale = Vec::new();
-        for (id, page) in self.store.text_entries()? {
+        for (id, page) in self.store.indexed_of(Found::Text)? {
             let live = match &page {
                 Some(page) => {
                     if !pages.contains_key(page) {
@@ -312,14 +328,28 @@ impl<S: Store> Workspace<S> {
 
     pub(crate) fn page_text(&mut self, page: &PageId) -> Result<Vec<IndexWrite>, Error> {
         let blocks = self.text_blocks(page)?;
-        self.entries_on(page, &blocks)
+        self.entries_on(page, &blocks, true)
     }
 
-    fn entries_on(&mut self, page: &PageId, blocks: &[BlockId]) -> Result<Vec<IndexWrite>, Error> {
+    fn held_by(&mut self, page: &PageId) -> Result<Option<BlockId>, Error> {
+        let Some((first, _)) = holder(self.page_doc(page)?, page) else {
+            return Ok(None);
+        };
+        let now = self.row_of(page)?.map(|(table, _)| table);
+        Ok(Some(now.unwrap_or(first)))
+    }
+
+    fn entries_on(
+        &mut self,
+        page: &PageId,
+        blocks: &[BlockId],
+        anew: bool,
+    ) -> Result<Vec<IndexWrite>, Error> {
+        let table = self.held_by(page)?;
         let mut writes = Vec::new();
         for block in blocks {
-            writes.extend(self.text_writes(page, block)?);
-            writes.push(self.media_entry(page, block)?);
+            writes.extend(self.text_writes((page, table.as_ref()), block, anew)?);
+            writes.push(self.media_entry((page, table.as_ref()), block)?);
         }
         writes.push(self.view_entry(page)?);
         Ok(writes)
@@ -336,22 +366,25 @@ impl<S: Store> Workspace<S> {
         let mut writes = Vec::new();
         for (page, blocks) in pages {
             if self.page_lives(&page)? {
-                writes.extend(self.entries_on(&page, &blocks)?);
+                writes.extend(self.entries_on(&page, &blocks, false)?);
             }
         }
         Ok(writes)
     }
 
-    fn media_entry(&mut self, page: &PageId, block: &BlockId) -> Result<IndexWrite, Error> {
+    fn media_entry(
+        &mut self,
+        (page, table): (&PageId, Option<&BlockId>),
+        block: &BlockId,
+    ) -> Result<IndexWrite, Error> {
         let doc = self.page_doc(page)?;
-        let table = holder(doc, page).map(|(table, _)| table);
         let media = model::media(doc, block.as_str());
         Ok(IndexWrite {
             found: Found::Media,
             id: block.to_string(),
             entry: media.map(|media| IndexEntry {
                 page: Some(page.clone()),
-                table,
+                table: table.cloned(),
                 text: media.name,
             }),
         })
@@ -373,7 +406,7 @@ impl<S: Store> Workspace<S> {
         let live: Vec<&FieldId> = database.fields.iter().map(|field| &field.id).collect();
         let (_, index) = self.table_index(table)?;
         let mut rows = database_query::search_rows(index, &live, only);
-        self.link_names(table, &mut rows)?;
+        self.link_names(&Permission::Owner, table, &mut rows)?;
         let mut writes: Vec<IndexWrite> = rows
             .iter()
             .map(|row| {
@@ -407,7 +440,7 @@ impl<S: Store> Workspace<S> {
 
     pub fn written_row_pages(&mut self, table: &BlockId) -> Result<Vec<PageId>, Error> {
         let (_, index) = self.table_index(table)?;
-        Ok(index.written_rows().map(|row| id_of(table, row)).collect())
+        Ok(index.written_pages(table).collect())
     }
 
     pub(crate) fn row_keys(&mut self, table: &BlockId) -> Result<Vec<(Found, String)>, Error> {
@@ -422,17 +455,54 @@ impl<S: Store> Workspace<S> {
             .collect();
         keys.extend(
             index
-                .written_rows()
-                .map(|row| (Found::Page, id_of(table, row).to_string())),
+                .written_pages(table)
+                .map(|page| (Found::Page, page.to_string())),
         );
         Ok(keys)
     }
 
     pub(crate) fn link_dependents(&mut self, table: &BlockId) -> Result<Vec<BlockId>, Error> {
-        Ok(crate::link_index::linkers(
-            self.doc(&Document::Workspace)?,
-            table,
-        ))
+        let origins = match self.database_index(table) {
+            Ok((_, index)) => index.origins(),
+            Err(Error::NotFound) => Vec::new(),
+            Err(error) => return Err(error),
+        };
+        let workspace = self.doc(&Document::Workspace)?;
+        let mut linkers = crate::link_index::linkers(workspace, table);
+        for origin in &origins {
+            linkers.extend(crate::link_index::linkers(workspace, origin));
+        }
+        linkers.sort();
+        linkers.dedup();
+        Ok(linkers)
+    }
+
+    fn came_from(
+        &mut self,
+        table: &BlockId,
+        rows: Option<&BTreeSet<RowId>>,
+    ) -> Result<HashMap<BlockId, HashSet<RowId>>, Error> {
+        let (doc, index) = match self.database_index(table) {
+            Ok(found) => found,
+            Err(Error::NotFound) => return Ok(HashMap::new()),
+            Err(error) => return Err(error),
+        };
+        let kept: Vec<_> = match rows {
+            Some(rows) => rows
+                .iter()
+                .filter_map(|row| crate::row_move::kept(doc, table, row))
+                .collect(),
+            None => index
+                .rows
+                .iter()
+                .filter_map(|row| row.kept.clone())
+                .collect(),
+        };
+        let mut came: HashMap<BlockId, HashSet<RowId>> = HashMap::new();
+        for (table, row) in kept.into_iter().flat_map(|kept| kept.from) {
+            came.entry(table).or_default().insert(row);
+        }
+        Ok(came)
     }
 
     pub(crate) fn linking_rows(
@@ -444,20 +514,21 @@ impl<S: Store> Workspace<S> {
         let Some(database) = self.database(linker)? else {
             return Ok(Vec::new());
         };
-        let fields: Vec<&str> = database
-            .fields
-            .iter()
-            .filter(|field| field.link.as_ref() == Some(target))
-            .map(|field| field.id.as_str())
-            .collect();
+        let came = self.came_from(target, changed)?;
+        let linked_by = |field: &crate::Field, id: &RowId| {
+            field.link.as_ref() == Some(target) && changed.is_none_or(|rows| rows.contains(id))
+                || field.link.as_ref().is_some_and(|table| {
+                    let rows = came.get(table);
+                    rows.is_some_and(|rows| rows.contains(id))
+                })
+        };
         let (_, index) = self.table_index(linker)?;
         Ok(index
             .entries()
             .filter(|(_, cells)| {
-                fields.iter().any(|field| match cells.get(*field) {
-                    Some(Cell::Links(linked)) => {
-                        changed.is_none_or(|changed| linked.iter().any(|row| changed.contains(row)))
-                    }
+                let mut fields = database.fields.iter();
+                fields.any(|field| match cells.get(field.id.as_str()) {
+                    Some(Cell::Links(linked)) => linked.iter().any(|row| linked_by(field, row)),
                     _ => false,
                 })
             })
@@ -465,9 +536,13 @@ impl<S: Store> Workspace<S> {
             .collect())
     }
 
-    fn text_writes(&mut self, page: &PageId, block: &BlockId) -> Result<Vec<IndexWrite>, Error> {
+    fn text_writes(
+        &mut self,
+        (page, table): (&PageId, Option<&BlockId>),
+        block: &BlockId,
+        anew: bool,
+    ) -> Result<Vec<IndexWrite>, Error> {
         let doc = self.page_doc(page)?;
-        let table = holder(doc, page).map(|(table, _)| table);
         let text = match model::section_text(doc, block.as_str()) {
             Some(text) => Some(text),
             None => match self.code(page, block)? {
@@ -491,13 +566,13 @@ impl<S: Store> Workspace<S> {
         let held = self.store.indexed(Found::Text, block.as_str())?;
         let mut writes: Vec<IndexWrite> = kept
             .iter()
-            .filter(|(id, chunk)| held.iter().all(|(row, text)| row != id || text != chunk))
+            .filter(|(id, chunk)| anew || held.iter().all(|(row, text)| row != id || text != chunk))
             .map(|(id, chunk)| IndexWrite {
                 found: Found::Text,
                 id: id.clone(),
                 entry: Some(IndexEntry {
                     page: Some(page.clone()),
-                    table: table.clone(),
+                    table: table.cloned(),
                     text: chunk.clone(),
                 }),
             })
@@ -553,9 +628,6 @@ impl<S: Store> Workspace<S> {
             (Mutation::AddSource { name, .. }, Some(Created::Source(source)))
             | (Mutation::RenameSource { source, name }, _) => {
                 writes.push(crate::source::source_entry(source, Some(name)));
-            }
-            (Mutation::RemoveSource { source }, _) => {
-                writes.push(crate::source::source_entry(source, None));
             }
             (Mutation::AddRepositories { .. }, Some(Created::Sources(sources))) => {
                 for source in sources {
@@ -671,6 +743,20 @@ impl<S: Store> Workspace<S> {
                 let fields = mutation.regrouped().into_iter();
                 cells.extend(fields.map(|(field, ..)| (block.clone(), row.clone(), field.clone())));
             }
+            (
+                Mutation::MoveRows {
+                    from,
+                    rows: left,
+                    to,
+                    ..
+                },
+                Some(Created::Rows(made)),
+            ) => {
+                rows.extend(made.iter().map(|row| (to.clone(), row.clone())));
+                rows.extend(left.iter().map(|row| (from.clone(), row.clone())));
+                named.extend(left.iter().map(|row| (from.clone(), row.clone())));
+                named.extend(made.iter().map(|row| (to.clone(), row.clone())));
+            }
             (Mutation::RemoveRow { block, row }, _) => {
                 rows.push((block.clone(), row.clone()));
                 named.push((block.clone(), row.clone()));
@@ -688,6 +774,13 @@ impl<S: Store> Workspace<S> {
                 whole.insert(block.clone());
             }
             (Mutation::DeleteTable { block }, _) => gone.push(block.clone()),
+            (Mutation::AddComment { page, .. }, Some(Created::Comment(comment)))
+            | (
+                Mutation::EditComment { page, comment, .. }
+                | Mutation::ResolveComment { page, comment, .. }
+                | Mutation::DeleteComment { page, comment },
+                _,
+            ) => writes.extend(self.comment_writes(page, Some(comment))?),
             _ => {}
         }
         let mut names: HashMap<BlockId, Option<FieldId>> = HashMap::new();

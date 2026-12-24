@@ -16,9 +16,9 @@ use crate::workspace_index::removed;
 use crate::workspace_page::fresh_view;
 use crate::{
     Actor, Applied, AreaId, BlockId, BlockKind, Cell, Changed, ChartSource, Created, Document,
-    Error, FieldId, FieldKind, Formula, Layout, Media, Mutation, Origin, PageId, Place, Request,
-    RowId, TabSetup, Target, ValueChange, ViewId, calculation, chart, connection, database,
-    link_index, numbering, tab, values,
+    Error, FieldId, FieldKind, Formula, Found, Layout, Media, Mutation, Origin, PageId, Permission,
+    Place, Request, RowId, TabSetup, Target, ValueChange, ViewId, calculation, chart, connection,
+    database, link_index, numbering, tab, values,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -207,7 +207,7 @@ impl<S: Store> Workspace<S> {
         id: Option<&ViewId>,
     ) -> Result<Written, Error> {
         let (mut part, outside) = self.read_table(source, name)?;
-        let database = database::live(self.table_doc(source)?, source)?;
+        let database = self.tab_database(source)?;
         let tabs: Vec<TabSetup> = tabs
             .iter()
             .map(|setup| tab::live(&database, setup))
@@ -393,11 +393,9 @@ impl<S: Store> Workspace<S> {
         let shown = self.table_views(table)?;
         let database = self.database(table)?.ok_or(Error::NotFound)?;
         let rows = self.row_keys(table)?;
-        let written_rows: Vec<RowId> = self.table_index(table)?.1.written_rows().cloned().collect();
-        let own: Vec<PageId> = written_rows
-            .iter()
-            .map(|row| crate::row_page::id_of(table, row))
-            .collect();
+        let index = self.table_index(table)?.1;
+        let pages: Vec<PageId> = index.pages(table).collect();
+        let own: Vec<PageId> = index.written_pages(table).collect();
         let mut over = self.joined_views(table)?;
         over.extend(shown.iter().cloned());
         over.sort_unstable();
@@ -424,20 +422,24 @@ impl<S: Store> Workspace<S> {
         let mut written = Written::new(Document::Workspace, Changed::Tables);
         written.changed.push(Changed::Table(table.clone()));
         written.absorb(left);
+        written.index.push(removed(Found::Table, table.as_str()));
         written
             .index
             .extend(rows.iter().map(|(found, key)| removed(*found, key)));
+        for page in &pages {
+            written.index.extend(self.uncommented(page)?);
+        }
         self.table_deleted(table, &database, &mut written)?;
         self.grants_left(&[Target::Table(table.clone())], &mut written)?;
         let (touched, changed) =
             connection::disconnect(self, connection::of_table(table, &database.fields))?;
         written.changed.extend(changed);
-        for row in &written_rows {
-            self.leave_row_page(table, row, &mut written)?;
+        for page in &own {
+            self.leave_row_page(page, &mut written)?;
         }
         written = written.also(touched);
         for (page, view) in shown {
-            if own.contains(&page) {
+            if own.contains(&page) || !self.page_lives(&page)? {
                 continue;
             }
             let (doc, order) = match self.page(&page) {
@@ -523,6 +525,12 @@ impl<S: Store> Workspace<S> {
         change: &ValueChange,
     ) -> Result<Written, Error> {
         let field = &change.field;
+        let mut add = change.add.clone();
+        if let Cell::Links(rows) = &mut add
+            && let Some(target) = self.link_target(block, field)?
+        {
+            self.name_as_linked(&target, rows)?;
+        }
         let (doc, index) = self.table_index(block)?;
         let holds = database::holds(doc, block, field)?;
         let same_kind = |cell: &Cell| {
@@ -534,19 +542,19 @@ impl<S: Store> Workspace<S> {
             )
         };
         if !matches!(holds.0, FieldKind::Select | FieldKind::Link)
-            || !same_kind(&change.add)
+            || !same_kind(&add)
             || !same_kind(&change.remove)
         {
             return Err(Error::WrongKind);
         }
         let now = index.cells(row).ok_or(Error::NotFound)?.get(field.as_str());
-        let mut value = values::changed(holds, now, &change.add, &change.remove);
+        let mut value = values::changed(holds, now, &add, &change.remove);
         if let Cell::Links(linked) = &mut value {
             let target = self.link_target(block, field)?.ok_or(Error::WrongKind)?;
             let doc = self.table_doc(&target)?;
-            let added = values::ids(&change.add);
+            let added = values::ids(&add);
             linked.retain(|known| {
-                added.contains(&known.as_str()) || database::row_exists(doc, &target, known).is_ok()
+                added.contains(&known.as_str()) || database::linkable(doc, &target, known).is_ok()
             });
         }
         self.write_seen(block, row, field, &value, &values::ids(&change.remove))
@@ -585,7 +593,7 @@ impl<S: Store> Workspace<S> {
         let live = |id: &str| known.as_ref().is_none_or(|known| known.contains(id));
         let (_, index) = self.table_index(table)?;
         let mut found = database::surplus(index, &database, field, &live, (start, limit))?;
-        self.link_names(table, &mut found.shown)?;
+        self.link_names(&Permission::Owner, table, &mut found.shown)?;
         Ok(found)
     }
 
@@ -672,9 +680,11 @@ impl<S: Store> Workspace<S> {
     ) -> Result<Written, Error> {
         let mut written = table_changed(block, None);
         for row in rows {
+            let page = self.row_page(block, row)?;
             let (doc, index) = self.table_index(block)?;
             database::remove_row(doc, index, block, row)?;
-            self.leave_row_page(block, row, &mut written)?;
+            self.leave_row_page(&page, &mut written)?;
+            written.index.extend(self.uncommented(&page)?);
         }
         Ok(written)
     }
@@ -710,7 +720,7 @@ impl<S: Store> Workspace<S> {
                 Err(error) => return Err(error),
             };
             for id in linked.iter().filter(|id| !seen.contains(&id.as_str())) {
-                if doc.is_none_or(|doc| database::row_exists(doc, &target, id).is_err()) {
+                if doc.is_none_or(|doc| database::linkable(doc, &target, id).is_err()) {
                     gone.push(id.to_string());
                 }
             }
@@ -745,7 +755,7 @@ impl<S: Store> Workspace<S> {
                 let target = self.link_target(block, field)?.ok_or(Error::WrongKind)?;
                 let doc = self.table_doc(&target)?;
                 for linked in rows {
-                    database::row_exists(doc, &target, linked)?;
+                    database::linkable(doc, &target, linked)?;
                 }
             }
             _ => {}
