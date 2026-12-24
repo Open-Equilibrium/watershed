@@ -1,5 +1,5 @@
 use crate::{
-    AppError, MAX_VIEW_DEPTH, MAX_VIEW_NODES,
+    AppError, AppSource, MAX_VIEW_DEPTH, MAX_VIEW_NODES,
     css::{self, Styles, Surroundings},
     error::{build, limit, run},
     transform::{Modules, stylesheets},
@@ -36,33 +36,26 @@ fn urls(tree: &Value) -> impl Iterator<Item = &str> {
 }
 
 impl Look {
-    pub fn new(
-        files: &BTreeMap<String, String>,
-        modules: &Modules,
-        entry: &str,
-    ) -> Result<Self, AppError> {
+    pub fn new(app: &AppSource, modules: &Modules, entry: &str) -> Result<Self, AppError> {
         let sheets = stylesheets(modules, entry)?;
         let sheets: Vec<(&str, &str)> = sheets
             .iter()
-            .filter_map(|name| Some((name.as_str(), files.get(name)?.as_str())))
+            .filter_map(|name| Some((name.as_str(), app.texts.get(name)?.as_str())))
             .collect();
         let mut styles = Styles::new(&sheets)?;
-        styles.learn(files)?;
+        styles.learn(app)?;
         for (url, place) in &styles.urls {
-            if !files.contains_key(url) {
+            if !app.has(url) {
                 return Err(build(format!("{place}: the App has no file {url}")));
             }
         }
-        let assets = files.iter().filter(|(name, _)| css::is_asset(name));
-        let (mut drawings, mut images) = (BTreeMap::new(), Vec::new());
-        for (name, text) in assets {
-            if name.ends_with(".svg") {
-                let drawing =
-                    css::parse_svg(text).map_err(|message| build(format!("{name}: {message}")))?;
-                drawings.insert(name.clone(), drawing);
-            }
-            images.push(name.clone());
+        let mut drawings = BTreeMap::new();
+        for (name, text) in app.texts.iter().filter(|(name, _)| css::is_asset(name)) {
+            let drawing =
+                css::parse_svg(text).map_err(|message| build(format!("{name}: {message}")))?;
+            drawings.insert(name.clone(), drawing);
         }
+        let images = drawings.keys().chain(app.assets.keys()).cloned().collect();
         let plain = Styles::new(&[])?;
         let styled = |(name, drawing): (&String, &Value)| {
             let picture = css::style(&plain, drawing, &Surroundings::default())?;

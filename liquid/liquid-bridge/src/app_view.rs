@@ -427,11 +427,12 @@ fn worker_for(
         None => AppWorker::spawn(&runtime.program, runtime.confinement)
             .map_err(|error| ViewOutcome::Crashed(error.message().to_owned()))?,
     };
-    if worker.loads(&app.entry, &app.files) {
+    let source = app.files.source();
+    if worker.loads(&app.entry, &source) {
         return Ok((worker, false));
     }
     worker
-        .load(&app.entry, app.files)
+        .load(&app.entry, source)
         .map_err(|error| ViewOutcome::Crashed(error.message().to_owned()))?;
     Ok((worker, true))
 }

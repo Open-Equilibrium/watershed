@@ -11,7 +11,7 @@ import 'package:liquid/src/workspace/app_view.dart';
 import 'package:liquid/src/workspace/css/css_view.dart';
 
 final class CssWorkspace() implements LiquidWorkspace {
-  final files = <String, String>{};
+  final pictures = <String, BridgeAppPicture>{};
   final sent = <(int, Object?)>[];
   Future<void> Function(int handler, Object? value)? answer;
   final views = StreamController<BridgeAppView>(sync: true);
@@ -44,10 +44,11 @@ final class CssWorkspace() implements LiquidWorkspace {
   Future<void> closeAppView({required int view}) async {}
 
   @override
-  Future<String> appFiles({
+  Future<BridgeAppPicture?> appPicture({
     required String page,
     required String block,
-  }) async => jsonEncode({'files': files});
+    required String path,
+  }) async => pictures[path];
 
   Future<BridgeAppFonts> Function(List<String> files, List<String> held)? fonts;
 
