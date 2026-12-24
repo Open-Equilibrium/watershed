@@ -1190,7 +1190,8 @@ async fn a_failed_carry_whose_one_try_was_cut_short_is_still_tried_once() {
     settle(
         "the destination knows that the thread is free",
         async || {
-            let kept = json_file(&dir.path().join("a/device-threads.json"));
+            let kept = std::fs::read(dir.path().join("a/device-threads.json")).ok()?;
+            let kept: serde_json::Value = serde_json::from_slice(&kept).ok()?;
             (kept["told"].as_object()?.len() == 1).then_some(())
         },
     )
