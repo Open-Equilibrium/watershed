@@ -576,7 +576,7 @@ final class CssStyle(final Json map) {
       drift: drift,
       strangers: strangers,
     );
-    return tracking == 0 || !text.runes.any(isCursive)
+    return tracking == 0 || !text.runes.any(isJoining)
         ? _widened(made)
         : _joinedApart(text, made);
   }
@@ -586,6 +586,7 @@ final class CssStyle(final Json map) {
     Iterable<(String, TextStyle)> made,
   ) sync* {
     final flows = flowing(text);
+    final cursive = text.runes.any(isCursive);
     var offset = 0;
     for (final (part, style) in made) {
       final word = style.copyWith(wordSpacing: style.wordSpacing! + tracking);
@@ -595,8 +596,11 @@ final class CssStyle(final Json map) {
       final beside = [apart(0), style, apart(2)];
       bool blank(int index) =>
           index >= 0 && index < text.length && text[index] == ' ';
-      TextStyle at(int index) => !flows[offset + index]
+      TextStyle at(int index) =>
+          !flows[offset + index] || !cursive && part[index] == ' '
           ? style
+          : !cursive
+          ? beside.first
           : part[index] == ' ' || isCursive(part.codeUnitAt(index))
           ? word
           : beside[(blank(offset + index - 1) ? 1 : 0) +

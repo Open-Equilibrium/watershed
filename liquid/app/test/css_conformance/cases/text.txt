@@ -682,3 +682,9 @@ p { margin: 0 0 6px; font: 30px/40px Ahem; color: rgb(0 0 0 / .3); text-decorati
 .min { width: min-content; } .pre { white-space: pre-wrap; } .keep { word-break: keep-all; } .no { white-space: nowrap; } .in { line-break: auto; } .in b { line-break: anywhere; font-weight: 400; } .table { display: flex; width: 150px; } .table span { line-break: anywhere; flex: 1; }
 ---
 <div className="page"><p>xx,xxxx.xx</p><p>xxx xxx xx xxxx</p><p>xxxx xx</p><p className="min">xx x.</p><p className="pre">xxx   xxxx  x</p><p className="keep">xxxxxxx</p><p className="no">xxxxxxx</p><p className="in">xx <b>xxxxxx</b> xxx</p><p>xx/xx-xx(xx)</p><p>xxxe&#769;xxx</p><div className="table"><span>xxxxxxxx</span><span>x xx</span></div></div>
+
+=== spaced-letters-around-a-narrow-space
+@font-face { font-family: "Serif Test"; src: url("./liquid-serif-bold.ttf"); }
+.page { font: 30px/36px "Serif Test"; } p { margin: 0; } b { font-weight: 400; letter-spacing: 8px; background: #ddeeff; } .t { letter-spacing: -0.07em; }
+---
+<div className="page"><p><b>1&#x202f;789</b></p><p><b>a1&#x202f;789</b></p><p><b>1&#x202f;789a</b></p><p><b>1&#x202f;789 a</b></p><p><b>-1&#x202f;789 €</b></p><p><b>(1&#x202f;789)</b></p><p><b>ab&#x202f;cd</b></p><p><b>α 1&#x202f;2</b></p><p><b>1&#x202f;2 α</b></p><p><b>1&#x202f;2, 3&#x202f;4 α b</b></p><p><b>α 1&#x202f;2, 3&#x202f;4</b></p><p><b>1 789</b></p><p><b className="t">1&#x202f;789</b></p></div>
