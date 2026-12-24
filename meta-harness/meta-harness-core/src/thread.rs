@@ -2,8 +2,9 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
+use futures_util::FutureExt;
 use serde_json::{Value, json};
-use tokio::sync::watch;
+use tokio::sync::{Notify, watch};
 use tokio::task::JoinHandle;
 
 use crate::backlog::{self, MOST_BYTES, backlog};
@@ -19,6 +20,7 @@ mod activity;
 mod browser_files;
 mod command_output;
 pub(crate) mod details;
+mod earlier;
 pub(crate) mod files;
 mod forward;
 pub(crate) mod lineage;
@@ -48,6 +50,7 @@ pub use details::{
     Schedule, ScheduleKind, UsageLimits, UsageWindow,
 };
 pub(crate) use details::{editor_ids, routine};
+pub use earlier::{EarlierItems, Reach};
 pub use lineage::{Group, Lineage, LineageRow, Relation};
 pub use linked::{
     EarlierTurns, LinkedThreadFailure, LinkedThreadFrame, LinkedThreadProblem, LinkedThreadView,
@@ -145,6 +148,8 @@ pub struct ChatItem {
     pub at_ms: Option<u64>,
     #[serde(default, skip_serializing_if = "Attached::is_empty")]
     pub attached: Attached,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub place: Option<u64>,
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
@@ -161,11 +166,17 @@ pub struct Snapshot {
     pub activity: ThreadActivity,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub point: Option<StreamPoint>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub earlier: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub start: Option<u64>,
 }
 
 struct State {
     projection: Projection,
     sequence: u64,
+    clock: u64,
+    moved: Arc<Notify>,
     items: HashMap<String, ItemId>,
     forgotten: u64,
     subscribers: Vec<backlog::Sender<ThreadEvent>>,
@@ -176,6 +187,8 @@ struct State {
     lineage: watch::Sender<()>,
     activity: ThreadActivity,
     around: notices::Around,
+    edge: earlier::Edge,
+    reads: earlier::Reads,
 }
 
 impl State {
@@ -183,6 +196,8 @@ impl State {
         Self {
             projection,
             sequence,
+            clock: sequence,
+            moved: Arc::default(),
             items: HashMap::new(),
             forgotten: 0,
             subscribers: Vec::new(),
@@ -193,6 +208,8 @@ impl State {
             lineage: watch::Sender::new(()),
             activity: ThreadActivity::default(),
             around: notices::Around::default(),
+            edge: earlier::Edge::default(),
+            reads: earlier::Reads::default(),
         }
     }
 }
@@ -247,41 +264,67 @@ fn opened(state: &mut State, mut snapshot: Snapshot) -> (Snapshot, backlog::Rece
     (snapshot, attend(state))
 }
 
-async fn subscribe(client: &Client, thread: &str, deltas: bool) -> Result<Subscription, String> {
-    let asked = json!({
+async fn subscribe(client: &Client, asked: Value) -> Result<(Subscription, Value), String> {
+    let asked = client.stream("orchestration.subscribeThread", asked);
+    let mut stream = asked.await?;
+    loop {
+        let message = stream.recv().await.ok_or("T3 ended the thread's stream")?;
+        if message["kind"] == "snapshot" {
+            return Ok((stream, message));
+        }
+    }
+}
+
+fn window(thread: &str, deltas: bool) -> Value {
+    json!({
         "threadId": thread, "requestCompletionMarker": true, "acceptTextDeltas": deltas,
-    });
-    client.stream("orchestration.subscribeThread", asked).await
+        "acceptBoundedSnapshot": true, "acceptPrunedOffWindowMessages": true,
+    })
 }
 
 impl Thread {
     pub(crate) async fn follow(client: Client, id: String, root: String) -> Result<Self, String> {
-        let mut stream = subscribe(&client, &id, true).await?;
-        let mut first = loop {
-            let message = stream.recv().await.ok_or("T3 ended the thread's stream")?;
-            if message["kind"] == "snapshot" {
-                break message;
-            }
-        };
-        let state = Arc::new(Mutex::new(State::new(
-            Projection::from_snapshot(first["projection"].take()),
-            first["snapshotSequence"].as_u64().unwrap_or_default(),
-        )));
+        let (mut stream, mut first) = subscribe(&client, window(&id, true)).await?;
+        earlier::cursor_of(&first, "historyCursor")?;
+        let records = earlier::records(&client, &id).await?;
+        let mut opened = State::new(Projection::default(), 0);
+        restore(&mut opened, &mut first, records);
+        let state = Arc::new(Mutex::new(opened));
         let around = notices::attend(client.clone(), id.clone(), state.clone());
         let applied = state.clone();
         let (again, thread) = (client.clone(), id.clone());
         let follower = tokio::spawn(async move {
-            while let Some(mut message) = stream.recv().await {
-                if message["kind"] == "snapshot" {
-                    let mut state = crate::util::lock(&applied);
-                    restore(&mut state, &mut message);
-                    state.lineage.send_replace(());
-                } else if !apply(&mut crate::util::lock(&applied), &mut message) {
-                    match subscribe(&again, &thread, false).await {
-                        Ok(whole) => stream = whole,
+            let mut recalling = earlier::recalled(&again, &thread, &applied).boxed();
+            loop {
+                let message = tokio::select! {
+                    message = stream.recv() => message,
+                    () = &mut recalling => {
+                        recalling = std::future::pending().boxed();
+                        continue;
+                    }
+                };
+                let Some(mut message) = message else { break };
+                if message["kind"] != "snapshot" {
+                    if apply(&mut crate::util::lock(&applied), &mut message) {
+                        continue;
+                    }
+                    match subscribe(&again, window(&thread, false)).await {
+                        Ok(whole) => (stream, message) = whole,
                         Err(_) => break,
                     }
                 }
+                if earlier::cursor_of(&message, "historyCursor").is_err() {
+                    break;
+                }
+                let Some(records) = earlier::records_again(&again, &thread).await else {
+                    break;
+                };
+                {
+                    let mut state = crate::util::lock(&applied);
+                    restore(&mut state, &mut message, records);
+                    state.lineage.send_replace(());
+                }
+                recalling = earlier::recalled(&again, &thread, &applied).boxed();
             }
             let mut state = crate::util::lock(&applied);
             state.ended = true;
@@ -370,6 +413,27 @@ impl Thread {
         opened(&mut state, snapshot)
     }
 
+    pub(crate) async fn subscribe_through(
+        &self,
+        reach: &Reach,
+    ) -> Result<(Snapshot, backlog::Receiver<ThreadEvent>), String> {
+        self.read_through(reach, opened).await
+    }
+
+    pub(crate) async fn resume_through(
+        &self,
+        since: &StreamPoint,
+        reach: &Reach,
+    ) -> Result<(Resumed, backlog::Receiver<ThreadEvent>), String> {
+        let (resumed, events) = self.resume(since);
+        if *reach == Reach::Window || matches!(resumed, Resumed::Missed { .. }) {
+            return Ok((resumed, events));
+        }
+        drop(events);
+        let (whole, events) = self.subscribe_through(reach).await?;
+        Ok((Resumed::Snapshot(Box::new(whole)), events))
+    }
+
     pub(crate) fn resume(&self, since: &StreamPoint) -> (Resumed, backlog::Receiver<ThreadEvent>) {
         let mut state = self.state();
         state.watch.came_back();
@@ -394,6 +458,15 @@ impl Thread {
 
     pub fn snapshot(&self) -> Snapshot {
         snapshot(&mut self.state())
+    }
+
+    pub(crate) async fn snapshot_through(&self, reach: &Reach) -> Result<Snapshot, String> {
+        self.read_through(reach, |_, snapshot| snapshot).await
+    }
+
+    #[cfg(test)]
+    pub(crate) fn applied(&self) -> u64 {
+        self.state().sequence
     }
 
     pub fn requests(&self) -> Vec<PendingRequest> {
@@ -493,11 +566,19 @@ impl Thread {
     }
 
     pub(crate) async fn send_once(&self, id: &str, text: &str, steer: bool) -> Result<(), String> {
-        if self.state().projection.prompts().contains_key(id) {
+        if self.recollect(|thread| thread.told(id)).await?.is_some() {
             return Ok(());
         }
         self.post(id, text, Dispatch::Auto { steer }, &[], None)
             .await
+    }
+
+    fn told(&self, id: &str) -> Option<()> {
+        let state = self.state();
+        let mut runs = state.projection.runs.iter();
+        let told = runs.any(|run| run["userMessageId"] == id)
+            || state.projection.prompts().contains_key(id);
+        told.then_some(())
     }
 
     async fn post(
@@ -591,6 +672,7 @@ impl Thread {
     }
 
     pub async fn revert(&self, turn: u64, restore_files: bool) -> Result<String, String> {
+        self.recollect(|thread| thread.prompt(turn)).await?;
         let (scope, checkpoint, prompt) = {
             let state = self.state();
             let projection = &state.projection;
@@ -631,8 +713,27 @@ impl Thread {
         Ok(prompt)
     }
 
-    pub fn statistics(&self) -> crate::Statistics {
-        crate::statistics::statistics(&self.state().projection)
+    fn prompt(&self, turn: u64) -> Option<String> {
+        let state = self.state();
+        let run = record::run_at(&state.projection, turn).ok()?;
+        let prompts = state.projection.prompts();
+        prompts
+            .get(run["userMessageId"].as_str()?)
+            .map(|text| (*text).to_owned())
+    }
+
+    pub(crate) fn started_by_routine(&self, turn: u64) -> bool {
+        let state = self.state();
+        let projection = &state.projection;
+        let Ok(run) = record::run_at(projection, turn) else {
+            return false;
+        };
+        let items = projection.turn_items.iter();
+        let items = items.filter(|item| item["type"] == "user_message");
+        items.chain(&projection.messages).any(|told| {
+            (told["runId"] == run["id"] || told["id"] == run["userMessageId"])
+                && told["scheduledTaskId"].is_string()
+        })
     }
 
     pub fn context(&self) -> Option<crate::Context> {
@@ -645,10 +746,6 @@ impl Thread {
 
     pub fn title(&self) -> String {
         self.thread_text("/title").unwrap_or_default()
-    }
-
-    pub fn record(&self) -> Value {
-        json!(self.state().projection)
     }
 
     fn branch_command(&self, kind: &str, target: &str, point: Value) -> Value {

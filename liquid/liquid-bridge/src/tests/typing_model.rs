@@ -395,7 +395,8 @@ impl Model {
             }
             2 => {
                 let page = self.texts[0].0.to_string();
-                self.workspace().versions(page).unwrap();
+                let reader = self.workspace().versions_reader(page).unwrap();
+                while reader.read().unwrap().more {}
                 ("versions", Ok(()))
             }
             3 | 4 => {

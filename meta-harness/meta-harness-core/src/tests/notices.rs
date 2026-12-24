@@ -401,11 +401,13 @@ async fn the_next_prompt_is_suggested_only_while_its_turn_is_the_latest_complete
     .await;
     let (before, mut events) = thread.subscribe();
     fake.push(SUGGESTION, vec![Value::Null]);
-    let activity = next_activity(&mut events, "the withdrawn suggestion", |activity| {
-        activity.suggestion.is_none()
-    })
-    .await;
-    assert!(activity.revision > before.activity.revision);
+    let withdrawn = within("the withdrawn suggestion", events.recv())
+        .await
+        .unwrap();
+    assert!(
+        matches!(withdrawn.event, AgentEvent::ActivityChanged { activity } if activity.suggestion.is_none())
+    );
+    assert!(withdrawn.sequence > before.sequence);
 
     fake.push(SUGGESTION, vec![json!({"runId": "r1", "text": "Again"})]);
     shows(&thread, "the next suggestion", |activity| {
@@ -415,10 +417,7 @@ async fn the_next_prompt_is_suggested_only_while_its_turn_is_the_latest_complete
     let mut withdrawn = ended("r2", 2, "cancelled");
     withdrawn["startedAt"] = Value::Null;
     fake.push(SUBSCRIBE, vec![event(1, "run.created", withdrawn)]);
-    until("the withdrawn turn".to_owned(), || {
-        thread.snapshot().sequence == 1
-    })
-    .await;
+    until("the withdrawn turn".to_owned(), || thread.applied() == 1).await;
     assert!(thread.snapshot().activity.suggestion.is_some());
     fake.push(
         SUBSCRIBE,
@@ -523,10 +522,7 @@ async fn a_worktree_setup_shows_its_progress_and_stays_after_t3_drops_it() {
             ),
         ],
     );
-    until("the messages".to_owned(), || {
-        thread.snapshot().sequence == 3
-    })
-    .await;
+    until("the messages".to_owned(), || thread.applied() == 3).await;
     assert!(thread.snapshot().activity.setup.is_some());
     fake.push(
         SUBSCRIBE,

@@ -33,6 +33,7 @@ import 'row_agents.dart';
 import 'row_pages.dart';
 import 'unsaved_pages.dart';
 import 'workspace_templates.dart';
+import 'zone.dart';
 
 const window = 500;
 
@@ -208,6 +209,7 @@ BridgeQuery query(
   List<String> tables = const [],
   BridgeFieldKind? fieldKind,
   bool several = false,
+  String? step,
   BridgeSubGrouping? sub,
 }) => BridgeQuery(
   kind: kind,
@@ -228,6 +230,7 @@ BridgeQuery query(
   tables: tables,
   fieldKind: fieldKind,
   several: several,
+  step: step,
   sub: sub,
 );
 
@@ -1239,7 +1242,10 @@ class WorkspaceState(
 
   void readSucceeded() => _show(null);
 
+  late final _zone = HeldZone(workspace);
+
   Future<BridgeAnswer> read(BridgeQuery asked) async {
+    if (asked.kind == .chart || asked.kind == .chartMoves) await _zone.hold();
     final answer = await workspace.query(query: asked);
     readSucceeded();
     return answer;
@@ -1313,6 +1319,7 @@ class WorkspaceState(
   }
 
   Future<OpenPage?> start({bool show = true}) async {
+    await _zone.hold();
     await _loadLayout();
     await _loadRecent();
     await keptTabs.load();

@@ -1,9 +1,10 @@
-use std::collections::HashSet;
+use std::collections::{BTreeSet, HashSet};
 
-use automerge::legacy::OpType;
+use automerge::legacy::{Key, ObjectId, OpId, OpType};
 use automerge::transaction::{CommitOptions, Transactable};
-use automerge::{AutoCommit, ROOT, ReadDoc, ScalarValue};
+use automerge::{AutoCommit, ObjId, ROOT, ScalarValue};
 
+use crate::app_files::stored_asset;
 use crate::model::{self, APPS, AREAS, NAME, PAGES, TABLES};
 use crate::root_map;
 use crate::source::SOURCES;
@@ -12,7 +13,8 @@ use crate::workspace::{Recorded, header};
 use crate::workspace_index::removed as removed_index;
 use crate::{
     Action, ActionId, Actor, Applied, AreaId, AttachmentId, BlockId, Changed, Document, Error,
-    Found, Mutation, Operation, Origin, PageId, Permission, Purge, SourceId, Workspace, patch,
+    Found, Mutation, Operation, Origin, PageId, Permission, ProposalId, Purge, SourceId, Workspace,
+    clock, patch,
 };
 
 const PAGE: usize = 1_000;
@@ -108,6 +110,7 @@ fn attachments(
         for op in change.decode().operations {
             if let OpType::Put(ScalarValue::Str(text)) = op.action
                 && let Some(id) = AttachmentId::parse(&text)
+                    .or_else(|| stored_asset(&text).map(|asset| asset.attachment))
                 && wanted.is_none_or(|wanted| wanted.contains(&id))
             {
                 found.insert(id);
@@ -117,12 +120,20 @@ fn attachments(
     found
 }
 
-fn keys(doc: &AutoCommit, map: &str) -> Vec<String> {
-    model::child(doc, &ROOT, map).map_or_else(Vec::new, |top| {
-        doc.map_range(&top, ..)
-            .map(|item| item.key.to_string())
-            .collect()
-    })
+fn ever_held(doc: &mut AutoCommit, map: &str) -> BTreeSet<String> {
+    let Some(ObjId::Id(counter, actor, _)) = model::child(doc, &ROOT, map) else {
+        return BTreeSet::new();
+    };
+    let map = ObjectId::Id(OpId(counter, actor));
+    let mut held = BTreeSet::new();
+    for change in doc.get_changes(&[]) {
+        for op in change.decode().operations {
+            if let (true, Key::Map(key), OpType::Make(_)) = (op.obj == map, op.key, op.action) {
+                held.insert(key.to_string());
+            }
+        }
+    }
+    held
 }
 
 fn blank_name(doc: &mut AutoCommit, map: &str, id: &str) -> Result<(), Error> {
@@ -139,7 +150,9 @@ fn commit_step(
     documents: &mut Vec<Document>,
     recorded: &mut Recorded,
 ) -> Result<(), Error> {
-    let options = CommitOptions::default().with_message(message.to_owned());
+    let options = CommitOptions::default()
+        .with_message(message.to_owned())
+        .with_time(clock::since_epoch().as_secs() as i64);
     let Some(made) = fork.commit_with(options) else {
         return Ok(());
     };
@@ -158,12 +171,15 @@ fn commit_step(
 impl<S: Store> Workspace<S> {
     fn documents(&mut self) -> Result<Vec<Document>, Error> {
         let workspace = self.doc(&Document::Workspace)?;
-        let tables = keys(workspace, TABLES);
-        let areas = keys(workspace, AREAS);
+        let tables = ever_held(workspace, TABLES);
+        let areas = ever_held(workspace, AREAS);
+        let apps = ever_held(workspace, APPS);
         let mut documents = vec![Document::Workspace];
+        let app = |app: &String| Document::App(BlockId::stored(app));
+        documents.extend(apps.iter().map(app));
         for area in areas {
             let area = Document::Area(AreaId::stored(&area));
-            let pages = keys(self.doc(&area)?, PAGES);
+            let pages = ever_held(self.doc(&area)?, PAGES);
             documents.push(area);
             documents.extend(
                 pages
@@ -180,7 +196,7 @@ impl<S: Store> Workspace<S> {
     }
 
     pub fn forget_unused(&mut self, attachments: Vec<AttachmentId>) -> Result<(), Error> {
-        for write in self.forgotten(attachments.into_iter().collect(), &HashSet::new())? {
+        for write in self.forgotten(attachments.into_iter().collect(), &HashSet::new(), None)? {
             if let Write::Forget { attachment } = write {
                 self.store.forget(&attachment)?;
             }
@@ -188,10 +204,11 @@ impl<S: Store> Workspace<S> {
         Ok(())
     }
 
-    fn forgotten(
+    pub(crate) fn forgotten(
         &mut self,
         candidates: HashSet<AttachmentId>,
         gone: &HashSet<Document>,
+        denied: Option<&ProposalId>,
     ) -> Result<Vec<Write>, Error> {
         let mut unused = candidates;
         if unused.is_empty() {
@@ -200,6 +217,7 @@ impl<S: Store> Workspace<S> {
         let pending: Vec<String> = self
             .proposals()?
             .iter()
+            .filter(|proposal| Some(&proposal.id) != denied)
             .filter_map(|proposal| serde_json::to_string(&proposal.steps).ok())
             .collect();
         unused.retain(|attachment| {
@@ -435,9 +453,17 @@ impl<S: Store> Workspace<S> {
         };
         marks.anywhere.extend(sources.iter().map(SourceId::as_str));
         let ids: Vec<&str> = marks.anywhere.iter().chain(&marks.pages).copied().collect();
-        let mut proposals = vanished && self.forget_about(&ids)?;
         let own: Vec<&str> = row_pages.iter().map(PageId::as_str).collect();
-        proposals |= !own.is_empty() && self.forget_about(&own)?;
+        let mut proposals = false;
+        for ids in [vanished.then_some(ids), Some(own.clone())]
+            .into_iter()
+            .flatten()
+        {
+            if let Some(named) = self.forget_about(&ids)? {
+                candidates.extend(named);
+                proposals = true;
+            }
+        }
         marks.pages.extend(own);
         let scanned = match target {
             Purge::Table(_) if !removed => {
@@ -496,7 +522,11 @@ impl<S: Store> Workspace<S> {
             };
             let doc = self.doc(&kept)?;
             patch::rebuild(doc, &mut fresh)?;
-            let options = || CommitOptions::default().with_message(message.clone());
+            let options = || {
+                CommitOptions::default()
+                    .with_message(message.clone())
+                    .with_time(clock::since_epoch().as_secs() as i64)
+            };
             let made = match fresh.commit_with(options()) {
                 Some(made) => made,
                 None => fresh.empty_change(options()),
@@ -512,6 +542,7 @@ impl<S: Store> Workspace<S> {
             recorded.dropped.push(kept.clone());
             if let Some(loaded) = self.docs.get_mut(&kept) {
                 loaded.doc = fresh;
+                loaded.past = None;
                 loaded.chunks = 1;
                 loaded.bytes = bytes;
                 loaded.uncompressed = uncompressed;
@@ -539,7 +570,7 @@ impl<S: Store> Workspace<S> {
         }
         let reviewed = redact.iter().any(|action| crate::by_agent(&action.actor));
         recorded.redact = redact;
-        let forgotten = self.forgotten(candidates, &doomed)?;
+        let forgotten = self.forgotten(candidates, &doomed, None)?;
         recorded.writes.extend(forgotten);
         let mut changed = Vec::new();
         if reviewed {

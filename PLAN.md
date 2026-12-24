@@ -5,6 +5,7 @@ Validate orchestration with technical teams first, then adopt the [integrated wo
 ## Dependency follow-ups
 
 - Before Linux, Windows or Android Liquid builds, use supported OpenSSL for SQLCipher. Before Windows or Android, lock native_toolchain_rust ≥1.1.1. Before Android, add keyring-core with platform stores.
+- Before Windows or Linux Liquid shows agent threads, choose the system web engine for HTML renders there. They stay interactive pages under the same [isolation](SECURITY.md#liquid-html-renders) as on macOS, never pictures or a conversion to App CSS.
 - Before Windows ARM64 or Android Liquid builds, provide clang in CI for aws-lc-sys. Adopt AWS-LC ≥5.13 when vendored.
 - Before each product's first release, include third-party notices for SQLCipher, OpenSSL and linked Rust crates in every applicable bundle.
 
@@ -12,12 +13,12 @@ Validate orchestration with technical teams first, then adopt the [integrated wo
 
 Follow ADR-0350 for Liquid's agent surface.
 
-- **Browser.** For screen recording, choose between WebKit snapshots and ScreenCaptureKit with macOS Screen Recording permission. Decide whether pages may load over plain http: macOS App Transport Security refuses it for host names other than `localhost` and `.local` ones, so `http://app.localhost:5173` does not open.
+- **Browser.** For screen recording, choose between WebKit snapshots and ScreenCaptureKit with macOS Screen Recording permission.
 - **Right panel.** The Devices tab.
 - **Voice and files.** Add T3's microphone and speech models to composer and annotation editor. Database previews off macOS wait for that system's [Confinement](GLOSSARY.md#apps-and-extensions).
 - **Workflows.** Live updates, a feed with references and linked threads, Needs you shortcuts, external edit warning and remaining Labs settings.
 - **Scheduled tasks.** Filters and a signature while adding a routine, an existing thread as destination, and T3's age limit, duplicate and coalescing keys, gate script and task templates.
-- **Long threads.** Open a thread as a window of its newest part and load older parts on demand. Then measure remote transfer again before deciding on compression: today it would cut a typical hour from 1.28 MB to 0.34 MB, but 94 % of those bytes are opening one long thread and the first thread list, and it needs a dependency and leaves message sizes as a signal.
+- **Remote transfer.** Measure it again now that a thread opens as a thread window, then decide on compression: before, it would have cut a typical hour from 1.28 MB to 0.34 MB, but 94 % of those bytes were opening one long thread and the first thread list, and it needs a dependency and leaves message sizes as a signal.
 - **Link requests.** Answer an agent's request once the host it named is linked, instead of the person telling the agent.
 - **Provider setup.** Pick a saved ChatGPT account, add agents of the ACP registry, remove or reinstall a CLI T3 manages, and reset a built-in provider. Edit an instance's binary path, launch arguments and environment variables, and a custom model's name and options. Offer T3's Turn off and Don't ask again beside an MCP server's sign-in in the Chat.
 - **Import of an own `.codex` or `.claude` folder.** Take over copies only what Meta-Harness already holds. A real import needs a reader for instructions, skills and MCP servers (`config.toml`, `.claude.json`) with size and name checks that makes a proposal the person reviews and keeps secret environment and header values on the host. Until then the notice about an unused home names no MCP servers from `.claude.json`, which nothing reads.
@@ -28,6 +29,18 @@ Follow ADR-0350 for Liquid's agent surface.
 
 - **Agent moves.** Retry a refused move without a restart.
 - **Launch while a home moves.** T3 rebuilds a provider whose instance moves to its managed home and has none to launch with for some milliseconds, so a thread started right then fails. Its list shows the old entry meanwhile, so the wait `change_provider` uses cannot tell when it is done.
+
+## Releases and updates
+
+Build the [target](docs/concept/V-Spec_MetaHarness.html#updates) of ADR-0406 with its [mockup](docs/design/mockups/liquid-update-agent-hosts.html) in this order; 1 to 3 come before the first public Meta-Harness.
+
+1. **Releases.** Protected workflow, signed release statement with its check, Apple and Windows signing, `meta --version`, and each host's version on Settings › Agent hosts, with steps by hand for a host that is too old. Needs the maintainer's signing accounts and keys and [D-065](docs/decisions/open-decisions.html#d-065). Prove on real machines that a signed update keeps macOS folder permissions and what Windows says to it.
+2. **Service launcher and `meta update`.** Versions side by side, trial and return, on macOS, Linux and Windows; `meta update` refuses agents, as in ADR-0377. Needs 1 and moves the login service to it.
+3. **Update contract and Update all for agent hosts.** Meta-Harness in Update all, providers first; “Up to date” and Check for updates; the way there from a refused thread move. Needs 2.
+4. **Liquid.** Link to the download page first, then Sparkle on macOS, restarting last. Needs 1 and the supply-chain check for Sparkle.
+5. **Organizations.** A policy file only an administrator can write (off, or a mirror) and a release Liquid hands to a host without internet. Needs 3.
+
+From the first public release, keep the previous API version working for one release, with tests. Once some releases went well, offer automatic updates per host, off by default.
 
 ## Milestones
 
@@ -69,10 +82,11 @@ Keep Liquid useful offline without agents or a hosted service. Prove reversible 
 - **Left from tabs (ADR-0368).** Mock up and sequence side-by-side splits, Tide's tab and the Inbox rail entry. Until Inbox, offscreen agent questions show Waiting. Decide wall time versus zoned instant for tasks. Calls and meetings follow core functionality.
 - Localize Liquid text. Remove pre-release Block/database migration and its tests before release.
 - Automations, after Only if (ADR-0389): a step that lets AI fill fields and waits for a person where it is unsure, then rows from an incoming webhook after its own security review.
+- **Left from Charts over time (ADR-0395).** A template “Sprints”.
 - Add Automation notifications using Source column formulas. Decide cross-Page storage for synchronized Chart and Calculation Views.
 - Left from the Tables concept (ADR-0244), as Excel's habits: cell ranges selected by drag or ⇧-arrows; ⌘C/⌘V as tab-separated text, so pasting into Excel and back works; pasted rows becoming rows, with more columns than fields adding fields whose kind each pasted column decides; ＋ adding a field at once, without asking for a kind, with a note that names the found kind and offers to change or rename it; the selection's fill handle continuing numbers and days; .xlsx and .csv import and export, formulas translated where Excel has the function; more field kinds (person, URL, email, phone, status, created and edited time and by whom) and layouts (list, gallery, timeline).
 
-- **Left from assigning rows (ADR-0375, [mockup](docs/design/mockups/liquid-rows-and-agents.html)).** A row’s Page going along in the message; Workspace access for threads on other agent hosts.
+- **Left from assigning rows (ADR-0375, [mockup](docs/design/mockups/liquid-rows-and-agents.html)).** A row’s Page going along in the message; Workspace access for threads on other agent hosts: Liquid asks for and answers their [device calls](SECURITY.md#device-calls) (ADR-0399).
 
 #### M3b — Apps and agent actions
 
@@ -80,6 +94,10 @@ Keep Liquid useful offline without agents or a hosted service. Prove reversible 
 2. Load read-only web Sources and pasted embeds on demand in the built-in browser.
 
 **Done when** Liquid AI builds an interactive App over connected data without user build or deployment work. Users can inspect and restore versions, permit selected CLI/API actions and share within a Workspace once M3c adds human Roles. All paths share permission, mutation and History checks.
+
+Before an App can show a picture a person chose in its file field, decide how to isolate the image decoder, which today runs in Liquid's own process.
+
+App CSS leaves out, until Apps ask for it: `::first-line`, scroll-driven animations, `<bdo>` and `bidi-override`, vertical tables, columns and text fields, `vertical-lr` and `sideways-*` text, `list-style-image`, splitting a table, flex or grid box between columns, dates in time zones other than the person's and UTC, `aspect-ratio: auto <ratio>`, `%` next to lengths inside `abs()`, `mod()`, `round()` and `hypot()`, and in fonts default variation sequences and own left side bearings. App render waits on Linux and Windows for their clients.
 
 After M3b add agent annotations and image versions as Media Blocks without changing originals (`liq` commands and `liquid-media` skill), plus in-app human draft editing with the same checks.
 
@@ -89,6 +107,7 @@ After M3b add agent annotations and image versions as Media Blocks without chang
 - Decide before sync how both objects stay when two devices make the same ID, which leaves one: a capability set with its Area's ID, sets and Code documents with given IDs, one new file path in an App, an agent's Role or grant entry.
 - Before sync, keep the text after the caret single when two devices paste code into the middle of the same Section at once; each paste moves that text to a new Block.
 - Enforce read limits across concurrent additions (500 fields/options or paged/async reads, drawing element and point caps per page and overall). Recalculate affected Section values on Table/Page merges through the shared mutation and History path.
+- Settle the format of an Action's record before the first sync, as every device then keeps and sends it: one typed character takes 597 bytes and one Cell 616, of which 125 repeat the document and change already named (`heads` beside `changes`); an import of 5,000 Pages takes 1.37 MB, 0.58 MB of it that repeat.
 - Give each device a reserve of row numbers from the Sync Server, which learns neither prefix nor rows, and number a row added without one once the device is online (ADR-0386). The data needs no change.
 - After a merge, two Capabilities with the same name must not silently drop one from the export to hosts or let a set switch on the wrong one. Proposal: send neither, apply the rest and show it on both.
 - Add phone annotation, Phone preview, long-press handles, focused editing, and touch selection handles, magnifier and iOS cursor dragging in the [line field](GLOSSARY.md#pages-and-navigation).

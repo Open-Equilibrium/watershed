@@ -155,6 +155,14 @@ impl Store for Replica {
         each!(self, store => store.history_of(documents, before, limit))
     }
 
+    fn newest_of(
+        &mut self,
+        documents: &[Document],
+        before: &ActionId,
+    ) -> Result<Vec<(Document, Action)>, Error> {
+        each!(self, store => store.newest_of(documents, before))
+    }
+
     fn history_strict(
         &mut self,
         documents: Option<&[Document]>,

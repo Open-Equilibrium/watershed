@@ -69,7 +69,7 @@ fn a_call_ends_typing_first_and_the_typed_section_reads_beside_it() {
     let space = Space::new("typing-ends");
     let table = space.table("Costs");
     let shared = Arc::downgrade(&space.inner);
-    let calls: [(&str, &dyn Fn()); 9] = [
+    let calls: [(&str, &dyn Fn()); 13] = [
         ("query", &|| drop(space.find(query!(Areas)))),
         ("history", &|| drop(space.entries(every_entry()))),
         ("pages", &|| {
@@ -77,6 +77,19 @@ fn a_call_ends_typing_first_and_the_typed_section_reads_beside_it() {
             drop(reader.read().unwrap());
         }),
         ("reviews", &|| drop(space.pending_reader().read().unwrap())),
+        ("versions", &|| {
+            let reader = space.versions_reader(space.page.clone()).unwrap();
+            assert!(!reader.read().unwrap().versions.is_empty());
+        }),
+        ("chart", &|| {
+            let asked = query!(Chart, page = &space.page, block = &space.block);
+            assert!(space.find(asked).chart.is_none());
+        }),
+        ("zone", &|| space.set_zone(Vec::new()).unwrap()),
+        ("picture", &|| {
+            let (page, block) = (space.page.clone(), space.block.clone());
+            space.app_picture(page, block, "a.png".into()).unwrap_err();
+        }),
         ("mutation", &|| drop(space.row(&table))),
         ("agent", &|| {
             let title = "Lisboa".to_owned();

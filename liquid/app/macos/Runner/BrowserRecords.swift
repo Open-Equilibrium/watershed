@@ -2,7 +2,7 @@ import Foundation
 
 struct BrowserRecord {
   enum Asker { case person, page }
-  enum State { case called, started, resting }
+  enum State { case called, started, waiting, resting }
 
   let asker: Asker
   var navigation: AnyObject?
@@ -31,9 +31,31 @@ struct BrowserRecords {
     committed = BrowserRecord(asker: .page, address: address, running: false)
   }
 
+  var navigation: AnyObject? { pending?.navigation }
+
   var reach: LoopbackReach { committed.reach ?? .none }
 
-  var loading: Bool { committed.running || (pending.map { $0.state != .resting } ?? false) }
+  var loading: Bool {
+    committed.running || pending?.state == .called || pending?.state == .started
+  }
+
+  func asker(of navigation: AnyObject?) -> BrowserRecord.Asker {
+    owns(navigation) ? pending?.asker ?? .page : .page
+  }
+
+  mutating func wait(_ navigation: AnyObject?, at address: String) {
+    guard owns(navigation) else { return }
+    pending?.state = .waiting
+    pending?.address = address
+  }
+
+  mutating func goOn(_ navigation: AnyObject?) {
+    if owns(navigation), pending?.state == .waiting { pending?.state = .started }
+  }
+
+  func hasStarted(_ navigation: AnyObject?) -> Bool {
+    owns(navigation) && pending?.state != .called
+  }
 
   func wished(over address: String?) -> BrowserRecord? {
     guard let pending, pending.asker == .person, pending.state != .resting,
@@ -144,7 +166,7 @@ struct BrowserRecords {
   }
 
   mutating func rest() {
-    pending?.state = .resting
+    if pending?.state != .waiting { pending?.state = .resting }
     committed.running = false
   }
 

@@ -1,13 +1,17 @@
 use liquid_app_runtime::{
-    BUILD_CACHE_BYTES, CPU_TIME_LIMIT_MS, MAX_READ_BYTES_PER_CALL, MAX_READ_ROWS_PER_CALL,
-    MAX_VIEW_BYTES, MAX_VIEW_NODES, MAX_WORKER_REQUEST_BYTES, MAX_WORKER_RESPONSE_BYTES,
-    MAX_WRITE_BYTES_PER_CALL, MAX_WRITES_PER_CALL, MEMORY_LIMIT_BYTES, SDK_DECLARATIONS,
-    STACK_LIMIT_BYTES, WALL_CLOCK_LIMIT_MS,
+    AUTHORING_GUIDE, BUILD_CACHE_BYTES, CPU_TIME_LIMIT_MS, MAX_ACTIONS_PER_CALL,
+    MAX_APP_FONT_BYTES, MAX_APP_FONTS, MAX_FONT_BYTES, MAX_IMAGE_PIXELS, MAX_PICTURE_BYTES,
+    MAX_READ_BYTES_PER_CALL, MAX_READ_ROWS_PER_CALL, MAX_VIEW_BYTES, MAX_VIEW_NODES,
+    MAX_WORKER_REQUEST_BYTES, MAX_WORKER_RESPONSE_BYTES, MAX_WRITE_BYTES_PER_CALL,
+    MAX_WRITES_PER_CALL, MEMORY_LIMIT_BYTES, SDK_DECLARATIONS, STACK_LIMIT_BYTES,
+    WALL_CLOCK_LIMIT_MS,
 };
 
 use crate::MAX_REQUEST_BYTES;
 
 pub const MAX_APP_BYTES: usize = 1024 * 1024;
+pub const MAX_APP_ASSET_BYTES: usize = 50 * 1024 * 1024;
+pub const MAX_APP_ASSETS: usize = 500;
 pub const MAX_SUMMARY_BYTES: usize = 200;
 pub const MAX_FIELDS: usize = 500;
 pub const APP_PAGE_ROWS: usize = 100;
@@ -48,6 +52,7 @@ commands! {
     "page new" => " <title> [--template <template>] [--under <page>]",
         ["title"], ["template", "under"], [];
     "page import" => " <file-or-folder>... [--under <page>]", ["paths"], ["under"], [];
+    "chart read" => " <page> <chart>", ["page", "chart"], [], [];
     "templates" => "", [], [], [];
     "code read" => " <code>", ["code"], [], [];
     "code set" => " <code>", ["code"], [], [];
@@ -66,7 +71,7 @@ commands! {
     "history" => " [--mine] [--limit n]", [], ["limit"], ["mine"];
     "apps" => "", [], [], [];
     "app new" => " <page> <name>", ["page", "name"], [], [];
-    "app read" => " <app>", ["app"], [], [];
+    "app read" => " <app> [--save <path>=<file>]", ["app"], ["save"], [];
     "app draft write" => " <app> <path> [--file <file>]", ["app", "path"], ["file"], [];
     "app draft rm" => " <app> <path>", ["app", "path"], [], [];
     "app draft summary" => " <app> <one line>", ["app", "summary"], [], [];
@@ -74,6 +79,8 @@ commands! {
     "app draft disconnect" => " <app> <alias>", ["app", "alias"], [], [];
     "app check" => " <app> [--done]", ["app"], [], ["done"];
     "app press" => " <app> \"#<id>\" [--value <value>]", ["app", "element"], ["value"], [];
+    "app render" => " <app> <file.png> [--width 760] [--dark] [--reduced] [--wait 0.5] [--do <step>]...",
+        ["app", "file"], ["width", "wait", "do"], ["dark", "reduced"];
     "app run" => " <app> <action> [--args <json>]", ["app", "action"], ["args"], [];
 }
 
@@ -90,7 +97,7 @@ conflict: a later change got there first; read again before you retry
 limit: a limit is reached; App and channel limits also name the limit and its value
 usage: the arguments are wrong; the message shows the usage
 bad_value: a value does not fit its field
-unsupported: the field cannot be set from liq
+unsupported: the field cannot be set from liq, or this system cannot run the command
 unknown_command: liq has no such command
 refused: Liquid refused the change; the message says why
 no_change: the change would change nothing
@@ -101,12 +108,14 @@ failed: Liquid could not do it; the message says why
 not_running: Liquid is not running; open the Workspace in Liquid
 channel_off: Liquid's channel is off; the message gives the reason
 permission_denied: a sandbox or the file permissions deny liq the channel
+no_access: this thread on another agent host has no access to the Workspace, or it ended; only the person can give it
 busy: the channel serves too many clients at once, or Liquid is still connecting to this computer's agent host; try again
 too_large: a request or an answer is over the channel's limit
 bad_request: the channel could not read the request
 forbidden: only the account that runs Liquid may use the channel
 closed: the Workspace is closed
 stopped: Liquid stopped serving the Workspace
+unanswered: the device that keeps the Workspace gave no answer; a change may have been made or not, so read the current state before you try again
 A change that waits for the person returns {\"proposal\": id}; the person allows or denies it in Liquid. Deletions, permission, grant and automation changes wait when the Role marks them sensitive.\nliq pages lists the Pages you may read, and --search finds them by the words of their titles and text (the start of a word is enough); a hit in the text comes with the text around it. --under keeps to the Pages below one Page. It returns a cursor while more Pages remain: pass it back as --cursor with the same options. A search looks at 10000 matches at most; \"complete\": false says that it stopped there: use rarer words or --under.\nPages and text are Markdown: page read returns a Page as Markdown, page import takes Markdown files or folders. An import that waits for the person takes at most 1048576 bytes of text: split a larger one.\nliq templates lists the templates you may use: area is null for one that ships with Liquid, tables are new for each Page and shares are Tables that every Page shows. page new --template makes a Page from one, with its Tables and Automations. One with automations comes as a proposal; they arrive switched off, and only a person chooses their agent host, project and access and switches them on.\nA Code document (a skill's file or an MCP server's config) is read with code read; code set takes its full new text on stdin. An agent's change to one waits in Liquid: a review change the person keeps or reverts, or a proposal the person allows or denies.\nliq sources lists the GitHub repository Sources only: id, name, repository (owner/name) and View tabs with id, list, name, link, url (the tab on GitHub) and partly (true when a filter has no GitHub qualifier). It never lists rows; read them on GitHub, for example with gh.\n";
 
 const TABLES: &str = "\
@@ -121,18 +130,20 @@ A select or link field holds one value or several; table read tells which (\"sev
 --where Labels=Export finds the rows that have the value, also among others; a list finds those with any of its values.
 table read <table> returns its fields (name, kind, the prefix of an id, the option names of a select, the table a link leads to, and the formula text where there is one), the Views that show it, and its boards: for every Board its group, its subGroup and its groups with the rows each holds and its limit where a person set one. A limit is no lock: a group may hold more rows, so read it before you move a row there.
 A View can show the rows of several Tables. view rows <view> reads them as its tab does, also for a View of one Table: each row names its table and its cells by column. Change a row with row set in its own table. incomplete is true when the View has Tables you may not read: their rows, counts and names are left out.
+chart read <page> <chart> returns what a Chart shows, as points with a label and a value; page read lists the Charts of a Page. Labels are days (the first day of the step) when the Chart has a unit. over_time means each value is what the Table held at the end of that step, and a step without a point is not known; even is the line it is compared with. undated counts the rows without a date, and cut means that earlier steps are left out. denied means your Role may not read everything the Chart is made of.
 ";
 
 const WORKFLOW: &str = "\
 Build an App as a draft; a person reviews and applies it in Liquid. Agents never apply a draft.
 1. Make the App on a Page: liq app new <page> <name>. It starts as a small working App; replace its files.
-2. Write each file: liq app draft write <app> <path> --file <file>. Without --file, liq reads the text from stdin.
+2. Write each file: liq app draft write <app> <path> --file <file>. Without --file, liq reads the text from stdin. A picture (.png, .jpg, .gif, .webp) or font (.woff2, .woff, .ttf, .otf) always needs --file; liq app read <app> --save <path>=<file> saves one to your folder.
 3. An existing Table is reached through a connection the App declares (connection() in app.ts): liq app draft connect <app> <alias> <table> binds it in the draft; liq app draft disconnect <app> <alias> removes it. You must be able to read the Table. The check and the apply use the draft's bindings.
-4. liq app check <app>: builds the draft, runs it on test data in a copy and lists the UI with #ids. Never use liq app run while checking: it changes real data.
+4. liq app check <app>: builds the draft, runs it on a copy of the data and lists the UI with #ids. Never use liq app run while checking: it changes real data.
 5. Fix every error it reports, then press through the UI: liq app press <app> \"#<id>\" [--value v].
-6. When a check runs clean: liq app check <app> --done.
-7. liq app draft summary <app> \"<one line>\", then tell the person to review and apply the draft.
-8. To show an App in your reply, put a link to the ref that app new and app read print on a line of its own: [<name>](<ref>). Liquid shows the App live there.
+6. Look at it: liq app render <app> <file.png> draws the draft as Liquid shows it, after the --do steps. The step \"file:<label>><path>\" chooses a file of yours in a file field. An existing file is replaced only by a new picture.
+7. When a check runs clean: liq app check <app> --done.
+8. liq app draft summary <app> \"<one line>\", then tell the person to review and apply the draft.
+9. To show an App in your reply, put a link to the ref that app new and app read print on a line of its own: [<name>](<ref>). Liquid shows the App live there.
 Every command prints one JSON line; a failure carries a code and the message, and App and channel limits also name the limit and its value.
 ";
 
@@ -161,7 +172,7 @@ pub fn usage_line() -> String {
 
 fn topic_of(name: &str) -> &'static str {
     match name.split(' ').next() {
-        Some("table" | "tables" | "row" | "view") => "tables",
+        Some("table" | "tables" | "row" | "view" | "chart") => "tables",
         Some("app" | "apps") => "apps",
         _ => "workspace",
     }
@@ -189,6 +200,8 @@ fn reference(prose: &str, topic: Option<&str>) -> String {
         }
     }
     if topic.is_none_or(|name| name == "apps") {
+        text.push('\n');
+        text.push_str(AUTHORING_GUIDE);
         text.push_str("\nApp SDK (app.ts and ui.tsx import from liquid:app):\n");
         text.push_str(SDK_DECLARATIONS);
         text.push_str("\nApp limits:\n\n");
@@ -207,7 +220,12 @@ pub fn app_limits_table() -> String {
         };
     }
     limits! {
-        MAX_APP_BYTES => "bytes of all files of one App",
+        MAX_APP_BYTES => "bytes of all text files of one App, SVG included",
+        MAX_APP_ASSETS => "pictures and fonts of one App",
+        MAX_APP_ASSET_BYTES => "bytes of all pictures and fonts of one App",
+        MAX_PICTURE_BYTES => "bytes of one picture",
+        MAX_IMAGE_PIXELS => "pixels of one picture",
+        MAX_FONT_BYTES => "bytes of one font",
         MAX_FIELDS => "fields of one App Table",
         MAX_SUMMARY_BYTES => "bytes of a draft summary",
         APP_PAGE_ROWS => "rows a list() returns when it sets no limit",
@@ -224,7 +242,10 @@ pub fn app_limits_table() -> String {
         MAX_READ_BYTES_PER_CALL => "bytes one call may read",
         MAX_WRITES_PER_CALL => "writes one call may make",
         MAX_WRITE_BYTES_PER_CALL => "bytes one call may write",
+        MAX_ACTIONS_PER_CALL => "actions one event of a view may start; for many rows run one action, which is one Undo step",
         MAX_VIEW_NODES => "elements of one view",
-        MAX_VIEW_BYTES => "bytes of one view"
+        MAX_VIEW_BYTES => "bytes of one view",
+        MAX_APP_FONTS => "@font-face rules of one App",
+        MAX_APP_FONT_BYTES => "bytes of one App's fonts once rebuilt"
     }
 }

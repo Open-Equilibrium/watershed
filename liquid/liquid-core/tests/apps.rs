@@ -125,6 +125,51 @@ fn typed_actions_are_atomic_and_undoable() {
     assert_eq!(open(&mut w), json!([]));
 }
 
+const MANY: &str = r#"import { app, query, action, table, text, checkbox } from "liquid:app";
+
+const habits = table("Habits", { name: text(), done: checkbox() });
+
+export default app({
+  tables: { habits },
+  queries: {
+    open: query((db) => db.table(habits).list({ filter: { done: false }, limit: 500 }).length),
+    all: query((db) => db.table(habits).list({ limit: 500 }).length),
+  },
+  actions: {
+    add: action({ description: "Add rows", args: { rows: text() } }, (db, args) => {
+      for (const row of JSON.parse(args.rows)) db.table(habits).insert(row);
+    }),
+    finish: action({ description: "Mark all done", args: {} }, (db) => {
+      for (const row of db.table(habits).list({ filter: { done: false }, limit: 500 })) db.table(habits).update(row.id, { done: true });
+    }),
+  },
+});
+"#;
+
+#[test]
+fn one_action_changes_hundreds_of_rows_in_one_undo_step_or_none_when_one_is_refused() {
+    let (mut w, _, p) = app_workspace();
+    let (app, _) = create_app(&mut w, &p, MANY);
+    let row = |at: usize| json!({"name": format!("Habit {at}"), "done": false});
+    let mut rows: Vec<Value> = (0..200).map(row).collect();
+    let run =
+        |w: &mut Workspace, action: &str, args| w.run_action(&p, &app, &owner_call(), action, args);
+    let add = |rows: &[Value]| json!({"rows": json!(rows).to_string()});
+    let counts = |w: &mut Workspace| ["open", "all"].map(|name| query_value(w, &p, &app, name));
+    run(&mut w, "add", add(&rows)).unwrap();
+    assert_eq!(counts(&mut w), [json!(200), json!(200)]);
+    w.undo(&owner()).unwrap().unwrap();
+    assert_eq!(counts(&mut w), [json!(0), json!(0)]);
+    run(&mut w, "add", add(&rows)).unwrap();
+    run(&mut w, "finish", json!({})).unwrap();
+    assert_eq!(counts(&mut w), [json!(0), json!(200)]);
+    w.undo(&owner()).unwrap().unwrap();
+    assert_eq!(counts(&mut w), [json!(200), json!(200)]);
+    rows[199] = json!({"name": "Habit 199", "done": "no"});
+    app_error(run(&mut w, "add", add(&rows)));
+    assert_eq!(counts(&mut w), [json!(200), json!(200)]);
+}
+
 #[test]
 fn connections_need_both_app_and_table_access_and_denials_only_disclose_the_alias() {
     let (mut w, _, p) = app_workspace();
@@ -325,7 +370,7 @@ fn an_old_draft_step_is_not_reverted_over_a_newer_draft() {
     let (app, _) = create_app(&mut w, &page, HABITS);
     let files = |w: &mut Workspace| {
         let draft = w.app_summary(&page, &app).unwrap().draft;
-        draft.map(|draft| draft.files["notes.ts"].clone())
+        draft.map(|draft| draft.files.texts["notes.ts"].clone())
     };
     draft_file(&mut w, &page, &app, "notes.ts", "old");
     let old = w.history(None, 1).unwrap().remove(0).id;
@@ -449,7 +494,7 @@ fn the_drafts_two_devices_start_at_once_both_stay() {
     });
     let mut texts = Vec::new();
     for _ in 0..2 {
-        texts.push(draft_of(&mut w, &page, &app).files["notes.ts"].clone());
+        texts.push(draft_of(&mut w, &page, &app).files.texts["notes.ts"].clone());
         discard_draft(&mut w, &page, &app);
     }
     texts.sort();
@@ -589,7 +634,7 @@ fn a_draft_from_before_moves_over_with_its_first_change_and_undo_brings_it_back(
     let (mut w, _, page) = app_workspace();
     let (app, _) = create_app(&mut w, &page, HABITS);
     let mut w = with_draft_from_before(w, &app, None);
-    let files = |w: &mut Workspace| draft_of(w, &page, &app).files;
+    let files = |w: &mut Workspace| draft_of(w, &page, &app).files.texts;
     let old = [("app.ts", HABITS), ("notes.ts", "old")];
     let old = BTreeMap::from(old.map(|(path, text)| (path.to_owned(), text.to_owned())));
     let mut changed = old.clone();

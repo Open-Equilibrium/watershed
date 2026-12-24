@@ -1,0 +1,350 @@
+=== legacy-flex widths=300 paint=5
+.page { font: 10px/1.6 Ahem; } .b { display: -webkit-box; width: 200px; height: 40px; margin-bottom: 4px; background: #dde; } .b i { display: block; font-style: normal; background: #fc9; margin: 1px; } .t { font-size: 16px; } .start { -webkit-box-align: start; -webkit-box-pack: start; -webkit-box-direction: normal; -webkit-box-orient: horizontal; } .center { -webkit-box-align: center; -webkit-box-pack: center; -webkit-box-direction: reverse; -webkit-box-orient: inline-axis; } .end { -webkit-box-align: end; -webkit-box-pack: end; } .base { -webkit-box-align: baseline; -webkit-box-pack: justify; } .up { height: 80px; -webkit-box-orient: vertical; -webkit-box-align: stretch; } .down { height: 80px; -webkit-box-orient: block-axis; } .in { display: -webkit-inline-box; width: auto; }
+---
+<div className="page">
+  <div className="b start"><i>a</i><i className="t">b</i></div>
+  <div className="b center"><i>a</i><i className="t">b</i></div>
+  <div className="b end"><i className="late">ab</i><i className="t">c</i></div>
+  <div className="b base"><i>a</i><i className="t">b</i><i>c</i></div>
+  <div className="b up"><i className="grow">a</i><i>b</i></div>
+  <div className="b down"><i>a</i><i className="twice">b</i><i className="grow">c</i></div>
+  <div className="b in"><i>in</i><i>line</i></div>
+</div>
+
+=== letter-strokes widths=300 paint=2
+.page { font: 30px/1.4 Ahem; color: #dde; } .f { -webkit-text-fill-color: #393; } .a { -webkit-text-stroke: 3px #a00; } .b { -webkit-text-stroke-color: #00a; } .thin { -webkit-text-stroke-width: thin; } .medium { -webkit-text-stroke-width: medium; } .thick { -webkit-text-stroke-width: thick; }
+---
+<div className="page"><p><span className="f">x</span> <span className="a">x</span></p><p className="b"><span className="thin">x</span> <span className="medium">x</span> <span className="thick">x</span></p></div>
+
+=== background-places widths=300 paint=3
+.page { display: flex; gap: 6px; } .b { width: 60px; height: 50px; padding: 8px; border: 4px dashed #a00; background: linear-gradient(90deg, #00a 50%, #fc0 50%) no-repeat #dde; background-size: 20px 20px; } .p { background-origin: padding-box; background-position-x: right; background-position-y: 6px; } .c { background-origin: content-box; background-position-x: 25%; background-position-y: bottom; } .o { background-origin: border-box; background-attachment: local; } .s { background-attachment: scroll; }
+---
+<div className="page"><div className="b p" /><div className="b c" /><div className="b o" /><div className="b s" /></div>
+
+=== borders-by-flow widths=300 paint=2
+.page { font: 10px Ahem; } .b { width: 100px; height: 20px; margin-bottom: 4px; } .one { border-block: 3px solid #a00; border-inline: 5px dotted #00a; } .two { border-block-style: solid double; border-block-width: 2px 6px; border-block-color: #393 #a00; border-inline-style: solid; border-inline-width: 1px 7px; border-inline-color: #fc0 #00a; } .rtl { direction: rtl; }
+---
+<div className="page"><div className="b one" /><div className="b two" /><div className="b two rtl" /></div>
+
+=== cuts widths=300 paint=2
+.page { position: relative; height: 130px; } .b { position: absolute; width: 50px; height: 50px; background: linear-gradient(#a00, #00a); } .c { clip: rect(5px, 40px, 30px, 10px); } .a { left: 60px; clip: rect(auto, 30px, auto, auto); } .r { left: 120px; clip-path: rect(5px 45px 40px 10% round 8px); } .x { left: 180px; clip-path: xywh(10px 5px 50% 60% round 6px); } .s { position: absolute; top: 60px; left: 0; } .even { clip-rule: evenodd; } .full { clip-rule: nonzero; }
+---
+<div className="page"><div className="b c" /><div className="b a" /><div className="b r" /><div className="b x" />
+  <svg className="s" width="120" height="60"><clipPath id="e"><path className="even" d="M0 0h50v50h-50zM12 12h26v26h-26z" /></clipPath><clipPath id="n"><path className="full" d="M60 0h50v50h-50zM72 12h26v26h-26z" /></clipPath><rect width="50" height="50" fill="#393" clipPath="url(#e)" /><rect x="60" width="50" height="50" fill="#a00" clipPath="url(#n)" /></svg>
+</div>
+
+=== column-rules widths=300 paint=2
+.page { font: 10px/1.6 Ahem; } .c { columns: 3; column-gap: 20px; column-fill: balance; margin-bottom: 6px; } .c i { display: block; height: 20px; background: #dde; } .a { column-rule-style: dotted; column-rule-width: thick; column-rule-color: #a00; } .b { column-rule-style: double; column-rule-width: 6px; column-rule-color: #00a; } .d { column-rule-style: none; column-rule-width: medium; } .e { column-rule-style: ridge; column-rule-width: 6px; } .f { column-rule-style: groove; column-rule-width: 6px; } .g { column-rule-style: inset; column-rule-width: 6px; } .h { column-rule-style: outset; column-rule-width: thin; } .j { column-rule-style: hidden; }
+---
+<div className="page">
+  <div className="c a"><i /><i /><i /></div><div className="c b"><i /><i /><i /></div><div className="c d"><i /><i /><i /></div><div className="c e"><i /><i /><i /></div>
+  <div className="c f"><i /><i /><i /></div><div className="c g"><i /><i /><i /></div><div className="c h"><i /><i /><i /></div><div className="c j"><i /><i /><i /></div>
+</div>
+
+=== column-breaks widths=300 paint=5
+.page { font: 10px/1.6 Ahem; } .c { column-width: 80px; column-width: auto; column-count: 3; column-gap: 10px; height: 60px; column-fill: auto; margin-bottom: 6px; } .c i { display: block; column-span: none; height: 14px; margin-bottom: 2px; background: #dde; } .c i:nth-child(2n) { background: #fc9; } .always { -webkit-column-break-before: always; } .after { break-after: column; } .page-only { break-before: page; break-after: avoid-page; break-inside: avoid-page; } .left { break-before: left; } .right { break-after: right; break-before: avoid; } .right2 { break-before: right; break-after: left; } .p { break-after: page; } .c .tall { height: 40px; break-inside: avoid-column; } .none { break-before: auto; break-after: auto; break-inside: auto; float: none; clear: none; } .avoid { break-before: avoid-column; break-after: avoid-column; } .a1 { page-break-before: always; } .a2 { break-after: avoid; break-before: avoid-page; } .a3 { page-break-after: always; } .fr { float: right; width: 20px; } .cr { clear: right; }
+---
+<div className="page">
+  <div className="c"><i /><i className="always" /><i className="after" /><i /></div>
+  <div className="c"><i /><i className="tall" /><i className="tall" /></div>
+  <div className="c"><i className="page-only" /><i className="left" /><i className="right" /><i className="right2" /><i className="p" /><i className="none" /></div>
+  <div className="c"><i /><i /><i className="avoid" /><i className="avoid" /><i className="avoid" /></div>
+  <div className="c"><i className="a1" /><i className="a2" /><i className="a3" /><i /></div>
+  <div><i className="fr">x</i><p className="cr">y</p></div>
+</div>
+
+=== contained widths=300 paint=5
+.page { font: 10px/1.6 Ahem; } .c { container: card / inline-size; width: 200px; background: #dde; } .d { container-name: other; container-type: size; width: 120px; height: 50px; background: #cce; } .c i { display: block; height: 10px; width: 50cqw; background: #393; } .d i { display: block; width: 50cqmax; height: 50cqmin; background: #a00; } .d b { display: block; width: 20cqb; height: 10px; background: #00a; } @container card (min-width: 150px) { .c i { height: 20px; } } .k { contain: size layout paint; contain-intrinsic-size: 70px 24px; display: inline-block; background: #fc9; } .m { contain: size; contain-intrinsic-width: 40px; contain-intrinsic-height: 12px; display: inline-block; background: #9c9; } .h { content-visibility: visible; contain-intrinsic-size: none; background: #fc0; } .w { will-change: transform; background: #dde; }
+---
+<div className="page"><div className="c"><i /></div><div className="d"><i /><b /></div><div className="k">long words in here</div><div className="m">x</div><div className="h">gone</div><div className="w">here</div></div>
+
+=== counted widths=300 paint=5
+.page { font: 10px/1.6 Ahem; counter-reset: one 3 two; } p { counter-increment: one; } p::before { content: counter(one); background: #fc9; } .j { counter-increment: one 10 two 2; } .j::after { content: counter(two, upper-roman); background: #9c9; } .s { counter-set: one 9; counter-increment: none; }
+---
+<div className="page"><p>a</p><p className="j">b</p><p className="s">c</p><p>d</p></div>
+
+=== letter-forms widths=300 paint=5
+.page { font: 10px/1.6 Ahem; } .a { font-kerning: none; font-optical-sizing: none; font-synthesis-weight: none; font-synthesis-small-caps: none; text-rendering: optimizeLegibility; } .b { font-kerning: normal; font-optical-sizing: auto; font-synthesis-weight: auto; font-synthesis-style: auto; font-synthesis-small-caps: auto; text-rendering: geometricPrecision; } .c { font-kerning: auto; font-variant-ligatures: none; text-rendering: optimizeSpeed; } .d { font-variant-ligatures: common-ligatures discretionary-ligatures historical-ligatures contextual; text-rendering: auto; } .e { font-variant-ligatures: no-common-ligatures no-discretionary-ligatures no-historical-ligatures no-contextual; } .f { font-variant-east-asian: jis78 full-width ruby; } .g { font-variant-east-asian: jis83 proportional-width; } .h { font-variant-east-asian: jis90; } .i { font-variant-east-asian: jis04; } .j { font-variant-east-asian: simplified; } .k { font-variant-east-asian: traditional; } .l { font-variant-numeric: diagonal-fractions ordinal; } .m { font-variant-numeric: stacked-fractions; }
+---
+<div className="page"><p className="a">one 1/2</p><p className="b">one</p><p className="c">one</p><p className="d">one</p><p className="e">one</p><p className="f">one</p><p className="g">one</p><p className="h">one</p><p className="i">one</p><p className="j">one</p><p className="k">one</p><p className="l">1/2</p><p className="m">1/2</p></div>
+
+=== filling-sizes widths=300 paint=5
+.page { font: 10px/1.6 Ahem; } .g { display: grid; grid: 40px 30px / 100px 1fr; gap: 4px; justify-items: legacy; } .g i { background: #fc9; font-style: normal; } .n { align-self: anchor-center; justify-self: anchor-center; } .o { align-items: center; justify-items: center; align-content: baseline; } .b { height: 60px; width: 200px; background: #dde; margin-bottom: 4px; display: flow-root; } .b > * { margin: 5px; background: #9c9; } .w { width: stretch; height: stretch; } .v { width: -webkit-fill-available; height: -webkit-fill-available; } .x { width: 400px; max-width: stretch; height: 100px; max-height: stretch; } .y { width: 400px; max-width: -webkit-fill-available; height: 100px; max-height: -webkit-fill-available; } .z { width: 10px; min-width: stretch; min-height: stretch; } .u { width: 10px; min-width: -webkit-fill-available; min-height: -webkit-fill-available; } .t { width: 5px; min-width: fit-content; min-height: fit-content; } .f { display: flex; } .f1 { flex-basis: stretch; } .f2 { flex-basis: content; } .f3 { flex-basis: fit-content; }
+---
+<div className="page"><div className="g"><i>a</i><i className="n">b</i><i>c</i></div><div className="g o"><i>a</i><i>b</i></div>
+  <div className="b"><div className="w">a</div></div><div className="b"><div className="v">a</div></div><div className="b"><div className="x">a</div></div><div className="b"><div className="y">a</div></div><div className="b"><div className="z">a</div></div><div className="b"><div className="u">a</div></div><div className="b"><div className="t">a b</div></div>
+  <div className="b f"><div className="f1">a</div></div><div className="b f"><div className="f2">a</div></div><div className="b f"><div className="f3">a</div></div>
+</div>
+
+=== marks-and-masks widths=300 paint=2
+.page { font: 10px/2 Ahem; } ul { list-style: square none; padding-left: 30px; } .r { display: flex; gap: 6px; } .m { width: 40px; height: 40px; padding: 5px; border: 5px solid #00a; background: #393; mask-image: linear-gradient(#000, #000), linear-gradient(90deg, #000 50%, transparent 50%); } .a { mask-size: 20px 20px; mask-repeat: no-repeat; mask-position: right 5px bottom 5px, left top; mask-origin: content-box; mask-clip: border-box; mask-composite: add; mask-mode: alpha; } .b { mask-size: 100% 50%, 30px 30px; -webkit-mask-position-x: center; -webkit-mask-position-y: bottom; mask-repeat: no-repeat; mask-composite: exclude; mask-clip: padding-box; } .c { mask-mode: luminance; mask-image: linear-gradient(#fff, #000); mask-repeat: repeat-x; mask-size: 10px 30px; } .l { mask-type: luminance; } .al { mask-type: alpha; }
+---
+<div className="page"><ul><li>a</li><li>b</li></ul><div className="r"><div className="m a" /><div className="m b" /><div className="m c" /></div>
+  <svg width="120" height="50"><mask id="l" className="l"><rect width="50" height="50" fill="#fff" /><rect width="20" height="20" fill="#000" /></mask><mask id="al" className="al"><rect x="60" width="50" height="40" fill="#000" /></mask><rect width="50" height="50" fill="#a00" mask="url(#l)" /><rect x="60" width="50" height="50" fill="#00a" mask="url(#al)" /></svg></div>
+
+=== scroll-edges widths=300 paint=5 scroll=.s,40
+.page { font: 10px/1.6 Ahem; } .s { width: 100px; height: 60px; overflow: auto; scrollbar-width: none; scroll-behavior: auto; scroll-snap-type: y mandatory; scroll-padding-top: 10px; scroll-padding-bottom: auto; scroll-padding-left: 4px; scroll-padding-right: auto; scrollbar-color: #a00 #dde; margin-bottom: 4px; } .s.calm { scroll-behavior: smooth; height: auto; } .t { scroll-padding-block: 5px 0; scroll-padding-inline: 2px; overflow-x: overlay; overflow-y: overlay; } .u { scroll-padding-top: auto; scroll-padding-left: auto; } .s i { display: block; height: 30px; background: #fc9; scroll-snap-align: start; scroll-snap-stop: always; } .s i:nth-child(2n) { background: #9c9; scroll-snap-stop: normal; scroll-margin: 3px; } .t i { scroll-margin-block: 2px; scroll-margin-inline: 1px; } .u i { scroll-margin-top: 6px; scroll-margin-right: 1px; scroll-margin-bottom: 2px; }
+---
+<div className="page"><div className="s"><i /><i /><i /><i /><i /></div><div className="s t"><i /><i /><i /><i /><i /></div><div className="s calm"><i /></div><div className="s u"><i /><i /><i /><i /><i /></div></div>
+
+=== drawn-names widths=300 paint=2
+.page { font: 10px Ahem; } .r { rx: 4px; ry: 12px; } .m { stroke-miterlimit: 1; } .auto { shape-rendering: auto; } .crisp { shape-rendering: crispEdges; } .fast { shape-rendering: optimizeSpeed; } .fine { shape-rendering: geometricPrecision; } .thin { vector-effect: non-scaling-stroke; } .plain { vector-effect: none; } .fill { transform-box: fill-box; transform-origin: center; transform: rotate(45deg); } .view { transform-box: view-box; transform-origin: center; transform: scale(0.5); } .stroke { transform-box: fill-box; transform-origin: 0 0; transform: scale(1.5); } .div { width: 30px; height: 20px; padding: 5px; border: 5px solid #a00; background: #fc9; transform: rotate(90deg); } .content { transform-box: content-box; transform-origin: 0 0; margin-left: 50px; } .border { transform-origin: 0 0; margin-left: 50px; }
+---
+<div className="page"><svg width="280" height="120" viewBox="0 0 280 120" fill="#dde" stroke="#00a" strokeWidth="4">
+  <rect className="r" x="4" y="4" width="40" height="40" /><path className="m" d="M60 44L75 6L90 44" /><path className="auto" d="M100 44L115 6L130 44" />
+  <rect className="crisp" x="140" y="4" width="20" height="40" /><rect className="fast" x="170" y="4" width="20" height="40" /><rect className="fine" x="200" y="4" width="20" height="40" />
+  <g transform="scale(2)"><rect className="thin" x="4" y="28" width="15" height="15" /><rect className="plain" x="28" y="28" width="15" height="15" /></g>
+  <rect className="fill" x="110" y="60" width="30" height="30" /><rect className="view" x="160" y="60" width="60" height="50" /><rect className="stroke" x="230" y="60" width="20" height="20" />
+  <path className="stroke" d="M250 10L265 40L240 40Z" /><g className="fill"><rect x="8" y="104" width="20" height="10" /><rect x="40" y="104" width="10" height="10" /></g><text className="fill" x="70" y="114">ab</text>
+</svg><div className="div content" /><div className="div border" /></div>
+
+=== drawn-baselines widths=300 paint=2
+.page { font: 20px Ahem; } .a { dominant-baseline: auto; } .b { dominant-baseline: middle; } .c { dominant-baseline: hanging; } .d { dominant-baseline: text-before-edge; } .e { dominant-baseline: text-after-edge; } .f { dominant-baseline: central; } .g { dominant-baseline: alphabetic; } .h { dominant-baseline: ideographic; } .i { dominant-baseline: mathematical; } .j { dominant-baseline: alphabetic; } .k { dominant-baseline: auto; } .l { dominant-baseline: use-script; } .m { dominant-baseline: no-change; } .n { dominant-baseline: reset-size; }
+---
+<div className="page"><svg width="290" height="80"><text className="a" x="0" y="40">a</text><text className="b" x="20" y="40">b</text><text className="c" x="40" y="40">c</text><text className="d" x="60" y="40">d</text><text className="e" x="80" y="40">e</text><text className="f" x="100" y="40">f</text><text className="g" x="120" y="40">g</text><text className="h" x="140" y="40">h</text><text className="i" x="160" y="40">i</text><text className="j" x="180" y="40">j</text><text className="k" x="200" y="40">k</text><text className="l" x="220" y="40">l</text><text className="m" x="240" y="40">m</text><text className="n" x="260" y="40">n</text></svg></div>
+
+=== wrapping-names widths=300 paint=5
+.page { font: 10px/1.6 Ahem; } p { width: 120px; background: #dde; margin: 0 0 4px; } .a { text-wrap: balance; } .b { text-wrap-style: pretty; } .c { text-wrap-mode: nowrap; } .d { text-wrap-mode: wrap; text-wrap-style: stable; } .e { text-wrap-style: auto; white-space-collapse: collapse; } .f { white-space-collapse: preserve; tab-size: 4; } .g { white-space-collapse: preserve-breaks; } .h { text-wrap-style: balance; text-align-last: auto; line-break: auto; } .i { unicode-bidi: embed; direction: rtl; } .j { unicode-bidi: normal; text-decoration-line: blink; text-orientation: mixed; } .k { text-decoration: underline; text-decoration-skip-ink: all; } .l { text-decoration: underline; text-decoration-skip-ink: auto; } .z { zoom: 1.5; }
+---
+<div className="page"><p className="a">one two three four five</p><p className="b">one two three four five</p><p className="c">one two three four five</p><p className="d">one two three four five</p><p className="e">one   two three</p><p className="f">{"a  b\n\tc"}</p><p className="g">{"a  b\n  c"}</p><p className="h">one two three four</p><p className="i">one two</p><p className="j">one two</p><p className="k">one</p><p className="l">one</p><p className="z">one two</p></div>
+
+=== touched-names widths=300 paint=5
+.page { color-scheme: light; font: 10px/1.6 Ahem; } .n { color-scheme: normal; } .d { color-scheme: only light; } .k { color-scheme: dark; } input { font: 10px Ahem; field-sizing: fixed; } img { width: 40px; height: 40px; } .pix { image-rendering: pixelated; } .crisp { image-rendering: crisp-edges; } .soft { image-rendering: auto; } .old { image-rendering: -webkit-optimize-contrast; } .t { user-select: text; cursor: cell; } .u { user-select: all; cursor: copy; } .v { user-select: none; cursor: alias; } .c1 { cursor: -webkit-grab; } .c2 { cursor: -webkit-grabbing; } .c3 { cursor: -webkit-zoom-in; } .c4 { cursor: -webkit-zoom-out; } .c5 { cursor: all-scroll; } .c6 { cursor: context-menu; } .c7 { cursor: vertical-text; } .c8 { cursor: no-drop; } .c9 { cursor: n-resize; } .c10 { cursor: e-resize; } .c11 { cursor: s-resize; } .c12 { cursor: w-resize; } .c13 { cursor: ne-resize; } .c14 { cursor: nw-resize; } .c15 { cursor: se-resize; } .c16 { cursor: sw-resize; } .c17 { cursor: nesw-resize; } .c18 { cursor: nwse-resize; }
+---
+<div className="page"><p className="n">a</p><p className="d">b</p><p className="t">c</p><p className="u">d</p><p className="v">e</p><input className="k" defaultValue="k" /></div>
+
+=== more-units widths=300 paint=5
+.page { font: 10px/1.6 Ahem; } i { display: block; height: 4px; margin-bottom: 1px; background: #393; } .a { width: 3cap; } .b { width: 3ic; } .c { width: 3pc; } .d { width: 3rcap; } .e { width: 3rch; } .f { width: 3rex; } .g { width: 3ric; } .h { width: 3rlh; } .i { width: 10dvb; } .j { width: 10dvi; } .k { width: 10dvmax; } .l { width: 10dvmin; } .m { width: 10lvb; } .n { width: 10lvi; } .o { width: 10lvmax; } .p { width: 10lvmin; } .q { width: 10svb; } .r { width: 10svi; } .s { width: 10svmax; } .t { width: 10svmin; }
+---
+<div className="page"><i className="a" /><i className="b" /><i className="c" /><i className="d" /><i className="e" /><i className="f" /><i className="g" /><i className="h" /><i className="i" /><i className="j" /><i className="k" /><i className="l" /><i className="m" /><i className="n" /><i className="o" /><i className="p" /><i className="q" /><i className="r" /><i className="s" /><i className="t" /></div>
+
+=== has-and-lang widths=300 paint=5
+.page { font: 10px/1.6 Ahem; } p { background: #dde; } p:has(b) { background: #fc9; } p:has(+ .x) { padding-left: 10px; } p:lang(de) { background: #9c9; } p:lang(fr) { padding-top: 5px; }
+---
+<div className="page"><p>a <b>b</b></p><p>c</p><p className="x">d</p><p lang="de-AT">e</p><p lang="fr">f</p><p lang="en-GB">g</p></div>
+
+=== what-is-no-css paint=2 widths=300
+.page > div { width: 100px; height: 20px; margin: 4px; background: #00aa00; }
+.a { float: start; width: 12; colr: red; background: #ff00; }
+.b { width: 60px; *zoom: 1; width: 4foo; background: conic-gradient(#0a0 0%, #00a 0 50%, #0a0 0) 0 0 / 0 0, #0000aa; }
+.c { color red; width: 40px; }
+@supports (float: start) { .c { width: 80px; } }
+---
+<div className="page"><div className="a" /><div className="b" /><div className="c" /></div>
+
+=== layers-order-rules paint=2 widths=300
+@layer base, look;
+@layer look { .a { background: #00aa00; } .b { background: #aa0000 !important; } }
+@layer base { .page .a { background: #aa0000; } .page .b { background: #0000cc !important; } .c { height: 30px; } }
+.c { background: #ffaa00; }
+@layer look.more { .c { background: #aa0000; } }
+.page > div { width: 100px; height: 20px; margin: 4px; }
+@layer { .d { background: #888888; } }
+---
+<div className="page"><div className="a" /><div className="b" /><div className="c" /><div className="d" /></div>
+
+=== rules-inside-rules paint=2 widths=300,500
+.page { & > div { width: 100px; height: 20px; margin: 4px; background: #cccccc; &.a { background: #00aa00; } .in & { width: 140px; }
+  @media (min-width: 400px) { height: 30px; } + p { color: #cc0000; } } p { font: 10px Ahem; margin: 4px; &:nth-child(2) { font-size: 14px; } } }
+---
+<div className="in"><div className="page"><div className="a" /><p>X</p><div /><p>X</p></div></div>
+
+=== typed-properties paint=2 widths=300
+@property --turn { syntax: "<length>"; inherits: false; initial-value: 20px; }
+@property --ink { syntax: "<color>"; inherits: true; initial-value: #00aa00; }
+.a { width: 100px; height: 20px; margin: 4px; background: var(--ink); margin-left: var(--turn); }
+.b { --turn: red; margin-left: var(--turn); width: 50px; height: 20px; background: #888888; }
+---
+<div className="page"><div className="a" /><div className="b" /></div>
+
+=== variables-reverted
+.page > div { height: 5px; width: 10px; }
+@layer low, high;
+@layer low { .a, .b, .c, .e, .g { --w: 30px; } }
+@layer high { .a { --w: revert-layer; } .b { --w: 50px; } .c { --w: 60px !important; } }
+.b { --w: revert-layer; }
+.c { --w: revert-layer; }
+.page { --w: 20px; --only: 25px; }
+.d { --only: revert-layer; }
+@layer high { .e { --w: 70px; } .e { --w: revert-layer; } }
+.f { --w: 80px; --w: revert; }
+.g { --w: 90px; }
+.page > .x { width: var(--w, 15px); }
+.page > .y { width: var(--only, 15px); }
+---
+<div className="page">
+  <div className="a x" />
+  <div className="b x" />
+  <div className="c x" />
+  <div className="d y" />
+  <div className="e x" />
+  <div className="f x" />
+</div>
+
+=== variables-fallback
+.page > div { height: 5px; width: 10px; }
+.page > .a { width: var(--none, var(--none, 20px)); }
+.page > .b { width: calc(var(--none, 10px) + var(--none, 20px)); }
+.page > .c { --a: var(--none, var(--b, 40px)); width: var(--a); }
+.page > .d { width: var(--e, var(--f, var(--e, 50px))); }
+.page > .e { width: env(none, 20px); }
+.page > .f { width: calc(30px + env(safe-area-inset-top, 20px)); }
+.page > .g { width: env(safe-area-none, 40px); }
+.page > .h { width: env(safe-area-inset-none, 50px); }
+.page > .i { width: calc(60px + env(keyboard-inset-height, 20px)); }
+.page > .j { width: env(keyboard-inset-none, 70px); }
+.page > .k { width: calc(30px + env(safe-area-max-inset-bottom, 20px)); }
+.page > .l { width: calc(30px + env(keyboard-inset-left, 20px)); }
+.page > .m { width: calc(30px + env(titlebar-area-width, 20px)); }
+---
+<div className="page">
+  <div className="a" /><div className="b" /><div className="c" /><div className="d" /><div className="e" /><div className="f" /><div className="g" />
+  <div className="h" /><div className="i" /><div className="j" /><div className="k" /><div className="l" /><div className="m" />
+</div>
+
+=== registered-syntax
+.page > div { height: 5px; width: 10px; }
+@property --p1 { syntax: "<integer>"; inherits: false; initial-value: 3; }
+.d1 { --p1: 4; --n1: 1; }
+@container style(--p1: 3) { .page .d1 > div { width: 30px; } }
+@property --p2 { syntax: "<integer>"; inherits: false; initial-value: 3; }
+.d2 { --p2: 4.5; --n2: 1; }
+@container style(--p2: 3) { .page .d2 > div { width: 30px; } }
+@property --p3 { syntax: "<integer>"; inherits: false; initial-value: 3; }
+.d3 { --p3: calc(4.6); --n3: 1; }
+@container style(--p3: 3) { .page .d3 > div { width: 30px; } }
+@property --p4 { syntax: "<integer>"; inherits: false; initial-value: 3; }
+.d4 { --p4: 5px; --n4: 1; }
+@container style(--p4: 3) { .page .d4 > div { width: 30px; } }
+@property --p5 { syntax: "<number>"; inherits: false; initial-value: 1; }
+.d5 { --p5: 2.5; --n5: 1; }
+@container style(--p5: 1) { .page .d5 > div { width: 30px; } }
+@property --p6 { syntax: "<number>"; inherits: false; initial-value: 1; }
+.d6 { --p6: 2%; --n6: 1; }
+@container style(--p6: 1) { .page .d6 > div { width: 30px; } }
+@property --p7 { syntax: "<resolution>"; inherits: false; initial-value: 1dppx; }
+.d7 { --p7: 96dpi; --n7: 1; }
+@container style(--p7: 1dppx) { .page .d7 > div { width: 30px; } }
+@property --p8 { syntax: "<resolution>"; inherits: false; initial-value: 1dppx; }
+.d8 { --p8: 2x; --n8: 1; }
+@container style(--p8: 1dppx) { .page .d8 > div { width: 30px; } }
+@property --p9 { syntax: "<resolution>"; inherits: false; initial-value: 1dppx; }
+.d9 { --p9: 3px; --n9: 1; }
+@container style(--p9: 1dppx) { .page .d9 > div { width: 30px; } }
+@property --p10 { syntax: "<resolution>"; inherits: false; initial-value: 1dppx; }
+.d10 { --p10: 3; --n10: 1; }
+@container style(--p10: 1dppx) { .page .d10 > div { width: 30px; } }
+@property --p11 { syntax: "<image>"; inherits: false; initial-value: linear-gradient(red, red); }
+.d11 { --p11: linear-gradient(red, blue); --n11: 1; }
+@container style(--p11: linear-gradient(red, red)) { .page .d11 > div { width: 30px; } }
+@property --p12 { syntax: "<image>"; inherits: false; initial-value: linear-gradient(red, red); }
+.d12 { --p12: rotate(1deg); --n12: 1; }
+@container style(--p12: linear-gradient(red, red)) { .page .d12 > div { width: 30px; } }
+@property --p13 { syntax: "<image>"; inherits: false; initial-value: linear-gradient(red, red); }
+.d13 { --p13: none; --n13: 1; }
+@container style(--p13: linear-gradient(red, red)) { .page .d13 > div { width: 30px; } }
+@property --p14 { syntax: "<transform-function>"; inherits: false; initial-value: scale(1); }
+.d14 { --p14: rotate(1deg); --n14: 1; }
+@container style(--p14: scale(1)) { .page .d14 > div { width: 30px; } }
+@property --p15 { syntax: "<transform-function>"; inherits: false; initial-value: scale(1); }
+.d15 { --p15: rotate(1deg) scale(2); --n15: 1; }
+@container style(--p15: scale(1)) { .page .d15 > div { width: 30px; } }
+@property --p16 { syntax: "<transform-function>"; inherits: false; initial-value: scale(1); }
+.d16 { --p16: blur(1px); --n16: 1; }
+@container style(--p16: scale(1)) { .page .d16 > div { width: 30px; } }
+@property --p17 { syntax: "<transform-list>"; inherits: false; initial-value: scale(1); }
+.d17 { --p17: rotate(1deg) scale(2); --n17: 1; }
+@container style(--p17: scale(1)) { .page .d17 > div { width: 30px; } }
+@property --p18 { syntax: "<transform-list>"; inherits: false; initial-value: scale(1); }
+.d18 { --p18: none; --n18: 1; }
+@container style(--p18: scale(1)) { .page .d18 > div { width: 30px; } }
+@property --p19 { syntax: "<angle>"; inherits: false; initial-value: 0deg; }
+.d19 { --p19: 1turn; --n19: 1; }
+@container style(--p19: 0deg) { .page .d19 > div { width: 30px; } }
+@property --p20 { syntax: "<angle>"; inherits: false; initial-value: 0deg; }
+.d20 { --p20: 0; --n20: 1; }
+@container style(--p20: 0deg) { .page .d20 > div { width: 30px; } }
+@property --p21 { syntax: "<time>"; inherits: false; initial-value: 0s; }
+.d21 { --p21: 10ms; --n21: 1; }
+@container style(--p21: 0s) { .page .d21 > div { width: 30px; } }
+@property --p22 { syntax: "<time>"; inherits: false; initial-value: 0s; }
+.d22 { --p22: 0; --n22: 1; }
+@container style(--p22: 0s) { .page .d22 > div { width: 30px; } }
+@property --p23 { syntax: "<length>"; inherits: false; initial-value: 0px; }
+.d23 { --p23: 0; --n23: 1; }
+@container style(--p23: 0px) { .page .d23 > div { width: 30px; } }
+@property --p24 { syntax: "<length>"; inherits: false; initial-value: 0px; }
+.d24 { --p24: 5%; --n24: 1; }
+@container style(--p24: 0px) { .page .d24 > div { width: 30px; } }
+@property --p25 { syntax: "<length>+"; inherits: false; initial-value: 1px; }
+.d25 { --p25: 1px 2px; --n25: 1; }
+@container style(--p25: 1px) { .page .d25 > div { width: 30px; } }
+@property --p26 { syntax: "<length>#"; inherits: false; initial-value: 1px; }
+.d26 { --p26: 1px, 2px; --n26: 1; }
+@container style(--p26: 1px) { .page .d26 > div { width: 30px; } }
+@property --p27 { syntax: "<length>#"; inherits: false; initial-value: 1px; }
+.d27 { --p27: 1px 2px; --n27: 1; }
+@container style(--p27: 1px) { .page .d27 > div { width: 30px; } }
+@property --p28 { syntax: "<color>"; inherits: false; initial-value: red; }
+.d28 { --p28: nope; --n28: 1; }
+@container style(--p28: red) { .page .d28 > div { width: 30px; } }
+@property --p29 { syntax: "<custom-ident>"; inherits: false; initial-value: a; }
+.d29 { --p29: b; --n29: 1; }
+@container style(--p29: a) { .page .d29 > div { width: 30px; } }
+@property --p30 { syntax: "<custom-ident>"; inherits: false; initial-value: a; }
+.d30 { --p30: inherit2 b; --n30: 1; }
+@container style(--p30: a) { .page .d30 > div { width: 30px; } }
+@property --p31 { syntax: "<string>"; inherits: false; initial-value: "a"; }
+.d31 { --p31: "b"; --n31: 1; }
+@container style(--p31: "a") { .page .d31 > div { width: 30px; } }
+@property --p32 { syntax: "<string>"; inherits: false; initial-value: "a"; }
+.d32 { --p32: b; --n32: 1; }
+@container style(--p32: "a") { .page .d32 > div { width: 30px; } }
+@property --p33 { syntax: "small | big"; inherits: false; initial-value: small; }
+.d33 { --p33: big; --n33: 1; }
+@container style(--p33: small) { .page .d33 > div { width: 30px; } }
+@property --p34 { syntax: "small | big"; inherits: false; initial-value: small; }
+.d34 { --p34: huge; --n34: 1; }
+@container style(--p34: small) { .page .d34 > div { width: 30px; } }
+@property --p35 { syntax: "<length> | auto"; inherits: false; initial-value: auto; }
+.d35 { --p35: 3px; --n35: 1; }
+@container style(--p35: auto) { .page .d35 > div { width: 30px; } }
+.x { height: 5px; width: 60px; }
+---
+<div className="page">
+  <div className="d1"><div className="x" /></div>
+  <div className="d2"><div className="x" /></div>
+  <div className="d3"><div className="x" /></div>
+  <div className="d4"><div className="x" /></div>
+  <div className="d5"><div className="x" /></div>
+  <div className="d6"><div className="x" /></div>
+  <div className="d7"><div className="x" /></div>
+  <div className="d8"><div className="x" /></div>
+  <div className="d9"><div className="x" /></div>
+  <div className="d10"><div className="x" /></div>
+  <div className="d11"><div className="x" /></div>
+  <div className="d12"><div className="x" /></div>
+  <div className="d13"><div className="x" /></div>
+  <div className="d14"><div className="x" /></div>
+  <div className="d15"><div className="x" /></div>
+  <div className="d16"><div className="x" /></div>
+  <div className="d17"><div className="x" /></div>
+  <div className="d18"><div className="x" /></div>
+  <div className="d19"><div className="x" /></div>
+  <div className="d20"><div className="x" /></div>
+  <div className="d21"><div className="x" /></div>
+  <div className="d22"><div className="x" /></div>
+  <div className="d23"><div className="x" /></div>
+  <div className="d24"><div className="x" /></div>
+  <div className="d25"><div className="x" /></div>
+  <div className="d26"><div className="x" /></div>
+  <div className="d27"><div className="x" /></div>
+  <div className="d28"><div className="x" /></div>
+  <div className="d29"><div className="x" /></div>
+  <div className="d30"><div className="x" /></div>
+  <div className="d31"><div className="x" /></div>
+  <div className="d32"><div className="x" /></div>
+  <div className="d33"><div className="x" /></div>
+  <div className="d34"><div className="x" /></div>
+  <div className="d35"><div className="x" /></div>
+</div>

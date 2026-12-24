@@ -19,6 +19,7 @@ from pathlib import Path
 HOST = "xcode-27"
 ON_GITHUB_ONLY = {"Start the Liquid macOS app": "sh liquid/app/macos/RunnerTests/start.sh "}
 APP_TESTS = "Run the Liquid macOS app tests"
+RESULT = "-resultBundlePath"
 TEST_IDENTITY = "org.openequilibrium.liquid.tests"
 TEST_VARIABLE = "LIQUID_TESTS"
 WORKFLOW_KEYS = {"name", "on", "concurrency", "permissions", "env", "jobs"}
@@ -184,7 +185,9 @@ def step_plan(name, lines, scope):
     if found - RUN_KEYS or "${{" in text + folder:
         raise Refused(f"it uses {', '.join(sorted(found - RUN_KEYS)) or 'an expression'}")
     kind = "run"
-    if "if" in found and not selected(field(lines, "if"), scope, True):
+    if field(lines, "if") == "failure()" and name != APP_TESTS and name not in ON_GITHUB_ONLY:
+        kind = "on-failure"
+    elif "if" in found and not selected(field(lines, "if"), scope, True):
         kind = "unselected"
     elif name in ON_GITHUB_ONLY:
         kind = "github"
@@ -259,7 +262,7 @@ SETUP = {
     "Install pinned T3 Code": ("2a822aabc878ef13", t3),
     "Install test tools": ("taiki-e/install-action tool", test_tools),
     "Install pinned Flutter": ("ce7acf611e68da1c", flutter),
-    "Install pinned Zig and Ghostty source": ("fbc15fb75921d7b7", zig),
+    "Install pinned Zig and Ghostty source": ("3454b3d67129ff48", zig),
     "Finish the setup": ("wait-all", None),
     "Restore Rust build": ("actions/cache/restore key path restore-keys", None),
     "Save Rust build": ("actions/cache/save key path", None),
@@ -296,7 +299,7 @@ def request(root, job, base):
     scope = scopes(root, base)
     steps = plan(workflow, job, scope) if job_selected(workflow, job, scope) else []
     asked = {"job": field(jobs(workflow)[job], "name"), **commit(root, base),
-             "selected": [step["name"] for step in steps if step["kind"] not in ("setup", "unselected")],
+             "selected": [step["name"] for step in steps if step["kind"] not in ("setup", "unselected", "on-failure")],
              "unselected": [step["name"] for step in steps if step["kind"] == "unselected"],
              "flutter": json.loads(said(root, "node", "scripts/gate.mjs", "--plan", base))["flutter"]}
     return workflow, steps, asked
@@ -353,8 +356,12 @@ def app_tests(command, folder, start, wait):
 
 def owned_app_tests(command, folder, start, wait):
     words = shlex.split(command)
-    if words[:2] != ["xcodebuild", "test"]:
+    if words[:2] != ["xcodebuild", "test"] or words.count(RESULT) != 1:
         raise Refused(f"this check does not know how to run {command!r}")
+    at = words.index(RESULT)
+    reported = words[at:at + 2]
+    del words[at:at + 2]
+    shutil.rmtree(folder / reported[1], ignore_errors=True)
     build = folder / "build/macos-tests"
     products = build / "Build/Products"
     for old in products.glob("*.xctestrun"):
@@ -365,7 +372,7 @@ def owned_app_tests(command, folder, start, wait):
         why = harm(products, file) or wait
         if not why:
             destination = words[words.index("-destination") + 1]
-            start(["xcodebuild", "test-without-building", "-xctestrun", str(file), "-destination", destination], folder)
+            start(["xcodebuild", "test-without-building", "-xctestrun", str(file), "-destination", destination, *reported], folder)
         return why
     finally:
         forget_test_app(products)
@@ -401,12 +408,18 @@ def checked(root, job, base, tools, start, app_tests_wait):
         name, kind = step["name"], step["kind"]
         waits.clear()
         why, began, folder = None, time.time(), root / step.get("folder", ".")
-        if kind == "github":
-            why = "runs on GitHub only"
-        elif kind == "app-tests":
-            why = app_tests(step["command"], folder, timed, app_tests_wait)
-        elif kind == "run":
-            timed(["bash", "-e", "-c", step["command"]], folder)
+        try:
+            if kind == "github":
+                why = "runs on GitHub only"
+            elif kind == "app-tests":
+                why = app_tests(step["command"], folder, timed, app_tests_wait)
+            elif kind == "run":
+                timed(["bash", "-e", "-c", step["command"]], folder)
+        except subprocess.CalledProcessError:
+            for later in steps[steps.index(step) + 1:]:
+                if later["kind"] == "on-failure":
+                    timed(["bash", "-e", "-c", later["command"]], root / later["folder"])
+            raise
         if why:
             result["missing"].append({"name": name, "why": why})
             print(f"mac-check: {name}: not run, {why}", flush=True)

@@ -617,6 +617,35 @@ impl Store for Sqlite {
         history_page(&self.connection, Some(documents), before, limit, false)
     }
 
+    fn newest_of(
+        &mut self,
+        documents: &[Document],
+        before: &ActionId,
+    ) -> Result<Vec<(Document, Action)>, Error> {
+        let db = &self.connection;
+        let end = seq_of(db, before)?.ok_or(Error::NotFound)?;
+        let mut changing = Vec::new();
+        for document in documents {
+            let mut seqs = Changing::newest_first(db, std::slice::from_ref(document), end, 1);
+            if let Some(newest) = seqs.next().transpose()? {
+                changing.push((newest, document, seqs));
+            }
+        }
+        changing.sort_unstable_by_key(|(newest, ..)| *newest);
+        let mut records = Records::of(db);
+        let mut found = Vec::new();
+        for (newest, document, older) in changing {
+            for seq in std::iter::once(Ok(newest)).chain(older) {
+                let record = records.at(seq?)?;
+                if let Some(action) = record.map_or(Ok(None), |record| read(&record, false))? {
+                    found.push((document.clone(), action));
+                    break;
+                }
+            }
+        }
+        Ok(found)
+    }
+
     fn action(&mut self, id: &ActionId) -> Result<Option<Action>, Error> {
         action_of(&self.connection, id)
     }

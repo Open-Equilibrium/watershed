@@ -237,6 +237,7 @@ fn a_thread_keeps_its_place_and_each_of_its_states() {
             duration_ms: None,
             at_ms: None,
             attached: Default::default(),
+            place: None,
         });
         same(shown.item.kind, kind);
     }

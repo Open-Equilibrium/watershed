@@ -1,0 +1,109 @@
+enum Break() {
+  letter,
+  hebrew,
+  number,
+  complex,
+  mark,
+  glue,
+  quote,
+  open,
+  close,
+  bracket,
+  infix,
+  slash,
+  hyphen,
+  dash,
+  pair,
+  after,
+  before,
+  prefix,
+  postfix,
+  wide,
+}
+
+final _kinds = {
+  Break.glue:
+      r'\u00a0\u035c-\u0362\u0f08\u0f0c\u0f12\u0fd9\u0fda\u180e\u1aeb'
+      r'\u00ad\u2060\ufeff\u1dcd\u1dfc\u2007\u2011\u202f\ufe20\ufe22\ufe24\ufe26\ufe27\ufe29'
+      r'\ufe2b\ufe2d\ufe2e',
+  Break.complex:
+      r'\u0e01-\u0e3a\u0e40-\u0e4e\u0e81-\u0ec6\u0edc-\u0edf'
+      r'\u1000-\u103f\u1050-\u108f\u109a-\u109f\u1780-\u17d3\u17d7\u17dc\u17dd',
+  Break.mark: r'\u200d\p{M}\u{1f3fb}-\u{1f3ff}',
+  Break.quote:
+      r'"\x27\p{Pi}\p{Pf}\u275b-\u2760\u2e00-\u2e0d\u{1f676}-\u{1f678}',
+  Break.open:
+      r'\u00a1\u00bf\u2e18'
+      r'\p{Ps}',
+  Break.close:
+      r'!?\u05c6\u061b\u061d-\u061f\u06d4\u07f9\u2024-\u2026\u203c\u203d'
+      r'\u2047-\u2049\u22ef\u2762\u2763\u3000-\u3002\u3005\u301c\u303b'
+      r'\u303c\u309b-\u309e\u30a0\u30fb\u30fd\u30fe\ua015\ua4fe\ua4ff'
+      r'\ua60d-\ua60f\ua6f3-\ua6f7\ua876\ua877\ua8ce\ua8cf\ua92e\ua92f'
+      r'\ua9c7-\ua9c9\ua9cf\uaa40-\uaa42\uaa44-\uaa4b\uaa5d-\uaa5f\uaaf0'
+      r'\uaaf1\uabeb\ufe10-\ufe16\ufe19\ufe50\ufe52-\ufe57\uff01\uff0c'
+      r'\uff0e\uff1a\uff1b\uff1f\uff61\uff64\uff65\uff9e\uff9f'
+      r'\u{1f679}-\u{1f67b}'
+      r'\p{Pe}',
+  Break.infix:
+      r',.:;\u037e\u0589\u060c\u060d\u07f8\u2044\u2e56\u2e58\u2e5a\u2e5c',
+  Break.dash: r'\u058a\u05be\u1400\u2010\u2012\u2013\u2e17\u2e40\u2e5d',
+  Break.after:
+      r'|\u0964\u0965\u0e5a\u0e5b\u0f0b\u0f0d-\u0f11\u0f14\u0f34\u0f7f'
+      r'\u0f85\u0fbe\u0fbf\u0fd2\u104a\u104b\u1361\u1680\u16eb-\u16ed'
+      r'\u1735\u1736\u17d4-\u17d6\u17d8\u17da\u1802-\u1805\u1808\u1809'
+      r'\u1944\u1945\u1b5a\u1b5b\u1b5d-\u1b60\u1b7d\u1b7e\u1c3b-\u1c3f'
+      r'\u1c7e\u1c7f\u2000-\u2006\u2008-\u200a\u2027\u2056\u2058-\u205b'
+      r'\u205d-\u205f\u2800\u2cf9-\u2cfc\u2cfe\u2cff\u2d70\u2e0e-\u2e15'
+      r'\u2e19\u2e2a-\u2e2e\u2e30\u2e31\u2e33\u2e34\u2e3c-\u2e3e\u2e41'
+      r'\u2e43-\u2e4a\u2e4c\u2e4e\u2e4f\u2e53\u2e54',
+  Break.before:
+      r'\u00b4\u02c8\u02cc\u02df\u0c77\u0c84\u0f01-\u0f04\u0f06\u0f07'
+      r'\u0f09\u0f0a\u0fd0\u0fd1\u0fd3\u1806\u1ffd\ua874\ua875\ua8fc',
+  Break.prefix:
+      r'$+\\\u00a3-\u00a5\u00b1\u058f\u07fe\u07ff\u09fb\u0af1\u0bf9\u0e3f'
+      r'\u17db\u20a0-\u20a6\u20a8-\u20b5\u20b7-\u20ba\u20bc\u20bd\u20bf'
+      r'\u20c1-\u20cf\u2116\u2212\u2213\ufe69\uff04\uffe1\uffe5\uffe6',
+  Break.postfix:
+      r'%\u00a2\u00b0\u0609-\u060b\u066a\u09f2\u09f3\u09f9\u0d79'
+      r'\u2030-\u2037\u2057\u20a7\u20b6\u20bb\u20be\u20c0\u2103\u2109'
+      r'\ua838\ufdfc\ufe6a\uff05\uffe0',
+  Break.wide:
+      r'\u1100-\u115e\u1161-\u11ff\u1b5c\u1b61-\u1b6a\u1b74-\u1b7c\u231a'
+      r'\u231b\u23f0-\u23f3\u2600-\u2603\u2614\u2615\u2618\u261a-\u261f'
+      r'\u2639-\u263b\u2668\u267f\u26bd-\u26c8\u26cd\u26cf-\u26d1\u26d3'
+      r'\u26d4\u26d8\u26d9\u26dc\u26df-\u26e1\u26ea\u26f1-\u26f5'
+      r'\u26f7-\u26fa\u26fd-\u2704\u2708-\u270d\u2764\u2e80-\u2fff\u3003'
+      r'\u3004\u3006\u3007\u3012\u3013\u3020-\u3029\u3030-\u3034'
+      r'\u3036-\u303a\u303d-\u3096\u309f\u30a1-\u30fa\u30fc\u30ff-\u3247'
+      r'\u3250-\u33ff\ua000-\ua014\ua016-\ua4c6\ua960-\ua97c\ua9c1-\ua9c6'
+      r'\ua9ca-\ua9cd\ua9de\ua9df\uaa5c\ud7b0-\ud7fb\uf900-\uf90f'
+      r'\ufe30-\ufe34\ufe45\ufe46\ufe49-\ufe4f\ufe51\ufe58\ufe5f-\ufe68'
+      r'\ufe6b\uff02\uff03\uff06\uff07\uff0a\uff0b\uff0d\uff0f-\uff19'
+      r'\uff1c-\uff1e\uff20-\uff3a\uff3c\uff3e-\uff5a\uff5c\uff5e'
+      r'\uff66-\uff9d\uffa0-\uffdc\uffe2-\uffe4\u{1f000}-\u{1f0f5}'
+      r'\u{1f200}-\u{1f39b}\u{1f39e}-\u{1f3b4}\u{1f3b7}-\u{1f3bb}'
+      r'\u{1f3bd}-\u{1f49f}\u{1f4a1}\u{1f4a3}\u{1f4a5}-\u{1f4ae}\u{1f4b0}'
+      r'\u{1f4b3}-\u{1f4ff}\u{1f507}-\u{1f516}\u{1f525}-\u{1f531}'
+      r'\u{1f54a}-\u{1f5d3}\u{1f5dc}-\u{1f5f3}\u{1f5fa}-\u{1f64f}'
+      r'\u{1f680}-\u{1f6fc}\u{1f774}-\u{1f77f}\u{1f7d5}-\u{1f7f0}'
+      r'\u{1f90c}-\u{1f9ff}\u{1fa60}-\u{1faf8}\u3400-\u9fff\uac00-\ud7a3'
+      r'\uf900-\ufaff\ufffc\u{20000}-\u{3fffd}',
+  Break.pair: r'\u2014\u2e3a\u2e3b',
+  Break.slash: '/',
+  Break.hyphen: r'\-',
+  Break.number: r'\p{Nd}',
+  Break.hebrew: r'\u05d0-\u05f2\ufb1d-\ufb4f',
+}.map((kind, set) => MapEntry(kind, RegExp('[$set]', unicode: true)));
+
+final _known = <int, Break>{};
+
+Break kindOf(int code) => _known[code] ??= () {
+  if (_known.length > 4096) _known.clear();
+  if (code == 0x29 || code == 0x5d) return Break.bracket;
+  final char = String.fromCharCode(code);
+  for (final MapEntry(key: kind, value: set) in _kinds.entries) {
+    if (set.hasMatch(char)) return kind;
+  }
+  return Break.letter;
+}();

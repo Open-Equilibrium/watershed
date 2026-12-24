@@ -3,7 +3,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use automerge::transaction::Transactable;
 use automerge::{AutoCommit, ObjId, ROOT, ReadDoc, Value};
 
-use crate::app::{ENTRY, put_connections, read_connections, read_files};
+use crate::app::{ENTRY, put_connections, read_connections};
+use crate::app_files::read_files;
 use crate::database;
 use crate::joined;
 use crate::model::{

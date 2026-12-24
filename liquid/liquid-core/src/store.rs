@@ -161,6 +161,18 @@ pub trait Store {
         before: Option<&ActionId>,
         limit: usize,
     ) -> Result<Vec<Action>, Error>;
+    fn newest_of(
+        &mut self,
+        documents: &[Document],
+        before: &ActionId,
+    ) -> Result<Vec<(Document, Action)>, Error> {
+        let mut newest = Vec::new();
+        for document in documents {
+            let found = self.history_of(std::slice::from_ref(document), Some(before), 1)?;
+            newest.extend(found.into_iter().map(|action| (document.clone(), action)));
+        }
+        Ok(newest)
+    }
     fn history_strict(
         &mut self,
         documents: Option<&[Document]>,

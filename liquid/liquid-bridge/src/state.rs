@@ -4,8 +4,8 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread::JoinHandle;
 
 use liquid_core::{
-    Actor, AppCall, Applied, BlockId, Changed, Error, Mutation, Origin, Permission, Ran, Request,
-    Workspace,
+    Actor, AppCall, Applied, BlockId, Changed, Error, Mutation, Origin, PageId, Permission, Ran,
+    Request, Workspace,
 };
 
 use crate::api::replica::LiquidWorkspace;
@@ -23,6 +23,11 @@ pub(crate) const STOPPED: &str =
 
 pub(crate) const READ_ONLY: &str = "a version is read-only";
 
+pub(crate) struct Charted {
+    pub(crate) page: PageId,
+    pub(crate) tables: Vec<BlockId>,
+}
+
 pub(crate) struct Inner {
     pub(crate) workspace: Workspace<Replica>,
     pub(crate) subscriptions: Subscriptions,
@@ -30,6 +35,7 @@ pub(crate) struct Inner {
     pub(crate) views: HashMap<BlockId, ViewThread>,
     pub(crate) threads: Vec<JoinHandle<()>>,
     pub(crate) view_owner: HashMap<i64, BlockId>,
+    pub(crate) charted: HashMap<BlockId, Charted>,
     pub(crate) tidy: Option<Waker>,
     pub(crate) typing: Option<Waker>,
     _lock: Option<SessionLock>,
@@ -44,6 +50,7 @@ impl Inner {
             views: HashMap::new(),
             threads: Vec::new(),
             view_owner: HashMap::new(),
+            charted: HashMap::new(),
             tidy: None,
             typing: None,
             _lock: lock,

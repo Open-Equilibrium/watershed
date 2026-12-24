@@ -1,0 +1,198 @@
+=== headings
+
+---
+<div className="page"><h1>x</h1><h2>x</h2><h3>x</h3><h4>x</h4><h5>x</h5><h6>x</h6></div>
+
+=== blocks
+pre { font-family: Ahem; font-size: 20px; }
+
+---
+<div className="page">
+  <p>x</p>
+  <blockquote>x</blockquote>
+  <figure><div>x</div><figcaption>x</figcaption></figure>
+  <address>x</address>
+  <pre>x x</pre>
+  <section><p>x</p></section>
+  <article>x</article>
+  <header>x</header>
+  <footer>x</footer>
+  <main>x</main>
+  <nav>x</nav>
+  <aside>x</aside>
+  <form>x</form>
+</div>
+
+=== lists
+
+---
+<div className="page">
+  <ul><li>x</li><li>x<ul><li>x</li></ul></li></ul>
+  <ol><li>x</li><li>x</li></ol>
+  <dl><dt>x</dt><dd>x</dd></dl>
+</div>
+
+=== list-reset
+ul { list-style: none; margin: 0; padding: 0; }
+li { margin-bottom: 5px; }
+li:last-child { margin-bottom: 0; }
+---
+<div className="page"><ul><li>x</li><li>xx</li></ul></div>
+
+=== list-markers paint=2
+.row { margin: 0; padding-left: 40px; font-size: 20px; }
+.v1 { list-style-type: none; }
+.v2 { list-style-type: disc; }
+.v3 { list-style-type: circle; }
+.v4 { list-style-type: square; }
+.v5 { list-style-type: decimal; }
+---
+<div className="page">
+  <ul className="row v1"><li>p</li></ul>
+  <ul className="row v2"><li>p</li></ul>
+  <ul className="row v3"><li>p</li></ul>
+  <ul className="row v4"><li>p</li></ul>
+  <ul className="row v5"><li>p</li></ul>
+</div>
+
+=== list-start
+.a { list-style: decimal inside; }
+---
+<div className="page"><ol className="a" start={3}><li>x</li></ol></div>
+
+=== inline
+code, kbd, samp { font-family: Ahem; font-size: 20px; }
+
+---
+<div className="page">
+  <div>x <strong>x</strong> <b>x</b> <em>x</em> <i>x</i></div>
+  <div><u>x</u> <s>x</s> <del>x</del> <mark>x</mark> <cite>x</cite></div>
+  <div><code>x</code> <kbd>x</kbd> <samp>x</samp> <time>x</time></div>
+</div>
+
+=== inline-sizes
+
+---
+<div className="page"><div>x<small>x</small>x</div><div>x<sub>x</sub>x</div><div>x<sup>x</sup>x</div></div>
+
+=== mark-colour paint=5 dark
+
+---
+<div className="page"><mark>p p</mark></div>
+
+=== rule paint=2
+hr { width: 100px; }
+.own { border: 0; height: 2px; background: #f00; margin: 10px 0; }
+---
+<div className="page">x<hr />x<hr className="own" /></div>
+
+=== fieldset
+
+---
+<div className="page"><fieldset>x</fieldset></div>
+
+=== fieldset-reset
+fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+---
+<div className="page"><fieldset>x</fieldset></div>
+
+=== label
+input { font-family: Ahem; }
+
+---
+<div className="page"><label htmlFor="n">x</label><input id="n" className="n" /></div>
+
+=== list-position paint=2
+.page { font-size: 20px; }
+ul, ol { margin: 0; padding-left: 40px; }
+.out { list-style-position: outside; }
+.in { list-style-position: inside; }
+.both { list-style: square inside; }
+---
+<div className="page">
+  <ul className="out"><li>p</li></ul>
+  <ul className="in"><li>p</li></ul>
+  <ul className="both"><li>p</li></ul>
+  <ol className="in"><li>p</li><li>p<ul><li>p</li></ul></li></ol>
+</div>
+
+=== list-empty paint=2
+ul { margin: 0 0 10px; }
+.big { font-size: 40px; line-height: 1; }
+.flat { list-style: none; }
+.boxed > li { background: #ff0; padding: 5px; border-left: 3px solid #00f; }
+---
+<div className="page">
+  <ul><li /><li>x</li><li><p>x</p></li></ul>
+  <ul className="big"><li /><li><div><div>x</div></div></li></ul>
+  <ul className="flat"><li /><li>x</li></ul>
+  <ul className="boxed"><li /><li>x</li></ul>
+</div>
+
+=== plain-blocks paint=5
+.page { width: 200px; }
+---
+<div className="page">
+  <hgroup><h2>x</h2><p>x</p></hgroup><search>x</search><menu><li>x<menu><li>x<ul><li>x</li></ul></li></menu><dl><dt>x</dt><dd>x</dd></dl></li></menu>
+  <address>x</address><article>x</article><blockquote>x</blockquote><section><h1>x</h1></section>
+</div>
+
+=== plain-inlines paint=2
+.page { width: 380px; height: 160px; }
+---
+<div className="page">
+  <div>x<abbr title="xx">xx</abbr> <abbr>xx</abbr> <ins>xx</ins> <data value="1">x</data> <output>xx</output></div>
+  <div><q>x <q>x</q> x</q> <var>x</var> <dfn>x</dfn> <bdi>x</bdi></div>
+  <div>xxxxxxxx<wbr />xxxxxxxx<wbr />xxxxxxxx</div>
+</div>
+
+=== links paint=5
+.page { width: 200px; }
+.plain { text-decoration: none; color: inherit; }
+.card { display: block; padding: 5px; border: 1px solid; }
+---
+<div className="page">
+  <p><a href="#x">xx</a> <a>xx</a> <a href="https://example.com/x" target="_blank" rel="noreferrer">xx</a></p>
+  <p><a className="plain" href="#x">xx</a> <big>xx<big>xx</big></big></p>
+  <a className="card" href="#x"><strong>xx</strong></a>
+</div>
+
+=== links-dark paint=5 dark
+.page { width: 200px; }
+---
+<div className="page"><p><a href="#x">xx</a> <a>xx</a></p></div>
+
+=== links-focus paint=1 focus=.to
+.page { width: 200px; }
+---
+<div className="page"><p>x <a className="to" href="#x">xx</a></p></div>
+
+=== links-pressed paint=5 active=.to
+.page { width: 200px; }
+---
+<div className="page"><p>x <a className="to" href="#x">xx</a></p></div>
+
+=== links-states
+a { display: block; width: 10px; height: 10px; }
+a:link { width: 30px; }
+a:any-link { height: 20px; }
+a:visited { width: 50px; }
+a:not(:link) { width: 60px; }
+---
+<div className="page"><a href="#x">x</a><a>x</a><a href="">x</a></div>
+
+=== odd-blocks paint=5
+.page { font: 10px/1.4 Ahem; width: 200px; }
+fieldset { border: none; padding: 0; margin: 0 0 8px; min-width: 0; background: #dddddd; }
+legend { padding: 0; margin-bottom: 5px; }
+label { display: block; margin-bottom: 6px; }
+button { all: unset; color: #883300; }
+button span { margin-left: 4px; opacity: 0.6; }
+.tight { font: 150px/0.82 Ahem; width: max-content; }
+---
+<div className="page">
+  <fieldset><legend>xxx</legend><label>xx</label></fieldset>
+  <fieldset><label>xx</label></fieldset>
+  <div>xx <button>xxx<span>x</span></button> xx</div>
+  <div className="tight">x</div>
+</div>

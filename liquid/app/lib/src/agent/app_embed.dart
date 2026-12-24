@@ -9,8 +9,9 @@ import '../theme/light_seam.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import '../workspace/app_draft.dart' show draftChange;
-import '../workspace/app_kit.dart';
+import '../workspace/app_error.dart';
 import '../workspace/app_view.dart';
+import '../workspace/css/css_view.dart';
 import '../workspace/follow.dart';
 import '../workspace/workspace_state.dart';
 
@@ -172,10 +173,7 @@ class _LiveAppState() extends State<_LiveApp> {
                       child: ListenableBuilder(
                         listenable: _view,
                         builder: (_, _) => switch ((_view.tree, _view.error)) {
-                          (final tree?, _) => AppKit(
-                            node: tree,
-                            send: (_, _) {},
-                          ),
+                          (_?, _) => CssView(app: _view),
                           (_, final error?) => AppErrorView(message: error),
                           _ => const LoadingRow(),
                         },

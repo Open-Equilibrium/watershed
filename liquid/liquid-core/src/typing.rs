@@ -389,7 +389,7 @@ impl<S: Store> Workspace<S> {
         self.end_typing(None)
     }
 
-    pub(crate) fn resume_typing(&mut self) {
+    pub(crate) fn resume_typing(&mut self, prepare: impl FnOnce(&mut Self) -> Result<(), Error>) {
         self.hold(Error::NotFound, None);
         let failed = self.take_ended();
         if self.end_typing(None).is_err() {
@@ -399,7 +399,7 @@ impl<S: Store> Workspace<S> {
         if let Some(open) = &open {
             self.close_page(&open.page);
         }
-        self.scanning(Self::ensure_index).ok();
+        self.scanning(prepare).ok();
         if let Some(open) = &open {
             self.close_page(&open.page);
         }

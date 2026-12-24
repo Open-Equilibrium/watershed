@@ -101,7 +101,7 @@ class _CardState() extends State<_Card> {
         _answer(accept: false);
       case .enter || .numpadEnter
           when node.hasPrimaryFocus || _field.hasPrimaryFocus:
-        _answer(accept: true);
+        _answer(accept: _dialog.kind != .unencrypted);
       default:
         return .ignored;
     }
@@ -113,15 +113,17 @@ class _CardState() extends State<_Card> {
     final (yes, no) = switch (_dialog.kind) {
       .alert => ('OK', null),
       .leave => ('Leave', 'Stay'),
+      .unencrypted => ('Cancel', _dialog.action),
       _ => ('OK', 'Cancel'),
     };
+    final accepts = _dialog.kind != .unencrypted;
     return Focus(
       focusNode: _focus,
       onKeyEvent: _key,
       child: PageCard(
         label: 'Dialog of ${_dialog.host}',
         title: BrowserAddressText(
-          _dialog.host,
+          _dialog.title ?? _dialog.host,
           style: TextStyle(
             color: context.ws.text,
             fontWeight: WsMetrics.fwSemibold,
@@ -164,12 +166,12 @@ class _CardState() extends State<_Card> {
             SecondaryButton(
               label: no,
               focusable: true,
-              onPressed: () => _answer(accept: false),
+              onPressed: () => _answer(accept: !accepts),
             ),
           PrimaryButton(
             label: yes,
             focusable: true,
-            onPressed: () => _answer(accept: true),
+            onPressed: () => _answer(accept: accepts),
           ),
         ],
       ),

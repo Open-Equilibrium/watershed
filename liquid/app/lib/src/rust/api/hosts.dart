@@ -45,4 +45,4 @@ class BridgePairing {
           client == other.client;
 }
 
-enum BridgeReach { connected, offline }
+enum BridgeReach { connected, offline, hostOlder, hostNewer }
