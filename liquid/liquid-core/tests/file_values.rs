@@ -12,7 +12,7 @@ use liquid_core::{
 };
 use serde_json::json;
 
-const NOT_COMPUTED: &str = "Not computed yet: Liquid cannot read the file of a Source it uses.";
+const NOT_COMPUTED: &str = "Not computed yet: Liquid cannot read a Source it uses.";
 
 struct Ledger {
     folder: Folder,

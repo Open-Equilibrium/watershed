@@ -1,7 +1,7 @@
 use std::collections::{HashMap, HashSet};
 use std::io::Read;
 use std::path::{Component, Path, PathBuf};
-use std::time::UNIX_EPOCH;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use encoding_rs::{Encoding, UTF_8, WINDOWS_1252};
 use sha2::{Digest, Sha256};
@@ -10,6 +10,20 @@ use crate::{Error, FieldId, MAX_FIELDS};
 
 pub const MAX_SOURCE_FILE: u64 = 50 * 1024 * 1024;
 const MAX_SOURCE_CELLS: usize = 1_000_000;
+
+#[cfg(test)]
+thread_local! {
+    pub(crate) static READS: std::cell::Cell<[usize; 3]> = const { std::cell::Cell::new([0; 3]) };
+}
+
+#[cfg(test)]
+fn count(what: usize) {
+    READS.with(|reads| {
+        let mut counts = reads.get();
+        counts[what] += 1;
+        reads.set(counts);
+    });
+}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct FileEntry {
@@ -35,6 +49,8 @@ pub struct SourceTable {
 
 impl SourceTable {
     pub(crate) fn fingerprint(&self) -> String {
+        #[cfg(test)]
+        count(2);
         let mut digest = Sha256::new();
         let mut add = |text: &str| {
             digest.update(text.len().to_le_bytes());
@@ -50,6 +66,58 @@ impl SourceTable {
         }
         let digest = digest.finalize();
         digest.iter().map(|byte| format!("{byte:02x}")).collect()
+    }
+}
+
+const FILE_TICK: Duration = Duration::from_millis(100);
+const SECONDS_TICK: Duration = Duration::from_secs(2);
+
+#[derive(PartialEq, Eq)]
+pub(crate) struct FileStamp {
+    path: PathBuf,
+    size: u64,
+    turned: [Option<SystemTime>; 2],
+    id: [u64; 2],
+}
+
+impl FileStamp {
+    pub(crate) fn of(path: &Path) -> Result<Self, Error> {
+        let metadata = std::fs::metadata(path).map_err(missing)?;
+        if !metadata.is_file() {
+            return Err(Error::WrongKind);
+        }
+        #[cfg(unix)]
+        let (turned, id) = {
+            use std::os::unix::fs::MetadataExt;
+            let nanos = u32::try_from(metadata.ctime_nsec()).unwrap_or_default();
+            let seconds = u64::try_from(metadata.ctime()).unwrap_or_default();
+            let turned = UNIX_EPOCH.checked_add(Duration::new(seconds, nanos));
+            (turned, [metadata.dev(), metadata.ino()])
+        };
+        #[cfg(not(unix))]
+        let (turned, id) = (metadata.created().ok(), [0, 0]);
+        Ok(Self {
+            path: path.to_path_buf(),
+            size: metadata.len(),
+            turned: [metadata.modified().ok(), turned],
+            id,
+        })
+    }
+
+    pub(crate) fn path(&self) -> &Path {
+        &self.path
+    }
+
+    pub(crate) fn is_settled(&self) -> bool {
+        self.turned[0].is_some()
+            && self.turned.iter().flatten().all(|turned| {
+                let since = turned.duration_since(UNIX_EPOCH).unwrap_or_default();
+                let tick = match since.subsec_nanos() {
+                    0 => SECONDS_TICK,
+                    _ => FILE_TICK,
+                };
+                turned.elapsed().is_ok_and(|quiet| quiet >= tick)
+            })
     }
 }
 
@@ -171,6 +239,8 @@ fn parse_csv(text: &str, separator: char) -> Vec<Vec<String>> {
 }
 
 fn table(text: &str, tab: bool) -> Result<SourceTable, Error> {
+    #[cfg(test)]
+    count(1);
     let first = text.lines().next().unwrap_or_default();
     let header_width = |separator| parse_csv(first, separator).first().map_or(0, Vec::len);
     let separator = if tab {
@@ -235,6 +305,8 @@ fn missing(_: std::io::Error) -> Error {
 }
 
 fn read_capped(path: &Path) -> Result<Vec<u8>, Error> {
+    #[cfg(test)]
+    count(0);
     let mut options = std::fs::OpenOptions::new();
     options.read(true);
     #[cfg(unix)]
@@ -270,15 +342,22 @@ fn decode(bytes: &[u8]) -> String {
     encoding.decode_without_bom_handling(body).0.into_owned()
 }
 
+fn extension(path: &Path) -> String {
+    let extension = path.extension().and_then(|extension| extension.to_str());
+    extension.unwrap_or_default().to_ascii_lowercase()
+}
+
+pub(crate) fn read_table(path: &Path) -> Result<SourceTable, Error> {
+    match extension(path).as_str() {
+        kind @ ("csv" | "tsv") => table(&decode(&read_capped(path)?), kind == "tsv"),
+        _ => Err(Error::WrongKind),
+    }
+}
+
 fn shown(path: &Path) -> Result<Shown, Error> {
-    let extension = path
-        .extension()
-        .and_then(|extension| extension.to_str())
-        .unwrap_or_default()
-        .to_ascii_lowercase();
     let text = || read_capped(path).map(|bytes| decode(&bytes));
-    Ok(match extension.as_str() {
-        "csv" | "tsv" => Shown::Table(table(&text()?, extension == "tsv")?),
+    Ok(match extension(path).as_str() {
+        "csv" | "tsv" => Shown::Table(read_table(path)?),
         "txt" | "md" | "markdown" => Shown::Text(text()?),
         "png" | "jpg" | "jpeg" | "gif" | "webp" | "heic" => Shown::Image(read_capped(path)?),
         "pdf" => Shown::Pdf(read_capped(path)?),

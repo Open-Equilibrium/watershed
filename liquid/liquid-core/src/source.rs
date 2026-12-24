@@ -10,8 +10,8 @@ use crate::store::{Store, Write};
 use crate::workspace::Written;
 use crate::{
     Actor, Applied, AreaId, BlockId, Changed, ChartSource, Created, Document, Error, IndexEntry,
-    IndexWrite, Mutation, Origin, PageId, Place, Request, Shown, SourceFile, SourceId, SourceTable,
-    Target, Workspace, read_source,
+    IndexWrite, Mutation, Origin, PageId, Place, Request, SourceFile, SourceId, Target, Workspace,
+    read_source,
 };
 
 const MAX_HOST: usize = 256;
@@ -277,24 +277,6 @@ impl<S: Store> Workspace<S> {
 
     pub fn source_file(&mut self, source: &SourceId, inside: &str) -> Result<SourceFile, Error> {
         read_source(&self.source_root(source)?, inside)
-    }
-
-    pub(crate) fn source_table(
-        &mut self,
-        source: &SourceId,
-    ) -> Result<(String, SourceTable), Error> {
-        let file = self.source_file(source, "");
-        let table = file.and_then(|file| match file.shown {
-            Shown::Table(table) => Ok((file.name, table)),
-            _ => Err(Error::WrongKind),
-        });
-        self.unread_source |= table.is_err() && self.area_of_source(source) != Err(Error::NotFound);
-        if let (Some(files), Ok((_, table))) = (&mut self.read_files, &table)
-            && !files.contains_key(source)
-        {
-            files.insert(source.clone(), table.fingerprint());
-        }
-        table
     }
 
     pub fn source_users(&mut self, source: &SourceId) -> Result<Vec<SourceUser>, Error> {

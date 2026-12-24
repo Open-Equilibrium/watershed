@@ -41,9 +41,9 @@ impl Store for Replica {
         each!(self, store => store.clear_log())
     }
 
-    fn migrate(&mut self, writes: &[Write]) -> Result<(), Error> {
+    fn write_indexed(&mut self, writes: &[Write], index: &[IndexWrite]) -> Result<(), Error> {
         match self {
-            Self::Disk(store) => store.migrate(writes),
+            Self::Disk(store) => store.write_indexed(writes, index),
             Self::Version(_) => Err(Error::NotAllowed),
             Self::Closed => Err(closed()),
         }

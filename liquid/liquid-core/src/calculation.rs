@@ -1,5 +1,6 @@
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::rc::Rc;
+use std::sync::Arc;
 
 use automerge::transaction::Transactable;
 use automerge::{AutoCommit, ObjId, ObjType};
@@ -251,7 +252,7 @@ struct Cache {
     columns: HashSet<(BlockId, FieldId)>,
     read_columns: HashMap<[String; 2], Operand>,
     results: HashMap<String, Result<Value, crate::Failure>>,
-    sources: HashMap<SourceId, Option<Rc<(String, SourceTable)>>>,
+    sources: HashMap<SourceId, Option<(String, Arc<SourceTable>)>>,
     cut_series: HashMap<(PageId, BlockId), (usize, Operand)>,
     depth: usize,
     cuts: usize,
@@ -294,10 +295,10 @@ impl<'w, S: Store> Values<'w, S> {
         Some(index)
     }
 
-    fn source(&mut self, id: &str) -> Option<Rc<(String, SourceTable)>> {
+    fn source(&mut self, id: &str) -> Option<(String, Arc<SourceTable>)> {
         let source = SourceId::parse(id)?;
         if !self.cache.sources.contains_key(&source) {
-            let read = self.workspace.source_table(&source).ok().map(Rc::new);
+            let read = self.workspace.source_table(&source).ok();
             let document = crate::Document::Source(source.clone());
             if read.is_some() || !matches!(self.workspace.held(&document), Ok(None)) {
                 self.uses.insert(Used::Source(source.clone()));
@@ -455,6 +456,29 @@ impl<'w, S: Store> Values<'w, S> {
             self.cache.cut.insert(key, cut);
         }
         value
+    }
+
+    fn use_unevaluated(&mut self, formula: &Formula) {
+        let of_file = |used: &Used| matches!(used, Used::Source(_));
+        if !self.uses.iter().any(of_file) {
+            return;
+        }
+        let unread = self.workspace.unread_source;
+        let mut references: Vec<Reference> = formula.references().cloned().collect();
+        let mut followed = HashSet::new();
+        while !references.is_empty() {
+            for reference in references.drain(..) {
+                self.resolve(&reference);
+            }
+            for (source, formula) in &self.cache.parsed {
+                if followed.insert(source.clone())
+                    && let Some(formula) = formula
+                {
+                    references.extend(formula.references().cloned());
+                }
+            }
+        }
+        self.workspace.unread_source = unread;
     }
 
     fn line(&mut self, page: &str, block: &str, line: &str) -> Value {
@@ -715,6 +739,7 @@ pub(crate) fn evaluate_uses<S: Store>(
             let mut values = Values::new(workspace);
             values.home = home.cloned();
             let value = values.deeper(&formula, None);
+            values.use_unevaluated(&formula);
             (value, values.uses)
         }
         Err(_) => (Value::Error(crate::Failure::Name), BTreeSet::new()),

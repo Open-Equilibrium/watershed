@@ -240,5 +240,7 @@ impl Inner {
             _ => true,
         });
         self.workspace.retain_apps(app);
+        self.workspace
+            .release_files(|source| subscriptions.follows_source(source));
     }
 }

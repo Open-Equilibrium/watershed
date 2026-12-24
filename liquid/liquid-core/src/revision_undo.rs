@@ -8,9 +8,8 @@ use crate::copies::{Copies, Open};
 use crate::inverse::{self, Gone, Taken};
 use crate::inverse_staying::Others;
 use crate::model::{self, APPS, AREAS, PAGES, TABLES, VIEWS};
-use crate::revision::{Listed, Part, Parts, batch_after, revertable, together};
+use crate::revision::{Listed, Part, Parts, batch_after, holds, revertable, together};
 use crate::revision_hidden::by;
-use crate::section_value::Cause;
 use crate::source::SOURCES;
 use crate::store::Store;
 use crate::workspace::{Workspace, Written};
@@ -830,14 +829,16 @@ impl<S: Store> Workspace<S> {
                     if let Some(Part::Texts(blocks)) = parts.get(document) {
                         changed.extend(blocks.iter().map(changes));
                     } else {
+                        let part = parts.get(document);
                         let views = self.page(page)?.1.placed_views();
+                        let views = views.filter(|view| holds(part, view.block.as_str()));
                         changed.extend(views.map(|view| changes(&view.block)));
                     }
                 }
                 _ => {}
             }
         }
-        self.refresh_section_values(&mut written.touched, Some(&changed), Cause::Input)?;
+        self.refresh_section_values(&mut written.touched, Some(&changed))?;
         written.touched.sort_by_key(Document::key);
         written.touched.dedup();
         for (document, before) in stepped.iter().zip(earlier) {
@@ -978,7 +979,7 @@ impl<S: Store> Workspace<S> {
         let mut touched = written.touched;
         touched.sort_by_key(Document::key);
         touched.dedup();
-        let (mut changed, mut index) = self.reindex(&touched, before, parts)?;
+        let (listed, mut index) = self.reindex(&touched, before, parts)?;
         let joined = written.changed.iter().filter_map(|changed| match changed {
             Changed::Block(page, block) => Some((page.clone(), block.clone())),
             _ => None,
@@ -986,14 +987,21 @@ impl<S: Store> Workspace<S> {
         let mut joined: Vec<(PageId, BlockId)> = joined.collect();
         joined.retain(|(page, _)| self.page_lives(page).is_ok());
         index.extend(self.block_entries(joined)?);
-        changed.extend(written.changed);
         index.extend(written.index);
-        self.refresh_shown_values(&mut touched, &mut changed, &mut index, Cause::Input)?;
-        changed.push(crate::Changed::Reviews);
+        let (mut changed, untouched): (Vec<_>, Vec<_>) =
+            listed.into_iter().partition(|changed| match changed {
+                Changed::Table(table) => touched.contains(&Document::Table(table.clone())),
+                _ => true,
+            });
+        changed.extend(written.changed);
+        self.refresh_shown_values(&mut touched, &mut changed, &mut index)?;
+        changed.extend(untouched);
+        changed.push(Changed::Reviews);
         touched.sort_by_key(Document::key);
         touched.dedup();
         let id = action.id.clone();
         self.record(action, &touched, Vec::new(), index)?;
+        self.settle_files(&mut changed);
         Ok(Applied {
             action: id,
             created: None,

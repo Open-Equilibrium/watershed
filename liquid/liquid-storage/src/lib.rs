@@ -608,9 +608,10 @@ impl Store for Sqlite {
         Ok(keys.iter().filter_map(|key| Document::parse(key)).collect())
     }
 
-    fn migrate(&mut self, writes: &[Write]) -> Result<(), Error> {
+    fn write_indexed(&mut self, writes: &[Write], index: &[IndexWrite]) -> Result<(), Error> {
         let transaction = self.connection.transaction().map_err(failed)?;
         write_chunks(&transaction, writes)?;
+        write_index(&transaction, index)?;
         transaction.commit().map_err(failed)
     }
 

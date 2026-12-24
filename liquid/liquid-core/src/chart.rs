@@ -330,7 +330,7 @@ pub(crate) fn read<S: Store>(
             match workspace.source_table(source) {
                 Ok((name, table)) => {
                     let points = source_points(&name, &table, &setup);
-                    columns = table.columns;
+                    columns = table.columns.clone();
                     (Some(name), points)
                 }
                 Err(_) if workspace.area_of_source(source) == Err(Error::NotFound) => {

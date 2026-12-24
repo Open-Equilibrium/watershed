@@ -85,7 +85,8 @@ fn a_file_that_changed_reaches_what_follows_its_source_and_the_text_over_it() {
     spent("970");
     shown();
     assert_eq!(counts(), [before[0] + 2, before[1] + 2]);
-    space.locate_source(source, path).unwrap();
+    space.locate_source(source.clone(), path).unwrap();
+    space.source_changed(source).unwrap();
     assert_eq!(counts(), [before[0] + 3, before[1] + 2]);
 }
 

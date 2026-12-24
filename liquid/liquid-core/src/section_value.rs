@@ -2,24 +2,22 @@ use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 use automerge::transaction::Transactable;
 use automerge::{AutoCommit, ROOT, ReadDoc, ScalarValueRef, ValueRef};
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 
 use crate::calculation::{self, Used, used_key, used_of};
 use crate::model;
 use crate::order::Order;
 use crate::section::{self, ValueRun};
-use crate::store::{Store, Write};
+use crate::source_read::FileState;
+use crate::store::{KeptKind, Store, Write};
 use crate::workspace::{Workspace, Written};
 use crate::workspace_index::unindexed;
-use crate::{
-    BlockId, BlockKind, Changed, Document, Error, Failure, Found, IndexWrite, PageId, SourceId,
-    Value,
-};
+use crate::{BlockId, BlockKind, Changed, Document, Error, Found, IndexWrite, PageId, SourceId};
 
 pub(crate) const REGISTRY: &str = "section-values";
 const EMPTY: &str = "–";
-const NO_READS: &str = "-";
-pub(crate) const NOT_COMPUTED: &str =
-    "Not computed yet: Liquid cannot read the file of a Source it uses.";
+pub(crate) const NOT_COMPUTED: &str = "Not computed yet: Liquid cannot read a Source it uses.";
 pub(crate) const MAX_VALUES: usize = 200;
 
 #[cfg(test)]
@@ -40,57 +38,117 @@ fn parse(key: &str) -> Option<(PageId, BlockId)> {
     Some((PageId::parse(page)?, BlockId::parse(block)?))
 }
 
-fn encode(reads: &BTreeSet<Used>) -> String {
-    if reads.is_empty() {
-        return NO_READS.into();
-    }
-    reads.iter().map(used_key).collect::<Vec<_>>().join(" ")
+fn digest(formula: &str) -> String {
+    let digest = Sha256::digest(formula);
+    digest[..8]
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect()
 }
 
-fn decode(text: &str) -> Option<Vec<Used>> {
-    match text {
-        "" => None,
-        NO_READS => Some(Vec::new()),
-        _ => text.split(' ').map(used_of).collect(),
+#[derive(Clone, PartialEq, Eq)]
+struct Reads {
+    formula: String,
+    of: BTreeMap<Used, bool>,
+}
+
+impl Reads {
+    fn sources(&self) -> impl Iterator<Item = &SourceId> {
+        self.of.keys().filter_map(|used| match used {
+            Used::Source(source) => Some(source),
+            _ => None,
+        })
+    }
+
+    fn has_files(&self) -> bool {
+        self.sources().next().is_some()
     }
 }
+
+fn encode(values: &[Reads]) -> String {
+    let mut words = Vec::new();
+    for value in values {
+        words.push(format!("={}", value.formula));
+        words.extend(value.of.iter().map(|(used, there)| match there {
+            true => used_key(used),
+            false => format!("!{}", used_key(used)),
+        }));
+    }
+    words.join(" ")
+}
+
+fn decode(text: &str) -> Option<Vec<Reads>> {
+    let mut values: Vec<Reads> = Vec::new();
+    for word in text.split(' ') {
+        if let Some(formula) = word.strip_prefix('=') {
+            values.push(Reads {
+                formula: formula.to_owned(),
+                of: BTreeMap::new(),
+            });
+            continue;
+        }
+        let (there, key) = match word.strip_prefix('!') {
+            Some(key) => (false, key),
+            None => (true, word),
+        };
+        values.last_mut()?.of.insert(used_of(key)?, there);
+    }
+    Some(values)
+}
+
+#[derive(Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+struct Note {
+    files: BTreeMap<String, String>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    owed: bool,
+}
+
+type Notes = BTreeMap<String, Note>;
 
 struct Evaluated {
     shown: String,
-    failed: bool,
     unread: bool,
-    sources: Vec<SourceId>,
+    reads: BTreeSet<Used>,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-pub(crate) enum Cause {
-    File,
-    Around,
-    Input,
+#[derive(Default)]
+struct Turned {
+    own: BTreeSet<Section>,
+    objects: HashSet<Used>,
+    pages: HashSet<PageId>,
+    structure: bool,
+    restored: bool,
+}
+
+impl Turned {
+    fn reaches(&self, value: &Reads) -> bool {
+        value.of.keys().any(|used| {
+            let of_page = |page: &PageId| self.pages.contains(page);
+            self.objects.contains(used) || matches!(used, Used::Block(page, _) if of_page(page))
+        })
+    }
 }
 
 #[derive(Default)]
 struct Refreshed {
+    computed: bool,
     wrote: bool,
     registered: bool,
 }
 
 type Section = (PageId, BlockId);
 
-pub(crate) fn file_key(source: &SourceId) -> String {
-    format!("source-read:{source}")
-}
-
-fn is_failure(shown: &str) -> bool {
-    use Failure::{Div0, Name, Num, Ref, Value};
-    let failures = [Div0, Value, Ref, Name, Num];
-    failures.iter().any(|failure| failure.to_string() == shown)
-}
-
 struct Known {
-    page: PageId,
-    block: BlockId,
-    reads: Option<Vec<Used>>,
+    section: Section,
+    values: Option<Vec<Reads>>,
+}
+
+fn blocks_in(changed: &[Changed]) -> Vec<Section> {
+    let blocks = changed.iter().filter_map(|changed| match changed {
+        Changed::Block(page, block) => Some((page.clone(), block.clone())),
+        _ => None,
+    });
+    blocks.collect()
 }
 
 fn runs_of(doc: &AutoCommit, block: &BlockId) -> Result<Vec<ValueRun>, Error> {
@@ -106,13 +164,20 @@ fn shown_section(doc: &AutoCommit, block: &BlockId) -> bool {
 }
 
 impl<S: Store> Workspace<S> {
-    fn page_runs(&mut self, page: &PageId, block: &BlockId) -> Result<Vec<ValueRun>, Error> {
-        let doc = self.doc(&Document::Page(page.clone()))?;
-        let runs = runs_of(doc, block)?;
-        if runs.is_empty() || !shown_section(doc, block) {
-            return Ok(Vec::new());
+    fn page_runs(&mut self, (page, block): &Section) -> Result<Vec<ValueRun>, Error> {
+        let document = Document::Page(page.clone());
+        if self.held(&document)?.is_none() {
+            return match self.page_lives(page)? {
+                true => Err(Error::NotFound),
+                false => Ok(Vec::new()),
+            };
         }
-        Ok(runs)
+        let doc = self.doc(&document)?;
+        match runs_of(doc, block) {
+            Ok(runs) if !runs.is_empty() && shown_section(doc, block) => Ok(runs),
+            Ok(_) | Err(Error::NotFound) => Ok(Vec::new()),
+            Err(error) => Err(error),
+        }
     }
 
     fn known(&mut self) -> Result<Vec<Known>, Error> {
@@ -122,19 +187,26 @@ impl<S: Store> Workspace<S> {
         };
         let mut known = Vec::new();
         for item in workspace.map_range(&map, ..) {
-            let Some((page, block)) = parse(&item.key) else {
+            let Some(section) = parse(&item.key) else {
                 continue;
             };
-            let reads = match item.value {
+            let values = match item.value {
                 ValueRef::Scalar(ScalarValueRef::Str(text)) => decode(&text),
                 _ => None,
             };
-            known.push(Known { page, block, reads });
+            known.push(Known { section, values });
         }
         Ok(known)
     }
 
-    fn shown_values(&mut self, page: &PageId) -> Result<Vec<(PageId, BlockId)>, Error> {
+    fn known_of(&mut self, (page, block): &Section) -> Result<Option<Vec<Reads>>, Error> {
+        let workspace = self.doc(&Document::Workspace)?;
+        let text = model::child(workspace, &ROOT, REGISTRY)
+            .and_then(|map| model::string(workspace, &map, &key(page, block)));
+        Ok(text.and_then(|text| decode(&text)))
+    }
+
+    fn shown_values(&mut self, page: &PageId) -> Result<Vec<Section>, Error> {
         let doc = match self.doc(&Document::Page(page.clone())) {
             Ok(doc) => doc,
             Err(Error::NotFound) => return Ok(Vec::new()),
@@ -149,79 +221,83 @@ impl<S: Store> Workspace<S> {
         Ok(found)
     }
 
-    fn dirty(
+    fn turned(
         &mut self,
-        known: &[Known],
         touched: &[Document],
         changed: Option<&[Changed]>,
-        of_own: Cause,
-    ) -> Result<BTreeMap<Section, Cause>, Error> {
-        let mut own = BTreeSet::new();
-        let mut objects = HashSet::new();
-        let mut structure = changed.is_none();
-        if changed.is_none() {
-            for document in touched {
-                match document {
-                    Document::Page(page) => own.extend(self.shown_values(page)?),
-                    Document::Table(table) => {
-                        objects.insert(Used::Table(table.clone()));
-                    }
-                    _ => {}
+    ) -> Result<Turned, Error> {
+        let mut turned = Turned {
+            structure: changed.is_none(),
+            restored: changed.is_none(),
+            ..Turned::default()
+        };
+        for document in touched.iter().filter(|_| changed.is_none()) {
+            match document {
+                Document::Page(page) => {
+                    turned.own.extend(self.shown_values(page)?);
+                    turned.pages.insert(page.clone());
                 }
+                Document::Table(table) => {
+                    turned.objects.insert(Used::Table(table.clone()));
+                }
+                _ => {}
             }
         }
         for change in changed.into_iter().flatten() {
             match change {
                 Changed::Block(page, block) => {
-                    own.insert((page.clone(), block.clone()));
-                    objects.insert(Used::Block(page.clone(), block.clone()));
+                    turned.own.insert((page.clone(), block.clone()));
+                    let block = Used::Block(page.clone(), block.clone());
+                    turned.objects.insert(block);
                 }
                 Changed::Table(table) => {
-                    objects.insert(Used::Table(table.clone()));
+                    turned.objects.insert(Used::Table(table.clone()));
                 }
                 Changed::Source(source) => {
-                    objects.insert(Used::Source(source.clone()));
+                    turned.objects.insert(Used::Source(source.clone()));
                 }
-                Changed::Views(page) => own.extend(
-                    known
-                        .iter()
-                        .filter(|known| known.page == *page)
-                        .map(|known| (known.page.clone(), known.block.clone())),
-                ),
-                Changed::Pages(_) | Changed::Areas => structure = true,
+                Changed::Views(page) => {
+                    let known = self.known()?.into_iter().map(|known| known.section);
+                    turned.own.extend(known.filter(|(on, _)| on == page));
+                }
+                Changed::Pages(_) | Changed::Areas => turned.structure = true,
                 _ => {}
             }
         }
-        let mut dirty: BTreeMap<_, _> = own.into_iter().map(|own| (own, of_own)).collect();
-        for known in known {
-            let read = |used: &Used| {
-                let of_page = |page: &PageId| touched.contains(&Document::Page(page.clone()));
-                objects.contains(used)
-                    || changed.is_none() && matches!(used, Used::Block(page, _) if of_page(page))
-            };
-            let cause = match &known.reads {
-                None => Cause::Input,
-                Some(reads) if reads.iter().any(read) => Cause::Input,
-                _ if structure => Cause::Around,
-                _ => continue,
-            };
-            let section = (known.page.clone(), known.block.clone());
-            let held = dirty.entry(section).or_insert(cause);
-            *held = cause.max(*held);
-        }
-        Ok(dirty)
+        Ok(turned)
     }
 
-    fn register(
-        &mut self,
-        page: &PageId,
-        block: &BlockId,
-        reads: &BTreeSet<Used>,
-    ) -> Result<bool, Error> {
+    fn is_there(&mut self, used: &Used, home: &PageId) -> Option<bool> {
+        let there = match used {
+            Used::Table(table) => self.table_name(table).map(|name| name.is_some()),
+            Used::Block(page, block) => {
+                if page != home {
+                    match self.page_lives(page) {
+                        Ok(true) => {}
+                        other => return other.ok(),
+                    }
+                }
+                let doc = self.doc(&Document::Page(page.clone()));
+                doc.map(|doc| model::live(doc, model::BLOCKS, block.as_str()).is_some())
+            }
+            Used::Source(source) => match self.area_of_source(source) {
+                Err(Error::NotFound) => Ok(false),
+                area => area.map(|_| true),
+            },
+        };
+        there.ok()
+    }
+
+    fn comes_or_goes(&mut self, value: &Reads, home: &PageId) -> bool {
+        let mut reads = value.of.iter();
+        reads.any(|(used, there)| self.is_there(used, home).is_some_and(|now| now != *there))
+    }
+
+    fn register(&mut self, (page, block): &Section, values: &[Reads]) -> Result<bool, Error> {
         let workspace = self.doc(&Document::Workspace)?;
         let map = model::top(workspace, REGISTRY)?;
         let known = key(page, block);
-        let encoded = encode(reads);
+        let encoded = encode(values);
         let stored = workspace
             .get(&map, known.as_str())?
             .and_then(|(value, _)| value.as_str().map(str::to_string));
@@ -232,12 +308,13 @@ impl<S: Store> Workspace<S> {
         Ok(true)
     }
 
-    fn unregister(&mut self, page: &PageId, block: &BlockId) -> Result<bool, Error> {
+    fn unregister(&mut self, section: &Section) -> Result<bool, Error> {
+        self.note(section, Notes::new())?;
         let workspace = self.doc(&Document::Workspace)?;
         let Some(map) = model::child(workspace, &ROOT, REGISTRY) else {
             return Ok(false);
         };
-        let known = key(page, block);
+        let known = key(&section.0, &section.1);
         if workspace.get(&map, known.as_str())?.is_none() {
             return Ok(false);
         }
@@ -245,40 +322,81 @@ impl<S: Store> Workspace<S> {
         Ok(true)
     }
 
-    fn evaluated(&mut self, formula: &str, page: Option<&PageId>) -> (Evaluated, BTreeSet<Used>) {
-        self.unread_source = false;
-        let (value, reads) = calculation::evaluate_uses(self, formula, page);
-        let sources = reads.iter().filter_map(|used| match used {
-            Used::Source(source) => Some(source.clone()),
+    fn notes(&mut self, (page, block): &Section) -> Result<Notes, Error> {
+        let at = key(page, block);
+        let waiting = self.pending.iter().rev().find_map(|write| match write {
+            Write::Keep {
+                kind: KeptKind::Value,
+                id,
+                value,
+            } if *id == at => Some(value.clone()),
             _ => None,
         });
-        let evaluated = Evaluated {
-            shown: or_dash(&value.to_string()).to_owned(),
-            failed: matches!(value, Value::Error(_)),
-            unread: self.unread_source,
-            sources: sources.collect(),
+        let kept = match waiting {
+            Some(kept) => kept,
+            None => self.store.kept(KeptKind::Value, &at)?,
         };
-        (evaluated, reads)
+        Ok(kept
+            .and_then(|kept| serde_json::from_str(&kept).ok())
+            .unwrap_or_default())
+    }
+
+    fn note(&mut self, section: &Section, notes: Notes) -> Result<(), Error> {
+        if self.notes(section)? == notes {
+            return Ok(());
+        }
+        let value = match notes.is_empty() {
+            true => None,
+            false => Some(serde_json::to_string(&notes).map_err(|_| Error::WrongKind)?),
+        };
+        self.pending.push(Write::Keep {
+            kind: KeptKind::Value,
+            id: key(&section.0, &section.1),
+            value,
+        });
+        Ok(())
+    }
+
+    pub(crate) fn forget_file(&mut self, source: &SourceId) -> Result<(), Error> {
+        for (id, _) in self.store.kept_under(KeptKind::Value, "")? {
+            let Some(section) = parse(&id) else {
+                continue;
+            };
+            let mut notes = self.notes(&section)?;
+            for note in notes.values_mut() {
+                note.files.remove(source.as_str());
+            }
+            self.note(&section, notes)?;
+        }
+        Ok(())
+    }
+
+    fn evaluated(&mut self, formula: &str, page: Option<&PageId>) -> Evaluated {
+        self.unread_source = false;
+        let (value, reads) = calculation::evaluate_uses(self, formula, page);
+        Evaluated {
+            shown: or_dash(&value.to_string()).to_owned(),
+            unread: self.unread_source,
+            reads,
+        }
     }
 
     pub(crate) fn first_shown(&mut self, formula: &str) -> String {
-        let (now, _) = self.evaluated(formula, None);
+        let now = self.evaluated(formula, None);
         if now.unread { String::new() } else { now.shown }
     }
 
-    fn evaluate_runs(
-        &mut self,
-        page: &PageId,
-        runs: &[ValueRun],
-    ) -> (Vec<Evaluated>, BTreeSet<Used>) {
-        let mut reads = BTreeSet::new();
-        let mut texts = Vec::with_capacity(runs.len());
-        for run in runs {
-            let (evaluated, run_reads) = self.evaluated(&run.formula, Some(page));
-            reads.extend(run_reads);
-            texts.push(evaluated);
+    fn reads_of(&mut self, run: &ValueRun, now: &Evaluated, home: &PageId) -> Reads {
+        let files = now.reads.iter().any(|used| matches!(used, Used::Source(_)));
+        let mut of = BTreeMap::new();
+        for used in &now.reads {
+            let there = !files || self.is_there(used, home).unwrap_or(true);
+            of.insert(used.clone(), there);
         }
-        (texts, reads)
+        Reads {
+            formula: digest(&run.formula),
+            of,
+        }
     }
 
     pub(crate) fn register_section(
@@ -286,12 +404,17 @@ impl<S: Store> Workspace<S> {
         page: &PageId,
         block: &BlockId,
     ) -> Result<bool, Error> {
-        let runs = self.page_runs(page, block)?;
+        let section = (page.clone(), block.clone());
+        let runs = self.page_runs(&section)?;
         if runs.is_empty() {
-            return self.unregister(page, block);
+            return self.unregister(&section);
         }
-        let (_, reads) = self.evaluate_runs(page, &runs);
-        self.register(page, block, &reads)
+        let mut values = Vec::with_capacity(runs.len());
+        for run in &runs {
+            let now = self.evaluated(&run.formula, Some(page));
+            values.push(self.reads_of(run, &now, page));
+        }
+        self.register(&section, &values)
     }
 
     pub(crate) fn migrate_values(&mut self) -> Result<bool, Error> {
@@ -418,118 +541,232 @@ impl<S: Store> Workspace<S> {
         &mut self,
         touched: &mut Vec<Document>,
         changed: Option<&[Changed]>,
-        of_own: Cause,
     ) -> Result<Vec<Changed>, Error> {
         if changed.is_some_and(<[Changed]>::is_empty) {
             return Ok(Vec::new());
         }
-        let known = self.known()?;
-        let dirty = self.dirty(&known, touched, changed, of_own)?;
-        self.refresh_sections(dirty, touched)
+        let turned = self.turned(touched, changed)?;
+        let mut sections = turned.own.clone();
+        for known in self.known()? {
+            let reached = known.values.is_none_or(|values| {
+                let mut values = values.iter();
+                values.any(|value| turned.structure || turned.reaches(value))
+            });
+            if reached {
+                sections.insert(known.section);
+            }
+        }
+        let (changed, _) = self.refresh_sections(sections, Some(&turned), touched)?;
+        Ok(changed)
     }
 
     fn refresh_sections(
         &mut self,
-        dirty: BTreeMap<Section, Cause>,
+        sections: impl IntoIterator<Item = Section>,
+        turned: Option<&Turned>,
         touched: &mut Vec<Document>,
-    ) -> Result<Vec<Changed>, Error> {
-        self.read_files = Some(BTreeMap::new());
-        let mut changed = Vec::new();
-        let mut registered = false;
-        for (section, cause) in dirty {
-            let refreshed = self.refresh_section(&section, cause);
-            let refreshed = refreshed.inspect_err(|_| self.read_files = None)?;
-            registered |= refreshed.registered;
-            if refreshed.wrote {
-                let document = Document::Page(section.0.clone());
-                if !touched.contains(&document) {
-                    touched.push(document);
+    ) -> Result<(Vec<Changed>, bool), Error> {
+        self.at_one_look(|w| {
+            let mut changed = Vec::new();
+            let mut computed = false;
+            for section in sections {
+                let refreshed = w.refresh_section(&section, turned)?;
+                let mut touch = |document: Document| {
+                    if !touched.contains(&document) {
+                        touched.push(document);
+                    }
+                };
+                computed |= refreshed.computed;
+                if refreshed.registered {
+                    touch(Document::Workspace);
                 }
-                changed.push(Changed::Block(section.0, section.1));
+                if refreshed.wrote {
+                    touch(Document::Page(section.0.clone()));
+                    changed.push(Changed::Block(section.0, section.1));
+                }
             }
-        }
-        self.read_files = None;
-        if registered && !touched.contains(&Document::Workspace) {
-            touched.push(Document::Workspace);
-        }
-        Ok(changed)
+            Ok((changed, computed))
+        })
     }
 
     fn refresh_section(
         &mut self,
-        (page, block): &Section,
-        cause: Cause,
+        section: &Section,
+        turned: Option<&Turned>,
     ) -> Result<Refreshed, Error> {
-        let runs = self.page_runs(page, block).unwrap_or_default();
+        let page = &section.0;
+        let Ok(runs) = self.page_runs(section) else {
+            return Ok(Refreshed::default());
+        };
         if runs.is_empty() {
-            let registered = self.unregister(page, block)?;
+            let registered = self.unregister(section)?;
             return Ok(Refreshed {
                 registered,
                 ..Refreshed::default()
             });
         }
-        #[cfg(test)]
-        RECALCULATED.with(|count| count.set(count.get() + 1));
-        let (texts, reads) = self.evaluate_runs(page, &runs);
-        let fresh = self.changed_here(&texts)?;
-        let mut turned: Vec<_> = runs.iter().zip(&texts).collect();
-        turned.retain(|(run, now)| {
-            let of_files = now.sources.iter().any(|source| fresh.contains_key(source));
-            let changed_here = now
-                .sources
-                .iter()
-                .any(|source| fresh.get(source) == Some(&true));
-            let computes = match cause {
-                Cause::Input => true,
-                Cause::Around => !of_files || now.failed || is_failure(&run.stored),
-                Cause::File => false,
+        let away = matches!(self.area_of(page), Err(error) if error != Error::NotFound);
+        let known = self.notes(section)?;
+        let mut left = self.known_of(section)?.unwrap_or_default();
+        let mut notes = Notes::new();
+        let mut values = Vec::with_capacity(runs.len());
+        let mut fresh: BTreeMap<String, Evaluated> = BTreeMap::new();
+        let mut computed = Vec::new();
+        for run in &runs {
+            let formula = digest(&run.formula);
+            let at = left.iter().position(|value| value.formula == formula);
+            let mut value = at.map(|at| left.remove(at));
+            let mut note = known.get(&formula).cloned();
+            let due = self.is_due(section, run, value.as_ref(), note.as_ref(), turned);
+            let value_was_unknown = value.is_none();
+            if due || value_was_unknown {
+                if !fresh.contains_key(&formula) {
+                    #[cfg(test)]
+                    RECALCULATED.with(|count| count.set(count.get() + 1));
+                    let now = self.evaluated(&run.formula, Some(page));
+                    fresh.insert(formula.clone(), now);
+                }
+                let now = &fresh[&formula];
+                let mut reads = self.reads_of(run, now, page);
+                if now.unread {
+                    for (used, there) in value.into_iter().flat_map(|value| value.of) {
+                        let there = self.is_there(&used, page).unwrap_or(there);
+                        reads.of.entry(used).or_insert(there);
+                    }
+                }
+                let due = due || turned.is_some() && value_was_unknown && !reads.has_files();
+                let unread = now.unread || away;
+                if due && unread && !run.stored.is_empty() {
+                    note.get_or_insert_default().owed = true;
+                } else if due && !unread {
+                    note = Some(Note::default());
+                    if run.stored != now.shown {
+                        computed.push((run, now.shown.clone()));
+                    }
+                }
+                value = Some(reads);
+            }
+            let Some(value) = value else {
+                continue;
             };
-            !now.unread
-                && run.stored != now.shown
-                && (run.stored.is_empty() || changed_here || computes)
-        });
-        if !turned.is_empty()
-            && matches!(self.area_of(page), Err(error) if error != Error::NotFound)
-        {
-            turned.clear();
+            if value.has_files() {
+                let mut note = note.unwrap_or_default();
+                for source in value.sources() {
+                    if !note.files.contains_key(source.as_str())
+                        && let FileState::Read(print) = self.file_state(source)
+                    {
+                        note.files.insert(source.to_string(), print);
+                    }
+                }
+                notes.insert(formula, note);
+            }
+            values.push(value);
         }
         let doc = self.doc(&Document::Page(page.clone()))?;
-        let object = model::section_object(doc, block.as_str()).ok_or(Error::NotFound)?;
-        for (run, now) in &turned {
-            section::set_value(doc, &object, run, &now.shown)?;
+        let object = model::section_object(doc, section.1.as_str()).ok_or(Error::NotFound)?;
+        for (run, shown) in &computed {
+            section::set_value(doc, &object, run, shown)?;
         }
+        let wrote = !computed.is_empty();
+        self.note(section, notes)?;
         Ok(Refreshed {
-            wrote: !turned.is_empty(),
-            registered: self.register(page, block, &reads)?,
+            computed: !fresh.is_empty(),
+            wrote,
+            registered: self.register(section, &values)?,
         })
     }
 
-    fn changed_here(&mut self, texts: &[Evaluated]) -> Result<BTreeMap<SourceId, bool>, Error> {
-        let mut found = BTreeMap::new();
-        for source in texts.iter().flat_map(|now| &now.sources) {
-            let read = self.read_files.as_ref().and_then(|read| read.get(source));
-            let Some(read) = read.filter(|_| !found.contains_key(source)).cloned() else {
-                continue;
+    fn is_due(
+        &mut self,
+        (page, block): &Section,
+        run: &ValueRun,
+        value: Option<&Reads>,
+        note: Option<&Note>,
+        turned: Option<&Turned>,
+    ) -> bool {
+        if let Some(turned) = turned {
+            let own = turned.own.contains(&(page.clone(), block.clone()));
+            let input = match value {
+                None => own,
+                Some(value) if own && turned.restored || turned.reaches(value) => true,
+                Some(_) if !turned.structure => false,
+                Some(value) => !value.has_files() || self.comes_or_goes(value, page),
             };
-            let known = self.remembered(&file_key(source))?;
-            if known.is_none() {
-                self.remember(&file_key(source), Some(&read))?;
+            if input {
+                return true;
             }
-            found.insert(source.clone(), known.is_some_and(|known| known != read));
         }
-        Ok(found)
+        let Some(value) = value else {
+            return run.stored.is_empty();
+        };
+        let mut differs = false;
+        for source in value.sources() {
+            let state = self.file_state(source);
+            let noted = note.and_then(|note| note.files.get(source.as_str()));
+            match state {
+                FileState::Unread => return false,
+                FileState::Read(print) => differs |= noted.is_some_and(|noted| *noted != print),
+                FileState::Gone => {}
+            }
+        }
+        let due = run.stored.is_empty() || differs || note.is_some_and(|note| note.owed);
+        if due && turned.is_some() && value.has_files() {
+            self.files_due.insert((page.clone(), block.clone()));
+            return false;
+        }
+        due
+    }
+
+    pub(crate) fn settle_files(&mut self, changed: &mut Vec<Changed>) {
+        let due = std::mem::take(&mut self.files_due);
+        if due.is_empty() {
+            return;
+        }
+        let settled = self.follow_files(|w| {
+            let mut touched = Vec::new();
+            let (changed, _) = w.refresh_sections(due, None, &mut touched)?;
+            Ok((touched, changed))
+        });
+        changed.extend(settled.unwrap_or_default());
     }
 
     pub fn source_changed(&mut self, source: &SourceId) -> Result<Vec<Changed>, Error> {
-        self.scanning(|w| w.follow_file(source, None))
+        self.look_again(source);
+        self.follow_files(|w| {
+            let over = |known: &Known| {
+                let values = known.values.iter().flatten();
+                values.flat_map(Reads::sources).any(|read| read == source)
+            };
+            let known = w.known()?.into_iter();
+            let sections = known.filter(over).map(|known| known.section);
+            let mut touched = Vec::new();
+            let (changed, _) =
+                w.refresh_sections(sections.collect::<Vec<_>>(), None, &mut touched)?;
+            Ok((touched, changed))
+        })
     }
 
     pub fn values_shown(&mut self, page: &PageId, block: &BlockId) -> Result<Vec<Changed>, Error> {
-        let mut changed = Vec::new();
-        for source in self.sources_of_values(page, block)? {
-            changed.extend(self.scanning(|w| w.follow_file(&source, Some((page, block))))?);
-        }
-        Ok(changed)
+        let section = (page.clone(), block.clone());
+        self.follow_files(|w| {
+            let mut touched = Vec::new();
+            let shown = [section.clone()];
+            let (mut changed, computed) = w.refresh_sections(shown, None, &mut touched)?;
+            if computed {
+                let read: BTreeSet<_> = w.sources_of_values(page, block)?.into_iter().collect();
+                let beside = |known: &Known| {
+                    let mut values = known.values.iter().flatten();
+                    known.section.0 == *page
+                        && known.section != section
+                        && values.any(|value| value.sources().any(|source| read.contains(source)))
+                };
+                let known = w.known()?.into_iter();
+                let sections = known.filter(beside).map(|known| known.section);
+                let sections: Vec<_> = sections.collect();
+                changed.extend(w.refresh_sections(sections, None, &mut touched)?.0);
+            }
+            Ok((touched, changed))
+        })
     }
 
     pub fn sources_of_values(
@@ -537,73 +774,35 @@ impl<S: Store> Workspace<S> {
         page: &PageId,
         block: &BlockId,
     ) -> Result<Vec<SourceId>, Error> {
-        let workspace = self.doc(&Document::Workspace)?;
-        let reads = model::child(workspace, &ROOT, REGISTRY)
-            .and_then(|map| model::string(workspace, &map, &key(page, block)))
-            .and_then(|text| decode(&text));
-        let reads = reads.into_iter().flatten();
-        Ok(reads
-            .filter_map(|used| match used {
-                Used::Source(source) => Some(source),
-                _ => None,
-            })
-            .collect())
+        let values = self.known_of(&(page.clone(), block.clone()))?;
+        let values = values.iter().flatten();
+        let sources: BTreeSet<_> = values.flat_map(Reads::sources).cloned().collect();
+        Ok(sources.into_iter().collect())
     }
 
-    fn follow_file(
+    fn follow_files(
         &mut self,
-        source: &SourceId,
-        shown: Option<(&PageId, &BlockId)>,
+        refresh: impl FnOnce(&mut Self) -> Result<(Vec<Document>, Vec<Changed>), Error>,
     ) -> Result<Vec<Changed>, Error> {
-        let Ok((_, table)) = self.source_table(source) else {
-            return Ok(Vec::new());
-        };
-        let now = table.fingerprint();
-        let before = self.remembered(&file_key(source))?;
-        let turned = before.as_ref().is_some_and(|before| *before != now);
-        let used = Used::Source(source.clone());
-        let mut over = BTreeMap::new();
-        for known in self.known()? {
-            let reads = known.reads.is_some_and(|reads| reads.contains(&used));
-            let asked = turned || shown.is_none_or(|shown| shown == (&known.page, &known.block));
-            if reads && asked && (turned || self.lacks_a_result(&known.page, &known.block)) {
-                over.insert((known.page, known.block), Cause::File);
-            }
-        }
-        let mut touched = Vec::new();
-        let changed = self.refresh_sections(over, &mut touched);
-        let changed = changed.inspect_err(|_| self.rollback())?;
-        let blocks = changed.iter().filter_map(|changed| match changed {
-            Changed::Block(page, block) => Some((page.clone(), block.clone())),
-            _ => None,
-        });
-        let index = self.block_entries(blocks);
-        let index = index.inspect_err(|_| self.rollback())?;
-        let mut kept = Vec::new();
-        if before.as_ref() != Some(&now) {
-            kept.push(Write::Remember {
-                key: file_key(source),
-                value: Some(now),
+        self.scanning(|w| {
+            let refreshed = w.at_one_look(refresh).and_then(|(touched, changed)| {
+                let index = w.block_entries(blocks_in(&changed))?;
+                Ok((touched, changed, index))
             });
-        }
-        if touched.is_empty() && kept.is_empty() {
-            return Ok(changed);
-        }
-        self.write_unrecorded(&touched, kept)?;
-        self.store.index(&index, None)?;
-        Ok(changed)
+            let (touched, changed, index) = refreshed.inspect_err(|_| w.rollback())?;
+            w.write_unrecorded(&touched, &index)?;
+            Ok(changed)
+        })
     }
 
-    fn lacks_a_result(&mut self, page: &PageId, block: &BlockId) -> bool {
-        let runs = self.page_runs(page, block).unwrap_or_default();
+    fn lacks_a_result(&mut self, section: &Section) -> bool {
+        let runs = self.page_runs(section).unwrap_or_default();
         runs.iter().any(|run| run.stored.is_empty())
     }
 
     pub(crate) fn has_uncomputed(&mut self, page: &PageId) -> Result<bool, Error> {
         let sections = self.shown_values(page)?;
-        Ok(sections
-            .iter()
-            .any(|(page, block)| self.lacks_a_result(page, block)))
+        Ok(sections.iter().any(|section| self.lacks_a_result(section)))
     }
 
     pub(crate) fn refresh_shown_values(
@@ -611,14 +810,9 @@ impl<S: Store> Workspace<S> {
         touched: &mut Vec<Document>,
         changed: &mut Vec<Changed>,
         index: &mut Vec<IndexWrite>,
-        of_own: Cause,
     ) -> Result<(), Error> {
-        let more = self.refresh_section_values(touched, Some(changed), of_own)?;
-        let blocks = more.iter().filter_map(|changed| match changed {
-            Changed::Block(page, block) => Some((page.clone(), block.clone())),
-            _ => None,
-        });
-        index.extend(self.block_entries(blocks)?);
+        let more = self.refresh_section_values(touched, Some(changed))?;
+        index.extend(self.block_entries(blocks_in(&more))?);
         changed.extend(more);
         Ok(())
     }

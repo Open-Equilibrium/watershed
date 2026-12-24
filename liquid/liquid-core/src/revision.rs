@@ -93,7 +93,7 @@ impl Listed {
     }
 }
 
-fn holds(part: Option<&Part>, id: &str) -> bool {
+pub(crate) fn holds(part: Option<&Part>, id: &str) -> bool {
     match part {
         Some(Part::Entries(ids)) => ids.contains(id),
         _ => true,

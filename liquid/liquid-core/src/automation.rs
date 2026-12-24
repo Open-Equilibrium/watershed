@@ -16,7 +16,6 @@ use crate::database_query;
 use crate::liquid_template::Shipped;
 use crate::model;
 use crate::role::Scope;
-use crate::section_value::Cause;
 use crate::step_condition::holds;
 use crate::store::Store;
 use crate::values::{ids, without};
@@ -1536,12 +1535,7 @@ impl<S: Store> Workspace<S> {
         for (mutation, written) in &run.made {
             writes.extend(self.index_writes(mutation, written, None)?);
         }
-        self.refresh_shown_values(
-            &mut run.touched,
-            &mut run.changed,
-            &mut writes,
-            Cause::Around,
-        )?;
+        self.refresh_shown_values(&mut run.touched, &mut run.changed, &mut writes)?;
         let doc = self.doc(&Document::Workspace)?;
         let entry = entry(doc, &run.automation.id)?;
         doc.put(&entry, LAST, encode(&run.last)?)?;
@@ -1555,6 +1549,7 @@ impl<S: Store> Workspace<S> {
             stopped: None,
         };
         let action = self.record_run(id, role, cause, run.touched, writes, told)?;
+        self.settle_files(&mut changed);
         Ok((action, run.notices, changed))
     }
 

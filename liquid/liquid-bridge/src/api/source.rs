@@ -307,8 +307,7 @@ impl LiquidWorkspace {
     pub fn locate_source(&self, source_id: String, path: String) -> Result<(), String> {
         self.set_up(&source_id, |workspace, owner, source| {
             workspace.locate_source(owner, source, &path)
-        })?;
-        self.source_changed(source_id)
+        })
     }
 
     pub fn source_changed(&self, source_id: String) -> Result<(), String> {

@@ -4,7 +4,6 @@ use automerge::{AutoCommit, ChangeHash, ReadDoc};
 use crate::agent::Gate;
 use crate::clock;
 use crate::review::Reviewed;
-use crate::section_value::Cause;
 use crate::store::{Commit, Store, Write};
 use crate::workspace::{Loaded, Recorded, Workspace, Written, header};
 use crate::{
@@ -217,11 +216,7 @@ impl<S: Store> Workspace<S> {
         {
             written.changed.push(crate::Changed::Capabilities);
         }
-        match self.refresh_section_values(
-            &mut written.touched,
-            Some(&written.changed),
-            Cause::Around,
-        ) {
+        match self.refresh_section_values(&mut written.touched, Some(&written.changed)) {
             Ok(changed) => written.changed.extend(changed),
             Err(error) => {
                 self.rollback();
@@ -289,6 +284,7 @@ impl<S: Store> Workspace<S> {
             return Err(error);
         }
         self.record(action, &written.touched, Vec::new(), index)?;
+        self.settle_files(&mut written.changed);
         let ran = self.run_fired(&actor, &fired, &id);
         Ok(Applied {
             action: id,
@@ -301,6 +297,7 @@ impl<S: Store> Workspace<S> {
 
     pub(crate) fn rollback(&mut self) {
         self.pending.clear();
+        self.files_due.clear();
         self.docs.retain(|_, loaded| loaded.chunks > 0);
         for loaded in self.docs.values_mut() {
             if loaded.doc.rollback() > 0 {
@@ -313,8 +310,12 @@ impl<S: Store> Workspace<S> {
     pub(crate) fn write_unrecorded(
         &mut self,
         touched: &[Document],
-        mut writes: Vec<Write>,
+        index: &[IndexWrite],
     ) -> Result<(), Error> {
+        let mut writes = std::mem::take(&mut self.pending);
+        if touched.is_empty() && writes.is_empty() {
+            return Ok(());
+        }
         self.changes += 1;
         let time = clock::since_epoch().as_secs() as i64;
         let mut oversized = false;
@@ -329,7 +330,7 @@ impl<S: Store> Workspace<S> {
         }
         let stored = match oversized {
             true => Err(Error::TooLarge),
-            false => self.store.migrate(&writes),
+            false => self.store.write_indexed(&writes, index),
         };
         if stored.is_err() {
             self.docs.retain(|document, _| !touched.contains(document));

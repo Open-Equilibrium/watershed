@@ -102,4 +102,8 @@ impl BridgeResource {
     pub(crate) fn table(&self) -> Option<&str> {
         self.block.as_deref().filter(|_| self.kind == Kind::Table)
     }
+
+    pub(crate) fn source(&self) -> Option<&str> {
+        self.block.as_deref().filter(|_| self.kind == Kind::Source)
+    }
 }

@@ -9,7 +9,6 @@ use crate::database_query::{Filter, GroupUnit, Match, RowQuery, Sort, check_filt
 use crate::proposal::Staged;
 use crate::role::Scope;
 use crate::row_json::row_fields;
-use crate::section_value::Cause;
 use crate::store::Store;
 use crate::workspace::{Loaded, Workspace, Written};
 use crate::workspace_commit::trigger;
@@ -327,9 +326,7 @@ impl<S: Store> Workspace<S> {
         if unchanged {
             return Ok(None);
         }
-        if let Err(error) =
-            self.refresh_shown_values(&mut touched, &mut changed, &mut index, Cause::Around)
-        {
+        if let Err(error) = self.refresh_shown_values(&mut touched, &mut changed, &mut index) {
             self.rollback();
             return Err(error);
         }
@@ -359,6 +356,7 @@ impl<S: Store> Workspace<S> {
             changed.push(crate::Changed::Reviews);
         }
         self.record(record, &touched, Vec::new(), index)?;
+        self.settle_files(&mut changed);
         let ran = self.run_fired(&call.actor, &fired, &id);
         Ok(Some(Applied {
             action: id,
