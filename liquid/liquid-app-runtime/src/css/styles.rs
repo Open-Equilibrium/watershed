@@ -41,6 +41,7 @@ pub struct Styles {
     stateful: Vec<(usize, Selectors, bool)>,
     pub contained: bool,
     pub personal: bool,
+    gated: Option<String>,
 }
 
 impl Styles {
@@ -86,16 +87,10 @@ impl Styles {
 
     pub fn for_a_file(path: &str, rules: &str) -> Result<Self, AppError> {
         let styles = Self::new(&[(path, rules)])?;
-        let gated = |(agent, rule): &&(bool, Rule)| !agent && !rule.terms.gates.is_empty();
-        let gated = styles
-            .rules
-            .iter()
-            .find(gated)
-            .map(|(_, rule)| rule.place());
         let link = styles.urls.first().map(|(_, place)| place.clone());
         let fonts = &styles.defined.fonts;
         let refused = [
-            (gated, "@media and @container"),
+            (styles.gated.clone(), "@media and @container"),
             (link, "url() of a file"),
             (fonts.first().map(|font| font.place.clone()), "@font-face"),
         ];
@@ -137,6 +132,7 @@ impl Styles {
     }
 
     fn add(&mut self, agent: bool, sheet: Sheet) {
+        self.gated = self.gated.take().or(sheet.gated.filter(|_| !agent));
         self.rules
             .extend(sheet.rules.into_iter().map(|rule| (agent, rule)));
         self.defined.keyframes.extend(sheet.defined.keyframes);

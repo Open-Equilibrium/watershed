@@ -241,7 +241,9 @@ impl<'s> Reader<'s> {
         if moves {
             self.moves(kind, &props)?;
         }
+        let inner = self.moves.len();
         let mut children = Vec::new();
+        let own = |moves: &mut Moves| moves.target.is_none();
         loop {
             let text = match self.rest().find('<') {
                 Some(length) => &self.rest()[..length],
@@ -256,10 +258,10 @@ impl<'s> Reader<'s> {
             } else if self.rest().starts_with("</") {
                 self.past(">")?;
                 if skipped {
+                    self.moves.extract_if(inner.., own).for_each(drop);
                     return Ok(None);
                 }
                 let mut made = json!({"type": kind, "props": props, "children": children});
-                let own = |moves: &mut Moves| moves.target.is_none();
                 for Moves { animation, .. } in self.moves.extract_if(first.., own) {
                     smil::moved(&mut made, None, &animation);
                 }

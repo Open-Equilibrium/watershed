@@ -16,7 +16,37 @@ const UNKNOWN: &[(&str, &str)] = &[
 ];
 
 type Props = Map<String, Json>;
-type Steps = Vec<(f64, String)>;
+
+struct Steps(Vec<(f64, String)>);
+
+impl Steps {
+    fn add(&mut self, time: f64, look: String) -> Result<(), String> {
+        let held = self.0.last();
+        if held.is_some_and(|(before, held)| *held == look && time <= before + NEXT) {
+            return Ok(());
+        }
+        if self.0.len() == MAX_KEYFRAME_STEPS {
+            return Err(format!(
+                "a movement takes more than {MAX_KEYFRAME_STEPS} steps; make its path or values simpler"
+            ));
+        }
+        self.0.push((time, look));
+        Ok(())
+    }
+}
+
+fn apart(steps: &mut [(f64, String)]) {
+    let mut least = 0.0;
+    for (time, _) in steps.iter_mut() {
+        *time = time.max(least);
+        least = *time + NEXT;
+    }
+    let mut most = 1.0;
+    for (time, _) in steps.iter_mut().rev() {
+        *time = time.min(most);
+        most = *time - NEXT;
+    }
+}
 
 pub struct Moves {
     pub rule: String,
@@ -59,17 +89,13 @@ pub fn moves(kind: &str, props: &Props, name: &str) -> Result<Moves, String> {
         Some("freeze") => "forwards",
         _ => "none",
     };
-    let steps = match kind {
+    let mut steps = match kind {
         "animateMotion" => motion(props)?,
         _ => values(kind, props)?,
     };
-    if steps.len() > MAX_KEYFRAME_STEPS {
-        return Err(format!(
-            "<{kind}> takes more than {MAX_KEYFRAME_STEPS} steps; make its path or values simpler"
-        ));
-    }
+    apart(&mut steps.0);
     let mut rule = format!("@keyframes {name} {{");
-    for (at, look) in steps {
+    for (at, look) in steps.0 {
         let _ = write!(rule, " {:.4}% {{ {look} }}", at * 100.0);
     }
     rule += " }";
@@ -82,9 +108,7 @@ pub fn moves(kind: &str, props: &Props, name: &str) -> Result<Moves, String> {
 
 fn seconds(text: &str) -> Option<f64> {
     if text.contains(':') {
-        return text.split(':').try_fold(0.0, |sum, part| {
-            Some(sum * 60.0 + part.parse::<f64>().ok()?)
-        });
+        return clock(text);
     }
     let units = [
         ("ms", 0.001),
@@ -96,8 +120,27 @@ fn seconds(text: &str) -> Option<f64> {
     let (number, by) = units
         .iter()
         .find_map(|(unit, by)| Some((text.strip_suffix(unit)?, by)))?;
-    let value = number.trim().parse::<f64>().ok()? * by;
+    let value = number.parse::<f64>().ok()? * by;
     value.is_finite().then_some(value)
+}
+
+fn clock(text: &str) -> Option<f64> {
+    let parts: Vec<&str> = text.split(':').collect();
+    let (hours, minutes, seconds) = match parts[..] {
+        [minutes, seconds] => ("00", minutes, seconds),
+        [hours, minutes, seconds] => (hours, minutes, seconds),
+        _ => return None,
+    };
+    let plain = |text: &str| text.chars().all(|c| c.is_ascii_digit());
+    let (whole, part) = seconds.split_once('.').unwrap_or((seconds, "0"));
+    let short = [minutes, whole].iter().all(|text| text.len() == 2);
+    if !short || hours.len() < 2 || ![hours, minutes, whole, part].into_iter().all(plain) {
+        return None;
+    }
+    let [hours, minutes, seconds] = [hours, minutes, seconds].map(|text| text.parse::<f64>().ok());
+    let (minutes, seconds) = (minutes?, seconds?);
+    let value = hours? * 3600.0 + minutes * 60.0 + seconds;
+    (minutes < 60.0 && seconds < 60.0 && value.is_finite()).then_some(value)
 }
 
 fn listed<'p>(props: &'p Props, name: &str) -> Option<Vec<&'p str>> {
@@ -189,20 +232,21 @@ fn values(kind: &str, props: &Props) -> Result<Steps, String> {
     });
     let looks: Vec<String> = looks.collect::<Result<_, _>>()?;
     if looks.len() == 1 && text("values").is_none() {
-        return Ok(vec![(1.0, format!("{name}: {}", looks[0]))]);
+        return Ok(Steps(vec![(1.0, format!("{name}: {}", looks[0]))]));
     }
     let Keys { times, eases } = keys(props, looks.len())?;
-    let mut steps = Steps::new();
+    let mut steps = Steps(Vec::new());
     for (at, look) in looks.iter().enumerate() {
         let ease = eases
             .get(at)
             .map(|ease| format!("; animation-timing-function: {ease}"));
         let look = format!("{name}: {look}{}", ease.unwrap_or_default());
-        let before = steps.last().map_or(0.0, |(time, _)| time + NEXT);
-        steps.push((times[at].max(before), look));
+        steps.add(times[at], look)?;
     }
-    if let (Some("discrete"), Some(last)) = (text("calcMode"), looks.last()) {
-        steps.push((1.0, format!("{name}: {last}")));
+    if let (Some("discrete"), Some(last)) = (text("calcMode"), looks.last())
+        && times.last() < Some(&1.0)
+    {
+        steps.add(1.0, format!("{name}: {last}"))?;
     }
     Ok(steps)
 }
@@ -274,6 +318,12 @@ fn motion(props: &Props) -> Result<Steps, String> {
     let whole = lines.last().map_or(0.0, |line| line.end);
     let points = fractions(props, "keyPoints")?.unwrap_or_else(|| vec![0.0, 1.0]);
     let Keys { times, eases } = match text("keyPoints") {
+        None if text("calcMode") == Some("discrete") => {
+            return Err(
+                "calcMode=\"discrete\" in <animateMotion> needs keyPoints, such as \"0;0.5;1\""
+                    .into(),
+            );
+        }
         None => Keys {
             times: vec![0.0, 1.0],
             eases: Vec::new(),
@@ -301,55 +351,46 @@ fn motion(props: &Props) -> Result<Steps, String> {
         look
     };
     let over = |far: f64| {
-        let found = lines.iter().find(|line| far <= line.end);
-        found
-            .or(lines.last())
-            .map(|line| look(line, far.min(line.end)))
+        let line = lines.partition_point(|line| line.end < far);
+        let line = &lines[line.min(lines.len() - 1)];
+        look(line, far.min(line.end))
     };
-    let mut steps = Steps::new();
-    let mut step = |time: f64, look: String| {
-        let last = steps
-            .last()
-            .map(|(time, look): &(f64, String)| (*time, look));
-        match last {
-            Some((before, held)) if *held == look && time <= before + NEXT => {}
-            Some((before, _)) => steps.push((time.max(before + NEXT), look)),
-            None => steps.push((time, look)),
-        }
-    };
+    let mut steps = Steps(Vec::new());
     if !eases.is_empty() {
         for (time, point) in times.iter().zip(&points) {
-            let look = over(point * whole).unwrap_or_default();
-            step(
+            let look = over(point * whole);
+            steps.add(
                 *time,
                 format!("{look}; animation-timing-function: step-end"),
-            );
+            )?;
         }
-        let last = points.last().and_then(|point| over(point * whole));
-        step(1.0, last.unwrap_or_default());
+        if let (Some(point), true) = (points.last(), times.last() < Some(&1.0)) {
+            steps.add(1.0, over(point * whole))?;
+        }
         return Ok(steps);
     }
     for (span, ends) in times.windows(2).zip(points.windows(2)) {
         let (from, to) = (ends[0] * whole, ends[1] * whole);
         let back = to < from;
         let (low, high) = if back { (to, from) } else { (from, to) };
-        let mut crossed: Vec<&Line> = lines
-            .iter()
-            .filter(|line| line.end > low && line.start < high)
-            .collect();
-        if crossed.is_empty() {
+        let first = lines.partition_point(|line| line.end <= low);
+        let last = lines.partition_point(|line| line.start < high);
+        if low >= high || first >= last {
             for time in [span[0], span[1]] {
-                step(time, over(from).unwrap_or_default());
+                steps.add(time, over(from))?;
             }
+            continue;
         }
-        if back {
-            crossed.reverse();
-        }
-        for line in crossed {
+        let mut crossed = lines[first..last].iter();
+        while let Some(line) = if back {
+            crossed.next_back()
+        } else {
+            crossed.next()
+        } {
             let (enter, leave) = (line.start.max(low), line.end.min(high));
             for far in if back { [leave, enter] } else { [enter, leave] } {
                 let time = span[0] + (span[1] - span[0]) * (far - from) / (to - from);
-                step(time, look(line, far));
+                steps.add(time, look(line, far))?;
             }
         }
     }

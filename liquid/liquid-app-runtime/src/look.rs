@@ -1,5 +1,5 @@
 use crate::{
-    AppError, AppSource, MAX_CSS_EFFECTS, MAX_VIEW_DEPTH, MAX_VIEW_NODES,
+    AppError, AppSource, MAX_CSS_EFFECTS, MAX_CSS_NOTES, MAX_VIEW_DEPTH, MAX_VIEW_NODES,
     css::{self, Moves, Styles, Surroundings, Work},
     error::{build, limit, run},
     transform::{Modules, stylesheets},
@@ -122,6 +122,7 @@ impl Look {
         });
         let still: Vec<String> = still.collect();
         styles.notes.extend(still);
+        styles.notes.truncate(MAX_CSS_NOTES);
         let images = pictures.keys().chain(app.assets.keys()).cloned().collect();
         Ok(Self {
             styles,
@@ -263,7 +264,7 @@ impl Look {
 #[cfg(test)]
 mod tests {
     use super::{Look, MAX_VIEW_DEPTH};
-    use crate::{MAX_CSS_EFFECTS, css::Surroundings, transform::Modules};
+    use crate::{MAX_CSS_EFFECTS, MAX_CSS_NOTES, css::Surroundings, transform::Modules};
     use serde_json::{Value, json};
     use std::collections::BTreeMap;
 
@@ -316,6 +317,10 @@ mod tests {
     fn a_style_in_an_svg_file_names_what_it_cannot_do_at_its_line() {
         for (rules, named) in [
             ("@media (width > 1px) { a { fill: red } }", "a.svg:2:"),
+            (
+                "@media (width > 1px) { @keyframes a { to { opacity: 0 } } }",
+                "a.svg:2:",
+            ),
             (
                 "@font-face { font-family: A; src: url(a.ttf) }",
                 "@font-face",
@@ -415,9 +420,80 @@ mod tests {
         assert_eq!(steps(2, "fill")[1].1, "#0000ffff");
     }
 
+    fn steps(svg: &str, name: &str) -> Vec<(f64, String)> {
+        let styles = moved(svg);
+        let steps = styles[0]["animation-frames"][0].as_array().cloned();
+        let step = |step: Value| (step[0].as_f64().expect("a time"), step[1][name].to_string());
+        steps.unwrap_or_default().into_iter().map(step).collect()
+    }
+
+    #[test]
+    fn a_movement_rests_and_ends_at_the_times_it_names() {
+        let way = |keys: &str| {
+            let svg =
+                format!("<svg><g><animateMotion dur='01:30' path='M0 0 h40' {keys}/></g></svg>");
+            steps(&svg, "translate")
+        };
+        let rest = way("calcMode='linear' keyPoints='0;.5;.5;1' keyTimes='0;.3;.7;1'");
+        let times: Vec<f64> = rest.iter().map(|(time, _)| *time).collect();
+        assert_eq!(times, [0.0, 0.3, 0.7, 1.0], "{rest:?}");
+        assert_eq!(rest[1].1, rest[2].1);
+        let last = way("calcMode='linear' keyPoints='0;1;1' keyTimes='0;.3;1'");
+        assert_eq!(last.last().map(|(time, _)| *time), Some(1.0), "{last:?}");
+        assert_eq!(last[1].1, last[2].1);
+        let jumps = way("calcMode='discrete' keyPoints='0;.5;1' keyTimes='0;.3;1'");
+        let times: Vec<f64> = jumps.iter().map(|(time, _)| *time).collect();
+        assert_eq!(times, [0.0, 0.3, 1.0], "{jumps:?}");
+        let close = steps(
+            "<svg><g><animate attributeName='opacity' dur='1s' values='0;1;0;1' keyTimes='0;1;1;1'/></g></svg>",
+            "opacity",
+        );
+        let looks: Vec<&str> = close.iter().map(|(_, look)| look.as_str()).collect();
+        assert_eq!(looks, ["0.0", "1.0", "0.0", "1.0"], "{close:?}");
+        assert!(
+            close.windows(2).all(|pair| pair[0].0 < pair[1].0),
+            "{close:?}"
+        );
+        assert_eq!(close[3].0, 1.0);
+    }
+
+    #[test]
+    fn a_movement_in_a_note_moves_nothing_it_does_not_name() {
+        let own = "<animate attributeName='opacity' values='0;1' dur='1s'/>";
+        for kind in [
+            "title",
+            "metadata",
+            "x:a",
+            "animate attributeName='fill' to='red' dur='1s' href='#b'",
+        ] {
+            let end = kind.split(' ').next().unwrap_or_default();
+            let svg = format!("<svg><g id='a'><{kind}>{own}</{end}></g><g id='b'/></svg>");
+            let named = usize::from(kind.contains("href"));
+            assert_eq!(moved(&svg).len(), named, "{kind}");
+        }
+        let named = own.replace("<animate ", "<animate href='#a' ");
+        let svg = format!("<svg><g id='a'/><metadata>{named}</metadata></svg>");
+        assert_eq!(moved(&svg).len(), 1);
+    }
+
+    #[test]
+    fn the_notes_of_many_svg_files_stay_within_the_limit() {
+        let svg = "<svg><style>g { fill: }</style><g/></svg>";
+        let files = (0..MAX_CSS_NOTES + 5).map(|at| (format!("{at}.svg"), svg.to_owned()));
+        let modules = Modules::from([("ui.tsx".to_owned(), Default::default())]);
+        let files = files.collect::<BTreeMap<_, _>>().into();
+        let look = Look::new(&files, &modules, "ui.tsx").expect("a look");
+        assert_eq!(look.notes().len(), MAX_CSS_NOTES);
+    }
+
     #[test]
     fn a_movement_an_svg_file_cannot_have_is_named_at_its_line() {
         let long = "M0 0 ".to_owned() + &"h1 v1 ".repeat(200);
+        let back = "0;1;".repeat(125);
+        let times: Vec<_> = (0..250)
+            .map(|at| format!("{}", f64::from(at) / 249.0))
+            .collect();
+        let times = times.join(";");
         for (element, named) in [
             (
                 "animate attributeName='opacity' values='0;1'",
@@ -426,6 +502,24 @@ mod tests {
             (
                 "animate attributeName='opacity' to='1' dur='1s' begin='x.click'",
                 "is no time",
+            ),
+            (
+                "animate attributeName='opacity' to='1' dur='1:inf'",
+                "is no time",
+            ),
+            (
+                "animate attributeName='opacity' to='1' dur='01:75'",
+                "is no time",
+            ),
+            (
+                "animateMotion dur='1s' path='M0 0h9v9' calcMode='discrete'",
+                "needs keyPoints",
+            ),
+            (
+                &format!(
+                    "animateMotion dur='1s' path='{long}' keyPoints='{back}' keyTimes='{times}' calcMode='linear'"
+                ),
+                "more than 256 steps",
             ),
             (
                 "animate attributeName='opacity' values='0;1' keyTimes='0;.5' dur='1s'",
