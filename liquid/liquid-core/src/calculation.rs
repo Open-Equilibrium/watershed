@@ -806,7 +806,9 @@ impl<S: Store> Workspace<S> {
     ) -> Result<crate::Row, Error> {
         let (_, index) = self.database_index(table)?;
         let cells = index.cells(row).ok_or(Error::NotFound)?;
+        let outside = index.outside(row);
         let mut shown = crate::Row {
+            outside,
             id: row.clone(),
             cells: cells
                 .iter()
@@ -814,6 +816,7 @@ impl<S: Store> Workspace<S> {
                 .collect(),
             computed: Vec::new(),
             links: Vec::new(),
+            marks: Vec::new(),
             page: false,
             kept_page: None,
             comments: 0,

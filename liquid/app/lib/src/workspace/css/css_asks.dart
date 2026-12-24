@@ -85,12 +85,14 @@ final class CssAsks({
     switch ((what, rest)) {
       case ('scroll', [final num? left, final num? top, final bool? smooth]):
         final scale = elements.scene.scale;
-        scrolls.to(
-          box,
+        final (across, down) = (
           left == null ? null : left * scale,
           top == null ? null : top * scale,
-          smooth: smooth,
         );
+        if (input.texts[box.token] case final text?) {
+          return text.slide(across, down);
+        }
+        scrolls.to(box, across, down, smooth: smooth);
       case (
         'reveal',
         [final String block, final String inline, final bool? smooth],

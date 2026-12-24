@@ -39,6 +39,10 @@ pub enum Write {
 }
 
 impl Write {
+    pub(crate) fn keeps_run(&self) -> bool {
+        matches!(self, Self::Keep { kind, .. } if *kind == KeptKind::Run)
+    }
+
     pub(crate) fn document(&self) -> Option<&Document> {
         match self {
             Self::Append { document, .. }
@@ -56,8 +60,10 @@ const MAX_HOST_LINKS: usize = 1_000;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum KeptKind {
     Start,
+    Run,
     Assigned,
     Armed,
+    Replica,
     Chosen,
     Link,
     Known,
@@ -69,8 +75,10 @@ impl KeptKind {
     pub fn key(self) -> &'static str {
         match self {
             Self::Start => "start",
+            Self::Run => "run",
             Self::Assigned => "assigned",
             Self::Armed => "armed",
+            Self::Replica => "replica",
             Self::Chosen => "chosen",
             Self::Link => "link",
             Self::Known => "known",
@@ -81,8 +89,8 @@ impl KeptKind {
 
     fn room(self) -> Room {
         match self {
-            Self::Start | Self::Assigned => Room {
-                kinds: &[Self::Start, Self::Assigned],
+            Self::Start | Self::Run | Self::Assigned => Room {
+                kinds: &[Self::Start, Self::Run, Self::Assigned],
                 most: MAX_KEPT_ROWS,
                 of: "waiting or assigned rows",
             },
@@ -90,6 +98,11 @@ impl KeptKind {
                 kinds: &[Self::Armed],
                 most: MAX_ARMED,
                 of: "Automations that start agents",
+            },
+            Self::Replica => Room {
+                kinds: &[Self::Replica],
+                most: 1,
+                of: "identities",
             },
             Self::Chosen => Room {
                 kinds: &[Self::Chosen],

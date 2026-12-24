@@ -9,10 +9,12 @@ import '../after_build.dart';
 import '../controls.dart';
 import '../entry_switch.dart';
 import 'agent_cell.dart';
+import 'ai_value.dart';
 import 'agent_review.dart';
 import '../menu.dart';
 import '../text.dart';
 import '../rust/api/database.dart';
+import '../rust/api/local_model.dart';
 import '../rust/api/joined.dart';
 import '../shortcuts/keymap.dart';
 import '../rust/api/workspace.dart';
@@ -29,6 +31,7 @@ import 'field_menu.dart';
 import 'field_panel.dart';
 import 'formula_field.dart';
 import 'formula_text.dart';
+import 'held_row.dart';
 import 'joined_data.dart';
 import 'joined_dialogs.dart';
 import 'joined_menus.dart';
@@ -48,6 +51,7 @@ import 'table_cells.dart';
 import 'table_data.dart';
 import 'table_query.dart';
 import 'table_groups.dart';
+import 'table_model_line.dart';
 import 'table_selection.dart';
 import 'table_rows.dart';
 import 'table_tabs.dart';
@@ -127,6 +131,8 @@ class _TableBlockState()
 
   int _revision = 0;
 
+  Map<String, BridgeHeldRow> _heldRows = const {};
+
   var _month = _thisMonth();
 
   final _sideways = ScrollController();
@@ -147,6 +153,7 @@ class _TableBlockState()
 
   late final CellSelection _cells = CellSelection(
     rowAt: _rows.at,
+    rowNamed: _rowNamed,
     rowCount: () => _rows.count ?? 0,
     fields: () => _fields,
     write: _setCell,
@@ -520,12 +527,15 @@ class _TableBlockState()
                 if (widget.fullPage)
                   Padding(
                     padding: const .only(bottom: WsMetrics.space3),
-                    child: Align(
-                      alignment: .centerLeft,
-                      child: SizedBox(
-                        width: 260,
-                        child: _searchField(boxed: true),
-                      ),
+                    child: Wrap(
+                      alignment: .spaceBetween,
+                      crossAxisAlignment: .center,
+                      spacing: WsMetrics.space3,
+                      runSpacing: WsMetrics.space2,
+                      children: [
+                        SizedBox(width: 260, child: _searchField(boxed: true)),
+                        if (database != null) _modelLine(database),
+                      ],
                     ),
                   )
                 else ...[

@@ -478,3 +478,14 @@ input, button { display: block; margin: 4px; width: 40px; height: 12px; font: 10
 input:checked { width: 60px; } :disabled { width: 80px; } input:read-only { height: 20px; } input:required { height: 30px; }
 ---
 <div className="page"><input type="checkbox" defaultChecked={false} /><input type="checkbox" checked={false} disabled={false} /><input readOnly={false} required={false} value="x" /><button disabled={false}>x</button><p hidden={false}>x</p></div>
+
+=== a-date-lower-than-its-text
+.page { font: 17px/1.4 Ahem; } input { font: 16px/1.4 Ahem; padding: 1px 4px; border: 0; margin: 0; width: 300px; box-sizing: border-box; } i { display: inline-block; width: 3px; height: 2px; }
+.a { height: 22px; } .b { height: 25px; } .c { height: 26px; } .d { height: 40px; } .low { height: 14px; font-size: 10px; } .in { display: inline-block; }
+---
+<div className="page">
+  <div><input type="date" className="a" /><i></i></div><div><input type="date" className="b" /><i></i></div>
+  <div><input type="date" className="c" /><i></i></div><div><input type="date" className="d" /><i></i></div>
+  <div><input type="text" className="b" /><i></i></div><div><input type="time" className="low" /><i></i></div>
+  <div><span className="in"><input type="date" className="c" /></span></div>
+</div>

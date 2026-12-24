@@ -2,6 +2,7 @@ use std::collections::{HashMap, HashSet};
 
 use automerge::legacy::Key;
 
+use crate::ai_mark::beside_cell;
 use crate::database::{CELLS, Indexed, ROWS};
 use crate::model::{
     self, AREA, AREAS, BLOCK, BLOCKS, DELETED, PAGES, SORT, TABLES, TEXT, VIEWS, WRITTEN,
@@ -9,6 +10,7 @@ use crate::model::{
 use crate::revision_undo::{carrier, reverters};
 use crate::row_move::RowAt;
 use crate::row_move_offer::moved_fields;
+use crate::run_history::{nameless_filled, parts_of, run_of};
 use crate::source::SOURCES;
 use crate::store::Store;
 use crate::told_name::{ToldName, quoted};
@@ -33,7 +35,7 @@ const REVERTS_NAMED: usize = 32;
 #[derive(Default)]
 pub(crate) struct Known<'a> {
     actions: Option<&'a HashMap<ActionId, Action>>,
-    older: HashMap<ActionId, Option<Operation>>,
+    older: HashMap<ActionId, Option<Action>>,
     pub(crate) made: HashMap<PageId, String>,
 }
 
@@ -115,6 +117,7 @@ pub struct EntryQuery {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Entry {
     pub actions: Vec<ActionId>,
+    pub cursor: ActionId,
     pub at: i64,
     pub actor: Actor,
     pub approver: Option<Actor>,
@@ -159,6 +162,11 @@ enum Own<'a> {
     Title(&'a PageId, Vec<Document>),
 }
 
+fn changes_any(action: &Action, documents: &[Document]) -> bool {
+    let mut changes = action.changes.iter();
+    changes.any(|(document, _)| documents.contains(document))
+}
+
 fn typing(action: &Action) -> Option<&BlockId> {
     match &action.operation {
         Operation::Mutation(
@@ -201,6 +209,20 @@ pub(crate) fn revertable(action: &Action) -> bool {
             | Operation::Revert { .. }
             | Operation::Restore { .. }
     )
+}
+
+pub(crate) fn taking_back(carriers: Vec<&Action>) -> Result<Vec<&Action>, Error> {
+    let wrote = |action: &Action| !action.changes.is_empty();
+    let empties = |action: &Action| matches!(action.operation, Operation::Revert { .. });
+    let taken = |action: &&Action| revertable(action) && (wrote(action) || empties(action));
+    if !carriers.iter().all(taken) {
+        return Err(Error::Purged);
+    }
+    let carriers: Vec<&Action> = carriers.into_iter().filter(|kept| wrote(kept)).collect();
+    match carriers.is_empty() {
+        true => Err(Error::NoChange),
+        false => Ok(carriers),
+    }
 }
 
 pub(crate) fn content_purged(action: &Action) -> bool {
@@ -281,9 +303,11 @@ impl<S: Store> Workspace<S> {
         };
         let pending: HashSet<ActionId> = self.store.review_ids()?.into_iter().collect();
         let mut listed: Vec<Action> = Vec::new();
+        let mut runs: HashSet<ActionId> = HashSet::new();
         let mut before = query.before.clone();
         let mut starts = 0;
         let mut read = 0;
+        let mut reviewed = 0;
         while starts <= query.limit {
             let batch = batch_after(read);
             let page = match &documents {
@@ -295,49 +319,56 @@ impl<S: Store> Workspace<S> {
             };
             before = Some(last.id.clone());
             read += page.len();
+            let mut found = Vec::with_capacity(page.len());
             for action in page {
-                let shown = query
-                    .actor
-                    .as_ref()
-                    .is_none_or(|actor| *actor == action.actor)
-                    && query
-                        .origin
-                        .as_ref()
-                        .is_none_or(|origin| *origin == action.origin);
-                let shown = shown
-                    && (!query.agents || crate::by_agent(&action.actor))
-                    && (!query.to_review || pending.contains(&action.id))
-                    && query
-                        .block
-                        .as_ref()
-                        .is_none_or(|block| self.touches_block(&action, block))
-                    && match &own {
-                        Some(Own::Row(own)) => self.concerns_row_page(&action, own)?,
-                        Some(Own::Title(page, content)) => {
-                            let written =
-                                |(document, _): &(Document, _)| content.contains(document);
-                            action.changes.iter().any(written) || self.retitles(&action, page)?
-                        }
-                        None => true,
-                    };
-                if !shown {
-                    continue;
+                reviewed += usize::from(pending.contains(&action.id));
+                if self.listed(query, &pending, own.as_ref(), &action)? {
+                    found.push(action);
+                }
+            }
+            let fresh = found.iter().filter_map(run_of);
+            let fresh: HashSet<&ActionId> = match query.before {
+                Some(_) => fresh.filter(|run| !runs.contains(*run)).collect(),
+                None => HashSet::new(),
+            };
+            let fresh: Vec<ActionId> = fresh.into_iter().cloned().collect();
+            let parts = match fresh.is_empty() {
+                true => HashMap::new(),
+                false => parts_of(self.store.targeting(&fresh)?.iter()),
+            };
+            for action in found {
+                if let Some(run) = run_of(&action) {
+                    if !runs.insert(run.clone()) {
+                        continue;
+                    }
+                    let newer = parts.get(run).into_iter().flatten();
+                    let newer = newer.take_while(|part| part.id != action.id);
+                    let within = (documents.as_deref(), own.as_ref());
+                    if !self.concerning(query, &pending, within, newer)?.is_empty() {
+                        continue;
+                    }
                 }
                 if listed.last().is_none_or(|newer| !together(newer, &action)) {
                     starts += 1;
                 }
                 listed.push(action);
             }
-            if query.to_review && listed.len() == pending.len() {
+            if query.to_review && query.before.is_none() && reviewed == pending.len() {
                 break;
             }
         }
-        let ids: Vec<ActionId> = listed.iter().map(|action| action.id.clone()).collect();
+        let known = listed.iter().map(|action| &action.id);
+        let known: HashSet<ActionId> = known.cloned().chain(runs).collect();
+        let ids: Vec<ActionId> = known.into_iter().collect();
         let targeting = self.store.targeting(&ids)?;
+        let firsts: Vec<ActionId> = listed.iter().filter_map(run_of).cloned().collect();
+        let firsts = self.store.actions(&firsts)?;
+        let mut parts = parts_of(targeting.iter().chain(&firsts));
         let undone = undone(&targeting);
         let reverters = reverters(&targeting);
         let known: HashMap<ActionId, Action> = targeting
             .into_iter()
+            .chain(firsts)
             .chain(listed.iter().cloned())
             .map(|action| (action.id.clone(), action))
             .collect();
@@ -364,6 +395,7 @@ impl<S: Store> Workspace<S> {
                     entry.review = Some(crate::ReviewState::ToReview);
                 }
                 entry.actions.push(action.id.clone());
+                entry.cursor = action.id.clone();
                 last = Some(action);
                 continue;
             }
@@ -405,40 +437,53 @@ impl<S: Store> Workspace<S> {
                 }
                 _ => None,
             };
-            let undone = undone.contains(&action.id);
-            let carried = carrier(&reverters, &action.id);
-            let revertable = !undone
-                && known.get(&carried).is_some_and(|carried| {
-                    let changes = revertable(carried) && !carried.changes.is_empty();
-                    changes && self.kept(carried).unwrap_or(false)
-                });
+            let mut run = run_of(&action)
+                .and_then(|run| parts.remove(run))
+                .unwrap_or_else(|| vec![action.clone()]);
+            let mut all_undone = run.iter().all(|part| undone.contains(&part.id));
+            if !all_undone && run.iter().any(|part| undone.contains(&part.id)) {
+                let within = (documents.as_deref(), own.as_ref());
+                let here = self.concerning(query, &pending, within, run.iter())?;
+                if here.iter().all(|part| undone.contains(part)) {
+                    all_undone = true;
+                    run.retain(|part| here.contains(&part.id));
+                }
+            }
+            run.retain(|part| all_undone || !undone.contains(&part.id));
+            let carried = run.iter();
+            let carried = carried.map(|part| known.get(&carrier(&reverters, &part.id)));
+            let carried: Option<Vec<&Action>> = carried.collect();
+            let can_revert = !all_undone
+                && (carried.and_then(|carried| taking_back(carried).ok()))
+                    .is_some_and(|all| all.iter().all(|kept| self.kept(kept).unwrap_or(false)));
+            let filled = nameless_filled(&run);
             entries.push(Entry {
-                actions: vec![action.id.clone()],
+                actions: run.iter().rev().map(|part| part.id.clone()).collect(),
+                cursor: action.id.clone(),
                 at: action.at,
                 actor: action.actor.clone(),
                 approver: action.approver.clone(),
                 quiet: action.quiet,
                 origin: action.origin.clone(),
                 permission: action.permission.clone(),
-                title: self.title(reader, &action.operation, &titles, &mut named),
+                title: match filled {
+                    Some(filled) => self.names_told(reader, &filled, &titles, &mut named),
+                    None => self.title(reader, &action.operation, &titles, &mut named),
+                },
                 page: page_of(&action),
-                undone,
-                revertable,
+                undone: all_undone,
+                revertable: can_revert,
                 purged,
                 deleted_table,
                 deleted_page,
                 deleted_source,
-                review: if pending.contains(&action.id) {
+                review: if run.iter().any(|part| pending.contains(&part.id)) {
                     Some(crate::ReviewState::ToReview)
                 } else {
-                    kept_by
-                        .get(&action.id)
-                        .map(|actor| crate::ReviewState::Kept((*actor).clone()))
+                    let kept = run.iter().find_map(|part| kept_by.get(&part.id));
+                    kept.map(|actor| crate::ReviewState::Kept((*actor).clone()))
                 },
-                skipped: match &action.operation {
-                    Operation::Run { skipped, .. } => self.skipped_steps(skipped)?,
-                    _ => Vec::new(),
-                },
+                skipped: self.skipped_in(&run)?,
                 stopped: match &action.operation {
                     Operation::Run { stopped, .. } => stopped
                         .as_ref()
@@ -450,6 +495,50 @@ impl<S: Store> Workspace<S> {
             last = Some(action);
         }
         Ok(Entries { entries, more })
+    }
+
+    fn concerning<'a>(
+        &mut self,
+        query: &EntryQuery,
+        pending: &HashSet<ActionId>,
+        (documents, own): (Option<&[Document]>, Option<&Own<'_>>),
+        parts: impl Iterator<Item = &'a Action>,
+    ) -> Result<Vec<ActionId>, Error> {
+        let mut found = Vec::new();
+        for part in parts {
+            if documents.is_none_or(|all| changes_any(part, all))
+                && self.listed(query, pending, own, part)?
+            {
+                found.push(part.id.clone());
+            }
+        }
+        Ok(found)
+    }
+
+    fn listed(
+        &mut self,
+        query: &EntryQuery,
+        pending: &HashSet<ActionId>,
+        own: Option<&Own<'_>>,
+        action: &Action,
+    ) -> Result<bool, Error> {
+        let actor = query.actor.as_ref();
+        let origin = query.origin.as_ref();
+        let shown = actor.is_none_or(|actor| *actor == action.actor)
+            && origin.is_none_or(|origin| *origin == action.origin)
+            && (!query.agents || crate::by_agent(&action.actor))
+            && (!query.to_review || pending.contains(&action.id))
+            && query
+                .block
+                .as_ref()
+                .is_none_or(|block| self.touches_block(action, block));
+        match own {
+            Some(Own::Row(own)) if shown => self.concerns_row_page(action, own),
+            Some(Own::Title(page, content)) if shown => {
+                Ok(changes_any(action, content) || self.retitles(action, page)?)
+            }
+            _ => Ok(shown),
+        }
     }
 
     pub fn page_holding(&mut self, ids: &[ActionId]) -> Result<Option<PageId>, Error> {
@@ -532,16 +621,23 @@ impl<S: Store> Workspace<S> {
         Ok(None)
     }
 
-    fn reverted(&mut self, ids: &[ActionId], known: &mut Known) -> Option<Operation> {
-        let id = ids.first()?;
+    fn past_action(&mut self, id: &ActionId, known: &mut Known) -> Option<Action> {
         if let Some(action) = known.actions.and_then(|actions| actions.get(id)) {
-            return Some(action.operation.clone());
+            return Some(action.clone());
         }
-        let load = || {
-            let action = self.store.action(id).ok().flatten()?;
-            Some(action.operation)
-        };
+        let load = || self.store.action(id).ok().flatten();
         known.older.entry(id.clone()).or_insert_with(load).clone()
+    }
+
+    fn reverted(&mut self, ids: &[ActionId], known: &mut Known) -> Vec<Action> {
+        let first = ids.first().and_then(|id| self.past_action(id, known));
+        let is_run = |action: &Action| matches!(action.operation, Operation::Run { .. });
+        let rest = match first.as_ref().is_some_and(is_run) {
+            true => &ids[1..],
+            false => &[],
+        };
+        let rest = rest.iter().filter_map(|id| self.past_action(id, known));
+        first.into_iter().chain(rest).collect()
     }
 
     pub(crate) fn title(
@@ -606,7 +702,7 @@ impl<S: Store> Workspace<S> {
                         RevertKind::Undo => "Undo: ",
                         RevertKind::Redo => "Redo: ",
                     });
-                    let mut first = self.reverted(reverted, known);
+                    let mut parts = self.reverted(reverted, known);
                     if let (
                         RevertKind::Redo,
                         Some(Operation::Revert {
@@ -614,11 +710,14 @@ impl<S: Store> Workspace<S> {
                             reverted: undone,
                             ..
                         }),
-                    ) = (kind, &first)
+                    ) = (kind, parts.first().map(|action| &action.operation))
                     {
-                        first = self.reverted(undone, known);
+                        parts = self.reverted(&undone.clone(), known);
                     }
-                    match first {
+                    if let Some(filled) = nameless_filled(&parts) {
+                        return title + &filled;
+                    }
+                    match parts.into_iter().next().map(|action| action.operation) {
                         Some(Operation::Revert { reverted, kind, .. }) => next = (reverted, kind),
                         Some(first) => return title + &self.nameless_title(&first, known),
                         None => break,
@@ -885,6 +984,14 @@ impl<S: Store> Workspace<S> {
                 Mutation::SetCells { block, .. } | Mutation::ChangeValues { block, .. } => {
                     format!("Changed cells of {}", table(block))
                 }
+                Mutation::SetOutsideRow { block, state, .. } => {
+                    let what = match state {
+                        crate::OutsideState::Passed => "Checked a row from outside in",
+                        crate::OutsideState::LetThrough => "Let a held back row through in",
+                        _ => "Held back a row from outside in",
+                    };
+                    format!("{what} {}", table(block))
+                }
                 Mutation::CreateAutomation { setup } => {
                     format!("Created the Automation {}", quoted(&setup.name))
                 }
@@ -1135,6 +1242,11 @@ impl<S: Store> Workspace<S> {
         Ok(())
     }
 
+    pub(crate) fn is_reverted(&mut self, id: &ActionId) -> Result<bool, Error> {
+        let recent = self.reaching(std::slice::from_ref(id))?;
+        Ok(undone(&recent).contains(id))
+    }
+
     pub(crate) fn reaching(&mut self, ids: &[ActionId]) -> Result<Vec<Action>, Error> {
         let mut all: Vec<Action> = Vec::new();
         let mut missing: HashSet<&ActionId> = ids.iter().collect();
@@ -1255,6 +1367,7 @@ impl<S: Store> Workspace<S> {
                     .iter()
                     .any(|path| match path.get(4).map(String::as_str) {
                         Some(SORT | WRITTEN) => false,
+                        Some(key) if beside_cell(key).is_some() => false,
                         Some(key) if crate::numbering::is_number(key) => false,
                         Some(CELLS) => path.get(5).is_none_or(|key| {
                             first.as_ref().map(FieldId::as_str) == Some(field_of(key))

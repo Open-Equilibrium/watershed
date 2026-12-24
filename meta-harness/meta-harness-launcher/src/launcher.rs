@@ -14,6 +14,7 @@ use crate::installation::{Held, Installation, Outcome, Phase, State, Update, ver
 use crate::message::{FromVersion, ToVersion};
 
 const INTERRUPTED: &str = "The update was interrupted.";
+const LAST_WORDS: Duration = Duration::from_secs(1);
 
 #[derive(Clone, Copy, Debug)]
 pub struct Limits {
@@ -298,7 +299,7 @@ enum Heard {
     Ended(i32),
 }
 
-struct Running {
+pub(crate) struct Running {
     child: Child,
     input: Option<ChildStdin>,
     output: Lines<BufReader<ChildStdout>>,
@@ -306,7 +307,7 @@ struct Running {
 }
 
 impl Running {
-    fn start(mut command: Command, folder: File) -> std::io::Result<Self> {
+    pub(crate) fn start(mut command: Command, folder: File) -> std::io::Result<Self> {
         let mut child = command
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -323,17 +324,18 @@ impl Running {
 
     async fn next(&mut self) -> Heard {
         loop {
-            tokio::select! {
-                biased;
-                line = self.output.next_line() => match line {
-                    Ok(Some(line)) => {
-                        if let Ok(said) = serde_json::from_str(&line) {
-                            return Heard::Said(said);
-                        }
-                    }
-                    _ => return Heard::Ended(self.ended().await),
-                },
-                _ = self.child.wait() => return Heard::Ended(self.ended().await),
+            let line = tokio::select! {
+                line = self.output.next_line() => line,
+                _ = self.child.wait() => {
+                    let last = timeout(LAST_WORDS, self.output.next_line()).await;
+                    last.unwrap_or(Ok(None))
+                }
+            };
+            let Ok(Some(line)) = line else {
+                return Heard::Ended(self.ended().await);
+            };
+            if let Ok(said) = serde_json::from_str(&line) {
+                return Heard::Said(said);
             }
         }
     }
@@ -343,7 +345,7 @@ impl Running {
         status.ok().and_then(|status| status.code()).unwrap_or(1)
     }
 
-    async fn until(&mut self, expected: &FromVersion) -> Result<(), String> {
+    pub(crate) async fn until(&mut self, expected: &FromVersion) -> Result<(), String> {
         loop {
             match self.next().await {
                 Heard::Said(said) if said == *expected => return Ok(()),

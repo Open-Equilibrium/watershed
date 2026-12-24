@@ -1,12 +1,16 @@
 #[cfg(unix)]
 use std::fs;
+use std::fs::File;
+use std::io::Read;
 use std::sync::Arc;
 use std::time::Duration;
 
+use tokio::process::Command;
+
 use super::fake::{DATABASE, HOME, LOG, NEW_DATABASE, Root, T3_DATABASE, T3_LOG, files};
-use crate::Outcome;
 use crate::installation::{Phase, Update};
-use crate::launcher::holding;
+use crate::launcher::{Running, holding};
+use crate::{FromVersion, Outcome};
 
 const HOME_FILES: [&str; 3] = ["meta-harness.sqlite", "meta-harness.sqlite-wal", "t3"];
 
@@ -94,6 +98,34 @@ async fn an_update_that_does_not_start_puts_the_databases_and_the_version_back()
         let begins = root.log().contains(&"1.5.0 begins".to_owned());
         assert_eq!(begins, root.log().contains(&"1.5.0 undo".to_owned()));
     }
+}
+
+const ENDS: &str = "FAKE_ENDS_WITH_A_REASON";
+
+#[test]
+fn a_version_that_says_why_and_ends() {
+    if std::env::var_os(ENDS).is_some() {
+        let reason = "no T3.".to_owned();
+        let failed = serde_json::to_string(&FromVersion::Failed { reason }).unwrap();
+        println!("\n{failed}");
+        std::process::exit(1);
+    }
+}
+
+#[tokio::test]
+async fn a_reason_is_heard_though_the_version_has_ended_since() {
+    let program = std::env::current_exe().unwrap();
+    let (mut open_while_it_runs, held_by_it) = std::io::pipe().unwrap();
+    let mut command = Command::new(&program);
+    let name = "tests::launcher::a_version_that_says_why_and_ends";
+    command
+        .args(["--exact", name, "--nocapture"])
+        .env(ENDS, "")
+        .stderr(held_by_it);
+    let mut version = Running::start(command, File::open(program).unwrap()).unwrap();
+    open_while_it_runs.read_to_end(&mut Vec::new()).unwrap();
+    let ready = version.until(&FromVersion::Ready).await;
+    assert_eq!(ready, Err("no T3.".to_owned()));
 }
 
 #[tokio::test]

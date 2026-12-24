@@ -14,11 +14,13 @@ use crate::life::{Calls, Life};
 use crate::state::{Door, Inner, locked};
 use crate::stream;
 use crate::threads::{self, Listing};
+use crate::waiting::Waiting;
 use crate::wire::Wire;
 
 const SERVED: usize = 2;
 const OPEN: usize = 8;
 const PER_MINUTE: usize = 120;
+const WAITING_PER_MINUTE: u32 = 60;
 const MINUTE: Duration = Duration::from_secs(60);
 const SILENCE: Duration = Duration::from_secs(40);
 const PAUSE: Duration = Duration::from_secs(1);
@@ -30,6 +32,7 @@ pub(crate) struct Limits {
     served: Semaphore,
     open: Arc<Semaphore>,
     pub(crate) recent: Mutex<VecDeque<Instant>>,
+    pub(crate) waiting: Waiting,
 }
 
 impl Limits {
@@ -38,6 +41,7 @@ impl Limits {
             served: Semaphore::new(SERVED),
             open: Arc::new(Semaphore::new(OPEN)),
             recent: Mutex::default(),
+            waiting: Waiting::new(MINUTE / WAITING_PER_MINUTE),
         }
     }
 
@@ -80,7 +84,7 @@ impl Limits {
 pub(crate) struct Link {
     pub(crate) held: HeldLink,
     pub(crate) listed: Mutex<Option<Listing>>,
-    limits: Arc<Limits>,
+    pub(crate) limits: Arc<Limits>,
     answering: Mutex<Option<Arc<Answering>>>,
 }
 

@@ -252,6 +252,7 @@ fn notifying(table: &BlockId, message: &str) -> AutomationSetup {
     AutomationSetup {
         name: "Tell".into(),
         trigger: Some(Trigger::RowAdded(table.clone())),
+        outside: false,
         conditions: Vec::new(),
         steps: vec![
             Step::Notify {

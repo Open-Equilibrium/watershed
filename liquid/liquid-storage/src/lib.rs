@@ -819,7 +819,7 @@ impl Store for Sqlite {
 
     fn kept_under(&mut self, kind: KeptKind, prefix: &str) -> Result<Vec<(String, String)>, Error> {
         let sql = "SELECT id, value FROM kept
-                   WHERE kind = ?1 AND (?2 = '' OR instr(id, ?2) = 1) ORDER BY rowid";
+                   WHERE kind = ?1 AND id >= ?2 AND id < ?2 || char(0x10FFFF) ORDER BY rowid";
         collect(&self.connection, sql, [kind.key(), prefix], |row| {
             Ok((row.get(0)?, row.get(1)?))
         })

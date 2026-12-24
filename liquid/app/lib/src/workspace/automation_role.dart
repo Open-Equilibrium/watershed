@@ -37,7 +37,7 @@ class AutomationRole(final WorkspaceState _state) extends ChangeNotifier {
       ('Read', table),
       for (final step in setup.steps)
         if (switch (step.kind) {
-              .set_ || .change || .assign => table,
+              .set_ || .change || .fill || .assign => table,
               .addRow => step.table,
               .createPage => step.row ? table : null,
               .notify => null,

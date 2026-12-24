@@ -33,6 +33,10 @@ impl BridgeResource {
         }
     }
 
+    pub(crate) fn all_of(kind: Kind) -> Self {
+        Self::new(kind, None, None, None)
+    }
+
     pub(crate) fn normalized(&self) -> Result<Self, String> {
         if self.kind == Kind::Source {
             return given(&self.block, "source").map(|source| Self::of_source(&source));
@@ -51,6 +55,8 @@ impl BridgeResource {
             | Kind::Apps
             | Kind::Automations
             | Kind::Starts
+            | Kind::Asks
+            | Kind::LocalModel
             | Kind::Roles
             | Kind::Proposals
             | Kind::Templates
@@ -76,6 +82,7 @@ impl BridgeResource {
             Changed::App(app) => (Kind::App, None, None, Some(app)),
             Changed::Automations => (Kind::Automations, None, None, None),
             Changed::Starts => (Kind::Starts, None, None, None),
+            Changed::Asks => (Kind::Asks, None, None, None),
             Changed::Roles => (Kind::Roles, None, None, None),
             Changed::Proposals => (Kind::Proposals, None, None, None),
             Changed::Templates => (Kind::Templates, None, None, None),

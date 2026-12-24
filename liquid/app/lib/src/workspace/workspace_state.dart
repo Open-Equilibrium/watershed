@@ -27,6 +27,7 @@ import 'agent_work.dart';
 import 'follow.dart';
 import 'kept_read.dart';
 import 'kept_tabs.dart';
+import 'local_model.dart';
 import 'lookup.dart';
 import 'page_views.dart';
 import 'pending_setup.dart';
@@ -517,6 +518,8 @@ class WorkspaceState(
   final starts = ValueNotifier<List<BridgeStart>>(const []);
 
   RowAgents? rowAgents;
+
+  late final localModel = LocalModelState(this);
 
   late final templates = WorkspaceTemplates(this);
 
@@ -1454,6 +1457,12 @@ class WorkspaceState(
     final automations = Reread(_readAutomations);
     _listen(const BridgeResource(kind: .automations), automations);
     _listen(const BridgeResource(kind: .starts), Reread(_readStarts));
+    unawaited(localModel.offers.read());
+    _listen(
+      const BridgeResource(kind: .localModel),
+      Reread(localModel.readModel),
+    );
+    _listen(const BridgeResource(kind: .asks), Reread(localModel.readAsks));
     _listen(const BridgeResource(kind: .roles), Reread(_readRoles));
     _listen(const BridgeResource(kind: .workspace), Reread(_readNamed));
     _listen(const BridgeResource(kind: .reviews), Reread(_readReviews));
@@ -1857,6 +1866,7 @@ class WorkspaceState(
 
   Future<void> drain() async {
     _quitting = true;
+    final model = localModel.close();
     for (final finish in [...finishing]) {
       finish();
     }
@@ -1866,6 +1876,7 @@ class WorkspaceState(
       last = _applied;
       await last;
     } while (!identical(last, _applied) || _tracked.isNotEmpty);
+    await model;
   }
 
   Future<void> dispose() async {
@@ -1881,6 +1892,7 @@ class WorkspaceState(
     templates.dispose();
     automations.dispose();
     starts.dispose();
+    localModel.dispose();
     roles.dispose();
     agentRoles.dispose();
     apps.dispose();

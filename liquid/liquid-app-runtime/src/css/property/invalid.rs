@@ -55,7 +55,7 @@ const UNBUILT_WORDS: &[(&str, &str)] = &[
     ("text-decoration-line", "grammar-error spelling-error"),
     ("white-space-collapse", "break-spaces"),
     ("word-break", "auto-phrase"),
-    ("line-break", "anywhere loose"),
+    ("line-break", "loose"),
     ("visibility", "collapse"),
     (
         "pointer-events",

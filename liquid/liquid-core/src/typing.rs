@@ -1,3 +1,4 @@
+use std::collections::HashSet;
 use std::time::{Duration, Instant};
 
 use automerge::transaction::Transactable;
@@ -44,6 +45,8 @@ pub(crate) struct Held {
     stands: Option<Stands>,
     tried: Instant,
     told: bool,
+    refused: bool,
+    put_off: HashSet<String>,
 }
 
 fn units(text: &str) -> usize {
@@ -434,6 +437,9 @@ impl<S: Store> Workspace<S> {
                 return Err(self.hold(error, held));
             }
         }
+        if held.is_some_and(|held| !held.put_off.is_empty()) {
+            self.ended.push(Changed::Asks);
+        }
         Ok(())
     }
 
@@ -450,7 +456,9 @@ impl<S: Store> Workspace<S> {
             why: error.clone(),
             stands,
             tried: Instant::now(),
-            told: earlier.is_some_and(|held| held.told),
+            told: earlier.as_ref().is_some_and(|held| held.told),
+            refused: false,
+            put_off: earlier.map(|held| held.put_off).unwrap_or_default(),
         });
         error
     }
@@ -466,7 +474,43 @@ impl<S: Store> Workspace<S> {
         self.held.is_some() && open.is_none_or(|open| open.page == *page)
     }
 
+    pub(crate) fn puts_off(&self, work: &str) -> bool {
+        self.held
+            .as_ref()
+            .is_some_and(|held| held.put_off.contains(work))
+    }
+
+    pub(crate) fn unless_refused<T>(
+        &mut self,
+        work: &str,
+        act: impl FnOnce(&mut Self) -> Result<T, Error>,
+    ) -> Result<Option<T>, Error> {
+        if let Some(held) = &mut self.held {
+            held.refused = false;
+        }
+        let done = act(self);
+        match &mut self.held {
+            Some(held) if done.is_err() && held.refused => {
+                held.put_off.insert(work.to_owned());
+                Ok(None)
+            }
+            _ => done.map(Some),
+        }
+    }
+
     pub(crate) fn refused_by_draft<'a>(
+        &mut self,
+        operation: &Operation,
+        documents: impl Iterator<Item = &'a Document>,
+    ) -> Option<Error> {
+        let why = self.touches_draft(operation, documents)?;
+        if let Some(held) = &mut self.held {
+            held.refused = true;
+        }
+        Some(why)
+    }
+
+    fn touches_draft<'a>(
         &mut self,
         operation: &Operation,
         mut documents: impl Iterator<Item = &'a Document>,
@@ -541,7 +585,7 @@ impl<S: Store> Workspace<S> {
                 typing.last
             },
         };
-        match self.commit_stamped(turn, Some(stamp)) {
+        match self.commit_with(turn, Some(stamp), |_| Ok(())) {
             Ok(applied) => {
                 let told = Changed::Block(typing.page.clone(), typing.block.clone());
                 let mut changed = applied.changed;
@@ -568,7 +612,7 @@ impl<S: Store> Workspace<S> {
         }
         let recovered =
             self.write_recovered(&typing.page, &text)
-                .and_then(|(mutation, written)| {
+                .and_then(|(mutation, mut written)| {
                     let Some(Created::Page(page)) = &written.created else {
                         return Err(Error::NotFound);
                     };
@@ -588,7 +632,8 @@ impl<S: Store> Workspace<S> {
                         approver: None,
                         quiet: false,
                     };
-                    self.record(action, &written.touched, Vec::new(), index)?;
+                    let changed = &mut written.changed;
+                    self.record(action, &written.touched, Vec::new(), index, changed)?;
                     Ok(written.changed)
                 });
         match recovered {

@@ -52,6 +52,7 @@ fn setup(table: &BlockId, button: &FieldId, name: &str) -> Box<AutomationSetup> 
             }
             .into(),
         ],
+        outside: false,
     })
 }
 
