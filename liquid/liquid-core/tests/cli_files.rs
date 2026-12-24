@@ -1,0 +1,240 @@
+#![allow(clippy::unwrap_used)]
+
+mod common;
+
+use common::*;
+use liquid_channel::Failure;
+use liquid_core::{
+    Actor, AgentProfileId, BlockId, Cell, FieldKind, Grant, ImportedFile, Mutation, TableImport,
+    Target, Template,
+};
+use serde_json::{Value, json};
+
+struct Desk {
+    w: Workspace,
+    agent: Actor,
+    costs: BlockId,
+}
+
+fn desk() -> Desk {
+    let (mut w, area, _) = private_page("Office");
+    let costs = table_in_area(&mut w, &area, "Costs");
+    let name = w.database(&costs).unwrap().unwrap().fields[0].id.clone();
+    let amount = field(&mut w, &costs, "Amount", FieldKind::Number);
+    for (text, number) in [("Rent", 950.0), ("Power", 96.0)] {
+        let row = row(&mut w, &costs);
+        set_cell(&mut w, &costs, &row, &name, Cell::Text(text.into()));
+        set_cell(&mut w, &costs, &row, &amount, Cell::Number(number));
+    }
+    let agent = scribe(&mut w, Template::CanEdit);
+    Desk { w, agent, costs }
+}
+
+impl Desk {
+    fn import(&mut self, files: &[(&str, &str)], args: Value) -> Result<Value, Failure> {
+        let files = files.iter().map(|(name, text)| ImportedFile {
+            name: (*name).into(),
+            bytes: text.as_bytes().to_vec(),
+        });
+        let mut import = TableImport::of(files.collect()).unwrap();
+        (self.w).agent_import(&self.agent, &args, &mut import, &mut Vec::new())
+    }
+
+    fn rows(&mut self, table: &str) -> Vec<Value> {
+        let args = json!({"table": table});
+        let (listed, _) = self.w.cli(owner(), "table rows", args).unwrap();
+        let rows = listed["rows"].as_array().unwrap().iter();
+        rows.map(|row| row["cells"].clone()).collect()
+    }
+
+    fn actions(&mut self) -> usize {
+        self.w.history(None, 100).unwrap().len()
+    }
+
+    fn name(&mut self) -> String {
+        let database = self.w.database(&self.costs).unwrap().unwrap();
+        database.fields[0].name.clone()
+    }
+
+    fn narrow(&mut self, grants: &[&BlockId], allows: liquid_core::Allows) {
+        let grants = grants.iter().map(|table| Grant {
+            target: Target::Table((*table).clone()),
+            allows,
+        });
+        let role = role(&mut self.w, grants.collect(), Vec::new());
+        allow_role(&mut self.w, role);
+        let profile = AgentProfileId::new("scribe");
+        let agent = self
+            .w
+            .agent_actor("desk", "t", Some(&profile), &mut Vec::new());
+        self.agent = agent.unwrap();
+    }
+}
+
+#[test]
+fn a_dry_run_tells_an_agent_what_an_import_changes_and_writes_nothing() {
+    let mut desk = desk();
+    let name = desk.name();
+    let may = format!("{name};Amount;Note\nRent;1.240,50;up\nPower;96;\nWater;30;new\n");
+    let files = [("may.csv", may.as_str())];
+    let before = (desk.actions(), desk.rows("Costs"));
+    let dry = json!({"into": "Costs", "decimal-comma": true, "dry-run": true});
+    let told = desk.import(&files, dry).unwrap();
+    let file = &told["files"][0];
+    assert_eq!(
+        (&file["added"], &file["changed"], &file["same"]),
+        (&json!(1), &json!(1), &json!(1)),
+    );
+    assert_eq!(file["changes"][0]["row"], "Rent");
+    assert_eq!(
+        file["changes"][0]["cells"]["Amount"],
+        json!(["950", "1.240,5"])
+    );
+    assert_eq!(file["columns"][2]["to"], "a new field");
+    assert_eq!(told["dry_run"], true);
+    assert_eq!((desk.actions(), desk.rows("Costs")), before);
+
+    let done = json!({"into": "Costs", "decimal-comma": true, "leave-out": ["Note"]});
+    let told = desk.import(&files, done).unwrap();
+    assert!(told["action"].is_string());
+    assert_eq!(told["files"][0]["columns"][2]["to"], "left out");
+    assert_eq!(told["tables"][0]["added"], 1);
+    assert_eq!(told["tables"][0]["changed"], 1);
+    assert_eq!(desk.actions(), before.0 + 1, "one change");
+    let rows = desk.rows("Costs");
+    assert_eq!(rows.len(), 3);
+    assert_eq!(rows[0]["Amount"], 1240.5);
+    assert_eq!(rows[1], before.1[1]);
+    assert_eq!(rows[2], json!({name: "Water", "Amount": 30.0}));
+}
+
+#[test]
+fn an_agent_imports_files_as_new_tables_that_link_each_other() {
+    let mut desk = desk();
+    let files = [
+        (
+            "Customers.csv",
+            "Name,City\nNorth Ltd,Graz\nSouth Ltd,Linz\n",
+        ),
+        (
+            "Invoices.csv",
+            "No.,Customer\nINV-1,North Ltd\nINV-2,South Ltd\n",
+        ),
+    ];
+    let told = desk.import(&files, json!({})).unwrap();
+    assert_eq!(told["tables"][1]["name"], "Invoices");
+    assert_eq!(told["files"][1]["columns"][1]["links_to"], "Customers");
+    assert_eq!(desk.rows("Invoices")[0]["Customer"][0]["name"], "North Ltd");
+}
+
+#[test]
+fn an_import_an_agent_words_wrongly_is_refused_and_writes_nothing() {
+    let mut desk = desk();
+    let name = desk.name();
+    let text = format!("{name},Amount\nRent,1\n");
+    let one = [("a.csv", text.as_str())];
+    let two = [one[0], one[0]];
+    let long: String = (0..=20_000).map(|at| format!("{at}\n")).collect();
+    let long = [("log.csv", long.as_str())];
+    let before = desk.actions();
+    type Files<'a> = &'a [(&'a str, &'a str)];
+    let cases: [(Files, Value, &str); 9] = [
+        (&one, json!({"into": "Nope"}), "not_found"),
+        (&one, json!({"into": "Costs", "under": "Office"}), "usage"),
+        (&one, json!({"same": "Amount"}), "usage"),
+        (&one, json!({"add-all": true}), "usage"),
+        (&two, json!({"into": "Costs"}), "usage"),
+        (
+            &one,
+            json!({"into": "Costs", "leave-out": ["Nope"]}),
+            "not_found",
+        ),
+        (
+            &one,
+            json!({"into": "Costs", "map": ["Amount=Nope"]}),
+            "not_found",
+        ),
+        (&one, json!({"map": ["Amount=Amount"]}), "usage"),
+        (&long, json!({"dry-run": true}), "limit"),
+    ];
+    for (files, args, code) in cases {
+        let failure = desk.import(files, args.clone()).unwrap_err();
+        assert_eq!(failure.code, code, "{args}: {}", failure.error);
+    }
+    assert_eq!(desk.actions(), before);
+}
+
+#[test]
+fn an_agent_neither_imports_nor_exports_what_its_role_does_not_let_it_read() {
+    let mut desk = desk();
+    let costs = desk.costs.clone();
+    let area = desk.w.areas().unwrap()[0].id.clone();
+    let salaries = table_in_area(&mut desk.w, &area, "Salaries");
+    let first = desk.w.database(&salaries).unwrap().unwrap().fields[0]
+        .id
+        .clone();
+    let secret = row(&mut desk.w, &salaries);
+    set_cell(
+        &mut desk.w,
+        &salaries,
+        &secret,
+        &first,
+        Cell::Text("Board".into()),
+    );
+    let paid = field(&mut desk.w, &costs, "Paid from", FieldKind::Link);
+    let link = Mutation::SetFieldLink {
+        block: costs.clone(),
+        field: paid.clone(),
+        table: Some(salaries.clone()),
+    };
+    apply(&mut desk.w, link).unwrap();
+    let owned = desk.w.rows(&costs, &all()).unwrap().rows[0].id.clone();
+    set_cell(
+        &mut desk.w,
+        &costs,
+        &owned,
+        &paid,
+        Cell::Links(vec![secret]),
+    );
+
+    let export = |desk: &mut Desk| {
+        let args = json!({"table": "Costs"});
+        desk.w.cli(desk.agent.clone(), "table export", args)
+    };
+    let (whole, _) = export(&mut desk).unwrap();
+    assert!(whole["text"].as_str().unwrap().contains("Board"));
+    assert_eq!(whole["rows"], 2);
+
+    desk.narrow(&[&costs], EDIT);
+    let (told, _) = export(&mut desk).unwrap();
+    assert_eq!(told["hidden"], json!(["Paid from"]));
+    let text = told["text"].as_str().unwrap();
+    assert!(text.contains("Rent") && !text.contains("Board") && !text.contains("Paid"));
+
+    let name = desk.name();
+    let file = format!("{name},Paid from\nRent,Nobody\n");
+    let files = [("a.csv", file.as_str())];
+    for dry in [true, false] {
+        let args = json!({"into": "Costs", "dry-run": dry});
+        let failure = desk.import(&files, args).unwrap_err();
+        assert_eq!(failure.code, "denied");
+    }
+    let args = json!({"into": "Salaries", "dry-run": true});
+    assert_eq!(desk.import(&files, args).unwrap_err().code, "not_found");
+
+    desk.narrow(&[&costs], READ);
+    let file = format!("{name},Amount\nRent,1\n");
+    let files = [("a.csv", file.as_str())];
+    let failure = desk.import(&files, json!({"into": "Costs"})).unwrap_err();
+    assert_eq!(failure.code, "denied");
+
+    desk.narrow(&[&costs], SUGGEST);
+    let told = desk.import(&files, json!({"into": "Costs"})).unwrap();
+    assert!(told["proposal"].is_string());
+    assert_eq!(desk.rows("Costs")[0]["Amount"], 950.0);
+    let long: String = (0..9_000).map(|at| format!("Item {at},{at}\n")).collect();
+    let long = format!("{name},Amount\n{long}");
+    let refused = desk.import(&[("long.csv", &long)], json!({"into": "Costs"}));
+    assert_eq!(refused.unwrap_err().code, "limit");
+    assert_eq!(desk.w.proposals().unwrap().len(), 1);
+}

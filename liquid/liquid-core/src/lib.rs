@@ -41,6 +41,7 @@ mod chart_sum;
 mod cli;
 mod cli_chart;
 mod cli_comment;
+mod cli_files;
 mod cli_move;
 mod cli_page;
 mod cli_search;

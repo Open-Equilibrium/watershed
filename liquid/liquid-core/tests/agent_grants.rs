@@ -131,7 +131,7 @@ fn cli_dispatches_listed_commands_except_those_of_the_channel_and_excludes_histo
     let mut unknown =
         |name| call(&mut w, name, json!({})).is_err_and(|e| e.code == "unknown_command");
     for command in COMMANDS {
-        if !["page import", "app render"].contains(&command.name) {
+        if !["page import", "table import", "app render"].contains(&command.name) {
             assert!(!unknown(command.name), "{}", command.name);
         }
     }
