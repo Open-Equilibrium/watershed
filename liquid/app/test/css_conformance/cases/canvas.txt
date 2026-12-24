@@ -207,7 +207,7 @@ c.imageSmoothingEnabled = false;
 c.drawImage(off, 8, 8, 96, 64);
 pen.clearRect(0, 0, 3, 3); pen.globalAlpha = 0.5; pen.fillStyle = "#2a2"; pen.fillRect(3, 3, 6, 5);
 c.drawImage(off, 128, 8, 96, 64);
-c.save(); c.translate(56, 116); c.rotate(Math.PI / 6); c.globalAlpha = 0.5; c.drawImage(off, -36, -24, 72, 48); c.restore();
+c.save(); c.translate(56, 116); c.rotate(0.5); c.globalAlpha = 0.5; c.drawImage(off, -36, -24, 72, 48); c.restore();
 const tile = document.createElement("canvas");
 tile.width = tile.height = 16;
 const dots = tile.getContext("2d");
