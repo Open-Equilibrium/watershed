@@ -15,7 +15,7 @@ awk -v file="$bundle.tar.gz" '$2 == file && NF == 2' SHA256SUMS | shasum -a 256 
 
 On Windows 11 x86_64 compare `Get-FileHash` for `meta-harness-<version>-win32-x64.zip` with its entry before unpacking. Run `bin\meta.exe install` from the extracted folder.
 
-Installation adds `meta`, [pinned T3](t3.lock) and a user login service without administrator rights. Default prefix is `~/.local/meta-harness` or `%LOCALAPPDATA%\Programs\Meta-Harness` on Windows. Use `--prefix` to override, `--no-service` to skip startup and `meta service install` to enable it later. Reinstall with the same prefix to upgrade and restart. `meta uninstall` keeps data, including `service.log`, in `META_HARNESS_HOME` (default `~/.meta-harness`).
+Installation adds `meta`, `liq`, [pinned T3](t3.lock) and a user login service without administrator rights. Default prefix is `~/.local/meta-harness` or `%LOCALAPPDATA%\Programs\Meta-Harness` on Windows. Use `--prefix` to override, `--no-service` to skip startup and `meta service install` to enable it later. Reinstall with the same prefix to upgrade and restart; `versions/` keeps the version before. `meta uninstall` keeps data, including `service.log`, in `META_HARNESS_HOME` (default `~/.meta-harness`).
 
 ## Run from the repository
 
@@ -26,7 +26,7 @@ t3="$(node scripts/install-t3.mjs "$PWD/target/t3")" &&
   META_HARNESS_T3="$t3" cargo run -p meta-harness-cli -- serve
 ```
 
-Use [isolated tests](../TESTING.md#development-toolchain) with `-p meta-harness-core --test t3_contract` for the scripted ACP contract. Build release binaries separately with `cargo build --release --locked -p meta-harness-cli -p liquid-cli` to avoid linking Liquid's SQLCipher and OpenSSL. [Packaging](../scripts/package-meta-harness.mjs) takes `meta`, `liq` and the installed T3 folder.
+Use [isolated tests](../TESTING.md#development-toolchain) with `-p meta-harness-core --test t3_contract` for the scripted ACP contract. Build release binaries separately with `cargo build --release --locked -p meta-harness-cli -p meta-harness-launcher -p liquid-cli` to avoid linking Liquid's SQLCipher and OpenSSL. [Packaging](../scripts/package-meta-harness.mjs) takes `meta`, the launcher, `liq` and the installed T3 folder.
 
 ## Without Liquid
 
