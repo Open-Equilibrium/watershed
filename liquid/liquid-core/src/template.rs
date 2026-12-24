@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use automerge::AutoCommit;
 use serde::{Deserialize, Serialize};
 
-use crate::{AreaId, AutomationSetup, BlockId, Error, PageId, RoleId, RowId};
+use crate::{AreaId, AutomationId, AutomationSetup, BlockId, Error, PageId, RoleId, RowId};
 
 const ID: usize = 32;
 
@@ -76,6 +76,16 @@ pub(crate) struct Definition {
     pub(crate) outside: BTreeSet<String>,
     pub(crate) renamed: Vec<Renamed>,
     pub(crate) sources: BTreeSet<String>,
+    pub(crate) stays: Staying,
+}
+
+#[derive(Default)]
+pub(crate) struct Staying {
+    pub(crate) names: Names,
+    pub(crate) pages: Vec<PageId>,
+    pub(crate) tables: Vec<BlockId>,
+    pub(crate) apps: Vec<BlockId>,
+    pub(crate) automations: Vec<(AutomationId, Option<AutomationSetup>)>,
 }
 
 pub(crate) struct PagePart {
@@ -126,6 +136,10 @@ impl Names {
         self.fresh.insert(name.to_owned(), id.to_owned());
     }
 
+    pub(crate) fn keep(&mut self, name: &str) {
+        self.set(name, name);
+    }
+
     pub(crate) fn block(&mut self, name: &BlockId) -> Result<(), Error> {
         if !self.fresh.contains_key(name.as_str()) {
             self.set(name.as_str(), BlockId::new()?.as_str());
@@ -135,6 +149,10 @@ impl Names {
 
     pub(crate) fn knows(&self, name: &str) -> bool {
         self.fresh.contains_key(name)
+    }
+
+    pub(crate) fn renames(&self, name: &str) -> bool {
+        self.fresh.get(name).is_some_and(|id| id != name)
     }
 
     pub(crate) fn without_rows(&mut self, table: &BlockId) {
@@ -213,8 +231,8 @@ impl Names {
         }
     }
 
-    pub(crate) fn outside(self) -> BTreeSet<String> {
-        self.outside.into_inner()
+    pub(crate) fn outside(&self) -> BTreeSet<String> {
+        self.outside.take()
     }
 }
 
