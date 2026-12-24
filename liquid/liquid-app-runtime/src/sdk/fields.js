@@ -167,9 +167,24 @@ function flagsOf(node, fault, off, holds, groups) {
   return flags;
 }
 
-function choicesOf({ type, props }) {
+function listOf({ type, props }) {
   if (type !== "input" || !given(props.list)) return undefined;
-  const list = view.order.find((other) => other.type === "datalist" && other.props.id === props.list);
+  return view.order.find((other) => other.type === "datalist" && other.props.id === props.list);
+}
+
+function marksOf(node) {
+  if (!listOf(node)) return [];
+  const rules = steps(node.props);
+  const marks = choicesOf(node).map(([value]) => amount("range", value))
+    .filter((value) => value >= rules.least && value <= rules.most && fits(value, rules))
+    .map((value) => rules.most > rules.least ? (value - rules.least) / (rules.most - rules.least) : 0);
+  return [part("-liquid-marks", [], { marks })];
+}
+
+function choicesOf(node) {
+  const { type, props } = node;
+  if (type !== "input" || !given(props.list)) return undefined;
+  const list = listOf(node);
   return view.order.filter((node) => list && node.type === "option" && node.props.disabled !== true && inside(node, list))
     .slice(0, CHOICES).map((option) => [optionValue(option), `${option.props.label ?? said(option.out).trim()}`]);
 }
