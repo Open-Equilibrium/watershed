@@ -89,7 +89,8 @@ void main() {
   test('typing the disk could not take is told once', () async {
     final (core, state, _) = await startedPage();
     final sent = <(NoticeLevel, String)>[];
-    state.notify = (level, text, {undo, open}) => sent.add((level, text));
+    state.notify = (level, text, {undo, open, openLabel}) =>
+        sent.add((level, text));
     core.unsaved = 'the disk is full';
     await state.renameWorkspace('Home');
     await pumpEventQueue();
