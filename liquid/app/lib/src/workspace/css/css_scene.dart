@@ -9,6 +9,7 @@ import 'css_adopt.dart';
 import 'css_box.dart';
 import 'css_kinds.dart';
 import 'css_content.dart';
+import 'css_crossed.dart';
 import 'css_geometry.dart';
 import 'css_hit.dart';
 import 'css_ink.dart';
@@ -22,6 +23,7 @@ import 'css_snap.dart';
 import 'css_stacking.dart';
 import 'css_style.dart';
 import 'css_svg.dart';
+import 'css_svg_shape.dart';
 import 'css_timeline.dart';
 import 'css_tree.dart';
 import 'css_value.dart';
@@ -53,6 +55,8 @@ final class Scene(final AppInk ink) extends ChangeNotifier {
   final snapped = <Object, Snap>{};
   bool Function(Box box)? drifting;
   final _interned = <String, CssStyle>{};
+  final _styles = Expando<CssStyle>();
+  final kept = KeptBoxes();
   final _drawings = <String, Drawing>{};
 
   bool get heavy => root?.heavy ?? false;
@@ -79,10 +83,18 @@ final class Scene(final AppInk ink) extends ChangeNotifier {
     scale = number(css['scale'], 1);
     if (_interned.length > 4000) _interned.clear();
     final old = root;
-    final next = boxesOf(tree, [
+    final styles = [
       for (final style in (css['styles']! as List).cast<Json>())
-        _interned[jsonEncode(style)] ??= CssStyle(style),
-    ]);
+        _styles[style] ??= _interned[jsonEncode(style)] ??= CssStyle(style),
+    ];
+    kept.reused.clear();
+    var next = boxesOf(tree, styles, kept);
+    var anew = old != null && !pairs(old, next, kept.reused);
+    if (anew) {
+      kept.fresh = true;
+      next = boxesOf(tree, styles, kept);
+      kept.fresh = false;
+    }
     ink.drawings = {
       for (final MapEntry(key: name, value: picture)
           in ((css['pictures'] as Json?) ?? const {}).entries)
@@ -100,8 +112,18 @@ final class Scene(final AppInk ink) extends ChangeNotifier {
     containers = [];
     drawings = [];
     _follows = false;
-    for (final box in next.all) {
+    final all = next.all;
+    kept.hold(all);
+    for (final box in all) {
+      final before = box.style;
       _move(box);
+      anew |=
+          !identical(before, box.style) &&
+          (!same(before.layout, box.style.layout) ||
+              !same(before.words, box.style.words)) &&
+          ((box.layout ?? box.anchor) != null ||
+              _linesOf(box).any((line) => line.lines != null));
+      if (box.shape && !outlinedShapes.contains(box.tag)) box.shapeCache = null;
       if (box.canvas != null) canvases.add(box);
       if (box.isField) widgetBoxes.add(box);
       if (box.contains) containers.add(box);
@@ -111,10 +133,13 @@ final class Scene(final AppInk ink) extends ChangeNotifier {
           box.base.list('background-attachment').contains('fixed');
     }
     arrange(next);
-    if (old == null || _layout == null || !keepLayout(old, next)) {
+    if (anew) {
+      _unlaid();
+    } else if (old == null || _layout == null || !keepLayout(old, next)) {
       _layout = null;
       relayout = true;
     }
+    if (measure.view != view * scale) relayout = true;
     notifyListeners();
   }
 
@@ -175,7 +200,7 @@ final class Scene(final AppInk ink) extends ChangeNotifier {
     if (style.list('animation-timeline').any((held) => held is List)) {
       _followers.add(box);
     }
-    box.style = motion.sample(style, now, still: still, along: _along(box));
+    box.style = motion.sample(style, now, still: still);
   }
 
   final _followers = <Box>[];
@@ -190,6 +215,13 @@ final class Scene(final AppInk ink) extends ChangeNotifier {
   void step(double time) {
     now = time;
     _sample(movers);
+    for (final box in movers) {
+      final due = box.motion!.happened.toList();
+      box.motion!.happened.clear();
+      for (final moment in due) {
+        happened?.call(box, moment);
+      }
+    }
     notifyListeners();
   }
 
@@ -224,7 +256,7 @@ final class Scene(final AppInk ink) extends ChangeNotifier {
       }
       if (deep && !box.shape && !same(before.layout, next.layout)) {
         if (box.flat) {
-          _unword(box.anchor!);
+          _linesOf(box).forEach(_unword);
         } else {
           box.layout?.restyle(box);
           _unsettle(box);
@@ -234,13 +266,6 @@ final class Scene(final AppInk ink) extends ChangeNotifier {
       if (deep && !box.shape && !same(before.words, next.words)) _reword(box);
     }
     if (arranged) arrange(root!);
-    for (final box in movers) {
-      final due = box.motion!.happened.toList();
-      box.motion!.happened.clear();
-      for (final moment in due) {
-        happened?.call(box, moment);
-      }
-    }
   }
 
   bool _lent(Box shape) {
@@ -258,12 +283,12 @@ final class Scene(final AppInk ink) extends ChangeNotifier {
   }
 
   void _unsettle(Box box) {
-    var line = box.layout?.root.anchor;
-    while (line != null) {
+    for (var root = box.layout?.root; root != null;) {
+      final line = root.anchor ?? _linesOf(root).firstOrNull;
       line
-        ..flow = null
+        ?..flow = null
         ..layout?.dirty(line);
-      line = line.layout?.root.anchor;
+      root = line?.layout?.root;
     }
   }
 
@@ -271,9 +296,18 @@ final class Scene(final AppInk ink) extends ChangeNotifier {
     for (final child in box.children) {
       if (child.isText) _unword(child);
     }
-    if (box.anchor case final line? when box.node < 0 && line.isText) {
-      _unword(line);
+    if (box.node < 0) _linesOf(box).forEach(_unword);
+  }
+
+  static List<Box> _linesOf(Box inline) {
+    var around = inline.parent;
+    while (around != null && around.flat) {
+      around = around.parent;
     }
+    return [
+      for (final part in around?.children ?? const <Box>[])
+        if (part.pieces?.any((piece) => piece.host == inline) ?? false) part,
+    ];
   }
 
   void _unword(Box line) {
@@ -285,29 +319,30 @@ final class Scene(final AppInk ink) extends ChangeNotifier {
 
   void forget() {
     measure.shaper.clear();
+    _unlaid();
+    notifyListeners();
+  }
+
+  void _unlaid() {
     for (final box in root?.all ?? const <Box>[]) {
       box
         ..flow = null
+        ..basis = null
         ..lines = null
         ..layout = null
         ..record = null;
     }
     _layout = null;
     relayout = true;
-    notifyListeners();
   }
 
   void painted() => notifyListeners();
 
   Size layout(double width) {
-    final top = root!;
-    measure.view = view * scale;
-    _lay(top, width);
-    if (_followers.isNotEmpty) {
-      _sample(_followers);
-      if (relayout) _lay(top, width);
-    }
-    for (final box in top.all) {
+    _place(width);
+    if (_followers.isNotEmpty) _sample(_followers);
+    if (relayout) _place(width);
+    for (final box in root!.all) {
       if (box.base.snaps != null) _snap(box);
       box
         ..reach = null
@@ -316,7 +351,12 @@ final class Scene(final AppInk ink) extends ChangeNotifier {
     return Size(width, tall);
   }
 
-  void _lay(Box top, double width) {
+  void _place(double width) {
+    final top = root!;
+    if (measure.view != view * scale) {
+      measure.view = view * scale;
+      if (top.all.any((box) => box.crosses)) _unlaid();
+    }
     final size = (_layout ??= BoxLayout(
       top,
       measure,

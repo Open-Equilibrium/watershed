@@ -14,8 +14,31 @@ import 'css_svg_shape.dart';
 import 'css_table.dart';
 import 'css_value.dart';
 
-Box boxesOf(Json tree, List<CssStyle> styles) {
-  final builder = _Builder(styles);
+final class KeptBoxes() {
+  var _of = Map<Json, Box>.identity();
+  final reused = Set<Box>.identity();
+  var fresh = false;
+
+  Box? _take(Json node, int number, bool standing) {
+    final box = fresh ? null : _of[node];
+    if (box == null || box.number != number) return null;
+    if (box.source!.standing != standing) return null;
+    reused.add(box);
+    return box..leave();
+  }
+
+  Iterable<Box> get boxes => _of.values;
+
+  void hold(Iterable<Box> boxes) {
+    _of = .identity();
+    for (final box in boxes) {
+      if (box.source case (:final node, standing: _)) _of[node] = box;
+    }
+  }
+}
+
+Box boxesOf(Json tree, List<CssStyle> styles, [KeptBoxes? kept]) {
+  final builder = _Builder(styles, kept);
   final root = builder._element(tree);
   builder._top.settle(root);
   return root;
@@ -23,7 +46,8 @@ Box boxesOf(Json tree, List<CssStyle> styles) {
 
 const _mostCount = 0x7fffffff;
 
-final class _Builder(final List<CssStyle> styles) implements BoxMaker {
+final class _Builder(final List<CssStyle> styles, final KeptBoxes? _kept)
+    implements BoxMaker {
   late final _tables = TableMaker(this);
   final _top = TopLayer();
   var _standing = false;
@@ -78,6 +102,17 @@ final class _Builder(final List<CssStyle> styles) implements BoxMaker {
       node['f'] is int ? styles[node['f']! as int] : null;
 
   Box _element(Json node, [int number = 1]) {
+    final known = _kept?._take(node, number, _standing);
+    if (known != null) return known;
+    final lifted = _top.length;
+    final box = _built(node, number);
+    if (_kept != null && lifted == _top.length) {
+      box.source = (node: node, standing: _standing);
+    }
+    return box;
+  }
+
+  Box _built(Json node, int number) {
     final box = bare(node)..number = number;
     final tag = box.tag;
     if (node['ph'] case final int hint) box.placeholder = styles[hint];
@@ -109,7 +144,10 @@ final class _Builder(final List<CssStyle> styles) implements BoxMaker {
     if (isTable(box.base)) {
       _tables.make(box, children);
     } else if (box.slides) {
+      final fresh = _kept?.fresh;
+      _kept?.fresh = true;
       _held(box.base.vertical, () => fill(box, children));
+      _kept?.fresh = fresh!;
       _thumb(box);
     } else if (box.base.vertical != _standing) {
       _cross(box, children);

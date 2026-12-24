@@ -123,6 +123,7 @@ typedef Milestone = ({String on, String name, double time});
 final class Motion() {
   final _transitions = <String, _Transition>{};
   final _started = <String, double>{};
+  final _shares = <String, double?>{};
   final _turns = <String, int>{};
   final happened = <Milestone>[];
   CssStyle? _shown;
@@ -225,6 +226,7 @@ final class Motion() {
     }
     final names = base.list('animation-name');
     _started.removeWhere((name, _) => !names.contains(name));
+    _shares.removeWhere((name, _) => !names.contains(name));
     _turns.removeWhere((name, _) => !names.contains(name));
     for (var index = 0; index < names.length; index++) {
       final name = '${names[index]}';
@@ -234,11 +236,14 @@ final class Motion() {
           _animate(base, index, 0, over, held: true);
           continue;
         case final List<Object?> timeline:
-          final share = along?.call(
-            timeline,
-            base.cycled('animation-range-start', index),
-            base.cycled('animation-range-end', index),
-          );
+          if (along != null) {
+            _shares[name] = along(
+              timeline,
+              base.cycled('animation-range-start', index),
+              base.cycled('animation-range-end', index),
+            );
+          }
+          final share = _shares[name];
           if (share != null) _scrolled(base, index, share, over);
           continue;
       }
