@@ -4,6 +4,7 @@ use automerge::legacy::{Key, ObjectId, OpId, OpType};
 use automerge::transaction::Transactable;
 use automerge::{AutoCommit, Change, ChangeHash, ObjId, Prop, ROOT, ReadDoc, ScalarValue};
 
+use crate::calculation::LINES;
 use crate::copies::{Copies, Heads, Held, Made, Open, Units, alike, fields, pair_copies, places};
 use crate::inverse_sequence::{Aligned, Rewrite, put};
 use crate::inverse_staying::{Others, Staying};
@@ -579,6 +580,9 @@ impl Inverse {
             if found.made && (placed(doc, document, &found.path) || concealed(doc, &found.path)) {
                 continue;
             }
+            if sets_removed_line(doc, found, &here) {
+                continue;
+            }
             for key in &found.keys {
                 if cell(&found.path, key).is_some_and(|cell| left.contains_key(&cell)) {
                     continue;
@@ -683,6 +687,12 @@ impl Inverse {
         }
         Ok(copies)
     }
+}
+
+fn sets_removed_line(doc: &AutoCommit, found: &Touched, here: &ObjId) -> bool {
+    let line = matches!(&found.path[..], [_, _, Step::Key(lines), _] if lines == LINES);
+    line && !found.keys.contains(model::DELETED)
+        && held(doc, here, model::DELETED, None) == Some(HIDDEN)
 }
 
 fn concealed(doc: &AutoCommit, path: &[Step]) -> bool {

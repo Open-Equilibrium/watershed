@@ -942,6 +942,14 @@ impl Model {
                 }
                 continue;
             }
+            let there = |held: &Option<Held>| held.as_ref().is_some_and(|held| !held.gone);
+            if matches!(key, Key::Line(..))
+                && there(before)
+                && there(after)
+                && state.get(key).is_some_and(|held| held.gone)
+            {
+                continue;
+            }
             let within = before.is_none() && holders.iter().any(|holder| made.contains(holder));
             let lost = |holder: &Key| made.contains(holder) && start[holder].gone;
             let hidden = within

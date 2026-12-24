@@ -1448,3 +1448,38 @@ fn a_value_shows_a_chart_that_was_taken_back_twice_and_returns() {
     let text = texts(&mut w, &plan).concat().concat();
     assert_eq!(text, "Sum 1");
 }
+
+#[test]
+fn reverting_a_change_to_a_removed_calculation_line_is_refused_and_leaves_no_step() {
+    let (mut w, _, page) = private_page("Trip");
+    let (block, id) = calculation(&mut w, &page);
+    let line = |label: &str| LineSetup {
+        label: label.into(),
+        formula: "1".into(),
+        style: LineStyle::Plain,
+    };
+    let set = Mutation::SetLine {
+        page: page.clone(),
+        block: block.clone(),
+        line: id.clone(),
+        setup: line("Rent"),
+    };
+    let set = apply(&mut w, set).unwrap().action;
+    let add = Mutation::AddLine {
+        page: page.clone(),
+        block: block.clone(),
+        after: Some(id.clone()),
+        line: line("Food"),
+    };
+    apply(&mut w, add).unwrap();
+    let remove = Mutation::RemoveLine {
+        page,
+        block,
+        line: id,
+    };
+    apply(&mut w, remove).unwrap();
+    let steps = w.history(None, usize::MAX).unwrap().len();
+    let refused = w.revert(&owner(), from_ref(&set)).map(|_| ());
+    assert_eq!(refused, Err(Error::NoChange));
+    assert_eq!(w.history(None, usize::MAX).unwrap().len(), steps);
+}
