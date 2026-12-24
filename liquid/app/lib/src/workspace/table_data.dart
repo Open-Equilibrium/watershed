@@ -208,6 +208,19 @@ class TableData(
     );
   }
 
+  Future<void> regroupUnseen(
+    BridgeRow row,
+    List<Regrouping> changes,
+    String onto,
+  ) async {
+    if (changes.isEmpty) return;
+    await regroup(row, changes);
+    views.state.inform(
+      'Moved to $onto',
+      undo: () => views.state.undo().ignore(),
+    );
+  }
+
   Future<void> move(
     BridgeRow row, {
     required BridgeRow? after,

@@ -8,16 +8,17 @@ const RULES = [
   [/^liquid\/app\/(test|integration_test|test_driver)\//, ["flutter"]],
   [/^liquid\/app\/macos\//, ["macos_app"]],
   [/^liquid\/app\//, ["flutter", "macos_app"]],
-  [/^liquid\/liquid-cli\/(?!skills\/)/, ["rust", "macos_app"]],
+  [/^liquid\/liquid-cli\/(?!skills\/)/, ["rust", "macos_app", "meta_harness"]],
+  [/^liquid\/liquid-(app-runtime|channel)\//, [...LIQUID, "meta_harness"]],
   [/^liquid\/liquid-[\w-]+\//, LIQUID],
-  [/^meta-harness\/meta-harness-cli\//, ["rust", "meta_harness"]],
+  [/^meta-harness\/meta-harness-(cli|launcher)\//, ["rust", "meta_harness"]],
   [/^(meta-harness\/meta-harness-core|shared\/visible-text)\//, [...LIQUID, "meta_harness"]],
   [/^meta-harness\/t3\.lock$/, [...LIQUID, "meta_harness", "installer"]],
   [/^(meta-harness\/install\.sh|scripts\/package[-_]meta[-_]harness\.(mjs|py)|tests\/test_meta_harness_install\.py)$/, ["installer"]],
   [/^(liquid\/viewers\.lock|tests\/(test_(macos_app_worker|office_viewer)\.py|office_worker\.mjs)|scripts\/(build-macos-app-worker\.sh|install-viewers\.mjs|check_release_bundle\.py))$/, ["macos_app"]],
-  [/^scripts\/(check|merge)-dart-coverage\.mjs$/, ["flutter"]],
+  [/^scripts\/(check-dart-coverage|merge-dart-coverage|css-reference)\.mjs$/, ["flutter"]],
   [/\.(md|html)$|^(docs|tests)\/|^\.github\/(?!workflows\/)/, []],
-  [/^scripts\/(code_comments\.py|mac_check\.py|design_tokens\.py|module_boundaries\.py|module_cycles\.txt|check-html-render\.mjs|check-decision-page\.mjs|list-tracked-files\.mjs|ci-runtime-summary\.mjs)$/, []],
+  [/^scripts\/(code_comments\.py|mac_check\.py|native_test_failures\.py|design_tokens\.py|module_boundaries\.py|module_cycles\.txt|check-html-render\.mjs|check-decision-page\.mjs|list-tracked-files\.mjs|ci-runtime-summary\.mjs)$/, []],
 ];
 
 function git(...args) {

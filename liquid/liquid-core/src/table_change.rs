@@ -6,8 +6,8 @@ use crate::store::Store;
 use crate::workspace::{Workspace, Written};
 use crate::workspace_table::table_changed;
 use crate::{
-    BlockId, Cell, Document, Error, FieldId, FieldKind, NumberFormat, OptionId, RowId, Used, chart,
-    database, values,
+    BlockId, Cell, Document, Error, FieldId, FieldKind, NumberFormat, OptionId, Permission, RowId,
+    Used, chart, database, values,
 };
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -119,7 +119,7 @@ impl<S: Store> Workspace<S> {
         let live: Vec<&FieldId> = database.fields.iter().map(|field| &field.id).collect();
         let (_, index) = self.table_index(table)?;
         let mut rows = search_rows(index, &live, None);
-        self.fill_rows(table, &mut rows)?;
+        self.fill_rows(&Permission::Owner, table, &mut rows)?;
         let texts = rows.into_iter().filter_map(|row| {
             let linked = row.links.iter().find(|(id, _)| id == field);
             let text = match linked {
@@ -203,9 +203,11 @@ impl<S: Store> Workspace<S> {
             }
         }
         for row in &change.removed {
+            let page = self.row_page(table, row)?;
             let (doc, index) = self.table_index(table)?;
             database::remove_row(doc, index, table, row)?;
-            self.leave_row_page(table, row, &mut written)?;
+            self.leave_row_page(&page, &mut written)?;
+            written.index.extend(self.uncommented(&page)?);
         }
         Ok(written)
     }

@@ -2,6 +2,7 @@ use automerge::AutoSerde;
 
 use super::{apply, created, new_page};
 use crate::template::{Copied, CopiedPart, Definition};
+use crate::template_brought::Becomes;
 use crate::template_read::Threads;
 use crate::workspace::Written;
 use crate::{
@@ -47,8 +48,9 @@ impl Desk {
             apps: Vec::new(),
         };
         let id = PageId::new().unwrap();
+        let becomes = Becomes::Template(None);
         self.w
-            .read_definition(&self.page.clone(), &with, threads, id)
+            .read_definition(&self.page.clone(), &with, threads, id, &becomes)
             .unwrap()
     }
 }

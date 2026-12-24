@@ -651,7 +651,7 @@ fn settled(
     mut write: impl FnMut(Option<Answers>) -> Pasted,
 ) -> (PasteReport, Answered) {
     let (asked, questions) = match write(None) {
-        Pasted::Written(report) => return (report, Vec::new()),
+        Pasted::Written(report) => return (*report, Vec::new()),
         Pasted::Asked {
             asked, questions, ..
         } => (asked, questions),
@@ -673,7 +673,7 @@ fn settled(
     let answered: Answered = answered.collect();
     let answers = answered.iter().map(|(_, answer)| answer.clone()).collect();
     match write(Some(Answers { asked, answers })) {
-        Pasted::Written(report) => (report, answered),
+        Pasted::Written(report) => (*report, answered),
         again => panic!("{again:?}"),
     }
 }

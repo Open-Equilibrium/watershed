@@ -4,11 +4,12 @@ use std::path::Path;
 
 use liquid_core::{
     Action, ActionId, AttachmentId, Commit, Document, Error, Found, IndexMatch, IndexWrite,
-    KeptKind, LOOSE_CHUNKS, MAX_DEVICE_VALUES, MAX_LOOSE_BYTES, PageId, SourceId, Store, Write,
-    check_kept, is_chunk_of,
+    KeptKind, LOOSE_CHUNKS, MAX_DEVICE_VALUES, MAX_LOOSE_BYTES, PageId, SourceId, Store, Unopened,
+    Write, check_kept, is_chunk_of,
 };
 use rusqlite::{
-    Connection, ErrorCode, OpenFlags, OptionalExtension, Params, params, types::FromSql,
+    Connection, ErrorCode, OpenFlags, OptionalExtension, Params, config::DbConfig, params,
+    types::FromSql,
 };
 
 mod records;
@@ -16,7 +17,7 @@ mod search;
 use records::{Changing, Records, index_documents, newest_first, pack_next, seq_of};
 use search::write_index;
 
-const VERSION: i64 = 7;
+const VERSION: i64 = 8;
 
 const MIGRATIONS: [&str; VERSION as usize] = [
     "CREATE TABLE chunks (seq INTEGER PRIMARY KEY, document TEXT NOT NULL, bytes BLOB NOT NULL);
@@ -34,6 +35,7 @@ const MIGRATIONS: [&str; VERSION as usize] = [
                                                 PRIMARY KEY (target, seq)) WITHOUT ROWID;
      CREATE INDEX IF NOT EXISTS action_targets_by_seq ON action_targets (seq);",
     records::SCHEMA,
+    "",
 ];
 
 const DEVICE: &str = "
@@ -64,10 +66,16 @@ fn failed(error: impl std::fmt::Display) -> Error {
     Error::Storage(error.to_string())
 }
 
+fn keep_log(db: &Connection, keep: bool) -> Result<(), Error> {
+    db.set_db_config(DbConfig::SQLITE_DBCONFIG_NO_CKPT_ON_CLOSE, keep)
+        .map(drop)
+        .map_err(failed)
+}
+
 fn open_error(error: rusqlite::Error) -> Error {
     match error.sqlite_error_code() {
-        Some(ErrorCode::DatabaseBusy) => failed("another Liquid session holds this replica"),
-        Some(ErrorCode::NotADatabase) => failed("wrong key, or not a Liquid database"),
+        Some(ErrorCode::DatabaseBusy) => Error::Unopened(Unopened::Held),
+        Some(ErrorCode::NotADatabase) => Error::Unopened(Unopened::WrongKey),
         _ => failed(error),
     }
 }
@@ -103,17 +111,22 @@ fn collect<T, C: FromIterator<T>>(
 impl Sqlite {
     pub fn open(path: &Path, key: &[u8; 32]) -> Result<Self, Error> {
         let mut connection = Connection::open(path).map_err(failed)?;
+        keep_log(&connection, true)?;
         keyed(&connection, key)?;
         let db = &connection;
         db.execute_batch("PRAGMA locking_mode = EXCLUSIVE;")
             .map_err(failed)?;
         let version: i64 = scalar(db, "PRAGMA user_version", []).map_err(open_error)?;
+        let migrations = MIGRATIONS
+            .get(version as usize..)
+            .ok_or(Error::Unopened(Unopened::Newer { version }))?;
         if version == 0 {
             db.execute_batch("PRAGMA auto_vacuum = INCREMENTAL")
                 .map_err(failed)?;
         }
         db.execute_batch("BEGIN EXCLUSIVE; COMMIT;")
             .map_err(open_error)?;
+        keep_log(db, false)?;
         let mode: String = scalar(db, "PRAGMA journal_mode = WAL", []).map_err(failed)?;
         if mode != "wal" {
             return Err(failed(format!("journal mode {mode}, not WAL")));
@@ -124,11 +137,6 @@ impl Sqlite {
              PRAGMA secure_delete = ON;",
         )
         .map_err(failed)?;
-        let migrations = MIGRATIONS.get(version as usize..).ok_or_else(|| {
-            failed(format!(
-                "schema version {version} is newer than this Liquid"
-            ))
-        })?;
         free_pages_in_steps(db).ok();
         let tx = connection.transaction().map_err(failed)?;
         for sql in migrations {
@@ -136,11 +144,11 @@ impl Sqlite {
         }
         search::drop_older(&tx)?;
         tx.execute_batch(DEVICE).map_err(failed)?;
-        if (1..5).contains(&version) {
-            rebuild(&tx, version <= 2)?;
-        }
         if (1..6).contains(&version) {
             target_known(&tx)?;
+        }
+        if (1..5).contains(&version) {
+            rebuild(&tx, version <= 2)?;
         }
         tx.pragma_update(None, "user_version", VERSION)
             .map_err(failed)?;
@@ -169,6 +177,13 @@ impl Sqlite {
             .execute_batch("PRAGMA synchronous = OFF;")
             .map_err(failed)?;
         Ok(self)
+    }
+
+    #[cfg(feature = "test-unsynced")]
+    pub fn saved_by_a_newer_liquid(self) -> Result<(), Error> {
+        self.connection
+            .pragma_update(None, "user_version", VERSION + 1)
+            .map_err(failed)
     }
 
     pub fn snapshot(source: &Path, key: &[u8; 32], target: &Path) -> Result<(), Error> {
@@ -368,14 +383,11 @@ fn index_targets(db: &Connection, seq: i64, action: &Action) -> Result<(), Error
 }
 
 fn review(db: &Connection, seq: i64, action: &Action, redact: &[Action]) -> Result<(), Error> {
-    for id in redact
-        .iter()
-        .map(|a| &a.id)
-        .chain(liquid_core::settled(action))
-    {
+    for id in liquid_core::settled(action, redact) {
         execute(db, "DELETE FROM reviews WHERE action = ?1", [id.as_str()])?;
     }
-    let reverting = liquid_core::reverting(action, |id| action_of(db, id))?;
+    let reverting =
+        liquid_core::reverting(action, |id| action_of(db, id), |ids| targeting(db, ids))?;
     for (id, hidden) in reverting {
         let update = "UPDATE reviews SET hidden = ?2 WHERE action = ?1";
         execute(db, update, params![id.as_str(), hidden])?;
@@ -385,6 +397,20 @@ fn review(db: &Connection, seq: i64, action: &Action, redact: &[Action]) -> Resu
         execute(db, add, params![seq, action.id.as_str()])?;
     }
     Ok(())
+}
+
+fn targeting(db: &Connection, ids: &[ActionId]) -> Result<Vec<Action>, Error> {
+    let sql = "WITH RECURSIVE found (seq) AS (
+                   SELECT seq FROM action_targets
+                   WHERE target IN (SELECT value FROM json_each(?1))
+                   UNION
+                   SELECT action_targets.seq FROM action_targets
+                   JOIN found ON found.seq = action_targets.target
+               )
+               SELECT seq FROM found ORDER BY seq DESC";
+    let named = listed(seqs_named(db, ids)?.into_iter());
+    let seqs: Vec<i64> = collect(db, sql, [named], |row| row.get(0))?;
+    actions_at(db, seqs.into_iter().map(Ok), usize::MAX, false)
 }
 
 fn action_of(db: &Connection, id: &ActionId) -> Result<Option<Action>, Error> {
@@ -616,6 +642,35 @@ impl Store for Sqlite {
         history_page(&self.connection, Some(documents), before, limit, false)
     }
 
+    fn newest_of(
+        &mut self,
+        documents: &[Document],
+        before: &ActionId,
+    ) -> Result<Vec<(Document, Action)>, Error> {
+        let db = &self.connection;
+        let end = seq_of(db, before)?.ok_or(Error::NotFound)?;
+        let mut changing = Vec::new();
+        for document in documents {
+            let mut seqs = Changing::newest_first(db, std::slice::from_ref(document), end, 1);
+            if let Some(newest) = seqs.next().transpose()? {
+                changing.push((newest, document, seqs));
+            }
+        }
+        changing.sort_unstable_by_key(|(newest, ..)| *newest);
+        let mut records = Records::of(db);
+        let mut found = Vec::new();
+        for (newest, document, older) in changing {
+            for seq in std::iter::once(Ok(newest)).chain(older) {
+                let record = records.at(seq?)?;
+                if let Some(action) = record.map_or(Ok(None), |record| read(&record, false))? {
+                    found.push((document.clone(), action));
+                    break;
+                }
+            }
+        }
+        Ok(found)
+    }
+
     fn action(&mut self, id: &ActionId) -> Result<Option<Action>, Error> {
         action_of(&self.connection, id)
     }
@@ -633,22 +688,7 @@ impl Store for Sqlite {
     }
 
     fn targeting(&mut self, ids: &[ActionId]) -> Result<Vec<Action>, Error> {
-        let sql = "WITH RECURSIVE found (seq) AS (
-                       SELECT seq FROM action_targets
-                       WHERE target IN (SELECT value FROM json_each(?1))
-                       UNION
-                       SELECT action_targets.seq FROM action_targets
-                       JOIN found ON found.seq = action_targets.target
-                   )
-                   SELECT seq FROM found ORDER BY seq DESC";
-        let named = listed(seqs_named(&self.connection, ids)?.into_iter());
-        let seqs: Vec<i64> = collect(&self.connection, sql, [named], |row| row.get(0))?;
-        actions_at(
-            &self.connection,
-            seqs.into_iter().map(Ok),
-            usize::MAX,
-            false,
-        )
+        targeting(&self.connection, ids)
     }
 
     fn review_ids(&mut self) -> Result<Vec<ActionId>, Error> {
@@ -847,9 +887,10 @@ impl Store for Sqlite {
         Ok(rows)
     }
 
-    fn text_entries(&mut self) -> Result<Vec<(String, Option<PageId>)>, Error> {
-        let sql = "SELECT id, page FROM search WHERE found = ?1";
-        collect(&self.connection, sql, [Found::Text.key()], |row| {
+    fn indexed_of(&mut self, found: Found) -> Result<Vec<(String, Option<PageId>)>, Error> {
+        let sql = "SELECT search_rows.id, search.page FROM search_rows
+                   JOIN search ON search.rowid = search_rows.row WHERE search_rows.found = ?1";
+        collect(&self.connection, sql, [found.key()], |row| {
             let page: Option<String> = row.get(1)?;
             Ok((row.get(0)?, page.as_deref().and_then(PageId::parse)))
         })

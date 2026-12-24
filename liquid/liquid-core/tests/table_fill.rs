@@ -79,7 +79,7 @@ impl Sheet {
             Filled {
                 continues,
                 written: Pasted::Written(report),
-            } => (continues, report),
+            } => (continues, *report),
             asked => panic!("{asked:?}"),
         }
     }

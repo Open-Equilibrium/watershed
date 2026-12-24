@@ -1,0 +1,528 @@
+=== direction
+.row { display: flex; width: 120px; }
+.a, .b, .c { width: 30px; height: 20px; }
+.v1 { flex-direction: row; }
+.v2 { flex-direction: row-reverse; }
+.v3 { flex-direction: column; }
+.v4 { flex-direction: column-reverse; }
+---
+<div className="page">
+  <div className="row v1"><div className="a" /><div className="b" /><div className="c" /></div>
+  <div className="row v2"><div className="a" /><div className="b" /><div className="c" /></div>
+  <div className="row v3"><div className="a" /><div className="b" /><div className="c" /></div>
+  <div className="row v4"><div className="a" /><div className="b" /><div className="c" /></div>
+</div>
+
+=== wrap
+.row { display: flex; width: 70px; }
+.a, .b, .c { width: 30px; height: 20px; }
+.v1 { flex-wrap: nowrap; }
+.v2 { flex-wrap: wrap; }
+.v3 { flex-wrap: wrap-reverse; }
+---
+<div className="page">
+  <div className="row v1"><div className="a" /><div className="b" /><div className="c" /></div>
+  <div className="row v2"><div className="a" /><div className="b" /><div className="c" /></div>
+  <div className="row v3"><div className="a" /><div className="b" /><div className="c" /></div>
+</div>
+
+=== flow
+.row { display: flex; width: 70px; height: 50px; }
+.a, .b, .c { width: 30px; height: 20px; }
+.v1 { flex-flow: column wrap; }
+.v2 { flex-flow: row-reverse; }
+.v3 { flex-flow: wrap; }
+---
+<div className="page">
+  <div className="row v1"><div className="a" /><div className="b" /><div className="c" /></div>
+  <div className="row v2"><div className="a" /><div className="b" /><div className="c" /></div>
+  <div className="row v3"><div className="a" /><div className="b" /><div className="c" /></div>
+</div>
+
+=== justify-content
+.row { display: flex; width: 160px; }
+.a, .b { width: 30px; height: 10px; }
+.v1 { justify-content: normal; }
+.v2 { justify-content: start; }
+.v3 { justify-content: end; }
+.v4 { justify-content: left; }
+.v5 { justify-content: right; }
+.v6 { justify-content: flex-start; }
+.v7 { justify-content: flex-end; }
+.v8 { justify-content: center; }
+.v9 { justify-content: stretch; }
+.v10 { justify-content: space-between; }
+.v11 { justify-content: space-around; }
+.v12 { justify-content: space-evenly; }
+---
+<div className="page">
+  <div className="row v1"><div className="a" /><div className="b" /></div>
+  <div className="row v2"><div className="a" /><div className="b" /></div>
+  <div className="row v3"><div className="a" /><div className="b" /></div>
+  <div className="row v4"><div className="a" /><div className="b" /></div>
+  <div className="row v5"><div className="a" /><div className="b" /></div>
+  <div className="row v6"><div className="a" /><div className="b" /></div>
+  <div className="row v7"><div className="a" /><div className="b" /></div>
+  <div className="row v8"><div className="a" /><div className="b" /></div>
+  <div className="row v9"><div className="a" /><div className="b" /></div>
+  <div className="row v10"><div className="a" /><div className="b" /></div>
+  <div className="row v11"><div className="a" /><div className="b" /></div>
+  <div className="row v12"><div className="a" /><div className="b" /></div>
+</div>
+
+=== justify-content-overflow
+.page { padding-left: 100px; }
+.row { display: flex; width: 50px; }
+.a, .b { flex: none; width: 40px; height: 10px; }
+.v1 { justify-content: start; }
+.v2 { justify-content: center; }
+.v3 { justify-content: flex-end; }
+.v4 { justify-content: space-between; }
+.v5 { justify-content: space-around; }
+---
+<div className="page">
+  <div className="row v1"><div className="a" /><div className="b" /></div>
+  <div className="row v2"><div className="a" /><div className="b" /></div>
+  <div className="row v3"><div className="a" /><div className="b" /></div>
+  <div className="row v4"><div className="a" /><div className="b" /></div>
+  <div className="row v5"><div className="a" /><div className="b" /></div>
+</div>
+
+=== align-content
+.row { display: flex; flex-wrap: wrap; width: 50px; height: 80px; }
+.a, .b { width: 40px; min-height: 10px; }
+.v1 { align-content: normal; }
+.v2 { align-content: start; }
+.v3 { align-content: end; }
+.v4 { align-content: flex-start; }
+.v5 { align-content: flex-end; }
+.v6 { align-content: center; }
+.v7 { align-content: stretch; }
+.v8 { align-content: space-between; }
+.v9 { align-content: space-around; }
+.v10 { align-content: space-evenly; }
+---
+<div className="page">
+  <div className="row v1"><div className="a" /><div className="b" /></div>
+  <div className="row v2"><div className="a" /><div className="b" /></div>
+  <div className="row v3"><div className="a" /><div className="b" /></div>
+  <div className="row v4"><div className="a" /><div className="b" /></div>
+  <div className="row v5"><div className="a" /><div className="b" /></div>
+  <div className="row v6"><div className="a" /><div className="b" /></div>
+  <div className="row v7"><div className="a" /><div className="b" /></div>
+  <div className="row v8"><div className="a" /><div className="b" /></div>
+  <div className="row v9"><div className="a" /><div className="b" /></div>
+  <div className="row v10"><div className="a" /><div className="b" /></div>
+</div>
+
+=== align-items
+.row { display: flex; height: 60px; }
+.a { font-size: 10px; }
+.b { font-size: 30px; }
+.v1 { align-items: normal; }
+.v2 { align-items: start; }
+.v3 { align-items: end; }
+.v4 { align-items: self-start; }
+.v5 { align-items: self-end; }
+.v6 { align-items: flex-start; }
+.v7 { align-items: flex-end; }
+.v8 { align-items: center; }
+.v9 { align-items: baseline; }
+.v10 { align-items: stretch; }
+---
+<div className="page">
+  <div className="row v1"><div className="a">x</div><div className="b">x</div><div className="c" /></div>
+  <div className="row v2"><div className="a">x</div><div className="b">x</div><div className="c" /></div>
+  <div className="row v3"><div className="a">x</div><div className="b">x</div><div className="c" /></div>
+  <div className="row v4"><div className="a">x</div><div className="b">x</div><div className="c" /></div>
+  <div className="row v5"><div className="a">x</div><div className="b">x</div><div className="c" /></div>
+  <div className="row v6"><div className="a">x</div><div className="b">x</div><div className="c" /></div>
+  <div className="row v7"><div className="a">x</div><div className="b">x</div><div className="c" /></div>
+  <div className="row v8"><div className="a">x</div><div className="b">x</div><div className="c" /></div>
+  <div className="row v9"><div className="a">x</div><div className="b">x</div><div className="c" /></div>
+  <div className="row v10"><div className="a">x</div><div className="b">x</div><div className="c" /></div>
+</div>
+
+=== align-self
+.row { display: flex; height: 60px; align-items: center; }
+.b { width: 10px; height: 10px; }
+.v1 > .s { align-self: auto; }
+.v2 > .s { align-self: normal; }
+.v3 > .s { align-self: start; }
+.v4 > .s { align-self: end; }
+.v5 > .s { align-self: self-start; }
+.v6 > .s { align-self: self-end; }
+.v7 > .s { align-self: flex-start; }
+.v8 > .s { align-self: flex-end; }
+.v9 > .s { align-self: center; }
+.v10 > .s { align-self: baseline; }
+.v11 > .s { align-self: stretch; }
+---
+<div className="page">
+  <div className="row v1"><div className="b" /><div className="s">x</div></div>
+  <div className="row v2"><div className="b" /><div className="s">x</div></div>
+  <div className="row v3"><div className="b" /><div className="s">x</div></div>
+  <div className="row v4"><div className="b" /><div className="s">x</div></div>
+  <div className="row v5"><div className="b" /><div className="s">x</div></div>
+  <div className="row v6"><div className="b" /><div className="s">x</div></div>
+  <div className="row v7"><div className="b" /><div className="s">x</div></div>
+  <div className="row v8"><div className="b" /><div className="s">x</div></div>
+  <div className="row v9"><div className="b" /><div className="s">x</div></div>
+  <div className="row v10"><div className="b" /><div className="s">x</div></div>
+  <div className="row v11"><div className="b" /><div className="s">x</div></div>
+</div>
+
+=== grow-shrink
+.row { display: flex; width: 300px; }
+.row > div { height: 10px; }
+.g1 { flex-grow: 1; }
+.g2 { flex-grow: 2; flex-basis: 50px; }
+.g0 { width: 60px; }
+.s1 { width: 200px; flex-shrink: 1; }
+.s3 { width: 200px; flex-shrink: 3; }
+.s0 { width: 100px; flex-shrink: 0; }
+---
+<div className="page">
+  <div className="row"><div className="g1" /><div className="g2" /><div className="g0" /></div>
+  <div className="row"><div className="s1" /><div className="s3" /></div>
+  <div className="row"><div className="s0" /><div className="s1" /><div className="s3" /></div>
+</div>
+
+=== flex-shorthand
+.row { display: flex; width: 300px; }
+.s, .b { height: 10px; }
+.b { flex: 1 1 100px; }
+.v1 > .s { flex: 1; }
+.v2 > .s { flex: none; }
+.v3 > .s { flex: auto; }
+.v4 > .s { flex: initial; }
+.v5 > .s { flex: 2 1 40px; }
+.v6 > .s { flex: 1 1 50%; }
+.v7 > .s { flex: 0 0 80px; }
+---
+<div className="page">
+  <div className="row v1"><div className="s">x</div><div className="b" /></div>
+  <div className="row v2"><div className="s">x</div><div className="b" /></div>
+  <div className="row v3"><div className="s">x</div><div className="b" /></div>
+  <div className="row v4"><div className="s">x</div><div className="b" /></div>
+  <div className="row v5"><div className="s">x</div><div className="b" /></div>
+  <div className="row v6"><div className="s">x</div><div className="b" /></div>
+  <div className="row v7"><div className="s">x</div><div className="b" /></div>
+</div>
+
+=== flex-basis
+.row { display: flex; width: 300px; }
+.s { width: 90px; height: 25px; }
+.v1 > .s { flex-basis: auto; }
+.v2 > .s { flex-basis: content; }
+.v3 > .s { flex-basis: min-content; }
+.v4 > .s { flex-basis: max-content; }
+.v5 > .s { flex-basis: 25%; }
+.v6 > .s { flex-basis: 70px; }
+---
+<div className="page">
+  <div className="row v1"><div className="s">x xx</div><div className="b">x</div></div>
+  <div className="row v2"><div className="s">x xx</div><div className="b">x</div></div>
+  <div className="row v3"><div className="s">x xx</div><div className="b">x</div></div>
+  <div className="row v4"><div className="s">x xx</div><div className="b">x</div></div>
+  <div className="row v5"><div className="s">x xx</div><div className="b">x</div></div>
+  <div className="row v6"><div className="s">x xx</div><div className="b">x</div></div>
+</div>
+
+=== gap
+.row { display: flex; flex-wrap: wrap; width: 110px; }
+.a, .b, .c { width: 30px; height: 10px; }
+.both { gap: 10px; }
+.two { gap: 5px 15px; }
+.row1 { row-gap: 8px; column-gap: 4px; }
+.normal { row-gap: normal; column-gap: normal; }
+.share { gap: 10%; }
+---
+<div className="page">
+  <div className="row both"><div className="a" /><div className="b" /><div className="c" /></div>
+  <div className="row two"><div className="a" /><div className="b" /><div className="c" /></div>
+  <div className="row row1"><div className="a" /><div className="b" /><div className="c" /></div>
+  <div className="row normal"><div className="a" /><div className="b" /><div className="c" /></div>
+  <div className="row share"><div className="a" /><div className="b" /><div className="c" /></div>
+</div>
+
+=== order
+.row { display: flex; }
+.a, .b, .c { width: 30px; height: 10px; }
+.a { order: 2; }
+.b { order: -1; }
+---
+<div className="page">
+  <div className="row"><div className="a" /><div className="b" /><div className="c" /></div>
+</div>
+
+=== min-width-auto
+.row { display: flex; width: 200px; }
+.long { flex: 1; }
+.zero { flex: 1; min-width: 0; }
+.clip { flex: 1; overflow: hidden; }
+.b { flex: none; width: 80px; height: 10px; }
+---
+<div className="page">
+  <div className="row"><div className="long">xxxxxxxxxx</div><div className="b" /></div>
+  <div className="row"><div className="zero">xxxxxxxxxx</div><div className="b" /></div>
+  <div className="row"><div className="clip">xxxxxxxxxx</div><div className="b" /></div>
+</div>
+
+=== nested-min-width widths=400,240
+.app { display: flex; width: 100%; }
+.side { flex: 0 0 60px; }
+.main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.bar { display: flex; gap: 10px; }
+.title { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.b { width: 40px; height: 20px; flex: none; }
+---
+<div className="page">
+  <div className="app">
+    <div className="side" />
+    <div className="main">
+      <div className="bar"><div className="title">xxxx xxxx xxxx xxxx xxxx</div><div className="b" /></div>
+      <div className="text">xx xx xx xx xx</div>
+    </div>
+  </div>
+</div>
+
+=== column-fill
+.app { display: flex; flex-direction: column; height: 200px; }
+.head, .foot { flex: none; height: 30px; }
+.body { flex: 1; min-height: 0; overflow: auto; }
+.tall { height: 500px; }
+.fixed { height: 100%; width: 10px; }
+---
+<div className="page">
+  <div className="app">
+    <div className="head" />
+    <div className="body"><div className="tall" /></div>
+    <div className="foot" />
+  </div>
+  <div className="app">
+    <div className="head" />
+    <div className="body"><div className="fixed" /></div>
+    <div className="foot" />
+  </div>
+</div>
+
+=== auto-margins
+.row { display: flex; height: 40px; width: 200px; }
+.a, .b, .c { width: 30px; height: 10px; }
+.b { margin-left: auto; }
+.c { margin: auto; }
+---
+<div className="page">
+  <div className="row"><div className="a" /><div className="b" /></div>
+  <div className="row"><div className="c" /></div>
+  <div className="row"><div className="a" /><div className="c" /><div className="b" /></div>
+</div>
+
+=== stretch-nested
+.row { display: flex; }
+.card { flex: 1; display: flex; flex-direction: column; }
+.fill { flex: 1; }
+.tall { height: 100px; }
+.foot { height: 10px; }
+---
+<div className="page">
+  <div className="row">
+    <div className="card"><div className="fill" /><div className="foot" /></div>
+    <div className="card"><div className="tall" /></div>
+  </div>
+</div>
+
+=== text-items
+.row { display: flex; gap: 10px; align-items: center; width: 160px; }
+.big { font-size: 40px; line-height: 1; }
+---
+<div className="page">
+  <div className="row">xx<span className="big">x</span>xx xx</div>
+  <div className="row"><div>xx xx xx</div><div>xxxxx</div></div>
+</div>
+
+=== wrap-grow widths=400,240
+.row { display: flex; flex-wrap: wrap; gap: 10px; }
+.row > div { flex: 1 1 100px; height: 20px; }
+---
+<div className="page">
+  <div className="row">
+    <div className="a" />
+    <div className="b" />
+    <div className="c" />
+    <div className="a" />
+    <div className="b" />
+  </div>
+</div>
+
+=== percent-items widths=400,240
+.row { display: flex; }
+.half { width: 50%; height: 10px; }
+.pad { padding: 5%; }
+.inline { display: inline-flex; }
+---
+<div className="page">
+  <div className="row"><div className="half" /><div className="pad" /></div>
+  <div className="inline"><div className="half" /><div className="wide">xxxx</div></div>
+</div>
+
+=== absolute-child
+.row { display: flex; position: relative; width: 200px; height: 60px; justify-content: center; align-items: center; }
+.pin { position: absolute; width: 20px; height: 20px; }
+.a { width: 50px; height: 10px; }
+---
+<div className="page"><div className="row"><div className="a" /><div className="pin" /></div></div>
+
+=== place-content
+.row { display: flex; flex-wrap: wrap; width: 100px; height: 60px; }
+.a, .b { width: 60px; height: 10px; }
+.v1 { place-content: center; }
+.v2 { place-content: start end; }
+.v3 { place-content: space-between center; }
+---
+<div className="page">
+  <div className="row v1"><div className="a" /><div className="b" /></div>
+  <div className="row v2"><div className="a" /><div className="b" /></div>
+  <div className="row v3"><div className="a" /><div className="b" /></div>
+</div>
+
+=== flexed-span paint=1
+.page { width: 300px; height: 140px; }
+.a { display: inline-flex; padding: 5px 20px; border: 2px solid #ff0000; border-radius: 6px; }
+.b { display: flex; padding: 5px 20px; border: 2px solid #ff0000; }
+.c { display: inline-grid; padding: 5px 20px; border: 2px solid #ff0000; background: #ffff00; }
+---
+<div className="page"><span className="a">xx</span><span className="c">xx</span><span className="b">xx</span></div>
+
+=== text-fits-its-line paint=2
+@font-face { font-family: "Hand Test"; src: url("./excalifont.ttf"); }
+.page { font: 13px/1.4 "Hand Test"; }
+.page > div { display: flex; flex-wrap: wrap; gap: 3px; width: fit-content; padding: 0.3em; margin-bottom: 2px; background: #ddeeff; }
+.page > .b { font-size: 11.3px; gap: 0.37em; }
+.page > .c { font-size: 15.7px; border: 1px solid #334455; }
+span { padding: 0 0.45em; background: #ffffff; }
+---
+<div className="page">
+  <div><span>Alpha</span><span>Beta</span><span>Gamma ray</span></div>
+  <div className="b"><span>Alpha</span><span>Beta</span><span>Gamma ray</span><span>Delta</span></div>
+  <div className="c"><span>Day</span><span>Week</span><span>Month</span></div>
+  <div className="b c"><span>Day</span><span>Week</span><span>Month</span><span>Agenda</span></div>
+</div>
+
+=== percent-basis paint=5
+.page { font: 14px/1.5 Ahem; }
+.col { display: flex; flex-direction: column; background: #eeeeee; margin-bottom: 4px; }
+.col > div { min-height: 0; overflow: hidden; padding: 4px; background: #ffcc00; }
+.a > div { flex: 1; }
+.b > div { flex: 1 1 0px; }
+.c > div { flex: 1 1 0%; }
+.d > div { flex: 1 1 calc(0% + 0px); }
+.e > div { flex: 1 1 50%; }
+.f { min-height: 60px; } .f > div { flex: 1; }
+.g { height: 60px; } .g > div { flex: 1; }
+---
+<div className="page">
+  <div className="col a"><div>xx</div></div><div className="col b"><div>xx</div></div><div className="col c"><div>xx</div></div>
+  <div className="col d"><div>xx</div></div><div className="col e"><div>xx</div></div><div className="col f"><div>xx</div></div><div className="col g"><div>xx</div></div>
+</div>
+
+=== rows-that-fit-their-content
+.page { width: 200px; font: 10px Ahem; display: flex; flex-direction: column; gap: 4px; align-items: flex-end; } .w { display: flex; gap: 8px; padding: 2px; } .r { flex-wrap: wrap; } .r > *, .w > * { min-width: 0; } .o { position: absolute; top: 0; left: 0; max-width: 120px; } .f { float: left; } .b { width: 200px; display: flow-root; }
+---
+<div className="page"><p className="w r">XXXXXX XXXXXX XXXXXX XXXXXX</p><p className="w r"><span>XXXXXX XXXXXX XXXXXX XX</span><b>XXX</b></p><p className="w"><span>XXXXXX XXXXXX XXXXXX XX</span><b>XXX</b></p><p className="w r"><span>XXXXXX XX</span><b>XXX</b></p><p className="w r"><span>XXXXXXXXXXXXXXXXXXXXXXXXX</span><b>XX</b></p><div className="b"><p className="w r f"><span>XXXXXX XXXXXX XXXXXX XX</span><b>XXX</b></p></div><div className="b"><p className="w r f"><i>XXXXXXXXX</i><i>XXXXXXXX</i><i>XX</i></p></div><p className="w r o"><span>XXXXXX XXXXXX</span><b>XXX</b></p></div>
+
+=== bubbles-that-fit-their-group
+.page { width: 200px; font: 10px Ahem; display: flex; flex-direction: column; gap: 4px; } .group { display: flex; flex-direction: column; gap: 2px; max-width: 82%; } .mine { align-self: flex-end; align-items: flex-end; } .bubble { margin: 0; padding: 4px; overflow-wrap: anywhere; display: flex; align-items: flex-end; gap: 8px; flex-wrap: wrap; } .bubble span { min-width: 0; } time { margin-inline-start: auto; }
+---
+<div className="page"><section className="group mine"><p className="bubble"><span>XXX XXXXX XX</span></p><p className="bubble"><span>XXXXX XX</span><time>XXX</time></p></section><section className="group"><p className="bubble"><span>XXXX XXXXXXXXX XXXXXXX</span><time>XXX</time></p></section><section className="group mine"><p className="bubble"><span>XXXX XXXXXXXXX XXXXXXX</span><time>XXX</time></p></section></div>
+
+=== shapes-with-borders-in-columns
+.page { width: 200px; }
+.g { display: grid; }
+.a { position: relative; aspect-ratio: 2 / 1; border: 5px solid; overflow: hidden; }
+.k { position: absolute; inset: 0; width: 100%; height: 100%; }
+.f { display: flex; flex-direction: column; }
+.h { min-height: 300px; }
+---
+<div className="page">
+  <div className="a"><div className="k"></div></div>
+  <div className="f"><div className="a"><div className="k"></div></div></div>
+  <div className="f h"><div className="a"><div className="k"></div></div></div>
+  <div className="f"><div className="a"><svg className="k"></svg></div></div>
+  <div className="g"><div className="a"><div className="k"></div></div></div>
+  <div className="g"><div><div className="a"><svg className="k"></svg></div></div></div>
+</div>
+
+=== flow-reset
+.page > div { display: flex; width: 100px; margin-bottom: 5px; }
+.page > div > div { flex: none; width: 60px; height: 10px; }
+.a { flex-wrap: wrap; flex-flow: row; }
+.b { flex-direction: column; flex-flow: wrap; }
+---
+<div className="page">
+  <div className="a"><div className="x" /><div className="y" /></div>
+  <div className="b"><div className="x" /><div className="y" /></div>
+</div>
+
+=== basis-words
+.page > div { display: flex; width: 200px; }
+.a > .x { flex: 0 0 min-content; }
+.b > .x { flex: 1 1 max-content; }
+.c > .x { flex: 0 1 fit-content; }
+.y { flex: 0 0 30px; height: 10px; }
+---
+<div className="page">
+  <div className="a"><div className="x">xx x</div><div className="y" /></div>
+  <div className="b"><div className="x">xx x</div><div className="y" /></div>
+  <div className="c"><div className="x">xx x</div><div className="y" /></div>
+</div>
+
+=== safe
+.page > div { display: flex; width: 100px; height: 20px; margin: 0 0 20px 50px; }
+.page > div > div { flex: none; width: 160px; height: 30px; }
+.a { place-content: safe center; }
+.b { justify-content: unsafe center; align-items: unsafe center; }
+.c { justify-content: center; align-items: center; }
+.d { justify-content: safe flex-end; align-items: safe end; }
+.e > div { align-self: safe center; }
+.page > .f { display: grid; grid-template-columns: 100px; grid-template-rows: 20px; }
+.f { place-items: safe end unsafe center; }
+.page > .g { display: grid; grid-template-columns: 100px; }
+.g > div { place-self: safe center; }
+.page > .h { width: 300px; height: 60px; justify-content: safe center; align-items: safe end; }
+---
+<div className="page">
+  <div className="a"><div className="x" /></div>
+  <div className="b"><div className="x" /></div>
+  <div className="c"><div className="x" /></div>
+  <div className="d"><div className="x" /></div>
+  <div className="e"><div className="x" /></div>
+  <div className="f"><div className="x" /></div>
+  <div className="g"><div className="x" /></div>
+  <div className="h"><div className="x" /></div>
+</div>
+
+=== grow-large
+.b { display: flex; height: 22px; } .s { min-width: 0; flex-basis: 0; } .t .s { transition: flex-grow 0.3s ease; } .s:nth-child(odd) { background: teal; } .y1 { flex-grow: 8000000 } .y2 { flex-grow: 4666000 } .y3 { flex-grow: 3125000 } .y4 { flex-grow: 750000 } .y5 { flex-grow: 2000000 } .y6 { flex-grow: 1000000000.0 } .y7 { flex-grow: 2000000000.0 } .y8 { flex-grow: 500000000.0 } .y9 { flex-grow: 1e+20 } .y10 { flex-grow: 3e+20 } .y11 { flex-grow: 1e-09 } .y12 { flex-grow: 3e-09 } .y13 { flex-grow: 0.2 } .y14 { flex-grow: 0.3 } .y15 { flex-grow: 8000000 } .y16 { flex-grow: 4666000 } .y17 { flex-grow: 3125000 } .y18 { flex-grow: 750000 } .y19 { flex-grow: 2000000 } .y20 { flex-grow: 1000000000.0 } .y21 { flex-grow: 2000000000.0 } .y22 { flex-grow: 500000000.0 } .y23 { flex-grow: 1e+20 } .y24 { flex-grow: 3e+20 } .y25 { flex-grow: 1e-09 } .y26 { flex-grow: 3e-09 } .y27 { flex-grow: 0.2 } .y28 { flex-grow: 0.3 }
+---
+<div className="page">
+<div className="b"><span className="s y1"></span><span className="s y2"></span><span className="s y3"></span><span className="s y4"></span><span className="s y5"></span></div>
+<div className="b"><span className="s y6"></span><span className="s y7"></span><span className="s y8"></span></div>
+<div className="b"><span className="s y9"></span><span className="s y10"></span></div>
+<div className="b"><span className="s y11"></span><span className="s y12"></span></div>
+<div className="b"><span className="s y13"></span><span className="s y14"></span></div>
+<div className="b t"><span className="s y15"></span><span className="s y16"></span><span className="s y17"></span><span className="s y18"></span><span className="s y19"></span></div>
+<div className="b t"><span className="s y20"></span><span className="s y21"></span><span className="s y22"></span></div>
+<div className="b t"><span className="s y23"></span><span className="s y24"></span></div>
+<div className="b t"><span className="s y25"></span><span className="s y26"></span></div>
+<div className="b t"><span className="s y27"></span><span className="s y28"></span></div>
+</div>
+
+=== shrink-large
+.b { display: flex; width: 300px; } .s { width: 200px; height: 9px; background: teal; } .s + .s { background: red; } .y1 { flex-shrink: 8000000 } .y2 { flex-shrink: 4000000 } .y3 { flex-shrink: 1000000000000.0 } .y4 { flex-shrink: 3000000000000.0 }
+---
+<div className="page">
+<div className="b"><span className="s y1"></span><span className="s y2"></span></div>
+<div className="b"><span className="s y3"></span><span className="s y4"></span></div>
+</div>

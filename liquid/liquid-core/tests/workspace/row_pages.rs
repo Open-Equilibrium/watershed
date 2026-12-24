@@ -1,8 +1,8 @@
 use liquid_core::{
     ActionId, AgentProfileId, AreaId, BlockId, Cell, ChartKind, ChartSetup, ChartSource,
     ChartValue, Copied, Dependent, Document, EntryQuery, Error, FieldId, FieldKind, Filter, Found,
-    Grant, Match, MemoryStore, Mutation, Origin, PageId, Place, Purge, Request, RowId, RowPlace,
-    RowVersion, Store, Target, Template, Write,
+    Grant, Match, MemoryStore, Mutation, Origin, PageId, Permission, Place, Purge, Request, RowId,
+    RowPlace, RowVersion, Store, Target, Template, Write,
 };
 
 use super::entries;
@@ -179,11 +179,14 @@ fn deleting_a_row_takes_its_page_and_undo_brings_both_back() {
     assert_eq!(found(&mut t.w, "commas"), 1);
     assert_eq!(marked(&mut t.w, &t.table), [true]);
     let mut store = t.w.into_store();
-    let indexed = store.text_entries().unwrap().len();
+    let indexed = store.indexed_of(Found::Text).unwrap().len();
     store.index(&[], Some(0)).unwrap();
     let mut w = Workspace::open(store).unwrap();
     assert_eq!(found(&mut w, "commas"), 1);
-    assert_eq!(w.into_store().text_entries().unwrap().len(), indexed);
+    assert_eq!(
+        w.into_store().indexed_of(Found::Text).unwrap().len(),
+        indexed
+    );
 }
 
 #[test]
@@ -654,8 +657,8 @@ fn a_chart_on_a_row_page_depends_on_the_table_it_reads() {
             setup: ChartSetup {
                 kind: ChartKind::Bar,
                 source: Some(ChartSource::Table(table.clone())),
-                group: None,
                 value: ChartValue::Count,
+                ..Default::default()
             },
         };
         apply(&mut t.w, set).unwrap();
@@ -675,6 +678,7 @@ fn a_row_tells_where_its_page_is_and_what_else_reads_it() {
         row: t.row.clone(),
         title: "CSV export breaks".into(),
         written,
+        moved_to: None,
     };
     assert_eq!(t.w.row_place(&page).unwrap(), Some(place(false)));
     assert_eq!(t.w.row_place(&t.board).unwrap(), None);
@@ -978,4 +982,113 @@ fn reading_across_tables_leaves_nothing_loaded() {
     w.rows(&t.table, &all()).unwrap();
     w.table_dependents(&costs).unwrap();
     assert!(w.is_table_loaded(&t.table));
+}
+
+#[test]
+fn the_versions_of_a_row_page_that_shows_its_own_table_begin_with_the_row() {
+    let (mut w, area, _) = private_page("Ticket board");
+    let table = table_in_area(&mut w, &area, "Tickets");
+    let scribe = scribe(&mut w, Template::CanEdit);
+    let add = Mutation::AddRow {
+        block: table.clone(),
+        place: Place::Last,
+        cells: Vec::new(),
+    };
+    let added = w.apply(Request {
+        actor: scribe,
+        origin: Origin::Cli,
+        mutation: add,
+    });
+    let added = added.unwrap();
+    let Some(liquid_core::Created::Row(bug)) = added.created else {
+        panic!("a row")
+    };
+    let page = w.row_page(&table, &bug).unwrap();
+    table_view(&mut w, &page, &table);
+    let versions = w.versions(&page).unwrap();
+    assert_eq!(versions.last().unwrap().after, added.action);
+}
+
+#[test]
+fn a_row_that_a_version_brings_back_is_found_again_through_what_its_page_shows() {
+    let mut t = tickets();
+    let page = t.w.row_page(&t.table, &t.row).unwrap();
+    let plans = table_in_area(&mut t.w, &t.area, "Plans");
+    table_view(&mut t.w, &page, &plans);
+    let then = latest(&mut t.w);
+    let remove = Mutation::RemoveRow {
+        block: t.table.clone(),
+        row: t.row.clone(),
+    };
+    apply(&mut t.w, remove).unwrap();
+    assert!(t.w.table_views(&plans).unwrap().is_empty());
+    t.w.restore(&owner(), &t.board, &then).unwrap();
+    let views = t.w.table_views(&plans).unwrap();
+    assert_eq!(views.len(), 1);
+    assert_eq!(views[0].0, page);
+}
+
+#[test]
+fn a_row_page_offers_no_version_from_while_its_row_was_deleted() {
+    let mut t = tickets();
+    let page = t.w.row_page(&t.table, &t.row).unwrap();
+    let scribe = scribe(&mut t.w, Template::CanEdit);
+    let by_scribe = |mutation| Request {
+        actor: scribe.clone(),
+        origin: Origin::Cli,
+        mutation,
+    };
+    let rename = Mutation::SetCells {
+        block: t.table.clone(),
+        row: t.row.clone(),
+        cells: vec![(t.name.clone(), Cell::Text("CSV export fails".into()))],
+    };
+    let before = t.w.apply(by_scribe(rename)).unwrap().action;
+    let remove = Mutation::RemoveRow {
+        block: t.table.clone(),
+        row: t.row.clone(),
+    };
+    t.w.apply(by_scribe(remove)).unwrap();
+    let asked = t.w.proposals().unwrap().remove(0).id;
+    let approved = t.w.approve(&owner(), &Permission::Owner, &asked);
+    let removed = approved.unwrap().action;
+    let back =
+        t.w.revert(&owner(), std::slice::from_ref(&removed))
+            .unwrap()
+            .action;
+    let offered = |w: &mut Workspace| -> Vec<ActionId> {
+        let versions = w.versions(&page).unwrap();
+        versions.into_iter().map(|version| version.after).collect()
+    };
+    assert_eq!(offered(&mut t.w)[..2], [back, before.clone()]);
+    table_view(&mut t.w, &page, &t.table);
+    let shown = latest(&mut t.w);
+    let versions = offered(&mut t.w);
+    assert!(!versions.contains(&removed), "{versions:?}");
+    assert_eq!(versions[..2], [shown, before]);
+}
+
+#[test]
+fn a_row_page_written_before_its_row_was_deleted_offers_no_version_from_then() {
+    let mut t = tickets();
+    let page = t.w.row_page(&t.table, &t.row).unwrap();
+    table_view(&mut t.w, &page, &t.table);
+    let scribe = scribe(&mut t.w, Template::CanEdit);
+    let remove = Mutation::RemoveRow {
+        block: t.table.clone(),
+        row: t.row.clone(),
+    };
+    let removed = Request {
+        actor: scribe,
+        origin: Origin::Cli,
+        mutation: remove,
+    };
+    t.w.apply(removed).unwrap();
+    let asked = t.w.proposals().unwrap().remove(0).id;
+    let approved = t.w.approve(&owner(), &Permission::Owner, &asked);
+    let removed = approved.unwrap().action;
+    let back = t.w.revert(&owner(), &[removed]).unwrap().action;
+    let versions = t.w.versions(&page).unwrap();
+    assert_eq!(versions[0].after, back);
+    assert!(versions.iter().all(|version| version.actor == owner()));
 }

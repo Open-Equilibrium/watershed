@@ -1,7 +1,8 @@
 use liquid_app_runtime::AppErrorKind::{Build, Limit, Run, Worker};
 use liquid_app_runtime::{
-    AppError, AppErrorKind, AppWorker, Confinement, Host, MAX_WORKER_REQUEST_BYTES,
-    WALL_CLOCK_LIMIT_MS,
+    AppError, AppErrorKind, AppWorker, Confinement, Host, MAX_READ_BYTES_PER_CALL,
+    MAX_READ_ROWS_PER_CALL, MAX_WORKER_REQUEST_BYTES, MAX_WRITE_BYTES_PER_CALL,
+    MAX_WRITES_PER_CALL, WALL_CLOCK_LIMIT_MS,
 };
 use rustix::process::{Pid, Signal, kill_process, test_kill_process};
 use serde_json::{Value, json};
@@ -17,10 +18,24 @@ export function total(xs: number[] = [4, 5]): number { return xs.reduce((sum: nu
 export default app({ queries: { guarded: query((db) => { try { db.table("Tasks").list(); } catch (error) {} return 1; }) } });
 "#;
 
+const GREEDY: &str = r#"import { app, query, action, table, text } from "liquid:app";
+const items = table("Items", { name: text() });
+export default app({
+  tables: { items },
+  queries: {
+    spree: query((db) => { for (let i = 0; i < 3; i++) { try { db.table(items).list({ limit: 500 }); } catch (error) {} } return 1; }),
+  },
+  actions: {
+    fill: action({ description: "Add many" }, (db) => { for (let i = 0; i < 501; i++) { try { db.table(items).insert({ name: "x" }); } catch (error) {} } }),
+    stuff: action({ description: "Add big" }, (db) => { for (let i = 0; i < 3; i++) { try { db.table(items).insert({ name: "x".repeat(530000) }); } catch (error) {} } }),
+  },
+});
+"#;
+
 const MATH: &str = "export function add(a: number, b: number): number { return a + b; }";
 
-const UI: &str = r#"import { Button, useQuery } from "liquid:app";
-export default () => <Button onPress={() => {}}>{`Open ${useQuery("open")}`}</Button>;
+const UI: &str = r#"import { useQuery } from "liquid:app";
+export default () => <button onClick={() => {}}>{`Open ${useQuery("open")}`}</button>;
 "#;
 
 fn files(entries: &[(&str, &str)]) -> BTreeMap<String, String> {
@@ -96,7 +111,7 @@ fn peer(name: &str, replies: &[&str]) -> Peer {
     )
 }
 
-const LOADED: &str = r#"{"status":"loaded","declaration":null}"#;
+const LOADED: &str = r#"{"status":"loaded","declaration":null,"notes":[]}"#;
 const ASK: &str = r#"{"status":"ask","request":{"op":"list"}}"#;
 const VALUE: &str = r#"{"status":"value","value":1}"#;
 
@@ -109,15 +124,14 @@ fn the_host_enforces_refusals_and_drives_views_until_the_last_one_closes() {
     let (mut pending, mut null) = (answer(json!({"pending": true})), answer(Value::Null));
     let tree = worker.open_view(1, &mut pending).unwrap();
     worker.open_view(2, &mut pending).unwrap();
-    assert_eq!(tree["children"][0], "Open undefined");
-    let handler = tree["props"]["onPress"]["handler"].as_u64().unwrap();
+    let button = &tree["children"][0];
+    assert_eq!(button["children"][0], "Open undefined");
+    let handler = button["props"]["onClick"]["handler"].as_u64().unwrap();
     worker
         .view_event(1, handler, Value::Null, &mut null)
         .unwrap();
-    assert_eq!(
-        worker.view_push(1, 0, json!(7), &mut null).unwrap()["children"][0],
-        "Open 7"
-    );
+    let pushed = worker.view_push(1, 0, json!(7), &mut null).unwrap();
+    assert_eq!(pushed["children"][0]["children"][0], "Open 7");
     fails(worker.view_fail(2, 0, "gone", &mut null), "gone", Run);
     assert!(!worker.lost_views());
     worker.close_view(1);
@@ -131,7 +145,7 @@ fn a_lost_worker_restarts_with_its_app_and_an_unresponsive_one_is_killed_at_the_
     let mut worker = loaded();
     let broken = files(&[("app.ts", "export const = ;")]);
     fails(worker.load("app.ts", broken.clone()), "app.ts:1:", Build);
-    assert!(!worker.loads("app.ts", &broken));
+    assert!(!worker.loads("app.ts", &broken.into()));
     let oversize = answer(json!("x".repeat(MAX_WORKER_REQUEST_BYTES)));
     let outcome = worker.call_with("queries.guarded", &[], &mut { oversize });
     fails(outcome, &MAX_WORKER_REQUEST_BYTES.to_string(), Limit);
@@ -166,6 +180,117 @@ fn a_worker_cannot_override_a_host_refusal_or_outrun_the_wall_clock_with_queued_
     };
     let outcome = worker.call_with("add", &[], &mut Answers(slow));
     fails(outcome, &WALL_CLOCK_LIMIT_MS.to_string(), Limit);
+    assert_eq!(worker.pid(), None);
+}
+
+fn greedy_answers() -> [(&'static str, &'static str, Value, usize, String); 4] {
+    let over = |what: &str| format!("App {what} in one call");
+    let id = json!({"id": "r"});
+    [
+        (
+            "actions.fill",
+            r#"{"op":"insert"}"#,
+            id.clone(),
+            MAX_WRITES_PER_CALL,
+            over(&format!("writes more than {MAX_WRITES_PER_CALL} rows")),
+        ),
+        (
+            "actions.stuff",
+            r#"{"op":"insert","values":{"name":"BIG"}}"#,
+            id,
+            1,
+            over(&format!(
+                "writes more than {MAX_WRITE_BYTES_PER_CALL} bytes"
+            )),
+        ),
+        (
+            "queries.spree",
+            r#"{"op":"list"}"#,
+            json!({"rows": vec![json!({"id": "r"}); 3_000]}),
+            2,
+            over(&format!("reads more than {MAX_READ_ROWS_PER_CALL} rows")),
+        ),
+        (
+            "queries.spree",
+            r#"{"op":"list"}"#,
+            json!({"rows": ["x".repeat(2_100_000)]}),
+            2,
+            over(&format!("reads more than {MAX_READ_BYTES_PER_CALL} bytes")),
+        ),
+    ]
+}
+
+#[test]
+fn the_host_counts_what_a_call_reads_and_writes_even_when_the_app_catches_the_limit() {
+    let mut worker = loaded();
+    let app = files(&[("app.ts", GREEDY)]);
+    worker.load("app.ts", app).expect("the App loads");
+    for (export, _, given, most, message) in greedy_answers() {
+        let mut asked = 0;
+        let mut host = Answers(|| {
+            asked += 1;
+            Ok(given.clone())
+        });
+        let outcome = worker.call_with(export, &[], &mut host);
+        fails(outcome, &message, Limit);
+        assert_eq!(asked, most, "{message}");
+    }
+}
+
+#[test]
+fn a_worker_that_ignores_the_limits_of_a_call_reaches_no_row_beyond_them() {
+    for (_, request, given, most, message) in greedy_answers() {
+        let request = request.replace("BIG", &"x".repeat(530_000));
+        let ask = format!(r#"{{"status":"ask","request":{request}}}"#);
+        let mut call = vec![ask.as_str(); most + 3];
+        call.push(VALUE);
+        let replies = [&[LOADED][..], &call, &call].concat();
+        let Peer(worker, _) = &mut peer("greedy", &replies);
+        worker.load("app.ts", files(&[("app.ts", MATH)])).unwrap();
+        let mut asked = 0;
+        let mut host = Answers(|| {
+            asked += 1;
+            Ok(given.clone())
+        });
+        fails(worker.call_with("add", &[], &mut host), &message, Limit);
+        assert_eq!(worker.open_view(1, &mut host).unwrap(), json!(1));
+        assert_eq!(asked, most * 2, "{message}");
+    }
+}
+
+#[test]
+fn a_view_worker_that_ignores_the_limit_on_actions_starts_64_in_each_answer() {
+    let ask = r#"{"status":"ask","request":{"op":"action","name":"add"}}"#;
+    let answered = [&[ask; 70][..], &[VALUE]].concat();
+    let replies = [&[LOADED][..], &answered, &answered].concat();
+    let Peer(worker, _) = &mut peer("eager", &replies);
+    worker.load("app.ts", files(&[("app.ts", MATH)])).unwrap();
+    let mut started = 0;
+    let mut host = Answers(|| {
+        started += 1;
+        Ok(Value::Null)
+    });
+    assert_eq!(worker.open_view(1, &mut host).unwrap(), json!(1));
+    let again = worker.view_event(1, 1, Value::Null, &mut host);
+    assert_eq!((again.unwrap(), started), (json!(1), 128));
+}
+
+#[test]
+fn an_answer_nested_without_end_stops_the_worker_and_never_reaches_the_drawing() {
+    let nested = |levels: usize| {
+        let (open, close) = ("[".repeat(levels), "]".repeat(levels));
+        format!(r#"{{"status":"value","value":{open}{close}}}"#)
+    };
+    let (shallow, deep) = (nested(100), nested(100_000));
+    let Peer(worker, _) = &mut peer("deep", &[LOADED, &shallow, &deep]);
+    worker.load("app.ts", files(&[("app.ts", MATH)])).unwrap();
+    let mut null = answer(Value::Null);
+    assert!(worker.open_view(1, &mut null).is_ok());
+    fails(
+        worker.view_event(1, 1, Value::Null, &mut null),
+        "unexpected response",
+        Worker,
+    );
     assert_eq!(worker.pid(), None);
 }
 
@@ -307,6 +432,9 @@ fn the_seatbelt_profile_runs_only_the_worker_and_denies_reading_writing_and_loop
         vec!["/bin/cat", secret.to_str().unwrap()],
         vec!["/bin/cat", "/etc/hosts"],
         vec!["/bin/cat", "/usr/share/dict/README"],
+        vec!["/bin/cat", "/bin/cat"],
+        vec!["/bin/ls", "/System"],
+        vec!["/bin/ls", "/usr/lib"],
         vec!["/bin/ls", "/usr/share"],
         vec!["/bin/ls", zones.parent().unwrap().to_str().unwrap()],
         vec!["/bin/ls", "/private/etc"],
@@ -328,4 +456,154 @@ fn the_seatbelt_profile_runs_only_the_worker_and_denies_reading_writing_and_loop
     std::fs::remove_file(&secret).unwrap();
     assert!(!written.exists());
     assert!(listener.accept().is_err());
+}
+
+#[test]
+fn a_worker_without_requests_ends_without_a_complaint() {
+    let mut worker = Command::new(WORKER);
+    worker.args(["--confinement", "unconfined-for-tests"]);
+    let ended = worker.stdin(std::process::Stdio::null()).output().unwrap();
+    assert_eq!(String::from_utf8_lossy(&ended.stderr), "");
+    assert!(ended.status.success(), "{}", ended.status);
+}
+
+#[test]
+fn a_worker_holds_nothing_of_its_host_but_the_two_pipes() {
+    use rustix::fs::{Mode, OFlags, open};
+    let _inherited = open("/etc/hosts", OFlags::RDONLY, Mode::empty()).unwrap();
+    let worker = loaded();
+    let held = open_files(worker.pid().unwrap());
+    let pipes_and_nothing = ["0 pipe", "1 pipe", "2 /dev/null"];
+    assert_eq!(held, pipes_and_nothing);
+}
+
+#[cfg(target_os = "macos")]
+fn open_files(id: u32) -> Vec<String> {
+    let mut list = Command::new("/usr/sbin/lsof");
+    list.args([
+        "-w",
+        "-a",
+        "-p",
+        &id.to_string(),
+        "-d",
+        "0-9999",
+        "-F",
+        "ftn",
+    ]);
+    let list = list.output().expect("lsof runs").stdout;
+    let list = String::from_utf8_lossy(&list).into_owned();
+    let files = list.split("\nf").skip(1).map(|file| {
+        let parts: Vec<_> = file.lines().collect();
+        match parts[1] {
+            "tPIPE" => format!("{} pipe", parts[0]),
+            _ => format!("{} {}", parts[0], &parts[2][1..]),
+        }
+    });
+    files.collect()
+}
+
+#[cfg(target_os = "linux")]
+fn open_files(id: u32) -> Vec<String> {
+    let files = std::fs::read_dir(format!("/proc/{id}/fd")).expect("the worker runs");
+    let files = files.map(|file| {
+        let file = file.expect("the worker runs").path();
+        let target = std::fs::read_link(&file).expect("the file is open");
+        let target = target.to_string_lossy();
+        let target = target.split(":[").next().unwrap_or_default();
+        format!("{} {target}", file.file_name().expect("a number").display())
+    });
+    let mut files: Vec<_> = files.collect();
+    files.sort();
+    files
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn the_seatbelt_profile_hides_the_other_programs_and_which_mac_this_is() {
+    let folder = std::env::temp_dir().canonicalize().unwrap();
+    let probe = folder.join(format!("liquid-app-probe-{}", std::process::id()));
+    let source = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/probe.c");
+    let mut compiler = Command::new("/usr/bin/cc");
+    compiler
+        .args(["-Wno-deprecated-declarations", "-framework", "IOKit"])
+        .args(["-framework", "CoreFoundation", source, "-o"])
+        .arg(&probe);
+    assert!(compiler.status().unwrap().success());
+    let marker = "a-marker-only-this-test-knows";
+    let mut other = Command::new("/bin/sh")
+        .args(["-c", "read line; exit 0", marker])
+        .stdin(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    let program = probe.to_str().unwrap();
+    let asked = [program, &other.id().to_string(), marker];
+    let learned = |mut command: Command| {
+        let output = command.output().unwrap();
+        let lines = String::from_utf8(output.stdout).unwrap();
+        lines.lines().map(str::to_owned).collect::<Vec<_>>()
+    };
+    let mut free = Command::new(program);
+    free.args(&asked[1..]);
+    let free = learned(free);
+    let hidden = learned(confined(program, &asked));
+    drop(other.stdin.take());
+    other.wait().unwrap();
+    std::fs::remove_file(&probe).unwrap();
+    for known in [
+        "the running programs",
+        "the path of a program",
+        "the arguments of a program",
+        "the signing name of a program",
+        "the end of a program",
+        "the serial number",
+        "the hardware ID",
+        "asked everything",
+    ] {
+        assert!(free.iter().any(|line| line == known), "{known}: {free:?}");
+    }
+    assert_eq!(hidden, ["asked everything"]);
+}
+
+#[test]
+fn an_app_that_fills_the_memory_of_its_worker_ends_in_a_limit_error_and_harms_no_other() {
+    let mut worker = loaded();
+    let heavy = format!(".a {{ --x: {} }}", "x ".repeat(1_900_000));
+    let ui = format!("import \"./a.css\";\n{UI}");
+    let app = files(&[
+        ("app.ts", APP),
+        ("math.ts", MATH),
+        ("ui.tsx", &ui),
+        ("a.css", &heavy),
+    ]);
+    fails(worker.load("app.ts", app), "MB of memory", Limit);
+    let app = files(&[("app.ts", APP), ("math.ts", MATH)]);
+    worker.load("app.ts", app).expect("a small App loads");
+    assert_eq!(total(&mut worker, &[]).unwrap(), 9);
+}
+
+#[test]
+fn a_source_nested_without_end_ends_in_an_error_and_harms_no_other() {
+    let mut worker = loaded();
+    let nested = |open: &str, close: &str| {
+        let (open, close) = (open.repeat(100_000), close.repeat(100_000));
+        format!("export default () => {open}1{close};")
+    };
+    for source in [
+        nested("(", ")"),
+        nested("[", "]"),
+        nested("-(", ")"),
+        nested("<i>", "</i>"),
+        nested("() => ", ""),
+        format!("export default () => 1{};", "+1".repeat(500_000)),
+    ] {
+        let app = files(&[("app.ts", APP), ("math.ts", MATH), ("ui.tsx", &source)]);
+        fails(
+            worker.load("app.ts", app),
+            "worker stopped",
+            AppErrorKind::Worker,
+        );
+        let app = files(&[("app.ts", APP), ("math.ts", MATH)]);
+        worker.load("app.ts", app).expect("a small App loads");
+        assert_eq!(total(&mut worker, &[]).unwrap(), 9);
+    }
 }

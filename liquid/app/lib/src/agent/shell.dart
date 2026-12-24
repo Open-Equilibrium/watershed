@@ -19,6 +19,8 @@ import '../capabilities/sidebar.dart';
 import '../diff/diff_model.dart';
 import '../diff/diff_settings.dart';
 import '../diff/diff_view.dart';
+import '../rust/api/moving.dart' show BridgeMovedSince;
+import '../rust/api/replica.dart' show BridgeUnopened;
 import '../rust/api/thread_tools.dart';
 import '../listening.dart';
 import '../owned_subtree.dart';
@@ -29,6 +31,7 @@ import '../session/backend.dart';
 import '../session/composer_menu.dart';
 import '../session/projects.dart';
 import '../session/session_state.dart';
+import '../session/update_rows.dart';
 import '../session/turn_scope.dart';
 import '../settings/client_pages.dart';
 import '../settings/first_start.dart';
@@ -53,7 +56,7 @@ import '../workspace/automations.dart';
 import '../workspace/chat_code.dart';
 import '../workspace/command_center.dart';
 import '../workspace/history_dialog.dart';
-import '../workspace/missing_workspace.dart';
+import '../workspace/moved_rows.dart' show offerMoveBack;
 import '../workspace/moved_rows_notice.dart';
 import '../workspace/open_aside.dart';
 import '../workspace/page_history.dart';
@@ -61,6 +64,7 @@ import '../workspace/repository_add_dialog.dart';
 import '../workspace/repository_list.dart' show SwitchPartIntent;
 import '../workspace/roles.dart';
 import '../workspace/row_agents.dart';
+import '../workspace/unopened_workspace.dart';
 import '../workspace/workspace_general.dart';
 import '../workspace/workspace_state.dart';
 import '../workspace/workspaces.dart';
@@ -114,6 +118,7 @@ import 'tabs/tab_strip.dart';
 import 'threads_section.dart';
 import 'thread_undo_keys.dart';
 import 'title_bar.dart';
+import 'update_all_dialog.dart';
 
 class const AgentShell({
   super.key,
@@ -224,14 +229,18 @@ class _AgentShellState() extends State<AgentShell> with Listening {
     final count = await askManyRows(
       context,
       many,
-      tableName(widget.workspace!, many.starts.first.table),
+      tableName(widget.workspace!, many.starts.first.row!.table),
     );
     if (mounted) many.assign(count ?? 0);
   }
 
+  void _tellMovedSince(BridgeMovedSince since) {
+    if (mounted) offerMoveBack(context, widget.workspace!, since);
+  }
+
   bool _threadShows() =>
       _tabs.showsThread &&
-      _section != RailItem.capabilities &&
+      !_overTabs &&
       _settings.value == null &&
       _page.value == null;
 
@@ -345,6 +354,7 @@ class _AgentShellState() extends State<AgentShell> with Listening {
     listen(_diffSettings, _hideWhitespace);
     _hideWhitespace();
     widget.workspace?.showAutomation = _showAutomations;
+    widget.workspace?.movedSince = _tellMovedSince;
     if (widget.state case final state?) {
       state.hostLabel = _hostName;
       state.openProvider = _showProviders;
@@ -539,7 +549,8 @@ class _AgentShellState() extends State<AgentShell> with Listening {
         when workspace.showAutomation == _showAutomations) {
       workspace
         ..rowAgents = null
-        ..showAutomation = null;
+        ..showAutomation = null
+        ..movedSince = null;
     }
     _rowAgents?.dispose();
     _notifications?.dispose();
@@ -655,7 +666,9 @@ class _AgentShellState() extends State<AgentShell> with Listening {
       case ThreadPlace():
         _follow(.messages);
       case NewPlace():
-        if (_section == RailItem.capabilities) _follow(_railItems.first);
+        if (_overTabs) {
+          _follow(_unopened == null ? _railItems.first : .messages);
+        }
     }
   }
 
@@ -683,7 +696,7 @@ class _AgentShellState() extends State<AgentShell> with Listening {
         case (final close, _)?) {
       return close();
     }
-    if (_section == RailItem.capabilities) return _onTabs(() {});
+    if (_overTabs) return _onTabs(() {});
     if (_panels case final panels? when _tabs.showsThread) {
       if (panels.tabs.shown && panels.focus.hasFocus) return _closePanelTab();
     }
@@ -1112,7 +1125,7 @@ class _AgentShellState() extends State<AgentShell> with Listening {
   late var _sidebarShown = _layout.value.sidebar;
 
   late final _railItems = [
-    if (widget.workspace != null) RailItem.library,
+    if (widget.workspace != null || _unopened != null) RailItem.library,
     if (widget.state != null) RailItem.messages,
     if (widget.capabilities != null) RailItem.capabilities,
   ];
@@ -1122,6 +1135,18 @@ class _AgentShellState() extends State<AgentShell> with Listening {
       : _railItems.firstOrNull ?? RailItem.messages;
 
   late var _section = _rail;
+
+  BridgeUnopened? get _unopened => widget.workspaces?.unopened;
+
+  bool get _overTabs =>
+      _section == RailItem.capabilities ||
+      (_section == RailItem.library && _unopened != null);
+
+  void _showUnopened() {
+    _settings.value = null;
+    _page.value = null;
+    _follow(.library);
+  }
 
   void _pickSection(RailItem item) {
     if (!_railItems.contains(item) ||
@@ -1369,21 +1394,18 @@ class _AgentShellState() extends State<AgentShell> with Listening {
                                   ),
                                 ),
                               ),
-                              if (widget.workspaces?.missing == null)
-                                PositionedDirectional(
-                                  start:
-                                      (_sidebarShown
-                                          ? _cardStart
-                                          : _toggleEnd) +
-                                      WsMetrics.space3,
-                                  top: 0,
-                                  end: WsMetrics.space3,
-                                  height: WsMetrics.rowHeader,
-                                  child: FocusTraversalOrder(
-                                    order: const NumericFocusOrder(3.5),
-                                    child: _strip(),
-                                  ),
+                              PositionedDirectional(
+                                start:
+                                    (_sidebarShown ? _cardStart : _toggleEnd) +
+                                    WsMetrics.space3,
+                                top: 0,
+                                end: WsMetrics.space3,
+                                height: WsMetrics.rowHeader,
+                                child: FocusTraversalOrder(
+                                  order: const NumericFocusOrder(3.5),
+                                  child: _strip(),
                                 ),
+                              ),
                               if (_recent case final recent?)
                                 Positioned.fill(
                                   child: RecentThreadList(threads: recent),
@@ -1407,7 +1429,7 @@ class _AgentShellState() extends State<AgentShell> with Listening {
     focusNode: _stripFocus,
     child: TabStrip(
       tabs: _tabs,
-      shown: _section != RailItem.capabilities,
+      shown: !_overTabs,
       onSelect: _selectTab,
       onClose: _closeTab,
       onNew: () => _onTabs(_tabs.openNew),
@@ -1421,6 +1443,7 @@ class _AgentShellState() extends State<AgentShell> with Listening {
     workspace: widget.workspace,
     workspaceProblem: widget.workspaceProblem,
     workspaces: widget.workspaces,
+    onUnopened: _unopened == null ? null : _showUnopened,
     agentProblem: widget.agentProblem,
     capabilities: switch (widget.capabilities) {
       final caps? => CapabilitiesSidebar(
@@ -1434,40 +1457,31 @@ class _AgentShellState() extends State<AgentShell> with Listening {
     onNewSession: _newSession,
     onNewBuiltInThread: _newBuiltInThread,
     onShowSession: _showSession,
-    onProviders: _showProviders,
+    onUpdates: ({required results}) => _showUpdates(results: results),
     onProjectSettings: _showProjectSettings,
     onMove: widget.state == null ? null : _continueElsewhere,
   );
 
-  Widget _content() => switch (widget.workspaces?.missing) {
-    final missing? => _inCard(
-      MissingWorkspace(
-        path: missing,
-        onChoose: () => unawaited(widget.workspaces!.chooseMissingFile()),
-        onStartNew: () => unawaited(widget.workspaces!.create()),
-      ),
-    ),
-    null => Column(
-      crossAxisAlignment: .stretch,
-      children: [
-        Expanded(
-          child: _inCard(
-            ListenableBuilder(
-              listenable: .merge([
-                _tabs,
-                ?widget.workspace?.open,
-                ?widget.state?.agents.list,
-              ]),
-              builder: (_, agent) => _surface(agent),
-              child: _owned(_agentSurface),
-            ),
-            bottom: widget.state == null ? WsMetrics.space3 : 0,
+  Widget _content() => Column(
+    crossAxisAlignment: .stretch,
+    children: [
+      Expanded(
+        child: _inCard(
+          ListenableBuilder(
+            listenable: .merge([
+              _tabs,
+              ?widget.workspace?.open,
+              ?widget.state?.agents.list,
+            ]),
+            builder: (_, agent) => _surface(agent),
+            child: _owned(_agentSurface),
           ),
+          bottom: widget.state == null ? WsMetrics.space3 : 0,
         ),
-        ?_owned(_statusBar),
-      ],
-    ),
-  };
+      ),
+      ?_owned(_statusBar),
+    ],
+  );
 
   Widget? _owned(Widget Function(SessionState state, ThreadSession thread) of) {
     final state = widget.state;
@@ -1510,8 +1524,9 @@ class _AgentShellState() extends State<AgentShell> with Listening {
   Widget _surface(Widget? agent) {
     final open = widget.workspace?.open.value;
     final caps = widget.capabilities;
+    final unopened = _unopened;
     return IndexedStack(
-      index: caps != null && _section == RailItem.capabilities
+      index: _overTabs && (unopened != null || caps != null)
           ? 3
           : open != null
           ? 1
@@ -1534,7 +1549,15 @@ class _AgentShellState() extends State<AgentShell> with Listening {
           ),
         ),
         open == null ? _withoutPlace() : const SizedBox.shrink(),
-        if (caps != null)
+        if (unopened != null)
+          UnopenedWorkspace(
+            unopened: unopened,
+            problem: widget.workspaces!.problem,
+            onTryAgain: () => unawaited(widget.workspaces!.tryAgain()),
+            onChoose: () => unawaited(widget.workspaces!.chooseMissingFile()),
+            onStartNew: () => unawaited(widget.workspaces!.create()),
+          )
+        else if (caps != null)
           CapabilitiesContent(
             caps: caps,
             agents: widget.state?.agents.list.value ?? const [],
@@ -1587,6 +1610,23 @@ class _AgentShellState() extends State<AgentShell> with Listening {
     _shownProvider = instance;
     _settingsAt = (address: address, root: '');
     _settings.value = .providers;
+  }
+
+  void _showUpdates({UpdateScope? only, bool results = false}) {
+    final state = widget.state;
+    if (state == null) return;
+    unawaited(
+      showDialog<void>(
+        context: context,
+        builder: (_) => UpdateAllDialog(
+          state: state,
+          hosts: widget.agentHosts,
+          nameOf: _hostName,
+          only: only,
+          results: results,
+        ),
+      ),
+    );
   }
 
   void _followHost() {
@@ -1648,7 +1688,15 @@ class _AgentShellState() extends State<AgentShell> with Listening {
                     final (_, address, environment, _) = _hosted!;
                     return ProvidersPane(
                       host: host,
-                      updates: widget.state?.hostNotices.updates,
+                      notices: widget.state?.hostNotices,
+                      address: address,
+                      top: switch (widget.state?.hostNotices) {
+                        final notices? => UpdatesLine(
+                          notices: notices,
+                          onUpdateAll: _showUpdates,
+                        ),
+                        null => null,
+                      },
                       place: _hostName(address),
                       reveal: _shownProvider,
                       onChanged: widget.state?.providersChanged,
@@ -1719,6 +1767,11 @@ class _AgentShellState() extends State<AgentShell> with Listening {
                     (hosts) => AgentHostsPane(
                       hosts: hosts,
                       saveOutcome: (failure) => _saveOutcome(hosts, failure),
+                      updateNews: widget.state?.hostNotices.updateNews,
+                      updates: () => offeredCounts(
+                        widget.state?.hostNotices.shownUpdates ?? const {},
+                      ),
+                      onUpdate: (only) => _showUpdates(only: only),
                     ),
                   ),
                 ),

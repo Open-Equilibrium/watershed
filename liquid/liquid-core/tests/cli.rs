@@ -4,9 +4,10 @@ mod common;
 
 use common::*;
 use liquid_core::{
-    ActionId, Actor, AgentProfileId, AreaId, BlockId, Cell, Created, Error, FieldKind, Found,
-    Grant, MarkdownFile, Mutation, Origin, PageId, Permission, Place, Repository, Request, RowId,
-    Target, Template,
+    ActionId, Actor, AgentProfileId, Allows, AreaId, BlockId, Cell, ChartEdge, ChartSetup,
+    ChartSource, Created, Error, FieldKind, Filter, Found, Grant, GroupUnit, MAX_MOVED_ROWS,
+    MarkdownFile, Match, Mutation, Origin, PageId, Permission, Place, ProposalId, Repository,
+    Request, RowId, Target, Template,
 };
 use serde_json::{Value, json};
 
@@ -59,6 +60,10 @@ fn liq_refuses_with_a_code_an_agent_can_act_on_and_changes_nothing() {
         ("table rows", costs("limit", json!(0)), "usage"),
         ("table rows", costs("limit", json!(1_000_000)), "limit"),
         ("table rows", costs("cursor", json!("next")), "usage"),
+        ("table rows", costs("limit", json!(-1)), "usage"),
+        ("table rows", costs("limit", json!("2")), "usage"),
+        ("table rows", costs("limit", json!(1.5)), "usage"),
+        ("table rows", costs("cursor", json!(1)), "usage"),
         (
             "table rows",
             costs("sort", json!(["Nope:desc"])),
@@ -69,6 +74,7 @@ fn liq_refuses_with_a_code_an_agent_can_act_on_and_changes_nothing() {
         ("page read", json!({"page": "Nope"}), "not_found"),
         ("page new", json!({}), "usage"),
         ("history", json!({"limit": 1_000_000}), "limit"),
+        ("history", json!({"limit": -1}), "usage"),
         ("page burn", json!({}), "unknown_command"),
     ];
     for (command, args, code) in cases {
@@ -233,6 +239,826 @@ fn liq_names_a_row_by_its_id() {
     let left: Vec<_> = left.into_iter().map(|row| row.id).collect();
     assert_eq!(left, [first]);
     drop(page);
+}
+
+#[test]
+fn an_agent_that_can_comment_reads_answers_and_resolves_and_changes_nothing_else() {
+    let (mut w, area, page) = private_page("Trip");
+    let table = table_in_area(&mut w, &area, "Tickets");
+    let ticket = row(&mut w, &table);
+    let on = w.row_page(&table, &ticket).unwrap();
+    let ask = |page: &PageId, text: &str| Mutation::AddComment {
+        page: page.clone(),
+        text: text.into(),
+        answers: None,
+        id: None,
+    };
+    let Created::Comment(asked) = created(&mut w, ask(&on, "Which export?")) else {
+        panic!("a comment")
+    };
+    apply(&mut w, ask(&page, "Pack light")).unwrap();
+    let actor = scribe(&mut w, Template::CanComment);
+    let mut say = |command: &str, args: Value| w.cli(actor.clone(), command, args).map(|it| it.0);
+    let comment = asked.to_string();
+    let row = ticket.to_string();
+
+    let reply = json!({"comment": comment, "text": "The CSV one."});
+    let answer = say("comment reply", reply).unwrap();
+    let added = json!({"row": row, "text": "Fixed in 2.1"});
+    let added = say("comment add", added).unwrap()["comment"].clone();
+    let listed = say("comment list", json!({"row": row})).unwrap();
+    let read: Vec<(&Value, &Value, &Value, &Value)> = listed["comments"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|it| (&it["text"], &it["author"], &it["agent"], &it["answers"]))
+        .collect();
+    let by_agent = json!("scribe for benni");
+    assert_eq!(
+        read,
+        [
+            (
+                &json!("Which export?"),
+                &json!("benni"),
+                &json!(false),
+                &Value::Null
+            ),
+            (
+                &json!("The CSV one."),
+                &by_agent,
+                &json!(true),
+                &json!(comment)
+            ),
+            (
+                &json!("Fixed in 2.1"),
+                &by_agent,
+                &json!(true),
+                &Value::Null
+            ),
+        ]
+    );
+    assert_eq!(listed["comments"][1]["id"], answer["comment"]);
+    let rows = say("table rows", json!({"table": "Tickets"})).unwrap();
+    assert_eq!(rows["rows"][0]["comments"], 3);
+    let first = json!({"page": on.to_string(), "limit": 2});
+    let first = say("comment list", first).unwrap();
+    assert_eq!(
+        (&first["count"], &first["cursor"]),
+        (&json!(3), &json!("2"))
+    );
+    let rest = json!({"row": row, "limit": 2, "cursor": first["cursor"]});
+    let rest = say("comment list", rest).unwrap();
+    let ids = |listed: &Value| -> Vec<Value> {
+        let all = listed["comments"].as_array().unwrap().iter();
+        all.map(|it| it["id"].clone()).collect()
+    };
+    assert_eq!(ids(&first), [json!(comment), answer["comment"].clone()]);
+    assert_eq!(ids(&rest), std::slice::from_ref(&added));
+    assert_eq!(rest["cursor"], Value::Null);
+
+    say("comment resolve", json!({"comment": answer["comment"]})).unwrap();
+    let open = say("comment list", json!({"row": row, "open": true})).unwrap();
+    assert_eq!((&open["count"], ids(&open)), (&json!(1), vec![added]));
+    for (command, args, code) in [
+        ("comment list", json!({}), "usage"),
+        ("comment list", json!({"row": row, "page": "Trip"}), "usage"),
+        ("comment list", json!({"row": row, "limit": 0}), "usage"),
+        ("comment list", json!({"row": row, "limit": -1}), "usage"),
+        ("comment list", json!({"row": row, "cursor": 1}), "usage"),
+        ("comment list", json!({"row": "Nope"}), "not_found"),
+        ("comment add", json!({"page": "Trip"}), "usage"),
+        (
+            "comment add",
+            json!({"page": "Trip", "text": " "}),
+            "refused",
+        ),
+        (
+            "comment reply",
+            json!({"comment": row, "text": "Yes"}),
+            "not_found",
+        ),
+        ("row add", json!({"table": "Tickets"}), "denied"),
+        (
+            "page new",
+            json!({"title": "Mine", "under": "Trip"}),
+            "denied",
+        ),
+    ] {
+        let failure = say(command, args.clone()).unwrap_err();
+        assert_eq!(failure.code, code, "{command} {args}");
+    }
+
+    let on_trip = Grant {
+        target: Target::Page(page.clone()),
+        allows: READ,
+    };
+    let narrow = role(&mut w, vec![on_trip], Vec::new());
+    set_agent_role(&mut w, narrow);
+    let mut say = |command: &str, args: Value| w.cli(actor.clone(), command, args).map(|it| it.0);
+    let read = say("comment list", json!({"page": "Trip"})).unwrap();
+    assert_eq!(read["comments"][0]["text"], "Pack light");
+    let on_row = json!({"comment": comment, "text": "Yes"});
+    for (command, args, code) in [
+        (
+            "comment add",
+            json!({"page": "Trip", "text": "Yes"}),
+            "denied",
+        ),
+        ("comment list", json!({"row": row}), "not_found"),
+        ("comment reply", on_row, "not_found"),
+        ("comment resolve", json!({"comment": comment}), "not_found"),
+    ] {
+        let failure = say(command, args.clone()).unwrap_err();
+        assert_eq!(failure.code, code, "{command} {args}");
+    }
+}
+
+#[test]
+fn an_agent_proposes_a_move_and_learns_nothing_of_a_table_it_may_not_open() {
+    let (mut w, area, page) = private_page("Support");
+    let tickets = table_in_area(&mut w, &area, "Tickets");
+    let requests = table_in_area(&mut w, &area, "Requests");
+    let points = field(&mut w, &tickets, "Points", FieldKind::Number);
+    let notes = field(&mut w, &tickets, "Notes", FieldKind::Text);
+    let internal = field(&mut w, &tickets, "Internal", FieldKind::Text);
+    let weight = field(&mut w, &requests, "Weight", FieldKind::Number);
+    let ids = Mutation::AddIdField {
+        block: tickets.clone(),
+        place: Place::Last,
+        name: "ID".into(),
+        prefix: "APP".into(),
+        numbers: None,
+    };
+    apply(&mut w, ids).unwrap();
+    let title = w.database(&tickets).unwrap().unwrap();
+    let title = title.title().unwrap().id.clone();
+    let id = row(&mut w, &tickets);
+    set_cell(&mut w, &tickets, &id, &title, Cell::Text("Exports".into()));
+    let text = |text: &str| Cell::Text(text.into());
+    set_cell(&mut w, &tickets, &id, &points, Cell::Number(5.0));
+    set_cell(&mut w, &tickets, &id, &notes, text("Since June"));
+    set_cell(&mut w, &tickets, &id, &internal, text("Third time"));
+    let own = w.row_page(&tickets, &id).unwrap();
+    section(&mut w, &own, None, "Steps");
+    let (epics, _) = table(&mut w, &page, "Epics");
+    let link = field(&mut w, &epics, "Ticket", FieldKind::Link);
+    let target = Mutation::SetFieldLink {
+        block: epics.clone(),
+        field: link.clone(),
+        table: Some(tickets.clone()),
+    };
+    apply(&mut w, target).unwrap();
+    let epic = row(&mut w, &epics);
+    set_cell(&mut w, &epics, &epic, &link, Cell::Links(vec![id.clone()]));
+    let actor = scribe(&mut w, Template::CanEdit);
+
+    let moving = |dry: bool| {
+        json!({"row": ["APP-1"], "to": "Requests", "map": ["Points=Weight"],
+            "leave-out": ["Internal"], "dry-run": dry})
+    };
+    let (planned, _) = w.cli(actor.clone(), "row move", moving(true)).unwrap();
+    assert_eq!(
+        planned["fields"],
+        json!([
+            {"field": "Name", "goes": "field", "to": "Name"},
+            {"field": "Points", "goes": "field", "to": "Weight"},
+            {"field": "Notes", "goes": "page"},
+            {"field": "Internal", "goes": "left_out"},
+        ])
+    );
+    assert_eq!(planned["another_area"], json!(false));
+    let steps = w.history(None, 100).unwrap().len();
+    assert!(w.proposals().unwrap().is_empty());
+    assert_eq!(w.rows(&tickets, &all()).unwrap().count, 1);
+    assert_eq!(w.rows(&requests, &all()).unwrap().count, 0);
+    w.cli(actor.clone(), "row move", moving(true)).unwrap();
+    assert_eq!(w.history(None, 100).unwrap().len(), steps);
+    let asked = w.cli(actor.clone(), "row move", moving(false)).unwrap().0;
+    let proposal = asked["proposal"].as_str().and_then(ProposalId::parse);
+    let moved = w.approve(&owner(), &Permission::Owner, &proposal.unwrap());
+    let moved = moved.unwrap().action;
+    let there = w.rows(&requests, &all()).unwrap().rows;
+    assert_eq!(there[0].cell(&weight), Some(&Cell::Number(5.0)));
+    let read = w.cli(actor.clone(), "page read", json!({"page": "APP-1"}));
+    let read = read.unwrap().0["markdown"].to_string();
+    assert!(read.contains("Notes: Since June") && !read.contains("Third time"));
+    for named in ["APP-1", id.as_str(), own.as_str()] {
+        let read = w.cli(actor.clone(), "page read", json!({"page": named}));
+        assert_eq!(read.unwrap().0["page"], own.to_string(), "{named}");
+    }
+    let board = |w: &mut Workspace| {
+        let read = w.cli(
+            actor.clone(),
+            "page read",
+            json!({"page": page.to_string()}),
+        );
+        read.unwrap().0["markdown"].to_string()
+    };
+    assert!(board(&mut w).contains("Exports"));
+    let listed = |w: &mut Workspace| {
+        let asked = json!({"table": epics.to_string()});
+        let read = w.cli(actor.clone(), "table rows", asked);
+        read.unwrap().0["rows"][0]["cells"].to_string()
+    };
+    assert!(listed(&mut w).contains("Exports"));
+    let found = |w: &mut Workspace| {
+        let read = w.cli(actor.clone(), "pages", json!({"search": "Steps"}));
+        read.unwrap().0["pages"].as_array().unwrap().len()
+    };
+    assert_eq!(found(&mut w), 1);
+
+    let on = [&tickets, &epics].map(|table| Target::Table(table.clone()));
+    let on = on.into_iter().chain([Target::Page(page.clone())]);
+    let reads = on.map(|target| Grant {
+        target,
+        allows: Allows {
+            read: true,
+            ..Allows::default()
+        },
+    });
+    let narrow = role(&mut w, reads.collect(), Vec::new());
+    let there = Grant {
+        target: Target::Table(requests.clone()),
+        allows: Allows {
+            read: true,
+            ..Allows::default()
+        },
+    };
+    let there = role(&mut w, vec![there], Vec::new());
+    allow_role(&mut w, there);
+    assert_eq!(found(&mut w), 1);
+    allow_role(&mut w, narrow);
+    for named in ["APP-1", id.as_str(), own.as_str()] {
+        let read = w.cli(actor.clone(), "page read", json!({"page": named}));
+        let failure = read.unwrap_err();
+        assert_eq!(failure.code, "not_found", "{named}");
+        assert!(!failure.error.contains("Requests"), "{named}");
+    }
+    let shown = board(&mut w);
+    assert!(
+        shown.contains("Ticket") && !shown.contains("Exports"),
+        "{shown}"
+    );
+    assert_eq!(listed(&mut w), "{}");
+    assert_eq!(found(&mut w), 0);
+    w.revert(&owner(), &[moved]).unwrap();
+    assert!(listed(&mut w).contains("Exports"));
+    assert_eq!(found(&mut w), 1);
+    let back = w.rows(&tickets, &all()).unwrap().rows.remove(0);
+    let held = [&points, &notes, &internal].map(|field| back.cell(field).cloned());
+    let before = [Cell::Number(5.0), text("Since June"), text("Third time")];
+    assert_eq!(held, before.map(Some));
+}
+
+#[test]
+fn history_names_a_row_that_went_out_of_reach_like_a_deleted_one() {
+    let (mut w, area, _) = private_page("Support");
+    let [tickets, requests, deals] =
+        ["Tickets", "Requests", "Deals"].map(|name| table_in_area(&mut w, &area, name));
+    let title = |w: &mut Workspace, table: &BlockId| {
+        let database = w.database(table).unwrap().unwrap();
+        database.title().unwrap().id.clone()
+    };
+    let name = title(&mut w, &tickets);
+    let ticket = row(&mut w, &tickets);
+    set_cell(
+        &mut w,
+        &tickets,
+        &ticket,
+        &name,
+        Cell::Text("Exports".into()),
+    );
+    let actor = scribe(&mut w, Template::CanEdit);
+    let own = w.row_page(&tickets, &ticket).unwrap();
+    let words = json!({"row": ticket.to_string(), "text": "Third time"});
+    w.cli(actor.clone(), "comment add", words).unwrap();
+    let moving = json!({"row": [ticket.to_string()], "to": "Requests"});
+    let asked = w.cli(actor.clone(), "row move", moving).unwrap().0;
+    let proposal = asked["proposal"].as_str().and_then(ProposalId::parse);
+    w.approve(&owner(), &Permission::Owner, &proposal.unwrap())
+        .unwrap();
+    let on = [&tickets, &requests].map(|table| Grant {
+        target: Target::Table(table.clone()),
+        allows: Allows {
+            read: true,
+            ..Allows::default()
+        },
+    });
+    let narrow = role(&mut w, on.into(), Vec::new());
+    allow_role(&mut w, narrow);
+    let mine = |w: &mut Workspace| {
+        let listed = w.cli(actor.clone(), "history", json!({"mine": true}));
+        let listed = listed.unwrap().0;
+        let titles = listed.as_array().unwrap().iter();
+        let titles = titles.map(|entry| entry["title"].as_str().unwrap().to_owned());
+        titles.collect::<Vec<_>>().join("\n")
+    };
+    let known = mine(&mut w);
+    assert!(known.contains("Moved “Exports” from") && known.contains("on “Exports”"));
+
+    let moving = |from: &BlockId, row: &RowId, to: &BlockId| Mutation::MoveRows {
+        from: from.clone(),
+        rows: vec![row.clone()],
+        to: to.clone(),
+        fields: Vec::new(),
+        apart: false,
+    };
+    let there = w.row_of(&own).unwrap().unwrap().1;
+    apply(&mut w, moving(&requests, &there, &deals)).unwrap();
+    let now = w.row_of(&own).unwrap().unwrap().1;
+    let name = title(&mut w, &deals);
+    let secret = Cell::Text("Secret deal".into());
+    set_cell(&mut w, &deals, &now, &name, secret);
+    let hidden = mine(&mut w);
+    set_cell(&mut w, &deals, &now, &name, Cell::Text("Exports".into()));
+    apply(&mut w, moving(&deals, &now, &requests)).unwrap();
+    assert_eq!(mine(&mut w), known);
+    let block = requests.clone();
+    apply(&mut w, Mutation::RemoveRow { block, row: there }).unwrap();
+    assert!(!hidden.contains("Secret"), "{hidden}");
+    assert_eq!(hidden, mine(&mut w));
+}
+
+#[test]
+fn a_proposed_move_stores_no_name_and_tells_it_only_to_who_may_read_it() {
+    let (mut w, area, _) = private_page("Support");
+    let [tickets, requests, secrets] =
+        ["Tickets", "Requests", "Secrets"].map(|name| table_in_area(&mut w, &area, name));
+    let secret = row(&mut w, &secrets);
+    let name = w.database(&secrets).unwrap().unwrap();
+    let name = name.title().unwrap().id.clone();
+    set_cell(
+        &mut w,
+        &secrets,
+        &secret,
+        &name,
+        Cell::Text("Secret deal".into()),
+    );
+    let first = [&tickets, &requests].map(|table| {
+        let first = Mutation::AddField {
+            block: table.clone(),
+            place: Place::First,
+            name: "Deal".into(),
+            kind: FieldKind::Link,
+        };
+        let Created::Field(field) = created(&mut w, first) else {
+            panic!("a field")
+        };
+        let target = Mutation::SetFieldLink {
+            block: table.clone(),
+            field: field.clone(),
+            table: Some(secrets.clone()),
+        };
+        apply(&mut w, target).unwrap();
+        field
+    });
+    let ticket = row(&mut w, &tickets);
+    set_cell(
+        &mut w,
+        &tickets,
+        &ticket,
+        &first[0],
+        Cell::Links(vec![secret]),
+    );
+    let on = [&tickets, &requests].map(|table| Grant {
+        target: Target::Table(table.clone()),
+        allows: Allows {
+            read: true,
+            propose: true,
+            ..Allows::default()
+        },
+    });
+    let narrow = role(&mut w, on.into(), Vec::new());
+    allow_role(&mut w, narrow);
+    let scribe = AgentProfileId::new("scribe");
+    let actor = w.agent_actor("desk", "t", Some(&scribe), &mut Vec::new());
+    let actor = actor.unwrap();
+    let moving = json!({"row": [ticket.to_string()], "to": "Requests"});
+    w.cli(actor.clone(), "row move", moving).unwrap();
+    let told = "from “Tickets” to “Requests”";
+    let shown = w.proposals().unwrap().remove(0).description;
+    assert!(shown.starts_with(&format!("Moved “Secret deal” {told}")));
+    for (command, field) in [("proposals", "description"), ("history", "title")] {
+        let asked = match command {
+            "history" => json!({"mine": true}),
+            _ => json!({}),
+        };
+        let listed = w.cli(actor.clone(), command, asked).unwrap().0;
+        let listed = listed[0][field].as_str().unwrap();
+        assert!(listed.contains(&format!("Moved a row {told}")), "{listed}");
+    }
+    let stored = format!("{:?}", w.history(None, 1).unwrap()[0].operation);
+    assert!(!stored.contains("Secret"), "{stored}");
+}
+
+#[test]
+fn history_never_tells_a_title_that_reads_a_table_out_of_reach() {
+    let (mut w, area, _) = private_page("Support");
+    let secrets = table_in_area(&mut w, &area, "Secrets");
+    let secret = row(&mut w, &secrets);
+    let name = w.database(&secrets).unwrap().unwrap();
+    let name = name.title().unwrap().id.clone();
+    let deal = Cell::Text("Secret deal".into());
+    set_cell(&mut w, &secrets, &secret, &name, deal);
+    let worth = field(&mut w, &secrets, "Worth", FieldKind::Number);
+    set_cell(&mut w, &secrets, &secret, &worth, Cell::Number(4711.5));
+    let actor = scribe(&mut w, Template::CanEdit);
+    let mut on = Vec::new();
+    for kind in [FieldKind::Link, FieldKind::Formula] {
+        let block = table_in_area(&mut w, &area, "Tickets");
+        let first = Mutation::AddField {
+            block: block.clone(),
+            place: Place::First,
+            name: "Deal".into(),
+            kind,
+        };
+        let Created::Field(first) = created(&mut w, first) else {
+            panic!("a field")
+        };
+        let ticket = row(&mut w, &block);
+        if kind == FieldKind::Link {
+            let target = Mutation::SetFieldLink {
+                block: block.clone(),
+                field: first.clone(),
+                table: Some(secrets.clone()),
+            };
+            apply(&mut w, target).unwrap();
+            let linked = Cell::Links(vec![secret.clone()]);
+            set_cell(&mut w, &block, &ticket, &first, linked);
+        } else {
+            let formula = Mutation::SetFieldFormula {
+                block: block.clone(),
+                field: first,
+                formula: format!("SUM({{{secrets}.{worth}}})"),
+            };
+            apply(&mut w, formula).unwrap();
+        }
+        let words = json!({"row": ticket.to_string(), "text": "Third time"});
+        w.cli(actor.clone(), "comment add", words).unwrap();
+        on.push(Grant {
+            target: Target::Table(block),
+            allows: Allows {
+                read: true,
+                ..Allows::default()
+            },
+        });
+    }
+    let narrow = role(&mut w, on, Vec::new());
+    allow_role(&mut w, narrow);
+    let listed = w.cli(actor, "history", json!({"mine": true})).unwrap().0;
+    let told = listed.to_string();
+    assert_eq!(told.matches("on “Untitled”").count(), 2, "{told}");
+    assert!(
+        !told.contains("Secret") && !told.contains("4711.5"),
+        "{told}"
+    );
+}
+
+fn told_to(w: &mut Workspace, actor: &Actor) -> String {
+    let mut told = Vec::new();
+    for (command, field) in [("history", "title"), ("proposals", "description")] {
+        let asked = match command {
+            "history" => json!({"mine": true}),
+            _ => json!({}),
+        };
+        let listed = w.cli(actor.clone(), command, asked).unwrap().0;
+        let listed = listed.as_array().unwrap().iter();
+        told.extend(listed.map(|entry| entry[field].as_str().unwrap().to_owned()));
+    }
+    told.join("\n")
+}
+
+#[test]
+fn an_agent_is_told_no_name_of_what_went_out_of_its_reach_and_the_person_every_one() {
+    let (mut w, area, plans) = private_page("Plans");
+    let deals = table_in_area(&mut w, &area, "Deals");
+    let folder = Folder::new("told-names");
+    let path = folder.0.join("bank.csv");
+    std::fs::write(&path, "Date,Amount\n2026-11-01,3\n").unwrap();
+    let path = path.to_str().unwrap();
+    let source = w.add_source(&owner(), &area, None, path).unwrap().created;
+    let Some(Created::Source(source)) = source else {
+        panic!("a Source")
+    };
+    let actor = scribe(&mut w, Template::CanEdit);
+    let steps = [
+        Mutation::SetPageIcon {
+            page: plans.clone(),
+            icon: "💶".into(),
+        },
+        Mutation::SetTableIcon {
+            block: deals.clone(),
+            icon: "🧾".into(),
+        },
+        Mutation::DeletePage {
+            page: plans.clone(),
+        },
+        Mutation::DeleteTable {
+            block: deals.clone(),
+        },
+        Mutation::RemoveSource {
+            source: source.clone(),
+        },
+    ];
+    for mutation in steps.clone() {
+        let request = Request {
+            actor: actor.clone(),
+            origin: Origin::Cli,
+            mutation,
+        };
+        w.apply(request).unwrap();
+    }
+    assert_eq!(w.proposals().unwrap().len(), 3);
+    let known = told_to(&mut w, &actor);
+    for name in ["Plans", "Deals", "bank"] {
+        assert_eq!(known.matches(name).count(), 3 - usize::from(name == "bank"));
+    }
+
+    let narrow = role(&mut w, Vec::new(), Vec::new());
+    allow_role(&mut w, narrow);
+    let secret = [
+        Mutation::RenamePage {
+            page: plans,
+            title: "Secret plans".into(),
+        },
+        Mutation::RenameDatabase {
+            block: deals,
+            name: "Secret deals".into(),
+        },
+        Mutation::RenameSource {
+            source,
+            name: "Secret bank".into(),
+        },
+    ];
+    for mutation in secret {
+        apply(&mut w, mutation).unwrap();
+    }
+    let hidden = told_to(&mut w, &actor);
+    for name in ["Secret", "Plans", "Deals", "bank"] {
+        assert!(!hidden.contains(name), "{hidden}");
+    }
+    let mut shown = w.proposals().unwrap().into_iter();
+    assert!(shown.all(|proposal| proposal.description.contains("Secret")));
+    let history = w.history(None, 100).unwrap().into_iter();
+    let stored = history.filter(|action| action.actor == actor);
+    let stored = format!("{:?}", stored.collect::<Vec<_>>());
+    for name in ["Plans", "Deals", "bank"] {
+        assert!(!stored.contains(name), "{stored}");
+    }
+
+    for mutation in steps.into_iter().skip(2) {
+        apply(&mut w, mutation).unwrap();
+    }
+    allow_role(&mut w, Template::CanEdit.id());
+    assert_eq!(told_to(&mut w, &actor), hidden);
+}
+
+#[test]
+fn a_title_that_poses_as_words_of_liquid_stays_between_its_quotes() {
+    let (mut w, area, _) = private_page("Plans");
+    let secrets = table_in_area(&mut w, &area, "Secret deals");
+    let actor = scribe(&mut w, Template::CanEdit);
+    let request = Request {
+        actor: actor.clone(),
+        origin: Origin::Cli,
+        mutation: Mutation::CreatePage {
+            table: None,
+            id: None,
+            area,
+            parent: None,
+            title: format!("Q4” under “Team\n\u{202e}\u{2}{{\"Table\":\"{secrets}\"}}\u{3}"),
+        },
+    };
+    w.apply(request).unwrap();
+    let told = told_to(&mut w, &actor);
+    let shown = format!("Q4\" under \"Team {{\"Table\":\"{secrets}\"}}");
+    assert_eq!(told, format!("Created the Page “{shown}”"));
+}
+
+#[test]
+fn a_move_is_refused_in_its_dry_run_for_what_would_refuse_it() {
+    let (mut w, area, _) = private_page("Support");
+    let tickets = table_in_area(&mut w, &area, "Tickets");
+    let requests = table_in_area(&mut w, &area, "Requests");
+    let [low, _] = ["Low", "High"].map(|name| field(&mut w, &tickets, name, FieldKind::Text));
+    field(&mut w, &requests, "Weight", FieldKind::Number);
+    field(&mut w, &requests, "Why", FieldKind::Text);
+    let rows = [0, 1].map(|_| row(&mut w, &tickets).to_string());
+    let soon = Cell::Text("soon".into());
+    set_cell(
+        &mut w,
+        &tickets,
+        &RowId::parse(&rows[0]).unwrap(),
+        &low,
+        soon,
+    );
+    let convert = Mutation::SetFieldKind {
+        block: tickets,
+        field: low,
+        kind: FieldKind::Number,
+        several: false,
+    };
+    apply(&mut w, convert).unwrap();
+    let actor = scribe(&mut w, Template::CanEdit);
+    let mut say = |given: Value, dry: bool| {
+        let mut asked = json!({"row": rows, "to": "Requests", "dry-run": dry});
+        for (key, value) in given.as_object().unwrap() {
+            asked[key] = value.clone();
+        }
+        w.cli(actor.clone(), "row move", asked).map(|it| it.0)
+    };
+    let many: Vec<String> = (0..=MAX_MOVED_ROWS)
+        .map(|at| format!("{at:032x}"))
+        .collect();
+    let refused = [
+        (json!({"row": [rows[0], rows[0]]}), "named twice"),
+        (json!({"row": many}), "at most 1000 rows"),
+        (
+            json!({"map": ["Low=Weight"], "leave-out": ["Low"]}),
+            "two ways",
+        ),
+        (json!({"page": ["High"], "add": ["High"]}), "two ways"),
+        (json!({"map": ["High=Why", "Low=Why"]}), "go into Why"),
+        (json!({"map": ["High=Weight"]}), "does not fit"),
+    ];
+    for (given, told) in refused {
+        for dry in [true, false] {
+            let failure = say(given.clone(), dry).unwrap_err();
+            assert!(failure.error.contains(told), "{given} {}", failure.error);
+        }
+    }
+    let planned = say(json!({"map": ["Low=Weight"]}), true).unwrap();
+    assert_eq!(
+        planned["fields"][1],
+        json!({"field": "Low", "goes": "field", "to": "Weight", "rows_into_page": 1})
+    );
+}
+
+#[test]
+fn liq_reads_what_a_chart_shows() {
+    let (mut w, area, page) = private_page("Clinic");
+    let table = table_in_area(&mut w, &area, "Visits");
+    let day = field(&mut w, &table, "Day", FieldKind::Date);
+    for date in ["2026-01-05", "2026-01-07", "2026-01-07", ""] {
+        let visit = row(&mut w, &table);
+        if !date.is_empty() {
+            set_cell(&mut w, &table, &visit, &day, Cell::Date(date.into()));
+        }
+    }
+    let along = ChartSetup {
+        source: Some(ChartSource::Table(table.clone())),
+        group: Some(day),
+        unit: GroupUnit::Day,
+        ..Default::default()
+    };
+    let left = ChartSetup {
+        source: Some(ChartSource::Table(table)),
+        unit: GroupUnit::Month,
+        over_time: true,
+        even: true,
+        ..Default::default()
+    };
+    let blocks = [chart_block(&mut w, &page), chart_block(&mut w, &page)];
+    let mut set = |block: &BlockId, setup: &ChartSetup| {
+        let set = Mutation::SetChart {
+            page: page.clone(),
+            block: block.clone(),
+            setup: setup.clone(),
+        };
+        apply(&mut w, set).unwrap();
+        w.chart(&page, block).unwrap().unwrap().points
+    };
+    set(&blocks[0], &along);
+    let begins = set(&blocks[1], &left)[0].label.clone();
+    let next_year = begins[..4].parse::<u32>().unwrap() + 1;
+    let until = ChartSetup {
+        to: ChartEdge::Day(format!("{next_year}-12-31")),
+        ..left
+    };
+    set(&blocks[1], &until);
+    let [visits, left] = blocks.map(|block| block.to_string());
+    let actor = scribe(&mut w, Template::CanView);
+    let mut run = |command: &str, args: Value| {
+        let answer = w.cli(actor.clone(), command, args);
+        answer.map(|(answer, _)| answer)
+    };
+    let listed = run("page read", json!({"page": "Clinic"})).unwrap();
+    let ids = listed["charts"].as_array().unwrap().iter();
+    let mut ids: Vec<_> = ids.map(|chart| chart["id"].as_str().unwrap()).collect();
+    ids.sort_unstable();
+    let mut made = [visits.as_str(), left.as_str()];
+    made.sort_unstable();
+    assert_eq!(ids, made);
+
+    let mut read = |chart: &str| run("chart read", json!({"page": "Clinic", "chart": chart}));
+    let expected = json!({
+        "id": visits, "title": "", "page": page.to_string(), "kind": "bar", "source": "Visits",
+        "unit": "day", "from": "2026-01-05", "to": "2026-01-07", "undated": 1,
+        "points": [
+            {"label": "2026-01-05", "value": 1.0},
+            {"label": "2026-01-06", "value": 0.0},
+            {"label": "2026-01-07", "value": 2.0},
+        ],
+    });
+    assert_eq!(read(&visits).unwrap(), expected);
+    let left = read(&left).unwrap();
+    assert_eq!(left["over_time"], json!(true));
+    assert_eq!(left["points"][0], json!({"label": begins, "value": 4.0}));
+    let even = left["even"].as_array().unwrap();
+    let first = begins[5..7].parse::<u32>().unwrap();
+    let months = 25 - first;
+    let expected: Vec<Value> = (0..months)
+        .map(|at| {
+            let month = first - 1 + at;
+            let year = next_year - 1 + month / 12;
+            let label = format!("{year}-{:02}-01", month % 12 + 1);
+            let pace = 4.0 * (1.0 - f64::from(at + 1) / f64::from(months));
+            json!({"label": label, "value": pace})
+        })
+        .collect();
+    assert_eq!(*even, expected);
+    assert_eq!(read("Nope").unwrap_err().code, "not_found");
+}
+
+#[test]
+fn liq_reads_no_chart_that_counts_a_row_in_a_table_its_role_may_not_read() {
+    let (mut w, area, page) = private_page("Plan");
+    let [epics, tickets, private] =
+        ["Epics", "Tickets", "Private"].map(|name| table_in_area(&mut w, &area, name));
+    let link = field(&mut w, &epics, "Ticket", FieldKind::Link);
+    let target = Mutation::SetFieldLink {
+        block: epics.clone(),
+        field: link.clone(),
+        table: Some(tickets.clone()),
+    };
+    apply(&mut w, target).unwrap();
+    let [linked, loose] = [(); 2].map(|()| row(&mut w, &tickets));
+    let epic = row(&mut w, &epics);
+    let links = Cell::Links(vec![linked.clone()]);
+    set_cell(&mut w, &epics, &epic, &link, links);
+    let [now, over_time] = [false, true].map(|over_time| {
+        let chart = chart_block(&mut w, &page);
+        let set = Mutation::SetChart {
+            page: page.clone(),
+            block: chart.clone(),
+            setup: ChartSetup {
+                source: Some(ChartSource::Table(epics.clone())),
+                filters: vec![Filter {
+                    field: link.clone(),
+                    matches: Match::NotEmpty,
+                }],
+                unit: GroupUnit::Month,
+                over_time,
+                ..Default::default()
+            },
+        };
+        apply(&mut w, set).unwrap();
+        chart.to_string()
+    });
+    let actor = scribe(&mut w, Template::CanView);
+    let read = Allows {
+        read: true,
+        ..Allows::default()
+    };
+    let on = [
+        Target::Page(page.clone()),
+        Target::Table(epics.clone()),
+        Target::Table(tickets.clone()),
+    ];
+    let grants = on.map(|target| Grant {
+        target,
+        allows: read,
+    });
+    let narrow = role(&mut w, grants.into(), Vec::new());
+    allow_role(&mut w, narrow);
+    let shown = |w: &mut Workspace, chart: &str| {
+        let asked = json!({"page": page.to_string(), "chart": chart});
+        let answer = w.cli(actor.clone(), "chart read", asked);
+        let answer = answer.map(|(answer, _)| answer["points"][0]["value"].clone());
+        answer.map_err(|failure| failure.code)
+    };
+    let leave = |w: &mut Workspace, row: &RowId| {
+        let moving = Mutation::MoveRows {
+            from: tickets.clone(),
+            rows: vec![row.clone()],
+            to: private.clone(),
+            fields: Vec::new(),
+            apart: false,
+        };
+        apply(w, moving).unwrap();
+    };
+    assert_eq!(shown(&mut w, &now), Ok(json!(1.0)));
+    assert_eq!(shown(&mut w, &over_time), Ok(json!(1.0)));
+    leave(&mut w, &loose);
+    assert_eq!(shown(&mut w, &now), Ok(json!(1.0)));
+    leave(&mut w, &linked);
+    for chart in [&now, &over_time] {
+        assert_eq!(shown(&mut w, chart), Err("denied".into()));
+    }
+    let known = scribe(&mut w, Template::CanView);
+    set_agent_role(&mut w, Template::CanView.id());
+    assert_eq!(known, actor);
+    assert_eq!(shown(&mut w, &now), Ok(json!(1.0)));
 }
 
 fn below(w: &mut Workspace, area: &AreaId, parent: &PageId, title: &str) -> PageId {

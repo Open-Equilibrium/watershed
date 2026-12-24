@@ -5,6 +5,7 @@ use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 
+use crate::chart_axis::{date_of, day_of};
 use crate::database::{self, Database, Index, Indexed, Row, valid_date};
 use crate::grouping::{self, Group, Places, SubGrouping, SubGroups};
 use crate::shown_id;
@@ -22,6 +23,7 @@ pub struct RowQuery {
     pub limit: usize,
     pub search: Option<String>,
     pub totals: Vec<crate::FieldTotal>,
+    pub empty_groups: Option<bool>,
 }
 
 impl RowQuery {
@@ -40,17 +42,7 @@ pub enum GroupUnit {
 
 impl GroupUnit {
     pub(crate) fn start(self, date: &str) -> String {
-        let (year, month, day) = civil(date);
-        match self {
-            Self::Day => date.to_string(),
-            Self::Month => format!("{year:04}-{month:02}-01"),
-            Self::Week => {
-                let days = days_from_civil(year, month, day);
-                let monday = days - (days + 3).rem_euclid(7);
-                let (year, month, day) = civil_from_days(monday);
-                format!("{year:04}-{month:02}-{day:02}")
-            }
-        }
+        date_of(self.first_day(day_of(date)))
     }
 }
 
@@ -414,6 +406,10 @@ pub(crate) fn numbered(database: &Database, filters: &mut [Filter]) -> Result<()
                 }
                 continue;
             }
+            if let Some(brought) = field.brought_id(typed) {
+                *value = Cell::Text(brought);
+                continue;
+            }
             let number = field.typed_number(typed).ok_or_else(|| {
                 Error::Refused(format!("“{}” is no ID of this Table.", typed.trim()))
             })?;
@@ -500,7 +496,7 @@ pub(crate) fn usable(database: &Database, query: RowQuery) -> RowQuery {
 }
 
 pub(crate) fn names(id: &shown_id::NumberedId, numbers: &HashSet<u64>, search: &str) -> bool {
-    match numbers.is_empty() {
+    match numbers.is_empty() || id.brought {
         true => id.to_string().to_lowercase().contains(search),
         false => id.number.is_some_and(|number| numbers.contains(&number)),
     }
@@ -680,6 +676,11 @@ pub(crate) fn check_filter(database: &Database, filter: &Filter) -> Result<(), E
             | Match::Above(Cell::Number(number))
             | Match::Below(Cell::Number(number)),
         ) if number.is_finite() => Ok(()),
+        (FieldKind::Id, Match::Is(Cell::Text(text)) | Match::IsNot(Cell::Text(text)))
+            if field.brought_id(text).is_some() =>
+        {
+            Ok(())
+        }
         (
             FieldKind::Id,
             Match::Is(Cell::Text(text))
@@ -736,6 +737,8 @@ pub(crate) fn shown(live: &[&FieldId], row: &Indexed) -> Row {
         computed: Vec::new(),
         links: Vec::new(),
         page: row.written,
+        kept_page: row.kept.as_ref().and_then(|kept| kept.page.clone()),
+        comments: 0,
     }
 }
 
@@ -800,6 +803,7 @@ fn given(cell: Option<&Cell>) -> Option<&Cell> {
 pub(crate) fn matches(cell: Option<&Cell>, matches: &Match) -> bool {
     if let Some(Cell::Id(id)) = given(cell) {
         let value = match (matches, id.number) {
+            (_, Some(_)) if id.brought => Some(Cell::Text(id.to_string())),
             (Match::Contains(_), _) => Some(Cell::Text(id.to_string())),
             (_, number) => number.map(|number| Cell::Number(number as f64)),
         };

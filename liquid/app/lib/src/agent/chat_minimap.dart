@@ -4,19 +4,20 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../menu.dart';
-import '../session/session_state.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'sent_text.dart';
 
+typedef PromptMark = ({int turn, String text});
+
 const _minimapMarkHeight = 2 + WsMetrics.space3;
 
-List<List<ItemView>> _minimapMarks(List<ItemView> prompts, double height) {
+List<List<PromptMark>> _minimapMarks(List<PromptMark> prompts, double height) {
   final room = height.isFinite
       ? (height / _minimapMarkHeight).floor()
       : prompts.length;
   final count = math.min(prompts.length, math.max(1, room));
-  final marks = List.generate(count, (_) => <ItemView>[]);
+  final marks = List.generate(count, (_) => <PromptMark>[]);
   for (var index = 0; index < prompts.length; index++) {
     final mark = (index * (count - 1) / (prompts.length - 1)).round();
     marks[mark].add(prompts[index]);
@@ -26,9 +27,9 @@ List<List<ItemView>> _minimapMarks(List<ItemView> prompts, double height) {
 
 class const Minimap({
   super.key,
-  required final List<ItemView> prompts,
+  required final List<PromptMark> prompts,
   required final bool persistent,
-  required final ValueChanged<ItemView> onJump,
+  required final ValueChanged<PromptMark> onJump,
 }) extends StatefulWidget {
   static const gutter = 48.0;
 
@@ -39,19 +40,19 @@ class const Minimap({
 class _MinimapState() extends State<Minimap> {
   var _hovered = false;
 
-  Future<void> _open(BuildContext mark, List<ItemView> group) async {
+  Future<void> _open(BuildContext mark, List<PromptMark> group) async {
     if (group.length == 1) {
       widget.onJump(group.single);
       return;
     }
     final box = mark.findRenderObject()! as RenderBox;
-    final chosen = await showContextMenu<ItemView>(
+    final chosen = await showContextMenu<PromptMark>(
       context,
       box.localToGlobal(Offset(box.size.width, 0)),
       (choose) => [
         for (final prompt in group)
           MenuRow(
-            label: sentPlainText(prompt.text.value),
+            label: sentPlainText(prompt.text),
             onTap: () => choose(prompt),
           ),
       ],
@@ -79,7 +80,7 @@ class _MinimapState() extends State<Minimap> {
                   box.maxHeight,
                 ))
                   Tooltip(
-                    message: sentPlainText(group.first.text.value),
+                    message: sentPlainText(group.first.text),
                     child: Builder(
                       builder: (mark) => InkWell(
                         onTap: () => unawaited(_open(mark, group)),

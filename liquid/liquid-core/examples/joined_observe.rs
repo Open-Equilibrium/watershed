@@ -167,6 +167,7 @@ fn window(start: usize, sorts: Vec<Sort>) -> RowQuery {
         limit: 100,
         search: None,
         totals: Vec::new(),
+        empty_groups: None,
     }
 }
 

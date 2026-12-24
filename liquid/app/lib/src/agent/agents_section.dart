@@ -256,22 +256,35 @@ class const _Row({
   }
 }
 
-class const AgentIcon({super.key, final String? title, final String icon = ''})
-    extends StatelessWidget {
+AgentIcon? agentFace(List<HostAgent> agents, String id, {double size = 20}) {
+  for (final HostAgent(:agent) in agents) {
+    if (agent.id == id && agent.named) {
+      return AgentIcon(title: agent.title, icon: agent.icon, size: size);
+    }
+  }
+  return null;
+}
+
+class const AgentIcon({
+  super.key,
+  final String? title,
+  final String icon = '',
+  final double size = 20,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
     final emoji = icon.isNotEmpty;
     return Container(
-      width: 20,
-      height: 20,
+      width: size,
+      height: size,
       alignment: .center,
       decoration: BoxDecoration(
         color: emoji ? ws.accentSubtle : ws.accent,
         shape: .circle,
       ),
       child: emoji
-          ? PageIcon(icon, size: WsMetrics.fsSmall)
+          ? PageIcon(icon, size: WsMetrics.fsSmall * size / 20)
           : Text(
               switch (title) {
                 final name? when name.isNotEmpty =>
@@ -280,7 +293,7 @@ class const AgentIcon({super.key, final String? title, final String icon = ''})
               },
               style: TextStyle(
                 color: ws.onAccent,
-                fontSize: WsMetrics.fsCaption,
+                fontSize: WsMetrics.fsCaption * size / 20,
                 fontWeight: WsMetrics.fwSemibold,
                 height: 1,
               ),
@@ -292,9 +305,7 @@ class const AgentIcon({super.key, final String? title, final String icon = ''})
 String nextRun(int at, DateTime now) {
   final time = DateTime.fromMillisecondsSinceEpoch(at);
   final clock = formatClock(time);
-  final today = DateTime(now.year, now.month, now.day);
-  final day = DateTime(time.year, time.month, time.day);
-  final days = day.difference(today).inDays;
+  final days = calendarDay(time) - calendarDay(now);
   if (days <= 0) return clock;
   if (days == 1) return 'tomorrow $clock';
   const names = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];

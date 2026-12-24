@@ -1,18 +1,16 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
 use automerge::legacy::{ObjectId, OpId};
 use automerge::transaction::Transactable;
 use automerge::{
-    AutoCommit, Change, ChangeHash, ObjId, ObjType, Patch, PatchAction, Prop, ROOT, ReadDoc,
-    ScalarValue, Value, ValueRef,
+    AutoCommit, Change, ObjId, ObjType, Patch, PatchAction, Prop, ROOT, ReadDoc, ScalarValue,
+    Value, ValueRef,
 };
 
 use crate::Error;
-use crate::model::{self, WRITTEN};
+use crate::model::{self, DELETED, WRITTEN};
 use crate::numbering;
 use crate::template::Names;
-
-const WALKED: usize = 200;
 
 fn key(patch: &Patch) -> Option<&str> {
     match &patch.action {
@@ -53,61 +51,55 @@ pub(crate) fn object(id: &ObjectId) -> ObjId {
     }
 }
 
-pub(crate) struct Above<T> {
-    known: HashMap<ObjId, Vec<T>>,
-    step: fn(&ObjId, Prop, &ObjId) -> T,
+const LOOKED_UP: usize = 64;
+
+#[derive(Default)]
+pub(crate) struct Holders {
+    known: HashMap<ObjId, Option<(ObjId, Prop)>>,
+    looked_up: usize,
 }
 
-impl<T: Clone> Above<T> {
-    pub(crate) fn new(
-        doc: &AutoCommit,
-        changes: &[Change],
-        step: fn(&ObjId, Prop, &ObjId) -> T,
-    ) -> Self {
-        let mut above = Self {
-            known: HashMap::new(),
-            step,
-        };
-        let operations = changes.iter().flat_map(|change| change.decode().operations);
-        let containers: HashSet<ObjectId> = operations.map(|operation| operation.obj).collect();
-        if containers.len() > WALKED {
-            above.walk(doc, &ROOT, &mut Vec::new());
+impl Holders {
+    pub(crate) fn path(&mut self, doc: &AutoCommit, object: &ObjId) -> Vec<(ObjId, Prop)> {
+        let mut path = Vec::new();
+        let mut at = object.clone();
+        while let Some((holder, prop)) = self.holder(doc, &at) {
+            at.clone_from(&holder);
+            path.push((holder, prop));
         }
-        above
-    }
-
-    fn walk(&mut self, doc: &AutoCommit, map: &ObjId, path: &mut Vec<T>) {
-        self.known.insert(map.clone(), path.clone());
-        for item in doc.map_range(map, ..) {
-            if matches!(item.value, ValueRef::Object(ObjType::Map)) {
-                let child = item.id();
-                path.push((self.step)(map, Prop::Map(item.key.to_string()), &child));
-                self.walk(doc, &child, path);
-                path.pop();
-            }
-        }
-    }
-
-    pub(crate) fn path(&mut self, doc: &AutoCommit, object: &ObjId, deps: &[ChangeHash]) -> Vec<T> {
-        let mut climbed = Vec::new();
-        let mut child = object.clone();
-        let mut parents = doc.parents_at(object, deps).into_iter().flatten();
-        let mut path = loop {
-            if let Some(path) = self.known.get(&child) {
-                break path.clone();
-            }
-            let Some(parent) = parents.next() else {
-                break Vec::new();
-            };
-            let step = (self.step)(&parent.obj, parent.prop, &child);
-            climbed.push((child, step));
-            child = parent.obj;
-        };
-        for (object, step) in climbed.into_iter().rev() {
-            path.push(step);
-            self.known.insert(object, path.clone());
-        }
+        path.reverse();
         path
+    }
+
+    fn holder(&mut self, doc: &AutoCommit, object: &ObjId) -> Option<(ObjId, Prop)> {
+        if let Some(known) = self.known.get(object) {
+            return known.clone();
+        }
+        self.looked_up += 1;
+        if self.looked_up == LOOKED_UP {
+            self.walk(doc);
+            return self.holder(doc, object);
+        }
+        let mut parents = doc.parents(object).into_iter().flatten();
+        let found = parents.next().map(|parent| (parent.obj, parent.prop));
+        self.known.insert(object.clone(), found.clone());
+        found
+    }
+
+    fn walk(&mut self, doc: &AutoCommit) {
+        let mut open = vec![ROOT];
+        while let Some(map) = open.pop() {
+            for item in doc.map_range(&map, ..) {
+                let ValueRef::Object(kind) = item.value else {
+                    continue;
+                };
+                if kind == ObjType::Map {
+                    open.push(item.id());
+                }
+                let place = (map.clone(), Prop::Map(item.key.to_string()));
+                self.known.insert(item.id(), Some(place));
+            }
+        }
     }
 }
 
@@ -148,9 +140,27 @@ pub(crate) fn touched(patches: &[Patch]) -> Vec<(ObjId, String)> {
         .collect()
 }
 
+pub(crate) fn remove(doc: &mut AutoCommit, obj: &ObjId, key: &str) -> Result<(), Error> {
+    if let Some(entry) = model::child(doc, obj, key)
+        && doc.object_type(&entry)? == ObjType::Map
+        && let Some((deleted, _)) = doc.get(&entry, DELETED)?
+    {
+        if model::is_lost(doc, &entry) {
+            doc.delete(&entry, model::LOST)?;
+        } else if deleted.as_bool() == Some(true) {
+            return Ok(());
+        }
+        return model::mark_undone(doc, &entry);
+    }
+    if doc.get(obj, key)?.is_some() {
+        doc.delete(obj, key)?;
+    }
+    Ok(())
+}
+
 fn tombstone(source: &AutoCommit, obj: &ObjId) -> bool {
     matches!(
-        source.get(obj, model::DELETED),
+        source.get(obj, DELETED),
         Ok(Some((Value::Scalar(value), _))) if value.as_ref() == &ScalarValue::Boolean(true)
     )
 }
@@ -207,6 +217,68 @@ pub(crate) fn copy(
         ObjType::Text => crate::section::copy_between(source, from, target, to, names)?,
     }
     Ok(())
+}
+
+pub(crate) fn rename(
+    doc: &mut AutoCommit,
+    obj: &ObjId,
+    keys: Option<&[&str]>,
+    names: &Names,
+) -> Result<bool, Error> {
+    let mut changed = false;
+    match doc.object_type(obj)? {
+        ObjType::Map | ObjType::Table => {
+            let held = doc.map_range(obj, ..);
+            let held = held.filter(|item| keys.is_none_or(|keys| keys.contains(&&*item.key)));
+            let held: Vec<_> = held
+                .map(|item| {
+                    (
+                        item.key.to_string(),
+                        item.id(),
+                        item.value.into_value().into_owned(),
+                    )
+                })
+                .collect();
+            for (key, child, value) in held {
+                match value {
+                    Value::Object(_) if tombstone(doc, &child) => {}
+                    Value::Object(_) => changed |= rename(doc, &child, None, names)?,
+                    Value::Scalar(scalar) => {
+                        let value = renamed(&scalar, names);
+                        let now = crate::tab::copied(key.clone(), names);
+                        if now == key && value == *scalar.as_ref() {
+                            continue;
+                        }
+                        if now != key {
+                            doc.delete(obj, key)?;
+                        }
+                        doc.put(obj, now, value)?;
+                        changed = true;
+                    }
+                }
+            }
+        }
+        ObjType::List => {
+            let held = doc.list_range(obj, ..);
+            let held: Vec<_> = held
+                .map(|item| (item.id(), item.value.into_value().into_owned()))
+                .collect();
+            for (at, (child, value)) in held.into_iter().enumerate() {
+                match value {
+                    Value::Object(_) => changed |= rename(doc, &child, None, names)?,
+                    Value::Scalar(scalar) => {
+                        let value = renamed(&scalar, names);
+                        if value != *scalar.as_ref() {
+                            doc.put(obj, at, value)?;
+                            changed = true;
+                        }
+                    }
+                }
+            }
+        }
+        ObjType::Text => changed = crate::section::rename(doc, obj, names)?,
+    }
+    Ok(changed)
 }
 
 pub(crate) fn rebuild(source: &AutoCommit, target: &mut AutoCommit) -> Result<(), Error> {

@@ -5,9 +5,10 @@ mod tidy;
 
 use common::{KEY, Replica, apply, create, edit, owner, page, section};
 use liquid_core::{
-    ActionId, Actor, AgentProfileId, AttachmentId, BlockId, Created, Document, EntryQuery, Error,
-    Found, IndexMatch, KeptKind, MAX_KEPT_ROWS, MarkdownFile, MemoryStore, Mutation, Operation,
-    Origin, PageId, Place, Purge, Request, ReviewState, SourceId, Store, Template, Write,
+    Action, ActionId, Actor, AgentProfileId, AttachmentId, BlockId, Created, Document, EntryQuery,
+    Error, Found, IndexMatch, KeptKind, MAX_KEPT_ROWS, MarkdownFile, MemoryStore, Mutation,
+    Operation, Origin, PageId, Place, Purge, Request, ReviewState, SourceId, Store, Template,
+    Unopened, Write,
 };
 use liquid_storage::Sqlite;
 use rusqlite::Connection;
@@ -54,9 +55,8 @@ fn openssl_file_is_readable_and_intact() {
 #[test]
 fn only_one_session_can_hold_the_replica() {
     let first = store();
-    assert!(
-        matches!(Sqlite::open(&path(), &KEY), Err(Error::Storage(e)) if e.contains("holds this replica"))
-    );
+    let held = Sqlite::open(&path(), &KEY).err();
+    assert_eq!(held, Some(Error::Unopened(Unopened::Held)));
     drop(first);
     drop(store());
 }
@@ -88,7 +88,7 @@ fn encrypted_replica_is_searchable_after_compaction() {
     sql.migrate(&several).unwrap();
     assert_eq!(sql.remembered("two").unwrap().as_deref(), Some("two"));
     assert_eq!(sql.index_version().unwrap(), liquid_core::INDEX_VERSION);
-    assert_eq!(sql.text_entries().unwrap()[0].1.as_ref(), Some(&p));
+    assert_eq!(sql.indexed_of(Found::Text).unwrap()[0].1.as_ref(), Some(&p));
     let wal = fs::read(path().with_extension("db-wal")).unwrap();
     assert!(!wal.is_empty());
     drop(sql);
@@ -99,10 +99,8 @@ fn encrypted_replica_is_searchable_after_compaction() {
             assert!(!bytes.windows(plain.len()).any(|w| w == plain));
         }
     }
-    assert!(matches!(
-        Sqlite::open(&path(), &[8; 32]),
-        Err(Error::Storage(_))
-    ));
+    let refused = Sqlite::open(&path(), &[8; 32]).err();
+    assert_eq!(refused, Some(Error::Unopened(Unopened::WrongKey)));
     let copy = path().with_extension("copy");
     Sqlite::snapshot(&path(), &KEY, &copy).unwrap();
     assert!(Sqlite::open(&copy, &[8; 32]).is_err());
@@ -121,6 +119,32 @@ fn encrypted_replica_is_searchable_after_compaction() {
         db.search("lisb", Found::Page, 10).unwrap()[0].text,
         "Lisbon"
     );
+}
+
+#[test]
+fn a_file_that_is_refused_keeps_its_bytes_and_its_log() {
+    let mut db = create(&path());
+    page(&mut db);
+    drop(db);
+    let session = keyed();
+    session
+        .execute_batch("PRAGMA journal_mode = WAL; PRAGMA user_version = 99;")
+        .unwrap();
+    let copy = path().with_extension("copy");
+    let log = copy.with_extension("copy-wal");
+    fs::copy(path(), &copy).unwrap();
+    fs::copy(path().with_extension("db-wal"), &log).unwrap();
+    let bytes = || [&copy, &log].map(|file| fs::read(file).unwrap());
+    let before = bytes();
+    assert!(!before[1].is_empty());
+    for (key, why) in [
+        (KEY, Unopened::Newer { version: 99 }),
+        ([8; 32], Unopened::WrongKey),
+    ] {
+        let refused = Sqlite::open(&copy, &key).err();
+        assert_eq!(refused, Some(Error::Unopened(why)));
+        assert!(bytes() == before, "{why:?} left the file as it was");
+    }
 }
 
 fn copy_of_the_files(name: &str) -> Sqlite {
@@ -266,6 +290,46 @@ fn both_stores_refuse_to_keep_more_than_the_limit_and_drop_nothing() {
     what_is_kept_is_refused_at_the_limit_and_never_dropped(&mut MemoryStore::default());
     what_is_kept_is_refused_at_the_limit_and_never_dropped(&mut store());
     assert_eq!(store().kept_under(KeptKind::Start, "").unwrap().len(), 1);
+}
+
+#[test]
+fn text_typed_before_a_crash_is_one_action_after_it_and_an_older_liquid_stays_out() {
+    let mut db = create(&path());
+    let p = page(&mut db);
+    let b = section(&mut db, &p);
+    let before = db.history(None, 100).unwrap();
+    let mut typed = Vec::new();
+    for (n, key) in ["a", "b", "🙂", "c"].into_iter().enumerate() {
+        let at = [1, 2, 3, 5][n];
+        let request = Request {
+            actor: owner(),
+            origin: Origin::Ui,
+            mutation: edit(&p, &b, at, 0, key),
+        };
+        typed.push(db.type_into(request).unwrap().action);
+    }
+    let copy = copy_of_the_files("crash");
+    drop(db);
+    let version: i64 = keyed()
+        .query_row("PRAGMA user_version", [], |row| row.get(0))
+        .unwrap();
+    assert_eq!(version, 8, "an older Liquid would overwrite the draft");
+    let mut db = Replica::open(copy).unwrap();
+    assert_eq!(db.section(&p, &b).unwrap().unwrap()[0].text(), "ab🙂c");
+    let crashed = db.history(None, 100).unwrap();
+    let mut db = reopen();
+    assert_eq!(db.section(&p, &b).unwrap().unwrap()[0].text(), "ab🙂c");
+    let now = db.history(None, 100).unwrap();
+    assert_eq!(now[0].id, typed[3]);
+    assert_eq!(now[1..], before, "all keys are one Action");
+    let told = |all: &[Action]| -> Vec<_> {
+        let one = |one: &Action| (one.id.clone(), one.at, one.operation.clone());
+        all.iter().map(one).collect()
+    };
+    assert_eq!(told(&crashed), told(&now), "as a copy of the open files");
+    drop(db);
+    assert_eq!(store().kept(KeptKind::Typing, "section").unwrap(), None);
+    assert_eq!(reopen().history(None, 100).unwrap(), now);
 }
 
 #[test]
@@ -461,8 +525,10 @@ fn pending_reviews_survive_reopen_and_migration() {
     let mut db = create(&path());
     let p = page(&mut db);
     let actor = scribe(&mut db);
-    let [kept, left, reverted, restored] = ["A", "B", "C", "D"].map(|text| {
+    let mut last = None;
+    let [kept, left, reverted, restored, twice] = ["A", "B", "C", "D", "E"].map(|text| {
         let block = section(&mut db, &p);
+        last = Some(block.clone());
         db.apply(Request {
             actor: actor.clone(),
             origin: Origin::Cli,
@@ -476,6 +542,19 @@ fn pending_reviews_survive_reopen_and_migration() {
     db.revert(&owner(), std::slice::from_ref(&restored))
         .unwrap();
     db.undo(&owner()).unwrap().unwrap();
+    let revert = |db: &mut Replica, id: &ActionId| {
+        db.revert(&owner(), std::slice::from_ref(id))
+            .unwrap()
+            .action
+    };
+    let gone = revert(&mut db, &twice);
+    revert(&mut db, &gone);
+    let undone = db.undo(&owner()).unwrap().unwrap().action;
+    assert_eq!(db.to_review().unwrap().len(), 2);
+    db.undo(&owner()).unwrap().unwrap();
+    apply(&mut db, edit(&p, &last.unwrap(), 1, 1, ""));
+    revert(&mut db, &undone);
+    db.undo(&owner()).unwrap().unwrap();
     drop(db);
     for upgrade in [false, true] {
         if upgrade {
@@ -484,9 +563,8 @@ fn pending_reviews_survive_reopen_and_migration() {
                 .unwrap();
         }
         let pending = reopen().to_review().unwrap();
-        assert_eq!(pending.len(), 2);
-        assert_eq!(pending[0].action, restored);
-        assert_eq!(pending[1].action, left);
+        let pending: Vec<ActionId> = pending.into_iter().map(|kept| kept.action).collect();
+        assert_eq!(pending, [&twice, &restored, &left].map(Clone::clone));
     }
 }
 
@@ -606,6 +684,25 @@ fn the_history_of_more_documents_than_a_statement_takes_is_read() {
     let gone = (0..40_000).map(|at| PageId::parse(&format!("{at:032x}")).unwrap());
     let documents: Vec<Document> = gone.chain([p]).map(Document::Page).collect();
     assert_eq!(sql.history_of(&documents, None, 10).unwrap().len(), 2);
+}
+
+#[test]
+fn the_newest_change_of_a_document_is_the_newest_that_can_be_read() {
+    let mut db = create(&path());
+    let p = page(&mut db);
+    let b = section(&mut db, &p);
+    let [typed, unknown, last] =
+        ["text", "unknown", "last"].map(|text| apply(&mut db, edit(&p, &b, 1, 0, text)).action);
+    drop(db);
+    let newer = r#"UPDATE actions SET record=json_set(record,'$.operation',json('{"Newer":{}}'))
+        WHERE id = ?1"#;
+    keyed().execute(newer, [unknown.as_str()]).unwrap();
+    let shown = Document::Page(p);
+    let newest = store()
+        .newest_of(std::slice::from_ref(&shown), &last)
+        .unwrap();
+    assert_eq!(newest.len(), 1);
+    assert_eq!((&newest[0].0, &newest[0].1.id), (&shown, &typed));
 }
 
 #[test]

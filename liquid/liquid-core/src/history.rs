@@ -35,6 +35,8 @@ pub enum Operation {
         copied: Vec<CopiedRun>,
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         passed: Vec<ActionId>,
+        #[serde(default)]
+        purged: bool,
     },
     Restore {
         page: PageId,
@@ -101,9 +103,20 @@ pub enum Document {
     App(BlockId),
     Source(SourceId),
     Code(BlockId),
+    Comments(PageId),
 }
 
 impl Document {
+    pub(crate) fn id(&self) -> Option<&str> {
+        match self {
+            Self::Workspace => None,
+            Self::Area(area) => Some(area.as_str()),
+            Self::Page(page) | Self::Comments(page) => Some(page.as_str()),
+            Self::Table(block) | Self::App(block) | Self::Code(block) => Some(block.as_str()),
+            Self::Source(source) => Some(source.as_str()),
+        }
+    }
+
     pub fn key(&self) -> String {
         match self {
             Self::Workspace => "workspace".to_string(),
@@ -113,6 +126,7 @@ impl Document {
             Self::App(app) => format!("app/{app}"),
             Self::Source(source) => format!("source/{source}"),
             Self::Code(code) => format!("code/{code}"),
+            Self::Comments(page) => format!("comments/{page}"),
         }
     }
 
@@ -127,6 +141,7 @@ impl Document {
             "app" => BlockId::parse(id).map(Self::App),
             "source" => SourceId::parse(id).map(Self::Source),
             "code" => BlockId::parse(id).map(Self::Code),
+            "comments" => PageId::parse(id).map(Self::Comments),
             _ => None,
         }
     }
@@ -144,10 +159,18 @@ pub struct Action {
     pub heads: Vec<(Document, Vec<ChangeHash>)>,
     #[serde(default)]
     pub at: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub began: Option<i64>,
     #[serde(default)]
     pub approver: Option<Actor>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub quiet: bool,
+}
+
+impl Action {
+    pub(crate) fn started(&self) -> i64 {
+        self.began.unwrap_or(self.at)
+    }
 }
 
 #[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]

@@ -21,17 +21,18 @@ MACOS = {"macos_rust": {"rust", "installer"}, "macos_liquid": {"flutter", "macos
 CASES = (
     (set(), "AGENTS.md .agents/skills/git/SKILL.md .codex/agents/worker.toml"),
     ({"tooling"}, "README.md docs/AGENTS.md docs/design/tokens.css docs/page.md.rs liquid/README.md tests/test_fixture.py "
-                  "scripts/check-html-render.mjs scripts/design_tokens.py scripts/module_boundaries.py scripts/module_cycles.txt scripts/mac_check.py .github/dependabot.yml"),
+                  "scripts/check-html-render.mjs scripts/design_tokens.py scripts/module_boundaries.py scripts/module_cycles.txt scripts/mac_check.py scripts/native_test_failures.py .github/dependabot.yml"),
     ({"tooling", "flutter"}, "liquid/app/test/main_test.dart liquid/app/integration_test/app_test.dart"),
     ({"tooling", "macos_app"}, "liquid/app/macos/Runner/AppDelegate.swift tests/test_macos_app_worker.py scripts/check_release_bundle.py"),
     ({"tooling", "flutter", "macos_app"}, "liquid/app/lib/main.dart liquid/app/pubspec.lock liquid/app/hook/build.dart"),
     ({"tooling", "installer"}, "meta-harness/install.sh scripts/package-meta-harness.mjs scripts/package_meta_harness.py "
                                "tests/test_meta_harness_install.py"),
     (LIQUID, "liquid/liquid-core/src/lib.rs liquid/liquid-core/README.md liquid/liquid-bridge/rust-toolchain.toml "
-             "liquid/liquid-app-runtime/src/sdk.js liquid/liquid-cli/skills/liquid-apps/SKILL.md"),
-    ({"tooling", "rust", "macos_app"}, "liquid/liquid-cli/src/main.rs"),
-    ({"tooling", "rust", "meta_harness"}, "meta-harness/meta-harness-cli/src/main.rs"),
-    (LIQUID | {"meta_harness"}, "meta-harness/meta-harness-core/src/lib.rs shared/visible-text/src/lib.rs"),
+             "liquid/liquid-cli/skills/liquid-apps/SKILL.md"),
+    ({"tooling", "rust", "macos_app", "meta_harness"}, "liquid/liquid-cli/src/main.rs"),
+    ({"tooling", "rust", "meta_harness"}, "meta-harness/meta-harness-cli/src/main.rs meta-harness/meta-harness-launcher/src/main.rs"),
+    (LIQUID | {"meta_harness"}, "meta-harness/meta-harness-core/src/lib.rs shared/visible-text/src/lib.rs "
+                               "liquid/liquid-channel/src/lib.rs liquid/liquid-app-runtime/src/sdk/view.js"),
     (EVERY, "meta-harness/t3.lock Cargo.lock rust-toolchain.toml package.json .github/workflows/ci.yml "
             "scripts/run-python.mjs scripts/ci-product-scope.mjs scripts/gate.mjs scripts/new.py scripts/check-new.mjs "
             "AGENTS.md.old .codex-tools/helper.mjs src/page.md.rs liquid-tools/helper.mjs"),

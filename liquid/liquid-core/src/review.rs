@@ -4,7 +4,7 @@ use std::sync::Arc;
 use automerge::{AutoCommit, ChangeHash, ROOT, ReadDoc};
 
 use crate::model::{self, BLOCKS, DELETED, PAGES, TEXT};
-use crate::revision::Known;
+use crate::revision::{Known, undone};
 use crate::revision_changes::{object, paths};
 
 const ROWS: &str = "rows";
@@ -148,52 +148,75 @@ pub fn by_agent(actor: &Actor) -> bool {
     }
 }
 
-pub fn reviewable(action: &Action) -> bool {
-    !action.changes.is_empty() && awaits_review(action)
-}
-
 pub(crate) fn awaits_review(action: &Action) -> bool {
     by_agent(&action.actor)
         && action.approver.is_none()
-        && matches!(
-            action.operation,
-            Operation::Mutation(_) | Operation::App { .. }
-        )
+        && match &action.operation {
+            Operation::Mutation(mutation) => !mutation.comments(),
+            Operation::App { .. } => true,
+            _ => false,
+        }
 }
 
-pub fn settled(action: &Action) -> &[ActionId] {
-    match &action.operation {
+pub fn reviewable(action: &Action) -> bool {
+    awaits_review(action) && !action.changes.is_empty()
+}
+
+fn whole(action: &Action) -> bool {
+    let held = |document| action.heads.iter().any(|(known, _)| known == document);
+    action.changes.iter().all(|(document, _)| held(document))
+}
+
+pub fn settled<'a>(
+    action: &'a Action,
+    redacted: &'a [Action],
+) -> impl Iterator<Item = &'a ActionId> {
+    let kept: &[ActionId] = match &action.operation {
         Operation::Keep { kept } => kept,
         _ => &[],
-    }
+    };
+    let gone = redacted
+        .iter()
+        .filter(|action| !reviewable(action) || !whole(action));
+    gone.map(|action| &action.id).chain(kept)
 }
 
 pub fn targets(action: &Action) -> &[ActionId] {
     match &action.operation {
         Operation::Revert { reverted, .. } => reverted,
-        _ => settled(action),
+        Operation::Keep { kept } => kept,
+        _ => &[],
     }
 }
 
 pub fn reverting<E>(
     action: &Action,
     mut load: impl FnMut(&ActionId) -> Result<Option<Action>, E>,
+    targeting: impl FnOnce(&[ActionId]) -> Result<Vec<Action>, E>,
 ) -> Result<Vec<(ActionId, bool)>, E> {
     let Operation::Revert { reverted, .. } = &action.operation else {
         return Ok(Vec::new());
     };
-    let mut found = Vec::new();
-    let mut open: Vec<(ActionId, bool)> = reverted.iter().map(|id| (id.clone(), true)).collect();
-    while let Some((id, hidden)) = open.pop() {
+    let (mut found, mut seen) = (Vec::new(), HashSet::new());
+    let mut open = reverted.clone();
+    while let Some(id) = open.pop() {
+        if !seen.insert(id.clone()) {
+            continue;
+        }
         match load(&id)? {
             Some(Action {
                 operation: Operation::Revert { reverted, .. },
                 ..
-            }) => open.extend(reverted.into_iter().map(|id| (id, !hidden))),
-            _ => found.push((id, hidden)),
+            }) => open.extend(reverted),
+            _ => found.push(id),
         }
     }
-    Ok(found)
+    let undone = undone(&targeting(&found)?);
+    let hidden = found.into_iter().map(|id| {
+        let hidden = undone.contains(&id);
+        (id, hidden)
+    });
+    Ok(hidden.collect())
 }
 
 impl<S: Store> Workspace<S> {
@@ -280,7 +303,12 @@ impl<S: Store> Workspace<S> {
                 }
             }
             pending.push(Pending {
-                title: self.title(&action.operation, &titles, &mut known),
+                title: self.title(
+                    &crate::Permission::Owner,
+                    &action.operation,
+                    &titles,
+                    &mut known,
+                ),
                 action: action.id.clone(),
                 at: action.at,
                 actor: action.actor.clone(),
@@ -321,6 +349,9 @@ impl<S: Store> Workspace<S> {
         for action in self.pending()? {
             for (document, hash) in &action.changes {
                 if !documents.contains(document) {
+                    continue;
+                }
+                if self.held(document)?.is_none() {
                     continue;
                 }
                 let touched = self.touched(document, hash)?;
@@ -428,6 +459,7 @@ impl<S: Store> Workspace<S> {
             changes: Vec::new(),
             heads: Vec::new(),
             at: 0,
+            began: None,
             approver: None,
             quiet: false,
         };

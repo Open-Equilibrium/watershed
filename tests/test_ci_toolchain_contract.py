@@ -66,7 +66,7 @@ STUB_RUSTC = """#!/bin/sh
 echo "$(dirname "$0")/sysroot"
 """
 STUB_PROFDATA = """#!/bin/sh
-cat "$5" > "$4"
+[ "$2" = --failure-mode=all ] && cat "$6" > "$5"
 """
 GATES = {
     "Check lints": ("checks", RUST, CLIPPY),
@@ -95,7 +95,9 @@ GATES = {
                                                "liquid/app/build/macos/Build/Products/Debug/Liquid.app"),
     "Run the Liquid macOS app tests": ("macos-liquid", MAC_APP,
                                        "xcodebuild test -workspace macos/Runner.xcworkspace -scheme Runner -destination 'platform=macOS' "
-                                       "LIQUID_TEST_IDENTITY=.tests"),
+                                       "-resultBundlePath build/macos-tests.xcresult LIQUID_TEST_IDENTITY=.tests"),
+    "Say why the Liquid macOS app tests failed": ("macos-liquid", "failure()", "node scripts/run-python.mjs scripts/native_test_failures.py "
+                                                  "liquid/app/build/macos-tests.xcresult"),
     "Start the Liquid macOS app": ("macos-liquid", MAC_APP, "sh liquid/app/macos/RunnerTests/start.sh "
                                    "liquid/app/build/macos/Build/Products/Debug/Liquid.app"),
 }
@@ -328,9 +330,10 @@ class CiWorkflowContractTest(unittest.TestCase):
                 "|llvm-cov show-env --sh", "1|llvm-cov clean --workspace",
                 "1|build -p liquid-app-runtime --features worker,unconfined-for-tests --locked",
                 f"1|{nextest} --workspace --all-features",
-                f"1|llvm-cov report --fail-under-lines 85 --ignore-filename-regex {EXCLUSIONS} --show-missing-lines"]))
+                f"1|llvm-cov report --failure-mode all --fail-under-lines 85 --ignore-filename-regex {EXCLUSIONS} --show-missing-lines"]))
+            liq = "|build --locked -p liquid-cli"
             worker = "|build --locked -p liquid-app-runtime --features worker,unconfined-for-tests"
-            self.assertEqual(gate("windows"), (0, [f"|{nextest} -p meta-harness-core"]))
+            self.assertEqual(gate("windows"), (0, [liq, f"|{nextest} -p meta-harness-core"]))
             for suite in ("coverage", "windows"):
                 self.assertNotEqual(gate(suite, STUB_FAIL="nextest")[0], 0)
             shards, build = root / "target/shards", "build -p liquid-app-runtime --features worker,unconfined-for-tests --locked"
@@ -356,7 +359,7 @@ class CiWorkflowContractTest(unittest.TestCase):
                 return gate("rust-coverage", **env)
 
             self.assertEqual(rust_coverage(), (0, [
-                "|llvm-cov show-env --sh", f"1|llvm-cov report --fail-under-lines 85 --ignore-filename-regex {EXCLUSIONS} --show-missing-lines",
+                "|llvm-cov show-env --sh", f"1|llvm-cov report --failure-mode all --fail-under-lines 85 --ignore-filename-regex {EXCLUSIONS} --show-missing-lines",
                 "object", "1/2", "2/2"]))
             for name in kept:
                 self.assertNotEqual(rust_coverage(name)[0], 0)
@@ -411,7 +414,14 @@ class CiWorkflowContractTest(unittest.TestCase):
             self.assertEqual(gate("flutter-platform", GATE_BASE="HEAD~1"), (0, [worker, both]))
             commit("liquid/app/test/a_test.dart", "scripts/check-new.mjs")
             self.assertEqual(gate("flutter-platform", GATE_BASE="HEAD~1"), (0, [worker, both]))
-            self.assertEqual(gate("windows", GATE_BASE="HEAD~1"), (0, [f"|{nextest} -p meta-harness-core"]))
+            self.assertEqual(gate("windows", GATE_BASE="HEAD~1"), (0, [liq, f"|{nextest} -p meta-harness-core"]))
+            commit("liquid/app/test/css_glass_test.dart")
+            drawn = "test/css_glass_test.dart"
+            self.assertEqual(gate("flutter-platform"), (0, [
+                worker, f"|{flutter} test/core_workspace_test.dart {drawn} test/e_test.dart",
+                worker, f"|{flutter} --enable-impeller {drawn}"]))
+            self.assertEqual(gate("dart-shard", SHARD="1/1", STUB_SKIPPED=drawn)[0], 0)
+            self.assertNotEqual(gate("flutter-platform", STUB_SKIPPED=drawn)[0], 0)
             (root / "liquid/app/test/core_workspace_test.dart").unlink()
             self.assertNotEqual(gate("flutter-platform")[0], 0)
 

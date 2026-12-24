@@ -311,10 +311,8 @@ fn every_found_kind_turns_into_every_kind_a_person_chooses() {
                 .unwrap_or_else(|error| panic!("{told}: {error:?}"));
             let now = s.read();
             if from == to {
-                let chosen = Field {
-                    found: false,
-                    ..before.0.clone()
-                };
+                let mut chosen = before.0.clone();
+                chosen.found = false;
                 assert_eq!((now, s.cells()), (chosen, before.1.clone()), "{told}");
             } else {
                 assert_eq!((now.kind, now.found), (to, false), "{told}");

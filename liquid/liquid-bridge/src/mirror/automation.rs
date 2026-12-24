@@ -1,16 +1,18 @@
 use liquid_core::{
     Access, Assign, AssignedRow, Assignee, Attention, Automation, AutomationSetup, AutomationStep,
-    CellInput, FieldId, LastRun, ModelPick, NamedAgent, NewThread, Order, PlannedStep, Ran, Start,
-    StartState, Step, TestPlan, ThreadPermissions, Trigger, Worker,
+    CellInput, ChosenPairing, FieldId, LastRun, ModelPick, NamedAgent, NewThread, Order,
+    PlannedStep, Ran, Start, StartFor, StartState, Step, TestPlan, ThreadPermissions, Trigger,
+    Worker,
 };
 
 use super::database::filters;
 use super::{Mirror, mirrors, same_fields, same_kinds};
 use crate::api::automation::{
     BridgeAssign, BridgeAssignedRow, BridgeAttention, BridgeAttentionKind, BridgeAutomationSetup,
-    BridgeLastRun, BridgeNamedAgent, BridgeNewThread, BridgeOrder, BridgePlannedStep, BridgeRan,
-    BridgeStart, BridgeStartState, BridgeStep, BridgeStepCell, BridgeStepKind, BridgeTestPlan,
-    BridgeTrigger, BridgeTriggerKind, BridgeWorker, BridgeWorkspaceAutomation,
+    BridgeChosenPairing, BridgeLastRun, BridgeNamedAgent, BridgeNewThread, BridgeOrder,
+    BridgePlannedStep, BridgeRan, BridgeStart, BridgeStartComment, BridgeStartRow,
+    BridgeStartState, BridgeStep, BridgeStepCell, BridgeStepKind, BridgeTestPlan, BridgeTrigger,
+    BridgeTriggerKind, BridgeWorker, BridgeWorkspaceAutomation,
 };
 use crate::api::session::{BridgeModelChoice, BridgePermissions};
 use crate::given::{each, given, needed};
@@ -19,7 +21,7 @@ use crate::message::message;
 mirrors! {
     (automation: Automation) -> BridgeWorkspaceAutomation {
         missing: automation.setup.missing().mirror(),
-        id, setup, on, attention, last, owner, role, template, came_with,
+        id, setup, on, attention, last, owner, role, template, came_with, pairing,
     }
     (setup: AutomationSetup) -> BridgeAutomationSetup { name, trigger, conditions, steps }
     (last: LastRun) -> BridgeLastRun {
@@ -37,17 +39,31 @@ mirrors! {
     (worker: Worker) -> BridgeWorker {
         host, host_name, thread, agent, assignment: worker.message,
     }
-    (order: Order) -> BridgeOrder { title, message, previous, stale }
+    (order: Order) -> BridgeOrder { title, message, previous, calls, fresh, stale }
     (row: AssignedRow) -> BridgeAssignedRow { table, row, automation, at, title }
     (start: Start) -> BridgeStart {
         id,
-        automation,
-        name,
-        table,
-        row,
+        row: match &start.what {
+            StartFor::Row { automation, name, table, row } => Some(BridgeStartRow {
+                automation: automation.clone().mirror(),
+                name: name.clone(),
+                table: table.clone().mirror(),
+                row: row.clone().mirror(),
+            }),
+            StartFor::Comment { .. } => None,
+        },
+        comment: match &start.what {
+            StartFor::Comment { page, comment } => Some(BridgeStartComment {
+                page: page.clone().mirror(),
+                comment: comment.clone().mirror(),
+            }),
+            StartFor::Row { .. } => None,
+        },
         title,
         to,
         thread,
+        over,
+        held,
         state: match &start.state {
             StartState::Asked => BridgeStartState::Asked,
             StartState::Ready => BridgeStartState::Ready,
@@ -68,6 +84,7 @@ same_fields! {
 
 same_kinds! {
     BridgePermissions = ThreadPermissions { Supervised, AutoAcceptEdits, Auto, FullAccess }
+    BridgeChosenPairing = ChosenPairing { Same, Other, Missing }
 }
 
 impl Mirror<BridgeWorker> for Box<Worker> {

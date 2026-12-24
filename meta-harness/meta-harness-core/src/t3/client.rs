@@ -196,6 +196,15 @@ impl Client {
         self.http.post(path, body).await
     }
 
+    pub async fn history(
+        &self,
+        thread: &str,
+        cursor: &str,
+        view: Option<&str>,
+    ) -> Result<Value, String> {
+        self.http.history(thread, cursor, view).await
+    }
+
     fn request(&self, id: &str, frame: Message, waiter: Waiter) -> Result<(), String> {
         let mut state = lock(&self.link);
         if state.closed {

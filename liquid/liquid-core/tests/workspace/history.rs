@@ -1,10 +1,10 @@
 use std::slice::from_ref;
 
 use liquid_core::{
-    ActionId, Actor, AgentProfileId, AreaId, BlockId, Cell, Changed, Created, EntryQuery, Error,
-    FieldId, FieldKind, Grant, Mutation, NumberFormat, NumberStyle, Operation, Origin, PageId,
-    PersonId, Place, Purge, Request, RevertKind, ReviewState, RowId, SectionEdit, SourceId,
-    SourceKind, Target, Template, TextStyle,
+    ActionId, Actor, AgentProfileId, AreaId, BlockId, Cell, Changed, Created, Document, EntryQuery,
+    Error, FieldId, FieldKind, Grant, MemoryStore, Mutation, NumberFormat, NumberStyle, Operation,
+    Origin, PageId, PersonId, Place, Purge, Request, RevertKind, ReviewState, RowId, SectionEdit,
+    SourceId, SourceKind, Target, Template, TextStyle,
 };
 use serde_json::json;
 
@@ -83,6 +83,7 @@ impl Budget {
             profile: AgentProfileId::new("scribe"),
             for_person: PersonId::new("benni"),
             host: "desk".into(),
+            host_name: String::new(),
             thread: "t1".into(),
         }
     }
@@ -125,6 +126,7 @@ fn revert_undo_redo_and_restore_each_record_a_new_action() {
             kind: RevertKind::Revert,
             copied: Vec::new(),
             passed: Vec::new(),
+            purged: false,
         }
     );
     assert!(
@@ -454,6 +456,7 @@ fn an_agents_changes_wait_for_review_until_the_person_keeps_them() {
             value: Cell::Number(2800.0),
         },
     );
+    assert!(changed.changed.contains(&Changed::Reviews));
     let add = Mutation::AddRow {
         block: budget.table.clone(),
         place: Place::Last,
@@ -560,7 +563,7 @@ fn a_deleted_page_refuses_writes_until_undo() {
     assert_eq!(texts(&mut workspace, &trip), [["Our Plan"]]);
 }
 
-fn removed_source(workspace: &mut Workspace, area: &AreaId, parent: &PageId) -> SourceId {
+fn listed_source(workspace: &mut Workspace, area: &AreaId, parent: &PageId) -> SourceId {
     let add = Mutation::AddSource {
         area: area.clone(),
         parent: Some(parent.clone()),
@@ -570,11 +573,162 @@ fn removed_source(workspace: &mut Workspace, area: &AreaId, parent: &PageId) -> 
     let Created::Source(source) = created(workspace, add) else {
         panic!("a Source")
     };
+    source
+}
+
+fn removed_source(workspace: &mut Workspace, area: &AreaId, parent: &PageId) -> SourceId {
+    let source = listed_source(workspace, area, parent);
     let remove = Mutation::RemoveSource {
         source: source.clone(),
     };
     apply(workspace, remove).unwrap();
     source
+}
+
+struct Subpage {
+    workspace: Workspace,
+    area: AreaId,
+    parent: PageId,
+    page: PageId,
+    source: SourceId,
+}
+
+fn subpage_with_a_source() -> Subpage {
+    let (mut workspace, area, parent) = private_page("Trip");
+    let create = Mutation::CreatePage {
+        id: None,
+        area: area.clone(),
+        parent: Some(parent.clone()),
+        title: "Packing list".into(),
+        table: None,
+    };
+    let Created::Page(page) = created(&mut workspace, create) else {
+        panic!("a Page")
+    };
+    section(&mut workspace, &page, None, "Pack shirts");
+    let source = listed_source(&mut workspace, &area, &page);
+    Subpage {
+        workspace,
+        area,
+        parent,
+        page,
+        source,
+    }
+}
+
+fn delete_page(workspace: &mut Workspace, page: &PageId) -> ActionId {
+    let delete = Mutation::DeletePage { page: page.clone() };
+    apply(workspace, delete).unwrap().action
+}
+
+fn placed(workspace: &mut Workspace, area: &AreaId) -> Vec<(SourceId, Option<PageId>, bool)> {
+    let sources = workspace.placed_sources(area).unwrap().into_iter();
+    sources
+        .map(|source| (source.id, source.parent, source.gone))
+        .collect()
+}
+
+#[test]
+fn a_subpage_comes_back_with_its_text_once_its_parent_was_deleted_for_good() {
+    let Subpage {
+        mut workspace,
+        area,
+        parent,
+        page,
+        source,
+    } = subpage_with_a_source();
+    let deleted = delete_page(&mut workspace, &page);
+    delete_page(&mut workspace, &parent);
+    workspace.purge(&owner(), &Purge::Page(parent)).unwrap();
+    workspace.revert(&owner(), &[deleted]).unwrap();
+    let gone = [(source.clone(), Some(page.clone()), true)];
+    for _ in 0..2 {
+        assert_eq!(texts(&mut workspace, &page), [["Pack shirts"]]);
+        assert_eq!(placed(&mut workspace, &area), gone);
+        assert!(workspace.sources(&area).unwrap().is_empty());
+        let rename = Mutation::RenameSource {
+            source: source.clone(),
+            name: "found.txt".into(),
+        };
+        assert_eq!(apply(&mut workspace, rename), Err(Error::NotFound));
+        workspace = Workspace::open(workspace.into_store()).unwrap();
+    }
+
+    let again = delete_page(&mut workspace, &page);
+    workspace.revert(&owner(), &[again]).unwrap();
+    assert_eq!(placed(&mut workspace, &area), gone);
+    let beside = listed_source(&mut workspace, &area, &page);
+    let remove = Mutation::RemoveSource { source };
+    apply(&mut workspace, remove).unwrap();
+    assert_eq!(
+        placed(&mut workspace, &area),
+        [(beside, Some(page.clone()), false)]
+    );
+    delete_page(&mut workspace, &page);
+    workspace.purge(&owner(), &Purge::Page(page)).unwrap();
+    assert_eq!(placed(&mut workspace, &area), []);
+}
+
+#[test]
+fn a_page_does_not_tell_that_a_title_deleted_for_good_was_taken_back() {
+    let (mut w, _, page) = private_page("Trip");
+    let first = Mutation::AddSection {
+        page: page.clone(),
+        after: None,
+        text: "Pack".into(),
+        id: None,
+    };
+    apply(&mut w, first).unwrap();
+    let rename = Mutation::RenamePage {
+        page: page.clone(),
+        title: "Lisbon".into(),
+    };
+    apply(&mut w, rename).unwrap();
+    w.undo(&owner()).unwrap().unwrap();
+    w.purge(&owner(), &Purge::Page(page.clone())).unwrap();
+    let query = EntryQuery {
+        page: Some(page),
+        actor: None,
+        origin: None,
+        before: None,
+        block: None,
+        agents: false,
+        to_review: false,
+        limit: 100,
+    };
+    let told = w.entries(&query).unwrap().entries.into_iter();
+    let told: Vec<String> = told.map(|entry| entry.title).collect();
+    assert_eq!(told, ["Deleted the earlier versions of “Trip”"]);
+}
+
+#[test]
+fn a_source_deleted_for_good_stays_gone_when_its_page_or_an_earlier_version_comes_back() {
+    let Subpage {
+        mut workspace,
+        area,
+        page,
+        source,
+        ..
+    } = subpage_with_a_source();
+    let then = workspace.history(None, 1).unwrap()[0].id.clone();
+    let deleted = delete_page(&mut workspace, &page);
+    let kept = workspace.version_documents(&page, &then).unwrap();
+    let mut old = Workspace::open(MemoryStore::holding(kept.clone())).unwrap();
+    assert_eq!(old.sources(&area).unwrap()[0].name, "list.txt");
+    let without = kept
+        .into_iter()
+        .filter(|(document, _)| !matches!(document, Document::Source(_)));
+    let mut broken = Workspace::open(MemoryStore::holding(without.collect())).unwrap();
+    assert_eq!(broken.placed_sources(&area), Err(Error::NotFound));
+
+    workspace
+        .purge(&owner(), &Purge::Source(source.clone()))
+        .unwrap();
+    let mut old = workspace.preview(&page, &then).unwrap();
+    let gone = [(source, Some(page), true)];
+    assert_eq!(placed(&mut old, &area), gone);
+    workspace.revert(&owner(), &[deleted]).unwrap();
+    assert_eq!(placed(&mut workspace, &area), gone);
 }
 
 #[test]
@@ -726,6 +880,34 @@ fn reverting_a_style_change_takes_back_only_that_style() {
     );
     workspace.revert(&owner(), from_ref(&plain)).unwrap();
     assert_eq!(runs(&mut workspace), italic_shirts);
+}
+
+#[test]
+fn the_versions_of_a_page_begin_with_the_page() {
+    let (mut w, area, _) = private_page("Trip");
+    let costs = table_in_area(&mut w, &area, "Costs");
+    let add = Mutation::AddRow {
+        block: costs.clone(),
+        place: liquid_core::Place::Last,
+        cells: Vec::new(),
+    };
+    let request = liquid_core::Request {
+        actor: scribe(&mut w, liquid_core::Template::CanEdit),
+        origin: liquid_core::Origin::Cli,
+        mutation: add,
+    };
+    w.apply(request).unwrap();
+    let later = page(&mut w, &area, "Later");
+    let show = Mutation::AddTableView {
+        page: later.clone(),
+        after: None,
+        table: costs,
+        title: String::new(),
+        tabs: Vec::new(),
+    };
+    apply(&mut w, show).unwrap();
+    let versions = w.versions(&later).unwrap();
+    assert_eq!(versions.len(), 1);
 }
 
 #[test]

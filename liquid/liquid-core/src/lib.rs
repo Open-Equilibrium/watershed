@@ -1,10 +1,16 @@
 mod agent;
 mod agent_grant;
+mod agent_link;
 mod app;
 mod app_check;
-pub use app_check::MAX_CHECK_SESSIONS;
+mod app_checks;
+pub use app_checks::{CheckDone, CheckRun, MAX_CHECK_SESSIONS};
 mod app_cli;
+mod app_copy;
 mod app_draft;
+mod app_files;
+mod app_font;
+mod app_render;
 mod app_run;
 mod app_tables;
 mod assign;
@@ -26,7 +32,14 @@ mod capability_tools;
 mod capability_transfer;
 mod cell_writer;
 mod chart;
+mod chart_axis;
+mod chart_moves;
+mod chart_past;
+mod chart_sum;
 mod cli;
+mod cli_chart;
+mod cli_comment;
+mod cli_move;
 mod cli_page;
 mod cli_search;
 mod cli_table;
@@ -35,6 +48,7 @@ mod clipboard_cells;
 mod clock;
 #[cfg(feature = "test-clock")]
 pub use clock::passed;
+mod comment;
 mod connection;
 mod conversation;
 mod copies;
@@ -49,8 +63,9 @@ mod grouping;
 mod history;
 mod id;
 mod inverse;
-mod inverse_read;
+mod inverse_moment;
 mod inverse_sequence;
+mod inverse_staying;
 mod joined;
 mod joined_query;
 mod link_index;
@@ -58,10 +73,12 @@ mod liquid_template;
 mod markdown;
 mod markdown_growing;
 mod mcp_value;
+mod mention;
 mod model;
 mod mutation;
 mod numbering;
 mod order;
+mod past;
 mod paste_fit;
 mod paste_questions;
 mod pasted_table;
@@ -74,11 +91,16 @@ mod repository_link;
 mod review;
 mod revision;
 mod revision_changes;
+mod revision_hidden;
 mod revision_restore;
 mod revision_undo;
 mod role;
 mod root_map;
 mod row_json;
+mod row_move;
+mod row_move_offer;
+mod row_move_reads;
+mod row_move_undo;
 mod row_page;
 mod search;
 mod section;
@@ -101,23 +123,29 @@ mod table_paste;
 mod table_range;
 mod template;
 mod template_automation;
+mod template_brought;
 mod template_file;
+mod template_in_place;
 mod template_preview;
 mod template_read;
 mod template_write;
 mod text_diff;
 mod tidy;
+mod told_name;
 mod total;
 mod typed_text;
+mod typing;
 mod values;
 mod workspace;
 mod workspace_commit;
 pub use agent::{LIQUID_AI, OTHER_AGENTS, sensitive_kind};
-pub use agent_grant::{AgentGrant, GrantState, MAX_AGENT_GRANTS};
+pub use agent_grant::{AgentGrant, GrantState, Lister, MAX_AGENT_GRANTS};
+pub use agent_link::{ChosenPairing, HeldLink, LinkedHost, callable, link_of, no_access};
 pub use liquid_template::TemplateEntry;
 pub use template_automation::{Missing, Stays};
 pub use template_preview::{
-    PreviewTable, PreviewView, TemplateChoice, TemplateChoices, TemplatePreview,
+    PreviewTable, PreviewView, TemplateAlong, TemplateAutomation, TemplateChoice, TemplateChoices,
+    TemplatePreview,
 };
 pub use workspace_commit::MAX_PAGE_BYTES;
 mod workspace_index;
@@ -133,14 +161,17 @@ mod workspace_table;
 mod workspace_template;
 mod workspace_view;
 mod workspace_write;
+mod zone;
 
 pub use app::{
-    AppAction, AppBlock, AppCall, AppConnection, AppEntry, AppRuntime, AppSummary, MAX_APP_BYTES,
-    read_set_touched,
+    AppAction, AppBlock, AppCall, AppConnection, AppEntry, AppRuntime, AppSummary, read_set_touched,
 };
 pub use app_draft::{
     AppDraft, AppVersion, ChangeKind, DraftChange, MAX_SUMMARY_BYTES, actor_label,
 };
+pub use app_files::{AppAsset, AppFiles, MAX_APP_ASSET_BYTES, MAX_APP_ASSETS, MAX_APP_BYTES};
+pub use app_font::AppFontFamily;
+pub use app_render::{AppRender, OpenRender, ReadAsset};
 pub use app_run::{APP_PAGE_ROWS, ActionRun, MAX_APP_PAGE_ROWS, QueryLease, QueryRun};
 pub use assign::{
     Access, Assign, Assignee, MAX_TASK, ModelPick, NamedAgent, NewThread, ThreadPermissions, Worker,
@@ -167,10 +198,15 @@ pub use capability_transfer::CapabilityExport;
 pub use chart::{
     Chart, ChartKind, ChartPoint, ChartSetup, ChartSource, ChartValue, MAX_CHART_POINTS,
 };
+pub use chart_axis::{ChartAxis, ChartEdge, MAX_CHART_STEPS};
+pub use chart_moves::{ChartMoves, MovedCell, MovedRow, RowTurn};
+pub use chart_past::{ChartRead, DrawnAt, MAX_PAST_BYTES, OverTime};
+pub use cli_chart::ChartName;
 pub use cli_search::PageSearch;
 pub use clipboard_cells::{
     Clipboard, MAX_PASTED_BYTES, MAX_PASTED_CELLS, MAX_PASTED_ROWS, holds_cells, read_cells,
 };
+pub use comment::{Comment, MAX_COMMENT, MAX_COMMENTS};
 pub use conversation::{
     Conversation, ConversationThread, MAX_CONVERSATION_HEIGHT, MAX_CONVERSATION_TEXT,
     MIN_CONVERSATION_HEIGHT,
@@ -194,9 +230,9 @@ pub use found_kind::{FoundKind, RowNames, find_kind};
 pub use grouping::{Group, Groups, SubCell, SubGroup, SubGrouping, SubGroups};
 pub use history::{Action, CopiedRun, Document, Operation, Permission, Purge, RevertKind};
 pub use id::{
-    ActionId, AgentProfileId, AreaId, AutomationId, BlockId, CliId, ElementId, FieldId, FolderId,
-    LineId, OptionId, PageId, ParagraphId, PersonId, ProposalId, RoleId, RowId, SetId, SourceId,
-    SourceTabId, TabId, ViewId,
+    ActionId, AgentProfileId, AreaId, AutomationId, BlockId, CliId, CommentId, ElementId, FieldId,
+    FolderId, LineId, OptionId, PageId, ParagraphId, PersonId, ProposalId, RoleId, RowId, SetId,
+    SourceId, SourceTabId, TabId, ViewId,
 };
 pub use joined::{
     ColumnMember, Joined, JoinedColumn, JoinedTable, JoinedTables, MAX_VIEW_TABLES, ValueMember,
@@ -209,12 +245,13 @@ pub use markdown::{
     paste as pasted_markdown,
 };
 pub use markdown_growing::{GrowingMarkdown, MarkdownPatch};
+pub use mention::{KnownAgents, MAX_MENTIONS, Mentioned, mentioned_names};
 pub use model::{
     Area, BlockKind, Code, GRID_COLUMNS, MAX_TILE_ROWS, PageEntry, TableEntry, Tile, View,
 };
 pub use mutation::{
     Actor, Applied, Cell, Changed, Created, Error, FieldKind, Left, Limit, Mutation, Origin, Place,
-    Regroup, Request, TextStyle, ValueChange,
+    Regroup, Request, TextStyle, Unopened, ValueChange,
 };
 pub use numbering::IdOffer;
 pub use pasted_table::MadeTable;
@@ -227,11 +264,14 @@ pub use review::{
 };
 pub use revision::{Entry, EntryQuery, SAVE_POINT_GAP_MS, TYPING_PAUSE_MS, Version};
 pub use revision_changes::{ObjectChange, VersionMarks};
-pub use revision_restore::RowVersion;
+pub use revision_restore::{RowVersion, VersionWalk};
 pub use role::{
     Allows, Capability, Grant, MAX_GRANTS, MAX_ROLE_NAME, MAX_ROLES, Role, RoleSetup, Sensitive,
     Target, Template,
 };
+pub use row_move::{FieldMove, MAX_MOVED_ROWS};
+pub use row_move_offer::{Landing, MoveOffer, OfferedField, OfferedTitle, StaysBehind};
+pub use row_move_undo::{MoveBack, MovedSince, Since};
 pub use row_page::RowPlace;
 pub use search::{
     Found, Hit, INDEX_VERSION, IndexEntry, IndexMatch, IndexWrite, block_of, is_chunk_of,
@@ -246,13 +286,14 @@ pub use source_file::{
 };
 pub use source_repository::Repository;
 pub use source_tab::{SourceFilter, SourceList, SourceTab, SourceTabSetup};
-pub use start::{AssignedRow, Order, Start, StartState};
+pub use start::{AssignedRow, Order, Start, StartFor, StartState};
 pub use step_condition::{AutomationStep, PlannedStep, TestPlan};
 pub use store::{
     Commit, KeptKind, LOOSE_CHUNKS, MAX_ARMED, MAX_KEPT_ROWS, MAX_LOOSE_BYTES, MemoryStore, Store,
     Write, check_kept,
 };
-pub use tab::{GroupLimit, Layout, MAX_TABS, Tab, TabSetup};
+
+pub use tab::{EmptyGroups, GroupLimit, HiddenGroup, Layout, MAX_TABS, Tab, TabSetup};
 pub use table_change::{FieldChange, NewOption, RowChange, RowCount, TableChange};
 pub use table_fill::{Fill, Filled, FilledCell, MAX_FILL_SHOWN};
 pub use table_paste::{
@@ -261,6 +302,7 @@ pub use table_paste::{
 pub use table_range::{CellRange, RangeRow, RangeSummary, RangeTable};
 pub use template::{Copied, CopiedPart};
 pub use tidy::{LooseDocument, PackedDocument};
+pub use told_name::quoted;
 pub use total::{FieldTotal, Total};
 pub use typed_text::{Given, Region};
 pub use workspace::{MAX_DEVICE_KEY, MAX_DEVICE_VALUE, MAX_DEVICE_VALUES, Workspace};
@@ -269,6 +311,7 @@ pub use workspace_markdown::{
     resolve as resolve_markdown_path, source_link, source_reference,
 };
 pub use workspace_table::Dependent;
+pub use zone::Zone;
 
 #[cfg(test)]
 mod tests;

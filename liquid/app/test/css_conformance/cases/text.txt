@@ -1,0 +1,678 @@
+=== wrapping widths=400,240
+.a { width: 130px; }
+---
+<div className="page"><div className="a">xx xxx x xxxx xx</div><div className="b">xx xxx x xxxx xx</div></div>
+
+=== mixed-sizes widths=400,240
+.big { font-size: 40px; }
+.small { font-size: 10px; }
+---
+<div className="page">
+  <div className="a">xx <span className="big">x</span> xx <span className="small">xx</span> xx</div>
+</div>
+
+=== mixed-line-heights
+.big { font-size: 40px; line-height: 1; }
+.small { font-size: 10px; line-height: 3; }
+---
+<div className="page">
+  <div className="a">x <span className="big">x</span> x</div>
+  <div className="b">x <span className="small">x</span> x</div>
+</div>
+
+=== inline-box paint=5
+.pill { padding: 5px 10px; background: #f00; border: 2px solid #00f; margin: 0 5px; }
+---
+<div className="page"><div className="a">x <span className="pill">xx</span> x</div></div>
+
+=== inline-box-wrap paint=10
+.a { width: 160px; }
+.pill { padding: 0 10px; background: #f00; color: transparent; }
+---
+<div className="page"><div className="a">x <span className="pill">xx xxx xx</span> x</div></div>
+
+=== line-break
+.a { width: 200px; }
+---
+<div className="page"><div className="a">x<br />xx<br /><br />x</div></div>
+
+=== line-height
+.row { font-size: 20px; }
+.v1 { line-height: normal; }
+.v2 { line-height: 1; }
+.v3 { line-height: 2.5; }
+.v4 { line-height: 40px; }
+.v5 { line-height: 150%; }
+.v6 { line-height: 1.5em; }
+---
+<div className="page">
+  <div className="row v1">x</div>
+  <div className="row v2">x</div>
+  <div className="row v3">x</div>
+  <div className="row v4">x</div>
+  <div className="row v5">x</div>
+  <div className="row v6">x</div>
+</div>
+
+=== line-height-inherit
+.share { line-height: 150%; }
+.times { line-height: 1.5; }
+.big { font-size: 40px; }
+---
+<div className="page">
+  <div className="share"><div className="big">x</div></div>
+  <div className="times"><div className="big">x</div></div>
+</div>
+
+=== size-keywords
+.row { width: max-content; }
+.v1 { font-size: xx-small; }
+.v2 { font-size: x-small; }
+.v3 { font-size: small; }
+.v4 { font-size: medium; }
+.v5 { font-size: large; }
+.v6 { font-size: x-large; }
+.v7 { font-size: xx-large; }
+.v8 { font-size: smaller; }
+.v9 { font-size: larger; }
+.v10 { font-size: 150%; }
+.v11 { font-size: 2em; }
+.v12 { font-size: 1.5rem; }
+---
+<div className="page">
+  <div className="row v1">xx</div>
+  <div className="row v2">xx</div>
+  <div className="row v3">xx</div>
+  <div className="row v4">xx</div>
+  <div className="row v5">xx</div>
+  <div className="row v6">xx</div>
+  <div className="row v7">xx</div>
+  <div className="row v8">xx</div>
+  <div className="row v9">xx</div>
+  <div className="row v10">xx</div>
+  <div className="row v11">xx</div>
+  <div className="row v12">xx</div>
+</div>
+
+=== align widths=400,240
+.row { width: 150px; }
+.v1 { text-align: start; }
+.v2 { text-align: end; }
+.v3 { text-align: left; }
+.v4 { text-align: right; }
+.v5 { text-align: center; }
+.v6 { text-align: justify; }
+---
+<div className="page">
+  <div className="row v1">xx xxx x xxxx xx</div>
+  <div className="row v2">xx xxx x xxxx xx</div>
+  <div className="row v3">xx xxx x xxxx xx</div>
+  <div className="row v4">xx xxx x xxxx xx</div>
+  <div className="row v5">xx xxx x xxxx xx</div>
+  <div className="row v6">xx xxx x xxxx xx</div>
+</div>
+
+=== transform paint=5
+.row { width: max-content; }
+.p { font-size: 20px; }
+.v1 { text-transform: none; }
+.v2 { text-transform: uppercase; }
+.v3 { text-transform: lowercase; }
+.v4 { text-transform: capitalize; }
+---
+<div className="page">
+  <div className="row v1">pÉ pp</div>
+  <div className="row v2">pÉ pp</div>
+  <div className="row v3">pÉ pp</div>
+  <div className="row v4">pÉ pp</div>
+</div>
+
+=== white-space
+.row { width: 100px; }
+.v1 { white-space: normal; }
+.v2 { white-space: nowrap; }
+.v3 { white-space: pre; }
+.v4 { white-space: pre-wrap; }
+.v5 { white-space: pre-line; }
+---
+<div className="page">
+  <div className="row v1">xx{"   "}xx{"\n"}xx xxx</div>
+  <div className="row v2">xx{"   "}xx{"\n"}xx xxx</div>
+  <div className="row v3">xx{"   "}xx{"\n"}xx xxx</div>
+  <div className="row v4">xx{"   "}xx{"\n"}xx xxx</div>
+  <div className="row v5">xx{"   "}xx{"\n"}xx xxx</div>
+</div>
+
+=== overflow-wrap
+.row { width: 90px; }
+.v1 { overflow-wrap: normal; }
+.v2 { overflow-wrap: break-word; }
+.v3 { overflow-wrap: anywhere; }
+---
+<div className="page">
+  <div className="row v1">xx xxxxxxx x</div>
+  <div className="row v2">xx xxxxxxx x</div>
+  <div className="row v3">xx xxxxxxx x</div>
+</div>
+
+=== word-wrap-alias
+.a { width: 90px; word-wrap: break-word; }
+---
+<div className="page"><div className="a">xx xxxxxxx x</div></div>
+
+=== word-break
+.row { width: 90px; }
+.v1 { word-break: normal; }
+.v2 { word-break: break-word; }
+.v3 { word-break: break-all; }
+---
+<div className="page">
+  <div className="row v1">xx xxxxxxx x</div>
+  <div className="row v2">xx xxxxxxx x</div>
+  <div className="row v3">xx xxxxxxx x</div>
+</div>
+
+=== anywhere-min-content
+.row { display: flex; width: 100px; }
+.any { overflow-wrap: anywhere; }
+.word { overflow-wrap: break-word; }
+.b { width: 60px; }
+---
+<div className="page">
+  <div className="row"><div className="any">xxxxxx</div><div className="b" /></div>
+  <div className="row"><div className="word">xxxxxx</div><div className="b" /></div>
+</div>
+
+=== letter-spacing
+.row { width: max-content; }
+.v1 { letter-spacing: normal; }
+.v2 { letter-spacing: 5px; }
+.v3 { letter-spacing: -2px; }
+.v4 { letter-spacing: 0.5em; }
+---
+<div className="page">
+  <div className="row v1">xx x</div>
+  <div className="row v2">xx x</div>
+  <div className="row v3">xx x</div>
+  <div className="row v4">xx x</div>
+</div>
+
+=== word-spacing
+.row { width: max-content; }
+.v1 { word-spacing: normal; }
+.v2 { word-spacing: 10px; }
+.v3 { word-spacing: -5px; }
+---
+<div className="page">
+  <div className="row v1">xx x</div>
+  <div className="row v2">xx x</div>
+  <div className="row v3">xx x</div>
+</div>
+
+=== text-overflow paint=5
+.row { width: 90px; overflow: hidden; white-space: nowrap; }
+.v1 { text-overflow: clip; }
+.v2 { text-overflow: ellipsis; }
+---
+<div className="page"><div className="row v1">xxxxxxx</div><div className="row v2">xxxxxxx</div></div>
+
+=== ellipsis-wrapping paint=5
+.row { width: 90px; overflow: hidden; text-overflow: ellipsis; }
+---
+<div className="page"><div className="row">xxx xxx xxx</div></div>
+
+=== line-clamp paint=5
+.one { line-clamp: 1; -webkit-line-clamp: 1; }
+.two { line-clamp: 2; -webkit-line-clamp: 2; }
+.none { line-clamp: none; -webkit-line-clamp: none; }
+.row { width: 90px; overflow: hidden; }
+---
+<div className="page">
+  <div className="row one">xx xx xx xx xx</div>
+  <div className="row two">xx xx xx xx xx</div>
+  <div className="row none">xx xx xx xx xx</div>
+</div>
+---
+.row { display: -webkit-box; -webkit-box-orient: vertical; }
+
+=== decoration-line paint=5
+.row { width: max-content; margin-bottom: 10px; color: #000; font-size: 40px; }
+.row { text-decoration-color: #f00; text-decoration-thickness: 10px; }
+.v1 { text-decoration-line: none; }
+.v2 { text-decoration-line: underline; }
+.v3 { text-decoration-line: overline; }
+.v4 { text-decoration-line: line-through; }
+.v5 { text-decoration-line: underline overline; }
+---
+<div className="page">
+  <div className="row v1">É p</div>
+  <div className="row v2">É p</div>
+  <div className="row v3">É p</div>
+  <div className="row v4">É p</div>
+  <div className="row v5">É p</div>
+</div>
+
+=== decoration-style paint=2
+.row { width: max-content; margin-bottom: 10px; color: #000; font-size: 40px; }
+.row { text-decoration-line: underline; text-decoration-color: #f00; text-decoration-thickness: 4px; text-underline-offset: 10px; }
+.v1 { text-decoration-style: solid; }
+.v2 { text-decoration-style: double; }
+---
+<div className="page">
+  <div className="row v1">ÉÉÉÉ</div>
+  <div className="row v2">ÉÉÉÉ</div>
+</div>
+
+=== decoration-pattern paint=2
+.row { width: max-content; margin-bottom: 10px; color: #000; font-size: 40px; }
+.row { text-decoration-line: underline; text-decoration-color: #f00; text-decoration-thickness: 4px; text-underline-offset: 10px; }
+.v3 { text-decoration-style: dotted; }
+.v4 { text-decoration-style: dashed; }
+.v5 { text-decoration-style: wavy; }
+---
+<div className="page">
+  <div className="row v3">ÉÉÉÉ</div>
+  <div className="row v4">ÉÉÉÉ</div>
+  <div className="row v5">ÉÉÉÉ</div>
+</div>
+
+=== decoration-thickness paint=2
+.row { width: max-content; margin-bottom: 10px; color: #000; font-size: 40px; }
+.row { text-decoration-line: underline; text-decoration-color: #f00; }
+.v1 { text-decoration-thickness: auto; }
+.v2 { text-decoration-thickness: from-font; }
+.v3 { text-decoration-thickness: 2px; }
+.v4 { text-decoration-thickness: 12px; }
+---
+<div className="page">
+  <div className="row v1">ÉÉ</div>
+  <div className="row v2">ÉÉ</div>
+  <div className="row v3">ÉÉ</div>
+  <div className="row v4">ÉÉ</div>
+</div>
+
+=== underline-offset paint=2
+.row { width: max-content; margin-bottom: 10px; color: #000; font-size: 40px; }
+.row { text-decoration: underline 6px #f00; }
+.v1 { text-underline-offset: auto; }
+.v2 { text-underline-offset: 0; }
+.v3 { text-underline-offset: 10px; }
+.v4 { text-underline-offset: -10px; }
+---
+<div className="page">
+  <div className="row v1">ÉÉ</div>
+  <div className="row v2">ÉÉ</div>
+  <div className="row v3">ÉÉ</div>
+  <div className="row v4">ÉÉ</div>
+</div>
+
+=== decoration-inherit paint=5
+.a { text-decoration: underline 6px #f00; color: #00f; font-size: 40px; }
+.b { color: #0f0; }
+.block { width: max-content; }
+---
+<div className="page">
+  <div className="a">É<span className="b">É</span></div>
+  <div className="a"><div className="block">É</div></div>
+</div>
+
+=== text-shadow paint=5
+.a { font-size: 40px; text-shadow: 10px 10px 0 #f00, -10px 0 #00f; margin: 20px; }
+.none { font-size: 40px; text-shadow: none; }
+---
+<div className="page"><div className="a">x x</div><div className="none">x</div></div>
+
+=== text-shadow-blur paint=10
+@font-face { font-family: L; src: url("./liquid-serif-bold.ttf"); }
+.page { padding: 20px; }
+.page > div { margin-bottom: 40px; font: 60px/1 L; }
+.v1 { color: transparent; text-shadow: 0 0 16px #f00; }
+.v2 { color: transparent; text-shadow: 0 0 20px #00f; }
+.v3 { text-shadow: 4px 6px 30px #c00; }
+---
+<div className="page"><div className="v1">Neon</div><div className="v2">Neon light</div><div className="v3">Neon</div></div>
+
+=== weights-inherit
+.bold { font-weight: bold; }
+.normal { font-weight: normal; }
+.bolder { font-weight: bolder; }
+.lighter { font-weight: lighter; }
+.number { font-weight: 650; }
+.italic { font-style: italic; }
+.oblique { font-style: oblique; }
+.upright { font-style: normal; }
+.page > div { width: max-content; }
+---
+<div className="page">
+  <div className="bold">xx</div>
+  <div className="normal">xx</div>
+  <div className="bolder">xx</div>
+  <div className="lighter">xx</div>
+  <div className="number">xx</div>
+  <div className="italic">xx</div>
+  <div className="oblique">xx</div>
+  <div className="upright">xx</div>
+</div>
+
+=== font-shorthand
+.a { font: 30px Ahem; }
+.b { font: italic bold 30px/2 Ahem, serif; }
+.c { font: 10px/20px "Ahem"; }
+---
+<div className="page"><div className="a">x</div><div className="b">x</div><div className="c">x</div></div>
+
+=== flex-text-shrink
+.row { display: flex; width: 200px; }
+.label { flex: none; }
+---
+<div className="page">
+  <div className="row"><div className="label">xx xx</div><div className="text">xx xx xx xx</div></div>
+</div>
+
+=== inline-block-text
+.a { display: inline-block; width: 60px; background: #f00; }
+---
+<div className="page"><div className="p">xx <span className="a">xx xx xx</span> xx</div></div>
+
+=== anonymous-text
+.a { height: 10px; }
+---
+<div className="page">xx<div className="a" />xx <span>x</span><div className="a" />x</div>
+
+=== pre-tab
+.a { white-space: pre; width: max-content; }
+---
+<div className="page"><div className="a">x{"\t"}x</div></div>
+
+=== font-over-line-height
+.a { font: 20px/1.5 Ahem; }
+.b { line-height: 3; }
+.b { font: 20px/1.5 Ahem; }
+---
+<div className="page">
+  <div className="a">x</div>
+  <div className="b">x</div>
+</div>
+
+=== text-break-cjk
+p { margin: 0 0 6px; width: 90px; font: 20px/24px "Hiragino Sans"; background: #eeeeee; }
+.keep { word-break: keep-all; }
+.strict { line-break: strict; }
+.normal { line-break: normal; }
+.thin { width: min-content; }
+---
+<div className="page"><p>日本語日本語日本語</p><p className="keep">日本語 日本日本日本 日本語日本</p><p className="strict">コンピュータャ日本ョ語ァ日</p><p className="normal">コンピュータャ日本ョ語ァ日</p><p className="keep thin">日本語 日本</p></div>
+
+=== hyphen-ends
+.page { width: 170px; font: 20px L; }
+@font-face { font-family: L; src: url("./liquid-serif-bold.ttf"); }
+p { margin: 0 0 4px; }
+---
+<div className="page"><p>answer ADR-0306 is A-1234 and 12-3456 but -12</p><p>one Diff-Tab two-Ten Avant-Vary</p><p>a1-2b3-4c5-6d7-8e9-0f1</p></div>
+
+=== words-across-tags paint=5
+@font-face { font-family: "Hand Test"; src: url("./excalifont.ttf"); }
+.page { font: 23px/1.5 "Hand Test"; width: 390px; }
+p { margin: 0; }
+b { font-weight: normal; color: #cc3300; }
+.gap b { padding: 0 1px; }
+---
+<div className="page">
+  <p>A<b>V</b>AT<b>o</b>y Te<b>a</b>, W<b>a</b>ter LT<b>.</b></p>
+  <p className="gap">A<b>V</b>AT<b>o</b>y Te<b>a</b>, W<b>a</b>ter</p>
+  <p>To<b>day</b> we<b> Tell </b>A <b>V</b>, and one Water<b>AV</b> VAT<b>.</b> AVAVA T<b>o</b></p>
+</div>
+
+=== words-in-64ths paint=5
+@font-face { font-family: "Hand Test"; src: url("./excalifont.ttf"); }
+.page { font: 11.3px/1.5 "Hand Test"; }
+b { font-weight: inherit; }
+.row { display: flex; }
+---
+<div className="page">
+  <p>one<b>two</b>one<b>two</b>one<b>two</b>one<b>two</b>one<b>two</b>one<b>two</b>one<b>two</b>one<b>two</b>one<b>two</b>one</p>
+  <div className="row"><span>one<b>two</b>one<b>two</b>one<b>two</b>one<b>two</b>one<b>two</b>one<b>two</b>one<b>two</b>one</span><i>x</i></div>
+</div>
+
+=== spaces-kept-at-an-edge
+.page { font: 10px/1.5 Ahem; width: 100px; }
+.w { white-space: pre-wrap; } .p { white-space: pre; } b { font-weight: inherit; }
+---
+<div className="page">
+  <p className="w"><span>{"abc def ghi jkl mno"}</span></p>
+  <p className="w"><span>{"abc defgh "}</span><b>ij</b><span>{" kl   "}</span></p>
+  <p className="w"><span>{"abcdefghij  "}</span><b>ij</b></p>
+  <p className="p"><span>{"abc  "}</span><b>{" ij "}</b><span>{"  "}</span></p>
+</div>
+
+=== strut-around-smaller-code
+.page { font: 16px/1.4 Ahem; } @font-face { font-family: Hand; src: url("./excalifont.ttf"); }
+pre { margin: 0; font: 16px/1.4 Hand; } code { font: 13.5px/1.6 Ahem; white-space: pre; }
+.big { font: 20px/1.4 Hand; } .l { line-height: 1; }
+---
+<div className="page">
+  <pre><code>{"ab\ncd"}</code></pre>
+  <pre className="big"><code>{"ab\ncd\nef"}</code></pre>
+  <pre className="l"><code>{"ab\ncd"}</code> x</pre>
+  <p>x<code>{"ab\ncd"}</code></p>
+</div>
+
+=== last-words-kept-company widths=300,230,170,140,120
+@font-face { font-family: Read; src: url("./liquid-serif-bold.ttf") format("truetype"); }
+.page { font: 10px/1.4 Read; text-wrap: pretty; hyphens: manual; } .page > * { margin: 0 0 6px; background: #eef; } .f { font-family: Ahem; } .j { text-align: justify; } .i { text-indent: 24px; }
+.h { hyphens: auto; } b { padding: 0 4px; background: #fc9; } .d::first-letter { float: left; font-size: 30px; line-height: 1; padding-right: 4px; } .k { display: inline-block; width: 30px; height: 8px; background: #9cf; }
+---
+<div className="page" lang="en">
+  <p>Every pretty paragraph keeps the last word from standing alone on its line, so readers see it.</p>
+  <p className="f">aaaa bbb cc ddddd eee ffff gg hhhhh iii jjj kkkk ll</p>
+  <p className="j">Every pretty paragraph keeps the last word from standing alone on its line, so readers see it.</p>
+  <p className="i">Every pretty paragraph keeps the last <b>word from</b> standing alone on its line, so readers see it.</p>
+  <p className="h">Extraordinary typography considerations accompany representative paragraphs containing uncharacteristically complicated words everywhere.</p>
+  <p className="h j">Extraordinary typography considerations accompany representative paragraphs containing uncharacteristically complicated words everywhere.</p>
+  <p>One line first, then more words to fill the lines until the end of it<br />Every pretty paragraph keeps the last word from standing alone on its line, readers.</p>
+  <p className="d">Every pretty paragraph keeps the last word from standing alone on its line, so that all the readers see it and nobody is left to wonder where it went, or why it stands there now.</p>
+  <p className="d">Every pretty paragraph keeps the last word from standing alone on its line, so that all the readers see it and nobody is left to wonder where.</p>
+  <p className="d">Every pretty paragraph keeps the last word from standing alone on its line, so that all the readers see it and nobody is left to wonder.</p>
+  <p className="d">Every pretty paragraph keeps the last word from standing alone on its line, so that all the readers see it and nobody is left.</p>
+  <p>Every <i className="k" /> paragraph keeps the last <i className="k" /> from standing alone on its line, so readers see <i className="k" /></p>
+</div>
+
+=== balanced-lines-of-many-kinds widths=300,230,170,140,120
+@font-face { font-family: Read; src: url("./liquid-serif-bold.ttf") format("truetype"); }
+.page { font: 10px/1.4 Read; text-wrap: balance; } .page > * { margin: 0 0 6px; background: #eef; } .f { font-family: Ahem; } .j { text-align: justify; } .i { text-indent: 24px; }
+.h { hyphens: auto; } b { padding: 0 4px; background: #fc9; }
+---
+<div className="page" lang="en">
+  <h2 className="f">aaaa bbb cc ddddd eee ffff gg hhhhh iii jjj kkkk ll</h2>
+  <p>Every balanced paragraph has lines of the same width.</p>
+  <p className="j">Every balanced paragraph has lines of the same width, or near it.</p>
+  <p className="i">Every balanced <b>paragraph has</b> lines of the same width, or near it.</p>
+  <p className="h">Extraordinary typography considerations accompany representative paragraphs.</p>
+  <p>One line first, then more words to fill the lines until the end of it<br />Every balanced paragraph has lines of the same width, readers.</p>
+</div>
+
+=== letters-without-size paint=1
+.page { padding: 4px; } .z { font-size: 0; border: 1px solid #369; } .z b { display: inline-block; width: 12px; height: 12px; background: #c33; font-size: 10px; } .h { font: 0.5px Ahem; border: 1px solid #369; width: 20px; } .e { font-size: 0.5px; width: 40em; height: 20em; background: #fc0; }
+---
+<div className="page"><div className="z">XXX <b>X</b> <b /> XX</div><div className="z">XX</div><div className="h">XXXX XXXX</div><div className="e" /><input className="z" defaultValue="XX" /><div className="z"><svg width="20" height="10" viewBox="0 0 20 10"><text x="2" y="8">X</text></svg></div></div>
+
+=== ellipsis-keeps-a-letter paint=1
+.page { padding: 4px; } p { font: 10px Ahem; color: #369; margin: 0 0 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; background: #dff; } .a { width: 8px; } .b { width: 14px; } .c { width: 24px; } .d { width: 5px; padding-left: 3px; } .e { width: 36px; } .f { width: 8px; text-indent: 4px; }
+---
+<div className="page"><p className="a">XpX</p><p className="b">XpX</p><p className="c">XpXp</p><p className="d">pXX</p><p className="e">XpXpX</p><p className="f">XpX</p></div>
+
+=== strikes-over-other-sizes paint=1
+.page { padding: 4px; font: 10px Ahem; } .a { text-decoration: line-through; text-decoration-color: #c33; color: rgba(0, 0, 0, 0.2); } .a div { font-size: 30px; } .a b { font-size: 30px; font-weight: 400; } .f { display: flex; } .u { text-decoration: underline overline; text-decoration-color: #369; text-decoration-skip-ink: none; }
+---
+<div className="page"><div className="a">XX<div>XX</div></div><div className="a">X<b>X</b></div><div className="a f"><b>XX</b><i>X</i></div><div className="a u">X<div>XX</div></div><span className="a">X<b>X</b></span></div>
+
+=== lines-on-other-sizes-inside paint=1
+.page { padding: 4px; font: 20px Ahem; line-height: 50px; color: rgba(0, 0, 0, 0.2); } .t { text-decoration: line-through #c33; } .o { text-decoration: overline #369; } .page b, .page p { font-size: 40px; font-weight: 400; margin: 0; } sub { font-size: 30px; }
+---
+<div className="page"><div className="t">X<b>X</b></div><div className="t">X<p>X<b>X</b></p></div><div className="o">X<b>X</b></div><div className="o">X<sub>X</sub><p>X</p></div><span className="t">X<b>X</b></span></div>
+
+=== lines-at-parts-of-dots paint=1
+.page { columns: 3; column-fill: auto; height: 340px; font: 10px Ahem; } p { text-decoration-skip-ink: none; margin: 0; color: rgba(0, 0, 200, 0.2); line-height: 1.37; text-decoration-color: red; } .a { text-decoration-line: underline; text-decoration-skip-ink: none; } .b { text-decoration-line: line-through; } .c { text-decoration-line: overline; } b { font-size: 130%; font-weight: 400; } p:nth-child(1) { font-size: 9px; margin-bottom: 3.48px; } p:nth-child(2) { font-size: 10px; margin-bottom: 4.09px; } p:nth-child(3) { font-size: 11px; margin-bottom: 3.74px; } p:nth-child(4) { font-size: 12px; margin-bottom: 4.21px; } p:nth-child(5) { font-size: 13px; margin-bottom: 4.25px; } p:nth-child(6) { font-size: 13.6px; margin-bottom: 3.13px; } p:nth-child(7) { font-size: 14px; margin-bottom: 3.03px; } p:nth-child(8) { font-size: 15px; margin-bottom: 4.67px; } p:nth-child(9) { font-size: 17px; margin-bottom: 3.52px; } p:nth-child(10) { font-size: 19px; margin-bottom: 3.47px; } p:nth-child(11) { font-size: 9px; margin-bottom: 4.99px; } p:nth-child(12) { font-size: 10px; margin-bottom: 3.94px; } p:nth-child(13) { font-size: 11px; margin-bottom: 4.67px; } p:nth-child(14) { font-size: 12px; margin-bottom: 3.95px; } p:nth-child(15) { font-size: 13px; margin-bottom: 4.28px; } p:nth-child(16) { font-size: 13.6px; margin-bottom: 3.30px; } p:nth-child(17) { font-size: 14px; margin-bottom: 4.27px; } p:nth-child(18) { font-size: 15px; margin-bottom: 4.74px; } p:nth-child(19) { font-size: 17px; margin-bottom: 4.05px; } p:nth-child(20) { font-size: 19px; margin-bottom: 4.48px; } p:nth-child(21) { font-size: 9px; margin-bottom: 4.34px; } p:nth-child(22) { font-size: 10px; margin-bottom: 3.13px; } p:nth-child(23) { font-size: 11px; margin-bottom: 4.52px; } p:nth-child(24) { font-size: 12px; margin-bottom: 4.18px; } p:nth-child(25) { font-size: 13px; margin-bottom: 3.60px; } p:nth-child(26) { font-size: 13.6px; margin-bottom: 3.06px; } p:nth-child(27) { font-size: 14px; margin-bottom: 4.73px; } p:nth-child(28) { font-size: 15px; margin-bottom: 3.95px; } p:nth-child(29) { font-size: 17px; margin-bottom: 4.44px; } p:nth-child(30) { font-size: 19px; margin-bottom: 4.76px; }
+---
+<div className="page"><p className="a">Xp <b>p</b></p><p className="a">Xp <b>p</b></p><p className="a">Xp <b>p</b></p><p className="a">Xp <b>p</b></p><p className="a">Xp <b>p</b></p><p className="a">Xp <b>p</b></p><p className="a">Xp <b>p</b></p><p className="a">Xp <b>p</b></p><p className="a">Xp <b>p</b></p><p className="a">Xp <b>p</b></p><p className="b">Xp <b>p</b></p><p className="b">Xp <b>p</b></p><p className="b">Xp <b>p</b></p><p className="b">Xp <b>p</b></p><p className="b">Xp <b>p</b></p><p className="b">Xp <b>p</b></p><p className="b">Xp <b>p</b></p><p className="b">Xp <b>p</b></p><p className="b">Xp <b>p</b></p><p className="b">Xp <b>p</b></p><p className="c">Xp <b>p</b></p><p className="c">Xp <b>p</b></p><p className="c">Xp <b>p</b></p><p className="c">Xp <b>p</b></p><p className="c">Xp <b>p</b></p><p className="c">Xp <b>p</b></p><p className="c">Xp <b>p</b></p><p className="c">Xp <b>p</b></p><p className="c">Xp <b>p</b></p><p className="c">Xp <b>p</b></p></div>
+
+=== lines-in-boxes-at-parts-of-dots paint=1
+.page { columns: 3; column-fill: auto; height: 340px; font: 10px Ahem; } p { position: relative; z-index: 1; text-decoration-skip-ink: none; margin: 0; color: rgba(0, 0, 200, 0.2); line-height: 1.37; text-decoration-color: red; } .a { text-decoration-line: underline; text-decoration-skip-ink: none; } .b { text-decoration-line: line-through; } .c { text-decoration-line: overline; } b { font-size: 130%; font-weight: 400; } p:nth-child(1) { font-size: 9px; margin-bottom: 3.48px; } p:nth-child(2) { font-size: 10px; margin-bottom: 4.09px; } p:nth-child(3) { font-size: 11px; margin-bottom: 3.74px; } p:nth-child(4) { font-size: 12px; margin-bottom: 4.21px; } p:nth-child(5) { font-size: 13px; margin-bottom: 4.25px; } p:nth-child(6) { font-size: 13.6px; margin-bottom: 3.13px; } p:nth-child(7) { font-size: 14px; margin-bottom: 3.03px; } p:nth-child(8) { font-size: 15px; margin-bottom: 4.67px; } p:nth-child(9) { font-size: 17px; margin-bottom: 3.52px; } p:nth-child(10) { font-size: 19px; margin-bottom: 3.47px; } p:nth-child(11) { font-size: 9px; margin-bottom: 4.99px; } p:nth-child(12) { font-size: 10px; margin-bottom: 3.94px; } p:nth-child(13) { font-size: 11px; margin-bottom: 4.67px; } p:nth-child(14) { font-size: 12px; margin-bottom: 3.95px; } p:nth-child(15) { font-size: 13px; margin-bottom: 4.28px; } p:nth-child(16) { font-size: 13.6px; margin-bottom: 3.30px; } p:nth-child(17) { font-size: 14px; margin-bottom: 4.27px; } p:nth-child(18) { font-size: 15px; margin-bottom: 4.74px; } p:nth-child(19) { font-size: 17px; margin-bottom: 4.05px; } p:nth-child(20) { font-size: 19px; margin-bottom: 4.48px; } p:nth-child(21) { font-size: 9px; margin-bottom: 4.34px; } p:nth-child(22) { font-size: 10px; margin-bottom: 3.13px; } p:nth-child(23) { font-size: 11px; margin-bottom: 4.52px; } p:nth-child(24) { font-size: 12px; margin-bottom: 4.18px; } p:nth-child(25) { font-size: 13px; margin-bottom: 3.60px; } p:nth-child(26) { font-size: 13.6px; margin-bottom: 3.06px; } p:nth-child(27) { font-size: 14px; margin-bottom: 4.73px; } p:nth-child(28) { font-size: 15px; margin-bottom: 3.95px; } p:nth-child(29) { font-size: 17px; margin-bottom: 4.44px; } p:nth-child(30) { font-size: 19px; margin-bottom: 4.76px; }
+---
+<div className="page"><p className="a">Xp <b>p</b></p><p className="a">Xp <b>p</b></p><p className="a">Xp <b>p</b></p><p className="a">Xp <b>p</b></p><p className="a">Xp <b>p</b></p><p className="a">Xp <b>p</b></p><p className="a">Xp <b>p</b></p><p className="a">Xp <b>p</b></p><p className="a">Xp <b>p</b></p><p className="a">Xp <b>p</b></p><p className="b">Xp <b>p</b></p><p className="b">Xp <b>p</b></p><p className="b">Xp <b>p</b></p><p className="b">Xp <b>p</b></p><p className="b">Xp <b>p</b></p><p className="b">Xp <b>p</b></p><p className="b">Xp <b>p</b></p><p className="b">Xp <b>p</b></p><p className="b">Xp <b>p</b></p><p className="b">Xp <b>p</b></p><p className="c">Xp <b>p</b></p><p className="c">Xp <b>p</b></p><p className="c">Xp <b>p</b></p><p className="c">Xp <b>p</b></p><p className="c">Xp <b>p</b></p><p className="c">Xp <b>p</b></p><p className="c">Xp <b>p</b></p><p className="c">Xp <b>p</b></p><p className="c">Xp <b>p</b></p><p className="c">Xp <b>p</b></p></div>
+
+=== capitals-of-languages
+@font-face { font-family: Hand; src: url("./excalifont.ttf"); }
+.page { font: 20px/24px Hand; } p { margin: 0; width: max-content; } .u { text-transform: uppercase; } .l { text-transform: lowercase; } .c { text-transform: capitalize; }
+---
+<div className="page"><p className="u">fiili ılık straße</p><p className="u" lang="tr">fiili ılık</p><p className="u" lang="az">fiili ılık</p><p className="l" lang="tr">FIİLI ILIK</p><p className="l">FIILI ILIK</p><p className="c" lang="nl">ijs ijzer island</p><p className="c" lang="tr">iki ılık</p><p className="c">ijs ijzer</p><p className="u" lang="de-AT">größe iff</p><div lang="tr"><p className="u">bitti</p><p className="u" lang="en">bitti</p></div></div>
+
+=== capitals-of-words
+.page { font: 10px Ahem; } p { margin: 0; width: max-content; text-transform: capitalize; }
+---
+<div className="page"><p>one-two (so) three a.b</p><p>one<b>two</b> <b>t</b>hree f<b>our</b></p></div>
+
+=== breaks-beside-unbroken-parts
+.page { padding: 4px; display: flex; flex-wrap: wrap; gap: 4px; align-items: start; font: 10px Ahem; color: #369; } .page > div { width: 1px; margin-right: 50px; background: #dff; } span { white-space: nowrap; } i { display: inline-block; width: 10px; height: 5px; background: #c33; } b { font-weight: 400; } u { white-space: normal; text-decoration: none; }
+---
+<div className="page">
+  <div>xx<span>yy</span></div>
+  <div>xx-<span>yy</span></div>
+  <div><i></i><span>yy</span></div>
+  <div><i></i><span><i></i>yy</span></div>
+  <div>xx<span><i></i>yy</span></div>
+  <div><span>xx-</span>yy</div>
+  <div><span><i></i></span>yy</div>
+  <div><span>xx</span><i></i></div>
+  <div><span>yy<i></i></span><span><i></i>yy</span></div>
+  <div><span>xx-</span><span>yy</span></div>
+  <div><b>xx-</b><b><span>yy</span></b></div>
+  <div><span>xx </span>yy</div>
+  <div><span>xx</span> yy</div>
+  <div>xx<span> yy</span></div>
+  <div><span>xx-<u>yy</u></span></div>
+  <div><span><u>yy-</u>xx</span></div>
+  <div><span>xx-<i></i></span></div>
+</div>
+
+=== line-heights-a-hair-too-small
+.page { padding: 10px; } p { font: 20px Ahem; margin: 0 0 6px; color: #369; background: #dff; } .a { line-height: 19.985px; } .b { line-height: 13.985px; } .c { line-height: 13.97px; } .d { line-height: 25.985px; } span { background: #fc9; }
+---
+<div className="page"><p className="a">x<span>x</span></p><p className="b">x<span>x</span></p><p className="c">x<span>x</span></p><p className="d">x<span>x</span></p></div>
+
+=== balance-around-long-words
+.page { width: 180px; }
+p { margin: 0 0 6px; text-wrap: balance; overflow-wrap: anywhere; line-height: 20px; }
+.b { overflow-wrap: break-word; }
+.l { word-break: break-all; }
+.v { width: 160px; } .t { width: 140px; }
+---
+<div className="page">
+  <p>xxxxxxxx x xx</p><p className="b">xxxxxxxx x xx</p><p className="l">xxxxxxxx x xx</p>
+  <p className="v">xx x xxxxxxxx</p><p className="t">xxxxxxxx x xx</p><p className="t">xx x xxxxxxxx</p>
+  <p className="v">xxxxxxxx x xx xxx x</p><p className="v">xxxxxxxx x xx xxx x xxxxxxx</p>
+</div>
+
+=== single-letters-cut-from-kerned-words
+@font-face { font-family: Stout; src: url("./liquid-serif-bold.ttf"); }
+.page { width: 300px; font: 40px Stout; text-align: center; }
+.a { display: inline-block; word-break: break-all; width: min-content; background: #def; }
+---
+<div className="page"><span className="a">AVAVA</span> <span className="a">TaTa</span></div>
+
+=== justified-ideographs
+.page { width: 95px; font: 10px/14px Ahem; text-align: justify; }
+p { margin: 0 0 4px; }
+.last { text-align-last: justify; }
+i { display: inline-block; width: 7px; height: 5px; background: #369; }
+b { font-weight: inherit; background: #def; }
+---
+<div className="page"><p>日本語日本語日本語日本語日本</p><p>日本xx日本 xx日本語日本語日本</p><p className="last">日本語</p><p className="last">xx日本</p><p className="last">日<b>本</b>x<b>本x</b></p><p className="last">日<i />本</p><p className="last">日 x <b>日本</b> </p></div>
+
+=== lines-that-start-inside-kerned-words
+@font-face { font-family: Stout; src: url("./liquid-serif-bold.ttf"); }
+.page { width: 300px; font: 40px Stout; }
+p { margin: 0; word-break: break-all; }
+.a { width: 55px; } .b { width: 80px; }
+span { background: #def; }
+---
+<div className="page"><p className="a"><span>TaTaTaTa</span></p><p className="b"><span>AVAVAVAVA</span></p><p className="b"><span>xAVATaTa</span></p></div>
+
+=== word-spacing-after-an-inline-box widths=300 paint=1
+p { margin: 0; word-spacing: 10px; font: 16px/24px Ahem; } i { font-style: normal; }
+---
+<p>X<i>X</i> XX <i>XX</i> X</p>
+
+=== doubled-leading-spaces widths=300 paint=1
+p { margin: 0; white-space: pre; word-spacing: 10px; font: 16px/24px Ahem; } i { font-style: normal; }
+---
+<p>{"  X"}<i>X</i>{"  XX  X"}</p>
+
+=== spread-words-around-a-low-letter widths=300 paint=1
+p { margin: 0; text-align: justify; font: 16px/24px Ahem; } sub { font-size: .7em; line-height: 0; } i { font-style: normal; }
+---
+<p>XX XXX X XX <i>X</i><sub>XX</sub> XX XXX XX XX XXX XX <i>XX</i> X XXX XX X, XX</p>
+
+=== hard-spaces-share-in-spread-lines widths=300 paint=1
+p { margin: 0; text-align: justify; font: 16px/24px Ahem; } i { font-style: normal; } b { font-weight: 400; word-spacing: 6px; }
+---
+<p>{"XX XXX\u00a0X XX"} <i>{"X\u00a0X"}</i> XX XXX XX XX <b>{"XX\u00a0XX X"}</b> X XXX</p>
+
+=== underlines-leave-hard-gaps widths=300 paint=1
+p { margin: 0 0 6px; font: 32px/40px Ahem; color: rgb(0 0 0 / .3); text-decoration: underline #000; text-underline-offset: 2px; } .b { font-size: 25px; } .c { font-size: 21px; }
+---
+<main><p>XpX</p><p className="b">XpX</p><p className="c">XÉpX</p></main>
+
+=== underlines-run-under-slashes widths=300 paint=1
+p { margin: 0 0 6px; font: 30px/40px Ahem; color: rgb(0 0 0 / .3); text-decoration: underline #000; text-underline-offset: -8px; }
+---
+<main><p>Xp/p_pX</p></main>
+
+=== inherit-zoomed
+.o { font-size: 20px; line-height: 30px; letter-spacing: 1px; text-indent: 4px; } .z { zoom: 2; } .f { font: inherit; } .s { font-size: inherit; } .l { letter-spacing: inherit; line-height: inherit; } .a { all: unset; display: block; zoom: 2; } .r { line-height: 1.5; } .b { border-spacing: inherit; } .t { zoom: 0.5; font: inherit; }
+---
+<div className="page">
+<div className="o"><p className="z">Hi you</p></div><div className="o"><p className="z f">Hi you</p></div><div className="o"><p className="z s">Hi you</p></div><div className="o"><p className="z l">Hi you</p></div><div className="o"><p className="a">Hi you</p></div><div className="o"><p className="t">Hi you</p></div><div className="o r"><p className="z">Hi you</p></div><div className="o r"><p className="z f">Hi you</p></div><div className="o r"><p className="z s">Hi you</p></div><div className="o r"><p className="z l">Hi you</p></div><div className="o r"><p className="a">Hi you</p></div><div className="o r"><p className="t">Hi you</p></div>
+</div>
+
+=== spaces-around-signs
+.r { position: relative; font-size: 12px; line-height: 20px; padding: 0 10px 0 22px; } .p { white-space: pre-wrap; } .q { white-space: pre; } .l { white-space: pre-line; } .s { position: absolute; left: 8px; background: teal; } .f { float: left; background: red; } .i { display: inline-block; background: gold; }
+---
+<div className="page">
+<div className="r p"><span className="s"> </span>text here</div>
+<div className="r p"><span className="s">  </span>text here</div>
+<div className="r p"><span className="s">+ </span>text here</div>
+<div className="r p"><span className="s"> +</span>text here</div>
+<div className="r p"><span className="f"> </span>text here</div>
+<div className="r p"><span className="f">  </span>text here</div>
+<div className="r p"><span className="f">+ </span>text here</div>
+<div className="r p"><span className="f"> +</span>text here</div>
+<div className="r p"><span className="i"> </span>text here</div>
+<div className="r p"><span className="i">  </span>text here</div>
+<div className="r p"><span className="i">+ </span>text here</div>
+<div className="r p"><span className="i"> +</span>text here</div>
+<div className="r q"><span className="s"> </span>text here</div>
+<div className="r q"><span className="s">  </span>text here</div>
+<div className="r q"><span className="s">+ </span>text here</div>
+<div className="r q"><span className="s"> +</span>text here</div>
+<div className="r q"><span className="f"> </span>text here</div>
+<div className="r q"><span className="f">  </span>text here</div>
+<div className="r q"><span className="f">+ </span>text here</div>
+<div className="r q"><span className="f"> +</span>text here</div>
+<div className="r q"><span className="i"> </span>text here</div>
+<div className="r q"><span className="i">  </span>text here</div>
+<div className="r q"><span className="i">+ </span>text here</div>
+<div className="r q"><span className="i"> +</span>text here</div>
+<div className="r l"><span className="s"> </span>text here</div>
+<div className="r l"><span className="s">  </span>text here</div>
+<div className="r l"><span className="s">+ </span>text here</div>
+<div className="r l"><span className="s"> +</span>text here</div>
+<div className="r l"><span className="f"> </span>text here</div>
+<div className="r l"><span className="f">  </span>text here</div>
+<div className="r l"><span className="f">+ </span>text here</div>
+<div className="r l"><span className="f"> +</span>text here</div>
+<div className="r l"><span className="i"> </span>text here</div>
+<div className="r l"><span className="i">  </span>text here</div>
+<div className="r l"><span className="i">+ </span>text here</div>
+<div className="r l"><span className="i"> +</span>text here</div>
+</div>

@@ -8,7 +8,7 @@ use liquid_app_runtime::Confinement;
 use liquid_core::{AppRuntime, Applied, Error, Mutation};
 
 use crate::api::replica::LiquidWorkspace;
-use crate::keys::Keys;
+use crate::keys::{KEY_NAME_FILE, Keys};
 use crate::threads;
 
 fn keychain() -> &'static Mutex<HashMap<String, [u8; 32]>> {
@@ -67,6 +67,12 @@ fn app_runtime_at(program: PathBuf) -> AppRuntime {
     }
 }
 
+pub fn key(dir: &Path) -> Option<(String, String)> {
+    let name = std::fs::read_to_string(dir.join(KEY_NAME_FILE)).ok()?;
+    let key = Scratch.read(&name).ok()??;
+    Some((name, key.iter().map(|byte| format!("{byte:02x}")).collect()))
+}
+
 pub const AGENT_HOST: &str = "desk";
 
 pub struct Host {
@@ -77,7 +83,8 @@ pub struct Host {
 impl Host {
     pub fn open(home: &Path, dir: &Path) -> Result<Self, String> {
         let socket = liquid_channel::socket_path_in(home);
-        let mut workspace = LiquidWorkspace::open_at(dir, &Scratch, app_runtime)?;
+        let mut workspace = LiquidWorkspace::open_at(dir, &Scratch, app_runtime)
+            .map_err(|unopened| unopened.text)?;
         workspace.serve(&socket)?;
         threads::set_host(AGENT_HOST.into());
         Ok(Self {

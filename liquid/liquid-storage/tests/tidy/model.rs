@@ -3,7 +3,7 @@ use std::fs;
 
 use liquid_core::{
     Action, ActionId, Actor, AgentProfileId, Commit, Document, Error, MemoryStore, Mutation,
-    Operation, Origin, PageId, Permission, PersonId, RevertKind, Store, Workspace, Write,
+    Operation, Origin, PageId, Permission, PersonId, RevertKind, Store, Unopened, Workspace, Write,
 };
 use liquid_storage::Sqlite;
 
@@ -57,6 +57,7 @@ fn scribe() -> Actor {
         profile: AgentProfileId::new("scribe"),
         for_person: PersonId::new("observer"),
         host: String::new(),
+        host_name: String::new(),
         thread: "thread".into(),
     }
 }
@@ -78,6 +79,7 @@ impl Twins {
                 kind: RevertKind::Revert,
                 copied: Vec::new(),
                 passed: self.dice.some(&self.ids, 2),
+                purged: false,
             },
             1 if !self.ids.is_empty() => Operation::Keep {
                 kept: self.dice.some(&self.ids, 3),
@@ -103,6 +105,7 @@ impl Twins {
             changes: documents.into_iter().map(|one| (one, hash)).collect(),
             heads: Vec::new(),
             at: 7,
+            began: None,
             approver: None,
             quiet: false,
         }
@@ -197,10 +200,8 @@ impl Twins {
 
     fn open_again(&mut self) {
         if self.done.refused_handles == 0 && self.dice.below(2) == 0 {
-            assert!(matches!(
-                Sqlite::open(&path(), &KEY),
-                Err(Error::Storage(_))
-            ));
+            let held = Sqlite::open(&path(), &KEY).err();
+            assert_eq!(held, Some(Error::Unopened(Unopened::Held)));
             self.done.refused_handles += 1;
             return;
         }
@@ -224,6 +225,14 @@ impl Twins {
             .unwrap();
         self.both(|store| store.history_strict(Some(&documents), before, limit))
             .unwrap();
+        if let Some(before) = before {
+            self.both(|store| {
+                let mut newest = store.newest_of(&documents, before)?;
+                newest.sort_by_key(|(document, _)| document.key());
+                Ok(newest)
+            })
+            .unwrap();
+        }
         self.both(|store| store.actions(&named)).unwrap();
         self.both(|store| store.action(&named[0])).unwrap();
         self.both(|store| store.targeting(&named)).unwrap();

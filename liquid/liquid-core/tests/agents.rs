@@ -5,10 +5,10 @@ mod common;
 use common::*;
 use liquid_core::{
     Actor, AgentProfileId, Allows, Applied, AreaId, AutomationSetup, AutomationStep, BlockId,
-    Capability, Cell, ChartSource, ChartValue, Created, Error, FieldId, FieldKind, Filter, Grant,
-    LIQUID_AI, LineSetup, LineStyle, Match, Mutation, OTHER_AGENTS, Operation, Origin, PAGE_LINK,
-    PageId, Permission, Place, Proposal, ProposalId, Purge, Request, RoleSetup, SectionEdit,
-    Sensitive, Shown, Step, Target, Template, TextMark, Trigger,
+    Capability, Cell, ChartSetup, ChartSource, ChartValue, Created, Document, Error, FieldId,
+    FieldKind, Filter, Grant, LIQUID_AI, LineSetup, LineStyle, Match, Mutation, OTHER_AGENTS,
+    Operation, Origin, PAGE_LINK, PageId, Permission, Place, Proposal, ProposalId, Purge, Request,
+    RoleSetup, SectionEdit, Sensitive, Shown, Step, Target, Template, TextMark, Trigger,
 };
 use serde_json::json;
 
@@ -146,7 +146,7 @@ fn changes_to_roles_assignments_and_protection_wait_for_an_agent() {
         },
     );
     assert_eq!(office.proposals().len(), 3);
-    assert_eq!(office.w.roles().unwrap().len(), 3);
+    assert_eq!(office.w.roles().unwrap().len(), 4);
     assert_eq!(
         office.w.agent_roles().unwrap(),
         [
@@ -501,6 +501,121 @@ fn line(formula: String) -> LineSetup {
 }
 
 #[test]
+fn a_formula_is_refused_while_the_area_of_what_it_reads_cannot_be_read() {
+    let (mut w, own, _) = private_page("Budget");
+    let costs = table_in_area(&mut w, &own, "Costs");
+    let total = field(&mut w, &costs, "Total", FieldKind::Formula);
+    let archive = area(&mut w, "Archive");
+    let folder = Folder::new("unread-formula");
+    let path = folder.0.join("ledger.csv");
+    std::fs::write(&path, "Date,Amount\n2026-10-24,3200\n").unwrap();
+    let added = w.add_source(&owner(), &archive, None, path.to_str().unwrap());
+    let Some(Created::Source(source)) = added.unwrap().created else {
+        panic!("a Source")
+    };
+    let Shown::Table(csv) = w.source_file(&source, "").unwrap().shown else {
+        panic!("a table")
+    };
+    allow_grant(&mut w, "t", Template::CanManage, Some(own), None);
+    let profile = AgentProfileId::new("scribe");
+    let agent = w.agent_actor("desk", "t", Some(&profile), &mut vec![]);
+    let set = Request {
+        actor: agent.unwrap(),
+        origin: Origin::Cli,
+        mutation: formula(
+            &costs,
+            &total,
+            format!("SUM({{{source}.{}}})", csv.columns[1].id),
+        ),
+    };
+    assert_eq!(w.apply(set.clone()), Err(unreadable()));
+    let (mut w, _) = unread(w, &archive);
+    assert!(matches!(w.apply(set), Err(Error::Document(_))));
+}
+
+#[test]
+fn a_chart_on_a_page_that_is_gone_or_unreadable_tells_an_agent_nothing_of_its_table() {
+    let fates = ["page deleted", "area deleted", "page unreadable"];
+    for (fate, charted) in fates
+        .iter()
+        .flat_map(|fate| [(*fate, true), (*fate, false)])
+    {
+        let (mut w, own, budget) = private_page("Budget");
+        let costs = table_in_area(&mut w, &own, "Costs");
+        row(&mut w, &costs);
+        let payroll = area(&mut w, "Payroll");
+        let secret = table_in_area(&mut w, &payroll, "Salaries");
+        let amount = field(&mut w, &secret, "Amount", FieldKind::Number);
+        let paid = row(&mut w, &secret);
+        set_cell(&mut w, &secret, &paid, &amount, Cell::Number(4711.5));
+        let archive = area(&mut w, "Archive");
+        let made = w.history(None, 1).unwrap()[0].id.clone();
+        let plan = common::page(&mut w, &archive, "Plan");
+        let salaries = ChartSource::Table(secret.clone());
+        let drawn = chart(&mut w, &plan, salaries, ChartValue::Sum(amount.clone()));
+        let (calc, first) = calculation(&mut w, &plan);
+        let sum = Mutation::SetLine {
+            page: plan.clone(),
+            block: calc.clone(),
+            line: first.clone(),
+            setup: line(format!("SUM({{{secret}.{amount}}})")),
+        };
+        apply(&mut w, sum).unwrap();
+        let text = match charted {
+            true => format!("SUM({{{plan}.{drawn}}})"),
+            false => format!("{{{plan}.{calc}.{first}}}"),
+        };
+        let paid = field(&mut w, &costs, "Paid", FieldKind::Formula);
+        apply(&mut w, formula(&costs, &paid, text.clone())).unwrap();
+        let new = field(&mut w, &costs, "New", FieldKind::Formula);
+        let (sheet, total) = calculation(&mut w, &budget);
+        allow_grant(&mut w, "t", Template::CanManage, Some(own), None);
+        let profile = AgentProfileId::new("scribe");
+        let agent = w.agent_actor("desk", "t", Some(&profile), &mut vec![]);
+        let agent = agent.unwrap();
+        match fate {
+            "page deleted" => {
+                let delete = Mutation::DeletePage { page: plan.clone() };
+                apply(&mut w, delete).unwrap();
+            }
+            "area deleted" => {
+                w.revert(&owner(), &[made]).unwrap();
+            }
+            _ => w = unread_document(w, &Document::Page(plan.clone())).0,
+        }
+        let unknown = fate == "page unreadable";
+        let listed = w.cli(agent.clone(), "table rows", json!({"table": "Costs"}));
+        match listed {
+            Ok((listed, _)) => {
+                assert!(!unknown && !listed.to_string().contains("4711.5"), "{fate}");
+                assert_eq!(listed["hidden"], json!(["Paid"]), "{fate}");
+            }
+            Err(error) => assert!(unknown, "{fate}: {error:?}"),
+        }
+        let stored = [
+            formula(&costs, &new, text.clone()),
+            Mutation::SetLine {
+                page: budget,
+                block: sheet,
+                line: total,
+                setup: line(text),
+            },
+        ];
+        for mutation in stored {
+            let refused = w.apply(Request {
+                actor: agent.clone(),
+                origin: Origin::Cli,
+                mutation,
+            });
+            match unknown {
+                true => assert!(matches!(refused, Err(Error::Document(_))), "{refused:?}"),
+                false => assert_eq!(refused, Err(unreadable()), "{fate}"),
+            }
+        }
+    }
+}
+
+#[test]
 fn derived_fields_hide_every_unreadable_reference_from_writes_reads_sorts_and_filters() {
     let mut office = Office::new();
     let page = office.page.clone();
@@ -608,6 +723,18 @@ fn derived_fields_hide_every_unreadable_reference_from_writes_reads_sorts_and_fi
             ChartValue::Count,
         ),
         formula(&t, &probe, format!("{{{other}.{remote}.{remote_line}}}")),
+        Mutation::SetChart {
+            page: page.clone(),
+            block: direct.clone(),
+            setup: ChartSetup {
+                source: Some(ChartSource::Table(t.clone())),
+                filters: vec![Filter {
+                    field: related.clone(),
+                    matches: Match::NotEmpty,
+                }],
+                ..Default::default()
+            },
+        },
     ];
     office.assign(vec![office.local(EDIT)]);
     let actor = scribe(&mut office.w, Template::CanManage);
@@ -764,7 +891,13 @@ fn protection_keeps_only_selected_writers_and_roles_in_use_cannot_be_removed() {
             table: table.clone(),
         })
         .unwrap();
-    assert_eq!(office.w.allows(&editor, &table).unwrap(), EDIT);
+    assert_eq!(
+        office.w.allows(&editor, &table).unwrap(),
+        Allows {
+            comment: true,
+            ..EDIT
+        }
+    );
     office
         .edit(SetRole {
             role: role.clone(),
@@ -932,6 +1065,7 @@ fn every_change_of_a_row_page_needs_the_rights_of_its_table() {
         "date": null, "field": any, "total": null, "folded": [], "layout": "Table", "tile": null,
         "tabs": [], "table": other, "source": page, "template": page, "title": "T", "name": "N",
         "icon": "bug", "text": "text", "at": 0, "delete": 0, "insert": "x", "edits": [],
+        "comment": other, "resolved": true,
     });
     let more = json!({
         "language": "rust", "media_type": "image/png", "attachment": "0".repeat(64), "height": 200,
@@ -939,6 +1073,9 @@ fn every_change_of_a_row_page_needs_the_rights_of_its_table() {
         "line": {"label": "L", "formula": "1", "style": "Plain"}, "style": "Clean", "add": [],
         "change": [], "remove": [], "entry": "app.ts", "files": {"app.ts": source},
         "path": "notes.ts", "summary": "S", "number": 1, "alias": "a", "app": app, "skill": page,
+        "asset": {
+            "attachment": "0".repeat(64), "size": 1, "facts": {"picture": {"width": 1, "height": 1}},
+        },
         "with": {"tables": [{"part": other, "rows": true}]},
     });
     let setup = json!({
@@ -951,7 +1088,7 @@ fn every_change_of_a_row_page_needs_the_rights_of_its_table() {
     fields.insert("setup".into(), setup);
     let joined = json!({
         "tables": [other], "column": any, "option": any, "value": null, "values": [any],
-        "shown": true, "kind": "Text", "row": bug,
+        "shown": true, "hidden": true, "kind": "Text", "row": bug,
     });
     fields.extend(joined.as_object().unwrap().clone());
     let mut changes = Vec::new();
@@ -961,7 +1098,7 @@ fn every_change_of_a_row_page_needs_the_rights_of_its_table() {
         if name.ends_with("Line") && name != "AddLine" {
             given["line"] = json!(any);
         }
-        if name == "SetTabLimit" {
+        if ["SetTabLimit", "SetTabHidden"].contains(&name.as_str()) {
             given["value"] = json!("Empty");
         }
         if name == "PasteTable" {
@@ -1013,4 +1150,98 @@ fn every_change_of_a_row_page_needs_the_rights_of_its_table() {
     let on_page = json!({"page": page, "name": "Habits"});
     let refused = w.cli(scribe, "app new", on_page).unwrap_err();
     assert_eq!(refused.code, "app");
+}
+
+#[test]
+fn a_chart_is_read_whole_or_not_at_all() {
+    let mut office = Office::new();
+    let (page, expenses) = (office.page.clone(), office.expenses.clone());
+    let archive = area(&mut office.w, "Archive");
+    let w = &mut office.w;
+    let secret = table_in_area(w, &archive, "Secret");
+    let cost = field(w, &expenses, "Cost", FieldKind::Number);
+    let payroll = field(w, &expenses, "Payroll", FieldKind::Link);
+    let link = Mutation::SetFieldLink {
+        block: expenses.clone(),
+        field: payroll.clone(),
+        table: Some(secret.clone()),
+    };
+    apply(w, link).unwrap();
+    let expense = row(w, &expenses);
+    set_cell(w, &expenses, &expense, &cost, Cell::Number(42.0));
+    let hidden = row(w, &secret);
+    set_cell(w, &expenses, &expense, &payroll, Cell::Links(vec![hidden]));
+    let total = ChartSetup {
+        source: Some(ChartSource::Table(expenses)),
+        value: ChartValue::Sum(cost),
+        ..Default::default()
+    };
+    let paid = vec![Filter {
+        field: payroll,
+        matches: Match::NotEmpty,
+    }];
+    let over_time = ChartSetup {
+        over_time: true,
+        ..total.clone()
+    };
+    let setups = [
+        (total.clone(), true),
+        (over_time.clone(), true),
+        (
+            ChartSetup {
+                filters: paid.clone(),
+                ..total
+            },
+            false,
+        ),
+        (
+            ChartSetup {
+                filters: paid,
+                ..over_time
+            },
+            false,
+        ),
+        (
+            ChartSetup {
+                source: Some(ChartSource::Table(secret)),
+                over_time: true,
+                ..Default::default()
+            },
+            false,
+        ),
+    ];
+    let setups = setups.map(|(setup, open)| {
+        let block = chart_block(w, &page);
+        let set = Mutation::SetChart {
+            page: page.clone(),
+            block: block.clone(),
+            setup,
+        };
+        apply(w, set).unwrap();
+        (
+            json!({"page": page.to_string(), "chart": block.to_string()}),
+            open,
+        )
+    });
+    office.assign(vec![office.local(READ)]);
+    let actor = scribe(&mut office.w, Template::CanView);
+    let read = |w: &mut Workspace, actor: &Actor, asked: &serde_json::Value| {
+        w.cli(actor.clone(), "chart read", asked.clone())
+            .map(|(answer, _)| answer)
+    };
+    for (asked, open) in &setups {
+        let full = read(&mut office.w, &owner(), asked).unwrap();
+        assert_eq!(full["points"].as_array().unwrap().len(), 1, "{full}");
+        match read(&mut office.w, &actor, asked) {
+            Ok(answer) => assert!(*open && answer == full, "{answer}"),
+            Err(failure) => {
+                assert!(!open, "{asked}");
+                assert_eq!(failure.code, "denied");
+                assert_eq!(
+                    failure.error,
+                    "The agent's Role does not allow Read on that item."
+                );
+            }
+        }
+    }
 }

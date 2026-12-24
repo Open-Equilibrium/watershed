@@ -48,6 +48,9 @@ pub(super) fn mutation(kind: BridgeMutationKind) -> BridgeMutation {
         prefix: None,
         sub: None,
         limit: None,
+        comment: None,
+        rows: Vec::new(),
+        moves: Vec::new(),
         area: None,
         page: None,
         parent: None,
@@ -129,7 +132,9 @@ pub(super) fn query(kind: BridgeQueryKind) -> BridgeQuery {
         tables: Vec::new(),
         field_kind: None,
         several: false,
+        step: None,
         sub: None,
+        empty_groups: None,
     }
 }
 

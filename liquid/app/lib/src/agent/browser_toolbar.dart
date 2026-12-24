@@ -66,7 +66,7 @@ Widget browserToolbar(
   required VoidCallback? refresh,
   required TextEditingController address,
   required FocusNode focus,
-  required ValueChanged<Uri> navigate,
+  required void Function(Uri url, {required bool guessed}) navigate,
   required String search,
   required ValueChanged<String> onError,
   required List<MenuEntry> Function(ValueChanged<VoidCallback>) entries,
@@ -88,7 +88,7 @@ Widget browserToolbar(
     }
     if (url == null) return;
     focus.unfocus();
-    navigate(url);
+    navigate(url, guessed: browserGuessedScheme(text, url));
   }
 
   final field = TextField(
@@ -164,6 +164,7 @@ List<MenuEntry> browserDisplayMenu(
   required ValueChanged<BrowserAppearance> onAppearance,
   required Widget zoom,
   String? profile,
+  ({String host, VoidCallback run})? askAgain,
   required VoidCallback clearCookies,
   required VoidCallback clearCache,
   bool enabled = true,
@@ -186,6 +187,8 @@ List<MenuEntry> browserDisplayMenu(
   MenuWidget(zoom),
   const MenuDivider(),
   if (profile != null) MenuHeading('Profile: $profile'),
+  if (askAgain case (:final host, :final run))
+    MenuRow(label: 'Ask again for $host', onTap: () => choose(run)),
   MenuRow(label: 'Clear cookies', onTap: () => choose(clearCookies)),
   MenuRow(label: 'Clear cache', onTap: () => choose(clearCache)),
 ];

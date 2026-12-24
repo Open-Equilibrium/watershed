@@ -3,16 +3,35 @@ use std::fmt::Display;
 use serde::ser::{self, Serialize};
 
 use crate::formula::Formula;
-use crate::{PAGE_LINK, SOURCE_LINK, id};
+use crate::{AttachmentId, PAGE_LINK, SOURCE_LINK, id};
 
 pub(crate) fn references(value: &impl Serialize) -> Vec<String> {
+    named(value, Wanted::Ids)
+}
+
+pub(crate) fn attachments(value: &impl Serialize) -> Vec<AttachmentId> {
+    let found = named(value, Wanted::Attachments);
+    found
+        .iter()
+        .filter_map(|id| AttachmentId::parse(id))
+        .collect()
+}
+
+fn named(value: &impl Serialize, wanted: Wanted) -> Vec<String> {
     let mut found = Vec::new();
     let read = value.serialize(Reader {
         found: &mut found,
+        wanted,
         text: Text::Free,
     });
     debug_assert!(read.is_ok());
     found
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Wanted {
+    Ids,
+    Attachments,
 }
 
 #[derive(Clone, Copy)]
@@ -25,6 +44,7 @@ enum Text {
 
 struct Reader<'a> {
     found: &'a mut Vec<String>,
+    wanted: Wanted,
     text: Text,
 }
 
@@ -32,13 +52,14 @@ impl Reader<'_> {
     fn read(&mut self, text: Text, value: &(impl Serialize + ?Sized)) -> Result<(), Unread> {
         value.serialize(Reader {
             found: self.found,
+            wanted: self.wanted,
             text,
         })
     }
 
     fn field(&mut self, key: &str, value: &(impl Serialize + ?Sized)) -> Result<(), Unread> {
         let text = match key {
-            "formula" => Text::Formula,
+            "formula" if self.wanted == Wanted::Ids => Text::Formula,
             _ => Text::Free,
         };
         self.read(text, value)
@@ -208,11 +229,11 @@ impl ser::Serializer for Reader<'_> {
         name: &'static str,
         value: &T,
     ) -> Result<(), Unread> {
-        let text = if id::KINDS.contains(&name) {
-            Text::Id
-        } else {
-            Text::Free
+        let known = match self.wanted {
+            Wanted::Ids => id::KINDS.contains(&name),
+            Wanted::Attachments => name == "AttachmentId",
         };
+        let text = if known { Text::Id } else { Text::Free };
         self.read(text, value)
     }
 
@@ -224,7 +245,7 @@ impl ser::Serializer for Reader<'_> {
         value: &T,
     ) -> Result<(), Unread> {
         let text = match (name, variant) {
-            ("TextMark", "Link") => Text::Link,
+            ("TextMark", "Link") if self.wanted == Wanted::Ids => Text::Link,
             _ => Text::Free,
         };
         self.read(text, value)

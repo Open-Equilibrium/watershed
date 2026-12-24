@@ -1,8 +1,15 @@
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use futures_util::future::BoxFuture;
+use tokio::sync::watch;
+
+use super::left_behind::{
+    HOME, home_variable, note_started, runtime_file, starting, stop_left_behind,
+};
+use crate::util::lock;
 
 pub fn t3_version() -> &'static str {
     include_str!("../../../t3.lock")
@@ -27,8 +34,7 @@ pub(crate) const QUIET_ENV: [(&str, &str); 2] = [
 ];
 
 pub(crate) struct Server {
-    child: tokio::process::Child,
-    tree: Option<crate::platform::Tree>,
+    process: Process,
     pub origin: String,
     home: PathBuf,
     binary: PathBuf,
@@ -36,45 +42,48 @@ pub(crate) struct Server {
 
 impl Server {
     pub async fn start(binary: &Path, home: &Path) -> Result<Self, String> {
-        let runtime = home.join("userdata").join("server-runtime.json");
-        let (image, base) = (binary.to_owned(), home.to_owned());
-        tokio::task::spawn_blocking(move || stop_left_behind(&image, &base))
+        let runtime = runtime_file(home);
+        let base = home.to_owned();
+        tokio::task::spawn_blocking(move || stop_left_behind(&base))
             .await
-            .map_err(|e| e.to_string())?;
+            .map_err(|e| e.to_string())??;
         for attempt in 1..=START_ATTEMPTS {
             let _ = tokio::fs::remove_file(&runtime).await;
-            let mut command = tokio::process::Command::new(binary);
+            let mut command = std::process::Command::new(binary);
             command
                 .args(serve_args())
                 .arg("--base-dir")
                 .arg(home)
                 .current_dir(home)
-                .env("T3CODE_HOME", home)
+                .env(HOME, home)
                 .envs(QUIET_ENV)
                 .env_remove(crate::relay::THREAD)
-                .stdin(Stdio::null())
+                .stdin(starting(home)?)
                 .stdout(Stdio::null())
-                .stderr(Stdio::null())
-                .kill_on_drop(true);
+                .stderr(Stdio::null());
             #[cfg(unix)]
-            command.process_group(0);
-            let mut child = crate::spawn(&mut command)
+            std::os::unix::process::CommandExt::process_group(&mut command, 0);
+            let keeper = Keeper::ready(home)
+                .map_err(|e| format!("Could not start a thread to watch T3: {e}"))?;
+            let mut child = crate::spawn_alone(|| command.spawn())
                 .map_err(|e| format!("Could not start T3 at {}: {e}", binary.display()))?;
-            let tree = match child.id() {
-                Some(pid) => match crate::platform::hold_tree(pid) {
-                    Some(tree) => Some(tree),
-                    None => {
-                        let _ = child.kill().await;
-                        return Err("Could not hold T3 and its agents in one job".to_owned());
-                    }
-                },
-                None => None,
+            let held = note_started(home, child.id()).and_then(|()| {
+                crate::platform::hold_tree(child.id())
+                    .ok_or_else(|| "Could not hold T3 and its agents in one job".to_owned())
+            });
+            let tree = match held {
+                Ok(tree) => tree,
+                Err(error) => {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    return Err(error);
+                }
             };
-            match wait_for_origin(&runtime, &mut child).await? {
+            let process = keeper.keep(child, tree);
+            match wait_for_origin(&runtime, &process).await? {
                 Some(origin) => {
                     return Ok(Self {
-                        child,
-                        tree,
+                        process,
                         origin,
                         home: home.to_owned(),
                         binary: binary.to_owned(),
@@ -97,69 +106,146 @@ impl Server {
         move || Box::pin(super::cli::issue(binary.clone(), home.clone()))
     }
 
+    #[cfg(all(test, unix))]
+    pub fn runs(&self) -> bool {
+        self.process.runs()
+    }
+
     pub async fn stop(&mut self) {
-        if let Some(pid) = self.child.id() {
-            crate::platform::terminate(pid);
+        self.process.signal(crate::platform::terminate);
+        let ended = self.process.reached(Stage::Ended);
+        if tokio::time::timeout(STOP_LIMIT, ended).await.is_err() {
+            self.process.signal(crate::platform::kill);
         }
-        if tokio::time::timeout(Duration::from_secs(5), self.child.wait())
-            .await
-            .is_err()
-        {
-            if let Some(pid) = self.child.id() {
-                crate::platform::kill(pid);
-            }
-            let _ = self.child.kill().await;
+        let cleared = self.process.reached(Stage::Cleared);
+        if tokio::time::timeout(CLEAR_LIMIT, cleared).await.is_err() {
+            self.process.give_up();
         }
-        self.tree = None;
     }
 }
 
-fn stop_left_behind(binary: &Path, home: &Path) {
-    let runtime = home.join("userdata").join("server-runtime.json");
-    let written = std::fs::metadata(&runtime)
-        .and_then(|meta| meta.modified())
-        .ok();
-    let Some(pid) = std::fs::read_to_string(&runtime)
-        .ok()
-        .and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok())
-        .and_then(|value| value["pid"].as_u64())
-        .and_then(|pid| u32::try_from(pid).ok())
-    else {
-        return;
-    };
-    let base = home.to_string_lossy().into_owned();
-    let mut arguments = serve_args().to_vec();
-    arguments.extend(["--base-dir", base.as_str()]);
-    let runs_t3 = || crate::platform::runs(pid, binary, &arguments, written);
-    if !runs_t3() {
-        return;
+const STOP_LIMIT: Duration = Duration::from_secs(5);
+const CLEAR_LIMIT: Duration = Duration::from_secs(10);
+
+#[derive(Clone, Copy, PartialEq, PartialOrd)]
+enum Stage {
+    Running,
+    Ended,
+    Cleared,
+}
+
+struct Process {
+    pid: u32,
+    held: Arc<Mutex<bool>>,
+    stage: watch::Receiver<Stage>,
+    keeper: Option<std::thread::JoinHandle<()>>,
+}
+
+type Started = (std::process::Child, crate::platform::Tree);
+
+struct Keeper {
+    give: std::sync::mpsc::Sender<Started>,
+    held: Arc<Mutex<bool>>,
+    stage: watch::Receiver<Stage>,
+    thread: std::thread::JoinHandle<()>,
+}
+
+impl Keeper {
+    fn ready(home: &Path) -> std::io::Result<Self> {
+        let (give, given) = std::sync::mpsc::channel::<Started>();
+        let (reach, stage) = watch::channel(Stage::Running);
+        let held = Arc::new(Mutex::new(true));
+        let (variable, holds) = (home_variable(home), held.clone());
+        let keep = move || {
+            let Ok((mut child, tree)) = given.recv() else {
+                return;
+            };
+            {
+                let _tree = tree;
+                crate::platform::wait_unreaped(&mut child);
+            }
+            let _ = reach.send(Stage::Ended);
+            crate::platform::end_leftovers(&variable, Some(child.id()));
+            {
+                let mut holds = lock(&holds);
+                *holds = false;
+                let _ = child.try_wait();
+            }
+            let _ = reach.send(Stage::Cleared);
+        };
+        let thread = std::thread::Builder::new().spawn(keep)?;
+        Ok(Self {
+            give,
+            held,
+            stage,
+            thread,
+        })
     }
-    crate::platform::terminate(pid);
-    for _ in 0..50 {
-        if !runs_t3() {
-            return;
+
+    fn keep(self, child: std::process::Child, tree: crate::platform::Tree) -> Process {
+        let pid = child.id();
+        let _ = self.give.send((child, tree));
+        Process {
+            pid,
+            held: self.held,
+            stage: self.stage,
+            keeper: Some(self.thread),
         }
-        std::thread::sleep(Duration::from_millis(100));
     }
-    if runs_t3() {
-        crate::platform::kill(pid);
+}
+
+impl Process {
+    fn runs(&self) -> bool {
+        *self.stage.borrow() == Stage::Running
+    }
+
+    fn signal(&self, how: fn(u32)) {
+        let held = lock(&self.held);
+        if *held && self.runs() {
+            how(self.pid);
+        }
+    }
+
+    fn give_up(&mut self) {
+        self.keeper = None;
+        eprintln!(
+            "meta: T3 (process {}) or an agent it left did not end",
+            self.pid
+        );
+    }
+
+    async fn reached(&self, stage: Stage) {
+        let mut reached = self.stage.clone();
+        let _ = reached.wait_for(|now| *now >= stage).await;
+    }
+}
+
+impl Drop for Process {
+    fn drop(&mut self) {
+        self.signal(crate::platform::kill);
+        let Some(keeper) = self.keeper.take() else {
+            return;
+        };
+        let started = std::time::Instant::now();
+        while !keeper.is_finished() {
+            if started.elapsed() > CLEAR_LIMIT {
+                return self.give_up();
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        }
     }
 }
 
 const START_ATTEMPTS: u32 = 3;
 
-async fn wait_for_origin(
-    runtime: &Path,
-    child: &mut tokio::process::Child,
-) -> Result<Option<String>, String> {
-    let pid = child.id();
+async fn wait_for_origin(runtime: &Path, process: &Process) -> Result<Option<String>, String> {
     for _ in 0..300 {
         if let Ok(text) = tokio::fs::read_to_string(runtime).await
-            && let Some(origin) = listening_origin(&text, pid)?
+            && let Some(origin) = listening_origin(&text, Some(process.pid))?
         {
             return Ok(Some(origin));
         }
-        if matches!(child.try_wait(), Ok(Some(_))) {
+        if !process.runs() {
             return Ok(None);
         }
         tokio::time::sleep(Duration::from_millis(100)).await;

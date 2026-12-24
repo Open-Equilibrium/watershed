@@ -6,6 +6,7 @@ use liquid_core::{
 use super::Mirror;
 use super::database::{filters, limited, optional_fields, sorts};
 use crate::api::database::{BridgeCell, BridgeRegroup, BridgeTab};
+use crate::api::moving::BridgeFieldMove;
 use crate::api::section::BridgeSectionEdit;
 use crate::api::workspace::{BridgeMutation, BridgeMutationKind};
 use crate::given::{after_or, each, each_given, given, needed, place, units};
@@ -146,6 +147,8 @@ impl BridgeMutation {
                 page, view, tab, field, value: cell()?,
                 rows: self.limit.map(limited).transpose()?
             }
+            SetTabEmptyGroups { page, view, tab, field, shown: self.on }
+            SetTabHidden { page, view, tab, field, value: cell()?, hidden: self.on }
             MoveTab { page, view, tab, after }
             RemoveTab { page, view, tab }
             TurnIntoCode { page, view, at: at()?, id }
@@ -227,6 +230,10 @@ impl BridgeMutation {
                 block, row, place: place(self.last, &self.after)?,
                 group: group()?, from: from()?, sub: sub()?.map(Box::new)
             }
+            MoveRows {
+                from = block, rows: each_given(&self.rows, "row")?, to = table,
+                fields: each(&self.moves, BridgeFieldMove::to_core)?, apart: self.on
+            }
             SetCell { block, row, field, value: cell()? }
             ChangeValues {
                 block, row, cells: cells()?, values: group()?
@@ -263,6 +270,10 @@ impl BridgeMutation {
             UnprotectPage { page }
             ProtectSource { source, roles: roles()? }
             UnprotectSource { source }
+            AddComment { page, text, answers = comment, id }
+            EditComment { page, comment, text }
+            ResolveComment { page, comment, resolved: self.on }
+            DeleteComment { page, comment }
         }))
     }
 }

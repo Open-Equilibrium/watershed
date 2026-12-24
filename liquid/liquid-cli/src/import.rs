@@ -1,13 +1,12 @@
 use std::collections::BTreeMap;
 use std::fs::{self, File};
-use std::io::{self, BufRead, Read, Write};
-use std::os::unix::net::UnixStream;
+use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
 use liquid_channel::{Failure, MAX_IMPORT_FILES, MAX_IMPORT_TEXT, Response};
 use serde_json::{Value, json};
 
-use crate::protocol::{answer, failed, usage};
+use crate::protocol::{Connection, copied, failed, usage};
 
 pub(super) struct Source {
     path: String,
@@ -106,16 +105,22 @@ fn extension(path: &Path, allowed: &[&str]) -> bool {
 }
 
 pub(super) fn exchange(
-    mut writer: &UnixStream,
-    reader: &mut impl BufRead,
+    connection: &mut Connection,
     sources: &[Source],
 ) -> Result<Option<Response>, Failure> {
     for source in sources {
-        write_record(writer, None, &source.path, &source.disk, source.bytes)?;
+        write_record(
+            &mut connection.writer,
+            None,
+            &source.path,
+            &source.disk,
+            source.bytes,
+        )?;
     }
     let end = b"{\"kind\":\"end\"}\n";
-    writer.write_all(end).map_err(failed)?;
-    let wanted: Value = serde_json::from_str(&answer(reader)?)
+    connection.writer.write_all(end).map_err(failed)?;
+    connection.writer.flush().map_err(failed)?;
+    let wanted: Value = serde_json::from_str(&connection.answer()?)
         .map_err(|_| failed("Liquid's answer is no JSON."))?;
     if wanted.get("wants").is_none() {
         return serde_json::from_value(wanted)
@@ -141,15 +146,16 @@ pub(super) fn exchange(
         };
         if disk.starts_with(&source.root) && disk.is_file() && extension(Path::new(path), IMAGES) {
             let bytes = disk.metadata().map_err(failed)?.len();
-            write_record(writer, Some(from), path, &disk, bytes)?;
+            write_record(&mut connection.writer, Some(from), path, &disk, bytes)?;
         }
     }
-    writer.write_all(end).map_err(failed)?;
+    connection.writer.write_all(end).map_err(failed)?;
+    connection.writer.flush().map_err(failed)?;
     Ok(None)
 }
 
 fn write_record(
-    mut writer: &UnixStream,
+    writer: &mut impl Write,
     from: Option<&str>,
     path: &str,
     disk: &Path,
@@ -159,16 +165,5 @@ fn write_record(
     let kind = if from.is_some() { "image" } else { "markdown" };
     let header = json!({"kind": kind, "from": from, "path": path, "bytes": bytes});
     writeln!(writer, "{header}").map_err(io_error)?;
-    let file = File::open(disk).map_err(io_error)?;
-    let meta = file.metadata().map_err(io_error)?;
-    if !meta.is_file()
-        || meta.len() != bytes
-        || io::copy(&mut file.take(bytes), &mut writer).map_err(io_error)? != bytes
-    {
-        return Err(failed(format!(
-            "{} changed while it was read",
-            disk.display()
-        )));
-    }
-    Ok(())
+    copied(writer, File::open(disk).map_err(io_error)?, disk, bytes)
 }

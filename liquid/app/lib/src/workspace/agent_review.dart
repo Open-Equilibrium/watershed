@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show RenderStack;
 
+import '../addressed_text.dart';
 import '../controls.dart';
 import '../rust/api/database.dart';
 import '../rust/api/history.dart';
@@ -488,7 +489,10 @@ class const ReviewBanner({super.key, required final PageReview review})
                     TextSpan(
                       children: [
                         TextSpan(
-                          text: review.nameOf(created.actor),
+                          children: addressedSpans(
+                            context,
+                            review.nameOf(created.actor),
+                          ),
                           style: TextStyle(
                             color: ws.tide,
                             fontWeight: WsMetrics.fwSemibold,
@@ -768,7 +772,7 @@ class const ReviewFrame({
           mainAxisSize: .min,
           spacing: 2,
           children: [
-            Text(
+            AddressedText(
               title,
               style: TextStyle(
                 color: ws.text,

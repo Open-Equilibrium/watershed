@@ -4,10 +4,11 @@ use std::path::PathBuf;
 
 use liquid_app_runtime::Confinement;
 use liquid_core::{
-    Actor, AgentProfileId, Allows, AppRuntime, Applied, AreaId, BlockId, Cell, ChartSetup,
-    ChartSource, ChartValue, Created, Entry, EntryQuery, Error, FieldId, FieldKind, Grant,
-    GroupUnit, Layout, LineId, MemoryStore, Mutation, OptionId, Origin, PageId, PersonId, Place,
-    Request, RoleId, RoleSetup, RowId, RowQuery, SectionEdit, Sensitive, Store, Template, ViewId,
+    Actor, AgentProfileId, Allows, AppAsset, AppRuntime, Applied, AreaId, BlockId, Cell,
+    ChartSetup, ChartSource, ChartValue, Created, Document, Entry, EntryQuery, Error, FieldId,
+    FieldKind, Grant, GroupUnit, Layout, LineId, MemoryStore, Mutation, OptionId, Origin, PageId,
+    PersonId, Place, Request, RoleId, RoleSetup, RowId, RowQuery, SectionEdit, Sensitive, Store,
+    Template, ViewId, Write,
 };
 
 pub type Workspace = liquid_core::Workspace<MemoryStore>;
@@ -31,6 +32,28 @@ pub fn apply<S: Store>(
     })
 }
 
+pub fn receive(w: &mut Workspace, other: &mut Workspace, document: &Document) {
+    let chunks = |w: &mut Workspace| {
+        let mut store = w.replace_store(MemoryStore::default());
+        let chunks = store.chunks(document).unwrap();
+        w.replace_store(store);
+        chunks
+    };
+    let known = chunks(w);
+    let new = chunks(other)
+        .into_iter()
+        .filter(|chunk| !known.contains(chunk));
+    let writes: Vec<Write> = new
+        .map(|chunk| Write::Append {
+            document: document.clone(),
+            chunk,
+        })
+        .collect();
+    let mut store = w.replace_store(MemoryStore::default());
+    store.migrate(&writes).unwrap();
+    *w = Workspace::open(store).unwrap();
+}
+
 pub fn created<S: Store>(workspace: &mut liquid_core::Workspace<S>, mutation: Mutation) -> Created {
     apply(workspace, mutation).unwrap().created.unwrap()
 }
@@ -45,6 +68,7 @@ pub fn all() -> RowQuery {
         limit: usize::MAX,
         search: None,
         totals: Vec::new(),
+        empty_groups: None,
     }
 }
 
@@ -258,6 +282,16 @@ pub fn create_app(w: &mut Workspace, page: &PageId, source: &str) -> (BlockId, V
     )
 }
 
+pub fn png(width: u32, height: u32, more: &[u8]) -> Vec<u8> {
+    let sizes = [width.to_be_bytes(), height.to_be_bytes()].concat();
+    [b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR", &sizes[..], more].concat()
+}
+
+pub fn asset(w: &mut Workspace, path: &str, bytes: &[u8]) -> AppAsset {
+    let facts = w.app_runtime().unwrap().inspect(path, bytes).unwrap();
+    w.keep_asset(facts, bytes).unwrap()
+}
+
 pub struct Folder(pub PathBuf);
 
 impl Folder {
@@ -274,6 +308,26 @@ impl Drop for Folder {
     fn drop(&mut self) {
         let _ = std::fs::remove_dir_all(&self.0);
     }
+}
+
+const UNREAD: &[u8] = b"unreadable";
+
+pub fn unread(w: Workspace, area: &AreaId) -> (Workspace, Vec<u8>) {
+    unread_document(w, &Document::Area(area.clone()))
+}
+
+pub fn unread_document(w: Workspace, document: &Document) -> (Workspace, Vec<u8>) {
+    let mut store = w.into_store();
+    let whole = store.chunks(document).unwrap();
+    assert!(store.replace(document, &whole, UNREAD.into()).unwrap());
+    (Workspace::open(store).unwrap(), whole.concat())
+}
+
+pub fn read_again(w: Workspace, area: &AreaId, whole: Vec<u8>) -> Workspace {
+    let document = Document::Area(area.clone());
+    let mut store = w.into_store();
+    assert!(store.replace(&document, &[UNREAD.into()], whole).unwrap());
+    Workspace::open(store).unwrap()
 }
 
 pub fn table_in_area(workspace: &mut Workspace, area: &AreaId, name: &str) -> BlockId {
@@ -324,6 +378,14 @@ pub fn allow_role(w: &mut Workspace, role: RoleId) {
         expires: None,
     };
     apply(w, grant).unwrap();
+}
+
+pub fn told_in_proposals(w: &mut Workspace, actor: &Actor) -> String {
+    let listed = w
+        .cli(actor.clone(), "proposals", serde_json::json!({}))
+        .unwrap()
+        .0;
+    listed[0]["description"].as_str().unwrap().to_owned()
 }
 
 pub fn allow_grant(
@@ -388,8 +450,8 @@ pub fn set_chart(
         setup: ChartSetup {
             kind: liquid_core::ChartKind::Bar,
             source: Some(source),
-            group: None,
             value,
+            ..Default::default()
         },
     }
 }
@@ -412,6 +474,7 @@ pub fn calculation(w: &mut Workspace, page: &PageId) -> (BlockId, LineId) {
 
 pub const READ: Allows = Allows {
     read: true,
+    comment: false,
     propose: false,
     apply: false,
     approve: false,
@@ -420,6 +483,11 @@ pub const READ: Allows = Allows {
 
 pub const EDIT: Allows = Allows {
     apply: true,
+    ..READ
+};
+
+pub const COMMENT: Allows = Allows {
+    comment: true,
     ..READ
 };
 

@@ -99,9 +99,6 @@ jobs:
         name: Finish the setup
         wait-all:
 
-      - name: Run repository tooling tests
-        run: node scripts/gate.mjs --ci python
-
       - name: Install check tools
         uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c # v2.91.3
         with:
@@ -155,6 +152,9 @@ jobs:
 
       - name: Render HTML docs
         run: node scripts/check-html-render.mjs
+
+      - name: Run repository tooling tests
+        run: node scripts/gate.mjs --ci python
 
       - name: Check documentation links
         shell: pwsh
@@ -383,7 +383,11 @@ jobs:
           cache="liquid/app/.dart_tool/hooks_runner/shared/libghostty/build/ghostty-source-${GHOSTTY_COMMIT:0:12}"
           rm -rf "$cache" && mkdir -p "$cache"
           git init -q "$cache"
-          git -C "$cache" fetch --depth 1 https://github.com/ghostty-org/ghostty.git "$GHOSTTY_COMMIT"
+          for attempt in 1 2 3; do
+            git -C "$cache" fetch --depth 1 https://github.com/ghostty-org/ghostty.git "$GHOSTTY_COMMIT" && break
+            test "$attempt" -lt 3
+            sleep 30
+          done
           git -C "$cache" checkout -q FETCH_HEAD
           test "$(git -C "$cache" rev-parse HEAD)" = "$GHOSTTY_COMMIT"
           # Ghostty's Zig packages come from hosts such as Codeberg; fetching them here retries an
@@ -410,6 +414,9 @@ jobs:
         run: flutter pub get --enforce-lockfile
 
       - name: Run a shard of the Liquid app tests
+        env:
+          # The runner's own zone, UTC, hides faults around a change of the clocks.
+          TZ: Europe/Vienna
         run: node scripts/gate.mjs --ci dart-shard
 
       - name: Keep the shard's Liquid app coverage
@@ -585,7 +592,11 @@ jobs:
       - name: Run the Liquid macOS app tests
         if: needs.scope.outputs.macos_app == 'true' || github.event_name == 'push'
         working-directory: liquid/app
-        run: xcodebuild test -workspace macos/Runner.xcworkspace -scheme Runner -destination 'platform=macOS' LIQUID_TEST_IDENTITY=.tests
+        run: xcodebuild test -workspace macos/Runner.xcworkspace -scheme Runner -destination 'platform=macOS' -resultBundlePath build/macos-tests.xcresult LIQUID_TEST_IDENTITY=.tests
+
+      - name: Say why the Liquid macOS app tests failed
+        if: failure()
+        run: node scripts/run-python.mjs scripts/native_test_failures.py liquid/app/build/macos-tests.xcresult
 
       # The app tests start no engine, so this shows that the built app comes up. It uses the runner's account, never yours.
       - name: Start the Liquid macOS app

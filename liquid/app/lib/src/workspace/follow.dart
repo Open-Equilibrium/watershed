@@ -37,7 +37,10 @@ class FollowedSources(
 }) {
   final _followed = <BridgeResource, StreamSubscription<BridgeChange>>{};
 
-  void sync(List<BridgeResource> resources) {
+  void sync(
+    List<BridgeResource> resources, {
+    List<BridgeChange> drawnFrom = const [],
+  }) {
     final wanted = resources.toSet();
     for (final gone in [
       for (final followed in _followed.keys)
@@ -46,10 +49,15 @@ class FollowedSources(
       unawaited(_followed.remove(gone)!.cancel());
     }
     for (final resource in wanted) {
-      _followed[resource] ??= follow(
-        workspace,
-        resource,
-      ).skip(1).listen((_) => changed(), onError: failed);
+      if (_followed.containsKey(resource)) continue;
+      final drawn = drawnFrom.where((from) => from.resource == resource);
+      final seq = drawn.firstOrNull?.seq;
+      var standing = true;
+      _followed[resource] = follow(workspace, resource).listen((change) {
+        final known = standing && (seq == null || change.seq == seq);
+        standing = false;
+        if (!known) changed();
+      }, onError: failed);
     }
   }
 

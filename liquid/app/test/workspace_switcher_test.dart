@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/app.dart';
@@ -11,23 +13,17 @@ import 'focus_kit.dart';
 
 void main() {
   late Map<String, CoreWorkspace> opened;
+  late Workspaces workspaces;
 
-  Future<Workspaces> show(WidgetTester tester, {bool failNew = false}) async {
+  Future<Workspaces> show(WidgetTester tester) async {
     await tester.binding.setSurfaceSize(const Size(1400, 900));
     opened = {};
-    final workspaces = await Workspaces.load('/workspaces', (path) async {
-      if (failNew && !path.endsWith('/Workspace')) {
-        return (
-          state: null,
-          problem: 'The Workspace did not open: no key',
-          missing: null,
-        );
-      }
+    workspaces = await Workspaces.load('/workspaces', (path) async {
       final core = opened.putIfAbsent(path.split('/').last, CoreWorkspace.new);
       if (core.bridge.isDisposed) core.reopen();
       final state = WorkspaceState(core.bridge);
       state.open.value = await state.start();
-      return (state: state, problem: null, missing: null);
+      return (state: state, problem: null, unopened: null);
     });
     await tester.pumpWidget(
       LiquidApp(
@@ -40,12 +36,9 @@ void main() {
   }
 
   Future<void> settle(WidgetTester tester) async {
-    for (var turn = 0; turn < 20; turn++) {
-      await tester.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 2)),
-      );
-      await tester.pump(const Duration(milliseconds: 50));
-    }
+    var switched = false;
+    unawaited(workspaces.switchTo(-1).whenComplete(() => switched = true));
+    await answer(tester, 'The end of the switches', () => switched);
     await tester.pumpAndSettle();
   }
 
@@ -85,8 +78,6 @@ void main() {
     await tap(tester, find.byKey(const Key('workspace 0')));
     expect(workspaces.at, 0);
     expectNone(find.byKey(const Key('workspace menu')));
-    await chord(tester, .meta, .digit1);
-    expect(workspaces.at, 0, reason: '⌘1 stays the Chat\'s');
     await tester.sendKeyDownEvent(.meta);
     await tester.sendKeyDownEvent(.alt);
     await tester.sendKeyEvent(.digit2);
@@ -94,5 +85,8 @@ void main() {
     await tester.sendKeyUpEvent(.meta);
     await settle(tester);
     expect(workspaces.at, 1);
+    await chord(tester, .meta, .digit1);
+    await settle(tester);
+    expect(workspaces.at, 1, reason: '⌘1 stays the Chat\'s');
   });
 }

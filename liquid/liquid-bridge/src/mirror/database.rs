@@ -1,17 +1,17 @@
 use liquid_core::{
-    Cell, Database, Field, FieldId, FieldKind, FieldTotal, Filter, Group, GroupLimit, GroupUnit,
-    JoinedRow, Layout, LinkedRow, Match, NumberFormat, NumberStyle, Row, SelectOption, Sort,
-    SubCell, SubGroup, SubGrouping, Tab, TabSetup, Total, Value,
+    Cell, Database, EmptyGroups, Field, FieldId, FieldKind, FieldTotal, Filter, Group, GroupLimit,
+    GroupUnit, HiddenGroup, JoinedRow, Layout, LinkedRow, Match, NumberFormat, NumberStyle, Row,
+    RowId, SelectOption, Sort, SubCell, SubGroup, SubGrouping, Tab, TabSetup, Total, Value,
 };
 
 use super::{Mirror, mirrors, same_kinds};
 use crate::api::calculation::BridgeValueKind;
 use crate::api::database::{
-    BridgeCell, BridgeCellKind, BridgeComputed, BridgeDatabase, BridgeField, BridgeFieldCell,
-    BridgeFieldKind, BridgeFieldTotal, BridgeFilter, BridgeGroup, BridgeGroupLimit,
-    BridgeGroupUnit, BridgeLayout, BridgeLinkedRow, BridgeMatch, BridgeNumberFormat,
-    BridgeNumberStyle, BridgeOption, BridgeRow, BridgeSort, BridgeSubCell, BridgeSubGroup,
-    BridgeSubGrouping, BridgeTab, BridgeTotal,
+    BridgeCell, BridgeCellKind, BridgeComputed, BridgeDatabase, BridgeEmptyGroups, BridgeField,
+    BridgeFieldCell, BridgeFieldKind, BridgeFieldTotal, BridgeFilter, BridgeGroup,
+    BridgeGroupLimit, BridgeGroupUnit, BridgeHiddenGroup, BridgeLayout, BridgeLinkedRow,
+    BridgeMatch, BridgeNumberFormat, BridgeNumberStyle, BridgeOption, BridgeRow, BridgeSort,
+    BridgeSubCell, BridgeSubGroup, BridgeSubGrouping, BridgeTab, BridgeTotal,
 };
 use crate::api::media::BridgeMedia;
 use crate::given::{each, each_given, given, needed, units};
@@ -45,14 +45,16 @@ mirrors! {
             .cells
             .into_iter()
             .map(|(field, cell)| BridgeFieldCell {
-                value: linked(cell, row.links.iter().find(|(known, _)| *known == field)),
+                value: linked(cell, names(&row.links, &field)),
                 field: field.to_string(),
             })
             .collect(),
         table: None,
-        id, computed, page,
+        id, computed, page, comments,
     }
     (limit: GroupLimit) -> BridgeGroupLimit { field, value, rows }
+    (group: HiddenGroup) -> BridgeHiddenGroup { field, value }
+    (chosen: EmptyGroups) -> BridgeEmptyGroups { field, shown }
     (tab: Tab) -> BridgeTab {
         id,
         name: tab.setup.name,
@@ -69,6 +71,8 @@ mirrors! {
         sub_group: tab.setup.sub_group.mirror(),
         sub_folded: tab.setup.sub_folded.mirror(),
         limits: tab.setup.limits.mirror(),
+        empty_groups: tab.setup.empty_groups.mirror(),
+        hidden: tab.setup.hidden.mirror(),
     }
     (format: BridgeNumberFormat) -> NumberFormat {
         style: match format.style {
@@ -107,7 +111,7 @@ impl Mirror<BridgeRow> for JoinedRow {
 
 impl<R: Mirror<BridgeRow>> Mirror<BridgeGroup> for Group<R> {
     fn mirror(self) -> BridgeGroup {
-        let mut value = named(self.value, self.linked.as_slice());
+        let mut value = linked(self.value, self.linked.as_slice());
         if let (Some(shown), Some(linked)) = (value.links.first_mut(), self.linked) {
             shown.table = Some(linked.table.mirror());
         }
@@ -141,28 +145,31 @@ impl<R: Mirror<BridgeRow>> Mirror<BridgeSubCell> for SubCell<R> {
     }
 }
 
-fn linked(cell: Cell, names: Option<&(FieldId, Vec<LinkedRow>)>) -> BridgeCell {
-    named(cell, names.map_or(&[][..], |(_, names)| names))
+impl Mirror<BridgeLinkedRow> for LinkedRow {
+    fn mirror(self) -> BridgeLinkedRow {
+        BridgeLinkedRow {
+            id: self.id.mirror(),
+            name: self.name,
+            page: self.page,
+            shown_id: self.shown_id,
+            table: None,
+            moved: self.moved.mirror(),
+        }
+    }
 }
 
-fn named(cell: Cell, names: &[LinkedRow]) -> BridgeCell {
+fn names<'a>(links: &'a [(FieldId, Vec<LinkedRow>)], field: &FieldId) -> &'a [LinkedRow] {
+    let named = links.iter().find(|(known, _)| known == field);
+    named.map_or(&[], |(_, names)| names)
+}
+
+pub(super) fn linked(cell: Cell, names: &[LinkedRow]) -> BridgeCell {
     let Cell::Links(rows) = cell else {
         return cell.mirror();
     };
+    let known = |id: &RowId| names.iter().find(|known| known.id == *id).cloned();
     BridgeCell {
-        links: rows
-            .iter()
-            .filter_map(|id| {
-                let known = names.iter().find(|known| known.id == *id)?;
-                Some(BridgeLinkedRow {
-                    id: id.to_string(),
-                    name: known.name.clone(),
-                    page: known.page,
-                    shown_id: known.shown_id.clone(),
-                    table: None,
-                })
-            })
-            .collect(),
+        links: rows.iter().filter_map(known).map(Mirror::mirror).collect(),
         ..BridgeCell::empty(BridgeCellKind::Links)
     }
 }
@@ -209,6 +216,7 @@ impl Mirror<BridgeCell> for Cell {
                         page: false,
                         shown_id: None,
                         table: None,
+                        moved: None,
                     })
                     .collect(),
                 ..empty(BridgeCellKind::Links)
@@ -334,6 +342,8 @@ impl BridgeTab {
             sub_group: given(&self.sub_group, "sub-group")?,
             sub_folded: each(&self.sub_folded, BridgeCell::to_core)?,
             limits: each(&self.limits, BridgeGroupLimit::to_core)?,
+            empty_groups: each(&self.empty_groups, BridgeEmptyGroups::to_core)?,
+            hidden: each(&self.hidden, BridgeHiddenGroup::to_core)?,
         })
     }
 }
@@ -344,6 +354,24 @@ impl BridgeGroupLimit {
             field: given(&self.field, "field")?,
             value: self.value.to_core()?,
             rows: limited(self.rows)?,
+        })
+    }
+}
+
+impl BridgeEmptyGroups {
+    fn to_core(&self) -> Result<EmptyGroups, String> {
+        Ok(EmptyGroups {
+            field: given(&self.field, "field")?,
+            shown: self.shown,
+        })
+    }
+}
+
+impl BridgeHiddenGroup {
+    fn to_core(&self) -> Result<HiddenGroup, String> {
+        Ok(HiddenGroup {
+            field: given(&self.field, "field")?,
+            value: self.value.to_core()?,
         })
     }
 }

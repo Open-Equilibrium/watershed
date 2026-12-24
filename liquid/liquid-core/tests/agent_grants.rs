@@ -6,7 +6,8 @@ use Template::{CanEdit, CanManage, CanView};
 use common::*;
 use liquid_channel::{COMMANDS, Failure};
 use liquid_core::{
-    AgentProfileId, GrantState, Mutation, OTHER_AGENTS, Origin, Permission, Template, actor_label,
+    AgentProfileId, GrantState, Lister, Mutation, OTHER_AGENTS, Origin, Permission, Template,
+    actor_label,
 };
 use serde_json::{Value, json};
 
@@ -124,13 +125,13 @@ fn only_live_grants_write_within_both_roles_and_the_granted_area() {
 }
 
 #[test]
-fn cli_dispatches_listed_commands_except_channel_import_and_excludes_history_changes() {
+fn cli_dispatches_listed_commands_except_those_of_the_channel_and_excludes_history_changes() {
     let (mut w, _, _) = private_page("Budget");
     allow_grant(&mut w, "t", CanManage, None, None);
     let mut unknown =
         |name| call(&mut w, name, json!({})).is_err_and(|e| e.code == "unknown_command");
     for command in COMMANDS {
-        if command.name != "page import" {
+        if !["page import", "app render"].contains(&command.name) {
             assert!(!unknown(command.name), "{}", command.name);
         }
     }
@@ -156,14 +157,19 @@ fn ending_missing_threads_preserves_newer_live_and_time_limited_grants() {
     for (thread, expires) in [("gone", None), ("live", None), ("timed", Some(i64::MAX))] {
         allow_grant(&mut w, thread, CanEdit, None, expires);
     }
-    assert!(w.end_ended_agent_grants(0, "desk", &[]).unwrap().is_empty());
+    assert!(
+        w.end_ended_agent_grants(0, Lister::Here("desk"), &[])
+            .unwrap()
+            .is_empty()
+    );
     let live = ["live".into()];
     assert_eq!(
-        w.end_ended_agent_grants(i64::MAX, "desk", &live).unwrap(),
+        w.end_ended_agent_grants(i64::MAX, Lister::Here("desk"), &live)
+            .unwrap(),
         ["gone"]
     );
     assert!(
-        w.end_ended_agent_grants(i64::MAX, "desk", &live)
+        w.end_ended_agent_grants(i64::MAX, Lister::Here("desk"), &live)
             .unwrap()
             .is_empty()
     );
@@ -202,7 +208,7 @@ fn a_grant_counts_only_on_the_agent_host_it_was_given_on() {
         ]
     );
     assert!(
-        w.end_ended_agent_grants(i64::MAX, "laptop", &[])
+        w.end_ended_agent_grants(i64::MAX, Lister::Here("laptop"), &[])
             .unwrap()
             .is_empty(),
         "a listing of one host ends no grant of another"
@@ -306,7 +312,9 @@ fn a_listing_of_one_host_ends_only_its_own_grant_of_a_shared_thread_id() {
         };
         apply(&mut w, allow).unwrap();
     }
-    let ended = w.end_ended_agent_grants(i64::MAX, "laptop", &[]).unwrap();
+    let ended = w
+        .end_ended_agent_grants(i64::MAX, Lister::Here("laptop"), &[])
+        .unwrap();
     assert_eq!(ended, ["t"]);
     let grants = w.agent_grants().unwrap();
     let states: Vec<_> = grants

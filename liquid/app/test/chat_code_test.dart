@@ -140,7 +140,7 @@ void main() {
       await tap(tester, _table);
       await tester.tap(find.text(entry));
       await tester.pump();
-      await pumpUntil(tester, () => written.isNotEmpty);
+      await answer(tester, 'The copy', () => written.isNotEmpty);
       await tester.pump(const Duration(seconds: 2));
       return written.removeLast();
     }

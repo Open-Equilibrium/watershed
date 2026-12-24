@@ -9,6 +9,7 @@ import 'file_cells.dart';
 import 'cell_values.dart';
 import 'link_cells.dart';
 import 'media_block.dart';
+import 'moved_rows.dart' show MovedLinks;
 import 'row_id.dart';
 
 String numberText(NumberFormat format, double number) {
@@ -163,6 +164,7 @@ class const CellView({
   final List<PendingUpload> uploading = const [],
   final BridgeNumberFormat? format,
   final ValueChanged<String>? onLink,
+  final MovedLinks? moved,
   final bool wrap = false,
 }) extends StatelessWidget {
   @override
@@ -177,7 +179,7 @@ class const CellView({
       ),
       null || .empty => const SizedBox.shrink(),
       .text => cellText(cell!.text ?? ''),
-      .links => LinkChips(links: cell!.links, onOpen: onLink),
+      .links => LinkChips(links: cell!.links, onOpen: onLink, moved: moved),
       .number => cellText(
         fieldNumberText(format, numbers, cell!.number),
         style: const TextStyle(fontFeatures: [.tabularFigures()]),

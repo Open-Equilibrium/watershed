@@ -586,7 +586,9 @@ class SectionBlockState()
         ? slashCommandsFor(
             text.substring(1),
             templates: [
-              for (final template in _state.templates.listed)
+              for (final template in _state.templates.usableIn(
+                _state.templates.holdingPage(_page),
+              ))
                 if (template.id != _page) template,
             ],
             blank: _onFirstLine && (widget.views.count ?? 0) <= 1,

@@ -5,8 +5,8 @@ use sha2::{Digest, Sha256};
 use crate::paste_fit::{Column, Fit, Linked, Names};
 use crate::store::Store;
 use crate::{
-    BlockId, Error, FieldId, Misfit, PasteReport, Question, RangeRow, Region, RowId, Workspace,
-    database,
+    BlockId, Error, FieldId, Misfit, PasteReport, Permission, Question, RangeRow, Region, RowId,
+    Workspace, database,
 };
 
 const EXAMPLES: usize = 3;
@@ -184,7 +184,7 @@ impl<S: Store> Workspace<S> {
         let (_, index) = self.table_index(table)?;
         let only = std::slice::from_ref(row);
         let mut rows = crate::database_query::search_rows(index, &live, Some(only));
-        self.link_names(table, &mut rows)?;
+        self.link_names(&Permission::Owner, table, &mut rows)?;
         let Some(row) = rows.first() else {
             return Err(Error::NotFound);
         };

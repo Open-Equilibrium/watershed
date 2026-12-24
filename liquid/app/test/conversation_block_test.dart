@@ -382,7 +382,11 @@ void main() {
       of: tiles,
       matching: find.text('notes.txt'),
     );
-    await pumpUntil(tester, () => dropped.evaluate().isNotEmpty);
+    await answer(
+      tester,
+      'The dropped file',
+      () => dropped.evaluate().isNotEmpty,
+    );
     await tester.pumpAndSettle();
     expectOne(dropped);
   });

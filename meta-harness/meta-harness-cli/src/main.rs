@@ -1,8 +1,10 @@
 mod agents;
 mod args;
+mod device_call;
 mod guard;
 mod hosts;
 mod install;
+mod launched;
 mod login;
 mod metrics;
 mod pairing;
@@ -16,12 +18,13 @@ use std::process::ExitCode;
 use meta_harness_core::{
     Change, Secret, Service, ServiceConfig, ValueKind, api, default_home, relay, remote, t3_version,
 };
+use meta_harness_launcher::LAUNCH;
 
 const USAGE: &str = "\
 usage: meta <command>
 
   help                      show this usage
-  serve                     run Meta-Harness in the foreground (the login service runs this)
+  serve                     run Meta-Harness in the foreground, without the login service
   status                    show whether Meta-Harness runs, its T3 Code release and revision
   config show               print the current configuration revision as JSON
   config propose FILE [SUMMARY]
@@ -88,7 +91,7 @@ usage: meta <command>
                             run starts it now
   metrics [--days N]        print the tokens, cost and limits of the last 30 or N days
   install [--prefix PATH] [--no-service]
-                            on Windows: install this download and start the login service
+                            install this download and start the login service
   service install           start the login service, also after each login and crash
   service uninstall         stop and remove the login service
   uninstall                 remove the login service and this installation; data stays
@@ -106,8 +109,15 @@ fn main() -> ExitCode {
     for (name, value) in environment {
         unsafe { std::env::set_var(name, value) }
     }
-    if let [relay::COMMAND, rest @ ..] = &args[..] {
-        relay_tools(rest);
+    match &args[..] {
+        [relay::COMMAND, rest @ ..] => relay_tools(rest),
+        [device_call::COMMAND, thread] => device_call::run(thread),
+        [LAUNCH, _, rest @ ..] => {
+            if let Ok((Some(folder), _)) = launch_options(rest) {
+                unsafe { std::env::set_var("META_HARNESS_HOME", folder) }
+            }
+        }
+        _ => {}
     }
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .enable_all()
@@ -166,9 +176,22 @@ async fn run(args: &[&str]) -> Result<ExitCode, sessions::Refused> {
         }
         ["metrics", rest @ ..] => say(&metrics::metrics(&guard::person(&home).await?, rest).await?),
         ["serve"] => serve(home).await,
-        ["serve", "--home", folder, "--log", log] => {
-            log_to(Path::new(log))?;
-            serve(PathBuf::from(folder)).await
+        [
+            LAUNCH,
+            verb @ ("serve" | "try" | "settle" | "undo"),
+            rest @ ..,
+        ] => {
+            let (folder, log) = launch_options(rest)?;
+            if let Some(log) = log {
+                log_to(Path::new(log))?;
+            }
+            let home = folder.map_or(home, PathBuf::from);
+            match *verb {
+                "serve" => launched::serve(home).await,
+                "try" => launched::try_out(home).await,
+                "settle" => launched::settled(home).await,
+                _ => launched::undone(home).await,
+            }
         }
         ["status"] => {
             let status = connect(&home).await?.status().await?;
@@ -185,10 +208,22 @@ async fn run(args: &[&str]) -> Result<ExitCode, sessions::Refused> {
         ["agent", rest @ ..] => agents::agent(&connect(&home).await?, rest).await,
         ["service", "install"] => install::install_service(home),
         ["service", "uninstall"] => install::remove_login_service(),
-        ["uninstall"] => install::uninstall(),
+        ["uninstall"] => install::uninstall().await,
         _ => Err(format!("unknown command \"{}\"\n{USAGE}", args.join(" "))),
     }?;
     Ok(ExitCode::SUCCESS)
+}
+
+fn launch_options<'a>(args: &[&'a str]) -> Result<(Option<&'a str>, Option<&'a str>), String> {
+    let (mut home, mut log) = (None, None);
+    for pair in args.chunks(2) {
+        match pair {
+            ["--home", folder] => home = Some(*folder),
+            ["--log", file] => log = Some(*file),
+            _ => return Err(format!("{LAUNCH} does not take {pair:?}")),
+        }
+    }
+    Ok((home, log))
 }
 
 fn missing(args: &[&str]) -> Option<&'static str> {
@@ -311,22 +346,31 @@ fn rejected(number: u64) -> String {
     format!("Rejected proposal {number}.")
 }
 
-async fn serve(home: PathBuf) -> Result<(), String> {
-    let service = Service::start(ServiceConfig {
+fn service_config(home: PathBuf) -> Result<ServiceConfig, String> {
+    let program = meta_harness_launcher::this_program()?;
+    Ok(ServiceConfig {
         home,
         t3: pinned_t3()?,
-        relay: std::env::current_exe().map_err(|e| format!("Could not find this program: {e}"))?,
+        liq: install::lasting_liq(&program),
+        relay: program,
         acp_agents: Vec::new(),
     })
-    .await?;
+}
+
+async fn serve(home: PathBuf) -> Result<(), String> {
+    let service = Service::start_if(service_config(home)?, install::may_serve).await?;
+    serve_until(service, stopped()).await;
+    Ok(())
+}
+
+async fn serve_until(service: Service, stopped: impl Future<Output = ()>) {
     eprintln!(
         "Meta-Harness serves on {} with T3 Code {}.",
         service.url,
         t3_version()
     );
-    stopped().await;
+    stopped.await;
     service.stop().await;
-    Ok(())
 }
 
 #[cfg(unix)]

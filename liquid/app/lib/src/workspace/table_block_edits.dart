@@ -43,13 +43,19 @@ extension _TableBlockEdits on _TableBlockState {
     } on Object catch (_) {}
   }
 
-  Future<void> _groupDropped(String line, RowGroup onto) async {
+  Future<void> _groupDropped(
+    String line,
+    RowGroup onto, {
+    String? unseen,
+  }) async {
     final dragged = _rowNamed(line);
     if (dragged == null) return;
     final changes = _regroupings(line, dragged, onto, inside: true);
     if (_dataNow.refusalOf(dragged, changes) != null) return;
     try {
-      await _dataNow.regroup(dragged, changes);
+      await (unseen == null
+          ? _dataNow.regroup(dragged, changes)
+          : _dataNow.regroupUnseen(dragged, changes, unseen));
     } on Object catch (_) {}
   }
 
@@ -60,6 +66,12 @@ extension _TableBlockEdits on _TableBlockState {
         TableWriter(widget.views, shown.table ?? _block),
         shown,
       );
+    }
+  }
+
+  Future<void> _moveRow(String row) async {
+    if (_rowNamed(row) case final shown?) {
+      await moveRows(context, _state, shown.table ?? _block, [shown.id]);
     }
   }
 

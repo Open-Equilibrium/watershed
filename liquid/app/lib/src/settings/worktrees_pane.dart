@@ -39,7 +39,8 @@ class const WorktreesPane({super.key, required final HostBackend host})
             BridgeHostSettingsPatch(startFromRemote: on, settleAfterOff: false),
           ),
         ),
-        AdvancedFold(
+        SettingsFold(
+          title: 'Advanced',
           children: [
             SettingRow.text(
               submodulesText,
@@ -227,7 +228,8 @@ class const WorktreesPane({super.key, required final HostBackend host})
           settleAfterOff: false,
         ),
       ),
-      AdvancedFold(
+      SettingsFold(
+        title: 'Advanced',
         children: [
           retentionRow(
             deleteSettledWorktreesText,

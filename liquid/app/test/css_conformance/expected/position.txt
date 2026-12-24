@@ -1,0 +1,519 @@
+=== relative 8d7c90d3
+# 400
+div.page 0 0 400 80
+ div.a 10 5 40 20
+ div.b 0 20 40 20
+ div.c 10 35 40 20
+ div.share 40 60 40 20
+# 400 2x
+div.page 0 0 400 80
+ div.a 10 5 40 20
+ div.b 0 20 40 20
+ div.c 10 35 40 20
+ div.share 40 60 40 20
+=== absolute 12a87cc5
+# 400
+div.page 0 0 400 710
+ div.frame 0 0 200 80
+  div.tl 10 5 20 20
+ div.frame 0 90 200 80
+  div.br 170 145 20 20
+ div.frame 0 180 200 80
+  div.inset 20 190 160 60
+ div.frame 0 270 200 80
+  div.share 80 278 80 48
+ div.frame 0 360 200 80
+  div.wide 0 360 200 10
+ div.frame 0 450 200 80
+  div.both 10 450 50 10
+ div.frame 0 540 200 80
+  div.auto 0 540 15 15
+ div.frame 0 630 200 80
+  div.axes 5 650 145 40
+# 400 2x
+div.page 0 0 400 710
+ div.frame 0 0 200 80
+  div.tl 10 5 20 20
+ div.frame 0 90 200 80
+  div.br 170 145 20 20
+ div.frame 0 180 200 80
+  div.inset 20 190 160 60
+ div.frame 0 270 200 80
+  div.share 80 278 80 48
+ div.frame 0 360 200 80
+  div.wide 0 360 200 10
+ div.frame 0 450 200 80
+  div.both 10 450 50 10
+ div.frame 0 540 200 80
+  div.auto 0 540 15 15
+ div.frame 0 630 200 80
+  div.axes 5 650 145 40
+=== absolute-centre 6809f60f
+# 400
+div.page 0 0 400 170
+ div.frame 0 0 200 80
+  div.margin 70 30 60 20
+ div.frame 0 90 200 80
+  div.shift 70 120 60 20
+# 400 2x
+div.page 0 0 400 170
+ div.frame 0 0 200 80
+  div.margin 70 30 60 20
+ div.frame 0 90 200 80
+  div.shift 70 120 60 20
+=== absolute-shrink 051141db
+# 400
+div.page 0 0 400 260
+ div.frame 0 0 200 80
+  div.text 20 0 100 30 | 20 5 100 20
+ div.frame 0 90 200 80
+  div.right 160 90 40 30 | 160 95 40 20
+ div.frame 0 180 200 80
+  div.narrow 150 180 50 90 | 150 185 40 20, 150 215 40 20, 150 245 40 20
+# 400 2x
+div.page 0 0 400 260
+ div.frame 0 0 200 80
+  div.text 20 0 100 30 | 20 5 100 20
+ div.frame 0 90 200 80
+  div.right 160 90 40 30 | 160 95 40 20
+ div.frame 0 180 200 80
+  div.narrow 150 180 50 90 | 150 185 40 20, 150 215 40 20, 150 245 40 20
+=== absolute-static-place c1d8037e
+# 400
+div.page 0 0 400 70
+ div.frame 0 0 400 70
+  div.a 15 15 370 20
+  div.pin 15 35 10 10
+  div.a 15 35 370 20
+# 400 2x
+div.page 0 0 400 70
+ div.frame 0 0 400 70
+  div.a 15 15 370 20
+  div.pin 15 35 10 10
+  div.a 15 35 370 20
+=== containing-block bc7ffa13
+# 400
+div.page 0 0 400 260
+ div.outer 0 0 230 130
+  div.plain 25 25 50 50
+   div.pin 215 115 10 10
+ div.outer 0 130 230 130
+  div.turned 15 145 50 30
+   div.pin 55 165 10 10
+# 400 2x
+div.page 0 0 400 260
+ div.outer 0 0 230 130
+  div.plain 25 25 50 50
+   div.pin 215 115 10 10
+ div.outer 0 130 230 130
+  div.turned 15 145 50 30
+   div.pin 55 165 10 10
+=== fixed 9b07c762
+# 400
+div.page 0 30 400 60
+ div.a 0 30 400 60
+ div.box 0 90 400 0
+  div.pin 20 10 50 20
+# 400 2x
+div.page 0 30 400 60
+ div.a 0 30 400 60
+ div.box 0 90 400 0
+  div.pin 20 10 50 20
+=== percent-size a5df2ba9
+# 400
+div.page 0 0 400 80
+ div.frame 0 0 200 80
+  div.pin 50 20 100 20
+  div.pad 0 0 40 40
+# 400 2x
+div.page 0 0 400 80
+ div.frame 0 0 200 80
+  div.pin 50 20 100 20
+  div.pad 0 0 40 40
+=== z-index 7ca79dac
+# 400
+div.page 0 0 400 60
+ div.frame 0 0 400 60
+  div.a 0 0 40 40
+  div.b 20 10 40 40
+  div.c 40 0 40 40
+  div.under 60 10 40 40
+:
+1x f00*4 00f*4
+3x f00*4 0f0*2 00f*2
+1x fff*2 0f0*4
+# 400 2x
+div.page 0 0 400 60
+ div.frame 0 0 400 60
+  div.a 0 0 40 40
+  div.b 20 10 40 40
+  div.c 40 0 40 40
+  div.under 60 10 40 40
+:
+1x f00*4 00f*4
+3x f00*4 0f0*2 00f*2
+1x fff*2 0f0*4
+=== stacking-context f66c15b8
+# 400
+div.page 0 0 400 60
+ div.frame 0 0 400 60
+  div.low 0 0 60 40
+   div.high 20 10 60 40
+  div.next 40 0 20 60
+:
+1x f00*4 00f*2
+3x f00*2 0f0*2 00f*2 0f0*2
+1x fff*2 0f0*2 00f*2 0f0*2
+1x fff*4 00f*2
+# 400 2x
+div.page 0 0 400 60
+ div.frame 0 0 400 60
+  div.low 0 0 60 40
+   div.high 20 10 60 40
+  div.next 40 0 20 60
+:
+1x f00*4 00f*2
+3x f00*2 0f0*2 00f*2 0f0*2
+1x fff*2 0f0*2 00f*2 0f0*2
+1x fff*4 00f*2
+=== stacking-triggers bafc02f9
+# 400
+div.page 0 0 400 250
+ div.frame 0 0 400 50
+  div.fade 0 0 400 0
+   div.child 0 0 60 30
+  div.over 30 0 60 40
+ div.frame 0 50 400 50
+  div.turn 0 50 400 0
+   div.child 0 50 60 30
+  div.over 30 50 60 40
+ div.frame 0 100 400 50
+  div.isolate 0 100 400 0
+   div.child 0 100 60 30
+  div.over 30 100 60 40
+ div.frame 0 150 400 50
+  div.auto 0 150 400 0
+   div.child 0 150 60 30
+  div.over 30 150 60 40
+ div.frame 0 200 400 50
+  div.blur 0 200 400 0
+   div.child 0 200 60 30
+  div.over 30 200 60 40
+:
+3x ff0303*3 00f*6
+1x fff*3 00f*6
+1x fff
+3x f00*3 00f*6
+1x fff*3 00f*6
+1x fff
+3x f00*3 00f*6
+1x fff*3 00f*6
+1x fff
+3x f00*6 00f*3
+1x fff*3 00f*6
+1x fff
+3x f00*3 00f*6
+1x fff*3 00f*6
+# 400 2x
+div.page 0 0 400 250
+ div.frame 0 0 400 50
+  div.fade 0 0 400 0
+   div.child 0 0 60 30
+  div.over 30 0 60 40
+ div.frame 0 50 400 50
+  div.turn 0 50 400 0
+   div.child 0 50 60 30
+  div.over 30 50 60 40
+ div.frame 0 100 400 50
+  div.isolate 0 100 400 0
+   div.child 0 100 60 30
+  div.over 30 100 60 40
+ div.frame 0 150 400 50
+  div.auto 0 150 400 0
+   div.child 0 150 60 30
+  div.over 30 150 60 40
+ div.frame 0 200 400 50
+  div.blur 0 200 400 0
+   div.child 0 200 60 30
+  div.over 30 200 60 40
+:
+3x ff0303*3 00f*6
+1x fff*3 00f*6
+1x fff
+3x f00*3 00f*6
+1x fff*3 00f*6
+1x fff
+3x f00*3 00f*6
+1x fff*3 00f*6
+1x fff
+3x f00*6 00f*3
+1x fff*3 00f*6
+1x fff
+3x f00*3 00f*6
+1x fff*3 00f*6
+=== negative-z fdd0ef99
+# 400
+div.page 0 0 400 150
+ div.frame 0 0 400 50
+  div.card 0 0 60 30
+   div.under 20 10 80 30
+ div.frame.own 0 50 400 50
+  div.card 0 50 60 30
+   div.under 20 60 80 30
+ div.frame 0 100 400 50
+  div.card.own 0 100 60 30
+   div.under 20 110 80 30
+:
+3x 0f0*6 ccc*34
+2x ccc*40
+1x 0f0*6 ccc*34
+2x 0f0*6 f00*4 ccc*30
+1x ccc*2 f00*8 ccc*30
+1x ccc*40
+1x 0f0*6 ccc*34
+2x 0f0*2 f00*8 ccc*30
+1x ccc*2 f00*8 ccc*30
+1x ccc*40
+# 400 2x
+div.page 0 0 400 150
+ div.frame 0 0 400 50
+  div.card 0 0 60 30
+   div.under 20 10 80 30
+ div.frame.own 0 50 400 50
+  div.card 0 50 60 30
+   div.under 20 60 80 30
+ div.frame 0 100 400 50
+  div.card.own 0 100 60 30
+   div.under 20 110 80 30
+:
+3x 0f0*6 ccc*34
+2x ccc*40
+1x 0f0*6 ccc*34
+2x 0f0*6 f00*4 ccc*30
+1x ccc*2 f00*8 ccc*30
+1x ccc*40
+1x 0f0*6 ccc*34
+2x 0f0*2 f00*8 ccc*30
+1x ccc*2 f00*8 ccc*30
+1x ccc*40
+=== flex-item-z 4f8466a4
+# 400
+div.page 0 0 400 50
+ div.frame 0 0 400 50
+  div.a 0 0 40 50
+  div.b 20 0 40 50
+:
+5x f00*4 00f*2
+# 400 2x
+div.page 0 0 400 50
+ div.frame 0 0 400 50
+  div.a 0 0 40 50
+  div.b 20 0 40 50
+:
+5x f00*4 00f*2
+=== paint-order 800e17e4
+# 400
+div.page 0 0 400 50
+ div.a 0 0 400 30 | 0 5 40 20
+ div.b 0 10 400 30
+ div.c 0 10 30 20
+ div.d 0 20 400 30
+:
+1x -*4 f00*36
+1x 00f*3 000 0f0*36
+1x 00f*3 - ff0*36
+2x ff0*40
+# 400 2x
+div.page 0 0 400 50
+ div.a 0 0 400 30 | 0 5 40 20
+ div.b 0 10 400 30
+ div.c 0 10 30 20
+ div.d 0 20 400 30
+:
+1x -*4 f00*36
+1x 00f*3 000 0f0*36
+1x 00f*3 - ff0*36
+2x ff0*40
+=== auto-insets 5808fbcb
+# 400
+div.page 0 0 400 100
+ div.top 10 70 20 20
+ div.left 370 10 20 20
+ div.late 10 10 20 20
+ div.none 0 0 20 20
+# 400 2x
+div.page 0 0 400 100
+ div.top 10 70 20 20
+ div.left 370 10 20 20
+ div.late 10 10 20 20
+ div.none 0 0 20 20
+=== flex-item-layers 23d97e57
+# 400
+div.page 0 0 400 60
+ div.frame 0 0 60 30
+  div.a 0 0 30 30
+  div.b 0 0 60 30
+  div.c 0 0 45 30
+  div.d 0 0 50 30
+ div.block 0 40 400 20
+  div.a 0 40 30 20
+  div.b 0 40 60 20
+:
+6x f00*6 00f*6
+2x fff
+4x fc0003*6 00f*6
+# 400 2x
+div.page 0 0 400 60
+ div.frame 0 0 60 30
+  div.a 0 0 30 30
+  div.b 0 0 60 30
+  div.c 0 0 45 30
+  div.d 0 0 50 30
+ div.block 0 40 400 20
+  div.a 0 40 30 20
+  div.b 0 40 60 20
+:
+6x f00*6 00f*6
+2x fff
+4x fc0003*6 00f*6
+=== window-tall e71763b0
+# 400
+div.page 0 0 400 900
+ div.tall 0 0 400 900
+  div.foot 0 560 390 40
+  div.half 50 300 40 60
+  div.over 20 20 80 540
+  div.loose 370 510 30 30
+ div.still 0 900 20 20
+:
+2x cde*40
+49x cde*2 0c6*8 cde*30
+3x cde*2 0c6*8 cde*27 60c*3
+2x cde*2 0c6*8 cde*30
+4x 06c*39 cde
+30x cde*40
+# 400 2x
+div.page 0 0 400 900
+ div.tall 0 0 400 900
+  div.foot 0 560 390 40
+  div.half 50 300 40 60
+  div.over 20 20 80 540
+  div.loose 370 510 30 30
+ div.still 0 900 20 20
+:
+2x cde*40
+49x cde*2 0c6*8 cde*30
+3x cde*2 0c6*8 cde*27 60c*3
+2x cde*2 0c6*8 cde*30
+4x 06c*39 cde
+30x cde*40
+=== window-short ffc7dbe7
+# 400
+div.page 0 0 400 100
+ div.low 0 0 400 100
+ div.foot 0 550 400 40
+# 400 2x
+div.page 0 0 400 100
+ div.low 0 0 400 100
+ div.foot 0 550 400 40
+=== window-sticky ca652bc2
+# 400
+div.page 0 0 400 832
+ div.head 0 0 400 30
+ div.tall 0 30 400 700
+ div.held 0 730 400 20
+  div.inner 0 730 400 20
+ div.grid 0 750 400 30
+  div.side 0 750 100 30
+  div.inner 100 750 300 20
+ div.foot 0 560 400 40
+:
+3x 0c6*40
+53x cde*40
+4x 06c*40
+13x cde*40
+2x c60*40
+2x 60c*10 c60*30
+1x 60c*10
+# 400 2x
+div.page 0 0 400 832
+ div.head 0 0 400 30
+ div.tall 0 30 400 700
+ div.held 0 730 400 20
+  div.inner 0 730 400 20
+ div.grid 0 750 400 30
+  div.side 0 750 100 30
+  div.inner 100 750 300 20
+ div.foot 0 560 400 40
+:
+3x 0c6*40
+53x cde*40
+4x 06c*40
+13x cde*40
+2x c60*40
+2x 60c*10 c60*30
+1x 60c*10
+=== window-sticky-in-fixed 608af889
+# 400
+div.page 0 0 400 900
+ div.tall 0 0 400 900
+ div.pin 0 500 200 200
+  div.fill 0 500 200 150
+  div.foot 0 560 200 40
+# 400 2x
+div.page 0 0 400 900
+ div.tall 0 0 400 900
+ div.pin 0 500 200 200
+  div.fill 0 500 200 150
+  div.foot 0 560 200 40
+=== hidden-words-in-buttons be633939
+# 400
+div.page 0 0 200 1270.75
+ li 0 0 200 153.84
+  button 0 0 200 153.84
+   span.sr 100 76.92 1 1 | 100 76.92 40 20, 100 96.92 40 20
+ button 0 153.84 200 153.84 | 80 220.77 40 20
+  span.sr 80 220.77 1 1 | 80 220.77 40 20, 80 240.77 40 20
+ button 0 307.69 200 153.84 | 80 374.61 40 20
+  span.sr 120 374.61 1 1 | 120 374.61 40 20, 120 394.61 40 20
+ button 0 461.53 200 153.84
+  div.sr 1 538.45 1 1 | 1 538.45 40 20, 1 558.45 40 20
+ button 0 623.38 200 153.84
+ button 0 785.22 200 153.84
+  b 100 862.14 0 0
+ button 0 947.06 200 153.84
+  div 1 1023.98 198 0
+ button.r 0 1108.91 200 153.84
+  span.sr 199 1185.83 1 1 | 199 1185.83 40 20, 199 1205.83 40 20
+ div.m 0 1270.75 200 0
+  span.sr 100 1270.75 1 1 | 100 1275.75 40 20, 100 1305.75 40 20
+ div.r 0 1270.75 200 0
+  span.sr 200 1270.75 1 1 | 200 1275.75 40 20, 200 1305.75 40 20
+ div.r 0 1270.75 200 0
+  b 200 1270.75 0 0
+   span.sr 200 1270.75 1 1 | 200 1275.75 40 20, 200 1305.75 40 20
+# 400 2x
+div.page 0 0 200 1270.75
+ li 0 0 200 153.84
+  button 0 0 200 153.84
+   span.sr 100 76.92 1 1 | 100 76.92 40 20, 100 96.92 40 20
+ button 0 153.84 200 153.84 | 80 220.77 40 20
+  span.sr 80 220.77 1 1 | 80 220.77 40 20, 80 240.77 40 20
+ button 0 307.69 200 153.84 | 80 374.61 40 20
+  span.sr 120 374.61 1 1 | 120 374.61 40 20, 120 394.61 40 20
+ button 0 461.53 200 153.84
+  div.sr 1 538.45 1 1 | 1 538.45 40 20, 1 558.45 40 20
+ button 0 623.38 200 153.84
+ button 0 785.22 200 153.84
+  b 100 862.14 0 0
+ button 0 947.06 200 153.84
+  div 1 1023.98 198 0
+ button.r 0 1108.91 200 153.84
+  span.sr 199 1185.83 1 1 | 199 1185.83 40 20, 199 1205.83 40 20
+ div.m 0 1270.75 200 0
+  span.sr 100 1270.75 1 1 | 100 1275.75 40 20, 100 1305.75 40 20
+ div.r 0 1270.75 200 0
+  span.sr 200 1270.75 1 1 | 200 1275.75 40 20, 200 1305.75 40 20
+ div.r 0 1270.75 200 0
+  b 200 1270.75 0 0
+   span.sr 200 1270.75 1 1 | 200 1275.75 40 20, 200 1305.75 40 20

@@ -8,6 +8,7 @@ final _hostAndPort = RegExp(r'^[^/?#:@]+:\d+(?:[/?#]|$)');
 final _otherScheme = RegExp(r'^[a-z][a-z\d+.-]*:', caseSensitive: false);
 final _dottedHost = RegExp(r'^[^.]+(?:\.[^.]+)+\.?$');
 final _whitespace = RegExp(r'\s');
+final _httpsPort = RegExp(r'^[^/?#]*:0*443(?:[/?#]|$)');
 
 const duckDuckGoSearch = 'https://duckduckgo.com/?q=%s';
 
@@ -16,7 +17,7 @@ Uri? browserAddressOf(String input, {String search = duckDuckGoSearch}) {
   if (text.isEmpty) return null;
   if (_explicitAuthority.hasMatch(text)) {
     final uri = Uri.tryParse(text);
-    if (uri == null || !_isWeb(uri)) throw _refused();
+    if (uri == null || !browserIsWeb(uri)) throw _refused();
     return uri;
   }
   if (_whitespace.hasMatch(text)) return _search(text, search);
@@ -29,6 +30,53 @@ Uri? browserAddressOf(String input, {String search = duckDuckGoSearch}) {
   return _search(text, search);
 }
 
+bool browserGuessedScheme(String input, Uri url) {
+  final text = input.trim();
+  return url.isScheme('https') &&
+      !_explicitAuthority.hasMatch(text) &&
+      !_whitespace.hasMatch(text) &&
+      !_httpsPort.hasMatch(text) &&
+      Uri.tryParse('https://$text') == url;
+}
+
+String browserPlainHostOf(Uri url) {
+  final host = url.host.toLowerCase();
+  return host.endsWith('.') ? host.substring(0, host.length - 1) : host;
+}
+
+bool browserIsNearby(Uri url) {
+  final host = browserPlainHostOf(url);
+  if (host.endsWith('.local')) return host.length > '.local'.length;
+  final bytes = switch (_ipv4(host)) {
+    final address? => [address >> 24, (address >> 16) & 0xff],
+    null => _ipv6(host),
+  };
+  return switch (bytes) {
+    null => false,
+    [10, _] || [192, 168] || [169, 254] => true,
+    [172, final second] => second >= 16 && second <= 31,
+    [100, final second] => second >= 64 && second <= 127,
+    [_, _] => false,
+    [final first, final second, ...] =>
+      first & 0xfe == 0xfc || (first == 0xfe && second & 0xc0 == 0x80),
+    _ => false,
+  };
+}
+
+List<int>? _ipv6(String host) {
+  final address = InternetAddress.tryParse(host);
+  if (address == null || address.type != .IPv6) return null;
+  final bytes = address.rawAddress;
+  final mapped =
+      bytes.take(10).every((byte) => byte == 0) &&
+      bytes[10] == 0xff &&
+      bytes[11] == 0xff;
+  return mapped ? bytes.sublist(12, 14) : bytes;
+}
+
+bool browserNotSecure(Uri? url) =>
+    url != null && url.isScheme('http') && !browserIsLoopback(url);
+
 String browserHostOf(Uri url) => url.host.isEmpty
     ? url.toString()
     : url.authority.substring(url.authority.lastIndexOf('@') + 1);
@@ -37,10 +85,7 @@ int? loopbackPortOf(Uri? url) =>
     url != null && browserIsLoopback(url) ? url.port : null;
 
 bool browserIsLoopback(Uri uri) {
-  final named = uri.host.toLowerCase();
-  final host = named.endsWith('.')
-      ? named.substring(0, named.length - 1)
-      : named;
+  final host = browserPlainHostOf(uri);
   if (host == 'localhost' || host.endsWith('.localhost')) return true;
   final ipv4 = _ipv4(host);
   if (ipv4 != null) return ipv4 >> 24 == 127 || ipv4 == 0;
@@ -86,7 +131,7 @@ int? _ipv4Part(String part) {
   return int.tryParse(part);
 }
 
-bool _isWeb(Uri uri) =>
+bool browserIsWeb(Uri uri) =>
     (uri.scheme == 'http' || uri.scheme == 'https') && uri.host.isNotEmpty;
 
 bool isSearchTemplate(String template) {
@@ -95,7 +140,7 @@ bool isSearchTemplate(String template) {
   final second = Uri.tryParse(_filled(template, 'b'));
   return first != null &&
       second != null &&
-      _isWeb(first) &&
+      browserIsWeb(first) &&
       first.authority == second.authority;
 }
 

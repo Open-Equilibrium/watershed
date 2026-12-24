@@ -90,10 +90,18 @@ class const RowHandle({
   }
 }
 
+MenuRow moveToRow(VoidCallback onTap) => MenuRow(
+  key: const Key('move row'),
+  icon: LucideIcons.arrowRightLeft,
+  label: 'Move to…',
+  onTap: onTap,
+);
+
 class const TableRowMenu({
   super.key,
   required final void Function({bool aside}) onOpen,
   required final ValueChanged<bool> onInsert,
+  required final VoidCallback onMove,
   required final VoidCallback onDelete,
   required final VoidCallback onClose,
 }) extends StatelessWidget {
@@ -122,6 +130,7 @@ class const TableRowMenu({
           onTap: () => onInsert(false),
         ),
         const MenuDivider(),
+        moveToRow(onMove),
         MenuRow(
           icon: LucideIcons.trash,
           label: 'Delete row',
@@ -168,6 +177,7 @@ class RowHandles({
   required final int? Function(String row) indexOf,
   required final Future<String?> Function(int index) idAt,
   required final Future<void> Function(String? after) insert,
+  required final Future<void> Function(String row) move,
   required final Future<void> Function(String row) remove,
   required final void Function(String row, {bool aside}) open,
   required final void Function(String row) select,
@@ -280,10 +290,10 @@ class RowHandles({
     if (row != null) open(row, aside: aside);
   }
 
-  void deleteRow() {
+  void _take(Future<void> Function(String row) act) {
     final row = menuRow;
     closeMenu();
-    if (row != null) unawaited(remove(row));
+    if (row != null) unawaited(act(row));
   }
 
   Widget handleView(BuildContext context) {
@@ -329,7 +339,8 @@ class RowHandles({
           child: TableRowMenu(
             onOpen: openRow,
             onInsert: (above) => unawaited(insertNext(menuRow, above: above)),
-            onDelete: deleteRow,
+            onMove: () => _take(move),
+            onDelete: () => _take(remove),
             onClose: closeMenu,
           ),
         ),

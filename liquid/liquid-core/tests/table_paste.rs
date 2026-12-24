@@ -95,7 +95,7 @@ impl Sheet {
 
     fn written(&mut self, target: PasteTarget, text: &str) -> PasteReport {
         match self.paste(target, copied(text), None) {
-            Pasted::Written(report) => report,
+            Pasted::Written(report) => *report,
             asked => panic!("{asked:?}"),
         }
     }
@@ -117,7 +117,7 @@ impl Sheet {
     ) -> PasteReport {
         let (asked, _) = self.asked(target.clone(), text);
         match self.paste(target, copied(text), Some(Answers { asked, answers })) {
-            Pasted::Written(report) => report,
+            Pasted::Written(report) => *report,
             asked => panic!("{asked:?}"),
         }
     }

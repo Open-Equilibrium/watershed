@@ -11,9 +11,11 @@ use liquid_core::{
 };
 use serde_json::{Value, json};
 
+use super::app::held_app;
 use super::opening::Memory;
-use super::space::{all_of, query};
+use super::space::{all_of, mutation, query};
 use super::workspace::Folder;
+use crate::api::chart::{BridgeChartKind, BridgeChartSetup, BridgeChartValue};
 use crate::api::replica::LiquidWorkspace;
 use crate::api::workspace::{BridgeAgentGrant, BridgeGrantState, BridgeResourceKind};
 use crate::channel::{answer, link_liq, runs_on, stop_signal};
@@ -127,7 +129,7 @@ fn requests_clients_and_answers_over_their_cap_are_refused_naming_it() {
     refused(served.send(b"{}"), "busy", MAX_CLIENTS);
     drop(idle);
     let (near, far) = UnixStream::pair().unwrap();
-    answer(&near, &Ok(json!("x".repeat(MAX_RESPONSE_BYTES)))).unwrap();
+    answer(&mut &near, &Ok(json!("x".repeat(MAX_RESPONSE_BYTES)))).unwrap();
     refused(read(far), "too_large", MAX_RESPONSE_BYTES);
 }
 
@@ -170,6 +172,59 @@ fn a_thread_asks_once_and_acts_under_its_registered_profile_once_allowed() {
     let expires = Some(threads::now_ms() + 3_600_000);
     served.allow("early", OTHER_AGENTS, expires);
     assert_eq!(served.status("early").unwrap()["agent"], LIQUID_AI);
+}
+
+#[test]
+fn a_chart_is_read_over_the_channel_with_the_rights_of_the_thread() {
+    let _listing = listing();
+    let served = Served::new("chart");
+    let workspace = &served.workspace;
+    let area = workspace.make(mutation!(CreateArea, text = "Sprints"));
+    let area = area.area.unwrap();
+    let page = workspace.make(mutation!(CreatePage, area = &area, text = "Sprint 12"));
+    let page = page.page.unwrap();
+    let table = workspace.make(mutation!(CreateTable, area = &area, text = "Tickets"));
+    let table = table.block.unwrap();
+    workspace.row(&table);
+    let chart = workspace.make(mutation!(AddChartBlock, page = &page));
+    let chart = chart.block.unwrap();
+    let setup = BridgeChartSetup {
+        kind: BridgeChartKind::Line,
+        table: Some(table),
+        page: None,
+        block: None,
+        source: None,
+        group: None,
+        value: BridgeChartValue::Count,
+        field: None,
+        filters: Vec::new(),
+        unit: None,
+        from: None,
+        to: None,
+        over_time: true,
+        even: false,
+    };
+    let set = mutation!(SetChart, page = &page, block = &chart, chart = setup);
+    workspace.make(set);
+    let read = |thread: &str| {
+        let args = json!({"page": "Sprint 12", "chart": chart});
+        served.ask(thread, "chart read", args)
+    };
+    assert_eq!(read("thread-1").unwrap_err().code, "no_grant");
+    served.remember("thread-1", "scribe");
+    served.allow("thread-1", "scribe", None);
+    let answer = read("thread-1").unwrap();
+    assert_eq!(
+        (
+            &answer["source"],
+            &answer["over_time"],
+            &answer["points"][0]["value"]
+        ),
+        (&json!("Tickets"), &json!(true), &json!(1.0))
+    );
+    let unknown = json!({"page": "Sprint 12", "chart": "Burndown"});
+    let unknown = served.ask("thread-1", "chart read", unknown);
+    assert_eq!(unknown.unwrap_err().code, "not_found");
 }
 
 #[test]
@@ -291,6 +346,36 @@ fn a_grant_ends_and_is_announced_when_a_later_host_listing_lacks_its_thread() {
     assert!(served.status("kept").is_ok());
     assert!(heard() > before);
     assert_eq!(served.status("gone").unwrap_err().code, "no_grant");
+    threads::forget();
+}
+
+#[test]
+fn liquid_answers_while_a_check_runs_and_a_grant_decision_ends_it() {
+    let served = Served::new("checking");
+    let area = served
+        .workspace
+        .make(mutation!(CreateArea, text = "Private"));
+    let (app, held) = held_app(&served.workspace, &area.area.unwrap(), &served.folder.0);
+    let expires = Some(threads::now_ms() + 3_600_000);
+    served.remember("maker", "scribe");
+    served.allow("maker", "scribe", expires);
+    let check = json!({"thread": "maker", "command": "app check", "args": {"app": app}});
+    std::thread::scope(|scope| {
+        let check = &check;
+        let served = &served;
+        let checking = scope.spawn(move || served.send(check.to_string().as_bytes()));
+        held.started();
+        assert_eq!(served.status("maker").unwrap()["agent"], "scribe");
+        let second =
+            json!({"thread": "maker", "command": "app check", "args": {"app": app, "done": true}});
+        let second = served.send(second.to_string().as_bytes());
+        assert_eq!(second.error.unwrap().code, "busy");
+        served.allow("maker", "scribe", expires);
+        assert!(!checking.is_finished());
+        drop(held);
+        let ended = checking.join().unwrap().error.unwrap();
+        assert_eq!(ended.code, "no_check");
+    });
 }
 
 #[test]
@@ -307,12 +392,13 @@ fn closing_the_channel_ends_its_accept_thread_even_when_the_socket_path_is_gone(
     let mut served = Served::new("teardown");
     std::fs::remove_file(&served.path).unwrap();
     let inner = Arc::clone(&served.workspace.inner);
-    let tidying = {
+    let working = {
         let mut inner = crate::state::locked(&inner);
         inner.tidy = None;
+        inner.typing = None;
         std::mem::take(&mut inner.threads)
     };
-    for thread in tidying {
+    for thread in working {
         thread.join().unwrap();
     }
     served.workspace.channel = None;

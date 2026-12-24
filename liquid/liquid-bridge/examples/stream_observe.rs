@@ -46,6 +46,7 @@ fn main() {
             home: home.clone(),
             t3: PathBuf::from(std::env::var_os("META_HARNESS_T3").expect("META_HARNESS_T3")),
             relay: PathBuf::from("meta"),
+            liq: PathBuf::from("liq"),
             acp_agents: vec![AcpAgent {
                 id: "scripted".to_owned(),
                 command: PathBuf::from("/usr/bin/python3"),
@@ -73,6 +74,7 @@ fn main() {
                 permissions: Permissions::FullAccess,
                 message_id: None,
                 thread: None,
+                device_calls: false,
                 title: None,
                 set: Default::default(),
                 changes: Default::default(),

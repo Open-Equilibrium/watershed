@@ -294,7 +294,7 @@ impl<S: Store> Workspace<S> {
 
     fn fill_sources(&mut self, fill: &Fill, region: &Region) -> Result<Vec<Source>, Error> {
         let range = &fill.from;
-        let shown = self.shown_in(range, true)?;
+        let shown = self.range_shown(range, true)?;
         let rows = range.distinct();
         let sources = (0..range.width()).map(|at| {
             let field = |table: usize| -> Option<&Field> {

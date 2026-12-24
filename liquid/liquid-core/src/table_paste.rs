@@ -77,7 +77,7 @@ pub enum Pasted {
         columns: usize,
         fitting: usize,
     },
-    Written(PasteReport),
+    Written(Box<PasteReport>),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -188,6 +188,7 @@ pub(crate) fn new_field(name: String, found: FoundKind) -> Result<Field, Error> 
         link: found.table,
         prefix: String::new(),
         former: Vec::new(),
+        brought: Vec::new(),
         several: found.several,
         found: true,
     })
@@ -247,7 +248,7 @@ impl<S: Store> Workspace<S> {
                 applied => Some(applied?),
             };
         }
-        Ok(Pasted::Written(report))
+        Ok(Pasted::Written(Box::new(report)))
     }
 
     fn paste_plan(
@@ -273,7 +274,7 @@ impl<S: Store> Workspace<S> {
         if rows.is_empty() || rows[0].is_empty() {
             return Err(Error::NoChange);
         }
-        let shown = self.shown_in(range, false)?;
+        let shown = self.range_shown(range, false)?;
         let grows = target.grows && range.tables.len() == 1;
         let first = &shown[0].database;
         let shown_fields = |at: usize| -> Vec<Option<&Field>> {
@@ -444,7 +445,7 @@ impl<S: Store> Workspace<S> {
             ..
         } = plan;
         let range = &target.range;
-        let shown = self.shown_in(range, false)?;
+        let shown = self.range_shown(range, false)?;
         let mut changes: Vec<TableChange> = range
             .tables
             .iter()

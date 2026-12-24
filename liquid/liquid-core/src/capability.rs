@@ -1,6 +1,7 @@
 use automerge::{AutoCommit, ROOT, ReadDoc};
 use serde::{Deserialize, Serialize};
 
+use crate::assign::known;
 use crate::capability_folder::{
     CapabilityFolder, CliEntry, FolderKind, clis, folder_in, folders, skipped_version,
 };
@@ -383,6 +384,16 @@ impl<S: Store> Workspace<S> {
         Ok(doc.text(&text)?)
     }
 
+    pub(crate) fn is_capability(&mut self, item: &CapabilityRef) -> Result<bool, Error> {
+        let area = self.capabilities_area()?.ok_or(Error::NotFound)?;
+        let doc = self.doc(&Document::Area(area))?;
+        let map = match item {
+            CapabilityRef::Page(_) => PAGES,
+            CapabilityRef::Code(_) => CODES,
+        };
+        Ok(model::live(doc, map, item.as_str()).is_some())
+    }
+
     pub(crate) fn capability_label(
         &mut self,
         item: &CapabilityRef,
@@ -431,7 +442,7 @@ impl<S: Store> Workspace<S> {
             | Mutation::DeletePage { page }
             | Mutation::MovePage { page, .. }
             | Mutation::DuplicatePage { page, .. }
-            | Mutation::ProtectPage { page, .. } => self.area_of(page).ok() == Some(fixed),
+            | Mutation::ProtectPage { page, .. } => known(self.area_of(page))? == Some(fixed),
             _ => false,
         };
         if refused {

@@ -14,16 +14,15 @@ import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 
 import 'core_library.dart';
+import 'focus_kit.dart';
 
 const canManage = '00000000000000000000000000000001';
 const canEdit = '00000000000000000000000000000002';
 const canView = '00000000000000000000000000000003';
 
 const _appUi = """
-import { Text } from "liquid:app";
-
 export default function View() {
-  return <Text>Ready</Text>;
+  return <p>Ready</p>;
 }
 """;
 
@@ -90,6 +89,8 @@ class CoreWorkspace() implements CoreCalls {
 
   bool _over = false;
 
+  void Function()? forgets;
+
   void dispose() {
     _over = true;
     if (!bridge.isDisposed) bridge.dispose();
@@ -150,11 +151,41 @@ class CoreWorkspace() implements CoreCalls {
     String thread = 'thread-1',
     String host = 'desk',
     String? profile,
+    String? over,
   }) => CoreLibrary.instance.ask(bridge, {
     'host': host,
     'profile': ?profile,
+    'over': ?over,
     'agent': {'thread': thread, 'command': command, 'args': args},
   });
+
+  bool link(
+    String host, {
+    String? liq = '/usr/local/bin/liq',
+    String name = 'Build server',
+    String? over,
+  }) => CoreLibrary.instance.ask(bridge, {
+    'links': {
+      'host': host,
+      'over': over ?? 'link of $host',
+      'name': name,
+      'liq': ?liq,
+    },
+  }) as bool;
+
+  void unlink(String host) => unlinkOver('link of $host');
+
+  void unlinkOver(String link) =>
+      CoreLibrary.instance.ask(bridge, {'unlinks': link});
+
+  void isHere(String host) => CoreLibrary.instance.ask(bridge, {'local': host});
+
+  void onHost(String host) => CoreLibrary.instance.ask(bridge, {'here': host});
+
+  void showWithoutTable(String page, String view) =>
+      CoreLibrary.instance.ask(bridge, {
+        'without_table': [page, view],
+      });
 
   String? remembered(String key) =>
       now((bridge) => bridge.remembered(key: key));
@@ -164,15 +195,25 @@ class CoreWorkspace() implements CoreCalls {
     String? area,
     String? page,
     String? block,
+    String? row,
   }) => now(
     (bridge) => bridge.query(
-      query: query(kind, area: area, page: page, block: block),
+      query: query(kind, area: area, page: page, block: block, row: row),
     ),
   );
 
   List<BridgeArea> get areas => ask(.areas).areas;
 
   List<BridgeTable> get tables => ask(.tables).tables;
+
+  Future<void> shows(WidgetTester tester, Finder shown) async {
+    await answer(tester, 'What the App shows', () {
+      CoreLibrary.instance.deliver();
+      return shown.evaluate().isNotEmpty;
+    });
+    await tester.pumpAndSettle();
+    expect(shown, findsWidgets);
+  }
 
   List<BridgeAppEntry> get apps => ask(.apps).apps;
 
@@ -245,6 +286,8 @@ class CoreWorkspace() implements CoreCalls {
   final unknown = <String, String?>{};
   final otherIds = <String, BridgeCell>{};
   bool closedTables = false;
+
+  String? unsaved;
   @override
   Completer<void>? uploadGate;
   String? refuse;
@@ -280,8 +323,15 @@ class CoreWorkspace() implements CoreCalls {
     _ when _over => Completer<T>().future,
     'LiquidWorkspace_apply' => _apply(args['mutation'], run),
     'LiquidWorkspace_query' => _query(args['query'], run),
+    'LiquidWorkspace_unlink_forgotten_hosts' => _unlinksNone(),
     _ => _call(name.replaceFirst('LiquidWorkspace_', ''), args, run),
   };
+
+  Future<T> _unlinksNone<T>() async {
+    calls.add((name: 'unlink_forgotten_hosts', args: const {}));
+    forgets?.call();
+    return null as T;
+  }
 
   Future<T> _call<T>(
     String name,
@@ -356,9 +406,21 @@ class CoreWorkspace() implements CoreCalls {
         BridgeJoinedTables(tables: tables, columns: columns, incomplete: true),
       ) as T;
     }
+    if (answer case BridgeAnswer(:final text, :final icon)
+        when query.kind == .workspace && unsaved != null) {
+      final why = unsaved;
+      unsaved = null;
+      return _Unsaved(text, icon, why) as T;
+    }
     return answer;
   }
 }
+
+class _Unsaved(
+  @override final String? text,
+  @override final String? icon,
+  @override final String? unsaved,
+) extends Fake implements BridgeAnswer;
 
 class _Joined(@override final BridgeJoinedTables joined)
     extends Fake

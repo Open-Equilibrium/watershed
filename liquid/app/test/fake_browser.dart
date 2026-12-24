@@ -15,6 +15,7 @@ class FakeBrowserEngine(
 ]) implements BrowserEngine {
   final loads = <Uri>[];
   final byPerson = <bool>[];
+  final guesses = <bool>[];
   BrowserReach reach;
   int? _port;
   var commits = true;
@@ -61,7 +62,12 @@ class FakeBrowserEngine(
   Future<void> limit(BrowserReach reach) async => this.reach = reach;
 
   @override
-  Future<void> load(Uri url, {required bool person}) async {
+  Future<void> load(
+    Uri url, {
+    required bool person,
+    bool guessed = false,
+  }) async {
+    guesses.add(guessed);
     loads.add(_shown = url);
     byPerson.add(person);
     if (person || reach == null) _port = loopbackPortOf(url);

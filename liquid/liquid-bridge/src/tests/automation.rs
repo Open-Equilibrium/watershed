@@ -68,6 +68,7 @@ fn an_automation_saved_as_read_keeps_its_linked_rows() {
             page: false,
             shown_id: None,
             table: None,
+            moved: None,
         }],
         ..cell(BridgeCellKind::Links)
     };
@@ -207,7 +208,7 @@ fn an_automation_keeps_its_setup_and_reports_its_runs() {
     assert_eq!(press(&flag).unwrap().len(), 1);
     assert!(press(&amount).is_err());
     assert_eq!(space.test(automation.clone()).unwrap().failure, None);
-    let version = space.versions(space.page.clone()).unwrap().remove(0).after;
+    let version = space.versions(&space.page).remove(0).after;
     let preview = space.preview(space.page.clone(), version).unwrap();
     let read_only = "a version is read-only";
     let refused = preview.press(table.clone(), row.clone(), flag.clone());
@@ -403,7 +404,7 @@ fn an_automation_problem_names_the_lost_table_template_or_option() {
     assert_eq!(option.option.as_deref(), Some("Done"));
 }
 
-fn new_thread(space: &Space) -> BridgeAssign {
+pub(super) fn new_thread(space: &Space) -> BridgeAssign {
     BridgeAssign {
         host: "studio".into(),
         host_name: "studio".into(),
@@ -460,11 +461,10 @@ fn a_row_is_assigned_once_the_host_took_it() {
         .unwrap();
     assert_eq!(starts.lock().unwrap().len(), before + 1);
     let start = space.starts().unwrap().remove(0);
-    assert_eq!(
-        (&start.row, &start.thread, &start.refused),
-        (&row, &None, &None)
-    );
-    let order = space.start_order(start.id.clone()).unwrap().unwrap();
+    assert_eq!(start.row.as_ref().unwrap().row, row);
+    assert_eq!((&start.thread, &start.refused), (&None, &None));
+    assert_eq!(space.accept_mention(start.id.clone()), Ok(false));
+    let order = space.start_order(start.id.clone(), None).unwrap().unwrap();
     assert_eq!((order.stale, order.previous), (None, None));
     assert!(order.message.ends_with("Task\nFix the ticket"));
     space
@@ -484,19 +484,22 @@ fn a_row_is_assigned_once_the_host_took_it() {
         (BridgeStartState::Ready, None)
     );
     let id = || start.id.clone();
-    assert_eq!(space.send_start(id(), "thread-6".into()), Ok(true));
-    assert_eq!(space.send_start(id(), "thread-7".into()), Ok(false));
+    assert_eq!(space.send_start(id(), "thread-6".into(), None), Ok(true));
+    assert_eq!(space.send_start(id(), "thread-7".into(), None), Ok(false));
     assert_eq!(space.unsend_start(id(), "thread-6".into()), Ok(true));
-    assert_eq!(space.send_start(id(), "thread-7".into()), Ok(true));
-    let ran = space.accept_start(start.id.clone()).unwrap().unwrap();
+    assert_eq!(space.send_start(id(), "thread-7".into(), None), Ok(true));
+    let ran = space.accept_start(start.id.clone(), None).unwrap().unwrap();
     assert_eq!((ran.failure, ran.action.is_some()), (None, true));
     assert!(space.starts().unwrap().is_empty());
     let found = space.row_of_thread("studio".into(), "thread-7".into());
     assert_eq!(found.unwrap().unwrap().row, row);
     let last = space.find(query!(Automations)).automations.remove(0).last;
     assert_eq!(last.unwrap().assigned, 1);
-    assert_eq!(space.accept_start(start.id.clone()), Ok(None));
-    assert_eq!(space.send_start(start.id, "thread-8".into()), Ok(false));
+    assert_eq!(space.accept_start(start.id.clone(), None), Ok(None));
+    assert_eq!(
+        space.send_start(start.id, "thread-8".into(), None),
+        Ok(false)
+    );
 }
 
 #[test]

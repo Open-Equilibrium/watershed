@@ -148,7 +148,11 @@ impl<S: Store> Workspace<S> {
         }
     }
 
-    fn page_of_row(&mut self, call: &Call, given: &str) -> Result<Option<PageId>, Failure> {
+    pub(crate) fn page_of_row(
+        &mut self,
+        call: &Call,
+        given: &str,
+    ) -> Result<Option<PageId>, Failure> {
         let mut named = Vec::new();
         if let Some(row) = RowId::parse(given) {
             let tables = self.readable_tables(call)?.into_iter();
@@ -165,7 +169,11 @@ impl<S: Store> Workspace<S> {
             let place = self.visiting(Document::Table(table.clone()), |w| {
                 w.place_of_row(&table, &row)
             })?;
-            found.extend(place.map(|place| (place.page, given.to_owned())));
+            if let Some(place) = place
+                && self.may_read(call, &Scope::Table(place.table))?
+            {
+                found.push((place.page, given.to_owned()));
+            }
         }
         if found.is_empty() {
             return Ok(None);
@@ -175,6 +183,7 @@ impl<S: Store> Workspace<S> {
 
     pub(crate) fn page_read(&mut self, call: &Call) -> Answer {
         let page = self.any_page_id(call, call.required("page")?)?;
+        let charts = self.charts_listed(&page)?;
         let export = self.export_markdown_as(call.permission, &page, false)?;
         let left_out: Vec<Value> = export
             .left_out
@@ -182,7 +191,12 @@ impl<S: Store> Workspace<S> {
             .map(|left| json!({"kind": left.kind.name(), "name": left.name}))
             .collect();
         let markdown = export.files.first().map_or("", |file| file.text.as_str());
-        Ok(json!({"page": page.to_string(), "markdown": markdown, "left_out": left_out}))
+        Ok(json!({
+            "page": page.to_string(),
+            "markdown": markdown,
+            "left_out": left_out,
+            "charts": charts,
+        }))
     }
 
     pub(crate) fn page_new(&mut self, call: &mut Call) -> Answer {
@@ -219,7 +233,7 @@ impl<S: Store> Workspace<S> {
     fn usable_templates(&mut self, call: &Call) -> Result<Vec<TemplateEntry>, Failure> {
         let mut usable = Vec::new();
         for entry in self.templates()?.into_iter().filter(|entry| !entry.removed) {
-            let copying = self.copies_of(&entry.id)?;
+            let copying = self.copies_of(&entry.id, None, false)?;
             match self.check_copied(call.permission, copying) {
                 Ok(_) => usable.push(entry),
                 Err(Error::Denied { .. }) => {}
@@ -247,6 +261,7 @@ impl<S: Store> Workspace<S> {
                 "about": makes.about,
                 "area": entry.area.map(|area| area.to_string()),
                 "tables": tables.collect::<Vec<_>>(),
+                "templates": makes.templates,
                 "shares": makes.shared,
                 "automations": automations.collect::<Vec<_>>(),
             }));

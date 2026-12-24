@@ -1,9 +1,9 @@
 use super::space::{Space, cell, mutation, number, query, written};
 use crate::api::calculation::BridgeValueKind;
 use crate::api::database::{
-    BridgeCell, BridgeCellKind, BridgeFieldKind, BridgeFieldTotal, BridgeFilter, BridgeGroupLimit,
-    BridgeGroupUnit, BridgeLayout, BridgeLinkedRow, BridgeMatch, BridgeNumberFormat,
-    BridgeNumberStyle, BridgeSort, BridgeTab, BridgeTotal,
+    BridgeCell, BridgeCellKind, BridgeEmptyGroups, BridgeFieldKind, BridgeFieldTotal, BridgeFilter,
+    BridgeGroupLimit, BridgeGroupUnit, BridgeHiddenGroup, BridgeLayout, BridgeLinkedRow,
+    BridgeMatch, BridgeNumberFormat, BridgeNumberStyle, BridgeSort, BridgeTab, BridgeTotal,
 };
 use crate::api::media::BridgeMedia;
 use crate::api::workspace::{BridgeQuery, BridgeResourceKind, BridgeView};
@@ -12,7 +12,7 @@ fn text(value: &str) -> BridgeCell {
     written(BridgeCellKind::Text, value)
 }
 
-fn first_field(space: &Space, table: &str) -> String {
+pub(super) fn first_field(space: &Space, table: &str) -> String {
     let database = space.find(query!(Database, block = table)).database;
     database.unwrap().fields[0].id.clone()
 }
@@ -98,6 +98,7 @@ fn every_kind_of_cell_comes_back_as_it_was_set() {
             page: false,
             shown_id: None,
             table: None,
+            moved: None,
         }],
         ..cell(BridgeCellKind::Links)
     };
@@ -232,11 +233,11 @@ fn a_cell_that_links_removed_or_foreign_rows_still_changes() {
     }
     link(&changed, &lisbon, true);
     assert_eq!(links(&changed), [&*lisbon, &*porto]);
-    assert!(space.undo().unwrap());
+    assert!(space.undo().unwrap().is_some());
     space.make(mutation!(RemoveRow, block = &trips, row = &lisbon));
     link(&changed, &porto, false);
     assert!(links(&changed).is_empty());
-    assert!(space.undo().unwrap() && space.undo().unwrap());
+    assert!(space.undo().unwrap().is_some() && space.undo().unwrap().is_some());
     assert_eq!(links(&changed), [&*lisbon, &*porto]);
 
     let removed = space.make(mutation!(RemoveRow, block = &trips, row = &lisbon));
@@ -528,6 +529,13 @@ fn a_view_s_tabs_keep_their_layout_groups_filters_and_totals() {
             cell = folded[0].clone(),
             limit = 3
         ),
+        mutation!(SetTabEmptyGroups, field = &paid, on = true),
+        mutation!(
+            SetTabHidden,
+            field = &paid,
+            cell = folded[0].clone(),
+            on = true
+        ),
         mutation!(MoveTab),
     ] {
         space.make(crate::api::workspace::BridgeMutation {
@@ -544,16 +552,25 @@ fn a_view_s_tabs_keep_their_layout_groups_filters_and_totals() {
         value: folded[0].clone(),
         rows: 3,
     }];
+    let hidden = vec![BridgeHiddenGroup {
+        field: paid.clone(),
+        value: folded[0].clone(),
+    }];
     let expected = BridgeTab {
         id: tab.clone(),
         name: "Open".into(),
         layout: BridgeLayout::Board,
-        group: Some(paid),
+        group: Some(paid.clone()),
         group_unit: tabs[0].group_unit,
         cards: Some(vec![due.clone()]),
         sub_group: Some(due.clone()),
         sub_folded: vec![day],
         limits,
+        empty_groups: vec![BridgeEmptyGroups {
+            field: paid.clone(),
+            shown: true,
+        }],
+        hidden,
         date: Some(due),
         week: true,
         sorts,

@@ -1,4 +1,5 @@
 use std::collections::{HashMap, HashSet, VecDeque};
+use std::sync::Arc;
 
 use liquid_core::{AppCall, BlockId, Changed, PageId, read_set_touched};
 use serde_json::Value;
@@ -16,7 +17,7 @@ type Outcome = Result<String, String>;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum ViewOutcome {
-    Tree(String),
+    Tree(Arc<Value>),
     Refused(String),
     Crashed(String),
 }
@@ -63,6 +64,10 @@ impl<T: Clone + PartialEq> Latest<T> {
     pub(crate) fn offer(&mut self, outcome: T) -> bool {
         self.pending = (self.sent_value.as_ref() != Some(&outcome)).then_some(outcome);
         self.flush()
+    }
+
+    pub(crate) fn waiting(&mut self) -> Option<T> {
+        self.pending.take()
     }
 
     pub(crate) fn confirm(&mut self, applied: u64) -> bool {
@@ -149,17 +154,19 @@ impl Subscriptions {
         if self.is_open(subscription) {
             return Err(format!("subscription {subscription} is already open"));
         }
-        let seq = self.seqs.get(&resource).copied().unwrap_or_default();
-        let current = BridgeChange {
-            resource: resource.clone(),
-            seq,
-        };
-        if deliver(current) {
+        if deliver(self.standing(resource.clone())) {
             self.open.insert(subscription, (resource, deliver));
         } else {
             self.ended.insert(subscription);
         }
         Ok(())
+    }
+
+    pub(crate) fn standing(&self, resource: BridgeResource) -> BridgeChange {
+        BridgeChange {
+            seq: self.seqs.get(&resource).copied().unwrap_or_default(),
+            resource,
+        }
     }
 
     pub(crate) fn close(&mut self, subscription: i64) -> Option<BridgeResource> {

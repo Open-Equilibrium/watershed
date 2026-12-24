@@ -1118,6 +1118,12 @@ class const ThreadRightPanel({
           },
           onReveal: (path) => unawaited(Process.run('open', ['-R', path])),
           onFloat: () => panels._floatBrowser(page),
+          onAskAgain: (host) => panels.chatSettings.changeBrowserProfiles(
+            (profiles) => profiles.withoutPlain(
+              panels._browsers.pageOf(page).profile,
+              host,
+            ),
+          ),
           onMoveToServer:
               session == null || panels._browsers.pageOf(page).incognito
               ? null

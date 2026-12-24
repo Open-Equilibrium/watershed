@@ -1,16 +1,34 @@
 use std::collections::BTreeMap;
 
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD;
+use liquid_app_runtime::is_asset;
 use liquid_channel::Failure;
 use serde_json::{Value, json};
 
-use crate::app_check::AppCheck;
+use crate::app_checks::CheckRun;
+use crate::app_copy::CopySource;
+use crate::app_render::AppRender;
 use crate::cli::{Answer, Call, answer, missing, pick, usage};
 use crate::role::Scope;
 use crate::store::Store;
 use crate::workspace::Workspace;
-use crate::{Actor, AppCall, AppEntry, Created, Mutation, Origin, agent_grant};
+use crate::{
+    Actor, AppAsset, AppBlock, AppCall, AppEntry, AppFiles, BlockId, Changed, Created, Mutation,
+    Origin, PageId, agent_grant,
+};
 
 const ENTRY: &str = "app.ts";
+
+fn assets(files: &AppFiles) -> Value {
+    let listed = files.assets.iter().map(|(path, asset)| {
+        let dots = asset.dots().map(|(width, height)| json!([width, height]));
+        let told = json!({"id": asset.attachment, "size": asset.size, "dots": dots});
+        (path.clone(), told)
+    });
+    Value::Object(listed.collect())
+}
+
 const UI: &str = "ui.tsx";
 
 const STARTER_APP: &str = r#"import { action, app, query, table, text } from "liquid:app";
@@ -30,16 +48,16 @@ export default app({
 });
 "#;
 
-const STARTER_UI: &str = r#"import { Button, Stack, Table, useAction, useQuery } from "liquid:app";
+const STARTER_UI: &str = r#"import { useAction, useQuery } from "liquid:app";
 
 export default function Items() {
   const names = useQuery("names") ?? [];
   const add = useAction("add");
   return (
-    <Stack>
-      <Button label="Add item" onPress={() => add({ name: "New item" })} />
-      <Table columns={["Name"]} rows={names.map((name) => [name])} />
-    </Stack>
+    <main>
+      <button onClick={() => add({ name: "New item" })}>Add item</button>
+      <ul>{names.map((name, index) => <li key={index}>{name}</li>)}</ul>
+    </main>
   );
 }
 "#;
@@ -49,13 +67,6 @@ fn thread_of(actor: &Actor) -> Result<String, Failure> {
         Actor::Agent { host, thread, .. } => Ok(agent_grant::key(host, thread)),
         _ => Err(Failure::new("not_allowed", "Liquid does not allow that.")),
     }
-}
-
-fn no_check() -> Failure {
-    Failure::new(
-        "no_check",
-        "Run app check first; a draft edit or a grant decision ends a check.",
-    )
 }
 
 macro_rules! draft_command {
@@ -133,7 +144,10 @@ impl<S: Store> Workspace<S> {
             if !self.app_readable(call.permission, &app.id)? {
                 continue;
             }
-            self.app_on(&app.page, &app.id)?;
+            match self.app_on(&app.page, &app.id) {
+                Err(crate::Error::NotFound) => continue,
+                shown => shown?,
+            }
             let state = match self.app_draft(&app.id)? {
                 None => "none",
                 Some(draft) if draft.check.is_some() => "checked",
@@ -161,6 +175,9 @@ impl<S: Store> Workspace<S> {
             name,
         } = self.app_pick(call)?;
         let app = self.app(&page, &block)?;
+        if let Some(path) = call.text("save")? {
+            return self.asset_part(call, &block, &app, path);
+        }
         let summary = self.summarize_app(&block, &app)?;
         let versions: Vec<Value> = summary
             .versions
@@ -189,7 +206,8 @@ impl<S: Store> Workspace<S> {
                     }));
                 }
                 Some(json!({
-                    "files": draft.files,
+                    "files": draft.files.texts,
+                    "assets": assets(&draft.files),
                     "summary": draft.summary,
                     "check": draft.check,
                     "author": draft.author,
@@ -204,11 +222,70 @@ impl<S: Store> Workspace<S> {
             "page": page.to_string(),
             "name": name,
             "ref": crate::workspace_markdown::block_link(&page, &block),
-            "files": app.files,
+            "files": app.files.texts,
+            "assets": assets(&app.files),
             "declaration": summary.declaration,
             "versions": versions,
             "draft": draft,
         }))
+    }
+
+    fn asset_part(&mut self, call: &Call, block: &BlockId, app: &AppBlock, path: &str) -> Answer {
+        let draft = self.app_draft(block)?;
+        let files = draft.as_ref().map_or(&app.files, |draft| &draft.files);
+        let asset = files.assets.get(path);
+        let asset = asset.ok_or_else(|| missing("picture or font in that App"))?;
+        let index = call.args.get("part").and_then(Value::as_u64).unwrap_or(0);
+        let part = self.attachment_part(&asset.attachment, index)?;
+        let part = part.ok_or_else(|| missing("part of that file"))?;
+        Ok(json!({"id": asset.attachment, "size": asset.size, "bytes": STANDARD.encode(part)}))
+    }
+
+    pub fn asset_target(&mut self, actor: &Actor, args: &Value) -> Result<String, Failure> {
+        let call = Call {
+            permission: &self.authority(actor)?,
+            actor,
+            args,
+            changed: &mut Vec::new(),
+        };
+        let app = self.app_pick(&call)?.id;
+        self.draft_gate(call.permission, &app)?;
+        let path = call.required("path")?;
+        if !is_asset(path) {
+            return Err(usage("Only a picture or font is sent as a file."));
+        }
+        Ok(path.to_owned())
+    }
+
+    pub fn write_asset(
+        &mut self,
+        actor: &Actor,
+        args: &Value,
+        asset: AppAsset,
+    ) -> Result<(Value, Vec<Changed>), Failure> {
+        let mut changed = Vec::new();
+        let attachment = asset.attachment.clone();
+        let written = self.authority(actor).map_err(Failure::from);
+        let written = written.and_then(|permission| {
+            let call = &mut Call {
+                permission: &permission,
+                actor,
+                args,
+                changed: &mut changed,
+            };
+            let AppEntry { page, id, .. } = self.app_pick(call)?;
+            let mutation = Mutation::SetAppDraftAsset {
+                page,
+                block: id,
+                path: call.required("path")?.to_owned(),
+                asset,
+            };
+            Ok(answer(&self.write_as(call, mutation)?))
+        });
+        if written.is_err() {
+            self.forget_unused(vec![attachment])?;
+        }
+        Ok((written?, changed))
     }
 
     draft_command!(app_draft_write, SetAppDraftFile, path, text);
@@ -233,49 +310,33 @@ impl<S: Store> Workspace<S> {
         Ok(answer(&applied))
     }
 
-    pub(crate) fn app_check(&mut self, call: &mut Call) -> Answer {
-        let thread = thread_of(call.actor)?;
-        let AppEntry {
-            page, id: block, ..
-        } = self.app_pick(call)?;
-        if call.is_set("done")? {
-            let (actions, presses) = self
-                .checks
-                .get(&(thread.clone(), block.clone()))
-                .ok_or_else(no_check)?
-                .passed()
-                .map_err(|errors| Failure::new("check_failed", errors.join("\n")))?;
-            let summary =
-                format!("built, {actions} actions and {presses} clicks passed on test data");
-            self.write_as(
-                call,
-                Mutation::SetAppDraftCheck {
-                    page,
-                    block,
-                    summary: summary.clone(),
-                },
-            )?;
-            return Ok(json!({"check": summary}));
-        }
-        let app = self.app(&page, &block)?;
-        let (files, bindings) = match self.app_draft(&block)? {
-            Some(draft) => (draft.files, draft.bindings),
-            None => (app.files, app.connections),
+    pub fn start_check(
+        &mut self,
+        actor: &Actor,
+        command: &str,
+        args: &Value,
+    ) -> Result<Option<CheckRun>, Failure> {
+        let call = Call {
+            permission: &self.authority(actor)?,
+            actor,
+            args,
+            changed: &mut Vec::new(),
         };
-        let session = AppCheck::open(
-            self,
-            page,
-            block.clone(),
-            Self::app_call(call),
-            (&files, &bindings),
-            &app.entry,
-        )?;
-        let report = session.report();
-        self.admit_check((thread, block), session);
-        Ok(report)
+        match command {
+            "app check" if !call.is_set("done")? => self.opening(&call).map(Some),
+            "app press" => self.pressing(&call).map(Some),
+            _ => Ok(None),
+        }
     }
 
-    pub(crate) fn app_press(&mut self, call: &Call) -> Answer {
+    fn opening(&mut self, call: &Call) -> Result<CheckRun, Failure> {
+        let thread = thread_of(call.actor)?;
+        let AppEntry { page, id, .. } = self.app_pick(call)?;
+        let copy = self.app_copy(call, page, id.clone())?;
+        Ok(self.begin_check((thread, id), copy))
+    }
+
+    fn pressing(&mut self, call: &Call) -> Result<CheckRun, Failure> {
         let thread = thread_of(call.actor)?;
         let block = self.app_pick(call)?.id;
         let element = call.required("element")?;
@@ -284,9 +345,69 @@ impl<S: Store> Workspace<S> {
             .parse()
             .map_err(|_| usage("An element is #id, as app check lists it."))?;
         let value = call.text("value")?.map(str::to_owned);
-        let session = self.checks.get_mut(&(thread, block)).ok_or_else(no_check)?;
-        session.press(handler, value)?;
-        Ok(session.report())
+        self.begin_press((thread, block), handler, value)
+    }
+
+    pub(crate) fn app_check(&mut self, call: &mut Call) -> Answer {
+        if !call.is_set("done")? {
+            let run = self.opening(call)?;
+            return self.end_check(run.run());
+        }
+        let thread = thread_of(call.actor)?;
+        let AppEntry {
+            page, id: block, ..
+        } = self.app_pick(call)?;
+        let session = self.checks.ready(&(thread, block.clone()))?;
+        let (actions, presses) = session
+            .passed()
+            .map_err(|errors| Failure::new("check_failed", errors.join("\n")))?;
+        let summary = format!("built, {actions} actions and {presses} clicks passed on test data");
+        self.write_as(
+            call,
+            Mutation::SetAppDraftCheck {
+                page,
+                block,
+                summary: summary.clone(),
+            },
+        )?;
+        Ok(json!({"check": summary}))
+    }
+
+    fn app_copy(
+        &mut self,
+        call: &Call,
+        page: PageId,
+        block: BlockId,
+    ) -> Result<CopySource, Failure> {
+        let app = self.app(&page, &block)?;
+        let (files, bindings) = match self.app_draft(&block)? {
+            Some(draft) => (draft.files, draft.bindings),
+            None => (app.files, app.connections),
+        };
+        let documents = self.check_fork(&page, &block, &app.entry, &files, &bindings)?;
+        Ok(CopySource {
+            documents,
+            runtime: self.app_runtime()?,
+            page,
+            block,
+            call: Self::app_call(call),
+        })
+    }
+
+    pub fn app_render(&mut self, actor: &Actor, app: &str) -> Result<AppRender, Failure> {
+        let call = Call {
+            permission: &self.authority(actor)?,
+            actor,
+            args: &json!({ "app": app }),
+            changed: &mut Vec::new(),
+        };
+        let AppEntry { page, id, .. } = self.app_pick(&call)?;
+        Ok(AppRender::new(self.app_copy(&call, page, id)?))
+    }
+
+    pub(crate) fn app_press(&mut self, call: &Call) -> Answer {
+        let run = self.pressing(call)?;
+        self.end_check(run.run())
     }
 
     pub(crate) fn app_run(&mut self, call: &mut Call) -> Answer {

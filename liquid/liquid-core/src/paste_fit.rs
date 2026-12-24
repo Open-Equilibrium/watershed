@@ -5,7 +5,8 @@ use crate::table_range::{OwnColumn, file_fits, writable};
 use crate::typed_text::Order;
 use crate::{
     BlockId, Cell, Error, Field, FieldId, FieldKind, FoundKind, Given, MAX_OPTIONS, Misfit,
-    NewOption, NumberStyle, OptionId, Region, RowId, RowNames, Workspace, database, values,
+    NewOption, NumberStyle, OptionId, Permission, Region, RowId, RowNames, Workspace, database,
+    values,
 };
 
 pub(crate) struct Column {
@@ -163,7 +164,10 @@ impl<S: Store> Workspace<S> {
             title: title.map(|title| title.id.clone()),
             ..Names::default()
         };
-        let mut listed: Vec<_> = self.row_names(table, None)?.into_iter().collect();
+        let mut listed: Vec<_> = self
+            .row_names(&Permission::Owner, table, None)?
+            .into_iter()
+            .collect();
         listed.sort_by(|(one, _), (other, _)| one.cmp(other));
         for (row, linked) in listed {
             let name = linked.name.trim();
