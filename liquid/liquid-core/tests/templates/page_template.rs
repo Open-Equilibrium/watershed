@@ -9,7 +9,7 @@ pub(super) struct Customers {
     pub(super) table: BlockId,
     pub(super) row: RowId,
     pub(super) template: PageId,
-    agenda: BlockId,
+    pub(super) agenda: BlockId,
 }
 
 pub(super) fn sets(table: &BlockId, template: Option<&PageId>) -> Mutation {
