@@ -10,10 +10,12 @@ export function compareOrder({ code, tags }) {
   let seed = 7;
   const pick = list => list[(seed = (seed * 48271) % 2147483647) % list.length];
   const word = list => Array.from({ length: 1 + (seed >> 5) % 4 }, () => pick(list)).join("");
+  const rows = Array.from({ length: 69 }, (_, row) => Array.from({ length: 94 }, (_, cell) => [0xb0 + row, 0xa1 + cell]));
+  globalThis.__liquid_kanji = () => new TextDecoder("euc-jp").decode(new Uint8Array(rows.flat(2))).replaceAll("\ufffd", "");
   new Function(code)();
   const wrong = [];
   let count = 0;
-  const HANS = /^(?:ja|ko|zh)/;
+  const HANS = /^(?:ko|zh)/;
   const SETS = [{}, {}, {}, { sensitivity: "base" }, { sensitivity: "accent" }, { sensitivity: "case" }, { numeric: true }, { caseFirst: "upper" }, { caseFirst: "lower" }, { ignorePunctuation: true }];
   for (const tag of tags) for (const options of SETS) {
     const [theirs, mine] = [new native(tag, options), new Intl.Collator(tag, options)];

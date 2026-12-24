@@ -1,3 +1,4 @@
+const KANJI = globalThis.__liquid_kanji;
 const NEXT = "\ue000", SECOND = "\ue001", THIRD = "\ue002";
 const TAILORED = {
   ar: "ء<<أ<<ؤ<<إ<<ئ<<ا ة<<ت ى<<ي", bn: "ঔ<ং<ঃ<ঁ", cs: "c<č h<ch r<ř s<š z<ž", da: "d<<đ<<ð y<<ü<<ű ʖ<æ<<ä<ø<<ö<<ő<å<<<aa", es: "n<ñ", fi: "d<<đ<<ð g<<ǥ n<<ŋ t<<ŧ y<<ü z<<ʒ ʖ<å<ä<<æ<ö<<ø",
@@ -10,7 +11,7 @@ const FIRST = {
   ar: [["ء", "ے"]], bg: [CYRILLIC], bn: [["ঀ", "ৗ"], INDIC], el: [["α", "ϸ"]], he: [["א", "ת"]], hi: [INDIC], hr: [LATIN, CYRILLIC],
   ja: [LATIN, ["あ", "ン"], HANS], ko: [["ᄀ", "ᇿ"], HANS], ru: [CYRILLIC], th: [["ก", "ๅ"]], uk: [CYRILLIC], zh: [HANS],
 };
-const PLACED = { ja: "Japanese", ko: "Korean", zh: "Chinese" };
+const PLACED = { ko: "Korean", zh: "Chinese" };
 const CORE = /[\u4e00-\u9fff\ufa0e\ufa0f\ufa11\ufa13\ufa14\ufa1f\ufa21\ufa23\ufa24\ufa27-\ufa29]/;
 const KINDS = [[1, /[\uff01-\uff5e\uffe0-\uffe6]/], [3, /[\u{1d400}-\u{1d7ff}]/u], [4, /[\u2460-\u24ff\u3200-\u33ff]/], [40, /[ªº²³¹\u02b0-\u02b8\u02e0-\u02e4\u1d2c-\u1d61\u1d78\u1d9b-\u1dbf\u2070-\u207f]/], [41, /[\u1d62-\u1d6a\u2080-\u209c\u2c7c]/], [2, /./su]];
 const UPPER = 8;
@@ -64,6 +65,7 @@ function collationOf(language) {
       own.set(steps[at + 1], weight);
     }
   }
+  if (language === "ja") [...KANJI()].forEach((char, at) => own.set(char, [HANS[0] + at, 1, 0]));
   const long = [...own.keys()].filter((text) => text.length > 1).sort((one, other) => other.length - one.length);
   const ranges = (FIRST[language] ?? []).map((ends) => ends.map((end) => (typeof end === "string" ? WEIGHTS.get(end)[0] : end)));
   const spread = new Map([...SPREAD, ...(APART[language] ?? [])]);
