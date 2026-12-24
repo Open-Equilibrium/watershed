@@ -1,9 +1,10 @@
 use automerge::transaction::{CommitOptions, Transactable};
 use automerge::{AutoCommit, ChangeHash, ReadDoc};
 
-use crate::agent::Gate;
+use crate::agent::{Gate, scope_of};
 use crate::clock;
 use crate::review::Reviewed;
+use crate::role::Scope;
 use crate::store::{Commit, Store, Write};
 use crate::workspace::{Loaded, Recorded, Workspace, Written, header};
 use crate::{
@@ -255,6 +256,7 @@ impl<S: Store> Workspace<S> {
             }
         };
         let quiet = self.stays_quiet(&actor, &fired);
+        let about = scope_of(&mutation);
         let action = Action {
             id: id.clone(),
             actor: actor.clone(),
@@ -279,6 +281,9 @@ impl<S: Store> Workspace<S> {
         }
         self.record(action, &written.touched, Vec::new(), index)?;
         let ran = self.run_fired(&actor, &fired, &id);
+        if let Some(Scope::Table(table)) = about {
+            self.was_about(&table);
+        }
         Ok(Applied {
             action: id,
             created: written.created,
@@ -448,6 +453,11 @@ impl<S: Store> Workspace<S> {
         }
         if redacts {
             self.reviewed = Reviewed::default();
+        }
+        for (document, _) in &action.changes {
+            if let Document::Table(table) = document {
+                self.was_about(table);
+            }
         }
         Ok(())
     }

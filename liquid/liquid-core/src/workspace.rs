@@ -561,6 +561,13 @@ impl<S: Store> Workspace<S> {
         Ok(&mut loaded.doc)
     }
 
+    pub(crate) fn was_about(&mut self, table: &BlockId) {
+        if let Some(loaded) = self.docs.get_mut(&Document::Table(table.clone())) {
+            self.uses += 1;
+            loaded.used = self.uses;
+        }
+    }
+
     pub(crate) fn held(&mut self, document: &Document) -> Result<Option<&mut AutoCommit>, Error> {
         match self.doc(document) {
             Ok(doc) => Ok(Some(doc)),
