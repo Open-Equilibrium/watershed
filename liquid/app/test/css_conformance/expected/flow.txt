@@ -397,3 +397,43 @@ div.page -6 7 406 30
 # 400 2x
 div.page -6 7 406 30
  p -6 7 406 30 | -6 12 60 20
+=== a-body-with-a-share-of-the-page 8d991dac
+# 400
+p 10 0 380 150 | 10 5 60 20
+# 400 2x
+p 10 0 380 150 | 10 5 60 20
+=== a-body-with-a-share-of-no-height 1eba54bc
+# 400
+p 10 0 380 30 | 10 5 60 20
+# 400 2x
+p 10 0 380 30 | 10 5 60 20
+=== a-body-in-a-page-of-full-height dcf79544
+# 400
+p 10 0 60 30 | 10 5 60 20
+# 400 2x
+p 10 0 60 30 | 10 5 60 20
+=== a-body-as-high-as-its-page 5ca0d484
+# 400
+p 10 285 60 30 | 10 290 60 20
+# 400 2x
+p 10 285 60 30 | 10 290 60 20
+=== a-body-at-least-half-as-high-as-its-page 5daefeb6
+# 400
+p 10 135 60 30 | 10 140 60 20
+# 400 2x
+p 10 135 60 30 | 10 140 60 20
+=== a-body-at-most-a-share-and-a-step-high 2809e326
+# 400
+p 10 145 60 30 | 10 150 60 20
+# 400 2x
+p 10 145 60 30 | 10 150 60 20
+=== a-body-in-a-page-of-a-set-height c06217a3
+# 400
+p 10 0 380 75 | 10 5 60 20
+# 400 2x
+p 10 0 380 75 | 10 5 60 20
+=== a-body-at-least-half-as-high-as-nothing 002308ba
+# 400
+p 10 0 60 30 | 10 5 60 20
+# 400 2x
+p 10 0 60 30 | 10 5 60 20

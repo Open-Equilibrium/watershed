@@ -303,6 +303,10 @@ impl Pass<'_, '_> {
         } else {
             None
         };
+        let heights = match &html {
+            Some(html) => Some(self.heights(html)?),
+            None => None,
+        };
         let parent = html.as_deref().unwrap_or(parent);
         let computed = self.styled(index, None, parent)?;
         self.watch((index, None), &computed);
@@ -402,6 +406,9 @@ impl Pass<'_, '_> {
         if let Some(line) = opening.line {
             made["f"] = json!(line.id);
         }
+        if let Some(heights) = heights {
+            made["heights"] = heights;
+        }
         let contains = computed
             .values
             .get("container-type")
@@ -496,7 +503,10 @@ impl Pass<'_, '_> {
         parent: &Computed,
     ) -> Result<Rc<Computed>, AppError> {
         let computed = self.computed(index, generated, parent)?;
-        self.effects += usize::from(computed.costly());
+        let costly = computed.costly()
+            || self.elements.around.everywhere
+                && self.matched(index, generated).iter().any(may_cost);
+        self.effects += usize::from(costly);
         self.live += usize::from(computed.has_effect("backdrop-filter"));
         Ok(computed)
     }
@@ -621,7 +631,7 @@ impl Pass<'_, '_> {
         };
         let mut made = json!({"type": name, "s": computed.id, "props": {}, "children": children});
         if let Some(line) = line.filter(|_| matches!(computed.word("display"), "" | "inline")) {
-            made["f"] = json!(self.styled(index, Some(which), &line)?.id);
+            made["f"] = json!(self.computed(index, Some(which), &line)?.id);
         }
         Ok(Some(made))
     }
@@ -666,6 +676,20 @@ impl Pass<'_, '_> {
             });
         outer.chain(body).collect()
     }
+}
+
+fn may_cost(held: &Match) -> bool {
+    let named = [
+        "filter",
+        "backdrop-filter",
+        "mix-blend-mode",
+        "mask",
+        "mask-image",
+    ];
+    let name = &held.declaration.name;
+    let name = name.strip_prefix("-webkit-").unwrap_or(name);
+    let usual = ["none", "normal"].contains(&&*print(&held.declaration.value));
+    named.contains(&name) && !usual
 }
 
 fn descends(name: &str) -> bool {
