@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::io::Write;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
@@ -9,6 +10,7 @@ use meta_harness_core::DeviceCall;
 use serde_json::{Value, json};
 use tokio::sync::mpsc::{Receiver, Sender, channel};
 
+#[cfg(target_os = "macos")]
 use super::app::held_app;
 use super::automation::{new_thread, step, when};
 use super::hosts::Memory;
@@ -22,7 +24,8 @@ use crate::api::hosts::{BridgeHostAccess, Reported};
 use crate::api::replica::LiquidWorkspace;
 use crate::api::session::RUNTIME;
 use crate::keys::Tokens;
-use crate::linked::Linked;
+use crate::life::Life;
+use crate::linked::{Linked, Outgoing};
 use crate::threads::{Listing, now_ms};
 use crate::wire::{Heard, Wire};
 
@@ -826,7 +829,8 @@ fn a_long_call_answers_only_with_the_access_it_has_at_its_end() {
 fn a_linked_thread_keeps_a_picture_only_with_the_access_it_has_once_all_of_it_came() {
     let desk = Desk::new("linked-picture");
     let pair = Pairing::new(&desk.tokens, "wss://a", "a picture token");
-    let (app, _held) = held_app(desk.open(), &desk.area, &desk.folder.0);
+    let (app, held) = held_app(desk.open(), &desk.area, &desk.folder.0);
+    drop(held);
     let access = pair.answered(desk.open(), &desk.tokens, IDS[0]);
     assert_eq!(access, Ok(BridgeHostAccess::Ready));
     let picture = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR\0\0\0\x28\0\0\0\x1e and more";
@@ -859,6 +863,29 @@ fn a_linked_thread_keeps_a_picture_only_with_the_access_it_has_once_all_of_it_ca
     assert_eq!(reads("late.png").unwrap_err().code, "not_found");
 }
 
+#[cfg(target_os = "macos")]
+#[test]
+fn a_silent_linked_picture_keeps_no_other_from_being_drawn() {
+    let desk = Desk::new("silent-picture");
+    let pair = Pairing::new(&desk.tokens, "wss://a", "a silent token");
+    let (app, held) = held_app(desk.open(), &desk.area, &desk.folder.0);
+    drop(held);
+    let access = pair.answered(desk.open(), &desk.tokens, IDS[0]);
+    assert_eq!(access, Ok(BridgeHostAccess::Ready));
+    desk.started(0, pair.link(), "t1");
+    let mut silent = pair.fake.call("t1").unwrap();
+    let file = json!({"app": app, "do": ["file:Bill>a.csv"], "files": [9]});
+    silent.sends("app render", &file);
+    let _ = silent.say.try_send(b"a".to_vec());
+    until(|| silent.say.capacity() == silent.say.max_capacity());
+    let mut other = pair.fake.call("t1").unwrap();
+    other.sends("app render", &json!({"app": app}));
+    assert_eq!(other.answer().unwrap_err().code, "app");
+    while let Ok(part) = silent.hear.try_recv() {
+        assert_eq!(part, b" ", "the silent call has ended");
+    }
+}
+
 #[test]
 fn a_pairing_that_turns_out_to_be_this_computer_answers_no_more() {
     let desk = Desk::new("claimed");
@@ -872,4 +899,22 @@ fn a_pairing_that_turns_out_to_be_this_computer_answers_no_more() {
     claimed.unwrap();
     assert!(call.answer().is_err());
     until(|| !pair.fake.listens());
+}
+
+#[test]
+fn an_ended_call_writes_its_last_words_only_for_a_while() {
+    let (line, mut heard) = line();
+    let life = Life::new();
+    let mut out = Outgoing::<Fake> {
+        line,
+        life: life.clone(),
+        until: None,
+    };
+    life.end();
+    out.write_all(b"last words").unwrap();
+    let until = out.until.as_mut().unwrap();
+    *until = tokio::time::Instant::now();
+    assert!(out.write_all(b"and more").is_err());
+    assert_eq!(heard.try_recv().unwrap(), b"last words");
+    assert!(heard.try_recv().is_err());
 }

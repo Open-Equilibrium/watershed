@@ -1,10 +1,11 @@
 use std::io::{BufRead, BufReader, Write};
 use std::os::unix::net::UnixStream;
 use std::path::PathBuf;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
+use std::thread::Builder;
 use std::time::{Duration, Instant};
 
-use liquid_channel::{Failure, Response, socket_path_in};
+use liquid_channel::{Failure, MAX_CLIENTS, Response, socket_path_in};
 use liquid_core::{OTHER_AGENTS, Template};
 use meta_harness_core::remote::DeviceLine;
 use meta_harness_core::{ClientKind, DeviceCallRefusal};
@@ -24,7 +25,7 @@ use crate::api::hosts::{BridgeHostAccess, pair_with};
 use crate::api::session::{AgentHost, BridgePermissions, RUNTIME};
 use crate::api::thread_tools::{BridgeSetChoice, BridgeToolChanges};
 use crate::api::workspace::BridgeGrantState;
-use crate::channel::answered;
+use crate::channel::{Client, SIGN_OF_LIFE, answered, answered_with};
 use crate::keys::Tokens;
 use crate::linked::{LIMITS, Limits};
 use crate::state::locked;
@@ -335,24 +336,62 @@ fn an_agent_host_makes_at_most_120_calls_a_minute() {
     let limits = Limits::new();
     let start = Instant::now();
     for _ in 0..120 {
-        limits.admit(start).unwrap();
+        limits.admit(|| start).unwrap();
     }
     let later = start + Duration::from_secs(59);
-    let refused = limits.admit(later).unwrap_err();
+    let refused = limits.admit(|| later).unwrap_err();
     assert_eq!((&*refused.code, refused.limit), ("busy", Some(120)));
-    limits.admit(start + Duration::from_secs(60)).unwrap();
+    limits.admit(|| start + Duration::from_secs(60)).unwrap();
+}
+
+#[test]
+fn a_call_is_counted_at_the_time_it_has_its_turn() {
+    let limits = Limits::new();
+    let read = || {
+        assert!(limits.recent.try_lock().is_err());
+        Instant::now()
+    };
+    limits.admit(read).unwrap();
+}
+
+#[test]
+fn a_call_that_cannot_show_that_it_goes_on_is_refused() {
+    let out = Mutex::new(Vec::new());
+    let impossible = Builder::new().stack_size(1 << 47);
+    answered_with(impossible, &out, SIGN_OF_LIFE, || panic!("it runs"));
+    let answer: Response = serde_json::from_slice(&out.into_inner().unwrap()).unwrap();
+    assert_eq!(answer.error.unwrap().code, "busy");
+}
+
+#[test]
+fn a_client_leaves_its_place_however_it_ends() {
+    let clients = Arc::default();
+    let ends = std::panic::catch_unwind(|| {
+        let _one = Client::of(&clients).unwrap();
+        panic!("it ends");
+    });
+    assert!(ends.is_err());
+    let all: Vec<_> = (0..MAX_CLIENTS).map(|_| Client::of(&clients)).collect();
+    assert!(all.iter().all(Option::is_some));
+    assert!(Client::of(&clients).is_none());
+    drop(all);
+    assert!(Client::of(&clients).is_some());
 }
 
 #[test]
 fn a_pairing_nobody_holds_is_forgotten_once_its_minute_is_over() {
     let held = Limits::of("a held pairing");
     let spent = Limits::of("a spent pairing");
-    spent.admit(Instant::now()).unwrap();
-    drop((spent, Limits::of("an idle pairing")));
+    spent.admit(Instant::now).unwrap();
+    let ago = |seconds| Instant::now().checked_sub(Duration::from_secs(seconds));
+    held.admit(|| ago(61).unwrap()).unwrap();
+    let rested = Limits::of("a rested pairing");
+    rested.admit(|| ago(61).unwrap()).unwrap();
+    drop((spent, rested, Limits::of("an idle pairing")));
     let next = Limits::of("the next pairing");
     let known = |link| locked(&LIMITS).as_ref().unwrap().contains_key(link);
     assert!(known("a held pairing") && known("a spent pairing"));
-    assert!(!known("an idle pairing"));
+    assert!(!known("an idle pairing") && !known("a rested pairing"));
     drop((held, next));
 }
 

@@ -29,7 +29,7 @@ pub(crate) static LIMITS: Mutex<Option<HashMap<String, Arc<Limits>>>> = Mutex::n
 pub(crate) struct Limits {
     served: Semaphore,
     open: Arc<Semaphore>,
-    recent: Mutex<VecDeque<Instant>>,
+    pub(crate) recent: Mutex<VecDeque<Instant>>,
 }
 
 impl Limits {
@@ -55,8 +55,9 @@ impl Limits {
         newest.is_none_or(|at| now.duration_since(at) >= MINUTE)
     }
 
-    pub(crate) fn admit(&self, now: Instant) -> Result<(), Failure> {
+    pub(crate) fn admit(&self, clock: impl FnOnce() -> Instant) -> Result<(), Failure> {
         let mut recent = locked(&self.recent);
+        let now = clock();
         while recent
             .front()
             .is_some_and(|at| now.duration_since(*at) >= MINUTE)
@@ -200,7 +201,7 @@ struct Served {
 
 impl Served {
     async fn over<W: Wire>(self, wire: W) {
-        let admitted = self.link.limits.admit(Instant::now());
+        let admitted = self.link.limits.admit(Instant::now);
         let line = wire.take(&self.call.connection);
         let Some(Ok((reader, writer))) = self.life.during(line).await else {
             return;
@@ -280,10 +281,10 @@ impl<W: Wire> Read for Incoming<W> {
     }
 }
 
-struct Outgoing<W: Wire> {
-    line: W::Writer,
-    life: Life,
-    until: Option<tokio::time::Instant>,
+pub(crate) struct Outgoing<W: Wire> {
+    pub(crate) line: W::Writer,
+    pub(crate) life: Life,
+    pub(crate) until: Option<tokio::time::Instant>,
 }
 
 impl<W: Wire> Write for Outgoing<W> {
@@ -293,14 +294,16 @@ impl<W: Wire> Write for Outgoing<W> {
         let over = async {
             life.ended().await;
             let end = until.get_or_insert_with(|| tokio::time::Instant::now() + LAST_WORDS);
-            tokio::time::sleep_until(*end).await;
+            if tokio::time::Instant::now() < *end {
+                tokio::time::sleep_until(*end).await;
+            }
         };
         let line = &mut self.line;
         let written = RUNTIME.block_on(async {
             tokio::select! {
                 biased;
-                written = tokio::time::timeout(SILENCE, W::write(line, part)) => Some(written),
                 () = over => None,
+                written = tokio::time::timeout(SILENCE, W::write(line, part)) => Some(written),
             }
         });
         written.ok_or_else(ended)?.map_err(silent)?.map_err(lost)?;

@@ -1,5 +1,4 @@
 use std::io::BufRead;
-use std::time::Instant;
 
 use liquid_channel::{Failure, MAX_FONT_BYTES, MAX_PICTURE_BYTES, RENDER_WAIT, is_font};
 use liquid_core::{AppAsset, Error};
@@ -8,7 +7,7 @@ use serde_json::Value;
 use crate::api::replica::LiquidWorkspace;
 use crate::channel::Who;
 use crate::life::Life;
-use crate::render::received;
+use crate::render::{in_time, received};
 use crate::state::Door;
 
 fn sized(path: &str, args: &Value) -> Result<u64, Failure> {
@@ -45,9 +44,7 @@ impl Door {
             Ok((path, inner.workspace.app_runtime()?))
         })?;
         let size = sized(&path, args)?;
-        let since = Instant::now();
-        let cut = || life.over() || since.elapsed() > RENDER_WAIT;
-        let bytes = received(reader, &[size], cut)?.concat();
+        let bytes = received(reader, &[size], in_time(life, RENDER_WAIT))?.concat();
         let facts = runtime.inspect(&path, &bytes)?;
         self.step(who, |inner, actor| {
             let asset = inner.workspace.keep_asset(facts, &bytes)?;

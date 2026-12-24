@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{RecvTimeoutError, channel};
 use std::sync::{Arc, Mutex, Weak};
-use std::thread::JoinHandle;
+use std::thread::{Builder, JoinHandle};
 use std::time::Duration;
 
 use liquid_channel::{
@@ -104,6 +104,28 @@ pub(crate) fn runs_on(mut stopped: &UnixStream, wait: impl Fn() -> rustix::io::R
     !matches!(stopped.read(&mut [0]), Ok(0))
 }
 
+fn no_room() -> Failure {
+    Failure::new(
+        "busy",
+        "This computer has no room for another call right now. Try again.",
+    )
+}
+
+pub(crate) struct Client(Arc<AtomicUsize>);
+
+impl Client {
+    pub(crate) fn of(clients: &Arc<AtomicUsize>) -> Option<Self> {
+        let client = Self(Arc::clone(clients));
+        (clients.fetch_add(1, Ordering::SeqCst) < MAX_CLIENTS).then_some(client)
+    }
+}
+
+impl Drop for Client {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::SeqCst);
+    }
+}
+
 fn accept_loop(listener: UnixListener, door: Door, stopped: UnixStream, folder: PathBuf) {
     let clients = Arc::new(AtomicUsize::new(0));
     let life = Life::new();
@@ -112,8 +134,7 @@ fn accept_loop(listener: UnixListener, door: Door, stopped: UnixStream, folder: 
         match listener.accept() {
             Ok((stream, _)) => {
                 let _ = stream.set_nonblocking(false);
-                if clients.fetch_add(1, Ordering::SeqCst) >= MAX_CLIENTS {
-                    clients.fetch_sub(1, Ordering::SeqCst);
+                let Some(client) = Client::of(&clients) else {
                     let busy = Failure::limit(
                         "busy",
                         format!("The channel serves at most {MAX_CLIENTS} clients at once."),
@@ -122,20 +143,22 @@ fn accept_loop(listener: UnixListener, door: Door, stopped: UnixStream, folder: 
                     );
                     let _ = answer(&mut &stream, &Err(busy));
                     continue;
-                }
+                };
                 let stream = Arc::new(stream);
-                let handle = Arc::downgrade(&stream);
+                let served = Arc::clone(&stream);
                 let door = door.clone();
-                let clients = Arc::clone(&clients);
                 let folder = folder.clone();
                 let life = life.clone();
-                let thread = std::thread::spawn(move || {
-                    serve(&stream, &door, &folder, &life);
-                    drop(stream);
-                    clients.fetch_sub(1, Ordering::SeqCst);
+                let thread = Builder::new().spawn(move || {
+                    let _client = client;
+                    serve(&served, &door, &folder, &life);
+                    drop(served);
                 });
                 serving.retain(|(_, thread)| !thread.is_finished());
-                serving.push((handle, thread));
+                match thread {
+                    Ok(thread) => serving.push((Arc::downgrade(&stream), thread)),
+                    Err(_) => drop(answer(&mut &*stream, &Err(no_room()))),
+                }
             }
             Err(error) if error.kind() == ErrorKind::WouldBlock => {}
             Err(_) => std::thread::sleep(FAILED_WAIT),
@@ -177,14 +200,24 @@ pub(crate) fn answered<W: Write + Send>(
     alive: Duration,
     work: impl FnOnce() -> Result<Value, Failure>,
 ) {
+    answered_with(Builder::new(), out, alive, work);
+}
+
+pub(crate) fn answered_with<W: Write + Send>(
+    beside: Builder,
+    out: &Mutex<W>,
+    alive: Duration,
+    work: impl FnOnce() -> Result<Value, Failure>,
+) {
     let outcome = std::thread::scope(|scope| {
         let (working, done) = channel::<()>();
-        scope.spawn(move || {
+        let goes_on = beside.spawn_scoped(scope, move || {
             while done.recv_timeout(alive) == Err(RecvTimeoutError::Timeout) {
                 let mut out = locked(out);
                 let _ = out.write_all(b" ").and_then(|()| out.flush());
             }
         });
+        goes_on.map_err(|_| no_room())?;
         let outcome = work();
         drop(working);
         outcome
@@ -257,7 +290,11 @@ pub(crate) fn stopped() -> Failure {
 }
 
 impl Caller<'_> {
-    fn life(&self) -> &Life {
+    pub(crate) fn linked(&self) -> bool {
+        matches!(self, Self::Linked { .. })
+    }
+
+    pub(crate) fn life(&self) -> &Life {
         match self {
             Self::Here { life, .. } | Self::Linked { life, .. } => life,
         }
@@ -336,7 +373,7 @@ pub(crate) fn call<W: Write>(
             let mut out = Lines(out, Vec::new());
             return door.import_for(&who, args, reader, &mut out);
         }
-        "app render" => return door.render_for(&who, args, reader, caller.life()),
+        "app render" => return door.render_for(&who, args, reader, caller),
         "app draft write" if !args["size"].is_null() => {
             return door.write_asset_for(&who, args, reader, caller.life());
         }
