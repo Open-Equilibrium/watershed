@@ -9,6 +9,7 @@ mod choices;
 mod common;
 mod copies;
 mod from_liquid;
+mod in_place;
 mod later;
 mod leaving;
 mod liq;
