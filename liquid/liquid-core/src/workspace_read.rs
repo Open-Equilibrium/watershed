@@ -393,6 +393,7 @@ impl<S: Store> Workspace<S> {
             (groups, uses)
         };
         self.name_groups(&Permission::Owner, &grouped, groups.iter_mut())?;
+        self.was_about(table);
         Ok(Groups {
             groups,
             uses: also(uses, linked(&grouped)),
@@ -432,6 +433,7 @@ impl<S: Store> Workspace<S> {
             found.filled(rows, uses)
         };
         self.name_groups(&Permission::Owner, &grouped, found.named())?;
+        self.was_about(table);
         found.uses = also(found.uses, linked(&grouped));
         Ok(found)
     }
@@ -517,6 +519,7 @@ impl<S: Store> Workspace<S> {
                 row.links.push((field.id.clone(), shown));
             }
         }
+        self.was_about(table);
         Ok(())
     }
 

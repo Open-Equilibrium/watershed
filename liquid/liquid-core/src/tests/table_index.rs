@@ -167,6 +167,7 @@ fn a_table_reads_in_one_walk_what_its_rows_read_one_by_one() {
             index.reread(&here, &block, &rows).unwrap();
             assert_eq!(walked, entries(&index), "seed {seed}");
             assert_eq!(index.gone, fresh.gone, "seed {seed}");
+            assert_eq!(index.values, fresh.values, "seed {seed}");
             let there = Index::read(&there, &block).unwrap();
             assert_eq!(walked, entries(&there));
             assert_eq!(fresh.gone, there.gone);

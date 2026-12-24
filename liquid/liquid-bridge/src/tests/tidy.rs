@@ -8,7 +8,7 @@ use super::space::Space;
 use super::workspace::typed;
 use crate::replica_store::Replica;
 use crate::state::locked;
-use crate::tidy::{Pace, Stop, run, tidy};
+use crate::tidy::{Pace, Stop, run, start_with, tidy};
 
 #[test]
 fn typed_text_is_packed_step_by_step_and_a_stop_loses_nothing() {
@@ -63,6 +63,36 @@ fn a_workspace_that_closes_ends_its_tidying() {
         "nothing holds a closed Workspace"
     );
     assert_eq!(tidy(&shared, || true), Err(Stop::Closed));
+}
+
+#[test]
+fn closing_a_workspace_does_not_wait_for_a_document_being_packed() {
+    let space = Space::new("tidy-held-open");
+    for at in 0..900 {
+        space.make(typed(&space.page, &space.block, 1 + at % 9, "x"));
+    }
+    let (packing, begun) = channel();
+    let (release, held) = channel::<()>();
+    let pace = Pace {
+        quiet: Duration::from_millis(1),
+        longest: Duration::from_millis(1),
+    };
+    let between = move || {
+        packing.send(()).unwrap();
+        held.recv().ok();
+    };
+    start_with(&space.inner, pace, between).unwrap();
+    let most = Duration::from_secs(30);
+    begun.recv_timeout(most).expect("it packs");
+    let (closed, closes) = channel();
+    std::thread::spawn(move || {
+        drop(space);
+        closed.send(()).unwrap();
+    });
+    closes.recv_timeout(most).expect("closing waits for it");
+    drop(release);
+    let steps = std::iter::from_fn(|| begun.recv_timeout(most).ok()).count();
+    assert_eq!(steps, 0, "it stops at the next step");
 }
 
 #[test]

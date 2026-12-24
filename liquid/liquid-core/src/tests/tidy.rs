@@ -183,3 +183,31 @@ fn a_page_with_a_draft_the_disk_refused_is_not_packed_from_memory() {
     assert_eq!(w.docs[&document].doc.pending_ops(), 0);
     assert_eq!(w.loose_documents().unwrap(), []);
 }
+
+#[test]
+fn a_big_table_that_links_to_others_stays_loaded_to_be_packed() {
+    let mut t = super::table_reads::tasks();
+    let row = t.workspace.rows(&t.tasks, &row_query()).unwrap().rows[0]
+        .id
+        .clone();
+    let document = Document::Table(t.tasks.clone());
+    t.workspace.set_resting_bytes(0);
+    let mut edit = |text: String| {
+        let set = Mutation::SetCell {
+            block: t.tasks.clone(),
+            row: row.clone(),
+            field: t.title.clone(),
+            value: crate::Cell::Text(text),
+        };
+        apply(&mut t.workspace, set).unwrap();
+        t.workspace.rows(&t.tasks, &row_query()).unwrap();
+        t.workspace.rest_unkept(|_| false);
+        t.workspace.loose_documents().unwrap()
+    };
+    edit(unlike(1, 1_400_000));
+    let mut loose = Vec::new();
+    for at in 0..=BIG_LOOSE_CHUNKS {
+        loose = edit(format!("Paint {at}"));
+    }
+    assert!(loose.contains(&document));
+}

@@ -145,10 +145,20 @@ type CellText = dyn Fn(usize) -> String;
 fn the_estimate_of_a_loaded_table_is_near_the_memory_it_takes() {
     let short = |at: usize| format!("Cell {at}");
     let long = |at: usize| format!("{at} ").repeat(600);
-    let shapes: [(&str, usize, &CellText, usize); 3] = [
+    let one_long = |at: usize| match at {
+        1 => "x".repeat(1_000_000),
+        _ => format!("Cell {at}"),
+    };
+    let between = |at: usize| match (at / 8 % 15, at % 8) {
+        (7, 1) => "x".repeat(20_000),
+        _ => format!("Cell {at}"),
+    };
+    let shapes: [(&str, usize, &CellText, usize); 5] = [
         ("many rows", 1_500, &short, 0),
         ("many edits", 200, &short, 1_500),
         ("long texts", 200, &long, 0),
+        ("one long text in the first row", 1_500, &one_long, 0),
+        ("100 long texts", 1_500, &between, 0),
     ];
     for (name, rows, cell, edits) in shapes {
         let mut costs = Costs::new(rows, cell);
