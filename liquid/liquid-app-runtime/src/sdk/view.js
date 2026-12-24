@@ -121,7 +121,11 @@ function hosted(child, node, key) {
   if (props.autoFocus && node.props === null) view.first = node;
   node.props = child.props;
   if (node.looks) props.style = worn(node);
-  for (const side in node.sides) props[side] = sideOf(node, side);
+  for (const side in node.sides) {
+    const { value, base } = node.sides[side];
+    if (base === node.props[side]) props[side] = value;
+    else delete node.sides[side];
+  }
   if (node.pen) resized(node);
   dwell(node, view.host);
   if (OWNED.has(type)) begin(node);

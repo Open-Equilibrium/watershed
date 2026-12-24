@@ -276,3 +276,20 @@ fn every_text_area_is_measured() {
         assert_eq!(followed(&ui, &[]).1, 1, "{on}");
     }
 }
+
+#[test]
+fn a_size_set_by_code_ends_when_the_view_writes_another() {
+    let ui = r#"import { useEffect, useRef, useState } from "liquid:app";
+export default function View() {
+  const at = useRef(null);
+  const [wide, set] = useState(100);
+  const [said, say] = useState("");
+  useEffect(() => {
+    if (wide === 100 && !said) { at.current.width = 40; set(60); }
+    if (wide === 60) { say(`${at.current.width}`); set(100); }
+    if (wide === 100 && said) say((all) => all.includes("/") ? all : `${all}/${at.current.width}`);
+  }, [wide, said]);
+  return <main><canvas ref={at} width={wide} /><p>{said}</p></main>;
+}"#;
+    assert_eq!(asked(ui, &[laid(), laid(), laid()]), "60/100");
+}
