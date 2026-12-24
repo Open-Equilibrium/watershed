@@ -27,6 +27,9 @@ struct Crew {
     rows: HashSet<RowId>,
     copied: HashSet<String>,
     named: HashMap<String, OptionId>,
+    renamed: HashSet<String>,
+    typed: HashMap<OptionId, String>,
+    stranded: HashSet<String>,
     kinds: HashMap<ActionId, usize>,
     apps: usize,
 }
@@ -100,6 +103,9 @@ impl Crew {
             rows: HashSet::new(),
             copied: HashSet::new(),
             named: HashMap::new(),
+            renamed: HashSet::new(),
+            typed: HashMap::new(),
+            stranded: HashSet::new(),
             kinds: HashMap::new(),
             apps: 0,
         }
@@ -184,6 +190,7 @@ impl Crew {
     }
 
     fn facts(&mut self) -> Facts {
+        self.here.docs.clear();
         let mut facts = Facts::new();
         let Shown { pages, tables } = self.shown();
         for page in pages {
@@ -211,7 +218,8 @@ impl Crew {
                     facts.insert(at(&[&table, &field.id, &field.name]), inside(&[of]));
                 }
                 for option in field.options.iter().filter(|known| is_named(&known.name)) {
-                    let within = inside(&[of, (WorkedOn::Option, &option.name)]);
+                    let kind = (WorkedOn::Kind, &*field.name);
+                    let within = inside(&[of, kind, (WorkedOn::Option, &option.name)]);
                     facts.insert(at(&[&table, &option.id, &option.name]), within);
                 }
             }
@@ -240,23 +248,21 @@ impl Crew {
                             .iter()
                             .find(|known| known.id.as_str() == option);
                         if let Some(known) = known
-                            && (self.ours.contains(&known.id)
-                                || is_ours(&known.name) && !is_named(&known.name))
+                            && let Some(held) = self.chosen_by_people(&known.id, &known.name)
                         {
                             let within = [&within[..], &[(WorkedOn::Option, &known.name)]].concat();
-                            let held = match self.ours.contains(&known.id) {
-                                true => key(&option),
-                                false => key(&known.name),
-                            };
-                            facts.insert(held, inside(&within));
+                            facts.insert(key(&held), inside(&within));
                         }
                     }
                     let text = cell.text(field);
                     if crate::values::ids(cell).is_empty() {
                         for name in crate::values::split_names(&text) {
-                            if let Some(option) = self.named.get(&name) {
-                                facts.insert(key(&option), inside(&within));
-                            } else if is_ours(&name) {
+                            let option = self.named.get(&name);
+                            if let Some(held) =
+                                option.and_then(|option| self.chosen_by_people(option, &name))
+                            {
+                                facts.insert(key(&held), inside(&within));
+                            } else if is_ours(&name) && !self.renamed.contains(&name) {
                                 facts.insert(key(&name), inside(&within));
                             }
                         }
@@ -270,6 +276,13 @@ impl Crew {
         }
         facts.retain(|fact, _| !self.copied.contains(fact));
         facts
+    }
+
+    fn chosen_by_people(&self, option: &OptionId, name: &str) -> Option<String> {
+        let typed = self.typed.get(option).cloned();
+        let ours = self.ours.contains(option).then(|| option.to_string());
+        let name = (is_ours(name) && !is_named(name)).then(|| name.to_owned());
+        typed.or(ours).or(name)
     }
 
     fn change(&mut self, by_person: bool) {
@@ -287,10 +300,25 @@ impl Crew {
         );
         let copies = matches!(mutation, Mutation::DuplicateTable { .. });
         let before = copies.then(|| self.facts());
-        if let Mutation::SetOption { option, name, .. } = &mutation
-            && self.ours.contains(option)
+        if let Mutation::SetOption {
+            block,
+            field,
+            option,
+            name,
+            ..
+        } = &mutation
         {
-            self.named.insert(name.clone(), option.clone());
+            let read = self.here.database(block).unwrap().unwrap();
+            let known = read.fields.iter().find(|known| known.id == *field);
+            let known = known.and_then(|known| known.options.iter().find(|of| of.id == *option));
+            if let Some(held) = known.and_then(|of| self.chosen_by_people(option, &of.name)) {
+                self.named.insert(name.clone(), option.clone());
+                if !self.ours.contains(option) {
+                    self.typed.insert(option.clone(), held);
+                }
+            } else {
+                self.renamed.insert(name.clone());
+            }
         }
         let request = Request {
             actor: [self.agent.clone(), person()][usize::from(by_person)].clone(),
@@ -323,23 +351,24 @@ impl Crew {
         let Shown { pages, tables } = self.shown();
         let number = self.next + if by_person { PEOPLE } else { 0 };
         let name = format!("{}{number}", if by_person { "p" } else { "a" });
-        let dice = &mut self.dice;
-        let block = dice.one_of(&tables)?.clone();
+        let block = self.dice.one_of(&tables)?.clone();
         let read = self.here.database(&block).unwrap().unwrap();
         let rows = self.here.rows(&block, &everything()).unwrap().rows;
-        let field = dice.one_of(&read.fields[1..]).cloned();
+        let field = self.dice.one_of(&read.fields[1..]).cloned();
+        let options = field.iter().flat_map(|field| &field.options);
+        let options = options.filter(|known| {
+            let held = self.chosen_by_people(&known.id, &known.name);
+            let theirs = held.is_none() && !is_ours(&known.name);
+            [theirs, self.ours.contains(&known.id)][usize::from(by_person)]
+        });
+        let options: Vec<OptionId> = options.map(|known| known.id.clone()).collect();
+        let dice = &mut self.dice;
         let row = dice.one_of(&rows).map(|row| row.id.clone());
         let mut page = dice.one_of(&pages)?.clone();
         let choice = dice.below(24);
         match choice {
             0..=6 => {
                 let (field, row) = (field?, row?);
-                let options = field.options.iter();
-                let options = options.filter(|known| {
-                    let ours = self.ours.contains(&known.id);
-                    ours == by_person && (ours || !is_ours(&known.name))
-                });
-                let options: Vec<OptionId> = options.map(|known| known.id.clone()).collect();
                 let value = match field.kind {
                     _ if dice.below(9) == 0 => Cell::Empty,
                     FieldKind::Text => Cell::Text(number.to_string()),
@@ -501,7 +530,7 @@ impl Crew {
             (20 | 21, _) if view.as_ref()?.kind == BlockKind::Database => {
                 let view = view?;
                 let tab = self.dice.one_of(&view.tabs)?.id.clone();
-                Some(self.tab_change((page, view), tab, name))
+                self.tab_change((page, view), tab, name)
             }
             _ => {
                 let sections: Vec<View> = views
@@ -530,12 +559,16 @@ impl Crew {
         }
     }
 
-    fn tab_change(&mut self, (page, view): (PageId, View), tab: TabId, name: String) -> Mutation {
-        let field = self.here.database(&view.block).unwrap().unwrap().fields[0]
-            .id
-            .clone();
+    fn tab_change(
+        &mut self,
+        (page, view): (PageId, View),
+        tab: TabId,
+        name: String,
+    ) -> Option<Mutation> {
+        let table = self.here.database(&view.block).unwrap()?;
+        let field = table.fields[0].id.clone();
         let view = view.id;
-        match self.dice.below(5) {
+        let change = match self.dice.below(5) {
             0 => Mutation::RenameTab {
                 page,
                 view,
@@ -574,7 +607,8 @@ impl Crew {
                     matches: Match::Contains(name),
                 }],
             },
-        }
+        };
+        Some(change)
     }
 
     fn meet(&mut self) {
@@ -587,13 +621,19 @@ impl Crew {
             let by_person = self.dice.below(2) == 0;
             self.change(by_person);
         }
+        let mut written = self.facts();
         let here = std::mem::replace(&mut self.here, there.unwrap());
         for _ in 0..3 {
             let by_person = self.dice.below(2) == 0;
             self.change(by_person);
         }
+        written.append(&mut self.facts());
         let mut there = std::mem::replace(&mut self.here, here);
         joined_by(&mut self.here, &mut there, base);
+        let read = self.facts();
+        let unread = written.into_keys().filter(|fact| fact.contains("/=/"));
+        self.stranded
+            .extend(unread.filter(|fact| !read.contains_key(fact)));
     }
 
     fn chosen(&mut self) -> Vec<ActionId> {
@@ -615,6 +655,9 @@ fn names(work: &[Work], within: &Within) -> bool {
 }
 
 fn was_hidden(crew: &Crew, chosen: &[ActionId], (fact, within): (&str, &Within)) -> bool {
+    if crew.stranded.contains(fact) {
+        return true;
+    }
     let is_option = matches!(within.last(), Some((WorkedOn::Option, _)));
     if !is_option || fact.contains("/=/") {
         return false;

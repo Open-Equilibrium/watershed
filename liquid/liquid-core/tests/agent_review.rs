@@ -638,3 +638,35 @@ fn a_change_whose_content_was_deleted_for_good_is_refused_as_such() {
     let refused = desk.w.revert_told(&owner(), &[written], None);
     assert_eq!(refused.unwrap_err(), Error::Purged);
 }
+
+#[test]
+fn a_value_typed_before_its_option_was_renamed_is_told_before_its_field_goes() {
+    typed_then_renamed(FieldKind::Text, text("Open"));
+    typed_then_renamed(FieldKind::Number, Cell::Number(1005.0));
+}
+
+fn typed_then_renamed(kind: FieldKind, typed: Cell) {
+    let mut desk = Desk::new();
+    let (added, state) = desk.add_field("State", kind);
+    desk.person(desk.set(0, &state, typed));
+    let block = desk.table.clone();
+    desk.act(Mutation::SetFieldKind {
+        block: block.clone(),
+        field: state.clone(),
+        kind: FieldKind::Select,
+        several: false,
+    });
+    let fields = desk.w.database(&block).unwrap().unwrap().fields;
+    let field = fields.into_iter().find(|field| field.id == state).unwrap();
+    desk.act(Mutation::SetOption {
+        block,
+        field: state,
+        option: field.options[0].id.clone(),
+        name: "To do".into(),
+        color: 1,
+    });
+    let work = desk.work(&added).unwrap().work;
+    assert_eq!((work[0].on, work[0].values), (WorkedOn::Field, 1));
+    let refused = desk.w.revert_told(&owner(), &[added], None);
+    assert_eq!(refused.unwrap_err(), Error::Loses);
+}

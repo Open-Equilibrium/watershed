@@ -76,6 +76,7 @@ pub(crate) struct Since {
     pub(crate) chosen: Vec<(usize, Action)>,
     made: HashMap<ActionId, Vec<Made>>,
     later: Vec<Later>,
+    names: Names,
 }
 
 #[derive(Default)]
@@ -213,38 +214,68 @@ fn option_name(doc: &AutoCommit, path: &[String], hash: &ChangeHash, id: &str) -
     name.as_str().map(str::to_owned)
 }
 
+type Names = HashMap<Path, HashMap<String, BTreeSet<String>>>;
+
+fn keep_names(doc: &mut AutoCommit, paths: &[Path], hash: &ChangeHash, names: &mut Names) {
+    for path in paths {
+        let [blocks, _, fields, _, options, id, rest @ ..] = path.as_slice() else {
+            continue;
+        };
+        let names_option = blocks == BLOCKS && fields == FIELDS && options == OPTIONS;
+        if !names_option || !(rest.is_empty() || rest == [NAME]) {
+            continue;
+        }
+        let before = doc.get_change_meta_by_hash(hash);
+        let before = before
+            .map(|change| change.deps.to_vec())
+            .unwrap_or_default();
+        let key = [&path[..6], &[NAME.to_owned()]].concat();
+        for heads in [before, vec![*hash]] {
+            let name = value_in(&key, |of, key| doc.get_at(of, key, &heads).ok()?);
+            if let Some(name) = name.as_ref().and_then(|(name, _)| name.as_str()) {
+                let known = names.entry(path[..4].to_vec()).or_default();
+                known.entry(id.clone()).or_default().insert(name.to_owned());
+            }
+        }
+    }
+}
+
 fn same_text(wrote: &str, now: &str) -> bool {
     let number = |text: &str| text.trim().parse::<f64>().ok();
     let same = |a: &str| a == now || number(a).is_some_and(|a| number(now) == Some(a));
     same(wrote) || values::split_names(now).iter().any(|name| name == wrote)
 }
 
-fn cell_stands(doc: &AutoCommit, path: &[String], hash: &ChangeHash) -> Option<Vec<String>> {
+fn cell_stands(
+    doc: &AutoCommit,
+    path: &[String],
+    hash: &ChangeHash,
+    names: Option<&HashMap<String, BTreeSet<String>>>,
+) -> Option<Vec<String>> {
     let (field, now) = held(doc, path)?;
     let key = path.get(..CELL + 1)?;
     let (wrote, _) = value_in(key, |of, key| doc.get_at(of, key, [*hash]).ok()?)?;
     let ids = values::ids(&now);
     let option = key[CELL].split_once('/').map(|(_, id)| id.to_owned());
-    let Some(option) = option.or_else(|| wrote.as_str().map(str::to_owned)) else {
-        let stands = match (&wrote, &now) {
-            (Value::Object(_), _) => true,
-            (_, Cell::Checkbox(_)) => true,
-            (Value::Scalar(wrote), _) => match wrote.as_ref() {
-                ScalarValue::Boolean(_) => true,
-                wrote => {
-                    let number = wrote.as_f64().map(|number| number.to_string());
-                    number.is_some_and(|number| same_text(&number, &now.text(&field)))
-                }
-            },
-        };
-        return stands.then(Vec::new);
+    let name = match (
+        option.or_else(|| wrote.as_str().map(str::to_owned)),
+        &wrote,
+        &now,
+    ) {
+        (Some(option), ..) if ids.contains(&option.as_str()) => return Some(vec![option]),
+        (Some(option), ..) => option_name(doc, path, hash, &option).unwrap_or(option),
+        (None, Value::Object(_), _) | (None, _, Cell::Checkbox(_)) => return Some(Vec::new()),
+        (None, Value::Scalar(wrote), _) => match wrote.as_ref() {
+            ScalarValue::Boolean(_) => return Some(Vec::new()),
+            wrote => wrote.as_f64()?.to_string(),
+        },
     };
-    if ids.contains(&option.as_str()) {
-        return Some(vec![option]);
-    }
-    let name = option_name(doc, path, hash, &option).unwrap_or(option);
     let text = now.text(&field);
-    let kept = same_text(&name, &text) || values::split_names(&name).contains(&text);
+    let renamed = names.into_iter().flat_map(HashMap::values);
+    let same =
+        |name: &str, now: &String| same_text(name, now) || values::split_names(name).contains(now);
+    let mut called = renamed.filter(|known| known.iter().any(|known| same(&name, known)));
+    let kept = same(&name, &text) || called.any(|known| known.iter().any(|name| same(name, &text)));
     kept.then(Vec::new)
 }
 
@@ -386,7 +417,14 @@ impl<S: Store> Workspace<S> {
         all.truncate(oldest.map_or(0, |at| at + 1));
         let documents: HashSet<Document> = documents.into_iter().collect();
         let (mut chosen, mut later) = (Vec::new(), Vec::new());
+        let mut names = Names::new();
         for (at, action) in all.into_iter().enumerate() {
+            let tables = action.changes.iter();
+            let tables = tables.filter(|(document, _)| matches!(document, Document::Table(_)));
+            for (document, hash) in tables.filter(|(document, _)| documents.contains(document)) {
+                let change = self.compared(document, hash)?;
+                keep_names(self.doc(document)?, &change.paths, hash, &mut names);
+            }
             if ids.contains(&action.id) {
                 chosen.push((at, action));
             } else if standing.contains(&action.id)
@@ -414,6 +452,7 @@ impl<S: Store> Workspace<S> {
             chosen,
             made,
             later,
+            names,
         })
     }
 
@@ -460,7 +499,8 @@ impl<S: Store> Workspace<S> {
                         if on.is_empty() && !known || rewritten.contains(field.as_slice()) {
                             continue;
                         }
-                        let Some(options) = cell_stands(doc, path, hash) else {
+                        let Some(options) = cell_stands(doc, path, hash, since.names.get(&field))
+                        else {
                             continue;
                         };
                         on.extend(places.get(field.as_slice()).into_iter().flatten());
