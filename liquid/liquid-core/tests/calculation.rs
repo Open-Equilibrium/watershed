@@ -9,7 +9,7 @@ use liquid_core::{
     LineStyle::{self, *},
     MAX_DEPTH, MAX_FORMULA, MAX_NESTING,
     Mutation::{self, *},
-    PageId, Shown, Used,
+    PageId, SectionEdit, Shown, Used,
 };
 
 fn budget() -> (Workspace, PageId, PageId, BlockId, FieldId) {
@@ -405,6 +405,173 @@ fn charts_group_table_values_and_plot_plain_lines_and_track_formula_readers() {
     let mut expected = vec![Used::Table(table), Used::Block(other, reader.block)];
     expected.sort();
     assert_eq!(read(&mut w).used_by, expected);
+}
+
+struct Watch {
+    totals: BlockId,
+    page: PageId,
+    stored: Vec<BlockId>,
+}
+
+impl Watch {
+    fn new(w: &mut Workspace, page: &PageId, formulas: &[String]) -> Self {
+        let totals = common::table(w, page, "Totals").0;
+        row(w, &totals);
+        for (at, formula) in formulas.iter().enumerate() {
+            let set = SetFieldFormula {
+                block: totals.clone(),
+                field: field(w, &totals, &format!("Total {at}"), FieldKind::Formula),
+                formula: formula.clone(),
+            };
+            apply(w, set).unwrap();
+        }
+        let stored = formulas.iter().map(|formula| value(w, page, formula));
+        Self {
+            stored: stored.collect(),
+            totals,
+            page: page.clone(),
+        }
+    }
+
+    fn shows(&self, w: &mut Workspace, expected: &[&str]) {
+        let computed = w.rows(&self.totals, &all()).unwrap().rows[0]
+            .computed
+            .clone();
+        let computed = computed.iter().map(|(_, value)| value.to_string());
+        assert_eq!(computed.collect::<Vec<_>>(), expected);
+        let texts = self.stored.iter();
+        let texts = texts.map(|text| paragraphs(w, &self.page, text).unwrap().concat());
+        assert_eq!(texts.collect::<Vec<_>>(), expected);
+    }
+}
+
+fn value(w: &mut Workspace, page: &PageId, formula: &str) -> BlockId {
+    let block = section(w, page, None, "").0;
+    let value = SectionEdit::Value {
+        at: 1,
+        formula: formula.into(),
+    };
+    let edit = EditSection {
+        page: page.clone(),
+        block: block.clone(),
+        edits: vec![value],
+    };
+    apply(w, edit).unwrap();
+    block
+}
+
+#[test]
+fn what_is_on_a_deleted_page_reads_as_a_deleted_table_does_until_it_returns() {
+    let (mut w, page, other, table, amount) = budget();
+    let source = ChartSource::Table(table.clone());
+    let value_of = ChartValue::Sum(amount.clone());
+    let own = chart(&mut w, &page, source.clone(), value_of.clone());
+    let report = Report::new(&mut w, &page);
+    let spent = line("Spent", &format!("SUM({{{table}.{amount}}})"), Plain);
+    report.set(&mut w, &report.first, spent);
+    let lines = ChartSource::Calculation {
+        page: page.clone(),
+        block: report.block.clone(),
+    };
+    let over_lines = chart(&mut w, &other, lines, ChartValue::Count);
+    let tasks = common::table(&mut w, &other, "Tasks").0;
+    let task = row(&mut w, &tasks);
+    let of_task = w.row_page(&tasks, &task).unwrap();
+    let on_task = chart(&mut w, &of_task, source, value_of);
+    let old = common::table(&mut w, &other, "Old").0;
+    let cost = field(&mut w, &old, "Cost", FieldKind::Number);
+    let paid = row(&mut w, &old);
+    set_cell(&mut w, &old, &paid, &cost, Cell::Number(1284.5));
+    let reads = [
+        format!("SUM({{{page}.{own}}})"),
+        report.reference(&report.first),
+        format!("SUM({{{other}.{over_lines}}})"),
+        format!("SUM({{{of_task}.{on_task}}})"),
+        format!("SUM({{{old}.{cost}}})"),
+    ];
+    let beside = [&reads[0], &reads[1]].map(|read| value(&mut w, &page, read));
+    let watch = Watch::new(&mut w, &other, &reads);
+    let told = |page: &PageId, block: &BlockId| Changed::Block(page.clone(), block.clone());
+    let sum = "1284.5";
+    let gone = "#REF!";
+    watch.shows(&mut w, &[sum; 5]);
+    let steps = [
+        (
+            RemoveRow {
+                block: tasks.clone(),
+                row: task.clone(),
+            },
+            vec![told(&of_task, &on_task)],
+            [sum, sum, sum, gone, sum],
+        ),
+        (
+            DeleteTable { block: old.clone() },
+            vec![Changed::Table(old)],
+            [sum, sum, sum, sum, gone],
+        ),
+        (
+            DeletePage { page: page.clone() },
+            vec![told(&page, &own), told(&page, &report.block)],
+            [gone, gone, gone, sum, sum],
+        ),
+    ];
+    for (mutation, told, shown) in steps {
+        let left = apply(&mut w, mutation).unwrap();
+        assert!(told.iter().all(|told| left.changed.contains(told)));
+        watch.shows(&mut w, &shown);
+        let back = w.undo(&owner()).unwrap().unwrap();
+        assert!(told.iter().all(|told| back.changed.contains(told)));
+        watch.shows(&mut w, &[sum; 5]);
+    }
+    apply(&mut w, DeletePage { page: page.clone() }).unwrap();
+    for block in beside {
+        assert_eq!(paragraphs(&mut w, &page, &block).unwrap(), [sum]);
+    }
+    assert_eq!(report.read(&mut w).lines[0].value.to_string(), sum);
+}
+
+#[test]
+fn a_chart_whose_table_or_source_is_deleted_has_no_sum_until_it_returns() {
+    let (mut w, area, page) = private_page("Budget");
+    let table = common::table(&mut w, &page, "Expenses").0;
+    let amount = field(&mut w, &table, "Amount", FieldKind::Number);
+    let paid = row(&mut w, &table);
+    set_cell(&mut w, &table, &paid, &amount, Cell::Number(900.0));
+    let folder = Folder::new("gone-source");
+    let path = folder.0.join("ledger.csv");
+    std::fs::write(&path, "Date,Amount\n2026-10-24,900\n").unwrap();
+    let added = w.add_source(&owner(), &area, None, path.to_str().unwrap());
+    let Some(Created::Source(source)) = added.unwrap().created else {
+        panic!("a Source")
+    };
+    let Shown::Table(csv) = w.source_file(&source, "").unwrap().shown else {
+        panic!("a table")
+    };
+    let of_table = ChartSource::Table(table.clone());
+    let of_table = chart(&mut w, &page, of_table, ChartValue::Sum(amount));
+    let of_source = ChartSource::Source(source.clone());
+    let column = ChartValue::Sum(csv.columns[1].id.clone());
+    let of_source = chart(&mut w, &page, of_source, column);
+    let reads = [&of_table, &of_source].map(|chart| format!("SUM({{{page}.{chart}}})"));
+    let watch = Watch::new(&mut w, &page, &reads);
+    watch.shows(&mut w, &["900"; 2]);
+
+    let delete = DeleteTable {
+        block: table.clone(),
+    };
+    apply(&mut w, delete).unwrap();
+    watch.shows(&mut w, &["#REF!", "900"]);
+    let used = Used::Table(table);
+    assert!(w.rows(&watch.totals, &all()).unwrap().uses.contains(&used));
+    let drawn = w.chart(&page, &of_table).unwrap().unwrap();
+    assert!(drawn.uses.contains(&used) && drawn.points.is_empty());
+    w.undo(&owner()).unwrap().unwrap();
+    watch.shows(&mut w, &["900"; 2]);
+
+    apply(&mut w, RemoveSource { source }).unwrap();
+    watch.shows(&mut w, &["900", "#REF!"]);
+    w.undo(&owner()).unwrap().unwrap();
+    watch.shows(&mut w, &["900"; 2]);
 }
 
 #[test]

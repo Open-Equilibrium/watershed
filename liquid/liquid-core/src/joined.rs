@@ -7,6 +7,7 @@ use automerge::{AutoCommit, ChangeHash, ObjId, ReadDoc, ScalarValueRef, ValueRef
 use serde::{Deserialize, Serialize};
 
 use crate::database::{Database, Field, NumberFormat, SelectOption};
+use crate::sort_key::{Gone, Spot, WITHIN, order};
 use crate::template::Names;
 use crate::{BlockId, Error, FieldId, FieldKind, Formula, OptionId, Place, RowId};
 
@@ -31,6 +32,12 @@ pub(crate) struct Rank {
     pub(crate) sort: String,
     pub(crate) row: RowId,
     pub(crate) key: String,
+}
+
+impl Rank {
+    pub(crate) fn anchor(&self) -> Spot<'_> {
+        (Some(&self.sort), self.row.as_str())
+    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -131,10 +138,16 @@ impl Joined {
                     && names.keeps_rows(rank.table.as_str())
                     && self.tables.contains(&rank.table);
                 let table = kept.then(|| new(&rank.table))?;
+                let named = |part: &str| match part.split_once('/') {
+                    Some((row, table)) => format!("{row}/{}", names.of(table)),
+                    None => part.to_owned(),
+                };
+                let place: Vec<String> = rank.key.split(WITHIN).map(named).collect();
                 Some((
                     key,
                     Rank {
                         table,
+                        key: place.join(&WITHIN.to_string()),
                         ..rank.clone()
                     },
                 ))
@@ -173,17 +186,20 @@ impl Joined {
         };
         let place = known
             .and(after)
-            .map(|(after, _)| key(&after.table, after.row.as_str()));
+            .map(|(after, _)| ranked_as(&after.table, &after.row));
         let own = key(&moved.table, moved.row.as_str());
-        let mut near: Vec<(&String, &str)> = self
+        let mut near: Vec<Gone> = self
             .ranks
             .iter()
             .filter(|(id, rank)| **id != own && rank.table == table && rank.row == row)
-            .map(|(id, rank)| (id, rank.key.as_str()))
+            .filter_map(|(id, rank)| {
+                let (table, row) = id.split_once('/')?;
+                Some((rank.key.clone(), format!("{row}/{table}")))
+            })
             .collect();
-        near.sort_unstable_by(|a, b| (a.1, a.0).cmp(&(b.1, b.0)));
-        let place = place.as_ref().map_or(Place::First, Place::After);
-        let between = crate::sort_key::at(&near, place, |item| item.0, |item| Some(item.1))?;
+        near.sort_unstable_by(order);
+        let place = place.as_deref().map_or(Place::First, Place::After);
+        let between = crate::sort_key::at(&near, &[], place)?;
         self.ranks.insert(
             own,
             Rank {
@@ -242,6 +258,10 @@ pub(crate) struct Member {
 
 pub(crate) fn table_column() -> FieldId {
     FieldId::stored(TABLE_COLUMN)
+}
+
+pub(crate) fn ranked_as(table: &BlockId, row: &RowId) -> String {
+    format!("{row}/{table}")
 }
 
 pub(crate) fn key(table: &BlockId, item: &str) -> String {
@@ -432,21 +452,30 @@ pub(crate) fn write(
         .filter_map(|table| Some((table.clone(), held.get(table.as_str())?.clone())))
         .collect();
     let ordered = kept.windows(2).all(|pair| pair[0].1 < pair[1].1);
-    let mut sorts: Vec<(BlockId, String)> = if ordered { kept } else { Vec::new() };
+    let mut sorts: Vec<Gone> = Vec::new();
+    if ordered {
+        sorts.extend(
+            kept.into_iter()
+                .map(|(table, sort)| (sort, table.to_string())),
+        );
+    }
     for (at, table) in after.tables.iter().enumerate() {
-        if sorts.get(at).is_some_and(|(known, _)| known == table) {
+        if sorts
+            .get(at)
+            .is_some_and(|(_, known)| known == table.as_str())
+        {
             continue;
         }
         let place = match at.checked_sub(1) {
-            Some(above) => Place::After(&after.tables[above]),
+            Some(above) => Place::After(after.tables[above].as_str()),
             None => Place::First,
         };
-        let sort = crate::sort_key::at(&sorts, place, |known| &known.0, |known| Some(&known.1))?;
-        sorts.insert(at, (table.clone(), sort));
+        let sort = crate::sort_key::at(&sorts, &[], place)?;
+        sorts.insert(at, (sort, table.to_string()));
     }
     let sorts = sorts
         .into_iter()
-        .map(|(table, sort)| (table.to_string(), sort))
+        .map(|(sort, table)| (table, sort))
         .collect();
     put(doc, view, TABLES, &held, &sorts)
 }

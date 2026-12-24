@@ -2,7 +2,7 @@ use automerge::transaction::Transactable;
 use automerge::{AutoCommit, ObjId};
 use serde::{Deserialize, Serialize};
 
-use crate::model::{self, Entry, NAME, SORT};
+use crate::model::{self, Entry, NAME, SORT, Siblings};
 use crate::workspace::{Workspace, Written};
 use crate::{Created, Document, Error, Limit, Place, SourceId, SourceTabId, Store};
 
@@ -137,7 +137,7 @@ fn insert(
     let id = SourceTabId::new()?;
     let setup = encode(setup)?;
     let fields = [(NAME, name), (LIST, list.key()), (SETUP, setup.as_str())];
-    let siblings = of_list(content, tabs, list);
+    let siblings = Siblings::read(content, tabs, |entry| entry.get(LIST) == Some(list.key()));
     model::insert_at(content, tabs, &siblings, place, id.as_str(), &fields)?;
     Ok(id)
 }
@@ -177,12 +177,6 @@ fn unreadable(error: impl ToString) -> Error {
 
 fn encode(setup: &SourceTabSetup) -> Result<String, Error> {
     serde_json::to_string(setup).map_err(unreadable)
-}
-
-fn of_list(content: &AutoCommit, tabs: &ObjId, list: SourceList) -> Vec<Entry> {
-    let mut entries = model::sorted_in(content, tabs);
-    entries.retain(|entry| entry.get(LIST) == Some(list.key()));
-    entries
 }
 
 fn list_of(key: Option<&str>) -> Result<SourceList, Error> {
@@ -276,9 +270,10 @@ impl<S: Store> Workspace<S> {
     ) -> Result<Written, Error> {
         let tabs = self.repository_tabs(source)?;
         let (entry, list) = tabs.entry(tab)?;
-        let mut siblings = of_list(tabs.content, &tabs.map, list);
-        siblings.retain(|known| known.id != tab.as_str());
-        let sort = model::sort_at(&siblings, place.map(SourceTabId::as_str))?;
+        let siblings = Siblings::read(tabs.content, &tabs.map, |known| {
+            known.get(LIST) == Some(list.key()) && known.id != tab.as_str()
+        });
+        let sort = siblings.key(place.map(SourceTabId::as_str))?;
         tabs.content.put(&entry, SORT, sort)?;
         Ok(tabs.written)
     }
