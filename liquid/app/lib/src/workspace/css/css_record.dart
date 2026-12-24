@@ -217,7 +217,7 @@ final class _Recorder(
         ? at + home.global - home.scroll - box.global
         : at - box.scroll;
     for (final child in home.children) {
-      if (child.layered || child.anchor == null) continue;
+      if (child.layered || child.gone) continue;
       if (!child.isText && !identical(child.owner, _owner)) continue;
       if (unseen(child, start + child.pos, _seen)) continue;
       visit(start + child.pos, child);

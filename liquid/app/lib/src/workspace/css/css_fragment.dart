@@ -113,12 +113,18 @@ final class Fragments._(final Box strip, final double height) {
             : most,
       );
 
+  static const _open = {'visible', 'clip'};
+
   static bool _whole(Box box) {
     final display = box.style.display;
     return box.replaced ||
         box.isField ||
         box.grid != null ||
-        box.style.scrolls ||
+        box.base.map['line-clamp'] != null ||
+        const [
+          'overflow-x',
+          'overflow-y',
+        ].any((side) => !_open.contains(box.style.str(side, 'visible'))) ||
         box.children.isNotEmpty &&
             (display.endsWith('flex') || display.endsWith('grid')) ||
         _avoids(box, 'break-inside');
@@ -298,5 +304,9 @@ void _shift(InlineLines lines, List<double> by) {
       final beside = rows.lastIndexWhere((row) => row.top <= part.rect.top);
       part.lower(by[math.max(0, beside)]);
     }
+  }
+  for (final part in lines.gone) {
+    final row = rows.lastIndexWhere((row) => row.top <= part.rect.center.dy);
+    part.lower(by[math.max(0, row)]);
   }
 }

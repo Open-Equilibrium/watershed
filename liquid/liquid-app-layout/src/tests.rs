@@ -24,6 +24,7 @@ fn words(_: usize, asked: Asked) -> Measured {
         width,
         height: 10.0 * (100.0 / width.max(1.0)).ceil(),
         reach: 0.0,
+        deep: 0.0,
         baseline: Some(8.0),
         floats: Vec::new(),
     }
@@ -131,6 +132,31 @@ fn text_reaching_out_of_its_box_can_be_scrolled_to_in_either_direction() {
         let found = [90.0, 20.0, f32::INFINITY].map(|reach| reached(direction, reach));
         assert_eq!(found, [90.0, 60.0, 60.0], "{direction}");
     }
+}
+
+#[test]
+fn lines_hidden_below_a_text_can_be_scrolled_to() {
+    let deep = |deep: f32, outer: Value| {
+        let nodes = json!([{"s": outer, "c": [1]}, {"s": {}, "c": [2]},
+            {"s": {}, "c": [], "m": true}]);
+        let mut tree = LayoutTree::new(&nodes).unwrap();
+        let mut cut = |node: usize, asked: Asked| Measured {
+            deep,
+            ..words(node, asked)
+        };
+        let room = [Available::Definite(200.0), Available::MaxContent];
+        tree.compute(room, false, &mut cut).unwrap();
+        let mut out = vec![0.0; tree.len() * FIELDS];
+        tree.write(&mut out);
+        [out[4], out[6]]
+    };
+    let found = [70.0, 5.0, f32::INFINITY, f32::NAN].map(|px| deep(px, json!({})));
+    assert_eq!(
+        found,
+        [[10.0, 70.0], [10.0, 10.0], [10.0, 10.0], [10.0, 10.0]]
+    );
+    let padded = json!({"padding-top": 5, "padding-bottom": 5});
+    assert_eq!(deep(70.0, padded), [20.0, 75.0]);
 }
 
 fn pictured(outer: Value, natural: Value, style: Value) -> [f32; 2] {

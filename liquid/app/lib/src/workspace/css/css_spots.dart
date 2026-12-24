@@ -41,7 +41,7 @@ Offset ledBy(Box? inline, Size around, {Box? own}) {
 
 void lead(Box text, Size around, {required bool standing}) {
   final pieces = text.drawn;
-  for (final part in text.lines!.parts) {
+  for (final part in text.lines!.placed) {
     if (part.piece < 0) continue;
     final piece = pieces[part.piece];
     final host = piece.host;
@@ -66,7 +66,7 @@ Rect continued(Box inline, Box text, Rect rect) {
 }
 
 void placeHeld(Box text, LayoutHost host) {
-  final parts = text.lines!.parts;
+  final parts = text.lines!.placed;
   final pieces = text.drawn;
   for (final inline in text.inlines) {
     final held = inline.held;
@@ -95,7 +95,7 @@ void placeHeld(Box text, LayoutHost host) {
 }
 
 void placeSpots(Box text) {
-  for (final part in text.lines!.parts.whereType<SpotPart>()) {
+  for (final part in text.lines!.placed.whereType<SpotPart>()) {
     final box = text.drawn[part.piece].host;
     final around = box.anchor;
     if (around == null || box.tag == heldTag) continue;
