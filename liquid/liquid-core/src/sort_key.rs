@@ -91,13 +91,15 @@ fn beside(living: &[impl Ordered], gone: &[Gone], place: &Place<&str>) -> Result
     let by = |one: &Spot<'_>, other: &Spot<'_>| compare(*one, *other);
     let (above, below) = match place {
         Place::Last => {
-            let last = gone.last().map(Ordered::spot);
+            let mut ending = gone.iter().rev().map(Ordered::spot);
+            let last = ending.find(|item| !unusable(item));
             (above.into_iter().chain(last).max_by(by), None)
         }
         _ => {
             let passed =
                 |item: &Gone| above.is_some_and(|above| compare(item.spot(), above).is_lt());
-            let next = gone.get(gone.partition_point(passed)).map(Ordered::spot);
+            let following = gone[gone.partition_point(passed)..].iter();
+            let next = following.map(Ordered::spot).find(|item| !unusable(item));
             (above, below.into_iter().chain(next).min_by(by))
         }
     };
@@ -348,6 +350,12 @@ mod tests {
             let sorted = [("x", unusable), ("y", "a1")];
             assert!(matches!(place(&sorted, Place::First), Err(Error::TooLong)));
             assert!(place(&sorted, Place::After("x")).unwrap().as_str() < "a1");
+            let living = list(&[("x", "a0"), ("y", "a1")]);
+            let gone = list(&[("g", unusable)]);
+            for spot in [Place::First, Place::After("x"), Place::Last] {
+                let alone = at(&living, &[], spot.clone());
+                assert_eq!(at(&living, &gone, spot), alone, "{unusable}");
+            }
         }
         assert_eq!(between(Some(&over), Some("a1")), between(None, Some("a1")));
     }
