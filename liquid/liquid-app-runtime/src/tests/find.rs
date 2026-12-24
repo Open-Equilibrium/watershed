@@ -103,3 +103,22 @@ fn a_selector_that_apps_lack_says_what_to_write() {
     );
     assert!(answer.contains("writes the call out"), "{answer}");
 }
+
+#[test]
+fn code_gives_a_shown_canvas_its_size() {
+    let body = "const at = document.querySelector('canvas'); at.getContext('2d').fillRect(0, 0, 9, 9);
+    at.width = 40; at.height = '20.7'; at.getContext('2d').fillRect(0, 0, 1, 1); say([at.width, at.height].join('x'));";
+    let seen = run(
+        &view(body),
+        &[control(json!({"op": "style", "around": {}})), measured(9)],
+    );
+    let last = seen.last().expect("an answer");
+    let shape = last["value"].to_string();
+    assert!(
+        shape.contains(r#""height":20"#) && shape.contains(r#""width":40"#),
+        "{shape}"
+    );
+    let draws = css(last)["draws"].to_string();
+    assert!(draws.contains("40,20"), "{draws}");
+    assert!(shown(last).contains("40x20"));
+}

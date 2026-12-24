@@ -65,14 +65,20 @@ function notify() {
 }
 
 function sized(node, side, size) {
-  if (node.type !== "canvas" || node.id >= 0) throw new Error("write width and height on the element, for example <canvas width={size}>");
-  node.props[side] = size;
+  if (node.type !== "canvas") throw new Error("write width and height on the element; only a <canvas> takes them from code");
+  const value = Math.trunc(Number(size)) || 0;
+  if (node.id < 0) node.props[side] = value;
+  else if (sideOf(node, side) !== value) {
+    (node.sides ??= {})[side] = { value, base: node.props[side] };
+    if (node.out) node.out.props[side] = value;
+    view.stale = view.told = true;
+  }
   const [width, height] = sizeOf(node);
   if (node.pen) {
     Object.assign(node.pen, { width, height });
     node.pen.reset();
   }
-  weigh(node);
+  if (node.entry) weigh(node);
 }
 
 class AppElement {
@@ -99,12 +105,6 @@ class AppElement {
     const value = this.#node.props[ALIAS[name] ?? name];
     return value === undefined || value === null || typeof value === "function" ? null : `${value}`;
   }
-  contains(other) {
-    return other ? inside(nodeOf(other), this.#node) : false;
-  }
-  getBoundingClientRect() { return onPage(boxOf(this.#node)); }
-  get scrollLeft() { return boxOf(this.#node)[SCROLL_X]; }
-  set scrollLeft(left) { scroll(this.#node, left, null, false); }
   matches(selector) { return meets(this.#node, selectorOf(`${selector}`), this.#node); }
   closest(selector) {
     const all = sought(selector);
@@ -113,6 +113,12 @@ class AppElement {
   }
   querySelector(selector) { return this.querySelectorAll(selector)[0] ?? null; }
   querySelectorAll(selector) { return found(selector, this.#node).map(handle); }
+  contains(other) {
+    return other ? inside(nodeOf(other), this.#node) : false;
+  }
+  getBoundingClientRect() { return onPage(boxOf(this.#node)); }
+  get scrollLeft() { return boxOf(this.#node)[SCROLL_X]; }
+  set scrollLeft(left) { scroll(this.#node, left, null, false); }
   get scrollTop() { return boxOf(this.#node)[SCROLL_Y]; }
   set scrollTop(top) { scroll(this.#node, null, top, false); }
   get scrollWidth() { return Math.round(boxOf(this.#node)[SCROLL_WIDTH]); }

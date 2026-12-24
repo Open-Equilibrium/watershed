@@ -71,7 +71,6 @@ fn a_property_nobody_sets_leaves_the_colour_as_it_was() {
 fn a_canvas_from_a_ref_stays_within_its_bounds() {
     let refused = [
         (r#"canvas.getContext("webgl");"#, "context \\\"2d\\\""),
-        ("canvas.width = 9;", "write width and height on the element"),
         ("canvas.toDataURL();", "cannot read pixels"),
         (
             r#"canvas.getContext("2d").fillRect(NaN, 0, 1, 1);"#,
