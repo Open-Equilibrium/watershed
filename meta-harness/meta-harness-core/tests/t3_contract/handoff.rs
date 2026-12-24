@@ -1,9 +1,9 @@
 use super::*;
 use futures_util::StreamExt;
-use meta_harness_core::{CarriedTools, ChatItem, Handoff};
+use meta_harness_core::{CarriedTools, ChatItem, Handoff, UnfinishedMove};
 use tokio::io::AsyncWriteExt;
 
-fn departed(snapshot: &Snapshot) -> Option<String> {
+pub(super) fn departed(snapshot: &Snapshot) -> Option<String> {
     match &snapshot.handoff {
         Some(Handoff::Departed { thread_id, .. }) => Some(thread_id.clone()),
         _ => None,
@@ -104,6 +104,31 @@ pub(super) async fn depart(link: &Hosts, thread: &remote::Thread) -> String {
     departed(&wait(thread, |s| departed(s).is_some()).await).unwrap()
 }
 
+pub(super) async fn depart_by_t3(dir: &Path, link: &Hosts, thread: &remote::Thread) -> String {
+    let environment = link.b.1.environment_id().await.unwrap();
+    let payload = json!({"threadId": thread.id(), "environmentId": environment});
+    t3_call(&dir.join("a"), "threadHandoff.start", payload).await;
+    departed(&wait(thread, |s| departed(s).is_some()).await).unwrap()
+}
+
+pub(super) async fn unfinished(host: &remote::Host, thread: &str) -> UnfinishedMove {
+    settle("the move is unfinished", async || {
+        let moves = host.unfinished_moves().await.unwrap().into_iter();
+        moves
+            .filter(|left| !left.trying)
+            .find(|left| left.thread == thread)
+    })
+    .await
+}
+
+pub(super) async fn finished(host: &remote::Host) {
+    settle("no move is unfinished", async || {
+        let moves = host.unfinished_moves().await.unwrap();
+        moves.is_empty().then_some(())
+    })
+    .await;
+}
+
 async fn carrier(home: &remote::Host, url: &str) -> remote::Host {
     let code = invite(home, ClientKind::Host, Access::Auto).await;
     let paired = remote::pair(url, &code, "carrier").await.unwrap();
@@ -180,7 +205,9 @@ async fn only_the_paired_origin_can_retry_a_failed_carry_and_introduce_the_renam
         "did not arrive from",
     );
     let tools = CarriedTools {
+        assumed: false,
         workspace: "w1".to_owned(),
+        given: false,
         set: None,
         changes: Default::default(),
         ceilings: Default::default(),
@@ -523,7 +550,9 @@ async fn a_refused_adoption_leaves_no_capability_set_and_the_next_one_brings_its
     let mut profile = news_carry();
     let on = |set: &str| {
         Some(CarriedTools {
+            assumed: false,
             workspace: "w1".to_owned(),
+            given: false,
             set: Some(set.to_owned()),
             changes: Default::default(),
             ceilings: Default::default(),
@@ -561,7 +590,9 @@ async fn an_agent_that_arrived_starts_with_its_tools_although_the_link_drops() {
     let profile = AgentCarry {
         handoff: "this-move".to_owned(),
         set: Some(CarriedTools {
+            assumed: false,
             workspace: "w1".to_owned(),
+            given: false,
             set: Some("everyday".to_owned()),
             changes: Default::default(),
             ceilings: Default::default(),
@@ -635,7 +666,7 @@ fn hiring() -> ThreadSet {
     ThreadSet::Id("hiring".to_owned())
 }
 
-async fn hiring_thread(project: &remote::Project) -> remote::Thread {
+pub(super) async fn hiring_thread(project: &remote::Project) -> remote::Thread {
     let begun = StartThread {
         set: SetChoice::Id("hiring".to_owned()),
         changes: threads::servers(&[("only-here", true)]),
@@ -675,7 +706,7 @@ async fn a_move_takes_the_capability_set_along_or_says_that_the_new_host_has_no_
 
     let thread = hiring_thread(&project_a).await;
     let mut unreachable = destination_at(dir.path(), true).await;
-    let id = depart(&link, &thread).await;
+    let id = depart_by_t3(dir.path(), &link, &thread).await;
     tried(&mut unreachable).await;
     apply_sets(b, "w1", vec![set_of("everyday", &["alpha"])]).await;
     let Hosts {
@@ -728,7 +759,7 @@ async fn a_restart_resumes_a_move_whose_carry_failed_even_when_another_agent_can
     std::fs::write(&notes, "Saw 4 items.\n").unwrap();
     let unreadable = <std::fs::Permissions as std::os::unix::fs::PermissionsExt>::from_mode(0o000);
     std::fs::set_permissions(&notes, unreadable).unwrap();
-    let id = depart(&link, &thread).await;
+    let id = depart_by_t3(dir.path(), &link, &thread).await;
     settle("the carry fails for good", async || {
         move_failed(dir.path(), "moving-bot").map(|_| ())
     })
@@ -823,7 +854,9 @@ pub(super) fn store(dir: &Path, side: &str) -> rusqlite::Connection {
 fn move_failed(dir: &Path, name: &str) -> Option<String> {
     store(dir, "a")
         .query_row(
-            "SELECT move_failed FROM agent_profile WHERE name = ?1",
+            "SELECT handoff FROM agent_profile LEFT JOIN thread_move
+             ON thread_move.thread = agent_profile.thread AND state = 'failed'
+             WHERE name = ?1",
             [name],
             |row| row.get(0),
         )
@@ -960,7 +993,7 @@ pub(super) async fn titles(host: &remote::Host) -> Vec<String> {
     routines.into_iter().map(|routine| routine.title).collect()
 }
 
-async fn answer_lost(
+pub(super) async fn answer_lost(
     listener: tokio::net::TcpListener,
     address: String,
     b: &remote::Host,
@@ -1023,7 +1056,7 @@ async fn passed_until_large(here: tokio::net::TcpStream, address: &str, arrives:
     }
 }
 
-const LARGE: usize = 512 * 1024;
+pub(super) const LARGE: usize = 512 * 1024;
 
 pub(super) async fn answer_lost_once(
     dir: &Path,
@@ -1098,7 +1131,10 @@ async fn a_routine_added_after_a_lost_answer_and_a_failed_try_stays_on_the_sourc
     assert_eq!(kept, ["Added"]);
 }
 
-async fn destination_at(dir: &Path, answer: bool) -> tokio::sync::mpsc::UnboundedReceiver<()> {
+pub(super) async fn destination_at(
+    dir: &Path,
+    answer: bool,
+) -> tokio::sync::mpsc::UnboundedReceiver<()> {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     store(dir, "a")
         .execute(
@@ -1121,7 +1157,7 @@ async fn destination_at(dir: &Path, answer: bool) -> tokio::sync::mpsc::Unbounde
     tries
 }
 
-async fn tried(tries: &mut tokio::sync::mpsc::UnboundedReceiver<()>) {
+pub(super) async fn tried(tries: &mut tokio::sync::mpsc::UnboundedReceiver<()>) {
     tokio::time::timeout(Duration::from_secs(60), tries.recv())
         .await
         .expect("the restart tries the carry again");
@@ -1157,7 +1193,8 @@ async fn a_failed_carry_whose_one_try_was_cut_short_is_still_tried_once() {
     settle(
         "the destination knows that the thread is free",
         async || {
-            let kept = json_file(&dir.path().join("a/device-threads.json"));
+            let kept = std::fs::read(dir.path().join("a/device-threads.json")).ok()?;
+            let kept: serde_json::Value = serde_json::from_slice(&kept).ok()?;
             (kept["told"].as_object()?.len() == 1).then_some(())
         },
     )
@@ -1189,7 +1226,7 @@ async fn a_carry_that_could_not_reach_the_destination_is_retried_until_it_arrive
             [format!("ws://{}", unreachable.local_addr().unwrap())],
         )
         .unwrap();
-    let id = depart(&link, &thread).await;
+    let id = depart_by_t3(dir.path(), &link, &thread).await;
 
     let (dropped, _) = tokio::time::timeout(Duration::from_secs(60), unreachable.accept())
         .await
@@ -1222,4 +1259,144 @@ async fn refuse_alike(dir: &Path, link: &Hosts, id: &str) {
         "did not arrive through",
     );
     assert!(link.b.1.agents().await.unwrap().is_empty());
+}
+
+pub(super) async fn without_sets(host: &remote::Host) {
+    let servers = Blocks {
+        mcp_servers: alpha_and_beta().into(),
+        ..Default::default()
+    };
+    gives_all(host, servers).await;
+}
+
+async fn only_skills(host: &remote::Host) {
+    let text = "---\nname: draw\ndescription: Draws.\n---\n".to_owned();
+    let files = [("SKILL.md".to_owned(), text)];
+    let skills = Blocks {
+        skills: [("draw".to_owned(), files.into())].into(),
+        ..Default::default()
+    };
+    gives_all(host, skills).await;
+}
+
+pub(super) async fn gives_all(host: &remote::Host, blocks: Blocks) {
+    let follows = Follows {
+        workspace: "w1".to_owned(),
+        name: "w1".to_owned(),
+    };
+    host.apply(follows, blocks, None, Vec::new(), Vec::new())
+        .await
+        .unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_thread_stays_when_its_agent_or_its_limits_could_not_go_with_it() {
+    let dir = tempdir::Dir::new();
+    let (link, bot) = departing_bot(dir.path()).await;
+    let a = &link.a.1;
+    let environment = link.b.1.environment_id().await.unwrap();
+    let stays = async |thread: &remote::Thread, why: &str| {
+        let started = thread.handoff_start(&environment, None, None).await;
+        assert_refused(started, why);
+        assert_eq!(thread.snapshot().await.unwrap().handoff, None);
+    };
+    let notes = a.agents().await.unwrap()[0].memory.join("notes.md");
+    std::fs::write(&notes, "Saw 4 items.\n").unwrap();
+    let mode = |mode| {
+        let mode = <std::fs::Permissions as std::os::unix::fs::PermissionsExt>::from_mode(mode);
+        std::fs::set_permissions(&notes, mode).unwrap();
+    };
+    mode(0o000);
+    stays(&bot, "").await;
+    mode(0o600);
+
+    let plain = a.project(&dir.path().join("repo-a")).await.unwrap();
+    let plain = plain
+        .start(start("Go", worktree(), Permissions::FullAccess))
+        .await
+        .unwrap();
+    wait(&plain, completed(1)).await;
+    apply_sets(a, "w1", vec![set_of("everyday", &["alpha"])]).await;
+    let name = a.hosts().await.unwrap().hosts[0].name.clone();
+    let limits = format!(
+        "{name} uses no capability sets, so the limits of this thread would not hold there. Connect {name} under Agent hosts in Liquid's Settings, so that it follows your Workspace, then move the thread again."
+    );
+    only_skills(&link.b.1).await;
+    stays(&plain, &limits).await;
+    without_sets(&link.b.1).await;
+    stays(&plain, &limits).await;
+    apply_sets(&link.b.1, "w1", vec![set_of("everyday", &["alpha"])]).await;
+    depart(&link, &plain).await;
+
+    point_at(dir.path(), "ws://127.0.0.1:1");
+    stays(&bot, &format!("Meta-Harness on {name} did not answer.")).await;
+    store(dir.path(), "a")
+        .execute("DELETE FROM host_link", [])
+        .unwrap();
+    stays(&bot, "This host is not linked to the other one").await;
+    assert_eq!(a.agents().await.unwrap().len(), 1);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_refused_agent_move_is_told_and_tried_again_without_a_restart() {
+    let dir = tempdir::Dir::new();
+    let (link, thread) = departing_bot(dir.path()).await;
+    let (a, b) = (&link.a.1, &link.b.1);
+    let there = store(dir.path(), "b");
+    let refusing = |why: &str| {
+        let sql = format!(
+            "DROP TRIGGER IF EXISTS refuse_agent;
+             CREATE TRIGGER refuse_agent BEFORE INSERT ON agent_profile
+             BEGIN SELECT RAISE(ABORT, '{why}'); END;"
+        );
+        there.execute_batch(&sql).unwrap();
+    };
+    refusing("first");
+    let id = depart(&link, &thread).await;
+    let left = unfinished(a, thread.id()).await;
+    assert!(left.reason.contains("first"), "{left:?}");
+    assert_eq!(
+        (left.agent.as_deref(), left.arrived_as.as_str()),
+        (Some("news-bot"), id.as_str())
+    );
+    assert_eq!(left.environment, b.environment_id().await.unwrap());
+
+    refusing("second");
+    a.finish_move(thread.id()).await.unwrap();
+    settle("the new reason is told", async || {
+        let left = unfinished(a, thread.id()).await;
+        left.reason.contains("second").then_some(())
+    })
+    .await;
+    there.execute_batch("DROP TRIGGER refuse_agent").unwrap();
+    a.finish_move(thread.id()).await.unwrap();
+    moved_once(a, b, &id).await;
+    finished(a).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn limits_that_did_not_arrive_with_a_move_t3_started_are_told_and_brought_later() {
+    let dir = tempdir::Dir::new();
+    let (repo_a, repo_b, link) = linked_repos(dir.path()).await;
+    let (a, b) = (&link.a.1, &link.b.1);
+    let sets = || vec![set_of("everyday", &["alpha"]), set_of("hiring", &["beta"])];
+    apply_sets(a, "w1", sets()).await;
+    without_sets(b).await;
+    let project_a = a.project(&repo_a).await.unwrap();
+    let project_b = b.project(&repo_b).await.unwrap();
+    let thread = hiring_thread(&project_a).await;
+    let id = depart_by_t3(dir.path(), &link, &thread).await;
+    let left = unfinished(a, thread.id()).await;
+    assert_eq!((left.agent, left.arrived_as.as_str()), (None, id.as_str()));
+    assert!(left.limited);
+    assert!(
+        left.reason.contains("uses no capability sets"),
+        "{}",
+        left.reason
+    );
+
+    apply_sets(b, "w1", sets()).await;
+    a.finish_move(thread.id()).await.unwrap();
+    on_set(&project_b.open(&id).await.unwrap(), hiring(), &["beta"]).await;
+    finished(a).await;
 }

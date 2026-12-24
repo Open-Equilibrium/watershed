@@ -3,8 +3,10 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use liquid_core::{
-    ActionId, Actor, AgentProfileId, Applied, BlockId, Created, Error, GroupUnit, Layout, Mutation,
-    Origin, PageId, Place, Request, RowId, RowQuery, SectionEdit, Template, Workspace,
+    ActionId, Actor, AgentProfileId, Applied, AutomationId, AutomationSetup, BlockId, Cell,
+    Created, Error, FieldId, FieldKind, Fill, GroupUnit, Layout, ModelState, Mutation, Origin,
+    PageId, Place, Request, RowId, RowQuery, SectionEdit, Step as Act, Template, Trigger, Unsure,
+    Workspace,
 };
 use serde_json::json;
 
@@ -12,13 +14,16 @@ use super::space::{all_of, mutation, query};
 use super::typing::Failing;
 use crate::api::replica::LiquidWorkspace;
 use crate::api::workspace::{BridgeResource, BridgeResourceKind};
+use crate::fake_model::FakeModel;
 use crate::replica_store::{Fails, Replica};
 use crate::state::{Inner, locked};
 
 const ROW: usize = 2;
-const TITLE: usize = 3;
-const TABLE: usize = 4;
-const WORKSPACE: usize = 3;
+const FILLED: usize = 3;
+const NOTES: &str = "Notes";
+const TITLE: usize = 4;
+const TABLE: usize = 5;
+const WORKSPACE: usize = 4;
 
 struct Dice(u64);
 
@@ -48,15 +53,19 @@ struct Seen {
     elsewhere: usize,
     moved: usize,
     moved_held: usize,
+    filled: usize,
+    filled_typing: usize,
+    filled_held: usize,
 }
 
 struct Model {
     failing: Failing,
-    texts: [(PageId, BlockId); 3],
+    texts: [(PageId, BlockId); 4],
     tables: [BlockId; 2],
+    tickets: Tickets,
     scribe: Actor,
-    now: [String; 5],
-    shown: [String; 3],
+    now: [String; 6],
+    shown: [String; 4],
     heard: Arc<Mutex<Vec<usize>>>,
     stored: Vec<Step>,
     draft: Option<(ActionId, Step)>,
@@ -91,14 +100,16 @@ impl Model {
             id(&failing.other, &made.block.unwrap()),
         ];
         let (tables, row) = row_with_a_page(&failing);
+        let tickets = Tickets::new(&failing);
         let [first, second] = texts;
-        let texts = [first, second, row];
+        let texts = [first, second, row, tickets.text.clone()];
         let scribe = scribe(&failing.workspace);
         let mut model = Self {
             texts,
             tables,
+            tickets,
             scribe,
-            now: ["", "", "", "Lisbon", "0"].map(String::from),
+            now: ["", "", "", NOTES, "Lisbon", "0"].map(String::from),
             shown: Default::default(),
             heard: Arc::default(),
             stored: Vec::new(),
@@ -151,24 +162,14 @@ impl Model {
         self.workspace().watch(id, resource, deliver).unwrap();
     }
 
-    fn read(&self) -> [String; 3] {
+    fn read(&self) -> [String; 4] {
         let mut inner = locked(&self.workspace().inner);
         self.texts.each_ref().map(|text| read(&mut inner, text))
     }
 
     fn row(&self) -> (usize, RowId) {
         let mut inner = locked(&self.workspace().inner);
-        let query = RowQuery {
-            sorts: Vec::new(),
-            filters: Vec::new(),
-            unit: GroupUnit::default(),
-            within: Vec::new(),
-            start: 0,
-            limit: 10,
-            search: None,
-            totals: Vec::new(),
-            empty_groups: None,
-        };
+        let query = ten();
         let mut rows = self.tables.iter().enumerate().flat_map(|(at, table)| {
             let rows = inner.workspace.rows(table, &query).unwrap().rows;
             rows.into_iter().map(move |row| (at, row.id))
@@ -210,14 +211,15 @@ impl Model {
     }
 
     fn key(&mut self, dice: &mut Dice) -> Result<(), String> {
-        let on = [0, 0, 1, ROW][dice.below(4)];
+        let on = [0, 0, 1, ROW, FILLED][dice.below(5)];
         let end = self.now[on].chars().count();
         let at = if dice.below(4) == 0 {
             dice.below(end + 1)
         } else {
             end
         };
-        let delete = if dice.below(3) == 0 { at.min(1) } else { 0 };
+        let least = usize::from(on == FILLED);
+        let delete = usize::from(dice.below(3) == 0 && at > 0 && end > least);
         let from = at - delete;
         let letter = (delete == 0).then(|| char::from_u32(self.letters).unwrap());
         self.letters += 1;
@@ -432,6 +434,62 @@ impl Model {
         assert!(done.is_ok() || may, "liq is refused: {done:?}");
     }
 
+    fn after(&mut self, fails: Fails, refused: Option<&String>, what: &str) {
+        self.unread &= fails == Fails::Draft;
+        self.store_draft();
+        let may = fails == Fails::EveryWrite || fails == Fails::NextWrite;
+        assert!(refused.is_none() || may, "{what} is refused: {refused:?}");
+    }
+
+    fn fill(&mut self, dice: &mut Dice) -> Result<(), String> {
+        let fails = self.fails();
+        if self.tickets.is_filled(self.workspace()) {
+            let cleared = self.tickets.clear(self.workspace(), &self.scribe);
+            assert!(cleared.is_ok() || fails != Fails::Nothing, "{cleared:?}");
+            return Ok(());
+        }
+        let automation = self.tickets.automation.to_string();
+        let asked = self.workspace().fill_empty_rows(automation);
+        self.after(fails, asked.as_ref().err(), "filling");
+        let worked = self.work(dice);
+        asked.map(drop).and(worked)
+    }
+
+    fn work(&mut self, dice: &mut Dice) -> Result<(), String> {
+        let (asked, asks) = channel();
+        let (answer, answers) = channel::<()>();
+        let model = FakeModel::new(ModelState::Ready);
+        *locked(&model.asked) = Some(Box::new(move || {
+            asked.send(()).unwrap();
+            answers.recv().unwrap();
+        }));
+        let mut worker = LiquidWorkspace::shared(self.workspace().inner.clone());
+        worker.attach_model(model, "Work Mac");
+        let mut fails = self.fails();
+        let mut key = Ok(());
+        let mut typed = false;
+        let turn = std::thread::scope(|scope| {
+            let working = scope.spawn(move || worker.work_on_next());
+            if asks.recv().is_ok() {
+                self.after(fails, None, "the next row");
+                key = self.key(dice);
+                typed = key.is_ok() && self.waits();
+                fails = self.fails();
+                answer.send(()).unwrap();
+            }
+            working.join().unwrap()
+        });
+        self.after(fails, turn.as_ref().err(), "a run");
+        if turn.as_ref().is_ok_and(|turn| !turn.ran.is_empty()) {
+            assert!(self.tickets.is_filled(self.workspace()));
+            self.seen.filled += 1;
+            self.seen.filled_typing += usize::from(typed);
+            let held = self.draft.iter().any(|(_, step)| step.on == FILLED);
+            self.seen.filled_held += usize::from(held);
+        }
+        key.and(turn.map(drop))
+    }
+
     fn turn(&mut self, dice: &mut Dice) -> &'static str {
         if dice.below(3) == 0 {
             self.failing.fail(match dice.below(8) {
@@ -441,7 +499,7 @@ impl Model {
                 _ => Fails::Nothing,
             });
         }
-        let kind = dice.below(22);
+        let kind = dice.below(25);
         let (name, outcome) = match kind {
             0 => {
                 let ended = locked(&self.workspace().inner).finish_typing();
@@ -473,6 +531,7 @@ impl Model {
                 ("reopen", Ok(()))
             }
             20 | 21 => ("move", self.move_row()),
+            22..25 => ("fill", self.fill(dice)),
             _ => ("key", self.key(dice)),
         };
         self.store_draft();
@@ -569,6 +628,118 @@ fn row_with_a_page(failing: &Failing) -> ([BlockId; 2], (PageId, BlockId)) {
     (tables, (page, text))
 }
 
+struct Tickets {
+    table: BlockId,
+    row: RowId,
+    priority: FieldId,
+    automation: AutomationId,
+    text: (PageId, BlockId),
+}
+
+impl Tickets {
+    fn new(failing: &Failing) -> Self {
+        let made = |mutation| failing.workspace.mutate(mutation).unwrap().created.unwrap();
+        let ([table, _], text) = row_with_a_page(failing);
+        let row = failing
+            .workspace
+            .with_core(|core| core.rows(&table, &ten()));
+        let row = row.unwrap().unwrap().rows.remove(0).id;
+        let known = failing.workspace.with_core(|core| core.database(&table));
+        let name = known.unwrap().unwrap().unwrap().fields.remove(0).id;
+        let write = Mutation::EditSection {
+            page: text.0.clone(),
+            block: text.1.clone(),
+            edits: vec![SectionEdit::Splice {
+                at: 1,
+                delete: 0,
+                insert: NOTES.into(),
+            }],
+        };
+        failing.workspace.mutate(write).unwrap();
+        let field = Mutation::AddField {
+            block: table.clone(),
+            place: Place::Last,
+            name: "Priority".into(),
+            kind: FieldKind::Select,
+        };
+        let Created::Field(priority) = made(field) else {
+            panic!("a field")
+        };
+        for name in ["High", "Low"] {
+            made(Mutation::AddOption {
+                block: table.clone(),
+                field: priority.clone(),
+                name: name.into(),
+                color: 0,
+            });
+        }
+        let fill = Act::Fill(Box::new(Fill {
+            read: vec![name],
+            fill: vec![priority.clone()],
+            instruction: "High when customers wait".into(),
+            like: 0,
+            unsure: Unsure::Below60,
+        }));
+        let setup = AutomationSetup {
+            name: "Priority".into(),
+            trigger: Some(Trigger::RowAdded(table.clone())),
+            conditions: Vec::new(),
+            steps: vec![fill.into()],
+            outside: false,
+        };
+        let create = Mutation::CreateAutomation {
+            setup: Box::new(setup),
+        };
+        let Created::Automation(automation) = made(create) else {
+            panic!("an Automation")
+        };
+        Self {
+            table,
+            row,
+            priority,
+            automation,
+            text,
+        }
+    }
+
+    fn is_filled(&self, workspace: &LiquidWorkspace) -> bool {
+        let mut inner = locked(&workspace.inner);
+        let row = inner.workspace.rows(&self.table, &ten()).unwrap().rows;
+        let mut cells = row[0].cells.iter();
+        cells.any(|(field, cell)| *field == self.priority && *cell != Cell::Empty)
+    }
+
+    fn clear(&self, workspace: &LiquidWorkspace, scribe: &Actor) -> Result<(), String> {
+        let mutation = Mutation::SetCell {
+            block: self.table.clone(),
+            row: self.row.clone(),
+            field: self.priority.clone(),
+            value: Cell::Empty,
+        };
+        let request = Request {
+            actor: scribe.clone(),
+            origin: Origin::Cli,
+            mutation,
+        };
+        let cleared = workspace.with_core(|core| core.apply(request));
+        cleared.unwrap().map(drop).map_err(told)
+    }
+}
+
+fn ten() -> RowQuery {
+    RowQuery {
+        sorts: Vec::new(),
+        filters: Vec::new(),
+        unit: GroupUnit::default(),
+        within: Vec::new(),
+        start: 0,
+        limit: 10,
+        search: None,
+        totals: Vec::new(),
+        empty_groups: None,
+    }
+}
+
 fn scribe(workspace: &LiquidWorkspace) -> Actor {
     let profile = AgentProfileId::new("scribe");
     let allow = Mutation::AllowAgentGrant {
@@ -613,6 +784,9 @@ fn typing_between_calls_and_failures_reads_undoes_and_is_told_like_a_plain_text(
         all.elsewhere += seen.elsewhere;
         all.moved += seen.moved;
         all.moved_held += seen.moved_held;
+        all.filled += seen.filled;
+        all.filled_typing += seen.filled_typing;
+        all.filled_held += seen.filled_held;
     }
     let least = [
         all.held,
@@ -623,6 +797,9 @@ fn typing_between_calls_and_failures_reads_undoes_and_is_told_like_a_plain_text(
         all.elsewhere,
         all.moved,
         all.moved_held,
+        all.filled,
+        all.filled_typing,
+        all.filled_held,
     ];
     assert!(least.iter().all(|times| *times > 0), "{least:?}");
 }

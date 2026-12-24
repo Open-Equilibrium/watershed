@@ -86,6 +86,8 @@ mod commands;
 mod comments;
 mod damaged;
 mod denied_files;
+mod file_reads;
+mod fill_model;
 mod growing_markdown;
 mod history_entries;
 mod holders;
@@ -103,6 +105,7 @@ mod template;
 mod tidy;
 mod told_names;
 mod typing;
+mod typing_fill;
 mod typing_rows;
 mod wander;
 
@@ -123,7 +126,9 @@ struct Flaky {
     written_index: Vec<crate::IndexWrite>,
     actions_read: usize,
     actions_found: Vec<ActionId>,
+    targeted: usize,
     chunk_reads: usize,
+    kept_asked: Vec<String>,
     migrated: usize,
     texts_read: usize,
     crowd: Option<(usize, BlockId)>,
@@ -182,10 +187,17 @@ impl Store for Flaky {
         self.inner.clear_log()
     }
 
-    fn migrate(&mut self, writes: &[crate::Write]) -> Result<(), Error> {
+    fn write_indexed(
+        &mut self,
+        writes: &[crate::Write],
+        index: &[crate::IndexWrite],
+    ) -> Result<(), Error> {
+        if self.index_failing && !index.is_empty() {
+            return Err(Error::Storage("disk full".into()));
+        }
         self.write()?;
         self.migrated += 1;
-        self.inner.migrate(writes)
+        self.inner.write_indexed(writes, index)
     }
 
     fn replace(
@@ -225,6 +237,7 @@ impl Store for Flaky {
     }
 
     fn targeting(&mut self, ids: &[ActionId]) -> Result<Vec<Action>, Error> {
+        self.targeted += 1;
         let read = self.inner.targeting(ids)?;
         self.actions_read += read.len();
         Ok(read)
@@ -344,6 +357,12 @@ impl Store for Flaky {
         kind: crate::KeptKind,
         prefix: &str,
     ) -> Result<Vec<(String, String)>, Error> {
+        if kind == crate::KeptKind::Run {
+            self.kept_asked.push(prefix.to_owned());
+        }
+        if self.device_failing {
+            return Err(Error::Storage("disk full".into()));
+        }
         self.inner.kept_under(kind, prefix)
     }
 
@@ -568,15 +587,25 @@ fn a_cell_and_the_mark_beside_it_stay_together_when_one_of_them_was_changed_sinc
         field: field.clone(),
         value: crate::Cell::Checkbox(value),
     };
-    let run = fields.each_ref().map(|field| {
-        let row = entry(&mut workspace);
-        let doc = workspace.doc(&document).unwrap();
-        doc.put(&row, mark(field), "made").unwrap();
-        apply(&mut workspace, set(field, true)).unwrap().action
-    });
-    apply(&mut workspace, set(&fields[0], false)).unwrap();
+    let mut run = fields
+        .each_ref()
+        .map(|field| apply(&mut workspace, set(field, true)).unwrap().action)
+        .to_vec();
     let held = entry(&mut workspace);
     let doc = workspace.doc(&document).unwrap();
+    for field in &fields {
+        doc.put(&held, mark(field), "made").unwrap();
+    }
+    let add = Mutation::AddField {
+        block: table.clone(),
+        place: Place::Last,
+        name: "Note".into(),
+        kind: FieldKind::Text,
+    };
+    run.push(apply(&mut workspace, add).unwrap().action);
+    let doc = workspace.doc(&document).unwrap();
+    let cells = crate::model::child(doc, &held, "cells").unwrap();
+    doc.put(&cells, fields[0].as_str(), false).unwrap();
     doc.delete(&held, mark(&fields[1])).unwrap();
     let add = Mutation::AddRow {
         block: table.clone(),
@@ -757,7 +786,7 @@ fn what_lives_again_is_no_longer_marked_as_undone_or_waiting() {
     let others = crate::inverse_staying::Others::default();
     let copies = crate::copies::Copies::none();
     let taken = (&others, &copies);
-    let taken = crate::inverse::take_back(&mut here, (&page, &gone), &[deletion], taken);
+    let taken = crate::inverse::take_back(&mut here, (&page, &gone), &[deletion], taken, false);
     assert!(taken.unwrap().is_ok());
     let shown = entry(&here);
     assert!(!crate::model::deleted(&here, &shown));

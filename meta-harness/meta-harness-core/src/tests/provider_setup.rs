@@ -11,6 +11,7 @@ use crate::host::provider_setup::{
     InstallPhase, PastedBack, ProviderSetup, SetupClient, SignInCode, SignInPhase, SignInStep,
     SignIns, accept, cancel, cancel_install, finish, follow, install, replace, sign_out, start,
 };
+use crate::t3::SHELL;
 
 const INSTALL: &str = "provider.install.subscribe";
 const AUTH: &str = "provider.auth.subscribe";
@@ -62,10 +63,15 @@ fn browser(url: &str, extra: Value) -> Value {
     interaction
 }
 
+fn no_threads() -> Value {
+    json!({"snapshot": {"projects": [], "threads": []}})
+}
+
 async fn host_showing(state: Value) -> Fake {
     Fake::start(move |tag, _, id| match tag {
         INSTALL => vec![chunk(id, vec![idle_install()])],
         AUTH => vec![chunk(id, vec![state.clone()])],
+        SHELL => vec![chunk(id, vec![no_threads()])],
         "provider.auth.start" => vec![ok(id, state.clone())],
         _ => vec![ok(id, json!({}))],
     })
@@ -654,7 +660,7 @@ async fn a_home_is_not_replaced_when_a_sign_in_starts_while_its_ways_to_sign_in_
         fake.push(AUTH, vec![auth("starting", Value::Null)]);
     };
     let (replaced, ()) = within("the refusal", async {
-        tokio::join!(replace(&t3, &signs, "codex", save), begun)
+        tokio::join!(replace(&t3, &signs, "codex", None, save), begun)
     })
     .await;
     let why = replaced.unwrap_err();
@@ -680,11 +686,11 @@ async fn a_sign_in_starts_only_after_the_home_that_is_being_replaced() {
     let client = here("Liquid");
     let (replaced, begun) = within("both", async {
         tokio::join!(
-            replace(&t3, &signs, "codex", save),
+            replace(&t3, &signs, "codex", None, save),
             start(&t3, &signs, "codex", None, &client),
         )
     })
     .await;
-    assert_eq!((replaced, begun), (Ok(()), Ok(())));
+    assert_eq!((replaced, begun), (Ok(true), Ok(())));
     assert_eq!(started(), 1);
 }

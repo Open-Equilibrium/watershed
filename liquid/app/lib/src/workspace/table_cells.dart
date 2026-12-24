@@ -41,6 +41,15 @@ String numberText(NumberFormat format, double number) {
       : text;
 }
 
+String typedText(BridgeField field, BridgeCell? cell, NumberFormat numbers) =>
+    switch (cell?.kind) {
+      .text => cell!.text ?? '',
+      .number when field.found && field.format?.style != .plain =>
+        fieldNumberText(field.format, numbers, cell!.number),
+      .number => numberText(numbers, cell!.number),
+      _ => '',
+    };
+
 String fieldNumberText(
   BridgeNumberFormat? format,
   NumberFormat numbers,
@@ -116,6 +125,7 @@ class const CellButton({
   super.key,
   required final String label,
   required final VoidCallback onPressed,
+  final IconData icon = LucideIcons.mousePointerClick,
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
@@ -130,7 +140,7 @@ class const CellButton({
         child: Row(
           mainAxisSize: .min,
           children: [
-            Icon(LucideIcons.mousePointerClick, size: 12, color: ws.textMuted),
+            Icon(icon, size: 12, color: ws.textMuted),
             const SizedBox(width: WsMetrics.space1),
             Flexible(
               child: cellText(

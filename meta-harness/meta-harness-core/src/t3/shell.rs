@@ -86,6 +86,11 @@ impl Client {
         Ok(self.shell_as_told().await?.1)
     }
 
+    pub(super) async fn shell_from_now(&self) -> Result<Arc<Value>, String> {
+        drop(self.shell.write());
+        self.shell().await
+    }
+
     async fn shell_as_told(&self) -> Result<(Seen, Arc<Value>), String> {
         let client = self.clone();
         apart(async move { client.newest_shell().await }).await?

@@ -335,6 +335,29 @@ impl<S: Store> Workspace<S> {
         Ok(rows)
     }
 
+    pub fn row_ids(
+        &mut self,
+        table: &BlockId,
+        query: &database_query::RowQuery,
+    ) -> Result<Vec<RowId>, Error> {
+        let database = self.database(table)?.ok_or(Error::NotFound)?;
+        let query = &database_query::checked(&database, query)?;
+        if database_query::by_formula(&database, query) {
+            let (rows, _) = self.formula_rows(&Permission::Owner, table, &database, query, &[])?;
+            let rows = rows.into_iter().skip(query.start).take(query.limit);
+            return Ok(rows.map(|row| row.id).collect());
+        }
+        let gone = self.gone_links(
+            &Permission::Owner,
+            table,
+            database_query::asked_links(&database, query.asked()),
+        )?;
+        let (_, index) = self.table_index(table)?;
+        let rows = database_query::matching(&database, query, &gone, index.rows.iter());
+        let rows = rows.into_iter().skip(query.start).take(query.limit);
+        Ok(rows.map(|row| row.id.clone()).collect())
+    }
+
     pub fn one_row(&mut self, table: &BlockId, row: &RowId) -> Result<database_query::Rows, Error> {
         let fields = self.table_fields(table)?;
         let live: Vec<&FieldId> = fields.iter().map(|field| &field.id).collect();
@@ -445,7 +468,7 @@ impl<S: Store> Workspace<S> {
         rows: &mut Vec<database::Row>,
     ) -> Result<Vec<Used>, Error> {
         if limit == usize::MAX {
-            self.link_names(reader, table, rows)?;
+            self.finish_rows(reader, table, rows)?;
             return Ok(Vec::new());
         }
         let (whole, uses) = self.whole_rows(reader, table, database, rows)?;
@@ -466,12 +489,12 @@ impl<S: Store> Workspace<S> {
         rows: &mut [database::Row],
     ) -> Result<Vec<Used>, Error> {
         let uses = calculation::fill(self, table, rows, None)?;
-        self.link_names(reader, table, rows)?;
+        self.finish_rows(reader, table, rows)?;
         self.count_comments(table, rows)?;
         Ok(uses)
     }
 
-    pub(crate) fn link_names(
+    pub(crate) fn finish_rows(
         &mut self,
         reader: &Permission,
         table: &BlockId,
@@ -517,7 +540,7 @@ impl<S: Store> Workspace<S> {
                 row.links.push((field.id.clone(), shown));
             }
         }
-        Ok(())
+        self.tell_own_waits(rows)
     }
 
     pub(crate) fn row_names(
@@ -660,7 +683,7 @@ impl<S: Store> Workspace<S> {
         let mut rows = database_query::columns(index, database, &all, &gone, read);
         let uses = calculation::fill(self, table, &mut rows, Some(read))?;
         if total::links(database, &query.totals).next().is_some() {
-            self.link_names(reader, table, &mut rows)?;
+            self.finish_rows(reader, table, &mut rows)?;
         }
         Ok((
             database_query::matching(database, query, &Gone::default(), rows.into_iter()),
@@ -682,7 +705,7 @@ impl<S: Store> Workspace<S> {
         );
         if query.limit == usize::MAX {
             rows.drain(..count.min(query.start));
-            self.link_names(reader, table, &mut rows)?;
+            self.finish_rows(reader, table, &mut rows)?;
             return Ok(database_query::Rows {
                 count,
                 rows,

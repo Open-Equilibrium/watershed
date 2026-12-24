@@ -1,6 +1,6 @@
 use liquid_core::{
-    Cell, Copied, FieldId, FieldKind, Mutation, Place, Regroup, RowId, TabSetup, ValueChange,
-    ViewRow,
+    Cell, Copied, FieldId, FieldKind, Mutation, OutsideState, Place, Regroup, RowId, TabSetup,
+    ValueChange, ViewRow,
 };
 
 use super::Mirror;
@@ -243,7 +243,6 @@ impl BridgeMutation {
                     .map(|change: Result<Regroup, String>| change.map(changed))
                     .collect::<Result<_, _>>()?
             }
-            SetFirstCell { block, row, field, kind: kind()?, value: cell()? }
             CreateAutomation { setup: Box::new(automation()?) }
             SetAutomation { automation, setup: Box::new(automation()?) }
             SetAutomationOn { automation, on: self.on }
@@ -261,6 +260,14 @@ impl BridgeMutation {
             DiscardAppDraft { page, block }
             ApplyAppDraft { page, block, number: number()?, confirm: self.confirm }
             RestoreAppVersion { page, block, number: number()?, confirm: self.confirm }
+            SetOutsideRow {
+                block, row,
+                state: match self.on {
+                    true => OutsideState::LetThrough,
+                    false => OutsideState::Held,
+                },
+                left_out: each_given(&self.values, "value")?
+            }
             CreateRole { setup: role()? }
             SetRole { role, setup: role()? }
             RemoveRole { role }

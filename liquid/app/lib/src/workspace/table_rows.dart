@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 
+import '../rust/api/cells.dart';
 import '../rust/api/database.dart';
 import '../rust/api/workspace.dart';
 import 'cell_values.dart';
@@ -40,7 +41,7 @@ class TableRows({
       WindowedList<BridgeRow, void>(_read, report, kept: 5);
 
   late final FollowedSources _followed = FollowedSources(
-    state.workspace,
+    state,
     changed: () => unawaited(reread()),
     failed: report,
   );
@@ -125,25 +126,52 @@ class TableRows({
     return answer?.follows ?? const [];
   }
 
+  BridgeQuery _asked(
+    RowsSetup current,
+    int start,
+    int limit, [
+    GroupPlace? place,
+  ]) => query(
+    .rows,
+    block: block,
+    page: page,
+    view: view,
+    start: start,
+    limit: limit,
+    sorts: current.sorts,
+    filters: current.filters,
+    within: [
+      if ((current.grouped, place) case (final grouped?, final place?)) ...[
+        groupFilter(grouped, place.group.value, groupUnitOf(current.tab)),
+        if ((current.split, place.sub) case (final split?, final sub?))
+          groupFilter(split, sub.group.value, groupUnitOf(current.tab)),
+      ],
+    ],
+    search: current.search,
+  );
+
+  Future<List<BridgeRowId>> ids(int start, int count) async {
+    final current = setup();
+    final workspace = state.workspace;
+    final lines = current.grouped == null ? null : _lines;
+    if (lines == null) {
+      return workspace.rowIds(query: _asked(current, start, count));
+    }
+    return [
+      for (final part in lines.within(start, count))
+        ...await workspace.rowIds(
+          query: _asked(current, part.start, part.count, part.place),
+        ),
+    ];
+  }
+
   Future<(int, void, List<BridgeRow>)> _read(int start, int limit) async {
     final current = setup();
     if (current.grouped case final grouped?) {
       return _grouped(grouped, start, limit, current);
     }
     _lines = null;
-    final answer = await state.read(
-      query(
-        .rows,
-        block: block,
-        page: page,
-        view: view,
-        start: start,
-        limit: limit,
-        sorts: current.sorts,
-        filters: current.filters,
-        search: current.search,
-      ),
-    );
+    final answer = await state.read(_asked(current, start, limit));
     if (start == 0) {
       _incomplete = answer.incomplete;
       final totals = await readTotals(current.filters, current.search);
@@ -223,26 +251,7 @@ class TableRows({
     final rows = <BridgeRow>[];
     for (final part in lines.within(start, limit)) {
       final answer = await state.read(
-        query(
-          .rows,
-          block: block,
-          page: page,
-          view: view,
-          start: part.start,
-          limit: part.count,
-          sorts: current.sorts,
-          filters: current.filters,
-          within: [
-            groupFilter(
-              grouped,
-              part.place.group.value,
-              groupUnitOf(current.tab),
-            ),
-            if ((split, part.place.sub) case (final split?, final sub?))
-              groupFilter(split, sub.group.value, groupUnitOf(current.tab)),
-          ],
-          search: current.search,
-        ),
+        _asked(current, part.start, part.count, part.place),
       );
       _incomplete = answer.incomplete;
       rows.addAll(answer.rows);

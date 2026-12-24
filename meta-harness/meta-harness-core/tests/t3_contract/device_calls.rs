@@ -363,16 +363,15 @@ async fn a_tied_thread_moves_only_to_a_host_with_the_same_meta_harness_version()
     let environment = link.b.1.environment_id().await.unwrap();
     let reach = |address: &str| link_leads_to(dir.path(), address);
     for (address, reason) in [
-        (peer_of(1).await, "an older Meta-Harness"),
+        (peer_of(1).await, "an older Meta-Harness. Update"),
         (peer_of(9999).await, "Update Meta-Harness on this host"),
-        ("ws://127.0.0.1:1".to_owned(), "could not be read"),
+        ("ws://127.0.0.1:1".to_owned(), "Check that it runs"),
     ] {
         reach(&address);
         for thread in [&tied, &made] {
             let started = thread.handoff_start(&environment, None, None).await;
             let refusal = started.unwrap_err();
-            let advice = refusal.contains("Update Meta-Harness on ");
-            assert!(refusal.contains(reason) && advice, "{refusal}");
+            assert!(refusal.contains(reason), "{refusal}");
             assert_eq!(thread.snapshot().await.unwrap().handoff, None);
         }
     }

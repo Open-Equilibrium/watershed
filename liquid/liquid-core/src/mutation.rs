@@ -82,9 +82,6 @@ impl Cell {
 
     pub(crate) fn text(&self, field: &crate::Field) -> String {
         match self {
-            Cell::Empty => String::new(),
-            Cell::Text(text) | Cell::Date(text) => text.clone(),
-            Cell::Number(number) => number.to_string(),
             Cell::Select(option) => field
                 .options
                 .iter()
@@ -92,6 +89,15 @@ impl Cell {
                 .map(|shown| shown.name.clone())
                 .unwrap_or_default(),
             Cell::Options(options) => crate::values::join_names(field.names_of(options)),
+            cell => cell.plain_text(),
+        }
+    }
+
+    pub(crate) fn plain_text(&self) -> String {
+        match self {
+            Cell::Empty | Cell::Select(_) | Cell::Options(_) | Cell::Links(_) => String::new(),
+            Cell::Text(text) | Cell::Date(text) => text.clone(),
+            Cell::Number(number) => number.to_string(),
             Cell::Checkbox(done) => {
                 if *done {
                     "x".into()
@@ -104,7 +110,6 @@ impl Cell {
                 .map(|file| file.name.as_str())
                 .collect::<Vec<_>>()
                 .join(", "),
-            Cell::Links(_) => String::new(),
             Cell::Agent(worker) => worker.label().to_owned(),
             Cell::Id(id) => id.to_string(),
         }
@@ -715,6 +720,14 @@ pub enum Mutation {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         id: Option<ViewId>,
     },
+    PasteTable {
+        page: PageId,
+        after: Option<ViewId>,
+        name: String,
+        change: crate::TableChange,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        id: Option<ViewId>,
+    },
     DuplicateTable {
         page: PageId,
         after: Option<ViewId>,
@@ -958,6 +971,9 @@ pub enum Mutation {
         cells: Vec<(FieldId, Cell)>,
         values: Vec<ValueChange>,
     },
+    ChangeTables {
+        tables: Vec<crate::TableChange>,
+    },
     SetRows {
         block: BlockId,
         sets: Vec<(Vec<RowId>, Cells)>,
@@ -968,6 +984,13 @@ pub enum Mutation {
         field: FieldId,
         kind: FieldKind,
         value: Cell,
+    },
+    SetOutsideRow {
+        block: BlockId,
+        row: RowId,
+        state: crate::OutsideState,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        left_out: Vec<FieldId>,
     },
     CreateAutomation {
         setup: Box<AutomationSetup>,
@@ -1282,6 +1305,7 @@ impl Mutation {
             | Self::EditDrawing { page, .. }
             | Self::AddDatabaseBlock { page, .. }
             | Self::DuplicateTable { page, .. }
+            | Self::PasteTable { page, .. }
             | Self::AddTableView { page, .. }
             | Self::RenameView { page, .. }
             | Self::SetViewTable { page, .. }
@@ -1336,13 +1360,13 @@ impl Mutation {
         }
     }
 
-    pub(crate) fn writes_through_view(&self) -> &[BlockId] {
+    pub(crate) fn also_writes(&self) -> Vec<&BlockId> {
         match self {
-            Self::AddColumn { tables, .. } => tables,
-            Self::AddViewRow { block, .. } | Self::MoveViewRow { block, .. } => {
-                std::slice::from_ref(block)
-            }
-            _ => &[],
+            Self::AddColumn { tables, .. } => tables.iter().collect(),
+            Self::AddViewRow { block, .. } | Self::MoveViewRow { block, .. } => vec![block],
+            Self::ChangeTables { tables } => tables.iter().map(|it| &it.table).collect(),
+            Self::MoveRows { to, .. } => vec![to],
+            _ => Vec::new(),
         }
     }
 
@@ -1378,6 +1402,25 @@ impl Mutation {
 
     pub(crate) fn recorded(self) -> Self {
         match self {
+            Self::ChangeTables { tables } => Self::ChangeTables {
+                tables: tables
+                    .into_iter()
+                    .map(crate::TableChange::recorded)
+                    .collect(),
+            },
+            Self::PasteTable {
+                page,
+                after,
+                name,
+                change,
+                id,
+            } => Self::PasteTable {
+                page,
+                after,
+                name,
+                change: change.recorded(),
+                id,
+            },
             Self::ImportMarkdown {
                 area,
                 parent,
@@ -1524,10 +1567,12 @@ pub enum Changed {
     Automations,
     Templates,
     Starts,
+    Asks,
     Roles,
     Proposals,
     Reviews,
     Capabilities,
+    Source(crate::SourceId),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

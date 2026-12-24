@@ -23,13 +23,15 @@ enum _Open() {
   options,
 }
 
-const _typeChoices = [
+const convertible = [
   BridgeFieldKind.text,
   BridgeFieldKind.number,
   BridgeFieldKind.select,
   BridgeFieldKind.date,
   BridgeFieldKind.checkbox,
 ];
+
+final _numbered = RegExp(r'^Column \d+$');
 
 const _currencies = ['USD', 'EUR', 'GBP'];
 
@@ -39,6 +41,7 @@ class const FieldMenu({
   required final TextEditingController name,
   required final void Function({bool drop}) onClose,
   required final VoidCallback onDelete,
+  required final VoidCallback onSelect,
   required final void Function(BridgeOption option, String name, int color)
   onOption,
   required final void Function(BridgeOption option) onRemoveOption,
@@ -47,6 +50,8 @@ class const FieldMenu({
   required final Future<void> Function(String prefix) onPrefix,
   required final ValueChanged<bool> onSeveral,
   final FieldFormula? formula,
+  final NewId? ids,
+  final bool kinds = false,
 }) extends StatefulWidget {
   @override
   State<FieldMenu> createState() => _FieldMenuState();
@@ -56,7 +61,8 @@ class _FieldMenuState() extends State<FieldMenu> {
   late final _focus = FocusNode(debugLabel: 'Field menu', onKeyEvent: _key);
 
   var _deleting = false;
-  _Open? _open;
+  late _Open? _open = widget.kinds ? .kind : null;
+  var _numbering = false;
   String? _editing;
   final _optionName = TextEditingController();
 
@@ -283,6 +289,22 @@ class _FieldMenuState() extends State<FieldMenu> {
   Widget build(BuildContext context) {
     final ws = context.ws;
     final kind = widget.field.kind;
+    final ids = widget.ids;
+    if (ids != null && _numbering) {
+      return IdForm(
+        id: ids,
+        name: _numbered.hasMatch(widget.name.text) ? '' : widget.name.text,
+        onKind: () {
+          setState(() => _numbering = false);
+          afterBuild(_focus.requestFocus);
+        },
+        onClose: widget.onClose,
+      );
+    }
+    final choices = [
+      ...widget.field.found ? addableFields : convertible,
+      if (widget.field.found && ids != null) BridgeFieldKind.id,
+    ];
     final entries = <MenuEntry>[
       MenuWidget(
         Container(
@@ -308,18 +330,19 @@ class _FieldMenuState() extends State<FieldMenu> {
         GestureDetector(
           key: const Key('field kind'),
           behavior: .opaque,
-          onTap: _typeChoices.contains(kind) ? () => _toggle(.kind) : null,
+          onTap: choices.contains(kind) ? () => _toggle(.kind) : null,
           child: _kindRow(context, kind),
         ),
       ),
       if (_open == .kind)
-        for (final choice in _typeChoices)
+        for (final choice in choices)
           MenuRow(
             key: Key('kind ${choice.name}'),
             icon: fieldKindIcon(choice),
             label: fieldKindName(choice),
             checked: choice == kind,
             onTap: () {
+              if (choice == .id) return setState(() => _numbering = true);
               setState(() => _open = null);
               widget.onKind(choice);
             },
@@ -384,6 +407,11 @@ class _FieldMenuState() extends State<FieldMenu> {
           ],
       ],
       const MenuDivider(),
+      MenuRow(
+        icon: LucideIcons.columns3,
+        label: 'Select column',
+        onTap: widget.onSelect,
+      ),
       MenuRow(
         icon: LucideIcons.trash,
         label: 'Delete field…',
@@ -458,6 +486,8 @@ class const FieldFormula({
 });
 
 class FieldMenus({
+  required final void Function(String field) select,
+  required final NewId? Function(BridgeField field) ids,
   required final BridgeField? Function(String? id) fieldOf,
   required final List<BridgeField> Function() fields,
   required final (String, String) Function() table,
@@ -490,7 +520,9 @@ class FieldMenus({
 
   var _disposed = false;
 
-  void toggle(BridgeField field) {
+  var _kinds = false;
+
+  void toggle(BridgeField field, {bool kinds = false}) {
     final wasOpen = open == field.id;
     close();
     if (wasOpen) return;
@@ -499,6 +531,7 @@ class FieldMenus({
       selection: .collapsed(offset: field.name.length),
     );
     _opened = field.name;
+    _kinds = kinds;
     open = field.id;
     notifyListeners();
   }
@@ -520,6 +553,11 @@ class FieldMenus({
     if (field == null || typed.isEmpty || typed == _opened) return;
     _opened = typed;
     rename(field, typed);
+  }
+
+  void selectOpen(BridgeField field) {
+    close();
+    select(field.id);
   }
 
   Future<void> delete() async {
@@ -552,7 +590,10 @@ class FieldMenus({
       field: field,
       name: name,
       onClose: close,
+      ids: field.found ? ids(field) : null,
+      kinds: _kinds,
       onDelete: () => unawaited(delete()),
+      onSelect: () => selectOpen(field),
       onOption: (option, name, color) =>
           this.option(field.id, option.id, name, color),
       onRemoveOption: (option) => unawaited(removeOption(field.id, option)),

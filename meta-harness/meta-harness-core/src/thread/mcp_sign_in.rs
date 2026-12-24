@@ -24,7 +24,8 @@ impl Thread {
             .ok_or_else(|| format!("This thread does not ask for a sign-in to {server}."))?;
         let asked = json!({"threadId": self.id, "providerThreadId": provider_thread,
             "server": server});
-        let started = self.client.call("provider.mcpSignIn.start", asked).await?;
+        let using = self.using().await?;
+        let started = using.call("provider.mcpSignIn.start", asked).await?;
         let page = |url| {
             safe_address(url).map(Secret::from).ok_or_else(|| {
                 "This sign-in link is not a safe web address, so it is not offered.".to_owned()

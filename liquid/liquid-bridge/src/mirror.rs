@@ -1,6 +1,7 @@
 mod automation;
 pub(crate) mod browser;
 mod capability;
+mod cells;
 mod chart;
 mod comment;
 mod conversation;
@@ -12,6 +13,7 @@ mod host;
 mod host_notices;
 mod joined;
 mod linked_thread;
+mod local_model;
 pub(crate) mod markdown;
 mod moving;
 mod mutation;

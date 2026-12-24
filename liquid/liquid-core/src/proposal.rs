@@ -9,6 +9,7 @@ use crate::agent::{scope_of, sensitive_kind};
 use crate::agent_grant;
 use crate::assign::assign_summary;
 use crate::clock::now_ms;
+use crate::fill::filling;
 use crate::model;
 use crate::references::{attachments, references};
 use crate::revision::Known;
@@ -257,7 +258,11 @@ fn assigning(setup: &AutomationSetup) -> String {
         }
         _ => String::new(),
     };
-    format!("; it {}{when}", assign_summary(assign))
+    let outside = match setup.passes_outside() {
+        true => ", also rows from outside without asking",
+        false => "",
+    };
+    format!("; it {}{when}{outside}", assign_summary(assign))
 }
 
 impl<S: Store> Workspace<S> {
@@ -376,6 +381,7 @@ impl<S: Store> Workspace<S> {
             match &step.mutation {
                 Mutation::CreateAutomation { setup } | Mutation::SetAutomation { setup, .. } => {
                     summary.push_str(&assigning(setup));
+                    summary.push_str(&filling(setup));
                 }
                 Mutation::CreatePageFrom {
                     template, parent, ..
@@ -460,11 +466,13 @@ impl<S: Store> Workspace<S> {
             approver: None,
             quiet: false,
         };
-        self.record(action, &[Document::Workspace], Vec::new(), Vec::new())?;
+        let mut changed = vec![Changed::Proposals];
+        let touched = [Document::Workspace];
+        self.record(action, &touched, Vec::new(), Vec::new(), &mut changed)?;
         Ok(Applied {
             action: id,
             created: Some(Created::Proposal(proposal.id)),
-            changed: vec![Changed::Proposals],
+            changed,
             ran: Vec::new(),
             left: crate::Left::default(),
         })
@@ -541,9 +549,9 @@ impl<S: Store> Workspace<S> {
         if matches!(by, Permission::Owner) {
             return Ok(());
         }
-        let mut scopes = vec![self.scope_of(mutation)?.ok_or(Error::NotAllowed)?];
-        if let Mutation::MoveRows { to, .. } = mutation {
-            scopes.push(Scope::Table(to.clone()));
+        let scopes = self.scopes_of(mutation)?;
+        if scopes.is_empty() {
+            return Err(Error::NotAllowed);
         }
         for scope in scopes {
             if !self.permission_allows(by, &scope)?.approve {
@@ -617,8 +625,8 @@ impl<S: Store> Workspace<S> {
         let forgotten = self
             .forgotten(files, &HashSet::new(), Some(&stored.id))
             .unwrap_or_default();
-        let written = self.unpropose(&stored.id, Ended::Denied)?;
         let id = ActionId::new()?;
+        let written = self.unpropose(&stored.id, Ended::Denied)?;
         let action = Action {
             id: id.clone(),
             actor: stored.actor,
@@ -637,11 +645,13 @@ impl<S: Store> Workspace<S> {
             quiet: false,
         };
         self.pending.extend(forgotten);
-        self.record(action, &written.touched, Vec::new(), Vec::new())?;
+        let mut changed = vec![Changed::Proposals];
+        let touched = &written.touched;
+        self.record(action, touched, Vec::new(), Vec::new(), &mut changed)?;
         Ok(Applied {
             action: id,
             created: None,
-            changed: vec![Changed::Proposals],
+            changed,
             ran: Vec::new(),
             left: crate::Left::default(),
         })

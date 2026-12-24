@@ -1,6 +1,7 @@
 use super::handoff::{
-    answer_lost_once, carried, cut_off, depart, departing_bot, keep_arrivals, left, linked_as,
-    move_lost_once, moved_once, point_at, refused_then_stopped, routine_copy, store, titles,
+    answer_lost_once, carried, cut_off, depart, depart_by_t3, departing_bot, keep_arrivals, left,
+    linked_as, move_lost_once, moved_once, point_at, refused_then_stopped, routine_copy, store,
+    titles,
 };
 use super::*;
 use tokio::io::copy_bidirectional;
@@ -316,7 +317,7 @@ async fn waiting_to_leave(
         .query_row("SELECT address FROM host_link", [], |row| row.get(0))
         .unwrap();
     point_at(dir, &format!("ws://{}", unreachable.local_addr().unwrap()));
-    let id = depart(link, thread).await;
+    let id = depart_by_t3(dir, link, thread).await;
     drop(unreachable.accept().await.unwrap());
     (unreachable, address, id)
 }
@@ -556,7 +557,7 @@ async fn a_routine_carried_paused_is_listed_as_changed_where_it_arrives() {
     linked
         .execute("UPDATE host_link SET address = 'ws://127.0.0.1:1'", [])
         .unwrap();
-    let id = depart(&link, &thread).await;
+    let id = depart_by_t3(dir.path(), &link, &thread).await;
     let carry = AgentCarry {
         routines: vec![routine_copy("Morning"), paused],
         paused: vec![1],
