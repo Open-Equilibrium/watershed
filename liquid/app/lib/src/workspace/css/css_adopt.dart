@@ -27,6 +27,8 @@ void adopt(Box old, Box next, double now) {
     next.motion = Motion();
   }
   next.motion?.retarget(old.base, next.base, now);
+  if (next.glide != null) next.motion ??= Motion();
+  next.motion?.glide(next.glide, next.base, now);
   _pair(old.children, next.children, now);
   if (old.inlines.isNotEmpty) _pair(old.inlines, next.inlines, now);
 }
@@ -120,7 +122,8 @@ const _sizing = {
 };
 
 bool _sameText(Box a, Box b) {
-  final (old, next) = (a.pieces!, b.pieces!);
+  final (old, next) = (a.drawn, b.drawn);
+  if (!same(a.parent!.leading?.words, b.parent!.leading?.words)) return false;
   if (old.length != next.length) return false;
   if (!same(a.parent!.style.words, b.parent!.style.words)) return false;
   for (final (index, piece) in old.indexed) {
@@ -128,6 +131,7 @@ bool _sameText(Box a, Box b) {
     if (piece.kind != other.kind ||
         piece.edge != other.edge ||
         piece.text != other.text ||
+        !same(piece.look?.words, other.look?.words) ||
         !same(piece.host.style.words, other.host.style.words)) {
       return false;
     }

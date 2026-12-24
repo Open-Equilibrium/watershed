@@ -16,7 +16,7 @@ void main() {
     final workspaces = await Workspaces.load('/workspaces', (path) async {
       final state = WorkspaceState(CoreWorkspace().bridge);
       state.open.value = await state.start();
-      return (state: state, problem: null, missing: null);
+      return (state: state, problem: null, unopened: null);
     });
     await tester.pumpWidget(
       LiquidApp(

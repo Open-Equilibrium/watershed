@@ -1,0 +1,116 @@
+import 'package:flutter/material.dart';
+
+import '../controls.dart';
+import '../rust/api/replica.dart';
+import '../theme/theme.dart';
+import '../theme/tokens.g.dart';
+import 'confirm_danger.dart';
+
+class const UnopenedWorkspace({
+  super.key,
+  required final BridgeUnopened unopened,
+  final String? problem,
+  required final VoidCallback onTryAgain,
+  required final VoidCallback onChoose,
+  required final VoidCallback onStartNew,
+}) extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    final ws = context.ws;
+    final missing = unopened.why == .missing;
+    final body = compactStyle(ws.textMuted);
+    return Center(
+      child: SingleChildScrollView(
+        padding: const .all(WsMetrics.space7),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 460),
+          child: Column(
+            crossAxisAlignment: .stretch,
+            spacing: WsMetrics.space3,
+            children: [
+              const WarningNotice('This Workspace did not open'),
+              SelectableText(switch (unopened.why) {
+                .missing =>
+                  'Its file is missing, so Liquid did not open a new Workspace '
+                      'in its place. Liquid last found it here:',
+                .newer =>
+                  'It was last saved by a newer Liquid. Update Liquid to open '
+                      'it.',
+                .held =>
+                  'It is open in another Liquid. Close it there, then try '
+                      'again.',
+                .noKey =>
+                  'Its key is missing from the keychain. Put the key back, '
+                      'then try again.',
+                .wrongKey =>
+                  'The key in the keychain does not open its file, or the file '
+                      'is damaged. Put the right key or a good copy of the '
+                      'file back, then try again.',
+                .other => unopened.text,
+              }, style: compactStyle(ws.text)),
+              if (missing) ...[
+                SelectableText(
+                  unopened.text,
+                  style: monoStyle(context, color: ws.textMuted),
+                ),
+                Text(
+                  'If the file was moved, choose it. Starting a new, empty '
+                  'Workspace keeps this file and its key as they are, in case '
+                  'the file comes back.',
+                  style: body,
+                ),
+              ],
+              if (unopened.untouched)
+                Text('The file was not changed.', style: body),
+              if (problem case final problem?)
+                WarningNotice(problem, danger: true),
+              if (unopened.why != .newer)
+                Padding(
+                  padding: const .only(top: WsMetrics.space2),
+                  child: Wrap(
+                    spacing: WsMetrics.space2,
+                    runSpacing: WsMetrics.space2,
+                    children: [
+                      if (missing)
+                        PrimaryButton(
+                          label: 'Choose the file…',
+                          onPressed: onChoose,
+                        )
+                      else
+                        PrimaryButton(
+                          label: 'Try again',
+                          onPressed: onTryAgain,
+                        ),
+                      if (missing) ...[
+                        SecondaryButton(
+                          label: 'Try again',
+                          onPressed: onTryAgain,
+                        ),
+                        SecondaryButton(
+                          label: 'Start a new, empty Workspace',
+                          onPressed: () => _confirmStartNew(context),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _confirmStartNew(BuildContext context) async {
+    final confirmed = await confirmDanger(
+      context,
+      title: 'Start a new, empty Workspace?',
+      action: 'Start a new, empty Workspace',
+      text:
+          'The missing file stays as it is, and its key stays in the '
+          'keychain, so the Workspace opens again if the file comes back. '
+          'The new Workspace starts empty in its own folder.',
+    );
+    if (confirmed) onStartNew();
+  }
+}

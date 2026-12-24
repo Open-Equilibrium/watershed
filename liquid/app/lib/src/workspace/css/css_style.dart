@@ -92,6 +92,7 @@ bool _forWords(String name) =>
     name.startsWith('font-');
 
 const _inherited = [
+  'ruby-',
   'color',
   'font-',
   'line-height',
@@ -343,6 +344,10 @@ final class CssStyle(final Json map) {
         })
       : this;
 
+  late final bool inlined = display.startsWith('inline') || display == 'ruby';
+
+  bool get reads => display == 'ruby-text';
+
   bool get floats => !loose && str('float', 'none') != 'none';
 
   late final Json layout = () {
@@ -485,7 +490,9 @@ final class CssStyle(final Json map) {
         : null;
     final track = switch (tracks) {
       null => 0.0,
-      '' => fonts.track(families.first, size) + drift.$1,
+      '' =>
+        fonts.track(families.first, size) +
+            (families.first == CssFonts.system ? drift.$1 : 0),
       indian => fonts.track(indian, size),
       _ => fonts.track(tracks, size),
     };
@@ -719,11 +726,13 @@ final class CssStyle(final Json map) {
       }
       if (caps == null &&
           style.letterSpacing != 0 &&
-          run.runes.any(isAccented)) {
+          run.runes.any((code) => isAccented(code) || isJoined(code))) {
         final family = style.fontFamily!;
         for (final part in _accented.allMatches(run).map((part) => part[0]!)) {
           final letter = part.runes.first;
-          final gaps = isAccented(letter) ? fonts.gaps(part, family) : 1;
+          final gaps = isAccented(letter) || part.runes.any(isJoined)
+              ? fonts.gaps(part, family)
+              : 1;
           final borrowed =
               gaps == 1 && family == CssFonts.system && isPolytonic(letter);
           yield (
@@ -795,7 +804,12 @@ final class CssStyle(final Json map) {
     if (run.isNotEmpty) yield* cased('$run', first, emoji: shown, half: half);
   }
 
-  static final _accented = RegExp(r'[\u1e00-\u1fff]|[^\u1e00-\u1fff]+');
+  static const _joined = r'\u0300-\u036f';
+  static final _accented = RegExp(
+    '[\\u1e00-\\u1fff][$_joined]*|[^\\u1e00-\\u1fff$_joined][$_joined]+'
+    '|(?:[^\\u1e00-\\u1fff$_joined](?![$_joined]))+|[$_joined]+',
+    unicode: true,
+  );
 
   static TextStyle _half(TextStyle style, CssFonts fonts) =>
       fonts.shapes(style.fontFamily!, 'halt', sample: '、。')
