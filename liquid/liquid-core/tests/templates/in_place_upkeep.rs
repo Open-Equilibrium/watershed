@@ -352,3 +352,29 @@ fn a_table_another_device_puts_back_finds_its_columns_and_rows_where_they_were()
     assert_eq!(several.told(), expected);
     assert_eq!(several.column("Effort"), effort);
 }
+
+#[test]
+fn a_page_step_loses_a_parent_whose_row_stays_out() {
+    let mut b = Board::new();
+    let tickets = b.tickets.clone();
+    let away = area(&mut b.w, "Plans");
+    let plans = table_in_area(&mut b.w, &away, "Plans");
+    let plan = common::row(&mut b.w, &plans);
+    let plan = b.w.row_page(&plans, &plan).unwrap();
+    let guide = page(&mut b.w, &away, None, "Guide");
+    let notes = as_template(&mut b.w, &guide, copied(&[], true));
+    let template = b.save(copied(&[(&tickets, true)], true));
+    let own = b.shown(&template, BlockKind::Database);
+    show(&mut b.w, &template, &plans);
+    makes_below(&mut b, &own, notes, &away, &plan);
+    let before = state(&mut b, &template);
+    let join = joins(&template, copied(&[(&plans, false)], false));
+    let changed = apply(&mut b.w, join).unwrap();
+    let steps = own_automation(&mut b, &template).setup.steps;
+    let Step::CreatePage { area, parent, .. } = &steps[0].act else {
+        panic!("a step that makes a Page");
+    };
+    assert_eq!((area, parent), (&away, &None));
+    b.w.revert(&owner(), &[changed.action]).unwrap();
+    assert_eq!(state(&mut b, &template), before);
+}

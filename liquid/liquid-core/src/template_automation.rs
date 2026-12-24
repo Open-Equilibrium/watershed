@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use automerge::AutoCommit;
 use automerge::transaction::Transactable;
@@ -160,23 +160,20 @@ impl AutomationSetup {
 
     fn without_places(mut self, names: &Names) -> Self {
         for step in &mut self.steps {
-            match &mut step.act {
-                Step::Assign(assign) => **assign = assign.without_place(),
-                Step::CreatePage { parent, .. } => {
-                    if parent
-                        .as_ref()
-                        .is_some_and(|page| !names.knows(page.as_str()))
-                    {
-                        *parent = None;
-                    }
-                }
-                Step::Set { .. }
-                | Step::Change { .. }
-                | Step::AddRow { .. }
-                | Step::Notify { .. } => {}
+            if let Step::Assign(assign) = &mut step.act {
+                **assign = assign.without_place();
             }
         }
+        self.keep_parents(|page| names.knows(page.as_str()));
         self
+    }
+
+    fn keep_parents(&mut self, kept: impl Fn(&PageId) -> bool) {
+        for step in &mut self.steps {
+            if let Step::CreatePage { parent, .. } = &mut step.act {
+                *parent = parent.take().filter(&kept);
+            }
+        }
     }
 
     pub(crate) fn renamed(
@@ -279,6 +276,24 @@ impl<S: Store> Workspace<S> {
             }
         }
         Ok(None)
+    }
+
+    pub(crate) fn without_left_rows(
+        &mut self,
+        mut setup: AutomationSetup,
+        names: &Names,
+    ) -> Result<AutomationSetup, Error> {
+        let mut left = HashSet::new();
+        for page in setup.parents() {
+            if let Some((table, row)) = self.row_of(page)? {
+                let (table, _) = self.living(&table, &row)?;
+                if !names.keeps_rows(table.as_str()) {
+                    left.insert(page.clone());
+                }
+            }
+        }
+        setup.keep_parents(|page| !left.contains(page));
+        Ok(setup)
     }
 
     pub(crate) fn automations_copied(

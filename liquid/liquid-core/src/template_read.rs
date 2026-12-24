@@ -699,8 +699,9 @@ impl<S: Store> Workspace<S> {
             let area = self.area_of(automation.template.as_ref().unwrap_or(root))?;
             if own {
                 parts.outside.extend(names.outside());
-                let setup = automation.setup.clone().renamed(names, &made)?;
-                let setup = setup.beside_parents(&automation.setup, &area);
+                let kept = self.without_left_rows(automation.setup.clone(), names)?;
+                let setup = kept.clone().renamed(names, &made)?;
+                let setup = setup.beside_parents(&kept, &area);
                 let named = names.outside();
                 if setup != automation.setup {
                     parts.outside.extend(named);
