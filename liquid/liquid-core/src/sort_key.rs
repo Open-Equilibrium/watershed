@@ -1,53 +1,136 @@
+use std::cmp::Ordering;
+
 use crate::{Error, Place};
 
 const DIGITS: &[u8] = b"0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
 const SMALLEST: &[u8] = b"A00000000000000000000000000";
 
+pub(crate) const WITHIN: char = '!';
+
 pub(crate) const MAX_KEY: usize = 1_000;
 
+pub(crate) type Gone = (String, String);
+
+pub(crate) type Spot<'a> = (Option<&'a str>, &'a str);
+
+pub(crate) trait Ordered {
+    fn spot(&self) -> Spot<'_>;
+}
+
+impl Ordered for Gone {
+    fn spot(&self) -> Spot<'_> {
+        (Some(&self.0), &self.1)
+    }
+}
+
 pub(crate) fn usable(key: Option<&str>) -> Option<&str> {
-    key.filter(|key| key.len() <= MAX_KEY && integer(key.as_bytes()).is_some())
+    key.filter(|key| {
+        let mut parts = key.split(WITHIN).enumerate();
+        let fits = |(at, part): (usize, &str)| match at % 2 {
+            0 => integer(part.as_bytes()).is_some(),
+            _ => !part.is_empty(),
+        };
+        key.len() <= MAX_KEY && key.matches(WITHIN).count() % 2 == 0 && parts.all(fits)
+    })
+}
+
+fn own(key: Option<&str>) -> Option<&str> {
+    key.map(|key| key.split_once(WITHIN).map_or(key, |(own, _)| own))
+}
+
+fn within<'a>((key, id): Spot<'a>) -> impl Iterator<Item = &'a str> {
+    let path = key.and_then(|key| key.split_once(WITHIN));
+    let path = path.map(|(_, path)| path.split(WITHIN));
+    path.into_iter().flatten().chain([id])
+}
+
+pub(crate) fn compare(one: Spot<'_>, other: Spot<'_>) -> Ordering {
+    let equal = || within(one).cmp(within(other));
+    own(one.0).cmp(&own(other.0)).then_with(equal)
+}
+
+pub(crate) fn order(one: &impl Ordered, other: &impl Ordered) -> Ordering {
+    compare(one.spot(), other.spot())
 }
 
 fn value(digit: u8) -> usize {
     DIGITS.iter().position(|&d| d == digit).unwrap_or(0)
 }
 
-pub(crate) fn at<T, I: PartialEq + ?Sized>(
-    sorted: &[T],
-    place: Place<&I>,
-    id: impl Fn(&T) -> &I,
-    key: impl Fn(&T) -> Option<&str>,
+pub(crate) fn at(
+    living: &[impl Ordered],
+    gone: &[Gone],
+    place: Place<&str>,
 ) -> Result<String, Error> {
+    match beside(living, gone, &place) {
+        Err(Error::TooLong) if !gone.is_empty() => beside(living, &[], &place),
+        found => found,
+    }
+}
+
+fn beside(living: &[impl Ordered], gone: &[Gone], place: &Place<&str>) -> Result<String, Error> {
+    let unusable = |item: &Spot<'_>| usable(item.0).is_none();
     let index = match place {
         Place::First => 0,
         Place::After(after) => {
-            let at = sorted
-                .iter()
-                .position(|item| id(item) == after)
-                .ok_or(Error::NotFound)?;
-            let tied = key(&sorted[at]);
-            at + 1
-                + sorted[at + 1..]
-                    .iter()
-                    .take_while(|item| key(item) == tied)
-                    .count()
+            let mut below = living.iter().map(Ordered::spot);
+            let at = below.position(|item| item.1 == *after);
+            let at = at.ok_or(Error::NotFound)?;
+            match unusable(&living[at].spot()) {
+                true => at + 1 + below.take_while(unusable).count(),
+                false => at + 1,
+            }
         }
-        Place::Last => sorted.len(),
+        Place::Last => living.len(),
     };
-    if sorted
-        .get(index)
-        .is_some_and(|item| usable(key(item)).is_none())
-    {
+    let above = index.checked_sub(1).map(|at| living[at].spot());
+    let below = living.get(index).map(Ordered::spot);
+    if below.as_ref().is_some_and(unusable) {
         return Err(Error::TooLong);
     }
-    let key_at = |i: usize| sorted.get(i).and_then(&key);
-    between(index.checked_sub(1).and_then(key_at), key_at(index))
+    let by = |one: &Spot<'_>, other: &Spot<'_>| compare(*one, *other);
+    let (above, below) = match place {
+        Place::Last => {
+            let last = gone.last().map(Ordered::spot);
+            (above.into_iter().chain(last).max_by(by), None)
+        }
+        _ => {
+            let passed =
+                |item: &Gone| above.is_some_and(|above| compare(item.spot(), above).is_lt());
+            let next = gone.get(gone.partition_point(passed)).map(Ordered::spot);
+            (above, below.into_iter().chain(next).min_by(by))
+        }
+    };
+    let tied = above
+        .zip(below)
+        .filter(|(above, below)| !unusable(above) && own(above.0) == own(below.0));
+    let key = match tied {
+        Some((above, below)) => inside(above, below)?,
+        None => between(above.and_then(|item| item.0), below.and_then(|item| item.0))?,
+    };
+    if key.len() > MAX_KEY {
+        return Err(Error::TooLong);
+    }
+    Ok(key)
+}
+
+fn inside(above: Spot<'_>, below: Spot<'_>) -> Result<String, Error> {
+    let upper: Vec<&str> = within(above).collect();
+    let lower: Vec<&str> = within(below).collect();
+    let mut at = 1;
+    while at < upper.len() && lower.get(..=at) == Some(&upper[..=at]) {
+        at += 2;
+    }
+    let next = lower.get(at).filter(|_| lower[..at] == upper[..at]);
+    let key = between(upper.get(at).copied(), next.copied())?;
+    let own = own(above.0).unwrap_or_default();
+    let parts = [&[own][..], &upper[..at], &[key.as_str()]].concat();
+    Ok(parts.join(&WITHIN.to_string()))
 }
 
 pub(crate) fn between(before: Option<&str>, after: Option<&str>) -> Result<String, Error> {
-    let before = usable(before).map(str::as_bytes);
-    let after = usable(after)
+    let before = own(usable(before)).map(str::as_bytes);
+    let after = own(usable(after))
         .map(str::as_bytes)
         .filter(|after| before.is_none_or(|before| before < *after));
     let key = key_between(before, after);
@@ -194,18 +277,34 @@ fn midpoint(mut before: &[u8], mut after: Option<&[u8]>) -> Vec<u8> {
 
 #[cfg(test)]
 mod tests {
-    use super::{MAX_KEY, at, between, midpoint};
+    use super::{Gone, MAX_KEY, at, between, midpoint, order, usable};
     use crate::{Error, Place};
 
+    fn list(sorted: &[(&str, &str)]) -> Vec<Gone> {
+        let item = |(id, key): &(&str, &str)| (key.to_string(), id.to_string());
+        sorted.iter().map(item).collect()
+    }
+
     fn place(sorted: &[(&str, &str)], spot: Place<&str>) -> Result<String, Error> {
-        at(sorted, spot, |item| item.0, |item| Some(item.1))
+        at(&list(sorted), &[], spot)
+    }
+
+    fn insert(list: &mut Vec<Gone>, item: Gone) -> usize {
+        let index = list.partition_point(|known| order(known, &item).is_lt());
+        list.insert(index, item);
+        index
     }
 
     #[test]
     fn keys_order_between_any_neighbors_and_stay_short_at_the_ends() {
         let sorted = [("x", "a0"), ("y", "a0"), ("z", "a1")];
-        let after = place(&sorted, Place::After("x")).unwrap();
-        assert!("a0" < after.as_str() && after.as_str() < "a1", "{after}");
+        for (at, (id, _)) in sorted.iter().enumerate() {
+            for new in ["a", "x", "y", "zz"] {
+                let after = place(&sorted, Place::After(id)).unwrap();
+                let index = insert(&mut list(&sorted), (after, new.into()));
+                assert_eq!(index, at + 1, "{id} {new}");
+            }
+        }
         assert!(place(&sorted, Place::First).unwrap().as_str() < "a0");
         assert!(place(&sorted, Place::Last).unwrap().as_str() > "a1");
         assert_eq!(place(&sorted, Place::After("w")), Err(Error::NotFound));
@@ -244,11 +343,36 @@ mod tests {
         assert_eq!(after(&longest).unwrap().len(), MAX_KEY);
         assert!(matches!(after(&format!("{longest}z")), Err(Error::TooLong)));
         let over = format!("a0{}", "z".repeat(MAX_KEY));
-        for unusable in ["", "!", over.as_str()] {
+        for unusable in ["", "!", "a0!x", "a0!!a0", "a0!x!", "a0!x!!", over.as_str()] {
+            assert_eq!(usable(Some(unusable)), None);
             let sorted = [("x", unusable), ("y", "a1")];
             assert!(matches!(place(&sorted, Place::First), Err(Error::TooLong)));
             assert!(place(&sorted, Place::After("x")).unwrap().as_str() < "a1");
         }
         assert_eq!(between(Some(&over), Some("a1")), between(None, Some("a1")));
+    }
+
+    #[test]
+    fn a_place_between_equals_takes_thousands_and_deleted_ones_never_fill_a_gap() {
+        let equals = list(&[("x", "a0"), ("y", "a0")]);
+        let mut below = equals.clone();
+        for _ in 0..5_000 {
+            let key = at(&below, &[], Place::After("x")).unwrap();
+            assert_eq!(insert(&mut below, (key, "n".into())), 1);
+        }
+        let mut chain = equals.clone();
+        for nth in 0..5_000 {
+            let above = chain[nth].1.clone();
+            let key = at(&chain, &[], Place::After(&above)).unwrap();
+            assert!(key.len() < 20, "{key}");
+            assert_eq!(insert(&mut chain, (key, format!("n{nth}"))), nth + 1);
+        }
+        for living in [equals, list(&[("x", "a0"), ("y", "a1")])] {
+            let mut gone = Vec::new();
+            for _ in 0..10_000 {
+                let key = at(&living, &gone, Place::After("x")).unwrap();
+                insert(&mut gone, (key, "n".into()));
+            }
+        }
     }
 }

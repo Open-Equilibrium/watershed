@@ -106,6 +106,44 @@ fn elements_are_checked_before_they_are_written() {
 }
 
 #[test]
+fn what_replaces_an_element_stays_above_it_when_a_removed_neighbour_returns() {
+    for _ in 0..6 {
+        let (mut w, _, page) = private_page("Lisbon");
+        let add = Mutation::AddWhiteboardBlock {
+            id: None,
+            page: page.clone(),
+            after: None,
+        };
+        let block = block(&mut w, add).0;
+        let edit = |add: Vec<Element>, remove: Vec<ElementId>| Mutation::EditDrawing {
+            page: page.clone(),
+            block: block.clone(),
+            add,
+            change: vec![],
+            remove,
+        };
+        let shown = |w: &mut Workspace| -> Vec<ElementId> {
+            let elements = w.drawing(&page, &block, 0..1).unwrap().unwrap().elements;
+            elements.into_iter().map(|(id, _)| id).collect()
+        };
+        apply(&mut w, edit(vec![rectangle(); 3], vec![])).unwrap();
+        let [low, middle, high] = shown(&mut w).try_into().unwrap();
+        let removed = apply(&mut w, edit(vec![], vec![middle.clone()])).unwrap();
+        let part = Element {
+            replaces: Some(low.clone()),
+            ..rectangle()
+        };
+        apply(&mut w, edit(vec![part.clone(), part], vec![low])).unwrap();
+        let parts = shown(&mut w);
+        w.revert(&owner(), &[removed.action]).unwrap();
+        assert_eq!(
+            shown(&mut w),
+            [&parts[0], &parts[1], &middle, &high].map(Clone::clone)
+        );
+    }
+}
+
+#[test]
 fn an_element_stored_before_bindings_existed_reads_as_unbound() {
     let stored: Element = serde_json::from_str(
         r#"{"color":"Data1","content":{"Shape":{"seed":7,"shape":"Rectangle"}},"doc_page":0,"frame":{"height":70.0,"rotation":0.0,"width":150.0,"x":40.0,"y":66.0},"width":1}"#,

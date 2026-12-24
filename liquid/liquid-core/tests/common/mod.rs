@@ -5,10 +5,10 @@ use std::path::PathBuf;
 use liquid_app_runtime::Confinement;
 use liquid_core::{
     Actor, AgentProfileId, Allows, AppAsset, AppRuntime, Applied, AreaId, BlockId, Cell,
-    ChartSetup, ChartSource, ChartValue, Created, Entry, EntryQuery, Error, FieldId, FieldKind,
-    Grant, GroupUnit, Layout, LineId, MemoryStore, Mutation, OptionId, Origin, PageId, PersonId,
-    Place, Request, RoleId, RoleSetup, RowId, RowQuery, SectionEdit, Sensitive, Store, Template,
-    ViewId,
+    ChartSetup, ChartSource, ChartValue, Created, Document, Entry, EntryQuery, Error, FieldId,
+    FieldKind, Grant, GroupUnit, Layout, LineId, MemoryStore, Mutation, OptionId, Origin, PageId,
+    PersonId, Place, Request, RoleId, RoleSetup, RowId, RowQuery, SectionEdit, Sensitive, Store,
+    Template, ViewId, Write,
 };
 
 pub type Workspace = liquid_core::Workspace<MemoryStore>;
@@ -30,6 +30,28 @@ pub fn apply<S: Store>(
         origin: Origin::Ui,
         mutation,
     })
+}
+
+pub fn receive(w: &mut Workspace, other: &mut Workspace, document: &Document) {
+    let chunks = |w: &mut Workspace| {
+        let mut store = w.replace_store(MemoryStore::default());
+        let chunks = store.chunks(document).unwrap();
+        w.replace_store(store);
+        chunks
+    };
+    let known = chunks(w);
+    let new = chunks(other)
+        .into_iter()
+        .filter(|chunk| !known.contains(chunk));
+    let writes: Vec<Write> = new
+        .map(|chunk| Write::Append {
+            document: document.clone(),
+            chunk,
+        })
+        .collect();
+    let mut store = w.replace_store(MemoryStore::default());
+    store.migrate(&writes).unwrap();
+    *w = Workspace::open(store).unwrap();
 }
 
 pub fn created<S: Store>(workspace: &mut liquid_core::Workspace<S>, mutation: Mutation) -> Created {

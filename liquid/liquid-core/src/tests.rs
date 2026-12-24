@@ -89,6 +89,7 @@ mod growing_markdown;
 mod history_entries;
 mod mention;
 mod moved_rows;
+mod order_key;
 mod past;
 mod review_marks;
 mod root_map;
@@ -2868,8 +2869,7 @@ fn unknown_block<S: Store>(workspace: &mut Workspace<S>, page: &PageId, kind: &s
     let doc = workspace.page_doc(page).unwrap();
     let block = BlockId::new().unwrap();
     let view = ViewId::new().unwrap();
-    let sort =
-        crate::model::sort_after(&crate::model::sorted(doc, crate::model::VIEWS), None).unwrap();
+    let sort = crate::order::Order::read(doc).key_after(None).unwrap();
     crate::model::insert(
         doc,
         crate::model::BLOCKS,

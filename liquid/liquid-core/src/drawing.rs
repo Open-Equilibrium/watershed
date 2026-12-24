@@ -7,6 +7,7 @@ use automerge::{AutoCommit, ObjId, ObjType, ReadDoc, ScalarValue, ScalarValueRef
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use crate::model::{self, BLOCKS, DELETED, KIND, SORT, STYLE};
+use crate::sort_key::{Gone, Ordered, Spot, order};
 use crate::{BlockId, BlockKind, ElementId, Error, Media, Place};
 
 pub(crate) const ELEMENTS: &str = "elements";
@@ -379,7 +380,7 @@ pub(crate) fn read(
         }
         budget -= points;
     }
-    shown.sort_by(|a, b| a.order().cmp(&b.order()));
+    shown.sort_by(order);
     let mut read = Vec::with_capacity(shown.len());
     for stored in shown {
         let Some(mut element) = stored.element(doc) else {
@@ -433,11 +434,13 @@ pub(crate) fn edit(
     let (_, elements) = elements_for_writing(doc, block)?;
     let (mut live, erased): (Vec<Stored>, Vec<Stored>) =
         Stored::every(doc, &elements).partition(|stored| !stored.erased);
-    let mut order: Vec<(String, Option<String>)> = live
-        .iter()
-        .map(|stored| (stored.id.clone(), stored.sort.clone()))
-        .collect();
-    order.sort_by(|a, b| a.1.cmp(&b.1));
+    let placed = |stored: &[Stored]| {
+        let mut placed: Vec<Gone> = stored.iter().map(Stored::placed).collect();
+        placed.sort_by(order);
+        placed
+    };
+    let (mut stack, mut gone) = (placed(&live), placed(&erased));
+    gone.retain(|(sort, _)| !sort.is_empty());
     let (mut pages, mut all) = tally(
         live.iter()
             .chain(&erased)
@@ -512,15 +515,11 @@ pub(crate) fn edit(
                     .map_or(replaced.as_str(), String::as_str),
             )
         });
-        let sort = crate::sort_key::at(
-            &order,
-            place,
-            |item| item.0.as_str(),
-            |item| item.1.as_deref(),
-        )?;
+        let sort = crate::sort_key::at(&stack, &gone, place)?;
         write(doc, &elements, &id, &sort, element)?;
-        let index = order.partition_point(|item| item.1.as_deref() < Some(sort.as_str()));
-        order.insert(index, (id.as_str().to_string(), Some(sort)));
+        let added = (sort, id.to_string());
+        let index = stack.partition_point(|item| order(item, &added).is_lt());
+        stack.insert(index, added);
         if let Some(replaced) = &element.replaces {
             stacked.insert(replaced.as_str().to_string(), id.as_str().to_string());
         }
@@ -739,9 +738,16 @@ struct Stored {
     erased: bool,
 }
 
-impl Stored {
-    fn order(&self) -> (Option<&str>, &str) {
+impl Ordered for Stored {
+    fn spot(&self) -> Spot<'_> {
         (crate::sort_key::usable(self.sort.as_deref()), &self.id)
+    }
+}
+
+impl Stored {
+    fn placed(&self) -> Gone {
+        let sort = crate::sort_key::usable(self.sort.as_deref());
+        (sort.unwrap_or_default().to_owned(), self.id.clone())
     }
 
     fn every(doc: &AutoCommit, elements: &ObjId) -> impl Iterator<Item = Stored> {

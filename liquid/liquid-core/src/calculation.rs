@@ -5,7 +5,7 @@ use automerge::transaction::Transactable;
 use automerge::{AutoCommit, ObjId, ObjType};
 use serde::{Deserialize, Serialize};
 
-use crate::model::{self, BLOCKS, KIND, SORT, STYLE};
+use crate::model::{self, BLOCKS, KIND, SORT, STYLE, Siblings};
 use crate::store::Store;
 use crate::{
     BlockId, BlockKind, Cell, Document, Error, Field, FieldId, FieldKind, Formula, LineId, Operand,
@@ -79,7 +79,7 @@ pub(crate) fn create(doc: &mut AutoCommit, block: &BlockId) -> Result<(), Error>
     let entry = model::insert(doc, BLOCKS, block.as_str(), &[(KIND, "calculation")])?;
     let lines = doc.put_object(&entry, LINES, ObjType::Map)?;
     let empty = LineSetup::default();
-    let sort = model::sort_at(&[], Place::First)?;
+    let sort = crate::sort_key::between(None, None)?;
     write(doc, &lines, &LineId::new()?, &sort, &empty)
 }
 
@@ -148,18 +148,15 @@ pub(crate) fn add_line(
 ) -> Result<LineId, Error> {
     check(setup)?;
     let lines = lines_of(doc, block).ok_or(Error::NotFound)?;
-    let siblings = model::sorted_in(doc, &lines);
-    if siblings.len() >= MAX_LINES {
+    let siblings = Siblings::read(doc, &lines, |_| true);
+    if siblings.living.len() >= MAX_LINES {
         return Err(Error::TooMany);
     }
     let place = match after {
         Some(after) => Place::After(after.as_str()),
         None => Place::First,
     };
-    if after.is_some_and(|after| !siblings.iter().any(|line| line.id == after.as_str())) {
-        return Err(Error::NotFound);
-    }
-    let sort = model::sort_at(&siblings, place)?;
+    let sort = siblings.key(place)?;
     let id = LineId::new()?;
     write(doc, &lines, &id, &sort, setup)?;
     Ok(id)
