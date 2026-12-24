@@ -12,6 +12,7 @@ use crate::fill::Fill;
 use crate::model::{BLOCKS, DELETED, KIND, TABLES};
 use crate::revision_changes::written_paths;
 use crate::store::{KeptKind, Store, Write};
+use crate::told_name::quoted;
 use crate::{
     ActionId, Automation, AutomationId, BlockId, Changed, Document, Error, FieldId, Permission,
     RoleId, RowId, Step, Workspace,
@@ -358,7 +359,7 @@ impl<S: Store> Workspace<S> {
             Some(run) => run.as_ref().clone(),
             None if self.run_on(&automation.id, place)?.is_some() => {
                 let title = self.title_for(&automation.role, place.0, place.1)?;
-                let busy = format!("“{title}” already waits for AI in this Automation");
+                let busy = format!("{} already waits for AI in this Automation", quoted(&title));
                 return Err(Error::Refused(busy));
             }
             None => WaitingRun::new(automation, place, course, first)?,

@@ -69,13 +69,17 @@ pub struct SkippedStep {
 }
 
 pub(crate) fn field_names(fields: &[Field], named: &[FieldId]) -> String {
-    let mut names: Vec<_> = named
+    let names = named
         .iter()
         .map(|field| match known(fields, field) {
             Some(field) => quoted(&field.name),
             None => "a deleted field".into(),
         })
         .collect();
+    listed(names)
+}
+
+pub(crate) fn listed(mut names: Vec<String>) -> String {
     let last = names.pop().unwrap_or_default();
     match names.is_empty() {
         true => last,

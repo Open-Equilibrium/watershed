@@ -43,6 +43,7 @@ pub struct BridgeLinkedRow {
     pub page: bool,
     pub shown_id: Option<String>,
     pub table: Option<String>,
+    pub moved: Option<String>,
 }
 
 #[frb]
@@ -249,6 +250,8 @@ pub struct BridgeRow {
     pub outside: Option<BridgeOutside>,
     #[frb(default = false)]
     pub page: bool,
+    #[frb(default = 0)]
+    pub comments: i64,
     pub table: Option<String>,
 }
 

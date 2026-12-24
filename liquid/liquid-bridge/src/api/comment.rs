@@ -1,0 +1,81 @@
+use liquid_core::{KnownAgents, PageId};
+
+use super::automation::{BridgeNamedAgent, BridgeWorker};
+use super::history::BridgeActor;
+use super::replica::LiquidWorkspace;
+use super::workspace::BridgeApplied;
+use crate::given::given;
+use crate::message::message;
+use crate::mirror::Mirror;
+use crate::threads;
+
+const ELSEWHERE: &str = "only an agent on this computer can answer a comment";
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeKnownAgents {
+    pub host: String,
+    pub host_name: String,
+    pub agents: Vec<BridgeNamedAgent>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeComment {
+    pub id: String,
+    pub author: BridgeActor,
+    pub host: Option<String>,
+    pub thread: Option<String>,
+    pub at: i64,
+    pub text: String,
+    pub edited: bool,
+    pub answers: Option<String>,
+    pub resolved: bool,
+    pub asked: Vec<BridgeWorker>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeComments {
+    pub open: i64,
+    pub resolved: i64,
+    pub comments: Vec<BridgeComment>,
+}
+
+#[flutter_rust_bridge::frb(sync)]
+pub fn mentioned_names(text: String) -> Vec<String> {
+    let names = liquid_core::mentioned_names(&text);
+    names.into_iter().map(str::to_owned).collect()
+}
+
+impl LiquidWorkspace {
+    pub fn know_agents(&self, agents: BridgeKnownAgents) -> Result<(), String> {
+        if threads::host().as_ref() != Some(&agents.host) {
+            return Err(ELSEWHERE.into());
+        }
+        let mut state = self.writable().map_err(message)?;
+        state
+            .workspace
+            .know_agents(&agents.mirror())
+            .map_err(message)
+    }
+
+    pub fn known_agents(&self) -> Result<Option<BridgeKnownAgents>, String> {
+        self.ask(|workspace| workspace.known_agents())
+            .map(Mirror::mirror)
+    }
+
+    pub fn mention(
+        &self,
+        page: String,
+        text: String,
+        answers: Option<String>,
+    ) -> Result<BridgeApplied, String> {
+        let page: PageId = given(&page, "page")?;
+        let answers = answers.map(|top| given(&top, "comment")).transpose()?;
+        self.change(|workspace, owner| {
+            let known = workspace.known_agents()?;
+            let offered = known.map(KnownAgents::offered).unwrap_or_default();
+            workspace.mention(owner, &page, &text, answers.as_ref(), &offered)
+        })
+        .map(Mirror::mirror)
+        .map_err(message)
+    }
+}

@@ -52,7 +52,7 @@ mirrors! {
             })
             .collect(),
         table: None,
-        id, computed, page, marks, outside,
+        id, computed, page, comments, marks, outside,
     }
     (chance: Chance) -> BridgeChance {
         option: match &chance.choice {
@@ -177,6 +177,7 @@ impl Mirror<BridgeLinkedRow> for LinkedRow {
             page: self.page,
             shown_id: self.shown_id,
             table: None,
+            moved: self.moved.mirror(),
         }
     }
 }
@@ -239,6 +240,7 @@ impl Mirror<BridgeCell> for Cell {
                         page: false,
                         shown_id: None,
                         table: None,
+                        moved: None,
                     })
                     .collect(),
                 ..empty(BridgeCellKind::Links)

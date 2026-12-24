@@ -32,7 +32,7 @@ Future<String> tableOf(WidgetTester tester, CoreKit kit) async {
 
 List<String> noticesOf(CoreKit kit) {
   final told = <String>[];
-  kit.workspace.notify = (level, text, {undo, open}) {
+  kit.workspace.notify = (level, text, {undo, open, openLabel}) {
     expect(level, NoticeLevel.info, reason: text);
     told.add(text);
   };

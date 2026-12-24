@@ -35,7 +35,7 @@ impl BridgeResource {
         let block = || given(&self.block, "block").map(Some);
         let (area, page, block) = match self.kind {
             Kind::Pages => (area()?, None, None),
-            Kind::Views => (None, page()?, None),
+            Kind::Views | Kind::Comments => (None, page()?, None),
             Kind::Block => (None, page()?, block()?),
             Kind::Table | Kind::App => (None, None, block()?),
             Kind::Workspace
@@ -63,6 +63,7 @@ impl BridgeResource {
             Changed::PageTitle(area, page) => (Kind::Pages, Some(area), Some(page), None),
             Changed::Views(page) => (Kind::Views, None, Some(page), None),
             Changed::Block(page, block) => (Kind::Block, None, Some(page), Some(block)),
+            Changed::Comments(page, _) => (Kind::Comments, None, Some(page), None),
             Changed::Tables => (Kind::Tables, None, None, None),
             Changed::Table(table) => (Kind::Table, None, None, Some(table)),
             Changed::Apps => (Kind::Apps, None, None, None),
@@ -88,7 +89,7 @@ impl BridgeResource {
     }
 
     pub(crate) fn page(&self) -> Option<&str> {
-        let held = matches!(self.kind, Kind::Views | Kind::Block);
+        let held = matches!(self.kind, Kind::Views | Kind::Block | Kind::Comments);
         self.page.as_deref().filter(|_| held)
     }
 

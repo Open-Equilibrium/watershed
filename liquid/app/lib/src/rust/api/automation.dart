@@ -12,7 +12,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'session.dart';
 import 'templates.dart';
 
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
 
 class BridgeAssign {
   final String host;
@@ -401,10 +401,8 @@ class BridgeRan {
 
 class BridgeStart {
   final String id;
-  final String automation;
-  final String name;
-  final String table;
-  final String row;
+  final BridgeStartRow? row;
+  final BridgeStartComment? comment;
   final String title;
   final BridgeAssign to;
   final String? thread;
@@ -414,10 +412,8 @@ class BridgeStart {
 
   const BridgeStart({
     required this.id,
-    required this.automation,
-    required this.name,
-    required this.table,
-    required this.row,
+    this.row,
+    this.comment,
     required this.title,
     required this.to,
     this.thread,
@@ -429,10 +425,8 @@ class BridgeStart {
   @override
   int get hashCode =>
       id.hashCode ^
-      automation.hashCode ^
-      name.hashCode ^
-      table.hashCode ^
       row.hashCode ^
+      comment.hashCode ^
       title.hashCode ^
       to.hashCode ^
       thread.hashCode ^
@@ -446,16 +440,60 @@ class BridgeStart {
       other is BridgeStart &&
           runtimeType == other.runtimeType &&
           id == other.id &&
-          automation == other.automation &&
-          name == other.name &&
-          table == other.table &&
           row == other.row &&
+          comment == other.comment &&
           title == other.title &&
           to == other.to &&
           thread == other.thread &&
           state == other.state &&
           refused == other.refused &&
           outside == other.outside;
+}
+
+class BridgeStartComment {
+  final String page;
+  final String comment;
+
+  const BridgeStartComment({required this.page, required this.comment});
+
+  @override
+  int get hashCode => page.hashCode ^ comment.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeStartComment &&
+          runtimeType == other.runtimeType &&
+          page == other.page &&
+          comment == other.comment;
+}
+
+class BridgeStartRow {
+  final String automation;
+  final String name;
+  final String table;
+  final String row;
+
+  const BridgeStartRow({
+    required this.automation,
+    required this.name,
+    required this.table,
+    required this.row,
+  });
+
+  @override
+  int get hashCode =>
+      automation.hashCode ^ name.hashCode ^ table.hashCode ^ row.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeStartRow &&
+          runtimeType == other.runtimeType &&
+          automation == other.automation &&
+          name == other.name &&
+          table == other.table &&
+          row == other.row;
 }
 
 enum BridgeStartState { asked, ready, sending, canceled, refused }

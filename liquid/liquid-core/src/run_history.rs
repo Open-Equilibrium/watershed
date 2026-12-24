@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 
-use crate::skipped_step::field_names;
 use crate::store::Store;
+use crate::told_name::fields_later;
 use crate::{Action, ActionId, FieldId, Filled, Operation, RowId, SkippedStep, Workspace};
 
 pub(crate) fn run_of(action: &Action) -> Option<&ActionId> {
@@ -30,47 +30,46 @@ fn filled(action: &Action) -> Option<&Filled> {
     }
 }
 
-impl<S: Store> Workspace<S> {
-    pub(crate) fn filled_title(&mut self, parts: &[Action]) -> Option<String> {
-        let table = parts.iter().find_map(filled)?.table.clone();
-        let mut sure: Vec<FieldId> = Vec::new();
-        let mut rows: HashMap<&RowId, (bool, Vec<FieldId>)> = HashMap::new();
-        for part in parts.iter().rev().filter_map(filled) {
-            let (wrote, open) = rows.entry(&part.row).or_default();
-            *wrote |= !part.fields.is_empty();
-            open.extend(part.open.iter().cloned());
-            open.retain(|field| !part.fields.contains(field));
-            for field in &part.fields {
-                if !sure.contains(field) {
-                    sure.push(field.clone());
-                }
+pub(crate) fn nameless_filled(parts: &[Action]) -> Option<String> {
+    let table = parts.iter().find_map(filled)?.table.clone();
+    let mut sure: Vec<FieldId> = Vec::new();
+    let mut rows: HashMap<&RowId, (bool, Vec<FieldId>)> = HashMap::new();
+    for part in parts.iter().rev().filter_map(filled) {
+        let (wrote, open) = rows.entry(&part.row).or_default();
+        *wrote |= !part.fields.is_empty();
+        open.extend(part.open.iter().cloned());
+        open.retain(|field| !part.fields.contains(field));
+        for field in &part.fields {
+            if !sure.contains(field) {
+                sure.push(field.clone());
             }
         }
-        let fields = self.fields_of(&table).ok()?;
-        let names = field_names(&fields, &sure);
-        let all = rows.len();
-        let wrote = rows.values().filter(|(wrote, _)| *wrote).count();
-        let open: Vec<&Vec<FieldId>> = rows.values().map(|(_, open)| open).collect();
-        let unsure = open.iter().filter(|open| !open.is_empty()).count();
-        if all == 1 {
-            let about = field_names(&fields, open[0]);
-            return Some(match (wrote, unsure) {
-                (_, 0) => format!("Filled in {names} with AI"),
-                (0, _) => format!("AI was not sure about {about}"),
-                _ => format!("Filled in {names} with AI, not sure about {about}"),
-            });
-        }
-        let told = match wrote == all {
-            true => format!("Filled in {names} in {all} rows with AI"),
-            false => format!("Filled in {names} in {wrote} of {all} rows with AI"),
-        };
-        Some(match (wrote, unsure) {
-            (0, _) => format!("AI was not sure in {all} rows"),
-            (_, 0) => told,
-            _ => format!("{told}, {unsure} not sure"),
-        })
     }
+    let names = fields_later(&table, &sure);
+    let all = rows.len();
+    let wrote = rows.values().filter(|(wrote, _)| *wrote).count();
+    let open: Vec<&Vec<FieldId>> = rows.values().map(|(_, open)| open).collect();
+    let unsure = open.iter().filter(|open| !open.is_empty()).count();
+    if all == 1 {
+        let about = fields_later(&table, open[0]);
+        return Some(match (wrote, unsure) {
+            (_, 0) => format!("Filled in {names} with AI"),
+            (0, _) => format!("AI was not sure about {about}"),
+            _ => format!("Filled in {names} with AI, not sure about {about}"),
+        });
+    }
+    let told = match wrote == all {
+        true => format!("Filled in {names} in {all} rows with AI"),
+        false => format!("Filled in {names} in {wrote} of {all} rows with AI"),
+    };
+    Some(match (wrote, unsure) {
+        (0, _) => format!("AI was not sure in {all} rows"),
+        (_, 0) => told,
+        _ => format!("{told}, {unsure} not sure"),
+    })
+}
 
+impl<S: Store> Workspace<S> {
     pub(crate) fn skipped_in(
         &mut self,
         parts: &[Action],

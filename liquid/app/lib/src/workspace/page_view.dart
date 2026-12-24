@@ -20,6 +20,7 @@ import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'calculation_block.dart';
 import 'chart_block.dart';
+import 'comments.dart';
 import 'code_block.dart';
 import 'markdown_drop.dart';
 import 'markdown_export.dart';
@@ -28,6 +29,7 @@ import 'explorer.dart';
 import 'lookup.dart';
 import 'page_delete.dart';
 import 'row_delete.dart';
+import 'row_menu.dart' show moveToRow;
 import 'media_block.dart';
 import 'agent_review.dart';
 import 'arrange_bar.dart';
@@ -43,6 +45,7 @@ import 'table_block.dart';
 import 'section_block.dart';
 import 'wheel_latch.dart';
 import 'whiteboard_block.dart';
+import 'move_rows.dart';
 import 'page_edited.dart';
 import 'page_icon.dart';
 import 'paste.dart' show writeClipboard;
@@ -63,6 +66,7 @@ class const WorkspacePage({
   required final WorkspaceState state,
   required final OpenPage open,
   final bool version = false,
+  final bool closed = false,
   final BridgeVersionMarks? marks,
   final Map<String, int> shownElsewhere = const {},
   final List<HostAgent> agents = const [],
@@ -105,6 +109,9 @@ class _WorkspacePageState() extends State<WorkspacePage> {
       ? null
       : (PageReview(widget.state, widget.open.page, widget.agents)
           ..addListener(() => _reveal()));
+  late final _comments = widget.version && !widget.closed
+      ? null
+      : PageComments(widget.state, widget.open.page, closed: widget.closed);
   String? _revealed;
 
   final _scroll = ScrollController();
@@ -162,6 +169,9 @@ class _WorkspacePageState() extends State<WorkspacePage> {
     _views.caret.addListener(_seek);
     _views.addListener(() => _reveal(load: false));
     _views.addListener(_enterText);
+    _views.addListener(_showComment);
+    _comments?.addListener(_showComment);
+    widget.state.commentReveal.addListener(_showComment);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) widget.state.currentPage.value = _views;
     });
@@ -192,6 +202,8 @@ class _WorkspacePageState() extends State<WorkspacePage> {
     _titleFocus.dispose();
     _views.caret.removeListener(_seek);
     _review?.dispose();
+    widget.state.commentReveal.removeListener(_showComment);
+    _comments?.dispose();
     _scroll.dispose();
     _views.dispose();
     super.dispose();
@@ -379,6 +391,66 @@ class _WorkspacePageState() extends State<WorkspacePage> {
       _tailTapped();
     } else {
       _views.caretAfter(-1, sectionFirst: true);
+    }
+  }
+
+  void _toComments() {
+    final comments = _comments;
+    if (comments == null) return;
+    comments.writing.requestFocus();
+    unawaited(_showWriting(comments));
+  }
+
+  Future<void> _showWriting(PageComments comments) async {
+    if (!await _toHeading(comments)) return;
+    if (comments.writing.context case final box? when box.mounted) {
+      await Scrollable.ensureVisible(box, alignmentPolicy: .keepVisibleAtEnd);
+    }
+  }
+
+  Future<bool> _toHeading(PageComments comments) async {
+    for (var tries = 0; tries < 3; tries++) {
+      final heading = comments.heading.currentContext;
+      if (heading == null || !heading.mounted) return false;
+      await Scrollable.ensureVisible(heading, alignment: 0.1);
+      await WidgetsBinding.instance.endOfFrame;
+      if (!mounted) return false;
+    }
+    return true;
+  }
+
+  void _showComment() {
+    final comments = _comments;
+    final wanted = widget.state.commentReveal.value;
+    if (comments == null ||
+        !comments.loaded ||
+        _views.count == null ||
+        wanted?.page != widget.open.page) {
+      return;
+    }
+    widget.state.commentReveal.value = null;
+    if (comments.find(wanted!.comment)) {
+      afterBuild(() => unawaited(_scrollToComment(comments)));
+    }
+  }
+
+  Future<void> _scrollToComment(PageComments comments) async {
+    if (!await _toHeading(comments)) return;
+    for (var tries = 0; tries < 200; tries++) {
+      if (!mounted || !_scroll.hasClients) return;
+      if (comments.foundAt.currentContext case final shown?
+          when shown.mounted) {
+        return Scrollable.ensureVisible(shown, alignment: 0.3);
+      }
+      final position = _scroll.position;
+      if (position.pixels >= position.maxScrollExtent) return;
+      _scroll.jumpTo(
+        math.min(
+          position.pixels + position.viewportDimension,
+          position.maxScrollExtent,
+        ),
+      );
+      await WidgetsBinding.instance.endOfFrame;
     }
   }
 
@@ -687,7 +759,9 @@ class _WorkspacePageState() extends State<WorkspacePage> {
     final page = Column(
       crossAxisAlignment: .stretch,
       children: [
-        if (!widget.version)
+        if (widget.closed)
+          ?widget.header
+        else if (!widget.version)
           ValueListenableBuilder(
             valueListenable: _views.arranging,
             builder: (context, arranging, _) => arranging
@@ -696,6 +770,8 @@ class _WorkspacePageState() extends State<WorkspacePage> {
                       _Breadcrumb(
                         state: widget.state,
                         open: widget.open,
+                        comments: _comments!,
+                        onComments: _toComments,
                         onArrange: _views.startArranging,
                       ),
           ),
@@ -715,7 +791,10 @@ class _WorkspacePageState() extends State<WorkspacePage> {
               Positioned.fill(
                 child: WheelPage(
                   scroll: _scroll,
-                  child: _withDrop(_content(ws)),
+                  child: ExcludeFocus(
+                    excluding: widget.closed,
+                    child: _withDrop(_content(ws)),
+                  ),
                 ),
               ),
               if (_review case final review?)
@@ -890,64 +969,93 @@ class _WorkspacePageState() extends State<WorkspacePage> {
               WsMetrics.reviewMargin,
               WsMetrics.space8,
             ),
-            sliver: SliverMainAxisGroup(
-              slivers: [
-                if (_views.count == 0)
-                  SliverToBoxAdapter(
-                    key: const ValueKey('first line'),
-                    child: _column(_start()),
-                  ),
-                if (_views.arranged || _views.arranging.value)
-                  ArrangedPage(
-                    key: const ValueKey('arranged'),
-                    views: _views,
-                    block: _block,
-                  )
-                else
-                  SliverList.builder(
-                    key: const ValueKey('Blocks'),
-                    itemCount: _views.count ?? 0,
-                    findChildIndexCallback: (key) =>
-                        _views.indexOf((key as ValueKey<String>).value),
-                    itemBuilder: (context, index) {
-                      final view = _views.at(index);
-                      if (view == null) {
-                        return const SizedBox(height: WsMetrics.lhProse);
-                      }
-                      return _Floor(
-                        key: ValueKey(view.id),
-                        floor: _views.floorOf(view.id) ?? 0,
-                        onHeight: (height) => _views.measured(view.id, height),
-                        onAttach: (box) => _views.placed(view.id, box),
-                        onDetach: (box) => _views.unplaced(view.id, box),
-                        child: ValueListenableBuilder(
-                          valueListenable: _views.blockRange,
-                          builder: (context, _, child) => ColoredBox(
-                            color: _views.inRange(view.id)
-                                ? ws.selected
-                                : Colors.transparent,
-                            child: child,
+            sliver: SliverIgnorePointer(
+              ignoring: widget.closed,
+              sliver: SliverMainAxisGroup(
+                slivers: [
+                  if (_views.count == 0 && !widget.closed)
+                    SliverToBoxAdapter(
+                      key: const ValueKey('first line'),
+                      child: _column(_start()),
+                    ),
+                  if (_views.arranged || _views.arranging.value)
+                    ArrangedPage(
+                      key: const ValueKey('arranged'),
+                      views: _views,
+                      block: _block,
+                    )
+                  else
+                    SliverList.builder(
+                      key: const ValueKey('Blocks'),
+                      itemCount: _views.count ?? 0,
+                      findChildIndexCallback: (key) =>
+                          _views.indexOf((key as ValueKey<String>).value),
+                      itemBuilder: (context, index) {
+                        final view = _views.at(index);
+                        if (view == null) {
+                          return const SizedBox(height: WsMetrics.lhProse);
+                        }
+                        return _Floor(
+                          key: ValueKey(view.id),
+                          floor: _views.floorOf(view.id) ?? 0,
+                          onHeight: (height) =>
+                              _views.measured(view.id, height),
+                          onAttach: (box) => _views.placed(view.id, box),
+                          onDetach: (box) => _views.unplaced(view.id, box),
+                          child: ValueListenableBuilder(
+                            valueListenable: _views.blockRange,
+                            builder: (context, _, child) => ColoredBox(
+                              color: _views.inRange(view.id)
+                                  ? ws.selected
+                                  : Colors.transparent,
+                              child: child,
+                            ),
+                            child: _block(
+                              view,
+                              index,
+                              wide: false,
+                              flow: true,
+                              keyed: false,
+                            ),
                           ),
-                          child: _block(
-                            view,
-                            index,
-                            wide: false,
-                            flow: true,
-                            keyed: false,
-                          ),
-                        ),
-                      );
-                    },
-                  ),
-              ],
+                        );
+                      },
+                    ),
+                ],
+              ),
             ),
           ),
+          if (_comments case final comments?) ...[
+            SliverToBoxAdapter(
+              child: GestureDetector(
+                key: const Key('page end'),
+                behavior: .opaque,
+                onTap: _views.arranging.value || widget.closed
+                    ? null
+                    : _tailTapped,
+                child: const SizedBox(height: _beforeComments),
+              ),
+            ),
+            SliverPadding(
+              padding: const .only(
+                left: _contentStart,
+                right: WsMetrics.reviewMargin,
+              ),
+              sliver: CommentsSliver(
+                comments: comments,
+                agents: widget.agents,
+                column: _column,
+              ),
+            ),
+          ],
           SliverLayoutBuilder(
             builder: (context, constraints) => SliverToBoxAdapter(
               child: GestureDetector(
                 key: const Key('page-tail'),
                 behavior: .opaque,
-                onTap: _views.arranging.value ? null : _tailTapped,
+                onTap: _views.arranging.value || widget.closed
+                    ? null
+                    : _tailTapped,
                 child: SizedBox(
                   width: .infinity,
                   height: math.max(
@@ -965,6 +1073,8 @@ class _WorkspacePageState() extends State<WorkspacePage> {
   );
 }
 
+const double _beforeComments = 64;
+const double _narrowHeader = 400;
 const double _contentStart = 40;
 const double _titleTop = 6;
 const pageTitleTop = _titleTop + WsMetrics.sizeButton;
@@ -1039,6 +1149,8 @@ class _RenderFloor(
 class const _Breadcrumb({
   required final WorkspaceState state,
   required final OpenPage open,
+  required final PageComments comments,
+  required final VoidCallback onComments,
   required final VoidCallback onArrange,
 }) extends StatelessWidget {
   @override
@@ -1077,187 +1189,215 @@ class const _Breadcrumb({
             final table = state.tables.value.byId(open.rowOf);
             final ofRow = open.rowOf != null;
             final template = shown?.template ?? false;
-            final unsaved = state.unsaved.holds(open.page);
-            return Row(
-              children: [
-                Text(
-                  state.templates.holding(open.area, open.page) == null
-                      ? area?.name ?? ''
-                      : 'Templates',
-                  style: TextStyle(color: ws.textMuted),
-                ),
-                Padding(
-                  padding: const .symmetric(horizontal: WsMetrics.space2),
-                  child: Text('›', style: TextStyle(color: ws.textMuted)),
-                ),
-                if (table != null) ...[
-                  _TableCrumb(
-                    table: table,
-                    onOpen: () => state.openTable(table.id, row: open.row),
-                  ),
-                  Padding(
-                    padding: const .symmetric(horizontal: WsMetrics.space2),
-                    child: Text('›', style: TextStyle(color: ws.textMuted)),
-                  ),
-                ],
-                PageIcon(state.iconOf(open.page), size: WsMetrics.iconSm),
-                const SizedBox(width: WsMetrics.space2),
-                Expanded(
-                  child: Text(
-                    unsaved
-                        ? 'New Page'
-                        : title == null || title.isEmpty
-                        ? untitled
-                        : title,
-                    maxLines: 1,
-                    overflow: .ellipsis,
-                    style: TextStyle(
-                      color: ws.text,
-                      fontWeight: WsMetrics.fwMedium,
+            return LayoutBuilder(
+              builder: (context, constraints) {
+                final unsaved = state.unsaved.holds(open.page);
+                final share =
+                    constraints.maxWidth * (table == null ? 0.3 : 0.2);
+                final narrow = constraints.maxWidth < _narrowHeader;
+                return Row(
+                  children: [
+                    ConstrainedBox(
+                      constraints: BoxConstraints(maxWidth: share),
+                      child: Text(
+                        state.templates.holding(open.area, open.page) == null
+                            ? area?.name ?? ''
+                            : 'Templates',
+                        maxLines: 1,
+                        overflow: .ellipsis,
+                        style: TextStyle(color: ws.textMuted),
+                      ),
                     ),
-                  ),
-                ),
-                if (!unsaved) ...[
-                  MenuButton<VoidCallback>(
-                    key: const Key('page menu'),
-                    tooltip: 'More',
-                    icon: LucideIcons.ellipsis,
-                    onSelected: (run) => run(),
-                    entries: (choose) => [
-                      if (!ofRow)
-                        MenuRow(
-                          key: const Key('duplicate page'),
-                          icon: LucideIcons.copy,
-                          label: 'Duplicate',
-                          onTap: () => choose(
-                            () => unawaited(state.duplicatePage(open.page)),
-                          ),
-                        ),
-                      if (!template)
-                        MenuRow(
-                          key: const Key('save as template'),
-                          icon: LucideIcons.filePlus,
-                          label: 'Save as template',
-                          onTap: () => choose(
-                            () => unawaited(
-                              saveAsTemplate(context, state, open.page),
-                            ),
-                          ),
-                        ),
-                      MenuRow(
-                        key: const Key('copy page link'),
-                        icon: LucideIcons.link,
-                        label: 'Copy link',
-                        onTap: () => choose(
-                          () => unawaited(
-                            writeClipboard('$pageLink${open.page}'),
-                          ),
-                        ),
+                    Padding(
+                      padding: const .symmetric(horizontal: WsMetrics.space2),
+                      child: Text('›', style: TextStyle(color: ws.textMuted)),
+                    ),
+                    if (table != null) ...[
+                      _TableCrumb(
+                        table: table,
+                        maxWidth: math.min(200, share),
+                        onOpen: () => state.openTable(table.id, row: open.row),
                       ),
-                      const MenuDivider(),
-                      MenuRow(
-                        key: const Key('export markdown'),
-                        icon: LucideIcons.fileText,
-                        label: 'Export as Markdown…',
-                        onTap: () => choose(
-                          () => exportMarkdown(context, state, open.page),
-                        ),
+                      Padding(
+                        padding: const .symmetric(horizontal: WsMetrics.space2),
+                        child: Text('›', style: TextStyle(color: ws.textMuted)),
                       ),
-                      if (!ofRow)
-                        MenuRow.custom(
-                          key: const Key('protect page'),
-                          leading: Icon(
-                            LucideIcons.lock,
-                            size: WsMetrics.iconSm,
-                          ),
-                          checked: pageProtected(state, open.page),
-                          onTap: () => choose(
-                            () => unawaited(
-                              setProtection(
-                                state,
-                                page: open.page,
-                                on: !pageProtected(state, open.page),
-                              ),
-                            ),
-                          ),
-                          child: const Tooltip(
-                            message: 'Area grants give only Read; only grants naming it give more',
-                            child: Text('Protected'),
-                          ),
-                        ),
-                      const MenuDivider(),
-                      if (ofRow)
-                        MenuRow(
-                          key: const Key('delete row'),
-                          icon: LucideIcons.trash,
-                          label: 'Delete row',
-                          danger: true,
-                          onTap: () => choose(
-                            () => unawaited(
-                              deleteRowWithPage(
-                                context,
-                                state,
-                                open.rowOf!,
-                                open.row!,
-                              ),
-                            ),
-                          ),
-                        )
-                      else
-                        MenuRow(
-                          key: const Key('delete page'),
-                          icon: LucideIcons.trash,
-                          label: 'Delete',
-                          danger: true,
-                          onTap: () => choose(
-                            () => unawaited(
-                              deletePageAsked(
-                                context,
-                                state,
-                                open.area,
-                                open.page,
-                              ),
-                            ),
-                          ),
-                        ),
                     ],
-                  ),
-                  LiquidIconButton(
-                    icon: LucideIcons.clock,
-                    tooltip: 'Page history',
-                    onPressed: () => state.pageHistory.value = open.page,
-                  ),
-                  InkWell(
-                    key: const Key('arrange'),
-                    borderRadius: .circular(WsMetrics.radius),
-                    onTap: onArrange,
-                    child: Padding(
-                      padding: const .symmetric(
-                        horizontal: WsMetrics.space2,
-                        vertical: WsMetrics.space1,
+                    PageIcon(state.iconOf(open.page), size: WsMetrics.iconSm),
+                    const SizedBox(width: WsMetrics.space2),
+                    Expanded(
+                      child: Text(
+                        unsaved
+                            ? 'New Page'
+                            : title == null || title.isEmpty
+                            ? untitled
+                            : title,
+                        maxLines: 1,
+                        overflow: .ellipsis,
+                        style: TextStyle(
+                          color: ws.text,
+                          fontWeight: WsMetrics.fwMedium,
+                        ),
                       ),
-                      child: Row(
-                        mainAxisSize: .min,
-                        children: [
-                          Icon(
-                            LucideIcons.layoutGrid,
-                            size: WsMetrics.iconSm,
-                            color: ws.textMuted,
-                          ),
-                          const SizedBox(width: WsMetrics.space2),
-                          Text(
-                            'Arrange',
-                            style: TextStyle(
-                              fontSize: WsMetrics.fsCompact,
-                              color: ws.textMuted,
+                    ),
+                    if (!unsaved) ...[
+                      MenuButton<VoidCallback>(
+                        key: const Key('page menu'),
+                        tooltip: 'More',
+                        icon: LucideIcons.ellipsis,
+                        onSelected: (run) => run(),
+                        entries: (choose) => [
+                          if (!ofRow)
+                            MenuRow(
+                              key: const Key('duplicate page'),
+                              icon: LucideIcons.copy,
+                              label: 'Duplicate',
+                              onTap: () => choose(
+                                () => unawaited(state.duplicatePage(open.page)),
+                              ),
+                            ),
+                          if (!template)
+                            MenuRow(
+                              key: const Key('save as template'),
+                              icon: LucideIcons.filePlus,
+                              label: 'Save as template',
+                              onTap: () => choose(
+                                () => unawaited(
+                                  saveAsTemplate(context, state, open.page),
+                                ),
+                              ),
+                            ),
+                          MenuRow(
+                            key: const Key('copy page link'),
+                            icon: LucideIcons.link,
+                            label: 'Copy link',
+                            onTap: () => choose(
+                              () => unawaited(
+                                writeClipboard('$pageLink${open.page}'),
+                              ),
                             ),
                           ),
+                          const MenuDivider(),
+                          MenuRow(
+                            key: const Key('export markdown'),
+                            icon: LucideIcons.fileText,
+                            label: 'Export as Markdown…',
+                            onTap: () => choose(
+                              () => exportMarkdown(context, state, open.page),
+                            ),
+                          ),
+                          if (!ofRow)
+                            MenuRow.custom(
+                              key: const Key('protect page'),
+                              leading: Icon(
+                                LucideIcons.lock,
+                                size: WsMetrics.iconSm,
+                              ),
+                              checked: pageProtected(state, open.page),
+                              onTap: () => choose(
+                                () => unawaited(
+                                  setProtection(
+                                    state,
+                                    page: open.page,
+                                    on: !pageProtected(state, open.page),
+                                  ),
+                                ),
+                              ),
+                              child: const Tooltip(
+                                message: 'Area grants give only Read; only grants naming it give more',
+                                child: Text('Protected'),
+                              ),
+                            ),
+                          const MenuDivider(),
+                          if (ofRow) ...[
+                            moveToRow(
+                              () => choose(
+                                () => unawaited(
+                                  moveRows(context, state, open.rowOf!, [
+                                    open.row!,
+                                  ]),
+                                ),
+                              ),
+                            ),
+                            MenuRow(
+                              key: const Key('delete row'),
+                              icon: LucideIcons.trash,
+                              label: 'Delete row',
+                              danger: true,
+                              onTap: () => choose(
+                                () => unawaited(
+                                  deleteRowWithPage(
+                                    context,
+                                    state,
+                                    open.rowOf!,
+                                    open.row!,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ] else
+                            MenuRow(
+                              key: const Key('delete page'),
+                              icon: LucideIcons.trash,
+                              label: 'Delete',
+                              danger: true,
+                              onTap: () => choose(
+                                () => unawaited(
+                                  deletePageAsked(
+                                    context,
+                                    state,
+                                    open.area,
+                                    open.page,
+                                  ),
+                                ),
+                              ),
+                            ),
                         ],
                       ),
-                    ),
-                  ),
-                ],
-              ],
+                      CommentsButton(comments: comments, onPressed: onComments),
+                      LiquidIconButton(
+                        icon: LucideIcons.clock,
+                        tooltip: 'Page history',
+                        onPressed: () => state.pageHistory.value = open.page,
+                      ),
+                      InkWell(
+                        key: const Key('arrange'),
+                        borderRadius: .circular(WsMetrics.radius),
+                        onTap: onArrange,
+                        child: Tooltip(
+                          message: narrow ? 'Arrange' : '',
+                          child: Padding(
+                            padding: const .symmetric(
+                              horizontal: WsMetrics.space2,
+                              vertical: WsMetrics.space1,
+                            ),
+                            child: Row(
+                              mainAxisSize: .min,
+                              children: [
+                                Icon(
+                                  LucideIcons.layoutGrid,
+                                  size: WsMetrics.iconSm,
+                                  color: ws.textMuted,
+                                ),
+                                if (!narrow) ...[
+                                  const SizedBox(width: WsMetrics.space2),
+                                  Text(
+                                    'Arrange',
+                                    style: TextStyle(
+                                      fontSize: WsMetrics.fsCompact,
+                                      color: ws.textMuted,
+                                    ),
+                                  ),
+                                ],
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
+                );
+              },
             );
           },
         ),
@@ -1268,6 +1408,7 @@ class const _Breadcrumb({
 
 class const _TableCrumb({
   required final BridgeTable table,
+  required final double maxWidth,
   required final VoidCallback onOpen,
 }) extends StatelessWidget {
   @override
@@ -1291,7 +1432,7 @@ class const _TableCrumb({
               ),
               const SizedBox(width: WsMetrics.space2),
               ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 200),
+                constraints: BoxConstraints(maxWidth: maxWidth),
                 child: Text(
                   titled(table.name),
                   maxLines: 1,

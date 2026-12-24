@@ -285,7 +285,7 @@ fn an_agent_step_forgets_where_and_as_whom_it_ran_and_asks_again() {
     let template = r.b.save(r.b.whole());
     let page = r.b.from(&template);
     let assigns = r.of(&page).remove(0);
-    assert_eq!(assigns.role, Template::CanEdit.id());
+    assert_eq!(assigns.role, Template::CanView.id());
     let made = thread(&assigns);
     assert_eq!(made.permissions, ThreadPermissions::Supervised);
     assert_eq!((made.access, made.ask_access), (None, true));
@@ -322,14 +322,16 @@ fn an_automation_comes_along_as_can_edit_at_most() {
     let mut r = Ready::new();
     let adds = r.b.w.automations().unwrap().pop().unwrap().id;
     let expected = [
-        (Template::CanManage, Template::CanEdit),
-        (Template::CanEdit, Template::CanEdit),
-        (Template::CanView, Template::CanView),
+        (Template::CanManage.id(), Template::CanEdit),
+        (Template::CanEdit.id(), Template::CanEdit),
+        (Template::CanComment.id(), Template::CanComment),
+        (Template::CanView.id(), Template::CanView),
+        (r.role.clone(), Template::CanView),
     ];
     for (given, brought) in expected {
         let role = SetAutomationRole {
             automation: adds.clone(),
-            role: given.id(),
+            role: given,
         };
         let _ = apply(&mut r.b.w, role);
         let template = r.b.save(r.b.whole());
@@ -452,13 +454,18 @@ fn an_agent_proposes_a_template_that_brings_automations() {
     let proposal = r.b.w.proposals().unwrap().remove(0);
     let made = proposal.template().unwrap();
     assert_eq!((made.template, made.title, made.area), (&with, None, &area));
-    let brought = "; Tables: Tickets, Epics; Automations, switched off: \
-                   Assign a ticket, Add an epic";
+    let brought = "; Tables: “Tickets”, “Epics”; Automations, switched off: \
+                   “Assign a ticket”, “Add an epic”";
     assert!(
         proposal.description.ends_with(brought),
         "{}",
         proposal.description
     );
+    let narrow = role(&mut r.b.w, Vec::new(), Vec::new());
+    allow_role(&mut r.b.w, narrow);
+    let told = told_in_proposals(&mut r.b.w, &scribe);
+    assert_eq!(told, "Created a Page from “Untitled”");
+    allow_role(&mut r.b.w, Template::CanEdit.id());
     r.b.w
         .approve(&owner(), &Permission::Owner, &proposal.id)
         .unwrap();

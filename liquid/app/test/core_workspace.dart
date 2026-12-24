@@ -171,6 +171,8 @@ class CoreWorkspace({var Map<String, Object?>? model}) implements CoreCalls {
     'agent': {'thread': thread, 'command': command, 'args': args},
   });
 
+  void onHost(String host) => CoreLibrary.instance.ask(bridge, {'here': host});
+
   void showWithoutTable(String page, String view) =>
       CoreLibrary.instance.ask(bridge, {
         'without_table': [page, view],
@@ -184,9 +186,10 @@ class CoreWorkspace({var Map<String, Object?>? model}) implements CoreCalls {
     String? area,
     String? page,
     String? block,
+    String? row,
   }) => now(
     (bridge) => bridge.query(
-      query: query(kind, area: area, page: page, block: block),
+      query: query(kind, area: area, page: page, block: block, row: row),
     ),
   );
 

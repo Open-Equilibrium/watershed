@@ -679,7 +679,7 @@ impl<'a, S: Store> Access<'a, S> {
             search: None,
             totals: Vec::new(),
         };
-        let page = self.workspace.rows(table, &query)?;
+        let page = self.workspace.rows_for(self.permission, table, &query)?;
         let rows: Vec<Value> = page
             .rows
             .iter()
@@ -887,9 +887,7 @@ fn cell_of(field: &Field, value: &Value) -> Result<Cell, Error> {
         (FieldKind::Number, Value::Number(number)) => {
             Cell::Number(number.as_f64().ok_or_else(refused)?)
         }
-        (FieldKind::Id, Value::String(id)) => {
-            Cell::Number(field.typed_number(id).ok_or_else(refused)? as f64)
-        }
+        (FieldKind::Id, Value::String(id)) => field.typed_id(id).ok_or_else(refused)?,
         (FieldKind::Checkbox, Value::Bool(checked)) => Cell::Checkbox(*checked),
         (FieldKind::Select, Value::String(name)) => Cell::Select(option_named(field, name)?),
         (FieldKind::Select, Value::Array(names)) if names.is_empty() => Cell::Empty,

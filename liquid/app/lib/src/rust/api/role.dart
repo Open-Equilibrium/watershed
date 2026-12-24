@@ -29,6 +29,7 @@ class BridgeAgentRole {
 
 class BridgeAllows {
   final bool read;
+  final bool comment;
   final bool propose;
   final bool apply;
   final bool approve;
@@ -36,6 +37,7 @@ class BridgeAllows {
 
   const BridgeAllows({
     required this.read,
+    required this.comment,
     required this.propose,
     required this.apply,
     required this.approve,
@@ -45,6 +47,7 @@ class BridgeAllows {
   @override
   int get hashCode =>
       read.hashCode ^
+      comment.hashCode ^
       propose.hashCode ^
       apply.hashCode ^
       approve.hashCode ^
@@ -56,6 +59,7 @@ class BridgeAllows {
       other is BridgeAllows &&
           runtimeType == other.runtimeType &&
           read == other.read &&
+          comment == other.comment &&
           propose == other.propose &&
           apply == other.apply &&
           approve == other.approve &&
@@ -156,4 +160,4 @@ enum BridgeSensitive { deletion, permission, grant, automation }
 
 enum BridgeTargetKind { workspace, area, table, page, source, app }
 
-enum BridgeTemplate { canManage, canEdit, canView }
+enum BridgeTemplate { canManage, canEdit, canComment, canView }

@@ -262,7 +262,7 @@ void main() {
     expect(model.config[github], '{\n  "command": "gh3"\n}');
     expect(
       notices.last,
-      'Took over github.json from Build. Laptop gets it when it is back.',
+      'Took over “github.json” from “Build”. Laptop gets it when it is back.',
     );
   });
 

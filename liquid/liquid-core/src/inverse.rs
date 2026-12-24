@@ -14,7 +14,7 @@ use crate::patch::{self, object};
 use crate::source::SOURCES;
 use crate::{
     BlockId, CopiedRun, Document, Error, FieldId, FieldKind, automation, connection, database,
-    link_index, model, section_value, values,
+    link_index, model, numbering, row_move, section_value, values,
 };
 use crate::{app_draft, entry_map, root_map};
 
@@ -37,6 +37,18 @@ fn stays(document: &Document, gone: &Gone, path: &[Step], key: &str) -> bool {
             && [section_value::REGISTRY, link_index::LINKS].contains(&top)
     {
         return true;
+    }
+    if *document == Document::Workspace && numbering::is_carried(key) {
+        return true;
+    }
+    if let Document::Table(_) = document {
+        let row = match &keys[..] {
+            [_, _, map, row, ..] if *map == database::ROWS => Some((*row).to_owned()),
+            [_, _, map] if *map == database::ROWS => Some(key.to_owned()),
+            [_, _] => row_move::moved_row(key).map(|row| row.to_string()),
+            _ => None,
+        };
+        return row.is_some_and(|row| gone.contains(&(database::ROWS, row)));
     }
     let entry = keys.get(1).copied().unwrap_or(key);
     let returns = top == SOURCES && key == model::DELETED;
@@ -961,6 +973,7 @@ fn placed(doc: &AutoCommit, document: &Document, path: &[Step]) -> bool {
         (Document::Table(_), [_, _, _, _, ..]) => {
             by_keys(doc, &path[..4], None).is_some_and(|row| {
                 held(doc, &row, model::WRITTEN, None) == Some(Held::Scalar(true.into()))
+                    || held(doc, &row, row_move::CAME_FROM, None).is_some()
             })
         }
         _ => false,

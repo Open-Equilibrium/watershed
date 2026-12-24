@@ -11,7 +11,6 @@ use crate::database_query::{Filter, GroupUnit, Match, RowQuery, Sort, check_filt
 use crate::mutation::Cells;
 use crate::role::Scope;
 use crate::row_json::{field_json, value_json};
-use crate::row_page::id_of;
 use crate::store::Store;
 use crate::{
     BlockId, Cell, Created, Document, Error, FieldId, FieldKind, FieldTotal, LinkedRow, Mutation,
@@ -88,7 +87,7 @@ pub(crate) fn cell_of(field: &Field, text: &str) -> Result<Cell, Failure> {
                 _ => Cell::Options(given),
             }
         }
-        FieldKind::Id => Cell::Number(field.typed_number(text).ok_or_else(wrong)? as f64),
+        FieldKind::Id => field.typed_id(text).ok_or_else(wrong)?,
         _ => return Err(unsettable(field)),
     })
 }
@@ -119,7 +118,10 @@ fn row_json(table: &BlockId, fields: &[&Field], row: &Row) -> Value {
         .collect();
     let mut listed = json!({"id": row.id.to_string(), "cells": cells});
     if row.page {
-        listed["page"] = json!(id_of(table, &row.id).to_string());
+        listed["page"] = json!(row.page_in(table).to_string());
+    }
+    if row.comments > 0 {
+        listed["comments"] = json!(row.comments);
     }
     if row.outside.is_some_and(crate::OutsideState::withheld) {
         listed["heldBack"] = json!(true);
@@ -127,7 +129,7 @@ fn row_json(table: &BlockId, fields: &[&Field], row: &Row) -> Value {
     listed
 }
 
-fn total_named(name: &str) -> Option<Total> {
+pub(crate) fn total_named(name: &str) -> Option<Total> {
     Some(match name {
         "sum" => Total::Sum,
         "average" => Total::Average,
@@ -140,7 +142,7 @@ fn total_named(name: &str) -> Option<Total> {
     })
 }
 
-fn field_named<'a>(database: &'a Database, name: &str) -> Result<&'a Field, Failure> {
+pub(crate) fn field_named<'a>(database: &'a Database, name: &str) -> Result<&'a Field, Failure> {
     database
         .fields
         .iter()
@@ -418,7 +420,7 @@ impl<S: Store> Workspace<S> {
         if shown.title().is_none_or(|title| hidden.contains(&title.id)) {
             return Ok(titled);
         }
-        for (row, LinkedRow { name, .. }) in self.row_names(table, None)? {
+        for (row, LinkedRow { name, .. }) in self.row_names(call.permission, table, None)? {
             let only = !titled.contains_key(&name);
             titled.insert(name, only.then_some(row));
         }
@@ -630,7 +632,7 @@ impl<S: Store> Workspace<S> {
             search: call.text("search")?.map(str::to_owned),
             totals,
         };
-        let page = self.rows(&table, &query)?;
+        let page = self.rows_for(call.permission, &table, &query)?;
         let rows = page.rows.iter().map(|row| row_json(&table, &fields, row));
         let mut listed = json!({
             "rows": rows.collect::<Vec<_>>(),

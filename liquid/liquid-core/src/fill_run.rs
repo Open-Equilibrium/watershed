@@ -8,6 +8,7 @@ use crate::local_model::{Answer, Ask};
 use crate::start::interrupted;
 use crate::step_condition::reads;
 use crate::store::Store;
+use crate::told_name::quoted;
 use crate::waiting_run::{Stage, WaitingRun, fill_at};
 use crate::{
     ActionId, Actor, Automation, AutomationId, AutomationStep, BlockId, Changed, Document, Error,
@@ -75,16 +76,16 @@ impl<S: Store> Workspace<S> {
     fn end_changed(&mut self, run: &WaitingRun) -> Result<Ran, Error> {
         let mut same = self.waiting_runs("")?;
         same.retain(|known| known.automation == run.automation && known.setup == run.setup);
-        let name = &run.name;
+        let name = quoted(&run.name);
         let told = match same.len() {
             1 => {
                 let title = known(self.title_for(&run.role, &run.table, &run.row))?;
                 let title = title.filter(|title| !title.is_empty());
-                let row = title.map_or("a row".into(), |title| format!("“{title}”"));
-                format!("“{name}” was changed while {row} waited for AI, so AI left it as it was")
+                let row = title.map_or("a row".into(), |title| quoted(&title));
+                format!("{name} was changed while {row} waited for AI, so AI left it as it was")
             }
             rows => format!(
-                "“{name}” was changed while {rows} rows waited for AI, so AI left them as they were"
+                "{name} was changed while {rows} rows waited for AI, so AI left them as they were"
             ),
         };
         self.ended_all(&same, Err(Error::Refused(told)))
@@ -323,7 +324,7 @@ impl<S: Store> Workspace<S> {
             let title = title.unwrap_or_default();
             vec![failed(
                 automation,
-                Error::Refused(format!("“{title}” {told}")),
+                Error::Refused(format!("{} {told}", quoted(&title))),
             )]
         };
         let mut ran = Vec::new();

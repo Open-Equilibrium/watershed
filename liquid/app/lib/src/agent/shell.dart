@@ -19,6 +19,7 @@ import '../capabilities/sidebar.dart';
 import '../diff/diff_model.dart';
 import '../diff/diff_settings.dart';
 import '../diff/diff_view.dart';
+import '../rust/api/moving.dart' show BridgeMovedSince;
 import '../rust/api/thread_tools.dart';
 import '../listening.dart';
 import '../owned_subtree.dart';
@@ -57,6 +58,7 @@ import '../workspace/command_center.dart';
 import '../workspace/history_dialog.dart';
 import '../workspace/missing_workspace.dart';
 import '../workspace/fill_dialogs.dart';
+import '../workspace/moved_rows.dart' show offerMoveBack;
 import '../workspace/moved_rows_notice.dart';
 import '../workspace/open_aside.dart';
 import '../workspace/page_history.dart';
@@ -228,7 +230,7 @@ class _AgentShellState() extends State<AgentShell> with Listening {
     final count = await askManyRows(
       context,
       many,
-      tableName(widget.workspace!, many.starts.first.table),
+      tableName(widget.workspace!, many.starts.first.row!.table),
     );
     if (mounted) many.assign(count ?? 0);
   }
@@ -238,6 +240,10 @@ class _AgentShellState() extends State<AgentShell> with Listening {
     if (many == null) return;
     final count = await askManyFills(context, widget.workspace!, many);
     if (mounted) many.answer(count ?? 0);
+  }
+
+  void _tellMovedSince(BridgeMovedSince since) {
+    if (mounted) offerMoveBack(context, widget.workspace!, since);
   }
 
   bool _threadShows() =>
@@ -357,6 +363,7 @@ class _AgentShellState() extends State<AgentShell> with Listening {
     _hideWhitespace();
     widget.workspace?.showAutomation = _showAutomations;
     listen(widget.workspace?.localModel.asking, _askManyFills);
+    widget.workspace?.movedSince = _tellMovedSince;
     if (widget.state case final state?) {
       state.hostLabel = _hostName;
       state.openProvider = _showProviders;
@@ -551,7 +558,8 @@ class _AgentShellState() extends State<AgentShell> with Listening {
         when workspace.showAutomation == _showAutomations) {
       workspace
         ..rowAgents = null
-        ..showAutomation = null;
+        ..showAutomation = null
+        ..movedSince = null;
     }
     _rowAgents?.dispose();
     _notifications?.dispose();

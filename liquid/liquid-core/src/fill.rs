@@ -5,12 +5,12 @@ use crate::assign::digest;
 use crate::automation::{MAX_AUTOMATION_TEXT, encode, field_text};
 use crate::clock::now_ms;
 use crate::local_model::{Answer, Ask, Example, Question};
-use crate::skipped_step::field_names;
 use crate::step_condition::known;
 use crate::store::Store;
+use crate::told_name::fields_later;
 use crate::{
     ActionId, Automation, AutomationSetup, BlockId, Cell, Error, Field, FieldId, FieldKind,
-    OutsideState, Row, RowId, Step, Workspace, database,
+    OutsideState, Permission, Row, RowId, Step, Workspace, database,
 };
 
 pub const MAX_LIKE: u8 = 10;
@@ -143,28 +143,28 @@ pub(crate) fn own_answers(
     fields.iter().map(of).collect()
 }
 
-impl<S: Store> Workspace<S> {
-    pub(crate) fn fill_summary(
-        &mut self,
-        setup: &AutomationSetup,
-    ) -> Result<Option<String>, Error> {
-        let Some(trigger) = &setup.trigger else {
-            return Ok(None);
-        };
-        let fields = self.fields_of(trigger.table())?;
-        let filled: Vec<String> = (setup.steps.iter())
-            .filter_map(|step| match &step.act {
-                Step::Fill(fill) => Some(format!(
-                    "lets AI read {} and fill in {}",
-                    field_names(&fields, &fill.read),
-                    field_names(&fields, &fill.fill)
-                )),
-                _ => None,
-            })
-            .collect();
-        Ok((!filled.is_empty()).then(|| filled.join(" and ")))
+pub(crate) fn filling(setup: &AutomationSetup) -> String {
+    let Some(trigger) = &setup.trigger else {
+        return String::new();
+    };
+    let named = |fields: &[FieldId]| fields_later(trigger.table(), fields);
+    let filled: Vec<String> = (setup.steps.iter())
+        .filter_map(|step| match &step.act {
+            Step::Fill(fill) => Some(format!(
+                "lets AI read {} and fill in {}",
+                named(&fill.read),
+                named(&fill.fill)
+            )),
+            _ => None,
+        })
+        .collect();
+    match filled.is_empty() {
+        true => String::new(),
+        false => format!("; it {}", filled.join(" and ")),
     }
+}
 
+impl<S: Store> Workspace<S> {
     pub(crate) fn check_fill(&mut self, table: &BlockId, fill: &Fill) -> Result<(), Error> {
         if fill.instruction.chars().count() > MAX_AUTOMATION_TEXT {
             return Err(Error::TooLong);
@@ -199,7 +199,7 @@ impl<S: Store> Workspace<S> {
         read: &[FieldId],
         rows: &mut [Row],
     ) -> Result<Vec<Vec<(String, String)>>, Error> {
-        self.finish_rows(table, rows)?;
+        self.finish_rows(&Permission::Owner, table, rows)?;
         let shown = |row: &Row| {
             let fields = read.iter().filter_map(|field| known(fields, field));
             fields

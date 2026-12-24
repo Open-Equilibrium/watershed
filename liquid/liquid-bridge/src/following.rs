@@ -117,6 +117,10 @@ impl Inner {
         }
         for change in changed {
             self.subscriptions.notify(BridgeResource::of(change));
+            if let Changed::Comments(_, Some(table)) = change {
+                let table = Changed::Table(table.clone());
+                self.subscriptions.notify(BridgeResource::of(&table));
+            }
             if let Changed::Block(_, block) | Changed::App(block) = change
                 && let Some(view) = self.views.get(block)
             {
@@ -234,7 +238,7 @@ impl Inner {
         let views = &self.views;
         let app = |block: &BlockId| subscriptions.follows_app(block) || views.contains_key(block);
         self.workspace.rest_unkept(|document| match document {
-            Document::Page(page) => subscriptions.follows(page),
+            Document::Page(page) | Document::Comments(page) => subscriptions.follows(page),
             Document::Table(table) => subscriptions.follows_table(table) || charted.contains(table),
             Document::App(block) => app(block),
             _ => true,

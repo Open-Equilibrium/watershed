@@ -205,8 +205,13 @@ void main() {
     ]) {
       final kit = await _open(tester, rows: 4);
       final told = <String>[];
-      kit.workspace.notify = (NoticeLevel level, String text, {undo, open}) =>
-          told.add('${level.name}: $text');
+      kit.workspace.notify = (
+        NoticeLevel level,
+        String text, {
+        undo,
+        open,
+        openLabel,
+      }) => told.add('${level.name}: $text');
       kit.fillEmpty(kit.automate(sorting(kit)));
       await tester.pump();
       await tester.pump();
@@ -261,8 +266,13 @@ void main() {
   ) async {
     final kit = await _open(tester, stage: .missing);
     final told = <String>[];
-    kit.workspace.notify = (NoticeLevel level, String text, {undo, open}) =>
-        told.add(text);
+    kit.workspace.notify = (
+      NoticeLevel level,
+      String text, {
+      undo,
+      open,
+      openLabel,
+    }) => told.add(text);
     final offers = kit.workspace.localModel.offers..hide(.table);
     expect(offers.allows(.table), false);
     expect(told, isEmpty);

@@ -119,7 +119,10 @@ class const _Grid({
           Expanded(flex: 3, child: cells.first),
           for (final cell in cells.skip(1).take(capabilities.length))
             Expanded(child: Center(child: cell)),
-          SizedBox(width: 32, child: cells.length > 6 ? cells.last : null),
+          SizedBox(
+            width: 32,
+            child: cells.length > capabilities.length + 1 ? cells.last : null,
+          ),
         ],
       ),
     );

@@ -30,7 +30,7 @@ impl<S: Store> Workspace<S> {
                 .joined_plan(&Permission::Owner, page, view)?
                 .database
                 .clone()),
-            None => database::live(self.table_doc(table)?, table),
+            None => Ok(Database::clone(&*self.tab_database(table)?)),
         }
     }
 
@@ -508,7 +508,7 @@ impl<S: Store> Workspace<S> {
             let doc = self.table_doc(table)?;
             let field = database::add_field(doc, table, Place::Last, name, kind)?;
             if several {
-                database::hold_several(doc, table, &field)?;
+                database::hold_several(doc, table, &field, true)?;
             }
             written.absorb(table_changed(table, None));
             made.push((table.clone(), field));

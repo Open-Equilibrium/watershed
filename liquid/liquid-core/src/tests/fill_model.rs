@@ -15,8 +15,9 @@ use crate::{
     AutomationSetup, AutomationStep, BlockId, Cell, CellInput, Changed, Created, Document,
     EntryQuery, Error, FieldId, FieldKind, Fill, Filter, KeptKind, MAX_FAILURES, MarkState, Match,
     MemoryStore, ModelPick, Mutation, NewThread, Operation, OptionId, Origin, OutsideState, PageId,
-    Permission, PersonId, Place, Regroup, Request, Row, RowId, RowQuery, StartState, Step, Store,
-    Task, Template, ThreadPermissions, Trigger, Unsure, ValueChange, Work, Workspace, Write,
+    Permission, PersonId, Place, Regroup, Request, Row, RowId, RowQuery, StartFor, StartState,
+    Step, Store, Task, Template, ThreadPermissions, Trigger, Unsure, ValueChange, Work, Workspace,
+    Write,
 };
 
 const ROUNDS: u64 = 4;
@@ -1637,7 +1638,13 @@ impl Shop {
             StartState::Ready => {
                 let order = self.w.start_order(&start.id)?.unwrap();
                 if order.stale.is_none() {
-                    self.may_start(&start.row, &start.automation);
+                    let StartFor::Row {
+                        automation, row, ..
+                    } = &start.what
+                    else {
+                        panic!("{start:?}");
+                    };
+                    self.may_start(row, automation);
                     self.w.send_start(&start.id, &format!("t{}", self.names))?;
                 } else {
                     self.w.cancel_start(&start.id)?;

@@ -10,7 +10,7 @@ use crate::store::Store;
 use crate::workspace::{Workspace, Written};
 use crate::{
     Action, Actor, AreaId, BlockId, Cell, Document, Error, PageId, RowId, SourceId, connection,
-    database, values,
+    database, row_move, values,
 };
 
 #[derive(Clone, PartialEq, Eq, Hash)]
@@ -182,7 +182,12 @@ impl<S: Store> Workspace<S> {
             {
                 Ok(false)
             }
-            Spot::Row(table, row) => Ok(self.table_index(table)?.1.cells(row).is_some()),
+            Spot::Row(table, row) | Spot::Value(table, row, ..)
+                if self.table_index(table)?.1.cells(row).is_none() =>
+            {
+                self.lives_elsewhere(table, row)
+            }
+            Spot::Row(..) => Ok(true),
             Spot::Field(table, field, option) => {
                 let doc = self.table_doc(table)?;
                 Ok(database::shows_field(doc, table, field, option.as_deref()))
@@ -196,6 +201,10 @@ impl<S: Store> Workspace<S> {
                 }))
             }
             Spot::Document(Document::Page(page)) => self.page_lives(page),
+            Spot::Document(Document::Comments(page)) => match self.row_of(page)? {
+                Some((table, row)) => self.shows(&Spot::Row(table, row)),
+                None => self.page_lives(page),
+            },
             Spot::Document(Document::Source(source)) => match self.area_of_source(source) {
                 Err(Error::NotFound) => Ok(false),
                 found => found.map(|_| true),
@@ -211,6 +220,22 @@ impl<S: Store> Workspace<S> {
                 Ok(listed(self.doc(&Document::Workspace)?, map, id))
             }
         }
+    }
+
+    fn lives_elsewhere(&mut self, table: &BlockId, row: &RowId) -> Result<bool, Error> {
+        let doc = self.doc(&Document::Table(table.clone()))?;
+        let page = crate::row_page::page_of(doc, table, row);
+        let (home, now) = match row_move::moved(doc, table, row) {
+            Some(moved) => moved.to,
+            None => match self.row_of(&page)? {
+                Some(at) => at,
+                None => return Ok(false),
+            },
+        };
+        if self.table_name(&home)?.is_none() {
+            return Ok(false);
+        }
+        Ok(self.table_index(&home)?.1.at(&now).is_some())
     }
 
     pub(crate) fn staying_gone(

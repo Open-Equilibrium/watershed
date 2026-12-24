@@ -18,7 +18,14 @@ import 'workspace_state.dart';
 
 part 'role_grants.dart';
 
-const capabilities = ['Read', 'Propose', 'Apply', 'Approve', 'Manage'];
+const capabilities = [
+  'Read',
+  'Comment',
+  'Propose',
+  'Apply',
+  'Approve',
+  'Manage',
+];
 
 const otherAgents = 'other-agents';
 
@@ -78,6 +85,7 @@ String agentRoleOf(WorkspaceState state, String agent) =>
 
 bool allowed(BridgeAllows allows, String capability) => switch (capability) {
   'Read' => allows.read,
+  'Comment' => allows.comment,
   'Propose' => allows.propose,
   'Apply' => allows.apply,
   'Approve' => allows.approve,
@@ -87,6 +95,7 @@ bool allowed(BridgeAllows allows, String capability) => switch (capability) {
 BridgeAllows allowing(BridgeAllows allows, String capability, bool on) =>
     BridgeAllows(
       read: capability == 'Read' ? on : allows.read,
+      comment: capability == 'Comment' ? on : allows.comment,
       propose: capability == 'Propose' ? on : allows.propose,
       apply: capability == 'Apply' ? on : allows.apply,
       approve: capability == 'Approve' ? on : allows.approve,
@@ -103,6 +112,7 @@ String allowsText(BridgeAllows allows) {
 
 const _read = BridgeAllows(
   read: true,
+  comment: false,
   propose: false,
   apply: false,
   approve: false,
@@ -671,134 +681,6 @@ class _ProtectDialogState() extends State<_ProtectDialog> {
           'devices, put it in a separate Workspace.',
           style: TextStyle(color: ws.textMuted),
         ),
-      ],
-    );
-  }
-}
-
-class const RunsAs({
-  super.key,
-  required final WorkspaceState state,
-  required final BridgeWorkspaceAutomation automation,
-}) extends StatefulWidget {
-  @override
-  State<RunsAs> createState() => _RunsAsState();
-}
-
-class _RunsAsState() extends State<RunsAs> {
-  final _allows = <String, Map<String, BridgeAllows>>{};
-  int _reads = 0;
-
-  @override
-  void initState() {
-    super.initState();
-    widget.state.roles.addListener(_read);
-    widget.state.tables.addListener(_read);
-    _read();
-  }
-
-  @override
-  void didUpdateWidget(RunsAs old) {
-    super.didUpdateWidget(old);
-    if (old.automation != widget.automation) _read();
-  }
-
-  @override
-  void dispose() {
-    widget.state.roles.removeListener(_read);
-    widget.state.tables.removeListener(_read);
-    super.dispose();
-  }
-
-  List<(String, String)> get _needs {
-    final setup = widget.automation.setup;
-    final table = setup.trigger?.table;
-    if (table == null) return const [];
-    return [
-      ('Read', table),
-      for (final step in setup.steps)
-        if (step.kind == .set_ || step.kind == .fill)
-          ('Apply', table)
-        else if (step.kind == .addRow && step.table != null)
-          ('Apply', step.table!),
-    ];
-  }
-
-  void _read() {
-    final read = ++_reads;
-    unawaited(() async {
-      final read_ = <String, Map<String, BridgeAllows>>{};
-      try {
-        for (final table in {for (final (_, table) in _needs) table}) {
-          read_[table] = await widget.state.allowsOn(table);
-        }
-      } on Object {
-        return;
-      }
-      if (!mounted || read != _reads) return;
-      setState(
-        () => _allows
-          ..clear()
-          ..addAll(read_),
-      );
-    }());
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final ws = context.ws;
-    final role = widget.automation.role;
-    String? missing;
-    for (final (capability, table) in _needs) {
-      final allows = _allows[table]?[role];
-      if (allows != null && !allowed(allows, capability)) {
-        final name = widget.state.tables.value.byId(table)?.name;
-        missing = 'allows no $capability on ${name ?? 'a deleted Table'}';
-        break;
-      }
-    }
-    final known = _needs.isNotEmpty && _allows.isNotEmpty;
-    return Row(
-      spacing: WsMetrics.space3,
-      children: [
-        Token(
-          name: 'runs as',
-          label: widget.state.roleName(role),
-          choices: [
-            for (final listed in widget.state.roles.value)
-              (
-                listed.setup.name,
-                listed.id == role,
-                () => widget.state
-                    .apply(
-                      mutation(
-                        .setAutomationRole,
-                        automation: widget.automation.id,
-                        role: listed.id,
-                      ),
-                    )
-                    .ignore(),
-              ),
-          ],
-        ),
-        if (known)
-          Row(
-            mainAxisSize: .min,
-            spacing: WsMetrics.space1,
-            children: [
-              Icon(
-                missing == null ? LucideIcons.check : LucideIcons.x,
-                size: 14,
-                color: missing == null ? ws.success : ws.danger,
-              ),
-              Text(
-                missing ?? 'allows every step',
-                style: TextStyle(
-                  color: missing == null ? ws.success : ws.danger,
-                ),
-              ),
-            ],
-          ),
       ],
     );
   }
