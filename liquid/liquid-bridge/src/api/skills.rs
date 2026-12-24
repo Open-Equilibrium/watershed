@@ -51,6 +51,17 @@ pub(crate) fn is_ours(name: &str) -> bool {
     names().any(|own| own == name)
 }
 
+fn places(name: &str) -> impl Iterator<Item = &'static str> {
+    let ours = |template: &&&str| front_matter(template, "name") == Some(name);
+    let template = TEMPLATES.iter().find(ours).copied().unwrap_or_default();
+    let spans = template.split("`\"{{LIQ}}\"").skip(1);
+    spans.map(|rest| {
+        let alone = usize::from(rest.starts_with('`'));
+        let end = rest[alone..].find(['`', '\n']);
+        end.map_or(rest, |end| &rest[..=alone + end])
+    })
+}
+
 pub(crate) struct LiqPaths(Option<[String; 2]>);
 
 impl LiqPaths {
@@ -59,8 +70,13 @@ impl LiqPaths {
             return Ok(Self(None));
         }
         let there = run(host.host.status())?.liq;
-        let paths = there.map(|there| Ok::<_, String>([liq_path()?, there]));
-        paths.transpose().map(Self)
+        there.map_or(Ok(Self(None)), |there| {
+            Ok(Self::between(&liq_path()?, &there))
+        })
+    }
+
+    pub(crate) fn between(here: &str, there: &str) -> Self {
+        Self(Some([here.to_owned(), there.to_owned()]))
     }
 
     fn skill(&self, name: &str, files: &mut BTreeMap<String, String>, to_host: bool) {
@@ -72,10 +88,12 @@ impl LiqPaths {
         } else {
             (there, here)
         };
-        if is_ours(name)
-            && let Some(text) = files.get_mut(SKILL)
-        {
-            *text = text.replace(&format!("\"{from}\""), &format!("\"{to}\""));
+        let Some(text) = files.get_mut(SKILL) else {
+            return;
+        };
+        for rest in places(name) {
+            let [from, to] = [from, to].map(|liq| format!("`\"{liq}\"{rest}"));
+            *text = text.replace(&from, &to);
         }
     }
 

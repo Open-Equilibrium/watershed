@@ -1,11 +1,11 @@
-use meta_harness_core::{Change, ClientKind};
+use meta_harness_core::{Blocks, Change, ClientKind};
 
 use super::hosts::{Memory, Remote};
 use super::t3::{Home, start, stop};
 use crate::api::capabilities::{BridgeBlockState, BridgeCapabilities, BridgeFollows};
 use crate::api::hosts::pair_with;
 use crate::api::session::{AgentHost, run};
-use crate::api::skills::{liq_path, skills};
+use crate::api::skills::{LiqPaths, liq_path, skills};
 
 const LIQ: &str = "/Users/someone/Library/Application Support/Liquid/bin/liq";
 
@@ -22,6 +22,25 @@ fn liquids_skills_name_the_liq_command_where_it_is_installed() {
         assert!(file.text.contains(LIQ));
         assert!(!file.text.contains("{{LIQ}}"));
     }
+}
+
+#[test]
+fn only_the_places_of_liquids_own_text_change_with_the_host() {
+    let there = "/home/build/.local/bin/liq";
+    let paths = LiqPaths::between(LIQ, there);
+    let more = format!("\nHere it is \"{LIQ}\", on the build server \"{there}\".\n");
+    let blocks = |liq: &str| {
+        let ours = skills(liq).into_iter().map(|skill| {
+            let text = skill.files[0].text.clone() + &more;
+            (skill.name, [("SKILL.md".to_owned(), text)].into())
+        });
+        Blocks {
+            skills: ours.collect(),
+            ..Blocks::default()
+        }
+    };
+    assert_eq!(paths.sent(blocks(LIQ)), blocks(there));
+    assert_eq!(paths.read(blocks(there)), blocks(LIQ));
 }
 
 #[test]
