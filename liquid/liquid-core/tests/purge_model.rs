@@ -970,9 +970,10 @@ impl Model {
             let away = before.as_ref().is_some_and(|held| held.lost)
                 && state.get(key).is_some_and(|held| held.gone)
                 && state.get(key) != after.as_ref();
-            let waits = before.as_ref().is_some_and(|held| held.lost)
-                && state.get(key).is_some_and(|held| !held.gone);
-            if away || waits {
+            let taken = after.as_ref().is_some_and(|held| held.lost)
+                && there(before)
+                && state.get(key).is_some_and(|held| held.gone && !held.lost);
+            if away || taken {
                 continue;
             }
             let back = before.as_ref().is_some_and(|held| held.gone && !held.lost)

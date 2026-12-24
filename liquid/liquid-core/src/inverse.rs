@@ -615,6 +615,14 @@ impl Inverse {
                 if shown && now.is_none() && hides(&here, None) {
                     continue;
                 }
+                let lost = |obj, heads| held(doc, obj, model::LOST, heads).is_some();
+                let waited = key == model::DELETED
+                    && was != Some(HIDDEN)
+                    && lost(id, Some(&after[..]))
+                    && now == Some(HIDDEN);
+                if waited && !lost(&here, None) {
+                    continue;
+                }
                 let made = (made.as_ref(), &after[..]);
                 let unchanged = match unchanged(doc, made, now.as_ref(), copies)? {
                     Ok(unchanged) => unchanged,
