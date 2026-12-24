@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/widgets.dart';
 
 import 'css_box.dart';
@@ -10,6 +12,52 @@ import 'css_style.dart';
 bool splitsDots(Box box, TextShaper shaper) {
   final line = shaper.lineHeight(box.style);
   return box.tag == 'textarea' && (line - line.roundToDouble()).abs() > 1 / 64;
+}
+
+TextStyle areaStyle(Box box, TextShaper shaper, CssStyle style) => style.text(
+  shaper.ink.fonts,
+  height: shaper.lineHeight(box.style) / math.max(box.style.fontSize, 1 / 64),
+);
+
+final class const AreaSize._({
+  required final String words,
+  required final CssStyle style,
+  required final Size room,
+  required final Size range,
+  required final double tall,
+  required final double least,
+}) {
+  factory(Box box, TextShaper shaper, String words) {
+    final (style, room) = (box.style, box.contentRect.size);
+    final text = words.isEmpty ? box.word('placeholder') ?? '' : words;
+    final own = words.isEmpty ? box.placeholder ?? style : style;
+    final look = areaStyle(box, shaper, own);
+    final lines = TextPainter(
+      text: shaper.written(text, own, look),
+      textDirection: style.rtl ? .rtl : .ltr,
+      strutStyle: .fromTextStyle(look, forceStrutHeight: true),
+    )..layout(maxWidth: style.nowrap ? double.infinity : room.width);
+    final line = shaper.lineHeight(style);
+    final high = line * math.max(1, lines.computeLineMetrics().length);
+    final wide = lines.width;
+    lines.dispose();
+    return ._(
+      words: words,
+      style: style,
+      room: room,
+      range: Size(
+        math.max(0, wide - room.width),
+        math.max(0, high - room.height),
+      ),
+      tall: high + box.padding.vertical,
+      least: controlSize(box, .area, shaper).$1.height + box.padding.vertical,
+    );
+  }
+
+  bool fits(Box box, String words) =>
+      words == this.words &&
+      identical(box.style, style) &&
+      box.contentRect.size == room;
 }
 
 typedef AreaText = ({TextStyle style, TextStyle? hint, TextAlign side});

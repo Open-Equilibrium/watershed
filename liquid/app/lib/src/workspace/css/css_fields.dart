@@ -97,6 +97,7 @@ class _TextState() extends State<_Text> implements CssTextControl {
   );
   late final _paste = CssPaste(_input, () => widget.box);
   final _scroll = ScrollController();
+  final _across = ScrollController();
   TextSelection? _selection;
   int _sent = 0;
 
@@ -116,6 +117,10 @@ class _TextState() extends State<_Text> implements CssTextControl {
     _input.events.answered.addListener(_follow);
     _focus.addListener(_focused);
     _text.addListener(_moved);
+    if (widget.box.tag == 'textarea') {
+      _scroll.addListener(_slid);
+      _across.addListener(_slid);
+    }
   }
 
   void _moved() {
@@ -185,6 +190,25 @@ class _TextState() extends State<_Text> implements CssTextControl {
   }
 
   @override
+  String get words => _text.text;
+
+  @override
+  Offset get scrolled => Offset(_at(_across), _at(_scroll));
+
+  static double _at(ScrollController held) =>
+      held.hasClients && held.position.hasPixels ? held.offset : 0;
+
+  @override
+  void slide(double? left, double? top) {
+    for (final (held, to) in [(_across, left), (_scroll, top)]) {
+      if (to == null || !held.hasClients) continue;
+      held.jumpTo(to.clamp(0, held.position.maxScrollExtent));
+    }
+  }
+
+  void _slid() => _input.events.later(_input.now(widget.box), 'onScroll');
+
+  @override
   bool get composing => _text.value.isComposingRangeValid;
 
   @override
@@ -232,6 +256,7 @@ class _TextState() extends State<_Text> implements CssTextControl {
     _focus.removeListener(_focused);
     _offers.dispose();
     _scroll.dispose();
+    _across.dispose();
     _text.dispose();
     super.dispose();
   }
@@ -322,6 +347,7 @@ class _TextState() extends State<_Text> implements CssTextControl {
     final box = widget.box;
     if (!long || !box.style.nowrap) return field;
     return SingleChildScrollView(
+      controller: _across,
       scrollDirection: .horizontal,
       reverse: box.style.rtl,
       clipBehavior: .none,

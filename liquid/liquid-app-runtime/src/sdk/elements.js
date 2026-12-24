@@ -1,7 +1,7 @@
 const NONE = new Array(24).fill(0);
 const SIZES = ["offsetLeft", "offsetTop", "offsetWidth", "offsetHeight", "clientLeft", "clientTop", "clientWidth", "clientHeight"];
 const INNER = 8;
-const [SCROLL_X, SCROLL_Y, SCROLL_WIDTH, SCROLL_HEIGHT, CONTENT, SEEN] = [12, 13, 14, 15, 16, 20];
+const [SCROLL_X, SCROLL_Y, SCROLL_WIDTH, SCROLL_HEIGHT, CONTENT, SEEN, TEXT_HIGH, ROWS_HIGH] = [12, 13, 14, 15, 16, 20, 24, 25];
 const PICKED = new Set(["checkbox", "radio", "select-one", "select-multiple", "file"]);
 const SMOOTH = { smooth: true, auto: null, instant: false };
 
@@ -37,10 +37,22 @@ function scroll(node, left, top, smooth) {
   ask(node, "scroll", x, y, smooth);
 }
 
+const heightOf = (node) => wornAt(node, "height");
+
+function tallOf(node) {
+  const box = boxOf(node);
+  const height = heightOf(node);
+  if (box[TEXT_HIGH] === undefined || height === node.tall) return box[SCROLL_HEIGHT];
+  return Math.max(box[TEXT_HIGH], height === "" || height === "auto" ? box[ROWS_HIGH] : Number.parseFloat(height) || 0);
+}
+
 function laid(boxes) {
   const known = new Map(boxes.map(([id, ...box]) => [id, box.length > 0 ? box : null]));
   if (known.size === 0) return;
-  for (const node of view.order) if (known.has(node.id)) node.box = known.get(node.id);
+  for (const node of view.order) if (known.has(node.id)) {
+    node.box = known.get(node.id);
+    if (node.type === "textarea") node.tall = heightOf(node);
+  }
   view.look = view.observers.size > 0;
   const [x, y, wide, tall] = known.get(0) ?? [page.x, page.y, page.wide, page.tall];
   Object.assign(page, { wide, tall });
@@ -95,8 +107,8 @@ class AppElement {
   set scrollLeft(left) { scroll(this.#node, left, null, false); }
   get scrollTop() { return boxOf(this.#node)[SCROLL_Y]; }
   set scrollTop(top) { scroll(this.#node, null, top, false); }
-  get scrollWidth() { return boxOf(this.#node)[SCROLL_WIDTH]; }
-  get scrollHeight() { return boxOf(this.#node)[SCROLL_HEIGHT]; }
+  get scrollWidth() { return Math.round(boxOf(this.#node)[SCROLL_WIDTH]); }
+  get scrollHeight() { return Math.round(tallOf(this.#node)); }
   scrollTo(to, top) {
     if (typeof to === "object" && to !== null) scroll(this.#node, to.left ?? null, to.top ?? null, smoothly(to.behavior));
     else scroll(this.#node, to, top ?? null, false);
