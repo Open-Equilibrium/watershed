@@ -9,6 +9,7 @@ use crate::model::{self, NAME};
 use crate::role::{Allows, Scope};
 use crate::store::Store;
 use crate::template_automation::Copying;
+use crate::template_brought::Becomes;
 use crate::workspace::Written;
 use crate::{
     Actor, AgentProfileId, AreaId, BlockId, Capability, Changed, ChartEdge, ChartSetup,
@@ -752,6 +753,12 @@ impl<S: Store> Workspace<S> {
             Copying::File(file) => return Ok(file.brings_automations()),
             Copying::Page(page, with, becomes) => (page, with, becomes),
         };
+        let mut proposes = false;
+        if let Becomes::Same(template) = &becomes {
+            for scope in self.staying_scopes(template)? {
+                proposes |= self.scope_gate(permission, &scope)? == Gate::Propose;
+            }
+        }
         let mut scopes = vec![Scope::Page(page.clone())];
         if with.pages {
             let area = self.area_of(&page)?;
@@ -766,7 +773,14 @@ impl<S: Store> Workspace<S> {
             PageId::new()?,
             &becomes,
         )?;
-        let named = (parts.automations.iter()).flat_map(|part| part.setup.templates());
+        let stays = parts.stays.automations.iter();
+        let stays = stays.filter_map(|(_, setup)| setup.as_ref());
+        let named = parts
+            .automations
+            .iter()
+            .map(|part| &part.setup)
+            .chain(stays);
+        let named = named.flat_map(crate::AutomationSetup::templates);
         let named = named.map(PageId::to_string).collect::<Vec<_>>();
         for id in parts.outside.iter().chain(&parts.sources).chain(&named) {
             scopes.extend(self.scope_named(id)?);
@@ -777,7 +791,18 @@ impl<S: Store> Workspace<S> {
             }
         }
         self.all_stay_in_template(&parts.outside, becomes.within())?;
-        Ok(!parts.automations.is_empty())
+        proposes |= !parts.automations.is_empty() || !parts.stays.automations.is_empty();
+        proposes |= self.sensitive_in(permission, Sensitive::Deletion)?
+            && !self.apps_without_view(&parts.stays)?.is_empty();
+        Ok(proposes)
+    }
+
+    fn staying_scopes(&mut self, template: &PageId) -> Result<Vec<Scope>, Error> {
+        let own = self.brought(template)?;
+        let pages = self.pages_copied(template, &own)?.into_iter();
+        let tables = self.copied_tables(&own)?.into_iter();
+        let tables = tables.map(|(table, _)| Scope::Table(table));
+        Ok(pages.map(Scope::Page).chain(tables).collect())
     }
 
     fn scope_named(&mut self, id: &str) -> Result<Option<Scope>, Error> {
