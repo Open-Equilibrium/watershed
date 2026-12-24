@@ -1,5 +1,8 @@
 use std::collections::BTreeMap;
 
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD;
+use liquid_app_runtime::is_asset;
 use liquid_channel::Failure;
 use serde_json::{Value, json};
 
@@ -10,9 +13,22 @@ use crate::cli::{Answer, Call, answer, missing, pick, usage};
 use crate::role::Scope;
 use crate::store::Store;
 use crate::workspace::Workspace;
-use crate::{Actor, AppCall, AppEntry, BlockId, Created, Mutation, Origin, PageId, agent_grant};
+use crate::{
+    Actor, AppAsset, AppBlock, AppCall, AppEntry, AppFiles, BlockId, Changed, Created, Mutation,
+    Origin, PageId, agent_grant,
+};
 
 const ENTRY: &str = "app.ts";
+
+fn assets(files: &AppFiles) -> Value {
+    let listed = files.assets.iter().map(|(path, asset)| {
+        let dots = asset.dots().map(|(width, height)| json!([width, height]));
+        let told = json!({"id": asset.attachment, "size": asset.size, "dots": dots});
+        (path.clone(), told)
+    });
+    Value::Object(listed.collect())
+}
+
 const UI: &str = "ui.tsx";
 
 const STARTER_APP: &str = r#"import { action, app, query, table, text } from "liquid:app";
@@ -156,6 +172,9 @@ impl<S: Store> Workspace<S> {
             name,
         } = self.app_pick(call)?;
         let app = self.app(&page, &block)?;
+        if let Some(path) = call.text("save")? {
+            return self.asset_part(call, &block, &app, path);
+        }
         let summary = self.summarize_app(&block, &app)?;
         let versions: Vec<Value> = summary
             .versions
@@ -184,7 +203,8 @@ impl<S: Store> Workspace<S> {
                     }));
                 }
                 Some(json!({
-                    "files": draft.files,
+                    "files": draft.files.texts,
+                    "assets": assets(&draft.files),
                     "summary": draft.summary,
                     "check": draft.check,
                     "author": draft.author,
@@ -199,11 +219,70 @@ impl<S: Store> Workspace<S> {
             "page": page.to_string(),
             "name": name,
             "ref": crate::workspace_markdown::block_link(&page, &block),
-            "files": app.files,
+            "files": app.files.texts,
+            "assets": assets(&app.files),
             "declaration": summary.declaration,
             "versions": versions,
             "draft": draft,
         }))
+    }
+
+    fn asset_part(&mut self, call: &Call, block: &BlockId, app: &AppBlock, path: &str) -> Answer {
+        let draft = self.app_draft(block)?;
+        let files = draft.as_ref().map_or(&app.files, |draft| &draft.files);
+        let asset = files.assets.get(path);
+        let asset = asset.ok_or_else(|| missing("picture or font in that App"))?;
+        let index = call.args.get("part").and_then(Value::as_u64).unwrap_or(0);
+        let part = self.attachment_part(&asset.attachment, index)?;
+        let part = part.ok_or_else(|| missing("part of that file"))?;
+        Ok(json!({"id": asset.attachment, "size": asset.size, "bytes": STANDARD.encode(part)}))
+    }
+
+    pub fn asset_target(&mut self, actor: &Actor, args: &Value) -> Result<String, Failure> {
+        let call = Call {
+            permission: &self.authority(actor)?,
+            actor,
+            args,
+            changed: &mut Vec::new(),
+        };
+        let app = self.app_pick(&call)?.id;
+        self.draft_gate(call.permission, &app)?;
+        let path = call.required("path")?;
+        if !is_asset(path) {
+            return Err(usage("Only a picture or font is sent as a file."));
+        }
+        Ok(path.to_owned())
+    }
+
+    pub fn write_asset(
+        &mut self,
+        actor: &Actor,
+        args: &Value,
+        asset: AppAsset,
+    ) -> Result<(Value, Vec<Changed>), Failure> {
+        let mut changed = Vec::new();
+        let attachment = asset.attachment.clone();
+        let written = self.authority(actor).map_err(Failure::from);
+        let written = written.and_then(|permission| {
+            let call = &mut Call {
+                permission: &permission,
+                actor,
+                args,
+                changed: &mut changed,
+            };
+            let AppEntry { page, id, .. } = self.app_pick(call)?;
+            let mutation = Mutation::SetAppDraftAsset {
+                page,
+                block: id,
+                path: call.required("path")?.to_owned(),
+                asset,
+            };
+            Ok(answer(&self.write_as(call, mutation)?))
+        });
+        if written.is_err() {
+            self.forget_unused(vec![attachment])?;
+        }
+        Ok((written?, changed))
     }
 
     draft_command!(app_draft_write, SetAppDraftFile, path, text);

@@ -4,10 +4,11 @@ use std::io::{self, Read};
 
 use liquid_channel::{
     CLIENT_WAIT, COMMANDS, Failure, MAX_REQUEST_BYTES, RENDER_WAIT, Request, Response, TOPICS,
-    agent_reference, topic_reference,
+    agent_reference, is_asset, topic_reference,
 };
 use serde_json::{Value, json};
 
+mod asset;
 mod import;
 mod local;
 mod picture;
@@ -51,27 +52,36 @@ fn run(words: &[String]) -> Result<Response, Failure> {
             )
         })?;
     let (mut request, paths) = parse(words, thread)?;
-    let picture = match request.command.as_str() {
-        "app render" => Some((
-            picture::target(&mut request.args)?,
-            picture::given(&mut request.args)?,
-        )),
-        _ => None,
-    };
+    let (mut saved, mut given, mut drawn) = (None, Vec::new(), None);
+    match request.command.as_str() {
+        "app render" => {
+            drawn = Some(picture::target(&mut request.args)?);
+            given = picture::given(&mut request.args)?;
+        }
+        command if sends_asset(command, &request.args) => {
+            given.push(asset::given(&mut request.args)?);
+        }
+        "app read" => saved = asset::target(&mut request.args)?,
+        _ => {}
+    }
     let wait = match request.command.as_str() {
-        "app check" | "app press" | "app render" => RENDER_WAIT + CLIENT_WAIT,
+        "app check" | "app press" | "app render" | "app draft write" => RENDER_WAIT + CLIENT_WAIT,
         _ => CLIENT_WAIT,
     };
+    if let Some(file) = saved {
+        let ask = |asked| protocol::send(asked, wait)?.response();
+        return asset::save(ask, &request, &file);
+    }
     let sources = import::gather(&paths)?;
     let mut connection = protocol::send(request, wait)?;
-    if let Some((file, given)) = picture {
-        if let Err(error) = picture::send(&mut connection.writer, given) {
-            return Err(connection
-                .response()
-                .ok()
-                .and_then(|refused| refused.error)
-                .unwrap_or(error));
-        }
+    if let Err(error) = picture::send(&mut connection.writer, given) {
+        return Err(connection
+            .response()
+            .ok()
+            .and_then(|refused| refused.error)
+            .unwrap_or(error));
+    }
+    if let Some(file) = drawn {
         return picture::keep(connection.response()?, &file);
     }
     if !sources.is_empty() {
@@ -85,6 +95,10 @@ fn run(words: &[String]) -> Result<Response, Failure> {
         }
     }
     connection.response()
+}
+
+fn sends_asset(command: &str, args: &Value) -> bool {
+    command == "app draft write" && args["path"].as_str().is_some_and(is_asset)
 }
 
 fn parse(words: &[String], thread: String) -> Result<(Request, Vec<&str>), Failure> {
@@ -149,6 +163,7 @@ fn parse(words: &[String], thread: String) -> Result<(Request, Vec<&str>), Failu
         let all = values.remove(flag).unwrap_or_default();
         let last = all.last().copied();
         args[flag] = match flag {
+            "file" if sends_asset(command.name, &args) => json!(last),
             "file" if last.is_none() && command.name != "app draft write" => {
                 args["text"] = Value::Null;
                 continue;

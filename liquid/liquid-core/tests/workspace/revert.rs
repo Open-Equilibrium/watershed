@@ -138,7 +138,13 @@ impl Walk {
         let mut slots = Slots::new();
         let summary = self.workspace.app_summary(&self.pages[0], &self.app);
         if let Some(draft) = summary.unwrap().draft {
-            slots.extend(draft.files.into_iter().filter(|(path, _)| path != "app.ts"));
+            slots.extend(
+                draft
+                    .files
+                    .texts
+                    .into_iter()
+                    .filter(|(path, _)| path != "app.ts"),
+            );
             slots.extend(draft.summary.map(|text| ("summary".to_owned(), text)));
             slots.insert("draft".into(), self.draft.unwrap().to_string());
         }

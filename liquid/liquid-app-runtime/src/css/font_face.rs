@@ -186,7 +186,7 @@ fn source(value: &[Token], folder: &str) -> Outcome<Option<Source>> {
         }
         Some(Token::Url(url)) => {
             let known = |format: &String| FORMATS.contains(&format.to_ascii_lowercase().as_str());
-            let readable = format.as_ref().map_or(assets::is_font(url), known);
+            let readable = format.as_ref().map_or(crate::asset::is_font(url), known);
             if url.contains("//") {
                 return assets::locate(url, folder).map(|path| Some(Source::File(path)));
             }

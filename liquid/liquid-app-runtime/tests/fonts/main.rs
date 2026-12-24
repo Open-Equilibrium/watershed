@@ -123,6 +123,21 @@ fn postscript_outlines_become_truetype_outlines() {
 }
 
 #[test]
+fn measures_come_from_the_rebuilt_font() {
+    let measures = |tables: &Tables| check(&sfnt::sfnt(tables)).unwrap().measures.unwrap();
+    assert_eq!(measures(&postscript()).ex, 0.3);
+    let below = FontRef::new(AHEM).unwrap().cmap().unwrap();
+    let below = below.map_codepoint('p').unwrap().to_u32() as usize;
+    let mut sunken = with(b"cmap", ranges(&[[120, 120, below]]));
+    sunken.get_mut(b"OS/2").unwrap()[86..88].copy_from_slice(&short(555));
+    assert_eq!(measures(&sunken).ex, 0.555);
+    let mut weights = variable(b"wght", 1);
+    assert_eq!(measures(&weights).axes, [Some([100.0, 900.0]), None, None]);
+    weights.remove(b"gvar");
+    assert_eq!(measures(&weights).axes, [None; 3]);
+}
+
+#[test]
 fn what_an_app_cannot_draw_is_named_or_refused() {
     let mut coloured = with(b"COLR", vec![0; 14]);
     coloured.insert(*b"vmtx", vec![0; 8]);

@@ -84,6 +84,7 @@ mod before;
 mod commands;
 mod comments;
 mod damaged;
+mod denied_files;
 mod growing_markdown;
 mod history_entries;
 mod mention;
@@ -690,6 +691,38 @@ fn merged(first: &[u8], second: &[u8]) -> AutoCommit {
     let mut other = crate::model::load(second, &automerge::ActorId::random()).unwrap();
     merged.merge(&mut other).unwrap();
     merged
+}
+
+#[test]
+fn what_lives_again_is_no_longer_marked_as_undone_or_waiting() {
+    let mut here = new_page_document();
+    let views = crate::model::VIEWS;
+    crate::model::insert(&mut here, views, "v", &[(crate::model::BLOCK, "b")]).unwrap();
+    here.commit();
+    let mut there = here.fork();
+    let entry = |doc: &AutoCommit| {
+        let views = crate::model::child(doc, &ROOT, views).unwrap();
+        crate::model::child(doc, &views, "v").unwrap()
+    };
+    let shown = entry(&here);
+    crate::model::mark_deleted(&mut here, &shown).unwrap();
+    let deleted = here.commit().unwrap();
+    crate::model::mark_lost(&mut there, &shown, true).unwrap();
+    crate::model::mark_undone(&mut there, &shown).unwrap();
+    here.merge(&mut there).unwrap();
+
+    let deletion = here.get_change_by_hash(&deleted).unwrap();
+    let (page, gone) = (Document::Page(PageId::stored("p")), Default::default());
+    let others = crate::inverse_staying::Others::default();
+    let copies = crate::copies::Copies::none();
+    let taken = (&others, &copies);
+    let taken = crate::inverse::take_back(&mut here, (&page, &gone), &[deletion], taken);
+    assert!(taken.unwrap().is_ok());
+    let shown = entry(&here);
+    assert!(!crate::model::deleted(&here, &shown));
+    crate::model::mark_deleted(&mut here, &shown).unwrap();
+    assert!(!crate::model::is_undone(&here, &shown));
+    assert!(!crate::model::is_lost(&here, &shown));
 }
 
 #[test]
