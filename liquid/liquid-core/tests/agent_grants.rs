@@ -153,6 +153,24 @@ fn an_agent_does_what_the_lesser_of_its_role_and_the_grants_role_allows() {
 }
 
 #[test]
+fn every_built_in_role_is_listed_once_under_its_own_id() {
+    let (mut w, _, _) = private_page("Budget");
+    let listed: Vec<_> = w
+        .roles()
+        .unwrap()
+        .into_iter()
+        .map(|role| (role.id, role.template))
+        .collect();
+    let known = [CanManage, CanEdit, CanSuggest, CanComment, CanView];
+    assert_eq!(
+        listed,
+        known.map(|template| (template.id(), Some(template)))
+    );
+    let ids: std::collections::HashSet<_> = listed.iter().map(|(id, _)| id.as_str()).collect();
+    assert_eq!(ids.len(), known.len());
+}
+
+#[test]
 fn a_thread_is_offered_only_roles_that_do_not_exceed_its_agents_own() {
     let (mut w, lisbon, budget) = private_page("Budget");
     let expenses = table(&mut w, &budget, "Expenses").0;

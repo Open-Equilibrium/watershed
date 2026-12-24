@@ -14,6 +14,7 @@ import 'comment.dart';
 import 'conversation.dart';
 import 'database.dart';
 import 'drawing.dart';
+import 'files.dart';
 import 'handoff.dart';
 import 'history.dart';
 import 'hosts.dart';
@@ -109,7 +110,7 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
 
   Future<BridgeApplied> apply({required BridgeMutation mutation});
 
-  Future<String> approve({required String proposal});
+  Future<String?> approve({required String proposal, String? told});
 
   String builtInAgent();
 
@@ -256,6 +257,8 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
     required BridgeSourceRepository repositoryTo,
   });
 
+  Future<List<BridgeThreadChanges>> changesToReview({required String page});
+
   Future<String?> channelNotice();
 
   Future<void> choosePairing({required String automation});
@@ -371,6 +374,8 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
 
   Future<LiquidWorkspace> preview({required String page, required String to});
 
+  Future<BridgeProposedChanges> proposedChanges({required String proposal});
+
   Future<List<BridgeWorker>> proposedWorkers({required String proposal});
 
   Future<String?> purge({
@@ -415,7 +420,9 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
 
   Future<bool> retryStart({required String start});
 
-  Future<BridgeReverted> revert({required List<String> actions});
+  Future<BridgeReverted> revert({required List<String> actions, String? told});
+
+  Future<BridgeRevertedAll> revertAll({required List<String> actions});
 
   Future<BridgeReviewMarks> reviewMarks({required String page});
 
@@ -540,6 +547,8 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
   });
 
   BridgeReader versionsReader({required String page});
+
+  Future<BridgeWorkTaken?> workRevertedWith({required List<String> actions});
 }
 
 class BridgeUnopened implements FrbException {

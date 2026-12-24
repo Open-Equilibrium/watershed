@@ -1,0 +1,358 @@
+#![allow(clippy::unwrap_used)]
+
+mod common;
+
+use common::desk::Desk;
+use common::*;
+use liquid_core::{
+    ActionId, BlockId, Created, Mutation, Passage, SectionEdit, TextMark, ViewId, WorkedOn,
+};
+
+struct Added {
+    action: ActionId,
+    block: BlockId,
+    view: ViewId,
+}
+
+fn add(desk: &mut Desk, after: Option<&ViewId>, text: &str) -> Added {
+    let add = Mutation::AddSection {
+        page: desk.page.clone(),
+        after: after.cloned(),
+        text: text.into(),
+        id: None,
+    };
+    let (action, Some(Created::Block { block, view })) = desk.act(add) else {
+        panic!("a section")
+    };
+    Added {
+        action,
+        block,
+        view,
+    }
+}
+
+fn edit(desk: &Desk, block: &BlockId, edit: SectionEdit) -> Mutation {
+    Mutation::EditSection {
+        page: desk.page.clone(),
+        block: block.clone(),
+        edits: vec![edit],
+    }
+}
+
+fn join(desk: &mut Desk, view: &ViewId) -> ActionId {
+    let page = desk.page.clone();
+    let view = view.clone();
+    desk.act(Mutation::JoinSection { page, view }).0
+}
+
+fn is_told(desk: &mut Desk, added: &Added) {
+    let taken = desk.work(&added.action).unwrap();
+    assert_eq!(taken.work[0].on, WorkedOn::Block);
+    assert_eq!(taken.work[0].by, [owner()]);
+    assert_eq!((taken.work[0].shaped, taken.work[0].uses), (true, 0));
+}
+
+#[test]
+fn text_a_person_typed_in_a_section_that_an_agent_broke_off_and_joined_again_stays() {
+    let mut desk = Desk::new();
+    let page = desk.page.clone();
+    let (_, view) = section(&mut desk.w, &page, None, "First\nThen\nLast");
+    let broke = Mutation::BreakSection {
+        page: page.clone(),
+        view,
+        at: 6,
+        id: None,
+    };
+    let (broke, Some(Created::Block { block, view })) = desk.act(broke) else {
+        panic!("a section")
+    };
+    desk.person(Mutation::EditSection {
+        page: page.clone(),
+        block,
+        edits: vec![SectionEdit::Splice {
+            at: 1,
+            delete: 0,
+            insert: "At ".into(),
+        }],
+    });
+    let (joined, _) = desk.act(Mutation::JoinSection { page, view });
+    assert_eq!(desk.work(&joined), None);
+    let both = [joined, broke];
+    assert_eq!(desk.w.work_reverted_with(&both).unwrap(), None);
+    desk.w.revert(&owner(), &both).unwrap();
+    let mut left = String::new();
+    for view in desk.w.views(&desk.page, 0, 9).unwrap() {
+        for paragraph in desk
+            .w
+            .section(&desk.page, &view.block)
+            .unwrap()
+            .into_iter()
+            .flatten()
+        {
+            left += &format!("{}\n", paragraph.text());
+        }
+    }
+    assert!(left.contains("At "), "{left}");
+}
+
+#[test]
+fn text_of_a_person_that_an_agent_joined_to_its_own_section_is_told() {
+    let mut desk = Desk::new();
+    let page = desk.page.clone();
+    let (_, first) = section(&mut desk.w, &page, None, "First");
+    let (_, view) = section(&mut desk.w, &page, Some(&first), "From a person");
+    let add = Mutation::AddSection {
+        page: page.clone(),
+        after: Some(first),
+        text: "From the agent".into(),
+        id: None,
+    };
+    let (added, _) = desk.act(add);
+    assert_eq!(desk.work(&added), None);
+    let (joined, _) = desk.act(Mutation::JoinSection { page, view });
+    let taken = desk.work(&added).unwrap();
+    assert_eq!(taken.work[0].on, WorkedOn::Block);
+    assert_eq!(taken.work[0].by, [owner()]);
+    assert_eq!(desk.work(&joined), None);
+    let both = [joined, added];
+    assert_eq!(desk.w.work_reverted_with(&both).unwrap(), None);
+    assert!(
+        desk.w
+            .revert_all(&owner(), &both)
+            .unwrap()
+            .stayed
+            .is_empty()
+    );
+}
+
+#[test]
+fn a_persons_text_around_a_value_that_an_agent_joined_to_its_own_section_is_told() {
+    let mut desk = Desk::new();
+    let page = desk.page.clone();
+    let added = add(&mut desk, None, "From the agent");
+    let (total, view) = section(&mut desk.w, &page, Some(&added.view), "Total  EUR");
+    let value = SectionEdit::Value {
+        at: 7,
+        formula: "1 + 1".into(),
+    };
+    let value = edit(&desk, &total, value);
+    desk.person(value);
+    assert_eq!(desk.work(&added.action), None);
+    join(&mut desk, &view);
+    is_told(&mut desk, &added);
+}
+
+#[test]
+fn a_persons_code_of_several_lines_that_an_agent_turned_into_its_own_text_is_told() {
+    let mut desk = Desk::new();
+    let page = desk.page.clone();
+    let added = add(&mut desk, None, "From the agent");
+    let (_, view) = section(&mut desk.w, &page, Some(&added.view), "share()");
+    let turn = Mutation::TurnIntoCode {
+        page: page.clone(),
+        view,
+        at: 0,
+        id: None,
+    };
+    let (code, _) = block(&mut desk.w, turn);
+    desk.person(Mutation::EditText {
+        page: page.clone(),
+        block: code.clone(),
+        at: 7,
+        delete: 0,
+        insert: "\nkeep()\nstop()".into(),
+    });
+    assert_eq!(desk.work(&added.action), None);
+    desk.act(Mutation::TurnIntoText { page, block: code });
+    is_told(&mut desk, &added);
+}
+
+#[test]
+fn a_fix_of_one_letter_next_to_a_cut_moves_no_text() {
+    let mut desk = Desk::new();
+    let page = desk.page.clone();
+    let added = add(&mut desk, None, "Meeting note");
+    section(&mut desk.w, &page, None, "Bring maps and words");
+    let passages = [
+        ("Meeting note", "Meeting notes"),
+        ("Bring maps and words", "Bring maps"),
+    ];
+    let passages = passages.map(|(old, new)| Passage {
+        old: old.into(),
+        new: new.into(),
+    });
+    let read = desk.w.history(None, 1).unwrap().remove(0).id;
+    desk.act(Mutation::EditPage {
+        page,
+        read,
+        passages: passages.into(),
+        hidden: Vec::new(),
+    });
+    assert_eq!(desk.work(&added.action), None);
+}
+
+#[test]
+fn moved_text_counts_only_while_some_of_it_stands() {
+    let mut desk = Desk::new();
+    let page = desk.page.clone();
+    let added = add(&mut desk, None, "From the agent");
+    let (_, view) = section(&mut desk.w, &page, Some(&added.view), "From a person");
+    join(&mut desk, &view);
+    is_told(&mut desk, &added);
+    let cut = |delete| SectionEdit::Splice {
+        at: 16,
+        delete,
+        insert: String::new(),
+    };
+    let some = edit(&desk, &added.block, cut(5));
+    desk.act(some);
+    is_told(&mut desk, &added);
+    let rest = edit(&desk, &added.block, cut(8));
+    let (rest, _) = desk.act(rest);
+    assert_eq!(desk.work(&added.action), None);
+    desk.w.revert(&owner(), &[rest]).unwrap();
+    is_told(&mut desk, &added);
+}
+
+#[test]
+fn a_persons_link_over_moved_words_of_an_agent_is_told_and_bold_is_not() {
+    for (mark, is_kept) in [
+        (TextMark::Bold, false),
+        (TextMark::Link("https://example.org".into()), true),
+    ] {
+        let mut desk = Desk::new();
+        let added = add(&mut desk, None, "From the agent");
+        let lower = add(&mut desk, Some(&added.view), "See the notes");
+        let mark = SectionEdit::Mark {
+            start: 9,
+            end: 14,
+            mark,
+        };
+        let mark = edit(&desk, &lower.block, mark);
+        desk.person(mark);
+        join(&mut desk, &lower.view);
+        if is_kept {
+            is_told(&mut desk, &added);
+        } else {
+            assert_eq!(desk.work(&added.action), None);
+        }
+    }
+}
+
+fn rewrite(desk: &mut Desk, passages: &[(&str, &str)]) -> ActionId {
+    let passages = passages.iter().map(|(old, new)| Passage {
+        old: (*old).into(),
+        new: (*new).into(),
+    });
+    let edit = Mutation::EditPage {
+        page: desk.page.clone(),
+        read: desk.w.history(None, 1).unwrap().remove(0).id,
+        passages: passages.collect(),
+        hidden: Vec::new(),
+    };
+    desk.act(edit).0
+}
+
+#[test]
+fn a_persons_line_stays_theirs_when_an_agent_reorders_it_before_and_after_a_move() {
+    let mut desk = Desk::new();
+    let page = desk.page.clone();
+    let added = add(&mut desk, None, "From the agent\nMore of it");
+    let text = "Mine at first\nThen this\nAnd that";
+    let (_, view) = section(&mut desk.w, &page, Some(&added.view), text);
+    let was = "Mine at first\n\nThen this\n\nAnd that";
+    rewrite(
+        &mut desk,
+        &[(was, "Then this\n\nAnd that\n\nMine at first")],
+    );
+    join(&mut desk, &view);
+    is_told(&mut desk, &added);
+    let was = "From the agent\n\nMore of it\n\nThen this\n\nAnd that\n\nMine at first";
+    let now = "Mine at first\n\nFrom the agent\n\nAnd that\n\nMore of it\n\nThen this";
+    rewrite(&mut desk, &[(was, now)]);
+    is_told(&mut desk, &added);
+}
+
+#[test]
+fn a_moved_line_is_told_though_a_line_that_stays_holds_its_words() {
+    for lines in ["Milk\nMilk and eggs", "Milk\nMilk", "1\n10"] {
+        let mut desk = Desk::new();
+        let page = desk.page.clone();
+        let added = add(&mut desk, None, "From the agent");
+        section(&mut desk.w, &page, Some(&added.view), lines);
+        let (moved, stays) = lines.split_once('\n').unwrap();
+        rewrite(
+            &mut desk,
+            &[
+                (&lines.replace('\n', "\n\n"), stays),
+                ("From the agent", &format!("From the agent\n\n{moved}")),
+            ],
+        );
+        is_told(&mut desk, &added);
+    }
+}
+
+#[test]
+fn a_link_an_agent_put_in_place_of_a_persons_is_the_agents() {
+    let mut desk = Desk::new();
+    let added = add(&mut desk, None, "From the agent");
+    let lower = add(&mut desk, Some(&added.view), "See the notes and the plan");
+    let link = |to: &str, start, end| SectionEdit::Mark {
+        start,
+        end,
+        mark: TextMark::Link(format!("https://example.org/{to}")),
+    };
+    let mark = edit(&desk, &lower.block, link("notes", 9, 14));
+    desk.person(mark);
+    let removed = SectionEdit::Unmark {
+        start: 9,
+        end: 14,
+        mark: TextMark::Link(String::new()),
+    };
+    let removed = edit(&desk, &lower.block, removed);
+    desk.person(removed);
+    let mark = edit(&desk, &lower.block, link("plan", 23, 27));
+    desk.act(mark);
+    join(&mut desk, &lower.view);
+    assert_eq!(desk.work(&added.action), None);
+}
+
+#[test]
+fn a_line_whose_old_place_is_gone_is_told_before_its_move_is_taken_back() {
+    let mut desk = Desk::new();
+    let page = desk.page.clone();
+    let (_, upper) = section(&mut desk.w, &page, None, "Above");
+    let (_, lower) = section(&mut desk.w, &page, Some(&upper), "Below\nCall Anna");
+    let moved = rewrite(
+        &mut desk,
+        &[
+            ("Above", "Above\n\nCall Anna"),
+            ("Below\n\nCall Anna", "Below"),
+        ],
+    );
+    assert_eq!(desk.work(&moved), None);
+    desk.person(Mutation::JoinSection { page, view: lower });
+    let taken = desk.work(&moved).unwrap();
+    assert_eq!(taken.work[0].on, WorkedOn::Block);
+    assert_eq!(taken.work[0].by, [owner()]);
+}
+
+#[test]
+fn words_a_person_typed_in_an_added_section_stay_and_are_not_told() {
+    let mut desk = Desk::new();
+    let added = add(&mut desk, None, "Flights\nHotels");
+    let typed = SectionEdit::Splice {
+        at: 7,
+        delete: 0,
+        insert: " and trains".into(),
+    };
+    let typed = edit(&desk, &added.block, typed);
+    desk.person(typed);
+    assert_eq!(desk.work(&added.action), None);
+    let all = desk.w.revert_all(&owner(), &[added.action]).unwrap();
+    assert!(all.stayed.is_empty());
+    let page = desk.page.clone();
+    let left = desk.w.section(&page, &added.block).unwrap().unwrap();
+    let left: Vec<String> = left.iter().map(|paragraph| paragraph.text()).collect();
+    assert_eq!(left, [" and trains"]);
+}

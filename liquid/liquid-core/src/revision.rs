@@ -238,7 +238,7 @@ fn purged_title(kind: &str) -> &'static str {
         | "UpdateSourceTab"
         | "MoveSourceTab"
         | "RemoveSourceTab" => "Changed a Source",
-        "AddField" | "AddIdField" | "SetPrefix" | "RenameField" | "RemoveField"
+        "AddField" | "AddFields" | "AddIdField" | "SetPrefix" | "RenameField" | "RemoveField"
         | "SetFieldFormula" | "AddOption" | "SetOption" | "RemoveOption" | "SetFieldSeveral"
         | "SetFieldKind" | "SetFieldFormat" => "Changed fields",
         "AddComment" | "EditComment" | "ResolveComment" | "DeleteComment" => "Changed a comment",
@@ -769,6 +769,7 @@ impl<S: Store> Workspace<S> {
                 | Mutation::AddTab { page: on, .. }
                 | Mutation::RenameTab { page: on, .. }
                 | Mutation::SetTabLayout { page: on, .. }
+                | Mutation::SetTab { page: on, .. }
                 | Mutation::SetTabGroup { page: on, .. }
                 | Mutation::SetTabGroupUnit { page: on, .. }
                 | Mutation::SetTabWeek { page: on, .. }
@@ -793,7 +794,9 @@ impl<S: Store> Workspace<S> {
                 | Mutation::OrderValues { page: on, .. } => {
                     format!("Changed a Block on {}", page(on))
                 }
-                Mutation::AddDatabaseBlock { name, .. } | Mutation::CreateTable { name, .. } => {
+                Mutation::AddDatabaseBlock { name, .. }
+                | Mutation::AddTableBlock { name, .. }
+                | Mutation::CreateTable { name, .. } => {
                     format!("Created the Table {}", quoted(name))
                 }
                 Mutation::DuplicateTable { table: from, .. } => {
@@ -830,6 +833,7 @@ impl<S: Store> Workspace<S> {
                     format!("Changed the icon of {}", table(block))
                 }
                 Mutation::AddField { block, .. }
+                | Mutation::AddFields { block, .. }
                 | Mutation::AddIdField { block, .. }
                 | Mutation::SetPrefix { block, .. }
                 | Mutation::RenameField { block, .. }

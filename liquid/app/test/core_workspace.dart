@@ -19,7 +19,7 @@ import 'focus_kit.dart';
 const canManage = '00000000000000000000000000000001';
 const canEdit = '00000000000000000000000000000002';
 const canView = '00000000000000000000000000000003';
-const canSuggest = '00000000000000000000000000000004';
+const canSuggest = '00000000000000000000000000000005';
 
 const _appUi = """
 export default function View() {

@@ -1,10 +1,10 @@
 use std::cell::RefCell;
 use std::collections::HashMap;
 
-use automerge::{AutoCommit, ObjId, ROOT};
+use automerge::{AutoCommit, ChangeHash, ObjId, ROOT};
 
 use crate::copies::{Heads, Held};
-use crate::inverse::{Step, by_key, held};
+use crate::inverse::{Chosen, Step, by_key, held};
 use crate::inverse_sequence::Aligned;
 
 type Maps = HashMap<String, Option<ObjId>>;
@@ -12,6 +12,7 @@ type Maps = HashMap<String, Option<ObjId>>;
 pub(crate) struct Moment<'a> {
     pub(crate) doc: &'a AutoCommit,
     pub(crate) heads: Heads<'a>,
+    chosen: Option<&'a Chosen<'a>>,
     known: RefCell<HashMap<ObjId, Maps>>,
 }
 
@@ -20,12 +21,27 @@ impl<'a> Moment<'a> {
         Self {
             doc,
             heads,
+            chosen: None,
             known: RefCell::default(),
         }
     }
 
+    pub(crate) fn before(
+        doc: &'a AutoCommit,
+        heads: &'a [ChangeHash],
+        chosen: &'a Chosen<'a>,
+    ) -> Self {
+        Self {
+            chosen: Some(chosen),
+            ..Self::of(doc, Some(heads))
+        }
+    }
+
     pub(crate) fn held(&self, map: &ObjId, key: &str) -> Option<Held> {
-        held(self.doc, map, key, self.heads)
+        match (self.chosen, self.heads) {
+            (Some(chosen), Some(heads)) => chosen.before(self.doc, map, key, heads),
+            _ => held(self.doc, map, key, self.heads),
+        }
     }
 
     pub(crate) fn map(&self, map: &ObjId, key: &str) -> Option<ObjId> {

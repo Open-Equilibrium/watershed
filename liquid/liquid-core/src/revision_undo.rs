@@ -100,6 +100,13 @@ impl Past {
         self.stands.extend(stands);
     }
 
+    fn tell_others(&mut self, actions: &[Action], group: &[Action]) -> usize {
+        let chosen = |known: &Action| actions.iter().any(|action| action.id == known.id);
+        let since = self.actions.iter().rposition(chosen).unwrap_or(0);
+        self.others = self.others_than(group, since);
+        since
+    }
+
     fn others_than(&self, group: &[Action], since: usize) -> HashMap<Document, Vec<ChangeHash>> {
         let mut others: HashMap<Document, Vec<ChangeHash>> = HashMap::new();
         let later = self.actions[..since].iter();
@@ -142,6 +149,71 @@ pub(crate) fn carrier(by: &HashMap<ActionId, ActionId>, id: &ActionId) -> Action
     current.clone()
 }
 
+struct Undos<'a> {
+    reverted: HashMap<&'a ActionId, &'a [ActionId]>,
+    by: HashMap<&'a ActionId, &'a ActionId>,
+    within: HashMap<&'a ActionId, bool>,
+}
+
+impl<'a> Undos<'a> {
+    fn of(recent: &'a [Action]) -> Self {
+        let mut undos = Self {
+            reverted: HashMap::new(),
+            by: HashMap::new(),
+            within: HashMap::new(),
+        };
+        for action in recent {
+            if let Operation::Revert { reverted, .. } = &action.operation {
+                undos.reverted.insert(&action.id, reverted);
+                for id in reverted {
+                    undos.by.entry(id).or_insert(&action.id);
+                }
+            }
+        }
+        undos
+    }
+
+    fn brought_back(&self, id: &'a ActionId) -> HashSet<&'a ActionId> {
+        let mut found = HashSet::new();
+        let mut seen = HashSet::new();
+        let mut open = vec![id];
+        while let Some(id) = open.pop() {
+            if !seen.insert(id) {
+                continue;
+            }
+            #[cfg(test)]
+            crate::tests::worked(1);
+            let undone = self.reverted.get(id).copied().unwrap_or_default().iter();
+            let undone: Option<Vec<_>> = undone.map(|undo| self.reverted.get(undo)).collect();
+            match undone.filter(|undone| !undone.is_empty()) {
+                Some(undone) => open.extend(undone.into_iter().copied().flatten()),
+                None => {
+                    found.insert(id);
+                }
+            }
+        }
+        found
+    }
+
+    fn carrier(&mut self, id: &'a ActionId, wanted: &HashSet<&ActionId>) -> ActionId {
+        let mut current = id;
+        for _ in 0..self.reverted.len() {
+            let redo = self.by.get(current).and_then(|undo| self.by.get(undo));
+            let Some(redo) = redo.copied() else {
+                break;
+            };
+            let known = self.within.get(redo).copied();
+            let within = known.unwrap_or_else(|| self.brought_back(redo).is_subset(wanted));
+            self.within.insert(redo, within);
+            if !within {
+                break;
+            }
+            current = redo;
+        }
+        current.clone()
+    }
+}
+
 fn oldest_first<'a>(
     actions: impl DoubleEndedIterator<Item = &'a Action>,
     document: &Document,
@@ -158,6 +230,18 @@ fn loaded_changes(doc: &mut AutoCommit, hashes: &[ChangeHash]) -> Result<Vec<Cha
         .iter()
         .map(|hash| doc.get_change_by_hash(hash).ok_or(Error::Purged))
         .collect()
+}
+
+pub(crate) fn undone_by<'a>(
+    newest_first: impl Iterator<Item = (&'a ActionId, &'a [ActionId])>,
+) -> HashSet<&'a ActionId> {
+    let mut undone = HashSet::new();
+    for (id, reverted) in newest_first {
+        if !undone.contains(id) {
+            undone.extend(reverted);
+        }
+    }
+    undone
 }
 
 pub(crate) fn left_standing(newest_first: &[Action]) -> HashSet<&ActionId> {
@@ -181,12 +265,65 @@ pub(crate) fn left_standing(newest_first: &[Action]) -> HashSet<&ActionId> {
 impl<S: Store> Workspace<S> {
     pub fn revert(&mut self, actor: &Actor, ids: &[ActionId]) -> Result<Applied, Error> {
         self.permit(actor)?;
+        let (actions, mut past) = self.carried(ids)?;
+        self.revert_actions(actor, &actions, RevertKind::Revert, &mut past)
+    }
+
+    pub(crate) fn try_revert<T>(
+        &mut self,
+        ids: &[ActionId],
+        read: impl FnOnce(&mut Self) -> Result<T, Error>,
+    ) -> Result<T, Error> {
+        let (actions, mut past) = self.carried(ids)?;
+        let (stepped, parts) = self.stepped(&actions, &[])?;
+        past.tell_others(&actions, &actions);
+        let taken = self.take_back(&actions, &mut past, &stepped, &parts);
+        let read = taken.and_then(|(_, taken)| match taken.changed {
+            true => read(self),
+            false => Err(taken.unwritten()),
+        });
+        self.rollback();
+        read
+    }
+
+    fn stepped(
+        &mut self,
+        actions: &[Action],
+        replayed: &[Action],
+    ) -> Result<(Vec<Document>, Parts), Error> {
+        let mut stepped: Vec<Document> = Vec::new();
+        for (document, _) in actions.iter().flat_map(|action| &action.changes) {
+            if !stepped.contains(document) {
+                stepped.push(document.clone());
+            }
+        }
+        for document in &stepped {
+            if let Document::Source(source) = document {
+                self.area_holding(SOURCES, source.as_str())?;
+            }
+        }
+        let turned = self.areas_turned(actions)?;
+        stepped.retain(|document| !turned.contains(document));
+        stepped.extend(turned.iter().cloned());
+        let mut parts = Parts::new();
+        for document in stepped.iter().filter(|kept| !turned.contains(kept)) {
+            let hashes = oldest_first(actions.iter().chain(replayed), document);
+            if let Some(part) = self.part_of(document, &hashes)? {
+                parts.insert(document.clone(), part);
+            }
+        }
+        Ok((stepped, parts))
+    }
+
+    fn carried(&mut self, ids: &[ActionId]) -> Result<(Vec<Action>, Past), Error> {
         let mut past = Past::default();
         self.reach(&mut past, ids)?;
-        let by = reverters(&past.actions);
         let mut carriers: Vec<ActionId> = Vec::new();
+        let mut undos = Undos::of(&past.actions);
+        let wanted = ids.iter().flat_map(|id| undos.brought_back(id));
+        let wanted: HashSet<&ActionId> = wanted.collect();
         for id in ids {
-            let carried = carrier(&by, id);
+            let carried = undos.carrier(id, &wanted);
             if !carriers.contains(&carried) {
                 carriers.push(carried);
             }
@@ -195,7 +332,7 @@ impl<S: Store> Workspace<S> {
         if actions.iter().any(|action| !revertable(action)) {
             return Err(Error::Purged);
         }
-        self.revert_actions(actor, &actions, RevertKind::Revert, &mut past)
+        Ok((actions, past))
     }
 
     fn revert_actions(
@@ -220,30 +357,10 @@ impl<S: Store> Workspace<S> {
         };
         let affected: Vec<ActionId> = replayed.iter().map(|action| action.id.clone()).collect();
         self.readable_after(&affected)?;
-        let mut stepped: Vec<Document> = Vec::new();
-        for (document, _) in actions.iter().flat_map(|action| &action.changes) {
-            if !stepped.contains(document) {
-                stepped.push(document.clone());
-            }
-        }
-        for document in &stepped {
-            if let Document::Source(source) = document {
-                self.area_holding(SOURCES, source.as_str())?;
-            }
-        }
-        let turned = self.areas_turned(actions)?;
-        stepped.retain(|document| !turned.contains(document));
-        stepped.extend(turned.iter().cloned());
-        let mut parts = Parts::new();
-        for document in stepped.iter().filter(|kept| !turned.contains(kept)) {
-            let hashes = oldest_first(actions.iter().chain(&replayed), document);
-            if let Some(part) = self.part_of(document, &hashes)? {
-                parts.insert(document.clone(), part);
-            }
-        }
+        let (stepped, mut parts) = self.stepped(actions, &replayed)?;
         let before = self.indexed(&stepped, &parts)?;
         let rows = self.rows_of(&stepped, &parts)?;
-        let shown = self.shown_in(&stepped, &parts)?;
+        let shown = self.shown_by(&stepped, &parts)?;
         let held = self.live_connections(&stepped, &parts)?;
         let within = |document: &Document| {
             matches!(
@@ -259,12 +376,10 @@ impl<S: Store> Workspace<S> {
             true => Some(self.unread_grants()?),
             false => None,
         };
-        let oldest = |kept: &Action| actions.iter().any(|action| action.id == kept.id);
-        let since = past.actions.iter().rposition(oldest).unwrap_or(0);
+        let since = past.tell_others(actions, &replayed);
         self.refuse_moved_since(actions, &past.actions[..since])?;
         let others = self.others_since(actor, &stepped, &past.actions[..since])?;
         let purged = self.staying_gone(actions, &stepped)?;
-        past.others = past.others_than(&replayed, since);
         let earlier = self.views_on(&stepped)?;
         let id = ActionId::new()?;
         let passed = past.passed.clone();
@@ -356,7 +471,7 @@ impl<S: Store> Workspace<S> {
         Ok(turned)
     }
 
-    fn shown_in(
+    fn shown_by(
         &mut self,
         documents: &[Document],
         parts: &Parts,
@@ -779,7 +894,7 @@ impl<S: Store> Workspace<S> {
         } else {
             Written::default()
         };
-        let now = self.shown_in(stepped, parts)?;
+        let now = self.shown_by(stepped, parts)?;
         let came = self.moved(now.difference(shown).cloned().collect())?;
         let mut left = self.moved(shown.difference(&now).cloned().collect())?;
         left.sort_by_key(|document| (matches!(document, Document::Table(_)), document.key()));

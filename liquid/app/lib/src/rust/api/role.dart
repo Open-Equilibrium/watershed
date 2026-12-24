@@ -160,4 +160,4 @@ enum BridgeSensitive { deletion, permission, grant, automation }
 
 enum BridgeTargetKind { workspace, area, table, page, source, app }
 
-enum BridgeTemplate { canManage, canEdit, canComment, canView }
+enum BridgeTemplate { canManage, canEdit, canComment, canView, canSuggest }

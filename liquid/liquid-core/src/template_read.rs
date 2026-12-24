@@ -91,7 +91,7 @@ fn take(
     Ok(())
 }
 
-const ORIGIN: &str = "origin/";
+pub(crate) const ORIGIN: &str = "origin/";
 const PAST_ORIGIN: &str = "origin0";
 
 pub(crate) fn keep_origins(doc: &mut AutoCommit, renamed: &[Renamed]) -> Result<(), Error> {

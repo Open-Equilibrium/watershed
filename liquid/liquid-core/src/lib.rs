@@ -38,9 +38,11 @@ mod chart_sum;
 mod cli;
 mod cli_chart;
 mod cli_comment;
+mod cli_field;
 mod cli_move;
 mod cli_page;
 mod cli_search;
+mod cli_shape;
 mod cli_table;
 mod cli_view;
 mod clock;
@@ -89,6 +91,15 @@ mod purge;
 mod references;
 mod repository_link;
 mod review;
+mod review_behind;
+mod review_inside;
+mod review_lines;
+mod review_moves;
+mod review_replay;
+mod review_stand;
+mod review_text;
+mod review_uses;
+mod review_work;
 mod revision;
 mod revision_changes;
 mod revision_hidden;
@@ -117,6 +128,7 @@ mod start;
 mod step_condition;
 mod store;
 mod tab;
+mod table_new;
 mod template;
 mod template_automation;
 mod template_brought;
@@ -138,6 +150,7 @@ pub use agent::{LIQUID_AI, OTHER_AGENTS, sensitive_kind};
 pub use agent_grant::{AgentGrant, GrantState, Lister, MAX_AGENT_GRANTS};
 pub use agent_link::{ChosenPairing, HeldLink, LinkedHost, callable, link_of, no_access};
 pub use liquid_template::TemplateEntry;
+pub use table_new::NewField;
 pub use template_automation::{Missing, Stays};
 pub use template_preview::{
     PreviewTable, PreviewView, TemplateAlong, TemplateAutomation, TemplateChoice, TemplateChoices,
@@ -251,9 +264,11 @@ pub use private_text::{MAX_PRIVATE_TEXT, PrivateText, PrivateTextStore};
 pub use proposal::{FromTemplate, Proposal, Under};
 pub use repository_link::{GithubView, github_view};
 pub use review::{
-    CodeReview, Pending, ReviewMarks, ReviewState, by_agent, reverting, reviewable, settled,
-    targets,
+    CodeReview, FieldMark, Pending, ReviewMarks, ReviewState, by_agent, reverting, reviewable,
+    settled, targets,
 };
+pub use review_lines::{ChangeLine, ThreadChanges};
+pub use review_work::{Reverted, RevertedAll, Work, WorkTaken, WorkedOn};
 pub use revision::{Entry, EntryQuery, SAVE_POINT_GAP_MS, TYPING_PAUSE_MS, Version};
 pub use revision_changes::{ObjectChange, ProposedChanges, VersionMarks};
 pub use revision_restore::{RowVersion, VersionWalk};
@@ -284,7 +299,7 @@ pub use store::{
     Commit, KeptKind, LOOSE_CHUNKS, MAX_ARMED, MAX_KEPT_ROWS, MAX_LOOSE_BYTES, MemoryStore, Store,
     Write, check_kept,
 };
-pub use tab::{EmptyGroups, GroupLimit, HiddenGroup, Layout, MAX_TABS, Tab, TabSetup};
+pub use tab::{EmptyGroups, GroupLimit, HiddenGroup, Layout, MAX_TABS, Tab, TabChange, TabSetup};
 pub use template::{Copied, CopiedPart};
 pub use tidy::{LooseDocument, PackedDocument};
 pub use told_name::quoted;

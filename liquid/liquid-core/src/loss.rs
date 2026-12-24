@@ -1,8 +1,10 @@
+use std::cell::LazyCell;
 use std::collections::HashMap;
 use std::io;
 
 use sha2::{Digest, Sha256};
 
+use crate::automation::fill;
 use crate::dry_run::Made;
 use crate::store::Store;
 use crate::values;
@@ -27,6 +29,7 @@ pub struct FieldLoss {
     pub name: String,
     pub kind: Option<FieldKind>,
     pub links: bool,
+    pub formula: bool,
     pub rows: usize,
     pub shown: Vec<Lost>,
 }
@@ -88,6 +91,7 @@ pub(crate) fn may_lose(mutation: &Mutation) -> bool {
         Mutation::SetFieldKind { .. }
             | Mutation::SetFieldSeveral { several: false, .. }
             | Mutation::SetFieldLink { .. }
+            | Mutation::SetFieldFormula { .. }
     )
 }
 
@@ -171,8 +175,59 @@ impl<S: Store> Workspace<S> {
         }
     }
 
+    fn formula_loss(
+        &mut self,
+        (table, field): (&BlockId, &FieldId),
+        (was, now): (&str, &str),
+    ) -> Result<FieldLoss, Error> {
+        let database = self.database(table)?.ok_or(Error::NotFound)?;
+        let used = |id: &FieldId| [was, now].iter().any(|text| text.contains(id.as_str()));
+        let mut names: HashMap<String, String> = HashMap::new();
+        for link in database.fields.iter().filter(|field| used(&field.id)) {
+            if let Some(target) = &link.link {
+                let linked = self.database(target)?.map(|linked| linked.fields);
+                let linked = linked.into_iter().flatten();
+                names.extend(linked.map(|field| (field.id.to_string(), field.name)));
+            }
+        }
+        let own = database.fields.iter();
+        names.extend(own.map(|field| (field.id.to_string(), field.name.clone())));
+        let told = |formula: &str| {
+            fill(formula, |id| {
+                format!("{{{}}}", names.get(id).map_or("#REF!", |name| shown(name)))
+            })
+        };
+        Ok(FieldLoss {
+            table: table.clone(),
+            name: database.field(field)?.name.clone(),
+            kind: None,
+            links: false,
+            formula: true,
+            rows: 1,
+            shown: vec![Lost {
+                title: String::new(),
+                from: told(was),
+                to: told(now),
+            }],
+        })
+    }
+
+    fn replaced_formula(&mut self, mutation: &Mutation) -> Result<Option<String>, Error> {
+        let Mutation::SetFieldFormula {
+            block,
+            field,
+            formula,
+        } = mutation
+        else {
+            return Ok(None);
+        };
+        let database = self.database(block)?.ok_or(Error::NotFound)?;
+        let known = &database.field(field)?.formula;
+        Ok((!known.is_empty() && known != formula).then(|| known.clone()))
+    }
+
     pub(crate) fn loses(&mut self, mutation: &Mutation) -> Result<bool, Error> {
-        Ok(!self.altered_by(mutation)?.is_empty())
+        Ok(self.replaced_formula(mutation)?.is_some() || !self.altered_by(mutation)?.is_empty())
     }
 
     fn field_loss(
@@ -181,6 +236,38 @@ impl<S: Store> Workspace<S> {
         made: &Made,
         told: &mut Told,
     ) -> Result<(), Error> {
+        let known = LazyCell::new(|| {
+            let made = made.iter();
+            made.map(|(proposed, row)| (row.as_str(), proposed.as_str()))
+                .collect::<HashMap<&str, &str>>()
+        });
+        let proposed = |id: &str| known.get(id).copied().unwrap_or(id).to_owned();
+        let was = match self.replaced_formula(mutation) {
+            Err(Error::NotFound) => return Ok(()),
+            was => was?,
+        };
+        if let (
+            Some(was),
+            Mutation::SetFieldFormula {
+                block,
+                field,
+                formula,
+            },
+        ) = (was, mutation)
+        {
+            let held = fill(&was, |id| format!("{{{}}}", proposed(id)));
+            let loss = self.formula_loss((block, field), (&was, formula))?;
+            let shown: Vec<_> = loss
+                .shown
+                .iter()
+                .map(|lost| (&lost.from, &lost.to))
+                .collect();
+            let mut hasher = Hashed(&mut told.hasher);
+            serde_json::to_writer(&mut hasher, &(mutation, held, shown))
+                .map_err(|_| Error::WrongKind)?;
+            told.fields.push(loss);
+            return Ok(());
+        }
         let (Mutation::SetFieldKind { block, field, .. }
         | Mutation::SetFieldSeveral { block, field, .. }
         | Mutation::SetFieldLink { block, field, .. }) = mutation
@@ -194,11 +281,6 @@ impl<S: Store> Workspace<S> {
         if altered.is_empty() {
             return Ok(());
         }
-        let made = made
-            .iter()
-            .map(|(proposed, row)| (row.as_str(), proposed.as_str()));
-        let made: HashMap<&str, &str> = made.collect();
-        let proposed = |id: &str| made.get(id).copied().unwrap_or(id).to_owned();
         let mut hasher = Hashed(&mut told.hasher);
         serde_json::to_writer(&mut hasher, mutation).map_err(|_| Error::WrongKind)?;
         for altered in &altered {
@@ -226,10 +308,19 @@ impl<S: Store> Workspace<S> {
                 _ => None,
             },
             links: matches!(mutation, Mutation::SetFieldLink { .. }),
+            formula: false,
             rows,
             shown,
         });
         Ok(())
+    }
+
+    pub(crate) fn losses(&mut self, changes: &[Mutation]) -> Result<Vec<FieldLoss>, Error> {
+        let mut told = Told::default();
+        for change in changes {
+            self.field_loss(change, &Made::new(), &mut told)?;
+        }
+        Ok(told.fields)
     }
 
     pub fn proposed_loss(&mut self, proposal: &Proposal) -> Result<Option<Loss>, Error> {

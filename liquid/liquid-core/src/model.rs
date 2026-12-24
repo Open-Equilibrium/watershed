@@ -702,6 +702,36 @@ pub(crate) fn section(doc: &AutoCommit, block: &str) -> Option<Vec<crate::Paragr
     crate::section::paragraphs(doc, &child(doc, &entry, TEXT)?).ok()
 }
 
+pub(crate) fn section_at(
+    doc: &AutoCommit,
+    block: &str,
+    heads: &[ChangeHash],
+) -> Option<Vec<crate::Paragraph>> {
+    let spans = doc
+        .spans_at(section_text_at(doc, block, heads)?, heads)
+        .ok()?;
+    Some(crate::section::paragraphs_in(spans))
+}
+
+pub(crate) fn section_text_at(
+    doc: &AutoCommit,
+    block: &str,
+    heads: &[ChangeHash],
+) -> Option<ObjId> {
+    let child = |parent: &ObjId, key: &str| match doc.get_at(parent, key, heads).ok()?? {
+        (Value::Object(_), id) => Some(id),
+        _ => None,
+    };
+    let entry = child(&child(&ROOT, BLOCKS)?, block)?;
+    let (deleted, _) = doc.get_at(&entry, DELETED, heads).ok()??;
+    let (kind, _) = doc.get_at(&entry, KIND, heads).ok()??;
+    let is_section = BlockKind::of(kind.as_str()) == BlockKind::Section;
+    if deleted.as_bool() != Some(false) || !is_section {
+        return None;
+    }
+    child(&entry, TEXT)
+}
+
 pub(crate) fn section_object(doc: &AutoCommit, block: &str) -> Option<ObjId> {
     let entry = of_kind(doc, block, BlockKind::Section)?;
     child(doc, &entry, TEXT)

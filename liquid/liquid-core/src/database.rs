@@ -28,8 +28,8 @@ pub(crate) const OPTIONS: &str = "options";
 const COLOR: &str = "color";
 const FORMULA: &str = "formula";
 const FORMAT: &str = "format";
-const LINK: &str = "link";
-const SEVERAL: &str = "several";
+pub(crate) const LINK: &str = "link";
+pub(crate) const SEVERAL: &str = "several";
 const FROM_APP: &str = "from_app";
 
 pub use liquid_channel::MAX_FIELDS;
@@ -1048,7 +1048,7 @@ pub(crate) fn set_format(
 
 const SHOWN_KEPT: usize = 3;
 
-fn convertible(kind: FieldKind) -> bool {
+pub(crate) fn convertible(kind: FieldKind) -> bool {
     matches!(
         kind,
         FieldKind::Text

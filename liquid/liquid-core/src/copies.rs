@@ -168,6 +168,10 @@ impl Copy {
     fn of(run: &CopiedRun) -> Option<(ActorId, u64, Self)> {
         let by = ActorId::try_from(run.from.1.as_str()).ok()?;
         let made = ActorId::try_from(run.made.1.as_str()).ok()?;
+        run.made.0.checked_add(run.count)?;
+        if run.from.0 >= run.made.0 {
+            return None;
+        }
         let copy = Self {
             count: run.count,
             by,
