@@ -118,7 +118,9 @@ fn an_agent_named_in_a_comment_is_asked_only_on_this_computer() {
     let starts = space.hear(1, all_of(BridgeResourceKind::Starts));
     let comments = space.hear(2, on_page);
     let heard = || (starts.lock().unwrap().len(), comments.lock().unwrap().len());
-    space.send_start(start.id.clone(), "t1".into()).unwrap();
+    space
+        .send_start(start.id.clone(), "t1".into(), None)
+        .unwrap();
     let before = heard();
     assert_eq!(space.accept_mention(start.id.clone()), Ok(true));
     assert_eq!(heard(), (before.0 + 1, before.1 + 1));

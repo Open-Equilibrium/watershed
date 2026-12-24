@@ -118,7 +118,7 @@ impl Shop {
         assert_eq!(ran.unwrap()[0].outcome, Ok(None));
         shop.start = shop.w.starts().unwrap().remove(0).id;
         shop.w.confirm_starts(&[shop.start.clone()], &[]).unwrap();
-        assert!(shop.w.send_start(&shop.start, "t1").unwrap());
+        assert!(shop.w.send_start(&shop.start, "t1", None).unwrap());
         shop
     }
 
@@ -167,7 +167,7 @@ fn an_acceptance_is_saved_whole_or_not_at_all() {
         let start = shop.start.clone();
         let mut saved = false;
         whole = shop.cut_short(writes, |shop| {
-            saved = shop.w.accept_start(&start, None).is_ok();
+            saved = shop.w.accept_start(&start, None, None).is_ok();
             saved
         });
         assert_eq!(shop.waits(), !saved, "after {writes} writes");
@@ -182,12 +182,12 @@ fn an_acceptance_is_saved_whole_or_not_at_all() {
 
     let mut shop = Shop::sending();
     let start = shop.start.clone();
-    let ran = shop.w.accept_start(&start, None).unwrap().unwrap();
+    let ran = shop.w.accept_start(&start, None, None).unwrap().unwrap();
     assert!(ran.outcome.unwrap().is_some());
     assert_eq!(shop.rows(), 2, "its steps ran once");
     assert!(shop.w.starts().unwrap().is_empty());
     assert!(shop.w.row_of_thread("desk", "t1").unwrap().is_some());
-    assert_eq!(shop.w.accept_start(&start, None).unwrap(), None);
+    assert_eq!(shop.w.accept_start(&start, None, None).unwrap(), None);
     assert_eq!(shop.rows(), 2);
 }
 
@@ -197,10 +197,10 @@ fn steps_that_could_not_be_read_once_run_with_the_next_try() {
     let start = shop.start.clone();
     shop.w.docs.clear();
     shop.w.store.unreadable_once = Some(Document::Table(shop.table.clone()));
-    let failed = shop.w.accept_start(&start, None);
+    let failed = shop.w.accept_start(&start, None, None);
     assert!(matches!(failed, Err(Error::Storage(_))), "{failed:?}");
     assert!(shop.waits());
-    let ran = shop.w.accept_start(&start, None).unwrap().unwrap();
+    let ran = shop.w.accept_start(&start, None, None).unwrap().unwrap();
     assert!(ran.outcome.unwrap().is_some());
     assert_eq!(shop.rows(), 2);
 }
@@ -245,26 +245,29 @@ fn an_unreadable_store_never_reads_as_a_deleted_or_changed_automation() {
     ];
     for fail in failures {
         fail(&mut shop, true);
-        let order = shop.w.start_order(&start);
+        let order = shop.w.start_order(&start, None);
         assert!(matches!(order, Err(Error::Storage(_))), "{order:?}");
-        let accepted = shop.w.accept_start(&start, None);
+        let accepted = shop.w.accept_start(&start, None, None);
         assert!(matches!(accepted, Err(Error::Storage(_))), "{accepted:?}");
         fail(&mut shop, false);
         assert!(shop.waits());
-        assert_eq!(shop.w.start_order(&start).unwrap().unwrap().stale, None);
+        assert_eq!(
+            shop.w.start_order(&start, None).unwrap().unwrap().stale,
+            None
+        );
     }
 }
 
 #[test]
 fn a_role_another_device_deleted_sends_nothing() {
     let mut shop = Shop::sending();
-    let order = shop.w.start_order(&shop.start).unwrap().unwrap();
+    let order = shop.w.start_order(&shop.start, None).unwrap().unwrap();
     assert!(order.message.contains("Fix it."));
     let doc = shop.w.doc(&Document::Workspace).unwrap();
     let roles = model::top(doc, "roles").unwrap();
     let role = model::live_in(doc, &roles, shop.role.as_str()).unwrap();
     model::mark_deleted(doc, &role).unwrap();
-    let order = shop.w.start_order(&shop.start).unwrap().unwrap();
+    let order = shop.w.start_order(&shop.start, None).unwrap().unwrap();
     assert_eq!((order.title.as_str(), order.message.as_str()), ("", ""));
     assert!(order.stale.unwrap().contains("deleted"));
 }
@@ -331,7 +334,7 @@ fn a_row_moves_once_its_agent_has_started_and_takes_the_agent_along() {
     };
     assert!(reason.starts_with("An agent is being assigned to"));
     let start = shop.start.clone();
-    shop.w.accept_start(&start, None).unwrap().unwrap();
+    shop.w.accept_start(&start, None, None).unwrap().unwrap();
 
     let Created::Rows(moved) = created(&mut shop.w, moving) else {
         panic!("rows")

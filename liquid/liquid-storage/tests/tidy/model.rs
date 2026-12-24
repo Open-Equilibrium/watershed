@@ -57,6 +57,7 @@ fn scribe() -> Actor {
         profile: AgentProfileId::new("scribe"),
         for_person: PersonId::new("observer"),
         host: String::new(),
+        host_name: String::new(),
         thread: "thread".into(),
     }
 }

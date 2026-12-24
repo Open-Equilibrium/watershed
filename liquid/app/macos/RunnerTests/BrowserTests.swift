@@ -654,7 +654,9 @@ final class BrowserTests: XCTestCase {
     XCTAssertEqual(view.address, pages.url("/pushed").absoluteString, seen())
 
     view.show(try XCTUnwrap(URL(string: bank)), by: .person)
-    spin("the person's load starts", until: { told.last?.wished == bank && view.isLoading })
+    spin(
+      "the person's load starts",
+      until: { told.last?.wished == bank && view.records.pending?.state == .started })
     RunLoop.main.run(until: Date().addingTimeInterval(0.3))
     XCTAssertEqual(told.last?.wished, bank, seen())
     XCTAssertEqual(told.last?.loading, true, seen())
@@ -795,23 +797,59 @@ final class BrowserTests: XCTestCase {
     spin("its own port still loads", until: { tab.title == "/b" })
   }
 
+  private final class Answer: NSObject, WKNavigationDelegate {
+    private let guardian: BrowserGuard
+    private let address: URL
+    private(set) var give: (() -> Void)?
+
+    init(to address: URL, on view: BrowserView) {
+      guardian = view.guardian
+      self.address = address
+      super.init()
+      view.navigationDelegate = self
+    }
+
+    override func responds(to selector: Selector!) -> Bool {
+      super.responds(to: selector) || guardian.responds(to: selector)
+    }
+
+    override func forwardingTarget(for selector: Selector!) -> Any? { guardian }
+
+    func webView(
+      _ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
+      preferences: WKWebpagePreferences,
+      decisionHandler: @escaping @MainActor (WKNavigationActionPolicy, WKWebpagePreferences) -> Void
+    ) {
+      guardian.webView(webView, decidePolicyFor: action, preferences: preferences) { policy, preferences in
+        guard action.request.url == self.address else { return decisionHandler(policy, preferences) }
+        self.give = {
+          self.give = nil
+          decisionHandler(policy, preferences)
+        }
+      }
+    }
+  }
+
   func testAPageThatMovesBeforeThePersonsLoadStartsEndsIt() throws {
     let (server, hanging) = try silent()
     defer { server.cancel() }
     let pages = try LocalPages { path in
       ("text/html", "<title>\(path)</title>" + (path.hasPrefix("/p") ? "<img src='\(hanging)'>" : ""))
     }
+    let typed = pages.url("/typed")
     var last: BrowserStatus?
     let view = made { if case .status(let status) = $0 { last = status } }
+    let answer = Answer(to: typed, on: view)
     for (page, moves) in [
       ("/p1", "location = '/p1'"), ("/p2", "setTimeout(() => { location = '/p2' })"),
     ] {
       load(pages.url("/a"), in: view)
       let before = pages.asked.count
-      view.show(pages.url("/typed"), by: .person)
-      XCTAssertEqual(last?.wished, pages.url("/typed").absoluteString)
+      view.show(typed, by: .person)
+      XCTAssertEqual(last?.wished, typed.absoluteString)
       view.evaluateJavaScript("\(moves); 0") { _, _ in }
       spin("the page's own page shows", until: { last?.url == pages.url(page).absoluteString })
+      try XCTUnwrap(answer.give)()
       RunLoop.main.run(until: Date().addingTimeInterval(0.3))
       XCTAssertEqual(Array(pages.asked[before...]), ["GET \(page)"], "the person's load never started")
       XCTAssertTrue(view.isLoading, "the picture hangs")
@@ -819,6 +857,41 @@ final class BrowserTests: XCTestCase {
       view.show(pages.url("/again"), by: .person)
       spin("the next load shows", until: { last?.title == "/again" })
     }
+  }
+
+  func testAPageThatMovesOnlyOnceThePersonsPageShowsNeverMoves() throws {
+    var last: BrowserStatus?
+    let pages = try LocalPages { path in
+      ("text/html", path.hasPrefix("/shown") ? "\(last?.title == "/typed")" : "<title>\(path)</title>")
+    }
+    let typed = try XCTUnwrap(URL(string: "http://127.0.0.1:\(pages.port)/typed"))
+    let view = made { if case .status(let status) = $0 { last = status } }
+    load(pages.url("/a"), in: view)
+    let answer = Answer(to: typed, on: view)
+    view.show(typed, by: .person)
+    view.evaluateJavaScript(
+      """
+      location = '/p'
+      for (let time = 0, shown = 'false'; shown !== 'true'; time++) {
+        const ask = new XMLHttpRequest()
+        ask.open('GET', `/shown?${time}`, false)
+        ask.send()
+        shown = ask.responseText
+      }
+      """) { _, _ in }
+    spin(
+      "the page has set its move",
+      until: { answer.give != nil && pages.asked.last?.hasPrefix("GET /shown") == true })
+    try XCTUnwrap(answer.give)()
+    spin("the person's page shows", until: { last?.title == "/typed" && last?.loading == false })
+    RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+    XCTAssertEqual(
+      pages.asked.filter { !$0.hasPrefix("GET /shown") }, ["GET /a", "GET /typed"],
+      "the page's move never started")
+    XCTAssertEqual(last?.url, typed.absoluteString)
+    XCTAssertNil(last?.wished)
+    XCTAssertEqual(last?.loading, false)
+    XCTAssertNil(view.records.pending)
   }
 
   func testBackAndForwardBringThePortOfTheirOwnPage() throws {
@@ -934,7 +1007,9 @@ final class BrowserTests: XCTestCase {
     load(pages.url("/"), in: shop.page)
     try press(shop.page, at: onButton)
     spin("the tab is asked for", until: { shop.asked.count == 1 })
-    RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+    spin(
+      "the page's last move waits",
+      until: { shop.popup?.guardian.held?.contains { $0.url?.path == "/other" } == true })
     let id = try XCTUnwrap(shop.asked[0]["view"] as? Int64)
     let told = { shop.told.filter { $0.method == "status" && $0.args["id"] as? Int64 == id } }
     shop.views.call("load", ["id": id, "url": bank]) { _ in }
@@ -1055,7 +1130,9 @@ final class BrowserTests: XCTestCase {
     load(pages.url("/"), in: shop.page)
     try press(shop.page, at: onButton)
     spin("the tab is asked for", until: { shop.replies.count == 1 })
-    RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+    spin(
+      "the page's last move waits",
+      until: { shop.popup?.guardian.held?.contains { $0.url?.path == "/three" } == true })
     XCTAssertEqual(pages.asked, ["GET /"])
     shop.waits = false
     shop.replies.removeFirst()()

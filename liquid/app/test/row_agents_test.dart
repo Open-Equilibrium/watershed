@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/automation.dart';
+import 'package:liquid/src/rust/api/hosts.dart';
 import 'package:liquid/src/rust/api/session.dart';
 import 'package:liquid/src/rust/api/thread.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
@@ -22,6 +23,8 @@ const _steps = {
   'cancel_start': 'cancel',
   'drop_start': 'drop',
 };
+
+const _pairing = 'link of $desk';
 
 class _Bench(
   final FakeAgentHost host,
@@ -70,9 +73,11 @@ Future<_Bench> _bench(
   WidgetTester tester, {
   bool connected = true,
   bool agent = false,
+  bool linked = false,
+  FakeAgentHost? host,
 }) async {
-  final host = FakeAgentHost()..environment = desk;
-  final session = SessionState(connected ? host : null);
+  final at = (host ?? FakeAgentHost())..environment = desk;
+  final session = SessionState(connected && !linked ? at : null);
   final core = CoreWorkspace();
   BridgeApplied change(BridgeMutation mutation) =>
       core.now((bridge) => bridge.apply(mutation: mutation));
@@ -88,7 +93,23 @@ Future<_Bench> _bench(
       fieldKind: .button,
     ),
   );
-  final table = AssigningTable(core, tickets)..automate(assignOf(agent: agent));
+  void link() => core.link(desk, liq: at.access == .noLiq ? null : '/bin/liq');
+  if (linked) link();
+  final table = AssigningTable(core, tickets)
+    ..automate(
+      assignOf(
+        agent: agent,
+        hostName: linked ? 'Build server' : 'This Mac',
+        role: linked ? canView : null,
+        area: linked ? area : null,
+      ),
+    );
+  if (linked) {
+    at
+      ..pairing = _pairing
+      ..answered = link;
+    await session.addHost('build-box', at);
+  }
   final workspace = WorkspaceState(core.bridge);
   await workspace.start();
   final agents = RowAgents(workspace, session);
@@ -100,7 +121,7 @@ Future<_Bench> _bench(
     await workspace.dispose();
     await session.dispose();
   });
-  return _Bench(host, core, table, session, workspace, agents);
+  return _Bench(at, core, table, session, workspace, agents);
 }
 
 Future<void> _settle(WidgetTester tester) async {
@@ -555,5 +576,183 @@ void main() {
     bench.notice.open!();
     await tester.pumpAndSettle();
     expect(bench.host.session.calls, contains('stop'));
+  });
+
+  testWidgets('a thread with access on a linked host passes its calls on, and '
+      'the grant belongs to that link', (tester) async {
+    final bench = await _bench(tester, linked: true);
+    expect(bench.host.reads['answer'], 1);
+    bench.press('r1');
+    await _settle(tester);
+    final thread = bench.host.startThreads.single;
+    expect(bench.host.callingThreads, [thread]);
+    expect(bench.started.single, contains('"/bin/liq" help workspace'));
+    final grant = bench.core.grants.single;
+    expect((grant.thread, grant.linked), (thread, true));
+    expect(
+      (grant.state, grant.hostName),
+      (BridgeGrantState.allowed, 'Build server'),
+    );
+
+    bench.host.threadList = [threadOf(thread, state: .completed)];
+    bench.press('r1');
+    await _settle(tester);
+    expect(bench.started, hasLength(1), reason: 'it goes on in its thread');
+    expect(bench.host.reads['answer'], 1);
+  });
+
+  testWidgets('a linked host without liq gets the row, and the next one goes '
+      'to a new thread once it has it', (tester) async {
+    final host = FakeAgentHost()..access = .noLiq;
+    final bench = await _bench(tester, linked: true, host: host);
+    bench.press('r1');
+    await _settle(tester);
+    final first = host.startThreads.single;
+    expect(host.callingThreads, isEmpty);
+    expect(bench.core.grants, isEmpty);
+    expect(bench.table.workerOf('r1')!.thread, first);
+
+    final again = FakeAgentHost()
+      ..environment = desk
+      ..pairing = _pairing
+      ..answered = (() => bench.core.link(desk))
+      ..threadList = [threadOf(first, running: true)];
+    await bench.session.addHost('build-box', again);
+    bench.press('r1');
+    await _settle(tester);
+    expect(bench.notice.text, 'An agent is already working on “Ticket r1”.');
+    again.threadList = [threadOf(first, state: .completed)];
+    bench.press('r1');
+    await _settle(tester);
+    expect(again.startThreads, hasLength(1));
+    expect(again.callingThreads, [isNot(first)]);
+    expect(bench.core.grants.single.thread, again.callingThreads.single);
+  });
+
+  testWidgets('a start waits until its linked host was asked whether it passes '
+      'calls on', (tester) async {
+    final host = FakeAgentHost()..failures['answer'] = 'no answer';
+    final bench = await _bench(tester, linked: true, host: host);
+    host.failures['answer'] = 'no answer';
+    bench.press('r1');
+    await _settle(tester);
+    expect(host.startThreads, isEmpty);
+    expect(bench.notice.text, contains('no answer'));
+    await tester.pump(RowAgents.again);
+    await _settle(tester);
+    expect(host.callingThreads, hasLength(1));
+  });
+
+  testWidgets('a start tried again after the host refused it keeps its thread '
+      'and its access', (tester) async {
+    final bench = await _bench(tester, linked: true);
+    bench.host.openError = 'busy';
+    bench.press('r1');
+    await _settle(tester);
+    bench.host.openError = null;
+    bench.notice.open!();
+    await _settle(tester);
+    final [first, second] = bench.host.callingThreads;
+    expect(second, first);
+    expect(bench.core.grants.single.thread, first);
+  });
+
+  testWidgets('the links of forgotten hosts end when the Workspace opens and '
+      'when a host is forgotten', (tester) async {
+    final bench = await _bench(tester, linked: true);
+    int ended() => bench.core.called('unlink_forgotten_hosts').length;
+    expect(ended(), 1);
+    bench.session.failHost('build-box', 'offline');
+    await tester.pumpAndSettle();
+    expect(ended(), 1);
+    await bench.session.removeHost('build-box');
+    await tester.pumpAndSettle();
+    expect(ended(), 2);
+  });
+
+  Future<FakeAgentHost> claimant(_Bench bench) async {
+    final host = FakeAgentHost()
+      ..environment = desk
+      ..pairing = 'link of a claimant';
+    host.answered = () =>
+        host.access = bench.core.link(desk, over: host.pairing, liq: '/bin/liq')
+        ? .ready
+        : .refused;
+    await bench.session.addHost('claimant', host);
+    return host;
+  }
+
+  testWidgets('a start goes over the pairing that holds the host, and over a '
+      'refused one it carries no access', (tester) async {
+    final bench = await _bench(tester, linked: true);
+    final other = await claimant(bench);
+    bench.session.failHost('build-box', 'offline');
+    await tester.pumpAndSettle();
+    expect(bench.agents.accessOn(desk), BridgeHostAccess.refused);
+    bench.press('r1');
+    await _settle(tester);
+    expect(other.startThreads, hasLength(1));
+    expect(other.callingThreads, isEmpty);
+    expect(other.calls.join(), isNot(contains('help workspace')));
+    expect(bench.core.grants, isEmpty);
+
+    final again = FakeAgentHost()
+      ..environment = desk
+      ..pairing = _pairing
+      ..answered = (() => bench.core.link(desk, liq: '/bin/liq'));
+    await bench.session.addHost('build-box', again);
+    await tester.pumpAndSettle();
+    expect(bench.agents.accessOn(desk), BridgeHostAccess.ready);
+    bench.press('r2');
+    await _settle(tester);
+    expect(other.startThreads, hasLength(1));
+    expect(bench.core.grants.single.thread, again.callingThreads.single);
+  });
+
+  testWidgets('a start on its way waits for the pairing it was sent over', (
+    tester,
+  ) async {
+    final bench = await _bench(tester, linked: true);
+    final other = await claimant(bench);
+    bench.session.failHost('build-box', 'offline');
+    final start = bench.table.send('r1', 'thread-9', over: _pairing);
+    await bench.workspace.settled;
+    await _settle(tester);
+    expect(other.startThreads, isEmpty);
+    expect(bench.of('r1')!.stage, RowStage.waiting);
+
+    final again = FakeAgentHost()
+      ..environment = desk
+      ..pairing = _pairing
+      ..threadList = [threadOf('thread-9', running: true)]
+      ..answered = (() => bench.core.link(desk, liq: '/bin/liq'));
+    again.session.turnList = [_turn(1, .running, start.id)];
+    await bench.session.addHost('build-box', again);
+    await _settle(tester);
+    expect(bench.table.workerOf('r1')!.thread, 'thread-9');
+    expect(bench.core.grants.single.thread, 'thread-9');
+    expect(other.startThreads, isEmpty);
+  });
+
+  testWidgets('a refused host is asked again once the host before it is '
+      'forgotten, and gets access once a person chooses it', (tester) async {
+    final bench = await _bench(tester, linked: true);
+    final other = await claimant(bench);
+    await tester.pumpAndSettle();
+    expect(other.access, BridgeHostAccess.refused);
+    bench.core.forgets = () => bench.core.unlink(desk);
+    await bench.session.removeHost('build-box');
+    await tester.pumpAndSettle();
+    expect(other.reads['answer'], 2);
+    expect(bench.agents.accessOn(desk), BridgeHostAccess.ready);
+    bench.press('r1');
+    await _settle(tester);
+    expect(other.startThreads, hasLength(1));
+    expect([...other.callingThreads, ...bench.core.grants], isEmpty);
+
+    await bench.workspace.choosePairing(bench.table.automation);
+    bench.press('r2');
+    await _settle(tester);
+    expect(bench.core.grants.single.thread, other.callingThreads.single);
   });
 }
