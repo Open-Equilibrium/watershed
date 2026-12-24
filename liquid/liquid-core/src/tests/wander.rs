@@ -398,3 +398,47 @@ fn undo_takes_back_what_a_person_typed_on_two_devices_at_once() {
     here.undo(&Actor::Person(PersonId::new("benni"))).unwrap();
     assert_eq!(text_of(&mut here, &page, &block).unwrap(), "Beds");
 }
+
+#[test]
+fn undo_takes_back_a_conflict_with_the_change_that_settled_it() {
+    for first in [true, false] {
+        let mut here = Workspace::create(PersonId::new("benni"), Flaky::default()).unwrap();
+        let (_, page) = new_page(&mut here);
+        let table = commands::table_on(&mut here, &page, "Tasks");
+        let name = here.database(&table).unwrap().unwrap().fields[0].id.clone();
+        let add = Mutation::AddRow {
+            block: table.clone(),
+            place: Place::Last,
+            cells: vec![(name.clone(), Cell::Text("Open".into()))],
+        };
+        let Created::Row(row) = created(&mut here, add) else {
+            panic!("a row")
+        };
+        let base = here.store.inner.clone();
+        let mut there = Workspace::open(Flaky {
+            inner: base.clone(),
+            ..Flaky::default()
+        })
+        .unwrap();
+        let mut set = Vec::new();
+        let mut write = |workspace: &mut Workspace<Flaky>, value: &str| {
+            let change = Mutation::SetCell {
+                block: table.clone(),
+                row: row.clone(),
+                field: name.clone(),
+                value: Cell::Text(value.into()),
+            };
+            set.push(apply(workspace, change).unwrap().action);
+        };
+        write(&mut here, "Here");
+        if first {
+            write(&mut here, "Still here");
+        }
+        write(&mut there, "There");
+        joined_by(&mut here, &mut there, base);
+        write(&mut here, "Settled");
+        here.revert(&Actor::Person(PersonId::new("benni")), &set)
+            .unwrap();
+        assert_eq!(here.row_title(&table, &row).unwrap(), "Open");
+    }
+}

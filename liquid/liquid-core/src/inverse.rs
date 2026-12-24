@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use automerge::legacy::{Key, ObjectId, OpId, OpType};
 use automerge::transaction::Transactable;
@@ -7,6 +7,7 @@ use automerge::{AutoCommit, Change, ChangeHash, ObjId, Prop, ROOT, ReadDoc};
 use crate::copies::{Copies, Heads, Held, Made, Open, Units, alike, fields, pair_copies, places};
 use crate::inverse_sequence::{Aligned, Rewrite, put};
 use crate::patch::{self, object};
+use crate::review_stand::Order;
 use crate::{BlockId, CopiedRun, Document, Error, FieldId, database, model, section_value, values};
 use crate::{app_draft, entry_map, root_map};
 
@@ -152,22 +153,46 @@ fn touched(doc: &AutoCommit, changes: &[Change]) -> BTreeMap<ObjId, Touched> {
     all
 }
 
-fn runs(changes: &[Change]) -> Vec<&[Change]> {
-    let mut runs = Vec::new();
-    let mut first = 0;
-    let mut hashes: HashSet<ChangeHash> = HashSet::new();
+struct Together<'a> {
+    changes: &'a [Change],
+    before: Vec<ChangeHash>,
+    after: Vec<ChangeHash>,
+}
+
+fn runs<'a>(doc: &mut AutoCommit, changes: &'a [Change]) -> Vec<Together<'a>> {
+    let mut order: Option<Order> = None;
+    let mut runs: Vec<Together> = Vec::new();
+    let mut members: Vec<ChangeHash> = Vec::new();
     for (at, change) in changes.iter().enumerate() {
-        let known = |dep| hashes.contains(dep) || changes[first].deps().contains(dep);
-        let follows = |before: &Change| change.deps().contains(&before.hash());
-        if at > first && !(follows(&changes[at - 1]) && change.deps().iter().all(known)) {
-            runs.push(&changes[first..at]);
-            first = at;
-            hashes.clear();
+        let mut begins = runs.is_empty();
+        for dep in change.deps().iter().filter(|_| at > 0) {
+            let known = runs.last().is_some_and(|run| run.before.contains(dep));
+            if !known && !members.contains(dep) {
+                let from = changes[0].deps();
+                let order = order.get_or_insert_with(|| Order::of(doc, from));
+                begins |= members.iter().any(|member| order.saw(dep, member));
+            }
         }
-        hashes.insert(change.hash());
-    }
-    if first < changes.len() {
-        runs.push(&changes[first..]);
+        if begins {
+            members.clear();
+            runs.push(Together {
+                changes: &changes[at..at],
+                before: Vec::new(),
+                after: Vec::new(),
+            });
+        }
+        if let Some(run) = runs.last_mut() {
+            let first = at - run.changes.len();
+            run.changes = &changes[first..=at];
+            for dep in change.deps() {
+                if !members.contains(dep) && !run.before.contains(dep) {
+                    run.before.push(*dep);
+                }
+            }
+            run.after.retain(|head| !change.deps().contains(head));
+            run.after.push(change.hash());
+        }
+        members.push(change.hash());
     }
     runs
 }
@@ -199,15 +224,15 @@ pub(crate) fn take_back(
     let mut taken = Taken::default();
     let mut left = Left::new();
     let mut entries: BTreeSet<Vec<String>> = BTreeSet::new();
-    let runs = runs(changes);
+    let runs = runs(doc, changes);
     for run in runs.iter().rev() {
-        let heads = (run[0].deps().to_vec(), vec![run[run.len() - 1].hash()]);
+        let heads = (run.before.clone(), run.after.clone());
         let inverse = if taken.copied.is_empty() {
-            Inverse::of(doc, run, heads, copies, &mut left)?
+            Inverse::of(doc, run.changes, heads, copies, &mut left)?
         } else {
             let mut copies = copies.clone();
             taken.copied.iter().for_each(|run| copies.follow_newer(run));
-            Inverse::of(doc, run, heads, &copies, &mut left)?
+            Inverse::of(doc, run.changes, heads, &copies, &mut left)?
         };
         let inverse = match inverse {
             Ok(inverse) => inverse,
