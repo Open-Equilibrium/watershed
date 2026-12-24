@@ -22,7 +22,8 @@ import 'open_aside.dart';
 import 'page_delete.dart';
 import 'page_icon.dart';
 import 'repository_source_actions.dart';
-import 'source_kind.dart' show sourceIcon, sourceListIcon, sourceListName;
+import 'source_kind.dart'
+    show sourceDeletedForGood, sourceIcon, sourceListIcon, sourceListName;
 import 'start_choices.dart';
 import 'template_dialog.dart';
 import 'template_picker.dart';
@@ -216,7 +217,7 @@ class const _Templates({required final WorkspaceState state})
       final opened = state.open.value;
       final holding = opened == null || opened.area.isEmpty
           ? null
-          : state.templates.holding(opened.area, opened.page);
+          : state.templates.around(opened.area, opened.page).lastOrNull;
       final rows = [
         for (final template in templates) ...[
           _template(context, template, opened?.page),
@@ -312,6 +313,7 @@ class const _Templates({required final WorkspaceState state})
             key: ValueKey(page.id),
             icon: page.icon,
             title: page.title,
+            fallback: page.template ? LucideIcons.filePlus : LucideIcons.file,
             depth: depths[page.id] = (depths[page.parent] ?? 0) + 1,
             selected: opened == page.id,
             onOpen: () => state.open.value = OpenPage(area, page.id),
@@ -357,7 +359,7 @@ class const _TemplateRow({
 
 class const _RowShell({
   required final bool selected,
-  required final VoidCallback onOpen,
+  required final VoidCallback? onOpen,
   final int depth = 0,
   required final List<Widget> children,
 }) extends StatelessWidget {
@@ -371,6 +373,8 @@ class const _RowShell({
       ),
       child: Row(children: children),
     );
+    final onOpen = this.onOpen;
+    if (onOpen == null) return row;
     return Semantics(
       selected: selected,
       child: OpensRow(
@@ -534,6 +538,32 @@ class _AreaState() extends State<_Area> {
     OpenPage? opened,
   ) {
     final key = _key(source.id, inside);
+    if (source.gone) {
+      rows.add(
+        RowMenu(
+          key: ValueKey(key),
+          actions: [
+            RowAction(
+              'Remove Source',
+              () => unawaited(widget.state.removeSource(source.id)),
+              danger: true,
+            ),
+          ],
+          builder: (context, menu, shown) => _SourceRow(
+            name: sourceDeletedForGood,
+            icon: LucideIcons.file,
+            depth: depth,
+            folder: false,
+            expanded: false,
+            selected: false,
+            onOpen: null,
+            onToggle: () {},
+            menu: menu,
+          ),
+        ),
+      );
+      return;
+    }
     if (inside.isEmpty && source.kind == .repository) {
       final unfolded = _expanded.contains('repository:${source.id}');
       rows.add(
@@ -706,7 +736,7 @@ class _AreaState() extends State<_Area> {
           ListenableBuilder(
             listenable: .merge([
               widget.state.pages(widget.area.id),
-              widget.state.sources(widget.area.id),
+              widget.state.placedSources(widget.area.id),
               widget.state.open,
               widget.state.repositoryLists.stuckSources,
             ]),
@@ -717,7 +747,7 @@ class _AreaState() extends State<_Area> {
               final parents = {for (final page in tree) page.id: page.parent};
               final depths = <String, int>{};
               final rows = <Widget>[];
-              final sources = widget.state.sources(widget.area.id).value;
+              final sources = widget.state.placedSources(widget.area.id).value;
               bool shownUnder(String? parent) {
                 for (var at = parent; at != null; at = parents[at]) {
                   if (!_expanded.contains(at)) return false;

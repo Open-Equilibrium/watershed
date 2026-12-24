@@ -1,5 +1,7 @@
 use std::sync::Arc;
 
+pub(super) use crate::harness::{RECORDS, SUBSCRIBE, event, projection, run};
+
 use crate::api::ThreadCall;
 use serde_json::{Value, json};
 use tokio_tungstenite::tungstenite::Message;
@@ -11,34 +13,7 @@ use crate::event::{AgentEvent, ItemDetail, ItemKind, ItemStatus, RequestId};
 use crate::thread::{Leaving, Resumed, StreamPoint, Thread, ThreadEvent};
 use crate::{ModelChoice, Permissions};
 
-pub(super) const SUBSCRIBE: &str = "orchestration.subscribeThread";
 pub(super) const COMMAND: &str = "orchestration.dispatchCommand";
-
-pub(super) fn projection(records: Value) -> Value {
-    let mut projection = json!({
-        "thread": {
-            "id": "thread-1",
-            "title": "Build it",
-            "branch": "main",
-            "worktreePath": null,
-            "runtimeMode": "full-access",
-            "modelSelection": {"instanceId": "scripted", "model": "scripted", "options": []},
-        },
-        "runs": [], "attempts": [], "providerThreads": [], "providerTurns": [],
-        "runtimeRequests": [], "messages": [], "turnItems": [], "checkpoints": [],
-    });
-    for (key, value) in records.as_object().into_iter().flatten() {
-        projection[key] = value.clone();
-    }
-    projection
-}
-
-pub(super) fn run(id: &str, ordinal: u64, status: &str, message: &str) -> Value {
-    json!({
-        "id": id, "ordinal": ordinal, "status": status, "userMessageId": message,
-        "startedAt": "2026-11-15T10:00:00.000Z", "completedAt": null,
-    })
-}
 
 pub(super) async fn attach(fake: &Fake) -> Thread {
     let client = fake.client().await;
@@ -60,15 +35,12 @@ pub(super) async fn follow_answering(
         json!({"kind": "snapshot", "snapshotSequence": sequence, "projection": projection});
     let fake = Fake::start(move |tag, payload, id| match tag {
         SUBSCRIBE => vec![chunk(id, vec![snapshot.clone()])],
+        RECORDS => vec![ok(id, json!({}))],
         _ => answer(tag, payload, id),
     })
     .await;
     let thread = attach(&fake).await;
     (fake, thread)
-}
-
-pub(super) fn event(sequence: u64, kind: &str, payload: Value) -> Value {
-    json!({"kind": "event", "sequence": sequence, "event": {"type": kind, "payload": payload}})
 }
 
 pub(super) async fn until_sequence(
@@ -89,7 +61,8 @@ pub(super) async fn until_sequence(
         let next = within("the event", events.recv())
             .await
             .expect("the thread still follows");
-        if next.sequence == sequence {
+        let is_sentinel = |event: &AgentEvent| matches!(event, AgentEvent::TurnsChanged { turns, order: None } if turns.is_empty());
+        if next.sequence >= sequence && is_sentinel(&next.event) {
             return seen;
         }
         seen.push(next.event);
@@ -227,7 +200,7 @@ async fn a_thread_nobody_listens_to_records_nothing_not_even_its_text() {
     drop(thread.subscribe());
     assert!(thread.recorded().is_some());
     fake.push(SUBSCRIBE, vec![delta(1, "turn-item", "t", 2, ", so")]);
-    super::until("the text".to_owned(), || thread.snapshot().sequence == 1).await;
+    super::until("the text".to_owned(), || thread.applied() == 1).await;
     assert_eq!(thread.recorded(), None);
 }
 
@@ -314,11 +287,11 @@ async fn live_changes_become_the_agent_events_liquid_shows() {
             event(25, "thread.metadata-updated", json!({"id": "thread-1", "title": "Renamed",
                 "runtimeMode": "full-access", "branch": "main", "worktreePath": null})),
             event(26, "thread.pull-request-link-updated", json!({"host": "github", "repository": "o/r",
-                "number": 7, "title": "First"})),
+                "number": 7})),
             event(27, "thread.pull-request-link-updated", json!({"host": "github", "repository": "o/r",
-                "number": 8, "title": "Second"})),
+                "number": 8, "watch": {}})),
             event(28, "thread.pull-request-link-updated", json!({"host": "github", "repository": "o/r",
-                "number": 7, "title": "Renamed PR"})),
+                "number": 7, "watch": {}})),
             event(29, "run.updated", json!({"id": "r2", "ordinal": 2, "status": "completed",
                 "completedAt": "2026-11-15T10:03:00.000Z"})),
             event(30, "turn-item.updated", json!({"id": "late", "runId": "r3", "type": "assistant_message",
@@ -329,6 +302,10 @@ async fn live_changes_become_the_agent_events_liquid_shows() {
     let seen = until_sequence(&fake, &mut events, 32).await;
     let mut seen = json!(seen);
     for told in seen.as_array_mut().unwrap() {
+        if let Some(tasks) = told.pointer("/ActivityChanged/activity/background") {
+            let labels = crate::host::each(tasks).map(|task| task["label"].clone());
+            *told = json!({"Background": labels.collect::<Vec<_>>()});
+        }
         for turn in told
             .pointer_mut("/TurnsChanged/turns")
             .and_then(Value::as_array_mut)
@@ -345,7 +322,7 @@ async fn live_changes_become_the_agent_events_liquid_shows() {
             {"TurnCompleted":{"turn":1,"checkpoint":"1"}},
             {"TurnsChanged":{"turns":[2]}},
             {"TurnStarted":{"turn":2}},
-            {"ItemStarted":{"turn":2,"item":1,"kind":"CommandExecution",
+            {"ItemStarted":{"turn":2,"item":1,"place":0,"kind":"CommandExecution",
                 "detail":{"Tool":{"name":"bash","target":"npm test",
                     "used":{"action":"Command","program":"npm"}}},"at_ms":1794736920000_u64}},
             {"ContentDelta":{"item":1,"delta":"line one\nline two"}},
@@ -353,12 +330,12 @@ async fn live_changes_become_the_agent_events_liquid_shows() {
             {"ItemCompleted":{"turn":2,"item":1,"kind":"CommandExecution",
                 "text":"line one\nline two\nok","status":"Completed","duration_ms":3000,
                 "at_ms":1794736923000_u64}},
-            {"ItemStarted":{"turn":2,"item":2,"kind":"AssistantMessage","detail":"None"}},
+            {"ItemStarted":{"turn":2,"item":2,"place":0,"kind":"AssistantMessage","detail":"None"}},
             {"ContentDelta":{"item":2,"delta":"Hi"}},
             {"ContentDelta":{"item":2,"delta":" there"}},
             {"ItemCompleted":{"turn":2,"item":2,"kind":"AssistantMessage",
                 "text":"Hi there","status":"Completed","duration_ms":null}},
-            {"ItemStarted":{"turn":2,"item":3,"kind":"ApprovalRequest","detail":{"Request":{"request":"req-9"}}}},
+            {"ItemStarted":{"turn":2,"item":3,"place":0,"kind":"ApprovalRequest","detail":{"Request":{"request":"req-9"}}}},
             {"RequestOpened":{"request":{"id":"req-9","turn":2,"request":{"Approval":{
                 "kind":"command","prompt":"rm -rf build","reason":null,
                 "options":[{"decision":"accept","label":"Approve","warning":null}]}}}}},
@@ -369,16 +346,16 @@ async fn live_changes_become_the_agent_events_liquid_shows() {
             {"TurnsChanged":{"turns":[3]}},
             {"TurnAborted":{"turn":3,"checkpoint":"3"}},
             {"TurnsChanged":{"order":[1, 2]}},
-            "RolledBack", "ThreadChanged", "ThreadChanged", "ThreadChanged", "ThreadChanged",
+            "RolledBack", "ThreadChanged", "ThreadChanged", "ThreadChanged",
+            {"Background":["Watching pull request #8"]},
+            "ThreadChanged",
+            {"Background":["Watching pull request #7", "Watching pull request #8"]},
             {"TurnsChanged":{"turns":[2]}},
             {"TurnCompleted":{"turn":2,"checkpoint":"2"}},
             {"TurnsChanged":{"turns":[2]}}
         ])
     );
     assert_eq!(thread.title(), "Renamed");
-    let pulls = thread.record()["thread"]["pullRequests"].clone();
-    assert_eq!(pulls.as_array().map(Vec::len), Some(2));
-    assert_eq!(pulls[0]["title"], "Renamed PR");
 }
 
 #[tokio::test]
@@ -648,7 +625,7 @@ async fn approval_opens_once_regardless_of_which_id_arrives_last() {
         );
         let seen = until_sequence(&fake, &mut events, 5).await;
         let mut expected = vec![
-            json!({"ItemStarted":{"turn":2,"item":1,"kind":"ApprovalRequest",
+            json!({"ItemStarted":{"turn":2,"item":1,"place":0,"kind":"ApprovalRequest",
             "detail":{"Request":{"request":if late_id {""} else {"q"}}}}}),
         ];
         if late_id {
@@ -731,12 +708,12 @@ async fn stopped_commands_steers_and_notices_match_their_live_updates() {
     assert_eq!(
         json!(seen),
         json!([
-            {"ItemStarted":{"turn":2,"item":4,"kind":"CommandExecution","detail":{"Tool":{"name":"bash","target":"npm test",
+            {"ItemStarted":{"turn":2,"item":4,"place":0,"kind":"CommandExecution","detail":{"Tool":{"name":"bash","target":"npm test",
                     "used":{"action":"Command","program":"npm"}}}}},
             done(4,"CommandExecution","","Stopped"),
             {"ItemUpdated":{"item":2,"detail":steer(false)}},
             done(2,"UserMessage","Hi","Completed"),
-            {"ItemStarted":{"turn":2,"item":5,"kind":"SystemNotice","detail":{"Notice":{"warning":false}}}},
+            {"ItemStarted":{"turn":2,"item":5,"place":0,"kind":"SystemNotice","detail":{"Notice":{"warning":false}}}},
             {"ContentDelta":{"item":5,"delta":"Resumed"}},
             done(5,"SystemNotice","Resumed","Completed")
         ])

@@ -2,15 +2,18 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/drawing.dart';
+import 'package:liquid/src/rust/api/media.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/whiteboard/board.dart';
 import 'package:liquid/src/whiteboard/board_controller.dart';
+import 'package:liquid/src/whiteboard/drawn_images.dart';
 import 'package:liquid/src/whiteboard/ink_geometry.dart';
 import 'package:liquid/src/whiteboard/ink_text.dart';
 
@@ -94,16 +97,6 @@ void main() {
   ]) async {
     await kit.show(tester, [WhiteboardPart(elements)]);
     await focus(tester);
-  }
-
-  Future<void> decoded(WidgetTester tester, {bool Function()? until}) async {
-    await tester.runAsync(() async {
-      await pumpEventQueue();
-      for (var wait = 0; until?.call() == false && wait < 200; wait++) {
-        await Future<void>.delayed(const Duration(milliseconds: 10));
-      }
-    });
-    await tester.pumpAndSettle();
   }
 
   Future<void> hover(WidgetTester tester) async {
@@ -201,12 +194,7 @@ void main() {
       await showFocused(tester);
       final board = kit.boardOf(tester);
       unawaited(board.pasteFiles(const Offset(100, 100)));
-      for (var wait = 0; stored().isEmpty && wait < 200; wait++) {
-        await tester.pump();
-        await tester.runAsync(
-          () => Future<void>.delayed(const Duration(milliseconds: 10)),
-        );
-      }
+      await answer(tester, 'The pasted image', () => stored().isNotEmpty);
       await tester.pumpAndSettle();
       final pasted = stored().single;
       expect(
@@ -224,6 +212,73 @@ void main() {
       expect(stored().single.media, pasted.media);
     },
   );
+
+  testWidgets('pictures are held as sharp as they are shown, and only near '
+      'what is in view', (tester) async {
+    final photo = await tester.runAsync(() async {
+      final recorder = ui.PictureRecorder();
+      Canvas(recorder).drawColor(const Color(0xFF336699), .src);
+      final image = await recorder.endRecording().toImage(1600, 1200);
+      return image.toByteData(format: .png);
+    });
+    final bytesOfPhoto = photo!.buffer.asUint8List();
+    final photos = <String>[];
+    final elements = <BridgeElement>[];
+    await kit.show(
+      tester,
+      [WhiteboardPart(elements)],
+      before: () {
+        for (var at = 0; at < 20; at++) {
+          photos.add(
+            kit.core.now((bridge) => bridge.addBytes(bytes: bytesOfPhoto)),
+          );
+          elements.add(
+            newElement(
+              .image,
+              frame: .fromLTWH(40, 40 + at * 1000, 200, 150),
+              color: InkName.text,
+              width: 1,
+              media: BridgeMedia(
+                name: '$at.png',
+                mediaType: 'image/png',
+                attachment: photos[at],
+                size: bytesOfPhoto.length,
+              ),
+            ),
+          );
+        }
+      },
+    );
+    List<Object?> reads() => [
+      for (final call in kit.core.called('read_attachment')) call['attachment'],
+    ];
+    await focus(tester);
+    final board = kit.boardOf(tester);
+    int bytes(int width) => width * width * 3 ~/ 4 * 4;
+    var drawn = 0;
+    void count() => drawn++;
+    board.addListener(count);
+    addTearDown(() => board.removeListener(count));
+    Future<void> holds(int expected) async {
+      final before = drawn;
+      await answer(tester, 'The picture', () => drawn > before);
+      expect(board.pictures.bytes, expected);
+    }
+
+    final width = pictureWidth(200 * tester.view.devicePixelRatio);
+    final sharp = math.min(1600, width * 4);
+    await holds(bytes(width));
+    board.zoomBy(4, .zero);
+    await holds(bytes(sharp));
+    for (var at = 1; at < 20; at++) {
+      board.origin = Offset(0, at * 1000);
+      board.zoomTo(4, .zero);
+      await tester.pump();
+      expect(reads().last, photos[at]);
+      await holds(math.min(at + 1, DrawnImages.kept) * bytes(sharp));
+    }
+    expect(reads(), hasLength(21));
+  });
 
   testWidgets('the eraser can take only the highlighter\'s marks', (
     tester,
@@ -485,7 +540,11 @@ void main() {
       const Offset(60, 64),
     ]);
     await tap(tester, find.byKey(const Key('whiteboard convert to text')));
-    await decoded(tester, until: () => recognized.isNotEmpty);
+    await answer(
+      tester,
+      'The recognized text',
+      () => stored().any((element) => element.kind == .text),
+    );
 
     expect(recognized, hasLength(1));
     expect(recognized.single.take(4), [137, 80, 78, 71], reason: 'a PNG');
@@ -537,7 +596,12 @@ void main() {
     kit.workspace.dropPendingPlacements();
     boardTools.tool = .eraser;
     kit.core.gate!.complete();
-    await decoded(tester);
+    await answer(
+      tester,
+      'The Whiteboard',
+      () => find.byType(DrawingFrame).evaluate().isNotEmpty,
+    );
+    await tester.pumpAndSettle();
     expect(boardTools.tool, BoardTool.eraser);
     kit.core.gate = null;
     kit.core.gatedKinds = null;

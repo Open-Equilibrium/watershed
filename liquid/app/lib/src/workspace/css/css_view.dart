@@ -1,0 +1,558 @@
+import 'dart:async';
+import 'dart:math' as math;
+
+import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/scheduler.dart';
+import 'package:flutter/services.dart';
+
+import '../../theme/theme.dart';
+import '../app_address.dart';
+import '../app_view.dart';
+import 'css_asks.dart';
+import 'css_assets.dart';
+import 'css_bitmap.dart';
+import 'css_canvas.dart';
+import 'css_elements.dart';
+import 'css_events.dart';
+import 'css_files.dart';
+import 'css_fonts.dart';
+import 'css_ink.dart';
+import 'css_input.dart';
+import 'css_limits.dart';
+import 'css_parts.dart';
+import 'css_render.dart';
+import 'css_scene.dart';
+import 'css_scroll.dart';
+import 'css_shaders.dart';
+import 'css_timers.dart';
+import 'css_value.dart';
+import 'css_zoomed.dart';
+
+const _measureEvery = Duration(milliseconds: 100);
+const _mostPasses = 5;
+
+class const CssView({
+  super.key,
+  required final AppView app,
+  final double? height,
+  final bool full = false,
+}) extends StatefulWidget {
+  @override
+  State<CssView> createState() => CssViewState();
+}
+
+class CssViewState()
+    extends State<CssView>
+    with SingleTickerProviderStateMixin {
+  late final _assets = CssAssets(widget.app, _loaded);
+  late final scene = Scene(
+    AppInk(
+      fonts: CssFonts(),
+      images: _assets.image,
+      canvases: _draws.image,
+      settled: _assets.settled,
+      cut: _cut,
+    ),
+  );
+  late final CanvasDraws _draws = CanvasDraws(
+    shown: (id) => switch (elements[id]) {
+      final box? when box.tag == 'canvas' => box.bitmap ??= CanvasBitmap(),
+      _ => null,
+    },
+  );
+  late final elements = CssElements(scene);
+  late final _events = CssEvents(
+    scene: scene,
+    app: widget.app,
+    fresh: elements.fresh,
+  );
+  bool get loading => _assets.loading;
+  late final _scrolls = CssScroll(
+    scene,
+    moved: _settle,
+    scrolled: (box) => _events.later(box, 'onScroll'),
+  );
+  late final _files = CssFiles(app: widget.app, events: _events);
+  late final input = CssInput(
+    scene: scene,
+    events: _events,
+    scrolls: _scrolls,
+    restyle: _restyle,
+    visit: (href) {
+      if (!mounted) return;
+      unawaited(AppLinks.visit(context, href, refused: widget.app.refused));
+    },
+    pressed: _files.pressed,
+  );
+  late final _asks = CssAsks(
+    app: widget.app,
+    elements: elements,
+    input: input,
+    scrolls: _scrolls,
+    files: _files,
+    draws: _draws,
+  );
+  late final _timers = CssTimers((id) => widget.app.send(id, null));
+  late final _parts = SceneParts(scene, input);
+  late final Ticker _ticker = createTicker((elapsed) {
+    _guarded(() => _tick(elapsed));
+  });
+  Json? _tree;
+  Json _state = const {};
+  int _measured = 0;
+  var _settling = false;
+  var _steadied = Duration.zero;
+  Json _around = const {};
+  Json _containers = const {};
+  var _passes = 0;
+  double _width = 0;
+  double _window = 0;
+  double _height = 0;
+  Duration? _last;
+  var _awaiting = false;
+  var _restyleAgain = false;
+  var _framing = false;
+  var _beating = false;
+  var _beat = 0;
+  var _broken = false;
+  final _notices = <String>{};
+  var _turn = 0;
+  int _asked = 0;
+  var _shown = false;
+  var _inView = true;
+  var _surfaced = true;
+  bool get _visible => _surfaced && _inView;
+  final _pendingFrames = <int>{};
+  final _drawnAt = <int, double>{};
+  ScrollPosition? _page;
+  ({Rect view, bool seen})? _place;
+
+  @override
+  void initState() {
+    super.initState();
+    scene.full = widget.full;
+    widget.app
+      ..onFrame = ((frame) => _guarded(() => _framed(frame)))
+      ..addListener(_listened);
+    scene.happened = (box, moment) {
+      final (:on, :name, :time) = moment;
+      final kind = on == 'onTransitionEnd' ? 'propertyName' : 'animationName';
+      _events.send([
+        CssStep(on, box, value: {kind: name, 'elapsedTime': tidy(time)}),
+      ]);
+    };
+    HardwareKeyboard.instance.addHandler(input.pressedKey);
+    WidgetsBinding.instance.addPostFrameCallback(_follow);
+    if (!CssShaders.ready) CssShaders.load().then((_) => _inked());
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final page = Scrollable.maybeOf(context)?.position;
+    if (page != _page) {
+      _page?.removeListener(_look);
+      _scrolls.page = _page = page?..addListener(_look);
+    }
+    final media = MediaQuery.of(context);
+    final ws = context.ws;
+    _window = media.size.height;
+    _around = {
+      'dark': Theme.of(context).brightness == .dark,
+      'reduced': media.disableAnimations,
+      'contrast': media.highContrast,
+      'inverted': media.invertColors,
+      'scale': media.devicePixelRatio,
+      'theme': {
+        for (final (name, colour) in [
+          ('accent', ws.accent),
+          ('text', ws.text),
+          ('text-muted', ws.textMuted),
+          ('background', ws.card),
+          ('surface', ws.surface),
+          ('border', ws.border),
+          ('success', ws.success),
+          ('warning', ws.warning),
+          ('danger', ws.danger),
+          ('data1', ws.data1),
+          ('data2', ws.data2),
+          ('data3', ws.data3),
+        ])
+          name: hexOf(colour),
+      },
+    };
+    scene.still = media.disableAnimations;
+    _surfaced = Visibility.of(context);
+    _showing();
+    if (_width > 0) _restyle();
+  }
+
+  @override
+  void dispose() {
+    widget.app
+      ..onFrame = null
+      ..removeListener(_listened);
+    HardwareKeyboard.instance.removeHandler(input.pressedKey);
+    _page?.removeListener(_look);
+    _ticker.dispose();
+    _timers.clear();
+    _files.release();
+    _scrolls.dispose();
+    input.dispose();
+    _assets.dispose();
+    _draws.clear();
+    scene.dispose();
+    super.dispose();
+  }
+
+  bool _guarded(void Function() act) {
+    if (_broken) return false;
+    try {
+      act();
+      return true;
+    } on Object catch (error) {
+      _broken = true;
+      scheduleMicrotask(() {
+        if (!mounted) return;
+        widget.app.fail(
+          error is AppRefused
+              ? 'Liquid does not draw this App. ${error.message}'
+              : 'Liquid cannot draw this App: $error',
+        );
+      });
+      return false;
+    }
+  }
+
+  void _cut(String notice) {
+    if (!_notices.add(notice)) return;
+    scheduleMicrotask(() {
+      if (mounted) widget.app.refused(notice);
+    });
+  }
+
+  void _loaded(CssFonts fonts) {
+    scene.ink
+      ..fonts = fonts
+      ..renew();
+    if (scene.root != null) _asks.settled();
+    scene.forget();
+  }
+
+  void _inked() {
+    if (mounted) scene.forget();
+  }
+
+  Json get _css => _tree!['css']! as Json;
+
+  void _listened() => _guarded(_arrived);
+
+  void _arrived() {
+    final tree = widget.app.tree;
+    if (tree == null || identical(tree, _tree)) return;
+    admit(tree);
+    _tree = tree;
+    final css = _css;
+    if (css['turn'] == null && _shown) return _reopened();
+    if (css['turn'] == _asked) _awaiting = false;
+    _framing = false;
+    if (_restyleAgain && !_awaiting) _restyle();
+    if (!_shown) {
+      if (css['turn'] == null) return;
+      _shown = true;
+    }
+    _assets.declare(css['fonts']! as List);
+    final version = number(css['version']).toInt();
+    if (version != _events.version) _passes = 0;
+    _events.version = version;
+    scene.update(tree);
+    input.rebind();
+    elements.track();
+    for (final box in scene.canvases) {
+      _pendingFrames.add(box.canvas!);
+    }
+    _accept(css);
+    _look();
+    if (mounted) setState(() {});
+  }
+
+  double _visibleHeight() {
+    final page = _page;
+    final shown = page != null && page.hasViewportDimension
+        ? page.viewportDimension
+        : _window;
+    return math.max(0, widget.height ?? shown);
+  }
+
+  void _follow(Duration _) {
+    if (!mounted) return;
+    WidgetsBinding.instance.addPostFrameCallback(_follow);
+    if (_asked > 0 && _visibleHeight() != _height) _restyle();
+    if (_placed() != _place) _look();
+    _run();
+  }
+
+  ({Rect view, bool seen})? _placed() {
+    final box = context.findRenderObject();
+    if (_page == null || box is! RenderBox) return null;
+    if (!box.attached || !box.hasSize) return null;
+    final viewport = RenderAbstractViewport.maybeOf(box) as RenderBox?;
+    if (viewport == null) return null;
+    final rect = MatrixUtils.transformRect(
+      box.getTransformTo(viewport),
+      Offset.zero & box.size,
+    );
+    final window = Offset.zero & viewport.size;
+    return (view: window.shift(-rect.topLeft), seen: rect.overlaps(window));
+  }
+
+  void _reopened() {
+    _shown = false;
+    _awaiting = false;
+    _framing = false;
+    _beating = false;
+    _measured = 0;
+    _notices.clear();
+    _timers.clear();
+    elements.reset();
+    _draws.clear();
+    _files.release();
+    _events.release();
+    _restyle(fresh: true);
+  }
+
+  void _accept(Json css) {
+    _state = css;
+    _timers.want((css['timers'] as List?) ?? const []);
+    _events.heard(css);
+    unawaited(_files.read(css['read']));
+    _asks.draw((css['draws'] as List?) ?? const []);
+    if (css['beat'] == _beat) _beating = false;
+    _run();
+    _settle();
+  }
+
+  void _settle() {
+    final idle =
+        !elements.watched &&
+        !_events.airs('scroll') &&
+        scene.containers.isEmpty &&
+        _state['wait'] != true &&
+        ((_state['asks'] as List?) ?? const []).isEmpty;
+    if (idle || _settling) return;
+    _settling = true;
+    SchedulerBinding.instance
+      ..addPostFrameCallback((_) {
+        _settling = false;
+        if (mounted) _guarded(_settled);
+      })
+      ..ensureVisualUpdate();
+  }
+
+  void _settled() {
+    if (scene.relayout) return _settle();
+    _contain();
+    _asks.run((_state['asks'] as List?) ?? const []);
+    final boxes = elements.fresh();
+    final render = number(_state['render']).toInt();
+    final due = _state['wait'] == true && render != _measured;
+    if (_asks.told && boxes.isEmpty && !due) return;
+    _measured = render;
+    _control({'op': 'measure', 'render': render, 'boxes': boxes});
+  }
+
+  void _contain() {
+    if (_passes >= _mostPasses) return;
+    final sizes = {
+      for (final box in scene.containers)
+        '${box.id}': [
+          for (final side in [box.contentRect.width, box.contentRect.height])
+            tidy(side / box.style.zoom),
+        ],
+    };
+    if (same(sizes, _containers)) return;
+    _containers = sizes;
+    _passes++;
+    _restyle();
+  }
+
+  void _control(Json message) {
+    _asks.tell();
+    widget.app.send(0, {...message, ...widget.app.done});
+  }
+
+  void _restyle({bool fresh = false}) {
+    if (_awaiting) {
+      _restyleAgain = true;
+      return;
+    }
+    _restyleAgain = false;
+    _awaiting = true;
+    _asked = ++_turn;
+    _control({
+      'op': 'style',
+      'turn': _asked,
+      'version': _tree == null ? 0 : _css['version'],
+      'around': {
+        ..._around,
+        'containers': _containers,
+        'width': _width,
+        'ratio': scene.ink.ratio,
+        'height': scene.view = _height = _visibleHeight(),
+        if (!fresh) ...input.states,
+      },
+    });
+  }
+
+  void _sized(double width) {
+    if (width == _width) return;
+    _width = width;
+    _passes = 0;
+    scheduleMicrotask(() {
+      if (mounted) _restyle();
+    });
+  }
+
+  void _look() {
+    if (!mounted || scene.root == null) return;
+    final place = _place = _placed();
+    if (place case (:final view, seen: _)) {
+      elements.window = view.topLeft * scene.scale & view.size * scene.scale;
+      scene.look(
+        view.top * scene.scale,
+        view.bottom * scene.scale,
+        _window * scene.scale,
+      );
+    }
+    _inView = place?.seen ?? true;
+    _showing();
+    _settle();
+  }
+
+  void _showing() {
+    _timers.paused = !_visible;
+    _run();
+    if (_visible) _pump();
+  }
+
+  bool get _looping => _state['animate'] == true;
+
+  bool get _animated =>
+      _looping || scene.canvases.any((box) => box.props['animate'] == true);
+
+  void _run() {
+    final run = _visible && (scene.moving || _animated);
+    if (run && !_ticker.isActive) {
+      _last = null;
+      _steadied = Duration.zero;
+      unawaited(_ticker.start());
+    } else if (!run && _ticker.isActive) {
+      _ticker.stop();
+    }
+  }
+
+  void _tick(Duration elapsed) {
+    final passed = _last == null
+        ? 0.0
+        : (elapsed - _last!).inMicroseconds / Duration.microsecondsPerSecond;
+    _last = elapsed;
+    scene.step(scene.now + math.min(passed, 0.25));
+    if (scene.moving && elapsed - _steadied > _measureEvery) {
+      _steadied = elapsed;
+      _settle();
+    }
+    if (_looping && !_beating) {
+      _beating = true;
+      _control({'op': 'animate', 'beat': ++_beat});
+    }
+    if (_animated) {
+      for (final box in scene.canvases) {
+        if (box.props['animate'] == true) _pendingFrames.add(box.canvas!);
+      }
+      _pump();
+    }
+    if (!scene.moving && !_animated) {
+      _ticker.stop();
+      _settle();
+    }
+  }
+
+  void _pump() {
+    if (_framing || !_visible || _pendingFrames.isEmpty) return;
+    if (scene.relayout) {
+      SchedulerBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _pump();
+      });
+      return;
+    }
+    final index = _pendingFrames.first;
+    _pendingFrames.remove(index);
+    final box = scene.canvases.where((box) => box.canvas == index).firstOrNull;
+    if (box == null) return _pump();
+    _framing = true;
+    final before = _drawnAt[index] ?? scene.now;
+    _drawnAt[index] = scene.now;
+    _turn++;
+    _control({
+      'op': 'frame',
+      'turn': -_turn,
+      'canvas': index,
+      'frame': {
+        'time': scene.now,
+        'dt': scene.now - before,
+        'width': box.contentRect.width / box.style.zoom,
+        'height': box.contentRect.height / box.style.zoom,
+      },
+    });
+  }
+
+  void _framed(Json frame) {
+    if (frame['css'] case final Json css) {
+      admitState(css);
+      _accept(css);
+    }
+    if (frame['canvas'] == null) return;
+    _framing = false;
+    final box = scene.canvases
+        .where((box) => box.canvas == frame['canvas'])
+        .firstOrNull;
+    if (box != null) {
+      scene.redraw(
+        box,
+        replay(
+          frame['draw']! as List<Object?>,
+          AppInk(
+            fonts: scene.ink.fonts,
+            images: _assets.image,
+            canvases: _draws.image,
+            cut: _cut,
+          ),
+        ),
+      );
+    }
+    if (_pendingFrames.isNotEmpty) _pump();
+  }
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      _sized(constraints.maxWidth);
+      if (scene.root == null) return const SizedBox(height: 40);
+      var parts = const <Widget>[];
+      if (!_guarded(() => parts = _parts.build())) return const SizedBox();
+      return DefaultTextStyle(
+        style: const TextStyle(),
+        child: Zoomed(
+          by: 1 / scene.scale,
+          child: SceneView(
+            scene: scene,
+            input: input,
+            guard: _guarded,
+            children: parts,
+          ),
+        ),
+      );
+    },
+  );
+}

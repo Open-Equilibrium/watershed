@@ -418,3 +418,40 @@ fn what_the_template_changed_stays_when_another_table_joins_it() {
     };
     assert_eq!(apply(&mut world.b.w, again).unwrap_err(), Error::NotAllowed);
 }
+
+#[test]
+fn what_leads_to_a_row_of_the_template_still_does_when_another_table_joins_it() {
+    let mut world = World::new();
+    let template = world.b.save(world.part(0, true));
+    let own = world.b.shown(&template, BlockKind::Database);
+    let ticket = world.b.w.rows(&own, &all()).unwrap().rows[0].id.clone();
+    let row = world.b.w.row_page(&own, &ticket).unwrap();
+    let page = world.b.page.clone();
+    link_to(&mut world.b.w, &page, &row);
+    let step = Step::CreatePage {
+        row: false,
+        title: None,
+        template: template.clone(),
+        area: world.b.area.clone(),
+        parent: Some(row),
+    };
+    let setup = Box::new(AutomationSetup {
+        name: "Begin".into(),
+        trigger: Some(Trigger::RowAdded(world.people.clone())),
+        conditions: Vec::new(),
+        steps: vec![step.into()],
+    });
+    apply(&mut world.b.w, CreateAutomation { setup }).unwrap();
+
+    let with = world.part(1, true);
+    world.change(&template, with);
+    let own = world.b.shown(&template, BlockKind::Database);
+    let row = world.b.w.row_page(&own, &ticket).unwrap();
+    assert!(world.b.links(&page).contains(&row.to_string()));
+    let automations = world.b.w.automations().unwrap();
+    let begin = automations.iter().find(|kept| kept.setup.name == "Begin");
+    let Step::CreatePage { parent, .. } = &begin.unwrap().setup.steps[0].act else {
+        panic!("a step that makes a Page");
+    };
+    assert_eq!(parent.as_ref(), Some(&row));
+}

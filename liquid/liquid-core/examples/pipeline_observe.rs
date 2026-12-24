@@ -2,8 +2,8 @@ use std::time::{Duration, Instant};
 
 use liquid_core::{
     Actor, BlockId, Cell, Created, Field, FieldId, FieldKind, Filter, MarkdownFile, Match,
-    MemoryStore, Mutation, Origin, PageId, PersonId, Place, Request, RowQuery, SectionEdit, Sort,
-    Tile, ValueChange, Workspace,
+    MemoryStore, Mutation, OptionId, Origin, PageId, PersonId, Place, Request, RowQuery,
+    SectionEdit, Sort, SubGrouping, Tile, ValueChange, Workspace,
 };
 
 const KEYSTROKES: usize = 10_000;
@@ -125,6 +125,12 @@ const OPENED_ROWS: usize = 10_000;
 const OPENINGS: usize = 21;
 const WRITTEN_PAGES: usize = 1_000;
 const LABELS: usize = 12;
+const EPICS: usize = 200;
+const UNUSED_EPICS: usize = 1_800;
+const STAGES: usize = 4;
+const LANES: usize = 20;
+const CARDS: usize = 10;
+const FILTERED: usize = 501;
 
 fn tickets() -> (Workspace<MemoryStore>, BlockId, Vec<Field>) {
     let mut workspace = Workspace::create(PersonId::new("observer"), MemoryStore::default())
@@ -321,6 +327,100 @@ fn open_labels(each: usize) {
     }
     summary("changing one label", changed);
     summary("its Board after that", board);
+    split_board(workspace, &block, &fields[1].id, &labels);
+}
+
+fn split_board(
+    mut workspace: Workspace<MemoryStore>,
+    block: &BlockId,
+    labels: &FieldId,
+    options: &[OptionId],
+) {
+    let add = Mutation::AddField {
+        block: block.clone(),
+        place: Place::Last,
+        name: "Stage".into(),
+        kind: FieldKind::Select,
+    };
+    let Some(Created::Field(stage)) = workspace
+        .apply(request(add))
+        .expect("the fixture creates a field")
+        .created
+    else {
+        panic!("a field")
+    };
+    let mut stages = Vec::new();
+    for at in 0..STAGES {
+        let add = Mutation::AddOption {
+            block: block.clone(),
+            field: stage.clone(),
+            name: format!("Stage {at}"),
+            color: at as u8,
+        };
+        let Some(Created::Option(option)) = workspace
+            .apply(request(add))
+            .expect("the fixture adds a stage")
+            .created
+        else {
+            panic!("an option")
+        };
+        stages.push(option);
+    }
+    let everything = RowQuery {
+        limit: OPENED_ROWS,
+        ..window(0)
+    };
+    let rows = workspace
+        .rows(block, &everything)
+        .expect("the Table reads")
+        .rows;
+    for (i, row) in rows.iter().enumerate() {
+        let set = Mutation::SetCell {
+            block: block.clone(),
+            row: row.id.clone(),
+            field: stage.clone(),
+            value: Cell::Select(stages[i % STAGES].clone()),
+        };
+        workspace
+            .apply(request(set))
+            .expect("the fixture sets a stage");
+    }
+    let sub = SubGrouping {
+        field: labels.clone(),
+        folded: Vec::new(),
+        hidden: Vec::new(),
+        most: LANES,
+    };
+    let query = RowQuery {
+        limit: CARDS,
+        ..window(0)
+    };
+    let (mut changed, mut board) = (Vec::new(), Vec::new());
+    for (i, row) in rows.iter().take(FILTERED).enumerate() {
+        let change = Mutation::ChangeValues {
+            block: block.clone(),
+            row: row.id.clone(),
+            cells: Vec::new(),
+            values: vec![ValueChange {
+                field: labels.clone(),
+                add: Cell::Select(options[i % LABELS].clone()),
+                remove: Cell::Select(options[(i + 1) % LABELS].clone()),
+            }],
+        };
+        let start = Instant::now();
+        let change = workspace.apply(request(change));
+        if change.is_ok() {
+            changed.push(start.elapsed());
+        }
+        let start = Instant::now();
+        let shown = workspace
+            .sub_groups(block, &query, &stage, &sub)
+            .expect("the Board reads");
+        board.push(start.elapsed());
+        assert_eq!((shown.groups.len(), shown.subs.len()), (STAGES, LABELS));
+    }
+    summary("changing one label of a Board split by them", changed);
+    summary(&format!("that Board after it, {CARDS} of each cell"), board);
 }
 
 fn open_table() {
@@ -353,16 +453,133 @@ fn open_table() {
     observe_openings(workspace, &block, &fields[1].id, &with_pages, true);
 }
 
+fn open_links() {
+    let (mut workspace, block, fields) = tickets();
+    add_tickets(&mut workspace, &block, &fields, OPENED_ROWS, |i| {
+        Cell::Select(fields[1].options[i % 3].id.clone())
+    });
+    let home = page(&mut workspace);
+    let add = Mutation::AddDatabaseBlock {
+        id: None,
+        page: home,
+        after: None,
+        name: "Epics".into(),
+        layout: liquid_core::Layout::Table,
+    };
+    let Some(Created::Block { block: epics, .. }) = workspace
+        .apply(request(add))
+        .expect("the fixture creates a Table")
+        .created
+    else {
+        panic!("a Table")
+    };
+    let mut linked = Vec::new();
+    for _ in 0..EPICS + UNUSED_EPICS {
+        let add = Mutation::AddRow {
+            block: epics.clone(),
+            place: Place::Last,
+            cells: Vec::new(),
+        };
+        let Some(Created::Row(row)) = workspace
+            .apply(request(add))
+            .expect("the fixture creates a row")
+            .created
+        else {
+            panic!("a row")
+        };
+        linked.push(row);
+    }
+    let add = Mutation::AddField {
+        block: block.clone(),
+        place: Place::Last,
+        name: "Epic".into(),
+        kind: FieldKind::Link,
+    };
+    let Some(Created::Field(epic)) = workspace
+        .apply(request(add))
+        .expect("the fixture creates a field")
+        .created
+    else {
+        panic!("a field")
+    };
+    let to = Mutation::SetFieldLink {
+        block: block.clone(),
+        field: epic.clone(),
+        table: Some(epics),
+    };
+    workspace
+        .apply(request(to))
+        .expect("the field links to the Epics");
+    let everything = RowQuery {
+        limit: OPENED_ROWS,
+        ..window(0)
+    };
+    let rows = workspace
+        .rows(&block, &everything)
+        .expect("the Table reads")
+        .rows;
+    for (i, row) in rows.into_iter().enumerate() {
+        let set = Mutation::SetCell {
+            block: block.clone(),
+            row: row.id,
+            field: epic.clone(),
+            value: Cell::Links(vec![linked[i % EPICS].clone()]),
+        };
+        workspace
+            .apply(request(set))
+            .expect("the fixture links a row");
+    }
+    for (name, field) in [("a select field", &fields[1].id), ("a Link field", &epic)] {
+        let query = RowQuery {
+            filters: vec![Filter {
+                field: field.clone(),
+                matches: Match::NotEmpty,
+            }],
+            ..window(0)
+        };
+        let mut taken = Vec::new();
+        for _ in 0..FILTERED {
+            let start = Instant::now();
+            let shown = workspace.rows(&block, &query).expect("the Table reads");
+            taken.push(start.elapsed());
+            assert_eq!(shown.count, OPENED_ROWS);
+        }
+        summary(
+            &format!("100 of the {OPENED_ROWS} rows whose cell in {name} is not empty"),
+            taken,
+        );
+    }
+    for (shown, groups) in [(false, EPICS), (true, EPICS + UNUSED_EPICS)] {
+        let query = RowQuery {
+            limit: CARDS,
+            empty_groups: Some(shown),
+            ..window(0)
+        };
+        let mut taken = Vec::new();
+        for _ in 0..FILTERED {
+            let start = Instant::now();
+            let read = workspace.groups(&block, &query, &epic);
+            taken.push(start.elapsed());
+            assert_eq!(read.expect("the Board reads").groups.len(), groups);
+        }
+        summary(
+            &format!("a Board of {OPENED_ROWS} rows by a Link field, {groups} columns"),
+            taken,
+        );
+    }
+}
+
 fn window(start: usize) -> RowQuery {
     RowQuery {
         unit: liquid_core::GroupUnit::default(),
         sorts: Vec::new(),
         filters: Vec::new(),
-        within: None,
+        within: Vec::new(),
         start,
         limit: 100,
         search: None,
         totals: Vec::new(),
+        empty_groups: None,
     }
 }
 
@@ -410,6 +627,9 @@ fn main() {
     }
     if std::env::args().any(|arg| arg == "--table") {
         return open_table();
+    }
+    if std::env::args().any(|arg| arg == "--links") {
+        return open_links();
     }
     if std::env::args().any(|arg| arg == "--ids") {
         return number_rows();
@@ -623,11 +843,12 @@ fn main() {
             field: fields[3].clone(),
             matches: Match::Is(Cell::Checkbox(true)),
         }],
-        within: None,
+        within: Vec::new(),
         start: 0,
         limit: 100,
         search: None,
         totals: Vec::new(),
+        empty_groups: None,
     };
     let start = Instant::now();
     let window = workspace

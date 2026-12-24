@@ -8,6 +8,7 @@ import '../rust/api/templates.dart';
 import '../rust/api/workspace.dart';
 import '../session/session_state.dart';
 import '../workspace/lookup.dart';
+import '../workspace/moved_rows.dart' show tellWork;
 import '../workspace/template_parts.dart';
 import 'agent_card_frame.dart';
 import 'agent_cards.dart';
@@ -90,7 +91,14 @@ class _ProposalCardState() extends State<ProposalCard> {
     var changed = false;
     while (true) {
       if (!await _sure(asked, changed: changed) || !mounted) return;
-      if (await cards.approve(widget.thread, asked)) return;
+      final settled = await cards.approve(
+        widget.thread,
+        asked,
+        busy: (agents, work) {
+          if (context.mounted) unawaited(tellWork(context, agents, work));
+        },
+      );
+      if (settled) return;
       final now = await cards.proposalNow(asked.id);
       if (now == null || !mounted) return;
       asked = now;
@@ -107,6 +115,8 @@ class _ProposalCardState() extends State<ProposalCard> {
       builder: (context) => DangerDialog(
         title: loss != null
             ? 'Allow this change of values?'
+            : asked.moves
+            ? 'Allow this move?'
             : kind == .deletion
             ? 'Allow this deletion?'
             : 'Allow this permission change?',

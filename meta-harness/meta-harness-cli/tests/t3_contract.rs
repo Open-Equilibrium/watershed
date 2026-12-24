@@ -5,10 +5,13 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use meta_harness_core::{
-    Blocks, CapabilitySet, Follows, McpServer, Permissions, Service, ServiceConfig, SetChoice,
-    Sets, StartThread, ToolChoice, TurnStatus, ValueKind, Workspace, remote,
+    Access, Blocks, CapabilitySet, ClientKind, Follows, McpServer, Permissions, Service,
+    ServiceConfig, SetChoice, Sets, StartThread, ToolChoice, TurnStatus, ValueKind, Workspace,
+    remote,
 };
-use serde_json::Value;
+use meta_harness_launcher::{Installation, Launcher, Limits};
+use serde_json::{Value, json};
+use tokio::io::{AsyncBufReadExt as _, AsyncWriteExt as _, BufReader};
 
 #[path = "../../meta-harness-core/tests/common/mod.rs"]
 #[allow(dead_code)]
@@ -231,9 +234,17 @@ async fn a_thread_and_its_copies_use_only_the_tools_their_set_gives() {
 
     let known: Vec<String> = listed(&contract.host).await;
     tell(&hiring, "spawn-silent").await;
-    let now = listed(&contract.host).await;
-    let silent = now.iter().find(|id| !known.contains(id)).unwrap();
-    let silent = project.open(silent).await.unwrap();
+    let created = async {
+        loop {
+            let now = listed(&contract.host).await;
+            if let Some(new) = now.into_iter().find(|id| !known.contains(id)) {
+                return new;
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+    };
+    let silent = soon("the created thread in the list", created).await;
+    let silent = project.open(&silent).await.unwrap();
     tell(&silent, "tools").await;
     contract
         .uses(true, NOTHING, "a created thread without a known parent")
@@ -293,6 +304,107 @@ async fn a_thread_and_its_copies_use_only_the_tools_their_set_gives() {
 async fn listed(host: &remote::Host) -> Vec<String> {
     let threads = host.threads().await.unwrap();
     threads.into_iter().map(|listed| listed.thread.id).collect()
+}
+
+fn device_call(home: &Path, thread: &str) -> tokio::process::Child {
+    tokio::process::Command::new(env!("CARGO_BIN_EXE_meta"))
+        .args(["device-call", thread])
+        .env("META_HARNESS_HOME", home)
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .kill_on_drop(true)
+        .spawn()
+        .unwrap()
+}
+
+async fn refused(home: &Path, thread: &str) -> Value {
+    let asked = device_call(home, thread).wait_with_output();
+    let asked = soon("the refusal", asked).await.unwrap();
+    serde_json::from_slice(&asked.stdout).unwrap()
+}
+
+async fn soon<T>(what: &str, step: impl Future<Output = T>) -> T {
+    tokio::time::timeout(Duration::from_secs(30), step)
+        .await
+        .unwrap_or_else(|_| panic!("timed out waiting for {what}"))
+}
+
+async fn paired(local: &remote::Host, url: &str, name: &str) -> remote::Host {
+    let code = local.invite(ClientKind::Device, Access::Auto).await;
+    let paired = remote::pair(url, &code.unwrap(), name).await.unwrap();
+    let device = remote::Host::connect_to(url, &paired.token, name).await;
+    device.unwrap()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_program_beside_a_thread_reaches_the_device_that_started_it() {
+    let (dir, repo, home) = fixture();
+    let unserved = dir.path().join("unserved");
+    std::fs::create_dir(&unserved).unwrap();
+    let nowhere = refused(&unserved, "thread").await;
+    assert_eq!(nowhere, json!({"state": "unreachable"}));
+    std::fs::create_dir(unserved.join("connection.json")).unwrap();
+    let unreadable = refused(&unserved, "thread").await;
+    assert_eq!(unreadable["state"], "failed", "{unreadable}");
+    let here = Some(vec![std::net::Ipv4Addr::LOCALHOST.into()]);
+    let service = Service::start_with_remote(service_config(&home), here);
+    let service = service.await.unwrap();
+    let local = remote::Host::connect(&home, "contract").await.unwrap();
+    let url = loop {
+        let free = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        let port = free.local_addr().unwrap().port();
+        drop(free);
+        match local.remote_on(port).await {
+            Ok(_) => break format!("ws://127.0.0.1:{port}"),
+            Err(error) => assert!(error.contains("already in use"), "{error}"),
+        }
+    };
+    let device = paired(&local, &url, "phone").await;
+    let laptop = paired(&local, &url, "laptop").await;
+    let begun = StartThread {
+        device_calls: true,
+        ..start("Go", Workspace::Checkout, Permissions::FullAccess)
+    };
+    let project = device.project(&repo).await.unwrap();
+    let thread = project.start(begun).await.unwrap().id().to_owned();
+    assert_eq!(refused(&home, &thread).await, json!({"state": "away"}));
+    let plain = start("Go", Workspace::Checkout, Permissions::FullAccess);
+    let plain = project.start(plain).await.unwrap().id().to_owned();
+    assert_eq!(refused(&home, &plain).await, json!({"state": "not_passed"}));
+    assert_eq!(refused(&home, "t").await, json!({"state": "refused"}));
+
+    let mut others = laptop.device_calls().await.unwrap();
+    assert_eq!(refused(&home, &thread).await, json!({"state": "away"}));
+    let mut calls = device.device_calls().await.unwrap();
+    let mut program = device_call(&home, &thread);
+    let mut asks = program.stdin.take().unwrap();
+    let mut heard = BufReader::new(program.stdout.take().unwrap()).lines();
+    let call = soon("the call", calls.recv()).await.unwrap().unwrap();
+    assert_eq!(call.thread, thread);
+    assert!(laptop.take_device_call(&call.connection).await.is_err());
+    let taken = device.take_device_call(&call.connection);
+    let mut line = soon("the taken call", taken).await.unwrap();
+    let state = soon("the state", heard.next_line()).await.unwrap();
+    assert_eq!(state.as_deref(), Some(r#"{"state":"open"}"#));
+    asks.write_all(b"asked\n").await.unwrap();
+    let asked = soon("the request", line.read()).await.unwrap();
+    assert_eq!(asked.as_deref(), Some(&b"asked\n"[..]));
+    line.write(b"answered\n").await.unwrap();
+    drop(line);
+    let answer = soon("the answer", heard.next_line()).await.unwrap();
+    assert_eq!(answer.as_deref(), Some("answered"));
+    let more = soon("the end of the answer", heard.next_line()).await;
+    assert_eq!(more.unwrap(), None);
+    let ended = soon("the end", program.wait()).await.unwrap();
+    assert!(ended.success());
+    let quiet = Duration::from_millis(300);
+    let heard = tokio::time::timeout(quiet, others.recv()).await;
+    assert!(heard.is_err(), "another device hears nothing");
+    service.stop().await;
+    assert_eq!(
+        refused(&home, &thread).await,
+        json!({"state": "unreachable"})
+    );
 }
 
 struct Serving(std::process::Child);
@@ -365,21 +477,209 @@ async fn an_agent_cannot_use_the_commands_that_act_for_a_person() {
     }
     service.stop().await;
 
-    let serving = std::process::Command::new(env!("CARGO_BIN_EXE_meta"))
+    let prefix = dir.path().canonicalize().unwrap().join("prefix");
+    let version = prefix.join("versions/1.0.0_1/bin");
+    for folder in [&version, &prefix.join("bin")] {
+        std::fs::create_dir_all(folder).unwrap();
+        std::fs::write(folder.join("liq"), "").unwrap();
+    }
+    let state = r#"{"current":"1.0.0_1"}"#;
+    std::fs::write(prefix.join("versions/state.json"), state).unwrap();
+    std::fs::copy(env!("CARGO_BIN_EXE_meta"), version.join("meta")).unwrap();
+    let serving = std::process::Command::new(version.join("meta"))
         .arg("serve")
         .env("META_HARNESS_HOME", &home)
         .spawn();
     let _serving = Serving(serving.unwrap());
     let ready = async {
-        while remote::Host::connect(&home, "contract").await.is_err() {
-            tokio::time::sleep(Duration::from_millis(100)).await;
+        loop {
+            match remote::Host::connect(&home, "contract").await {
+                Ok(host) => return host,
+                Err(_) => tokio::time::sleep(Duration::from_millis(100)).await,
+            }
         }
     };
-    tokio::time::timeout(Duration::from_secs(60), ready)
-        .await
-        .unwrap();
+    let host = tokio::time::timeout(Duration::from_secs(60), ready).await;
+    let told = host.unwrap().status().await.unwrap().liq;
+    assert_eq!(told.map(PathBuf::from), Some(prefix.join("bin/liq")));
     for args in [&["schedule", "list"][..], &approve, &set_env] {
         let (code, told) = meta(args, None);
         assert_eq!(code, Some(0), "{args:?}: {told}");
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_launcher_tries_a_version_keeps_it_and_goes_back_from_one_cut_off() {
+    let (dir, _repo, home) = fixture();
+    let config = service_config(&home);
+    let installation = Installation::at(dir.path().join("prefix"));
+    for folder in ["1.0.0_1", "1.1.0_1"] {
+        let folder = installation.versions().join(folder);
+        std::fs::create_dir_all(folder.join("bin")).unwrap();
+        std::fs::write(folder.join("bundle-info"), "").unwrap();
+        for name in ["meta", "liq", "meta-launcher"] {
+            std::fs::copy("/bin/sh", folder.join("bin").join(name)).unwrap();
+        }
+    }
+    let state = installation.versions().join("state.json");
+    std::fs::write(&state, r#"{"current":"1.0.0_1"}"#).unwrap();
+    let folders = [home.clone(), home.join("t3/userdata")];
+    let databases = [
+        folders[0].join("meta-harness.sqlite"),
+        folders[1].join("statev2.sqlite"),
+    ];
+    let asks = json!({"type": "update", "to": "1.1.0_1", "home": home, "databases": folders});
+    let launcher = Launcher {
+        installation: installation.clone(),
+        command: |folder: &str, verb: &str| {
+            let mut command;
+            if (folder, verb) == ("1.0.0_1", "serve") {
+                command = tokio::process::Command::new("/bin/sh");
+                command.args(["-c", "echo \"$0\"; cat", &asks.to_string()]);
+            } else {
+                command = tokio::process::Command::new(env!("CARGO_BIN_EXE_meta"));
+                command.args(["launch", verb]);
+            }
+            command
+                .env_remove("T3CODE_THREAD_ID")
+                .env("META_HARNESS_T3", &config.t3)
+                .env("META_HARNESS_HOME", &home);
+            Ok(command)
+        },
+        limits: Limits::default(),
+    };
+    let ended = async || {
+        let mut ended = installation.state().unwrap().unwrap();
+        while ended.last.is_none() || remote::Host::connect(&home, "contract").await.is_err() {
+            tokio::time::sleep(Duration::from_millis(100)).await;
+            ended = installation.state().unwrap().unwrap();
+        }
+    };
+    let launched = async |what: &str| {
+        let launched = tokio::time::timeout(Duration::from_secs(120), launcher.run(ended()));
+        let launched = launched.await;
+        let launched = launched.unwrap_or_else(|_| panic!("timed out waiting for {what}"));
+        assert_eq!(launched, Ok(0), "{what}");
+        installation.state().unwrap().unwrap()
+    };
+    Service::start(config.clone()).await.unwrap().stop().await;
+    for database in &databases {
+        let sql = "CREATE TABLE marked (text TEXT); INSERT INTO marked VALUES ('before')";
+        sqlite(database).execute_batch(sql).unwrap();
+    }
+
+    let kept = launched("the trial").await;
+    assert_eq!(kept.current, "1.1.0_1");
+    let last = kept.last.unwrap();
+    assert!(last.kept && last.failed.is_none(), "{last:?}");
+    for database in &databases {
+        let sql = "UPDATE marked SET text = 'after' WHERE text = 'before'";
+        assert_eq!(sqlite(database).execute(sql, []), Ok(1));
+    }
+
+    let cut_off = json!({"current": "1.1.0_1", "update": {
+        "to": "1.0.0_1", "home": home, "databases": folders, "copied": databases, "phase": "begun"}});
+    std::fs::write(&state, cut_off.to_string()).unwrap();
+    let back = launched("the way back").await;
+    assert_eq!(back.current, "1.1.0_1");
+    let last = back.last.unwrap();
+    assert!(!last.kept && last.failed.is_some(), "{last:?}");
+    for (database, folder) in databases.iter().zip(&folders) {
+        let marked = sqlite(database).query_row("SELECT text FROM marked", [], |row| row.get(0));
+        assert_eq!(marked, Ok("before".to_owned()), "{}", database.display());
+        assert!(!folder.join("before-update").exists());
+    }
+}
+
+fn sqlite(database: &Path) -> rusqlite::Connection {
+    let found = rusqlite::OpenFlags::SQLITE_OPEN_READ_WRITE;
+    rusqlite::Connection::open_with_flags(database, found).unwrap()
+}
+
+fn t3_started(home: &Path, wanted: &str) -> Option<rustix::process::Pid> {
+    let record = std::fs::read(home.join("t3/t3-process.json")).ok()?;
+    let record: Value = serde_json::from_slice(&record).unwrap();
+    let pid = record["pid"].as_i64().unwrap();
+    let command = std::process::Command::new("ps")
+        .args(["-o", "command=", "-p", &pid.to_string()])
+        .output()
+        .unwrap();
+    let command = String::from_utf8(command.stdout).unwrap();
+    let arguments = command.trim().strip_prefix(&*t3().to_string_lossy())?;
+    let ours = arguments.trim_start().starts_with(wanted);
+    ours.then(|| rustix::process::Pid::from_raw(pid.try_into().unwrap()))?
+}
+
+fn is_alive(process: rustix::process::Pid) -> bool {
+    let id = process.as_raw_nonzero().to_string();
+    let state = std::process::Command::new("ps")
+        .args(["-o", "stat=", "-p", &id])
+        .output()
+        .unwrap();
+    let said = String::from_utf8(state.stderr).unwrap();
+    let state = String::from_utf8(state.stdout).unwrap();
+    assert!(said.is_empty(), "ps failed: {said}");
+    !state.trim().is_empty() && !state.trim().starts_with('Z')
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_t3_is_stopped_after_its_meta_was_killed_whatever_it_published() {
+    let (dir, _repo, _) = fixture();
+    let home = dir.path().join("jürgen");
+    let t3 = service_config(&home).t3;
+    let coverage = "LLVM_PROFILE_FILE";
+    let coverage = std::env::var_os(coverage).map(|place| (coverage, place));
+    let meta = |verb: &str| {
+        let mut command = std::process::Command::new(env!("CARGO_BIN_EXE_meta"));
+        command
+            .args(["launch", verb])
+            .env_clear()
+            .envs(coverage.clone())
+            .env("HOME", dir.path())
+            .env("META_HARNESS_T3", &t3)
+            .env("META_HARNESS_HOME", &home)
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::null());
+        command
+    };
+    let settles = || meta("settle").status().unwrap().success();
+    let published = home.join("t3/userdata/server-runtime.json");
+    let record = home.join("t3/t3-process.json");
+    for (verb, wanted, publishes) in [
+        ("serve", "serve", false),
+        ("try", "auth session list --json", false),
+        ("serve", "serve", true),
+    ] {
+        let in_the_way = published.join("in the way");
+        if publishes {
+            std::fs::remove_dir_all(&published).unwrap();
+        } else {
+            std::fs::create_dir_all(in_the_way).unwrap();
+        }
+        let mut version = meta(verb).spawn().unwrap();
+        let started = async {
+            loop {
+                if let Some(pid) = t3_started(&home, wanted)
+                    && (!publishes || published.is_file())
+                {
+                    return pid;
+                }
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+        };
+        let t3 = tokio::time::timeout(Duration::from_secs(60), started).await;
+        let t3 = t3.expect("T3 starts");
+        version.kill().unwrap();
+        version.wait().unwrap();
+        assert!(is_alive(t3), "T3 lives on");
+        if publishes {
+            std::fs::remove_file(&record).unwrap();
+            let hidden = dir.path().join("hidden");
+            std::fs::rename(&published, &hidden).unwrap();
+            assert!(!settles(), "T3 still holds its data");
+            std::fs::rename(&hidden, &published).unwrap();
+        }
+        assert!(settles());
+        assert!(!is_alive(t3), "{verb} left T3 behind");
     }
 }

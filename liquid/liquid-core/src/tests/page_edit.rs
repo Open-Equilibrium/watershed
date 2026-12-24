@@ -118,7 +118,8 @@ fn page_items(page: &str) -> Vec<Item> {
     let items = items.map(|placed| match placed.item {
         Item::Table(_) => Item::Table(Vec::new()),
         Item::Line(line) if line.text() == "\0" => Item::Table(Vec::new()),
-        Item::Code { language, text } => Item::Code {
+        Item::Code { language, text, .. } => Item::Code {
+            closed: true,
             language,
             text: text.split('\n').filter(|line| !line.is_empty()).collect(),
         },

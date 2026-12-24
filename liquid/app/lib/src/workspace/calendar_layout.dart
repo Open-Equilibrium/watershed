@@ -13,6 +13,7 @@ import '../theme/tokens.g.dart';
 import 'agent_review.dart';
 import 'cell_values.dart';
 import 'card_layout.dart';
+import 'comments.dart' show CommentCount;
 import 'joined_data.dart';
 import 'new_row_entry.dart';
 import 'row_page_mark.dart';
@@ -119,7 +120,7 @@ class _CalendarLayoutState() extends CardLayoutState<CalendarLayout> {
       limit: limit,
       sorts: tab.sorts,
       filters: tab.filters,
-      within: range,
+      within: [range],
     );
     try {
       final dated = await data.read(
@@ -172,7 +173,9 @@ class _CalendarLayoutState() extends CardLayoutState<CalendarLayout> {
     final date = widget.date!;
     if (widget.data.valueIn(row, date)?.text == day) return;
     if (joined case final joined?) {
-      joined.regroup(row, date, _dayValue(day)).ignore();
+      joined.regroup(row, [
+        (field: date, value: _dayValue(day), from: null),
+      ]).ignore();
       return;
     }
     widget.data.setCell(row.id, date.id, _dayValue(day)).ignore();
@@ -225,6 +228,10 @@ class _CalendarLayoutState() extends CardLayoutState<CalendarLayout> {
               style: smallStyle(ws.text),
             ),
           ),
+          if (row.comments > 0) ...[
+            const SizedBox(width: WsMetrics.space1),
+            CommentCount(row.comments.toInt()),
+          ],
         ],
       ),
     );
@@ -366,7 +373,9 @@ class _CalendarLayoutState() extends CardLayoutState<CalendarLayout> {
                           child: GestureDetector(
                             key: Key('add on $key'),
                             onTap: () => joined == null
-                                ? unawaited(addRow(_dayValue(key)))
+                                ? unawaited(
+                                    addRow({widget.date!.id: _dayValue(key)}),
+                                  )
                                 : setState(() => _entering = key),
                             child: Icon(
                               LucideIcons.plus,

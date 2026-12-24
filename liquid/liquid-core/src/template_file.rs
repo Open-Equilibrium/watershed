@@ -183,6 +183,13 @@ impl TemplateFile {
         !self.automations.is_empty()
     }
 
+    pub(crate) fn names(&self) -> (Vec<String>, Vec<String>) {
+        let tables = self.tables.iter().map(|table| table.name.clone());
+        let automations = self.automations.iter();
+        let automations = automations.filter_map(|setup| Some(setup["name"].as_str()?.to_owned()));
+        (tables.collect(), automations.collect())
+    }
+
     pub(crate) fn definition(&self, device: &ActorId, id: PageId) -> Result<Definition, Error> {
         let mut given = Given::default();
         let mut tables = Vec::new();
@@ -197,6 +204,7 @@ impl TemplateFile {
             parent: None,
             title: self.title.clone(),
             icon: self.icon.clone(),
+            template: false,
             doc: self.page(device, &given, &tables)?,
         };
         let mut automations = Vec::new();
@@ -207,18 +215,16 @@ impl TemplateFile {
                 is_table(&tables, table, &place)?;
             }
             automations.push(AutomationPart {
+                area: AreaId::stored(""),
                 setup,
                 role: Template::CanEdit.id(),
             });
         }
         Ok(Definition {
-            area: AreaId::stored(""),
             pages: vec![page],
             tables,
-            apps: Vec::new(),
             automations,
-            outside: Default::default(),
-            renamed: Vec::new(),
+            ..Definition::default()
         })
     }
 
@@ -333,6 +339,7 @@ impl FileTable {
             name: self.name.clone(),
             icon: self.icon.clone(),
             app: None,
+            template: None,
             doc,
             pages: Vec::new(),
         })

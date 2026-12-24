@@ -11,7 +11,7 @@ use crate::store::Store;
 use crate::workspace::{Workspace, Written};
 use crate::{
     BlockId, BlockKind, Changed, Created, Document, Error, Layout, PageId, Place, TabId, TabSetup,
-    Tile, View, ViewId, database, tab,
+    Tile, View, ViewId, tab,
 };
 
 type Removed = (Vec<Document>, Vec<Changed>, Option<BlockId>);
@@ -39,8 +39,7 @@ impl<S: Store> Workspace<S> {
         let tabs = if tabs.is_empty() { &first[..] } else { tabs };
         let view = ViewId::new()?;
         let tabs: Vec<TabSetup> = {
-            let doc = self.table_doc(table)?;
-            let database = database::live(doc, table)?;
+            let database = self.tab_database(table)?;
             let tabs: Vec<TabSetup> = tabs
                 .iter()
                 .map(|setup| tab::live(&database, setup))
@@ -48,6 +47,7 @@ impl<S: Store> Workspace<S> {
             for setup in &tabs {
                 tab::check(&database, None, setup)?;
             }
+            let doc = self.table_doc(table)?;
             model::insert(doc, VIEWS, view.as_str(), &[(PAGE, page.as_str())])?;
             tabs
         };
@@ -123,7 +123,7 @@ impl<S: Store> Workspace<S> {
         let template = self.template_of(page)?;
         self.stays_in_template(table, template.as_ref())?;
         let setups: Vec<TabSetup> = {
-            let database = database::live(self.table_doc(table)?, table)?;
+            let database = self.tab_database(table)?;
             let setups: Vec<TabSetup> = before
                 .iter()
                 .map(|tab| tab::live(&database, &tab.setup))
@@ -349,7 +349,7 @@ impl<S: Store> Workspace<S> {
             }
         }
         for view in &run {
-            order.remove(&view.id);
+            order.lift(&view.id);
         }
         let mut previous = after.cloned();
         for view in run {
@@ -413,10 +413,7 @@ impl<S: Store> Workspace<S> {
         filters: &[Filter],
     ) -> Result<Written, Error> {
         let table = table_of(self.page(page)?.1, view)?;
-        let database = match self.joined_in(page, view)? {
-            Some(_) => self.view_database(page, view, &table)?,
-            None => self.database(&table)?.ok_or(Error::NotFound)?,
-        };
+        let database = self.view_database(page, view, &table)?;
         let mut filters = filters.to_vec();
         database_query::numbered(&database, &mut filters)?;
         self.write_tab(page, view, tab, |setup| setup.filters = filters)

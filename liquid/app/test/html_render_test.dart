@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/html_render.dart';
 import 'package:liquid/src/agent/html_render_webkit.dart';
@@ -8,6 +9,7 @@ import 'package:liquid/src/agent/notebook_html_webkit.dart';
 import 'package:liquid/src/agent/sealed_navigation.dart';
 import 'package:liquid/src/rust/api/events.dart';
 import 'package:webview_flutter/webview_flutter.dart';
+import 'package:webview_flutter_wkwebview/webview_flutter_wkwebview.dart';
 
 import 'focus_kit.dart';
 
@@ -22,7 +24,17 @@ const sales = BridgeHtmlRender(
   ],
 );
 
+class _WebKitPage() implements WebKitWebViewController {
+  @override
+  int get webViewIdentifier => 7;
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
 class _LoadedPage() implements WebViewController {
+  @override
+  final platform = _WebKitPage();
   String? html;
   JavaScriptMode? scripts;
   final gate = Completer<void>();
@@ -43,16 +55,42 @@ class _LoadedPage() implements WebViewController {
 }
 
 void main() {
-  test('a page whose head start tag is omitted loads exactly as sent, so its '
-      'doctype stays first', () async {
-    const source = '<!doctype html><html><body>b</body></html>';
-    final loaded = _LoadedPage();
-    await loadRenderedPage(
-      loaded,
-      HtmlRenderPage(html: source, theme: const {}, zoom: 1, onHeight: (_) {}),
-    );
-    expect(loaded.html, source);
-  });
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  test(
+    'a page whose head start tag is omitted loads exactly as sent, so its '
+    'doctype stays first, and only once it can reach nothing unencrypted',
+    () async {
+      const source = '<!doctype html><html><body>b</body></html>';
+      const channel = MethodChannel('liquid/pages');
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      final page = HtmlRenderPage(
+        html: source,
+        theme: const {},
+        zoom: 1,
+        onHeight: (_) {},
+      );
+      final loaded = _LoadedPage();
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        expect(call.method, 'encrypt');
+        expect(call.arguments, {'id': 7});
+        expect(loaded.html, isNull);
+        return null;
+      });
+      await loadRenderedPage(loaded, page);
+      expect(loaded.html, source);
+
+      final open = _LoadedPage();
+      messenger.setMockMethodCallHandler(
+        channel,
+        (_) => throw PlatformException(code: 'rules'),
+      );
+      await expectLater(loadRenderedPage(open, page), throwsException);
+      expect(open.html, isNull);
+    },
+  );
 
   test('a notebook page loads only once its scripts are off', () async {
     final page = _LoadedPage();

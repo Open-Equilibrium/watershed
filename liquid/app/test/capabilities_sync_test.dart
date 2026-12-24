@@ -11,6 +11,8 @@ import 'package:liquid/src/rust/api/thread_tools.dart';
 
 import 'capabilities_host_fake.dart';
 
+import 'package:liquid/src/text.dart';
+
 BridgeHostSets _sets({
   String name = 'Hiring',
   String? defaultSet,
@@ -501,7 +503,7 @@ void main() {
     expect(s.resultOf(github).differs, isEmpty);
     expect(
       notices.single,
-      'Took over github.json from Build. Laptop gets it when it is back.',
+      'Took over “github.json” from “Build”. Laptop gets it when it is back.',
     );
   });
 
@@ -993,7 +995,7 @@ void main() {
       expect(model.log, ['add sets of Laptop']);
       expect(
         notices.single,
-        'Took over 1 MCP server and 1 capability set from Laptop. Left out of '
+        'Took over 1 MCP server and 1 capability set from “Laptop”. Left out of '
         'the sets, as Laptop does not have it: gone (Ops).',
       );
       expect(asked(laptop), isNull);
@@ -1039,7 +1041,7 @@ void main() {
       hosts.capabilitiesResults.value[laptop]!.addSets!();
       await settle(tester);
 
-      expect(notices.single, 'Took over 1 capability set from Laptop.');
+      expect(notices.single, 'Took over 1 capability set from “Laptop”.');
       expect(_idsOn(links.hosts[laptop]!), ['s1', 't1']);
       expect(links.hosts[laptop]!.blocks[deploy], own);
       expect(s.stateOf(laptop, deploy), isA<Differs>());
@@ -1199,7 +1201,7 @@ void main() {
       expect(s.firstOpen, isNull);
       expect(
         notices.single,
-        'Took over 1 instruction and 1 MCP server from This Mac. Build has '
+        'Took over 1 instruction and 1 MCP server from “This Mac”. Build has '
         'the same; Laptop is compared when it is back.',
       );
       expect(links.hosts[build]!.blocks[codeReview], 'Review\n');
@@ -1305,7 +1307,7 @@ void main() {
       expect(
         notices.single,
         'Took over 1 instruction, 1 MCP server and 1 capability set from '
-        'Laptop. Left out of the sets, as Laptop does not have it: mail '
+        '“Laptop”. Left out of the sets, as Laptop does not have it: mail '
         '(Hiring). The capability set Odd was not taken over. This Mac is '
         'compared when it is back.',
       );
@@ -1328,7 +1330,7 @@ void main() {
       expect(s.foot, isEmpty);
       expect(
         notices.single,
-        startsWith('Took over 1 capability set from Laptop.'),
+        startsWith('Took over 1 capability set from “Laptop”.'),
       );
     });
 

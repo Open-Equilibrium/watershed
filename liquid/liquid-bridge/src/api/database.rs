@@ -42,6 +42,8 @@ pub struct BridgeLinkedRow {
     #[frb(default = false)]
     pub page: bool,
     pub shown_id: Option<String>,
+    pub table: Option<String>,
+    pub moved: Option<String>,
 }
 
 #[frb]
@@ -105,6 +107,26 @@ pub enum BridgeLayout {
 }
 
 #[derive(Debug, Clone, PartialEq)]
+pub struct BridgeGroupLimit {
+    pub field: String,
+    pub value: BridgeCell,
+    pub rows: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeEmptyGroups {
+    pub field: String,
+    pub shown: bool,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct BridgeHiddenGroup {
+    pub field: String,
+    pub value: BridgeCell,
+}
+
+#[frb]
+#[derive(Debug, Clone, PartialEq)]
 pub struct BridgeTab {
     pub id: String,
     pub name: String,
@@ -118,6 +140,15 @@ pub struct BridgeTab {
     pub filters: Vec<BridgeFilter>,
     pub folded: Vec<BridgeCell>,
     pub totals: Vec<BridgeFieldTotal>,
+    pub sub_group: Option<String>,
+    #[frb(default = "const []")]
+    pub sub_folded: Vec<BridgeCell>,
+    #[frb(default = "const []")]
+    pub limits: Vec<BridgeGroupLimit>,
+    #[frb(default = "const []")]
+    pub empty_groups: Vec<BridgeEmptyGroups>,
+    #[frb(default = "const []")]
+    pub hidden: Vec<BridgeHiddenGroup>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -150,6 +181,34 @@ pub struct BridgeGroup {
     pub spread: i64,
     pub rows: Vec<BridgeRow>,
     pub totals: Vec<BridgeComputed>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct BridgeSubGroup {
+    pub group: BridgeGroup,
+    pub cells: Vec<BridgeSubCell>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct BridgeSubCell {
+    pub at: i64,
+    pub count: i64,
+    pub rows: Vec<BridgeRow>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct BridgeSubGrouping {
+    pub field: String,
+    pub folded: Vec<BridgeCell>,
+    pub hidden: Vec<BridgeCell>,
+    pub most: i64,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct BridgeRegroup {
+    pub field: String,
+    pub value: BridgeCell,
+    pub from: Option<BridgeCell>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -204,6 +263,8 @@ pub struct BridgeRow {
     pub computed: Vec<BridgeComputed>,
     #[frb(default = false)]
     pub page: bool,
+    #[frb(default = 0)]
+    pub comments: i64,
     pub table: Option<String>,
 }
 

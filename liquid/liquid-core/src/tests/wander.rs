@@ -1,4 +1,5 @@
 use super::*;
+use crate::sort_key::{Ordered, compare};
 use crate::{Cell, RowId, SectionEdit};
 
 pub(super) struct Dice(pub(super) u64);
@@ -210,14 +211,118 @@ impl Known {
         let request = Request {
             actor: [person(), self.scribe.clone()][dice.below(2)].clone(),
             origin: Origin::Ui,
-            mutation,
+            mutation: mutation.clone(),
         };
-        match workspace.apply(request).map(|applied| applied.created) {
+        let created = workspace.apply(request).map(|applied| applied.created);
+        if let Ok(created) = &created {
+            assert!(
+                stands_below(workspace, &mutation, created.as_ref()),
+                "{mutation:?}"
+            );
+        }
+        match created {
             Ok(Some(Created::Page(page))) => self.pages.push(page),
             Ok(Some(Created::Block { block, .. })) if table => self.tables.push(block),
             _ => {}
         }
     }
+}
+
+fn below(dice: &mut Dice, rows: &[RowId]) -> Place<RowId> {
+    match dice.one_of(rows) {
+        Some(row) if dice.below(5) > 0 => Place::After(row.clone()),
+        _ => Place::Last,
+    }
+}
+
+pub(super) fn stand_last<S: Store>(
+    workspace: &mut Workspace<S>,
+    table: &BlockId,
+    rows: &[RowId],
+) -> bool {
+    let index = workspace.database_index(table).unwrap().1;
+    let first = index.at(&rows[0]).unwrap().spot();
+    let known = |id: &str| rows.iter().any(|row| row.as_str() == id);
+    let mut gone = index.gone.iter().filter(|(_, id)| !known(id));
+    index.row_ids().ends_with(rows)
+        && gone.all(|(sort, id)| compare((Some(sort), id), first).is_lt())
+}
+
+fn stands_below(
+    workspace: &mut Workspace<Flaky>,
+    mutation: &Mutation,
+    created: Option<&Created>,
+) -> bool {
+    if let (Mutation::MoveRows { to, .. }, Some(Created::Rows(made))) = (mutation, created) {
+        return stand_last(workspace, to, made);
+    }
+    if let (
+        Mutation::AddRow {
+            block,
+            place: Place::Last,
+            ..
+        },
+        Some(Created::Row(row)),
+    )
+    | (
+        Mutation::MoveRow {
+            block,
+            row,
+            place: Place::Last,
+            ..
+        },
+        None,
+    ) = (mutation, created)
+    {
+        return stand_last(workspace, block, std::slice::from_ref(row));
+    }
+    let (order, above, new) = match (mutation, created) {
+        (
+            Mutation::AddRow {
+                block,
+                place: Place::After(above),
+                ..
+            },
+            Some(Created::Row(row)),
+        )
+        | (
+            Mutation::MoveRow {
+                block,
+                row,
+                place: Place::After(above),
+                ..
+            },
+            None,
+        ) => {
+            let index = workspace.database_index(block).unwrap().1;
+            let order = index.row_ids().iter().map(RowId::to_string).collect();
+            (order, above.to_string(), row.to_string())
+        }
+        (
+            Mutation::AddSection {
+                page,
+                after: Some(above),
+                ..
+            },
+            Some(Created::Block { view, .. }),
+        )
+        | (
+            Mutation::MoveViews {
+                page,
+                first: view,
+                after: Some(above),
+                ..
+            },
+            None,
+        ) => {
+            let views = workspace.views(page, 0, usize::MAX).unwrap();
+            let order = views.iter().map(|view| view.id.to_string()).collect();
+            (order, above.to_string(), view.to_string())
+        }
+        _ => return true,
+    };
+    let order: Vec<String> = order;
+    order.windows(2).any(|pair| pair == [&*above, &*new])
 }
 
 fn change(workspace: &mut Workspace<Flaky>, dice: &mut Dice, known: &Known) -> Option<Mutation> {
@@ -228,11 +333,12 @@ fn change(workspace: &mut Workspace<Flaky>, dice: &mut Dice, known: &Known) -> O
         sorts: Vec::new(),
         filters: Vec::new(),
         unit: crate::GroupUnit::default(),
-        within: None,
+        within: Vec::new(),
         start: 0,
         limit: 50,
         search: None,
         totals: Vec::new(),
+        empty_groups: None,
     };
     let rows: Vec<RowId> = workspace
         .rows(&table, &everything)
@@ -243,7 +349,7 @@ fn change(workspace: &mut Workspace<Flaky>, dice: &mut Dice, known: &Known) -> O
         0 => Mutation::AddSection {
             id: None,
             page,
-            after: None,
+            after: dice.one_of(&views).map(|view| view.id.clone()),
             text: format!("Day {}", dice.below(9)),
         },
         1..=4 => Mutation::EditSection {
@@ -265,7 +371,7 @@ fn change(workspace: &mut Workspace<Flaky>, dice: &mut Dice, known: &Known) -> O
         },
         7 | 8 => Mutation::AddRow {
             block: table,
-            place: Place::Last,
+            place: below(dice, &rows),
             cells: vec![(fields[0].id.clone(), Cell::Text("Rent".into()))],
         },
         9 | 10 => {
@@ -302,10 +408,33 @@ fn change(workspace: &mut Workspace<Flaky>, dice: &mut Dice, known: &Known) -> O
             parent: None,
             title: "Faro".into(),
         },
-        _ => match dice.below(6) {
+        _ => match dice.below(8) {
             0 => Mutation::DeletePage { page },
             1 => Mutation::DeleteTable { block: table },
-            _ => return None,
+            2 | 3 => Mutation::MoveRow {
+                block: table,
+                row: dice.one_of(&rows)?.clone(),
+                place: below(dice, &rows),
+                group: None,
+                from: None,
+                sub: None,
+            },
+            4 | 5 => Mutation::MoveRows {
+                from: table,
+                rows: vec![dice.one_of(&rows)?.clone()],
+                to: dice.one_of(&known.tables)?.clone(),
+                fields: Vec::new(),
+                apart: false,
+            },
+            _ => {
+                let view = dice.one_of(&views)?.id.clone();
+                Mutation::MoveViews {
+                    page,
+                    first: view.clone(),
+                    last: view,
+                    after: dice.one_of(&views).map(|view| view.id.clone()),
+                }
+            }
         },
     })
 }

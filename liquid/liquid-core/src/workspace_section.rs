@@ -202,7 +202,7 @@ impl<S: Store> Workspace<S> {
             for (index, group) in groups.iter().enumerate() {
                 below = None;
                 let (block, made, end) = match &group[0] {
-                    Item::Code { language, text } => {
+                    Item::Code { language, text, .. } => {
                         let made = self.text_block(page, after.as_ref(), Some(language), text)?;
                         (made.0, made.1, text.encode_utf16().count())
                     }

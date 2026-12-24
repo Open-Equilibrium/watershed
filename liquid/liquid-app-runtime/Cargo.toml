@@ -24,7 +24,12 @@ workspace = true
 default = []
 # The App worker: QuickJS, the TypeScript and JSX builder and the build cache (ADR-0339).
 worker = [
+    "dep:base64",
+    "dep:encoding_rs",
+    "dep:flate2",
+    "dep:kurbo",
     "dep:oxc_allocator",
+    "dep:oxc_ast",
     "dep:oxc_codegen",
     "dep:oxc_diagnostics",
     "dep:oxc_parser",
@@ -33,15 +38,23 @@ worker = [
     "dep:oxc_span",
     "dep:oxc_syntax",
     "dep:oxc_transformer",
+    "dep:read-fonts",
     "dep:rquickjs",
     "dep:rusqlite",
     "dep:rustix",
+    "dep:write-fonts",
+    "dep:wuff",
 ]
 # Lets a test build run App code unconfined; the shipped worker refuses this token.
 unconfined-for-tests = []
 
 [dependencies]
+base64 = { workspace = true, optional = true }
+encoding_rs = { workspace = true, optional = true }
+flate2 = { workspace = true, optional = true }
+kurbo = { workspace = true, optional = true }
 oxc_allocator = { workspace = true, optional = true }
+oxc_ast = { workspace = true, optional = true }
 oxc_codegen = { workspace = true, optional = true }
 oxc_diagnostics = { workspace = true, optional = true }
 oxc_parser = { workspace = true, optional = true }
@@ -50,12 +63,17 @@ oxc_sourcemap = { workspace = true, optional = true }
 oxc_span = { workspace = true, optional = true }
 oxc_syntax = { workspace = true, optional = true }
 oxc_transformer = { workspace = true, optional = true }
+read-fonts = { workspace = true, optional = true }
 rquickjs = { workspace = true, optional = true }
 rusqlite = { workspace = true, features = ["bundled", "functions", "hooks", "limits", "serialize"], optional = true }
 rustix = { workspace = true, features = ["time"], optional = true }
 serde.workspace = true
 serde_json.workspace = true
+write-fonts = { workspace = true, optional = true }
+wuff = { workspace = true, optional = true }
 
 [dev-dependencies]
+flate2.workspace = true
 liquid-app-runtime = { path = ".", features = ["worker", "unconfined-for-tests"] }
+read-fonts.workspace = true
 rusqlite = { workspace = true, features = ["bundled"] }

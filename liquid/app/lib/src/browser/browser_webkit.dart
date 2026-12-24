@@ -9,6 +9,8 @@ import 'browser_engine.dart';
 import 'browser_failure.dart';
 import 'browser_pick.dart';
 import 'browser_pick_script.dart';
+import 'browser_profiles.dart';
+import 'keep_download.dart';
 
 BrowserEngine webKitBrowserEngine(BrowserReport report, String profile) =>
     WebKitBrowserEngine(report, profile);
@@ -111,7 +113,11 @@ class WebKitBrowserEngine._(
   );
 
   @override
-  Future<void> load(Uri url, {required bool person}) async {
+  Future<void> load(
+    Uri url, {
+    required bool person,
+    bool guessed = false,
+  }) async {
     if (_ready case final ready?) await ready;
     await _call<void>('load', {
       'url': switch (_opened) {
@@ -119,6 +125,7 @@ class WebKitBrowserEngine._(
         _ => '$url',
       },
       'person': person,
+      if (guessed) 'guessed': true,
     });
   }
 
@@ -180,6 +187,12 @@ class WebKitBrowserEngine._(
         again: again,
         silence: silence,
         focused: focused,
+        title: asked['title'] as String?,
+        action: asked['action'] as String?,
+        url: switch (asked['url']) {
+          final String url => Uri.tryParse(url),
+          _ => null,
+        },
       );
       _requests.add(dialog);
       final answer = await dialog.answered;
@@ -229,13 +242,7 @@ class WebKitBrowserEngine._(
         'file': final String file,
         'name': final String name,
       }:
-        try {
-          return BrowserSaved(
-            await browserKeepDownload(file: file, name: name),
-          );
-        } on Object catch (error) {
-          return BrowserSaveFailed(browserDownloadName(name: name), '$error');
-        }
+        return keepDownload(file, browserDownloadName(name: name));
       default:
         return null;
     }
@@ -330,6 +337,15 @@ class WebKitBrowserEngine._(
     if (call.arguments case final Map<Object?, Object?> told) {
       if (call.method == 'request') {
         await _asked(told);
+        return null;
+      }
+      if (call.method == 'allowed') {
+        if (told case {
+          'profile': final String profile,
+          'host': final String host,
+        }) {
+          BrowserProfileData.allow((profile: profile, host: host));
+        }
         return null;
       }
       final engine = _engines[told['id']];

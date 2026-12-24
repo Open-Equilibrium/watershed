@@ -8,16 +8,21 @@ mod composer;
 mod config;
 mod context;
 mod context_record;
+mod device_threads;
 mod diff;
 mod event;
 mod git;
 mod handoff;
+#[cfg(any(test, feature = "test-harness"))]
+#[allow(clippy::unwrap_used)]
+pub mod harness;
 mod host;
 mod host_settings;
 mod hosts;
 mod instruction_sources;
 mod platform;
 pub mod relay;
+pub mod release;
 pub mod remote;
 mod review;
 mod service;
@@ -38,7 +43,7 @@ pub use agents::{
     NewRoutine,
 };
 pub use annotation::{PreviewAnnotation, PreviewElement, PreviewRect, PreviewStyleChange};
-pub use api::RemoteStatus;
+pub use api::{DeviceCall, DeviceCallRefusal, RemoteStatus};
 pub use attachments::{Attachment, AttachmentKind};
 pub use composer::Outgoing;
 pub use config::{
@@ -131,9 +136,10 @@ pub use host_settings::{
 pub use hosts::{Access, ClientInfo, ClientKind, DEFAULT_REMOTE_PORT, HostList, LinkedHostInfo};
 pub use instruction_sources::{InstructionOrigin, InstructionSource};
 pub use platform::{owner_only, write_atomic};
-pub use remote::LineageChanges;
+pub use remote::{DeviceLine, DeviceReader, DeviceWriter, LineageChanges};
 pub use review::ReviewComment;
-pub use service::{CONNECTION_FILE, Service, ServiceConfig, default_home};
+pub use service::undo::{settle, undo};
+pub use service::{CONNECTION_FILE, Service, ServiceConfig, Trial, default_home};
 pub use statistics::{ModelUsage, Statistics, ToolCalls, TurnStatistics};
 pub use t3::{Watch, t3_version};
 pub(crate) use thread::Thread;
@@ -145,15 +151,15 @@ pub use thread::files::{
 pub use thread::{
     Automation, BackgroundKind, BackgroundTask, BrowserAdjust, BrowserDownload, BrowserFile,
     BrowserLook, BrowserViewItem, BrowserViewport, ChatItem, CommandOutputFrame, CommandOutputKind,
-    CompactFirst, Delivery, EarlierTurns, FileShell, Group, HostResources, LimitPause, Lineage,
-    LineageRow, LinkedThreadFailure, LinkedThreadFrame, LinkedThreadProblem, LinkedThreadView,
-    LocalServer, MAX_BROWSER_FILE_BYTES, MAX_BROWSER_FILES, McpSignInPage, Pace, ProjectScript,
-    PromptSuggestion, QueuedMessage, QueuedSource, Relation, RemoteOpenTarget, Repository, Resumed,
-    Revertible, RunPhase, RunStatus, Schedule, ScheduleKind, ServerBrowserTab,
-    ServerBrowserTabState, SetupPhase, SetupScript, SetupStage, SetupStageKind, SetupStatus,
-    Snapshot, StreamPoint, SubagentAsk, SubagentRow, SubagentState, TerminalEvent, ThreadActivity,
-    ThreadEvent, ThreadFailure, Turn, TurnFile, TurnStatus, UsageLimits, UsageWindow,
-    WorktreeSetup,
+    CompactFirst, Delivery, EarlierItems, EarlierTurns, FileShell, Group, HostResources,
+    LimitPause, Lineage, LineageRow, LinkedThreadFailure, LinkedThreadFrame, LinkedThreadProblem,
+    LinkedThreadView, LocalServer, MAX_BROWSER_FILE_BYTES, MAX_BROWSER_FILES, McpSignInPage, Pace,
+    ProjectScript, PromptSuggestion, QueuedMessage, QueuedSource, Reach, Relation,
+    RemoteOpenTarget, Repository, Resumed, Revertible, RunPhase, RunStatus, Schedule, ScheduleKind,
+    ServerBrowserTab, ServerBrowserTabState, SetupPhase, SetupScript, SetupStage, SetupStageKind,
+    SetupStatus, Snapshot, StreamPoint, SubagentAsk, SubagentRow, SubagentState, TerminalEvent,
+    ThreadActivity, ThreadEvent, ThreadFailure, Turn, TurnFile, TurnStatus, UsageLimits,
+    UsageWindow, WorktreeSetup,
 };
 pub use thread_placement::Placement;
 pub use thread_reference::ThreadReference;
@@ -169,7 +175,11 @@ mod tests;
 pub(crate) fn spawn(
     command: &mut tokio::process::Command,
 ) -> std::io::Result<tokio::process::Child> {
+    spawn_alone(|| command.spawn())
+}
+
+pub(crate) fn spawn_alone<T>(spawn: impl FnOnce() -> T) -> T {
     static SPAWNING: std::sync::Mutex<()> = std::sync::Mutex::new(());
     let _alone = util::lock(&SPAWNING);
-    command.spawn()
+    spawn()
 }

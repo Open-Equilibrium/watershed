@@ -6,19 +6,35 @@ use serde_json::Value;
 
 mod reference;
 
+pub use liquid_app_runtime::{MAX_FONT_BYTES, MAX_PICTURE_BYTES, is_asset, is_font};
 pub use reference::*;
 
 pub const MAX_REQUEST_BYTES: usize = 256 * 1024;
 pub const MAX_IMPORT_FILES: usize = 10_000;
+pub const MAX_IMPORT_PAGES: usize = 20_000;
+pub const MAX_IMPORT_PATH: usize = 4_096;
 pub const MAX_IMPORT_TEXT: u64 = 64 << 20;
 pub const MAX_IMPORT_IMAGE: u64 = 256 << 20;
 pub const MAX_IMPORT_IMAGES: u64 = 1 << 30;
 pub const MAX_RESPONSE_BYTES: usize = 8 * 1024 * 1024;
 pub const MAX_CLIENTS: usize = 4;
 pub const CLIENT_WAIT: Duration = Duration::from_secs(10);
+pub const LONGEST_ANSWER: Duration = Duration::from_secs(10 * 60);
+pub const RENDER_WAIT: Duration = Duration::from_secs(60);
+pub const MAX_RENDER_STEPS: usize = 50;
+pub const MAX_RENDER_FILES: usize = 20;
+pub const MAX_RENDER_FILE_BYTES: u64 = 10 << 20;
 pub const MAX_REMEMBERED_THREADS: usize = 10_000;
+pub const PAGES_DEFAULT: usize = 50;
+pub const PAGES_MAX: usize = 500;
+pub const MAX_SEARCHED_HITS: usize = 10_000;
+pub const HITS_PER_ROUND: usize = 200;
 pub const ROWS_DEFAULT: usize = 50;
 pub const ROWS_MAX: usize = 200;
+pub const MAX_ROWS_PER_CHANGE: usize = 200;
+pub const MAX_CHANGE_BYTES: usize = 1 << 20;
+pub const COMMENTS_DEFAULT: usize = 50;
+pub const COMMENTS_MAX: usize = 200;
 pub const HISTORY_DEFAULT: usize = 20;
 pub const HISTORY_MAX: usize = 200;
 
@@ -37,6 +53,7 @@ pub fn liq_link() -> Result<PathBuf, String> {
     Ok(liq_link_in(Path::new(&home)))
 }
 
+#[cfg(unix)]
 pub fn point_liq_link(link: &Path, bundled: &Path) -> Result<(), String> {
     if std::fs::read_link(link).is_ok_and(|target| target == bundled) {
         return Ok(());

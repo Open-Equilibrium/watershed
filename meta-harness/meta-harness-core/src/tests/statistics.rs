@@ -1,3 +1,5 @@
+use std::collections::HashMap;
+
 use serde_json::{Value, json};
 
 use crate::statistics::statistics;
@@ -58,7 +60,7 @@ fn statistics_count_tokens_tools_and_turns_as_t3_records_them() {
         ],
     }));
 
-    let stats = statistics(&projection);
+    let stats = statistics(&projection, HashMap::new(), projection.turn_items.iter());
     let usage = |model: &str, responses, input, output, cache_read, cache_write, reasoning| {
         json!({
             "model":model, "responses":responses,"usage":{"input":input,"output":output,

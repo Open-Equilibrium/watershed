@@ -275,6 +275,7 @@ impl<S: Store> Workspace<S> {
                 written_alone(Item::Code {
                     language: code.language,
                     text: code.text,
+                    closed: true,
                 })
             }),
             BlockKind::Math => {
@@ -478,7 +479,13 @@ impl<S: Store> Workspace<S> {
         let mut items = markdown::parse(&sheet.text);
         let mut changes = false;
         let text = match (items.pop(), items.is_empty(), language) {
-            (Some(Item::Code { language: to, text }), true, Some(from)) => {
+            (
+                Some(Item::Code {
+                    language: to, text, ..
+                }),
+                true,
+                Some(from),
+            ) => {
                 if to != from {
                     changes = true;
                     let language = Mutation::SetCodeLanguage {

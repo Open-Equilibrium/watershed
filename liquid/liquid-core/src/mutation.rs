@@ -4,7 +4,7 @@ use serde::{Deserialize, Deserializer, Serialize};
 
 use crate::{
     ActionId, AgentProfileId, AreaId, AttachmentId, AutomationId, AutomationSetup, BlockId,
-    FieldId, Layout, OptionId, PageId, PersonId, RowId, TabId, TabSetup, ViewId,
+    CommentId, FieldId, Layout, OptionId, PageId, PersonId, RowId, TabId, TabSetup, ViewId,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -16,6 +16,8 @@ pub enum Actor {
         for_person: PersonId,
         #[serde(default, skip_serializing_if = "String::is_empty")]
         host: String,
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        host_name: String,
         thread: String,
     },
     App {
@@ -152,6 +154,14 @@ pub struct ValueChange {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Regroup {
+    pub field: FieldId,
+    pub value: Cell,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from: Option<Cell>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Place<T> {
     First,
     After(T),
@@ -192,6 +202,8 @@ impl<T> Place<T> {
         }
     }
 }
+
+pub(crate) type Cells = Vec<(FieldId, Cell)>;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Mutation {
@@ -415,6 +427,41 @@ pub enum Mutation {
         tab: TabId,
         folded: Vec<Cell>,
     },
+    SetTabSubGroup {
+        page: PageId,
+        view: ViewId,
+        tab: TabId,
+        group: Option<FieldId>,
+    },
+    SetTabSubFolded {
+        page: PageId,
+        view: ViewId,
+        tab: TabId,
+        folded: Vec<Cell>,
+    },
+    SetTabLimit {
+        page: PageId,
+        view: ViewId,
+        tab: TabId,
+        field: FieldId,
+        value: Cell,
+        rows: Option<u32>,
+    },
+    SetTabEmptyGroups {
+        page: PageId,
+        view: ViewId,
+        tab: TabId,
+        field: FieldId,
+        shown: bool,
+    },
+    SetTabHidden {
+        page: PageId,
+        view: ViewId,
+        tab: TabId,
+        field: FieldId,
+        value: Cell,
+        hidden: bool,
+    },
     MoveTab {
         page: PageId,
         view: ViewId,
@@ -605,6 +652,12 @@ pub enum Mutation {
         path: String,
         text: String,
     },
+    SetAppDraftAsset {
+        page: PageId,
+        block: BlockId,
+        path: String,
+        asset: crate::AppAsset,
+    },
     RemoveAppDraftFile {
         page: PageId,
         block: BlockId,
@@ -766,6 +819,8 @@ pub enum Mutation {
         group: Option<(FieldId, Cell)>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         from: Option<Cell>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        sub: Option<Box<Regroup>>,
     },
     DeleteTable {
         block: BlockId,
@@ -860,9 +915,26 @@ pub enum Mutation {
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         cells: Vec<(FieldId, Cell)>,
     },
+    AddRows {
+        block: BlockId,
+        rows: Vec<Vec<(FieldId, Cell)>>,
+    },
     RemoveRow {
         block: BlockId,
         row: RowId,
+    },
+    RemoveRows {
+        block: BlockId,
+        rows: Vec<RowId>,
+    },
+    MoveRows {
+        from: BlockId,
+        rows: Vec<RowId>,
+        to: BlockId,
+        #[serde(default)]
+        fields: Vec<(FieldId, crate::FieldMove)>,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        apart: bool,
     },
     MoveRow {
         block: BlockId,
@@ -872,6 +944,8 @@ pub enum Mutation {
         group: Option<(FieldId, Cell)>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         from: Option<Cell>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        sub: Option<Box<Regroup>>,
     },
     SetCell {
         block: BlockId,
@@ -890,6 +964,10 @@ pub enum Mutation {
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         cells: Vec<(FieldId, Cell)>,
         values: Vec<ValueChange>,
+    },
+    SetRows {
+        block: BlockId,
+        sets: Vec<(Vec<RowId>, Cells)>,
     },
     SetFirstCell {
         block: BlockId,
@@ -961,6 +1039,28 @@ pub enum Mutation {
     UnprotectPage {
         page: PageId,
     },
+    AddComment {
+        page: PageId,
+        text: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        answers: Option<CommentId>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        id: Option<CommentId>,
+    },
+    EditComment {
+        page: PageId,
+        comment: CommentId,
+        text: String,
+    },
+    ResolveComment {
+        page: PageId,
+        comment: CommentId,
+        resolved: bool,
+    },
+    DeleteComment {
+        page: PageId,
+        comment: CommentId,
+    },
     ProtectSource {
         source: crate::SourceId,
         roles: Vec<crate::RoleId>,
@@ -992,6 +1092,9 @@ pub enum Mutation {
         #[serde(default, skip_serializing_if = "String::is_empty")]
         host: String,
         thread: String,
+    },
+    UnlinkAgentGrants {
+        link: String,
     },
     CreateCapabilities {
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1151,6 +1254,11 @@ impl Mutation {
             | Self::SetTabFilter { page, .. }
             | Self::SetTabTotal { page, .. }
             | Self::SetTabFolded { page, .. }
+            | Self::SetTabSubGroup { page, .. }
+            | Self::SetTabSubFolded { page, .. }
+            | Self::SetTabLimit { page, .. }
+            | Self::SetTabEmptyGroups { page, .. }
+            | Self::SetTabHidden { page, .. }
             | Self::MoveTab { page, .. }
             | Self::RemoveTab { page, .. }
             | Self::TurnIntoCode { page, .. }
@@ -1197,6 +1305,7 @@ impl Mutation {
             | Self::CreateApp { page, .. }
             | Self::AddAppView { page, .. }
             | Self::SetAppDraftFile { page, .. }
+            | Self::SetAppDraftAsset { page, .. }
             | Self::RemoveAppDraftFile { page, .. }
             | Self::SetAppDraftConnection { page, .. }
             | Self::RemoveAppDraftConnection { page, .. }
@@ -1208,8 +1317,30 @@ impl Mutation {
             | Self::BindAppConnection { page, .. }
             | Self::UnbindAppConnection { page, .. }
             | Self::ProtectPage { page, .. }
-            | Self::UnprotectPage { page } => Some(page),
+            | Self::UnprotectPage { page }
+            | Self::AddComment { page, .. }
+            | Self::EditComment { page, .. }
+            | Self::ResolveComment { page, .. }
+            | Self::DeleteComment { page, .. } => Some(page),
             _ => None,
+        }
+    }
+
+    pub(crate) fn regrouped(&self) -> Vec<(&FieldId, Option<&Cell>, &Cell)> {
+        match self {
+            Self::MoveRow {
+                group, from, sub, ..
+            }
+            | Self::MoveViewRow {
+                group, from, sub, ..
+            } => {
+                let group = group.iter().map(|(field, to)| (field, from.as_ref(), to));
+                let sub = sub
+                    .iter()
+                    .map(|sub| (&sub.field, sub.from.as_ref(), &sub.value));
+                group.chain(sub).collect()
+            }
+            _ => Vec::new(),
         }
     }
 
@@ -1223,7 +1354,17 @@ impl Mutation {
         }
     }
 
-    pub(crate) fn row(&self) -> Option<(&BlockId, &RowId)> {
+    pub(crate) fn comments(&self) -> bool {
+        matches!(
+            self,
+            Self::AddComment { .. }
+                | Self::EditComment { .. }
+                | Self::ResolveComment { .. }
+                | Self::DeleteComment { .. }
+        )
+    }
+
+    pub(crate) fn rows(&self) -> Option<(&BlockId, Vec<&RowId>)> {
         match self {
             Self::SetCell { block, row, .. }
             | Self::SetCells { block, row, .. }
@@ -1231,7 +1372,14 @@ impl Mutation {
             | Self::SetFirstCell { block, row, .. }
             | Self::MoveRow { block, row, .. }
             | Self::MoveViewRow { block, row, .. }
-            | Self::RemoveRow { block, row } => Some((block, row)),
+            | Self::RemoveRow { block, row } => Some((block, vec![row])),
+            Self::SetRows { block, sets } => {
+                Some((block, sets.iter().flat_map(|(rows, _)| rows).collect()))
+            }
+            Self::RemoveRows { block, rows }
+            | Self::MoveRows {
+                from: block, rows, ..
+            } => Some((block, rows.iter().collect())),
             _ => None,
         }
     }
@@ -1295,6 +1443,19 @@ impl Mutation {
                 path,
                 text: String::new(),
             },
+            Self::AddComment {
+                page, answers, id, ..
+            } => Self::AddComment {
+                page,
+                text: String::new(),
+                answers,
+                id,
+            },
+            Self::EditComment { page, comment, .. } => Self::EditComment {
+                page,
+                comment,
+                text: String::new(),
+            },
             Self::SetCodeText { code, .. } => Self::SetCodeText {
                 code,
                 text: String::new(),
@@ -1343,6 +1504,7 @@ pub enum Created {
     Table(BlockId),
     Field(FieldId),
     Row(RowId),
+    Rows(Vec<RowId>),
     Option(OptionId),
     Tab(TabId),
     Elements(Vec<crate::ElementId>),
@@ -1357,6 +1519,7 @@ pub enum Created {
     Set(crate::SetId),
     Cli(crate::CliId),
     Folder(crate::FolderId),
+    Comment(CommentId),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -1367,6 +1530,7 @@ pub enum Changed {
     PageTitle(AreaId, PageId),
     Views(PageId),
     Block(PageId, BlockId),
+    Comments(PageId, Option<BlockId>),
     Tables,
     Apps,
     Table(BlockId),
@@ -1392,12 +1556,37 @@ pub struct Applied {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Left {
     pub cells: usize,
+    pub texts: usize,
+    pub blocks: usize,
+    pub hidden: usize,
+    pub purged: usize,
+    pub views: usize,
+    pub app_views: usize,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Limit {
     pub name: &'static str,
     pub value: usize,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Unopened {
+    Newer { version: i64 },
+    Held,
+    WrongKey,
+}
+
+impl std::fmt::Display for Unopened {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Newer { version } => {
+                write!(f, "schema version {version} is newer than this Liquid")
+            }
+            Self::Held => f.write_str("another Liquid session holds this replica"),
+            Self::WrongKey => f.write_str("wrong key, or not a Liquid database"),
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -1426,9 +1615,11 @@ pub enum Error {
     Conflict,
     Loses,
     Passage(crate::PassageError),
+    MovedSince(Box<crate::MovedSince>),
     NoGrant,
     Purged,
     Random,
+    Unopened(Unopened),
     Refused(String),
     Document(String),
     Storage(String),

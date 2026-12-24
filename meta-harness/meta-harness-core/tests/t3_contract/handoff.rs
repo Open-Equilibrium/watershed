@@ -1,5 +1,7 @@
 use super::*;
+use futures_util::StreamExt;
 use meta_harness_core::{CarriedTools, ChatItem, Handoff};
+use tokio::io::AsyncWriteExt;
 
 fn departed(snapshot: &Snapshot) -> Option<String> {
     match &snapshot.handoff {
@@ -536,13 +538,79 @@ async fn a_refused_adoption_leaves_no_capability_set_and_the_next_one_brings_its
         )
         .unwrap();
     assert!(carrier.adopt_agent(&id, profile.clone()).await.is_err());
+    assert_eq!(overrides(&thread).await, json!({}));
     on_set(&thread, ThreadSet::None, &[]).await;
     store.execute_batch("DROP TRIGGER refuse_agent").unwrap();
     profile.set = on("everyday");
     carrier.adopt_agent(&id, profile).await.unwrap();
+    assert_eq!(overrides(&thread).await, json!({"alpha": true}));
     on_set(&thread, ThreadSet::Id("everyday".to_owned()), &["alpha"]).await;
     let agents = host.agents().await.unwrap();
     assert_eq!(agents[0].set.as_deref(), Some("everyday"));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_agent_that_arrived_starts_with_its_tools_although_the_link_drops() {
+    let dir = tempdir::Dir::new();
+    let (repo_a, repo_b, link) = linked_repos(dir.path()).await;
+    let host = &link.b.1;
+    apply_sets(host, "w1", vec![set_of("everyday", &["alpha"])]).await;
+    let id = moved_from_a(&link, &repo_a, &repo_b).await;
+    let project = host.project(&repo_b).await.unwrap();
+    let thread = project.open(&id).await.unwrap();
+    let profile = AgentCarry {
+        handoff: "this-move".to_owned(),
+        set: Some(CarriedTools {
+            workspace: "w1".to_owned(),
+            set: Some("everyday".to_owned()),
+            changes: Default::default(),
+            ceilings: Default::default(),
+        }),
+        ..news_carry()
+    };
+    let store = store(dir.path(), "b");
+    store
+        .execute_batch(
+            "CREATE VIEW long AS WITH RECURSIVE n(i) AS
+                 (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 20000000) SELECT i FROM n;
+             CREATE TRIGGER slow_agent BEFORE INSERT ON agent_profile
+             BEGIN SELECT count(*) FROM long; END;",
+        )
+        .unwrap();
+    let count = |sql: &str| -> i64 { store.query_row(sql, [], |row| row.get(0)).unwrap() };
+    let carrier = linked_as(&dir.path().join("a")).await;
+    let (carried, moved) = (profile.clone(), id.clone());
+    let adopting = tokio::spawn(async move { carrier.adopt_agent(&moved, carried).await });
+    settle("the set is recorded", async || {
+        (count("SELECT count(*) FROM thread_set WHERE copied") == 1).then_some(())
+    })
+    .await;
+    adopting.abort();
+    assert!(adopting.await.unwrap_err().is_cancelled());
+    assert_eq!(count("SELECT count(*) FROM agent_profile"), 0);
+
+    let agent = arrived_whole(host, &thread).await;
+    assert_eq!(agent.set.as_deref(), Some("everyday"));
+    assert_eq!(overrides(&thread).await, json!({"alpha": true}));
+    let carrier = linked_as(&dir.path().join("a")).await;
+    carrier.adopt_agent(&id, profile.clone()).await.unwrap();
+    assert_eq!(arrived_whole(host, &thread).await.id, agent.id);
+
+    let keep = "CREATE TABLE kept AS SELECT * FROM agent_profile;
+         CREATE TABLE kept_thread AS SELECT * FROM agent_thread;
+         DROP TRIGGER slow_agent;";
+    store.execute_batch(keep).unwrap();
+    host.agent_remove("news-bot").await.unwrap();
+    let unwatched = "INSERT INTO agent_profile SELECT * FROM kept;
+         INSERT OR IGNORE INTO agent_thread SELECT * FROM kept_thread;
+         INSERT INTO agent_arrival (agent, thread) SELECT id, thread FROM kept;";
+    store.execute_batch(unwatched).unwrap();
+    carrier.adopt_agent(&id, profile).await.unwrap();
+    settle("the repeated request starts the agent", async || {
+        let open = count("SELECT count(*) FROM agent_arrival");
+        (open == 0).then_some(())
+    })
+    .await;
 }
 
 async fn arrived_whole(host: &remote::Host, thread: &remote::Thread) -> Agent {
@@ -898,34 +966,15 @@ async fn answer_lost(
     b: &remote::Host,
     arrives: bool,
 ) {
-    use tokio::io::AsyncWriteExt;
-    let (here, _) = listener.accept().await.unwrap();
-    let there = tokio::net::TcpStream::connect(address.trim_start_matches("ws://"))
-        .await
-        .unwrap();
-    let ((mut from_a, mut to_a), (mut from_b, mut to_b)) = (here.into_split(), there.into_split());
     let pass = async {
-        let (mut up, mut down, mut sent) = (vec![0; 64 * 1024], vec![0; 64 * 1024], 0);
+        let mut passing = futures_util::stream::FuturesUnordered::new();
         loop {
             tokio::select! {
-                read = from_a.read(&mut up) => {
-                    let read = read.unwrap();
-                    assert!(read > 0, "the source hung up after {sent} bytes");
-                    sent += read;
-                    if sent > LARGE / 2 && !arrives {
-                        return;
-                    }
-                    to_b.write_all(&up[..read]).await.unwrap();
+                here = listener.accept() => {
+                    passing.push(passed_until_large(here.unwrap().0, &address, arrives));
                 }
-                read = from_b.read(&mut down) => {
-                    let answer = &down[..read.unwrap()];
-                    assert!(!answer.is_empty(), "the destination hung up");
-                    if sent > LARGE / 2 {
-                        let answer = String::from_utf8_lossy(answer);
-                        assert!(!answer.contains("error"), "{answer}");
-                    } else {
-                        to_a.write_all(answer).await.unwrap();
-                    }
+                Some(large) = passing.next(), if !passing.is_empty() => if large {
+                    return;
                 }
             }
         }
@@ -936,6 +985,41 @@ async fn answer_lost(
     tokio::select! {
         () = pass => {}
         () = adopted => {}
+    }
+}
+
+async fn passed_until_large(here: tokio::net::TcpStream, address: &str, arrives: bool) -> bool {
+    let there = tokio::net::TcpStream::connect(address.trim_start_matches("ws://"))
+        .await
+        .unwrap();
+    let ((mut from_a, mut to_a), (mut from_b, mut to_b)) = (here.into_split(), there.into_split());
+    let (mut up, mut down, mut sent) = (vec![0; 64 * 1024], vec![0; 64 * 1024], 0);
+    loop {
+        let large = sent > LARGE / 2;
+        tokio::select! {
+            read = from_a.read(&mut up) => {
+                let read = read.unwrap();
+                if read == 0 {
+                    assert!(!large, "the source hung up after {sent} bytes");
+                    return false;
+                }
+                sent += read;
+                if sent > LARGE / 2 && !arrives {
+                    return true;
+                }
+                to_b.write_all(&up[..read]).await.unwrap();
+            }
+            read = from_b.read(&mut down) => {
+                let answer = &down[..read.unwrap()];
+                if large {
+                    assert!(!answer.is_empty(), "the destination hung up");
+                    let answer = String::from_utf8_lossy(answer);
+                    assert!(!answer.contains("error"), "{answer}");
+                } else if answer.is_empty() || to_a.write_all(answer).await.is_err() {
+                    return false;
+                }
+            }
+        }
     }
 }
 
@@ -1070,6 +1154,14 @@ async fn a_failed_carry_whose_one_try_was_cut_short_is_still_tried_once() {
     })
     .await;
     assert!(b.1.agents().await.unwrap().is_empty());
+    settle(
+        "the destination knows that the thread is free",
+        async || {
+            let kept = json_file(&dir.path().join("a/device-threads.json"));
+            (kept["told"].as_object()?.len() == 1).then_some(())
+        },
+    )
+    .await;
     service.stop().await;
     let mut hanging = destination_at(dir.path(), false).await;
     let (a_service, _a) = start_service(&dir.path().join("a")).await;

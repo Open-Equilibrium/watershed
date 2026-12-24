@@ -73,7 +73,7 @@ fn liq_lists_the_templates_and_makes_a_titled_page_from_one() {
     assert!(
         proposal
             .description
-            .starts_with("Created the Page “Sales 2027” from “CRM”; Tables: Deals"),
+            .starts_with("Created the Page “Sales 2027” from “CRM”; Tables: “Deals”"),
         "{}",
         proposal.description
     );

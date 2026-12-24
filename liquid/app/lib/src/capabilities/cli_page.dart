@@ -46,7 +46,7 @@ class const CliPage({
         MetaLine(
           TextSpan(
             text: _taught,
-            children: editedBy(caps, cli.edited, agents, ws),
+            children: editedBy(context, caps, cli.edited, agents, ws),
           ),
         ),
         const SizedBox(height: WsMetrics.space4),

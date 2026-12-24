@@ -1,0 +1,227 @@
+=== inline-faded paint=5
+p { width: 200px; margin: 0 0 12px; }
+span { opacity: .5; background: #9cf; border: 2px solid #333; padding: 4px 6px; }
+---
+<div className="page"><p>The words <span className="a">go on across more than one line and end</span> here.</p><p>One <span className="b">fits</span> its line.</p></div>
+
+=== inline-shifted paint=5
+p { width: 200px; margin: 0 0 12px; }
+span { position: relative; left: 8px; top: 5px; background: #9cf; border: 2px solid #333; padding: 4px 6px; }
+.b { left: auto; right: 10%; top: -3px; background: #fc9; }
+---
+<div className="page"><p>The words <span className="a">go on across more than one line and end</span> here.</p><p>One <span className="b">fits</span> its line.</p></div>
+
+=== inline-over-under paint=5
+p { width: 240px; margin: 0; background: #eee; }
+.under { position: relative; z-index: -1; background: #9cf; }
+.over { position: relative; z-index: 2; background: #fc9; margin-left: -20px; }
+.next { position: relative; background: #9f9; margin-left: -20px; }
+---
+<div className="page"><p>Now <span className="under">below them</span> <span className="over">above both of them</span><span className="next">in between them</span> last</p></div>
+
+=== inline-unmoved paint=5
+p { width: 200px; margin: 0 0 12px; }
+span { background: #9cf; padding: 4px; }
+.a { transform: rotate(20deg) scale(2); }
+.b { translate: 30px 20px; }
+.c { display: inline-block; transform: translate(10px, 4px); }
+---
+<div className="page"><p>One <span className="a">goes on across the lines</span> here.</p><p>Two <span className="b">stays</span> <span className="c">goes</span> end</p></div>
+
+=== inline-filtered paint=5
+p { width: 200px; margin: 0 0 12px; background: #fff; }
+span { background: #9cf; padding: 4px; }
+.a { filter: invert(1); }
+.b { mix-blend-mode: multiply; background: #fc9; }
+.c { isolation: isolate; background: #f9c; }
+---
+<div className="page"><p>One <span className="a">goes on across the lines</span> here.</p><p>Two <span className="b">blends</span> <span className="c">stands and goes on</span> end</p></div>
+
+=== inline-nested-faded paint=5
+p { width: 220px; margin: 0; }
+.a { opacity: .6; background: #9cf; }
+.b { opacity: .5; background: #333; color: #fff; }
+.c { position: relative; top: 6px; background: #fc9; }
+.d { display: inline-block; width: 30px; height: 20px; background: #c33; }
+---
+<div className="page"><p>Some <span className="a">outer words <b className="b">inner words that go on</b> and <i className="c">moved <i className="d"></i> words</i> to the end</span> last.</p></div>
+
+=== inline-holds paint=5
+p { width: 220px; margin: 0 0 20px; }
+.a { position: relative; background: #9cf; padding: 3px 8px; border: 1px solid #333; }
+.a::after { content: ""; position: absolute; left: 0; bottom: -4px; width: 100%; height: 3px; background: #c33; }
+.tip { position: absolute; right: -10px; top: -10px; width: 16px; height: 16px; background: #393; }
+.under { position: absolute; left: 4px; right: 4px; top: 100%; height: 4px; background: #93c; }
+---
+<div className="page"><p>Now a <span className="a">link<i className="tip"></i></span> on its line.</p><p>Then <span className="a">another that goes on<i className="under"></i></span> lines.</p></div>
+
+=== inline-holds-long paint=5
+p { width: 160px; margin: 0 0 20px; }
+.a { position: relative; background: #9cf; }
+.tip { position: absolute; left: 0; top: 0; width: 16px; height: 6px; background: #393; }
+.end { position: absolute; right: 0; bottom: 0; width: 16px; height: 6px; background: #c33; }
+---
+<div className="page"><p>Now some <span className="a">words go over the end of a line<i className="tip"></i><i className="end"></i></span> here.</p></div>
+
+=== inline-letter-faded paint=5
+p { width: 240px; margin: 0; }
+p::first-letter { opacity: .5; font-size: 40px; background: #9cf; padding: 4px; border: 1px solid #333; }
+---
+<div className="page"><p>Once upon a time there was a word that went on.</p></div>
+
+=== inline-relative-block paint=5
+div { width: 200px; }
+span { position: relative; left: 10px; opacity: .5; background: #9cf; }
+section { background: #fc9; }
+---
+<div className="page"><div>Before <span>the words <section>a block inside</section> after it</span> last.</div></div>
+
+=== inline-spots paint=5
+p { width: 200px; margin: 0 0 14px; position: relative; }
+i { position: absolute; background: #c33; width: 12px; height: 12px; }
+.up { top: -4px; }
+.on { left: 100px; }
+.far { margin: 3px 0 0 6px; }
+.block { display: block; }
+b { display: block; position: absolute; background: #36c; width: 12px; height: 12px; }
+---
+<div className="page"><p>Words<i className="far"></i> end</p><p>Words <i></i></p><p>Words that go on over the line<i className="up"></i> end</p><p>Now<i className="on"></i> here</p><p>Now <b></b>here</p><p><b></b>Start</p><p><i></i>Start</p></div>
+
+=== inline-spots-held paint=5
+p { width: 200px; margin: 0 0 14px; }
+span { position: relative; background: #9cf; padding: 2px 6px; }
+i { position: absolute; background: #c33; width: 12px; height: 12px; }
+.up { bottom: 100%; }
+.on { left: 50%; }
+---
+<div className="page"><p>A <span className="a">link<i className="up"></i> here</span></p><p>A <span className="b">link over<i></i> two lines of it</span></p><p>A <span className="c">short<i className="on"></i> one</span></p></div>
+
+=== inline-below-words paint=5
+p { width: 240px; margin: 0 0 12px; }
+a { position: relative; z-index: 0; background: #ddd; color: #000; text-decoration: none; }
+a::before { content: ""; position: absolute; z-index: -1; left: 0; right: 0; bottom: 0; height: 12px; background: #fc9; }
+.b { z-index: auto; background: none; }
+---
+<div className="page"><p>See the <a className="a">first link</a> now.</p><p>See the <a className="b">other link</a> now.</p></div>
+
+=== inline-lines paint=5
+p { width: 240px; margin: 0 0 12px; }
+p { text-decoration-skip-ink: none; }
+u { text-decoration-color: #c33; text-decoration-thickness: 2px; }
+.a { position: relative; top: 6px; }
+.b { opacity: .5; }
+.c { position: relative; outline: 2px solid #36c; }
+.d { opacity: .5; text-decoration: line-through; }
+---
+<div className="page"><p><u>All of <span className="a">these</span> have <span className="b">lines below</span> them</u></p><p>Then <span className="c">ring</span> and <span className="d">struck out</span></p></div>
+
+=== inline-set-in paint=5
+p { width: 240px; margin: 0 0 12px; }
+.a { position: relative; top: 5px; left: 5px; }
+.b { display: inline-block; position: relative; top: -4px; background: #9cf; padding: 2px; }
+.c { opacity: .5; }
+.d { display: inline-block; width: 40px; height: 14px; background: #c33; }
+.e { overflow: hidden; position: relative; width: 20px; height: 5px; background: #fc9; }
+---
+<div className="page"><p>One <span className="a">moved <b className="b">box</b> along</span> it.</p><p>Two <span className="c">faded <i className="d"></i> along</span> it.</p><p>A <span className="e">cut one is not cut</span></p></div>
+
+=== inline-faded-column paint=5
+section { width: 340px; columns: 2; column-gap: 20px; }
+p { margin: 0; }
+span { opacity: .5; background: #9cf; }
+.b { position: relative; top: 4px; background: #fc9; }
+---
+<div className="page"><section><p>One word <span className="a">and more of them that go to the next column</span> and <span className="b">then the last ones</span>.</p></section></div>
+
+=== inline-held-fixed-size paint=5
+p { width: 240px; margin: 20px 0 12px; }
+.tip { position: relative; border-bottom: 2px dotted #333; }
+.tip b { position: absolute; bottom: 125%; left: 50%; transform: translateX(-50%); padding: 2px 6px; background: #333; color: #fff; font-size: 10px; white-space: nowrap; }
+.wide { left: 0; right: 0; }
+.wide b { left: 0; right: 0; transform: none; bottom: auto; top: 110%; }
+---
+<div className="page"><p>Have a <span className="tip">hint<b>what it says</b></span> here.</p><p>Or <span className="tip wide">another one<b>below</b></span></p></div>
+
+=== inline-fading at=0,400,1000 paint=5
+p { width: 200px; margin: 0 0 14px; }
+span { background: #9cf; padding: 2px; }
+.a { animation: fade 1s linear both; }
+.b { position: relative; animation: rise 1s linear both; }
+.c { animation: wide 1s linear both; }
+@keyframes fade { from { opacity: 1; } to { opacity: .2; } }
+@keyframes rise { from { top: 0; } to { top: 10px; } }
+@keyframes wide { from { padding-left: 2px; } to { padding-left: 42px; } }
+---
+<div className="page"><p>One <span className="a">fades over the lines</span> it has.</p><p>Two <span className="b">sinks over the lines</span> too.</p><p>Now <span className="c">grows at its start</span> too.</p></div>
+
+
+=== lines-through-items widths=300 paint=1
+.page { font: 20px/2 Ahem; color: #dde; } .g { display: grid; text-decoration: line-through #a00; } .f { display: flex; text-decoration: overline 3px #00a; } .b { display: inline-block; } .a { position: absolute; right: 0; }
+---
+<div className="page">
+  <div className="g"><span>one</span><span>two <b>in</b></span></div>
+  <div className="f"><span>one</span><span className="b">two</span><span className="a">out</span></div>
+</div>
+
+=== spaces-between-parts
+div { width: 90px; } em { background: gold; } .p { padding: 0 5px; } .b { border: 1px solid; } .m { margin-left: 4px; } .w { white-space: pre-wrap; } .r { position: relative; } i { position: absolute; left: 0; top: 0; width: 4px; height: 4px; background: red; }
+---
+<div className="page">
+<div>abcd<em> zzz</em></div><div>abcd<em className="p"> zzz</em></div><div>abcd<em className="b"> zzz</em></div><div>abcd<em className="m"> zzz</em></div><div>abcd<em> <b>zzz</b></em></div><div>abcd<em><b> </b>zzz</em></div><div><em>abcd<b> </b></em>zzz</div><div>abcd<em> </em>zzz</div><div>abcd<em></em> zzz</div><div className="w">abcd<em> zzz</em></div><div>abcd<em className="r"> zzz<i></i></em></div>
+</div>
+
+=== hanging-spaces
+.a { white-space: pre-wrap; float: left; clear: left; } .m { width: min-content; } .r { width: 60px; clear: left; text-align: right; white-space: pre-wrap; } .n { width: 50px; float: left; clear: left; } .f { white-space: pre-wrap; display: flex; clear: left; } p { margin: 0; }
+---
+<div className="page">
+<div className="a">ab  </div><div className="a">  </div><div className="a m">ab  cd  </div><div className="a"><b>ab </b> </div><div className="a">a<span> </span></div><div className="n"><div className="a">ab   </div></div><div className="n"><div className="a">ab cd ef   </div></div><div className="r"><span>ab  </span></div><div className="f"><p>ab </p><p>cd</p></div>
+</div>
+
+=== clipped-short
+.p { position: relative; height: 320px; } button { font: inherit; } .c { position: absolute; left: 4px; width: 80px; border: 0; padding: 4px 6px; font-size: 12px; line-height: 1.3; overflow: hidden; text-align: start; } em { font-style: normal; opacity: 0.8; } b { font-weight: 700; } .y1 { top: 0px; height: 20px } .y2 { top: 30px; height: 34px } .y3 { top: 80px; height: 50px } .y4 { top: 140px; height: 20px } .y5 { top: 170px; height: 34px } .y6 { top: 220px; height: 50px }
+---
+<div className="page">
+<div className="p"><button className="c y1"><b>19:30</b> Opening scene<em> · Light 20</em></button><button className="c y2"><b>19:30</b> Opening scene<em> · Light 34</em></button><button className="c y3"><b>19:30</b> Opening scene<em> · Light 50</em></button><div className="c y4"><b>19:30</b> Opening scene<em> · Light 20</em></div><div className="c y5"><b>19:30</b> Opening scene<em> · Light 34</em></div><div className="c y6"><b>19:30</b> Opening scene<em> · Light 50</em></div></div>
+</div>
+
+=== clone-edges paint=2
+p { width: 240px; margin: 0 0 6px; } em { font-style: normal; background: gold; } .c { -webkit-box-decoration-break: clone; box-decoration-break: clone; }em { padding: 2px 9px; border-radius: 6px; border: 2px solid teal; margin: 0 7px; }
+---
+<div className="page">
+<p><em className="c">Alpha beta gamma delta epsilon zeta eta theta iota kappa</em></p><p>One <em className="c">Alpha beta gamma delta epsilon zeta eta theta iota kappa</em> two</p><p><em>Alpha beta gamma delta epsilon zeta eta theta iota kappa</em></p>
+</div>
+
+=== clone-sizes paint=2
+p { width: 240px; margin: 0 0 6px; } em { font-style: normal; background: gold; } .c { -webkit-box-decoration-break: clone; box-decoration-break: clone; }p { float: left; clear: left; } em { padding: 0 9px; } .n { width: min-content; } .x { width: max-content; }
+---
+<div className="page">
+<p className="n"><em className="c">Alpha beta gamma delta epsilon zeta eta theta iota kappa</em></p><p className="x"><em className="c">ab cd<br />ef</em></p>
+</div>
+
+=== clone-aligned paint=2
+p { width: 240px; margin: 0 0 6px; } em { font-style: normal; background: gold; } .c { -webkit-box-decoration-break: clone; box-decoration-break: clone; }em { padding: 0 9px; box-shadow: 0 0 0 2px red; } .r { text-align: right; } .m { text-align: center; } .j { text-align: justify; } .d { direction: rtl; }
+---
+<div className="page">
+<p className="r"><em className="c">Alpha beta gamma delta epsilon zeta eta theta iota kappa</em></p><p className="m"><em className="c">Alpha beta gamma delta epsilon zeta eta theta iota kappa</em></p><p className="j"><em className="c">Alpha beta gamma delta epsilon zeta eta theta iota kappa</em></p><p className="d"><em className="c">Alpha beta gamma delta epsilon zeta eta theta iota kappa</em></p>
+</div>
+
+=== clone-torn paint=2
+p { width: 240px; margin: 0 0 6px; } em { font-style: normal; background: gold; } .c { -webkit-box-decoration-break: clone; box-decoration-break: clone; }p { overflow-wrap: anywhere; width: 100px; } em { padding: 0 9px; }
+---
+<div className="page">
+<p><em className="c">abcdefghijklmnopqrst</em></p><p>ab<em className="c">abc</em>defghi</p>
+</div>
+
+=== clone-balanced paint=2
+p { width: 240px; margin: 0 0 6px; } em { font-style: normal; background: gold; } .c { -webkit-box-decoration-break: clone; box-decoration-break: clone; }p { text-wrap: balance; } .y { text-wrap: pretty; } em { padding: 0 9px; }
+---
+<div className="page">
+<p><em className="c">Alpha beta gamma delta epsilon zeta eta theta iota kappa</em></p><p className="y"><em className="c">Alpha beta gamma delta epsilon zeta eta theta iota kappa ab</em></p>
+</div>
+
+=== clone-gradient paint=2
+p { width: 240px; margin: 0 0 6px; } em { font-style: normal; background: gold; } .c { -webkit-box-decoration-break: clone; box-decoration-break: clone; }em { padding: 2px 9px; background: linear-gradient(90deg, red, blue); }
+---
+<div className="page">
+<p><em className="c">Alpha beta gamma delta epsilon zeta eta theta iota kappa</em></p>
+</div>

@@ -1,11 +1,13 @@
 #![allow(clippy::unwrap_used)]
+mod before;
 mod common;
+mod tidy;
 
 use common::{KEY, Replica, apply, create, edit, owner, page, section};
 use liquid_core::{
     ActionId, Actor, AgentProfileId, AttachmentId, BlockId, Created, Document, EntryQuery, Error,
-    Found, KeptKind, MAX_KEPT_ROWS, MemoryStore, Mutation, Operation, Origin, PageId, Purge,
-    Request, ReviewState, SourceId, Store, Template, Write,
+    Found, IndexMatch, KeptKind, MAX_KEPT_ROWS, MarkdownFile, MemoryStore, Mutation, Operation,
+    Origin, PageId, Place, Purge, Request, ReviewState, SourceId, Store, Template, Unopened, Write,
 };
 use liquid_storage::Sqlite;
 use rusqlite::Connection;
@@ -52,9 +54,8 @@ fn openssl_file_is_readable_and_intact() {
 #[test]
 fn only_one_session_can_hold_the_replica() {
     let first = store();
-    assert!(
-        matches!(Sqlite::open(&path(), &KEY), Err(Error::Storage(e)) if e.contains("holds this replica"))
-    );
+    let held = Sqlite::open(&path(), &KEY).err();
+    assert_eq!(held, Some(Error::Unopened(Unopened::Held)));
     drop(first);
     drop(store());
 }
@@ -86,7 +87,7 @@ fn encrypted_replica_is_searchable_after_compaction() {
     sql.migrate(&several).unwrap();
     assert_eq!(sql.remembered("two").unwrap().as_deref(), Some("two"));
     assert_eq!(sql.index_version().unwrap(), liquid_core::INDEX_VERSION);
-    assert_eq!(sql.text_entries().unwrap()[0].1.as_ref(), Some(&p));
+    assert_eq!(sql.indexed_of(Found::Text).unwrap()[0].1.as_ref(), Some(&p));
     let wal = fs::read(path().with_extension("db-wal")).unwrap();
     assert!(!wal.is_empty());
     drop(sql);
@@ -97,10 +98,8 @@ fn encrypted_replica_is_searchable_after_compaction() {
             assert!(!bytes.windows(plain.len()).any(|w| w == plain));
         }
     }
-    assert!(matches!(
-        Sqlite::open(&path(), &[8; 32]),
-        Err(Error::Storage(_))
-    ));
+    let refused = Sqlite::open(&path(), &[8; 32]).err();
+    assert_eq!(refused, Some(Error::Unopened(Unopened::WrongKey)));
     let copy = path().with_extension("copy");
     Sqlite::snapshot(&path(), &KEY, &copy).unwrap();
     assert!(Sqlite::open(&copy, &[8; 32]).is_err());
@@ -119,6 +118,32 @@ fn encrypted_replica_is_searchable_after_compaction() {
         db.search("lisb", Found::Page, 10).unwrap()[0].text,
         "Lisbon"
     );
+}
+
+#[test]
+fn a_file_that_is_refused_keeps_its_bytes_and_its_log() {
+    let mut db = create(&path());
+    page(&mut db);
+    drop(db);
+    let session = keyed();
+    session
+        .execute_batch("PRAGMA journal_mode = WAL; PRAGMA user_version = 99;")
+        .unwrap();
+    let copy = path().with_extension("copy");
+    let log = copy.with_extension("copy-wal");
+    fs::copy(path(), &copy).unwrap();
+    fs::copy(path().with_extension("db-wal"), &log).unwrap();
+    let bytes = || [&copy, &log].map(|file| fs::read(file).unwrap());
+    let before = bytes();
+    assert!(!before[1].is_empty());
+    for (key, why) in [
+        (KEY, Unopened::Newer { version: 99 }),
+        ([8; 32], Unopened::WrongKey),
+    ] {
+        let refused = Sqlite::open(&copy, &key).err();
+        assert_eq!(refused, Some(Error::Unopened(why)));
+        assert!(bytes() == before, "{why:?} left the file as it was");
+    }
 }
 
 fn copy_of_the_files(name: &str) -> Sqlite {
@@ -291,6 +316,50 @@ fn upgrades_deduplicate_parts_and_reclaim_unfinished_uploads() {
 }
 
 #[test]
+fn an_index_without_the_tables_of_row_pages_is_built_again() {
+    let mut db = create(&path());
+    page(&mut db);
+    let area = db.areas().unwrap().remove(0).id;
+    let add = Mutation::CreateTable {
+        area,
+        name: "Costs".into(),
+        id: None,
+    };
+    let Some(Created::Table(table)) = apply(&mut db, add).created else {
+        panic!("a Table")
+    };
+    let add = Mutation::AddRow {
+        block: table.clone(),
+        place: Place::Last,
+        cells: Vec::new(),
+    };
+    let Some(Created::Row(row)) = apply(&mut db, add).created else {
+        panic!("a Row")
+    };
+    let note = db.row_page(&table, &row).unwrap();
+    let text = section(&mut db, &note);
+    apply(&mut db, edit(&note, &text, 1, 0, "budget"));
+    drop(db);
+    keyed()
+        .execute_batch(
+            "DROP TABLE search; DELETE FROM search_rows; UPDATE search_version SET version = 6;
+             CREATE VIRTUAL TABLE search USING fts5(found UNINDEXED, id UNINDEXED, page UNINDEXED,
+                 text, tokenize = 'unicode61 remove_diacritics 2');
+             INSERT INTO search (found, id, page, text) VALUES ('text', 'old#0', '', 'budget');
+             INSERT INTO search_rows (found, id, row) VALUES ('text', 'old#0', last_insert_rowid());",
+        )
+        .unwrap();
+    let mut store = reopen().into_store();
+    let hits = store.matched(&["budg".into()], Found::Text, 9).unwrap();
+    let expected = IndexMatch {
+        id: text.to_string(),
+        page: Some(note),
+        table: Some(table),
+    };
+    assert_eq!(hits, [expected]);
+}
+
+#[test]
 fn purge_removes_text_history_index_and_attachment_bytes() {
     let mut db = create(&path());
     let p = page(&mut db);
@@ -415,8 +484,10 @@ fn pending_reviews_survive_reopen_and_migration() {
     let mut db = create(&path());
     let p = page(&mut db);
     let actor = scribe(&mut db);
-    let [kept, left, reverted, restored] = ["A", "B", "C", "D"].map(|text| {
+    let mut last = None;
+    let [kept, left, reverted, restored, twice] = ["A", "B", "C", "D", "E"].map(|text| {
         let block = section(&mut db, &p);
+        last = Some(block.clone());
         db.apply(Request {
             actor: actor.clone(),
             origin: Origin::Cli,
@@ -430,6 +501,19 @@ fn pending_reviews_survive_reopen_and_migration() {
     db.revert(&owner(), std::slice::from_ref(&restored))
         .unwrap();
     db.undo(&owner()).unwrap().unwrap();
+    let revert = |db: &mut Replica, id: &ActionId| {
+        db.revert(&owner(), std::slice::from_ref(id))
+            .unwrap()
+            .action
+    };
+    let gone = revert(&mut db, &twice);
+    revert(&mut db, &gone);
+    let undone = db.undo(&owner()).unwrap().unwrap().action;
+    assert_eq!(db.to_review().unwrap().len(), 2);
+    db.undo(&owner()).unwrap().unwrap();
+    apply(&mut db, edit(&p, &last.unwrap(), 1, 1, ""));
+    revert(&mut db, &undone);
+    db.undo(&owner()).unwrap().unwrap();
     drop(db);
     for upgrade in [false, true] {
         if upgrade {
@@ -438,9 +522,8 @@ fn pending_reviews_survive_reopen_and_migration() {
                 .unwrap();
         }
         let pending = reopen().to_review().unwrap();
-        assert_eq!(pending.len(), 2);
-        assert_eq!(pending[0].action, restored);
-        assert_eq!(pending[1].action, left);
+        let pending: Vec<ActionId> = pending.into_iter().map(|kept| kept.action).collect();
+        assert_eq!(pending, [&twice, &restored, &left].map(Clone::clone));
     }
 }
 
@@ -563,6 +646,25 @@ fn the_history_of_more_documents_than_a_statement_takes_is_read() {
 }
 
 #[test]
+fn the_newest_change_of_a_document_is_the_newest_that_can_be_read() {
+    let mut db = create(&path());
+    let p = page(&mut db);
+    let b = section(&mut db, &p);
+    let [typed, unknown, last] =
+        ["text", "unknown", "last"].map(|text| apply(&mut db, edit(&p, &b, 1, 0, text)).action);
+    drop(db);
+    let newer = r#"UPDATE actions SET record=json_set(record,'$.operation',json('{"Newer":{}}'))
+        WHERE id = ?1"#;
+    keyed().execute(newer, [unknown.as_str()]).unwrap();
+    let shown = Document::Page(p);
+    let newest = store()
+        .newest_of(std::slice::from_ref(&shown), &last)
+        .unwrap();
+    assert_eq!(newest.len(), 1);
+    assert_eq!((&newest[0].0, &newest[0].1.id), (&shown, &typed));
+}
+
+#[test]
 fn first_entries_of_two_encrypted_replicas_both_stay() {
     let start = fs::read("tests/fixtures/workspace-before-root-maps.automerge").unwrap();
     let mut both = Vec::new();
@@ -599,4 +701,75 @@ fn first_entries_of_two_encrypted_replicas_both_stay() {
     for name in ["Reviewer", "Writer"] {
         assert!(names.iter().any(|known| known == name), "{names:?}");
     }
+}
+
+fn found_beside(hidden: &str) -> String {
+    let file = |path: &str, text: String| MarkdownFile {
+        path: path.into(),
+        text,
+    };
+    let long = format!("{}\n\n{}", "gold ".repeat(180), "silver ".repeat(130));
+    let shown = vec![
+        file("Mostly gold.md", "gold gold gold gold silver".into()),
+        file(
+            "Mostly silver.md",
+            "silver silver silver gold and more".into(),
+        ),
+        file("Short.md", "gold and silver".into()),
+        file("Long.md", long),
+    ];
+    let others = (0..60).map(|at| file(&format!("{at}.md"), hidden.repeat(1 + at)));
+    let mut db = create(&path().with_extension(hidden.trim()));
+    let areas = [("Shown", shown), ("Hidden", others.collect())].map(|(name, files)| {
+        let area = Mutation::CreateArea {
+            id: None,
+            name: name.into(),
+        };
+        let Some(Created::Area(area)) = apply(&mut db, area).created else {
+            panic!("an Area")
+        };
+        let import = Mutation::ImportMarkdown {
+            area: area.clone(),
+            parent: None,
+            files,
+            images: Vec::new(),
+        };
+        apply(&mut db, import);
+        area
+    });
+    let profile = AgentProfileId::new("scribe");
+    apply(
+        &mut db,
+        Mutation::SetAgentRole {
+            agent: profile.clone(),
+            role: Template::CanView.id(),
+        },
+    );
+    apply(
+        &mut db,
+        Mutation::AllowAgentGrant {
+            host: "desk".into(),
+            thread: "t".into(),
+            profile: profile.clone(),
+            role: Template::CanView.id(),
+            area: Some(areas[0].clone()),
+            expires: None,
+        },
+    );
+    let actor = db
+        .agent_actor("desk", "t", Some(&profile), &mut Vec::new())
+        .unwrap();
+    let args = serde_json::json!({"search": "gold silver"});
+    let (found, _) = db.cli(actor, "pages", args).unwrap();
+    let pages = found["pages"].as_array().unwrap();
+    assert_eq!(pages.len(), 4, "{found}");
+    let shown = pages.iter().map(|page| (&page["title"], &page["text"]));
+    format!("{:?}", shown.collect::<Vec<_>>())
+}
+
+#[test]
+fn what_an_agent_may_not_read_changes_neither_the_order_nor_the_text_of_its_hits() {
+    let beside_gold = found_beside("gold ");
+    assert_eq!(beside_gold, found_beside("silver "));
+    assert_eq!(beside_gold, found_beside("lead "));
 }

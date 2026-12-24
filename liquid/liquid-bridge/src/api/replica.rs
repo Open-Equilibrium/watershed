@@ -20,9 +20,10 @@ use crate::stream::attach_results;
 use crate::threads;
 
 use super::automation::BridgeRan;
+use super::chart::BridgeZoneOffset;
 use super::workspace::{
-    BridgeAnswer, BridgeAppView, BridgeApplied, BridgeChange, BridgeMutation, BridgeMutationKind,
-    BridgeQuery, BridgeResource,
+    BridgeAnswer, BridgeAppFonts, BridgeAppPicture, BridgeAppView, BridgeApplied, BridgeChange,
+    BridgeMutation, BridgeMutationKind, BridgeQuery, BridgeQueryKind, BridgeResource,
 };
 
 #[flutter_rust_bridge::frb(opaque)]
@@ -36,8 +37,25 @@ pub struct LiquidWorkspace {
     pub(crate) owns_threads: bool,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BridgeUnopenedWhy {
+    Missing,
+    Newer,
+    Held,
+    NoKey,
+    WrongKey,
+    Other,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct BridgeUnopened {
+    pub why: BridgeUnopenedWhy,
+    pub text: String,
+    pub untouched: bool,
+}
+
 impl LiquidWorkspace {
-    pub fn open(dir: String) -> Result<LiquidWorkspace, String> {
+    pub fn open(dir: String) -> Result<LiquidWorkspace, BridgeUnopened> {
         let dir = Path::new(&dir);
         std::fs::create_dir_all(dir).map_err(|error| error.to_string())?;
         let mut workspace = Self::open_with(dir, &REPLICA_KEYS)?;
@@ -57,10 +75,6 @@ impl LiquidWorkspace {
     #[flutter_rust_bridge::frb(sync)]
     pub fn built_in_agent(&self) -> String {
         liquid_core::LIQUID_AI.to_owned()
-    }
-
-    pub fn missing_file(dir: String) -> Result<Option<String>, String> {
-        Self::missing_with(Path::new(&dir), &REPLICA_KEYS)
     }
 
     pub fn adopt_file(dir: String, file: String) -> Result<(), String> {
@@ -161,8 +175,17 @@ impl LiquidWorkspace {
         self.ask(|workspace| workspace.remember(&key, value.as_deref()))
     }
 
+    pub fn set_zone(&self, offsets: Vec<BridgeZoneOffset>) -> Result<(), String> {
+        self.hold_zone(&offsets)
+    }
+
     pub fn query(&self, query: BridgeQuery) -> Result<BridgeAnswer, String> {
         let asked = Asked::new(&query)?;
+        match query.kind {
+            BridgeQueryKind::Chart => return asked.chart(self),
+            BridgeQueryKind::ChartMoves => return asked.chart_moves(self),
+            _ => {}
+        }
         let mut inner = self.state()?;
         let answer = asked.answer(&mut inner.workspace, self.registry.as_deref());
         inner.release_unfollowed();
@@ -266,7 +289,40 @@ impl LiquidWorkspace {
     pub fn app_files(&self, page: String, block: String) -> Result<String, String> {
         let (page, block) = app_at(&page, &block)?;
         let app = self.ask(|workspace| workspace.app(&page, &block))?;
-        Ok(json!({"entry": app.entry, "files": app.files}).to_string())
+        Ok(json!({"entry": app.entry, "files": app.files.described()}).to_string())
+    }
+
+    pub fn app_fonts(
+        &self,
+        page: String,
+        block: String,
+        files: Vec<String>,
+        held: Vec<String>,
+    ) -> Result<BridgeAppFonts, String> {
+        let (page, block) = app_at(&page, &block)?;
+        let app = self.ask(|workspace| workspace.app(&page, &block))?;
+        let runtime = self.ask(|workspace| workspace.app_runtime())?;
+        let family = runtime.font_family(&app, &files, &held, |font| self.asset_bytes(font));
+        family.map(|family| family.mirror()).map_err(message)
+    }
+
+    pub fn app_picture(
+        &self,
+        page: String,
+        block: String,
+        path: String,
+    ) -> Result<Option<BridgeAppPicture>, String> {
+        let (page, block) = app_at(&page, &block)?;
+        let app = self.ask(|workspace| workspace.app(&page, &block))?;
+        let Some((asset, (width, height))) = app.files.picture(&path) else {
+            return Ok(None);
+        };
+        let bytes = self.asset_bytes(asset).map_err(message)?;
+        Ok(Some(BridgeAppPicture {
+            bytes,
+            width: width.into(),
+            height: height.into(),
+        }))
     }
 
     pub fn app_drops(

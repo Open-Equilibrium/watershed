@@ -4,7 +4,7 @@ use automerge::transaction::Transactable;
 use automerge::{AutoCommit, ROOT, ReadDoc, ScalarValueRef, ValueRef};
 use serde::{Deserialize, Serialize};
 
-use crate::model::{self, KIND, NAME, PARENT};
+use crate::model::{self, AREAS, KIND, NAME, PURGED};
 use crate::root_map;
 use crate::store::{Store, Write};
 use crate::workspace::Written;
@@ -21,7 +21,7 @@ const FILE: &str = "file";
 const FOLDER: &str = "folder";
 pub(crate) const REPOSITORY: &str = "repository";
 pub(crate) const REPO_OWNER: &str = "repository-owner";
-const USED: &str = "used:";
+pub(crate) const USED: &str = "used:";
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum SourceKind {
@@ -37,6 +37,7 @@ pub struct SourceEntry {
     pub name: String,
     pub kind: SourceKind,
     pub protected: bool,
+    pub gone: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -51,6 +52,7 @@ pub(crate) fn source_entry(source: &SourceId, name: Option<&str>) -> IndexWrite 
         id: source.to_string(),
         entry: name.map(|name| IndexEntry {
             page: None,
+            table: None,
             text: name.to_string(),
         }),
     }
@@ -59,14 +61,21 @@ pub(crate) fn source_entry(source: &SourceId, name: Option<&str>) -> IndexWrite 
 pub(crate) fn live_ids(doc: &AutoCommit) -> Vec<String> {
     model::sorted(doc, SOURCES)
         .into_iter()
+        .filter(|entry| entry.get(PURGED).is_none())
         .map(|entry| entry.id)
         .collect()
+}
+
+pub(crate) fn split_purged(doc: &AutoCommit) -> (Vec<SourceId>, Vec<SourceId>) {
+    let ids = model::placements(doc, SOURCES).into_iter();
+    ids.map(|(id, _, _)| SourceId::stored(&id))
+        .partition(|id| model::is_purged(doc, SOURCES, id.as_str()))
 }
 
 pub(crate) fn delete_under(doc: &mut AutoCommit, pages: &[PageId]) -> Result<Vec<SourceId>, Error> {
     let under = |parent: &str| pages.iter().any(|page| page.as_str() == parent);
     let mut gone = model::sorted(doc, SOURCES);
-    gone.retain(|source| source.get(PARENT).is_some_and(under));
+    gone.retain(|source| source.get(model::PARENT).is_some_and(under));
     for source in &gone {
         let entry = model::live(doc, SOURCES, &source.id).ok_or(Error::NotFound)?;
         model::mark_deleted(doc, &entry)?;
@@ -79,18 +88,34 @@ pub(crate) fn delete_under(doc: &mut AutoCommit, pages: &[PageId]) -> Result<Vec
 
 impl<S: Store> Workspace<S> {
     pub fn sources(&mut self, area: &AreaId) -> Result<Vec<SourceEntry>, Error> {
-        let placed = model::sorted(self.doc(&Document::Area(area.clone()))?, SOURCES);
+        let mut placed = self.placed_sources(area)?;
+        placed.retain(|source| !source.gone);
+        Ok(placed)
+    }
+
+    pub fn placed_sources(&mut self, area: &AreaId) -> Result<Vec<SourceEntry>, Error> {
+        let doc = self.doc(&Document::Area(area.clone()))?;
+        let placed = model::sorted(doc, SOURCES).into_iter();
+        let placed: Vec<_> = placed
+            .map(|entry| (model::parent_of(doc, &entry).map(PageId::stored), entry))
+            .collect();
         placed
             .into_iter()
-            .map(|entry| {
+            .map(|(parent, entry)| {
                 let id = SourceId::stored(&entry.id);
-                let (name, kind) = self.source_content(&id)?;
+                let gone = entry.get(PURGED).is_some();
+                let (name, kind) = if gone {
+                    (String::new(), SourceKind::File)
+                } else {
+                    self.source_content(&id)?
+                };
                 Ok(SourceEntry {
                     id,
-                    parent: entry.get(PARENT).map(PageId::stored),
+                    parent,
                     name,
                     kind,
                     protected: entry.get(crate::role::PROTECTED) == Some("true"),
+                    gone,
                 })
             })
             .collect()
@@ -296,21 +321,23 @@ impl<S: Store> Workspace<S> {
     }
 
     pub(crate) fn area_holding_source(&mut self, source: &SourceId) -> Result<AreaId, Error> {
-        for area in model::areas(self.doc(&Document::Workspace)?) {
-            let doc = self.doc(&Document::Area(area.id.clone()))?;
-            if let Some(map) = model::child(doc, &ROOT, SOURCES)
-                && model::child(doc, &map, source.as_str()).is_some()
-            {
-                return Ok(area.id);
-            }
+        let held = self.area_holding(SOURCES, source.as_str());
+        if held.is_err() && self.held(&Document::Source(source.clone()))?.is_none() {
+            return Err(Error::NotFound);
         }
-        Err(Error::NotFound)
+        self.unread_source |= held.is_err();
+        held?.ok_or(Error::NotFound)
     }
 
     pub(crate) fn area_of_source(&mut self, source: &SourceId) -> Result<AreaId, Error> {
         let area = self.area_holding_source(source)?;
+        let doc = self.doc(&Document::Workspace)?;
+        model::live(doc, AREAS, area.as_str()).ok_or(Error::NotFound)?;
         let doc = self.doc(&Document::Area(area.clone()))?;
         model::live(doc, SOURCES, source.as_str()).ok_or(Error::NotFound)?;
+        if model::is_purged(doc, SOURCES, source.as_str()) {
+            return Err(Error::NotFound);
+        }
         Ok(area)
     }
 
@@ -376,11 +403,12 @@ impl<S: Store> Workspace<S> {
     }
 
     pub(crate) fn write_remove_source(&mut self, source: &SourceId) -> Result<Written, Error> {
-        let area = self.area_of_source(source)?;
+        let area = self.area_holding_source(source)?;
         let doc = self.doc(&Document::Area(area.clone()))?;
         let entry = model::live(doc, SOURCES, source.as_str()).ok_or(Error::NotFound)?;
         model::mark_deleted(doc, &entry)?;
         let mut written = Written::pages(&area);
+        written.index.push(source_entry(source, None));
         self.grants_left(&[Target::Source(source.clone())], &mut written)?;
         Ok(written)
     }
@@ -407,14 +435,22 @@ impl<S: Store> Workspace<S> {
         block: &BlockId,
         used: bool,
     ) -> Result<Written, Error> {
-        let area = self.area_holding_source(source)?;
+        let area = match self.area_holding_source(source) {
+            Err(Error::NotFound) => return Err(Error::NotFound),
+            area => area.ok(),
+        };
         let content = self.doc(&Document::Source(source.clone()))?;
         let key = format!("{USED}{block}");
         if used {
-            content.put(ROOT, key, page.as_str())?;
+            if model::string(content, &ROOT, &key).as_deref() != Some(page.as_str()) {
+                content.put(ROOT, key, page.as_str())?;
+            }
         } else if content.get(ROOT, key.as_str())?.is_some() {
             content.delete(ROOT, key)?;
         }
-        Ok(Written::source(source, area))
+        Ok(match area {
+            Some(area) => Written::source(source, area),
+            None => Written::default().also(vec![Document::Source(source.clone())]),
+        })
     }
 }

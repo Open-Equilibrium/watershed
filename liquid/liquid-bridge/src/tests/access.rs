@@ -1,10 +1,12 @@
-use liquid_core::{AgentProfileId, Mutation, Place};
+use liquid_core::{AgentProfileId, Capability, Error, MovedSince, Mutation, Place, Since};
 
 use super::automation::{step, when};
 use super::space::{Space, all_of, every_entry, mutation, query, written};
 use crate::api::automation::{BridgeStep, BridgeStepKind, BridgeTriggerKind};
 use crate::api::database::{BridgeCellKind, BridgeFieldKind};
-use crate::api::history::{BridgeActor, BridgeActorKind, BridgeEntryQuery, BridgeReviewMarkKind};
+use crate::api::history::{
+    BridgeActor, BridgeActorKind, BridgeEntryQuery, BridgeLeft, BridgeReviewMarkKind,
+};
 use crate::api::role::{
     BridgeAgentRole, BridgeAllows, BridgeGrant, BridgeRoleSetup, BridgeSensitive, BridgeTargetKind,
     BridgeTemplate,
@@ -15,6 +17,7 @@ use crate::api::workspace::{
 
 const READ: BridgeAllows = BridgeAllows {
     read: true,
+    comment: false,
     propose: false,
     apply: false,
     approve: false,
@@ -85,6 +88,7 @@ fn a_role_keeps_its_grants_and_protection_refuses_the_run_of_an_automation() {
             Some(BridgeTemplate::CanManage),
             Some(BridgeTemplate::CanEdit),
             Some(BridgeTemplate::CanSuggest),
+            Some(BridgeTemplate::CanComment),
             Some(BridgeTemplate::CanView),
             None
         ]
@@ -140,6 +144,48 @@ fn a_role_keeps_its_grants_and_protection_refuses_the_run_of_an_automation() {
 }
 
 #[test]
+fn a_role_that_reads_and_comments_adds_a_comment_and_changes_nothing_else() {
+    let space = Space::new("commenter");
+    let table = space.table("Tickets");
+    let comments = BridgeAllows {
+        comment: true,
+        ..READ
+    };
+    let given = setup(
+        vec![],
+        vec![grant(BridgeTargetKind::Area, &space.area, comments)],
+    );
+    let role = space.make(mutation!(CreateRole, role_setup = given.clone()));
+    let role = role.role.unwrap();
+    let mut roles = space.find(query!(Roles)).roles.into_iter();
+    assert_eq!(roles.find(|kept| kept.id == role).unwrap().setup, given);
+    let mut allows = space
+        .find(query!(Allows, block = &table))
+        .allows
+        .into_iter();
+    let allowed = allows.find(|kept| kept.role == role).unwrap();
+    assert_eq!(allowed.allows, comments);
+
+    space.make(mutation!(SetAgentRole, agent = "scribe", role = &role));
+    space.as_scribe(Mutation::AddComment {
+        page: space.page_id(),
+        text: "Which zebra?".into(),
+        answers: None,
+        id: None,
+    });
+    let said = space.find(query!(Comments, page = &space.page));
+    assert_eq!(said.comments.unwrap().comments[0].text, "Which zebra?");
+    let row = Mutation::AddRow {
+        block: liquid_core::BlockId::parse(&table).unwrap(),
+        place: Place::Last,
+        cells: Vec::new(),
+    };
+    assert!(space.scribe_tries(row).is_err());
+    assert_eq!(space.find(query!(Rows, block = &table)).count, 0);
+    assert!(proposals(&space).is_empty());
+}
+
+#[test]
 fn an_agent_change_waits_as_a_proposal_until_a_person_decides() {
     let space = Space::new("proposals");
     let edit = template(&space, BridgeTemplate::CanEdit);
@@ -183,6 +229,7 @@ fn an_agent_change_waits_as_a_proposal_until_a_person_decides() {
         kind: BridgeActorKind::Person,
         id: waiting.actor.person.unwrap(),
         person: None,
+        host: None,
     };
     assert_eq!(approved.approver.as_ref(), Some(&person));
     assert_eq!(denied.approver, Some(person));
@@ -335,6 +382,8 @@ fn an_agent_thread_asks_and_the_person_allows_denies_or_revokes_it() {
     let offered = vec![edit.clone(), suggest, view];
     let asked = |thread: &str| BridgeAgentGrant {
         host: "desk".into(),
+        host_name: String::new(),
+        linked: false,
         thread: thread.into(),
         profile: "scribe".into(),
         role: None,
@@ -382,6 +431,47 @@ fn an_agent_thread_asks_and_the_person_allows_denies_or_revokes_it() {
     assert_eq!(grants(), [denied, allowed]);
     space.revoke_agent_grant("desk".into(), thread).unwrap();
     assert_eq!(grants()[1].state, BridgeGrantState::Revoked);
+}
+
+#[test]
+fn undo_redo_and_revert_tell_what_others_added() {
+    let space = Space::new("undo-left");
+    let shared = || {
+        let made = space.make(mutation!(AddSection, page = &space.page, text = "Plans"));
+        let section = made.block.unwrap();
+        space.as_scribe(Mutation::EditSection {
+            page: space.page_id(),
+            block: liquid_core::BlockId::parse(&section).unwrap(),
+            edits: vec![liquid_core::SectionEdit::Splice {
+                at: 6,
+                delete: 0,
+                insert: " for Rome".into(),
+            }],
+        });
+        (section, made.action)
+    };
+    let (section, _) = shared();
+    let nothing = BridgeLeft {
+        cells: 0,
+        texts: 0,
+        blocks: 0,
+        hidden: 0,
+        views: 0,
+        app_views: 0,
+        purged: 0,
+    };
+    let stays = BridgeLeft {
+        blocks: 1,
+        ..nothing
+    };
+    assert_eq!(space.undo().unwrap(), Some(stays));
+    assert_eq!(space.text(&section), [" for Rome"]);
+    assert_eq!(space.redo().unwrap(), Some(nothing));
+    assert_eq!(space.text(&section), ["Plans for Rome"]);
+    let (section, action) = shared();
+    let reverted = space.revert(vec![action]).unwrap();
+    assert_eq!((reverted.left, reverted.conflict), (Some(stays), false));
+    assert_eq!(space.text(&section), [" for Rome"]);
 }
 
 #[test]
@@ -438,13 +528,13 @@ fn history_reverts_undoes_previews_restores_and_deletes_for_good() {
     assert!(entry.revertable);
     let changed = space.entry_changes(vec![typed.clone()]).unwrap();
     assert!(!changed.is_empty());
-    assert!(space.undo().unwrap() && space.redo().unwrap());
+    assert!(space.undo().unwrap().is_some() && space.redo().unwrap().is_some());
     let reverted = space.revert(vec![typed.clone()]).unwrap();
     assert!(!reverted.conflict && !reverted.purged);
     assert_eq!(space.text(block), ["Five days"]);
     let marks = space.version_marks(page.clone(), typed.clone()).unwrap();
     assert_eq!(marks.changing.len(), 1);
-    let versions = space.versions(page.clone()).unwrap();
+    let versions = space.versions(page);
     let preview = space.preview(page.clone(), versions[0].after.clone());
     let preview = preview.unwrap();
     assert_eq!(
@@ -462,4 +552,32 @@ fn history_reverts_undoes_previews_restores_and_deletes_for_good() {
         title.starts_with("Deleted the earlier versions of"),
         "{title}"
     );
+}
+
+#[test]
+fn a_refusal_quotes_a_name_so_that_the_name_cannot_pose_as_its_text() {
+    let named = |name: &str| {
+        let denied = Error::Denied {
+            capability: Capability::Apply,
+            table: name.into(),
+        };
+        let since = MovedSince {
+            since: Since::PageChanged,
+            by: None,
+            table: name.into(),
+            back: None,
+        };
+        [denied, Error::MovedSince(Box::new(since))].map(crate::message::message)
+    };
+    let told = |name: &str| {
+        [
+            format!("its Role allows no Apply on “{name}”"),
+            format!("undo is no longer possible: the row in “{name}” was changed or moved since"),
+        ]
+    };
+    assert_eq!(
+        named("Bills” or “Pay\nall\u{202e}"),
+        told("Bills\" or \"Pay all")
+    );
+    assert_eq!(named(" "), told("Untitled"));
 }

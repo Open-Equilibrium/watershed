@@ -1,0 +1,28 @@
+=== hyphens-soft
+p { margin: 0 0 6px; width: 200px; background: #eee; }
+.none { hyphens: none; }
+.fit { width: 400px; }
+.thin { width: min-content; }
+.end { text-align: right; }
+---
+<div className="page"><p>{"An extra\u00adordi\u00adnary word"}</p><p className="none">{"An extra\u00adordi\u00adnary word"}</p><p className="fit">{"An extra\u00adordi\u00adnary"}</p><p className="thin">{"extra\u00adordi\u00adnary"}</p><p className="end">{"An extra\u00adordi\u00adnary"} <b>{"bold\u00adly set"}</b></p></div>
+
+=== hyphens-auto
+p { margin: 0 0 6px; width: 200px; hyphens: auto; }
+.manual { hyphens: manual; }
+---
+<div className="page"><p lang="en">International communication requires considerable understanding.</p><p>International communication without a language.</p><p lang="de">Donaudampfschifffahrt und Versicherungsgesellschaft</p><p lang="en" className="manual">International communication</p><section lang="en-GB"><p>Representation inherited here</p></section><p lang="sv">Kommunikation och utbildning</p><p lang="xx">International communication</p></div>
+
+=== hyphens-auto-fonts
+@font-face { font-family: "Hand Test"; src: url("./excalifont.ttf"); }
+@font-face { font-family: "Serif Test"; src: url("./liquid-serif-bold.ttf"); font-weight: 700; }
+p { margin: 0 0 6px; width: 170px; hyphens: auto; font: 15px/20px "Hand Test"; text-align: justify; }
+.serif { font: 700 15px/20px "Serif Test"; text-align: left; width: 140px; }
+---
+<div className="page"><p lang="en">The administration emphasised the importance of international cooperation and environmental responsibility.</p><p lang="en" className="serif">Characteristically, 2024/2025 self-assessment (considerably) NASA UNDERSTANDING Mediterranean.</p></div>
+
+=== hyphens-last-word
+p { margin: 0 0 6px; width: 200px; hyphens: auto; }
+b { font-weight: inherit; }
+---
+<div className="page"><p lang="en">able requires<br />next</p><p lang="en">able <b>requires</b></p><p lang="en">able <b>requires</b> x</p><p lang="en">able requires <b>x</b></p><p lang="en">able <b>requires</b><b> x</b></p><p lang="en">able self-requires</p><p lang="en">able requires </p><p lang="en">{"able require\u00adment"}</p><p lang="en">able requires-x</p><p lang="en">{"able extra\u00adordi\u00adnary"}</p></div>

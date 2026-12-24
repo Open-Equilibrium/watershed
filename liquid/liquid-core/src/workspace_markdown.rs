@@ -10,7 +10,7 @@ use crate::workspace::{Loaded, Workspace, Written};
 use crate::{
     AreaId, BlockId, BlockKind, Cell, Changed, Created, Document, Error, FieldKind, Layout, Media,
     Mutation, PageEntry, PageId, Permission, Place, RowId, SourceId, SourceList, SourceTabId,
-    TextMark, View, ViewId, conversation,
+    TextMark, View, ViewId, comment, conversation,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -221,6 +221,7 @@ struct Node {
 
 fn tree(files: &[MarkdownFile]) -> BTreeMap<String, Node> {
     let mut nodes = BTreeMap::new();
+    let mut counts: HashMap<String, usize> = HashMap::new();
     for (index, file) in files.iter().enumerate() {
         let key = key(&file.path);
         let mut parts: Vec<&str> = key.split('/').collect();
@@ -237,12 +238,12 @@ fn tree(files: &[MarkdownFile]) -> BTreeMap<String, Node> {
             });
         }
         let mut free = key.clone();
-        let mut count = 1;
+        let count = counts.entry(key.clone()).or_insert(1);
         while nodes
             .get(&free)
             .is_some_and(|node: &Node| node.file.is_some())
         {
-            count += 1;
+            *count += 1;
             free = format!("{key} {count}");
         }
         let node = nodes.entry(free).or_insert_with(|| Node {
@@ -461,7 +462,7 @@ impl<S: Store> Workspace<S> {
                     self.write_lines(page, &mut after, &mut lines, &mut import.written)?;
                     continue;
                 }
-                Item::Code { language, text } => {
+                Item::Code { language, text, .. } => {
                     self.write_lines(page, &mut after, &mut lines, &mut import.written)?;
                     let (block, view) =
                         self.text_block(page, after.as_ref(), Some(&language), &text)?;
@@ -503,7 +504,7 @@ impl<S: Store> Workspace<S> {
         self.write_lines(page, &mut after, &mut lines, &mut import.written)
     }
 
-    fn write_lines(
+    pub(crate) fn write_lines(
         &mut self,
         page: &PageId,
         after: &mut Option<ViewId>,
@@ -715,15 +716,19 @@ impl<S: Store> Workspace<S> {
         let mut fields = None;
         for (id, title, path) in &paths {
             let left_out = &mut export.left_out;
-            let items = self.visiting(Document::Page(id.clone()), |w| {
+            let mut items = self.visiting(Document::Page(id.clone()), |w| {
                 let mut items = w.row_items(id, by, &mut fields)?;
                 items.extend(w.page_items(id, by, left_out)?);
                 Ok::<_, Error>(items)
             })?;
+            if matches!(by, Permission::Owner) {
+                items.extend(comment::items(&self.comments(id)?));
+            }
             for target in linked_pages(&items) {
                 if !exported.contains_key(target)
                     && !places.contains_key(target)
-                    && let Some(title) = self.readable_row_title(target, by)?
+                    && let Some(page) = PageId::parse(target)
+                    && let Some(title) = self.readable_row_title(&page, by)?
                 {
                     places.insert(target.to_owned(), file_name(&title));
                 }
@@ -748,17 +753,18 @@ impl<S: Store> Workspace<S> {
         Ok(export)
     }
 
-    fn readable_row_title(&mut self, page: &str, by: &Permission) -> Result<Option<String>, Error> {
-        let Some(page) = PageId::parse(page) else {
-            return Ok(None);
-        };
-        let Some(table) = self.live_row_page(&page)? else {
+    pub(crate) fn readable_row_title(
+        &mut self,
+        page: &PageId,
+        by: &Permission,
+    ) -> Result<Option<String>, Error> {
+        let Some(table) = self.live_row_page(page)? else {
             return Ok(None);
         };
         if !self.permission_allows(by, &Scope::Table(table))?.read {
             return Ok(None);
         }
-        self.row_page_title(&page)
+        self.row_page_title(page)
     }
 
     fn shown_tables(
@@ -891,6 +897,7 @@ impl<S: Store> Workspace<S> {
                     items.push(Item::Code {
                         language: code.language,
                         text: code.text,
+                        closed: true,
                     });
                 }
             }
@@ -979,11 +986,12 @@ impl<S: Store> Workspace<S> {
             sorts: Vec::new(),
             filters: Vec::new(),
             unit: crate::GroupUnit::default(),
-            within: None,
+            within: Vec::new(),
             start: 0,
             limit: usize::MAX,
             search: None,
             totals: Vec::new(),
+            empty_groups: None,
         };
         let read = self.planned_rows(&plan, page, &all)?;
         let mut rows = vec![
@@ -1023,15 +1031,17 @@ impl<S: Store> Workspace<S> {
             sorts: Vec::new(),
             filters: Vec::new(),
             unit: crate::GroupUnit::default(),
-            within: None,
+            within: Vec::new(),
             start: 0,
             limit: usize::MAX,
             search: None,
             totals: Vec::new(),
+            empty_groups: None,
         };
         let mut at = HashMap::new();
         let mut rows = Vec::new();
-        for row in self.rows(table, &query)?.rows {
+        let read = self.rows_for(by, table, &query)?.rows;
+        for row in read {
             at.insert(row.id.clone(), rows.len());
             rows.push(
                 fields

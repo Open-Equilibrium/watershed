@@ -1,9 +1,16 @@
 use std::process::Command;
 
+use liquid_core::HeldLink;
 use meta_harness_core::remote;
 
+use super::replica::LiquidWorkspace;
 use super::session::{AgentHost, run};
 use crate::keys::{DeviceTokens, Tokens, random_hex};
+use crate::linked::Linked;
+use crate::message::message;
+use crate::mirror::Mirror;
+use crate::state::LINKS;
+use crate::wire::Wire;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgePairing {
@@ -15,6 +22,35 @@ pub struct BridgePairing {
 pub enum BridgeReach {
     Connected,
     Offline,
+    HostOlder,
+    HostNewer,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BridgeHostAccess {
+    Ready,
+    NoLiq,
+    Refused,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeLinkedHost {
+    pub id: String,
+    pub name: String,
+    pub address: String,
+    pub linked: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeKnownHosts {
+    pub this_computer: Option<String>,
+    pub linked: Vec<BridgeLinkedHost>,
+}
+
+pub(crate) struct Reported<'a> {
+    pub(crate) id: &'a str,
+    pub(crate) name: &'a str,
+    pub(crate) liq: Option<&'a str>,
 }
 
 pub fn pair_agent_host(address: String, code: String) -> Result<BridgePairing, String> {
@@ -72,7 +108,11 @@ fn reach(connected: Result<(), String>) -> Result<BridgeReach, String> {
     match connected {
         Ok(()) => Ok(BridgeReach::Connected),
         Err(error) if remote::connection_lost(&error) => Ok(BridgeReach::Offline),
-        Err(error) => Err(error),
+        Err(error) => match remote::older_side(&error) {
+            Some(remote::OlderSide::Host) => Ok(BridgeReach::HostOlder),
+            Some(remote::OlderSide::Client) => Ok(BridgeReach::HostNewer),
+            None => Err(error),
+        },
     }
 }
 
@@ -132,10 +172,109 @@ impl AgentHost {
 
     pub fn environment_id(&self) -> Result<String, String> {
         let id = run(self.host.environment_id())?;
-        if self.local {
+        if self.linked.is_none() {
             crate::threads::set_host(id.clone());
         }
         Ok(id)
+    }
+
+    #[flutter_rust_bridge::frb(sync)]
+    pub fn pairing(&self) -> Option<String> {
+        self.linked
+            .as_ref()
+            .map(|linked| linked.link.held.link.clone())
+    }
+}
+
+fn holds(tokens: &dyn Tokens, held: &HeldLink) -> Result<bool, String> {
+    let token = tokens.read(&held.address)?;
+    Ok(token.is_some_and(|token| liquid_core::link_of(&token) == held.link))
+}
+
+impl LiquidWorkspace {
+    pub fn answer_host(&self, host: &AgentHost, name: String) -> Result<BridgeHostAccess, String> {
+        self.answer_host_with(&DeviceTokens {}, host, &name)
+    }
+
+    pub(crate) fn answer_host_with(
+        &self,
+        tokens: &dyn Tokens,
+        host: &AgentHost,
+        name: &str,
+    ) -> Result<BridgeHostAccess, String> {
+        let Some(linked) = &host.linked else {
+            return Ok(BridgeHostAccess::Ready);
+        };
+        linked.stop();
+        self.unlink_forgotten_hosts_with(tokens)?;
+        let id = host.environment_id()?;
+        let liq = run(host.host.status())?.liq;
+        let reported = Reported {
+            id: &id,
+            name,
+            liq: liq.as_deref(),
+        };
+        self.answer_link(tokens, linked, &reported, host.host.clone())
+    }
+
+    pub(crate) fn answer_link(
+        &self,
+        tokens: &dyn Tokens,
+        linked: &Linked,
+        reported: &Reported<'_>,
+        wire: impl Wire,
+    ) -> Result<BridgeHostAccess, String> {
+        let held = &linked.link.held;
+        let mut inner = self.writable().map_err(message)?;
+        inner.know_this_computer().map_err(message)?;
+        if !holds(tokens, held)? {
+            return Err(format!(
+                "This device is no longer paired with {}.",
+                held.address
+            ));
+        }
+        let Reported { id, name, liq } = *reported;
+        let liq = liq.filter(|liq| liquid_core::callable(liq));
+        let known = inner.workspace.link_host(id, held, name, liq);
+        inner.notify(&LINKS);
+        if !known.map_err(message)? {
+            linked.stop();
+            return Ok(BridgeHostAccess::Refused);
+        }
+        linked.answer(wire, self.door(), &mut inner);
+        Ok(match liq {
+            Some(_) => BridgeHostAccess::Ready,
+            None => BridgeHostAccess::NoLiq,
+        })
+    }
+
+    pub fn unlink_forgotten_hosts(&self) -> Result<(), String> {
+        self.unlink_forgotten_hosts_with(&DeviceTokens {})
+    }
+
+    pub(crate) fn unlink_forgotten_hosts_with(&self, tokens: &dyn Tokens) -> Result<(), String> {
+        for held in self.ask(|workspace| workspace.held_links())? {
+            if holds(tokens, &held)? {
+                continue;
+            }
+            let mut inner = self.writable().map_err(message)?;
+            let unlinked = inner.workspace.unlink_host(&held.link);
+            inner.notify(&LINKS);
+            let answered = inner.answer_held();
+            unlinked.and(answered).map_err(message)?;
+        }
+        Ok(())
+    }
+
+    pub fn known_hosts(&self) -> Result<BridgeKnownHosts, String> {
+        let mut inner = self.state()?;
+        if !self.read_only {
+            inner.know_this_computer().map_err(message)?;
+        }
+        Ok(BridgeKnownHosts {
+            this_computer: inner.workspace.this_computer().map_err(message)?,
+            linked: inner.workspace.linked_hosts().map_err(message)?.mirror(),
+        })
     }
 }
 

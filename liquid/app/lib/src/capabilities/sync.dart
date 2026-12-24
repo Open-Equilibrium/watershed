@@ -14,6 +14,7 @@ import '../rust/api/thread_tools.dart';
 import 'check.dart';
 import 'set_changes.dart';
 import 'sync_report.dart';
+import '../text.dart';
 
 export 'sync_report.dart';
 
@@ -763,7 +764,7 @@ class CapabilitiesSync({
     _takenWhole(host, created, theirs);
     notice?.call(
       [
-        'Took over ${takenText(config, sets, left)} from $name.',
+        'Took over ${takenText(config, sets, left)} from “$name”.',
         ...leftText(left, name),
       ].join(' '),
     );
@@ -919,7 +920,7 @@ class CapabilitiesSync({
     ];
     notice?.call(
       [
-        'Took over $name from ${nameOf(address)}.',
+        'Took over “$name” from “${nameOf(address)}”.',
         if (waiting.isNotEmpty)
           '${listed(waiting)} ${waiting.length == 1 ? 'gets' : 'get'} it when ${waiting.length == 1 ? 'it is' : 'they are'} back.',
       ].join(' '),
@@ -1285,7 +1286,7 @@ class CapabilitiesSync({
     ];
     notice?.call(
       [
-        'Took over ${takenText(config, sets, left)} from $name.',
+        'Took over ${takenText(config, sets, left)} from “$name”.',
         ...leftText(left, name),
         if (same.isNotEmpty)
           '${listed(same)} ${same.length == 1 ? 'has' : 'have'} the same${later.isEmpty ? '.' : ';'}',

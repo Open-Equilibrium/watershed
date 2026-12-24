@@ -7,7 +7,6 @@ use crate::database::{self, Database};
 use crate::database_query;
 use crate::joined::{self, Joined, table_column};
 use crate::model::{self, PAGE, TABLE, VIEWS};
-use crate::order::Order;
 use crate::store::Store;
 use crate::workspace::Written;
 use crate::workspace_table::table_changed;
@@ -29,7 +28,7 @@ impl<S: Store> Workspace<S> {
                 .joined_plan(&Permission::Owner, page, view)?
                 .database
                 .clone()),
-            None => database::live(self.table_doc(table)?, table),
+            None => Ok(Database::clone(&*self.tab_database(table)?)),
         }
     }
 
@@ -507,7 +506,7 @@ impl<S: Store> Workspace<S> {
             let doc = self.table_doc(table)?;
             let field = database::add_field(doc, table, Place::Last, name, kind)?;
             if several {
-                database::hold_several(doc, table, &field)?;
+                database::hold_several(doc, table, &field, true)?;
             }
             written.absorb(table_changed(table, None));
             made.push((table.clone(), field));
@@ -545,11 +544,12 @@ impl<S: Store> Workspace<S> {
             sorts: Vec::new(),
             filters: Vec::new(),
             unit: crate::GroupUnit::default(),
-            within: None,
+            within: Vec::new(),
             start: 0,
             limit: 0,
             search: None,
             totals: Vec::new(),
+            empty_groups: None,
         };
         let plan = self.joined_plan(&Permission::Owner, page, view)?;
         let count = self.planned_rows(&plan, page, &every)?.count;
@@ -639,7 +639,7 @@ impl<S: Store> Workspace<S> {
         view: &ViewId,
         (block, row): (&BlockId, &RowId),
         place: &Place<ViewRow>,
-        group: Option<(&(FieldId, Cell), Option<&Cell>)>,
+        drags: Vec<(&FieldId, Option<&Cell>, &Cell)>,
     ) -> Result<Written, Error> {
         let moved = ViewRow {
             table: block.clone(),
@@ -647,8 +647,8 @@ impl<S: Store> Workspace<S> {
         };
         self.sort_of(&moved)?;
         let mut written = Written::views(page);
-        if let Some(((field, value), from)) = group {
-            written.absorb(self.write_drag(block, row, field, from, value)?);
+        for (field, from, to) in drags {
+            written.absorb(self.write_drag(block, row, field, from, to)?);
         }
         let after = match place {
             Place::First => None,
@@ -660,50 +660,6 @@ impl<S: Store> Workspace<S> {
         }
         Ok(written)
     }
-
-    pub(crate) fn register_joined(
-        &mut self,
-        page: &PageId,
-        before: &[(ViewId, BlockId)],
-    ) -> Result<Vec<Document>, Error> {
-        let shown = Order::read(self.page_doc(page)?);
-        let now = heads(&shown);
-        let mut touched = Vec::new();
-        for (view, head) in before {
-            let kept = shown.view(view).is_some_and(|shown| shown.block == *head);
-            if kept || self.table_name(head)?.is_none() {
-                continue;
-            }
-            let doc = self.table_doc(head)?;
-            if let Some(entry) = model::live(doc, VIEWS, view.as_str()) {
-                model::mark_deleted(doc, &entry)?;
-                touched.push(Document::Table(head.clone()));
-            }
-        }
-        for (view, head) in now {
-            if self.table_name(&head)?.is_none() {
-                continue;
-            }
-            let doc = self.table_doc(&head)?;
-            if model::live(doc, VIEWS, view.as_str()).is_none() {
-                model::insert(doc, VIEWS, view.as_str(), &[(PAGE, page.as_str())])?;
-                touched.push(Document::Table(head));
-            }
-        }
-        Ok(touched)
-    }
-
-    pub(crate) fn joined_heads(&mut self, page: &PageId) -> Result<Vec<(ViewId, BlockId)>, Error> {
-        Ok(heads(&Order::read(self.page_doc(page)?)))
-    }
-}
-
-fn heads(order: &Order) -> Vec<(ViewId, BlockId)> {
-    order
-        .placed_views()
-        .filter(|view| view.joined.is_some())
-        .map(|view| (view.id.clone(), view.block.clone()))
-        .collect()
 }
 
 fn beginning(table: &BlockId, database: &Database) -> Joined {
@@ -765,13 +721,51 @@ fn owned(setup: &TabSetup, table: &BlockId, columns: &[JoinedColumn]) -> TabSetu
         given => given.clone(),
     };
     let group = setup.group.as_ref().and_then(field);
+    let sub_group = setup.sub_group.as_ref().and_then(field);
     TabSetup {
         folded: if group.is_some() {
             setup.folded.iter().filter_map(cell).collect()
         } else {
             Vec::new()
         },
+        empty_groups: setup
+            .empty_groups
+            .iter()
+            .filter_map(|chosen| {
+                Some(crate::EmptyGroups {
+                    field: field(&chosen.field)?,
+                    shown: chosen.shown,
+                })
+            })
+            .collect(),
         group,
+        sub_folded: if sub_group.is_some() {
+            setup.sub_folded.iter().filter_map(cell).collect()
+        } else {
+            Vec::new()
+        },
+        sub_group,
+        limits: setup
+            .limits
+            .iter()
+            .filter_map(|limit| {
+                Some(crate::GroupLimit {
+                    field: field(&limit.field)?,
+                    value: cell(&limit.value)?,
+                    rows: limit.rows,
+                })
+            })
+            .collect(),
+        hidden: setup
+            .hidden
+            .iter()
+            .filter_map(|group| {
+                Some(crate::HiddenGroup {
+                    field: field(&group.field)?,
+                    value: cell(&group.value)?,
+                })
+            })
+            .collect(),
         date: setup.date.as_ref().and_then(field),
         cards: setup
             .cards

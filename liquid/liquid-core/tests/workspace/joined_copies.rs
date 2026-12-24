@@ -1,6 +1,6 @@
 use liquid_core::{
-    BlockId, BlockKind, Cell, Copied, CopiedPart, Created, Error, FieldKind, Found, Mutation,
-    PageId, Permission, Place, View,
+    BlockId, BlockKind, Cell, Copied, CopiedPart, Created, Document, Error, FieldKind, Found,
+    GroupLimit, HiddenGroup, Mutation, PageId, Permission, Place, View,
 };
 
 use super::joined::Desk;
@@ -132,6 +132,15 @@ impl Desk {
 fn a_view_over_several_tables_keeps_its_setup_over_their_copies() {
     let mut desk = Desk::new();
     desk.set_up();
+    let view = only_view(&mut desk.w, &desk.page);
+    let empty = Mutation::SetTabEmptyGroups {
+        page: desk.page.clone(),
+        view: view.id,
+        tab: view.tabs[0].id.clone(),
+        field: desk.column("State").field.id,
+        shown: false,
+    };
+    apply(&mut desk.w, empty).unwrap();
     let (told, order) = (desk.told(), desk.names(&all()));
     assert_eq!(order[0], "Refund");
     let first = [desk.tickets.id.clone(), desk.requests.id.clone()];
@@ -142,6 +151,9 @@ fn a_view_over_several_tables_keeps_its_setup_over_their_copies() {
         (desk.told(), desk.names(&all())),
         (told.clone(), order.clone())
     );
+    let state = desk.column("State").field.id;
+    let tab = only_view(&mut desk.w, &template).tabs[0].setup.clone();
+    assert_eq!(tab.shows_empty_groups(&state), Some(false));
     let page = from(&mut desk.w, &template);
     let third = desk.look_at(&page);
     assert_eq!((desk.told(), desk.names(&all())), (told, order));
@@ -154,6 +166,101 @@ fn a_view_over_several_tables_keeps_its_setup_over_their_copies() {
     };
     apply(&mut desk.w, gone).unwrap();
     assert_eq!(only_view(&mut desk.w, &page).tables(), [third[0].clone()]);
+}
+
+#[test]
+fn rows_two_devices_place_at_once_take_another_between_them_and_copies_keep_that() {
+    for _ in 0..4 {
+        let mut desk = Desk::new();
+        let (tickets, requests) = (desk.tickets.id.clone(), desk.requests.id.clone());
+        let [login, dark, someday] = [0, 1, 2].map(|row| at(&tickets, &desk.tickets.rows[row]));
+        let refund = at(&requests, &desk.requests.rows[1]);
+        let store = desk.w.replace_store(Default::default());
+        desk.w.replace_store(store.clone());
+        let mut laptop = Workspace::open(store).unwrap();
+        move_row(&mut desk, refund, Place::After(login.clone()));
+        std::mem::swap(&mut desk.w, &mut laptop);
+        move_row(&mut desk, someday, Place::After(login));
+        let page = Document::Page(desk.page.clone());
+        receive(&mut laptop, &mut desk.w, &page);
+        receive(&mut desk.w, &mut laptop, &page);
+        let order = desk.names(&all());
+        std::mem::swap(&mut desk.w, &mut laptop);
+        assert_eq!(desk.names(&all()), order);
+
+        let first = match order[1].as_str() {
+            "Refund" => at(&requests, &desk.requests.rows[1]),
+            _ => at(&tickets, &desk.tickets.rows[2]),
+        };
+        move_row(&mut desk, dark, Place::After(first));
+        let shown = [
+            "Login fails",
+            &order[1],
+            "Dark mode",
+            &order[2],
+            "Printer jams",
+        ];
+        assert_eq!(desk.names(&all()), shown);
+        let page = desk.page.clone();
+        let copy = save(&mut desk.w, &page, &[(&tickets, true), (&requests, true)]);
+        desk.look_at(&copy);
+        assert_eq!(desk.names(&all()), shown);
+    }
+}
+
+#[test]
+fn a_limited_and_hidden_group_by_table_follows_the_copy_of_the_table() {
+    let mut desk = Desk::new();
+    let requests = |desk: &mut Desk| {
+        let column = desk.column("Table").field;
+        let mut values = column.options.into_iter();
+        let value = values.find(|value| value.name == "Requests").unwrap();
+        (column.id, Cell::Select(value.id))
+    };
+    let (column, before) = requests(&mut desk);
+    let tab = desk.w.view(&desk.page, &desk.view).unwrap().unwrap().tabs[0].clone();
+    let limit = Mutation::SetTabLimit {
+        page: desk.page.clone(),
+        view: desk.view.clone(),
+        tab: tab.id.clone(),
+        field: column.clone(),
+        value: before.clone(),
+        rows: Some(3),
+    };
+    apply(&mut desk.w, limit).unwrap();
+    let hide = Mutation::SetTabHidden {
+        page: desk.page.clone(),
+        view: desk.view.clone(),
+        tab: tab.id,
+        field: column.clone(),
+        value: before.clone(),
+        hidden: true,
+    };
+    apply(&mut desk.w, hide).unwrap();
+    let (page, tables) = (
+        desk.page.clone(),
+        [desk.tickets.id.clone(), desk.requests.id.clone()],
+    );
+    let template = save(
+        &mut desk.w,
+        &page,
+        &[(&tables[0], true), (&tables[1], true)],
+    );
+    let copies = desk.look_at(&template);
+    assert_ne!(copies[1], tables[1]);
+    let (_, value) = requests(&mut desk);
+    assert_ne!(value, before);
+    let tab = only_view(&mut desk.w, &template).tabs[0].setup.clone();
+    let hidden = HiddenGroup {
+        field: column.clone(),
+        value: value.clone(),
+    };
+    let limit = GroupLimit {
+        field: column,
+        value,
+        rows: 3,
+    };
+    assert_eq!((tab.limits, tab.hidden), (vec![limit], vec![hidden]));
 }
 
 #[test]

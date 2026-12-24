@@ -1,17 +1,19 @@
 use std::ops::Range;
 
 use liquid_core::{
-    ActionId, Actor, BlockId, Entry, EntryQuery, ObjectChange, Origin, Pending, Permission,
+    ActionId, Actor, BlockId, Entry, EntryQuery, Left, ObjectChange, Origin, Pending, Permission,
     ProposedChanges, ReviewMarks, ReviewState, Role, RoleId, RowVersion, SkippedStep, Version,
     VersionMarks,
 };
+use meta_harness_core::visible_name;
 
 use super::{Mirror, mirrors};
 use crate::api::files::BridgeTextSpan;
 use crate::api::history::{
-    BridgeActor, BridgeActorKind, BridgeEntry, BridgeEntryQuery, BridgeObjectChange, BridgeOrigin,
-    BridgePending, BridgeProposedChanges, BridgeReviewMark, BridgeReviewMarkKind,
-    BridgeReviewMarks, BridgeRowVersion, BridgeSkippedStep, BridgeVersion, BridgeVersionMarks,
+    BridgeActor, BridgeActorHost, BridgeActorKind, BridgeEntry, BridgeEntryQuery, BridgeLeft,
+    BridgeObjectChange, BridgeOrigin, BridgePending, BridgeProposedChanges, BridgeReviewMark,
+    BridgeReviewMarkKind, BridgeReviewMarks, BridgeRowVersion, BridgeSkippedStep, BridgeVersion,
+    BridgeVersionMarks,
 };
 use crate::api::workspace::BridgeResource;
 use crate::given::given;
@@ -78,8 +80,24 @@ fn mark(kind: BridgeReviewMarkKind, action: ActionId, block: BlockId) -> BridgeR
     }
 }
 
+impl Mirror<BridgeLeft> for Left {
+    fn mirror(self) -> BridgeLeft {
+        let count = |count| u32::try_from(count).unwrap_or(u32::MAX);
+        BridgeLeft {
+            cells: count(self.cells),
+            texts: count(self.texts),
+            blocks: count(self.blocks),
+            hidden: count(self.hidden),
+            views: count(self.views),
+            app_views: count(self.app_views),
+            purged: count(self.purged),
+        }
+    }
+}
+
 impl Mirror<BridgeActor> for Actor {
     fn mirror(self) -> BridgeActor {
+        let mut on = None;
         let (kind, id, person) = match self {
             Self::Person(person) => (BridgeActorKind::Person, person.mirror(), None),
             Self::Automation(automation) => {
@@ -88,15 +106,28 @@ impl Mirror<BridgeActor> for Actor {
             Self::Agent {
                 profile,
                 for_person,
+                host,
+                host_name,
                 ..
-            } => (
-                BridgeActorKind::Agent,
-                profile.mirror(),
-                Some(for_person.mirror()),
-            ),
+            } => {
+                on = (!host.is_empty()).then(|| BridgeActorHost {
+                    id: host,
+                    name: visible_name(&host_name),
+                });
+                (
+                    BridgeActorKind::Agent,
+                    profile.mirror(),
+                    Some(for_person.mirror()),
+                )
+            }
             Self::App { caller, .. } => return caller.mirror(),
         };
-        BridgeActor { kind, id, person }
+        BridgeActor {
+            kind,
+            id,
+            person,
+            host: on,
+        }
     }
 }
 

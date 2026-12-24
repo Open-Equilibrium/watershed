@@ -8,7 +8,8 @@ import '../theme/tokens.g.dart';
 import 'cell_values.dart';
 import 'lookup.dart';
 import 'table_cells.dart';
-import 'table_tabs.dart';
+import 'table_tabs.dart' show copiedTab;
+import 'table_view_parts.dart' show touchFirst;
 
 final _iso = DateFormat('yyyy-MM-dd');
 
@@ -21,18 +22,19 @@ const groupable = {
   BridgeFieldKind.number,
   BridgeFieldKind.date,
   BridgeFieldKind.formula,
+  BridgeFieldKind.link,
 };
 
 List<BridgeField> cardFieldsOf(
   BridgeTab tab,
   List<BridgeField> fields,
-  String? exclude,
+  Set<String> exclude,
 ) {
   final chosen = tab.cards;
   if (chosen == null) {
     return [
       for (final field in fields.besideTitle)
-        if (field.id != exclude) field,
+        if (!exclude.contains(field.id)) field,
     ];
   }
   return [for (final id in chosen) ?fields.byId(id)];
@@ -81,9 +83,10 @@ List<BridgeCell> filledBy(BridgeFilter filter) => switch (filter) {
   _ => const [],
 };
 
-bool standsIn(BridgeCell? held, BridgeCell group) => held?.kind == .options
-    ? held!.options.contains(group.text)
-    : sameGroup(held ?? emptyValue, group);
+bool standsIn(BridgeCell? held, BridgeCell group) => switch (held?.kind) {
+  .options || .links => heldValues(group).any(heldValues(held).contains),
+  _ => sameGroup(held ?? emptyValue, group),
+};
 
 String spreadText(NumberFormat numbers, List<BridgeGroup> groups) {
   var (rows, spread) = (0, 0);
@@ -95,99 +98,262 @@ String spreadText(NumberFormat numbers, List<BridgeGroup> groups) {
       '${spread == 0 ? '' : ', ${numbers.format(spread)} in several columns'}';
 }
 
-bool folds(BridgeTab tab, BridgeCell value) =>
-    tab.folded.any((folded) => sameGroup(folded, value));
+bool folds(List<BridgeCell> folded, BridgeCell value) =>
+    folded.any((known) => sameGroup(known, value));
 
-List<BridgeCell> foldedToggled(BridgeTab tab, BridgeCell value) =>
-    folds(tab, value)
+List<BridgeCell> foldedToggled(List<BridgeCell> folded, BridgeCell value) =>
+    folds(folded, value)
     ? [
-        for (final folded in tab.folded)
-          if (!sameGroup(folded, value)) folded,
+        for (final known in folded)
+          if (!sameGroup(known, value)) known,
       ]
-    : [...tab.folded, value];
+    : [...folded, unnamed(value)];
+
+bool? _emptyGroups(BridgeTab tab, BridgeField field) => tab.emptyGroups
+    .where((chosen) => chosen.field == field.id)
+    .firstOrNull
+    ?.shown;
+
+bool showsEmptyGroups(BridgeTab tab, BridgeField field) =>
+    _emptyGroups(tab, field) ?? field.kind != .link;
+
+bool? emptyGroupsUnder(String? search, BridgeTab tab, BridgeField field) {
+  final chosen = _emptyGroups(tab, field);
+  return search != null && chosen == true ? null : chosen;
+}
+
+BridgeTab showingEmptyGroups(BridgeTab tab, String field, bool shown) =>
+    copiedTab(
+      tab,
+      emptyGroups: [
+        for (final chosen in tab.emptyGroups)
+          if (chosen.field != field) chosen,
+        BridgeEmptyGroups(field: field, shown: shown),
+      ],
+    );
+
+bool hidesGroup(BridgeTab tab, BridgeField field, BridgeCell value) =>
+    tab.hidden.any(
+      (group) => group.field == field.id && sameGroup(group.value, value),
+    ) ||
+    tab.layout == .board && folds(tab.folded, value);
+
+BridgeTab hidingGroup(
+  BridgeTab tab,
+  String field,
+  BridgeCell value, {
+  required bool hidden,
+}) => copiedTab(
+  tab,
+  hidden: [
+    for (final group in tab.hidden)
+      if (group.field != field || !sameGroup(group.value, value)) group,
+    if (hidden) BridgeHiddenGroup(field: field, value: unnamed(value)),
+  ],
+  folded: !hidden && folds(tab.folded, value)
+      ? foldedToggled(tab.folded, value)
+      : null,
+);
+
+List<BridgeGroup> withTotals(
+  List<BridgeGroup> groups,
+  List<BridgeGroup> whole,
+) {
+  final totals = {
+    for (final group in whole) groupKey(group.value): group.totals,
+  };
+  return [
+    for (final group in groups)
+      BridgeGroup(
+        value: group.value,
+        count: group.count,
+        again: group.again,
+        spread: group.spread,
+        rows: group.rows,
+        totals: totals[groupKey(group.value)] ?? const [],
+      ),
+  ];
+}
+
+int? limitOf(BridgeTab tab, String field, BridgeCell value) => tab.limits
+    .where((limit) => limit.field == field && sameGroup(limit.value, value))
+    .firstOrNull
+    ?.rows;
+
+List<BridgeGroupLimit> limitedTo(
+  BridgeTab tab,
+  String field,
+  BridgeCell value,
+  int? rows,
+) => [
+  for (final limit in tab.limits)
+    if (limit.field != field || !sameGroup(limit.value, value)) limit,
+  if (rows != null)
+    BridgeGroupLimit(field: field, value: unnamed(value), rows: rows),
+];
+
+typedef _Segment = ({
+  int group,
+  int? sub,
+  int line,
+  int row,
+  int count,
+  int held,
+  bool subtotal,
+});
+
+typedef GroupPlace = ({BridgeGroup group, BridgeSubGroup? sub, int count});
 
 class GroupLines(
   final List<BridgeGroup> groups,
   bool Function(BridgeCell value) folded, {
   final bool subtotals = false,
+  final List<BridgeSubGroup> subs = const [],
+  bool Function(BridgeCell value)? subFolded,
+  bool Function(BridgeCell value)? hides,
 }) {
   this {
-    var row = 0;
-    var line = 0;
+    final split = [for (final _ in groups) <(int sub, int count)>[]];
+    for (final (index, sub) in subs.indexed) {
+      for (final cell in sub.cells) {
+        split[cell.at].add((index, cell.count));
+      }
+    }
     for (final (index, group) in groups.indexed) {
+      total += group.count - group.again;
+      if (hides?.call(group.value) ?? false) {
+        hidden.add(group);
+        continue;
+      }
       final shut = folded(group.value);
-      final count = shut ? 0 : group.count;
-      final subtotal = subtotals && count > 0;
-      _segments.add((
-        group: index,
-        line: line,
-        row: row,
-        count: count,
-        subtotal: subtotal,
-      ));
-      line += 1 + count + (subtotal ? 1 : 0);
-      row += count;
-      _total += group.count - group.again;
+      final nested = split[index];
+      final count = shut || nested.isNotEmpty ? 0 : group.count;
+      _add(index, null, count, group.count, subtotal: subtotals && count > 0);
+      if (!shut) {
+        for (final (at, (sub, count)) in nested.indexed) {
+          _add(
+            index,
+            sub,
+            subFolded!(subs[sub].group.value) ? 0 : count,
+            count,
+            subtotal: subtotals && at == nested.length - 1,
+          );
+        }
+      }
     }
-    lineCount = line;
-    rowCount = row;
   }
 
-  final _segments =
-      <({int group, int line, int row, int count, bool subtotal})>[];
-  late final int lineCount;
-  late final int rowCount;
-  int _total = 0;
-
-  int get total => _total;
-
-  ({int? group, int? row, int? subtotal}) at(int line) {
-    for (final segment in _segments.reversed) {
-      if (line < segment.line) continue;
-      final offset = line - segment.line - 1;
-      if (line == segment.line) {
-        return (group: segment.group, row: null, subtotal: null);
-      }
-      if (segment.subtotal && offset == segment.count) {
-        return (group: null, row: null, subtotal: segment.group);
-      }
-      return (group: null, row: segment.row + offset, subtotal: null);
-    }
-    return (group: null, row: null, subtotal: null);
+  void _add(
+    int group,
+    int? sub,
+    int count,
+    int held, {
+    required bool subtotal,
+  }) {
+    _segments.add((
+      group: group,
+      sub: sub,
+      line: lineCount,
+      row: rowCount,
+      count: count,
+      held: held,
+      subtotal: subtotal,
+    ));
+    lineCount += 1 + count + (subtotal ? 1 : 0);
+    rowCount += count;
   }
 
-  BridgeGroup? groupOf(int row) {
-    for (final segment in _segments) {
-      if (row >= segment.row && row < segment.row + segment.count) {
-        return groups[segment.group];
-      }
+  final hidden = <BridgeGroup>[];
+  final _segments = <_Segment>[];
+  int lineCount = 0;
+  int rowCount = 0;
+  int total = 0;
+
+  int _last(bool Function(_Segment segment) starts) {
+    var (low, high) = (0, _segments.length);
+    while (low < high) {
+      final middle = (low + high) ~/ 2;
+      starts(_segments[middle]) ? low = middle + 1 : high = middle;
     }
-    return null;
+    return low - 1;
+  }
+
+  GroupPlace _place(_Segment segment) => (
+    group: groups[segment.group],
+    sub: segment.sub == null ? null : subs[segment.sub!],
+    count: segment.held,
+  );
+
+  ({GroupPlace? head, int? row, int? subtotal}) at(int line) {
+    final at = _last((segment) => segment.line <= line);
+    if (at < 0) return (head: null, row: null, subtotal: null);
+    final segment = _segments[at];
+    if (line == segment.line) {
+      return (head: _place(segment), row: null, subtotal: null);
+    }
+    final offset = line - segment.line - 1;
+    return segment.subtotal && offset == segment.count
+        ? (head: null, row: null, subtotal: segment.group)
+        : (head: null, row: segment.row + offset, subtotal: null);
+  }
+
+  GroupPlace? groupOf(int row) {
+    final at = _last((segment) => segment.row <= row);
+    if (at < 0 || row >= rowCount) return null;
+    return _place(_segments[at]);
   }
 
   int lineOf(int row) {
-    for (final segment in _segments) {
-      if (row < segment.row + segment.count) {
-        return segment.line + 1 + row - segment.row;
-      }
-    }
-    return lineCount;
+    if (row >= rowCount) return lineCount;
+    final segment = _segments[_last((segment) => segment.row <= row)];
+    return segment.line + 1 + row - segment.row;
   }
 
-  Iterable<({BridgeGroup group, int start, int count})> within(
+  Iterable<({GroupPlace place, int start, int count})> within(
     int start,
     int limit,
   ) sync* {
-    for (final segment in _segments) {
+    final first = _last((segment) => segment.row <= start);
+    for (final segment in _segments.skip(first < 0 ? 0 : first)) {
+      if (segment.row >= start + limit) return;
       final from = start > segment.row ? start - segment.row : 0;
       final end = start + limit - segment.row;
       final to = end < segment.count ? end : segment.count;
       if (to > from) {
-        yield (group: groups[segment.group], start: from, count: to - from);
+        yield (place: _place(segment), start: from, count: to - from);
       }
     }
   }
 }
+
+String _dayName(String text, DateFormat days, BridgeGroupUnit unit) {
+  final day = DateTime.tryParse(text);
+  if (day == null) return text;
+  return switch (unit) {
+    .day => days.format(day),
+    .week => 'Week of ${days.format(day)}',
+    .month => DateFormat.yMMMM(days.locale).format(day),
+  };
+}
+
+String groupName(
+  BridgeField field,
+  BridgeCell value, {
+  required DateFormat days,
+  required NumberFormat numbers,
+  required BridgeGroupUnit unit,
+}) => switch (value.kind) {
+  .empty => 'No ${field.name}',
+  .links => [
+    ?value.links.first.shownId,
+    titled(value.links.first.name),
+  ].join('  '),
+  .checkbox => '${field.name}: ${value.checked ? 'Yes' : 'No'}',
+  .date => _dayName(value.text ?? '', days, unit),
+  .select => titled(field.options.byId(value.text)?.name),
+  .number => numberText(numbers, value.number),
+  _ => value.text ?? '',
+};
 
 class const GroupLabel({
   super.key,
@@ -196,22 +362,20 @@ class const GroupLabel({
   required final DateFormat days,
   required final NumberFormat numbers,
   required final BridgeGroupUnit unit,
+  final FontWeight? weight,
 }) extends StatelessWidget {
-  String _dateLabel(String text) {
-    final day = DateTime.tryParse(text);
-    if (day == null) return text;
-    return switch (unit) {
-      .day => days.format(day),
-      .week => 'Week of ${days.format(day)}',
-      .month => DateFormat.yMMMM(days.locale).format(day),
-    };
-  }
-
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
+    Widget name(Color color) => Text(
+      groupName(field, value, days: days, numbers: numbers, unit: unit),
+      maxLines: 1,
+      overflow: .ellipsis,
+      style: compactStyle(color, weight),
+    );
     return switch (value.kind) {
-      .empty => Text('No ${field.name}', style: compactStyle(ws.textFaint)),
+      .empty => name(ws.textFaint),
+      .links || .date => name(ws.text),
       .checkbox => Row(
         mainAxisSize: .min,
         children: [
@@ -226,7 +390,6 @@ class const GroupLabel({
           Text(field.name, style: compactStyle(ws.textMuted)),
         ],
       ),
-      .date => Text(_dateLabel(value.text ?? ''), style: compactStyle(ws.text)),
       _ => CellView(
         cell: value,
         kind: field.kind,
@@ -246,14 +409,62 @@ class const GroupHeader({
   required final VoidCallback onToggle,
   required final NumberFormat numbers,
   final String? note,
-}) extends StatelessWidget {
+  final bool nested = false,
+  final VoidCallback? onHide,
+}) extends StatefulWidget {
+  @override
+  State<GroupHeader> createState() => _GroupHeaderState();
+}
+
+class _GroupHeaderState() extends State<GroupHeader> {
+  bool _hovered = false;
+  bool _focused = false;
+
+  Widget _hide(VoidCallback onHide) => Semantics(
+    button: true,
+    label: 'Hide group',
+    child: Tooltip(
+      message: 'Hide group',
+      excludeFromSemantics: true,
+      child: InkWell(
+        key: const Key('hide group'),
+        borderRadius: .circular(WsMetrics.radius),
+        onFocusChange: (focused) => setState(() => _focused = focused),
+        onTap: onHide,
+        child: SizedBox.square(
+          dimension: 24,
+          child: Icon(
+            LucideIcons.eyeOff,
+            size: 14,
+            color: _hovered || _focused || touchFirst
+                ? context.ws.textMuted
+                : const Color(0x00000000),
+          ),
+        ),
+      ),
+    ),
+  );
+
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
-    return Container(
-      key: const Key('group header'),
+    final GroupHeader(
+      :label,
+      :count,
+      :folded,
+      :onToggle,
+      :numbers,
+      :note,
+      :nested,
+      :onHide,
+    ) = widget;
+    final line = Container(
+      key: Key(nested ? 'sub-group header' : 'group header'),
       height: WsMetrics.rowTable,
-      padding: const .symmetric(horizontal: WsMetrics.space2),
+      padding: .only(
+        left: nested ? WsMetrics.space6 : WsMetrics.space2,
+        right: WsMetrics.space2,
+      ),
       decoration: ruledBox(ws, ws.card),
       child: Row(
         children: [
@@ -278,7 +489,7 @@ class const GroupHeader({
           Flexible(child: label),
           const SizedBox(width: WsMetrics.space2),
           Text(numbers.format(count), style: compactStyle(ws.textFaint)),
-          if (note case final note?) ...[
+          if (note != null) ...[
             const SizedBox(width: WsMetrics.space3),
             Flexible(
               child: Text(
@@ -289,7 +500,78 @@ class const GroupHeader({
               ),
             ),
           ],
+          if (onHide != null) ...[
+            const SizedBox(width: WsMetrics.space2),
+            _hide(onHide),
+          ],
         ],
+      ),
+    );
+    return onHide == null
+        ? line
+        : MouseRegion(
+            onEnter: (_) => setState(() => _hovered = true),
+            onExit: (_) => setState(() => _hovered = false),
+            child: line,
+          );
+  }
+}
+
+class const HiddenGroup({
+  super.key,
+  required final BridgeField field,
+  required final BridgeGroup group,
+  required final DateFormat days,
+  required final NumberFormat numbers,
+  required final BridgeGroupUnit unit,
+  required final String tooltip,
+  required final VoidCallback onShow,
+  final bool over = false,
+  final String? refused,
+}) extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    final ws = context.ws;
+    return Tooltip(
+      message: tooltip,
+      child: InkWell(
+        borderRadius: .circular(WsMetrics.radius),
+        onTap: onShow,
+        child: Container(
+          height: 28,
+          decoration: over ? roundedBox(ws.accentSubtle) : null,
+          child: Row(
+            mainAxisSize: .min,
+            children: [
+              Icon(LucideIcons.eyeOff, size: 14, color: ws.textFaint),
+              const SizedBox(width: WsMetrics.space2),
+              Flexible(
+                child: GroupLabel(
+                  field: field,
+                  value: group.value,
+                  days: days,
+                  numbers: numbers,
+                  unit: unit,
+                ),
+              ),
+              const SizedBox(width: WsMetrics.space2),
+              if (refused case final refused?)
+                Flexible(
+                  child: Text(
+                    refused,
+                    maxLines: 1,
+                    overflow: .ellipsis,
+                    style: compactStyle(ws.textMuted),
+                  ),
+                )
+              else
+                Text(
+                  numbers.format(group.count),
+                  style: compactStyle(ws.textFaint),
+                ),
+            ],
+          ),
+        ),
       ),
     );
   }

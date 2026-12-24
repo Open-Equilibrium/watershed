@@ -7,6 +7,7 @@ import 'package:intl/intl.dart';
 
 import '../after_build.dart';
 import '../controls.dart';
+import '../entry_switch.dart';
 import 'agent_cell.dart';
 import 'agent_review.dart';
 import '../menu.dart';
@@ -31,6 +32,8 @@ import 'formula_text.dart';
 import 'joined_data.dart';
 import 'joined_dialogs.dart';
 import 'joined_menus.dart';
+import 'move_rows.dart';
+import 'moved_rows.dart' show movedLinks;
 import 'new_row_entry.dart';
 import 'link_cells.dart';
 import 'lookup.dart';
@@ -283,21 +286,31 @@ class _TableBlockState()
 
   void _forgetRow() => _pendingRow = null;
 
+  String? _broughtRow;
+
   void _findPendingRow() {
     final row = _pendingRow;
-    final count = _rows.count;
-    if (row == null || count == null) return;
-    for (var at = 0; at < count; at++) {
-      final shown = _rows.at(at);
-      if (shown == null) return;
-      if (rowKey(shown) == row) {
-        _pendingRow = null;
-        _cells.select(at, 0);
-        _cells.cellsFocus.requestFocus();
-        return;
-      }
+    if (row == null || _rows.count == null) return;
+    if (_rows.indexWhere((shown) => rowKey(shown) == row) case final at?) {
+      _pendingRow = null;
+      _cells.select(at, 0);
+      _cells.cellsFocus.requestFocus();
+    } else if (_broughtRow != row) {
+      _broughtRow = row;
+      unawaited(_bringRow(row));
     }
-    _pendingRow = null;
+  }
+
+  Future<void> _bringRow(String row) async {
+    int? at;
+    try {
+      at = await _rows.find((shown) => rowKey(shown) == row);
+      if (at != null) await _rows.load(at);
+    } on Object catch (error) {
+      _report(error);
+    }
+    if (_broughtRow == row) _broughtRow = null;
+    if (at == null && _pendingRow == row) _pendingRow = null;
   }
 
   void _lookUpRow() {
@@ -399,6 +412,7 @@ class _TableBlockState()
     idAt: (index) async =>
         await _rows.load(index) == null ? null : _rows.keyAt(index),
     insert: _insertRow,
+    move: _moveRow,
     remove: _removeRow,
     open: _openRow,
   )..addListener(_menusChanged);
@@ -464,6 +478,7 @@ class _TableBlockState()
     _cells.days = days;
     final count = _rows.count ?? 0;
     final lineCount = _rows.lines?.lineCount ?? count;
+    final held = _rows.lines?.total ?? count;
     final sorts = _liveSorts;
     final filters = _liveFilters;
     final data = database == null ? null : _data(database, numberFormat, days);
@@ -542,9 +557,17 @@ class _TableBlockState()
                     data: data!,
                     tab: _tab,
                     group: _groupOf(database),
+                    subGroup: _subGroupOf(database),
                     search: _search.isEmpty ? null : _search,
                     revision: _revision,
                     onAddGroup: () => unawaited(_addGroupField()),
+                    onHide: (group, hidden) =>
+                        _setHidden(_groupOf(database)!, group, hidden),
+                    onFold: _toggleSubFold,
+                    onLimit: (group, rows) =>
+                        _setLimit(_groupOf(database)!.id, group, rows),
+                    onTotal: _setTotal,
+                    formula: _totalFormula,
                     inputs: _state.pendingPlacementsDropped,
                     height: _fixedHeight,
                   )
@@ -596,10 +619,10 @@ class _TableBlockState()
                                   data!,
                                   fields,
                                   constraints.maxWidth,
-                                  footer: count > 0 || filters.isNotEmpty,
+                                  footer: held > 0 || filters.isNotEmpty,
                                   counted: _rowCount(
                                     numberFormat,
-                                    _rows.lines?.total ?? count,
+                                    held,
                                     filters,
                                   ),
                                 ),
@@ -607,18 +630,14 @@ class _TableBlockState()
                             if (fields.isEmpty)
                               _NewRow(onTap: () => unawaited(_addRow())),
                             if (fields.isEmpty &&
-                                (count > 0 || filters.isNotEmpty))
+                                (held > 0 || filters.isNotEmpty))
                               Container(
                                 height: _footerHeight,
                                 color: ws.subtle,
                                 padding: const .symmetric(horizontal: 10),
                                 alignment: .centerLeft,
                                 child: Text(
-                                  _rowCount(
-                                    numberFormat,
-                                    _rows.lines?.total ?? count,
-                                    filters,
-                                  ),
+                                  _rowCount(numberFormat, held, filters),
                                   style: compactStyle(ws.textFaint),
                                 ),
                               ),

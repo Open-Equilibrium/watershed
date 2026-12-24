@@ -62,12 +62,21 @@ extension _TableBlockQuery on _TableBlockState {
     ),
   );
 
-  void _setGroup(String? field) =>
-      _edit(.setTabGroup, (now) => copiedTab(now, group: (field,)));
+  void _setGroup(String? field) => _edit(
+    .setTabGroup,
+    (now) => copiedTab(
+      now,
+      group: (field,),
+      subGroup: now.subGroup == field ? (null,) : null,
+    ),
+  );
+
+  void _setSubGroup(String? field) =>
+      _edit(.setTabSubGroup, (now) => copiedTab(now, subGroup: (field,)));
 
   void _setCard(
     List<BridgeField> fields,
-    String? excluded,
+    Set<String> excluded,
     String? field,
     bool on,
   ) => _edit(.setTabCards, (now) {
@@ -85,6 +94,13 @@ extension _TableBlockQuery on _TableBlockState {
   void _setGroupUnit(BridgeGroupUnit unit) => _edit(
     .setTabGroupUnit,
     (now) => unit == groupUnitOf(now) ? now : copiedTab(now, groupUnit: unit),
+  );
+
+  void _setEmptyGroups(String field, bool shown) => _edit(
+    .setTabEmptyGroups,
+    (now) => showingEmptyGroups(now, field, shown),
+    field: field,
+    on: shown,
   );
 
   void _setDate(String? field) =>
@@ -105,6 +121,11 @@ extension _TableBlockQuery on _TableBlockState {
       if (_isField(fieldOf(item))) item,
   ];
 
+  bool _hasEmptyGroups(BridgeField field) => switch (field.kind) {
+    .link || .select || .checkbox => true,
+    _ => false,
+  };
+
   Widget _groupControl(BridgeDatabase database) {
     final calendar = _tab.layout == .calendar;
     final chosen = calendar ? _dateOf(database) : _groupOf(database);
@@ -116,7 +137,7 @@ extension _TableBlockQuery on _TableBlockState {
     return QueryAnchor(
       anchor: (toggle, _) => SetupControl(
         key: Key(calendar ? 'table date' : 'table group'),
-        icon: calendar ? LucideIcons.calendar : LucideIcons.layoutList,
+        icon: calendar ? LucideIcons.calendar : LucideIcons.kanban,
         label: calendar ? 'Date' : 'Group',
         value: chosen?.name,
         onTap: toggle,
@@ -150,16 +171,60 @@ extension _TableBlockQuery on _TableBlockState {
               checked: unit == groupUnitOf(_tab),
             ),
         ],
-        const MenuDivider(),
-        MenuHeading(calendar ? 'Date fields' : 'Fields to group by'),
+        if (!calendar && chosen != null && _hasEmptyGroups(chosen)) ...[
+          const MenuDivider(),
+          MenuRow(
+            key: const Key('show empty groups'),
+            icon: LucideIcons.eye,
+            label: 'Show empty groups',
+            trailing: Semantics(
+              toggled: showsEmptyGroups(_tab, chosen),
+              child: SwitchMark(on: showsEmptyGroups(_tab, chosen)),
+            ),
+            onTap: () =>
+                _setEmptyGroups(chosen.id, !showsEmptyGroups(_tab, chosen)),
+          ),
+        ],
+      ]),
+    );
+  }
+
+  Widget _subGroupControl(BridgeDatabase database, BridgeField group) {
+    final chosen = _subGroupOf(database);
+    return QueryAnchor(
+      anchor: (toggle, _) => SetupControl(
+        key: const Key('table sub-group'),
+        icon: LucideIcons.layoutList,
+        label: 'Sub-group',
+        value: chosen?.name,
+        onTap: toggle,
+      ),
+      menu: (close) => queryMenu([
+        const MenuHeading('Sub-group by'),
+        queryChoice(
+          close,
+          LucideIcons.x,
+          'None',
+          () => _setSubGroup(null),
+          checked: chosen == null,
+        ),
+        for (final field in database.fields)
+          if (field.id != group.id && groupable.contains(field.kind))
+            queryChoice(
+              close,
+              fieldKindIcon(field.kind),
+              field.name,
+              () => _setSubGroup(field.id),
+              checked: field.id == chosen?.id,
+            ),
       ]),
     );
   }
 
   Widget _cardsControl(BridgeDatabase database) {
     final excluded = _tab.layout == .calendar
-        ? _dateOf(database)?.id
-        : _groupOf(database)?.id;
+        ? {?_dateOf(database)?.id}
+        : {?_groupOf(database)?.id, ?_subGroupOf(database)?.id};
     final fields = _data(database, _cells.numbers, _cells.days).cardable;
     final shown = cardFieldsOf(_tab, fields, excluded);
     return QueryAnchor(
@@ -198,6 +263,9 @@ extension _TableBlockQuery on _TableBlockState {
       return '${field.name}, ${sortDirection(field, sort).toLowerCase()}';
     }
 
+    Widget room(bool set, Widget control) =>
+        Flexible(flex: set ? 2 : 1, child: control);
+
     final filterable = [
       for (final field in database.fields)
         if (field.kind != .button && field.kind != .agent) field,
@@ -211,11 +279,23 @@ extension _TableBlockQuery on _TableBlockState {
             Expanded(
               child: Row(
                 children: [
-                  Flexible(child: _groupControl(database)),
+                  room(
+                    _tab.layout == .calendar || _groupOf(database) != null,
+                    _groupControl(database),
+                  ),
+                  if (_tab.layout != .calendar)
+                    if (_groupOf(database) case final group?) ...[
+                      const SizedBox(width: WsMetrics.space2),
+                      room(
+                        _subGroupOf(database) != null,
+                        _subGroupControl(database, group),
+                      ),
+                    ],
                   const SizedBox(width: WsMetrics.space2),
                   if (_tab.layout != .calendar)
-                    Flexible(
-                      child: QueryAnchor(
+                    room(
+                      sorts.isNotEmpty,
+                      QueryAnchor(
                         anchor: (toggle, _) => SetupControl(
                           key: const Key('table sort'),
                           icon: LucideIcons.arrowDownUp,
@@ -236,8 +316,9 @@ extension _TableBlockQuery on _TableBlockState {
                       ),
                     ),
                   const SizedBox(width: WsMetrics.space2),
-                  Flexible(
-                    child: QueryAnchor(
+                  room(
+                    filters.isNotEmpty,
+                    QueryAnchor(
                       anchor: (toggle, _) => SetupControl(
                         key: const Key('table filter'),
                         icon: LucideIcons.filter,

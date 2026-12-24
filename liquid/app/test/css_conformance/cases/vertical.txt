@@ -1,0 +1,168 @@
+=== lines widths=300 paint=5
+@font-face { font-family: "Ahem RTL"; src: url("./ahem-rtl.ttf"); }
+.page { font-family: "Ahem RTL"; font-size: 10px; } .v { writing-mode: vertical-rl; margin: 0 0 6px; background: #dde; } .h { height: 60px; } .c { text-align: center; } .l { line-height: 20px; } .u { text-orientation: upright; } .s { letter-spacing: 3px; } .b { font-size: 20px; }
+---
+<div className="page">
+  <p className="v">one two</p>
+  <p className="v h">one two three four</p>
+  <p className="v h c l">one two three</p>
+  <p className="v u">pÉx 本語</p>
+  <p className="v s">日本語 pÉx 本語</p>
+  <p className="v h u s">日本 p <b className="b">pÉ</b> one</p>
+</div>
+
+=== inline-boxes widths=300 paint=5
+@font-face { font-family: "Ahem RTL"; src: url("./ahem-rtl.ttf"); }
+.page { font-family: "Ahem RTL"; font-size: 10px; } .v { writing-mode: vertical-rl; margin: 0 0 6px; background: #dde; height: 90px; line-height: 24px; } .e { border: 1px solid #a00; border-top-width: 5px; padding: 3px 2px 6px 4px; margin: 4px 1px 7px 2px; background: #fc9; }
+.box { display: inline-block; width: 12px; height: 20px; background: #393; margin: 1px 2px 3px 4px; } .rel { position: relative; top: 4px; left: -3px; color: #a00; } .big { font-size: 16px; color: #00a; } .line { text-decoration: underline; } .thr { text-decoration: line-through; } .sh { text-shadow: 3px 2px 0 #a00; }
+---
+<div className="page">
+  <p className="v">one <span className="e">two</span> three</p>
+  <p className="v">one <span className="e">two three four</span></p>
+  <p className="v">one <i className="box" /> two <span className="rel">rel</span></p>
+  <p className="v">one <span className="big">big</span> two</p>
+  <p className="v"><span className="line">one</span> <span className="thr">two</span> <span className="sh">pÉx</span></p>
+</div>
+
+=== inline-blocks widths=300 paint=5
+.page { font-size: 10px; } .v { writing-mode: vertical-rl; margin: 0 0 6px; background: #dde; height: 90px; line-height: 14px; } .b { display: inline-block; background: #fc9; padding: 2px 3px 4px 9px; margin: 1px 2px 3px 6px; } .f { display: inline-flex; padding-right: 7px; background: #9c9; }
+---
+<div className="page">
+  <p className="v">one <span className="b">two<br />more</span> to</p>
+  <p className="v">one <span className="b">two</span> to</p>
+  <p className="v">one <span className="f"><b>two</b></span> to</p>
+</div>
+
+=== spaced widths=300 paint=2
+@font-face { font-family: "Ahem RTL"; src: url("./ahem-rtl.ttf"); }
+.page { font-family: "Ahem RTL"; font-size: 10px; } .v { writing-mode: vertical-rl; margin: 0 0 6px; letter-spacing: 6px; line-height: 2; } .up { text-orientation: upright; }
+---
+<div className="page">
+  <p className="v">日本x日</p>
+  <p className="v up">one 日</p>
+</div>
+
+=== decorations widths=300 paint=2
+@font-face { font-family: "Ahem RTL"; src: url("./ahem-rtl.ttf"); }
+.page { font-family: "Ahem RTL"; font-size: 10px; } .v { writing-mode: vertical-rl; margin: 0 0 6px; height: 130px; line-height: 2; color: #dde; } .l { text-decoration-color: #a00; text-decoration-line: underline; } .o { text-decoration: overline #00a; } .t { text-decoration: line-through #0a0; } .m { font-size: 17px; } .g { font-size: 24px; } .off { text-underline-offset: 4px; text-decoration-thickness: 3px; } .sh { text-shadow: 7px 3px 0 #a00, -2px 6px 1px #00a; } .up { text-orientation: upright; }
+---
+<div className="page">
+  <p className="v"><span className="l">one</span> <span className="o">two</span> <span className="t">thr</span></p>
+  <p className="v m"><span className="l">one</span> <span className="o">two</span> <span className="t">thr</span></p>
+  <p className="v g"><span className="l">one</span> <span className="l off">two</span> <span className="t">thr</span></p>
+  <p className="v m"><span className="l up">one</span> <span className="sh">p日x</span></p>
+</div>
+
+=== boxes widths=300 paint=5
+.page { font-size: 10px; } .v { writing-mode: vertical-rl; background: #dde; margin-bottom: 6px; } .pad { padding: 3px 8px 5px 12px; border: solid #a00; border-width: 1px 4px 2px 6px; } .w { width: 80px; } .h { height: 50px; } .in { width: 9px; margin: 2px 3px 4px 5px; background: #fc9; } .half { height: 50%; background: #9c9; } .page p { margin-inline: 0; }
+.row { display: flex; gap: 6px; } .grid { display: grid; grid-template-columns: 28px 1fr; gap: 4px; } .turn { transform: rotate(180deg); text-align: center; margin: 0; } .two { grid-row: span 2; } h3 { font-size: 10px; } .cell { height: 30px; background: #ccf; }
+---
+<div className="page">
+  <div className="v pad"><p>one</p><p>two</p></div>
+  <div className="v w h"><div className="in" /><div className="half">half</div>one</div>
+  <div className="row"><div className="v">one</div><div className="v h">two words</div><div>flat</div></div>
+  <div className="grid"><h3 className="v turn">side</h3><div className="cell" /><h3 className="v two">title</h3><div className="cell" /><div className="cell" /></div>
+</div>
+
+=== flex-and-grid widths=300 paint=5
+.page { font-size: 10px; } .v { writing-mode: vertical-rl; text-orientation: upright; background: #dde; margin-bottom: 6px; gap: 6px; } .f { display: flex; } .col { flex-direction: column; } .back { flex-direction: row-reverse; } .g { display: grid; grid-template-columns: 30px 40px; } .m { place-items: center; width: 70px; height: 100px; display: grid; } .page p, .page ul { margin: 0; } .b { font-size: 16px; } .end { margin-top: auto; } .h { height: 120px; }
+ul { display: flex; flex-direction: row-reverse; gap: 8px; padding: 0; list-style: none; } li { writing-mode: vertical-rl; text-orientation: upright; display: flex; gap: 5px; } .v p, li { background: #fc9; }
+---
+<div className="page">
+  <div className="v f"><p className="b">one</p><p>two</p></div>
+  <div className="v f col"><p>head</p><ul><li><span>one</span><b>12</b></li><li>two</li></ul></div>
+  <div className="v f back h"><p>one</p><p>two</p></div>
+  <div className="v f h"><p className="end">one</p><p>two</p></div>
+  <div className="v g"><p>one</p><p>two</p><p>three</p></div>
+  <div className="v m">mid</div>
+</div>
+
+=== held widths=300 paint=5
+.page { font-size: 10px; } .frame { position: relative; height: 110px; background: #eee; margin-bottom: 6px; } .v { position: absolute; writing-mode: vertical-rl; text-orientation: upright; background: #dde; } .balloon { inset-inline-start: 8%; max-width: 56%; min-height: 70%; padding: 6px 8px; border: 2px solid #000; border-radius: 50%; box-sizing: border-box; } .b1 { inset-inline-start: 36%; top: 12%; left: 90px; } .low { right: 12%; bottom: 6%; margin: 0; } .who { display: block; color: #a00; }
+.wrap { left: 10%; bottom: 22%; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; } .dot { position: absolute; left: 2px; bottom: 3px; width: 6px; height: 9px; background: #a00; }
+---
+<div className="page">
+  <div className="frame"><div className="v balloon"><span className="who">who</span>words</div><div className="v balloon b1">more words here</div><p className="v low">author<i className="dot" /></p></div>
+  <div className="frame"><div className="v wrap"><small>series</small><b>title</b></div></div>
+</div>
+
+=== mixed-modes widths=300 paint=5
+.page { font-size: 10px; } .v { writing-mode: vertical-rl; background: #dde; margin-bottom: 6px; } .h { writing-mode: horizontal-tb; background: #fc9; } .in { writing-mode: vertical-rl; background: #cce; } .box { display: inline-block; width: 30px; } .tall { height: 80px; } button { font: 10px Ahem; border: 1px solid #000; padding: 4px 9px; writing-mode: vertical-rl; }
+---
+<div className="page">
+  <div className="v tall">one<div className="h">flat words</div>two <span className="h box">in it</span></div>
+  <div>one <span className="in">stood</span> two</div>
+  <button className="p">press me</button>
+</div>
+
+=== scrolls widths=300 paint=5 scroll=.s,15,-25
+.page { font-size: 10px; } .s { writing-mode: vertical-rl; width: 60px; height: 50px; overflow: auto; background: #dde; scrollbar-width: none; margin-bottom: 6px; border: solid #a00; border-width: 1px 5px 2px 9px; } .s p { margin: 0; } .long { white-space: nowrap; } .cut { writing-mode: vertical-rl; height: 50px; width: 30px; overflow: hidden; background: #dde; }
+---
+<div className="page">
+  <div className="s"><p>one two three four five six seven eight nine ten</p></div>
+  <div className="s"><p className="long">one two three four</p><p>five</p><p>six</p><p>seven</p><p>eight</p><p>nine</p></div>
+  <div className="cut">one two three four five six seven</div>
+</div>
+
+=== flow-sides widths=300 paint=5
+.page { font-size: 10px; } .v { writing-mode: vertical-rl; background: #dde; margin-block: 3px 12px; margin-inline: 5px 9px; padding-block: 2px 6px; padding-inline: 4px 8px; border-inline-start: 3px solid #a00; border-block-end: 5px solid #00a; inline-size: 60px; border-start-start-radius: 12px; border-end-start-radius: 6px; } .f { float: left; inline-size: 20px; block-size: 12px; background: #393; } .page blockquote { background: #fc9; }
+---
+<div className="page">
+  <div className="v">one two</div>
+  <div className="v"><i className="f" />one two three</div>
+  <div className="v"><blockquote>said</blockquote></div>
+</div>
+
+=== ranges widths=300 paint=2
+.page { font-size: 10px; } .row { display: flex; gap: 10px; align-items: center; } .l { writing-mode: vertical-lr; } .r { writing-mode: vertical-rl; } .up { direction: rtl; } .big { width: 28px; height: 130px; margin: 0; accent-color: #a50; } .own { appearance: none; background: #ccc; width: 10px; height: 90px; } .own::-webkit-slider-thumb { appearance: none; width: 14px; height: 20px; background: #a00; }
+---
+<div className="page"><div className="row">
+  <input className="l a" type="range" defaultValue="20" />
+  <input className="l up big b" type="range" defaultValue="20" />
+  <input className="r c" type="range" defaultValue="70" />
+  <input className="r up own d" type="range" defaultValue="70" />
+</div></div>
+
+=== touched widths=300 paint=5 hover=.x
+.page { font: 10px/1.6 Ahem; } .v { writing-mode: vertical-rl; height: 60px; padding: 4px 10px; background: #dde; } .x:hover { background: #a00; color: #fff; } .f { display: flex; gap: 12px; }
+---
+<div className="page"><div className="v f"><b>ab</b><div>one two <span className="x">here</span> on</div></div></div>
+
+=== ratio-card widths=390,760
+.d { display: flex; flex-wrap: wrap; justify-content: center; gap: 18px; } .c { box-sizing: border-box; width: min(100%, 340px); aspect-ratio: 91 / 55; padding: 6%; position: relative; border: 1px solid; } .v { display: flex; flex-direction: column; writing-mode: vertical-rl; align-items: flex-start; padding: 8% 6%; gap: 2%; } .b { display: flex; align-items: flex-end; } p { margin: 0; } .o { position: absolute; top: 6%; right: 6%; } .n { font-size: 26px; margin-inline-start: 4%; } .l { margin-block-start: 0.8em; } .k { position: absolute; bottom: 6%; left: 6%; writing-mode: horizontal-tb; } dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 12px; margin: 0; width: 100%; } dd { margin: 0; } @media (max-width: 420px) { .c { width: 100%; } }
+---
+<div className="page">
+<div className="d"><section className="c v"><p className="o">Company</p><p className="n">Name It</p><p className="l">Role</p><p className="k">kana</p></section><section className="c b"><dl><dt>Tel</dt><dd>03 1234</dd><dt>Mail</dt><dd>a b c</dd></dl></section></div>
+</div>
+
+=== ratio-width widths=390
+.c { box-sizing: border-box; width: 200px; aspect-ratio: 2 / 1; padding: 8% 6%; writing-mode: vertical-rl; display: flex; flex-direction: column; background: gold; } .d { display: flex; } .g { display: grid; justify-content: center; } p { margin: 0; }
+---
+<div className="page">
+<div className="b"><section className="c"><p>One two</p><p>Three</p></section></div><div className="d"><section className="c"><p>One two</p><p>Three</p></section></div><div className="g"><section className="c"><p>One two</p><p>Three</p></section></div>
+</div>
+
+=== ratio-height widths=390
+.c { box-sizing: border-box; height: 100px; aspect-ratio: 2 / 1; padding: 8% 6%; writing-mode: vertical-rl; display: flex; flex-direction: column; background: gold; } .d { display: flex; } .g { display: grid; justify-content: center; } p { margin: 0; }
+---
+<div className="page">
+<div className="b"><section className="c"><p>One two</p><p>Three</p></section></div><div className="d"><section className="c"><p>One two</p><p>Three</p></section></div><div className="g"><section className="c"><p>One two</p><p>Three</p></section></div>
+</div>
+
+=== ratio-flex widths=390
+.c { box-sizing: border-box; width: 200px; aspect-ratio: 2 / 1; padding: 8% 6%; writing-mode: vertical-rl; display: flex; background: gold; } .d { display: flex; } .g { display: grid; justify-content: center; } p { margin: 0; }
+---
+<div className="page">
+<div className="b"><section className="c"><p>One two</p><p>Three</p></section></div><div className="d"><section className="c"><p>One two</p><p>Three</p></section></div><div className="g"><section className="c"><p>One two</p><p>Three</p></section></div>
+</div>
+
+=== standing-card-with-a-ratio-in-a-grid
+.page { display: grid; gap: 10px; width: 358px; font: 10px/1.4 Ahem; }
+.pair { display: flex; flex-wrap: wrap; gap: 12px; }
+.card { width: 100%; aspect-ratio: 91 / 55; box-sizing: border-box; padding: 10px; background: #cde; writing-mode: vertical-rl; display: flex; flex-direction: column; justify-content: space-between; }
+.half { width: 50%; } .plain { display: block; }
+---
+<div className="page">
+  <div className="pair"><div className="card"><div>name one</div><div>work</div></div><div className="card half"><div>name</div><div>work</div></div></div>
+  <div className="pair"><div className="card plain">some words</div></div>
+</div>

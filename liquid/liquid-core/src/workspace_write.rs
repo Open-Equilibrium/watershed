@@ -1,7 +1,7 @@
 use automerge::ROOT;
 use automerge::transaction::Transactable;
 
-use crate::agent_grant::{self, GrantState};
+use crate::agent_grant::{self, GrantState, Through};
 use crate::model::{ICON, NAME};
 use crate::role::Scope;
 use crate::store::Store;
@@ -48,6 +48,12 @@ impl<S: Store> Workspace<S> {
                 path,
                 text,
             } => self.write_set_app_draft_file(page, block, path, text),
+            Mutation::SetAppDraftAsset {
+                page,
+                block,
+                path,
+                asset,
+            } => self.write_set_app_draft_asset(page, block, path, asset),
             Mutation::RemoveAppDraftFile { page, block, path } => {
                 self.write_remove_app_draft_file(page, block, path)
             }
@@ -410,6 +416,23 @@ impl<S: Store> Workspace<S> {
                 title,
                 tabs,
             } => self.write_add_table_view(page, after.as_ref(), table, title, tabs),
+            Mutation::AddComment {
+                page,
+                text,
+                answers,
+                id,
+            } => self.write_add_comment(page, text, answers.as_ref(), id.as_ref()),
+            Mutation::EditComment {
+                page,
+                comment,
+                text,
+            } => self.write_edit_comment(page, comment, text),
+            Mutation::ResolveComment {
+                page,
+                comment,
+                resolved,
+            } => self.write_resolve_comment(page, comment, *resolved),
+            Mutation::DeleteComment { page, comment } => self.write_delete_comment(page, comment),
             Mutation::RenameView { page, view, title } => self.write_rename_view(page, view, title),
             Mutation::SetViewTable { page, view, table } => {
                 self.write_set_view_table(page, view, table)
@@ -470,12 +493,8 @@ impl<S: Store> Workspace<S> {
                 block,
                 row,
                 place,
-                group,
-                from,
-            } => {
-                let group = group.as_ref().map(|group| (group, from.as_ref()));
-                self.write_move_view_row(page, view, (block, row), place, group)
-            }
+                ..
+            } => self.write_move_view_row(page, view, (block, row), place, mutation.regrouped()),
             Mutation::DeleteTable { block } => self.write_delete_table(block),
             Mutation::RenameDatabase { block, name } => self.write_table_field(block, NAME, name),
             Mutation::SetTableIcon { block, icon } => {
@@ -600,20 +619,27 @@ impl<S: Store> Workspace<S> {
                 place,
                 cells,
             } => {
-                let (doc, index) = self.table_index(block)?;
-                let row = database::add_row(doc, index, block, place.as_ref())?;
-                let mut written = table_changed(block, Some(Created::Row(row.clone())));
-                for (field, value) in cells {
-                    written.absorb(self.write_set_cell(block, &row, field, value)?);
-                }
-                Ok(written)
+                let row = self.write_row(block, place.as_ref(), cells)?;
+                Ok(table_changed(block, Some(Created::Row(row))))
+            }
+            Mutation::AddRows { block, rows } => {
+                let made: Vec<_> = rows
+                    .iter()
+                    .map(|cells| self.write_row(block, crate::Place::Last, cells))
+                    .collect::<Result<_, _>>()?;
+                Ok(table_changed(block, Some(Created::Rows(made))))
             }
             Mutation::SetCells { block, row, cells } => {
-                let mut written = table_changed(block, None);
-                for (field, value) in cells {
-                    written.absorb(self.write_set_cell(block, row, field, value)?);
+                self.write_cells(block, row, cells)?;
+                Ok(table_changed(block, None))
+            }
+            Mutation::SetRows { block, sets } => {
+                for (rows, cells) in sets {
+                    for row in rows {
+                        self.write_cells(block, row, cells)?;
+                    }
                 }
-                Ok(written)
+                Ok(table_changed(block, None))
             }
             Mutation::ChangeValues {
                 block,
@@ -636,26 +662,26 @@ impl<S: Store> Workspace<S> {
                 Ok(written)
             }
             Mutation::MoveRow {
-                block,
-                row,
-                place,
-                group,
-                from,
+                block, row, place, ..
             } => {
-                if let Some((field, value)) = group {
-                    self.write_drag(block, row, field, from.as_ref(), value)?;
+                for (field, from, to) in mutation.regrouped() {
+                    self.write_drag(block, row, field, from, to)?;
                 }
                 let (doc, index) = self.table_index(block)?;
                 database::move_row(doc, index, block, row, place.as_ref())?;
                 Ok(table_changed(block, None))
             }
+            Mutation::MoveRows {
+                from,
+                rows,
+                to,
+                fields,
+                apart,
+            } => self.write_move_rows((from, rows), to, fields, *apart),
             Mutation::RemoveRow { block, row } => {
-                let (doc, index) = self.table_index(block)?;
-                database::remove_row(doc, index, block, row)?;
-                let mut written = table_changed(block, None);
-                self.leave_row_page(block, row, &mut written)?;
-                Ok(written)
+                self.write_remove_rows(block, std::slice::from_ref(row))
             }
+            Mutation::RemoveRows { block, rows } => self.write_remove_rows(block, rows),
             Mutation::SetCell {
                 block,
                 row,
@@ -703,7 +729,7 @@ impl<S: Store> Workspace<S> {
                 view,
                 tab,
                 group,
-            } => self.write_tab(page, view, tab, |setup| setup.group.clone_from(group)),
+            } => self.write_tab(page, view, tab, |setup| setup.set_group(group.as_ref())),
             Mutation::SetTabCards {
                 page,
                 view,
@@ -761,6 +787,47 @@ impl<S: Store> Workspace<S> {
                 tab,
                 folded,
             } => self.write_tab(page, view, tab, |setup| setup.folded.clone_from(folded)),
+            Mutation::SetTabSubGroup {
+                page,
+                view,
+                tab,
+                group,
+            } => self.write_tab(page, view, tab, |setup| setup.sub_group.clone_from(group)),
+            Mutation::SetTabSubFolded {
+                page,
+                view,
+                tab,
+                folded,
+            } => self.write_tab(page, view, tab, |setup| setup.sub_folded.clone_from(folded)),
+            Mutation::SetTabLimit {
+                page,
+                view,
+                tab,
+                field,
+                value,
+                rows,
+            } => self.write_tab(page, view, tab, |setup| {
+                setup.set_limit(field, value, *rows)
+            }),
+            Mutation::SetTabEmptyGroups {
+                page,
+                view,
+                tab,
+                field,
+                shown,
+            } => self.write_tab(page, view, tab, |setup| {
+                setup.set_empty_groups(field, *shown);
+            }),
+            Mutation::SetTabHidden {
+                page,
+                view,
+                tab,
+                field,
+                value,
+                hidden,
+            } => self.write_tab(page, view, tab, |setup| {
+                setup.set_hidden(field, value, *hidden)
+            }),
             Mutation::MoveTab {
                 page,
                 view,
@@ -830,13 +897,24 @@ impl<S: Store> Workspace<S> {
                     profile,
                     role,
                     area.as_ref(),
-                    *expires,
+                    &Through::Here { expires: *expires },
                 )?;
                 self.end_thread_checks(&agent_grant::key(host, thread));
                 Ok(written)
             }
             Mutation::DenyAgentGrant { host, thread } => {
                 let written = self.write_agent_grant_state(host, thread, GrantState::Denied)?;
+                self.end_unlive_checks();
+                Ok(written)
+            }
+            Mutation::UnlinkAgentGrants { link } => {
+                let mut written = Written::new(Document::Workspace, Changed::Workspace);
+                for grant in self.grants_over(link)? {
+                    let unlinked = GrantState::Unlinked;
+                    let ended =
+                        self.write_agent_grant_state(&grant.host, &grant.thread, unlinked)?;
+                    written.absorb(ended);
+                }
                 self.end_unlive_checks();
                 Ok(written)
             }

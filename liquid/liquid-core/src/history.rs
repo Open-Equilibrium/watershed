@@ -35,6 +35,8 @@ pub enum Operation {
         copied: Vec<CopiedRun>,
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         passed: Vec<ActionId>,
+        #[serde(default)]
+        purged: bool,
     },
     Restore {
         page: PageId,
@@ -101,9 +103,20 @@ pub enum Document {
     App(BlockId),
     Source(SourceId),
     Code(BlockId),
+    Comments(PageId),
 }
 
 impl Document {
+    pub(crate) fn id(&self) -> Option<&str> {
+        match self {
+            Self::Workspace => None,
+            Self::Area(area) => Some(area.as_str()),
+            Self::Page(page) | Self::Comments(page) => Some(page.as_str()),
+            Self::Table(block) | Self::App(block) | Self::Code(block) => Some(block.as_str()),
+            Self::Source(source) => Some(source.as_str()),
+        }
+    }
+
     pub fn key(&self) -> String {
         match self {
             Self::Workspace => "workspace".to_string(),
@@ -113,6 +126,23 @@ impl Document {
             Self::App(app) => format!("app/{app}"),
             Self::Source(source) => format!("source/{source}"),
             Self::Code(code) => format!("code/{code}"),
+            Self::Comments(page) => format!("comments/{page}"),
+        }
+    }
+
+    pub fn parse(key: &str) -> Option<Self> {
+        let Some((kind, id)) = key.split_once('/') else {
+            return (key == "workspace").then_some(Self::Workspace);
+        };
+        match kind {
+            "area" => AreaId::parse(id).map(Self::Area),
+            "page" => PageId::parse(id).map(Self::Page),
+            "table" => BlockId::parse(id).map(Self::Table),
+            "app" => BlockId::parse(id).map(Self::App),
+            "source" => SourceId::parse(id).map(Self::Source),
+            "code" => BlockId::parse(id).map(Self::Code),
+            "comments" => PageId::parse(id).map(Self::Comments),
+            _ => None,
         }
     }
 }

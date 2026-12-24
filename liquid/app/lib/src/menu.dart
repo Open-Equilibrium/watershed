@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'addressed_text.dart';
 import 'controls.dart';
 import 'owned_subtree.dart';
 import 'shortcuts/keymap.dart';
@@ -636,7 +637,7 @@ class _MenuRoute<T>({
   ) => Material(
     type: .transparency,
     child: CustomSingleChildLayout(
-      delegate: _MenuPlacement(at),
+      delegate: MenuPlacement(at),
       child: CallbackShortcuts(
         bindings: {
           const Keys(.escape).activator: () => Navigator.of(context).pop(),
@@ -653,7 +654,7 @@ class _MenuRoute<T>({
   );
 }
 
-class _MenuPlacement(final Offset at, {final double margin = 0})
+class MenuPlacement(final Offset at, {final double margin = 0})
     extends SingleChildLayoutDelegate {
   @override
   BoxConstraints getConstraintsForChild(BoxConstraints constraints) =>
@@ -666,7 +667,7 @@ class _MenuPlacement(final Offset at, {final double margin = 0})
   );
 
   @override
-  bool shouldRelayout(_MenuPlacement old) =>
+  bool shouldRelayout(MenuPlacement old) =>
       old.at != at || old.margin != margin;
 }
 
@@ -853,7 +854,7 @@ class _AnchoredMenuState() extends State<AnchoredMenu> {
           final right = anchor.right + gap + width <= window.width;
           return Positioned.fill(
             child: CustomSingleChildLayout(
-              delegate: _MenuPlacement(
+              delegate: MenuPlacement(
                 Offset(
                   right
                       ? anchor.right + gap
@@ -1083,7 +1084,7 @@ Widget choiceMenu(List<(String, bool, VoidCallback)> choices) => FloatingPanel(
             spacing: WsMetrics.space2,
             children: [
               Expanded(
-                child: Text(
+                child: AddressedText(
                   label,
                   maxLines: 1,
                   overflow: .ellipsis,

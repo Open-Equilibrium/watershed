@@ -1,3 +1,4 @@
+use std::collections::HashSet;
 use std::sync::mpsc::Sender;
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
@@ -72,7 +73,7 @@ impl LiquidWorkspace {
                 view,
                 page,
                 block: block.clone(),
-                call,
+                call: Box::new(call),
                 deliver: Box::new(deliver),
             },
         )
@@ -107,8 +108,15 @@ impl LiquidWorkspace {
 
 impl Inner {
     pub(crate) fn notify(&mut self, changed: &[Changed]) {
+        if let Some(waker) = self.tidy.as_ref().filter(|_| !changed.is_empty()) {
+            let _ = waker.send(());
+        }
         for change in changed {
             self.subscriptions.notify(BridgeResource::of(change));
+            if let Changed::Comments(_, Some(table)) = change {
+                let table = Changed::Table(table.clone());
+                self.subscriptions.notify(BridgeResource::of(&table));
+            }
             if let Changed::Block(_, block) | Changed::App(block) = change
                 && let Some(view) = self.views.get(block)
             {
@@ -217,12 +225,17 @@ impl Inner {
     }
 
     pub(crate) fn release_unfollowed(&mut self) {
-        let subscriptions = &self.subscriptions;
+        let (subscriptions, workspace) = (&self.subscriptions, &self.workspace);
+        self.charted.retain(|block, charted| {
+            subscriptions.follows(&charted.page) && workspace.reads_past(&charted.page, block)
+        });
+        let charted = self.charted.values().flat_map(|chart| &chart.tables);
+        let charted: HashSet<&BlockId> = charted.collect();
         let views = &self.views;
         let app = |block: &BlockId| subscriptions.follows_app(block) || views.contains_key(block);
         self.workspace.rest_unkept(|document| match document {
-            Document::Page(page) => subscriptions.follows(page),
-            Document::Table(table) => subscriptions.follows_table(table),
+            Document::Page(page) | Document::Comments(page) => subscriptions.follows(page),
+            Document::Table(table) => subscriptions.follows_table(table) || charted.contains(table),
             Document::App(block) => app(block),
             _ => true,
         });

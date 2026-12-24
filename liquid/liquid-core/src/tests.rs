@@ -82,17 +82,29 @@ fn text_of<S: Store>(
     Some(lines.join("\n"))
 }
 
+mod agent_link;
 #[path = "../tests/common/before.rs"]
 mod before;
 mod commands;
+mod comments;
+mod damaged;
+mod denied_files;
 mod growing_markdown;
 mod history_entries;
+mod holders;
+mod mention;
+mod moved_rows;
+mod order_key;
+mod past;
 mod review_marks;
 mod root_map;
+mod search;
 mod start;
 mod table_index;
 mod table_reads;
 mod template;
+mod tidy;
+mod told_names;
 mod value_links;
 mod wander;
 
@@ -112,6 +124,8 @@ struct Flaky {
     actions_read: usize,
     actions_found: Vec<ActionId>,
     chunk_reads: usize,
+    texts_read: usize,
+    crowd: Option<(usize, BlockId)>,
 }
 
 impl Flaky {
@@ -156,6 +170,25 @@ impl Store for Flaky {
         self.inner.migrate(writes)
     }
 
+    fn replace(
+        &mut self,
+        document: &Document,
+        chunks: &[Vec<u8>],
+        snapshot: Vec<u8>,
+    ) -> Result<bool, Error> {
+        self.write()?;
+        self.inner.replace(document, chunks, snapshot)
+    }
+
+    fn loose(&mut self) -> Result<Vec<Document>, Error> {
+        self.inner.loose()
+    }
+
+    fn tidy(&mut self) -> Result<bool, Error> {
+        self.write()?;
+        self.inner.tidy()
+    }
+
     fn history(&mut self, before: Option<&ActionId>, limit: usize) -> Result<Vec<Action>, Error> {
         let read = self.inner.history(before, limit)?;
         self.actions_read += read.len();
@@ -193,6 +226,19 @@ impl Store for Flaky {
             return Err(Error::Storage("disk full".into()));
         }
         let read = self.inner.history_of(documents, before, limit)?;
+        self.actions_read += read.len();
+        Ok(read)
+    }
+
+    fn newest_of(
+        &mut self,
+        documents: &[Document],
+        before: &ActionId,
+    ) -> Result<Vec<(Document, Action)>, Error> {
+        if self.history_failing {
+            return Err(Error::Storage("disk full".into()));
+        }
+        let read = self.inner.newest_of(documents, before)?;
         self.actions_read += read.len();
         Ok(read)
     }
@@ -323,17 +369,44 @@ impl Store for Flaky {
         self.inner.indexed(found, id)
     }
 
-    fn text_entries(&mut self) -> Result<Vec<(String, Option<crate::PageId>)>, Error> {
-        self.inner.text_entries()
+    fn indexed_of(&mut self, found: Found) -> Result<Vec<(String, Option<crate::PageId>)>, Error> {
+        self.inner.indexed_of(found)
     }
 
-    fn search(
+    fn matched(
         &mut self,
         words: &[String],
-        found: crate::Found,
+        found: Found,
         limit: usize,
-    ) -> Result<Vec<crate::Hit>, Error> {
-        self.inner.search(words, found, limit)
+    ) -> Result<Vec<crate::IndexMatch>, Error> {
+        self.inner.matched(words, found, limit)
+    }
+
+    fn every_match(
+        &mut self,
+        words: &[String],
+        found: Found,
+    ) -> Result<Vec<crate::IndexMatch>, Error> {
+        let mut hits = Vec::new();
+        if let Some((many, table)) = &self.crowd {
+            hits.extend((0..*many).map(|at| crate::IndexMatch {
+                id: format!("{at:032x}"),
+                page: PageId::parse(&format!("{at:032x}")),
+                table: Some(table.clone()),
+            }));
+        }
+        hits.extend(self.inner.every_match(words, found)?);
+        Ok(hits)
+    }
+
+    fn matched_text(
+        &mut self,
+        words: &[String],
+        found: Found,
+        id: &str,
+    ) -> Result<Option<String>, Error> {
+        self.texts_read += 1;
+        self.inner.matched_text(words, found, id)
     }
 }
 
@@ -541,6 +614,20 @@ fn a_restore_that_fails_after_its_patches_leaves_the_page_as_it_was() {
 }
 
 #[test]
+fn an_area_that_cannot_be_read_for_a_moment_loses_no_page() {
+    let mut workspace = Workspace::create(PersonId::new("benni"), Flaky::default()).unwrap();
+    let (area, page) = new_page(&mut workspace);
+    let within = Document::Area(area.clone());
+    workspace.docs.remove(&within);
+    workspace.store.unreadable_once = Some(within.clone());
+    assert_eq!(workspace.area_of(&page), Ok(area));
+    apply(&mut workspace, Mutation::DeletePage { page: page.clone() }).unwrap();
+    workspace.docs.remove(&within);
+    workspace.store.unreadable_once = Some(within);
+    assert_eq!(workspace.area_of(&page), Err(Error::NotFound));
+}
+
+#[test]
 fn an_unreadable_area_does_not_hide_a_page_in_another_area() {
     let mut workspace = Workspace::create(PersonId::new("benni"), MemoryStore::default()).unwrap();
     let (broken, _) = new_page(&mut workspace);
@@ -578,6 +665,33 @@ fn an_unreadable_area_does_not_hide_a_page_in_another_area() {
     .unwrap();
 }
 
+#[test]
+fn an_undo_that_cannot_read_an_area_keeps_every_view_connected() {
+    let mut workspace = Workspace::create(PersonId::new("benni"), Flaky::default()).unwrap();
+    let (area, page) = new_page(&mut workspace);
+    let table = new_table(&mut workspace, &area, "Costs");
+    let add = Mutation::AddTableView {
+        page: page.clone(),
+        after: None,
+        table: table.clone(),
+        title: String::new(),
+        tabs: Vec::new(),
+    };
+    let Created::Block { view, .. } = created(&mut workspace, add) else {
+        panic!("a View")
+    };
+    apply(&mut workspace, Mutation::RemoveView { page, view }).unwrap();
+    let mut store = workspace.into_store();
+    store.unreadable = Some(Document::Area(area));
+    let mut workspace = Workspace::open(store).unwrap();
+    let owner = Actor::Person(PersonId::new("benni"));
+    let refused = workspace.undo(&owner);
+    assert!(matches!(refused, Err(Error::Storage(_))), "{refused:?}");
+    workspace.store.unreadable = None;
+    workspace.undo(&owner).unwrap().unwrap();
+    assert_eq!(workspace.table_views(&table).unwrap().len(), 1);
+}
+
 fn saved<S: Store>(workspace: &mut Workspace<S>, document: &Document) -> Vec<u8> {
     workspace.docs.get_mut(document).unwrap().doc.save()
 }
@@ -599,6 +713,38 @@ fn merged(first: &[u8], second: &[u8]) -> AutoCommit {
     let mut other = crate::model::load(second, &automerge::ActorId::random()).unwrap();
     merged.merge(&mut other).unwrap();
     merged
+}
+
+#[test]
+fn what_lives_again_is_no_longer_marked_as_undone_or_waiting() {
+    let mut here = new_page_document();
+    let views = crate::model::VIEWS;
+    crate::model::insert(&mut here, views, "v", &[(crate::model::BLOCK, "b")]).unwrap();
+    here.commit();
+    let mut there = here.fork();
+    let entry = |doc: &AutoCommit| {
+        let views = crate::model::child(doc, &ROOT, views).unwrap();
+        crate::model::child(doc, &views, "v").unwrap()
+    };
+    let shown = entry(&here);
+    crate::model::mark_deleted(&mut here, &shown).unwrap();
+    let deleted = here.commit().unwrap();
+    crate::model::mark_lost(&mut there, &shown, true).unwrap();
+    crate::model::mark_undone(&mut there, &shown).unwrap();
+    here.merge(&mut there).unwrap();
+
+    let deletion = here.get_change_by_hash(&deleted).unwrap();
+    let (page, gone) = (Document::Page(PageId::stored("p")), Default::default());
+    let others = crate::inverse_staying::Others::default();
+    let copies = crate::copies::Copies::none();
+    let taken = (&others, &copies);
+    let taken = crate::inverse::take_back(&mut here, (&page, &gone), &[deletion], taken);
+    assert!(taken.unwrap().is_ok());
+    let shown = entry(&here);
+    assert!(!crate::model::deleted(&here, &shown));
+    crate::model::mark_deleted(&mut here, &shown).unwrap();
+    assert!(!crate::model::is_undone(&here, &shown));
+    assert!(!crate::model::is_lost(&here, &shown));
 }
 
 #[test]
@@ -1321,6 +1467,7 @@ fn text_that_only_an_absorbed_legacy_block_had_finds_the_section_once_until_remo
     let (mut legacy, page) = legacy_heading_and_paragraph();
     let indexed = |text: &str| IndexEntry {
         page: Some(page.clone()),
+        table: None,
         text: text.into(),
     };
     legacy
@@ -1383,6 +1530,7 @@ fn an_interrupted_section_migration_drops_the_absorbed_search_entries_on_the_nex
     let (mut legacy, page) = legacy_heading_and_paragraph();
     let indexed = |text: &str| IndexEntry {
         page: Some(page.clone()),
+        table: None,
         text: text.into(),
     };
     legacy
@@ -1454,6 +1602,7 @@ fn a_page_whose_database_cannot_migrate_does_not_keep_another_pages_absorbed_sea
                 id: "old-paragraph#0".into(),
                 entry: Some(IndexEntry {
                     page: Some(page.clone()),
+                    table: None,
                     text: "World".into(),
                 }),
             }],
@@ -1649,11 +1798,12 @@ fn a_database_block_from_before_tables_opens_as_a_table_view_with_its_rows() {
         sorts: Vec::new(),
         filters: Vec::new(),
         unit: GroupUnit::default(),
-        within: None,
+        within: Vec::new(),
         start: 0,
         limit: 10,
         search: None,
         totals: Vec::new(),
+        empty_groups: None,
     };
     let rows = opened.rows(&tables[0].id, &query).unwrap().rows;
     assert_eq!(rows.len(), 1);
@@ -1875,11 +2025,12 @@ fn row_query() -> crate::RowQuery {
         sorts: Vec::new(),
         filters: Vec::new(),
         unit: crate::GroupUnit::default(),
-        within: None,
+        within: Vec::new(),
         start: 0,
         limit: 10,
         search: None,
         totals: Vec::new(),
+        empty_groups: None,
     }
 }
 
@@ -2290,6 +2441,7 @@ fn a_legacy_database_on_a_protected_page_migrates_to_a_table_with_the_same_write
         profile: scribe.clone(),
         for_person: PersonId::new("benni"),
         host: "desk".into(),
+        host_name: String::new(),
         thread: thread.into(),
     };
     for (thread, role) in [("area", &area_writer), ("page", &page_writer)] {
@@ -2743,8 +2895,7 @@ fn unknown_block<S: Store>(workspace: &mut Workspace<S>, page: &PageId, kind: &s
     let doc = workspace.page_doc(page).unwrap();
     let block = BlockId::new().unwrap();
     let view = ViewId::new().unwrap();
-    let sort =
-        crate::model::sort_after(&crate::model::sorted(doc, crate::model::VIEWS), None).unwrap();
+    let sort = crate::order::Order::read(doc).key_after(None).unwrap();
     crate::model::insert(
         doc,
         crate::model::BLOCKS,
@@ -2919,6 +3070,7 @@ fn a_proposal_whose_agent_has_no_host_is_denied_on_open() {
             profile: AgentProfileId::new("scribe"),
             for_person: owner.clone(),
             host: host.into(),
+            host_name: String::new(),
             thread: "t1".into(),
         };
         let actor = if in_app {
@@ -2977,6 +3129,7 @@ fn an_agent_never_changes_history_or_an_app_version_directly_or_through_a_propos
         profile: AgentProfileId::new("scribe"),
         for_person: PersonId::new("benni"),
         host: "desk".into(),
+        host_name: String::new(),
         thread: "t1".into(),
     };
     let page = PageId::stored(&"a".repeat(32));
@@ -3089,6 +3242,7 @@ fn an_agent_whose_role_this_version_does_not_know_may_do_nothing() {
         profile: agent,
         for_person: PersonId::new("benni"),
         host: "desk".into(),
+        host_name: String::new(),
         thread: "t1".into(),
     };
     let page = Mutation::CreatePage {
@@ -3149,6 +3303,7 @@ fn one_action_of_several_steps_names_every_loss_and_changes_nothing_unseen() {
         profile: AgentProfileId::new("scribe"),
         for_person: PersonId::new("benni"),
         host: "desk".into(),
+        host_name: String::new(),
         thread: "t1".into(),
     };
     workspace
@@ -3752,6 +3907,7 @@ fn varied() -> Varied {
             place: Place::Last,
             group: None,
             from: None,
+            sub: None,
         },
         Mutation::AddRow {
             block: costs.clone(),
@@ -4581,6 +4737,10 @@ fn a_view_come_back_without_a_live_table_reads_as_no_table_and_can_be_removed() 
     }
     let owner = Actor::Person(PersonId::new("benni"));
     shown.workspace.revert(&owner, &[removed]).unwrap();
+    let views = |shown: &mut Shown| shown.workspace.views(&page, 0, usize::MAX).unwrap().len();
+    let hidden = views(&mut shown);
+    shown.workspace.show_without_table(&page, &view).unwrap();
+    assert_eq!(views(&mut shown), hidden + 1);
     let read = shown
         .workspace
         .joined_tables(&Permission::Owner, &page, &view);

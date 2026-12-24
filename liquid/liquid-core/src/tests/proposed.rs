@@ -92,6 +92,7 @@ impl Crew {
             profile: AgentProfileId::new("scribe"),
             for_person: PersonId::new("benni"),
             host: "desk".into(),
+            host_name: String::new(),
             thread: "t1".into(),
         };
         let run = Some((BlockId::stored(&"b".repeat(32)), "run".into()));

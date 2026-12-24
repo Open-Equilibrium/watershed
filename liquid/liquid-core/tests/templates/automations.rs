@@ -1,8 +1,8 @@
 use super::*;
 use liquid_core::{
     Access, Actor, AgentProfileId, Assign, Assignee, Automation, AutomationId, AutomationSetup,
-    AutomationStep, Filter, Match, Missing, ModelPick, NewThread, Origin, Permission, Request,
-    RoleId, Sensitive, Step, Template, ThreadPermissions,
+    AutomationStep, Document, Filter, Match, Missing, ModelPick, NewThread, Origin, Permission,
+    Request, RoleId, Sensitive, Step, Store, Template, ThreadPermissions, Write,
 };
 
 struct Ready {
@@ -239,13 +239,97 @@ fn an_automation_of_a_template_never_runs() {
     assert_eq!(r.b.w.automations().unwrap(), before);
 }
 
+fn mixes_no_templates(w: &mut Workspace) -> usize {
+    let tables = w.every_table().unwrap();
+    let automations = w.automations().unwrap();
+    for known in &automations {
+        let mut used = vec![known.setup.trigger.as_ref().unwrap().table()];
+        used.extend(known.setup.steps.iter().filter_map(|step| match &step.act {
+            Step::AddRow { table, .. } => Some(table),
+            _ => None,
+        }));
+        let of = |id: &&BlockId| tables.iter().find(|table| table.id == **id);
+        let mut owners: Vec<_> = used.iter().filter_map(of).collect();
+        owners.dedup_by_key(|table| table.template.clone());
+        assert!(owners.len() < 2, "{known:?}");
+    }
+    automations.len()
+}
+
+#[test]
+fn an_automation_never_uses_the_tables_of_two_templates() {
+    let mut r = Ready::new();
+    let (tickets, epics) = (r.b.tickets.clone(), r.b.epics.clone());
+    let template = r.b.save(copied(&[(&tickets, true)], true));
+    let own = r.b.shown(&template, BlockKind::Database);
+    assert_eq!(r.of(&template).len(), 1);
+    let adds = |from: &BlockId, to: &[&BlockId]| AutomationSetup {
+        name: "Add".into(),
+        trigger: Some(Trigger::RowAdded(from.clone())),
+        conditions: Vec::new(),
+        steps: to
+            .iter()
+            .map(|table| Step::AddRow {
+                table: (*table).clone(),
+                cells: Vec::new(),
+            })
+            .map(Into::into)
+            .collect(),
+    };
+    let ordinary = r.b.w.automations().unwrap()[1].id.clone();
+    for setup in [adds(&own, &[&epics]), adds(&tickets, &[&epics, &own])] {
+        let setup = Box::new(setup);
+        let create = CreateAutomation {
+            setup: setup.clone(),
+        };
+        let set = SetAutomation {
+            automation: ordinary.clone(),
+            setup,
+        };
+        for refused in [create, set] {
+            let refused = apply(&mut r.b.w, refused).unwrap_err();
+            assert!(matches!(refused, Error::Refused(_)), "{refused:?}");
+        }
+    }
+
+    let store = r.b.w.into_store();
+    let [mut desk, mut laptop] =
+        [store.clone(), store].map(|store| Workspace::open(store).unwrap());
+    let with = copied(&[(&epics, true)], false);
+    let page = template.clone();
+    apply(&mut desk, SetTemplateTables { page, with }).unwrap();
+    assert_eq!(mixes_no_templates(&mut desk), 4);
+    let set = SetAutomation {
+        automation: ordinary,
+        setup: Box::new(adds(&epics, &[&tickets])),
+    };
+    apply(&mut laptop, set).unwrap();
+    let setup = Box::new(adds(&own, &[&own]));
+    apply(&mut laptop, CreateAutomation { setup }).unwrap();
+    let document = Document::Workspace;
+    let mut theirs = laptop.into_store();
+    let mut mine = desk.into_store();
+    let known = mine.chunks(&document).unwrap();
+    let sent = theirs.chunks(&document).unwrap().into_iter();
+    let sent = sent.filter(|chunk| !known.contains(chunk));
+    let writes: Vec<Write> = sent
+        .map(|chunk| Write::Append {
+            document: document.clone(),
+            chunk,
+        })
+        .collect();
+    mine.migrate(&writes).unwrap();
+    let mut both = Workspace::open(mine).unwrap();
+    assert_eq!(mixes_no_templates(&mut both), 5);
+}
+
 #[test]
 fn an_agent_step_forgets_where_and_as_whom_it_ran_and_asks_again() {
     let mut r = Ready::new();
     let template = r.b.save(r.b.whole());
     let page = r.b.from(&template);
     let assigns = r.of(&page).remove(0);
-    assert_eq!(assigns.role, Template::CanEdit.id());
+    assert_eq!(assigns.role, Template::CanView.id());
     let made = thread(&assigns);
     assert_eq!(made.permissions, ThreadPermissions::Supervised);
     assert_eq!((made.access, made.ask_access), (None, true));
@@ -282,15 +366,17 @@ fn an_automation_comes_along_as_can_edit_at_most() {
     let mut r = Ready::new();
     let adds = r.b.w.automations().unwrap().pop().unwrap().id;
     let expected = [
-        (Template::CanManage, Template::CanEdit),
-        (Template::CanEdit, Template::CanEdit),
-        (Template::CanSuggest, Template::CanSuggest),
-        (Template::CanView, Template::CanView),
+        (Template::CanManage.id(), Template::CanEdit),
+        (Template::CanEdit.id(), Template::CanEdit),
+        (Template::CanSuggest.id(), Template::CanSuggest),
+        (Template::CanComment.id(), Template::CanComment),
+        (Template::CanView.id(), Template::CanView),
+        (r.role.clone(), Template::CanView),
     ];
     for (given, brought) in expected {
         let role = SetAutomationRole {
             automation: adds.clone(),
-            role: given.id(),
+            role: given,
         };
         let _ = apply(&mut r.b.w, role);
         let template = r.b.save(r.b.whole());
@@ -378,19 +464,23 @@ fn a_page_step_makes_its_pages_where_the_new_page_is() {
     };
     let page = page_of(created(&mut r.b.w, from));
     let brought = r.of(&page).pop().unwrap();
-    let guide = r.b.w.pages(&sales).unwrap();
-    let guide = guide.into_iter().find(|entry| entry.parent.is_some());
+    let there = r.b.w.pages(&sales).unwrap();
+    let own = there.iter().find(|entry| entry.template).unwrap();
+    let guide = there.iter().find(|entry| entry.parent.is_some());
     assert_eq!(
         brought.setup.steps,
         [Step::CreatePage {
-            template: brief,
+            template: own.id.clone(),
             area: sales,
-            parent: guide.map(|entry| entry.id),
+            parent: guide.map(|entry| entry.id.clone()),
             title: Some(r.b.title.clone()),
             row: false,
         }
         .into()]
     );
+    assert_ne!(own.id, brief);
+    let tickets = r.b.shown(&page, BlockKind::Database);
+    assert_eq!(r.b.shown(&own.id, BlockKind::Database), tickets);
 }
 
 #[test]
@@ -413,13 +503,18 @@ fn an_agent_proposes_a_template_that_brings_automations() {
     let proposal = r.b.w.proposals().unwrap().remove(0);
     let made = proposal.template().unwrap();
     assert_eq!((made.template, made.title, made.area), (&with, None, &area));
-    let brought = "; Tables: Tickets, Epics; Automations, switched off: \
-                   Assign a ticket, Add an epic";
+    let brought = "; Tables: “Tickets”, “Epics”; Automations, switched off: \
+                   “Assign a ticket”, “Add an epic”";
     assert!(
         proposal.description.ends_with(brought),
         "{}",
         proposal.description
     );
+    let narrow = role(&mut r.b.w, Vec::new(), Vec::new());
+    allow_role(&mut r.b.w, narrow);
+    let told = told_in_proposals(&mut r.b.w, &scribe);
+    assert_eq!(told, "Created a Page from “Untitled”");
+    allow_role(&mut r.b.w, Template::CanEdit.id());
     r.b.w
         .approve(&owner(), &Permission::Owner, &proposal.id)
         .unwrap();

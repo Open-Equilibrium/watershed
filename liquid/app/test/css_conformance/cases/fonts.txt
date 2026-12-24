@@ -1,0 +1,268 @@
+=== paragraph widths=400,240
+@font-face { font-family: "Serif Test"; src: url("./liquid-serif-bold.ttf"); font-weight: 700; }
+@font-face { font-family: "Hand Test"; src: url("./excalifont.ttf"); }
+.page { font: 700 16px/1.5 "Serif Test"; }
+.hand { font: 400 16px/1.5 "Hand Test"; }
+---
+<div className="page">
+  <div className="a">Water the plants, then call Ada about the trip to Vienna and the 1,250 seeds.</div>
+  <div className="hand">Water the plants, then call Ada about the trip to Vienna and the 1,250 seeds.</div>
+</div>
+
+=== normal-line-height
+@font-face { font-family: "Serif Test"; src: url("./liquid-serif-bold.ttf"); font-weight: 700; }
+@font-face { font-family: "Hand Test"; src: url("./excalifont.ttf"); }
+.page { font: 700 16px/1.5 "Serif Test"; }
+.hand { font: 400 16px/1.5 "Hand Test"; }
+.n { line-height: normal; }
+.n > div { width: max-content; }
+---
+<div className="page"><div className="n"><div>Water</div></div><div className="hand n"><div>Water</div></div></div>
+
+=== headline widths=400,240
+@font-face { font-family: "Serif Test"; src: url("./liquid-serif-bold.ttf"); font-weight: 700; }
+@font-face { font-family: "Hand Test"; src: url("./excalifont.ttf"); }
+.page { font: 700 16px/1.5 "Serif Test"; }
+.hand { font: 400 16px/1.5 "Hand Test"; }
+.h { font-size: 44px; line-height: 1.1; letter-spacing: -1px; }
+.k { font-size: 11px; letter-spacing: 0.1em; text-transform: uppercase; }
+---
+<div className="page">
+  <div className="k">Garden journal</div>
+  <div className="h">Rain on Tuesday</div>
+  <div className="hand h">Rain on Tuesday</div>
+</div>
+
+=== numbers
+@font-face { font-family: "Serif Test"; src: url("./liquid-serif-bold.ttf"); font-weight: 700; }
+@font-face { font-family: "Hand Test"; src: url("./excalifont.ttf"); }
+.page { font: 700 16px/1.5 "Serif Test"; }
+.hand { font: 400 16px/1.5 "Hand Test"; }
+.page > div { width: max-content; }
+.t { font-variant-numeric: tabular-nums; }
+---
+<div className="page">
+  <div className="t">111</div>
+  <div className="t">888</div>
+  <div className="hand">1,250.00</div>
+</div>
+
+=== features
+@font-face { font-family: "Serif Test"; src: url("./liquid-serif-bold.ttf"); font-weight: 700; }
+@font-face { font-family: "Hand Test"; src: url("./excalifont.ttf"); }
+.page { font: 700 16px/1.5 "Serif Test"; }
+.hand { font: 400 16px/1.5 "Hand Test"; }
+.page > div { width: max-content; }
+.kern { font-feature-settings: "kern" 0; }
+.liga { font-feature-settings: "liga" 0, "calt" 0; }
+.axis { font-variation-settings: "wght" 700; }
+.plain { font-feature-settings: normal; font-variation-settings: normal; }
+---
+<div className="page">
+  <div className="kern">AVAST office</div>
+  <div className="liga">AVAST office</div>
+  <div className="axis">AVAST office</div>
+  <div className="plain">AVAST office</div>
+</div>
+
+=== variant-numeric
+@font-face { font-family: "Serif Test"; src: url("./liquid-serif-bold.ttf"); font-weight: 700; }
+@font-face { font-family: "Hand Test"; src: url("./excalifont.ttf"); }
+.page { font: 700 16px/1.5 "Serif Test"; }
+.hand { font: 400 16px/1.5 "Hand Test"; }
+.row { width: max-content; }
+.v1 { font-variant-numeric: normal; }
+.v2 { font-variant-numeric: tabular-nums; }
+.v3 { font-variant-numeric: lining-nums; }
+.v4 { font-variant-numeric: oldstyle-nums; }
+.v5 { font-variant-numeric: proportional-nums; }
+.v6 { font-variant-numeric: slashed-zero; }
+---
+<div className="page">
+  <div className="row v1">0123</div>
+  <div className="row v2">0123</div>
+  <div className="row v3">0123</div>
+  <div className="row v4">0123</div>
+  <div className="row v5">0123</div>
+  <div className="row v6">0123</div>
+</div>
+
+=== variant-caps
+@font-face { font-family: "Serif Test"; src: url("./liquid-serif-bold.ttf"); font-weight: 700; }
+@font-face { font-family: "Hand Test"; src: url("./excalifont.ttf"); }
+.page { font: 700 16px/1.5 "Serif Test"; }
+.hand { font: 400 16px/1.5 "Hand Test"; }
+.row { width: max-content; }
+.v1 { font-variant-caps: normal; }
+.v2 { font-variant-caps: small-caps; }
+---
+<div className="page"><div className="row v1">Water</div><div className="row v2">Water</div></div>
+
+=== fallback
+.a { font-family: "No Such Font", Ahem; width: max-content; }
+---
+<div className="page"><div className="a">xx</div></div>
+
+=== variant-shorthand
+@font-face { font-family: "Serif Test"; src: url("./liquid-serif-bold.ttf"); font-weight: 700; }
+.page { font: 700 16px/1.5 "Serif Test"; }
+.page > div { width: max-content; }
+.t { font-variant: tabular-nums; }
+.n { font-variant: normal; }
+---
+<div className="page">
+  <div className="t">111</div>
+  <div className="n">111</div>
+</div>
+
+=== face-weights
+@font-face { font-family: Mix; src: url("./excalifont.ttf") format("truetype"); font-weight: 300 500; }
+@font-face { font-family: Mix; src: url("./liquid-serif-bold.ttf") format("truetype"); font-weight: 700; }
+.page { font: 400 20px/1.5 Mix; }
+.page > div { width: max-content; }
+.w1 { font-weight: 100; } .w2 { font-weight: 450; } .w3 { font-weight: 550; } .w4 { font-weight: 600; } .w5 { font-weight: 900; }
+---
+<div className="page"><div className="w1">Water 100</div><div className="w2">Water 100</div><div className="w3">Water 100</div><div className="w4">Water 100</div><div className="w5">Water 100</div></div>
+
+=== face-styles
+@font-face { font-family: Mix; src: url("./excalifont.ttf"); }
+@font-face { font-family: Mix; src: url("./liquid-serif-bold.ttf"); font-style: italic; }
+@font-face { font-family: Lean; src: url("./excalifont.ttf"); font-style: oblique 5deg 8deg; }
+@font-face { font-family: Lean; src: url("./liquid-serif-bold.ttf"); font-style: oblique 12deg 30deg; }
+.page { font: 20px/1.5 Mix; }
+.page > div { width: max-content; }
+.i { font-style: italic; } .o { font-style: oblique; } .lean { font-family: Lean; } .few { font-style: oblique 6deg; }
+---
+<div className="page"><div>Water</div><div className="i">Water</div><div className="o">Water</div><div className="lean">Water</div><div className="lean i">Water</div><div className="lean few">Water</div></div>
+
+=== face-stretch
+@font-face { font-family: Mix; src: url("./excalifont.ttf"); font-stretch: 50% 80%; }
+@font-face { font-family: Mix; src: url("./liquid-serif-bold.ttf"); font-stretch: expanded; }
+.page { font: 20px/1.5 Mix; }
+.page > div { width: max-content; }
+.a { font-stretch: condensed; } .b { font-stretch: 110%; } .c { font-stretch: ultra-expanded; } .d { font: semi-condensed 20px/1.5 Mix; }
+---
+<div className="page"><div>Water</div><div className="a">Water</div><div className="b">Water</div><div className="c">Water</div><div className="d">Water</div></div>
+
+=== face-ranges
+@font-face { font-family: Mix; src: url("./excalifont.ttf"); }
+@font-face { font-family: Mix; src: url("./liquid-serif-bold.ttf"); unicode-range: U+0030-0039, U+41, U+6?; }
+@font-face { font-family: Few; src: url("./liquid-serif-bold.ttf"); unicode-range: U+0030-0039; }
+@font-face { font-family: Rest; src: url("./excalifont.ttf"); }
+.page { font: 20px/1.5 Mix; }
+.page > div { width: max-content; }
+.b { font-family: Few, Rest; line-height: normal; }
+---
+<div className="page"><div>Water 1,250 AVA</div><div>9</div><div className="b">Water 1,250 AVA</div><div className="b">9</div></div>
+
+=== face-metrics
+@font-face { font-family: Big; src: url("./excalifont.ttf"); size-adjust: 130%; }
+@font-face { font-family: Tall; src: url("./excalifont.ttf"); ascent-override: 120%; descent-override: 40%; line-gap-override: 10%; }
+@font-face { font-family: Both; src: url("./excalifont.ttf"); size-adjust: 80%; ascent-override: 90%; descent-override: 10%; line-gap-override: 0%; }
+.page { font-size: 20px; }
+.page > div { width: max-content; }
+.big { font-family: Big; } .tall { font-family: Tall; } .both { font-family: Both; }
+.em { width: 5em; height: 2ex; } .ch { width: 5ch; height: 1lh; }
+---
+<div className="page"><div className="big">Water</div><div className="tall">Water</div><div className="both">Water</div><div className="big em">x</div><div className="big ch">x</div><div className="tall ch">x</div><div className="both ch">x</div></div>
+
+=== face-sources
+@font-face { font-family: Own; src: local("No Such Font At All"), url("./excalifont.ttf") format("truetype"), url("./liquid-serif-bold.ttf") format("truetype"); font-display: swap; }
+@font-face { font-family: Odd; src: url("./nothing.eot") format("embedded-opentype"), url("./liquid-serif-bold.ttf") format("truetype") tech(variations); }
+@font-face { font-family: Kept; src: local("Nope"); }
+@font-face { font-family: Kept; src: url("./excalifont.ttf"); }
+.page { font: 20px/1.5 Own; }
+.page > div { width: max-content; }
+.b { font-family: Odd; } .c { font-family: Kept; }
+---
+<div className="page"><div>Water</div><div className="b">Water</div><div className="c">Water</div></div>
+
+=== face-made-bold paint=4
+@font-face { font-family: Hand; src: url("./excalifont.ttf"); }
+@font-face { font-family: Heavy; src: url("./excalifont.ttf"); font-weight: 600; }
+.page { font: 90px/1.2 Hand; }
+.page > div { width: max-content; }
+.b { font-weight: 700; } .c { font: 700 90px/1.2 Heavy; } .d { font-weight: 700; font-synthesis: none; } .e { font-weight: 700; font-synthesis: style; }
+---
+<div className="page"><div>HI</div><div className="b">HI</div><div className="c">HI</div><div className="d">HI</div><div className="e">HI</div></div>
+
+=== face-made-italic paint=4
+@font-face { font-family: Block; src: url("./Ahem.ttf"); }
+@font-face { font-family: Leaning; src: url("./Ahem.ttf"); font-style: italic; }
+.page { font: 60px/1.5 Block; padding: 0 20px; }
+.page > div { width: max-content; }
+.b { font-style: italic; } .c { font: italic 60px/1.5 Leaning; } .d { font-style: italic; font-synthesis-style: none; } .e { font-style: oblique; }
+---
+<div className="page"><div>X</div><div className="b">X</div><div className="c">X</div><div className="d">X</div><div className="e">X</div></div>
+
+=== small-caps-made paint=4
+@font-face { font-family: "Hand Test"; src: url("./excalifont.ttf"); }
+.page { font: 17px/1.5 "Hand Test"; }
+.row { width: max-content; }
+.ahem { font: 20px/1.5 Ahem; }
+.v1 { font-variant-caps: small-caps; }
+.v2 { font-variant-caps: all-small-caps; }
+.v3 { font-variant-caps: petite-caps; }
+.v4 { font-variant-caps: all-petite-caps; }
+.v5 { font-variant-caps: unicase; }
+.v6 { font-variant-caps: titling-caps; }
+.v7 { font-variant-caps: small-caps; font-synthesis: none; }
+---
+<div className="page"><div className="row v1">Water 12 Äb</div><div className="row v2">Water 12 Äb</div><div className="row v3">Water 12 Äb</div><div className="row v4">Water 12 Äb</div><div className="row v5">Water 12 Äb</div><div className="row v6">Water 12 Äb</div><div className="row v7">Water 12 Äb</div><div className="row ahem v1">Xx X1</div><div className="row ahem v2">Xx X1</div><div className="row ahem v5">Xx X1</div></div>
+
+=== system-letter-widths
+.page { font-family: system-ui; }
+.page > div { width: 10ch; height: 1ex; margin-bottom: 1px; }
+.v1 { font-size: 13px; }
+.v2 { font-size: 16px; font-weight: 600; }
+.v3 { font-size: 21px; }
+.v4 { font-size: 24px; font-weight: 700; }
+.v5 { font-size: 40px; }
+.v6 { font-size: 40px; font-weight: 900; }
+.v7 { font-size: 15px; font-weight: 300; }
+.v8 { font-size: 40px; font-style: italic; }
+---
+<div className="page"><div className="v1" /><div className="v2" /><div className="v3" /><div className="v4" /><div className="v5" /><div className="v6" /><div className="v7" /><div className="v8" /></div>
+
+=== metrics-at-halves
+.page { line-height: 1.4; }
+p { margin: 0; }
+.a { font-family: Ahem; }
+@font-face { font-family: Hand; src: url("./excalifont.ttf"); } .x { font-family: Hand; }
+.i { font-size: 1.6rem; } .k { font-size: 12.5px; } .l { font-size: 17.5px; } .o { font-size: 62.5px; }
+---
+<div className="page">
+  <p className="a k">x</p><p className="a l">x</p><p className="a i">x</p>
+  <p className="x k">x</p><p className="x l">x</p><p className="x o">x</p><p className="x i">x</p>
+</div>
+
+=== heights-of-cut-sizes
+.page { line-height: 40px; font-family: Ahem; } p { margin: 0; } .a { font-size: 20.629px; } .b { font-size: 20.62px; } .c { font-size: 20.63px; } .d { font-size: 10.3146px; }
+---
+<div className="page"><p className="a">x</p><p className="b">x</p><p className="c">x</p><p className="d">x</p></div>
+
+=== strong-in-heavy-text
+@font-face { font-family: Mix; src: url("./liquid-serif-bold.ttf") format("truetype"); font-weight: 100 700; }
+@font-face { font-family: Mix; src: url("./excalifont.ttf") format("truetype"); font-weight: 800 900; }
+.page { font: 400 20px/1.5 Mix; } .page > div { width: max-content; } .h { font-weight: 600; } .x { font-weight: 800; } .t { font-weight: 300; }
+---
+<div className="page"><div>Water <b>100</b> <strong>200</strong></div><div className="h">Water <b>100</b> <strong>200</strong></div><div className="x">Water <b>100</b></div><div className="t">Water <strong><b>100</b></strong></div></div>
+
+=== spaced-letters-join-no-more
+@font-face { font-family: Read; src: url("./liquid-serif-bold.ttf") format("truetype"); }
+.page { font: 400 20px/1.5 Read; } .page > div { width: max-content; } .s { letter-spacing: 0.5px; } .n { letter-spacing: -0.5px; } .c { font-variant-ligatures: common-ligatures; } .z { letter-spacing: 0; }
+---
+<div className="page"><div>office fine fluff</div><div className="s">office fine fluff</div><div className="n">office fine fluff</div><div className="s c">office fine fluff</div><div className="z">office fine fluff</div></div>
+
+=== kern-tables-that-override
+@font-face { font-family: Kerned; src: url("./ahem-kern.ttf"); }
+.page { font: 20px/1 Kerned; }
+.page > div { width: max-content; margin-bottom: 5px; background: #cde; }
+---
+<div className="page"><div>ab</div><div>cd</div><div>ef</div><div>gh</div><div>ha</div></div>
+
+=== metrics-of-a-font-without-a-space
+@font-face { font-family: Signs; src: url("./lucide.ttf"); }
+.page { font: 20px Signs, Ahem; } .page > div { width: max-content; background: #cde; margin-bottom: 5px; } .t { font-size: 13px; }
+---
+<div className="page"><div>123</div><div className="t">123</div></div>

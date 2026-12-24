@@ -5,6 +5,7 @@ use serde_json::{Value, json};
 
 use crate::agent::OTHER_AGENTS;
 use crate::agent_grant::{self, GrantState};
+use crate::agent_link::{no_access, still_starting};
 use crate::role::Scope;
 use crate::store::Store;
 use crate::workspace::Written;
@@ -39,6 +40,10 @@ impl From<Error> for Failure {
             }
             Error::Passage(error) => Failure::new(error.code(), error.to_string()),
             Error::Loses => Failure::new("refused", "Allowing this would lose values."),
+            Error::MovedSince(since) => Failure::new(
+                "conflict",
+                format!("The row in {} was changed or moved since.", since.table),
+            ),
             Error::Limit(limit) => Failure::limit(
                 "limit",
                 format!("{} is reached: it allows {}.", limit.name, limit.value),
@@ -79,17 +84,32 @@ pub(crate) struct Call<'a> {
 }
 
 impl<'a> Call<'a> {
-    pub(crate) fn text(&self, key: &str) -> Option<&'a str> {
-        self.args.get(key).and_then(Value::as_str)
+    fn given<T>(
+        &self,
+        key: &str,
+        kind: &str,
+        read: impl FnOnce(&'a Value) -> Option<T>,
+    ) -> Result<Option<T>, Failure> {
+        match self.args.get(key) {
+            None | Some(Value::Null) => Ok(None),
+            Some(value) => read(value)
+                .map(Some)
+                .ok_or_else(|| usage(format!("{key} takes {kind}."))),
+        }
+    }
+
+    pub(crate) fn text(&self, key: &str) -> Result<Option<&'a str>, Failure> {
+        self.given(key, "text", Value::as_str)
     }
 
     pub(crate) fn required(&self, key: &str) -> Result<&'a str, Failure> {
-        self.text(key)
+        self.text(key)?
             .ok_or_else(|| usage(format!("The argument {key} is missing.")))
     }
 
-    pub(crate) fn is_set(&self, key: &str) -> bool {
-        self.args.get(key).and_then(Value::as_bool) == Some(true)
+    pub(crate) fn is_set(&self, key: &str) -> Result<bool, Failure> {
+        let set = self.given(key, "true or false", Value::as_bool)?;
+        Ok(set.unwrap_or_default())
     }
 
     pub(crate) fn strings(&self, key: &str) -> Result<Vec<&'a str>, Failure> {
@@ -113,12 +133,51 @@ impl<'a> Call<'a> {
         most: usize,
         default: usize,
     ) -> Result<usize, Failure> {
-        let given = self.args.get("limit").and_then(Value::as_u64);
-        let limit = given.map_or(default, |limit| limit as usize);
+        let given = self.given("limit", "a whole number", Value::as_u64)?;
+        let limit = given.map_or(default, |limit| {
+            usize::try_from(limit).unwrap_or(usize::MAX)
+        });
         if limit > most {
             return Err(Failure::limit("limit", holds, most, Some(command)));
         }
         Ok(limit)
+    }
+
+    pub(crate) fn window(
+        &self,
+        command: &str,
+        holds: String,
+        most: usize,
+        default: usize,
+    ) -> Result<Window, Failure> {
+        let limit = self.limit(command, holds, most, default)?;
+        if limit == 0 {
+            return Err(usage(format!("{command} --limit takes at least 1.")));
+        }
+        let start = self.text("cursor")?.map_or(Ok(0), |cursor| {
+            cursor
+                .parse::<usize>()
+                .map_err(|_| usage(format!("The cursor is not one from {command}.")))
+        })?;
+        Ok(Window { start, limit })
+    }
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct Window {
+    pub(crate) start: usize,
+    pub(crate) limit: usize,
+}
+
+impl Window {
+    pub(crate) fn end(self) -> usize {
+        self.start.saturating_add(self.limit)
+    }
+
+    pub(crate) fn mark(self, answer: &mut Value, more: bool) {
+        if more {
+            answer["cursor"] = json!(self.end().to_string());
+        }
     }
 }
 
@@ -196,14 +255,16 @@ impl<S: Store> Workspace<S> {
             profile,
             for_person: self.owner().clone(),
             host: host.to_owned(),
+            host_name: String::new(),
             thread: thread.to_owned(),
         };
+        let live = self.live_agent_grant(&agent_grant::key(host, thread))?;
+        if live.is_some_and(|grant| grant.link.is_some()) {
+            return Err(no_access());
+        }
         match self.authority(&actor) {
             Ok(_) => Ok(actor),
-            Err(Error::NoGrant) if self.starting(host, thread)? => Err(Failure::new(
-                "busy",
-                "Liquid is still handing this thread its row. Run the command again.",
-            )),
+            Err(Error::NoGrant) if self.starting(host, thread)? => Err(still_starting()),
             Err(Error::NoGrant) => {
                 if self.request_agent_grant(&actor)? {
                     changed.push(Changed::Workspace);
@@ -286,6 +347,11 @@ impl<S: Store> Workspace<S> {
             "page read" => self.page_read(call),
             "page edit" => self.page_edit(call),
             "page new" => self.page_new(call),
+            "chart read" => self.chart_read(call),
+            "comment list" => self.comments_listed(call),
+            "comment add" => self.comment_added(call),
+            "comment reply" => self.comment_answered(call),
+            "comment resolve" => self.comment_resolved(call),
             "templates" => self.templates_listed(call),
             "code read" => self.code_read(call),
             "code set" => self.code_set(call),
@@ -297,6 +363,7 @@ impl<S: Store> Workspace<S> {
             "row add" => self.row_add(call),
             "row set" => self.row_set(call),
             "row rm" => self.row_rm(call),
+            "row move" => self.row_move(call),
             "proposals" => self.proposals_listed(call),
             "history" => self.history_listed(call),
             "apps" => self.apps_listed(call),
@@ -320,13 +387,13 @@ impl<S: Store> Workspace<S> {
     pub fn import_target(
         &mut self,
         actor: &Actor,
-        under: Option<&str>,
+        args: &Value,
         changed: &mut Vec<Changed>,
     ) -> Result<(AreaId, Option<PageId>), Failure> {
         let call = &mut Call {
             permission: &self.authority(actor)?,
             actor,
-            args: &json!({ "under": under }),
+            args,
             changed,
         };
         self.placement(call)
@@ -356,6 +423,7 @@ impl<S: Store> Workspace<S> {
             for_person,
             host,
             thread,
+            ..
         } = call.actor
         else {
             return Err(Failure::new("not_allowed", "Liquid does not allow that."));
@@ -387,7 +455,7 @@ impl<S: Store> Workspace<S> {
     }
 
     fn proposals_listed(&mut self, call: &Call) -> Answer {
-        let mut proposals = self.proposals()?;
+        let mut proposals = self.proposals_for(call.permission)?;
         proposals.retain(|proposal| proposal.actor == *call.actor);
         let listed = proposals.iter().map(|proposal| {
             json!({
@@ -400,7 +468,7 @@ impl<S: Store> Workspace<S> {
     }
 
     fn history_listed(&mut self, call: &Call) -> Answer {
-        let mine = call.is_set("mine");
+        let mine = call.is_set("mine")?;
         if !mine && !self.may_read(call, &Scope::Workspace)? {
             return Err(Failure::new(
                 "denied",
@@ -418,7 +486,7 @@ impl<S: Store> Workspace<S> {
             to_review: false,
             limit: call.limit("history", holds, HISTORY_MAX, HISTORY_DEFAULT)?,
         };
-        let entries = self.entries(&query)?.entries;
+        let entries = self.entries_for(call.permission, &query)?.entries;
         let listed = entries.iter().map(|entry| {
             json!({
                 "at": entry.at,

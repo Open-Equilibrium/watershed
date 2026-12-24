@@ -1,6 +1,6 @@
 use liquid_core::{
-    Action, ActionId, AttachmentId, Commit, Document, Error, Found, Hit, IndexWrite, KeptKind,
-    MemoryStore, PageId, SourceId, Store, Write,
+    Action, ActionId, AttachmentId, Commit, Document, Error, Found, IndexMatch, IndexWrite,
+    KeptKind, MemoryStore, PageId, SourceId, Store, Write,
 };
 use liquid_storage::Sqlite;
 
@@ -49,6 +49,31 @@ impl Store for Replica {
         }
     }
 
+    fn replace(
+        &mut self,
+        document: &Document,
+        chunks: &[Vec<u8>],
+        snapshot: Vec<u8>,
+    ) -> Result<bool, Error> {
+        match self {
+            Self::Disk(store) => store.replace(document, chunks, snapshot),
+            Self::Version(_) => Ok(false),
+            Self::Closed => Err(closed()),
+        }
+    }
+
+    fn loose(&mut self) -> Result<Vec<Document>, Error> {
+        each!(self, store => store.loose())
+    }
+
+    fn tidy(&mut self) -> Result<bool, Error> {
+        match self {
+            Self::Disk(store) => store.tidy(),
+            Self::Version(_) => Ok(false),
+            Self::Closed => Err(closed()),
+        }
+    }
+
     fn history(&mut self, before: Option<&ActionId>, limit: usize) -> Result<Vec<Action>, Error> {
         each!(self, store => store.history(before, limit))
     }
@@ -76,6 +101,14 @@ impl Store for Replica {
         limit: usize,
     ) -> Result<Vec<Action>, Error> {
         each!(self, store => store.history_of(documents, before, limit))
+    }
+
+    fn newest_of(
+        &mut self,
+        documents: &[Document],
+        before: &ActionId,
+    ) -> Result<Vec<(Document, Action)>, Error> {
+        each!(self, store => store.newest_of(documents, before))
     }
 
     fn history_strict(
@@ -169,11 +202,29 @@ impl Store for Replica {
         each!(self, store => store.indexed(found, id))
     }
 
-    fn text_entries(&mut self) -> Result<Vec<(String, Option<PageId>)>, Error> {
-        each!(self, store => store.text_entries())
+    fn indexed_of(&mut self, found: Found) -> Result<Vec<(String, Option<PageId>)>, Error> {
+        each!(self, store => store.indexed_of(found))
     }
 
-    fn search(&mut self, words: &[String], found: Found, limit: usize) -> Result<Vec<Hit>, Error> {
-        each!(self, store => store.search(words, found, limit))
+    fn matched(
+        &mut self,
+        words: &[String],
+        found: Found,
+        limit: usize,
+    ) -> Result<Vec<IndexMatch>, Error> {
+        each!(self, store => store.matched(words, found, limit))
+    }
+
+    fn every_match(&mut self, words: &[String], found: Found) -> Result<Vec<IndexMatch>, Error> {
+        each!(self, store => store.every_match(words, found))
+    }
+
+    fn matched_text(
+        &mut self,
+        words: &[String],
+        found: Found,
+        id: &str,
+    ) -> Result<Option<String>, Error> {
+        each!(self, store => store.matched_text(words, found, id))
     }
 }

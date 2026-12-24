@@ -12,8 +12,8 @@ mod command_output;
 mod composer;
 mod config;
 mod details;
+mod device_threads;
 mod diff;
-pub(crate) mod fake_t3;
 mod followed;
 mod git;
 mod github_accounts;
@@ -43,6 +43,7 @@ mod pull_request;
 mod queue;
 #[cfg(unix)]
 mod relay;
+mod release;
 mod remote;
 mod repositories;
 mod repository;
@@ -60,19 +61,19 @@ mod timeline;
 mod timeouts;
 mod tool_approvals;
 mod tools;
+mod undo;
 mod usage;
 #[cfg(unix)]
 mod versions;
+mod window;
 mod workflows;
 
-use std::future::Future;
+pub(crate) use crate::harness::{WAIT, fake_t3, until, within};
 use std::ops::Deref;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use futures_util::StreamExt as _;
-
-pub(crate) const WAIT: Duration = Duration::from_secs(10);
 
 pub(super) async fn relayed(
     items: &mut (impl futures_util::Stream<Item = Result<serde_json::Value, String>> + Unpin),
@@ -139,19 +140,4 @@ pub(super) fn executable(path: &Path, script: &str) {
     use std::os::unix::fs::PermissionsExt;
     std::fs::write(path, script).unwrap();
     std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755)).unwrap();
-}
-
-pub(crate) async fn within<T>(what: &str, future: impl Future<Output = T>) -> T {
-    tokio::time::timeout(WAIT, future)
-        .await
-        .unwrap_or_else(|_| panic!("timed out waiting for {what}"))
-}
-
-pub(super) async fn until(what: String, done: impl Fn() -> bool) {
-    within(&what, async {
-        while !done() {
-            tokio::time::sleep(Duration::from_millis(5)).await;
-        }
-    })
-    .await;
 }

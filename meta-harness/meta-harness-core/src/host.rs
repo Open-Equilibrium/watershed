@@ -63,10 +63,18 @@ pub(crate) fn each(value: &Value) -> impl Iterator<Item = &Value> {
 
 impl Host {
     pub async fn start(config: HostConfig) -> Result<Self, String> {
+        Self::start_then(config, || ()).await
+    }
+
+    pub(crate) async fn start_then(
+        config: HostConfig,
+        started: impl FnOnce(),
+    ) -> Result<Self, String> {
         std::fs::create_dir_all(&config.home)
             .map_err(|e| format!("Could not create T3's data folder: {e}"))?;
         write_settings(&config.home, &config.acp_agents)?;
         let server = Server::start(&config.binary, &config.home).await?;
+        started();
         let client = Client::connect(&server.origin, server.issuer()).await?;
         Ok(Self {
             origin: server.origin.clone(),
@@ -673,12 +681,16 @@ pub(crate) async fn thread_exists(client: &Client, id: &str) -> Result<bool, Str
     Ok(existing_threads(client, &[id]).await?.contains(id))
 }
 
-pub(crate) async fn delete_without_project(client: &Client, id: &str) -> Result<(), String> {
+pub(crate) async fn thread_known(client: &Client, id: &str) -> Result<bool, String> {
     let input = json!({"threadIds": [id]});
     let known = client
         .call("orchestration.getThreadLinkMetadata", input)
         .await?;
-    if known.get(id).is_none() || thread_exists(client, id).await? {
+    Ok(known.get(id).is_some())
+}
+
+pub(crate) async fn delete_without_project(client: &Client, id: &str) -> Result<(), String> {
+    if !thread_known(client, id).await? || thread_exists(client, id).await? {
         return Ok(());
     }
     client
@@ -935,6 +947,8 @@ pub struct StartThread {
     pub message_id: Option<String>,
     #[serde(default)]
     pub thread: Option<String>,
+    #[serde(default)]
+    pub device_calls: bool,
     #[serde(default)]
     pub title: Option<String>,
     #[serde(default)]

@@ -54,6 +54,7 @@ fn a_row_names_its_page_and_shows_that_it_is_written() {
         row: e.exports.clone(),
         title: "Reliable exports".into(),
         written,
+        moved_to: None,
     };
     let asked = || e.space.find(query!(RowPage, page = &e.page));
     assert_eq!((asked().row_page, asked().text), (Some(place(false)), None));
@@ -66,6 +67,8 @@ fn a_row_names_its_page_and_shows_that_it_is_written() {
             name: String::new(),
             page: false,
             shown_id: None,
+            table: None,
+            moved: None,
         }],
         ..cell(BridgeCellKind::Links)
     };

@@ -5,7 +5,7 @@ target_dir="${CARGO_TARGET_DIR:-$root/target}"
 destination="$TARGET_BUILD_DIR/$EXECUTABLE_FOLDER_PATH"
 
 if ! (cd "$root/liquid/app/assets/office" && shasum -a 256 -c --status engine/installed.txt); then
-    echo "error: the pinned Office viewer is missing or changed: run node scripts/install-office-viewer.mjs" >&2
+    echo "error: the pinned viewers are missing or changed: run node scripts/install-viewers.mjs" >&2
     exit 1
 fi
 

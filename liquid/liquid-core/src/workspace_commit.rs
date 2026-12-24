@@ -39,15 +39,29 @@ pub(crate) fn trigger(
             })
             .collect::<Vec<_>>()
     };
+    let added = |block: &BlockId, row: &RowId, cells: &[(FieldId, Cell)]| {
+        let mut fired = vec![(crate::Trigger::RowAdded(block.clone()), row.clone())];
+        fired.extend(changed(block, row, cells));
+        fired
+    };
     match (mutation, created) {
         (
             Mutation::AddRow { block, cells, .. } | Mutation::AddViewRow { block, cells, .. },
             Some(Created::Row(row)),
-        ) => {
-            let mut fired = vec![(crate::Trigger::RowAdded(block.clone()), row.clone())];
-            fired.extend(changed(block, row, cells));
-            fired
-        }
+        ) => added(block, row, cells),
+        (Mutation::AddRows { block, rows }, Some(Created::Rows(made))) => made
+            .iter()
+            .zip(rows)
+            .flat_map(|(row, cells)| added(block, row, cells))
+            .collect(),
+        (Mutation::SetRows { block, sets }, _) => sets
+            .iter()
+            .flat_map(|(rows, cells)| rows.iter().flat_map(|row| changed(block, row, cells)))
+            .collect(),
+        (Mutation::MoveRows { to, .. }, Some(Created::Rows(rows))) => rows
+            .iter()
+            .map(|row| (crate::Trigger::RowAdded(to.clone()), row.clone()))
+            .collect(),
         (Mutation::SetCells { block, row, cells }, _) => changed(block, row, cells),
         (
             Mutation::ChangeValues {
@@ -72,24 +86,21 @@ pub(crate) fn trigger(
             }
             | Mutation::SetFirstCell {
                 block, row, field, ..
-            }
-            | Mutation::MoveRow {
-                block,
-                row,
-                group: Some((field, _)),
-                ..
-            }
-            | Mutation::MoveViewRow {
-                block,
-                row,
-                group: Some((field, _)),
-                ..
             },
             _,
         ) => vec![(
             crate::Trigger::FieldChanged(block.clone(), field.clone()),
             row.clone(),
         )],
+        (Mutation::MoveRow { block, row, .. } | Mutation::MoveViewRow { block, row, .. }, _) => {
+            let fields = mutation.regrouped().into_iter();
+            fields
+                .map(|(field, ..)| {
+                    let changed = crate::Trigger::FieldChanged(block.clone(), field.clone());
+                    (changed, row.clone())
+                })
+                .collect()
+        }
         _ => Vec::new(),
     }
 }
@@ -155,6 +166,7 @@ impl<S: Store> Workspace<S> {
         if let Err(error) = self
             .refuse_fixed(&mutation)
             .and_then(|()| self.refuse_row_page(&mutation))
+            .and_then(|()| self.refuse_foreign_comment(&mutation, &actor))
         {
             self.rollback();
             return Err(error);
@@ -192,7 +204,10 @@ impl<S: Store> Workspace<S> {
         }
         written.touched.sort_by_key(Document::key);
         written.touched.dedup();
-        if let Err(error) = self.stamp_app(&mutation, written.created.as_ref(), &id, &actor) {
+        if let Err(error) = self
+            .stamp_app(&mutation, written.created.as_ref(), &id, &actor)
+            .and_then(|()| self.stamp_comment(&mutation, written.created.as_ref(), &actor))
+        {
             self.rollback();
             return Err(error);
         }
@@ -233,8 +248,8 @@ impl<S: Store> Workspace<S> {
         if crate::review::awaits_review(&action) {
             written.changed.push(crate::Changed::Reviews);
         }
-        if let Some((automation, on)) = arming
-            && let Err(error) = self.arm(&automation, on)
+        if let Some(arming) = arming
+            && let Err(error) = self.arm(arming, written.created.as_ref())
         {
             self.rollback();
             return Err(error);
@@ -284,6 +299,7 @@ impl<S: Store> Workspace<S> {
         index: Vec<IndexWrite>,
         recorded: Recorded,
     ) -> Result<(), Error> {
+        self.changes += 1;
         let elapsed = clock::since_epoch();
         action.at = elapsed.as_millis() as i64;
         for (document, doc) in new {
@@ -323,7 +339,11 @@ impl<S: Store> Workspace<S> {
                     .with_time(time)
             };
             let is_new = loaded.chunks == 0
-                && !matches!(document, Document::Page(page) if self.row_pages.contains_key(page));
+                && match document {
+                    Document::Page(page) => !self.row_pages.contains_key(page),
+                    Document::Comments(_) => false,
+                    _ => true,
+                };
             let hash = match loaded.doc.commit_with(options()) {
                 Some(hash) => hash,
                 None if is_new => loaded.doc.empty_change(options()),
@@ -377,6 +397,10 @@ impl<S: Store> Workspace<S> {
         } else {
             self.store.commit(&commit)
         };
+        match (&stored, &mut self.commented) {
+            (Ok(()), Some(commented)) => commented.write(&commit.index),
+            _ => self.commented = None,
+        }
         if let Err(error) = stored {
             for document in touched.iter().chain(&recorded.dropped).chain(&merged) {
                 self.docs.remove(document);

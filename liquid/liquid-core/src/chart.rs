@@ -1,18 +1,22 @@
 use std::collections::HashMap;
 
-use automerge::AutoCommit;
 use automerge::ReadDoc;
 use automerge::transaction::Transactable;
+use automerge::{AutoCommit, ROOT};
 use serde::{Deserialize, Serialize};
 
 use crate::MAX_OPTIONS;
 use crate::calculation;
+use crate::chart_axis::{self, ChartAxis, ChartEdge};
+use crate::chart_past::{self, DrawnAt};
+use crate::database_query::{asks_for_links, check_filter, numbered, trimmed};
 use crate::model::{self, BLOCKS, KIND};
 use crate::store::Store;
 use crate::workspace::Written;
 use crate::{
-    BlockId, BlockKind, Cell, Changed, Document, Error, Failure, FieldId, FieldKind, Formula,
-    LineStyle, PageId, SourceId, SourceTable, Used, Value, Workspace,
+    BlockId, BlockKind, Cell, Changed, Document, Error, Failure, FieldId, FieldKind, Filter,
+    Formula, GroupUnit, LineStyle, PageId, Permission, RowQuery, SourceId, SourceTable, Used,
+    Value, Workspace,
 };
 
 pub(crate) const SETUP: &str = "chart";
@@ -42,12 +46,37 @@ pub enum ChartValue {
     Average(FieldId),
 }
 
+impl ChartValue {
+    pub(crate) fn field(&self) -> Option<&FieldId> {
+        match self {
+            Self::Count => None,
+            Self::Sum(field) | Self::Average(field) => Some(field),
+        }
+    }
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ChartSetup {
     pub kind: ChartKind,
     pub source: Option<ChartSource>,
     pub group: Option<FieldId>,
     pub value: ChartValue,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub filters: Vec<Filter>,
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub unit: GroupUnit,
+    #[serde(default, skip_serializing_if = "ChartEdge::is_open")]
+    pub from: ChartEdge,
+    #[serde(default, skip_serializing_if = "ChartEdge::is_open")]
+    pub to: ChartEdge,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub over_time: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub even: bool,
+}
+
+fn is_default(unit: &GroupUnit) -> bool {
+    *unit == GroupUnit::default()
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -61,10 +90,31 @@ pub struct Chart {
     pub setup: ChartSetup,
     pub source_name: Option<String>,
     pub points: Vec<ChartPoint>,
+    pub axis: Option<ChartAxis>,
+    pub drawn_at: Option<DrawnAt>,
     pub uses: Vec<Used>,
     pub used_by: Vec<Used>,
     pub columns: Vec<crate::Column>,
     pub(crate) broken: bool,
+}
+
+impl Chart {
+    pub fn even_line(&self) -> Vec<ChartPoint> {
+        let Some((axis, first)) = self.axis.as_ref().zip(self.points.first()) else {
+            return Vec::new();
+        };
+        let steps = axis.steps.iter().skip_while(|step| **step != first.label);
+        let count = steps.clone().count() as f64;
+        axis.even.map_or_else(Vec::new, |start| {
+            steps
+                .enumerate()
+                .map(|(at, step)| ChartPoint {
+                    label: step.clone(),
+                    value: start * (1.0 - (at as f64 + 1.0) / count),
+                })
+                .collect()
+        })
+    }
 }
 
 pub(crate) fn create(doc: &mut AutoCommit, block: &BlockId) -> Result<(), Error> {
@@ -100,13 +150,40 @@ pub(crate) fn stored(doc: &AutoCommit, block: &BlockId) -> Option<ChartSetup> {
     )
 }
 
+pub(crate) fn is_over_time(doc: &AutoCommit, block: &BlockId) -> bool {
+    stored(doc, block).is_some_and(|setup| setup.over_time)
+}
+
 pub(crate) fn set<S: Store>(
     workspace: &mut Workspace<S>,
     page: &PageId,
     block: &BlockId,
     setup: &ChartSetup,
 ) -> Result<Vec<Written>, Error> {
+    let mut setup = setup.clone();
     let mut linked = Vec::new();
+    let doc = workspace.doc(&Document::Page(page.clone()))?;
+    let before = stored(doc, block).ok_or(Error::NotFound)?;
+    chart_axis::check(workspace, page, &setup, &before)?;
+    let moved = setup.source != before.source;
+    if moved {
+        let database = match &setup.source {
+            Some(ChartSource::Table(table)) => workspace.database(table)?,
+            _ => None,
+        };
+        setup.filters.retain(|filter| {
+            let fits = |database| check_filter(database, filter).is_ok();
+            !before.filters.contains(filter) || database.as_ref().is_some_and(fits)
+        });
+    }
+    if setup.even && !setup.over_time {
+        return Err(Error::WrongKind);
+    }
+    if (setup.over_time || !setup.filters.is_empty())
+        && !matches!(setup.source, Some(ChartSource::Table(_)))
+    {
+        return Err(Error::WrongKind);
+    }
     match &setup.source {
         Some(ChartSource::Table(table)) => {
             let database = workspace.database(table)?.ok_or(Error::NotFound)?;
@@ -121,7 +198,7 @@ pub(crate) fn set<S: Store>(
             if let Some(group) = &setup.group
                 && !matches!(
                     kind(group)?,
-                    FieldKind::Select | FieldKind::Checkbox | FieldKind::Text
+                    FieldKind::Select | FieldKind::Checkbox | FieldKind::Text | FieldKind::Date
                 )
             {
                 return Err(Error::WrongKind);
@@ -130,6 +207,18 @@ pub(crate) fn set<S: Store>(
                 && !matches!(kind(field)?, FieldKind::Number | FieldKind::Formula)
             {
                 return Err(Error::WrongKind);
+            }
+            if setup.over_time {
+                chart_past::check(&database, &setup)?;
+            }
+            if moved || setup.filters != before.filters {
+                if setup.filters.len() > crate::MAX_FIELDS {
+                    return Err(Error::TooMany);
+                }
+                numbered(&database, &mut setup.filters)?;
+                for filter in &setup.filters {
+                    check_filter(&database, filter)?;
+                }
             }
         }
         Some(ChartSource::Calculation { page, block }) => {
@@ -157,9 +246,8 @@ pub(crate) fn set<S: Store>(
         None => {}
     }
     let doc = workspace.doc(&Document::Page(page.clone()))?;
-    let before = stored(doc, block).ok_or(Error::NotFound)?.source;
-    store(doc, block, setup)?;
-    if let Some(ChartSource::Source(source)) = before
+    store(doc, block, &setup)?;
+    if let Some(ChartSource::Source(source)) = before.source
         && setup.source != Some(ChartSource::Source(source.clone()))
         && let Ok(written) = workspace.use_source(&source, page, block, false)
     {
@@ -176,18 +264,40 @@ pub(crate) fn read<S: Store>(
     page: &PageId,
     block: &BlockId,
 ) -> Result<Option<Chart>, Error> {
-    let Some(setup) = stored(workspace.doc(&Document::Page(page.clone()))?, block) else {
+    let Some(mut setup) = stored(workspace.doc(&Document::Page(page.clone()))?, block) else {
         return Ok(None);
     };
     let mut uses = Vec::new();
     let mut columns = Vec::new();
     let mut broken = false;
+    let mut axis = None;
     let (source_name, mut points) = match &setup.source {
         None => (None, Vec::new()),
         Some(ChartSource::Table(table)) => match workspace.database(table)? {
-            None => (None, Vec::new()),
+            None => {
+                broken = true;
+                uses.push(Used::Table(table.clone()));
+                (None, Vec::new())
+            }
             Some(database) => {
-                let points = table_points(workspace, table, &database, &setup, &mut uses)?;
+                setup.filters = answerable(&database, &setup.filters);
+                let linking = setup.filters.iter();
+                for filter in linking.filter(|filter| asks_for_links(&database, filter)) {
+                    let Some(link) = database.field(&filter.field)?.link.clone() else {
+                        continue;
+                    };
+                    let moved = workspace.moved_on(&link)?.into_values().flatten();
+                    uses.extend(moved.map(|(there, _)| Used::Table(there)));
+                    uses.push(Used::Table(link));
+                }
+                let points = if setup.over_time {
+                    broken = true;
+                    Vec::new()
+                } else {
+                    let drawn = table_points(workspace, page, table, &database, &setup, &mut uses)?;
+                    axis = drawn.1;
+                    drawn.0
+                };
                 uses.push(Used::Table(table.clone()));
                 (Some(database.name), points)
             }
@@ -198,16 +308,27 @@ pub(crate) fn read<S: Store>(
                 columns = table.columns;
                 (Some(name), points)
             }
-            Err(_) => (workspace.source_name(source).ok(), Vec::new()),
+            Err(_) => {
+                broken = workspace.area_of_source(source) == Err(Error::NotFound);
+                (workspace.source_name(source).ok(), Vec::new())
+            }
         },
-        Some(ChartSource::Calculation { page, block }) => {
+        Some(ChartSource::Calculation { page: on, block }) => {
             let name = workspace
-                .views(page, 0, usize::MAX)
+                .views(on, 0, usize::MAX)
                 .ok()
                 .and_then(|views| views.into_iter().find(|view| view.block == *block))
                 .map(|view| view.title);
-            match workspace.calculation(page, block)? {
-                None => (None, Vec::new()),
+            uses.push(Used::Block(on.clone(), block.clone()));
+            let calculation = match workspace.is_gone_from(on, Some(page)) {
+                true => None,
+                false => workspace.calculation(on, block)?,
+            };
+            match calculation {
+                None => {
+                    broken = true;
+                    (None, Vec::new())
+                }
                 Some(calculation) => (
                     {
                         broken = calculation.lines.iter().any(|line| {
@@ -215,7 +336,6 @@ pub(crate) fn read<S: Store>(
                                 && line.value == Value::Error(Failure::Ref)
                         });
                         uses.extend(calculation.uses);
-                        uses.push(Used::Block(page.clone(), block.clone()));
                         name
                     },
                     calculation
@@ -234,13 +354,17 @@ pub(crate) fn read<S: Store>(
             }
         }
     };
-    points.truncate(MAX_CHART_POINTS);
+    if axis.is_none() {
+        points.truncate(MAX_CHART_POINTS);
+    }
     uses.sort();
     uses.dedup();
     Ok(Some(Chart {
         setup,
         source_name,
         points,
+        axis,
+        drawn_at: None,
         uses,
         used_by: Vec::new(),
         columns,
@@ -248,7 +372,7 @@ pub(crate) fn read<S: Store>(
     }))
 }
 
-const READERS: &str = "readers:";
+pub(crate) const READERS: &str = "readers:";
 
 fn reader_key(reader: &Used) -> String {
     format!("{READERS}{}", calculation::used_key(reader))
@@ -266,7 +390,7 @@ fn reads(formula: &str, page: &PageId, chart: &BlockId) -> bool {
     })
 }
 
-fn chart_references(formula: &str) -> Vec<(PageId, BlockId)> {
+pub(crate) fn chart_references(formula: &str) -> Vec<(PageId, BlockId)> {
     let Ok(parsed) = Formula::parse(formula) else {
         return Vec::new();
     };
@@ -285,30 +409,17 @@ pub(crate) fn readers<S: Store>(
     workspace: &mut Workspace<S>,
     reader: &Used,
     formulas: &[String],
-    add: bool,
 ) -> Result<(Vec<Document>, Vec<Changed>), Error> {
-    let key = reader_key(reader);
     let mut touched = Vec::new();
     let mut changed = Vec::new();
     for (page, chart) in formulas
         .iter()
         .flat_map(|formula| chart_references(formula))
     {
-        let Ok(doc) = workspace.doc(&Document::Page(page.clone())) else {
-            continue;
-        };
-        let Some(entry) = model::of_kind(doc, chart.as_str(), BlockKind::Chart) else {
-            continue;
-        };
-        if add {
-            doc.put(&entry, key.as_str(), "")?;
-        } else if doc.get(&entry, key.as_str())?.is_some() {
-            doc.delete(&entry, key.as_str())?;
-        } else {
-            continue;
+        if let Some(written) = link_reader(workspace, reader, &page, &chart, true)? {
+            touched.extend(written.then(|| Document::Page(page.clone())));
+            changed.push(Changed::Block(page, chart));
         }
-        touched.push(Document::Page(page.clone()));
-        changed.push(Changed::Block(page, chart));
     }
     Ok((touched, changed))
 }
@@ -319,9 +430,38 @@ pub(crate) fn read_by<S: Store>(
     formula: &String,
     mut written: Written,
 ) -> Result<Written, Error> {
-    let (touched, changed) = readers(workspace, reader, std::slice::from_ref(formula), true)?;
+    let (touched, changed) = readers(workspace, reader, std::slice::from_ref(formula))?;
     written.changed.extend(changed);
     Ok(written.also(touched))
+}
+
+pub(crate) fn link_reader<S: Store>(
+    workspace: &mut Workspace<S>,
+    reader: &Used,
+    page: &PageId,
+    chart: &BlockId,
+    on: bool,
+) -> Result<Option<bool>, Error> {
+    let key = reader_key(reader);
+    let doc = match workspace.doc(&Document::Page(page.clone())) {
+        Err(Error::NotFound) => return Ok(None),
+        doc => doc?,
+    };
+    let entry = model::child(doc, &ROOT, BLOCKS)
+        .and_then(|blocks| model::child(doc, &blocks, chart.as_str()))
+        .filter(|entry| model::string(doc, entry, KIND).as_deref() == Some("chart"));
+    let Some(entry) = entry else {
+        return Ok(None);
+    };
+    if doc.get(&entry, key.as_str())?.is_some() == on {
+        return Ok(Some(false));
+    }
+    if on {
+        doc.put(&entry, key.as_str(), "")?;
+    } else {
+        doc.delete(&entry, key.as_str())?;
+    }
+    Ok(Some(true))
 }
 
 pub(crate) fn users<S: Store>(
@@ -363,13 +503,36 @@ pub(crate) fn users<S: Store>(
     Ok(users)
 }
 
+fn answerable(database: &crate::Database, filters: &[Filter]) -> Vec<Filter> {
+    let filters = filters.iter().map(|filter| trimmed(database, filter));
+    filters
+        .filter(|filter| check_filter(database, filter).is_ok())
+        .collect()
+}
+
+pub(crate) fn every_row(setup: &ChartSetup) -> RowQuery {
+    RowQuery {
+        sorts: Vec::new(),
+        filters: setup.filters.clone(),
+        unit: GroupUnit::default(),
+        within: Vec::new(),
+        start: 0,
+        limit: usize::MAX,
+        search: None,
+        totals: Vec::new(),
+        empty_groups: None,
+    }
+}
+
 fn table_points<S: Store>(
     workspace: &mut Workspace<S>,
+    page: &PageId,
     table: &BlockId,
     database: &crate::Database,
     setup: &ChartSetup,
     uses: &mut Vec<Used>,
-) -> Result<Vec<ChartPoint>, Error> {
+) -> Result<(Vec<ChartPoint>, Option<ChartAxis>), Error> {
+    let shown = workspace.on_page(Some(page), table, every_row(setup))?;
     let read: Vec<FieldId> = match &setup.value {
         ChartValue::Count => None,
         ChartValue::Sum(field) | ChartValue::Average(field) => Some(field),
@@ -378,12 +541,18 @@ fn table_points<S: Store>(
     .chain(&setup.group)
     .cloned()
     .collect();
-    let (rows, used) = workspace.columns(table, &read)?;
+    let (rows, used) =
+        workspace.matching_columns(&Permission::Owner, table, database, &shown, &read)?;
     uses.extend(used);
     let group = setup
         .group
         .as_ref()
         .and_then(|group| database.fields.iter().find(|field| field.id == *group));
+    if let Some(field) = group.filter(|field| field.kind == FieldKind::Date) {
+        let edges = chart_axis::edges(workspace, page, setup, uses)?;
+        let (points, axis) = chart_axis::by_date(&rows, &field.id, setup, edges);
+        return Ok((points, Some(axis)));
+    }
     let mut buckets = Buckets::new(MAX_CHART_POINTS + MAX_OPTIONS, &setup.value);
     if let Some(field) = group {
         if field.kind == FieldKind::Checkbox {
@@ -418,10 +587,8 @@ fn table_points<S: Store>(
         };
         buckets.add(key, label, value);
     }
-    Ok(buckets
-        .points()
-        .filter(|point| point.value.is_finite())
-        .collect())
+    let points = buckets.points().filter(|point| point.value.is_finite());
+    Ok((points.collect(), None))
 }
 
 #[derive(Hash, PartialEq, Eq)]

@@ -1,12 +1,14 @@
 use std::collections::{BTreeMap, BTreeSet};
+use std::ops::Range;
 
 use automerge::marks::{ExpandMark, Mark};
 use automerge::transaction::Transactable;
 use automerge::{AutoCommit, ChangeHash, ObjId, ObjType, ReadDoc, ScalarValue, ValueRef};
 
+use crate::chart::READERS;
 use crate::copies::{Copies, Held, Made, Open, Units, Was, fields, was};
 use crate::value_link::mark_kept;
-use crate::{Error, section};
+use crate::{Error, model, section};
 
 fn by_name(marks: &[Mark]) -> BTreeMap<&str, Vec<&Mark>> {
     let mut named: BTreeMap<&str, Vec<&Mark>> = BTreeMap::new();
@@ -160,9 +162,10 @@ impl Aligned {
         gaps.found
     }
 
-    pub(crate) fn rewrite(&self) -> Rewrite {
+    pub(crate) fn rewrite(&self) -> (Rewrite, usize) {
         let mut was = self.was.clone();
         let mut gaps = self.gaps();
+        let left = self.leave(&mut was, &mut gaps);
         let moved = self.opened(&mut was, &mut gaps);
         let mut opening = None;
         let mut splices: Vec<Splice> = Vec::new();
@@ -230,13 +233,118 @@ impl Aligned {
                 _ => returned.push((spot.start, spot.start + spot.width)),
             }
         }
-        Rewrite {
+        let rewrite = Rewrite {
             splices,
             marks: self.painted(&spots),
             returned,
             opening,
             stands: self.stands.clone(),
+        };
+        (rewrite, left)
+    }
+
+    fn leave(&self, was: &mut [Was], gaps: &mut BTreeMap<usize, Vec<usize>>) -> usize {
+        if !self.now.text || self.after_now.iter().all(Option::is_some) {
+            return 0;
         }
+        let mut left = 0;
+        let mut stays_out: Vec<Range<usize>> = Vec::new();
+        let (mut first, mut made) = (0, 0);
+        for end in 0..=self.kept.len() {
+            let kept = self.kept.get(end).copied();
+            if kept == Some(None) {
+                continue;
+            }
+            let until = kept.flatten().unwrap_or(self.after.items.len());
+            let rewritten = self.rewritten(made..until);
+            if !rewritten.is_empty() {
+                let lost = &self.before_now[first..end];
+                if lost.iter().any(Option::is_none) {
+                    for at in self.after_now[made..until].iter().flatten() {
+                        was[*at] = Was::NOTHING;
+                    }
+                    stays_out.push(first..end);
+                    left += 1;
+                } else {
+                    let own = |was: &Was| was.after.is_some_and(|at| (made..until).contains(&at));
+                    left += usize::from(self.leave_words(&rewritten, &own, was));
+                }
+            }
+            (first, made) = (end + 1, until + 1);
+        }
+        let returns = |at: &usize| {
+            let next = stays_out.partition_point(|out| out.end <= *at);
+            stays_out.get(next).is_none_or(|out| !out.contains(at))
+        };
+        if !stays_out.is_empty() {
+            gaps.values_mut().for_each(|lost| lost.retain(returns));
+        }
+        left
+    }
+
+    fn rewritten(&self, made: Range<usize>) -> Vec<usize> {
+        let mut found = Vec::new();
+        let mut at = made.start;
+        while at < made.end {
+            if self.after_now[at].is_some() {
+                at += 1;
+                continue;
+            }
+            let from = self.after_now[..at].iter().rev().flatten().next();
+            let from = from.map_or(0, |shown| shown + 1);
+            let gone = self.after_now[at..].iter().take_while(|now| now.is_none());
+            at += gone.count();
+            let until = self.after_now.get(at).copied().flatten();
+            let until = until.unwrap_or(self.now.items.len());
+            let later = (from..until).filter(|at| self.was[*at] == Was::NOTHING);
+            found.extend(later.filter(|at| self.in_word(*at)));
+        }
+        found
+    }
+
+    fn in_word(&self, at: usize) -> bool {
+        matches!(&self.now.items[at].value, Held::Scalar(ScalarValue::Str(unit))
+            if unit.chars().all(char::is_alphanumeric))
+    }
+
+    fn leave_words(
+        &self,
+        rewritten: &[usize],
+        own: &dyn Fn(&Was) -> bool,
+        was: &mut [Was],
+    ) -> bool {
+        let count = self.now.items.len();
+        let mut kept = false;
+        let mut leave = |at: usize| {
+            kept |= was[at] != Was::NOTHING;
+            was[at] = Was::NOTHING;
+        };
+        let mut end = 0;
+        for &later in rewritten {
+            if later < end {
+                continue;
+            }
+            let joined = |at: &usize| {
+                let was = &self.was[*at];
+                self.in_word(*at) && (*was == Was::NOTHING || own(was))
+            };
+            let start = (0..later).rev().take_while(joined).last().unwrap_or(later);
+            end = (later..count)
+                .take_while(joined)
+                .last()
+                .map_or(later, |at| at + 1);
+            (start..end).for_each(&mut leave);
+            let stays = |at: &usize| !own(&self.was[*at]);
+            let before = (0..start).rev().find(stays);
+            let after = (end..count).find(stays);
+            if before.is_some_and(|at| at + 1 < start && self.in_word(at)) {
+                leave(start - 1);
+            }
+            if after.is_some_and(|at| at > end && self.in_word(at)) {
+                leave(end);
+            }
+        }
+        kept
     }
 
     fn opened(&self, was: &mut [Was], gaps: &mut BTreeMap<usize, Vec<usize>>) -> Option<usize> {
@@ -612,8 +720,14 @@ pub(crate) fn put(
     match value {
         Held::Scalar(value) => doc.put(map, key, value)?,
         Held::Object(kind, from) => {
+            let known = model::child(doc, map, key).filter(|_| kind == ObjType::Map);
+            let mut readers = known.map_or_else(Vec::new, |known| doc.keys(known).collect());
+            readers.retain(|key| key.starts_with(READERS));
             let made = doc.put_object(map, key, kind)?;
             revive(doc, (kind, &from), heads, &made, copies)?;
+            for reader in readers {
+                doc.put(&made, reader, "")?;
+            }
             copies.0.push((from, made));
         }
     }

@@ -23,6 +23,7 @@
 /* Begin PBXBuildFile section */
 		7A1C0F2E2A5B3C4D00E1F062 /* BrowserTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A1C0F2E2A5B3C4D00E1F061 /* BrowserTests.swift */; };
 		7A1C0F2E2A5B3C4D00E1F07A /* BrowserRecordsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A1C0F2E2A5B3C4D00E1F079 /* BrowserRecordsTests.swift */; };
+		7A1C0F2E2A5B3C4D00E1F10D /* BrowserEncryptionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A1C0F2E2A5B3C4D00E1F10C /* BrowserEncryptionTests.swift */; };
 		331C80D8294CF71000263BE5 /* RunnerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 331C80D7294CF71000263BE5 /* RunnerTests.swift */; };
 		335BBD1B22A9A15E00E9071D /* GeneratedPluginRegistrant.swift in Sources */ = {isa = PBXBuildFile; fileRef = 335BBD1A22A9A15E00E9071D /* GeneratedPluginRegistrant.swift */; };
 		33CC10F12044A3C60003C045 /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 33CC10F02044A3C60003C045 /* AppDelegate.swift */; };
@@ -41,6 +42,7 @@
 		7A1C0F2E2A5B3C4D00E1F074 /* BrowserProfiles.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A1C0F2E2A5B3C4D00E1F073 /* BrowserProfiles.swift */; };
 		7A1C0F2E2A5B3C4D00E1F076 /* BrowserDialogs.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A1C0F2E2A5B3C4D00E1F075 /* BrowserDialogs.swift */; };
 		7A1C0F2E2A5B3C4D00E1F078 /* BrowserRecords.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A1C0F2E2A5B3C4D00E1F077 /* BrowserRecords.swift */; };
+		7A1C0F2E2A5B3C4D00E1F10B /* BrowserEncryption.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A1C0F2E2A5B3C4D00E1F10A /* BrowserEncryption.swift */; };
 		7A1C0F2E2A5B3C4D00E1F006 /* ThreadNotifications.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A1C0F2E2A5B3C4D00E1F005 /* ThreadNotifications.swift */; };
 		78A318202AECB46A00862997 /* FlutterGeneratedPluginSwiftPackage in Frameworks */ = {isa = PBXBuildFile; productRef = 78A3181F2AECB46A00862997 /* FlutterGeneratedPluginSwiftPackage */; };
 /* End PBXBuildFile section */
@@ -79,6 +81,7 @@
 		331C80D5294CF71000263BE5 /* RunnerTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = RunnerTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		7A1C0F2E2A5B3C4D00E1F061 /* BrowserTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BrowserTests.swift; sourceTree = "<group>"; };
 		7A1C0F2E2A5B3C4D00E1F079 /* BrowserRecordsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BrowserRecordsTests.swift; sourceTree = "<group>"; };
+		7A1C0F2E2A5B3C4D00E1F10C /* BrowserEncryptionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BrowserEncryptionTests.swift; sourceTree = "<group>"; };
 		331C80D7294CF71000263BE5 /* RunnerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RunnerTests.swift; sourceTree = "<group>"; };
 		333000ED22D3DE5D00554162 /* Warnings.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Warnings.xcconfig; sourceTree = "<group>"; };
 		335BBD1A22A9A15E00E9071D /* GeneratedPluginRegistrant.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = GeneratedPluginRegistrant.swift; sourceTree = "<group>"; };
@@ -100,6 +103,7 @@
 		7A1C0F2E2A5B3C4D00E1F073 /* BrowserProfiles.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BrowserProfiles.swift; sourceTree = "<group>"; };
 		7A1C0F2E2A5B3C4D00E1F075 /* BrowserDialogs.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BrowserDialogs.swift; sourceTree = "<group>"; };
 		7A1C0F2E2A5B3C4D00E1F077 /* BrowserRecords.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BrowserRecords.swift; sourceTree = "<group>"; };
+		7A1C0F2E2A5B3C4D00E1F10A /* BrowserEncryption.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BrowserEncryption.swift; sourceTree = "<group>"; };
 		7A1C0F2E2A5B3C4D00E1F005 /* ThreadNotifications.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ThreadNotifications.swift; sourceTree = "<group>"; };
 		33CEB47222A05771004F2AC0 /* Flutter-Debug.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = "Flutter-Debug.xcconfig"; sourceTree = "<group>"; };
 		33CEB47422A05771004F2AC0 /* Flutter-Release.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = "Flutter-Release.xcconfig"; sourceTree = "<group>"; };
@@ -136,6 +140,7 @@
 			children = (
 				7A1C0F2E2A5B3C4D00E1F061 /* BrowserTests.swift */,
 				7A1C0F2E2A5B3C4D00E1F079 /* BrowserRecordsTests.swift */,
+				7A1C0F2E2A5B3C4D00E1F10C /* BrowserEncryptionTests.swift */,
 				331C80D7294CF71000263BE5 /* RunnerTests.swift */,
 			);
 			path = RunnerTests;
@@ -212,6 +217,7 @@
 				7A1C0F2E2A5B3C4D00E1F073 /* BrowserProfiles.swift */,
 				7A1C0F2E2A5B3C4D00E1F075 /* BrowserDialogs.swift */,
 				7A1C0F2E2A5B3C4D00E1F077 /* BrowserRecords.swift */,
+				7A1C0F2E2A5B3C4D00E1F10A /* BrowserEncryption.swift */,
 				7A1C0F2E2A5B3C4D00E1F005 /* ThreadNotifications.swift */,
 				33E51913231747F40026EE4D /* DebugProfile.entitlements */,
 				33E51914231749380026EE4D /* Release.entitlements */,
@@ -438,6 +444,7 @@
 			files = (
 				7A1C0F2E2A5B3C4D00E1F062 /* BrowserTests.swift in Sources */,
 				7A1C0F2E2A5B3C4D00E1F07A /* BrowserRecordsTests.swift in Sources */,
+				7A1C0F2E2A5B3C4D00E1F10D /* BrowserEncryptionTests.swift in Sources */,
 				331C80D8294CF71000263BE5 /* RunnerTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -459,6 +466,7 @@
 				7A1C0F2E2A5B3C4D00E1F074 /* BrowserProfiles.swift in Sources */,
 				7A1C0F2E2A5B3C4D00E1F076 /* BrowserDialogs.swift in Sources */,
 				7A1C0F2E2A5B3C4D00E1F078 /* BrowserRecords.swift in Sources */,
+				7A1C0F2E2A5B3C4D00E1F10B /* BrowserEncryption.swift in Sources */,
 				7A1C0F2E2A5B3C4D00E1F006 /* ThreadNotifications.swift in Sources */,
 				33CC10F12044A3C60003C045 /* AppDelegate.swift in Sources */,
 				335BBD1B22A9A15E00E9071D /* GeneratedPluginRegistrant.swift in Sources */,
@@ -499,6 +507,7 @@
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_NSPrincipalClass = TestHost;
 				MARKETING_VERSION = 1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = org.openequilibrium.liquid.RunnerTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -513,6 +522,7 @@
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_NSPrincipalClass = TestHost;
 				MARKETING_VERSION = 1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = org.openequilibrium.liquid.RunnerTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -527,6 +537,7 @@
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_NSPrincipalClass = TestHost;
 				MARKETING_VERSION = 1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = org.openequilibrium.liquid.RunnerTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";

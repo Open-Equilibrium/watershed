@@ -32,10 +32,17 @@ impl Line {
 pub enum Item {
     Line(Line),
     Break,
-    Code { language: String, text: String },
+    Code {
+        language: String,
+        text: String,
+        closed: bool,
+    },
     Math(String),
     Table(Vec<Vec<String>>),
-    Image { path: String, alt: String },
+    Image {
+        path: String,
+        alt: String,
+    },
 }
 
 pub(crate) fn options() -> Options {
@@ -142,6 +149,7 @@ pub(crate) struct Reader {
     table: Option<Vec<Vec<String>>>,
     cell: Option<String>,
     code: Option<(String, String)>,
+    code_end: Option<usize>,
     image: Option<(String, String, Range<usize>)>,
     named: Option<Named>,
     links: Vec<ValueLink>,
@@ -490,10 +498,11 @@ fn level(level: HeadingLevel) -> Option<u8> {
 fn read(reader: &mut Reader, body: &str, event: Event, range: Range<usize>) {
     match event {
         Event::Start(tag) => start(reader, body, tag, range),
-        Event::End(tag) => end(reader, tag),
+        Event::End(tag) => end(reader, body, tag, range),
         Event::Text(text) => {
             if let Some((_, code)) = &mut reader.code {
                 code.push_str(&text);
+                reader.code_end = reader.code_end.map(|_| range.end);
             } else if reader.literal {
                 let start = match range.start.checked_sub(1) {
                     Some(before) if body.as_bytes()[before] == b'\\' => before,
@@ -586,6 +595,10 @@ fn start(reader: &mut Reader, body: &str, tag: Tag, range: Range<usize>) {
         }
         Tag::CodeBlock(kind) => {
             reader.close();
+            reader.code_end = match kind {
+                CodeBlockKind::Fenced(_) => Some(first_line_end(body, &range)),
+                CodeBlockKind::Indented => None,
+            };
             let language = match kind {
                 CodeBlockKind::Fenced(info) => {
                     info.split_whitespace().next().unwrap_or("").to_string()
@@ -632,7 +645,13 @@ fn start(reader: &mut Reader, body: &str, tag: Tag, range: Range<usize>) {
     }
 }
 
-fn end(reader: &mut Reader, tag: TagEnd) {
+fn first_line_end(body: &str, range: &std::ops::Range<usize>) -> usize {
+    body[range.clone()]
+        .find('\n')
+        .map_or(range.end, |at| range.start + at)
+}
+
+fn end(reader: &mut Reader, body: &str, tag: TagEnd, range: std::ops::Range<usize>) {
     match tag {
         TagEnd::Paragraph | TagEnd::Heading(_) => reader.close(),
         TagEnd::BlockQuote(_) => {
@@ -644,7 +663,14 @@ fn end(reader: &mut Reader, tag: TagEnd) {
                 if text.ends_with('\n') {
                     text.pop();
                 }
-                reader.add(Item::Code { language, text });
+                let closed = reader
+                    .code_end
+                    .is_none_or(|from| body[from..range.end].contains(['`', '~']));
+                reader.add(Item::Code {
+                    language,
+                    text,
+                    closed,
+                });
             }
         }
         TagEnd::List(_) => {
@@ -953,7 +979,7 @@ pub fn write(title: Option<&str>, items: &[Item], link: &dyn Fn(&str) -> String)
                 continue;
             }
             Item::Break => "---".to_string(),
-            Item::Code { language, text } => {
+            Item::Code { language, text, .. } => {
                 let longest = text.split(|ch| ch != '`').map(str::len).max().unwrap_or(0);
                 let fence = "`".repeat(longest.max(2) + 1);
                 format!("{fence}{language}\n{text}\n{fence}")

@@ -21,6 +21,7 @@ import 'session/sidebar_settings.dart';
 import 'session/thread_folders.dart';
 import 'workspace/workspace_state.dart';
 import 'workspace/workspaces.dart';
+import 'text.dart';
 
 class const Launch(final SessionState state, {final String? problem});
 
@@ -329,23 +330,23 @@ class RustAgentHostLinks(
 Future<WorkspaceOpened> openWorkspace(String dir, {required bool show}) async {
   final LiquidWorkspace workspace;
   try {
-    if (await LiquidWorkspace.missingFile(dir: dir) case final missing?) {
-      return (state: null, problem: null, missing: missing);
-    }
     workspace = await LiquidWorkspace.open(dir: dir);
   } on Object catch (error) {
-    return (
-      state: null,
-      problem: 'The Workspace did not open: $error',
-      missing: null,
+    final unopened = error is BridgeUnopened
+        ? error
+        : BridgeUnopened(why: .other, text: '$error', untouched: false);
+    stderr.writeln(
+      'Liquid: The Workspace did not open (${unopened.why.name}): '
+      '${unopened.text}',
     );
+    return (state: null, problem: null, unopened: unopened);
   }
   final (state, problem) = await startWorkspace(
     workspace,
     show: show,
     layout: SettingsFile(File('$dir/sidebar.json')),
   );
-  return (state: state, problem: problem, missing: null);
+  return (state: state, problem: problem, unopened: null);
 }
 
 Future<(WorkspaceState, String?)> startWorkspace(

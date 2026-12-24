@@ -3,19 +3,21 @@ use std::io::{BufRead, Read, Write};
 use std::path::{Path, PathBuf};
 
 use liquid_channel::{
-    Failure, MAX_IMPORT_FILES, MAX_IMPORT_IMAGE, MAX_IMPORT_IMAGES, MAX_IMPORT_TEXT,
+    Failure, MAX_IMPORT_FILES, MAX_IMPORT_IMAGE, MAX_IMPORT_IMAGES, MAX_IMPORT_PAGES,
+    MAX_IMPORT_PATH, MAX_IMPORT_TEXT, MAX_RESPONSE_BYTES,
 };
 use liquid_core::{
-    Actor, Applied, AreaId, AttachmentId, Created, MarkdownFile, MarkdownImage, Media, Mutation,
-    Origin, PageId, markdown_images, resolve_markdown_path,
+    Applied, AreaId, AttachmentId, Created, MarkdownFile, MarkdownImage, Media, Mutation, Origin,
+    PageId, Request, markdown_images, resolve_markdown_path,
 };
 use serde_json::{Value, json};
 
 use crate::api::replica::LiquidWorkspace;
-use crate::channel::read_line;
+use crate::channel::{Who, read_line};
 use crate::given::given;
+use crate::message::message;
 use crate::mirror::Mirror;
-use crate::state::READ_ONLY;
+use crate::state::{Door, Inner, READ_ONLY};
 
 const NO_MARKDOWN: &str = "Liquid found no Markdown file there.";
 const OTHER_IMAGES: &str = "Liquid asked for other images.";
@@ -46,6 +48,29 @@ fn over_images() -> Failure {
     over(
         MAX_IMPORT_IMAGES,
         format!("Liquid copies at most {images} GiB of images in one import (MAX_IMPORT_IMAGES)."),
+    )
+}
+
+fn over_pages() -> Failure {
+    let pages = format!("Liquid imports at most {MAX_IMPORT_PAGES} Pages at once");
+    over(
+        MAX_IMPORT_PAGES as u64,
+        format!("{pages}, folders included (MAX_IMPORT_PAGES)."),
+    )
+}
+
+fn over_path() -> Failure {
+    over(
+        MAX_IMPORT_PATH as u64,
+        format!("A path in an import has at most {MAX_IMPORT_PATH} bytes (MAX_IMPORT_PATH)."),
+    )
+}
+
+fn over_wanted() -> Failure {
+    let files = "These Markdown files name more images than Liquid can ask for at once";
+    over(
+        MAX_RESPONSE_BYTES as u64,
+        format!("{files} (MAX_RESPONSE_BYTES)."),
     )
 }
 
@@ -192,6 +217,7 @@ fn read_record(reader: &mut dyn BufRead) -> Result<Record, Failure> {
 
 fn receive_files(reader: &mut dyn BufRead) -> Result<Vec<MarkdownFile>, Failure> {
     let mut files: Vec<MarkdownFile> = Vec::new();
+    let mut folders: HashSet<String> = HashSet::new();
     let mut left = MAX_IMPORT_TEXT;
     loop {
         let record = read_record(reader)?;
@@ -205,6 +231,15 @@ fn receive_files(reader: &mut dyn BufRead) -> Result<Vec<MarkdownFile>, Failure>
         }
         if files.len() >= MAX_IMPORT_FILES {
             return Err(over_files());
+        }
+        if record.path.len() > MAX_IMPORT_PATH {
+            return Err(over_path());
+        }
+        for (end, _) in record.path.match_indices('/') {
+            folders.insert(record.path[..end].to_owned());
+            if folders.len() + files.len() >= MAX_IMPORT_PAGES {
+                return Err(over_pages());
+            }
         }
         spend(&mut left, record.bytes, over_text)?;
         let mut body = Vec::new();
@@ -225,65 +260,65 @@ fn receive_files(reader: &mut dyn BufRead) -> Result<Vec<MarkdownFile>, Failure>
     Ok(files)
 }
 
-fn wanted_images(files: &[MarkdownFile]) -> Vec<(String, String)> {
-    let mut wanted: Vec<(String, String)> = Vec::new();
+fn wanted_images(files: &[MarkdownFile]) -> Result<Vec<(String, String)>, Failure> {
+    let mut wanted = Vec::new();
+    let mut left = MAX_RESPONSE_BYTES as u64;
+    let mut asked: HashSet<(&str, String)> = HashSet::new();
     for file in files {
         for target in markdown_images(&file.text) {
             if let Some(path) = resolve_markdown_path(&file.path, &target)
                 && image_type(Path::new(&path)).is_some()
-                && !wanted
-                    .iter()
-                    .any(|(from, known)| *from == file.path && *known == path)
+                && asked.insert((&file.path, path.clone()))
             {
+                let bytes = json!({"from": file.path, "path": path}).to_string().len();
+                spend(&mut left, bytes as u64 + 1, over_wanted)?;
                 wanted.push((file.path.clone(), path));
             }
         }
     }
-    wanted
+    Ok(wanted)
 }
 
 type Under = (AreaId, Option<PageId>);
 
-impl LiquidWorkspace {
+impl Door {
     pub(crate) fn import_for(
         &self,
-        actor: Actor,
+        who: &Who<'_>,
         args: &Value,
         reader: &mut dyn BufRead,
         out: &mut dyn Write,
     ) -> Result<Value, Failure> {
-        self.import_within(actor, args, reader, out, MAX_IMPORT_IMAGES)
+        self.import_within(who, args, reader, out, MAX_IMPORT_IMAGES)
     }
 
     pub(crate) fn import_within(
         &self,
-        actor: Actor,
+        who: &Who<'_>,
         args: &Value,
         reader: &mut dyn BufRead,
         out: &mut dyn Write,
         room: u64,
     ) -> Result<Value, Failure> {
-        let under = args.get("under").and_then(Value::as_str);
-        let mut changed = Vec::new();
-        let under = {
-            let mut inner = self
-                .state()
-                .map_err(|error| Failure::new("stopped", error))?;
-            let target = inner.workspace.import_target(&actor, under, &mut changed);
-            inner.notify(&changed);
-            target?
-        };
+        let under = self.target(who, args)?;
         let files = receive_files(reader)?;
-        let wanted = wanted_images(&files);
+        let wanted = wanted_images(&files)?;
         let asked = json!({"wants": wanted.iter().map(|(from, path)| json!({"from": from, "path": path})).collect::<Vec<_>>()});
         writeln!(out, "{asked}")
             .and_then(|()| out.flush())
             .map_err(|error| Failure::new("failed", error.to_string()))?;
         let images = self.gathered(|images| self.receive_images(reader, &wanted, room, images))?;
-        let applied = self
-            .import(actor, Origin::Cli, under, files, images)
-            .map_err(|error| Failure::new("refused", error))?;
+        let applied = self.import(who, Origin::Cli, under, files, images)?;
         Ok(json!({"page": imported(&applied), "action": applied.action.mirror()}))
+    }
+
+    fn target(&self, who: &Who<'_>, args: &Value) -> Result<Under, Failure> {
+        self.step(who, |inner, actor| {
+            let mut changed = Vec::new();
+            let target = inner.workspace.import_target(&actor, args, &mut changed);
+            inner.notify(&changed);
+            target
+        })
     }
 
     fn receive_images(
@@ -293,6 +328,10 @@ impl LiquidWorkspace {
         mut room: u64,
         images: &mut Vec<MarkdownImage>,
     ) -> Result<(), Failure> {
+        let asked: HashSet<(&str, &str)> = wanted
+            .iter()
+            .map(|(from, path)| (from.as_str(), path.as_str()))
+            .collect();
         let mut seen = HashSet::new();
         loop {
             let Record {
@@ -304,7 +343,7 @@ impl LiquidWorkspace {
             if kind == "end" {
                 return Ok(());
             }
-            let asked = wanted.iter().any(|(by, at)| *by == from && *at == path);
+            let asked = asked.contains(&(from.as_str(), path.as_str()));
             if kind != "image" || !asked || !seen.insert(path.clone()) {
                 return Err(Failure::new("usage", OTHER_IMAGES));
             }
@@ -322,6 +361,77 @@ impl LiquidWorkspace {
         }
     }
 
+    fn image(&self, path: &Path, size: u64, source: &mut dyn Read) -> Result<Media, String> {
+        let name = name_of(path)?;
+        let media_type = image_type(path).ok_or(OTHER_IMAGES)?.to_owned();
+        let mut attachment = None;
+        self.upload_with(&path.to_string_lossy(), size, source, |upload| {
+            attachment = upload.attachment;
+            true
+        })?;
+        Ok(Media {
+            name,
+            media_type,
+            attachment: given(&attachment, "attachment")?,
+            size,
+        })
+    }
+
+    fn gathered<E>(
+        &self,
+        gather: impl FnOnce(&mut Vec<MarkdownImage>) -> Result<(), E>,
+    ) -> Result<Vec<MarkdownImage>, E> {
+        let mut images = Vec::new();
+        match gather(&mut images) {
+            Ok(()) => Ok(images),
+            Err(error) => {
+                self.forget(copies(&images));
+                Err(error)
+            }
+        }
+    }
+
+    fn import(
+        &self,
+        who: &Who<'_>,
+        origin: Origin,
+        (area, parent): Under,
+        files: Vec<MarkdownFile>,
+        images: Vec<MarkdownImage>,
+    ) -> Result<Applied, Failure> {
+        let copied = copies(&images);
+        let import = Mutation::ImportMarkdown {
+            area,
+            parent,
+            files,
+            images,
+        };
+        self.apply(who, origin, import)
+            .inspect_err(|_| self.forget(copied))
+    }
+
+    fn apply(&self, who: &Who<'_>, origin: Origin, import: Mutation) -> Result<Applied, Failure> {
+        self.step(who, |inner, actor| {
+            let applied = inner.workspace.apply(Request {
+                actor,
+                origin,
+                mutation: import,
+            });
+            let settled = inner.settle(applied);
+            settled.map_err(|error| Failure::new("refused", message(error)))
+        })
+    }
+
+    fn forget(&self, copied: Vec<AttachmentId>) {
+        if !copied.is_empty()
+            && let Ok(workspace) = self.open()
+        {
+            let _ = workspace.ask(|workspace| workspace.forget_unused(copied));
+        }
+    }
+}
+
+impl LiquidWorkspace {
     pub(crate) fn import_paths(&self, under: Under, paths: &[String]) -> Result<Applied, String> {
         if self.read_only {
             return Err(READ_ONLY.into());
@@ -357,72 +467,19 @@ impl LiquidWorkspace {
         for (_, _, size) in &wanted {
             spend(&mut room, *size, over_images).map_err(|over| over.error)?;
         }
-        let images = self.gathered(|images| {
+        let door = self.door();
+        let images = door.gathered(|images| {
             for (path, disk, size) in wanted {
                 let failed = |error: std::io::Error| format!("{}: {error}", disk.display());
                 let mut source = std::fs::File::open(&disk).map_err(failed)?;
-                let media = self.image(&disk, size, &mut source)?;
+                let media = door.image(&disk, size, &mut source)?;
                 images.push(MarkdownImage { path, media });
             }
             Ok::<_, String>(())
         })?;
-        let owner = self.state()?.owner();
-        self.import(owner, Origin::Ui, under, files, images)
-    }
-
-    fn image(&self, path: &Path, size: u64, source: &mut dyn Read) -> Result<Media, String> {
-        let name = name_of(path)?;
-        let media_type = image_type(path).ok_or(OTHER_IMAGES)?.to_owned();
-        let mut attachment = None;
-        self.upload_with(&path.to_string_lossy(), size, source, |upload| {
-            attachment = upload.attachment;
-            true
-        })?;
-        Ok(Media {
-            name,
-            media_type,
-            attachment: given(&attachment, "attachment")?,
-            size,
-        })
-    }
-
-    fn gathered<E>(
-        &self,
-        gather: impl FnOnce(&mut Vec<MarkdownImage>) -> Result<(), E>,
-    ) -> Result<Vec<MarkdownImage>, E> {
-        let mut images = Vec::new();
-        match gather(&mut images) {
-            Ok(()) => Ok(images),
-            Err(error) => {
-                self.forget(copies(&images));
-                Err(error)
-            }
-        }
-    }
-
-    fn import(
-        &self,
-        actor: Actor,
-        origin: Origin,
-        (area, parent): Under,
-        files: Vec<MarkdownFile>,
-        images: Vec<MarkdownImage>,
-    ) -> Result<Applied, String> {
-        let copied = copies(&images);
-        let import = Mutation::ImportMarkdown {
-            area,
-            parent,
-            files,
-            images,
-        };
-        self.apply_as(actor, origin, import)
-            .inspect_err(|_| self.forget(copied))
-    }
-
-    fn forget(&self, copied: Vec<AttachmentId>) {
-        if !copied.is_empty() {
-            let _ = self.ask(|workspace| workspace.forget_unused(copied));
-        }
+        let owner = |inner: &mut Inner| Ok(inner.owner());
+        door.import(&owner, Origin::Ui, under, files, images)
+            .map_err(|failure| failure.error)
     }
 }
 

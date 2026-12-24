@@ -2,12 +2,13 @@
 
 mod common;
 
-use Template::{CanEdit, CanManage, CanSuggest, CanView};
+use Template::{CanComment, CanEdit, CanManage, CanSuggest, CanView};
 use common::*;
 use liquid_channel::{COMMANDS, Failure};
 use liquid_core::{
-    AgentProfileId, Allows, BlockId, Capability, Cell, FieldKind, Grant, GrantState, Mutation,
-    OTHER_AGENTS, Origin, Permission, ProposalId, RoleId, Sensitive, Target, Template, actor_label,
+    AgentProfileId, Allows, BlockId, Capability, Cell, FieldKind, Grant, GrantState, Lister,
+    Mutation, OTHER_AGENTS, Origin, Permission, ProposalId, RoleId, Sensitive, Target, Template,
+    actor_label,
 };
 use serde_json::{Value, json};
 
@@ -110,7 +111,7 @@ fn only_live_grants_write_within_both_roles_and_the_granted_area() {
         "not_allowed"
     );
     assert_eq!(w.agent_grants().unwrap(), before);
-    let pages = call(&mut w, "pages", json!({})).unwrap();
+    let pages = call(&mut w, "pages", json!({})).unwrap()["pages"].take();
     assert_eq!(pages.as_array().unwrap().len(), 1);
     assert_eq!(pages[0]["title"], "Budget");
     assert_eq!(add(&mut w, "Office").unwrap_err().code, "not_found");
@@ -128,7 +129,7 @@ fn only_live_grants_write_within_both_roles_and_the_granted_area() {
 fn an_agent_does_what_the_lesser_of_its_role_and_the_grants_role_allows() {
     let (mut w, _, budget) = private_page("Budget");
     let expenses = table(&mut w, &budget, "Expenses").0;
-    let ordered = [CanView, CanSuggest, CanEdit, CanManage];
+    let ordered = [CanView, CanComment, CanSuggest, CanEdit, CanManage];
     for (own, profile) in ordered.into_iter().enumerate() {
         set_agent_role(&mut w, profile.id());
         for (given, grant) in ordered.into_iter().enumerate() {
@@ -142,8 +143,8 @@ fn an_agent_does_what_the_lesser_of_its_role_and_the_grants_role_allows() {
                 Ok(_) => "applied".into(),
             };
             let expected = match own.min(given) {
-                0 => ("denied", 0),
-                1 => ("proposal", 0),
+                0 | 1 => ("denied", 0),
+                2 => ("proposal", 0),
                 _ => ("applied", 1),
             };
             assert_eq!((told.as_str(), grew), expected, "{profile:?}, {grant:?}");
@@ -184,25 +185,28 @@ fn a_thread_is_offered_only_roles_that_do_not_exceed_its_agents_own() {
         vec![grant(Target::Area(lisbon), Capability::Apply)],
         vec![],
     );
-    let [manage, edit, suggest, view] =
-        [CanManage, CanEdit, CanSuggest, CanView].map(|template| template.id());
+    let [manage, edit, suggest, comment, view] =
+        [CanManage, CanEdit, CanSuggest, CanComment, CanView].map(|template| template.id());
     let narrow = [&edits, &suggests, &one, &elsewhere, &free];
     let mut offered = |own: &RoleId| {
         set_agent_role(&mut w, own.clone());
         w.roles_within(&AgentProfileId::new("scribe")).unwrap()
     };
-    let every: Vec<_> = [&manage, &edit, &suggest, &view]
+    let every: Vec<_> = [&manage, &edit, &suggest, &comment, &view]
         .into_iter()
         .chain(narrow)
         .collect();
     assert_eq!(offered(&manage).iter().collect::<Vec<_>>(), every);
     assert_eq!(
         offered(&edit),
-        [&edit, &suggest, &view, &edits, &suggests, &one, &elsewhere].map(Clone::clone)
+        [
+            &edit, &suggest, &comment, &view, &edits, &suggests, &one, &elsewhere
+        ]
+        .map(Clone::clone)
     );
     assert_eq!(
         offered(&suggest),
-        [&suggest, &view, &suggests, &elsewhere].map(Clone::clone)
+        [&suggest, &comment, &view, &suggests, &elsewhere].map(Clone::clone)
     );
     assert_eq!(offered(&view), [&view, &elsewhere].map(Clone::clone));
     assert_eq!(offered(&edits), [&edits, &suggests, &one].map(Clone::clone));
@@ -268,13 +272,13 @@ fn an_agent_that_can_suggest_proposes_filled_rows_and_pages() {
 }
 
 #[test]
-fn cli_dispatches_listed_commands_except_channel_import_and_excludes_history_changes() {
+fn cli_dispatches_listed_commands_except_those_of_the_channel_and_excludes_history_changes() {
     let (mut w, _, _) = private_page("Budget");
     allow_grant(&mut w, "t", CanManage, None, None);
     let mut unknown =
         |name| call(&mut w, name, json!({})).is_err_and(|e| e.code == "unknown_command");
     for command in COMMANDS {
-        if command.name != "page import" {
+        if !["page import", "app render"].contains(&command.name) {
             assert!(!unknown(command.name), "{}", command.name);
         }
     }
@@ -300,14 +304,19 @@ fn ending_missing_threads_preserves_newer_live_and_time_limited_grants() {
     for (thread, expires) in [("gone", None), ("live", None), ("timed", Some(i64::MAX))] {
         allow_grant(&mut w, thread, CanEdit, None, expires);
     }
-    assert!(w.end_ended_agent_grants(0, "desk", &[]).unwrap().is_empty());
+    assert!(
+        w.end_ended_agent_grants(0, Lister::Here("desk"), &[])
+            .unwrap()
+            .is_empty()
+    );
     let live = ["live".into()];
     assert_eq!(
-        w.end_ended_agent_grants(i64::MAX, "desk", &live).unwrap(),
+        w.end_ended_agent_grants(i64::MAX, Lister::Here("desk"), &live)
+            .unwrap(),
         ["gone"]
     );
     assert!(
-        w.end_ended_agent_grants(i64::MAX, "desk", &live)
+        w.end_ended_agent_grants(i64::MAX, Lister::Here("desk"), &live)
             .unwrap()
             .is_empty()
     );
@@ -346,7 +355,7 @@ fn a_grant_counts_only_on_the_agent_host_it_was_given_on() {
         ]
     );
     assert!(
-        w.end_ended_agent_grants(i64::MAX, "laptop", &[])
+        w.end_ended_agent_grants(i64::MAX, Lister::Here("laptop"), &[])
             .unwrap()
             .is_empty(),
         "a listing of one host ends no grant of another"
@@ -450,7 +459,9 @@ fn a_listing_of_one_host_ends_only_its_own_grant_of_a_shared_thread_id() {
         };
         apply(&mut w, allow).unwrap();
     }
-    let ended = w.end_ended_agent_grants(i64::MAX, "laptop", &[]).unwrap();
+    let ended = w
+        .end_ended_agent_grants(i64::MAX, Lister::Here("laptop"), &[])
+        .unwrap();
     assert_eq!(ended, ["t"]);
     let grants = w.agent_grants().unwrap();
     let states: Vec<_> = grants

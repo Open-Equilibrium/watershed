@@ -8,6 +8,10 @@ import 'page_views.dart';
 import 'pending_setup.dart';
 import 'workspace_state.dart';
 
+typedef Regrouping = ({BridgeField field, BridgeCell value, BridgeCell? from});
+
+typedef RowGroup = ({BridgeCell group, BridgeCell? sub});
+
 class const TableWriter(final PageViews views, final String block) {
   String? get onPage => views.page.isEmpty ? null : views.page;
 
@@ -27,6 +31,8 @@ class const TableWriter(final PageViews views, final String block) {
     String? link,
     String? prefix,
     bool on = false,
+    List<BridgeFieldCell> cells = const [],
+    BridgeRegroup? sub,
   }) => mutation(
     kind,
     page: views.page,
@@ -45,6 +51,8 @@ class const TableWriter(final PageViews views, final String block) {
     link: link,
     prefix: prefix,
     on: on,
+    cells: cells,
+    sub: sub,
   );
 
   Future<BridgeApplied> write(BridgeMutation change) =>
@@ -101,6 +109,14 @@ class const TableWriter(final PageViews views, final String block) {
   }
 }
 
+BridgeRegroup? regrouped(Regrouping? change) => change == null
+    ? null
+    : BridgeRegroup(
+        field: change.field.id,
+        value: change.value,
+        from: change.from,
+      );
+
 class TableData(
   super.views,
   super.block, {
@@ -147,26 +163,84 @@ class TableData(
     if (group.kind != .empty || !(fieldIn(row, column)?.several ?? false)) {
       return null;
     }
-    final left = heldValues(groupIn(row, column))
-        .where((value) => value != from?.text)
-        .map((value) => column.options.byId(value)?.name)
-        .firstOrNull;
-    return left == null ? null : 'It also has “${titled(left)}”';
+    final held = groupIn(row, column);
+    final gone = heldValues(from);
+    final left = heldValues(held).where((id) => !gone.contains(id)).firstOrNull;
+    return left == null
+        ? null
+        : 'It also has “${titled(heldName(column, held, left))}”';
   }
 
-  Future<void> regroup(
+  String? refusalOf(BridgeRow row, List<Regrouping> changes) => changes
+      .map(
+        (change) => refusal(row, change.field, change.value, from: change.from),
+      )
+      .nonNulls
+      .firstOrNull;
+
+  List<Regrouping>? ownChanges(BridgeRow row, List<Regrouping> changes) =>
+      changes;
+
+  Future<void> regroup(BridgeRow row, List<Regrouping> changes) async {
+    final own = ownChanges(row, changes);
+    if (own == null || own.isEmpty) return;
+    final table = of(row);
+    if (own case [final only] when !only.field.several) {
+      return table.setCell(row.id, only.field.id, only.value);
+    }
+    final several = own.where((change) => change.field.several).toList();
+    await table.write(
+      table.change(
+        .changeValues,
+        row: row.id,
+        cells: [
+          for (final change in own)
+            if (!change.field.several)
+              BridgeFieldCell(field: change.field.id, value: change.value),
+        ],
+        field: several.firstOrNull?.field.id,
+        cell: several.firstOrNull?.value,
+        from: several.firstOrNull?.from,
+        sub: regrouped(several.elementAtOrNull(1)),
+      ),
+    );
+  }
+
+  Future<void> regroupUnseen(
     BridgeRow row,
-    BridgeField column,
-    BridgeCell group, {
-    BridgeCell? from,
-  }) => column.several
-      ? changeValues(
-          row.id,
-          column.id,
-          add: heldValues(group),
-          remove: heldValues(from),
-        )
-      : setCell(row.id, column.id, group);
+    List<Regrouping> changes,
+    String onto,
+  ) async {
+    if (changes.isEmpty) return;
+    await regroup(row, changes);
+    views.state.inform(
+      'Moved to $onto',
+      undo: () => views.state.undo().ignore(),
+    );
+  }
+
+  Future<void> move(
+    BridgeRow row, {
+    required BridgeRow? after,
+    List<Regrouping> changes = const [],
+  }) async {
+    final own = ownChanges(row, changes);
+    if (own != null) await write(moving(row, after, own));
+  }
+
+  BridgeMutation moving(
+    BridgeRow row,
+    BridgeRow? after,
+    List<Regrouping> changes,
+  ) => change(
+    .moveRow,
+    row: row.id,
+    after: after?.id,
+    field: changes.firstOrNull?.field.id,
+    cell: changes.firstOrNull?.value,
+    from: changes.firstOrNull?.from,
+    sub: regrouped(changes.elementAtOrNull(1)),
+  );
 
   Map<String, BridgeOption> optionsIn(BridgeRow row, BridgeField column) =>
       of(row).options;

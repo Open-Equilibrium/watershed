@@ -1,19 +1,49 @@
 use std::collections::{HashMap, HashSet};
+use std::fmt::Display;
 
-use liquid_channel::{Failure, ROWS_DEFAULT, ROWS_MAX};
-use serde_json::{Value, json};
+use liquid_channel::{Failure, MAX_CHANGE_BYTES, MAX_ROWS_PER_CHANGE, ROWS_DEFAULT, ROWS_MAX};
+use serde_json::{Map, Value, json};
 
 use crate::cli::{Answer, Call, answer, missing, pick, sorting, usage};
-use crate::database::{self, Database, Field};
+use crate::database::{self, Database, Field, valid_date};
 use crate::database_query::{Filter, GroupUnit, Match, RowQuery, Sort, check_filter, check_sort};
+use crate::mutation::Cells;
 use crate::role::Scope;
-use crate::row_json::row_fields;
-use crate::row_page::id_of;
+use crate::row_json::{field_json, value_json};
 use crate::store::Store;
 use crate::{
-    BlockId, Cell, Created, Document, Error, FieldId, FieldKind, LinkedRow, Mutation, PageId,
-    Place, Row, RowId, TableEntry, ValueChange, Workspace, values,
+    BlockId, Cell, Created, Document, Error, FieldId, FieldKind, FieldTotal, LinkedRow, Mutation,
+    PageId, Place, Row, RowId, TableEntry, Total, ValueChange, Workspace, values,
 };
+
+const ONE_WAY: &str = "Give the values with --file or in the command, not both.";
+const ONE_ROW: &str = "--add and --remove change one row at a time.";
+
+type Titles = HashMap<BlockId, HashMap<String, Option<RowId>>>;
+
+struct Line {
+    row: Option<String>,
+    cells: Cells,
+}
+
+fn wrong_value(field: &Field, value: impl Display) -> Failure {
+    Failure::new(
+        "bad_value",
+        format!("{value} is no value for {}.", field.name),
+    )
+}
+
+fn settable(kind: FieldKind) -> bool {
+    matches!(
+        kind,
+        FieldKind::Text
+            | FieldKind::Date
+            | FieldKind::Number
+            | FieldKind::Checkbox
+            | FieldKind::Select
+            | FieldKind::Link
+    )
+}
 
 fn listed(text: &str) -> Option<Vec<String>> {
     text.starts_with('[')
@@ -22,16 +52,15 @@ fn listed(text: &str) -> Option<Vec<String>> {
 }
 
 pub(crate) fn cell_of(field: &Field, text: &str) -> Result<Cell, Failure> {
-    let wrong = || {
-        Failure::new(
-            "bad_value",
-            format!("{text} is no value for {}.", field.name),
-        )
-    };
+    let wrong = || wrong_value(field, text);
     Ok(match field.kind {
         FieldKind::Text => Cell::Text(text.to_owned()),
-        FieldKind::Date => Cell::Date(text.to_owned()),
-        FieldKind::Number => Cell::Number(text.parse::<f64>().map_err(|_| wrong())?),
+        FieldKind::Date if valid_date(text) => Cell::Date(text.to_owned()),
+        FieldKind::Date => return Err(wrong()),
+        FieldKind::Number => match text.parse::<f64>() {
+            Ok(number) if number.is_finite() => Cell::Number(number),
+            _ => return Err(wrong()),
+        },
         FieldKind::Checkbox => Cell::Checkbox(match text {
             "true" => true,
             "false" => false,
@@ -57,7 +86,7 @@ pub(crate) fn cell_of(field: &Field, text: &str) -> Result<Cell, Failure> {
                 _ => Cell::Options(given),
             }
         }
-        FieldKind::Id => Cell::Number(field.typed_number(text).ok_or_else(wrong)? as f64),
+        FieldKind::Id => field.typed_id(text).ok_or_else(wrong)?,
         _ => return Err(unsettable(field)),
     })
 }
@@ -69,19 +98,47 @@ fn unsettable(field: &Field) -> Failure {
     )
 }
 
-fn row_json(table: &BlockId, database: &Database, row: &Row, hidden: &[FieldId]) -> Value {
-    let (cells, withheld) = row_fields(database, row, hidden);
+fn shown_json(field: &Field, row: &Row) -> Value {
+    let linked = row.links.iter().find(|(known, _)| *known == field.id);
+    match linked {
+        Some((_, linked)) => linked
+            .iter()
+            .map(|row| json!({"id": row.id.to_string(), "name": row.name}))
+            .collect(),
+        None => field_json(field, row),
+    }
+}
+
+fn row_json(table: &BlockId, fields: &[&Field], row: &Row) -> Value {
+    let cells: Map<String, Value> = fields
+        .iter()
+        .map(|field| (field.name.clone(), shown_json(field, row)))
+        .filter(|(_, value)| !value.is_null() && value.as_array().is_none_or(|all| !all.is_empty()))
+        .collect();
     let mut listed = json!({"id": row.id.to_string(), "cells": cells});
     if row.page {
-        listed["page"] = json!(id_of(table, &row.id).to_string());
+        listed["page"] = json!(row.page_in(table).to_string());
     }
-    if !withheld.is_empty() {
-        listed["hidden"] = json!(withheld);
+    if row.comments > 0 {
+        listed["comments"] = json!(row.comments);
     }
     listed
 }
 
-fn field_named<'a>(database: &'a Database, name: &str) -> Result<&'a Field, Failure> {
+pub(crate) fn total_named(name: &str) -> Option<Total> {
+    Some(match name {
+        "sum" => Total::Sum,
+        "average" => Total::Average,
+        "count" => Total::Count,
+        "min" => Total::Min,
+        "max" => Total::Max,
+        "empty" => Total::Empty,
+        "filled" => Total::Filled,
+        _ => return None,
+    })
+}
+
+pub(crate) fn field_named<'a>(database: &'a Database, name: &str) -> Result<&'a Field, Failure> {
     database
         .fields
         .iter()
@@ -98,10 +155,7 @@ fn readable_field<'a>(
     if hidden.contains(&field.id) {
         return Err(Failure::new(
             "denied",
-            format!(
-                "The agent's Role does not allow read on {}, so rows cannot be sorted or filtered by it.",
-                field.name
-            ),
+            format!("The agent's Role does not allow read on {}.", field.name),
         ));
     }
     Ok(field)
@@ -131,10 +185,7 @@ pub(crate) fn fitting(
     };
     match check_filter(database, &filter) {
         Ok(()) => Ok(filter),
-        Err(Error::WrongKind) => Err(Failure::new(
-            "bad_value",
-            format!("{text} is no value for {}.", field.name),
-        )),
+        Err(Error::WrongKind) => Err(wrong_value(field, text)),
         Err(error) => Err(error.into()),
     }
 }
@@ -155,10 +206,52 @@ pub(crate) fn sorted_by(
     Ok(sort)
 }
 
+fn few_enough(rows: usize) -> Result<(), Failure> {
+    if rows > MAX_ROWS_PER_CHANGE {
+        return Err(Failure::limit(
+            "limit",
+            format!("One command changes at most {MAX_ROWS_PER_CHANGE} rows."),
+            MAX_ROWS_PER_CHANGE,
+            None,
+        ));
+    }
+    Ok(())
+}
+
+fn small_enough<'a>(sets: impl Iterator<Item = (usize, &'a Cells)>) -> Result<(), Failure> {
+    let mut left = MAX_CHANGE_BYTES;
+    for (rows, cells) in sets {
+        let bytes = serde_json::to_vec(cells).map_or(usize::MAX, |cells| cells.len());
+        left = left
+            .checked_sub(bytes.saturating_mul(rows))
+            .ok_or_else(|| {
+                Failure::limit(
+                    "limit",
+                    format!("One command writes at most {MAX_CHANGE_BYTES} bytes into its rows."),
+                    MAX_CHANGE_BYTES,
+                    None,
+                )
+            })?;
+    }
+    Ok(())
+}
+
+fn only<T>(mut items: Vec<T>) -> Result<T, Vec<T>> {
+    match items.pop() {
+        Some(item) if items.is_empty() => Ok(item),
+        Some(item) => {
+            items.push(item);
+            Err(items)
+        }
+        None => Err(items),
+    }
+}
+
 impl<S: Store> Workspace<S> {
-    fn row_id(&mut self, call: &Call, table: &BlockId) -> Result<RowId, Failure> {
-        let given = call.required("row")?;
-        if let Some(row) = RowId::parse(given) {
+    fn row_from(&mut self, table: &BlockId, given: &str) -> Result<RowId, Failure> {
+        if let Some(row) = RowId::parse(given)
+            && self.table_index(table)?.1.positions.contains_key(&row)
+        {
             return Ok(row);
         }
         let named = self.rows_named(table, given)?.into_iter();
@@ -166,7 +259,104 @@ impl<S: Store> Workspace<S> {
         pick(given, "row", found)
     }
 
-    fn given_cell(&mut self, call: &Call, field: &Field, text: &str) -> Result<Cell, Failure> {
+    fn row_ids(&mut self, call: &Call, table: &BlockId) -> Result<Vec<RowId>, Failure> {
+        let mut named = HashSet::new();
+        let mut rows = Vec::new();
+        for given in call.strings("rows")? {
+            let row = self.row_from(table, given)?;
+            if named.insert(row.clone()) {
+                rows.push(row);
+                few_enough(rows.len())?;
+            }
+        }
+        Ok(rows)
+    }
+
+    fn lines_of<T>(
+        &mut self,
+        call: &Call,
+        database: &Database,
+        text: &str,
+        mut taken: impl FnMut(&mut Self, Line) -> Result<T, Failure>,
+    ) -> Result<Vec<T>, Failure> {
+        let mut titles = Titles::new();
+        let mut lines = Vec::new();
+        for (at, line) in text.lines().enumerate() {
+            if line.trim().is_empty() {
+                continue;
+            }
+            few_enough(lines.len() + 1)?;
+            let line = self
+                .line_from(call, database, line, &mut titles)
+                .and_then(|line| taken(self, line));
+            lines.push(line.map_err(|mut failure| {
+                failure.error = format!("Line {}: {}", at + 1, failure.error);
+                failure
+            })?);
+        }
+        if lines.is_empty() {
+            return Err(usage("The file holds no row."));
+        }
+        Ok(lines)
+    }
+
+    fn line_from(
+        &mut self,
+        call: &Call,
+        database: &Database,
+        line: &str,
+        titles: &mut Titles,
+    ) -> Result<Line, Failure> {
+        let line: Map<String, Value> =
+            serde_json::from_str(line).map_err(|_| usage("This is no JSON object."))?;
+        if let Some(other) = line
+            .keys()
+            .find(|key| !matches!(key.as_str(), "id" | "cells"))
+        {
+            return Err(usage(format!("A line takes id and cells, not {other}.")));
+        }
+        let row = match line.get("id") {
+            None => None,
+            Some(Value::String(id)) => Some(id.clone()),
+            Some(_) => return Err(usage("The id of a row is text.")),
+        };
+        let given = line
+            .get("cells")
+            .and_then(Value::as_object)
+            .ok_or_else(|| usage("A line takes {\"cells\": {field: value}}."))?;
+        let mut set = HashSet::new();
+        let mut cells = Vec::new();
+        for (name, value) in given {
+            let field = field_named(database, name)?;
+            if !set.insert(&field.id) {
+                return Err(usage(format!("{} is given twice.", field.name)));
+            }
+            let text = match value {
+                _ if !settable(field.kind) => return Err(unsettable(field)),
+                Value::Null => {
+                    cells.push((field.id.clone(), Cell::Empty));
+                    continue;
+                }
+                Value::String(text) => text.clone(),
+                Value::Number(_) | Value::Bool(_) => value.to_string(),
+                Value::Array(_) if matches!(field.kind, FieldKind::Select | FieldKind::Link) => {
+                    value.to_string()
+                }
+                _ => return Err(wrong_value(field, value)),
+            };
+            let cell = self.given_cell(call, field, &text, titles)?;
+            cells.push((field.id.clone(), cell));
+        }
+        Ok(Line { row, cells })
+    }
+
+    fn given_cell(
+        &mut self,
+        call: &Call,
+        field: &Field,
+        text: &str,
+        titles: &mut Titles,
+    ) -> Result<Cell, Failure> {
         if field.kind != FieldKind::Link {
             return cell_of(field, text);
         }
@@ -186,7 +376,6 @@ impl<S: Store> Workspace<S> {
         if values::distinct(given.iter().map(String::as_str)).len() > 1 && !field.several {
             return Err(wrong(text));
         }
-        let mut titled: Option<HashMap<String, Option<RowId>>> = None;
         let mut linked = Vec::new();
         for asked in given {
             let (_, index) = self.table_index(target)?;
@@ -198,12 +387,13 @@ impl<S: Store> Workspace<S> {
                     _ => None,
                 },
             };
-            let row = match (known, &titled) {
-                (Some(row), _) => Some(row),
-                (None, Some(titled)) => titled.get(&asked).cloned().flatten(),
-                (None, None) => {
-                    let read = titled.insert(self.rows_by_title(call, target)?);
-                    read.get(&asked).cloned().flatten()
+            let row = match known {
+                Some(row) => Some(row),
+                None => {
+                    if !titles.contains_key(target) {
+                        titles.insert(target.clone(), self.rows_by_title(call, target)?);
+                    }
+                    titles[target].get(&asked).cloned().flatten()
                 }
             };
             linked.push(row.ok_or_else(|| wrong(&asked))?);
@@ -226,7 +416,7 @@ impl<S: Store> Workspace<S> {
         if shown.title().is_none_or(|title| hidden.contains(&title.id)) {
             return Ok(titled);
         }
-        for (row, LinkedRow { name, .. }) in self.row_names(table, None)? {
+        for (row, LinkedRow { name, .. }) in self.row_names(call.permission, table, None)? {
             let only = !titled.contains_key(&name);
             titled.insert(name, only.then_some(row));
         }
@@ -239,6 +429,7 @@ impl<S: Store> Workspace<S> {
         database: &Database,
         key: &str,
     ) -> Result<Vec<(FieldId, Cell)>, Failure> {
+        let mut titles = Titles::new();
         let mut cells = Vec::new();
         for pair in call.strings(key)? {
             let (name, text) = split(pair)?;
@@ -251,7 +442,10 @@ impl<S: Store> Workspace<S> {
                 let told = format!("{} holds one value, so it takes --set.", field.name);
                 return Err(Failure::new("bad_value", told));
             }
-            cells.push((field.id.clone(), self.given_cell(call, field, text)?));
+            cells.push((
+                field.id.clone(),
+                self.given_cell(call, field, text, &mut titles)?,
+            ));
         }
         Ok(cells)
     }
@@ -337,6 +531,7 @@ impl<S: Store> Workspace<S> {
             })
             .collect();
         let mut views = Vec::new();
+        let mut boards = Vec::new();
         let mut seen: HashSet<PageId> = HashSet::new();
         let mut pages: Vec<PageId> = Vec::new();
         let joined = self.joined_views(&table)?;
@@ -369,6 +564,7 @@ impl<S: Store> Workspace<S> {
                     listed["incomplete"] = json!(plan.shown.incomplete);
                 }
                 views.push(listed);
+                boards.extend(self.boards_described(call, &page, &view)?);
             }
         }
         Ok(json!({
@@ -376,27 +572,21 @@ impl<S: Store> Workspace<S> {
             "name": database.name,
             "fields": fields,
             "views": views,
+            "boards": boards,
         }))
     }
 
     pub(crate) fn rows_listed(&mut self, call: &Call) -> Answer {
         let (table, database) = self.table_named(call)?;
         let holds = format!("A page holds at most {ROWS_MAX} rows.");
-        let limit = call.limit("table rows", holds, ROWS_MAX, ROWS_DEFAULT)?;
-        if limit == 0 {
-            return Err(usage("table rows --limit takes at least 1 row."));
-        }
-        let start = call.text("cursor").map_or(Ok(0), |cursor| {
-            cursor
-                .parse::<usize>()
-                .map_err(|_| usage("The cursor is not one from table rows."))
-        })?;
+        let window = call.window("table rows", holds, ROWS_MAX, ROWS_DEFAULT)?;
         let hidden = self.hidden_fields(call.permission, &table, &database, &[])?;
         let mut filters = Vec::new();
         for pair in call.strings("where")? {
             let (name, text) = split(pair)?;
             let field = any_of(readable_field(&database, &hidden, name)?);
-            let matches = Match::of(self.given_cell(call, &field, text)?);
+            let cell = self.given_cell(call, &field, text, &mut Titles::new())?;
+            let matches = Match::of(cell);
             filters.push(fitting(&database, &field, matches, text)?);
         }
         let mut sorts = Vec::new();
@@ -405,49 +595,106 @@ impl<S: Store> Workspace<S> {
             let field = readable_field(&database, &hidden, name)?;
             sorts.push(sorted_by(&database, field, descending)?);
         }
+        let chosen = call.strings("field")?;
+        let fields: Vec<&Field> = if chosen.is_empty() {
+            let shown = |field: &&Field| !hidden.contains(&field.id);
+            database.fields.iter().filter(shown).collect()
+        } else {
+            chosen
+                .into_iter()
+                .map(|name| readable_field(&database, &hidden, name))
+                .collect::<Result<_, _>>()?
+        };
+        let mut totals = Vec::new();
+        let mut totalled = Vec::new();
+        for spec in call.strings("total")? {
+            let (name, total) = spec.rsplit_once(':').unwrap_or((spec, ""));
+            let total = total_named(total).ok_or_else(|| {
+                usage("--total takes field:sum, average, count, min, max, empty or filled.")
+            })?;
+            totalled.push(spec);
+            totals.push(FieldTotal {
+                field: readable_field(&database, &hidden, name)?.id.clone(),
+                total,
+            });
+        }
         let query = RowQuery {
             sorts,
             filters,
             unit: GroupUnit::default(),
-            within: None,
-            start,
-            limit,
-            search: None,
-            totals: Vec::new(),
+            within: Vec::new(),
+            start: window.start,
+            limit: window.limit,
+            search: call.text("search")?.map(str::to_owned),
+            totals,
+            empty_groups: None,
         };
-        let page = self.rows(&table, &query)?;
-        let next = start + page.rows.len();
-        let rows = page
-            .rows
-            .iter()
-            .map(|row| row_json(&table, &database, row, &hidden));
-        Ok(json!({
+        let page = self.rows_for(call.permission, &table, &query)?;
+        let rows = page.rows.iter().map(|row| row_json(&table, &fields, row));
+        let mut listed = json!({
             "rows": rows.collect::<Vec<_>>(),
             "count": page.count,
-            "cursor": (next < page.count).then(|| next.to_string()),
-        }))
+        });
+        window.mark(&mut listed, window.end() < page.count);
+        if !totalled.is_empty() {
+            let shown = page.totals.iter().map(|(_, value)| value_json(value));
+            listed["totals"] = totalled
+                .into_iter()
+                .map(str::to_owned)
+                .zip(shown)
+                .collect::<Map<_, _>>()
+                .into();
+        }
+        let withheld = database
+            .fields
+            .iter()
+            .filter(|field| hidden.contains(&field.id));
+        let withheld: Vec<&str> = withheld.map(|field| field.name.as_str()).collect();
+        if !withheld.is_empty() {
+            listed["hidden"] = json!(withheld);
+        }
+        Ok(listed)
     }
 
     pub(crate) fn row_add(&mut self, call: &mut Call) -> Answer {
         let (block, database) = self.table_named(call)?;
-        let cells = self.given_cells(call, &database, "set")?;
-        let add = Mutation::AddRow {
-            block,
-            place: Place::Last,
-            cells,
+        let set = self.given_cells(call, &database, "set")?;
+        let rows = match call.text("text")? {
+            Some(_) if !set.is_empty() => return Err(usage(ONE_WAY)),
+            Some(text) => self.lines_of(call, &database, text, |w, line| match line.row {
+                Some(given) => {
+                    w.row_from(&block, &given)?;
+                    Err(usage("row add makes the ids of its rows itself."))
+                }
+                None => Ok(line.cells),
+            })?,
+            None => vec![set],
+        };
+        small_enough(rows.iter().map(|cells| (1, cells)))?;
+        let add = match only(rows) {
+            Ok(cells) => Mutation::AddRow {
+                block,
+                place: Place::Last,
+                cells,
+            },
+            Err(rows) => Mutation::AddRows { block, rows },
         };
         let applied = self.write_as(call, add)?;
         let mut added = answer(&applied);
-        if let Some(Created::Row(row)) = &applied.created {
-            added["row"] = json!(row.to_string());
+        match &applied.created {
+            Some(Created::Row(row)) => added["row"] = json!(row.to_string()),
+            Some(Created::Rows(rows)) => {
+                added["rows"] = rows.iter().map(ToString::to_string).collect();
+            }
+            _ => {}
         }
         Ok(added)
     }
 
     pub(crate) fn row_set(&mut self, call: &mut Call) -> Answer {
         let (block, database) = self.table_named(call)?;
-        let row = self.row_id(call, &block)?;
-        let cells = self.given_cells(call, &database, "set")?;
+        let given = self.row_ids(call, &block)?;
+        let set = self.given_cells(call, &database, "set")?;
         let mut values = Vec::new();
         for (field, add) in self.given_cells(call, &database, "add")? {
             let remove = Cell::Empty;
@@ -457,27 +704,60 @@ impl<S: Store> Workspace<S> {
             let add = Cell::Empty;
             values.push(ValueChange { field, add, remove });
         }
-        if cells.is_empty() && values.is_empty() {
+        let mut sets: Vec<(Vec<RowId>, Cells)> = match call.text("text")? {
+            Some(_) if !given.is_empty() || !set.is_empty() || !values.is_empty() => {
+                return Err(usage(ONE_WAY));
+            }
+            Some(text) => {
+                let mut named = HashSet::new();
+                self.lines_of(call, &database, text, |w, line| {
+                    let given = line
+                        .row
+                        .ok_or_else(|| usage("Each line of row set takes the id of its row."))?;
+                    let row = w.row_from(&block, &given)?;
+                    if !named.insert(row.clone()) {
+                        return Err(usage(format!("The row {given} has a line already.")));
+                    }
+                    Ok((vec![row], line.cells))
+                })?
+            }
+            None if given.is_empty() => return Err(usage("row set takes at least one row.")),
+            None => vec![(given, set)],
+        };
+        small_enough(sets.iter().map(|(rows, cells)| (rows.len(), cells)))?;
+        if sets.iter().all(|(_, cells)| cells.is_empty()) && values.is_empty() {
             return Ok(Value::Null);
         }
-        let set = if values.is_empty() {
-            Mutation::SetCells { block, row, cells }
-        } else {
-            Mutation::ChangeValues {
-                block,
-                row,
-                cells,
-                values,
+        let set = match sets.as_mut_slice() {
+            [(rows, cells)] if rows.len() == 1 => {
+                let (row, cells) = (rows.remove(0), std::mem::take(cells));
+                if values.is_empty() {
+                    Mutation::SetCells { block, row, cells }
+                } else {
+                    Mutation::ChangeValues {
+                        block,
+                        row,
+                        cells,
+                        values,
+                    }
+                }
             }
+            _ if !values.is_empty() => return Err(usage(ONE_ROW)),
+            _ => Mutation::SetRows { block, sets },
         };
         Ok(answer(&self.write_as(call, set)?))
     }
 
     pub(crate) fn row_rm(&mut self, call: &mut Call) -> Answer {
         let block = self.table_id(call)?;
-        let row = self.row_id(call, &block)?;
-        Ok(answer(
-            &self.write_as(call, Mutation::RemoveRow { block, row })?,
-        ))
+        let rows = self.row_ids(call, &block)?;
+        if rows.is_empty() {
+            return Err(usage("row rm takes at least one row."));
+        }
+        let remove = match only(rows) {
+            Ok(row) => Mutation::RemoveRow { block, row },
+            Err(rows) => Mutation::RemoveRows { block, rows },
+        };
+        Ok(answer(&self.write_as(call, remove)?))
     }
 }

@@ -1,16 +1,20 @@
 use std::collections::BTreeMap;
 use std::fs::File;
-use std::io::{self, BufReader, Read};
+use std::io::{self, Read};
 
 use liquid_channel::{
-    COMMANDS, Failure, MAX_REQUEST_BYTES, Request, Response, TOPICS, agent_reference,
+    COMMANDS, Failure, MAX_REQUEST_BYTES, Request, Response, TOPICS, agent_reference, is_asset,
     topic_reference,
 };
 use serde_json::{Value, json};
 
+mod asset;
 mod import;
+mod local;
+mod picture;
 mod protocol;
-use protocol::{failed, read_response, too_large, usage};
+mod relayed;
+use protocol::{Connection, too_large, usage};
 
 fn main() {
     let args: Vec<_> = std::env::args().skip(1).collect();
@@ -47,22 +51,54 @@ fn run(words: &[String]) -> Result<Response, Failure> {
                 "liq runs inside a T3 Code agent thread; T3CODE_THREAD_ID is not set.",
             )
         })?;
-    let (request, paths) = parse(words, thread)?;
-    let path = liquid_channel::socket_path().map_err(failed)?;
-    let sources = import::gather(&paths)?;
-    let stream = protocol::send(&path, request)?;
-    let mut reader = BufReader::new(&stream);
-    if !sources.is_empty() {
-        match import::exchange(&stream, &mut reader, &sources) {
-            Ok(Some(reply)) => return Ok(reply),
-            Ok(None) => (),
-            Err(error) if error.code == "failed" => {
-                return read_response(&mut reader).map_err(|_| error);
-            }
-            Err(error) => return Err(error),
+    let (mut request, paths) = parse(words, thread)?;
+    let (mut saved, mut given, mut drawn) = (None, Vec::new(), None);
+    match request.command.as_str() {
+        "app render" => {
+            drawn = Some(picture::target(&mut request.args)?);
+            given = picture::given(&mut request.args)?;
         }
+        command if sends_asset(command, &request.args) => {
+            given.push(asset::given(&mut request.args)?);
+        }
+        "app read" => saved = asset::target(&mut request.args)?,
+        _ => {}
     }
-    read_response(&mut reader)
+    if let Some(file) = saved {
+        let ask = |asked| protocol::send(asked)?.response();
+        return asset::save(ask, &request, &file);
+    }
+    let sources = import::gather(&paths)?;
+    let mut connection = protocol::send(request)?;
+    if let Err(error) = picture::send(&mut connection.writer, given) {
+        return Err(connection
+            .response()
+            .ok()
+            .and_then(|refused| refused.error)
+            .unwrap_or(error));
+    }
+    if let Some(file) = drawn {
+        return picture::keep(connection.response()?, &file);
+    }
+    if sources.is_empty() {
+        return connection.response();
+    }
+    imported(&mut connection, &sources)
+}
+
+fn imported(connection: &mut Connection, sources: &[import::Source]) -> Result<Response, Failure> {
+    match import::exchange(connection, sources) {
+        Ok(Some(reply)) => Ok(reply),
+        Ok(None) => connection.response(),
+        Err(error) if error.code == "failed" && !connection.unheard => {
+            connection.response().map_err(|_| error)
+        }
+        Err(error) => Err(error),
+    }
+}
+
+fn sends_asset(command: &str, args: &Value) -> bool {
+    command == "app draft write" && args["path"].as_str().is_some_and(is_asset)
 }
 
 fn parse(words: &[String], thread: String) -> Result<(Request, Vec<&str>), Failure> {
@@ -90,8 +126,15 @@ fn parse(words: &[String], thread: String) -> Result<(Request, Vec<&str>), Failu
         if command.switches.contains(&flag) {
             args[flag] = true.into();
         } else if command.valued.contains(&flag) {
+            let option = |word: &&String| {
+                let named = word.strip_prefix("--");
+                named.is_some_and(|name| {
+                    command.valued.contains(&name) || command.switches.contains(&name)
+                })
+            };
             let value = rest
                 .next()
+                .filter(|word| !option(word))
                 .ok_or_else(|| usage(&format!("--{flag} takes a value")))?;
             values.entry(flag).or_default().push(value);
         } else {
@@ -100,8 +143,9 @@ fn parse(words: &[String], thread: String) -> Result<(Request, Vec<&str>), Failu
     }
     let import = command.name == "page import";
     let count = command.fields.len();
-    if fields.len() < count || (!import && fields.len() != count) {
-        let expected = if import { "at least" } else { "exactly" };
+    let open = import || command.many.is_some();
+    if fields.len() < count || (!open && fields.len() != count) {
+        let expected = if open { "at least" } else { "exactly" };
         return Err(usage(&format!(
             "liq {} takes {expected} {count} argument(s)",
             command.name
@@ -111,16 +155,26 @@ fn parse(words: &[String], thread: String) -> Result<(Request, Vec<&str>), Failu
         for (key, value) in command.fields.iter().zip(&fields) {
             args[*key] = json!(value);
         }
+        if let Some(key) = command.many {
+            args[key] = json!(fields[count..]);
+        }
     }
     for &flag in command.valued {
         let all = values.remove(flag).unwrap_or_default();
         let last = all.last().copied();
         args[flag] = match flag {
+            "file" if sends_asset(command.name, &args) => json!(last),
+            "file" if last.is_none() && command.name != "app draft write" => {
+                args["text"] = Value::Null;
+                continue;
+            }
             "file" => {
                 args["text"] = text_input(last)?.into();
                 continue;
             }
-            "set" | "add" | "remove" | "where" | "sort" => json!(all),
+            "set" | "add" | "remove" | "where" | "sort" | "field" | "total" | "do" | "map"
+            | "leave-out" => json!(all),
+            "row" | "page" if command.name == "row move" => json!(all),
             "limit" => json!(
                 last.map(str::parse::<u64>)
                     .transpose()

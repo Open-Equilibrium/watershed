@@ -15,12 +15,7 @@ pub(crate) fn row_fields(
             withheld.push(field.name.clone());
             Value::Null
         } else {
-            match row.computed(&field.id) {
-                Some(value) => value_json(value),
-                None => row
-                    .cell(&field.id)
-                    .map_or_else(|| empty_json(field), |cell| cell_json(field, cell)),
-            }
+            field_json(field, row)
         };
         fields.insert(field.name.clone(), value);
     }
@@ -32,6 +27,15 @@ pub(crate) fn empty_json(field: &Field) -> Value {
         json!([])
     } else {
         Value::Null
+    }
+}
+
+pub(crate) fn field_json(field: &Field, row: &Row) -> Value {
+    match row.computed(&field.id) {
+        Some(value) => value_json(value),
+        None => row
+            .cell(&field.id)
+            .map_or_else(|| empty_json(field), |cell| cell_json(field, cell)),
     }
 }
 

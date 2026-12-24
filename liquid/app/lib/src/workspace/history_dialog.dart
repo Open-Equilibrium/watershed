@@ -3,12 +3,14 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
+import '../addressed_text.dart';
 import '../after_build.dart';
 import '../controls.dart';
 import '../editing/line_field.dart' show inTextField;
 import '../menu.dart';
 import '../rust/api/files.dart' show BridgeTextSpan;
 import '../rust/api/history.dart';
+import '../rust/api/moving.dart';
 import '../rust/api/section.dart' show BridgeMark, BridgeMarkKind;
 import '../theme/icons.dart';
 import '../theme/theme.dart';
@@ -16,8 +18,11 @@ import '../theme/tokens.g.dart';
 import 'automations.dart' show DialogHeader;
 import '../session/agents_state.dart' show HostAgent;
 import 'confirm_danger.dart';
+import 'host_names.dart';
 import 'lookup.dart';
+import 'moved_rows.dart';
 import 'page_icon.dart';
+import 'roles.dart' show otherAgents;
 import 'section/section_paragraph.dart' show markedStyle;
 import 'test_plan.dart' show skippedSteps;
 import 'workspace_state.dart';
@@ -26,13 +31,12 @@ import '../format.dart';
 const historyWidth = 1060.0;
 const _limit = 60;
 
-String dayOf(DateTime at, DateTime now) {
-  final today = DateUtils.dateOnly(now);
-  final day = DateUtils.dateOnly(at);
-  if (day == today) return 'Today';
-  if (day == today.subtract(const Duration(days: 1))) return 'Yesterday';
-  return DateFormat.yMMMd('en_US').format(at);
-}
+String dayOf(DateTime at, DateTime now) =>
+    switch (calendarDay(now) - calendarDay(at)) {
+      0 => 'Today',
+      1 => 'Yesterday',
+      _ => DateFormat.yMMMd('en_US').format(at),
+    };
 
 String whenOf(int at) {
   final time = DateTime.fromMillisecondsSinceEpoch(at);
@@ -62,10 +66,31 @@ String agentName(
   WorkspaceState state,
   BridgeActor actor,
   List<HostAgent> agents,
-) => actor.id == state.builtInAgent
-    ? 'Tide'
-    : agents.where((hosted) => hosted.agent.id == actor.id).firstOrNull?.name ??
-          'An agent';
+) {
+  final host = actor.host;
+  final name = switch (actor.id) {
+    final id when id == state.builtInAgent => 'Tide',
+    otherAgents => 'An agent',
+    _ when host != null && _isLinked(state, host) => 'An agent',
+    final id =>
+      agents
+              .where(
+                (hosted) => hosted.address == null && hosted.agent.id == id,
+              )
+              .firstOrNull
+              ?.name ??
+          'An agent',
+  };
+  if (host == null || !_isLinked(state, host)) return name;
+  return '$name on ${state.hostShown(host.id, host.name, ended: true)}';
+}
+
+bool _isLinked(WorkspaceState state, BridgeActorHost host) {
+  final known = state.agentWork.knownHosts.value;
+  return host.name.isNotEmpty ||
+      host.id != known.thisComputer &&
+          known.linked.any((linked) => linked.id == host.id);
+}
 
 String byLine(WorkspaceState state, BridgeEntry entry, List<HostAgent> agents) {
   final by = actorName(state, entry.actor, agents);
@@ -117,12 +142,16 @@ class _HistoryDialogState() extends State<HistoryDialog> {
   @override
   void initState() {
     super.initState();
+    _state.agentWork.knownHosts.addListener(_linksChanged);
     unawaited(_read(fresh: true));
     afterBuild(_root.requestFocus);
   }
 
+  void _linksChanged() => setState(() {});
+
   @override
   void dispose() {
+    _state.agentWork.knownHosts.removeListener(_linksChanged);
     _root.dispose();
     super.dispose();
   }
@@ -212,11 +241,22 @@ class _HistoryDialogState() extends State<HistoryDialog> {
     }
   }
 
+  Future<String> _staysBehind(String table) async {
+    try {
+      return await staysBehindText(_state, table);
+    } on Object catch (error) {
+      _state.readFailed(error);
+      return '';
+    }
+  }
+
   Future<void> _purgeDeleted(BridgeEntry entry) async {
     final table = entry.deletedTable;
     final page = entry.deletedPage;
     final source = entry.deletedSource;
     if (table == null && page == null && source == null) return;
+    final stays = table == null ? '' : await _staysBehind(table);
+    if (!mounted) return;
     final confirmed = await confirmDanger(
       context,
       title: 'Delete it for good?',
@@ -225,7 +265,7 @@ class _HistoryDialogState() extends State<HistoryDialog> {
           ? 'The deleted Table’s rows, their Pages and every earlier version '
                 'of it leave this device for good. Its deletion can no longer '
                 'be reverted, and History keeps its entries as “a deleted '
-                'Table”.'
+                'Table”.$stays'
           : source != null
           ? 'The removed Source’s name and its path on this device leave '
                 'this device for good. Its removal can no longer be '
@@ -407,6 +447,10 @@ class _HistoryDialogState() extends State<HistoryDialog> {
   Widget _list(BuildContext context) {
     final ws = context.ws;
     final now = DateTime.now();
+    final gone = {
+      for (final host in _state.agentWork.knownHosts.value.linked)
+        if (!host.linked) host.id,
+    };
     final rows = <Widget>[];
     String? day;
     for (final entry in _entries) {
@@ -435,6 +479,10 @@ class _HistoryDialogState() extends State<HistoryDialog> {
             if (entry.quiet) 'started no Automation',
             if (entry.skipped.isNotEmpty) skippedSteps(entry.skipped.length),
           ].join(' · '),
+          hostId: switch (entry.actor.host) {
+            final host? when gone.contains(host.id) => host.id,
+            _ => null,
+          },
           review: _review(entry),
           onTap: () => _choose(entry),
         ),
@@ -572,7 +620,7 @@ class _HistoryDialogState() extends State<HistoryDialog> {
                   width: 120,
                   child: Text(label, style: TextStyle(color: ws.textMuted)),
                 ),
-                Expanded(child: Text(value)),
+                Expanded(child: AddressedText(value)),
               ],
             ),
           ),
@@ -607,6 +655,7 @@ class const _EntryRow({
   required final BridgeEntry entry,
   required final bool chosen,
   required final String by,
+  required final String? hostId,
   required final String? review,
   required final VoidCallback onTap,
 }) extends StatelessWidget {
@@ -614,6 +663,12 @@ class const _EntryRow({
   Widget build(BuildContext context) {
     final ws = context.ws;
     final faint = smallStyle(ws.textFaint);
+    final by = AddressedText(
+      '${this.by} · ${originName(entry.origin)}',
+      maxLines: 1,
+      overflow: .ellipsis,
+      style: faint,
+    );
     return InkWell(
       onTap: onTap,
       child: Container(
@@ -650,12 +705,9 @@ class const _EntryRow({
                     spacing: WsMetrics.space2,
                     children: [
                       Flexible(
-                        child: Text(
-                          '$by · ${originName(entry.origin)}',
-                          maxLines: 1,
-                          overflow: .ellipsis,
-                          style: faint,
-                        ),
+                        child: hostId == null
+                            ? by
+                            : Tooltip(message: 'Host ID: $hostId', child: by),
                       ),
                       if (entry.undone) Text('Undone', style: faint),
                       if (review case final review?)
@@ -775,17 +827,38 @@ class _RevertDialogState() extends State<_RevertDialog> {
     });
     unawaited(
       reverting.then((reverted) {
-        if (reverted != null && !reverted.conflict) widget.onDone();
+        if (reverted != null && !reverted.refused) widget.onDone();
         if (!mounted) {
-          if (reverted case final refused? when refused.conflict) {
+          if (reverted case final refused? when refused.refused) {
             widget.state.reportConflict(refused);
           }
-        } else if (reverted == null || !reverted.conflict) {
+        } else if (reverted == null || !reverted.refused) {
           Navigator.of(context).pop();
         }
       }),
     );
   }
+
+  Widget _movedSince(BridgeMovedSince since) => ActionDialog(
+    title: 'Revert “${widget.entry.title}”?',
+    actions: [
+      if (since.back case final back?)
+        PrimaryButton(
+          label: 'Move back…',
+          onPressed: () {
+            final page = Navigator.of(context).context;
+            Navigator.of(context).pop();
+            unawaited(moveBack(page, widget.state, back));
+          },
+        ),
+    ],
+    children: [
+      Text(
+        movedSinceText(widget.state, since),
+        style: DangerDialog.text(context),
+      ),
+    ],
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -814,13 +887,14 @@ class _RevertDialogState() extends State<_RevertDialog> {
       future: reverting,
       builder: (context, snapshot) {
         final reverted = snapshot.data;
-        if (reverted == null || !reverted.conflict) {
+        if (reverted == null || !reverted.refused) {
           return ActionDialog(
             title: title,
             actions: const [],
             children: const [LoadingRow()],
           );
         }
+        if (reverted.moved case final since?) return _movedSince(since);
         final page = reverted.page;
         final later = reverted.laterAction;
         return ActionDialog(

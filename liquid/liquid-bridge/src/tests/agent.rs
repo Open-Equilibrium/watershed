@@ -101,6 +101,7 @@ fn begin(project: &AgentProject, prompt: &str) -> AgentSession {
             Vec::new(),
             BridgeSetChoice::no_set(),
             BridgeToolChanges::default(),
+            false,
         )
         .expect("session starts")
 }
@@ -129,10 +130,6 @@ fn turn_ended(event: &BridgeEvent) -> bool {
 
 fn follows(snapshot: &BridgeSnapshot, event: &BridgeEvent) -> bool {
     event.sequence > snapshot.sequence
-        || event
-            .activity
-            .as_ref()
-            .is_some_and(|activity| activity.revision > snapshot.activity.revision)
 }
 
 fn follow_until(
@@ -146,8 +143,11 @@ fn follow_until(
     let deadline = Instant::now() + STREAM_DEADLINE;
     let mut events = Vec::new();
     while !done(session, &snapshot, &events) {
-        let event =
-            next_before(&receiver, deadline).expect("the session goes on before its deadline");
+        let Some(event) = next_before(&receiver, deadline) else {
+            let told: Vec<_> = events.iter().map(|e| (e.sequence, e.kind)).collect();
+            let now = session.snapshot();
+            panic!("the session goes on before its deadline: told {told:?}, now {now:#?}");
+        };
         assert!(event.kind == BridgeEventKind::FellBehind || follows(&snapshot, &event));
         events.push(event);
         session.confirm_applied(i64::try_from(events.len()).expect("count"));
@@ -268,6 +268,7 @@ fn a_session_starts_under_its_given_id_branch_and_title_and_only_a_built_in_one_
             Vec::new(),
             BridgeSetChoice::no_set(),
             BridgeToolChanges::default(),
+            false,
         )
         .expect("session starts");
     assert_eq!(ordinary.id(), given);
@@ -544,6 +545,7 @@ fn a_project_starts_finds_opens_archives_and_deletes_its_sessions() {
             Vec::new(),
             BridgeSetChoice::no_set(),
             BridgeToolChanges::default(),
+            false,
         )
         .expect("session starts in the existing worktree");
     follow_turns(&second, 1);
@@ -582,6 +584,7 @@ fn a_project_starts_finds_opens_archives_and_deletes_its_sessions() {
             Vec::new(),
             BridgeSetChoice::no_set(),
             BridgeToolChanges::default(),
+            false,
         )
         .expect("session starts in the project folder");
     follow_turns(&checkout, 1);
@@ -646,6 +649,7 @@ fn a_draft_start_carries_its_annotations_and_diff_comments_into_the_first_messag
             }],
             BridgeSetChoice::no_set(),
             BridgeToolChanges::default(),
+            false,
         )
         .expect("session starts");
     follow_turns(&session, 1);
@@ -956,7 +960,10 @@ fn a_session_queues_edits_cancels_and_stops_turns_through_the_bridge() {
     until(|| edited.turns().expect("the turns")[0].status == BridgeTurnStatus::Aborted);
 
     let sent = queued_behind_a_running_turn(&project, "append now");
-    assert!(sent.send_queued_now(2).is_err());
+    assert_eq!(
+        sent.send_queued_now(9).unwrap_err(),
+        "Turn 9 is not queued."
+    );
     sent.stop().expect("stopped");
     assert!(
         sent.context().expect("the context").is_none(),
@@ -984,6 +991,7 @@ fn a_session_queues_edits_cancels_and_stops_turns_through_the_bridge() {
             Vec::new(),
             BridgeSetChoice::no_set(),
             BridgeToolChanges::default(),
+            false,
         )
         .expect("session starts");
     follow(&asked, |s| {
