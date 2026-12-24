@@ -222,12 +222,13 @@ final class Box(
 
   Box get home => flat ? anchor!.anchor! : this;
 
+  bool gone = false;
+
   bool get cutAway {
-    var top = this;
-    while (top.anchor != null) {
-      top = top.anchor!;
+    for (Box? up = this; up != null; up = up.anchor) {
+      if (up.gone) return true;
     }
-    return top.parent != null;
+    return false;
   }
 
   Offset get global {

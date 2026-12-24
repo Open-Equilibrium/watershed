@@ -676,3 +676,18 @@ p { margin: 0 0 6px; font: 30px/40px Ahem; color: rgb(0 0 0 / .3); text-decorati
 <div className="r l"><span className="i">+ </span>text here</div>
 <div className="r l"><span className="i"> +</span>text here</div>
 </div>
+
+=== parts-a-line-cuts-away paint=1
+.page { padding: 4px; font: 10px Ahem; line-height: 14px; color: #369; } .page > * { width: 90px; margin-bottom: 6px; overflow: hidden; background: #eee; } .b { display: inline-block; width: 24px; height: 8px; background: #c33; } .r { position: relative; top: 1px; background: #3c3; } .a { position: absolute; width: 6px; height: 6px; background: #000; } .i { background: #cc3; } .e { white-space: nowrap; text-overflow: ellipsis; } .c { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; } .t { direction: rtl; }
+---
+<div className="page">
+<div className="e">XXX XXX XXX <b className="b" /></div>
+<div className="e">XXX XXX XXX <b className="r">XX</b></div>
+<div className="e">XXX XXX XXX <b className="b r"><i className="a" /></b></div>
+<div className="e">XXX <i className="i">XX XXXXX <b className="b" /></i></div>
+<div className="e t">XXX XXX XXX <b className="b" /></div>
+<div className="c">XXX XXX XXX XXX XXX <b className="b" /></div>
+<div className="c">XXX XXX XXX XXX XXX <b className="r">XX XXXX XX</b></div>
+<div className="c">XXX XXX <i className="i">XXX XXX XXX <b className="b" /> XXX</i> XX <b className="b r"><i className="a" /></b></div>
+<div className="c">XXX XXX XXX XXX XXX <i className="a" /></div>
+</div>

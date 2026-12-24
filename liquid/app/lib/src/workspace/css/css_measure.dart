@@ -133,18 +133,19 @@ final class BoxMeasure(final AppInk ink) implements LayoutHost {
     );
     final pieces = box.drawn;
     final bounds = Map<Box, Rect>.identity();
-    for (final piece in pieces) {
-      if (!piece.atomic) continue;
-      piece.host
-        ..anchor = null
-        ..pos = .zero;
+    for (final (parts, gone) in [(lines.gone, true), (lines.parts, false)]) {
+      for (final part in parts) {
+        if (part is BoxPart || part is AtomicPart) {
+          pieces[part.piece].host.gone = gone;
+        }
+      }
     }
     lead(
       box,
       standing ? Size(flow.basis, height) : Size(width, flow.basis),
       standing: standing,
     );
-    for (final part in lines.parts) {
+    for (final part in lines.placed) {
       part.stood = standing ? stoodIn(width, part.rect) : null;
       final rect = part.place;
       switch (part) {

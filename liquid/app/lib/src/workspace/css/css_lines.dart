@@ -104,7 +104,10 @@ final class InlineLines(
   final double width,
   final List<Row> rows, [
   final List<Floated> floats = const [],
+  final List<Part> gone = const [],
 ]) {
+  Iterable<Part> get placed => parts.followedBy(gone);
+
   int get flowing => parts.length - floats.length;
 
   Iterable<Part> beside(int index) {
@@ -175,6 +178,7 @@ final class LinePlacer(
   var _groups = <_Group>[];
   var _open = <_Open>[];
   final _spots = <SpotPart>[];
+  final _gone = <Part>[];
   var _filled = false;
   double _x = 0;
   double _own = 0;
@@ -192,19 +196,19 @@ final class LinePlacer(
     CssStyle? leading,
   }) {
     var (first, ending, wide) = (-1.0, 0.0, 0.0);
+    (double, double) row(Line line, int index) => _line(
+      line,
+      line.forced && last != 'auto' ? last : align,
+      fills: !line.forced || last == 'justify',
+      indent: index == 0 ? indent : 0,
+    );
     final shown = most == null || most >= lines.length
         ? lines
         : lines.take(most);
     for (final (index, line) in shown.indexed) {
       _lead(index == 0 ? leading : null);
       final start = _parts.length;
-      final own = line.forced && last != 'auto' ? last : align;
-      final (baseline, right) = _line(
-        line,
-        own,
-        fills: !line.forced || last == 'justify',
-        indent: index == 0 ? indent : 0,
-      );
+      final (baseline, right) = row(line, index);
       final more = shown.length < lines.length && index == shown.length - 1;
       if (halves) {
         if (right > room + 0.01) _halve(start, back: line.back);
@@ -218,14 +222,28 @@ final class LinePlacer(
       }
       wide = math.max(wide, right);
     }
-    return InlineLines(
-      _parts,
+    final made = InlineLines(
+      _parts.toList(),
       _y + _due,
       _lined ? math.max(0, first) : null,
       _lined ? ending : null,
       wide,
-      _rows,
+      _rows.toList(),
+      const [],
+      _gone,
     );
+    if (shown.length < lines.length && pieces.any((one) => one.kind != .text)) {
+      final from = _parts.length;
+      _lead(null);
+      lines.skip(shown.length).forEach((line) => row(line, shown.length));
+      _drop(from, _parts.length);
+    }
+    return made;
+  }
+
+  void _drop(int from, int to) {
+    _gone.addAll(_parts.getRange(from, to));
+    _parts.removeRange(from, to);
   }
 
   void _lead(CssStyle? leading) {
@@ -273,6 +291,7 @@ final class LinePlacer(
         edges.wide,
         _rows,
         floats,
+        _gone,
       );
 
   var _lined = false;
@@ -680,7 +699,7 @@ final class LinePlacer(
         end,
         part.rect.bottom,
       );
-      _parts.removeRange(at + 1, _parts.length);
+      _drop(at + 1, _parts.length);
       break;
     }
     if (model != null) _sign(end, wide, model);
@@ -731,7 +750,7 @@ final class LinePlacer(
       }
       if (part.to > part.from) model = part;
       part.rect = .fromLTRB(end, part.rect.top, right, part.rect.bottom);
-      _parts.removeRange(start, at);
+      _drop(start, at);
       break;
     }
     if (model != null) _sign(end - wide, wide, model);

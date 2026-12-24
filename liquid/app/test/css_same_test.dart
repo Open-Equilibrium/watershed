@@ -292,6 +292,7 @@ List<String> _shown(CssKit kit) {
         box.padding,
         box.border,
         box.scroll,
+        box.gone,
         jsonEncode(box.style.map),
         box.tabled,
         box.lines?.parts.map((part) => part.place),

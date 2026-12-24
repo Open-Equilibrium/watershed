@@ -120,7 +120,7 @@ final class _Words(final Rect Function(Box box, [Rect? inner]) bounds) {
 
   void read(Box text, TextShaper shaper) {
     final pieces = text.drawn;
-    final parts = text.lines!.parts.whereType<TextPart>();
+    final parts = text.lines!.placed.whereType<TextPart>();
     final count = text.pieces!.length;
     final order = [
       for (var at = 0; at < count; at++) ...[
@@ -166,13 +166,13 @@ final class _Words(final Rect Function(Box box, [Rect? inner]) bounds) {
     final block = text.parent!;
     if (block.tag != baseTag && !block.style.reads) return rect;
     final row = [
-      for (final part in text.lines!.parts)
+      for (final part in text.lines!.placed)
         if (part is TextPart &&
             part.rect.top < rect.bottom &&
             part.rect.bottom > rect.top)
           part.rect,
     ];
-    final far = text.lines!.parts.first.stood == null
+    final far = text.lines!.placed.first.stood == null
         ? text.size.width
         : text.size.height;
     return .fromLTRB(
