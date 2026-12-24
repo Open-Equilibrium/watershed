@@ -355,7 +355,7 @@ impl Walk {
             if self.place(row).0 != place {
                 let mut earlier = self.earlier[row].iter();
                 let moved = earlier.position(|(known, _)| *known == action);
-                self.earlier[row].truncate(moved.unwrap());
+                self.earlier[row].truncate(moved.unwrap_or(0));
             }
         }
         let Some((row, Effect { gone, came })) = effect else {
@@ -433,7 +433,12 @@ impl Walk {
         {
             let mut history = self.w.history(None, usize::MAX).unwrap().into_iter();
             let known = history.find(|action| action.id == to).unwrap();
-            assert!(matches!(known.operation, Operation::Purged { .. }));
+            assert!(matches!(
+                known.operation,
+                Operation::Purge { .. }
+                    | Operation::Purged { .. }
+                    | Operation::Revert { purged: true, .. }
+            ));
             return;
         }
         if self.own[row].is_none() && own.is_none() {

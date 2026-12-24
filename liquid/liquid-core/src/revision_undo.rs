@@ -785,7 +785,15 @@ impl<S: Store> Workspace<S> {
         } else {
             Written::default()
         };
-        let now = self.shown_in(stepped, parts)?;
+        let mut now = self.shown_in(stepped, parts)?;
+        for document in shown {
+            if let Document::Page(page) = document
+                && !now.contains(document)
+                && self.page_lives(page)?
+            {
+                now.insert(document.clone());
+            }
+        }
         let came = self.moved(now.difference(shown).cloned().collect())?;
         let mut left = self.moved(shown.difference(&now).cloned().collect())?;
         left.sort_by_key(|document| (matches!(document, Document::Table(_)), document.key()));

@@ -505,3 +505,43 @@ fn a_version_from_before_the_first_write_is_the_page_as_it_stood_then() {
     c.w.undo(&owner()).unwrap().unwrap();
     assert_eq!(c.texts(), written);
 }
+
+#[test]
+fn a_page_written_on_after_a_move_stays_listed_when_the_move_is_undone() {
+    for shows_template in [true, false] {
+        let (mut c, parts) = Customers::with_parts();
+        let (area, template) = (c.area.clone(), c.template.clone());
+        let partners = c.table.clone();
+        let leads = table_in_area(&mut c.w, &area, "Leads");
+        if shows_template {
+            apply(&mut c.w, sets(&leads, Some(&template))).unwrap();
+        } else {
+            apply(&mut c.w, sets(&partners, None)).unwrap();
+        }
+        let moving = c.moves(&leads);
+        let moved = apply(&mut c.w, moving).unwrap();
+        c.follows_to(leads);
+        let page = c.page();
+        if shows_template {
+            c.write("Called on Monday");
+        } else {
+            let shown = AddTableView {
+                page: page.clone(),
+                after: None,
+                table: parts.deals.clone(),
+                title: "Their deals".into(),
+                tabs: Vec::new(),
+            };
+            apply(&mut c.w, shown).unwrap();
+        }
+        assert!(c.shown_in(&parts.deals).contains(&page));
+        c.w.revert(&owner(), &[moved.action]).unwrap();
+        c.follows_to(partners);
+        assert_eq!(c.page(), page);
+        assert!(c.written());
+        assert!(c.shown_in(&parts.deals).contains(&page), "{shows_template}");
+        if shows_template {
+            assert!(c.found("monday").contains(&page));
+        }
+    }
+}
