@@ -285,6 +285,7 @@ fn a_call_that_finds_no_place_is_made_again_whole() {
     BufReader::new(&stream).read_line(&mut line).unwrap();
     let request: Value = serde_json::from_str(&line).unwrap();
     assert_eq!(request["args"]["text"], text);
-    writeln!(stream, r#"{{"ok":true,"result":"written"}}"#).unwrap();
-    assert_eq!(again.answer().unwrap(), "written");
+    let written = json!({"proposal": "p", "state": "waiting"});
+    writeln!(stream, "{}", json!({"ok": true, "result": written})).unwrap();
+    assert_eq!(again.answer().unwrap(), written, "only --wait waits for it");
 }

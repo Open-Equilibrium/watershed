@@ -26,10 +26,12 @@ pub(super) fn answered(
         return attempt(request);
     }
     let until = Instant::now() + longest;
+    let awaits = request.command == "proposals" && request.args["wait"].is_string();
     let (mut undecided, mut again, mut busy) = (None, None, None);
     request.waits = Some(Waits::Grant);
     loop {
         match told(attempt(request.clone())) {
+            Ok(answer) if !awaits => return Ok(answer),
             Ok(mut answer) => {
                 again = proposal_waits(&mut answer);
                 if again.is_none() || Instant::now() >= until {
@@ -62,7 +64,7 @@ fn told(answer: Result<Response, Failure>) -> Result<Response, Failure> {
 
 fn proposal_waits(answer: &mut Response) -> Option<Duration> {
     let result = answer.result.as_mut()?.as_object_mut()?;
-    let waits = result.contains_key("proposal") && result.get("state")? == "waiting";
+    let waits = result.get("state")? == "waiting";
     let again = result.remove("again").as_ref().and_then(Value::as_u64);
     waits.then(|| again.map_or(PAUSE, Duration::from_millis))
 }
