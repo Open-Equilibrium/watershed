@@ -43,3 +43,25 @@ class Isolation(unittest.TestCase):
             self.assertEqual(runner.wait(timeout=30), 128 + signal.SIGTERM)
             self.assertIn(b"terminated by SIGTERM", runner.stderr.read())
             self.assertFalse(home.parent.exists())
+
+    @unittest.skipIf(os.name == "nt", "nextest ends the whole job on Windows")
+    def test_a_stopped_test_leaves_no_process_behind(self):
+        script = """
+            const stubborn = "process.on('SIGTERM',()=>{});setTimeout(()=>{},60000);console.log(process.pid)";
+            process.on('SIGTERM',()=>{});
+            setTimeout(()=>{},60000);
+            require('child_process').spawn(process.execPath,['-e',stubborn],{detached:true,stdio:'inherit'});
+        """
+        with subprocess.Popen([*RUNNER, script], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL) as runner:
+            left = int(runner.stdout.readline())
+            try:
+                runner.terminate()
+                self.assertEqual(runner.wait(timeout=30), 128 + signal.SIGKILL)
+            finally:
+                if runner.poll() is None:
+                    runner.kill()
+                try:
+                    os.kill(left, signal.SIGKILL)
+                    self.fail("the test's own process still ran")
+                except ProcessLookupError:
+                    pass

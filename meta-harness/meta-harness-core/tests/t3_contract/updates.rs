@@ -1,8 +1,9 @@
+use std::os::unix::fs::PermissionsExt;
 use std::process::Stdio;
 
 use meta_harness_core::{Trial, undo};
 use rusqlite::{Connection, OpenFlags};
-use tokio::io::{AsyncBufReadExt, AsyncWriteExt};
+use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt};
 use tokio::process::Child;
 
 use super::*;
@@ -83,29 +84,51 @@ impl Stopped {
     }
 }
 
-fn held_at_its_go(home: &Path) -> Child {
+fn stand_in(folder: &Path, script: &str) -> PathBuf {
+    let t3 = folder.join("stand-in-t3");
+    std::fs::write(&t3, format!("#!/bin/sh\n{script}\n")).unwrap();
+    std::fs::set_permissions(&t3, std::fs::Permissions::from_mode(0o755)).unwrap();
+    t3
+}
+
+async fn held_at_its_go(t3: &Path, home: &Path) -> Result<Child, String> {
     let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/t3_trial.py");
-    tokio::process::Command::new("/usr/bin/python3")
+    let mut held = tokio::process::Command::new("/usr/bin/python3")
         .arg(script)
-        .arg(t3())
+        .arg(t3)
         .arg(home.join("t3"))
         .arg(t3_version())
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .spawn()
-        .unwrap()
+        .unwrap();
+    let mut output = tokio::io::BufReader::new(held.stdout.take().unwrap());
+    let mut said = String::new();
+    output.read_line(&mut said).await.unwrap();
+    if said == "prepared\n" {
+        return Ok(held);
+    }
+    output.read_to_string(&mut said).await.unwrap();
+    Err(said)
 }
 
 async fn prepared(stopped: &Stopped) -> Child {
-    let mut held = held_at_its_go(&stopped.home);
-    let mut lines = tokio::io::BufReader::new(held.stdout.take().unwrap()).lines();
-    assert_eq!(
-        lines.next_line().await.unwrap().as_deref(),
-        Some("prepared")
-    );
+    let held = held_at_its_go(&t3(), &stopped.home).await;
+    let held = held.unwrap_or_else(|said| panic!("{said}"));
     assert!(!stopped.published().exists());
     assert_eq!(stopped.claims(), 0);
     held
+}
+
+#[tokio::test]
+async fn a_t3_that_ends_before_it_is_prepared_says_why() {
+    let dir = tempdir::Dir::new();
+    std::fs::create_dir(dir.path().join("t3")).unwrap();
+    let ending = stand_in(dir.path(), "echo 'no room' >&2\nexit 7");
+    assert_eq!(
+        held_at_its_go(&ending, dir.path()).await.unwrap_err(),
+        "T3 ended with exit code 7 before it was prepared:\nno room\n"
+    );
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -164,12 +187,9 @@ async fn a_trial_migrates_first_and_tells_when_t3_runs() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_t3_that_ends_before_its_go_leaves_nothing_behind() {
-    use std::os::unix::fs::PermissionsExt;
     let stopped = Stopped::with_a_running_thread().await;
-    let broken = stopped.home.join("broken-t3");
-    let script = "#!/bin/sh\n[ \"$1\" = serve ] && exit 1\nexec \"$META_HARNESS_T3\" \"$@\"\n";
-    std::fs::write(&broken, script).unwrap();
-    std::fs::set_permissions(&broken, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let script = "[ \"$1\" = serve ] && exit 1\nexec \"$META_HARNESS_T3\" \"$@\"";
+    let broken = stand_in(&stopped.home, script);
     let (service, started) = stopped.start(broken, async { Ok(()) }).await;
     assert!(service.err().unwrap().contains("before it listened"));
     assert!(!started);
