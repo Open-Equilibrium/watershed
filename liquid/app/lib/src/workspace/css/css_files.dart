@@ -155,7 +155,7 @@ final class CssFiles({
         'data': base64Encode(part.bytes),
         'more': part.more,
       },
-      'ran': app.ran,
+      ...app.done,
     });
   }
 

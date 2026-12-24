@@ -11,10 +11,14 @@ import { ranked, report, summary } from "./css-pages/report.mjs";
 
 const { values: asked, positionals } = parseArgs({
   allowPositionals: true,
-  options: { out: { type: "string" }, side: { type: "string", default: "5" }, only: { type: "string" }, unseen: { type: "boolean", default: false }, again: { type: "boolean", default: false }, record: { type: "boolean", default: false } },
+  options: { out: { type: "string" }, side: { type: "string", default: "5" }, only: { type: "string" }, unseen: { type: "boolean", default: false }, again: { type: "boolean", default: false }, record: { type: "boolean", default: false }, scrolled: { type: "boolean", default: false } },
 });
 if (positionals.length === 0 || !asked.out) {
-  console.error("usage: css-pages.mjs <folder of Apps>... --out <folder> [--side 5] [--only a001,a002] [--unseen] [--again] [--record]");
+  console.error("usage: css-pages.mjs <folder of Apps>... --out <folder> [--side 5] [--only a001,a002] [--unseen] [--again] [--record] [--scrolled]");
+  process.exit(2);
+}
+if (asked.record && asked.scrolled) {
+  console.error("--record asks Chromium and --scrolled only Liquid; use one of them");
   process.exit(2);
 }
 const out = resolve(asked.out);
@@ -104,9 +108,18 @@ async function judged({ page, folder }, stages, liquid) {
   const own = marked(files(folder).filter(path => !path.endsWith(".md")));
   const at = (from, part = "") => join(out, from, `${page}${part}`);
   const held = at("results", ".json"), chromiumKey = `${own} ${tools.chromium}`, key = `${chromiumKey} ${tools.liquid}`;
-  const done = !asked.record && kept(held, key);
+  const done = !asked.record && !asked.scrolled && kept(held, key);
   if (done) return done;
   copied(folder, at("work"));
+  if (asked.scrolled) {
+    if (await checked(at("work")) !== null) return { page, state: "refused" };
+    for (const shot of SHOTS) {
+      const { apart, failed, refused } = await liquid.judge({ shot, app: at("work"), scrolled: true });
+      if (!apart) return { page, state: "failed", fault: failed ?? refused };
+      if (apart.length > 0) return { page, state: "apart", fault: `${shot} differs when only what is seen is drawn: ${JSON.stringify(apart)}` };
+    }
+    return { page, state: "same" };
+  }
   const faults = await recorded(stages.reference, at("work"), at("chromium"), chromiumKey);
   if (faults) return { page, state: "page fault", fault: faults.join("; ") };
   if (asked.record) return { page, state: "recorded" };
@@ -125,8 +138,8 @@ async function judged({ page, folder }, stages, liquid) {
 
 mkdirSync(join(out, "results"), { recursive: true });
 const start = Date.now();
-const browsers = Object.fromEntries(await Promise.all((asked.record ? ["reference"] : ["reference", "gpu", "flat"]).map(async engine => [engine, await browserOf(engine)])));
-tools.chromium += ` ${browsers.reference.browser.version()} ${Intl.DateTimeFormat().resolvedOptions().timeZone}`;
+const browsers = Object.fromEntries(await Promise.all((asked.scrolled ? [] : asked.record ? ["reference"] : ["reference", "gpu", "flat"]).map(async engine => [engine, await browserOf(engine)])));
+if (browsers.reference) tools.chromium += ` ${browsers.reference.browser.version()} ${Intl.DateTimeFormat().resolvedOptions().timeZone}`;
 const left = [...chosen];
 const results = [];
 let fresh = 0;
@@ -137,7 +150,7 @@ await Promise.all(Array.from({ length: Math.min(Number(asked.side), left.length)
     const next = left.shift();
     const before = Date.now();
     const result = await judged(next, stages, liquid).catch(error => ({ page: next.page, state: "failed", fault: error.message }));
-    if (!asked.record && !result.took) {
+    if (!asked.record && !asked.scrolled && !result.took) {
       fresh++;
       result.took = Date.now() - before;
       writeFileSync(join(out, "results", `${next.page}.json`), JSON.stringify(result));
@@ -147,10 +160,15 @@ await Promise.all(Array.from({ length: Math.min(Number(asked.side), left.length)
   liquid.stop();
 }));
 await Promise.all(Object.values(browsers).map(({ browser }) => browser.close()));
-const broken = results.filter(({ state }) => state === "failed" || asked.record && state !== "recorded");
+const broken = results.filter(({ state }) => ["failed", "apart"].includes(state) || asked.record && state !== "recorded");
 for (const { page, fault = "Liquid failed" } of broken) console.error(`${page}: ${fault}`);
 if (asked.record) {
   console.log(`${results.length - broken.length} of ${chosen.length} pages recorded with Chromium ${browsers.reference.browser.version()}`);
+  process.exit(broken.length > 0 ? 1 : 0);
+}
+if (asked.scrolled) {
+  const count = wanted => results.filter(({ state }) => state === wanted).length;
+  console.log(`${count("same")} of ${chosen.length} pages look the same scrolled, ${count("apart")} differ, ${count("refused")} refused, ${count("failed")} not compared`);
   process.exit(broken.length > 0 ? 1 : 0);
 }
 results.sort((a, b) => a.page < b.page ? -1 : 1);

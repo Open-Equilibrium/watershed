@@ -627,11 +627,14 @@ async fn a_t3_is_stopped_after_its_meta_was_killed_whatever_it_published() {
     let (dir, _repo, _) = fixture();
     let home = dir.path().join("jürgen");
     let t3 = service_config(&home).t3;
+    let coverage = "LLVM_PROFILE_FILE";
+    let coverage = std::env::var_os(coverage).map(|place| (coverage, place));
     let meta = |verb: &str| {
         let mut command = std::process::Command::new(env!("CARGO_BIN_EXE_meta"));
         command
             .args(["launch", verb])
             .env_clear()
+            .envs(coverage.clone())
             .env("HOME", dir.path())
             .env("META_HARNESS_T3", &t3)
             .env("META_HARNESS_HOME", &home)

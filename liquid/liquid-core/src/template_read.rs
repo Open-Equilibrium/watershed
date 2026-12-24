@@ -427,6 +427,7 @@ impl<S: Store> Workspace<S> {
             joined.push(self.whole_joined(page, view)?);
         }
         let source = self.page_doc(page)?;
+        let mut last = None;
         for (view, joined) in views.iter().zip(joined) {
             let id = names.of(view.block.as_str());
             let field = match view.kind {
@@ -456,9 +457,10 @@ impl<S: Store> Workspace<S> {
             };
             let from = model::live(source, VIEWS, view.id.as_str()).ok_or(Error::NotFound)?;
             let made = ViewId::new()?;
-            let sort = model::string(source, &from, SORT).unwrap_or_default();
+            let sort = crate::sort_key::between(last.as_deref(), None)?;
             let fields = [(field, id.as_str()), (SORT, sort.as_str())];
             let to = model::insert(&mut target, VIEWS, made.as_str(), &fields)?;
+            last = Some(sort);
             take(source, &from, &mut target, &to, VIEW, names)?;
             if let Some(joined) = joined {
                 joined::write(&mut target, &to, None, &joined.renamed(names))?;

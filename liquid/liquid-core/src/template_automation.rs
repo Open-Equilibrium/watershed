@@ -178,8 +178,8 @@ pub(crate) fn insert(
     on: bool,
 ) -> Result<AutomationId, Error> {
     let map = model::top(doc, AUTOMATIONS)?;
-    let held = model::sorted_in(doc, &map);
-    if held.len() >= MAX_AUTOMATIONS {
+    let held = model::Siblings::read(doc, &map, |_| true);
+    if held.living.len() >= MAX_AUTOMATIONS {
         return Err(Error::TooMany);
     }
     let id = AutomationId::new()?;
