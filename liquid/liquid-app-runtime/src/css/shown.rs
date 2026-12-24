@@ -125,19 +125,23 @@ fn features(values: &Values) -> Vec<Json> {
     list
 }
 
+fn upright(values: &Values) -> bool {
+    let way = word(values, "-webkit-box-orient");
+    matches!(way, "vertical" | "block-axis")
+}
+
+pub fn clamp_of(values: &Values) -> Option<&Json> {
+    let clamp = values.get("-webkit-line-clamp")?;
+    (upright(values) && clamp.is_number()).then_some(clamp)
+}
+
 fn legacy(values: &Values, shown: &mut Map<String, Json>) {
     let inline = match word(values, "display") {
         "-webkit-box" => "",
         "-webkit-inline-box" => "inline-",
         _ => return,
     };
-    let upright = matches!(
-        word(values, "-webkit-box-orient"),
-        "vertical" | "block-axis"
-    );
-    if let Some(clamp) = values.get("-webkit-line-clamp").filter(|_| upright)
-        && clamp.is_number()
-    {
+    if let Some(clamp) = clamp_of(values) {
         let display = if inline.is_empty() {
             "flow-root"
         } else {
@@ -148,7 +152,7 @@ fn legacy(values: &Values, shown: &mut Map<String, Json>) {
         return;
     }
     shown.insert("display".into(), json!(format!("{inline}flex")));
-    let way = if upright { "column" } else { "row" };
+    let way = if upright(values) { "column" } else { "row" };
     let back = word(values, "-webkit-box-direction") == "reverse";
     let way = if back {
         format!("{way}-reverse")
@@ -223,6 +227,17 @@ pub fn shown(values: &Values, zoom: f64) -> Json {
     let changes = |at: usize| change.is_some_and(|change| change[at] == true);
     if has(values, "contain", "layout") || word(values, "content-visibility") == "auto" {
         shown.insert("baseline".into(), json!("none"));
+    }
+    if contained
+        || ["size", "inline-size"]
+            .iter()
+            .any(|word| has(values, "container-type", word))
+    {
+        for tracks in ["grid-template-rows", "grid-template-columns"] {
+            if shown.get(tracks).is_some_and(|held| held == "subgrid") {
+                shown.remove(tracks);
+            }
+        }
     }
     if contained || changes(0) {
         shown.insert("isolation".into(), json!("isolate"));

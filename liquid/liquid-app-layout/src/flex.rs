@@ -1,6 +1,6 @@
 use crate::parts;
 use crate::subgrid::Probe;
-use crate::tree::Pass;
+use crate::tree::{Node, Pass};
 use std::collections::HashMap;
 use taffy::prelude::*;
 use taffy::tree::{LayoutInput, LayoutOutput, RunMode};
@@ -65,6 +65,7 @@ impl Pass<'_, '_, '_> {
 
     pub(crate) fn flexible(&mut self, id: NodeId, inputs: LayoutInput) -> LayoutOutput {
         if inputs.run_mode != RunMode::PerformLayout {
+            let inputs = self.unstretched(id, inputs);
             return compute_flexbox_layout(self, id, inputs);
         }
         let flexes = |kid: &&usize| {
@@ -81,6 +82,17 @@ impl Pass<'_, '_, '_> {
         self.held = around;
         self.spaced(id);
         output
+    }
+
+    fn unstretched(&self, id: NodeId, mut inputs: LayoutInput) -> LayoutInput {
+        let node = self.node(id);
+        let wraps = node.style.flex_wrap != FlexWrap::NoWrap && !self.lies_down(id);
+        let mut kids = node.children.iter().map(|kid| &self.tree.nodes[*kid]);
+        if wraps && inputs.known_dimensions.width.is_none() && kids.any(Node::keeps) {
+            inputs.known_dimensions.height = None;
+            inputs.available_space.height = AvailableSpace::MaxContent;
+        }
+        inputs
     }
 
     fn divided(&mut self, id: NodeId, inputs: LayoutInput) -> Held {

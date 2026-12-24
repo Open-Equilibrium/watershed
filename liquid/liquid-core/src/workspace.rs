@@ -574,8 +574,18 @@ impl<S: Store> Workspace<S> {
             }
         }
         let found = self.area_of_row_page(page);
-        if found == Err(Error::NotFound) && unread.is_some() {
-            self.area_with(page)?;
+        if found == Err(Error::NotFound)
+            && unread.is_some()
+            && let Some(area) = self.area_with(page)?
+            && self.area_lives(&area)?
+            && model::live(
+                self.doc(&Document::Area(area.clone()))?,
+                PAGES,
+                page.as_str(),
+            )
+            .is_some()
+        {
+            return Ok(area);
         }
         found
     }
@@ -591,6 +601,15 @@ impl<S: Store> Workspace<S> {
             Err(Error::NotFound) => Ok(false),
             Err(unreadable) => Err(unreadable),
         }
+    }
+
+    pub(crate) fn is_gone_from(&mut self, page: &PageId, home: Option<&PageId>) -> bool {
+        if home == Some(page) {
+            return false;
+        }
+        let lives = self.page_lives(page);
+        self.unread_source |= lives.is_err();
+        lives == Ok(false)
     }
 
     fn area_of_row_page(&mut self, page: &PageId) -> Result<AreaId, Error> {

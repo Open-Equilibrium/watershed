@@ -167,7 +167,7 @@ async function main([mode, arg, extra]) {
       cargo llvm-cov clean --workspace
       cargo build -p liquid-app-runtime --features worker,unconfined-for-tests --locked
       "$@"`;
-    const report = 'cargo llvm-cov report --fail-under-lines 85 --ignore-filename-regex "$COVERAGE_EXCLUSIONS" --show-missing-lines';
+    const report = 'cargo llvm-cov report --failure-mode all --fail-under-lines 85 --ignore-filename-regex "$COVERAGE_EXCLUSIONS" --show-missing-lines';
     const suiteTests = [...nextest, "--workspace", "--all-features"];
     if (suite !== "rust-coverage") markTarget();
     if (suite === "coverage") return run("bash", "-ec", `${tests}\n${report}`, suite, ...suiteTests);
@@ -183,7 +183,7 @@ async function main([mode, arg, extra]) {
     emptyFolder(shards);
     return run("bash", "-eo", "pipefail", "-c", `${tests} --partition "slice:$SHARD"
       profdata=("$(rustc --print sysroot)"/lib/rustlib/*/bin/llvm-profdata)
-      "\${profdata[0]}" merge -sparse -o "target/shards/${part.name}.profraw" target/*.profraw
+      "\${profdata[0]}" merge --failure-mode=all -sparse -o "target/shards/${part.name}.profraw" target/*.profraw
       if [ ${part.index} = ${part.total} ]; then
         find target/debug -type f -perm -u+x ! -name '*.d' ! -path 'target/debug/build/*' -print0 |
           tar --null -cf - --files-from - | zstd -T0 -1 -o target/shards/objects.tar.zst
