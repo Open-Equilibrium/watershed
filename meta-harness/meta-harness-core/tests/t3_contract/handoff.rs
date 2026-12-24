@@ -851,7 +851,8 @@ pub(super) fn store(dir: &Path, side: &str) -> rusqlite::Connection {
 fn move_failed(dir: &Path, name: &str) -> Option<String> {
     store(dir, "a")
         .query_row(
-            "SELECT handoff FROM agent_profile LEFT JOIN unfinished_move USING (thread)
+            "SELECT handoff FROM agent_profile LEFT JOIN unfinished_move
+             ON unfinished_move.thread = agent_profile.thread AND NOT waits
              WHERE name = ?1",
             [name],
             |row| row.get(0),
