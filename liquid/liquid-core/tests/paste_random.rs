@@ -2,11 +2,14 @@
 
 mod common;
 
+use std::collections::{BTreeMap, BTreeSet};
+
 use common::*;
 use liquid_core::{
-    Answers, BlockId, Cell, CellRange, Clipboard, Created, FieldId, FieldKind, Fill, Given,
-    Mutation, NumberFormat, NumberStyle, OptionId, Origin, PageId, Paste, PasteAnswer, PasteReport,
-    PasteTarget, Pasted, Question, RangeRow, RangeTable, Region, RowId, read_cells,
+    Answers, BlockId, Cell, CellRange, Clipboard, Created, Database, Field, FieldId, FieldKind,
+    Fill, Given, Misfit, Mutation, NumberFormat, NumberStyle, OptionId, Origin, PageId, Paste,
+    PasteAnswer, PasteReport, PasteTarget, Pasted, Question, RangeRow, RangeTable, Region, RowId,
+    read_cells,
 };
 
 const ROUNDS: u64 = 60;
@@ -55,20 +58,26 @@ struct Sheets {
     page: PageId,
     region: Region,
     sides: Vec<Side>,
-}
-
-type Shown = Vec<Vec<Given>>;
-
-struct Column {
-    name: String,
-    kind: FieldKind,
-    several: bool,
+    lists: [Side; 2],
 }
 
 struct Seen {
-    columns: Vec<Column>,
-    cells: Shown,
+    fields: Vec<Field>,
+    rows: Vec<RowId>,
+    cells: Vec<Vec<Given>>,
 }
+
+#[derive(Clone, Debug, Default)]
+struct Value {
+    text: String,
+    number: Option<f64>,
+    currency: Option<String>,
+    day: Option<String>,
+    tick: Option<bool>,
+    own: Option<(Cell, Option<BlockId>)>,
+}
+
+type Grid = Vec<Vec<Value>>;
 
 fn listed(w: &mut Workspace, area: &liquid_core::AreaId, name: &str, rows: &[&str]) -> Side {
     let table = table_in_area(w, area, name);
@@ -105,6 +114,7 @@ impl Sheets {
                 months: Vec::new(),
             },
             sides: Vec::new(),
+            lists,
             page,
             w,
         };
@@ -112,15 +122,17 @@ impl Sheets {
             let side = listed(&mut sheets.w, &area, name, &["Aster", "2", "Open", "no"]);
             sheets.sides.push(side);
             for at in 0..4 {
-                sheets.add_field(random, &format!("{name} {at}"), &lists);
+                sheets.add_field(random, &format!("{name} {at}"));
             }
         }
         sheets
     }
 
-    fn add_field(&mut self, random: &mut Random, name: &str, lists: &[Side]) {
+    fn add_field(&mut self, random: &mut Random, name: &str) {
         let kind = *random.one(&KINDS);
-        let Self { w, sides, .. } = self;
+        let Self {
+            w, sides, lists, ..
+        } = self;
         let side = sides.last_mut().unwrap();
         let (block, id) = (side.table.clone(), field(w, &side.table, name, kind));
         let several = random.below(2) == 0;
@@ -137,7 +149,12 @@ impl Sheets {
                 field: id.clone(),
                 format: NumberFormat {
                     style: random
-                        .one(&[NumberStyle::Plain, NumberStyle::Currency("USD".into())])
+                        .one(&[
+                            NumberStyle::Plain,
+                            NumberStyle::Percent,
+                            NumberStyle::Currency("USD".into()),
+                            NumberStyle::Currency("EUR".into()),
+                        ])
                         .clone(),
                     ..NumberFormat::default()
                 },
@@ -167,7 +184,7 @@ impl Sheets {
         for row in &side.rows {
             let cell = match kind {
                 FieldKind::Text => Cell::Text((*random.one(&TEXTS)).into()),
-                FieldKind::Number => Cell::Number(*random.one(&[5.0, 1240.5, -3.0, 0.05])),
+                FieldKind::Number => Cell::Number(*random.one(&[5.0, 1240.5, -3.0, 0.05, 3.456])),
                 FieldKind::Date => Cell::Date((*random.one(&["2026-05-02", "2026-12-31"])).into()),
                 FieldKind::Checkbox => Cell::Checkbox(random.below(2) == 0),
                 FieldKind::Select if several => Cell::Options(options.clone()),
@@ -212,32 +229,124 @@ impl Sheets {
         }
     }
 
-    fn clipboard(&mut self, random: &mut Random) -> Clipboard {
+    fn clipboard(&mut self, random: &mut Random) -> (Clipboard, Grid) {
         let width = 1 + random.below(4);
         if random.below(2) == 0 {
             let range = self.range(random, width);
             let names: Vec<String> = (0..width).map(|at| format!("Field {at}")).collect();
             let names = (random.below(3) == 0).then_some(names.as_slice());
-            return self.w.copy_cells(&range, names, &self.region).unwrap();
+            let copied = self.w.copy_cells(&range, names, &self.region).unwrap();
+            let mut grid = self.values(&range);
+            if let Some(names) = names {
+                grid.insert(0, names.iter().map(|name| self.typed(name)).collect());
+            }
+            return (copied, grid);
         }
-        let line = |random: &mut Random| {
-            let cells = (0..width).map(|_| {
-                let text = random.one(&TEXTS);
-                match text.contains(['\n', '"']) {
-                    true => format!("\"{}\"", text.replace('"', "\"\"")),
-                    false => (*text).to_owned(),
-                }
+        let texts = (0..=random.below(5)).map(|_| {
+            let cells = (0..width).map(|_| *random.one(&TEXTS));
+            cells.collect::<Vec<_>>()
+        });
+        let texts: Vec<Vec<&str>> = texts.collect();
+        let line = |cells: &Vec<&str>| {
+            let cells = cells.iter().map(|text| match text.contains(['\n', '"']) {
+                true => format!("\"{}\"", text.replace('"', "\"\"")),
+                false => (*text).to_owned(),
             });
             cells.collect::<Vec<_>>().join("\t") + "\n"
         };
-        let lines = (0..=random.below(5)).map(|_| line(random));
-        Clipboard {
-            text: Some(lines.collect()),
+        let clipboard = Clipboard {
+            text: Some(texts.iter().map(line).collect()),
             ..Clipboard::default()
+        };
+        let typed = |cells: &Vec<&str>| cells.iter().map(|text| self.typed(text)).collect();
+        (clipboard, texts.iter().map(typed).collect())
+    }
+
+    fn typed(&self, text: &str) -> Value {
+        let (number, currency) = match text {
+            "12" => (Some(12.0), None),
+            "2" => (Some(2.0), None),
+            "5%" => (Some(0.05), None),
+            "€3.50" => (Some(3.5), Some("EUR".into())),
+            "$7" => (Some(7.0), Some("USD".into())),
+            "1,240.5" => (Some(1240.5), None),
+            _ => (None, None),
+        };
+        let day = match text {
+            "2026-05-02" => Some("2026-05-02"),
+            "03/04/2026" if self.region.day_first => Some("2026-04-03"),
+            "03/04/2026" => Some("2026-03-04"),
+            _ => None,
+        };
+        Value {
+            text: text.into(),
+            number,
+            currency,
+            day: day.map(str::to_owned),
+            tick: match text {
+                "yes" | "x" => Some(true),
+                "no" => Some(false),
+                _ => None,
+            },
+            own: None,
         }
     }
 
-    fn seen(&mut self, table: &BlockId) -> (Vec<RowId>, Seen) {
+    fn values(&mut self, range: &CellRange) -> Grid {
+        let sides: Vec<Seen> = range.tables.iter().map(|it| self.seen(&it.table)).collect();
+        let first = |at: usize| {
+            let id = range.tables[0].fields[at].as_ref();
+            let mut fields = sides[0].fields.iter();
+            fields.find(|field| Some(&field.id) == id).unwrap()
+        };
+        let rows = range.rows.iter().map(|RangeRow { table, row }| {
+            let side = &sides[*table];
+            let row = side.rows.iter().position(|it| it == row).unwrap();
+            let fields = range.tables[*table].fields.iter().enumerate();
+            let cells = fields.map(|(at, id)| {
+                let column = side
+                    .fields
+                    .iter()
+                    .position(|it| Some(&it.id) == id.as_ref());
+                let column = column.unwrap();
+                let (field, shown) = (&side.fields[column], &side.cells[row][column]);
+                let link = field.link.clone().filter(|_| first(at).link == field.link);
+                let own = shown.own.clone();
+                let value = Value {
+                    text: shown.text.clone(),
+                    own: own.clone().map(|own| (own, link)),
+                    ..Value::default()
+                };
+                match own {
+                    Some(Cell::Number(number)) => Value {
+                        number: Some(number),
+                        currency: currency(field).map(str::to_owned),
+                        ..value
+                    },
+                    Some(Cell::Date(day)) => Value {
+                        day: Some(day),
+                        ..value
+                    },
+                    Some(Cell::Checkbox(tick)) => Value {
+                        tick: Some(tick),
+                        ..value
+                    },
+                    None if field.kind == FieldKind::Formula => Value {
+                        number: Some(6.0),
+                        ..value
+                    },
+                    _ => Value {
+                        own: value.own,
+                        ..self.typed(&value.text)
+                    },
+                }
+            });
+            cells.collect()
+        });
+        rows.collect()
+    }
+
+    fn seen(&mut self, table: &BlockId) -> Seen {
         let fields = self.w.database(table).unwrap().unwrap().fields;
         let rows = self.w.rows(table, &all()).unwrap().rows;
         let rows: Vec<RowId> = rows.into_iter().map(|row| row.id).collect();
@@ -253,45 +362,286 @@ impl Sheets {
                 .collect(),
         };
         let copied = self.w.copy_cells(&range, None, &self.region).unwrap();
-        let columns = fields.into_iter().map(|field| Column {
-            name: field.name,
-            kind: field.kind,
-            several: field.several,
-        });
-        let seen = Seen {
-            columns: columns.collect(),
+        Seen {
             cells: read_cells(&copied).unwrap(),
-        };
-        (rows, seen)
-    }
-}
-
-fn names(text: &str) -> String {
-    text.replace('"', "").to_lowercase()
-}
-
-fn holds(column: &Column, given: &Given, shown: &Given) -> bool {
-    let text = given.text.trim();
-    let same = given.own.is_some() && given.own == shown.own;
-    match column.kind {
-        _ if text.is_empty() || same => true,
-        FieldKind::Text => shown.text == given.text,
-        FieldKind::Number => matches!(shown.own, Some(Cell::Number(_))),
-        FieldKind::Date => matches!(shown.own, Some(Cell::Date(_))),
-        FieldKind::Checkbox => match text.to_lowercase().as_str() {
-            "no" => shown.own != Some(Cell::Checkbox(true)),
-            _ => shown.own == Some(Cell::Checkbox(true)),
-        },
-        FieldKind::Select | FieldKind::Link if column.several => {
-            let shown = names(&shown.text);
-            names(text)
-                .split(',')
-                .all(|name| shown.contains(name.trim()))
+            fields,
+            rows,
         }
-        FieldKind::Select | FieldKind::Link => names(&shown.text) == names(text),
-        FieldKind::File => shown.text == given.text,
-        _ => true,
     }
+
+    fn every_table(&mut self) -> Vec<(Database, Vec<RowId>, Vec<Vec<Given>>)> {
+        let tables = self.w.every_table().unwrap();
+        let seen = tables.into_iter().map(|table| {
+            let seen = self.seen(&table.id);
+            let database = self.w.database(&table.id).unwrap().unwrap();
+            (database, seen.rows, seen.cells)
+        });
+        seen.collect()
+    }
+
+    fn amount(&self, text: &str) -> (Option<f64>, Option<&'static str>) {
+        let sign = |it: char| text.contains(it);
+        let currency = sign('€').then_some("EUR");
+        let currency = currency.or_else(|| (sign('$') || text.contains("USD")).then_some("USD"));
+        let digits = text.replace(self.region.group, "");
+        let digits = digits.replace(self.region.decimal, ".");
+        let digits: String = digits
+            .chars()
+            .filter(|it| it.is_ascii_digit() || "-.".contains(*it))
+            .collect();
+        let number = digits.parse::<f64>().ok();
+        let number = match text.ends_with('%') {
+            true => number.map(|number| number / 100.0),
+            false => number,
+        };
+        (number, currency)
+    }
+
+    fn says(&self, value: &Value, text: &str) -> bool {
+        match &value.own {
+            Some((Cell::Number(number), _)) => {
+                let (told, currency) = self.amount(text);
+                let close = |told: f64| (told - number).abs() < 1e-12;
+                told.is_some_and(close) && currency == value.currency.as_deref()
+            }
+            _ => text == value.text,
+        }
+    }
+}
+
+fn currency(field: &Field) -> Option<&str> {
+    match &field.format.style {
+        NumberStyle::Currency(code) => Some(code),
+        _ => None,
+    }
+}
+
+fn names(text: &str) -> Vec<String> {
+    let mut names = vec![String::new()];
+    let mut quoted = false;
+    for letter in text.chars() {
+        let name = names.last_mut().unwrap();
+        match letter {
+            '"' if quoted || name.trim().is_empty() => quoted = !quoted,
+            ',' if !quoted => names.push(String::new()),
+            _ => name.push(letter),
+        }
+    }
+    names.iter().map(|name| name.trim().to_owned()).collect()
+}
+
+enum Judged {
+    Blank,
+    Fits,
+    Asked(Misfit),
+    Named(Vec<String>),
+}
+
+#[derive(Default)]
+struct Judge {
+    asked: BTreeMap<(String, String), BTreeSet<String>>,
+    cells: Vec<(BlockId, usize, usize, Value)>,
+}
+
+fn problem(misfit: &Misfit) -> String {
+    match misfit {
+        Misfit::Missing { .. } => "Missing".into(),
+        Misfit::Several { .. } => "Several".into(),
+        other => format!("{other:?}"),
+    }
+}
+
+fn named_twice(name: &str) -> bool {
+    name == "Birch"
+}
+
+impl Sheets {
+    fn judged(&mut self, field: &Field, value: &Value, held: &str) -> Judged {
+        if value.text.trim().is_empty() {
+            return Judged::Blank;
+        }
+        let other = |value: &Value| {
+            let (one, other) = (value.currency.as_deref(), currency(field));
+            one.is_some() && other.is_some() && one != other
+        };
+        match field.kind {
+            FieldKind::Number if value.number.is_none() => Judged::Asked(Misfit::NoNumber),
+            FieldKind::Number if other(value) => Judged::Asked(Misfit::OtherCurrency),
+            FieldKind::Date if value.day.is_none() => Judged::Asked(Misfit::NoDate),
+            FieldKind::Checkbox if value.tick.is_none() => Judged::Asked(Misfit::NoCheck),
+            FieldKind::File if held != value.text => Judged::Asked(Misfit::NoFile),
+            FieldKind::Link => {
+                if matches!(&value.own, Some((Cell::Links(_), link)) if *link == field.link) {
+                    return Judged::Fits;
+                }
+                let known = self.linked(field);
+                match field.several && !known.contains(&value.text) {
+                    true => Judged::Named(names(&value.text)),
+                    false => Judged::Named(vec![value.text.clone()]),
+                }
+            }
+            _ => Judged::Fits,
+        }
+    }
+
+    fn linked(&mut self, field: &Field) -> Vec<String> {
+        let list = self.lists.iter();
+        let mut list = list.filter(|it| Some(&it.table) == field.link.as_ref());
+        match list.next().unwrap().rows.len() {
+            _ if field.link.as_ref() == Some(&self.lists[0].table) => vec!["Aster", "Birch"],
+            _ => vec!["Miller, Jr", "Open", "12"],
+        }
+        .into_iter()
+        .map(str::to_owned)
+        .collect()
+    }
+
+    fn place(
+        &mut self,
+        judge: &mut Judge,
+        before: &Seen,
+        (table, row, column): (&BlockId, usize, usize),
+        value: &Value,
+    ) {
+        let place = (table.clone(), row, column, value.clone());
+        judge.cells.push(place);
+        let Some(field) = before.fields.get(column) else {
+            return;
+        };
+        let held = before
+            .cells
+            .get(row)
+            .map_or("", |cells| &cells[column].text);
+        let mut ask = |problem: String, key: String| {
+            let asked = judge.asked.entry((field.id.to_string(), problem));
+            asked.or_default().insert(key);
+        };
+        match self.judged(field, value, held) {
+            Judged::Blank | Judged::Fits => {}
+            Judged::Asked(misfit) => ask(problem(&misfit), format!("{row}")),
+            Judged::Named(names) => {
+                let known = self.linked(field);
+                for name in names {
+                    if !known.contains(&name) {
+                        ask("Missing".into(), name);
+                    } else if named_twice(&name) {
+                        ask("Several".into(), format!("{name} {row}"));
+                    }
+                }
+            }
+        }
+    }
+
+    fn settle(&mut self, told: &str, judge: &Judge, before: &[(BlockId, Seen)], given: &Answered) {
+        let after: BTreeMap<BlockId, Seen> = before
+            .iter()
+            .map(|(table, _)| (table.clone(), self.seen(table)))
+            .collect();
+        let mut answers = BTreeMap::new();
+        for (question, answer) in given {
+            let mut fields = before.iter().flat_map(|(_, seen)| &seen.fields);
+            let field = fields.find(|field| field.name == question.field).unwrap();
+            let key = (field.id.to_string(), problem(&question.problem));
+            let count = judge.asked.get(&key).map_or(0, BTreeSet::len);
+            assert_eq!(question.count, count, "{told}: {question:?}");
+            answers.insert(key, (question, answer));
+        }
+        let wanted: Vec<_> = judge.asked.keys().collect();
+        assert_eq!(answers.keys().collect::<Vec<_>>(), wanted, "{told}");
+        for (table, row, column, value) in &judge.cells {
+            let (_, before) = before.iter().find(|(id, _)| id == table).unwrap();
+            let after = &after[table];
+            let (field, shown) = (&after.fields[*column], &after.cells[*row][*column]);
+            let held = before
+                .cells
+                .get(*row)
+                .and_then(|cells| cells.get(*column))
+                .cloned()
+                .unwrap_or_default();
+            if !fillable(field.kind) {
+                let new = *row >= before.rows.len();
+                assert!(new || *shown == held, "{told}: {}", field.name);
+                continue;
+            }
+            let answer = |problem: &str| {
+                let key = (field.id.to_string(), problem.to_owned());
+                answers.get(&key).copied()
+            };
+            let told = format!("{told}: {value:?} into {field:?} shows {shown:?}, asked {given:?}");
+            match self.judged(field, value, &held.text) {
+                Judged::Blank => assert!(empty(shown), "{told}"),
+                Judged::Fits => assert!(self.holds(field, value, shown), "{told}"),
+                Judged::Asked(misfit) => {
+                    let (question, answer) = answer(&problem(&misfit)).expect(&told);
+                    match field.kind {
+                        FieldKind::File => assert_eq!(shown, &held, "{told}"),
+                        _ => assert!(empty(shown), "{told}"),
+                    }
+                    if *answer == PasteAnswer::AsText {
+                        let name = question.as_text.as_ref();
+                        let mut fields = after.fields.iter();
+                        let beside = fields.position(|it| Some(&it.name) == name).unwrap();
+                        let beside = &after.cells[*row][beside].text;
+                        assert!(self.says(value, beside), "{told}, beside {beside:?}");
+                    }
+                }
+                Judged::Named(mut wanted) => {
+                    let known = self.linked(field);
+                    let left = |problem: &str| {
+                        answer(problem).is_none_or(|(_, answer)| *answer == PasteAnswer::Empty)
+                    };
+                    wanted.retain(|name| match known.contains(name) {
+                        true => !named_twice(name) || !left("Several"),
+                        false => !left("Missing"),
+                    });
+                    let mut shown = names(&shown.text);
+                    shown.retain(|name| !name.is_empty());
+                    let set = |names: &[String]| names.iter().cloned().collect::<BTreeSet<_>>();
+                    assert_eq!(set(&shown), set(&wanted), "{told}");
+                }
+            }
+        }
+    }
+
+    fn holds(&self, field: &Field, value: &Value, shown: &Given) -> bool {
+        match field.kind {
+            FieldKind::Text => self.says(value, &shown.text),
+            FieldKind::Number => match (&shown.own, value.number) {
+                (Some(Cell::Number(shown)), Some(number)) => (shown - number).abs() < 1e-12,
+                _ => false,
+            },
+            FieldKind::Date => shown.own == value.day.clone().map(Cell::Date),
+            FieldKind::Checkbox => {
+                shown.own.clone().unwrap_or(Cell::Checkbox(false))
+                    == Cell::Checkbox(value.tick.unwrap())
+            }
+            FieldKind::Select if matches!(value.own, Some((Cell::Number(_), _))) => {
+                self.says(value, &shown.text)
+            }
+            FieldKind::Select | FieldKind::Link => {
+                let set = |text: &str| {
+                    let whole = !field.several && field.kind == FieldKind::Select;
+                    let names = if whole {
+                        vec![text.into()]
+                    } else {
+                        names(text)
+                    };
+                    let names = names.iter().map(|name| name.to_lowercase());
+                    names.collect::<BTreeSet<_>>()
+                };
+                set(&shown.text) == set(&value.text)
+            }
+            _ => shown.text == value.text,
+        }
+    }
+}
+
+fn fillable(kind: FieldKind) -> bool {
+    !matches!(kind, FieldKind::Formula | FieldKind::Button)
+}
+
+fn empty(shown: &Given) -> bool {
+    matches!(shown.own, None | Some(Cell::Empty | Cell::Checkbox(false)))
 }
 
 type Answered = Vec<(Question, PasteAnswer)>;
@@ -310,10 +660,10 @@ fn settled(
         let mut offered = vec![PasteAnswer::Empty];
         offered.extend(question.as_text.as_ref().map(|_| PasteAnswer::AsText));
         match &question.problem {
-            liquid_core::Misfit::Missing { may_add: true, .. } => {
+            Misfit::Missing { may_add: true, .. } => {
                 offered.push(PasteAnswer::AddRows);
             }
-            liquid_core::Misfit::Several { rows, .. } => {
+            Misfit::Several { rows, .. } => {
                 offered.push(PasteAnswer::Row(rows[0].0.clone()));
             }
             _ => {}
@@ -328,51 +678,97 @@ fn settled(
     }
 }
 
-fn told(answered: &Answered, column: &Column, given: &Given, seen: &Seen, row: usize) -> bool {
-    let named = |(question, _): &&(Question, PasteAnswer)| {
-        let parts = names(&given.text);
-        let asked = question
-            .examples
-            .iter()
-            .any(|it| parts.contains(&names(it)));
-        question.field == column.name && (asked || question.count > question.examples.len())
+fn day_after(day: &str, days: i64) -> String {
+    let mut parts = day.split('-').map(|part| part.parse::<i64>().unwrap());
+    let mut part = || parts.next().unwrap();
+    let (mut year, mut month, mut day) = (part(), part(), part() + days);
+    let length = |year: i64, month: i64| match month {
+        2 if year % 4 == 0 && (year % 100 != 0 || year % 400 == 0) => 29,
+        2 => 28,
+        4 | 6 | 9 | 11 => 30,
+        _ => 31,
     };
-    answered.iter().filter(named).any(|(question, answer)| {
-        let beside = question.as_text.as_ref().and_then(|name| {
-            let at = seen.columns.iter().position(|it| it.name == *name)?;
-            Some(seen.cells[row][at].text == given.text)
+    while day < 1 {
+        (year, month) = if month == 1 {
+            (year - 1, 12)
+        } else {
+            (year, month - 1)
+        };
+        day += length(year, month);
+    }
+    while day > length(year, month) {
+        day -= length(year, month);
+        (year, month) = if month == 12 {
+            (year + 1, 1)
+        } else {
+            (year, month + 1)
+        };
+    }
+    format!("{year:04}-{month:02}-{day:02}")
+}
+
+fn continued(source: &[Value], place: i64) -> Option<Value> {
+    let own = |value: &Value| value.own.is_some();
+    let alike = source
+        .iter()
+        .all(|it| own(it) && it.currency == source[0].currency);
+    let step = |steps: Vec<f64>| {
+        let first = *steps.first()?;
+        let even = steps.iter().all(|step| (step - first).abs() < 1e-9);
+        (even && first.abs() > 1e-9).then_some(first)
+    };
+    if !alike {
+        return None;
+    }
+    let numbers: Option<Vec<f64>> = source.iter().map(|it| it.number).collect();
+    if let Some(numbers) = numbers.filter(|_| matches!(source[0].own, Some((Cell::Number(_), _)))) {
+        let step = step(numbers.windows(2).map(|pair| pair[1] - pair[0]).collect())?;
+        let number = step.mul_add(place as f64, numbers[0]);
+        let number = (number * 1e6).round() / 1e6;
+        return Some(Value {
+            text: number.to_string(),
+            number: Some(number),
+            own: Some((Cell::Number(number), None)),
+            currency: source[0].currency.clone(),
+            ..Value::default()
         });
-        match answer {
-            PasteAnswer::Empty => true,
-            PasteAnswer::AsText => beside == Some(true),
-            _ => false,
-        }
+    }
+    let days: Option<Vec<&str>> = source.iter().map(|it| it.day.as_deref()).collect();
+    let days = days.filter(|_| matches!(source[0].own, Some((Cell::Date(_), _))))?;
+    let days_from = |day: &str| {
+        let day = (-400..400).find(|at| day_after(days[0], *at) == day);
+        day.unwrap() as f64
+    };
+    let days: Vec<f64> = days.iter().map(|day| days_from(day)).collect();
+    let step = match days.len() {
+        1 => 1.0,
+        _ => step(days.windows(2).map(|pair| pair[1] - pair[0]).collect())?,
+    };
+    let day = day_after(source[0].day.as_ref()?, step as i64 * place);
+    Some(Value {
+        text: day.clone(),
+        own: Some((Cell::Date(day.clone()), None)),
+        day: Some(day),
+        ..Value::default()
     })
 }
 
-fn all_seen(sheets: &mut Sheets) -> Vec<(Vec<(String, FieldKind)>, Shown)> {
-    let tables = sheets.w.every_table().unwrap();
-    let seen = tables.into_iter().map(|table| {
-        let (_, seen) = sheets.seen(&table.id);
-        let columns = seen.columns.into_iter().map(|it| (it.name, it.kind));
-        (columns.collect(), seen.cells)
-    });
-    seen.collect()
-}
-
 #[test]
-fn every_pasted_value_is_in_the_table_the_question_or_the_report() {
+fn a_paste_writes_each_value_as_it_is_or_asks_about_just_that_value() {
     for seed in 1..=ROUNDS {
         let mut random = Random::of(seed);
         let random = &mut random;
         let mut s = Sheets::new(random);
-        let clipboard = s.clipboard(random);
+        let (clipboard, mut grid) = s.clipboard(random);
         let width = 1 + random.below(4);
         let range = s.range(random, width);
-        let before = all_seen(&mut s);
+        let whole = s.every_table();
+        let tables = range.tables.iter().map(|it| it.table.clone());
+        let before: Vec<(BlockId, Seen)> = tables.map(|it| (it.clone(), s.seen(&it))).collect();
+        let grows = range.tables.len() == 1;
         let paste = |answers| Paste {
             target: PasteTarget {
-                grows: range.tables.len() == 1,
+                grows,
                 range: range.clone(),
                 height: 1,
                 width: 1,
@@ -386,58 +782,57 @@ fn every_pasted_value_is_in_the_table_the_question_or_the_report() {
             let written = s.w.paste_cells(owner(), Origin::Ui, &paste(answers));
             written.unwrap_or_else(|error| panic!("{seed}: {error:?}"))
         });
-        let mut given = read_cells(&clipboard).unwrap();
         if report.names_skipped {
-            given.remove(0);
+            grid.remove(0);
         }
-        let sides: Vec<_> = range.tables.iter().map(|it| s.seen(&it.table)).collect();
-        for (at, cells) in given.iter().enumerate() {
+        let below = grid.len().saturating_sub(range.rows.len());
+        let beside = grid.first().map_or(0, Vec::len).saturating_sub(width);
+        if !grows {
+            assert_eq!(
+                (report.rows_left, report.columns_left),
+                (below, beside),
+                "{seed}"
+            );
+        }
+        let mut judge = Judge::default();
+        for (at, values) in grid.iter().enumerate() {
             let place = range.rows.get(at);
-            let table = place.map_or(0, |place| place.table);
-            if place.is_none() && range.tables.len() > 1 {
-                assert!(report.rows_left > 0, "{seed}");
+            if place.is_none() && !grows {
                 continue;
             }
-            let (rows, seen) = &sides[table];
+            let table = place.map_or(0, |place| place.table);
+            let (id, seen) = &before[table];
             let row = match place {
-                Some(place) => rows.iter().position(|row| *row == place.row).unwrap(),
-                None => 4 + at - range.rows.len(),
+                Some(place) => seen.rows.iter().position(|row| *row == place.row).unwrap(),
+                None => seen.rows.len() + at - range.rows.len(),
             };
-            let first = range.tables[table].fields[0].as_ref().unwrap();
-            let side = s
-                .sides
+            let first = range.tables[table].fields[0].as_ref();
+            let first = seen
+                .fields
                 .iter()
-                .find(|it| it.table == range.tables[table].table);
-            let fields = &side.unwrap().fields;
-            let first = fields.iter().position(|field| field == first).unwrap();
-            for (column, given) in cells.iter().enumerate() {
-                if column >= width && range.tables.len() > 1 {
-                    assert!(report.columns_left > 0, "{seed}");
+                .position(|it| Some(&it.id) == first)
+                .unwrap();
+            for (column, value) in values.iter().enumerate() {
+                if column >= width && !grows {
                     continue;
                 }
                 let column = match column < width {
                     true => first + column,
-                    false => fields.len() + column - width,
+                    false => seen.fields.len() + column - width,
                 };
-                let shown = &seen.cells[row][column];
-                let column = &seen.columns[column];
-                assert!(
-                    holds(column, given, shown) || told(&answered, column, given, seen, row),
-                    "{seed}: {given:?} into {} {:?} shows {shown:?}, asked {answered:?}",
-                    column.name,
-                    column.kind,
-                );
+                s.place(&mut judge, seen, (id, row, column), value);
             }
         }
+        s.settle(&format!("{seed}"), &judge, &before, &answered);
         if report.applied.is_some() {
             s.w.undo(&owner()).unwrap().unwrap();
         }
-        assert!(all_seen(&mut s) == before, "{seed}");
+        assert!(s.every_table() == whole, "{seed}");
     }
 }
 
 #[test]
-fn every_filled_value_is_in_the_table_or_the_question() {
+fn a_fill_writes_each_value_as_shown_before_or_asks_about_just_that_value() {
     for seed in 1..=ROUNDS {
         let mut random = Random::of(seed);
         let random = &mut random;
@@ -448,17 +843,24 @@ fn every_filled_value_is_in_the_table_or_the_question() {
             from = s.range(random, width);
         }
         let onto = from.rows.split_off(1 + random.below(from.rows.len() - 1));
-        let copied = s.w.copy_cells(&from, None, &s.region).unwrap();
-        let given = read_cells(&copied).unwrap();
-        let before = all_seen(&mut s);
+        let source = s.values(&from);
+        let whole = s.every_table();
+        let tables = from.tables.iter().map(|it| it.table.clone());
+        let before: Vec<(BlockId, Seen)> = tables.map(|it| (it.clone(), s.seen(&it))).collect();
+        let up = random.below(3) == 0;
         let fill = Fill {
+            added: if up || from.tables.len() > 1 {
+                0
+            } else {
+                random.below(3)
+            },
+            repeat: random.below(2) == 0,
+            values: Vec::new(),
             from,
             onto,
-            added: 0,
-            up: false,
-            repeat: true,
-            values: Vec::new(),
+            up,
         };
+        let shown = s.w.fill_shown(&fill, &s.region, 0, 100).unwrap();
         let (report, answered) = settled(random, |answers| {
             let Sheets { w, region, .. } = &mut s;
             let filled = w.fill_cells(owner(), Origin::Ui, &fill, region, answers.as_ref());
@@ -466,38 +868,67 @@ fn every_filled_value_is_in_the_table_or_the_question() {
                 .unwrap_or_else(|error| panic!("{seed}: {error:?}"))
                 .written
         });
-        for (at, place) in fill.onto.iter().enumerate() {
-            let RangeTable { table, fields } = &fill.from.tables[place.table];
-            let (rows, seen) = s.seen(table);
-            let row = rows.iter().position(|row| *row == place.row).unwrap();
-            let side = s.sides.iter().find(|side| side.table == *table).unwrap();
-            for (column, given) in given[at % given.len()].iter().enumerate() {
-                let field = fields[column].as_ref().unwrap();
-                let column = side.fields.iter().position(|it| it == field).unwrap();
-                let shown = &seen.cells[row][column];
-                let column = &seen.columns[column];
-                assert!(
-                    holds(column, given, shown) || told(&answered, column, given, &seen, row),
-                    "{seed}: {given:?} into {} {:?} shows {shown:?}, asked {answered:?}",
-                    column.name,
-                    column.kind,
+        assert_eq!(shown.len(), fill.onto.len() + fill.added, "{seed}");
+        let mut judge = Judge::default();
+        for (at, shown) in shown.iter().enumerate() {
+            let place = fill.onto.get(at);
+            let table = place.map_or(0, |place| place.table);
+            let (id, seen) = &before[table];
+            let row = match place {
+                Some(place) => seen.rows.iter().position(|row| *row == place.row).unwrap(),
+                None => seen.rows.len() + at - fill.onto.len(),
+            };
+            let place = match up {
+                true => -1 - at as i64,
+                false => (source.len() + at) as i64,
+            };
+            assert_eq!(shown.len(), width, "{seed}");
+            for (column, shown) in shown.iter().enumerate() {
+                let values: Vec<Value> = source.iter().map(|row| row[column].clone()).collect();
+                let series = continued(&values, place).filter(|_| !fill.repeat);
+                let again = place.rem_euclid(values.len() as i64) as usize;
+                let value = series.unwrap_or_else(|| values[again].clone());
+                let field = fill.from.tables[table].fields[column].as_ref();
+                let column = seen
+                    .fields
+                    .iter()
+                    .position(|it| Some(&it.id) == field)
+                    .unwrap();
+                assert_eq!(
+                    shown.is_some(),
+                    fillable(seen.fields[column].kind),
+                    "{seed}"
                 );
+                if let (Some(shown), Some(number)) =
+                    (shown, value.number.filter(|_| value.own.is_some()))
+                {
+                    let same = matches!(shown.cell, Cell::Number(it) if (it - number).abs() < 1e-9);
+                    let text = matches!(shown.cell, Cell::Text(_));
+                    assert!(same || text, "{seed}: {value:?} is shown as {shown:?}");
+                }
+                if let (Some(shown), Some((Cell::Date(day), _))) = (shown, &value.own) {
+                    assert_eq!(shown.cell, Cell::Date(day.clone()), "{seed}");
+                }
+                s.place(&mut judge, seen, (id, row, column), &value);
             }
         }
+        s.settle(&format!("{seed}"), &judge, &before, &answered);
         if report.applied.is_some() {
             s.w.undo(&owner()).unwrap().unwrap();
         }
-        assert!(all_seen(&mut s) == before, "{seed}");
+        assert!(s.every_table() == whole, "{seed}");
     }
 }
 
 #[test]
-fn every_value_pasted_into_a_page_is_in_its_new_table() {
+fn a_page_paste_makes_a_table_of_every_value_and_undo_takes_it_away() {
     for seed in 1..=ROUNDS {
         let mut random = Random::of(seed);
         let random = &mut random;
         let mut s = Sheets::new(random);
-        let clipboard = s.clipboard(random);
+        let (clipboard, mut grid) = s.clipboard(random);
+        let whole = s.every_table();
+        let views = s.w.views(&s.page, 0, 100).unwrap();
         let place = (&s.page.clone(), None);
         let region = s.region.clone();
         let made =
@@ -506,22 +937,26 @@ fn every_value_pasted_into_a_page_is_in_its_new_table() {
         let Some(Created::Block { block, .. }) = made.applied.created else {
             panic!("{seed}: no Table")
         };
-        let mut given = read_cells(&clipboard).unwrap();
-        let (_, seen) = s.seen(&block);
-        if made.rows < given.len() {
-            for (given, column) in given.remove(0).iter().zip(&seen.columns) {
-                assert!(column.name.starts_with(given.text.trim()), "{seed}");
+        let seen = s.seen(&block);
+        assert_eq!(seen.fields.len(), grid[0].len(), "{seed}");
+        if made.rows < grid.len() {
+            for (given, field) in grid.remove(0).iter().zip(&seen.fields) {
+                assert!(field.name.starts_with(given.text.trim()), "{seed}");
             }
         }
-        assert_eq!(seen.cells.len(), given.len(), "{seed}");
-        for (given, shown) in given.iter().zip(&seen.cells) {
-            for ((given, shown), column) in given.iter().zip(shown).zip(&seen.columns) {
-                assert!(
-                    holds(column, given, shown),
-                    "{seed}: {given:?} into {:?} shows {shown:?}",
-                    column.kind,
-                );
+        assert_eq!(seen.cells.len(), grid.len(), "{seed}");
+        for (values, shown) in grid.iter().zip(&seen.cells) {
+            assert_eq!(shown.len(), values.len(), "{seed}");
+            for ((value, shown), field) in values.iter().zip(shown).zip(&seen.fields) {
+                let kept = match value.text.trim().is_empty() {
+                    true => empty(shown),
+                    false => s.holds(field, value, shown),
+                };
+                assert!(kept, "{seed}: {value:?} into {field:?} shows {shown:?}");
             }
         }
+        s.w.undo(&owner()).unwrap().unwrap();
+        assert_eq!(s.w.views(&s.page, 0, 100).unwrap(), views, "{seed}");
+        assert!(s.every_table() == whole, "{seed}");
     }
 }
