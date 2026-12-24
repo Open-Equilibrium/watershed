@@ -1,4 +1,4 @@
-use liquid_core::{Actor, Created, Error, Mutation, Place, SourceId, Workspace};
+use liquid_core::{Actor, Changed, Created, Error, Mutation, Place, SourceId, Workspace};
 
 use super::replica::LiquidWorkspace;
 use crate::given::{after_or, given};
@@ -6,6 +6,7 @@ use crate::message::message;
 use crate::mirror::Mirror;
 use crate::mirror::source::unread;
 use crate::replica_store::Replica;
+use crate::state::Inner;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BridgeSourceKind {
@@ -306,7 +307,39 @@ impl LiquidWorkspace {
     pub fn locate_source(&self, source_id: String, path: String) -> Result<(), String> {
         self.set_up(&source_id, |workspace, owner, source| {
             workspace.locate_source(owner, source, &path)
-        })
+        })?;
+        self.source_changed(source_id)
+    }
+
+    pub fn source_changed(&self, source_id: String) -> Result<(), String> {
+        let source: SourceId = given(&source_id, "source")?;
+        let mut inner = self.state()?;
+        inner.notify(&[Changed::Source(source.clone())]);
+        self.compute_values(&mut inner, |workspace| workspace.source_changed(&source))
+    }
+
+    pub fn values_shown(&self, page: String, block: String) -> Result<Vec<String>, String> {
+        let (page, block) = (given(&page, "page")?, given(&block, "block")?);
+        let mut inner = self.state()?;
+        self.compute_values(&mut inner, |workspace| {
+            workspace.values_shown(&page, &block)
+        })?;
+        let sources = inner.workspace.sources_of_values(&page, &block);
+        Ok(sources.map_err(message)?.mirror())
+    }
+
+    fn compute_values(
+        &self,
+        inner: &mut Inner,
+        compute: impl FnOnce(&mut Workspace<Replica>) -> Result<Vec<Changed>, Error>,
+    ) -> Result<(), String> {
+        if self.read_only {
+            return Ok(());
+        }
+        let changed = compute(&mut inner.workspace).map_err(message)?;
+        inner.notify(&changed);
+        inner.release_unfollowed();
+        Ok(())
     }
 
     pub fn source_folder(&self, source_id: String, inside: String) -> Result<BridgeFolder, String> {

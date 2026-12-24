@@ -325,21 +325,24 @@ pub(crate) fn read<S: Store>(
                 (Some(database.name), points)
             }
         },
-        Some(ChartSource::Source(source)) => match workspace.source_table(source) {
-            Ok((name, table)) => {
-                let points = source_points(&name, &table, &setup);
-                columns = table.columns;
-                (Some(name), points)
+        Some(ChartSource::Source(source)) => {
+            uses.push(Used::Source(source.clone()));
+            match workspace.source_table(source) {
+                Ok((name, table)) => {
+                    let points = source_points(&name, &table, &setup);
+                    columns = table.columns;
+                    (Some(name), points)
+                }
+                Err(_) if workspace.area_of_source(source) == Err(Error::NotFound) => {
+                    problem = lost(workspace);
+                    (None, Vec::new())
+                }
+                Err(_) => {
+                    problem = Some(ChartProblem::UNREAD);
+                    (workspace.any_source_name(source), Vec::new())
+                }
             }
-            Err(_) if workspace.area_of_source(source) == Err(Error::NotFound) => {
-                problem = lost(workspace);
-                (None, Vec::new())
-            }
-            Err(_) => {
-                problem = Some(ChartProblem::UNREAD);
-                (workspace.any_source_name(source), Vec::new())
-            }
-        },
+        }
         Some(ChartSource::Calculation { page: on, block }) => {
             let name = workspace
                 .views(on, 0, usize::MAX)
@@ -526,6 +529,7 @@ pub(crate) fn users<S: Store>(
                     })
                 })
             }),
+            Used::Source(_) => false,
         };
         if hit {
             users.push(reader);

@@ -33,6 +33,26 @@ pub struct SourceTable {
     pub comma: bool,
 }
 
+impl SourceTable {
+    pub(crate) fn fingerprint(&self) -> String {
+        let mut digest = Sha256::new();
+        let mut add = |text: &str| {
+            digest.update(text.len().to_le_bytes());
+            digest.update(text);
+        };
+        add(if self.comma { "," } else { "." });
+        for column in &self.columns {
+            add(column.id.as_str());
+            add(if column.number { "number" } else { "text" });
+        }
+        for cell in self.rows.iter().flatten() {
+            add(cell);
+        }
+        let digest = digest.finalize();
+        digest.iter().map(|byte| format!("{byte:02x}")).collect()
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Shown {
     Table(SourceTable),

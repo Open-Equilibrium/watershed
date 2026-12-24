@@ -1,11 +1,13 @@
-use super::space::{Space, every_entry, mutation, query};
+use super::space::{Space, all_of, every_entry, mutation, query};
+use super::workspace::typed;
 use crate::api::chart::{BridgeChartKind, BridgeChartSetup, BridgeChartValue};
 use crate::api::database::BridgeGroupUnit;
+use crate::api::section::BridgeSectionEditKind;
 use crate::api::source::{
     BridgeFileView, BridgeRead, BridgeSourceFilter, BridgeSourceKind, BridgeSourceList,
     BridgeSourceRepository, BridgeSourceTab, BridgeSourceTabSetup,
 };
-use crate::api::workspace::BridgeFound;
+use crate::api::workspace::{BridgeFound, BridgeResource, BridgeResourceKind};
 
 #[test]
 fn a_source_reads_its_files_and_says_why_one_is_not_read() {
@@ -43,6 +45,48 @@ fn a_source_reads_its_files_and_says_why_one_is_not_read() {
         assert_eq!(answer.read, read);
         assert_eq!((answer.name.as_str(), answer.path), (name, path));
     }
+}
+
+#[test]
+fn a_file_that_changed_reaches_what_follows_its_source_and_the_text_over_it() {
+    let space = Space::new("source-changed");
+    let page = &space.page;
+    let spent = |sum: &str| space.file("bank.csv", format!("Day,Amount\n2026-11-01,{sum}\n"));
+    let path = spent("900");
+    let source = space
+        .add_source(space.area.clone(), None, path.clone())
+        .unwrap();
+    let amount = space.source_file(source.clone(), String::new()).unwrap();
+    let amount = &amount.columns[1].id;
+    let text = space.make(mutation!(AddSection, page = page, text = ""));
+    let text = text.block.unwrap();
+    let mut write = typed(page, &text, 1, &format!("SUM({{{source}.{amount}}})"));
+    write.edits[0].kind = BridgeSectionEditKind::Value;
+    space.make(write);
+    let of_source = BridgeResource {
+        block: Some(source.clone()),
+        ..all_of(BridgeResourceKind::Source)
+    };
+    let of_text = BridgeResource {
+        page: Some(page.clone()),
+        block: Some(text.clone()),
+        ..all_of(BridgeResourceKind::Block)
+    };
+    let heard = [space.hear(1, of_source), space.hear(2, of_text)];
+    let counts = || heard.each_ref().map(|heard| heard.lock().unwrap().len());
+    let shown = || space.values_shown(page.clone(), text.clone()).unwrap();
+    assert_eq!(shown(), std::slice::from_ref(&source));
+    let before = counts();
+    space.source_changed(source.clone()).unwrap();
+    assert_eq!(counts(), [before[0] + 1, before[1]]);
+    spent("950");
+    space.source_changed(source.clone()).unwrap();
+    assert_eq!(counts(), [before[0] + 2, before[1] + 1]);
+    spent("970");
+    shown();
+    assert_eq!(counts(), [before[0] + 2, before[1] + 2]);
+    space.locate_source(source, path).unwrap();
+    assert_eq!(counts(), [before[0] + 3, before[1] + 2]);
 }
 
 #[test]

@@ -673,6 +673,7 @@ pub enum BridgeResourceKind {
     Reviews,
     Capabilities,
     Comments,
+    Source,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]

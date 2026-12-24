@@ -228,6 +228,7 @@ pub(crate) fn read<S: Store>(
 pub enum Used {
     Table(BlockId),
     Block(PageId, BlockId),
+    Source(SourceId),
 }
 
 type Key = (String, String, String);
@@ -297,6 +298,10 @@ impl<'w, S: Store> Values<'w, S> {
         let source = SourceId::parse(id)?;
         if !self.cache.sources.contains_key(&source) {
             let read = self.workspace.source_table(&source).ok().map(Rc::new);
+            let document = crate::Document::Source(source.clone());
+            if read.is_some() || !matches!(self.workspace.held(&document), Ok(None)) {
+                self.uses.insert(Used::Source(source.clone()));
+            }
             self.cache.sources.insert(source.clone(), read);
         }
         self.cache.sources[&source].clone()
@@ -700,10 +705,6 @@ impl<'w, S: Store> Values<'w, S> {
     }
 }
 
-pub(crate) fn evaluate<S: Store>(workspace: &mut Workspace<S>, source: &str) -> Value {
-    evaluate_uses(workspace, source, None).0
-}
-
 pub(crate) fn evaluate_uses<S: Store>(
     workspace: &mut Workspace<S>,
     source: &str,
@@ -724,12 +725,16 @@ pub(crate) fn used_key(used: &Used) -> String {
     match used {
         Used::Table(table) => format!("table:{table}"),
         Used::Block(page, block) => format!("block:{page}:{block}"),
+        Used::Source(source) => format!("source:{source}"),
     }
 }
 
 pub(crate) fn used_of(text: &str) -> Option<Used> {
     if let Some(table) = text.strip_prefix("table:") {
         return Some(Used::Table(BlockId::parse(table)?));
+    }
+    if let Some(source) = text.strip_prefix("source:") {
+        return Some(Used::Source(SourceId::parse(source)?));
     }
     let (page, block) = text.strip_prefix("block:")?.split_once(':')?;
     Some(Used::Block(PageId::parse(page)?, BlockId::parse(block)?))

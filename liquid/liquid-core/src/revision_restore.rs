@@ -11,6 +11,7 @@ use crate::model;
 use crate::order::Order;
 use crate::revision::{HISTORY_BATCH, Parts, RowPage, SAVE_POINT_GAP_MS, Version};
 use crate::row_move::{self, RowAt};
+use crate::section_value::Cause;
 use crate::store::Store;
 use crate::workspace::Workspace;
 use crate::{
@@ -743,7 +744,7 @@ impl<S: Store> Workspace<S> {
         touched.extend(linked);
         linked_changes.extend(came);
         linked_changes.extend(read_otherwise);
-        linked_changes.extend(self.refresh_section_values(&mut touched, None)?);
+        linked_changes.extend(self.refresh_section_values(&mut touched, None, Cause::Input)?);
         touched.sort_by_key(Document::key);
         touched.dedup();
         if !self.written(&touched) {

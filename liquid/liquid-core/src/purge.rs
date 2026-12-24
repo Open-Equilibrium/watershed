@@ -7,6 +7,7 @@ use automerge::{AutoCommit, ObjId, ROOT, ScalarValue};
 use crate::app_files::stored_asset;
 use crate::model::{self, APPS, AREAS, NAME, PAGES, TABLES, TITLE, VIEWS};
 use crate::root_map;
+use crate::section_value::file_key;
 use crate::source::SOURCES;
 use crate::store::{Store, Write};
 use crate::workspace::{Recorded, header};
@@ -745,6 +746,10 @@ impl<S: Store> Workspace<S> {
             let area = Document::Area(self.area_holding_source(source)?);
             model::mark_purged(self.doc(&area)?, SOURCES, source.as_str())?;
             touched.push(area);
+            self.pending.push(Write::Remember {
+                key: file_key(source),
+                value: None,
+            });
         }
         if proposals {
             touched.push(Document::Workspace);

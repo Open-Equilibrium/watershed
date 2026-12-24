@@ -289,6 +289,11 @@ impl<S: Store> Workspace<S> {
             _ => Err(Error::WrongKind),
         });
         self.unread_source |= table.is_err() && self.area_of_source(source) != Err(Error::NotFound);
+        if let (Some(files), Ok((_, table))) = (&mut self.read_files, &table)
+            && !files.contains_key(source)
+        {
+            files.insert(source.clone(), table.fingerprint());
+        }
         table
     }
 
@@ -328,7 +333,8 @@ impl<S: Store> Workspace<S> {
         source: &SourceId,
     ) -> impl Iterator<Item = Changed> + use<S> {
         let users = self.named_users(source).unwrap_or_default().into_iter();
-        users.map(|(block, page)| Changed::Block(page, block))
+        let charts = users.map(|(block, page)| Changed::Block(page, block));
+        std::iter::once(Changed::Source(source.clone())).chain(charts)
     }
 
     pub(crate) fn area_holding_source(&mut self, source: &SourceId) -> Result<AreaId, Error> {

@@ -10,6 +10,7 @@ use crate::inverse_staying::Others;
 use crate::model::{self, APPS, AREAS, PAGES, TABLES, VIEWS};
 use crate::revision::{Listed, Part, Parts, batch_after, revertable, together};
 use crate::revision_hidden::by;
+use crate::section_value::Cause;
 use crate::source::SOURCES;
 use crate::store::Store;
 use crate::workspace::{Workspace, Written};
@@ -836,7 +837,7 @@ impl<S: Store> Workspace<S> {
                 _ => {}
             }
         }
-        self.refresh_section_values(&mut written.touched, Some(&changed))?;
+        self.refresh_section_values(&mut written.touched, Some(&changed), Cause::Input)?;
         written.touched.sort_by_key(Document::key);
         written.touched.dedup();
         for (document, before) in stepped.iter().zip(earlier) {
@@ -987,7 +988,7 @@ impl<S: Store> Workspace<S> {
         index.extend(self.block_entries(joined)?);
         changed.extend(written.changed);
         index.extend(written.index);
-        self.refresh_shown_values(&mut touched, &mut changed, &mut index)?;
+        self.refresh_shown_values(&mut touched, &mut changed, &mut index, Cause::Input)?;
         changed.push(crate::Changed::Reviews);
         touched.sort_by_key(Document::key);
         touched.dedup();

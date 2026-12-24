@@ -652,7 +652,7 @@ fn a_chart_whose_file_cannot_be_read_has_no_sum_until_the_file_is_back() {
         common::page(&mut w, &area, "Another");
         watch.values_show(&mut w, &["900"; 3]);
         let new = value(&mut w, &page, &reads[0]);
-        assert_eq!(paragraphs(&mut w, &page, &new).unwrap(), ["#REF!"]);
+        assert_eq!(paragraphs(&mut w, &page, &new).unwrap(), ["–"]);
     }
     pay(&mut w, 6.0);
     assert_eq!(beside(&mut w), "6900");

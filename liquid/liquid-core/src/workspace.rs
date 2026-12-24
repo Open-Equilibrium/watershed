@@ -1,4 +1,4 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
 
 use automerge::transaction::Transactable;
@@ -45,6 +45,7 @@ pub struct Workspace<S: Store> {
     pub(crate) reading_depth: usize,
     pub(crate) reading_cut: bool,
     pub(crate) unread_source: bool,
+    pub(crate) read_files: Option<BTreeMap<SourceId, String>>,
     pub(crate) app_runtime: Option<AppRuntimeSource>,
     pub(crate) app_hosts: HashMap<BlockId, Hosted>,
     pub(crate) app_leases: HashMap<BlockId, u64>,
@@ -254,6 +255,7 @@ impl<S: Store> Workspace<S> {
             reading_depth: 0,
             reading_cut: false,
             unread_source: false,
+            read_files: None,
             app_runtime: None,
             app_hosts: HashMap::new(),
             app_leases: HashMap::new(),
