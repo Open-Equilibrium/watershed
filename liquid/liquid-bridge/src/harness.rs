@@ -5,10 +5,13 @@ use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
 
 use liquid_app_runtime::Confinement;
-use liquid_core::{AppRuntime, Applied, Error, Mutation};
+use liquid_core::{
+    AgentGrant, AppRuntime, Applied, EntryQuery, Error, Mutation, Permission, ProposalId, Workspace,
+};
 
 use crate::api::replica::LiquidWorkspace;
 use crate::keys::{KEY_NAME_FILE, Keys};
+use crate::message::message;
 use crate::threads;
 
 fn keychain() -> &'static Mutex<HashMap<String, [u8; 32]>> {
@@ -99,5 +102,33 @@ impl Host {
 
     pub fn apply(&self, mutation: Mutation) -> Result<Applied, String> {
         self.workspace.done(mutation)
+    }
+
+    pub fn grants(&self) -> Result<Vec<AgentGrant>, String> {
+        self.workspace.ask(Workspace::agent_grants)
+    }
+
+    pub fn titles(&self) -> Result<Vec<String>, String> {
+        let query = EntryQuery {
+            page: None,
+            actor: None,
+            origin: None,
+            before: None,
+            block: None,
+            agents: false,
+            to_review: false,
+            limit: 200,
+        };
+        let entries = self.workspace.ask(|core| core.entries(&query))?.entries;
+        Ok(entries.into_iter().map(|entry| entry.title).collect())
+    }
+
+    pub fn decide(&self, proposal: &str, allow: bool) -> Result<Applied, String> {
+        let id = ProposalId::parse(proposal).ok_or("no Proposal has that id")?;
+        let decided = self.workspace.change(|core, owner| match allow {
+            true => core.approve(owner, &Permission::Owner, &id),
+            false => core.deny(owner, &Permission::Owner, &id),
+        });
+        decided.map_err(message)
     }
 }
