@@ -14,6 +14,7 @@ mod local;
 mod picture;
 mod protocol;
 mod relayed;
+mod wait;
 use protocol::{Connection, too_large, usage};
 
 fn main() {
@@ -51,7 +52,11 @@ fn run(words: &[String]) -> Result<Response, Failure> {
                 "liq runs inside a T3 Code agent thread; T3CODE_THREAD_ID is not set.",
             )
         })?;
-    let (mut request, paths) = parse(words, thread)?;
+    let (request, paths) = parse(words, thread)?;
+    wait::answered(request, wait::longest(), |request| attempt(request, &paths))
+}
+
+fn attempt(mut request: Request, paths: &[&str]) -> Result<Response, Failure> {
     let (mut saved, mut given, mut drawn) = (None, Vec::new(), None);
     match request.command.as_str() {
         "app render" => {
@@ -68,7 +73,7 @@ fn run(words: &[String]) -> Result<Response, Failure> {
         let ask = |asked| protocol::send(asked)?.response();
         return asset::save(ask, &request, &file);
     }
-    let sources = import::gather(&paths)?;
+    let sources = import::gather(paths)?;
     let mut connection = protocol::send(request)?;
     if let Err(error) = picture::send(&mut connection.writer, given) {
         return Err(connection
@@ -194,6 +199,7 @@ fn parse(words: &[String], thread: String) -> Result<(Request, Vec<&str>), Failu
         thread,
         command: command.name.into(),
         args,
+        waits: None,
     };
     Ok((request, if import { fields } else { Vec::new() }))
 }
