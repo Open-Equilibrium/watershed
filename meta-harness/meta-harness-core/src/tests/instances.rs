@@ -8,7 +8,11 @@ use super::fake_t3::{Fake, chunk, ok};
 use super::thread::{COMMAND, SUBSCRIBE, command, run};
 use super::within;
 use crate::Thread;
+use crate::api::ThreadCall;
+use crate::host::scheduled_tasks;
 use crate::t3::{Client, SHELL};
+
+const RUN_NOW: &str = "scheduledTasks.runNow";
 
 async fn showing(threads: Value) -> (Fake, Client) {
     let shell = json!({"snapshot": {"projects": [], "threads": threads}});
@@ -117,10 +121,13 @@ async fn no_home_moves_under_a_thread_at_work_and_calls_go_on() {
 async fn a_thread_starts_nothing_on_its_instance_while_the_home_moves() {
     let mut projection = super::revert::records(json!("/w"));
     projection["thread"]["modelSelection"] = json!({"instanceId": "work", "model": "m"});
-    projection["runs"]
-        .as_array_mut()
-        .unwrap()
-        .push(run("r6", 6, "queued", "m6"));
+    let mut stopped = run("r7", 7, "failed", "m7");
+    stopped["startedAt"] = Value::Null;
+    stopped["workspacePreparation"] = json!({"type": "worktree"});
+    let runs = projection["runs"].as_array_mut().unwrap();
+    runs.extend([run("r6", 6, "queued", "m6"), stopped]);
+    projection["turnItems"] = json!([{"id": "e7", "runId": "r7", "type": "error",
+        "status": "failed", "failure": {"code": "workspace_preparation_failed", "message": "no"}}]);
     let snapshot = json!({"kind": "snapshot", "snapshotSequence": 1, "projection": projection});
     let fake = Fake::start(move |tag, _, id| match tag {
         SHELL => vec![chunk(
@@ -139,7 +146,9 @@ async fn a_thread_starts_nothing_on_its_instance_while_the_home_moves() {
         model: "n".to_owned(),
         options: vec![],
     };
-    let calls: [(_, BoxFuture<Result<(), String>>); 4] = [
+    let task = json!({"id": "task", "modelSelection": {"instanceId": "work"}});
+    let run_now = ThreadCall::RunAutomationNow("task".to_owned());
+    let calls: [(_, BoxFuture<Result<(), String>>); 7] = [
         (
             "message.dispatch",
             thread.send_with("hello", false, Default::default()).boxed(),
@@ -153,7 +162,14 @@ async fn a_thread_starts_nothing_on_its_instance_while_the_home_moves() {
             "checkpoint.rollback",
             thread.revert(4, true).map(|done| done.map(drop)).boxed(),
         ),
+        ("prepared-run.retry", thread.retry_setup(7).boxed()),
+        (RUN_NOW, scheduled_tasks::run_now(&client, &task).boxed()),
+        (
+            RUN_NOW,
+            thread.forward(run_now).map(|done| done.map(drop)).boxed(),
+        ),
     ];
+    let mut runs = 0;
     for (kind, mut call) in calls {
         let sent = fake.payloads(COMMAND).len();
         let moving = client.moving("work").await.unwrap();
@@ -161,8 +177,17 @@ async fn a_thread_starts_nothing_on_its_instance_while_the_home_moves() {
         assert!(call.as_mut().now_or_never().is_none(), "{kind}");
         client.call("anything", json!({})).await.unwrap();
         assert_eq!(fake.payloads(COMMAND).len(), sent, "{kind}");
+        assert_eq!(fake.payloads(kind).len(), runs, "{kind}");
         drop(moving);
         within(kind, call).await.unwrap();
-        assert_eq!(command(&fake)["type"], kind);
+        if kind == RUN_NOW {
+            runs += 1;
+            assert_eq!(fake.payloads(kind).len(), runs);
+        } else {
+            assert_eq!(command(&fake)["type"], kind);
+        }
     }
+    let unheld = client.dispatch(json!({"type": "message.dispatch"})).await;
+    assert!(unheld.unwrap_err().contains("message.dispatch"));
+    assert!(client.call(RUN_NOW, json!({"id": "task"})).await.is_err());
 }

@@ -1049,6 +1049,7 @@ impl Project {
 
     async fn prepare(
         &self,
+        using: &Using,
         thread: &str,
         left: Option<Thread>,
         title: &str,
@@ -1057,7 +1058,7 @@ impl Project {
     ) -> Result<bool, String> {
         if let Some(left) = left {
             left.set_title(title).await?;
-            left.select(&start.model).await?;
+            left.select(using, &start.model).await?;
             left.set_permissions(start.permissions).await?;
             crate::thread_sets::push(&self.client, thread, tools).await?;
             return Ok(true);
@@ -1092,7 +1093,7 @@ impl Project {
 
     pub(crate) async fn launch(
         &self,
-        _using: Using,
+        using: Using,
         thread: &str,
         left: Option<Thread>,
         start: StartThread,
@@ -1122,8 +1123,10 @@ impl Project {
                 "startFromOrigin": true,
             }),
         };
-        let created = self.prepare(thread, left, &title, &start, tools).await?;
-        self.client
+        let created = self
+            .prepare(&using, thread, left, &title, &start, tools)
+            .await?;
+        using
             .command(
                 "orchestration.launchThread",
                 json!({
@@ -1139,7 +1142,6 @@ impl Project {
                 }),
             )
             .await
-            .map(|_| ())
     }
 
     pub fn git(&self) -> crate::Git {

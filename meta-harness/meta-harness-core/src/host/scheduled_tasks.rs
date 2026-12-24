@@ -193,6 +193,16 @@ impl Changed {
     }
 }
 
+pub(crate) async fn run_now(client: &Client, task: &Value) -> Result<(), String> {
+    let shell = client.shell().await?;
+    let mut threads = super::each(&shell["snapshot"]["threads"]);
+    let bound = threads.find(|thread| thread["id"] == task["threadId"]);
+    let instance = &bound.unwrap_or(task)["modelSelection"]["instanceId"];
+    let using = client.using(instance.as_str().unwrap_or_default()).await?;
+    let run = using.call("scheduledTasks.runNow", json!({"id": task["id"]}));
+    run.await.map(drop)
+}
+
 pub(crate) async fn change(
     host: &Host,
     task: &Value,
@@ -202,7 +212,7 @@ pub(crate) async fn change(
     let call = |method: &'static str, payload| host.client.call(method, payload);
     let edit = match change {
         TaskChange::RunNow => {
-            call("scheduledTasks.runNow", json!({"id": id})).await?;
+            run_now(&host.client, task).await?;
             return Ok((Changed::Fields(Map::new()), None));
         }
         TaskChange::Delete => {

@@ -1,10 +1,37 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
+use serde_json::Value;
 use tokio::sync::watch;
 
-use super::client::Client;
+use super::client::{Client, with_id};
 use crate::thread_state::works_on;
+
+const NEEDS_INSTANCE: [&str; 9] = [
+    "checkpoint.rollback",
+    "message.dispatch",
+    "orchestration.launchThread",
+    "prepared-run.retry",
+    "provider.mcpSignIn.start",
+    "queued-message.promote-to-steer",
+    "queued-run.start",
+    "scheduledTasks.runNow",
+    "thread.model-selection.set",
+];
+
+pub(super) fn check_free(tag: &str, payload: &Value) -> Result<(), String> {
+    let named = [Some(tag), payload["type"].as_str()];
+    match named
+        .into_iter()
+        .flatten()
+        .find(|call| NEEDS_INSTANCE.contains(call))
+    {
+        Some(call) => Err(format!(
+            "{call} works on a provider instance, so it must hold that instance."
+        )),
+        None => Ok(()),
+    }
+}
 
 #[derive(Default)]
 pub(super) struct Instances(watch::Sender<BTreeMap<String, Instance>>);
@@ -25,13 +52,27 @@ impl Instances {
 }
 
 pub(crate) struct Using {
-    instances: Arc<Instances>,
+    client: Client,
     instance: String,
+}
+
+impl Using {
+    pub(crate) async fn call(&self, tag: &str, payload: Value) -> Result<Value, String> {
+        self.client.send(tag, payload).await
+    }
+
+    pub(crate) async fn command(&self, tag: &str, payload: Value) -> Result<(), String> {
+        self.call(tag, with_id(payload)).await.map(drop)
+    }
+
+    pub(crate) async fn dispatch(&self, command: Value) -> Result<(), String> {
+        self.command("orchestration.dispatchCommand", command).await
+    }
 }
 
 impl Drop for Using {
     fn drop(&mut self) {
-        self.instances.change(&self.instance, |instance| {
+        self.client.instances.change(&self.instance, |instance| {
             instance.calls -= 1;
             true
         });
@@ -61,7 +102,7 @@ impl Client {
         })
         .await?;
         Ok(Using {
-            instances: self.instances.clone(),
+            client: self.clone(),
             instance: instance.to_owned(),
         })
     }

@@ -150,6 +150,11 @@ impl Drop for Subscription {
     }
 }
 
+pub(super) fn with_id(mut command: Value) -> Value {
+    command["commandId"] = json!(super::fresh_id("cmd"));
+    command
+}
+
 impl Client {
     pub async fn connect(
         origin: &str,
@@ -236,6 +241,11 @@ impl Client {
     }
 
     pub async fn call(&self, tag: &str, payload: Value) -> Result<Value, String> {
+        super::instances::check_free(tag, &payload)?;
+        self.send(tag, payload).await
+    }
+
+    pub(super) async fn send(&self, tag: &str, payload: Value) -> Result<Value, String> {
         let _write = self.shell.writes(tag);
         let id = self.next_id();
         let (reply, answer) = oneshot::channel();
@@ -247,9 +257,8 @@ impl Client {
         answer.await.map_err(|_| LOST_CALL.to_owned())?
     }
 
-    pub async fn command(&self, tag: &str, mut payload: Value) -> Result<Value, String> {
-        payload["commandId"] = json!(super::fresh_id("cmd"));
-        self.call(tag, payload).await
+    pub async fn command(&self, tag: &str, payload: Value) -> Result<Value, String> {
+        self.call(tag, with_id(payload)).await
     }
 
     pub async fn stream(&self, tag: &str, payload: Value) -> Result<Subscription, String> {
