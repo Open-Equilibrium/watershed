@@ -823,6 +823,17 @@ impl<S: Store> Workspace<S> {
         let mut lost = held;
         lost.extend(self.connections_of(&left)?);
         lost.extend(self.stale_views(&came)?);
+        let read = connected.iter().filter_map(|connection| match connection {
+            Connection::Reader { page, .. } => Some(page),
+            _ => None,
+        });
+        let on = stepped.iter().filter_map(|document| match document {
+            Document::Page(page) => Some(page),
+            _ => None,
+        });
+        for page in read.chain(on) {
+            self.follow_anew(page);
+        }
         let kept: HashSet<&Connection> = connected.iter().collect();
         lost.retain(|connection| !kept.contains(connection));
         for (touched, _) in [
@@ -872,6 +883,7 @@ impl<S: Store> Workspace<S> {
     ) -> Result<TakenIn, Error> {
         loop {
             past.follow();
+            self.hold_all_as_stored(documents)?;
             match self.taken_back(actions, past, documents, parts)? {
                 Ok((touched, mut taken)) => {
                     if !self.written(&touched) {

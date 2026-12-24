@@ -185,3 +185,59 @@ fn an_open_page_hears_when_the_chart_changes_that_its_own_text_reads() {
     assert!(told.contains(&Changed::Block(open.clone(), text.clone())));
     assert_eq!(section_of(&mut s.c.w, &open, &text), "Spent 4");
 }
+
+#[test]
+fn a_formula_that_returns_reads_the_chart_of_an_unwritten_page_again() {
+    for whole_page in [false, true] {
+        let mut s = Spending::new();
+        let (block, _) = s.reads_the_chart();
+        assert_eq!(s.readers(), 1);
+        let views = s.c.w.views(&s.notes, 0, 20).unwrap();
+        let gone = match whole_page {
+            true => DeletePage {
+                page: s.notes.clone(),
+            },
+            false => RemoveView {
+                page: s.notes.clone(),
+                view: views.last().unwrap().id.clone(),
+            },
+        };
+        let done = apply(&mut s.c.w, gone).unwrap();
+        assert_eq!(s.readers(), 0);
+        s.c.w.revert(&owner(), &[done.action]).unwrap();
+        let read = s.c.w.calculation(&s.notes, &block).unwrap().unwrap();
+        assert_eq!(read.lines[0].value.to_string(), "2");
+        assert_eq!(s.readers(), 1, "{whole_page}");
+        let (table, row) = (s.c.table.clone(), s.c.row.clone());
+        let warned = s.c.w.row_dependents(&table, &row).unwrap();
+        assert!(matches!(&warned[..], [Dependent::Calculation(_)]));
+        assert!(!s.c.written());
+        s.c.open_again();
+        s.c.page();
+        assert_eq!(s.readers(), 1);
+    }
+}
+
+#[test]
+fn an_undo_stores_no_block_of_the_template_however_far_back_it_reads() {
+    for actions_since in [0, READ_AT_ONCE - 1] {
+        let mut c = Customers::new();
+        let (area, table, template) = (c.area.clone(), c.table.clone(), c.template.clone());
+        let other = table_in_area(&mut c.w, &area, "Other");
+        apply(&mut c.w, sets(&table, None)).unwrap();
+        let page = c.page();
+        let (block, _) = section(&mut c.w, &page, None, "Hello");
+        let world = apply(&mut c.w, splice(&page, &block, 1, 5, "World")).unwrap();
+        let back = c.w.revert(&owner(), &[world.action]).unwrap();
+        apply(&mut c.w, splice(&page, &block, 1, 5, "")).unwrap();
+        apply(&mut c.w, sets(&table, Some(&template))).unwrap();
+        for _ in 2..actions_since {
+            common::row(&mut c.w, &other);
+        }
+        c.open_again();
+        assert!(!c.written());
+        c.page();
+        c.w.revert(&owner(), &[back.action]).unwrap();
+        assert_eq!(c.texts(), ["World"], "{actions_since}");
+    }
+}
