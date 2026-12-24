@@ -2346,6 +2346,45 @@ impl Model {
         state
     }
 
+    fn taken_away(&self, before: usize, key: &Key) -> bool {
+        let of = |act: &'_ Act| act.delta.iter().position(|(on, ..)| on == key);
+        let gone = |held: &Option<Held>| held.as_ref().is_some_and(|held| held.gone);
+        let turned = |act: &Act| of(act).is_some_and(|at| gone(&act.delta[at].2));
+        let Some(at) = self.acts[..before].iter().rposition(turned) else {
+            return false;
+        };
+        let act = &self.acts[at];
+        if act.kind == Kind::Restore {
+            let to = self.version_of(act);
+            return !self.acts[to].state.contains_key(key) || self.taken_away(to + 1, key);
+        }
+        act.kind.reverted().iter().any(|on| {
+            let changed = of(&self.acts[*on]).map(|at| &self.acts[*on].delta[at].1);
+            changed
+                .is_some_and(|before| before.is_none() || gone(before) && self.taken_away(*on, key))
+        })
+    }
+
+    fn version_of(&self, restore: &Act) -> usize {
+        let named = |act: &Act| restore.operation.contains(act.id.as_str());
+        self.acts.iter().position(named).unwrap()
+    }
+
+    fn marks(&self, at: usize, documents: &BTreeSet<String>) -> bool {
+        let to = self.version_of(&self.acts[at]);
+        let then = &self.acts[to].state;
+        let now = &self.acts[at].state;
+        let touched = &self.acts[at].touched;
+        then.iter().any(|(key, held)| {
+            let document = self.known.document(key);
+            held.gone
+                && now.get(key).is_some_and(|held| held.gone)
+                && touched.contains(&document)
+                && documents.contains(&document)
+                && self.taken_away(to + 1, key) != self.taken_away(at, key)
+        })
+    }
+
     fn restore(&mut self) {
         let pages = self.any_pages();
         let Some(page) = self.dice.pick(&pages) else {
@@ -2539,6 +2578,10 @@ impl Model {
             Purge::Page(_) => Some(Key::Page(id.clone())),
             _ => None,
         };
+        let marked: BTreeSet<ActionId> = (self.acts.iter().enumerate())
+            .filter(|(at, act)| act.kind == Kind::Restore && self.marks(*at, &gone))
+            .map(|(_, act)| act.id.clone())
+            .collect();
         for act in self.acts.iter_mut().filter(|act| !act.stripped) {
             let touches = act.touched.iter().any(|document| gone.contains(document));
             let changes = act.documents.iter().any(|document| gone.contains(document));
@@ -2557,7 +2600,8 @@ impl Model {
                         .any(|(key, before, _)| key == page && before.is_none())
                 });
             let names = mutation || act.kind == Kind::Restore;
-            act.stripped = (touches && (changes || (names && mentions)))
+            act.stripped = (touches
+                && (changes || marked.contains(&act.id) || (names && mentions)))
                 || (mutation
                     && (created || on || anywhere.iter().any(|id| act.operation.contains(id))));
             act.touched.retain(|document| !gone.contains(document));
@@ -3166,7 +3210,7 @@ fn number(name: &str, usual: u64) -> u64 {
 fn nothing_living_is_lost_and_nothing_purged_comes_back() {
     let (first, seeds) = (
         number("PURGE_MODEL_FIRST", 1),
-        number("PURGE_MODEL_SEEDS", 4),
+        number("PURGE_MODEL_SEEDS", 10),
     );
     let steps = number("PURGE_MODEL_STEPS", 60);
     let mut counts: BTreeMap<&str, usize> = BTreeMap::new();
