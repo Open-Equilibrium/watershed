@@ -67,9 +67,10 @@ fn typing_ends_by_itself_after_a_rest() {
 #[test]
 fn a_call_ends_typing_first_and_the_typed_section_reads_beside_it() {
     let space = Space::new("typing-ends");
-    let table = space.table("Costs");
+    let (table, other) = (space.table("Costs"), space.table("Bills"));
+    let row = space.row(&table);
     let shared = Arc::downgrade(&space.inner);
-    let calls: [(&str, &dyn Fn()); 13] = [
+    let calls: [(&str, &dyn Fn()); 20] = [
         ("query", &|| drop(space.find(query!(Areas)))),
         ("history", &|| drop(space.entries(every_entry()))),
         ("pages", &|| {
@@ -101,6 +102,31 @@ fn a_call_ends_typing_first_and_the_typed_section_reads_beside_it() {
         }),
         ("close", &|| space.close(7)),
         ("tidy", &|| tidy(&shared, || true).unwrap()),
+        ("comments", &|| {
+            let asked = space.find(query!(Comments, page = &space.page));
+            assert!(asked.comments.is_some());
+        }),
+        ("mention", &|| {
+            let said = space.mention(space.page.clone(), "Seen".into(), None);
+            assert!(said.unwrap().comment.is_some());
+        }),
+        ("accept mention", &|| {
+            assert!(!space.accept_mention("none".into()).unwrap());
+        }),
+        ("known agents", &|| drop(space.known_agents().unwrap())),
+        ("move offer", &|| {
+            let rows = vec![row.clone()];
+            space
+                .move_offer(table.clone(), rows, other.clone())
+                .unwrap();
+        }),
+        ("stays behind", &|| {
+            assert!(space.stays_behind(table.clone()).unwrap().is_empty());
+        }),
+        ("workers", &|| {
+            let none = "0".repeat(32);
+            space.proposed_workers(none).unwrap_err();
+        }),
     ];
     let mut text = "Five days".to_owned();
     for (name, call) in calls {

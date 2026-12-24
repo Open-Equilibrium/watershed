@@ -3,8 +3,8 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use liquid_core::{
-    ActionId, Actor, AgentProfileId, Applied, BlockId, Error, Mutation, Origin, PageId, Request,
-    SectionEdit, Template, Workspace,
+    ActionId, Actor, AgentProfileId, Applied, BlockId, Created, Error, GroupUnit, Layout, Mutation,
+    Origin, PageId, Place, Request, RowId, RowQuery, SectionEdit, Template, Workspace,
 };
 use serde_json::json;
 
@@ -15,8 +15,10 @@ use crate::api::workspace::{BridgeResource, BridgeResourceKind};
 use crate::replica_store::{Fails, Replica};
 use crate::state::{Inner, locked};
 
-const TITLE: usize = 2;
-const WORKSPACE: usize = 2;
+const ROW: usize = 2;
+const TITLE: usize = 3;
+const TABLE: usize = 4;
+const WORKSPACE: usize = 3;
 
 struct Dice(u64);
 
@@ -44,14 +46,17 @@ struct Seen {
     undone: usize,
     redone: usize,
     elsewhere: usize,
+    moved: usize,
+    moved_held: usize,
 }
 
 struct Model {
     failing: Failing,
-    texts: [(PageId, BlockId); 2],
+    texts: [(PageId, BlockId); 3],
+    tables: [BlockId; 2],
     scribe: Actor,
-    now: [String; 3],
-    shown: [String; 2],
+    now: [String; 5],
+    shown: [String; 3],
     heard: Arc<Mutex<Vec<usize>>>,
     stored: Vec<Step>,
     draft: Option<(ActionId, Step)>,
@@ -85,11 +90,15 @@ impl Model {
             id(&failing.page, &failing.block),
             id(&failing.other, &made.block.unwrap()),
         ];
+        let (tables, row) = row_with_a_page(&failing);
+        let [first, second] = texts;
+        let texts = [first, second, row];
         let scribe = scribe(&failing.workspace);
         let mut model = Self {
             texts,
+            tables,
             scribe,
-            now: [String::new(), String::new(), "Lisbon".into()],
+            now: ["", "", "", "Lisbon", "0"].map(String::from),
             shown: Default::default(),
             heard: Arc::default(),
             stored: Vec::new(),
@@ -142,12 +151,30 @@ impl Model {
         self.workspace().watch(id, resource, deliver).unwrap();
     }
 
-    fn read(&self) -> [String; 2] {
+    fn read(&self) -> [String; 3] {
         let mut inner = locked(&self.workspace().inner);
-        [
-            read(&mut inner, &self.texts[0]),
-            read(&mut inner, &self.texts[1]),
-        ]
+        self.texts.each_ref().map(|text| read(&mut inner, text))
+    }
+
+    fn row(&self) -> (usize, RowId) {
+        let mut inner = locked(&self.workspace().inner);
+        let query = RowQuery {
+            sorts: Vec::new(),
+            filters: Vec::new(),
+            unit: GroupUnit::default(),
+            within: Vec::new(),
+            start: 0,
+            limit: 10,
+            search: None,
+            totals: Vec::new(),
+        };
+        let mut rows = self.tables.iter().enumerate().flat_map(|(at, table)| {
+            let rows = inner.workspace.rows(table, &query).unwrap().rows;
+            rows.into_iter().map(move |row| (at, row.id))
+        });
+        let row = rows.next().unwrap();
+        assert!(rows.next().is_none(), "one row in one Table");
+        row
     }
 
     fn held(&self) -> bool {
@@ -162,7 +189,7 @@ impl Model {
 
     fn joins(&self, step: &Step) -> bool {
         let last = self.stored.last().filter(|_| !self.sealed);
-        last.is_some_and(|last| last.on == step.on && step.on != TITLE)
+        last.is_some_and(|last| last.on == step.on && step.on < TITLE)
     }
 
     fn store(&mut self, step: Step) {
@@ -182,7 +209,7 @@ impl Model {
     }
 
     fn key(&mut self, dice: &mut Dice) -> Result<(), String> {
-        let on = usize::from(dice.below(4) == 0);
+        let on = [0, 0, 1, ROW][dice.below(4)];
         let end = self.now[on].chars().count();
         let at = if dice.below(4) == 0 {
             dice.below(end + 1)
@@ -264,6 +291,37 @@ impl Model {
             Err(error) => {
                 let may = fails == Fails::EveryWrite || (fails == Fails::NextWrite && !drafted);
                 assert!(may, "a rename is refused for a draft: {error:?}");
+                Err(told(error))
+            }
+        }
+    }
+
+    fn move_row(&mut self) -> Result<(), String> {
+        let (from, row) = self.row();
+        let to = 1 - from;
+        let moving = Mutation::MoveRows {
+            from: self.tables[from].clone(),
+            rows: vec![row],
+            to: self.tables[to].clone(),
+            fields: Vec::new(),
+            apart: false,
+        };
+        let (fails, drafted) = (self.fails(), self.draft.is_some());
+        let outcome = self.workspace().mutate(moving);
+        self.unread &= fails == Fails::Draft;
+        self.store_draft();
+        match outcome {
+            Ok(_) => {
+                self.seen.moved += 1;
+                let waits = self.draft.iter().any(|(_, step)| step.on == ROW);
+                self.seen.moved_held += usize::from(waits);
+                let before = std::mem::replace(&mut self.now[TABLE], to.to_string());
+                self.store(Step { on: TABLE, before });
+                Ok(())
+            }
+            Err(error) => {
+                let may = fails == Fails::EveryWrite || (fails == Fails::NextWrite && !drafted);
+                assert!(may, "a move is refused for a draft: {error:?}");
                 Err(told(error))
             }
         }
@@ -382,7 +440,7 @@ impl Model {
                 _ => Fails::Nothing,
             });
         }
-        let kind = dice.below(20);
+        let kind = dice.below(22);
         let (name, outcome) = match kind {
             0 => {
                 let ended = locked(&self.workspace().inner).finish_typing();
@@ -413,6 +471,7 @@ impl Model {
                 self.reopen();
                 ("reopen", Ok(()))
             }
+            20 | 21 => ("move", self.move_row()),
             _ => ("key", self.key(dice)),
         };
         self.store_draft();
@@ -446,6 +505,8 @@ impl Model {
             }
         }
         assert_eq!(self.shown, direct, "a follower was not told after {name}");
+        let table = self.row().0.to_string();
+        assert_eq!(table, self.now[TABLE], "the row's Table after {name}");
         let held = self.held();
         if held && !self.was_held {
             assert_eq!(told, 1, "how often a failure is told after {name}");
@@ -469,6 +530,42 @@ impl Model {
         self.compare("reopening", None);
         self.seen
     }
+}
+
+fn row_with_a_page(failing: &Failing) -> ([BlockId; 2], (PageId, BlockId)) {
+    let workspace = &failing.workspace;
+    let made = |mutation| workspace.mutate(mutation).unwrap().created.unwrap();
+    let block = |mutation| match made(mutation) {
+        Created::Block { block, .. } => block,
+        other => panic!("a Block, not {other:?}"),
+    };
+    let tables = ["Tickets", "Requests"].map(|name| {
+        block(Mutation::AddDatabaseBlock {
+            id: None,
+            page: PageId::parse(&failing.other).unwrap(),
+            after: None,
+            name: name.into(),
+            layout: Layout::Table,
+        })
+    });
+    let Created::Row(row) = made(Mutation::AddRow {
+        block: tables[0].clone(),
+        place: Place::Last,
+        cells: Vec::new(),
+    }) else {
+        panic!("a row")
+    };
+    let page = locked(&workspace.inner)
+        .workspace
+        .row_page(&tables[0], &row);
+    let page = page.unwrap();
+    let text = block(Mutation::AddSection {
+        id: None,
+        page: page.clone(),
+        after: None,
+        text: String::new(),
+    });
+    (tables, (page, text))
 }
 
 fn scribe(workspace: &LiquidWorkspace) -> Actor {
@@ -513,6 +610,8 @@ fn typing_between_calls_and_failures_reads_undoes_and_is_told_like_a_plain_text(
         all.undone += seen.undone;
         all.redone += seen.redone;
         all.elsewhere += seen.elsewhere;
+        all.moved += seen.moved;
+        all.moved_held += seen.moved_held;
     }
     let least = [
         all.held,
@@ -521,6 +620,8 @@ fn typing_between_calls_and_failures_reads_undoes_and_is_told_like_a_plain_text(
         all.undone,
         all.redone,
         all.elsewhere,
+        all.moved,
+        all.moved_held,
     ];
     assert!(least.iter().all(|times| *times > 0), "{least:?}");
 }
