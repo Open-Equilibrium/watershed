@@ -172,20 +172,6 @@ impl Host {
             .collect())
     }
 
-    pub(crate) async fn leaving(&self) -> Result<HashMap<String, String>, String> {
-        let snapshot = fresh_shell(&self.client).await?;
-        let threads = each(&snapshot["snapshot"]["threads"]);
-        let leaving: HashSet<&str> = threads
-            .filter(|thread| !thread["handoff"].is_null())
-            .filter_map(|thread| thread["id"].as_str())
-            .collect();
-        let listed = threads_of(&snapshot).into_iter();
-        Ok(listed
-            .filter(|listed| leaving.contains(listed.thread.id.as_str()))
-            .map(|listed| (listed.thread.id, listed.root))
-            .collect())
-    }
-
     pub(crate) async fn catalog(
         &self,
         cwd: &str,

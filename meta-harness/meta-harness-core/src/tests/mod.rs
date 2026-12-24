@@ -5,7 +5,6 @@ mod apply;
 mod arrival;
 mod attachments;
 mod capabilities;
-mod carry;
 mod check;
 mod client;
 mod command_output;

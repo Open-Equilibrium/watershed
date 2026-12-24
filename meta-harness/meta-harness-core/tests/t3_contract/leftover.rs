@@ -11,10 +11,11 @@ async fn with_a_working_agent(home: &Path, repo: &Path) -> (Service, String) {
     })
     .await;
     assert!(running::now(home).len() > 1, "T3 and its agent run");
-    let runtime = home.join("t3/userdata/server-runtime.json");
-    let runtime: serde_json::Value =
-        serde_json::from_slice(&std::fs::read(runtime).unwrap()).unwrap();
-    (service, runtime["pid"].to_string())
+    (service, t3_pid(home))
+}
+
+pub(super) fn t3_pid(home: &Path) -> String {
+    json_file(&home.join("t3/userdata/server-runtime.json"))["pid"].to_string()
 }
 
 fn signal(how: &str, pid: &str) {

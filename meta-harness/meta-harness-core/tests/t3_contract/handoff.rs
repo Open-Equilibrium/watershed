@@ -851,8 +851,8 @@ pub(super) fn store(dir: &Path, side: &str) -> rusqlite::Connection {
 fn move_failed(dir: &Path, name: &str) -> Option<String> {
     store(dir, "a")
         .query_row(
-            "SELECT handoff FROM agent_profile LEFT JOIN unfinished_move
-             ON unfinished_move.thread = agent_profile.thread AND NOT waits
+            "SELECT handoff FROM agent_profile LEFT JOIN thread_move
+             ON thread_move.thread = agent_profile.thread AND state = 'failed'
              WHERE name = ?1",
             [name],
             |row| row.get(0),
@@ -1275,7 +1275,7 @@ async fn only_skills(host: &remote::Host) {
     gives_all(host, skills).await;
 }
 
-async fn gives_all(host: &remote::Host, blocks: Blocks) {
+pub(super) async fn gives_all(host: &remote::Host, blocks: Blocks) {
     let follows = Follows {
         workspace: "w1".to_owned(),
         name: "w1".to_owned(),

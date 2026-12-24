@@ -1,9 +1,11 @@
 use super::handoff::{
     LARGE, answer_lost, depart, depart_by_t3, departed, departing_bot, destination_at, finished,
-    hiring_thread, moved_once, point_at, store, tried, unfinished, without_sets,
+    gives_all, hiring_thread, moved_once, point_at, store, tried, unfinished, without_sets,
 };
+use super::leftover::t3_pid;
 use super::*;
 use meta_harness_core::UnfinishedMove;
+use std::io::Write as _;
 
 const SETS: usize = 0;
 const EMPTY: usize = 1;
@@ -81,6 +83,46 @@ impl Place {
     async fn unfinished(&self) -> Vec<UnfinishedMove> {
         self.host.unfinished_moves().await.unwrap()
     }
+
+    async fn started_in_t3(&self) -> String {
+        self.started_in_t3_as("in-t3").await
+    }
+
+    async fn started_in_t3_as(&self, command: &str) -> String {
+        let shell = t3_call(&self.home, "orchestration.subscribeShell", json!({})).await;
+        let thread = format!("thread-{:0<24}", hex(command));
+        let asked = json!({"commandId": command, "threadId": thread, "title": "Go",
+            "projectId": shell["snapshot"]["projects"][0]["id"],
+            "modelSelection": {"instanceId": model().instance, "model": model().model},
+            "runtimeMode": "full-access", "interactionMode": "default",
+            "workspaceStrategy": {"type": "worktree", "baseRef": "main"},
+            "initialMessage": {"text": "Go", "attachments": []}});
+        t3_call(&self.home, "orchestration.launchThread", asked).await;
+        wait(&self.open(&thread).await, completed(1)).await;
+        thread
+    }
+
+    async fn delete(&self, thread: &str) {
+        let project = self.host.project(&self.repo).await.unwrap();
+        let threads = project.threads().await.unwrap();
+        let listed = threads.iter().find(|listed| listed.id == thread).unwrap();
+        project.delete(listed, false).await.unwrap();
+    }
+
+    async fn on(&self, thread: &str) -> Vec<String> {
+        let switched = overrides(&self.open(thread).await).await;
+        let settings = &t3_call(&self.home, "server.getConfig", json!({})).await["settings"];
+        let on = |(name, server): (&String, &serde_json::Value)| {
+            let on = switched.get(name).unwrap_or(&server["enabled"]);
+            (*on == true).then(|| name.clone())
+        };
+        let servers = settings["mcpServers"].as_object().into_iter().flatten();
+        servers.filter_map(on).collect()
+    }
+}
+
+fn hex(text: &str) -> String {
+    text.bytes().map(|byte| format!("{byte:02x}")).collect()
 }
 
 async fn three(dir: &Path) -> [Place; 3] {
@@ -281,6 +323,163 @@ async fn an_agent_removed_after_its_move_failed_leaves_no_unfinished_move() {
     assert_eq!(a.unfinished_moves().await.unwrap(), []);
 }
 
+fn end_t3_once_an_agent_arrives(home: &Path) -> tokio::task::JoinHandle<()> {
+    let store = rusqlite::Connection::open(home.join("meta-harness.sqlite")).unwrap();
+    let mut kill = Command::new("sh")
+        .args(["-c", "read now && kill -KILL $0", &t3_pid(home)])
+        .stdin(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    tokio::task::spawn_blocking(move || {
+        let arrived = || {
+            let agents = "SELECT count(*) FROM agent_profile";
+            store
+                .query_row(agents, [], |row| row.get::<_, i64>(0))
+                .unwrap()
+        };
+        while arrived() == 0 {
+            std::thread::yield_now();
+        }
+        kill.stdin.take().unwrap().write_all(b"\n").unwrap();
+        assert!(kill.wait().unwrap().success());
+    })
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_agent_that_arrived_is_not_refused_when_t3_ends_right_after() {
+    let dir = tempdir::Dir::new();
+    let (link, thread) = departing_bot(dir.path()).await;
+    let ends = end_t3_once_an_agent_arrives(&dir.path().join("b"));
+    depart(&link, &thread).await;
+    ends.await.unwrap();
+    let a = &link.a.1;
+    settle("the agent leaves its source", async || {
+        let left = a.unfinished_moves().await.unwrap();
+        assert!(left.iter().all(|left| left.trying), "{left:?}");
+        a.agents().await.unwrap().is_empty().then_some(())
+    })
+    .await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_thread_that_never_had_a_set_brings_that_along_or_is_told() {
+    let dir = tempdir::Dir::new();
+    let [sets, _, open] = &three(dir.path()).await;
+    let thread = sets.started_in_t3().await;
+    assert_eq!(sets.on(&thread).await, [""; 0]);
+    let there = moved_by_t3(sets, open, &thread).await;
+    let left = unfinished(&sets.host, &thread).await;
+    assert!(left.limited && left.arrived_as == there, "{left:?}");
+    apply_sets(&open.host, "w1", both_sets()).await;
+    sets.host.finish_move(&thread).await.unwrap();
+    finished(&sets.host).await;
+    on_set(&open.open(&there).await, ThreadSet::None, &[]).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_thread_that_left_a_host_without_sets_is_not_told_once_it_uses_them() {
+    let dir = tempdir::Dir::new();
+    let [_, empty, open] = &mut three(dir.path()).await;
+    let thread = open.started_in_t3().await;
+    empty.reach(open, NOWHERE);
+    moved_by_t3(open, empty, &thread).await;
+    let seen = "SELECT count(*) FROM thread_move WHERE thread = ?1";
+    let seen = || {
+        open.store()
+            .query_row(seen, [&thread], |row| row.get::<_, i64>(0))
+    };
+    settle("the host saw it leave", async || {
+        (seen().unwrap() == 1).then_some(())
+    })
+    .await;
+    apply_sets(&open.host, "w1", both_sets()).await;
+    open.reach(empty, NOWHERE);
+    open.restart().await;
+    let later = open.started_in_t3_as("later").await;
+    empty.told_where_t3_is(open);
+    moved_by_t3(open, empty, &later).await;
+    trying(&open.host, &later).await;
+    let left = open.unfinished().await;
+    assert!(left.iter().all(|left| left.thread == later), "{left:?}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn limits_still_arrive_once_the_departed_thread_is_deleted() {
+    let dir = tempdir::Dir::new();
+    let [sets, _, open] = &mut three(dir.path()).await;
+    let project = sets.host.project(&sets.repo).await.unwrap();
+    let thread = hiring_thread(&project).await.id().to_owned();
+    let there = moved_by_t3(sets, open, &thread).await;
+    let before = unfinished(&sets.host, &thread).await;
+    sets.delete(&thread).await;
+    sets.restart().await;
+    assert_eq!(unfinished(&sets.host, &thread).await, before);
+    apply_sets(&open.host, "w1", both_sets()).await;
+    sets.host.finish_move(&thread).await.unwrap();
+    finished(&sets.host).await;
+    let hiring = ThreadSet::Id("hiring".to_owned());
+    on_set(&open.open(&there).await, hiring, &["beta"]).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn limits_go_after_the_thread_when_its_agent_stays_once_the_departed_one_is_deleted() {
+    let dir = tempdir::Dir::new();
+    let [sets, empty, _] = &three(dir.path()).await;
+    let created = sets.host.agent_create(hiring_bot(&sets.repo)).await;
+    let thread = created.unwrap().thread;
+    wait(&sets.open(&thread).await, completed(1)).await;
+    empty.refuse_agents(true);
+    apply_sets(&empty.host, "w1", both_sets()).await;
+    let there = moved(sets, empty, &thread).await.unwrap();
+    unfinished(&sets.host, &thread).await;
+    sets.delete(&thread).await;
+    let hiring = || ThreadSet::Id("hiring".to_owned());
+    on_set(&empty.open(&there).await, hiring(), &["beta"]).await;
+    finished(&sets.host).await;
+    let next = settle("the agent goes on in a new thread", async || {
+        let agents = sets.host.agents().await.unwrap();
+        (agents[0].thread != thread).then(|| agents[0].thread.clone())
+    })
+    .await;
+    on_set(&sets.open(&next).await, hiring(), &["beta"]).await;
+    assert!(empty.host.agents().await.unwrap().is_empty());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn limits_hold_on_a_host_without_sets_that_gets_tools_later() {
+    let dir = tempdir::Dir::new();
+    let [sets, empty, _] = &three(dir.path()).await;
+    let project = sets.host.project(&sets.repo).await.unwrap();
+    let thread = hiring_thread(&project).await;
+    let there = moved(sets, empty, thread.id()).await.unwrap();
+    finished(&sets.host).await;
+    let own = empty.started_in_t3().await;
+    let text = "---\nname: draw\ndescription: Draws.\n---\n".to_owned();
+    let files = [("SKILL.md".to_owned(), text)];
+    let blocks = Blocks {
+        mcp_servers: alpha_and_beta().into(),
+        skills: [("draw".to_owned(), files.into())].into(),
+        ..Default::default()
+    };
+    gives_all(&empty.host, blocks).await;
+    let arrived = empty.open(&there).await;
+    let switched = async || arrived.record().await.unwrap()["thread"]["toolOverrides"].clone();
+    settle("the limits hold", async || {
+        let off = json!({"mcpServers": {"alpha": false, "beta": false}, "skills": {"draw": false}});
+        (switched().await == off).then_some(())
+    })
+    .await;
+    assert_eq!(empty.on(&there).await, [""; 0]);
+    assert_eq!(empty.on(&own).await, ["alpha", "beta"]);
+    tell(&arrived, "offered").await;
+    let offered = |s: &Snapshot| {
+        let mut texts = s.transcript.iter().map(|item| item.text.clone());
+        texts.find(|text| text.starts_with("offered: "))
+    };
+    let said = offered(&wait(&arrived, |s| offered(s).is_some()).await).unwrap();
+    assert_eq!(said, "offered: ");
+}
+
 struct Dice(u64);
 
 impl Dice {
@@ -296,63 +495,70 @@ impl Dice {
     }
 }
 
+#[derive(Debug, Clone, Copy)]
+enum Begun {
+    HiringBot,
+    HiringThread,
+    ThreadOfT3,
+    Bot,
+}
+
 struct Moves {
     places: [Place; 3],
     at: usize,
     thread: String,
+    copies: Vec<(usize, String)>,
+    deleted: Vec<String>,
     agent: bool,
-    limited: bool,
-    healed: bool,
+    apart: Option<usize>,
+    allowed: Option<&'static [&'static str]>,
+    tooled: bool,
 }
 
 impl Moves {
-    async fn begin(dir: &Path, agent: bool, limited: bool) -> Self {
+    async fn begin(dir: &Path, begun: Begun) -> Self {
         let places = three(dir).await;
-        let at = if limited { SETS } else { OPEN };
+        let at = if matches!(begun, Begun::Bot) {
+            OPEN
+        } else {
+            SETS
+        };
         let place = &places[at];
-        let thread = match (agent, limited) {
-            (true, _) => {
-                let bot = match limited {
-                    true => hiring_bot(&place.repo),
-                    false => news_bot(&place.repo),
+        let thread = match begun {
+            Begun::HiringBot | Begun::Bot => {
+                let bot = match at {
+                    SETS => hiring_bot(&place.repo),
+                    _ => news_bot(&place.repo),
                 };
                 let created = place.host.agent_create(bot).await.unwrap();
                 std::fs::write(created.memory.join("notes.md"), "x".repeat(LARGE)).unwrap();
                 created.thread
             }
-            (false, true) => {
+            Begun::HiringThread => {
                 let project = place.host.project(&place.repo).await.unwrap();
                 hiring_thread(&project).await.id().to_owned()
             }
-            (false, false) => {
-                let project = place.host.project(&place.repo).await.unwrap();
-                let begun = start("Go", worktree(), Permissions::FullAccess);
-                project.start(begun).await.unwrap().id().to_owned()
-            }
+            Begun::ThreadOfT3 => place.started_in_t3().await,
         };
         Self {
             places,
             at,
             thread,
-            agent,
-            limited,
-            healed: false,
+            copies: Vec::new(),
+            deleted: Vec::new(),
+            agent: matches!(begun, Begun::HiringBot | Begun::Bot),
+            apart: None,
+            allowed: match begun {
+                Begun::HiringBot | Begun::HiringThread => Some(&["beta"]),
+                Begun::ThreadOfT3 => Some(&[]),
+                Begun::Bot => None,
+            },
+            tooled: false,
         }
     }
 
-    async fn tools(&self) -> Vec<String> {
-        let place = &self.places[self.at];
-        match self.at {
-            OPEN if !self.healed => vec!["alpha".to_owned(), "beta".to_owned()],
-            EMPTY if !self.healed => Vec::new(),
-            _ => {
-                let on = overrides(&place.open(&self.thread).await).await;
-                let on = on.as_object().unwrap().iter();
-                on.filter(|(_, on)| **on == true)
-                    .map(|(name, _)| name.clone())
-                    .collect()
-            }
-        }
+    fn gives_all(&self, at: usize) -> bool {
+        at == OPEN || at == EMPTY && self.tooled
     }
 
     async fn wrong(&self) -> Option<String> {
@@ -372,7 +578,12 @@ impl Moves {
         let told: Vec<_> = left.iter().filter(|(_, one)| one.agent.is_some()).collect();
         let whole = match (&agents[..], &told[..]) {
             ([], []) => !self.agent,
-            ([(at, thread)], []) => self.agent && *at == self.at && *thread == self.thread,
+            ([(at, thread)], []) => {
+                let along = *at == self.at && *thread == self.thread;
+                let copy = self.copies.iter().any(|(_, copy)| copy == thread);
+                let goes_on = self.apart == Some(*at) && !copy && !self.deleted.contains(thread);
+                self.agent && (along || goes_on)
+            }
             ([(at, thread)], [(from, one)]) => {
                 self.agent && at == from && *thread == one.thread && *thread != self.thread
             }
@@ -381,8 +592,9 @@ impl Moves {
         if !whole {
             return Some(format!("the agent is not in one place: {seen}"));
         }
-        let tools = self.tools().await;
-        let more = self.limited && tools.iter().any(|name| name != "beta");
+        let tools = self.places[self.at].on(&self.thread).await;
+        let allowed = self.allowed.unwrap_or(&["alpha", "beta"]);
+        let more = tools.iter().any(|name| !allowed.contains(&name.as_str()));
         if more && !left.iter().any(|(_, one)| one.limited) {
             return Some(format!("{tools:?} is more than its limits: {seen}"));
         }
@@ -416,18 +628,20 @@ impl Moves {
     }
 
     fn goes(&mut self, to: usize, thread: String) {
-        (self.at, self.thread) = (to, thread);
+        let left = std::mem::replace(&mut self.thread, thread);
+        self.copies
+            .push((std::mem::replace(&mut self.at, to), left));
     }
 
     async fn step(&mut self, dice: &mut Dice) -> String {
         let (at, to) = (self.at, dice.other(self.at));
         let way = format!("{} to {}", NAMES[at], NAMES[to]);
-        match dice.roll(12) {
+        match dice.roll(17) {
             0..=2 => {
                 self.rests().await;
                 let went = moved(&self.places[at], &self.places[to], &self.thread).await;
                 assert!(
-                    (at, to) != (SETS, OPEN) || went.is_err(),
+                    at != SETS || !self.gives_all(to) || went.is_err(),
                     "limits do not hold there"
                 );
                 match went {
@@ -445,6 +659,13 @@ impl Moves {
                 format!("a move by T3 from {way}")
             }
             6 => self.lose_the_answer(to, dice).await,
+            12 => self.end_t3_after_the_adoption(to).await,
+            13 | 14 => self.delete_a_copy(dice).await,
+            15 => {
+                without_sets(&self.places[EMPTY].host).await;
+                self.tooled = true;
+                "empty gets tools".to_owned()
+            }
             7 => {
                 let refuse = dice.roll(2) == 0;
                 self.places[to].refuse_agents(refuse);
@@ -481,17 +702,53 @@ impl Moves {
         }
     }
 
+    async fn delete_a_copy(&mut self, dice: &mut Dice) -> String {
+        if self.copies.is_empty() {
+            return "no copy to delete".to_owned();
+        }
+        let (at, copy) = self.copies.remove(dice.roll(self.copies.len()));
+        let agents = self.places[at].host.agents().await.unwrap();
+        if agents.iter().any(|agent| agent.thread == copy) {
+            self.apart = Some(at);
+        }
+        self.places[at].delete(&copy).await;
+        self.deleted.push(copy);
+        format!("the copy on {} is deleted", NAMES[at])
+    }
+
+    async fn leaves_with_its_agent(&self, to: usize) -> bool {
+        let here = self.places[self.at].host.agents().await.unwrap();
+        let sent = here.iter().any(|agent| agent.thread == self.thread);
+        if sent && !self.gives_all(to) {
+            self.rests().await;
+            self.places[to].refuse_agents(false);
+            let (from, there) = (&self.places[self.at], &self.places[to]);
+            from.reach(there, &there.url);
+            return true;
+        }
+        false
+    }
+
+    async fn end_t3_after_the_adoption(&mut self, to: usize) -> String {
+        if !self.leaves_with_its_agent(to).await {
+            return "no adoption to end T3 after".to_owned();
+        }
+        let ends = end_t3_once_an_agent_arrives(&self.places[to].home);
+        let from = &self.places[self.at];
+        let thread = moved_by_t3(from, &self.places[to], &self.thread).await;
+        ends.await.unwrap();
+        self.goes(to, thread);
+        self.restart(to).await;
+        format!("T3 of {} ends right after the adoption", NAMES[to])
+    }
+
     async fn lose_the_answer(&mut self, to: usize, dice: &mut Dice) -> String {
         let at = self.at;
-        let here = self.places[at].host.agents().await.unwrap();
-        let sent = here.iter().any(|agent| agent.thread == self.thread);
-        if !sent || to == OPEN {
+        if !self.leaves_with_its_agent(to).await {
             return "no answer to lose".to_owned();
         }
-        self.rests().await;
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let lossy = format!("ws://{}", listener.local_addr().unwrap());
-        self.places[to].refuse_agents(false);
         let (from, there) = (&self.places[at], &self.places[to]);
         from.reach(there, &lossy);
         let lost = answer_lost(listener, there.url.clone(), &there.host, true);
@@ -514,14 +771,14 @@ impl Moves {
             self.places[from].refuse_agents(false);
             apply_sets(&self.places[from].host, "w1", both_sets()).await;
         }
-        self.healed = true;
         for at in 0..3 {
             self.restart(at).await;
         }
         settle("everything arrived", async || {
             let mut left = 0;
             for place in &self.places {
-                for one in place.unfinished().await {
+                let unfinished = place.unfinished().await.into_iter();
+                for one in unfinished.filter(|one| !self.deleted.contains(&one.arrived_as)) {
                     left += 1;
                     if !one.trying {
                         let _ = place.host.finish_move(&one.thread).await;
@@ -537,9 +794,14 @@ impl Moves {
 async fn any_moves(seed: u64, steps: usize) {
     let dir = tempdir::Dir::new();
     let mut dice = Dice(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1);
-    let (agent, limited) = [(true, true), (false, true), (true, false)][dice.roll(3)];
-    println!("seed {seed}: agent {agent}, limited {limited}");
-    let mut moves = Moves::begin(dir.path(), agent, limited).await;
+    let begun = [
+        Begun::HiringBot,
+        Begun::HiringThread,
+        Begun::ThreadOfT3,
+        Begun::Bot,
+    ][dice.roll(4)];
+    println!("seed {seed}: {begun:?}");
+    let mut moves = Moves::begin(dir.path(), begun).await;
     moves.holds("the start").await;
     for number in 1..=steps {
         let step = moves.step(&mut dice).await;
@@ -548,16 +810,6 @@ async fn any_moves(seed: u64, steps: usize) {
     }
     moves.heal().await;
     moves.holds("the repair").await;
-    let agents = moves.places[moves.at].host.agents().await.unwrap();
-    let there: Vec<_> = agents.iter().map(|agent| &agent.thread).collect();
-    assert_eq!(
-        there,
-        moves
-            .agent
-            .then_some(&moves.thread)
-            .into_iter()
-            .collect::<Vec<_>>()
-    );
 }
 
 fn from_env(name: &str, otherwise: u64) -> u64 {

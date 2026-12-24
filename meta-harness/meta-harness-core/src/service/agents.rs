@@ -29,6 +29,7 @@ pub(super) struct Watchers {
     listed: std::sync::Mutex<HashMap<String, Vec<Value>>>,
     unreachable: std::sync::Mutex<HashSet<String>>,
     pub(super) retrying: std::sync::Mutex<HashSet<String>>,
+    pub(super) left_behind: tokio::sync::Notify,
     pub(super) carrying: tokio::sync::watch::Sender<HashMap<String, bool>>,
     pub(super) serial: Arc<tokio::sync::Mutex<()>>,
 }
@@ -159,7 +160,7 @@ fn at_rest(shared: &Shared, agent: &str, thread: &str) -> Result<Option<Thread>,
     Ok(rests.then_some(followed))
 }
 
-fn bound(list: &Value, thread: &str) -> Vec<Value> {
+pub(super) fn bound(list: &Value, thread: &str) -> Vec<Value> {
     crate::thread::details::bound(list, thread)
         .map(agents::routine_copy)
         .collect()
@@ -908,8 +909,7 @@ async fn after_deletion(
         _ => &agent.thread,
     };
     advance(shared, &agent.id, &agent.thread, previous)?;
-    crate::unfinished_moves::forget(&shared.store.db(), &agent.thread)?;
-    thread_sets::forget(&shared.store.db(), &agent.thread)?;
+    super::carry::leave_behind(shared, &agent.thread)?;
     named(shared, &agent.id)
 }
 

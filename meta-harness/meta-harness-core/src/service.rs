@@ -264,7 +264,7 @@ impl Service {
         ));
         agents::start_all(&shared);
         carry::detach(&shared, shared.followed.clone().tidy());
-        carry::resume(&shared);
+        carry::detach(&shared, carry::keep_unfinished(shared.clone()));
         carry::detach(&shared, agents::keep_listed(shared.clone()));
         carry::detach(&shared, sets::keep(shared.clone()));
         carry::detach(&shared, freed::keep_told(shared.clone()));
@@ -861,7 +861,8 @@ impl Session {
             HostsCall::Carry { thread, carry } => {
                 let (root, handle) = self.arrived(&thread).await?;
                 adoption::adopt(shared, &root, &handle, *carry, self.caller.access()).await?;
-                to(carry::onward(shared, handle).await?)
+                carry::onward(shared, &thread);
+                to(())
             }
             HostsCall::CarryTools { thread, tools } => {
                 let (_, handle) = self.arrived(&thread).await?;
@@ -869,7 +870,8 @@ impl Session {
                     let _serial = shared.agents.serial.lock().await;
                     sets::arrive(shared, &handle, tools, false).await?;
                 }
-                to(carry::onward(shared, handle).await?)
+                carry::onward(shared, &thread);
+                to(())
             }
             HostsCall::Adopted { thread, handoff } => {
                 let (_, handle) = self.arrived(&thread).await?;
@@ -925,8 +927,8 @@ impl Session {
             HostCall::EnvironmentMachine => to(host.environment_machine().await?),
             HostCall::Editors => to(host.editors().await?),
             HostCall::EnvironmentId => to(host.environment_id().await?),
-            HostCall::UnfinishedMoves => to(carry::unfinished(&self.shared).await?),
-            HostCall::FinishMove(thread) => to(carry::finish(&self.shared, &thread).await?),
+            HostCall::UnfinishedMoves => to(carry::unfinished(&self.shared)?),
+            HostCall::FinishMove(thread) => to(carry::finish(&self.shared, &thread)?),
             HostCall::Projects => to(host.projects().await?),
             HostCall::GitProjects => to(host.git_projects().await?),
             HostCall::GitHubStatus => to(host.github_status().await?),
@@ -1106,6 +1108,7 @@ impl Session {
             ProjectCall::Delete { thread, worktree } => {
                 self.shared.settle_device_calls(&thread.id).await;
                 let _turn = self.shared.followed.turn(&thread.id).await;
+                carry::look(&self.shared).await?;
                 project.delete(&thread, worktree).await?;
                 self.shared.followed.forget(&thread.id);
                 to(sets::removed(&self.shared.store, &thread.id)?)
@@ -1145,17 +1148,10 @@ impl Session {
                 request,
             } => {
                 carry::may_move(&self.shared, &thread, &environment_id).await?;
-                let state = thread
-                    .handoff_start(&environment_id, project_id.as_deref(), request.as_deref())
-                    .await?;
-                carry::once_departed(
-                    self.shared.clone(),
-                    thread,
-                    state.clone(),
-                    false,
-                    carry::Tries::UntilArrived,
-                );
-                to(state)
+                let (project, request) = (project_id.as_deref(), request.as_deref());
+                to(thread
+                    .handoff_start(&environment_id, project, request)
+                    .await?)
             }
             ThreadCall::PreviewOpen(port) => {
                 self.previews.open(root, id, port)?;

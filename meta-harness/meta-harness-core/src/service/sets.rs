@@ -14,6 +14,7 @@ use crate::instruction_sources::{self, Found};
 use crate::store::Store;
 use crate::t3::{Client, Using};
 use crate::thread_sets::{self, Binding, MARK, Offered};
+use crate::unfinished_moves::{self, State};
 use crate::util::TIMEOUT;
 use crate::{
     CarriedTools, Ceilings, ChatItem, ItemDetail, ItemId, ItemKind, Project, SetChoice, Snapshot,
@@ -560,6 +561,7 @@ async fn instructions(shared: &Shared, thread: &Thread, id: &str) -> Result<Vec<
 
 pub(super) fn carried(shared: &Shared, thread: &str) -> Result<Option<CarriedTools>, String> {
     let (offered, bound) = shared.store.offered_after(thread)?;
+    let bound = bound.or_else(|| offered.sets.is_some().then(Binding::default));
     let follows = shared.store.follows()?;
     let given = thread_sets::only_given(&shared.store.db(), thread)?;
     Ok(bound.map(|bound| CarriedTools {
@@ -637,22 +639,22 @@ pub(super) async fn counted(shared: &Shared) -> Result<BTreeMap<String, u64>, St
 }
 
 pub(super) fn removed(store: &Store, thread: &str) -> Result<(), String> {
-    crate::unfinished_moves::forget_removed(&store.db(), thread)?;
-    instruction_sources::forget(&store.db(), thread)?;
-    thread_sets::drop_removed(&store.db(), thread)
+    let db = store.db();
+    instruction_sources::forget(&db, thread)?;
+    if unfinished_moves::unfinished(&db, thread)?.is_some() {
+        return Ok(());
+    }
+    unfinished_moves::forget(&db, thread)?;
+    thread_sets::drop_removed(&db, thread)
 }
 
 pub(super) fn limits_hold(shared: &Shared) -> Result<bool, String> {
     Ok(offered(shared)?.holds_limits())
 }
 
-pub(super) fn brings_limits(shared: &Shared, thread: &str) -> Result<bool, String> {
-    Ok(offered(shared)?.sets.is_some() || carried(shared, thread)?.is_some())
-}
-
 pub(super) fn forget(shared: &Shared, thread: &str) -> Result<(), String> {
     let db = shared.store.db();
-    crate::unfinished_moves::forget(&db, thread)?;
+    unfinished_moves::tell(&db, thread, State::Done, "")?;
     instruction_sources::forget(&db, thread)?;
     thread_sets::forget(&db, thread)
 }
