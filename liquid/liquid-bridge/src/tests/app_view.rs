@@ -8,6 +8,7 @@ use serde_json::{Value, json};
 
 use super::access::every_kind;
 use super::app::{app_on_new_page, test_app_runtime};
+use super::tidy::end_tidying;
 use super::workspace::{Folder, mutation, open};
 use crate::api::replica::LiquidWorkspace;
 use crate::api::role::{BridgeAllows, BridgeGrant, BridgeRoleSetup, BridgeTargetKind};
@@ -499,6 +500,7 @@ fn dropping_the_workspace_ends_its_view_before_the_drop_returns() {
     let seen = watch(&workspace, 10, &page, &app, None);
     wait_for(&workspace, 10, &seen, |tree| !shows_text(tree, "Loading"));
     let replica = Arc::clone(&workspace.inner);
+    end_tidying(&replica);
     drop(workspace);
     assert_eq!(
         Arc::weak_count(&replica),

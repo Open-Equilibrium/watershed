@@ -1,5 +1,5 @@
-use std::sync::Arc;
 use std::sync::mpsc::channel;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use liquid_core::{
@@ -10,8 +10,19 @@ use liquid_core::{
 use super::space::Space;
 use super::workspace::typed;
 use crate::replica_store::Replica;
-use crate::state::locked;
+use crate::state::{Inner, locked};
 use crate::tidy::{Pace, Stop, run, start_with, tidy};
+
+pub(super) fn end_tidying(inner: &Arc<Mutex<Inner>>) {
+    let held = Arc::weak_count(inner);
+    let waker = locked(inner).tidy.take();
+    drop(waker.expect("tidying runs"));
+    let begun = Instant::now();
+    while Arc::weak_count(inner) == held {
+        assert!(begun.elapsed().as_secs() < 10, "tidying goes on");
+        std::thread::sleep(Duration::from_millis(1));
+    }
+}
 
 #[test]
 fn typed_text_is_packed_step_by_step_and_a_stop_loses_nothing() {
