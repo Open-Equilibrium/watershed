@@ -108,7 +108,7 @@ fn accept_loop(
 ) {
     let clients = Arc::new(AtomicUsize::new(0));
     let stop = Arc::new(AtomicBool::new(false));
-    let mut serving: Vec<(UnixStream, JoinHandle<()>)> = Vec::new();
+    let mut serving: Vec<(Weak<UnixStream>, JoinHandle<()>)> = Vec::new();
     while runs_on(&stopped, || until_ready(&listener, &stopped)) {
         match listener.accept() {
             Ok((stream, _)) => {
@@ -124,16 +124,15 @@ fn accept_loop(
                     let _ = answer(&stream, &Err(busy));
                     continue;
                 }
-                let Ok(handle) = stream.try_clone() else {
-                    clients.fetch_sub(1, Ordering::SeqCst);
-                    continue;
-                };
+                let stream = Arc::new(stream);
+                let handle = Arc::downgrade(&stream);
                 let state = state.clone();
                 let clients = Arc::clone(&clients);
                 let folder = folder.clone();
                 let stop = Arc::clone(&stop);
                 let thread = std::thread::spawn(move || {
                     serve(&stream, &state, &folder, &stop);
+                    drop(stream);
                     clients.fetch_sub(1, Ordering::SeqCst);
                 });
                 serving.retain(|(_, thread)| !thread.is_finished());
@@ -145,7 +144,9 @@ fn accept_loop(
     }
     stop.store(true, Ordering::SeqCst);
     for (handle, thread) in serving {
-        let _ = handle.shutdown(std::net::Shutdown::Both);
+        if let Some(stream) = handle.upgrade() {
+            let _ = stream.shutdown(std::net::Shutdown::Both);
+        }
         let _ = thread.join();
     }
 }
@@ -247,6 +248,9 @@ fn call(
     }
     if request.command == "app render" {
         return workspace.render_for(&actor, &request.args, &mut reader, stop);
+    }
+    if request.command == "app draft write" && !request.args["size"].is_null() {
+        return workspace.write_asset_for(&actor, &request.args, &mut reader, stop);
     }
     if request.command == "chart read" {
         let read = workspace.drawn(|inner| {

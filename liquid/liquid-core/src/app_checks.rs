@@ -6,9 +6,10 @@ use automerge::transaction::Transactable;
 use liquid_channel::Failure;
 use serde_json::Value;
 
-use crate::app::{ENTRY, put_connections, put_files};
+use crate::app::{ENTRY, put_connections};
 use crate::app_check::AppCheck;
 use crate::app_copy::CopySource;
+use crate::app_files::{AppFiles, put_files};
 use crate::store::Store;
 use crate::workspace::Workspace;
 use crate::{BlockId, Document, Error, PageId};
@@ -175,7 +176,7 @@ impl<S: Store> Workspace<S> {
         page: &PageId,
         block: &BlockId,
         entry: &str,
-        files: &BTreeMap<String, String>,
+        files: &AppFiles,
         bindings: &BTreeMap<String, BlockId>,
     ) -> Result<Vec<(Document, Vec<u8>)>, Error> {
         let app = Document::App(block.clone());

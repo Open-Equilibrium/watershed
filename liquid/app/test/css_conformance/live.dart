@@ -21,9 +21,7 @@ final class LiveApps() {
   }) async {
     final item = Case('live', 'live\n$css\n---\n$view');
     final files = filesOf(item);
-    final loaded = await tester.runAsync(
-      () => _worker.ask({'op': 'load', 'entry': 'app.ts', 'files': files}),
-    );
+    final loaded = await tester.runAsync(() => _worker.load(files));
     expect(loaded!['status'], 'loaded', reason: '$loaded');
     final page = CasePage(tester, _worker, item, 600, dark: false, scale: 1);
     await page.open(files);

@@ -32,7 +32,7 @@ final class LabWorkspace._(final Process _server) extends RenderLink {
     super.heard(line);
     final said = jsonDecode(line) as Map<String, Object?>;
     final text = said['text']! as String;
-    if (said['kind'] != 'fonts') turns++;
+    if (said['kind'] != 'fonts' && said['kind'] != 'picture') turns++;
     if (text.startsWith('{"canvas":')) {
       final frame = jsonDecode(text) as Map<String, Object?>;
       if (frame['canvas'] case final int canvas) frames.add(canvas);

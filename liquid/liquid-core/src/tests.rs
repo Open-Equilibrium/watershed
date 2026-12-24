@@ -83,6 +83,7 @@ fn text_of<S: Store>(
 mod before;
 mod commands;
 mod damaged;
+mod denied_files;
 mod growing_markdown;
 mod history_entries;
 mod past;
