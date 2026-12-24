@@ -43,6 +43,7 @@ class AgentsState(final SessionState _state) {
   }
 
   final _listed = <String, _Listed>{};
+  final _hosted = <String?, List<HostAgent>>{};
 
   bool ownsThread(HostThread listed) =>
       _listed[listed.environment]?.threads.contains(listed.thread.id) ?? false;
@@ -69,28 +70,38 @@ class AgentsState(final SessionState _state) {
   Future<void> load() async {
     if (_state.main case final main?) return main.agents.load();
     final loading = ++_loads;
-    final found = <HostAgent>[];
-    final listed = <String, _Listed>{};
-    for (final address in _state.hostAddresses) {
-      final host = _state.hostOf(address);
-      if (host == null) continue;
-      final environment = _state.environmentOf(address)!;
-      try {
-        final agents = await host.agents();
-        listed[environment] = (
-          agents: agents,
-          threads: {for (final agent in agents) ...agent.threads},
-        );
-      } on Object catch (_) {}
-      final agents = (listed[environment] ?? _listed[environment])?.agents;
-      for (final agent in agents ?? const <BridgeAgent>[]) {
-        found.add(HostAgent(host: host, address: address, agent: agent));
-      }
-    }
-    if (loading != _loads) return;
-    _listed.addAll(listed);
-    list.value = found;
+    await Future.wait([
+      for (final address in _state.hostAddresses)
+        if (_state.hostOf(address) case final host?)
+          _read(address, host, loading),
+    ]);
+    if (loading == _loads) _show();
   }
+
+  Future<void> _read(String? address, HostBackend host, int loading) async {
+    final environment = _state.environmentOf(address)!;
+    List<BridgeAgent>? agents;
+    try {
+      agents = await host.agents();
+    } on Object catch (_) {}
+    if (loading != _loads) return;
+    if (agents != null) {
+      _listed[environment] = (
+        agents: agents,
+        threads: {for (final agent in agents) ...agent.threads},
+      );
+    }
+    _hosted[address] = [
+      for (final agent in agents ?? listedOn(environment) ?? const [])
+        HostAgent(host: host, address: address, agent: agent),
+    ];
+    _show();
+  }
+
+  void _show() => list.value = [
+    for (final address in _state.hostAddresses)
+      if (_state.hostOf(address) != null) ...?_hosted[address],
+  ];
 
   Future<void> show(HostAgent hosted, [String? thread]) => _state.openThread(
     thread ?? hosted.agent.thread,
@@ -164,7 +175,7 @@ class AgentsState(final SessionState _state) {
         }
       }
       _state.markStarted(draft);
-      unawaited(_state.loadStart());
+      unawaited(_state.loadThreadsOf(draft.startHostAddress));
       await load();
       if (identical(_state.thread, draft)) {
         await show(

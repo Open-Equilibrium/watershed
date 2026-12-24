@@ -182,38 +182,35 @@ extension SessionHosts on SessionState {
   Future<bool> loadThreads() async {
     if (main case final main?) return main.loadThreads();
     final listing = ++_listings;
-    for (final address in _agents.connected) {
-      unawaited(
-        _readGitProjects(
-          address,
-          _agents[address]!,
-        ).onError((_, _) => const []),
-      );
-    }
-    await Future.wait([
-      for (final address in _agents.connected) _readThreads(address),
-    ]);
-    if (listing == _listings) {
-      _showThreads();
-      unawaited(agents.load());
-    }
+    unawaited(agents.load());
+    await Future.wait(_agents.connected.map(loadThreadsOf));
     return listing == _listings;
+  }
+
+  Future<void> loadThreadsOf(String? address) async {
+    if (main case final main?) return main.loadThreadsOf(address);
+    if (_agents[address] case final host?) {
+      unawaited(_readGitProjects(address, host).onError((_, _) => const []));
+    }
+    await _rereadThreads(address);
   }
 
   Future<void> loadStart() async {
     unawaited(readSnoozePresets());
-    await loadThreads();
-    await _readStart();
+    await Future.wait([loadThreads(), _readStart()]);
   }
 
   Future<void> _readStart() async {
     final draft = thread;
+    final read = ++draft._startReads;
     if (draft.draft) unawaited(draft.tools.read());
     try {
       final view = draft.viewHost;
       if (view != null) {
         final listed = await view.providers();
         final starred = await view.favorites();
+        if (read < draft._startShown) return;
+        draft._startShown = read;
         draft.providers.value = listed;
         draft.favorites.value = starred;
         draft.model.value ??= startModel(listed);
@@ -467,6 +464,7 @@ extension SessionHosts on SessionState {
       }
     }
     _threadLists.remove(address);
+    _showThreads();
     _setProblem(address, null);
     unawaited(sidebar.forgetHost(address, hostAddresses));
     _gitProjects.remove(address);
