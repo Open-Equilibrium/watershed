@@ -264,7 +264,8 @@ impl BridgeMutation {
                 state: match self.on {
                     true => OutsideState::LetThrough,
                     false => OutsideState::Held,
-                }
+                },
+                left_out: each_given(&self.values, "value")?
             }
             CreateRole { setup: role()? }
             SetRole { role, setup: role()? }

@@ -321,10 +321,13 @@ fn a_suspicious_row_from_outside_is_held_until_a_person_lets_it_through() {
         .unwrap()
         .unwrap()
         .to_string();
+    let screened = d.space.work_on_next().unwrap();
     assert_eq!(
-        d.space.work_on_next().unwrap().kind,
-        BridgeModelTurnKind::Done
+        (screened.kind, screened.ran),
+        (BridgeModelTurnKind::Done, Vec::new())
     );
+    let nothing = d.space.work_on_next().unwrap();
+    assert_eq!(nothing.kind, BridgeModelTurnKind::Idle);
     let shown = d.row(&row);
     assert_eq!(
         (shown.outside, shown.cells.len()),
@@ -344,10 +347,9 @@ fn a_suspicious_row_from_outside_is_held_until_a_person_lets_it_through() {
         on = true
     ));
     d.confirm();
-    assert_eq!(
-        d.space.work_on_next().unwrap().kind,
-        BridgeModelTurnKind::Done
-    );
+    let sorted = d.space.work_on_next().unwrap();
+    assert_eq!(sorted.kind, BridgeModelTurnKind::Done);
+    assert_eq!(sorted.ran[0].notices, ["Sorted"]);
     assert_eq!(d.chosen(&row), Some(d.high.clone()));
     assert_eq!(d.space.held_rows(d.table.clone()), Ok(Vec::new()));
 }

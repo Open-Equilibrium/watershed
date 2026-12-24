@@ -582,12 +582,16 @@ impl Shop {
                     };
                     let mark = row.marks.get(field.as_str());
                     let mark = mark.filter(|mark| !mark.open());
+                    let filled = |mark: &AiMark| match &mark.state {
+                        MarkState::Filled(choice) => (mark.id.clone(), choice.cell()),
+                        open => panic!("{open:?} is an open mark"),
+                    };
                     let held = Held {
                         by: match noted(if several { choice } else { choices(&cell)[0] }) {
                             true => By::Other,
                             false => By::Person,
                         },
-                        mark: mark.map(|mark| (mark.id.clone(), cell.clone())),
+                        mark: mark.map(filled),
                         again: 0,
                         cell,
                     };
@@ -1443,6 +1447,7 @@ impl Shop {
             block: table,
             row: held.row.clone(),
             state,
+            left_out: held.left_out.into_iter().map(|out| out.field).collect(),
         };
         let judged = self.quietly(set);
         if !held.readable && !state.withheld() {

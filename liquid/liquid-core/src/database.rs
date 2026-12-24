@@ -1670,27 +1670,70 @@ pub(crate) fn remove_row(
     Ok(())
 }
 
+pub(crate) fn any_indexed(
+    doc: &AutoCommit,
+    block: &BlockId,
+    row: &RowId,
+    fields: &[Field],
+) -> Option<Indexed> {
+    let entry = any_entry(doc, block)?;
+    let shapes = any_shapes(doc, &entry, fields)?;
+    let rows = model::child(doc, &entry, ROWS)?;
+    let stored = model::entry_in(doc, &rows, row.as_str())?;
+    Some(Indexed::read(doc, &rows, &stored, &shapes, ""))
+}
+
+fn any_shapes(doc: &AutoCommit, entry: &ObjId, fields: &[Field]) -> Option<HashMap<String, Shape>> {
+    let known = model::child(doc, entry, FIELDS)?;
+    let shape = |field: &Field| {
+        let then = model::entry_in(doc, &known, field.id.as_str())
+            .and_then(|entry| read_field(doc, &known, entry));
+        Shape::of(&match then {
+            Some(then) => Field {
+                kind: field.kind,
+                several: field.several,
+                ..then
+            },
+            None => field.clone(),
+        })
+    };
+    let shapes = fields
+        .iter()
+        .map(|field| (field.id.to_string(), shape(field)));
+    Some(shapes.collect())
+}
+
 pub(crate) fn any_cell(
     doc: &AutoCommit,
     block: &BlockId,
     row: &RowId,
     field: &Field,
 ) -> Option<Cell> {
-    let blocks = model::child(doc, &automerge::ROOT, BLOCKS)?;
-    let rows = model::child(doc, &model::child(doc, &blocks, block.as_str())?, ROWS)?;
-    let fields = model::child(doc, &model::child(doc, &blocks, block.as_str())?, FIELDS)?;
-    let mut shape = Shape::of(field);
-    if let Some(then) = model::entry_in(doc, &fields, field.id.as_str())
-        .and_then(|entry| read_field(doc, &fields, entry))
-    {
-        shape = Shape::of(&Field {
-            kind: field.kind,
-            several: field.several,
-            ..then
-        });
-    }
-    let shapes = HashMap::from([(field.id.to_string(), shape)]);
+    let entry = any_entry(doc, block)?;
+    let shapes = any_shapes(doc, &entry, std::slice::from_ref(field))?;
+    let rows = model::child(doc, &entry, ROWS)?;
     cells(doc, &rows, row.as_str(), &shapes).remove(field.id.as_str())
+}
+
+pub(crate) fn any_value(
+    doc: &AutoCommit,
+    block: &BlockId,
+    field: &FieldId,
+    cell: &Cell,
+) -> (String, String) {
+    let entry = any_entry(doc, block).and_then(|entry| fields_entry(doc, &entry, field.as_str()));
+    let name = |entry: &ObjId| model::string(doc, entry, NAME);
+    let options = (entry.as_ref()).and_then(|entry| model::child(doc, entry, OPTIONS));
+    let option = |id: &str| name(&model::child(doc, options.as_ref()?, id)?);
+    let text = match cell {
+        Cell::Select(_) | Cell::Options(_) => {
+            let names: Vec<String> = values::ids(cell).into_iter().filter_map(option).collect();
+            values::join_names(names.iter().map(String::as_str))
+        }
+        Cell::Checkbox(checked) => if *checked { "yes" } else { "no" }.into(),
+        cell => cell.plain_text(),
+    };
+    (entry.as_ref().and_then(name).unwrap_or_default(), text)
 }
 
 pub(crate) fn numbered_row(
@@ -1869,6 +1912,15 @@ pub(crate) fn carry_cell(
         return set_worker(doc, index, block, row, field, worker);
     }
     set_cell(doc, index, block, row, field, value, (true, &[]))?;
+    keep_writer(doc, index, (block, row, field), (by_ai, mark))
+}
+
+pub(crate) fn keep_writer(
+    doc: &mut AutoCommit,
+    index: &mut Index,
+    (block, row, field): (&BlockId, &RowId, &FieldId),
+    (by_ai, mark): (&[String], Option<&AiMark>),
+) -> Result<(), Error> {
     let entry = self::row(doc, block, row)?;
     if let Some(&at) = index.positions.get(row) {
         let by_ai: Vec<&str> = by_ai.iter().map(String::as_str).collect();
@@ -2454,8 +2506,10 @@ fn outside_state(row: &model::Entry) -> Option<OutsideState> {
     let read = stored.and_then(|stored| serde_json::from_str::<Outside>(stored).ok());
     let held = row.get(HELD);
     match (held.is_some(), read.map(|outside| outside.state)) {
-        (true, Some(OutsideState::Unchecked)) if held.and_then(held_cells).is_some() => {
-            Some(OutsideState::Unchecked)
+        (true, Some(state @ (OutsideState::Unchecked | OutsideState::Unfit)))
+            if held.and_then(held_cells).is_some() =>
+        {
+            Some(state)
         }
         (true, _) => Some(OutsideState::Held),
         (false, Some(OutsideState::Passed)) => Some(OutsideState::Passed),
@@ -2544,16 +2598,25 @@ fn chosen_beside(
     if values.len() < 2 {
         return None;
     }
-    values.into_iter().rev().find_map(|(value, _)| {
-        let Value::Scalar(value) = value else {
-            return None;
-        };
-        let cell = match scalar_cell(shape.kind, &value.into_owned().into())? {
-            Cell::Select(option) => shape.cell(vec![option.to_string()]),
-            cell => cell,
-        };
-        (cell != Cell::Empty && cell != *filled).then_some(cell)
-    })
+    let values = values.into_iter().rev();
+    let mut others = values.filter_map(|(value, _)| match value {
+        Value::Scalar(value) => scalar_cell(shape.kind, &value.into_owned().into()),
+        Value::Object(_) => None,
+    });
+    let cell = match shape.kind {
+        FieldKind::Select => {
+            let options = others.filter(|cell| cell != filled);
+            let ids = options.flat_map(|cell| {
+                values::ids(&cell)
+                    .into_iter()
+                    .map(str::to_owned)
+                    .collect::<Vec<_>>()
+            });
+            shape.cell(ids.collect())
+        }
+        _ => others.find(|cell| cell != filled)?,
+    };
+    (cell != Cell::Empty).then_some(cell)
 }
 
 fn scalar_cell(kind: FieldKind, value: &ScalarValueRef<'_>) -> Option<Cell> {

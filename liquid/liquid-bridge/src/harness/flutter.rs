@@ -124,8 +124,13 @@ fn ask(port: i64, asked: &[u8]) -> Result<Value, String> {
     let mut asked: Map<String, Value> =
         serde_json::from_slice(asked).map_err(|error| error.to_string())?;
     if let Some(told) = asked.remove("model") {
+        let mut models = locked(&MODELS);
+        if !models.contains_key(&port) && locked(&OPENED).contains_key(&port) {
+            return Err("the Workspace opened without a model".into());
+        }
         let new = || FakeModel::new(ModelState::Missing);
-        let model = Arc::clone(locked(&MODELS).entry(port).or_insert_with(new));
+        let model = Arc::clone(models.entry(port).or_insert_with(new));
+        drop(models);
         tell(&model, &told)?;
         return Ok(Value::Null);
     }

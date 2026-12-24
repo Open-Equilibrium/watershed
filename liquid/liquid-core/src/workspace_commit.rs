@@ -149,6 +149,14 @@ impl<S: Store> Workspace<S> {
     }
 
     pub(crate) fn commit(&mut self, turn: Turn) -> Result<Applied, Error> {
+        self.commit_with(turn, |_| Ok(()))
+    }
+
+    pub(crate) fn commit_with(
+        &mut self,
+        turn: Turn,
+        settle: impl FnOnce(&mut Self) -> Result<(), Error>,
+    ) -> Result<Applied, Error> {
         let Turn {
             actor,
             origin,
@@ -173,13 +181,15 @@ impl<S: Store> Workspace<S> {
         }
         let by_person = matches!(actor, Actor::Person(_)) && approver.is_none();
         if matches!(mutation, Mutation::SetOutsideRow { .. }) && !by_person {
+            self.rollback();
             return Err(Error::NotAllowed);
         }
-        let released = self.releasing(&mutation)?;
+        let released = self.releasing(&mutation).inspect_err(|_| self.rollback())?;
         let arming = self.arming(&actor, approver.as_ref(), &mutation)?;
         let id = ActionId::new()?;
         let leaving = self.leaving(&mutation);
-        let mut written = match self.write(&mutation, by_person) {
+        let written = self.write(&mutation, by_person);
+        let mut written = match written.and_then(|written| settle(self).map(|()| written)) {
             Ok(written) => written,
             Err(error) => {
                 self.rollback();

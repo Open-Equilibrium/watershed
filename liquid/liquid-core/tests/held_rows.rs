@@ -155,9 +155,34 @@ impl Desk {
             .cells
     }
 
+    fn left_out(&mut self, row: &RowId) -> Vec<(FieldId, String, String)> {
+        let held = self.w.held_rows(&owner(), &self.table).unwrap();
+        let held = held.into_iter().find(|held| held.row == *row);
+        let left_out = held.into_iter().flat_map(|held| held.left_out);
+        left_out
+            .map(|out| (out.field, out.name, out.text))
+            .collect()
+    }
+
     fn put(&mut self, row: &RowId, state: OutsideState) -> Result<liquid_core::Applied, Error> {
-        let (block, row) = (self.table.clone(), row.clone());
-        apply(&mut self.w, SetOutsideRow { block, row, state })
+        let seen = self.left_out(row).into_iter().map(|(field, ..)| field);
+        let seen: Vec<_> = seen.collect();
+        self.put_having_seen(row, state, &seen)
+    }
+
+    fn put_having_seen(
+        &mut self,
+        row: &RowId,
+        state: OutsideState,
+        seen: &[FieldId],
+    ) -> Result<liquid_core::Applied, Error> {
+        let set = SetOutsideRow {
+            block: self.table.clone(),
+            row: row.clone(),
+            state,
+            left_out: seen.to_vec(),
+        };
+        apply(&mut self.w, set)
     }
 
     fn checked(&mut self, row: &RowId, no: u8) -> Option<liquid_core::Applied> {
@@ -235,16 +260,16 @@ fn no_way_of_reading_shows_the_text_of_a_row_that_was_not_let_through() {
             let listed = found.get("rows").or(found.get("pages"));
             assert_eq!(listed, Some(&json!([])), "{command}");
         }
+        let scoped = d.w.export_markdown_as(&Permission::Owner, &page, true);
+        let scoped = scoped.unwrap();
+        assert!(format!("{:?}", scoped.files).contains("Mine"));
         let seen = [
             format!("{:?}", d.w.rows(&d.table, &all()).unwrap()),
             format!("{:?}", d.w.rows(&copied, &all()).unwrap()),
             format!("{:?}", d.w.rows(&linker, &all()).unwrap()),
             format!("{entries:?}{changes:?}"),
             format!("{:?}", d.w.search("mail keys", Found::Row, 10).unwrap()),
-            format!(
-                "{:?}",
-                d.w.export_markdown_as(&Permission::Owner, &page, true)
-            ),
+            format!("{:?}", scoped.files),
         ];
         for text in seen {
             assert!(
@@ -280,6 +305,7 @@ fn only_a_person_or_a_clean_check_lets_a_row_through() {
                 block: d.table.clone(),
                 row: received.clone(),
                 state,
+                left_out: Vec::new(),
             },
         };
         assert_eq!(d.w.apply(request), Err(Error::NotAllowed));
@@ -337,8 +363,11 @@ fn a_clean_check_starts_the_automation_and_an_old_answer_does_nothing() {
         unsure: None,
     };
     d.checked(&received, 97).unwrap();
+    let ids = [d.w.starts().unwrap().remove(0).id];
+    d.w.confirm_starts(&ids, &[]).unwrap();
+    assert!(!d.w.send_start(&ids[0], "t1").unwrap());
     let starts = d.w.starts().unwrap();
-    assert_eq!(starts.len(), 1);
+    assert_eq!((starts.len(), starts[0].outside), (1, true));
     let late = d.w.checked(&d.table, &received, &ask, &[clean]);
     assert_eq!(late.unwrap(), None);
     assert_eq!(d.w.starts().unwrap(), starts);
@@ -449,6 +478,27 @@ fn a_row_the_model_cannot_check_waits_for_a_person_and_blocks_no_other() {
 }
 
 #[test]
+fn a_failure_of_an_outdated_check_does_not_count_against_the_changed_one() {
+    let mut d = Desk::new();
+    d.automation(vec![assign()], true);
+    let received = d.receive();
+    let unchecked = [(d.table.clone(), received.clone())];
+    for at in 0..=MAX_FAILURES {
+        let Work::Decide(task, _) = d.w.next_work(true).unwrap() else {
+            panic!("a question")
+        };
+        let rename = RenameField {
+            block: d.table.clone(),
+            field: d.name.clone(),
+            name: format!("Message {at}"),
+        };
+        apply(&mut d.w, rename).unwrap();
+        d.w.undecided(&task, "It stopped").unwrap();
+        assert_eq!(d.w.unchecked_rows().unwrap(), unchecked);
+    }
+}
+
+#[test]
 fn letting_a_row_through_reports_only_the_fields_it_really_writes() {
     let mut d = Desk::new();
     let setup = |field: &FieldId, message: &str, d: &Desk| {
@@ -474,6 +524,68 @@ fn letting_a_row_through_reports_only_the_fields_it_really_writes() {
     let applied = d.put(&received, OutsideState::LetThrough).unwrap();
     assert_eq!(applied.ran.len(), 1);
     assert_eq!(applied.ran[0].notices, ["Name"]);
+}
+
+#[test]
+fn a_value_that_no_longer_fits_is_left_out_only_after_a_person_saw_it() {
+    let removed = |d: &Desk| RemoveField {
+        block: d.table.clone(),
+        field: d.amount.clone(),
+    };
+    let converted = |d: &Desk| SetFieldKind {
+        block: d.table.clone(),
+        field: d.amount.clone(),
+        kind: Kind::Checkbox,
+        several: false,
+    };
+    let taken = |d: &Desk, row: &RowId| SetCell {
+        block: d.table.clone(),
+        row: row.clone(),
+        field: d.amount.clone(),
+        value: Number(3.0),
+    };
+    for how in 0..3 {
+        let mut d = Desk::new();
+        let received = d.receive();
+        assert_eq!(d.left_out(&received), []);
+        let change = match how {
+            0 => removed(&d),
+            1 => converted(&d),
+            _ => taken(&d, &received),
+        };
+        let changed = apply(&mut d.w, change).unwrap().action;
+        let amount = d.amount.clone();
+        let out = [(amount.clone(), "Amount".to_owned(), "8151.25".to_owned())];
+        assert_eq!(d.left_out(&received), out);
+        let refused = d.put_having_seen(&received, OutsideState::LetThrough, &[]);
+        let Err(Error::Refused(told)) = refused else {
+            panic!("a reason, not {refused:?}")
+        };
+        assert!(told.contains("“Amount”"), "{told}");
+        assert!(d.w.held_rows(&owner(), &d.table).unwrap().len() == 1);
+
+        d.checked(&received, 97).unwrap();
+        let held = d.w.held_rows(&owner(), &d.table).unwrap().remove(0);
+        assert_eq!(held.state, OutsideState::Unfit);
+        assert_eq!(held.cells.len(), 2);
+
+        d.w.revert(&owner(), &[changed]).unwrap();
+        let seen = [amount.clone()];
+        let refused = d.put_having_seen(&received, OutsideState::LetThrough, &seen);
+        assert!(matches!(refused, Err(Error::Refused(_))), "{refused:?}");
+        let change = match how {
+            0 => removed(&d),
+            1 => converted(&d),
+            _ => taken(&d, &received),
+        };
+        apply(&mut d.w, change).unwrap();
+        d.put_having_seen(&received, OutsideState::LetThrough, &seen)
+            .unwrap();
+        let shown = d.shown(&received);
+        assert!(shown.contains(&(d.name.clone(), Text(SECRET.into()))));
+        assert_eq!(shown.contains(&(amount, Number(3.0))), how == 2);
+        assert_eq!(shown.len(), 1 + usize::from(how == 2));
+    }
 }
 
 #[test]

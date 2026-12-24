@@ -105,9 +105,20 @@ pub struct BridgeHeldRow {
     pub row: String,
     pub at: i64,
     pub checked: bool,
+    #[frb(default = false)]
+    pub harmless: bool,
     #[frb(default = true)]
     pub readable: bool,
     pub cells: Vec<BridgeFieldCell>,
+    #[frb(default = "const []")]
+    pub left_out: Vec<BridgeMisfit>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeMisfit {
+    pub field: String,
+    pub name: String,
+    pub text: String,
 }
 
 pub(crate) fn built_in_model() -> Option<Arc<dyn LocalModel>> {

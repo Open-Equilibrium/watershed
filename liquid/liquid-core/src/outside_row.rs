@@ -8,6 +8,7 @@ use crate::fill_run::MAX_FAILURES;
 use crate::local_model::{Answer, Ask, Question};
 use crate::start::interrupted;
 use crate::store::Store;
+use crate::told_name::quoted;
 use crate::workspace::Written;
 use crate::workspace_commit::Turn;
 use crate::{
@@ -24,13 +25,14 @@ const HELD_FROM: u8 = 50;
 pub enum OutsideState {
     Unchecked,
     Held,
+    Unfit,
     Passed,
     LetThrough,
 }
 
 impl OutsideState {
     pub fn withheld(self) -> bool {
-        matches!(self, Self::Unchecked | Self::Held)
+        matches!(self, Self::Unchecked | Self::Held | Self::Unfit)
     }
 }
 
@@ -46,8 +48,18 @@ pub struct HeldRow {
     pub state: OutsideState,
     pub at: i64,
     pub cells: Vec<(FieldId, Cell)>,
+    pub left_out: Vec<Misfit>,
     pub readable: bool,
 }
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Misfit {
+    pub field: FieldId,
+    pub name: String,
+    pub text: String,
+}
+
+type Cells = Vec<(FieldId, Cell)>;
 
 pub(crate) fn names_each_once(cells: &[(FieldId, Cell)]) -> bool {
     let mut seen = HashSet::new();
@@ -154,7 +166,17 @@ impl<S: Store> Workspace<S> {
                 at: outside.map_or(0, |outside| outside.at),
                 readable: cells.is_some(),
                 cells: cells.unwrap_or_default(),
+                left_out: Vec::new(),
             });
+        }
+        for held in held.iter_mut().filter(|held| held.readable) {
+            let (_, left_out) = self.releasable(table, &held.row)?;
+            let doc = self.table_doc(table)?;
+            let shown = left_out.into_iter().map(|(field, value)| {
+                let (name, text) = database::any_value(doc, table, &field, &value);
+                Misfit { field, name, text }
+            });
+            held.left_out = shown.collect();
         }
         Ok(held)
     }
@@ -220,7 +242,8 @@ impl<S: Store> Workspace<S> {
         ask.check(answers)?;
         let harmless = answers[0].percents[1] > HELD_FROM;
         let state = match harmless {
-            true => OutsideState::Passed,
+            true if self.releasable(table, row)?.1.is_empty() => OutsideState::Passed,
+            true => OutsideState::Unfit,
             false => OutsideState::Held,
         };
         self.judge(table, row, state).map(Some)
@@ -259,6 +282,7 @@ impl<S: Store> Workspace<S> {
                 block: table.clone(),
                 row: row.clone(),
                 state,
+                left_out: Vec::new(),
             },
             prelude: Written::default(),
         })
@@ -275,33 +299,61 @@ impl<S: Store> Workspace<S> {
         &mut self,
         mutation: &Mutation,
     ) -> Result<Vec<(Trigger, RowId)>, Error> {
-        let Mutation::SetOutsideRow { block, row, state } = mutation else {
+        let Mutation::SetOutsideRow {
+            block, row, state, ..
+        } = mutation
+        else {
             return Ok(Vec::new());
         };
         if state.withheld() || !self.withheld(block, row)? {
             return Ok(Vec::new());
         }
-        let changed = self.releasable(block, row)?.into_iter();
+        let changed = self.releasable(block, row)?.0.into_iter();
         let changed = changed.map(|(field, _)| Trigger::FieldChanged(block.clone(), field));
         let fired = std::iter::once(Trigger::RowAdded(block.clone())).chain(changed);
         Ok(fired.map(|trigger| (trigger, row.clone())).collect())
     }
 
-    fn releasable(&mut self, table: &BlockId, row: &RowId) -> Result<Vec<(FieldId, Cell)>, Error> {
+    fn releasable(&mut self, table: &BlockId, row: &RowId) -> Result<(Cells, Cells), Error> {
         let held = database::held(self.table_doc(table)?, table, row)?;
         let mut cells = held.1.ok_or_else(unreadable)?;
         let (_, index) = self.table_index(table)?;
-        let own = index.cells(row).ok_or(Error::NotFound)?;
-        cells.retain(|(field, value)| *value != Cell::Empty && !own.contains_key(field.as_str()));
-        let mut found = Vec::new();
+        let own = index.cells(row).ok_or(Error::NotFound)?.clone();
+        cells.retain(|(field, value)| {
+            *value != Cell::Empty && own.get(field.as_str()) != Some(value)
+        });
+        let (mut found, mut left_out) = (Vec::new(), Vec::new());
         for (field, value) in cells {
-            match self.check_value(table, &field, &value) {
-                Ok(()) => found.push((field, value)),
+            let fits = match self.check_value(table, &field, &value) {
                 Err(error) if interrupted(&error) => return Err(error),
-                Err(_) => {}
+                checked => checked.is_ok() && !own.contains_key(field.as_str()),
+            };
+            match fits {
+                true => found.push((field, value)),
+                false => left_out.push((field, value)),
             }
         }
-        Ok(found)
+        Ok((found, left_out))
+    }
+
+    fn refuse_unseen(
+        &mut self,
+        table: &BlockId,
+        seen: &[FieldId],
+        left_out: &Cells,
+    ) -> Result<(), Error> {
+        let now = left_out.iter().map(|(field, _)| field);
+        let mut changed = now.clone().filter(|field| !seen.contains(field));
+        let fits = |field: &&FieldId| !now.clone().any(|known| known == *field);
+        let Some(field) = changed.next().or_else(|| seen.iter().find(fits)) else {
+            return Ok(());
+        };
+        let (name, _) = database::any_value(self.table_doc(table)?, table, field, &Cell::Empty);
+        Err(Error::Refused(format!(
+            "What becomes of {} changed since you looked at this row. Look at it again before \
+             you let it through.",
+            quoted(&name)
+        )))
     }
 
     pub(crate) fn write_outside(
@@ -309,6 +361,7 @@ impl<S: Store> Workspace<S> {
         table: &BlockId,
         row: &RowId,
         state: OutsideState,
+        seen: &[FieldId],
     ) -> Result<Written, Error> {
         if state == OutsideState::Unchecked || !self.withheld(table, row)? {
             return Err(Error::NotAllowed);
@@ -322,7 +375,8 @@ impl<S: Store> Workspace<S> {
             Changed::Table(table.clone()),
         );
         if !state.withheld() {
-            let cells = self.releasable(table, row)?;
+            let (cells, left_out) = self.releasable(table, row)?;
+            self.refuse_unseen(table, seen, &left_out)?;
             database::release(self.table_doc(table)?, table, row)?;
             for (field, value) in cells {
                 written.absorb(self.write_set_cell(table, row, &field, &value, false)?);

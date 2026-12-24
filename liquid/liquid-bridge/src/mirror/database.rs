@@ -23,7 +23,7 @@ same_kinds! {
     }
     BridgeGroupUnit = GroupUnit { Day, Week, Month }
     BridgeLayout = Layout { Table, Board, Calendar }
-    BridgeOutside = OutsideState { Unchecked, Held, Passed, LetThrough }
+    BridgeOutside = OutsideState { Unchecked, Held, Unfit, Passed, LetThrough }
 }
 
 mirrors! {

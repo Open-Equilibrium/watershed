@@ -247,7 +247,7 @@ pub use mutation::{
     Regroup, Request, TextStyle, ValueChange,
 };
 pub use numbering::IdOffer;
-pub use outside_row::{HeldRow, OutsideState};
+pub use outside_row::{HeldRow, Misfit, OutsideState};
 pub use private_text::{MAX_PRIVATE_TEXT, PrivateText, PrivateTextStore};
 pub use proposal::{FromTemplate, Proposal, Under};
 pub use repository_link::{GithubView, github_view};

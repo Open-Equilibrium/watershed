@@ -259,6 +259,7 @@ pub struct BridgeRow {
 pub enum BridgeOutside {
     Unchecked,
     Held,
+    Unfit,
     Passed,
     LetThrough,
 }
