@@ -3,12 +3,17 @@ use std::collections::HashSet;
 use automerge::{ActorId, AutoCommit};
 
 use crate::model;
-use crate::store::Store;
+use crate::store::{MAX_LOOSE_BYTES, Store};
+use crate::workspace::Loaded;
+use crate::workspace_commit::COMPACT_AFTER;
 use crate::{Document, Error, Workspace};
+
+pub const BIG_LOOSE_CHUNKS: usize = COMPACT_AFTER / 2;
 
 pub struct LooseDocument {
     document: Document,
     chunks: Vec<Vec<u8>>,
+    held: Option<AutoCommit>,
     device: ActorId,
 }
 
@@ -20,14 +25,19 @@ pub struct PackedDocument {
 
 impl LooseDocument {
     pub fn packed(self) -> Result<PackedDocument, Error> {
-        let mut doc = model::load(&self.chunks.concat(), &self.device)?;
-        let snapshot = doc.save();
-        let mut read = model::load(&snapshot, &self.device)?;
         let whole = |doc: &mut AutoCommit| -> HashSet<_> {
             let changes = doc.get_changes(&[]);
             changes.iter().map(|change| change.hash()).collect()
         };
-        if !doc.get_missing_deps(&[]).is_empty() || whole(&mut doc) != whole(&mut read) {
+        let (snapshot, complete, changes) = {
+            let mut doc = match self.held {
+                Some(held) => held,
+                None => model::load(&self.chunks.concat(), &self.device)?,
+            };
+            let complete = doc.get_missing_deps(&[]).is_empty();
+            (doc.save(), complete, whole(&mut doc))
+        };
+        if !complete || changes != whole(&mut model::load(&snapshot, &self.device)?) {
             return Err(Error::Document("the document does not pack whole".into()));
         }
         Ok(PackedDocument {
@@ -40,17 +50,35 @@ impl LooseDocument {
 
 impl<S: Store> Workspace<S> {
     pub fn loose_documents(&mut self) -> Result<Vec<Document>, Error> {
-        self.store.loose()
+        let mut loose = self.store.loose()?;
+        let documents = self.docs.keys();
+        let big = documents.filter(|document| self.big_and_loose(document).is_some());
+        loose.extend(big.cloned());
+        Ok(loose)
+    }
+
+    fn big_and_loose(&self, document: &Document) -> Option<&Loaded> {
+        let typed = self.typing.as_ref().map(|open| &open.page);
+        self.docs.get(document).filter(|loaded| {
+            loaded.chunks > BIG_LOOSE_CHUNKS
+                && loaded.bytes > MAX_LOOSE_BYTES
+                && loaded.rests()
+                && loaded.added.is_empty()
+                && !matches!(document, Document::Page(page) if Some(page) == typed)
+        })
     }
 
     pub fn loose_document(&mut self, document: &Document) -> Result<LooseDocument, Error> {
         let chunks = self.store.chunks(document)?;
-        if chunks.is_empty() {
+        let held = self.big_and_loose(document);
+        let bytes: usize = chunks.iter().map(Vec::len).sum();
+        if chunks.is_empty() || held.is_none() && bytes > MAX_LOOSE_BYTES {
             return Err(Error::NotFound);
         }
         Ok(LooseDocument {
             document: document.clone(),
             chunks,
+            held: held.map(|loaded| loaded.doc.clone()),
             device: self.device.clone(),
         })
     }
@@ -61,7 +89,7 @@ impl<S: Store> Workspace<S> {
             chunks,
             snapshot,
         } = packed;
-        let begun = |loaded: &crate::workspace::Loaded| loaded.chunks == 0;
+        let begun = |loaded: &Loaded| loaded.chunks == 0;
         let bytes = snapshot.len();
         if self.docs.get(&document).is_some_and(begun)
             || !self.store.replace(&document, &chunks, snapshot)?

@@ -26,7 +26,7 @@ pub(crate) struct Stamp {
     pub(crate) at: i64,
 }
 
-const COMPACT_AFTER: usize = 1_000;
+pub(crate) const COMPACT_AFTER: usize = 1_000;
 const COMPACT_CHANGE: usize = 10_000;
 pub const MAX_PAGE_BYTES: usize = 64 * 1024 * 1024;
 
