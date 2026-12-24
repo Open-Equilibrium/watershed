@@ -203,18 +203,20 @@ void main() {
         },
       ],
     };
+    final styles = [
+      {'display': 'block'},
+      {'display': 'block', 'width': 40, 'height': 40},
+      {'display': 'block', 'height': 3000},
+      moving,
+      {...moving, 'display': 'none'},
+      {'display': 'block', 'height': 100, 'overflow-y': 'auto'},
+    ];
     void show(int style) => kit.answer(
       el('html', 0, 0, [
         el('img', 1, 1, [file(style)], {'src': 'a.svg'}),
         el('div', 2, 2),
       ]),
-      [
-        {'display': 'block'},
-        {'display': 'block', 'width': 40, 'height': 40},
-        {'display': 'block', 'height': 3000},
-        moving,
-        {...moving, 'display': 'none'},
-      ],
+      styles,
     );
     Future<bool> awake() async {
       for (var turn = 0; turn < 4; turn++) {
@@ -233,8 +235,90 @@ void main() {
     expect(await awake(), isFalse);
     show(3);
     expect(await awake(), isTrue);
+    kit.answer(
+      el('html', 0, 0, [
+        el('div', 1, 5, [
+          el('div', 2, 2),
+          el('img', 3, 1, [file(3)], {'src': 'a.svg'}),
+        ]),
+      ]),
+      styles,
+    );
+    expect(await awake(), isFalse);
+    final list = kit.state.scene.root!.children.single;
+    final scrolls = tester
+        .widget<SceneView>(find.byType(SceneView))
+        .input
+        .scrolls;
+    scrolls.to(list, null, 3000, smooth: false);
+    expect(await awake(), isTrue);
     await tester.pumpWidget(page(still: true));
     expect(await awake(), isFalse);
+  });
+
+  testWidgets('an App that its surroundings move into view is drawn there', (
+    tester,
+  ) async {
+    final kit = CssKit(tester);
+    final above = ValueNotifier<double>(3000);
+    final screen = ValueNotifier<double>(600);
+    addTearDown(above.dispose);
+    addTearDown(screen.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: liquidTheme(.light),
+        home: RepaintBoundary(
+          key: const Key('page'),
+          child: Material(
+            color: Colors.white,
+            child: Align(
+              alignment: .topLeft,
+              child: ListenableBuilder(
+                listenable: Listenable.merge([above, screen]),
+                builder: (_, _) => AnimatedContainer(
+                  duration: const Duration(milliseconds: 100),
+                  height: screen.value,
+                  child: SingleChildScrollView(
+                    child: Column(
+                      children: [
+                        SizedBox(height: above.value),
+                        CssView(app: kit.app),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    kit.answer(
+      el('html', 0, 0, [for (var id = 1; id < 50; id++) el('div', id, 1)]),
+      [
+        {'display': 'block'},
+        {..._block, 'height': 100, 'background-color': '#336699ff'},
+      ],
+    );
+    await tester.pumpAndSettle();
+    Future<List<double>> seen() async => [
+      for (final y in [5, 290, 590]) (await kit.pixel(10, y)).b,
+    ];
+    expect(await seen(), [1, 1, 1]);
+    above.value = 0;
+    await tester.pumpAndSettle();
+    expect(await seen(), [0.6, 0.6, 0.6]);
+    screen.value = 300;
+    await tester.pumpAndSettle();
+    expect(kit.asked('style').last['around'], containsPair('height', 300));
+    above.value = 2600;
+    screen.value = 600;
+    await tester.pumpAndSettle();
+    expect(await seen(), [1, 1, 1]);
+    above.value = 300;
+    await tester.pumpAndSettle();
+    expect(await seen(), [1, 1, 0.6]);
   });
 
   testWidgets('a refused mouse press moves no focus', (tester) async {
