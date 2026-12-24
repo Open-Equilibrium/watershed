@@ -116,7 +116,7 @@ impl Customers {
         ]
     }
 
-    fn receive(&mut self, others: &mut [&mut Self]) {
+    pub(super) fn receive(&mut self, others: &mut [&mut Self]) {
         for document in self.documents() {
             let mut store = self.w.replace_store(MemoryStore::default());
             let mut known = store.chunks(&document).unwrap();

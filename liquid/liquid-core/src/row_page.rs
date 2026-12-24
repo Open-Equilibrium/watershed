@@ -186,7 +186,7 @@ impl<S: Store> Workspace<S> {
         };
         let shows = match written {
             true => None,
-            false => self.template_on(page)?,
+            false => self.shown_template(page)?,
         };
         Ok(Some(RowPlace {
             page: page.clone(),

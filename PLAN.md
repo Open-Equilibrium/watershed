@@ -107,6 +107,7 @@ After M3b add agent annotations and image versions as Media Blocks without chang
 
 - Implement [resumable sync](docs/concept/V-Spec_Liquid.html#sync), human Roles and server retention and legal holds for purge. Show both concurrent field values after mockup approval. Decide how to keep concurrently applied App versions intact before sync.
 - Decide before sync how both objects stay when two devices make the same ID, which leaves one: a capability set with its Area's ID, sets and Code documents with given IDs, one new file path in an App, an agent's Role or grant entry.
+- When a device takes in changes, mark each row's Page again by the Blocks it holds, with its search entries and Table Views: one device may take its own first write back while another writes on the Page.
 - Before sync, keep the text after the caret single when two devices paste code into the middle of the same Section at once; each paste moves that text to a new Block.
 - Enforce read limits across concurrent additions (500 fields/options or paged/async reads, drawing element and point caps per page and overall). Recalculate affected Section values on Table/Page merges through the shared mutation and History path.
 - Settle the format of an Action's record before the first sync, as every device then keeps and sends it: one typed character takes 597 bytes and one Cell 616, of which 125 repeat the document and change already named (`heads` beside `changes`); an import of 5,000 Pages takes 1.37 MB, 0.58 MB of it that repeat.

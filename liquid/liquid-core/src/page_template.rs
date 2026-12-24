@@ -336,6 +336,15 @@ impl<S: Store> Workspace<S> {
         }
     }
 
+    pub(crate) fn shown_template(&mut self, page: &PageId) -> Result<Option<PageId>, Error> {
+        if self.template_on(page)?.is_none() {
+            return Ok(None);
+        }
+        self.page_doc(page)?;
+        let loaded = self.docs.get(&Document::Page(page.clone()));
+        Ok(loaded.and_then(|loaded| loaded.follows.shows.clone()))
+    }
+
     fn is_shown_template(&mut self, template: &PageId) -> Result<bool, Error> {
         if !self.page_lives(template)? || self.template_of(template)?.as_ref() != Some(template) {
             return Ok(false);

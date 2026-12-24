@@ -545,3 +545,24 @@ fn a_page_written_on_after_a_move_stays_listed_when_the_move_is_undone() {
         }
     }
 }
+
+#[test]
+fn a_page_one_device_wrote_and_another_took_back_no_longer_shows_the_template() {
+    let mut c = Customers::new();
+    let [mut one, mut other] = c.on_devices();
+    let table = other.table.clone();
+    apply(&mut other.w, sets(&table, None)).unwrap();
+    let taken_back = other.write("Never mind").action;
+    one.write("Called on Monday");
+    let texts = one.texts();
+    other.w.revert(&owner(), &[taken_back]).unwrap();
+    let template = other.template.clone();
+    apply(&mut other.w, sets(&table, Some(&template))).unwrap();
+    one.receive(&mut [&mut other]);
+    other.receive(&mut [&mut one]);
+    for device in [&mut one, &mut other] {
+        let page = device.page();
+        assert_eq!(device.texts(), texts);
+        assert_eq!(device.w.row_place(&page).unwrap().unwrap().shows, None);
+    }
+}
