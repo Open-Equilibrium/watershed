@@ -6,9 +6,7 @@ use crate::chart_past::{DrawnAt, OverTime, Part, Reader, Turn};
 use crate::chart_sum::Found;
 use crate::past::Entry;
 use crate::store::Store;
-use crate::{
-    BlockId, Cell, Error, FieldId, FieldKind, LinkedRow, Permission, RowId, Workspace, database,
-};
+use crate::{BlockId, Cell, Error, FieldId, FieldKind, LinkedRow, RowId, Workspace, database};
 
 const TOLD: usize = 3;
 
