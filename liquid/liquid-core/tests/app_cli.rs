@@ -351,13 +351,21 @@ export default () => {
         .unwrap();
     assert!(typed["ui"].as_str().unwrap().contains("Grace"), "{typed}");
 
-    session.write("look.css", ".page { color: red }\n@media (prefers-color-scheme: dark) { .page { color: var(--none) } }").unwrap();
-    let check = session.run("app check", json!({})).unwrap();
-    let error = check["errors"][0].as_str().unwrap();
-    assert!(
-        error.contains("look.css:2:") && error.contains("--none is not defined"),
-        "{error}"
-    );
+    for (kind, dark, told) in [
+        ("errors", "shape-outside: circle()", "is not supported"),
+        ("notes", "color: var(--none)", "--none is not defined"),
+    ] {
+        let css = format!(
+            ".page {{ color: red }}\n@media (prefers-color-scheme: dark) {{ .page {{ {dark} }} }}"
+        );
+        session.write("look.css", &css).unwrap();
+        let check = session.run("app check", json!({})).unwrap();
+        let said = check[kind][0].as_str().unwrap_or_default();
+        assert!(
+            said.contains("look.css:2:") && said.contains(told),
+            "{check}"
+        );
+    }
 }
 
 #[test]
