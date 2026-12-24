@@ -506,7 +506,7 @@
 </div></div><div className="t b">b</div></div>
 
 === timeline-of-what-is-in-view-later scroll=.s,170 paint=4
-.page { width: 300px; } .s { height: 100px; width: 200px; overflow: auto; } .in { height: 400px; } .t { height: 30px; margin-bottom: 10px; width: 100px; background: gold; animation: grow linear both; animation-timeline: view(y); } @keyframes grow { from { width: 20px; transform: translateY(20px); } to { width: 180px; } } .b { animation-range: entry-crossing 10px exit-crossing 50%; } .c { animation-range: 20% 80%; } .d { animation-range: contain 10% exit; } .e { height: 130px; animation-range: entry 50%; } @keyframes sink { to { height: 60px; } } .x { animation-name: sink; animation-timeline: view(inline); }
+.page { width: 300px; } .s { height: 100px; width: 200px; overflow: auto; } .in { height: 400px; } .t { height: 30px; margin-bottom: 10px; width: 100px; background: gold; animation: grow linear both; animation-timeline: view(y); } @keyframes grow { from { width: 20px; transform: translateY(20px); } to { width: 180px; } } .b { animation-range: entry-crossing 10px exit-crossing 50%; } .c { animation-range-start: 20%; animation-range-end: 80%; } .d { animation-range: contain 10% exit; } .e { height: 130px; animation-range: entry 50%; } @keyframes sink { to { height: 60px; } } .x { animation-name: sink; animation-timeline: view(inline); }
 ---
 <div className="page"><div className="s"><div className="in">
 <div className="t">a</div><div className="t b">b</div><div className="t c">c</div><div className="t d">d</div><div className="t e">e</div><div className="t x">x</div>
