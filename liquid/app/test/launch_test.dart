@@ -13,6 +13,7 @@ import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/settings_file.dart';
 
 import 'fake_backend.dart';
+import 'focus_kit.dart';
 
 const studio = 'ws://studio.local:3774';
 
@@ -198,6 +199,29 @@ void main() {
         expect(launch.state.answers(studio), isTrue);
       },
     );
+
+    test("This Mac's own service is found again as soon as it says it runs, "
+        'however long it was gone', () async {
+      final home = Directory.systemTemp.createTempSync('liquid-service-');
+      addTearDown(() => home.deleteSync(recursive: true));
+      final host = FakeAgentHost();
+      var runs = false;
+      final (:launch, :links) = windowFor(
+        {'META_HARNESS_HOME': home.path},
+        open: (_) async => runs ? host : throw 'no answer',
+        random: FixedRandom(1),
+      );
+      for (var tries = 0; tries < 10; tries++) {
+        await links.connect(null);
+      }
+      expect(launch.state.answers(null), isFalse);
+
+      runs = true;
+      File('${home.path}/connection.json.new')
+        ..writeAsStringSync('{}')
+        ..renameSync('${home.path}/connection.json');
+      await answerOutside('the service', () => launch.state.answers(null));
+    });
 
     testWidgets(
       'a changed network probes the connected remote hosts and connects the lost ones at once',
