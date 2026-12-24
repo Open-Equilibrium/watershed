@@ -30,6 +30,16 @@ pub(crate) enum Spot<'a> {
     },
 }
 
+fn free(name: &str, taken: &[String]) -> String {
+    let mut free = name.to_owned();
+    let mut next = 2;
+    while !name.is_empty() && taken.contains(&free) {
+        free = format!("{name} {next}");
+        next += 1;
+    }
+    free
+}
+
 impl<S: Store> Workspace<S> {
     pub(crate) fn write_definition(
         &mut self,
@@ -76,18 +86,27 @@ impl<S: Store> Workspace<S> {
             }
         };
         self.all_stay_in_template(&parts.outside, owner.as_ref())?;
-        for part in pages {
-            if let Spot::InPlace { .. } = spot {
+        for mut part in pages {
+            if matches!(spot, Spot::InPlace { .. }) && self.page_lives(&part.id)? {
                 written.absorb(self.replace_views(part, &mut placed)?);
                 continue;
             }
-            let (id, parent) = (part.id.clone(), part.parent.clone());
-            written.absorb(self.hold_page(&area, parent.as_ref(), None, part, false)?);
+            let template = part.template;
+            let mut parent = part.parent.clone();
+            if template && parent.is_none() {
+                parent.clone_from(&owner);
+                if owner.is_none() {
+                    part.title = self.free_template_title(&part.title)?;
+                }
+            }
+            let id = part.id.clone();
+            written.absorb(self.hold_page(&area, parent.as_ref(), None, part, template)?);
             placed.push((id.clone(), self.views(&id, 0, usize::MAX)?));
         }
         let mut tables = Vec::new();
         let mut filled = Vec::new();
         for mut part in parts.tables {
+            let owner = part.template.clone().or_else(|| owner.clone());
             if owner.is_none() && part.app.is_none() {
                 part.name = self.free_name(&part.name)?;
             }
@@ -104,7 +123,6 @@ impl<S: Store> Workspace<S> {
         let came_with = placed.first().filter(|_| owner.is_none());
         self.write_automations(
             parts.automations,
-            &parts.area,
             &area,
             came_with.map(|(page, _)| page),
             &mut written,
@@ -174,14 +192,13 @@ impl<S: Store> Workspace<S> {
     }
 
     fn free_name(&mut self, name: &str) -> Result<String, Error> {
-        let taken: Vec<String> = self.tables()?.into_iter().map(|table| table.name).collect();
-        let mut free = name.to_owned();
-        let mut next = 2;
-        while !name.is_empty() && taken.contains(&free) {
-            free = format!("{name} {next}");
-            next += 1;
-        }
-        Ok(free)
+        let taken = self.tables()?.into_iter().map(|table| table.name);
+        Ok(free(name, &taken.collect::<Vec<_>>()))
+    }
+
+    fn free_template_title(&mut self, title: &str) -> Result<String, Error> {
+        let taken = self.templates()?.into_iter().map(|entry| entry.title);
+        Ok(free(title, &taken.collect::<Vec<_>>()))
     }
 
     fn hold_page(
