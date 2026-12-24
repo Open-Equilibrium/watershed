@@ -2,7 +2,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use meta_harness_core::{default_home, settle, t3_version};
-use meta_harness_launcher::{Installation, bundle_info, is_program, real_place};
+use meta_harness_launcher::{Installation, bundle_info, is_program, real_place, this_program};
 
 use crate::USAGE;
 use crate::login;
@@ -54,10 +54,11 @@ pub(crate) fn may_serve() -> Result<(), String> {
         .map_or(Ok(()), |installation| installation.may_serve(&program))
 }
 
-fn this_program() -> Result<PathBuf, String> {
-    std::env::current_exe()
-        .and_then(|p| p.canonicalize())
-        .map_err(|e| format!("Could not find this program: {e}"))
+pub(crate) fn lasting_liq(program: &Path) -> PathBuf {
+    Installation::of_version(program).map_or_else(
+        |_| program.with_file_name(format!("liq{}", std::env::consts::EXE_SUFFIX)),
+        |installation| installation.beside_launcher("liq"),
+    )
 }
 
 fn installation() -> Result<Installation, String> {
@@ -365,6 +366,10 @@ mod tests {
             let installed = installation.program(&current, name).unwrap();
             assert_eq!(read(installed), format!("{name} 1.0.0"));
         }
+        let serving = installation.program(&current, "meta").unwrap();
+        assert_eq!(lasting_liq(&serving), program(&prefix, "liq"));
+        let built = lasting_liq(&root.join("debug").join("meta"));
+        assert_eq!(built.parent(), Some(&*root.join("debug")));
         let held = installation.hold().unwrap();
         assert!(install("1.1.0").unwrap_err().contains("Another"));
         drop(held);

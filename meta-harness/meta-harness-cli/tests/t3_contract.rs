@@ -477,19 +477,31 @@ async fn an_agent_cannot_use_the_commands_that_act_for_a_person() {
     }
     service.stop().await;
 
-    let serving = std::process::Command::new(env!("CARGO_BIN_EXE_meta"))
+    let prefix = dir.path().canonicalize().unwrap().join("prefix");
+    let version = prefix.join("versions/1.0.0_1/bin");
+    for folder in [&version, &prefix.join("bin")] {
+        std::fs::create_dir_all(folder).unwrap();
+        std::fs::write(folder.join("liq"), "").unwrap();
+    }
+    let state = r#"{"current":"1.0.0_1"}"#;
+    std::fs::write(prefix.join("versions/state.json"), state).unwrap();
+    std::fs::copy(env!("CARGO_BIN_EXE_meta"), version.join("meta")).unwrap();
+    let serving = std::process::Command::new(version.join("meta"))
         .arg("serve")
         .env("META_HARNESS_HOME", &home)
         .spawn();
     let _serving = Serving(serving.unwrap());
     let ready = async {
-        while remote::Host::connect(&home, "contract").await.is_err() {
-            tokio::time::sleep(Duration::from_millis(100)).await;
+        loop {
+            match remote::Host::connect(&home, "contract").await {
+                Ok(host) => return host,
+                Err(_) => tokio::time::sleep(Duration::from_millis(100)).await,
+            }
         }
     };
-    tokio::time::timeout(Duration::from_secs(60), ready)
-        .await
-        .unwrap();
+    let host = tokio::time::timeout(Duration::from_secs(60), ready).await;
+    let told = host.unwrap().status().await.unwrap().liq;
+    assert_eq!(told.map(PathBuf::from), Some(prefix.join("bin/liq")));
     for args in [&["schedule", "list"][..], &approve, &set_env] {
         let (code, told) = meta(args, None);
         assert_eq!(code, Some(0), "{args:?}: {told}");

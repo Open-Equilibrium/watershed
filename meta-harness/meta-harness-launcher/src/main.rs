@@ -2,7 +2,7 @@ use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use meta_harness_launcher::{Installation, LAUNCH, Launcher, Limits};
+use meta_harness_launcher::{Installation, LAUNCH, Launcher, Limits, this_program};
 use tokio::process::Command;
 
 fn main() -> ExitCode {
@@ -17,9 +17,7 @@ fn main() -> ExitCode {
 }
 
 fn run(args: &[OsString]) -> Result<i32, String> {
-    let program = std::env::current_exe()
-        .and_then(|program| program.canonicalize())
-        .map_err(|e| format!("Could not find this program: {e}"))?;
+    let program = this_program()?;
     let installation = Installation::of_launcher(&program)?;
     match (program.file_stem().and_then(OsStr::to_str), args) {
         (Some("meta"), [first, rest @ ..]) if first == LAUNCH => launch(installation, rest),

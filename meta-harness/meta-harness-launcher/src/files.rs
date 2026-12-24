@@ -179,6 +179,19 @@ pub fn real_place(path: &Path) -> PathBuf {
     place
 }
 
+pub fn this_program() -> Result<PathBuf, String> {
+    std::env::current_exe()
+        .and_then(|program| program.canonicalize())
+        .map(plain)
+        .map_err(|e| format!("Could not find this program: {e}"))
+}
+
+pub(crate) fn plain(path: PathBuf) -> PathBuf {
+    let on_a_drive = |rest: &&str| rest.as_bytes().get(1) == Some(&b':');
+    let rest = path.to_str().and_then(|path| path.strip_prefix(r"\\?\"));
+    rest.filter(on_a_drive).map(PathBuf::from).unwrap_or(path)
+}
+
 pub(crate) fn is_placed(folder: &Path, mark: &str) -> io::Result<bool> {
     Ok(folder.join(mark).is_file() || entries(folder)?.is_empty())
 }

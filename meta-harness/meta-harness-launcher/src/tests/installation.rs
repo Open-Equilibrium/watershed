@@ -1,9 +1,10 @@
 #[cfg(unix)]
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use super::fake::{Root, files};
+use crate::files::plain;
 use crate::{Installation, bundle_info};
 
 #[test]
@@ -193,4 +194,21 @@ fn the_launcher_and_a_version_find_their_installation() {
     assert!(Installation::of_launcher(&version).is_err());
     assert!(Installation::of_version(&launcher).is_err());
     assert!(Installation::of_version(Path::new("meta")).is_err());
+}
+
+#[test]
+fn a_place_on_a_drive_is_named_without_the_prefix_of_windows() {
+    for (real, told) in [
+        (
+            r"\\?\C:\Users\a b\bin\meta.exe",
+            r"C:\Users\a b\bin\meta.exe",
+        ),
+        (
+            r"\\?\UNC\server\bin\meta.exe",
+            r"\\?\UNC\server\bin\meta.exe",
+        ),
+        ("/home/a/bin/meta", "/home/a/bin/meta"),
+    ] {
+        assert_eq!(plain(PathBuf::from(real)), Path::new(told));
+    }
 }

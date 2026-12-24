@@ -72,22 +72,28 @@ fn a_command_goes_to_the_program_of_its_name_in_the_selected_version() {
         for name in ["meta", "liq"] {
             let (code, said) = prefix.run(name, &["status"]);
             assert_eq!(code, Some(1));
-            let version = prefix.program(&format!("versions/{folder}/bin"), name);
+            let file = format!("{name}{}", std::env::consts::EXE_SUFFIX);
+            let version: PathBuf = ["versions", folder, "bin", &file].iter().collect();
             let expected = format!("{} is not an installed", version.display());
-            assert!(said.contains(&expected), "{said}");
+            assert!(
+                said.contains(&expected) && !said.contains(r"\\?\"),
+                "{said}"
+            );
         }
     }
 }
 
 #[cfg(unix)]
 #[test]
-fn arguments_and_the_exit_code_pass_unchanged() {
+fn arguments_environment_input_and_the_exit_code_pass_unchanged() {
     use std::os::unix::fs::PermissionsExt;
     let prefix = Prefix::new();
     prefix.select("1.4.0_1");
-    for (name, code) in [("meta", 5), ("liq", 6)] {
+    for (name, code, input) in [("meta", 5, ""), ("liq", 6, "cat")] {
         let version = prefix.program("versions/1.4.0_1/bin", name);
-        let script = format!("#!/bin/sh\nprintf '%s,' {name} \"$@\" >&2\nexit {code}\n");
+        let script = format!(
+            "#!/bin/sh\nprintf '%s,' {name} \"$@\" >&2\nprintf %s \"$TOLD\"\n{input}\nexit {code}\n"
+        );
         std::fs::write(&version, script).unwrap();
         std::fs::set_permissions(&version, std::fs::Permissions::from_mode(0o755)).unwrap();
     }
@@ -97,6 +103,14 @@ fn arguments_and_the_exit_code_pass_unchanged() {
     assert_eq!(ran, (Some(6), "liq,launch,serve,".to_owned()));
     let served = (Some(5), "meta,launch,serve,".to_owned());
     assert_eq!(prefix.run("meta", &["serve"]), served);
+    let asked = prefix.0.join("asked");
+    std::fs::write(&asked, "first\nlast").unwrap();
+    let passed = Command::new(prefix.program("bin", "liq"))
+        .env("TOLD", "of the thread, ")
+        .stdin(std::fs::File::open(&asked).unwrap())
+        .output()
+        .unwrap();
+    assert_eq!(passed.stdout, b"of the thread, first\nlast");
     let state = prefix.0.join("versions/state.json");
     let interrupted = r#"{"current":"1.4.0_1",
         "update":{"to":"1.5.0_1","home":"/","databases":[],"phase":"copying"}}"#;

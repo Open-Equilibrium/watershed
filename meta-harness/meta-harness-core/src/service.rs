@@ -77,6 +77,7 @@ pub struct ServiceConfig {
     pub home: PathBuf,
     pub t3: PathBuf,
     pub relay: PathBuf,
+    pub liq: PathBuf,
     pub acp_agents: Vec<AcpAgent>,
 }
 
@@ -185,8 +186,6 @@ impl Service {
         let host = Arc::new(Host::start_then(host, started).await?);
         let name = host.environment_name().await?.to_lowercase();
         let links = Links::new(name.clone(), links_t3, links_home);
-        let liq = format!("liq{}", std::env::consts::EXE_SUFFIX);
-        let liq = config.relay.with_file_name(liq);
         let device_threads = DeviceThreads::new(&home, config.relay.clone());
         let linked = hosts::clients(&store.db())?;
         let linked = linked.iter().any(|client| client.kind == ClientKind::Host);
@@ -247,7 +246,7 @@ impl Service {
             detached: std::sync::Mutex::default(),
             device_calls: device_calls::DeviceCalls::default(),
             device_threads,
-            liq,
+            liq: config.liq,
             followed: followed::Followed::default(),
             listed: Mutex::default(),
         });

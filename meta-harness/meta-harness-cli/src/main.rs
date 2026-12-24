@@ -347,10 +347,12 @@ fn rejected(number: u64) -> String {
 }
 
 fn service_config(home: PathBuf) -> Result<ServiceConfig, String> {
+    let program = meta_harness_launcher::this_program()?;
     Ok(ServiceConfig {
         home,
         t3: pinned_t3()?,
-        relay: std::env::current_exe().map_err(|e| format!("Could not find this program: {e}"))?,
+        liq: install::lasting_liq(&program),
+        relay: program,
         acp_agents: Vec::new(),
     })
 }

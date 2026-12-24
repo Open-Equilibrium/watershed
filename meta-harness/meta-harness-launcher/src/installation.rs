@@ -101,7 +101,7 @@ impl Installation {
         self.beside_launcher("meta")
     }
 
-    pub(crate) fn beside_launcher(&self, name: &str) -> PathBuf {
+    pub fn beside_launcher(&self, name: &str) -> PathBuf {
         program_in(&self.prefix, name)
     }
 
