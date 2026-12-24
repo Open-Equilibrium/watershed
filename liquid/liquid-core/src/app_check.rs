@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use liquid_app_runtime::{AppError, AppWorker, Host};
+use liquid_app_runtime::{AppError, AppWorker, Host, MAX_CSS_EFFECTS};
 use serde_json::{Value, json};
 
 use crate::Error;
@@ -25,6 +25,7 @@ pub(crate) struct AppCheck {
     reading: Vec<String>,
     heard: u64,
     refreshed: usize,
+    places: usize,
 }
 
 impl AppCheck {
@@ -49,6 +50,7 @@ impl AppCheck {
             reading: Vec::new(),
             heard: 0,
             refreshed: 0,
+            places: 0,
         }
     }
 
@@ -158,7 +160,9 @@ impl AppCheck {
         let all = json!({"dark": true, "width": 340, "hover": nodes, "active": nodes, "everywhere": true});
         let mut fine = self.ask(&mut worker, around(all));
         if self.tree["css"]["crowded"] == true {
-            for place in pointed(&self.tree) {
+            let places = pointed(&self.tree);
+            self.places = self.places.max(places.len());
+            for place in places.into_iter().take(MAX_POINTED) {
                 let here = json!({"dark": true, "width": 340, "hover": place, "active": place});
                 fine = fine && self.ask(&mut worker, around(here));
             }
@@ -219,7 +223,7 @@ impl AppCheck {
         json!({
             "built": self.built,
             "errors": self.errors,
-            "notes": self.notes.iter().chain(&self.reading).cloned().chain(dead_link_note(&self.tree)).collect::<Vec<_>>(),
+            "notes": self.notes.iter().chain(&self.reading).cloned().chain(dead_link_note(&self.tree)).chain(untried_note(self.places)).collect::<Vec<_>>(),
             "declaration": self.declaration,
             "ui": text_list(&self.tree),
             "presses": self.presses,
@@ -356,15 +360,16 @@ fn pointed(tree: &Value) -> Vec<Vec<u64>> {
     type Places = BTreeMap<String, Vec<u64>>;
     fn visit(node: &Value, way: &mut (String, Vec<u64>), found: &mut Places) -> bool {
         let (length, depth) = (way.0.len(), way.1.len());
+        let class = &node["props"]["className"];
         way.0
-            .push_str(&format!("{}{}", node["type"], node["props"]["className"]));
+            .push_str(&format!("{}{class}{}", node["type"], node["s"]));
         way.1.extend(node["id"].as_u64());
         let mut inner = false;
         for child in children(node) {
             inner |= visit(child, way, found);
         }
         let reacts = inner || node["d"].is_u64();
-        if reacts && !inner && found.len() < MAX_POINTED {
+        if reacts && !inner {
             found.entry(way.0.clone()).or_insert_with(|| way.1.clone());
         }
         way.0.truncate(length);
@@ -411,6 +416,12 @@ fn dead_link_note(tree: &Value) -> Option<String> {
     Some(format!(
         "{} <a href> of this App open nothing, for example {first}; use a whole address with https:// of at most {LONGEST_ADDRESS} characters, or \"#id\" for a place in the App",
         found.len()
+    ))
+}
+
+fn untried_note(places: usize) -> Option<String> {
+    (places > MAX_POINTED).then(|| format!(
+        "this check tried the pointer on {MAX_POINTED} of {places} kinds of places that react to it; where an untried one leads to more than {MAX_CSS_EFFECTS} elements with filter, backdrop-filter, mix-blend-mode or mask-image, the App shows an error instead of its view"
     ))
 }
 

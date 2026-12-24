@@ -363,7 +363,7 @@ fn a_check_counts_filters_where_a_pointer_can_be_and_not_everywhere_at_once() {
     let mut session = Session::new();
     let ui = r#"import "./look.css";
 export default () => <main>{Array.from({ length: 90 }, (_, at) =>
-  <section key={at}><button className="key">{at}</button></section>)}</main>;"#;
+  <section key={at}><button className={"key k" + at % 10}>{at}</button></section>)}</main>;"#;
     session.write("ui.tsx", ui).unwrap();
     let mut errors = |css: &str| {
         session.write("look.css", css).unwrap();
@@ -376,12 +376,40 @@ export default () => <main>{Array.from({ length: 90 }, (_, at) =>
     for css in [
         "main:hover .key { filter: brightness(1.1) }",
         "main:has(.key:active) section { filter: brightness(1.1) }",
+        "main:has(.k7:hover) .key { filter: brightness(1.1) }",
         ".key { filter: brightness(1.1) }",
     ] {
         let found = errors(css);
         let said = found[0].as_str().unwrap_or_default();
         assert!(said.contains("at most 64 can"), "{css}: {found}");
     }
+}
+
+#[test]
+fn a_check_names_the_pointer_places_it_left_untried_and_only_those() {
+    let mut session = Session::new();
+    let css = ".key:hover { filter: brightness(1.1) }";
+    session.write("look.css", css).unwrap();
+    let mut untried = |kinds: usize| {
+        let ui = format!(
+            r#"import "./look.css";
+export default () => <main>{{Array.from({{ length: 90 }}, (_, at) =>
+  <button key={{at}} className={{"key k" + at % {kinds}}}>{{at}}</button>)}}</main>;"#
+        );
+        session.write("ui.tsx", &ui).unwrap();
+        let check = session.run("app check", json!({})).unwrap();
+        assert_eq!(check["errors"], json!([]));
+        let notes = check["notes"].as_array().unwrap().clone();
+        let mut notes = notes.into_iter().filter_map(|note| {
+            let note = note.as_str()?.to_owned();
+            note.contains("tried the pointer").then_some(note)
+        });
+        notes.next()
+    };
+    assert_eq!(untried(32), None);
+    let note = untried(33).unwrap();
+    assert!(note.contains("32 of 33 kinds"), "{note}");
+    assert!(note.contains("more than 64 elements"), "{note}");
 }
 
 #[test]

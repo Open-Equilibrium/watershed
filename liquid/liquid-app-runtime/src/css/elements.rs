@@ -26,7 +26,7 @@ pub struct Node<'t> {
 
 pub struct Elements<'t> {
     pub nodes: Vec<Node<'t>>,
-    around: &'t Surroundings,
+    pub around: &'t Surroundings,
     within: BTreeSet<usize>,
     pub work: Work,
     names: BTreeMap<&'t str, usize>,

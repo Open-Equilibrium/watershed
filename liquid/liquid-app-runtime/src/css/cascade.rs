@@ -311,8 +311,9 @@ impl Pass<'_, '_> {
             self.canvases.add(&computed.variables)?;
         }
         let now = node.json["now"].as_object();
+        let named = self.elements.around.everywhere;
         let props: Map<String, Json> = (props.into_iter().flatten())
-            .filter(|(name, _)| !matches!(name.as_str(), "className" | "style"))
+            .filter(|(name, _)| *name != "style" && (named || *name != "className"))
             .chain(now.into_iter().flatten().filter(|(name, _)| *name != "is"))
             .map(|(name, value)| (name.clone(), value.clone()))
             .collect();
