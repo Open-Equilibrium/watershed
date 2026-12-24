@@ -296,6 +296,7 @@ fn the_type_a_field_already_has_never_narrows_it_to_one_value() {
     let before = desk.cells(&labels);
     let same = desk.kind(&labels, FieldKind::Select);
     assert_eq!(desk.ask(same).unwrap_err(), Error::NoChange);
+    desk.holds(&labels, FieldKind::Select, true);
     assert_eq!(desk.cells(&labels), before);
 }
 

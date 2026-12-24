@@ -6,7 +6,7 @@ use common::*;
 use liquid_channel::Failure;
 use liquid_core::{
     Actor, AreaId, BlockId, Cell, FieldKind, Filter, Grant, Layout, Match, Mutation, PageId,
-    Permission, Sensitive, Target, Template,
+    Permission, Proposal, Sensitive, Target, Template,
 };
 use serde_json::{Value, json};
 
@@ -35,9 +35,26 @@ impl Desk {
     }
 
     fn table_new(&mut self, name: &str, fields: Value) -> Result<Value, Failure> {
-        let page = self.page.to_string();
-        let asked = json!({"page": page, "name": name, "text": fields.to_string()});
+        let asked = self.new_table(name, fields);
         self.liq("table new", asked)
+    }
+
+    fn new_table(&self, name: &str, fields: Value) -> Value {
+        json!({"page": self.page.to_string(), "name": name, "text": fields.to_string()})
+    }
+
+    fn proposed(&mut self, command: &str, args: Value) -> Proposal {
+        let before = self.w.proposals().unwrap();
+        let done = self.liq(command, args).unwrap();
+        let mut new = self.w.proposals().unwrap();
+        new.retain(|known| before.iter().all(|old| old.id != known.id));
+        let [proposal] = <[Proposal; 1]>::try_from(new).unwrap();
+        assert_eq!(
+            done["proposal"],
+            json!(proposal.id.to_string()),
+            "{command}"
+        );
+        proposal
     }
 }
 
@@ -160,9 +177,9 @@ fn a_table_that_can_suggest_builds_waits_whole() {
     let page = desk.page.clone();
     table(&mut desk.w, &page, "Customers");
     let before = desk.w.tables().unwrap().len();
-    assert!(desk.table_new("Tickets", tickets()).unwrap()["proposal"].is_string());
+    let asked = desk.new_table("Tickets", tickets());
+    let waiting = desk.proposed("table new", asked);
     assert_eq!(desk.w.tables().unwrap().len(), before);
-    let waiting = desk.w.proposals().unwrap().pop().unwrap();
     desk.w
         .approve(&owner(), &Permission::Owner, &waiting.id)
         .unwrap();
@@ -200,8 +217,7 @@ fn a_table_that_can_suggest_builds_waits_whole() {
             (read, desk.w.views(&page, 0, 9).unwrap())
         };
         let before = state(&mut desk);
-        let done = desk.liq(command, args).unwrap();
-        assert!(done["proposal"].is_string(), "{command}");
+        desk.proposed(command, args);
         assert!(state(&mut desk) == before, "{command}");
     }
 }
@@ -376,6 +392,7 @@ fn an_agent_changes_fields_and_options_and_a_loss_waits() {
     }
     let database = w.database(&table).unwrap().unwrap();
     let state = database.fields.iter().find(|field| field.name == "State");
+    assert!(state.unwrap().several);
     let options = state.unwrap().options.iter();
     let named: Vec<_> = options
         .map(|option| (&*option.name, option.color))
@@ -620,8 +637,7 @@ fn a_formula_that_replaces_another_waits_and_shows_both() {
         "formula": "{Hours} * 80"});
     desk.liq("field add", price).unwrap();
     let set = json!({"table": "Tasks", "field": "Price", "formula": "{Hours} * 90"});
-    assert!(desk.liq("field set", set).unwrap()["proposal"].is_string());
-    let waiting = desk.w.proposals().unwrap().pop().unwrap();
+    let waiting = desk.proposed("field set", set);
     let loss = desk.w.proposed_loss(&waiting).unwrap().unwrap();
     let [told] = loss.fields.as_slice() else {
         panic!("one field")
@@ -631,6 +647,28 @@ fn a_formula_that_replaces_another_waits_and_shows_both() {
     assert_eq!(shown, ("{Hours} * 80", "{Hours} * 90"));
     let approved = desk.w.approve(&owner(), &Permission::Owner, &waiting.id);
     assert_eq!(approved.map(drop), Err(liquid_core::Error::Loses));
+}
+
+#[test]
+fn allowing_tells_two_formulas_apart_that_read_the_same() {
+    let mut desk = Desk::new(Template::CanEdit);
+    let page = desk.page.clone();
+    let (tasks, _) = table(&mut desk.w, &page, "Tasks");
+    let hours = [(); 2].map(|()| field(&mut desk.w, &tasks, "Hours", FieldKind::Number));
+    let price = field(&mut desk.w, &tasks, "Price", FieldKind::Formula);
+    let of = |hours: &liquid_core::FieldId| Mutation::SetFieldFormula {
+        block: tasks.clone(),
+        field: price.clone(),
+        formula: format!("{{{hours}}} * 80"),
+    };
+    apply(&mut desk.w, of(&hours[0])).unwrap();
+    let set = json!({"table": "Tasks", "field": "Price", "formula": "90"});
+    let waiting = desk.proposed("field set", set);
+    let seen = desk.w.proposed_loss(&waiting).unwrap().unwrap();
+    apply(&mut desk.w, of(&hours[1])).unwrap();
+    let now = desk.w.proposed_loss(&waiting).unwrap().unwrap();
+    assert_eq!(seen.fields, now.fields);
+    assert_ne!(seen.mark, now.mark);
 }
 
 #[test]
