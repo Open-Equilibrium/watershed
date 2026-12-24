@@ -7,21 +7,22 @@ import 'workspace_state.dart';
 
 Future<void> pasteTable(
   PageViews views,
-  BridgeClipboard cells,
+  BridgeTableCells cells,
   BridgeRegion region, {
+  required String? text,
   required String? after,
 }) async {
   final state = views.state;
   final BridgeMadeTable made;
   try {
-    made = await state.slowly(
+    made = await state.inTurn(
       'Pasting…',
-      () => state.direct(
+      (write) => write(
         (workspace) => workspace.pasteTable(
           page: views.page,
           after: after,
           name: '',
-          clipboard: cells,
+          cells: cells,
           region: region,
         ),
         (made) => made.applied,
@@ -30,7 +31,6 @@ Future<void> pasteTable(
   } on Object catch (error) {
     return state.report('Liquid did not make a Table: $error');
   }
-  final text = cells.text;
   state.inform(
     'Made a Table from ${counted(made.rows, 'row')}',
     undo: () => unawaited(state.undo()),
