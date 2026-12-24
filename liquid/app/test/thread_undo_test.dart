@@ -17,6 +17,7 @@ void main() {
         tester,
         open: open,
         size: const Size(1200, 800),
+        clock: () => DateTime(2026, 12, 22, 9),
         threads: [
           threadOf('one', title: 'Fix login'),
           threadOf('two', title: 'Write docs'),
