@@ -471,6 +471,14 @@ pub(crate) fn set_value(
     mark(doc, text, run.start, run.end, &value)
 }
 
+pub(crate) fn without_shown(marks: &mut Vec<Mark>) {
+    for mark in marks {
+        if let Some(TextMark::Value { formula, .. }) = TextMark::of(mark.name(), mark.value()) {
+            mark.value = ScalarValue::Str(formula.into());
+        }
+    }
+}
+
 fn is_legacy_value(name: &str, value: &ScalarValue) -> bool {
     name == VALUE_MARK
         && matches!(value, ScalarValue::Str(_))

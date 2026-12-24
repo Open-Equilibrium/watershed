@@ -378,7 +378,7 @@ fn reader_key(reader: &Used) -> String {
     format!("{READERS}{}", calculation::used_key(reader))
 }
 
-fn reader_of(key: &str) -> Option<Used> {
+pub(crate) fn reader_of(key: &str) -> Option<Used> {
     calculation::used_of(key.strip_prefix(READERS)?)
 }
 

@@ -165,6 +165,7 @@ impl<S: Store> Workspace<S> {
         Ok(Some(database::Database {
             name,
             fields: read.fields.clone(),
+            page_template: read.page_template.clone(),
         }))
     }
 

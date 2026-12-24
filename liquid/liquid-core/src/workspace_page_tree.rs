@@ -17,6 +17,7 @@ impl<S: Store> Workspace<S> {
         let area = self.area_of(page)?;
         let pages = self.branch(&area, page)?;
         let mut written = Written::new(Document::Area(area.clone()), Changed::Pages(area.clone()));
+        written.changed.push(Changed::Templates);
         let mut templates = Vec::new();
         let mut from_liquid = Vec::new();
         let doc = self.doc(&Document::Area(area.clone()))?;

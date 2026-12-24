@@ -16,6 +16,11 @@ mod leaving;
 mod liq;
 mod one_order;
 mod own_tables;
+mod page_template;
+mod page_template_copies;
+mod page_template_kinds;
+mod page_template_rights;
+mod page_template_walk;
 mod rows;
 mod wandering;
 

@@ -215,6 +215,7 @@ pub struct BridgeRegroup {
 pub struct BridgeDatabase {
     pub name: String,
     pub fields: Vec<BridgeField>,
+    pub page_template: Option<String>,
 }
 
 #[frb]

@@ -316,6 +316,11 @@ impl Subscriptions {
             || self.queries.values().any(|query| query.page == *page)
     }
 
+    pub(crate) fn pages(&self) -> HashSet<PageId> {
+        let open = self.open.values().filter_map(|(other, _)| other.page());
+        open.filter_map(PageId::parse).collect()
+    }
+
     pub(crate) fn follows_table(&self, table: &BlockId) -> bool {
         self.open
             .values()

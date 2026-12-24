@@ -362,7 +362,7 @@ impl<S: Store> Workspace<S> {
         let mut registry_changed = false;
         for (page, block) in dirty {
             let runs = self.page_runs(&page, &block).unwrap_or_default();
-            if runs.is_empty() {
+            if runs.is_empty() || self.only_shown(&page)? {
                 registry_changed |= self.unregister(&page, &block)?;
                 continue;
             }

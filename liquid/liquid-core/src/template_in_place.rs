@@ -53,6 +53,10 @@ impl<S: Store> Workspace<S> {
         for table in &staying.tables {
             written.absorb(self.rename_in_table(table, names)?);
         }
+        for (table, template) in &staying.shows {
+            crate::page_template::set(self.table_doc(table)?, table, template)?;
+            written.absorb(table_changed(table, None));
+        }
         for app in &staying.apps {
             written.absorb(self.rename_in_app(app, names)?);
         }

@@ -348,8 +348,11 @@ impl<S: Store> Workspace<S> {
         let table = self.held_by(page)?;
         let mut writes = Vec::new();
         for block in blocks {
-            writes.extend(self.text_writes((page, table.as_ref()), block, anew)?);
-            writes.push(self.media_entry((page, table.as_ref()), block)?);
+            let section = model::section_text(self.page_doc(page)?, block.as_str());
+            if section.is_none() {
+                writes.push(self.media_entry((page, table.as_ref()), block)?);
+            }
+            writes.extend(self.text_writes((page, table.as_ref()), block, section, anew)?);
         }
         writes.push(self.view_entry(page)?);
         Ok(writes)
@@ -540,10 +543,10 @@ impl<S: Store> Workspace<S> {
         &mut self,
         (page, table): (&PageId, Option<&BlockId>),
         block: &BlockId,
+        section: Option<String>,
         anew: bool,
     ) -> Result<Vec<IndexWrite>, Error> {
-        let doc = self.page_doc(page)?;
-        let text = match model::section_text(doc, block.as_str()) {
+        let text = match section {
             Some(text) => Some(text),
             None => match self.code(page, block)? {
                 Some(code) => Some(code.text),
@@ -852,6 +855,12 @@ impl<S: Store> Workspace<S> {
         pages.dedup();
         for page in pages {
             writes.extend(self.view_writes(&page)?);
+        }
+        for document in &written.touched {
+            if let Document::Page(page) = document {
+                let begun = self.begun_blocks(page)?.into_iter();
+                blocks.extend(begun.map(|block| (page.clone(), block)));
+            }
         }
         blocks.sort();
         blocks.dedup();

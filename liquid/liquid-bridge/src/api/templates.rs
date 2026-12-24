@@ -115,6 +115,12 @@ impl LiquidWorkspace {
             .map(Mirror::mirror)
     }
 
+    pub fn tables_showing(&self, template: String) -> Result<Vec<String>, String> {
+        let template = given(&template, "template")?;
+        self.ask(|workspace| workspace.tables_showing(&template))
+            .map(Mirror::mirror)
+    }
+
     pub fn template_choices(&self, page: String) -> Result<BridgeTemplateChoices, String> {
         let page = given(&page, "page")?;
         self.ask(|workspace| workspace.template_choices(&page))

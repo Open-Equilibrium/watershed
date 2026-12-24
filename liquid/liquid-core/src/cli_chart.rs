@@ -98,7 +98,10 @@ impl<S: Store> Workspace<S> {
         };
         let page = self.any_page_id(call, call.required("page")?)?;
         let given = call.required("chart")?;
-        let charts = self.charts_of(&page)?;
+        let charts = match self.hidden_template(call.permission, &page)? {
+            Some(_) => Vec::new(),
+            None => self.charts_of(&page)?,
+        };
         let titles = charts.iter().map(|named| named.title.clone());
         let ids = charts.iter().map(|named| named.chart.clone());
         let chart = pick(given, "Chart", ids.zip(titles).collect())?;

@@ -519,6 +519,7 @@ impl<S: Store> Workspace<S> {
         let unnamed = Database {
             name: String::new(),
             fields: Vec::new(),
+            page_template: None,
         };
         for table in &tables {
             let table = BlockId::stored(table);

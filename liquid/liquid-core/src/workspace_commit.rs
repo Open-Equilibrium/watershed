@@ -196,7 +196,17 @@ impl<S: Store> Workspace<S> {
             },
         };
         let leaving = self.leaving(&mutation);
-        let mut written = match self.write(&mutation) {
+        let begun = match mutation.page() {
+            Some(page) => self.begin_shown(page),
+            None => Ok(Written::default()),
+        };
+        let begun = begun.map(|begun| (self.pending_among(&begun.touched), begun));
+        let written = begun.and_then(|(before, begun)| {
+            let mut written = self.write(&mutation)?;
+            written.absorb(begun);
+            Ok((before, written))
+        });
+        let (before, mut written) = match written {
             Ok(written) => written,
             Err(error) => {
                 self.rollback();
@@ -220,7 +230,10 @@ impl<S: Store> Workspace<S> {
             self.docs
                 .insert(document.clone(), Loaded::new(doc.clone(), 0));
         }
-        if let Err(error) = self.mark_row_pages(&mut written) {
+        if let Err(error) = self
+            .check_still_shown(&mutation, &written)
+            .and_then(|()| self.mark_row_pages(&mut written))
+        {
             self.rollback();
             return Err(error);
         }
@@ -234,13 +247,8 @@ impl<S: Store> Workspace<S> {
             return Err(error);
         }
         let fired = trigger(&mutation, written.created.as_ref());
-        let unchanged = written.new.is_empty()
-            && written.touched.iter().all(|document| {
-                self.docs
-                    .get(document)
-                    .is_none_or(|loaded| loaded.doc.pending_ops() == 0)
-            });
-        if unchanged {
+        if written.new.is_empty() && self.pending_among(&written.touched) == before {
+            self.rollback();
             return Err(Error::NoChange);
         }
         if let Err(error) = self.stamp_take_overs(&written.taken, &id) {
@@ -286,6 +294,13 @@ impl<S: Store> Workspace<S> {
             ran,
             left: crate::Left::default(),
         })
+    }
+
+    fn pending_among(&self, documents: &[Document]) -> usize {
+        let held = documents
+            .iter()
+            .filter_map(|document| self.docs.get(document));
+        held.map(|loaded| loaded.doc.pending_ops()).sum()
     }
 
     pub(crate) fn rollback(&mut self) {
