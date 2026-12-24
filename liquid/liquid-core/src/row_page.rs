@@ -23,11 +23,8 @@ fn digest(table: &BlockId, row: &RowId) -> [u8; 16] {
 }
 
 pub(crate) fn id_of(table: &BlockId, row: &RowId) -> PageId {
-    let hex: String = digest(table, row)
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect();
-    PageId::stored(&hex)
+    let digest = u128::from_be_bytes(digest(table, row));
+    PageId::stored(&format!("{digest:032x}"))
 }
 
 fn begin(device: &ActorId, table: &BlockId, row: &RowId) -> Result<Loaded, Error> {
