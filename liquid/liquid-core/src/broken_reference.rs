@@ -5,9 +5,7 @@ use crate::database_query::trimmed;
 use crate::step_condition::{known, quoted, reads};
 use crate::store::Store;
 use crate::values::count;
-use crate::{
-    Automation, BlockId, Error, Field, FieldId, FieldKind, Filter, Permission, Step, Workspace,
-};
+use crate::{Automation, BlockId, Error, Field, FieldId, Filter, Permission, Step, Workspace};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Part {
@@ -90,7 +88,7 @@ impl<S: Store> Workspace<S> {
             if let Some(broken) = self.broken_filter(automation, part, &step.only_if)? {
                 return Ok(Some(broken));
             }
-            if let Some(problem) = self.broken_act(table, &step.act)? {
+            if let Some(problem) = self.broken_act(automation, table, &step.act)? {
                 return Ok(Some(Broken {
                     table: table.clone(),
                     part: Part::Step(at + 1),
@@ -101,10 +99,22 @@ impl<S: Store> Workspace<S> {
         Ok(None)
     }
 
-    fn broken_act(&mut self, table: &BlockId, act: &Step) -> Result<Option<Problem>, Error> {
+    fn broken_act(
+        &mut self,
+        automation: &Automation,
+        table: &BlockId,
+        act: &Step,
+    ) -> Result<Option<Problem>, Error> {
         let fields = self.fields_of(table)?;
         if (reads(act).iter()).any(|field| known(&fields, field).is_none()) {
             return Ok(Some(Problem::FieldDeleted));
+        }
+        if let Step::Fill(fill) = act {
+            let read = |field: &FieldId| fill.read.contains(field);
+            let hidden = self.hidden_among(automation, table, read)?;
+            if let Some(field) = fill.read.iter().find(|field| hidden.contains(field)) {
+                return Ok(Some(Problem::Hidden(field.clone())));
+            }
         }
         match self.check_act(table, act) {
             Ok(()) => Ok(None),
@@ -112,6 +122,18 @@ impl<S: Store> Workspace<S> {
             Err(Error::WrongKind) => Ok(Some(Problem::Changed)),
             Err(error) => Err(error),
         }
+    }
+
+    fn hidden_among(
+        &mut self,
+        automation: &Automation,
+        table: &BlockId,
+        used: impl Fn(&FieldId) -> bool,
+    ) -> Result<Vec<FieldId>, Error> {
+        let mut database = self.database(table)?.ok_or(Error::NotFound)?;
+        database.fields.retain(|field| used(&field.id));
+        let role = Permission::Role(automation.role.clone());
+        self.hidden_fields(&role, table, &database, &[])
     }
 
     pub(crate) fn broken_condition(
@@ -132,15 +154,8 @@ impl<S: Store> Workspace<S> {
         };
         let table = trigger.table();
         let database = self.database(table)?.ok_or(Error::NotFound)?;
-        let used = |field: &&Field| conditions.iter().any(|c| c.field == field.id);
-        let derives = |field: &Field| matches!(field.kind, FieldKind::Formula | FieldKind::Link);
-        let hidden = match database.fields.iter().filter(used).any(derives) {
-            true => {
-                let role = Permission::Role(automation.role.clone());
-                self.hidden_fields(&role, table, &database, &[])?
-            }
-            false => Vec::new(),
-        };
+        let used = |field: &FieldId| conditions.iter().any(|c| c.field == *field);
+        let hidden = self.hidden_among(automation, table, used)?;
         for condition in conditions {
             let field = condition.field.clone();
             let problem = if known(&database.fields, &field).is_none() {

@@ -116,30 +116,38 @@ impl Joined {
         }
     }
 
+    pub(crate) fn of_shown(mut self) -> Self {
+        let tables = std::mem::take(&mut self.tables);
+        let shown = |table: &str| tables.iter().any(|known| known.as_str() == table);
+        let of = |key: &str| key.split_once('/').is_some_and(|(table, _)| shown(table));
+        self.fields.retain(|key, _| of(key));
+        self.options.retain(|key, _| of(key));
+        self.ranks
+            .retain(|key, rank| of(key) && shown(rank.table.as_str()));
+        self.tables = tables;
+        self
+    }
+
     pub(crate) fn renamed(&self, names: &Names) -> Result<Self, Error> {
         let mut renamed = self.clone();
         let entry = |key: &str| {
             let (table, item) = key.split_once('/')?;
-            let shown = self.tables.iter().any(|known| known.as_str() == table);
-            shown.then(|| (table.to_owned(), format!("{}/{item}", names.of(table))))
+            Some(format!("{}/{item}", names.of(table)))
         };
         let new = |table: &BlockId| BlockId::stored(&names.of(table.as_str()));
         renamed.tables = self.tables.iter().map(new).collect();
         renamed.fields = (self.fields.iter())
-            .filter_map(|(key, column)| Some((entry(key)?.1, column.clone())))
+            .filter_map(|(key, column)| Some((entry(key)?, column.clone())))
             .collect();
         renamed.options = (self.options.iter())
-            .filter_map(|(key, value)| Some((entry(key)?.1, value.clone())))
+            .filter_map(|(key, value)| Some((entry(key)?, value.clone())))
             .collect();
         let mut near: HashMap<(BlockId, Spot<'_>), Vec<(Gone, Gone)>> = HashMap::new();
         for (key, rank) in &self.ranks {
             let Some((table, row)) = key.split_once('/') else {
                 continue;
             };
-            let shown = [table, rank.table.as_str()].into_iter().all(|table| {
-                names.keeps_rows(table) && self.tables.iter().any(|known| known.as_str() == table)
-            });
-            if shown {
+            if names.keeps_rows(table) && names.keeps_rows(rank.table.as_str()) {
                 let spot = |table: &str| (rank.key.clone(), format!("{row}/{table}"));
                 let spots = (spot(table), spot(&names.of(table)));
                 let anchor = (new(&rank.table), rank.anchor());
@@ -763,6 +771,7 @@ fn table_field(joined: &Joined, tables: &[Member]) -> JoinedColumn {
             former: Vec::new(),
             brought: Vec::new(),
             several: false,
+            found: false,
         },
         members: Vec::new(),
         values: Vec::new(),
@@ -825,6 +834,7 @@ pub(crate) fn resolve(joined: &Joined, tables: &[Member], incomplete: bool) -> J
                 former: Vec::new(),
                 brought: Vec::new(),
                 several: members.iter().any(|(_, field)| field.several),
+                found: false,
             },
             members: members
                 .iter()

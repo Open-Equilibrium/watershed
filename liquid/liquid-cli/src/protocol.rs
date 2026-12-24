@@ -84,9 +84,15 @@ pub(super) fn send(request: Request) -> Result<Connection, Failure> {
         Some(connection) => connection,
         None => local::open()?,
     };
-    connection.writer.write_all(&line).map_err(failed)?;
-    connection.writer.flush().map_err(failed)?;
-    Ok(connection)
+    let sent = connection.writer.write_all(&line);
+    match sent.and_then(|()| connection.writer.flush()) {
+        Ok(()) => Ok(connection),
+        Err(error) => Err(connection
+            .response()
+            .ok()
+            .and_then(|refused| refused.error)
+            .unwrap_or_else(|| failed(error))),
+    }
 }
 
 pub(super) fn copied(

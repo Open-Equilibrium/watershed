@@ -442,7 +442,12 @@ final class TextShaper(final AppInk ink) {
       final own = text.substring(from, to);
       final shaped = lay(own, stands ? style.upright : style.across);
       final (tall, rise) = stands ? _upright(own, style) : (0.0, 0.0);
-      final less = stands && halves.contains(from)
+      final less =
+          stands &&
+              halves.contains(from) &&
+              CssFonts.halves(
+                ink.fonts.pick(style.faces, own.codeUnitAt(0)).families.first,
+              )
           ? math.min(tall, style.fontSize) / 2
           : 0.0;
       final leads = opensWide(own.codeUnitAt(0));

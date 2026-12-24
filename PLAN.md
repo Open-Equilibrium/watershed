@@ -27,15 +27,20 @@ Follow ADR-0350 for Liquid's agent surface.
 
 ## Review follow-ups
 
-- **Agent moves.** Retry a refused move without a restart.
-- **Launch while a home moves.** T3 rebuilds a provider whose instance moves to its managed home and has none to launch with for some milliseconds, so a thread started right then fails. Its list shows the old entry meanwhile, so the wait `change_provider` uses cannot tell when it is done.
+- **Turns T3 starts itself while a home moves.** A home moves only while no thread works on its instance, and calls through Meta-Harness wait for it. A turn T3 or another client of it starts within those milliseconds can still fail.
 
 ## Releases and updates
 
 Build the [target](docs/concept/V-Spec_MetaHarness.html#updates) of ADR-0406 with its [mockup](docs/design/mockups/liquid-update-agent-hosts.html) in this order; 1 to 3 come before the first public Meta-Harness.
 
-1. **Releases.** Protected workflow that writes the [release statement](docs/concept/V-Spec_MetaHarness.html#updates) for signing, a tool that writes a recovery notice from the last one and refuses to change its release key or drop a withdrawn version unless a person confirms it in words, the two public keys, Apple and Windows signing, `meta --version`, and each host's version on Settings › Agent hosts, with steps by hand for a host that is too old. Needs the maintainer's signing accounts and keys and [D-065](docs/decisions/open-decisions.html#d-065). Prove on real machines that a signed update keeps macOS folder permissions and what Windows says to it.
-2. **`meta update`.** Fetches, checks and unpacks a release, then asks the built service launcher to try it; reads the stored recovery notice; the V-Spec's limit on freshness and newer signed versions in SECURITY.md; going back by hand, which says that everything since the update is lost; both refuse agents, as in ADR-0377. Needs 1.
+1. **Releases.** Protected workflow that writes the [release statement](docs/concept/V-Spec_MetaHarness.html#updates) for signing from the `release-file.json` of each package, a tool that writes a recovery notice from the last one and refuses to change its release key or drop a withdrawn version unless a person confirms it in words, the two public keys, Apple and Windows signing, `meta --version`, and each host's version on Settings › Agent hosts, with steps by hand for a host that is too old. Needs the maintainer's signing accounts and keys and [D-065](docs/decisions/open-decisions.html#d-065). Prove on real machines that a signed update keeps macOS folder permissions and what Windows says to it.
+2. **`meta update`, `meta update <version>` and `meta update back`.** Paused until the first release is near. Needs 1. Decided: the service does the work and the command only asks it, so step 3 uses the same way; all three refuse agents, as in ADR-0377. In this order:
+   - Name missing disk space before the download: archive, `unpacked`, its copy in `versions/`, and copies of both databases.
+   - Fetch the release statement and the recovery notice, 64 KiB each at most, and the archive as a stream, over HTTPS from the built-in address into a private folder. Without the two keys, say that this build has none.
+   - Unpack with `ReleaseStatement::unpack`, place the version, run its `meta --version`, then ask the service launcher to try it.
+   - Add to SECURITY.md that newer signed versions are loaded, and the V-Spec's limit on freshness. Reword “so nothing was started” in `t3/left_behind.rs`, which uninstall also prints.
+   - Only a real release can prove GitHub's addresses and redirects, and an update between two released versions.
+   - In a second PR, going back by hand: it says that everything since the update is lost and asks for a confirmation. The command's name stands in one place.
 3. **Update contract and Update all for agent hosts.** Meta-Harness in Update all, providers first; “Up to date” and Check for updates; the way there from a refused thread move. Needs 2.
 4. **Liquid.** Link to the download page first, then Sparkle on macOS, restarting last. Needs 1 and the supply-chain check for Sparkle.
 5. **Organizations.** A policy file only an administrator can write (off, or a mirror) and a release Liquid hands to a host without internet. Needs 3.
@@ -82,10 +87,10 @@ Keep Liquid useful offline without agents or a hosted service. Prove reversible 
 - **Left from tabs (ADR-0368).** Mock up and sequence side-by-side splits, Tide's tab and the Inbox rail entry. Until Inbox, offscreen agent questions show Waiting. Decide wall time versus zoned instant for tasks. Calls and meetings follow core functionality.
 - Consider `MallocLargeCache=0` for the Mac app: macOS keeps large freed blocks, so opening and packing big Tables can leave over 1 GB in use. It is not in Apple's manual. Check drawing first, and that it holds at a start by link, as login item and after an update, but does not reach child processes.
 - Localize Liquid text. Remove pre-release Block/database migration and its tests before release.
-- Automations, after Only if (ADR-0389): a step that lets AI fill fields and waits for a person where it is unsure, then rows from an incoming webhook after its own security review.
+- Automations, after Fill (ADR-0387): choose the Local model, its runtime and the least memory, then add its process without network, its download with the file check, and a trial on at least 100 real rows; until then the app hides the feature. Then rows from an incoming webhook, after its own security review and with a decision on who checks rows where no Local model runs.
 - **Left from Charts over time (ADR-0395).** A template “Sprints”.
 - Add Automation notifications using Source column formulas. Decide cross-Page storage for synchronized Chart and Calculation Views.
-- Left from the Tables concept (ADR-0244), as Excel's habits: cell ranges selected by drag or ⇧-arrows; ⌘C/⌘V as tab-separated text, so pasting into Excel and back works; pasted rows becoming rows, with more columns than fields adding fields whose kind each pasted column decides; ＋ adding a field at once, without asking for a kind, with a note that names the found kind and offers to change or rename it; the selection's fill handle continuing numbers and days; .xlsx and .csv import and export, formulas translated where Excel has the function; more field kinds (person, URL, email, phone, status, created and edited time and by whom) and layouts (list, gallery, timeline).
+- Left from the Tables concept (ADR-0244), next: .xlsx and .csv import and export, formulas translated where Excel has the function; more field kinds (person, URL, email, phone, status, created and edited time and by whom) and layouts (list, gallery, timeline).
 
 - **Left from assigning rows (ADR-0375, [mockup](docs/design/mockups/liquid-rows-and-agents.html)).** A row’s Page going along in the message.
 - **Left from “Move to…” (ADR-0404).** Selecting several rows in a Table or Board; core, dialog and `liq row move` already take several.
@@ -101,7 +106,7 @@ Keep Liquid useful offline without agents or a hosted service. Prove reversible 
 
 Before an App can show a picture a person chose in its file field, decide how to isolate the image decoder, which today runs in Liquid's own process.
 
-App CSS leaves out, until Apps ask for it: `background`, `text-decoration` and `vertical-align` in `::first-line`, `animation-timeline: view()` and `animation-range`, custom properties that change in `@keyframes`, `@media` and `@font-face` in the `<style>` of an SVG file, movement of an SVG file in `url()`, breaking one long `<ruby>` between two lines, `<bdo>` and `bidi-override`, vertical tables, columns and text fields, `vertical-lr` and `sideways-*` text, `list-style-image`, splitting a table, flex or grid box between columns, dates in time zones other than the person's and UTC, `aspect-ratio: auto <ratio>`, `%` next to lengths inside `abs()`, `mod()`, `round()` and `hypot()`, and in fonts default variation sequences and own left side bearings. App render waits on Linux and Windows for their clients.
+App CSS leaves out, until Apps ask for it: `background`, `text-decoration` and `vertical-align` in `::first-line`, insets in `animation-timeline: view()`, custom properties that change in `@keyframes`, `@media` and `@font-face` in the `<style>` of an SVG file, movement of an SVG file in `url()`, breaking one long `<ruby>` between two lines, `<bdo>` and `bidi-override`, vertical tables, columns and text fields, `vertical-lr` and `sideways-*` text, `list-style-image`, splitting a table, flex or grid box between columns, dates in time zones other than the person's and UTC, `aspect-ratio: auto <ratio>`, `%` next to lengths inside `abs()`, `mod()`, `round()` and `hypot()`, and in fonts default variation sequences and own left side bearings. App render waits on Linux and Windows for their clients.
 
 After M3b add agent annotations and image versions as Media Blocks without changing originals (`liq` commands and `liquid-media` skill), plus in-app human draft editing with the same checks.
 

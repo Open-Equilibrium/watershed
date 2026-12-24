@@ -107,6 +107,7 @@ extension _TableBlockJoined on _TableBlockState {
       _fieldMenus.close();
       _openFields(field.id);
     },
+    onSelect: () => _fieldMenus.selectOpen(field),
     onHide: () {
       _fieldMenus.close(drop: true);
       unawaited(_writeField(_viewChange(.showColumn, column: field.id)));

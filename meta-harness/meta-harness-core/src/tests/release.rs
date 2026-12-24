@@ -7,13 +7,13 @@ use sha2::Digest;
 use crate::release::{RecoveryNotice, ReleaseKeys, ReleaseStatement, Version};
 use crate::util::hex;
 
-struct Keys {
+pub(super) struct Keys {
     release: Ed25519KeyPair,
     recovery: Ed25519KeyPair,
 }
 
 impl Keys {
-    fn new() -> Self {
+    pub(super) fn new() -> Self {
         Self {
             release: key(),
             recovery: key(),
@@ -27,7 +27,7 @@ impl Keys {
         }
     }
 
-    fn release(&self, statement: &Value) -> Result<ReleaseStatement, String> {
+    pub(super) fn release(&self, statement: &Value) -> Result<ReleaseStatement, String> {
         self.built_in()
             .release_statement(&signed(statement, &self.release), None)
     }
@@ -64,6 +64,7 @@ fn statement(version: &str) -> Value {
         "files": {"linux-x64": {
             "name": format!("meta-harness-{version}-linux-x64.tar.gz"),
             "size": 7,
+            "unpacked": 7,
             "sha256": hex(&sha2::Sha256::digest(b"archive")),
         }},
     })
@@ -101,7 +102,7 @@ fn recorded_statements_and_notices_stay_readable() {
     assert_eq!(release.version, version("1.4.0"));
     assert_eq!(release.api_version, 51);
     let file = release.newer_file(version("1.3.9"), "win32-x64").unwrap();
-    assert_eq!(file.name, "meta-harness-1.4.0-win32-x64.zip");
+    assert_eq!(file.name, "meta-harness-1.4.0-win32-x64.tar.gz");
     assert!(file.check(&b"archive"[..]).is_ok());
 
     let notice = keys
@@ -272,6 +273,23 @@ fn a_file_of_another_length_than_signed_is_refused() {
         let release = Keys::new().release(&statement).unwrap();
         let file = release.newer_file(version("1.3.0"), "linux-x64").unwrap();
         assert!(file.check(&b"archive"[..]).is_err(), "{size}");
+    }
+}
+
+#[test]
+fn a_release_beyond_the_limits_is_refused_before_it_is_fetched() {
+    const GIB: u64 = 1024 * 1024 * 1024;
+    let chosen = |field: &str, value: u64| {
+        let mut statement = statement("1.4.0");
+        statement["files"]["linux-x64"][field] = json!(value);
+        let release = Keys::new().release(&statement).unwrap();
+        let file = release.newer_file(version("1.3.0"), "linux-x64");
+        file.map(|_| ())
+            .map_err(|refused| refused.contains("by hand"))
+    };
+    for (field, most) in [("size", GIB), ("unpacked", 2 * GIB)] {
+        assert_eq!(chosen(field, most), Ok(()));
+        assert_eq!(chosen(field, most + 1), Err(true));
     }
 }
 

@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 
 import '../after_build.dart';
 import '../menu.dart';
+import '../rust/api/cells.dart' show cellsForTable;
 import '../rust/api/markdown.dart' show BridgePasted;
 import '../rust/api/section.dart';
 import '../rust/api/workspace.dart';
@@ -16,6 +17,7 @@ import '../theme/tokens.g.dart';
 import 'app_picker.dart';
 import 'block_insert.dart';
 import 'explorer.dart' show untitled;
+import 'follow.dart';
 import 'formula_field.dart';
 import 'formula_references.dart';
 import 'formula_text.dart';
@@ -23,8 +25,10 @@ import 'history_dialog.dart' show LiveFocusNode;
 import 'kept_read.dart';
 import 'media_block.dart';
 import 'page_block.dart';
+import 'page_table_paste.dart';
 import 'page_views.dart';
 import 'paste.dart';
+import 'region.dart';
 import 'row_offer.dart';
 import 'section/section_editor.dart';
 import 'section/section_links.dart';
@@ -73,6 +77,8 @@ class SectionBlockState()
   Timer? _pause;
 
   BlockWatch? _changes;
+  String _values = '';
+  late final _files = FollowedSources(_state, changed: () {}, failed: _report);
   KeptRead<BridgeParagraph>? _kept;
 
   final _rows = GlobalKey<RowOfferState>();
@@ -126,6 +132,7 @@ class SectionBlockState()
     );
     _announced = 0;
     _shown = null;
+    _values = '';
     _changes = BlockWatch(
       widget.views,
       block,
@@ -155,6 +162,7 @@ class SectionBlockState()
   void dispose() {
     _pause?.cancel();
     _changes?.dispose();
+    _files.dispose();
     _kept?.dispose();
     widget.views.caret.removeListener(_takeCaret);
     widget.views.state.pendingPlacementsDropped.removeListener(_forgetPending);
@@ -216,8 +224,35 @@ class SectionBlockState()
     _chain = EditChain();
     _shown = math.max(_shown ?? 0, announced);
     model.load(stored);
+    unawaited(_computeValues(block, stored));
     if (!_loaded) setState(() => _loaded = true);
     _loads.value++;
+  }
+
+  Future<void> _computeValues(
+    String block,
+    List<BridgeParagraph> stored,
+  ) async {
+    final values = [
+      for (final paragraph in stored)
+        for (final run in paragraph.runs)
+          for (final mark in run.marks)
+            if (mark.kind == .value) '${mark.formula}\n${mark.shown}',
+    ].join('\n');
+    if (values == _values) return;
+    _values = values;
+    try {
+      final read = await _state.workspace.valuesShown(
+        page: _page,
+        block: block,
+      );
+      if (!mounted || block != _block) return;
+      _files.sync([
+        for (final source in read) BridgeResource(kind: .source, block: source),
+      ]);
+    } on Object catch (error) {
+      _report(error);
+    }
   }
 
   void _send(List<BridgeSectionEdit> edits) {
@@ -711,6 +746,9 @@ class SectionBlockState()
       _state.report('Liquid could not read the clipboard: $error');
       return;
     }
+    final table = pasted.text == null && pasted.html == null
+        ? null
+        : await cellsForTable(clipboard: cellsOf(pasted));
     final editor = this.editor;
     if (!mounted || editor == null) return;
     if (at != null) editor.select(at.base, at.extent);
@@ -749,6 +787,14 @@ class SectionBlockState()
       if (await views.pasteBlock(copied, _view)) return;
       if (!mounted) return;
       _state.copiedBlock = null;
+    }
+    if (table != null) {
+      final region = regionIn(context);
+      return _insert(
+        _emptyAt(editor.caret.para),
+        (after) =>
+            pasteTable(widget.views, table, region, text: text, after: after),
+      );
     }
     if (text == null || text.isEmpty || !mounted) return;
     final items = SectionMarkdown.pasted(text.replaceAll('\r\n', '\n'));

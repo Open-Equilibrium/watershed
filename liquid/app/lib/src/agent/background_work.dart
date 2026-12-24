@@ -148,6 +148,7 @@ class _BackgroundWorkState() extends State<BackgroundWork> {
   }) => [
     if (tasks case [BridgeBackgroundTask(startedMs: final started?)])
       Ticking(
+        since: started.toInt(),
         builder: (context) => Text(
           formatWorkingDuration(
             DateTime.now().millisecondsSinceEpoch - started.toInt(),

@@ -42,6 +42,18 @@ pub struct BridgeHandoffOption {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeUnfinishedMove {
+    pub thread: String,
+    pub environment: String,
+    pub label: String,
+    pub arrived_as: String,
+    pub agent: Option<String>,
+    pub limited: bool,
+    pub reason: String,
+    pub trying: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeHostProject {
     pub root: String,
     pub title: String,
@@ -115,6 +127,14 @@ impl AgentSession {
 }
 
 impl AgentHost {
+    pub fn unfinished_moves(&self) -> Result<Vec<BridgeUnfinishedMove>, String> {
+        run(self.host.unfinished_moves()).map(Mirror::mirror)
+    }
+
+    pub fn finish_move(&self, thread: String) -> Result<(), String> {
+        run(self.host.finish_move(&thread))
+    }
+
     pub fn host_projects(&self) -> Result<Vec<BridgeHostProject>, String> {
         run(self.host.projects()).map(Mirror::mirror)
     }

@@ -8,7 +8,7 @@ use serde_json::json;
 
 use crate::model::{self, BLOCK, BLOCKS, KIND, STYLE, TEXT, VIEWS};
 use crate::template::Names;
-use crate::{BlockId, Error, ParagraphId, TextStyle};
+use crate::{BlockId, Error, ParagraphId, TextStyle, section_value};
 
 const ID: &str = "id";
 const INDENT: &str = "indent";
@@ -172,7 +172,7 @@ pub(crate) fn shown_text(text: &str, marks: &[TextMark]) -> String {
         TextMark::Value { shown, .. } => Some(shown),
         _ => None,
     }) {
-        Some(shown) => text.replace(VALUE, shown),
+        Some(shown) => text.replace(VALUE, section_value::or_dash(shown)),
         None => text.to_string(),
     }
 }
@@ -868,6 +868,28 @@ pub(crate) fn write_spans(
         }
     }
     Ok(())
+}
+
+pub(crate) fn rename(doc: &mut AutoCommit, text: &ObjId, names: &Names) -> Result<bool, Error> {
+    let spans: Vec<Span> = doc.spans(text)?.collect();
+    let mut changed = false;
+    let mut start = 0;
+    for span in spans {
+        let Span::Text { text: piece, marks } = span else {
+            start += 1;
+            continue;
+        };
+        let end = start + width(&piece);
+        for held in found(marks.as_deref()) {
+            let new = held.clone().renamed(names);
+            if new != held {
+                mark(doc, text, start, end, &new)?;
+                changed = true;
+            }
+        }
+        start = end;
+    }
+    Ok(changed)
 }
 
 pub(crate) fn found(marks: Option<&automerge::marks::MarkSet>) -> Vec<TextMark> {

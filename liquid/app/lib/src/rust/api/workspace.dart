@@ -1178,7 +1178,6 @@ enum BridgeMutationKind {
   setCell,
   changeValues,
   linkRow,
-  setFirstCell,
   createAutomation,
   setAutomation,
   setAutomationOn,
@@ -1216,6 +1215,7 @@ enum BridgeMutationKind {
   discardAppDraft,
   applyAppDraft,
   restoreAppVersion,
+  setOutsideRow,
   addComment,
   editComment,
   resolveComment,
@@ -1508,7 +1508,10 @@ enum BridgeResourceKind {
   templates,
   reviews,
   capabilities,
+  asks,
+  localModel,
   comments,
+  source,
 }
 
 class BridgeRowPage {

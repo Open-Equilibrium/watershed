@@ -20,7 +20,7 @@ export default app({
 });
 "#;
 
-const PLAIN: &str = r#"import { app } from "liquid:app";
+pub(super) const PLAIN: &str = r#"import { app } from "liquid:app";
 
 export default app({ queries: {}, actions: {} });
 "#;
@@ -38,7 +38,7 @@ fn shown(w: &mut Workspace, page: &PageId) -> BlockId {
     views[0].block.clone()
 }
 
-fn with(app: &BlockId, rows: bool) -> Copied {
+pub(super) fn with(app: &BlockId, rows: bool) -> Copied {
     Copied {
         pages: false,
         tables: Vec::new(),
@@ -123,6 +123,7 @@ fn a_copied_block_brings_no_template_an_agent_may_not_read() {
         row: true,
     };
     let setup = Box::new(AutomationSetup {
+        outside: false,
         name: "Begin the report".into(),
         trigger: Some(Trigger::RowAdded(habits)),
         conditions: Vec::new(),
@@ -176,6 +177,7 @@ fn an_app_on_a_template_and_on_one_below_it_belongs_to_the_outer_one() {
         row: true,
     };
     let setup = Box::new(AutomationSetup {
+        outside: false,
         name: "Begin the report".into(),
         trigger: Some(Trigger::RowAdded(habits)),
         conditions: Vec::new(),
@@ -203,7 +205,7 @@ fn an_app_on_a_template_and_on_one_below_it_belongs_to_the_outer_one() {
     assert!(made != own && made != app);
 }
 
-fn app_on(w: &mut Workspace, page: &PageId) -> BlockId {
+pub(super) fn app_on(w: &mut Workspace, page: &PageId) -> BlockId {
     let views = w.views(page, 0, usize::MAX).unwrap().into_iter();
     let mut apps = views.filter(|view| view.kind == BlockKind::App);
     apps.next().unwrap().block
@@ -215,7 +217,7 @@ fn own_table(w: &mut Workspace, template: &PageId, name: &str) -> BlockId {
     own.find(|table| table.name == name).unwrap().id
 }
 
-fn show_app(w: &mut Workspace, page: &PageId, app: &BlockId) {
+pub(super) fn show_app(w: &mut Workspace, page: &PageId, app: &BlockId) {
     let show = AddAppView {
         page: page.clone(),
         after: None,
@@ -234,6 +236,7 @@ fn on_new_row(w: &mut Workspace, table: BlockId, template: &PageId, area: &AreaI
         row: false,
     };
     let setup = Box::new(AutomationSetup {
+        outside: false,
         name: "Begin".into(),
         trigger: Some(Trigger::RowAdded(table)),
         conditions: Vec::new(),

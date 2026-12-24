@@ -1,17 +1,21 @@
+use std::cell::RefCell;
 use std::sync::mpsc::channel;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use liquid_core::{
-    Action, BlockId, Document, Mutation, Operation, Origin, PageId, PersonId, Request, Store,
-    Workspace,
+    Action, BlockId, Document, ModelState, Mutation, Operation, Origin, PageId, PersonId, Request,
+    Store, Workspace,
 };
 
+use super::local_model::Desk;
 use super::opening::Memory;
 use super::space::{Space, all_of, every_entry, mutation, query};
 use super::workspace::{Folder, typed};
+use crate::api::local_model::{BridgeModelStage, BridgeModelTurnKind};
 use crate::api::replica::LiquidWorkspace;
-use crate::api::templates::BridgeCopied;
+use crate::api::section::BridgeSectionEditKind;
+use crate::api::templates::{BridgeCopied, BridgeCopiedPart};
 use crate::api::workspace::{BridgeChange, BridgeResource, BridgeResourceKind};
 use crate::replica_store::{Fails, Replica};
 use crate::state::{Inner, locked};
@@ -38,6 +42,16 @@ fn typed_actions(workspace: &LiquidWorkspace) -> usize {
 fn typed_action(action: &Action) -> bool {
     let text = serde_json::to_string(&action.operation).unwrap();
     matches!(action.operation, Operation::Mutation(_)) && text.contains("EditSection")
+}
+
+pub(super) fn each_ends_typing(space: &Space, calls: &[(&str, &dyn Fn())]) {
+    for (name, call) in calls {
+        let (before, text) = (typed_actions(space), open_typing(space));
+        call();
+        assert!(!is_open(space), "{name}");
+        assert!(typed_actions(space) > before, "{name}");
+        assert_eq!(space.text(&space.block), [text], "{name}");
+    }
 }
 
 fn stored_actions(workspace: &LiquidWorkspace) -> usize {
@@ -72,7 +86,39 @@ fn a_call_ends_typing_first_and_the_typed_section_reads_beside_it() {
     let (table, other) = (space.table("Costs"), space.table("Bills"));
     let row = space.row(&table);
     let shared = Arc::downgrade(&space.inner);
-    let calls: [(&str, &dyn Fn()); 25] = [
+    let whole = || BridgeCopied {
+        pages: false,
+        parts: vec![BridgeCopiedPart {
+            id: table.clone(),
+            app: false,
+            rows: true,
+        }],
+    };
+    let listed = space.templates().unwrap();
+    let shipped = |title: &str| {
+        let mut known = listed.iter();
+        known.find(|entry| entry.title == title).unwrap().id.clone()
+    };
+    let (edited, removed) = (shipped("CRM"), shipped("Ticket board"));
+    let save = |title: &str| {
+        let made = mutation!(CreatePage, area = &space.area, text = title);
+        let draft = space.make(made).page.unwrap();
+        let save = mutation!(
+            DuplicatePage,
+            page = &draft,
+            on = true,
+            copied = BridgeCopied {
+                pages: false,
+                parts: Vec::new(),
+            }
+        );
+        space.make(save).page.unwrap()
+    };
+    let template = save("Trip");
+    let file = space.file("bank.csv", "Day,Amount\n2026-11-01,900\n");
+    let source = space.add_source(space.area.clone(), None, file.clone());
+    let source = source.unwrap();
+    let calls: [(&str, &dyn Fn()); 38] = [
         ("query", &|| drop(space.find(query!(Areas)))),
         ("history", &|| drop(space.entries(every_entry()))),
         ("pages", &|| {
@@ -146,29 +192,151 @@ fn a_call_ends_typing_first_and_the_typed_section_reads_beside_it() {
             };
             space.template_along(space.page.clone(), copied).unwrap();
         }),
+        ("template preview", &|| {
+            drop(space.template_preview(template.clone()).unwrap());
+        }),
+        ("template choices", &|| {
+            drop(space.template_choices(template.clone()).unwrap());
+        }),
+        ("save a template", &|| {
+            let page = &space.page;
+            space.make(mutation!(
+                DuplicatePage,
+                page = page,
+                on = true,
+                copied = whole()
+            ));
+        }),
+        ("tables of a template", &|| {
+            let page = &template;
+            space.make(mutation!(SetTemplateTables, page = page, copied = whole()));
+        }),
+        ("page from a template", &|| {
+            let area = &space.area;
+            space.make(mutation!(CreatePageFrom, area = area, template = &template));
+        }),
+        ("template into a page", &|| {
+            let page = &space.page;
+            space.make(mutation!(InsertTemplate, page = page, template = &template));
+        }),
+        ("edit a template", &|| {
+            let area = &space.area;
+            space.make(mutation!(EditTemplate, area = area, template = &edited));
+        }),
+        ("remove a template", &|| {
+            space.make(mutation!(
+                SetTemplateRemoved,
+                template = &removed,
+                on = true
+            ));
+        }),
+        ("Values shown", &|| {
+            let shown = space.values_shown(space.page.clone(), space.block.clone());
+            assert!(shown.unwrap().is_empty());
+        }),
+        ("path of a file", &|| {
+            assert_eq!(space.source_path(source.clone()), Ok(Some(file.clone())));
+        }),
+        ("changed file", &|| {
+            space.source_changed(source.clone()).unwrap();
+        }),
+        ("chosen file", &|| {
+            space.locate_source(source.clone(), file.clone()).unwrap();
+        }),
+        ("delete a template", &|| {
+            space.make(mutation!(DeletePage, page = &template));
+        }),
     ];
-    let mut text = "Five days".to_owned();
-    for (name, call) in calls {
-        let section = space
-            .section_reader(space.page.clone(), space.block.clone())
-            .unwrap();
-        let before = typed_actions(&space);
-        let open = (0..100).any(|_| {
-            space.make(typed(&space.page, &space.block, 1, "x"));
-            text.insert(0, 'x');
-            let shown = section.read().unwrap().paragraphs;
-            let [line] = &shown[..] else {
-                panic!("{name}: one line, not {shown:?}")
-            };
-            assert_eq!(line.runs[0].text, text, "{name}");
-            is_open(&space)
-        });
-        assert!(open, "{name}: reading its Section leaves typing open");
-        call();
-        assert!(!is_open(&space), "{name}");
-        assert!(typed_actions(&space) > before, "{name}");
-        assert_eq!(space.text(&space.block), [text.as_str()], "{name}");
-    }
+    each_ends_typing(&space, &calls);
+}
+
+fn open_typing(space: &Space) -> String {
+    let mut text = space.text(&space.block).concat();
+    let section = space.section_reader(space.page.clone(), space.block.clone());
+    let section = section.unwrap();
+    let open = (0..100).any(|_| {
+        space.make(typed(&space.page, &space.block, 1, "x"));
+        text.insert(0, 'x');
+        let shown = section.read().unwrap().paragraphs;
+        let [line] = &shown[..] else {
+            panic!("one line, not {shown:?}")
+        };
+        assert_eq!(line.runs[0].text, text);
+        is_open(space)
+    });
+    assert!(open, "reading its Section leaves typing open");
+    text
+}
+
+#[test]
+fn every_call_for_the_local_model_ends_typing_first() {
+    let d = Desk::new("typing-model-calls", ModelState::Ready);
+    let automation = d.automation();
+    let table = || d.table.clone();
+    let row = d.ticket("urgent");
+    let sorted = d.sorted("urgent too");
+    let run = RefCell::<Vec<String>>::default();
+    let work = |kind| {
+        let turn = d.space.work_on_next().unwrap();
+        assert_eq!(turn.kind, kind);
+        run.borrow_mut()
+            .extend(turn.ran.into_iter().filter_map(|ran| ran.action));
+    };
+    let filled = |filled: bool| assert_eq!(d.chosen(&row).is_some(), filled);
+    let revert = || {
+        let reverted = d.space.revert(run.take()).unwrap();
+        assert!(reverted.action.is_some());
+    };
+    each_ends_typing(
+        &d.space,
+        &[
+            ("waiting", &|| assert_eq!(d.space.asks().unwrap().len(), 1)),
+            ("open rows", &|| drop(d.space.open_rows().unwrap())),
+            ("on other computers", &|| {
+                drop(d.space.rows_waiting(table()).unwrap());
+            }),
+            ("held rows", &|| drop(d.space.held_rows(table()).unwrap())),
+            ("confirm", &|| {
+                let asks = d.space.asks().unwrap();
+                let ids = asks.into_iter().map(|ask| ask.id).collect();
+                d.space.confirm_asks(ids, Vec::new()).unwrap();
+            }),
+            ("fill", &|| work(BridgeModelTurnKind::Done)),
+            ("nothing to do", &|| work(BridgeModelTurnKind::Idle)),
+            ("trial rows", &|| {
+                drop(d.space.trial_rows(table(), d.fill()).unwrap());
+            }),
+            ("trial", &|| {
+                let tried = d.space.try_row(table(), sorted.clone(), d.fill());
+                assert_eq!(tried.unwrap().kind, BridgeModelTurnKind::Done);
+            }),
+            ("undo of a fill", &revert),
+            ("rows to fill", &|| {
+                assert_eq!(d.space.rows_to_fill(automation.clone()), Ok(1));
+            }),
+            ("fill empty rows", &|| {
+                assert_eq!(d.space.fill_empty_rows(automation.clone()), Ok(1));
+            }),
+            ("start from outside", &|| {
+                assert_eq!(d.space.start_outside("none".into()), Ok(false));
+            }),
+        ],
+    );
+    filled(false);
+    let text = open_typing(&d.space);
+    assert_eq!(
+        d.space.local_model().unwrap().stage,
+        BridgeModelStage::Ready
+    );
+    d.space.pause_model();
+    d.space.load_model();
+    d.space.cancel_model();
+    d.space.remove_model();
+    assert!(is_open(&d.space), "the model's state is no Workspace data");
+    assert_eq!(d.space.text(&d.space.block), [text]);
+    d.model.become_state(ModelState::Ready);
+    work(BridgeModelTurnKind::Done);
+    filled(true);
 }
 
 #[test]
@@ -268,7 +436,7 @@ impl Failing {
         *self.fails.lock().unwrap()
     }
 
-    fn text(&self) -> String {
+    pub(super) fn text(&self) -> String {
         let section = query!(Section, page = &self.page, block = &self.block);
         self.workspace.find(section).section[0].runs[0].text.clone()
     }
@@ -289,11 +457,60 @@ impl Failing {
         heard
     }
 
-    fn open_a_draft(&self) {
+    pub(super) fn open_a_draft(&self) {
         locked(&self.workspace.inner).typing = Some(channel().0);
         self.workspace.make(typed(&self.page, &self.block, 1, "a"));
         assert!(is_open(&self.workspace));
     }
+}
+
+#[test]
+fn a_value_beside_a_draft_that_waits_follows_its_file_when_the_draft_is_written() {
+    let failing = Failing::new("typing-values");
+    let file = failing._folder.0.join("bank.csv");
+    let spent = |sum: usize| {
+        std::fs::write(&file, format!("Day,Amount\n2026-11-01,{sum}\n")).unwrap();
+    };
+    spent(900);
+    let space = &failing.workspace;
+    let path = file.to_str().unwrap().to_owned();
+    let source = space.add_source(failing.area.clone(), None, path).unwrap();
+    let shown = space.source_file(source.clone(), String::new()).unwrap();
+    let formula = format!("SUM({{{source}.{}}})", shown.columns[1].id);
+    let made = space.make(mutation!(AddSection, page = &failing.page, text = ""));
+    let sum = made.block.unwrap();
+    let mut value = typed(&failing.page, &sum, 1, &formula);
+    value.edits[0].kind = BridgeSectionEditKind::Value;
+    space.make(value);
+    let result = |space: &LiquidWorkspace| {
+        let section = space.find(query!(Section, page = &failing.page, block = &sum));
+        section.section[0].runs[0].marks[0].shown.clone()
+    };
+    assert_eq!(result(space).as_deref(), Some("900"));
+
+    failing.open_a_draft();
+    failing.fail(Fails::PageWrites);
+    locked(&space.inner).finish_typing().unwrap_err();
+    failing.fail(Fails::Nothing);
+    spent(950);
+    space.source_changed(source).unwrap();
+    locked(&space.inner).finish_typing().unwrap();
+    assert_eq!(result(space).as_deref(), Some("950"));
+    assert_eq!(failing.text(), "a");
+
+    let store = {
+        let mut inner = locked(&space.inner);
+        inner.workspace.replace_store(Replica::Closed)
+    };
+    let core = Workspace::open(store).unwrap();
+    let failing = Failing {
+        workspace: LiquidWorkspace::around(Inner::new(core, None), false),
+        ..failing
+    };
+    assert_eq!(failing.text(), "a");
+    let section = query!(Section, page = &failing.page, block = &sum);
+    let section = failing.workspace.find(section).section;
+    assert_eq!(section[0].runs[0].marks[0].shown.as_deref(), Some("950"));
 }
 
 #[test]

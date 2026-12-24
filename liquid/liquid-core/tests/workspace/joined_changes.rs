@@ -481,6 +481,7 @@ fn an_automation_runs_for_a_row_added_and_moved_through_a_view() {
                 }
                 .into(),
             ],
+            outside: false,
         };
         let on = Mutation::CreateAutomation {
             setup: Box::new(setup),

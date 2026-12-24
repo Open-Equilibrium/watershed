@@ -101,6 +101,10 @@ impl Indexed {
             page: self.written,
             kept_page: None,
             comments: 0,
+            marks: (self.marks.iter())
+                .map(|(field, mark)| (FieldId::stored(field), mark.clone()))
+                .collect(),
+            outside: self.outside,
         }
     }
 
@@ -233,6 +237,7 @@ impl<S: Store> Workspace<S> {
                     .find(|view| view.block == block)
                     .map(|view| view.title),
                 Used::Table(reader) => self.table_name(&reader)?,
+                Used::Source(_) => None,
             };
             found.extend(name.map(Dependent::Calculation));
         }

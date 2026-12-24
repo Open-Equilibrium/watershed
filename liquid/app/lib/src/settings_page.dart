@@ -6,6 +6,7 @@ import 'appearance.dart';
 import 'settings/client_pages.dart';
 import 'settings/host_pages.dart';
 import 'settings/host_settings_pane.dart';
+import 'agent/local_model_pane.dart' show localModelTexts;
 import 'settings/licenses_section.dart';
 import 'settings/look_rows.dart';
 import 'settings/projects_pane.dart';
@@ -28,6 +29,7 @@ enum SettingsSection(final String label) {
   chat('Chat'),
   diffs('Diffs & pull requests'),
   shortcuts('Shortcuts'),
+  localModel('Local model'),
   providers('Providers'),
   threads('Threads'),
   roles('Roles'),
@@ -49,6 +51,7 @@ const _groups = [
       SettingsSection.chat,
       SettingsSection.diffs,
       SettingsSection.shortcuts,
+      SettingsSection.localModel,
     ],
   ),
   (
@@ -79,6 +82,7 @@ const _settingTexts = {
     SettingText(timeFormatTitle, timeFormatNote),
     SettingText(usageConsumedTitle, usageConsumedNote),
   ],
+  SettingsSection.localModel: localModelTexts,
   SettingsSection.providers: providersTexts,
   SettingsSection.threads: threadsTexts,
   SettingsSection.sourceControl: sourceControlTexts,
@@ -112,6 +116,7 @@ class const SettingsPage({
   final Widget? archive,
   final Widget? roles,
   final Widget? scheduledTasks,
+  final Widget? localModel,
 }) extends StatefulWidget {
   @override
   State<SettingsPage> createState() => _SettingsPageState();
@@ -156,6 +161,7 @@ class _SettingsPageState() extends State<SettingsPage> {
       null => null,
     },
     .shortcuts => ShortcutsPane(shortcuts: widget.shortcuts),
+    .localModel => widget.localModel,
     .providers => widget.providers,
     .threads => widget.threads,
     .roles => widget.roles,

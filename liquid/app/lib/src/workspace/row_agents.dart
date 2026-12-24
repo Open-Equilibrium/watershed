@@ -22,6 +22,7 @@ class ManyRows(
 }
 
 enum RowStage() {
+  asks,
   starting,
   waiting,
   canceling,
@@ -59,7 +60,7 @@ class const RowWork(
   String get hostName => worker?.hostName ?? start!.to.hostName;
 
   bool get busy => switch (stage) {
-    .starting || .waiting || .canceling || .queued || .working => true,
+    .asks || .starting || .waiting || .canceling || .queued || .working => true,
     _ => false,
   };
 }
@@ -305,7 +306,10 @@ class RowAgents(final WorkspaceState _workspace, final SessionState _session)
   }
 
   Iterable<BridgeStart> get _unconfirmed => _starts.where(
-    (start) => start.state == .asked && !_settling.contains(start.id),
+    (start) =>
+        start.state == .asked &&
+        !start.outside &&
+        !_settling.contains(start.id),
   );
 
   void _confirm() {
@@ -931,6 +935,7 @@ class RowAgents(final WorkspaceState _workspace, final SessionState _session)
     switch (start.state) {
       .refused => .refused,
       .canceled => .canceling,
+      .asked when start.outside => .asks,
       _ when _reached(start.to.host, start) != null => .starting,
       _ => .waiting,
     },

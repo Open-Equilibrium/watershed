@@ -413,6 +413,7 @@ fn purging_a_table_takes_proposals_that_refer_to_it_and_none_whose_words_only_lo
                 }
                 .into(),
             ],
+            outside: false,
         }),
     };
     let words_only = [
@@ -461,6 +462,7 @@ fn purging_a_table_takes_proposals_that_refer_to_it_and_none_whose_words_only_lo
                     matches: Match::NotEmpty,
                 }],
             }],
+            outside: false,
         }),
     };
     let unrelated = words_only.map(|step| office.proposed(&scribe, step));
@@ -547,7 +549,7 @@ fn a_chart_on_a_page_that_is_gone_or_unreadable_tells_an_agent_nothing_of_its_ta
         let secret = table_in_area(&mut w, &payroll, "Salaries");
         let amount = field(&mut w, &secret, "Amount", FieldKind::Number);
         let paid = row(&mut w, &secret);
-        set_cell(&mut w, &secret, &paid, &amount, Cell::Number(4711.));
+        set_cell(&mut w, &secret, &paid, &amount, Cell::Number(4711.5));
         let archive = area(&mut w, "Archive");
         let made = w.history(None, 1).unwrap()[0].id.clone();
         let plan = common::page(&mut w, &archive, "Plan");
@@ -587,7 +589,7 @@ fn a_chart_on_a_page_that_is_gone_or_unreadable_tells_an_agent_nothing_of_its_ta
         let listed = w.cli(agent.clone(), "table rows", json!({"table": "Costs"}));
         match listed {
             Ok((listed, _)) => {
-                assert!(!unknown && !listed.to_string().contains("4711"), "{fate}");
+                assert!(!unknown && !listed.to_string().contains("4711.5"), "{fate}");
                 assert_eq!(listed["hidden"], json!(["Paid"]), "{fate}");
             }
             Err(error) => assert!(unknown, "{fate}: {error:?}"),
@@ -1101,6 +1103,9 @@ fn every_change_of_a_row_page_needs_the_rights_of_its_table() {
         if ["SetTabLimit", "SetTabHidden"].contains(&name.as_str()) {
             given["value"] = json!("Empty");
         }
+        if name == "PasteTable" {
+            given["change"] = json!({"table": BlockId::new().unwrap()});
+        }
         if name == "DuplicatePage" {
             given["template"] = json!(false);
         }
@@ -1204,7 +1209,7 @@ fn a_chart_is_read_whole_or_not_at_all() {
                 over_time: true,
                 ..Default::default()
             },
-            false,
+            true,
         ),
     ];
     let setups = setups.map(|(setup, open)| {
@@ -1226,9 +1231,16 @@ fn a_chart_is_read_whole_or_not_at_all() {
         w.cli(actor.clone(), "chart read", asked.clone())
             .map(|(answer, _)| answer)
     };
-    for (asked, open) in &setups {
-        let full = read(&mut office.w, &owner(), asked).unwrap();
+    for (at, (asked, open)) in setups.iter().enumerate() {
+        let mut full = read(&mut office.w, &owner(), asked).unwrap();
         assert_eq!(full["points"].as_array().unwrap().len(), 1, "{full}");
+        if at == setups.len() - 1 {
+            full = json!({
+                "id": asked["chart"], "title": "", "page": asked["page"], "kind": "bar",
+                "source": null, "points": [], "over_time": true,
+                "problem": "The Table this Chart shows was deleted.",
+            });
+        }
         match read(&mut office.w, &actor, asked) {
             Ok(answer) => assert!(*open && answer == full, "{answer}"),
             Err(failure) => {

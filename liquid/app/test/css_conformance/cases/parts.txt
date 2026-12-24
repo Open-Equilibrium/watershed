@@ -125,3 +125,25 @@ input::-ms-thumb { color: #ff0000; }
 .c::-webkit-scrollbar { display: none; }
 ---
 <div className="page"><div className="a"><p /></div><div className="b"><p /></div><div className="c"><p /></div></div>
+
+=== slider-marks paint=2
+.page { padding: 10px; } input { display: block; width: 200px; }
+.tall { height: 30px; } .low { height: 11px; } .wide { width: 151px; padding: 3px 9px; color: #0a0; }
+.none { appearance: none; background: #ccc; } .up { writing-mode: vertical-lr; width: auto; height: 100px; }
+---
+<div className="page">
+  <input type="range" list="four" max="3" defaultValue="0" />
+  <input type="range" list="odd" max="3" defaultValue="0" />
+  <input type="range" list="gone" max="3" defaultValue="0" />
+  <input type="range" list="empty" max="3" defaultValue="0" />
+  <input type="range" list="four" max="3" defaultValue="0" className="tall" />
+  <input type="range" list="four" max="3" defaultValue="0" className="low" />
+  <input type="range" list="four" max="3" defaultValue="0" className="wide" />
+  <input type="range" list="odd" max="3" defaultValue="0" dir="rtl" />
+  <input type="range" list="four" max="3" defaultValue="0" className="none" />
+  <input type="range" list="four" max="3" defaultValue="0" disabled={true} />
+  <input type="range" list="odd" max="3" defaultValue="0" className="up" />
+  <datalist id="four"><option value="0"></option><option value="1"></option><option value="2"></option><option value="3"></option></datalist>
+  <datalist id="odd"><option value="0"></option><option value="0.5"></option><option value="1"></option><option value="x"></option><option value="7"></option></datalist>
+  <datalist id="empty"></datalist>
+</div>

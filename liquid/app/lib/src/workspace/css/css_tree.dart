@@ -5,6 +5,7 @@ import 'css_crossed.dart';
 import 'css_inner.dart';
 import 'css_kinds.dart';
 import 'css_layers.dart';
+import 'css_limits.dart';
 import 'css_marker.dart';
 import 'css_motion.dart';
 import 'css_ruby.dart';
@@ -44,6 +45,27 @@ Box boxesOf(Json tree, List<CssStyle> styles, [KeptBoxes? kept]) {
   return root;
 }
 
+Map<Json, int> numbersOf(Json tree) {
+  final numbers = Map<Json, int>.identity();
+  var next = 0;
+  void count(Json node) {
+    if (node case {'id': null}) {
+    } else {
+      final at = numbers[node] = next + ((node['id'] as int?) ?? 0);
+      if (at < 0 || at >= maxNodes) {
+        throw const AppRefused('It has too many elements.');
+      }
+      next = at + 1;
+    }
+    for (final child in (node['children'] as List?) ?? const []) {
+      if (child is Json) count(child);
+    }
+  }
+
+  count(tree);
+  return numbers;
+}
+
 const _mostCount = 0x7fffffff;
 
 final class _Builder(final List<CssStyle> styles, final KeptBoxes? _kept)
@@ -70,7 +92,7 @@ final class _Builder(final List<CssStyle> styles, final KeptBoxes? _kept)
           node['type']! as String,
           node['props']! as Json,
           _style(node),
-          id: node['id'] as int?,
+          origin: node,
         )
         ..sensitive = (node['d'] as int?) ?? 0
         ..leading = _leading(node)
@@ -246,7 +268,7 @@ final class _Builder(final List<CssStyle> styles, final KeptBoxes? _kept)
               child['type']! as String,
               child['props']! as Json,
               _style(child),
-              id: child['id'] as int?,
+              origin: child,
             )
             ..shape = true
             ..sensitive = (child['d'] as int?) ?? 0;
@@ -475,13 +497,12 @@ final class _Run(final _Builder builder, final Box box) {
       spaced = false;
       return;
     }
-    final made =
-        Box(tag, node['props']! as Json, style.flat, id: node['id'] as int?)
-          ..flat = true
-          ..sensitive = (node['d'] as int?) ?? 0
-          ..leading = builder._leading(node)?.flat
-          ..glide = builder._glide(node, flat: true)
-          ..parent = owner;
+    final made = Box(tag, node['props']! as Json, style.flat, origin: node)
+      ..flat = true
+      ..sensitive = (node['d'] as int?) ?? 0
+      ..leading = builder._leading(node)?.flat
+      ..glide = builder._glide(node, flat: true)
+      ..parent = owner;
     inlines.add(made);
     open.add(made);
     pieces.add(Piece(.open, made));
@@ -563,7 +584,21 @@ final class _Run(final _Builder builder, final Box box) {
     pieces.add(.spot(made));
   }
 
+  void _close() {
+    final at = pieces.lastIndexWhere((piece) => piece.fills);
+    if (at < 0) return;
+    final Piece(:text, :host, :atomic) = pieces[at];
+    if (atomic || host.tag == markerTag || !text.endsWith(' ')) return;
+    final wrap = host.base.str('white-space', 'normal');
+    if (wrap == 'pre' || wrap == 'pre-wrap') return;
+    pieces[at] = .closing(pieces[at]);
+    if (_leads[at] case final lead?) {
+      _leads[at] = lead.substring(0, lead.length - 1);
+    }
+  }
+
   void end() {
+    _close();
     final (list, held, leads) = (pieces, inlines, {..._leads});
     _leads.clear();
     pieces = [];

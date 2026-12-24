@@ -266,7 +266,7 @@ impl View {
         json!({
             "timers": self.timers, "asks": self.asks.send(), "draws": self.draws.send(), "heard": self.heard, "held": self.held,
             "render": self.rendered, "wait": self.wait, "animate": self.animate, "window": self.window, "beat": self.beat,
-            "read": self.read, "notes": self.notes,
+            "read": self.read, "notes": self.notes, "containers": self.around.containers,
         })
     }
 

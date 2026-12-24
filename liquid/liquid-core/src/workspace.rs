@@ -1,4 +1,4 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -20,7 +20,7 @@ use crate::typing::{Held, Typing};
 use crate::workspace_commit::holds_large_change;
 use crate::{
     Action, ActionId, Actor, AreaId, BlockId, Changed, Created, Document, Error, INDEX_VERSION,
-    IndexWrite, Operation, Origin, PageId, Permission, PersonId, SourceId, clock, comment,
+    IndexWrite, Operation, Origin, PageId, Permission, PersonId, RowId, SourceId, clock, comment,
     database,
 };
 
@@ -49,6 +49,9 @@ pub struct Workspace<S: Store> {
     pub(crate) reading_depth: usize,
     pub(crate) reading_cut: bool,
     pub(crate) unread_source: bool,
+    pub(crate) files: crate::source_read::FileReads,
+    pub(crate) files_due: BTreeSet<(PageId, BlockId)>,
+    pub(crate) files_waiting: BTreeSet<(PageId, BlockId)>,
     pub(crate) app_runtime: Option<AppRuntimeSource>,
     pub(crate) app_hosts: HashMap<BlockId, Hosted>,
     pub(crate) app_leases: HashMap<BlockId, u64>,
@@ -58,6 +61,9 @@ pub struct Workspace<S: Store> {
     pub(crate) row_pages: HashMap<PageId, crate::row_page::Home>,
     pub(crate) told: HashSet<ActionId>,
     pub(crate) pending: Vec<Write>,
+    pub(crate) computer: String,
+    pub(crate) replica: Option<String>,
+    pub(crate) failed_checks: HashMap<(BlockId, RowId), u32>,
     pub(crate) typing: Option<Typing>,
     pub(crate) held: Option<Held>,
     pub(crate) ended: Vec<Changed>,
@@ -264,6 +270,7 @@ impl<S: Store> Workspace<S> {
             &[Document::Workspace],
             vec![(Document::Workspace, doc)],
             Vec::new(),
+            &mut Vec::new(),
         )?;
         this.store.index(&[], Some(INDEX_VERSION)).ok();
         Ok(this)
@@ -279,6 +286,9 @@ impl<S: Store> Workspace<S> {
             reading_depth: 0,
             reading_cut: false,
             unread_source: false,
+            files: crate::source_read::FileReads::default(),
+            files_due: BTreeSet::new(),
+            files_waiting: BTreeSet::new(),
             app_runtime: None,
             app_hosts: HashMap::new(),
             app_leases: HashMap::new(),
@@ -288,6 +298,9 @@ impl<S: Store> Workspace<S> {
             row_pages: HashMap::new(),
             told: HashSet::new(),
             pending: Vec::new(),
+            computer: String::new(),
+            replica: None,
+            failed_checks: HashMap::new(),
             typing: None,
             held: None,
             ended: Vec::new(),
