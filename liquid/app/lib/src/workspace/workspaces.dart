@@ -11,7 +11,7 @@ typedef WorkspaceEntry = ({String dir, String name, String icon});
 typedef WorkspaceOpened = ({
   WorkspaceState? state,
   String? problem,
-  String? missing,
+  BridgeUnopened? unopened,
 });
 
 typedef WorkspaceOpener = Future<WorkspaceOpened> Function(String dir);
@@ -49,8 +49,8 @@ class Workspaces._(
   String? _problem;
   String? get problem => _problem;
 
-  String? _missing;
-  String? get missing => _missing;
+  BridgeUnopened? _unopened;
+  BridgeUnopened? get unopened => _unopened;
 
   Future<void> _work = Future.value();
 
@@ -121,15 +121,19 @@ class Workspaces._(
     _at = index;
     _current = opened.state;
     _problem = opened.problem;
-    _missing = opened.missing;
+    _unopened = opened.unopened;
     _switching = false;
     _current?.named.addListener(_named);
     notifyListeners();
     _save();
   }
 
+  Future<void> tryAgain() => _queued(() async {
+    if (_unopened != null) await _openAt(_at);
+  });
+
   Future<void> chooseMissingFile() => _queued(() async {
-    if (_missing == null) return;
+    if (_unopened?.why != .missing) return;
     final files = await SourcePlatform.pick();
     if (files.isEmpty) return;
     try {
@@ -142,7 +146,6 @@ class Workspaces._(
       notifyListeners();
       return;
     }
-    await _close();
     await _openAt(_at);
   });
 
