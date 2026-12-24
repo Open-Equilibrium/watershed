@@ -52,6 +52,22 @@ void main() {
     );
   });
 
+  testWidgets('a space at the end of a block is not set with its word', (
+    tester,
+  ) async {
+    final app = await apps.open(
+      tester,
+      '<div><p>{"To: "}</p><p>To: <b> </b></p><p>To: <i className="i"/></p>'
+      '<p className="pre">{"To: "}</p></div>',
+      css: '.i { display: inline-block; } .pre { white-space: pre-wrap; }',
+    );
+    final words = [
+      for (final box in app.page.input.scene.root!.all)
+        if (box.pieces case final pieces?) pieces.map((it) => it.text).join(),
+    ];
+    expect(words, ['To:', 'To:', 'To: \ufffc', 'To: ']);
+  });
+
   testWidgets('each part of a word is as wide as its own whole units', (
     tester,
   ) async {

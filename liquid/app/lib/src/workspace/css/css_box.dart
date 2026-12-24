@@ -46,6 +46,14 @@ final class Piece {
       look = null,
       edge = true;
 
+  Piece.closing(Piece whole)
+    : kind = whole.kind,
+      host = whole.host,
+      text = whole.text.substring(0, whole.text.length - 1),
+      joints = whole.joints,
+      look = null,
+      edge = whole.edge;
+
   const Piece.atomic(this.host, [this.text = '\ufffc'])
     : kind = .atomic,
       joints = const [],

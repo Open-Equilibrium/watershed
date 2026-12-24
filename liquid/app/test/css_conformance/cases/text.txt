@@ -688,3 +688,8 @@ p { margin: 0 0 6px; font: 30px/40px Ahem; color: rgb(0 0 0 / .3); text-decorati
 .page { font: 30px/36px "Serif Test"; } p { margin: 0; } b { font-weight: 400; letter-spacing: 8px; background: #ddeeff; } .t { letter-spacing: -0.07em; }
 ---
 <div className="page"><p><b>1&#x202f;789</b></p><p><b>a1&#x202f;789</b></p><p><b>1&#x202f;789a</b></p><p><b>1&#x202f;789 a</b></p><p><b>-1&#x202f;789 €</b></p><p><b>(1&#x202f;789)</b></p><p><b>ab&#x202f;cd</b></p><p><b>α 1&#x202f;2</b></p><p><b>1&#x202f;2 α</b></p><p><b>1&#x202f;2, 3&#x202f;4 α b</b></p><p><b>α 1&#x202f;2, 3&#x202f;4</b></p><p><b>1 789</b></p><p><b className="t">1&#x202f;789</b></p></div>
+
+=== a-space-at-the-end-of-a-block
+.page { font: 20px/24px Ahem; } .page > div { width: max-content; background: #ddeeff; } .g { display: grid; } i { padding: 3px; } .l { white-space: pre-line; } .k { white-space: pre-wrap; } .f::first-line { letter-spacing: 1px; } .n { width: 100px !important; }
+---
+<div className="page"><div>juego: </div><div className="g">juego: <b>9</b></div><div>juego: <b> </b></div><div>juego: <i> </i></div><div>juego: <br/></div><div><b>juego: </b> </div><div className="l">juego: </div><div className="k">juego: </div><div className="f">juego: </div><div className="n">juego: juego: juego: </div><div>juego: <p>juego: </p></div></div>
