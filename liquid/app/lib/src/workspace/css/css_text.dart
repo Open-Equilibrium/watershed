@@ -9,6 +9,7 @@ import 'css_filter.dart';
 import 'css_ink.dart';
 import 'css_line.dart';
 import 'css_lines.dart';
+import 'css_ruled.dart';
 import 'css_shape.dart';
 import 'css_space.dart';
 import 'css_style.dart';
@@ -29,21 +30,19 @@ final class _Fragments(final List<BoxPart> parts) {
       (parts: parts, before: _before[part]!, wide: _wide);
 }
 
-typedef _Rule = ({Box box, bool inline, List<String> lines});
-
 final class TextInk(final TextShaper shaper) {
   AppInk get ink => shaper.ink;
 
   bool _within(Box text, Part part, Box owner) => identical(
-    (part.piece < 0 ? text.parent! : text.pieces![part.piece].host).owner,
+    (part.piece < 0 ? text.parent! : text.drawn[part.piece].host).owner,
     owner,
   );
 
   void paint(Canvas canvas, Offset at, Box text, Box owner) {
     final lines = text.lines;
     if (lines == null) return;
-    final pieces = text.pieces!;
-    final base = _outside(text.parent!);
+    final pieces = text.drawn;
+    final base = rulesAround(text.parent!);
     final open = Map<Box, BoxPart>.identity();
     final fragments = _fragments(text);
     late final inked = _rowsOf(text, (box) => box.style.clipsText);
@@ -63,11 +62,11 @@ final class TextInk(final TextShaper shaper) {
         case TextPart():
           final host = part.ellipsis ? text.parent! : pieces[part.piece].host;
           if (!host.style.visible) continue;
-          final rules = [..._rules(host, text), ...base];
+          final rules = [...rulesOn(host, text), ...base];
           _along(canvas, at, text, part, (at) {
             final even = at + _level(text, part);
             _ruled(canvas, even, text, part, rules, open, through: false);
-            _words(canvas, even, part, pieces, host.style);
+            _words(canvas, even, part, pieces, styleOf(text, part));
             _ruled(canvas, even, text, part, rules, open, through: true);
           });
         case AtomicPart() || SpotPart():
@@ -93,7 +92,7 @@ final class TextInk(final TextShaper shaper) {
   }
 
   void outlines(Canvas canvas, Offset at, Box text, Box owner) {
-    final pieces = text.pieces!;
+    final pieces = text.drawn;
     for (final MapEntry(key: box, value: row) in _fragments(text).entries) {
       if (!identical(box.owner, owner)) continue;
       for (final part in row.parts) {
@@ -117,7 +116,7 @@ final class TextInk(final TextShaper shaper) {
     final found = Map<Box, List<BoxPart>>.identity();
     for (final part in text.lines!.parts) {
       if (part is! BoxPart) continue;
-      final box = text.pieces![part.piece].host;
+      final box = text.drawn[part.piece].host;
       if (wanted(box)) found.putIfAbsent(box, () => []).add(part);
     }
     return .identity()..addAll({
@@ -152,7 +151,7 @@ final class TextInk(final TextShaper shaper) {
       paintDecor(canvas, ink, _snapped(at, text, part.place), box);
       return;
     }
-    _sliced(canvas, at, part, all, (whole) {
+    _sliced(canvas, at, box, part, all, (whole) {
       paintDecor(canvas, ink, whole, box);
     });
   }
@@ -160,10 +159,12 @@ final class TextInk(final TextShaper shaper) {
   void _sliced(
     Canvas canvas,
     Offset at,
+    Box box,
     BoxPart part,
     _Fragments row,
     void Function(Rect whole) paint,
   ) {
+    if (box.clones) return paint(part.place.shift(at));
     final (parts: all, :before, :wide) = row.at(part);
     final rect = part.place.shift(at);
     const far = 1e4;
@@ -212,7 +213,7 @@ final class TextInk(final TextShaper shaper) {
       ..saveLayer(seen, Paint());
     stencil(canvas, at, text, within: box, line: index);
     canvas.saveLayer(seen, Paint()..blendMode = .srcIn);
-    _sliced(canvas, at, part, all, (whole) {
+    _sliced(canvas, at, box, part, all, (whole) {
       paintBackground(canvas, whole, box.style.shape(whole), box, ink);
     });
     canvas
@@ -222,7 +223,7 @@ final class TextInk(final TextShaper shaper) {
   }
 
   void stencil(Canvas canvas, Offset at, Box text, {Box? within, int? line}) {
-    final pieces = text.pieces!;
+    final pieces = text.drawn;
     final lines = text.lines;
     if (lines == null) return;
     for (final part in line == null ? lines.parts : lines.beside(line)) {
@@ -237,7 +238,7 @@ final class TextInk(final TextShaper shaper) {
           at + _level(text, part),
           part,
           pieces,
-          host.style,
+          styleOf(text, part),
           const Color(0xff000000),
         );
       });
@@ -333,106 +334,40 @@ final class TextInk(final TextShaper shaper) {
     return found;
   }
 
-  List<_Rule> _rules(Box host, Box text) => [
-    for (
-      Box? up = host;
-      up != null && !identical(up, text.parent);
-      up = up.parent
-    )
-      if (_lines(up) case final lines?) (box: up, inline: true, lines: lines),
-  ];
-
-  List<_Rule> _outside(Box container) {
-    final made = <_Rule>[];
-    for (Box? up = container; up != null; up = up.parent) {
-      if (_lines(up) case final lines?) {
-        made.add((box: up, inline: false, lines: lines));
-      }
-      if (up.style.loose) break;
-      final item = up.parent?.style.lays ?? false;
-      if (!item && up.style.display.startsWith('inline')) break;
-    }
-    return made;
-  }
-
-  static List<String>? _lines(Box box) {
-    final words = box.style.str('text-decoration-line', 'none');
-    return words == 'none' ? null : words.split(' ');
-  }
-
   void _ruled(
     Canvas canvas,
     Offset at,
     Box text,
     TextPart part,
-    List<_Rule> rules,
+    List<Rule> rules,
     Map<Box, BoxPart> open, {
     required bool through,
   }) {
-    final container = text.parent!;
-    final host = part.ellipsis ? container : text.pieces![part.piece].host;
-    double? seat(Box box) => switch (open[box]) {
-      final start? => start.baseline - start.down + part.down,
-      null => null,
-    };
-    final top = (seat(host) ?? part.around) - shaper.strut(host.style).ascent;
-    for (final (:box, :inline, :lines) in rules.reversed) {
-      final style = box.style;
-      final ruler = inline ? style : container.style;
-      final font = shaper.strut(ruler);
-      final baseline = inline ? seat(box) ?? part.baseline : part.around;
-      final given = style.map['text-decoration-thickness'];
-      final size = ruler.fontSize;
-      final thick = given is num || given is List
-          ? math.max(1.0, resolve(given, style.fontSize).roundToDouble())
-          : math.max(1.0, size / 10);
-      final offset = style.map['text-underline-offset'];
-      final gap = offset is num || offset is List
-          ? resolve(offset, style.fontSize).roundToDouble()
-          : math.max(1.0, (thick / 2).ceilToDouble());
-      for (final line in lines) {
-        final y = switch (line) {
-          'underline' when !through => baseline + font.under(size) + gap,
-          'overline' when !through => top - thick.floorToDouble(),
-          'line-through' when through =>
-            top + 2 * font.letterAscent / 3 - thick / 2,
-          _ => null,
-        };
-        if (y == null) continue;
-        final rect = Rect.fromLTWH(
-          part.rect.left,
-          y,
-          part.rect.width,
-          thick,
-        ).shift(at);
-        _rule(canvas, at, text, part, rect, style, skips: !through);
-      }
+    for (final line in ruled(shaper, text, part, rules, open)) {
+      if (line.through == through) _rule(canvas, at, text, part, line);
     }
   }
 
-  void _rule(
-    Canvas canvas,
-    Offset at,
-    Box text,
-    TextPart part,
-    Rect rect,
-    CssStyle style, {
-    required bool skips,
-  }) {
+  void _rule(Canvas canvas, Offset at, Box text, TextPart part, Ruled line) {
+    final (:style, :top, :thick, :over, :through) = line;
     final colour = colourOf(style.map['text-decoration-color']) ?? style.colour;
     final kind = style.str('text-decoration-style', 'solid');
-    final thick = rect.height;
+    final rect = Rect.fromLTWH(
+      part.rect.left,
+      top,
+      part.rect.width,
+      thick,
+    ).shift(at);
     final ground = at.dy + part.baseline;
     double whole(double y) => ground + (y - ground + 0.5).floorToDouble();
-    final step = kind == 'double' || kind == 'wavy' ? thick + 1 : 0.0;
-    final band = kind == 'wavy'
-        ? Rect.fromLTRB(
-            rect.left,
-            rect.top - 0.5,
-            rect.right,
-            rect.bottom + step + thick * 2,
-          )
-        : Rect.fromLTRB(rect.left, rect.top, rect.right, rect.bottom + step);
+    final step = kind == 'double' ? thick + 1 : 0.0;
+    final (high, low) = bandOf(line);
+    final band = Rect.fromLTRB(
+      rect.left,
+      at.dy + high,
+      rect.right,
+      at.dy + math.max(low, top + thick),
+    );
     void draw() {
       switch (kind) {
         case 'wavy':
@@ -443,7 +378,8 @@ final class TextInk(final TextShaper shaper) {
                   .inflate(thick * 2)
                   .intersect(Rect.fromLTRB(rect.left, -1e5, rect.right, 1e5)),
             );
-          _wave(canvas, rect, whole(rect.top), thick, colour);
+          final wave = over ? 2 * thick + 1 : 0;
+          _wave(canvas, rect, whole(rect.top - wave), thick, colour);
           canvas.restore();
         case 'dotted' || 'dashed':
           final y = whole(rect.top) + thick / 2;
@@ -457,7 +393,10 @@ final class TextInk(final TextShaper shaper) {
             kind,
           );
         default:
-          for (final y in [rect.top, if (step > 0) rect.top + step]) {
+          for (final y in [
+            rect.top,
+            if (step > 0) rect.top + (over ? -step : step),
+          ]) {
             canvas.drawRect(
               .fromLTWH(rect.left, whole(y), rect.width, thick.floorToDouble()),
               Paint()..color = colour,
@@ -466,8 +405,8 @@ final class TextInk(final TextShaper shaper) {
       }
     }
 
-    final words = part.text(text.pieces!);
-    if (!skips ||
+    final words = part.text(text.drawn);
+    if (through ||
         style.str('text-decoration-skip-ink') == 'none' ||
         !_reaches.hasMatch(words)) {
       return draw();
@@ -503,17 +442,14 @@ final class TextInk(final TextShaper shaper) {
       ..scale(1, fine)
       ..translate(0, -band.top)
       ..clipRect(band);
-    final pieces = text.pieces!;
-    final host = part.ellipsis ? text.parent! : pieces[part.piece].host;
+    final pieces = text.drawn;
+    final look = styleOf(text, part);
     if (_solid.hasMatch(words)) {
-      canvas.clipPath(
-        _open(at, part, words, host.style, band),
-        doAntiAlias: false,
-      );
+      canvas.clipPath(_open(at, part, words, look, band), doAntiAlias: false);
     }
     for (final aside in [-rest, if (rest > 0) rest]) {
       final place = at.translate(aside, 0);
-      _words(canvas, place, part, pieces, host.style, const Color(0xff000000));
+      _words(canvas, place, part, pieces, look, const Color(0xff000000));
     }
     canvas
       ..restore()

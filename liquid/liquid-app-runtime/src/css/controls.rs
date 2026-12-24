@@ -1,6 +1,13 @@
 use serde_json::{Value as Json, json};
 use std::collections::BTreeMap;
 
+const EDGES: [&str; 4] = [
+    "border-top-color",
+    "border-right-color",
+    "border-bottom-color",
+    "border-left-color",
+];
+
 type Values = BTreeMap<&'static str, Json>;
 
 pub fn is_decor(name: &str) -> bool {
@@ -39,8 +46,18 @@ pub fn settle(tag: &str, kind: &str, values: &mut Values, decorated: bool, dark:
     }
     if is_native_only(tag, kind) {
         let padded = kind == "range";
-        let kept = |name: &str| !is_decor(name) && (padded || !name.starts_with("padding-"));
+        let edged =
+            |name: &str| padded && matches!(name.rsplit_once('-'), Some((_, "width" | "style")));
+        let kept = |name: &str| match is_decor(name) {
+            true => edged(name),
+            false => padded || !name.starts_with("padding-"),
+        };
         values.retain(|name, _| kept(name));
+        if padded {
+            for side in EDGES {
+                values.insert(side, json!("#00000000"));
+            }
+        }
     } else if decorated || shadowed(tag, values) {
         values.insert("appearance", json!("styled"));
         return;

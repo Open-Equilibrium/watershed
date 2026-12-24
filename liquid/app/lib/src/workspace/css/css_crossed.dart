@@ -125,7 +125,7 @@ Measured measureCrossed(
   final known = knownHeight >= 0;
   final along = known
       ? knownHeight
-      : height >= 0
+      : height >= 0 || height == minContent
       ? height
       : host.view;
   final size = _compute(box, host, (

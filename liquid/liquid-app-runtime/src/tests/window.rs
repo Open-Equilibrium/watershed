@@ -28,8 +28,7 @@ export default function View() {{
 }
 
 fn drawn(answer: &Value) -> Vec<Value> {
-    let asks = css(answer)["asks"].as_array().into_iter().flatten();
-    asks.filter(|ask| ask[2] == "draw").cloned().collect()
+    css(answer)["draws"].as_array().cloned().unwrap_or_default()
 }
 
 #[test]
@@ -49,13 +48,12 @@ fn a_canvas_from_a_ref_keeps_its_state_and_sends_what_was_drawn_once() {
     let first = json!([
         1,
         1,
-        "draw",
         60,
         40,
         [50, 1, 0xff01_0203_u32, 23, 4, 0.5, 25, 0, 0, 1, 2, 24, 3, 3]
     ]);
     assert_eq!(drawn(&seen[2]), std::slice::from_ref(&first));
-    let next = json!([2, 1, "draw", 60, 40, [25, 4, 4, 1, 1]]);
+    let next = json!([2, 1, 60, 40, [25, 4, 4, 1, 1]]);
     assert_eq!(drawn(&seen[3]), [first, next]);
 }
 
@@ -237,8 +235,18 @@ fn window_reaches_nothing_an_app_lacks_without_it() {
         ("window.localStorage", "keep data in a table of the App"),
         (
             "document.body",
-            "the document of an App has no body; use state, className and ref",
+            "the document of an App has no body; style body in a .css file",
         ),
+        (
+            "document.createElement(\"div\")",
+            "makes only a \\\"canvas\\\" to draw on out of sight; render a <div>",
+        ),
+        ("document.querySelector(\"p\")", "put a ref on the element"),
+        (
+            "document.documentElement.style.color = \"red\"",
+            "set ref.current.style",
+        ),
+        ("document.createRange()", "use state, className and ref"),
         ("window.parent", "parent is not defined"),
         ("window.__liquid_view", "is not defined"),
         ("window.fetch", "no internet access"),
@@ -351,7 +359,7 @@ fn an_element_of_a_ref_hears_what_an_app_adds_to_it() {
 #[test]
 fn an_element_refuses_what_it_never_hears() {
     for (body, hint) in [
-        ("canvas.addEventListener(\"paste\", () => {})", "not paste"),
+        ("canvas.addEventListener(\"copy\", () => {})", "not copy"),
         ("canvas.addEventListener(\"change\", () => {})", "use input"),
         ("canvas.addEventListener(\"wheel\", 1)", "addEventListener"),
         (
@@ -395,7 +403,7 @@ fn pixels_reach_the_canvas_packed_and_once() {
     );
     let seen = run(&ui, &[styled(400, 300), measured()]);
     assert_eq!(shown(&seen[2]), "2,1,8,255,true", "{:?}", seen[2]);
-    let sent = &drawn(&seen[2])[0][5];
+    let sent = &drawn(&seen[2])[0][4];
     assert_eq!(
         sent.as_array().unwrap()[..6],
         [50, 51, 1, -1, 2, 1].map(|part| json!(part))
@@ -430,7 +438,7 @@ fn every_canvas_gets_its_drawing_and_what_was_not_sent_yet_is_joined() {
     assert_eq!(drawn(&seen[2]).len(), 100, "{:?}", seen[2]);
     let all = drawn(&seen[3]);
     assert_eq!(all.len(), 200);
-    assert_eq!(all[199][5], json!([25, 2, 0, 1, 1, 25, 3, 0, 1, 1]));
+    assert_eq!(all[199][4], json!([25, 2, 0, 1, 1, 25, 3, 0, 1, 1]));
 }
 
 #[test]
@@ -488,4 +496,135 @@ fn a_rejection_whose_words_reject_again_is_told_once() {
     let seen = run(&ui, &[styled(400, 300), measured()]);
     let said = seen[2].to_string();
     assert!(said.contains("inner") || said.contains("outer"), "{said}");
+}
+
+const STAMPS: &str = r##"import { useEffect, useRef } from "liquid:app";
+const shared = document.createElement("canvas");
+export default function View() {
+  const [one, two] = [useRef(null), useRef(null)];
+  useEffect(() => {
+    const [a, b] = [one, two].map((held) => held.current.getContext("2d"));
+    shared.width = 8;
+    shared.height = "6";
+    const pen = shared.getContext("2d");
+    pen.fillRect(1, 0, 1, 1);
+    a.imageSmoothingEnabled = false;
+    a.drawImage(shared, 1, 2);
+    b.drawImage(pen.canvas, 3, 4, 5, 6);
+    pen.fillRect(2, 0, 1, 1);
+    a.drawImage(shared, 7, 8);
+    a.drawImage(one.current, 9, 9);
+    shared.width = 8;
+  }, []);
+  return <main><canvas ref={one} width="60" height="40" /><canvas ref={two} width="60" height="40" /></main>;
+}"##;
+
+#[test]
+fn a_canvas_out_of_sight_is_drawn_as_it_was_when_another_took_it() {
+    let seen = run(STAMPS, &[styled(400, 300), measured()]);
+    let said: Vec<Value> = drawn(&seen[2])
+        .iter()
+        .map(|ask| json!([ask[1], ask[2], ask[3], ask[4]]))
+        .collect();
+    let wanted = json!([
+        [-1, 8, 6, [50, 25, 1, 0, 1, 1]],
+        [1, 60, 40, [50, 13, 0, 57, -1, 1, 2, 0, 0]],
+        [2, 60, 40, [50, 57, -1, 3, 4, 5, 6]],
+        [-1, 8, 6, [25, 2, 0, 1, 1]],
+        [1, 60, 40, [57, -1, 7, 8, 0, 0]],
+        [1, 60, 40, [57, 1, 9, 9, 0, 0]],
+        [-1, 8, 6, [50]],
+    ]);
+    assert_eq!(json!(said), wanted, "{:?}", seen[2]);
+}
+
+#[test]
+fn canvases_out_of_sight_have_the_bounds_of_shown_ones_and_leave_when_unused() {
+    let make = "const make = (size) => { const c = document.createElement(\"canvas\"); c.width = c.height = size; c.getContext(\"2d\").fillRect(0, 0, 1, 1); return c; };";
+    let told = |body: &str| {
+        let seen = run(
+            &effect(&format!("{make} {body}")),
+            &[styled(400, 300), measured()],
+        );
+        assert_eq!(seen.len(), 3, "{body}");
+        seen[2].clone()
+    };
+    for (body, hint) in [
+        (
+            "const all = []; for (let i = 0; i < 600; i++) all.push(make(1));",
+            "at most 500 elements",
+        ),
+        (
+            "const all = []; for (let i = 0; i < 5; i++) all.push(make(4096));",
+            "at most 67,108,864 pixels together",
+        ),
+        ("make(4097);", "at most 16,777,216 pixels"),
+        (
+            "canvas.getContext(\"2d\").drawImage(make(4), 0, 0, 1, 1, 0, 0, 1, 1);",
+            "drawImage takes image, x, y, width, height",
+        ),
+    ] {
+        let answer = told(body).to_string();
+        assert!(answer.contains(hint), "{body}: {answer}");
+    }
+    let many = told(
+        "const pen = canvas.getContext(\"2d\"); for (let i = 0; i < 1200; i++) pen.drawImage(make(1024), 0, 0); say(\"all\");",
+    );
+    assert_eq!(shown(&many), "all", "{many}");
+    let mut alive = std::collections::BTreeSet::new();
+    let (mut most, mut taken) = (0, 0);
+    for draw in drawn(&many) {
+        for part in draw[4].as_array().unwrap().chunk_by(|_, next| *next != 57) {
+            if part[0] == 57 {
+                assert!(alive.contains(&part[1].as_i64().unwrap()), "{draw}");
+                taken += 1;
+            }
+        }
+        match (draw[1].as_i64().unwrap(), draw[2] == 0) {
+            (id, true) => assert!(alive.remove(&id)),
+            (id, false) => _ = alive.insert(id),
+        }
+        most = most.max(alive.len());
+    }
+    assert_eq!(taken, 1200);
+    assert!((2..=65).contains(&most), "{most} canvases at once");
+}
+
+#[test]
+fn an_element_is_found_by_its_id_measured_from_the_start() {
+    let ui = r#"import { useEffect, useRef, useState } from "liquid:app";
+export default function View() {
+  const [said, say] = useState("");
+  const held = useRef(null);
+  useEffect(() => {
+    const at = document.getElementById("there");
+    say([at === held.current, at.className, document.getElementById("two").getBoundingClientRect().top, document.getElementById("nowhere"), document.getElementById("")].join());
+  }, []);
+  return <main><i id="there" className="a" ref={held}>x</i><b id="two">y</b><p>{said}</p></main>;
+}"#;
+    let mut boxes = Vec::new();
+    for id in [1, 2] {
+        let mut place = vec![json!(id)];
+        place.extend((0..24).map(|at| json!(at * id)));
+        boxes.push(json!(place));
+    }
+    let measured = control(json!({"op": "measure", "render": 1, "boxes": boxes}));
+    let seen = run(ui, &[styled(400, 300), measured]);
+    assert_eq!(shown(&seen[2]), "xytrue,a,2,,", "{:?}", seen[2]);
+}
+
+#[test]
+fn an_element_sought_under_a_made_up_name_says_what_to_write() {
+    let ui = r#"import { useEffect, useState } from "liquid:app";
+export default function View() {
+  const [said, say] = useState("");
+  useEffect(() => { try { document["getElement" + "ById"]("a"); } catch (error) { say(error.message); } }, []);
+  return <main><i id="a">x</i><p>{said}</p></main>;
+}"#;
+    let seen = run(ui, &[styled(400, 300)]);
+    let said = shown(seen.last().expect("an answer"));
+    assert!(
+        said.contains("write document.getElementById(id)"),
+        "{seen:?}"
+    );
 }

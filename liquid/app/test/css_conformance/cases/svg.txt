@@ -680,3 +680,10 @@ text { font: 0.32px "Hand Test"; fill: #0f172a; }
 svg { display: block; width: 300px; height: 150px; } text { font: 1px Ahem; fill: #369; }
 ---
 <div className="page"><svg viewBox="0 0 0.1 0.05"><text x="0.05" y="0.02">X</text></svg></div>
+
+=== turning-about-a-point-of-a-moved-drawing paint=2
+svg { display: block; width: 200px; height: 100px; background: #eee; }
+.at { transform-origin: 100px 60px; transform: scale(1.5); }
+.share { transform-origin: 50% 50%; transform: rotate(45deg); }
+---
+<div className="page"><svg viewBox="40 20 200 100"><rect className="at" x="90" y="50" width="20" height="20" fill="#c33" /><rect className="share" x="100" y="50" width="30" height="10" fill="#36c" /></svg></div>

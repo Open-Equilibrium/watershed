@@ -11,7 +11,7 @@ import '../app_address.dart';
 import '../app_view.dart';
 import 'css_asks.dart';
 import 'css_assets.dart';
-import 'css_box.dart';
+import 'css_bitmap.dart';
 import 'css_canvas.dart';
 import 'css_elements.dart';
 import 'css_events.dart';
@@ -36,6 +36,7 @@ class const CssView({
   super.key,
   required final AppView app,
   final double? height,
+  final bool full = false,
 }) extends StatefulWidget {
   @override
   State<CssView> createState() => CssViewState();
@@ -49,9 +50,16 @@ class CssViewState()
     AppInk(
       fonts: CssFonts(),
       images: _assets.image,
+      canvases: _draws.image,
       settled: _assets.settled,
       cut: _cut,
     ),
+  );
+  late final CanvasDraws _draws = CanvasDraws(
+    shown: (id) => switch (elements[id]) {
+      final box? when box.tag == 'canvas' => box.bitmap ??= CanvasBitmap(),
+      _ => null,
+    },
   );
   late final elements = CssElements(scene);
   late final _events = CssEvents(
@@ -83,6 +91,7 @@ class CssViewState()
     input: input,
     scrolls: _scrolls,
     files: _files,
+    draws: _draws,
   );
   late final _timers = CssTimers((id) => widget.app.send(id, null));
   late final _parts = SceneParts(scene, input);
@@ -117,10 +126,12 @@ class CssViewState()
   final _pendingFrames = <int>{};
   final _drawnAt = <int, double>{};
   ScrollPosition? _page;
+  ({Rect view, bool seen})? _place;
 
   @override
   void initState() {
     super.initState();
+    scene.full = widget.full;
     widget.app
       ..onFrame = ((frame) => _guarded(() => _framed(frame)))
       ..addListener(_listened);
@@ -132,6 +143,7 @@ class CssViewState()
       ]);
     };
     HardwareKeyboard.instance.addHandler(input.pressedKey);
+    WidgetsBinding.instance.addPostFrameCallback(_follow);
     if (!CssShaders.ready) CssShaders.load().then((_) => _inked());
   }
 
@@ -146,7 +158,6 @@ class CssViewState()
     final media = MediaQuery.of(context);
     final ws = context.ws;
     _window = media.size.height;
-    WidgetsBinding.instance.addPostFrameCallback((_) => _resized());
     _around = {
       'dark': Theme.of(context).brightness == .dark,
       'reduced': media.disableAnimations,
@@ -190,6 +201,7 @@ class CssViewState()
     _scrolls.dispose();
     input.dispose();
     _assets.dispose();
+    _draws.clear();
     scene.dispose();
     super.dispose();
   }
@@ -224,9 +236,7 @@ class CssViewState()
     scene.ink
       ..fonts = fonts
       ..renew();
-    for (final box in scene.root?.all ?? const <Box>[]) {
-      if (box.bitmap?.flush(scene.ink) ?? false) box.owner.record = null;
-    }
+    if (scene.root != null) _asks.settled();
     scene.forget();
   }
 
@@ -275,14 +285,26 @@ class CssViewState()
     return math.max(0, widget.height ?? shown);
   }
 
-  @override
-  void didUpdateWidget(CssView oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (widget.height != oldWidget.height) scheduleMicrotask(_resized);
+  void _follow(Duration _) {
+    if (!mounted) return;
+    WidgetsBinding.instance.addPostFrameCallback(_follow);
+    if (_asked > 0 && _visibleHeight() != _height) _restyle();
+    if (_placed() != _place) _look();
+    _run();
   }
 
-  void _resized() {
-    if (mounted && _asked > 0 && _visibleHeight() != _height) _restyle();
+  ({Rect view, bool seen})? _placed() {
+    final box = context.findRenderObject();
+    if (_page == null || box is! RenderBox) return null;
+    if (!box.attached || !box.hasSize) return null;
+    final viewport = RenderAbstractViewport.maybeOf(box) as RenderBox?;
+    if (viewport == null) return null;
+    final rect = MatrixUtils.transformRect(
+      box.getTransformTo(viewport),
+      Offset.zero & box.size,
+    );
+    final window = Offset.zero & viewport.size;
+    return (view: window.shift(-rect.topLeft), seen: rect.overlaps(window));
   }
 
   void _reopened() {
@@ -294,6 +316,7 @@ class CssViewState()
     _notices.clear();
     _timers.clear();
     elements.reset();
+    _draws.clear();
     _files.release();
     _events.release();
     _restyle(fresh: true);
@@ -304,7 +327,7 @@ class CssViewState()
     _timers.want((css['timers'] as List?) ?? const []);
     _events.heard(css);
     unawaited(_files.read(css['read']));
-    _asks.draw((css['asks'] as List?) ?? const []);
+    _asks.draw((css['draws'] as List?) ?? const []);
     if (css['beat'] == _beat) _beating = false;
     _run();
     _settle();
@@ -356,7 +379,7 @@ class CssViewState()
 
   void _control(Json message) {
     _asks.tell();
-    widget.app.send(0, {...message, 'ran': widget.app.ran});
+    widget.app.send(0, {...message, ...widget.app.done});
   }
 
   void _restyle({bool fresh = false}) {
@@ -393,23 +416,16 @@ class CssViewState()
 
   void _look() {
     if (!mounted || scene.root == null) return;
-    final box = context.findRenderObject();
-    var visible = true;
-    if (box is RenderBox && box.hasSize && box.attached && _page != null) {
-      final viewport = RenderAbstractViewport.maybeOf(box) as RenderBox?;
-      if (viewport != null) {
-        final rect = MatrixUtils.transformRect(
-          box.getTransformTo(viewport),
-          Offset.zero & box.size,
-        );
-        final window = Offset.zero & viewport.size;
-        visible = rect.overlaps(window);
-        final view = window.shift(-rect.topLeft);
-        elements.window = view.topLeft * scene.scale & view.size * scene.scale;
-        scene.from = view.top * scene.scale;
-      }
+    final place = _place = _placed();
+    if (place case (:final view, seen: _)) {
+      elements.window = view.topLeft * scene.scale & view.size * scene.scale;
+      scene.look(
+        view.top * scene.scale,
+        view.bottom * scene.scale,
+        _window * scene.scale,
+      );
     }
-    _inView = visible;
+    _inView = place?.seen ?? true;
     _showing();
     _settle();
   }
@@ -506,7 +522,12 @@ class CssViewState()
         box,
         replay(
           frame['draw']! as List<Object?>,
-          AppInk(fonts: scene.ink.fonts, images: _assets.image, cut: _cut),
+          AppInk(
+            fonts: scene.ink.fonts,
+            images: _assets.image,
+            canvases: _draws.image,
+            cut: _cut,
+          ),
         ),
       );
     }

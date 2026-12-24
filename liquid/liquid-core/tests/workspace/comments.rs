@@ -1,7 +1,7 @@
 use liquid_core::{
     ActionId, Actor, AreaId, BlockId, Cell, Comment, CommentId, Created, Document, EntryQuery,
-    Error, Found, IndexWrite, MAX_COMMENT, MemoryStore, Mutation, PageId, Place, Purge, Request,
-    RowId, Store, Template, Write,
+    Error, Found, IndexWrite, MAX_COMMENT, MemoryStore, Mutation, Origin, PageId, Place, Purge,
+    Request, RowId, Store, Template, Write,
 };
 
 use super::entries;
@@ -632,4 +632,121 @@ fn undoing_a_resolve_that_was_reopened_since_is_no_conflict() {
     b.w.undo(&owner()).unwrap().unwrap();
 
     assert!(b.w.comments(&b.page).unwrap().is_empty());
+}
+
+#[test]
+fn undoing_a_comment_whose_area_cannot_be_read_waits_until_it_can() {
+    let mut b = board();
+    say(&mut b.w, &b.page, "Check this", None);
+    let newest = b.w.history(None, 1).unwrap()[0].id.clone();
+    let (mut w, whole) = unread(b.w, &b.area);
+    assert!(matches!(w.undo(&owner()), Err(Error::Document(_))));
+    assert_eq!(w.history(None, 1).unwrap()[0].id, newest);
+
+    let mut w = read_again(w, &b.area, whole);
+    assert_eq!(w.open_comments(&b.page).unwrap(), 1);
+    w.undo(&owner()).unwrap().unwrap();
+    assert_eq!(w.open_comments(&b.page).unwrap(), 0);
+    assert!(w.search("Check", Found::Comment, 5).unwrap().is_empty());
+}
+
+#[test]
+fn what_has_a_commented_row_is_deleted_for_good_beside_an_area_that_cannot_be_read() {
+    let (mut w, _, habits) = app_workspace();
+    let work = area(&mut w, "Work");
+    let source = r#"import { app, table, text } from "liquid:app";
+const habits = table("Habits", { name: text() });
+export default app({ tables: { habits }, queries: {}, actions: {} });"#;
+    let (app, _) = create_app(&mut w, &habits, source);
+    let made = w.history(None, 1).unwrap()[0].id.clone();
+    let owned = w.tables().unwrap()[0].id.clone();
+    let (costs, _) = table(&mut w, &habits, "Costs");
+    let pages = [&owned, &costs].map(|table| {
+        let row = row(&mut w, table);
+        let page = w.row_page(table, &row).unwrap();
+        say(&mut w, &page, "Check this", None);
+        page
+    });
+    let delete = Mutation::DeleteTable {
+        block: costs.clone(),
+    };
+    apply(&mut w, delete).unwrap();
+    w.revert(&owner(), &[made]).unwrap();
+    let (mut w, _) = unread(w, &work);
+    w.purge(&owner(), &Purge::App(app)).unwrap();
+    w.purge(&owner(), &Purge::Table(costs)).unwrap();
+    let mut store = w.into_store();
+    for page in pages {
+        let said = store.chunks(&Document::Comments(page)).unwrap();
+        assert!(said.is_empty());
+    }
+}
+
+#[test]
+fn the_history_of_a_row_with_only_a_comment_is_deleted_for_good_after_a_restart() {
+    let mut b = board();
+    let said = say(&mut b.w, &b.ticket, "Check this", None);
+    let delete = Mutation::DeleteComment {
+        page: b.ticket.clone(),
+        comment: said,
+    };
+    apply(&mut b.w, delete).unwrap();
+    let mut w = Workspace::open(b.w.into_store()).unwrap();
+    let kept = w.purge(&owner(), &Purge::Page(b.ticket));
+    assert!(kept.is_ok(), "{kept:?}");
+}
+
+#[test]
+fn undoing_a_comment_on_a_deleted_row_works_beside_an_area_that_cannot_be_read() {
+    let mut b = board();
+    let work = area(&mut b.w, "Work");
+    let said = comment(&b.ticket, "Check this", None);
+    let said = apply(&mut b.w, said).unwrap().action;
+    let delete = Mutation::RemoveRow {
+        block: b.table.clone(),
+        row: b.row.clone(),
+    };
+    let gone = apply(&mut b.w, delete).unwrap().action;
+    let (mut w, _) = unread(b.w, &work);
+    w.revert(&owner(), &[said]).unwrap();
+    w.revert(&owner(), &[gone]).unwrap();
+    assert!(w.comments(&b.ticket).unwrap().is_empty());
+}
+
+#[test]
+fn undoing_a_comment_tells_that_an_answer_of_another_goes_with_it() {
+    let mut b = board();
+    let writer = scribe(&mut b.w, Template::CanEdit);
+    let top = say(&mut b.w, &b.page, "Check this", None);
+    let answer = Request {
+        actor: writer,
+        origin: Origin::Cli,
+        mutation: comment(&b.page, "Checked", Some(&top)),
+    };
+    b.w.apply(answer).unwrap();
+    let undone = b.w.undo(&owner()).unwrap().unwrap();
+    assert!(b.w.comments(&b.page).unwrap().is_empty());
+    assert_eq!(undone.left.hidden, 1);
+}
+
+#[test]
+fn undoing_a_comment_tells_that_another_resolved_and_reopened_it() {
+    let mut b = board();
+    let writer = scribe(&mut b.w, Template::CanEdit);
+    let top = say(&mut b.w, &b.page, "Check this", None);
+    for resolved in [true, false] {
+        let turn = Request {
+            actor: writer.clone(),
+            origin: Origin::Cli,
+            mutation: Mutation::ResolveComment {
+                page: b.page.clone(),
+                comment: top.clone(),
+                resolved,
+            },
+        };
+        b.w.apply(turn).unwrap();
+    }
+    let undone = b.w.undo(&owner()).unwrap().unwrap();
+    assert!(b.w.comments(&b.page).unwrap().is_empty());
+    assert_eq!(undone.left.hidden, 2);
 }

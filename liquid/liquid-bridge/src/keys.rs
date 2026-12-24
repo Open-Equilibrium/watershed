@@ -1,6 +1,8 @@
 use std::io::{Read, Write};
 use std::path::Path;
 
+use crate::api::replica::{BridgeUnopened, BridgeUnopenedWhy};
+
 pub(crate) trait Keys {
     fn read(&self, name: &str) -> Result<Option<[u8; 32]>, String>;
     fn write(&self, name: &str, key: &[u8; 32]) -> Result<(), String>;
@@ -33,7 +35,7 @@ pub(crate) fn replica_key(
     dir: &Path,
     keys: &dyn Keys,
     has_database: bool,
-) -> Result<[u8; 32], String> {
+) -> Result<[u8; 32], BridgeUnopened> {
     let path = path_name(dir)?;
     let name = read_key_name(dir)?;
     let stored = match &name {
@@ -47,14 +49,19 @@ pub(crate) fn replica_key(
     let created = !is_creating(dir)?;
     let key = match (stored, filed) {
         (Some(_), _) | (None, Some(_)) if !has_database && created => {
-            return Err(format!(
-                "the Workspace file {} is missing",
-                dir.join(DATABASE_FILE).display()
-            ));
+            return Err(BridgeUnopened {
+                why: BridgeUnopenedWhy::Missing,
+                text: dir.join(DATABASE_FILE).display().to_string(),
+                untouched: true,
+            });
         }
         (Some(key), _) | (None, Some(key)) => key,
         (None, None) if has_database => {
-            return Err("the replica's key is missing from the keychain".into());
+            return Err(BridgeUnopened {
+                why: BridgeUnopenedWhy::NoKey,
+                text: "the replica's key is missing from the keychain".into(),
+                untouched: true,
+            });
         }
         (None, None) => {
             write_whole(dir, CREATING_FILE, "")?;
