@@ -4,7 +4,17 @@ use std::{
     process::Command,
 };
 
-pub const SEATBELT_PROFILE: &str = "(version 1)\n(deny default)\n(allow process-exec (literal (param \"WORKER\")))\n(allow sysctl-read)\n(allow file-read* (literal \"/\") (literal (param \"WORKER\")) (subpath \"/System\") (subpath \"/usr/lib\"))\n(allow file-read* (regex #\"^/private/var/db/timezone/tz/[^/]+/zoneinfo/\" #\"^/usr/share/zoneinfo[.]default/\"))\n(allow file-read-metadata (literal \"/etc\") (literal \"/var\") (literal \"/private/etc/localtime\") (literal \"/private/var/db/timezone/zoneinfo\"))\n(allow file-map-executable (subpath \"/System\") (subpath \"/usr/lib\"))\n";
+pub const SEATBELT_PROFILE: &str = r##"(version 1)
+(deny default)
+(allow process-exec (literal (param "WORKER")))
+(allow sysctl-read (sysctl-name "hw.pagesize_compat"))
+(allow file-read-data (literal "/"))
+(allow file-read-data (regex #"^/private/var/db/timezone/tz/[^/]+/zoneinfo/" #"^/usr/share/zoneinfo[.]default/"))
+(allow file-read-metadata (literal "/etc") (literal "/var") (literal "/private/etc/localtime") (literal "/private/var/db/timezone/zoneinfo"))
+(deny process-info*)
+(deny syscall-mig (kernel-mig-routine host_get_io_master))
+(deny syscall-unix (syscall-number SYS_gethostuuid SYS_getfsstat SYS_getfsstat64 SYS_getlogin))
+"##;
 
 const SANDBOX_EXEC: &str = "/usr/bin/sandbox-exec";
 
