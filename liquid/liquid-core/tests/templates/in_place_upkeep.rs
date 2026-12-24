@@ -134,3 +134,221 @@ fn an_app_two_devices_took_off_its_pages_hinders_no_list_of_apps() {
     assert_eq!(ids.len(), 1);
     assert_eq!(ids[0]["id"], kept.as_str());
 }
+
+struct Several {
+    w: Workspace,
+    template: PageId,
+    view: ViewId,
+    tasks: BlockId,
+    bugs: BlockId,
+    requests: BlockId,
+    people: BlockId,
+}
+
+type Told = (Vec<(String, Vec<BlockId>)>, Vec<String>);
+
+impl Several {
+    fn new() -> Self {
+        let (mut w, here, _) = private_page("Start");
+        let draft = page(&mut w, &here, None, "Draft");
+        let template = as_template(&mut w, &draft, copied(&[], true));
+        let mut sheet = |name: &str, more: &[(&str, Kind)]| {
+            let table = table_in_area(&mut w, &here, name);
+            let title = w.database(&table).unwrap().unwrap().fields[0].id.clone();
+            for (name, kind) in more {
+                field(&mut w, &table, name, *kind);
+            }
+            for at in 1..3 {
+                let row = common::row(&mut w, &table);
+                let text = Cell::Text(format!("{name} {at}"));
+                set_cell(&mut w, &table, &row, &title, text);
+            }
+            table
+        };
+        let tasks = sheet("Tasks", &[("Assignee", Kind::Text)]);
+        let bugs = sheet(
+            "Bugs",
+            &[("Assignee", Kind::Text), ("Effort", Kind::Number)],
+        );
+        let requests = sheet("Requests", &[("Owner", Kind::Text)]);
+        let people = sheet("People", &[]);
+        let add = AddTableView {
+            page: template.clone(),
+            after: None,
+            table: tasks.clone(),
+            title: "Everything".into(),
+            tabs: Vec::new(),
+        };
+        let (_, view) = block(&mut w, add);
+        show(&mut w, &template, &people);
+        let mut several = Self {
+            w,
+            template,
+            view,
+            tasks,
+            bugs,
+            requests,
+            people,
+        };
+        several.choose(true);
+        let owner = JoinField {
+            page: several.template.clone(),
+            view: several.view.clone(),
+            table: several.requests.clone(),
+            field: several.field(&several.requests.clone(), "Owner"),
+            column: Some(several.column("Assignee")),
+        };
+        apply(&mut several.w, owner).unwrap();
+        let request = several.w.rows(&several.requests, &all()).unwrap().rows[1].clone();
+        let first = MoveViewRow {
+            page: several.template.clone(),
+            view: several.view.clone(),
+            block: several.requests.clone(),
+            row: request.id,
+            place: Place::First,
+            group: None,
+            from: None,
+            sub: None,
+        };
+        apply(&mut several.w, first).unwrap();
+        several
+    }
+
+    fn field(&mut self, table: &BlockId, name: &str) -> FieldId {
+        let fields = self.w.database(table).unwrap().unwrap().fields;
+        fields
+            .into_iter()
+            .find(|field| field.name == name)
+            .unwrap()
+            .id
+    }
+
+    fn column(&mut self, name: &str) -> FieldId {
+        let shown = self
+            .w
+            .joined_tables(&Permission::Owner, &self.template, &self.view);
+        let mut columns = shown.unwrap().columns.into_iter();
+        columns
+            .find(|column| column.field.name == name)
+            .unwrap()
+            .field
+            .id
+    }
+
+    fn choose(&mut self, requests: bool) {
+        let mut tables = self.shown();
+        tables.retain(|table| *table != self.requests);
+        if tables.len() == 1 {
+            tables.push(self.bugs.clone());
+        }
+        tables.extend(requests.then(|| self.requests.clone()));
+        let choose = SetViewTables {
+            page: self.template.clone(),
+            view: self.view.clone(),
+            tables,
+        };
+        apply(&mut self.w, choose).unwrap();
+    }
+
+    fn shown(&mut self) -> Vec<BlockId> {
+        let view = self.w.view(&self.template, &self.view).unwrap().unwrap();
+        view.tables().to_vec()
+    }
+
+    fn told(&mut self) -> Told {
+        let shown = self
+            .w
+            .joined_tables(&Permission::Owner, &self.template, &self.view);
+        let columns = shown.unwrap().columns.into_iter();
+        let columns = columns.map(|column| {
+            let members = column.members.into_iter().map(|member| member.table);
+            (column.field.name, members.collect())
+        });
+        let columns = columns.collect();
+        let rows = self
+            .w
+            .joined_rows(&Permission::Owner, &self.template, &self.view, &all());
+        let mut names = Vec::new();
+        for JoinedRow { table, row, .. } in rows.unwrap().rows {
+            let title = self.w.database(&table).unwrap().unwrap().fields[0]
+                .id
+                .clone();
+            match row.cell(&title) {
+                Some(Cell::Text(text)) => names.push(text.clone()),
+                other => panic!("a title, not {other:?}"),
+            }
+        }
+        (columns, names)
+    }
+}
+
+#[test]
+fn a_view_that_shows_no_joining_table_is_left_as_it_is() {
+    let mut several = Several::new();
+    let whole = several.told();
+    assert_eq!(whole.1[0], "Requests 2");
+    several.choose(false);
+    let kept = |several: &mut Several| {
+        let view = several.w.view(&several.template, &several.view);
+        view.unwrap().unwrap()
+    };
+    let before = kept(&mut several);
+    let join = joins(&several.template, copied(&[(&several.people, true)], false));
+    apply(&mut several.w, join).unwrap();
+    assert_eq!(kept(&mut several), before);
+    several.choose(true);
+    assert_eq!(several.told(), whole);
+}
+
+#[test]
+fn a_table_another_device_puts_back_finds_its_columns_and_rows_where_they_were() {
+    let mut several = Several::new();
+    let whole = several.told();
+    let effort = several.column("Effort");
+    several.choose(false);
+    let tab = several.w.view(&several.template, &several.view);
+    let tab = tab.unwrap().unwrap().tabs[0].id.clone();
+    let shown = ShowColumn {
+        page: several.template.clone(),
+        view: several.view.clone(),
+        column: effort.clone(),
+        shown: true,
+    };
+    apply(&mut several.w, shown).unwrap();
+    let group = SetTabGroup {
+        page: several.template.clone(),
+        view: several.view.clone(),
+        tab,
+        group: Some(effort.clone()),
+    };
+    apply(&mut several.w, group).unwrap();
+    let store = several.w.into_store();
+    let [desk, laptop] = [store.clone(), store].map(|store| Workspace::open(store).unwrap());
+    several.w = laptop;
+    several.choose(true);
+    let laptop = std::mem::replace(&mut several.w, desk);
+    let join = joins(&several.template, copied(&[(&several.bugs, true)], false));
+    apply(&mut several.w, join).unwrap();
+    assert_eq!(several.column("Effort"), effort);
+    let own = several.shown()[1].clone();
+    assert_ne!(own, several.bugs);
+    let documents = [
+        Document::Workspace,
+        Document::Page(several.template.clone()),
+        Document::Table(several.requests.clone()),
+    ];
+    let desk = std::mem::replace(&mut several.w, workspace());
+    several.w = merged(desk, laptop, &documents);
+    let shown = [several.tasks.clone(), own.clone(), several.requests.clone()];
+    assert_eq!(several.shown(), shown);
+    let mut expected = whole;
+    for (_, members) in &mut expected.0 {
+        for table in members {
+            if *table == several.bugs {
+                table.clone_from(&own);
+            }
+        }
+    }
+    assert_eq!(several.told(), expected);
+    assert_eq!(several.column("Effort"), effort);
+}

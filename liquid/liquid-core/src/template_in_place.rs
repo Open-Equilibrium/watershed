@@ -5,13 +5,14 @@ use automerge::{AutoCommit, ObjId, ROOT, ReadDoc};
 use crate::app::{put_connections, read_connections};
 use crate::app_draft::{DRAFTS, connect};
 use crate::connection::{self, Connection};
+use crate::joined::Joined;
 use crate::model::{self, APP, BLOCKS, TABLE, VIEWS};
 use crate::store::Store;
 use crate::template::{Names, Staying};
 use crate::template_read::{Threads, VIEW, taken};
 use crate::workspace::{Workspace, Written};
 use crate::workspace_table::table_changed;
-use crate::{BlockId, BlockKind, Changed, Document, Error, PageId, database, joined, patch};
+use crate::{BlockId, BlockKind, Changed, Document, Error, PageId, View, database, joined, patch};
 
 fn drafts(doc: &AutoCommit) -> Vec<ObjId> {
     let drafts = model::child(doc, &ROOT, DRAFTS);
@@ -91,6 +92,30 @@ impl<S: Store> Workspace<S> {
         Ok(())
     }
 
+    fn joined_renamed(
+        &mut self,
+        page: &PageId,
+        view: &View,
+        names: &Names,
+    ) -> Result<Option<Joined>, Error> {
+        let Some(joined) = &view.joined else {
+            return Ok(None);
+        };
+        let mut whole = Joined::clone(joined);
+        let turns = |table: &BlockId| names.renames(table.as_str());
+        if joined.tables.iter().any(turns)
+            && let Some(held) = self.whole_joined(page, view)?
+        {
+            let turns = |key: &str| key.split_once('/').is_some_and(|(id, _)| names.renames(id));
+            let fields = held.fields.into_iter().filter(|(key, _)| turns(key));
+            whole.fields.extend(fields);
+            let options = held.options.into_iter().filter(|(key, _)| turns(key));
+            whole.options.extend(options);
+        }
+        let renamed = whole.renamed(names)?;
+        Ok((renamed != **joined).then_some(renamed))
+    }
+
     fn rename_on_page(
         &mut self,
         page: &PageId,
@@ -100,10 +125,7 @@ impl<S: Store> Workspace<S> {
         let views = self.views(page, 0, usize::MAX)?;
         let mut turned = Vec::new();
         for view in &views {
-            let whole = self.whole_joined(page, view)?;
-            let renamed = whole.as_ref().map(|whole| whole.renamed(names));
-            let renamed = renamed.transpose()?;
-            turned.push(renamed.filter(|renamed| whole.as_ref() != Some(renamed)));
+            turned.push(self.joined_renamed(page, view, names)?);
         }
         let doc = self.page_doc(page)?;
         let before = connection::of_page(doc, page);

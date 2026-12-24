@@ -779,7 +779,7 @@ impl<S: Store> Workspace<S> {
             last = Some(sort);
             take(source, &from, &mut target, &to, VIEW, names)?;
             if let Some(joined) = joined {
-                joined::write(&mut target, &to, None, &joined.renamed(names)?)?;
+                joined::write(&mut target, &to, None, &joined.of_shown().renamed(names)?)?;
             }
         }
         Ok(target)
