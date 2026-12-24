@@ -1,16 +1,35 @@
 #include <IOKit/IOKitLib.h>
+#include <errno.h>
 #include <libproc.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/event.h>
 #include <sys/mount.h>
+#include <sys/resource.h>
 #include <sys/syscall.h>
 #include <sys/sysctl.h>
 #include <sys/utsname.h>
 #include <time.h>
 #include <unistd.h>
 
+int csops(pid_t, unsigned, void *, size_t);
 int gethostuuid(unsigned char *, const struct timespec *);
+
+enum { SIGNING_STATE = 0, SIGNING_HASH = 5, SIGNING_NAME = 11 };
+enum { USER_INITIATED = 0x800, OF_THE_PROCESS = 0x20, OF_A_LOOP = 0x400, ERRORS_ONLY = 0x2 };
+
+struct kevent_qos_s {
+  uint64_t ident;
+  int16_t filter;
+  uint16_t flags;
+  int32_t qos;
+  uint64_t udata;
+  uint32_t fflags;
+  uint32_t xflags;
+  int64_t data;
+  uint64_t ext[4];
+};
 
 static char space[1 << 20];
 
@@ -28,6 +47,27 @@ static int named(const char *name) {
   return sysctlbyname(name, space, &size, NULL, 0) == 0 && size > 0;
 }
 
+static int watched(pid_t other) {
+  struct kevent end;
+  EV_SET(&end, other, EVFILT_PROC, EV_ADD, NOTE_EXIT | NOTE_EXEC, 0, NULL);
+  int events = kqueue();
+  return events >= 0 && kevent(events, &end, 1, NULL, 0, NULL) == 0;
+}
+
+static int watched_by(int call, uint64_t queue, unsigned kind, pid_t other) {
+  struct kevent_qos_s end = {.ident = other, .filter = EVFILT_PROC, .flags = EV_ADD | EV_RECEIPT,
+      .qos = USER_INITIATED, .fflags = NOTE_EXIT};
+  struct kevent_qos_s receipt = {0};
+  int told = syscall(call, queue, &end, 1, &receipt, 1, NULL, NULL, kind | ERRORS_ONLY);
+  return told == 1 && receipt.data == 0;
+}
+
+static int ranked(pid_t other) {
+  errno = 0;
+  getpriority(PRIO_PROCESS, other);
+  return errno == 0;
+}
+
 int main(int count, char **words) {
   if (count != 3) return 2;
   pid_t other = atoi(words[1]);
@@ -42,6 +82,15 @@ int main(int count, char **words) {
   memset(space, 0, sizeof space);
   tell("the arguments of a program", kernel((int[]){CTL_KERN, KERN_PROCARGS2, other}, 3) &&
       memmem(space, sizeof space, words[2], strlen(words[2])) != NULL);
+  tell("the signing name of a program", csops(other, SIGNING_NAME, space, sizeof space) == 0);
+  tell("the signing hash of a program", csops(other, SIGNING_HASH, space, 20) == 0);
+  tell("the signing state of a program", csops(other, SIGNING_STATE, space, 4) == 0);
+  tell("the group of a program", getpgid(other) > 0);
+  tell("the session of a program", getsid(other) > 0);
+  tell("the priority of a program", ranked(other));
+  tell("the end of a program", watched(other));
+  tell("the end of a program from the process's queue", watched_by(SYS_kevent_qos, -1, OF_THE_PROCESS, other));
+  tell("the end of a program from a loop's queue", watched_by(SYS_kevent_id, 1, OF_A_LOOP, other));
   tell("the name of the Mac", gethostname(space, 256) == 0 && space[0]);
   tell("the name of the Mac from uname", uname(&system) == 0 && system.nodename[0]);
   tell("the hardware ID", gethostuuid((unsigned char *)space, &now) == 0);

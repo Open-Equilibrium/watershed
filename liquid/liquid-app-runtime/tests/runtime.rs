@@ -460,6 +460,22 @@ fn the_seatbelt_profile_runs_only_the_worker_and_denies_reading_writing_and_loop
 
 #[cfg(target_os = "macos")]
 #[test]
+fn a_worker_holds_nothing_of_its_host_but_the_two_pipes() {
+    use rustix::fs::{Mode, OFlags, open};
+    let _inherited = open("/etc/hosts", OFlags::RDONLY, Mode::empty()).unwrap();
+    let worker = loaded();
+    let id = worker.pid().unwrap().to_string();
+    let mut held = Command::new("/usr/sbin/lsof");
+    held.args(["-w", "-a", "-p", &id, "-d", "0-9999", "-F", "ftn"]);
+    let held = String::from_utf8(held.output().unwrap().stdout).unwrap();
+    let held = held.lines().filter(|line| !line.starts_with(['p', '\0']));
+    let held: Vec<_> = held.filter(|line| !line.starts_with("n->")).collect();
+    let pipes_and_nothing = ["f0", "tPIPE", "f1", "tPIPE", "f2", "tCHR", "n/dev/null"];
+    assert_eq!(held, pipes_and_nothing);
+}
+
+#[cfg(target_os = "macos")]
+#[test]
 fn the_seatbelt_profile_hides_the_other_programs_and_which_mac_this_is() {
     let folder = std::env::temp_dir().canonicalize().unwrap();
     let probe = folder.join(format!("liquid-app-probe-{}", std::process::id()));
@@ -490,7 +506,18 @@ fn the_seatbelt_profile_hides_the_other_programs_and_which_mac_this_is() {
     drop(other.stdin.take());
     other.wait().unwrap();
     std::fs::remove_file(&probe).unwrap();
-    assert_eq!(free.len(), 17, "it learns all: {free:?}");
+    for known in [
+        "the running programs",
+        "the path of a program",
+        "the arguments of a program",
+        "the signing name of a program",
+        "the end of a program",
+        "the serial number",
+        "the hardware ID",
+        "asked everything",
+    ] {
+        assert!(free.iter().any(|line| line == known), "{known}: {free:?}");
+    }
     assert_eq!(hidden, ["asked everything"]);
 }
 

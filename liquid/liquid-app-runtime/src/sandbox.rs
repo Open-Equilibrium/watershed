@@ -8,12 +8,13 @@ pub const SEATBELT_PROFILE: &str = r##"(version 1)
 (deny default)
 (allow process-exec (literal (param "WORKER")))
 (allow sysctl-read (sysctl-name "hw.pagesize_compat"))
-(allow file-read-data (literal "/"))
+(allow file-read-data (literal "/") (literal "/dev/fd"))
 (allow file-read-data (regex #"^/private/var/db/timezone/tz/[^/]+/zoneinfo/" #"^/usr/share/zoneinfo[.]default/"))
 (allow file-read-metadata (literal "/etc") (literal "/var") (literal "/private/etc/localtime") (literal "/private/var/db/timezone/zoneinfo"))
-(deny process-info*)
+(deny process-info* process-info-codesignature)
 (deny syscall-mig (kernel-mig-routine host_get_io_master))
 (deny syscall-unix (syscall-number SYS_gethostuuid SYS_getfsstat SYS_getfsstat64 SYS_getlogin))
+(deny syscall-unix (syscall-number SYS_getpgid SYS_getsid SYS_getpriority SYS_kqueue SYS_kevent_qos SYS_kevent_id))
 "##;
 
 const SANDBOX_EXEC: &str = "/usr/bin/sandbox-exec";
