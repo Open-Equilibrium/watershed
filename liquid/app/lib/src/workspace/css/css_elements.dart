@@ -74,7 +74,7 @@ final class CssElements(
     final outer = _global(held, line);
     final (inner, content) = (box.inner, box.contentRect);
     final (area, whole) = (_area(box), line.size);
-    final range = area?.range ?? box.scrollRange;
+    final range = area?.range ?? textOf(box)?.range ?? box.scrollRange;
     final scroll = textOf(box)?.scrolled ?? box.scroll;
     final at = _offset(held) + line.topLeft;
     final seen = _seen(held, outer);

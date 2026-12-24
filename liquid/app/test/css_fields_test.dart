@@ -308,6 +308,26 @@ void main() {
     await app.press('b');
     expect(app.text('c'), '60/100');
   });
+  testWidgets('code reads and moves how far a long line is scrolled', (
+    tester,
+  ) async {
+    const at = 'const at = document.getElementById("at");';
+    const say = r'say(`${at.scrollLeft}/${at.scrollTop}/${at.scrollWidth}`)';
+    final app = await apps.open(
+      tester,
+      '<div><input id="at" defaultValue="${'x' * 20}" />'
+      '<button className="b" onClick={() => { $at at.scrollTop = 9; at.scrollLeft = 30; }}>x</button>'
+      '<button className="d" onClick={() => { $at $say; }}>x</button><p className="c">{said}</p></div>',
+      css:
+          'input { display: block; width: 100px; padding: 0; border: 0; '
+          'font: 20px/20px Ahem; }',
+    );
+    await app.press('d');
+    expect(app.text('c'), '0/0/400');
+    await app.press('b');
+    await app.press('d');
+    expect(app.text('c'), '30/0/400');
+  });
   testWidgets('text an App makes editable is written in its place', (
     tester,
   ) async {

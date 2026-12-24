@@ -89,8 +89,8 @@ final class CssAsks({
           left == null ? null : left * scale,
           top == null ? null : top * scale,
         );
-        if (box.tag == 'textarea') {
-          return input.texts[box.token]?.slide(across, down);
+        if (input.texts[box.token] case final text?) {
+          return text.slide(across, down);
         }
         scrolls.to(box, across, down, smooth: smooth);
       case (

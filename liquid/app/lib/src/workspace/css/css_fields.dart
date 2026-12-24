@@ -117,10 +117,8 @@ class _TextState() extends State<_Text> implements CssTextControl {
     _input.events.answered.addListener(_follow);
     _focus.addListener(_focused);
     _text.addListener(_moved);
-    if (widget.box.tag == 'textarea') {
-      _scroll.addListener(_slid);
-      _across.addListener(_slid);
-    }
+    _scroll.addListener(_slid);
+    _across.addListener(_slid);
   }
 
   void _moved() {
@@ -193,14 +191,24 @@ class _TextState() extends State<_Text> implements CssTextControl {
   String get words => _text.text;
 
   @override
-  Offset get scrolled => Offset(_at(_across), _at(_scroll));
+  Offset get scrolled =>
+      _long ? Offset(_at(_across), _at(_scroll)) : Offset(_at(_scroll), 0);
+
+  @override
+  Size get range => _scroll.hasClients && _scroll.position.hasContentDimensions
+      ? Size(_scroll.position.maxScrollExtent, 0)
+      : .zero;
+
+  bool get _long => widget.box.tag == 'textarea';
 
   static double _at(ScrollController held) =>
       held.hasClients && held.position.hasPixels ? held.offset : 0;
 
   @override
   void slide(double? left, double? top) {
-    for (final (held, to) in [(_across, left), (_scroll, top)]) {
+    for (final (held, to) in [
+      if (_long) ...[(_across, left), (_scroll, top)] else (_scroll, left),
+    ]) {
       if (to == null || !held.hasClients) continue;
       held.jumpTo(to.clamp(0, held.position.maxScrollExtent));
     }
@@ -216,7 +224,7 @@ class _TextState() extends State<_Text> implements CssTextControl {
     if (!mounted || _offered && _offers.act(key)) return;
     final held = _text.selection;
     switch (key) {
-      case 'Enter' when widget.box.tag == 'textarea':
+      case 'Enter' when _long:
         final from = held.isValid ? held.start : _text.text.length;
         final to = held.isValid ? held.end : from;
         _text.value = TextEditingValue(

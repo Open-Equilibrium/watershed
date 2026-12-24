@@ -34,6 +34,7 @@ abstract interface class CssTextControl() {
   bool scrolls(double by);
   String get words;
   Offset get scrolled;
+  Size get range;
   void slide(double? left, double? top);
 }
 
