@@ -173,24 +173,23 @@ async fn a_project_commits_pushes_clones_and_compares_its_branches() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_folder_without_git_takes_its_branch_once_it_has_one() {
     let dir = tempdir::Dir::new();
-    let (_, host) = &start_service(dir.path()).await;
+    let (_, host) = &start_service(&dir.path().join("t3")).await;
+    let (own, through) = (dir.path().join("own"), dir.path().join("through"));
     tokio::join!(
-        Box::pin(initial_branch(host, false)),
-        Box::pin(initial_branch(host, true))
+        Box::pin(initial_branch(host, &own, false)),
+        Box::pin(initial_branch(host, &through, true))
     );
 }
 
-async fn initial_branch(host: &remote::Host, through_t3: bool) {
+async fn initial_branch(host: &remote::Host, folder: &Path, through_t3: bool) {
     let ended = |n| {
         move |s: &Snapshot| {
             let done = |t: &&Turn| t.status == TurnStatus::Completed;
             s.turns.iter().filter(done).count() >= n
         }
     };
-    let dir = tempdir::Dir::new();
-    let folder = dir.path().join("project");
-    std::fs::create_dir(&folder).unwrap();
-    let project = host.project(&folder).await.unwrap();
+    std::fs::create_dir(folder).unwrap();
+    let project = host.project(folder).await.unwrap();
     let thread = project
         .start(start("first", Workspace::Checkout, Permissions::FullAccess))
         .await
@@ -199,7 +198,7 @@ async fn initial_branch(host: &remote::Host, through_t3: bool) {
     if through_t3 {
         project.git().init().await.unwrap();
     } else {
-        git(&folder, &["init", "-q", "-b", "main"]);
+        git(folder, &["init", "-q", "-b", "main"]);
     }
     thread
         .send_with("second", false, Default::default())
