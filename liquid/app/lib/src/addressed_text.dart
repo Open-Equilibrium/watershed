@@ -15,6 +15,8 @@ String hostIdMark(String id) => '$_hostId${id.replaceAll(_marks, '')}$_end';
 
 String withoutMarks(String text) => text.replaceAll(_marks, '');
 
+bool isAddressed(String text) => _addressed.hasMatch(text);
+
 List<InlineSpan> addressedSpans(BuildContext context, String text) {
   final fonts = context.look.codeFonts;
   final spans = <InlineSpan>[];
@@ -48,7 +50,7 @@ class const AddressedText(
   final TextOverflow? overflow,
 }) extends StatelessWidget {
   @override
-  Widget build(BuildContext context) => _addressed.hasMatch(text)
+  Widget build(BuildContext context) => isAddressed(text)
       ? Text.rich(
           TextSpan(children: addressedSpans(context, text)),
           style: style,
