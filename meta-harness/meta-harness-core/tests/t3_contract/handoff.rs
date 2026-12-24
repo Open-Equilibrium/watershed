@@ -549,6 +549,70 @@ async fn a_refused_adoption_leaves_no_capability_set_and_the_next_one_brings_its
     assert_eq!(agents[0].set.as_deref(), Some("everyday"));
 }
 
+#[tokio::test(flavor = "multi_thread")]
+async fn an_agent_that_arrived_starts_with_its_tools_although_the_link_drops() {
+    let dir = tempdir::Dir::new();
+    let (repo_a, repo_b, link) = linked_repos(dir.path()).await;
+    let host = &link.b.1;
+    apply_sets(host, "w1", vec![set_of("everyday", &["alpha"])]).await;
+    let id = moved_from_a(&link, &repo_a, &repo_b).await;
+    let project = host.project(&repo_b).await.unwrap();
+    let thread = project.open(&id).await.unwrap();
+    let profile = AgentCarry {
+        handoff: "this-move".to_owned(),
+        set: Some(CarriedTools {
+            workspace: "w1".to_owned(),
+            set: Some("everyday".to_owned()),
+            changes: Default::default(),
+            ceilings: Default::default(),
+        }),
+        ..news_carry()
+    };
+    let store = store(dir.path(), "b");
+    store
+        .execute_batch(
+            "CREATE VIEW long AS WITH RECURSIVE n(i) AS
+                 (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 20000000) SELECT i FROM n;
+             CREATE TRIGGER slow_agent BEFORE INSERT ON agent_profile
+             BEGIN SELECT count(*) FROM long; END;",
+        )
+        .unwrap();
+    let count = |sql: &str| -> i64 { store.query_row(sql, [], |row| row.get(0)).unwrap() };
+    let carrier = linked_as(&dir.path().join("a")).await;
+    let (carried, moved) = (profile.clone(), id.clone());
+    let adopting = tokio::spawn(async move { carrier.adopt_agent(&moved, carried).await });
+    settle("the set is recorded", async || {
+        (count("SELECT count(*) FROM thread_set WHERE copied") == 1).then_some(())
+    })
+    .await;
+    adopting.abort();
+    assert!(adopting.await.unwrap_err().is_cancelled());
+    assert_eq!(count("SELECT count(*) FROM agent_profile"), 0);
+
+    let agent = arrived_whole(host, &thread).await;
+    assert_eq!(agent.set.as_deref(), Some("everyday"));
+    assert_eq!(overrides(&thread).await, json!({"alpha": true}));
+    let carrier = linked_as(&dir.path().join("a")).await;
+    carrier.adopt_agent(&id, profile.clone()).await.unwrap();
+    assert_eq!(arrived_whole(host, &thread).await.id, agent.id);
+
+    let keep = "CREATE TABLE kept AS SELECT * FROM agent_profile;
+         CREATE TABLE kept_thread AS SELECT * FROM agent_thread;
+         DROP TRIGGER slow_agent;";
+    store.execute_batch(keep).unwrap();
+    host.agent_remove("news-bot").await.unwrap();
+    let unwatched = "INSERT INTO agent_profile SELECT * FROM kept;
+         INSERT OR IGNORE INTO agent_thread SELECT * FROM kept_thread;
+         INSERT INTO agent_arrival (agent, thread) SELECT id, thread FROM kept;";
+    store.execute_batch(unwatched).unwrap();
+    carrier.adopt_agent(&id, profile).await.unwrap();
+    settle("the repeated request starts the agent", async || {
+        let open = count("SELECT count(*) FROM agent_arrival");
+        (open == 0).then_some(())
+    })
+    .await;
+}
+
 async fn arrived_whole(host: &remote::Host, thread: &remote::Thread) -> Agent {
     let opened = |s: &Snapshot| {
         let opening = "You are news-bot, a persistent agent.";

@@ -16,7 +16,7 @@ use crate::t3::Client;
 use crate::thread_sets::{self, Binding, MARK, Offered};
 use crate::util::TIMEOUT;
 use crate::{
-    CarriedTools, ChatItem, ItemDetail, ItemId, ItemKind, Project, SetChoice, Snapshot,
+    CarriedTools, Ceilings, ChatItem, ItemDetail, ItemId, ItemKind, Project, SetChoice, Snapshot,
     StartThread, Thread, ToolChanges, TurnId,
 };
 
@@ -61,7 +61,7 @@ impl ThreadSets {
         turned: &BTreeMap<String, bool>,
     ) -> Result<(), String> {
         let mut threads = self.threads.lock().await;
-        let (offered, earlier) = store.offered_to(thread.id())?;
+        let (offered, earlier) = store.offered_after(thread.id())?;
         let binding = offered.switched(earlier.as_ref(), choice, changes, turned);
         let tools = offered.tools(&binding.clone().unwrap_or_default());
         let sequence = thread.set_tools(&tools).await?;
@@ -172,13 +172,14 @@ impl ThreadSets {
             }
             let mut next: Option<Instant> = None;
             let (offered, bound) = (&threads.offered, &threads.bound);
-            let arriving = &threads.arriving;
-            let rows = threads.rows.iter_mut();
-            for (thread, row) in rows.filter(|(id, row)| row.idle && !arriving.contains(*id)) {
+            for (thread, row) in threads.rows.iter_mut().filter(|(_, row)| row.idle) {
                 let wanted = match bound.get(thread) {
                     Some(bound) => offered.tools(bound),
                     None => {
-                        let wanted = offered.unknown(&row.tools);
+                        let mut wanted = offered.unknown(&row.tools);
+                        if let Some(limits) = threads.brought.get(thread) {
+                            wanted = offered.within(limits, wanted);
+                        }
                         let limited = wanted.servers.keys().any(|name| name.contains(MARK));
                         if let Some(ask) = row.ask.filter(|ask| limited && ask.at <= Instant::now())
                         {
@@ -241,7 +242,7 @@ struct Threads {
     removed: BTreeSet<String>,
     offered: Offered,
     bound: BTreeMap<String, Binding>,
-    arriving: BTreeSet<String>,
+    brought: BTreeMap<String, Ceilings>,
 }
 
 impl Threads {
@@ -252,8 +253,9 @@ impl Threads {
             let plain = plain.map(|(thread, _)| thread.as_str());
             thread_sets::bind_existing(&mut store.db(), sets, plain)?;
         }
-        self.bound = thread_sets::all(&store.db())?;
-        self.arriving = thread_sets::arriving(&store.db())?;
+        let db = store.db();
+        self.bound = thread_sets::all(&db)?;
+        self.brought = thread_sets::all_brought(&db)?;
         Ok(())
     }
 
@@ -562,7 +564,7 @@ async fn instructions(shared: &Shared, thread: &Thread, id: &str) -> Result<Vec<
 }
 
 pub(super) fn carried(shared: &Shared, thread: &str) -> Result<Option<CarriedTools>, String> {
-    let (offered, bound) = shared.store.offered_to(thread)?;
+    let (offered, bound) = shared.store.offered_after(thread)?;
     let (Some(follows), Some(_)) = (shared.store.follows()?, &offered.sets) else {
         return Ok(None);
     };
@@ -615,8 +617,8 @@ pub(super) async fn earlier(
 ) -> Result<Option<Binding>, String> {
     let mut threads = shared.thread_sets.threads.lock().await;
     threads.removed.remove(thread);
-    let bound = thread_sets::bound(&shared.store.db(), thread)?;
-    Ok(left.map(|_| bound.unwrap_or_default()))
+    let earlier = thread_sets::earlier(&shared.store.db(), thread)?;
+    Ok(left.map(|_| earlier.unwrap_or_default()))
 }
 
 pub(super) async fn unlaunched(

@@ -305,6 +305,15 @@ impl Offered {
         tools
     }
 
+    pub(crate) fn within(&self, limits: &Ceilings, mut tools: ToolChanges) -> ToolChanges {
+        tools.servers.retain(|name, on| {
+            let relayed = name.contains(MARK) || self.limited.contains_key(name);
+            let server = self.servers.identity(name);
+            !*on || relayed || limits.allow(&server, &ToolChoice::All, false)
+        });
+        tools
+    }
+
     pub(crate) fn choice(&self, bound: &Binding, server: &str) -> Option<ToolChoice> {
         let on = Self::own_names(&self.tools(bound)).contains_key(server);
         let limit = self.set(bound).and_then(|set| set.limit(server));
@@ -358,9 +367,13 @@ impl Offered {
 }
 
 pub(crate) fn bound(db: &Connection, thread: &str) -> Result<Option<Binding>, String> {
+    recorded(db, thread, false)
+}
+
+fn recorded(db: &Connection, thread: &str, copied: bool) -> Result<Option<Binding>, String> {
     db.query_row(
-        "SELECT set_id, changes, ceilings FROM thread_set WHERE thread = ?1",
-        [thread],
+        "SELECT set_id, changes, ceilings FROM thread_set WHERE thread = ?1 AND copied = ?2",
+        params![thread, copied],
         |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
     )
     .optional()
@@ -369,12 +382,38 @@ pub(crate) fn bound(db: &Connection, thread: &str) -> Result<Option<Binding>, St
     .transpose()
 }
 
+fn brought(db: &Connection, thread: &str) -> Result<Ceilings, String> {
+    let copy = recorded(db, thread, true)?;
+    Ok(copy.unwrap_or_default().ceilings)
+}
+
+pub(crate) fn earlier(db: &Connection, thread: &str) -> Result<Option<Binding>, String> {
+    if let Some(bound) = bound(db, thread)? {
+        return Ok(Some(bound));
+    }
+    let ceilings = brought(db, thread)?;
+    Ok((!ceilings.is_empty()).then(|| Binding {
+        ceilings,
+        ..Binding::default()
+    }))
+}
+
 pub(crate) fn all(db: &Connection) -> Result<BTreeMap<String, Binding>, String> {
+    all_recorded(db, false)
+}
+
+pub(crate) fn all_brought(db: &Connection) -> Result<BTreeMap<String, Ceilings>, String> {
+    let copies = all_recorded(db, true)?.into_iter();
+    let limits = copies.map(|(thread, copy)| (thread, copy.ceilings));
+    Ok(limits.filter(|(_, limits)| !limits.is_empty()).collect())
+}
+
+fn all_recorded(db: &Connection, copied: bool) -> Result<BTreeMap<String, Binding>, String> {
     let mut query = db
-        .prepare("SELECT thread, set_id, changes, ceilings FROM thread_set")
+        .prepare("SELECT thread, set_id, changes, ceilings FROM thread_set WHERE copied = ?1")
         .map_err(failed)?;
     let rows = query
-        .query_map([], |row| {
+        .query_map([copied], |row| {
             Ok((row.get(0)?, (row.get(1)?, row.get(2)?, row.get(3)?)))
         })
         .map_err(failed)?;
@@ -391,7 +430,7 @@ pub(crate) fn counted(
 ) -> Result<BTreeMap<String, u64>, String> {
     let mut query = db
         .prepare(
-            "SELECT thread, set_id FROM thread_set WHERE set_id IS NOT NULL
+            "SELECT thread, set_id FROM thread_set WHERE set_id IS NOT NULL AND NOT copied
              AND thread NOT IN (SELECT thread FROM agent_profile)",
         )
         .map_err(failed)?;
@@ -446,7 +485,11 @@ pub(crate) fn set(db: &Connection, thread: &str, binding: Option<&Binding>) -> R
     }
 }
 
-pub(crate) fn inherit(db: &Connection, thread: &str, made: &Binding) -> Result<Binding, String> {
+pub(crate) fn inherit(
+    db: &Connection,
+    thread: &str,
+    made: &Binding,
+) -> Result<Option<Binding>, String> {
     db.execute(
         "INSERT OR IGNORE INTO thread_set (thread, set_id, changes, ceilings)
          VALUES (?1, ?2, ?3, ?4)",
@@ -458,7 +501,7 @@ pub(crate) fn inherit(db: &Connection, thread: &str, made: &Binding) -> Result<B
         ],
     )
     .map_err(failed)?;
-    Ok(bound(db, thread)?.unwrap_or_default())
+    bound(db, thread)
 }
 
 struct Names<'a, T> {
@@ -561,7 +604,8 @@ pub(crate) fn follow(
         .iter()
         .for_each(|set| limits(set, &known[0], &mut host));
     host.spread(&known[0]);
-    for (thread, was) in all(db)? {
+    let copies = all_recorded(db, true)?;
+    for (thread, was) in all(db)?.into_iter().chain(copies) {
         let mut ceilings = seen(&was, Some(before), &known[0]);
         settle(&mut ceilings);
         host.extend(ceilings.clone().held());
@@ -605,7 +649,22 @@ fn save_host_ceilings(db: &Connection, ceilings: &Ceilings) -> Result<(), String
 }
 
 pub(crate) fn copy(db: &Connection, from: &str, to: &str) -> Result<(), String> {
-    set(db, to, bound(db, from)?.as_ref())
+    set(db, to, bound(db, from)?.as_ref())?;
+    copy_limits(db, from, to).map(|_| ())
+}
+
+pub(crate) fn copy_limits(db: &Connection, from: &str, to: &str) -> Result<bool, String> {
+    let limits = brought(db, from)?;
+    if limits.is_empty() {
+        return Ok(false);
+    }
+    db.execute(
+        "INSERT OR IGNORE INTO thread_set (thread, changes, ceilings, copied)
+         VALUES (?1, '{}', ?2, 1)",
+        [to, &text_of(&limits)],
+    )
+    .map_err(failed)
+    .map(|_| true)
 }
 
 pub(crate) fn arrive(
@@ -669,7 +728,11 @@ pub(crate) fn drop_copy(db: &Connection, thread: &str) -> Result<(), String> {
 
 pub(crate) fn empty_copy(db: &Connection, thread: &str) -> Result<(), String> {
     let emptied = "UPDATE thread_set SET set_id = NULL, changes = '{}', notice = NULL";
-    on_copy(db, thread, emptied)
+    on_copy(db, thread, emptied)?;
+    if brought(db, thread)?.is_empty() {
+        drop_copy(db, thread)?;
+    }
+    Ok(())
 }
 
 pub(crate) fn keep_copy(db: &Connection, thread: &str) -> Result<(), String> {
@@ -691,16 +754,8 @@ pub(crate) fn mark_copy(db: &Connection, thread: &str) -> Result<(), String> {
     .map(|_| ())
 }
 
-pub(crate) fn arriving(db: &Connection) -> Result<BTreeSet<String>, String> {
-    let copied = "SELECT thread FROM thread_set
-         WHERE copied AND (set_id IS NOT NULL OR changes != '{}')";
-    let mut query = db.prepare(copied).map_err(failed)?;
-    let rows = query.query_map([], |row| row.get(0)).map_err(failed)?;
-    rows.map(|row| row.map_err(failed)).collect()
-}
-
 pub(crate) fn notice(db: &Connection, thread: &str) -> Result<Option<u64>, String> {
-    let sql = "SELECT notice FROM thread_set WHERE thread = ?1";
+    let sql = "SELECT notice FROM thread_set WHERE thread = ?1 AND NOT copied";
     let turn: Option<Option<i64>> = db
         .query_row(sql, [thread], |row| row.get(0))
         .optional()
