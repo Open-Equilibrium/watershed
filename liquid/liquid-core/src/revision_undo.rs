@@ -104,8 +104,12 @@ impl<'a> Undos<'a> {
 
     fn brought_back(&self, id: &'a ActionId) -> HashSet<&'a ActionId> {
         let mut found = HashSet::new();
+        let mut seen = HashSet::new();
         let mut open = vec![id];
         while let Some(id) = open.pop() {
+            if !seen.insert(id) {
+                continue;
+            }
             #[cfg(test)]
             crate::tests::worked(1);
             let undone = self.reverted.get(id).copied().unwrap_or_default().iter();
@@ -157,40 +161,36 @@ fn loaded_changes(doc: &mut AutoCommit, hashes: &[ChangeHash]) -> Result<Vec<Cha
         .collect()
 }
 
-pub(crate) fn left_standing<'a>(
-    actions: impl Iterator<Item = &'a Action> + Clone,
+pub(crate) fn undone_by<'a>(
+    newest_first: impl Iterator<Item = (&'a ActionId, &'a [ActionId])>,
 ) -> HashSet<&'a ActionId> {
-    let reverted = |action: &'a Action| match &action.operation {
-        Operation::Revert { reverted, .. } => Some(reverted),
-        _ => None,
-    };
-    let reverts = actions
+    let mut undone = HashSet::new();
+    for (id, reverted) in newest_first {
+        if !undone.contains(id) {
+            undone.extend(reverted);
+        }
+    }
+    undone
+}
+
+pub(crate) fn left_standing<'a>(
+    oldest_first: impl DoubleEndedIterator<Item = &'a Action> + Clone,
+) -> HashSet<&'a ActionId> {
+    let reverts = oldest_first
         .clone()
-        .filter_map(|action| Some((&action.id, reverted(action)?)));
-    let reverts: HashMap<&ActionId, &Vec<ActionId>> = reverts.collect();
-    let mut standing: HashSet<&ActionId> = actions.clone().map(|action| &action.id).collect();
-    for action in actions.clone() {
-        let Some(targets) = reverted(action).filter(|_| standing.contains(&action.id)) else {
-            continue;
-        };
-        let mut open: Vec<(&ActionId, bool)> = targets.iter().map(|id| (id, false)).collect();
-        while let Some((id, stands)) = open.pop() {
-            let changed = match stands {
-                true => standing.insert(id),
-                false => standing.remove(id),
-            };
-            if let Some(targets) = reverts.get(id).filter(|_| changed) {
-                open.extend(targets.iter().map(|id| (id, !stands)));
-            }
-        }
-    }
-    let known: HashSet<&ActionId> = actions.clone().map(|action| &action.id).collect();
-    for action in actions {
-        if reverted(action).is_some_and(|targets| targets.iter().all(|id| known.contains(id))) {
-            standing.remove(&action.id);
-        }
-    }
+        .filter_map(|action| match &action.operation {
+            Operation::Revert { reverted, .. } => Some((&action.id, &reverted[..])),
+            _ => None,
+        });
+    let known: HashSet<&ActionId> = oldest_first.map(|action| &action.id).collect();
+    let settled = reverts.clone();
+    let settled = settled.filter(|(_, reverted)| reverted.iter().all(|id| known.contains(id)));
+    let settled: HashSet<&ActionId> = settled.map(|(id, _)| id).collect();
+    let undone = undone_by(reverts.rev());
+    let standing = known.into_iter();
     standing
+        .filter(|id| !undone.contains(id) && !settled.contains(id))
+        .collect()
 }
 
 impl<S: Store> Workspace<S> {

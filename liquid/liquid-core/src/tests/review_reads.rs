@@ -63,7 +63,6 @@ fn opened(base: &MemoryStore) -> Workspace<Flaky> {
 fn a_read_that_failed_hides_no_work_from_the_next_try() {
     let Asked { base, ids } = asked();
     let told = |w: &mut Workspace<Flaky>| -> Result<Option<WorkTaken>, Error> {
-        w.docs.clear();
         w.work_reverted_with(&ids)
     };
     let known = told(&mut opened(&base)).unwrap();
@@ -80,6 +79,12 @@ fn a_read_that_failed_hides_no_work_from_the_next_try() {
         }
         failed += 1;
         assert_eq!(told(&mut w).unwrap(), known, "after {reads} reads");
+        w.docs.clear();
+        assert_eq!(
+            told(&mut w).unwrap(),
+            known,
+            "after {reads} reads, read again"
+        );
     }
     assert!(failed > 8, "{failed}");
 }
@@ -147,4 +152,72 @@ fn steps_for(count: usize) -> usize {
 fn references_that_are_gone_are_not_compared_with_each_an_agent_wrote() {
     let (few, many) = (steps_for(10), steps_for(40));
     assert!(many < 5 * few, "{few} {many}");
+}
+
+fn tangled(w: &mut Workspace<Flaky>, count: usize) -> Vec<ActionId> {
+    let ids: Vec<ActionId> = (0..count).map(|_| ActionId::new().unwrap()).collect();
+    let known = w.history(None, usize::MAX).unwrap();
+    let text = known.iter().rev().find(|action| {
+        let made = Mutation::AddSection {
+            page: PageId::stored("p"),
+            after: None,
+            text: String::new(),
+            id: None,
+        };
+        let own = std::mem::discriminant(&made);
+        matches!(&action.operation, crate::Operation::Mutation(done) if std::mem::discriminant(done) == own)
+    });
+    let (document, hash) = text.unwrap().changes[0].clone();
+    let doc = w.doc(&document).unwrap();
+    let change = doc.get_change_by_hash(&hash).unwrap();
+    let itself = (change.start_op().get(), change.actor_id().to_hex_string());
+    for (at, id) in ids.iter().enumerate() {
+        let mut action = known[0].clone();
+        action.id = id.clone();
+        action.operation = crate::Operation::Revert {
+            reverted: vec![id.clone(), ids[(at + 1) % count].clone()],
+            kind: crate::RevertKind::Revert,
+            copied: vec![crate::CopiedRun {
+                document: document.clone(),
+                from: itself.clone(),
+                made: itself.clone(),
+                count: u64::MAX,
+            }],
+            passed: Vec::new(),
+        };
+        let commit = Commit {
+            action: &action,
+            writes: Vec::new(),
+            index: Vec::new(),
+            redact: Vec::new(),
+        };
+        w.store.commit(&commit).unwrap();
+    }
+    ids
+}
+
+#[test]
+fn stored_reverts_that_name_themselves_or_each_other_end_every_walk() {
+    for count in [1, 2, 3] {
+        let Asked { base, ids } = asked();
+        let mut w = opened(&base);
+        let known = w.work_reverted_with(&ids).unwrap();
+        let tangled = tangled(&mut w, count);
+        assert_eq!(w.work_reverted_with(&ids).unwrap(), known);
+        let person = Actor::Person(PersonId::new("benni"));
+        let _ = w.revert(&person, &tangled);
+        assert!(w.revert(&person, &ids).is_ok());
+        assert!(w.undo(&person).unwrap().is_some());
+    }
+}
+
+#[test]
+fn ten_thousand_undone_undos_are_followed_without_depth() {
+    let ids: Vec<ActionId> = (0..10_000).map(|_| ActionId::new().unwrap()).collect();
+    let undos: Vec<[ActionId; 1]> = ids.iter().map(|id| [id.clone()]).collect();
+    let newest_first = ids[1..].iter().zip(&undos).rev();
+    let newest_first = newest_first.map(|(id, undone)| (id, &undone[..]));
+    let undone = crate::revision_undo::undone_by(newest_first);
+    assert_eq!(undone.len(), 5_000);
+    assert!(undone.contains(&ids[0]) && !undone.contains(ids.last().unwrap()));
 }

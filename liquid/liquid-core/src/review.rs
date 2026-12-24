@@ -307,7 +307,11 @@ pub fn reverting<E>(
     };
     let mut found = Vec::new();
     let mut open: Vec<(ActionId, bool)> = reverted.iter().map(|id| (id.clone(), true)).collect();
+    let mut seen = HashSet::new();
     while let Some((id, hidden)) = open.pop() {
+        if !seen.insert((id.clone(), hidden)) {
+            continue;
+        }
         match load(&id)? {
             Some(Action {
                 operation: Operation::Revert { reverted, .. },
