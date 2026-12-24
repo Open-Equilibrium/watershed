@@ -628,6 +628,7 @@ impl<S: Store> Workspace<S> {
             limit: window.limit,
             search: call.text("search")?.map(str::to_owned),
             totals,
+            empty_groups: None,
         };
         let page = self.rows_for(call.permission, &table, &query)?;
         let rows = page.rows.iter().map(|row| row_json(&table, &fields, row));

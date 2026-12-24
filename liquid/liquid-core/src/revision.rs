@@ -778,6 +778,8 @@ impl<S: Store> Workspace<S> {
                 | Mutation::SetTabSubGroup { page: on, .. }
                 | Mutation::SetTabSubFolded { page: on, .. }
                 | Mutation::SetTabLimit { page: on, .. }
+                | Mutation::SetTabEmptyGroups { page: on, .. }
+                | Mutation::SetTabHidden { page: on, .. }
                 | Mutation::MoveTab { page: on, .. }
                 | Mutation::RemoveTab { page: on, .. }
                 | Mutation::RenameView { page: on, .. }

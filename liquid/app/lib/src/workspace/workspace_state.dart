@@ -225,6 +225,7 @@ BridgeQuery query(
   bool several = false,
   String? step,
   BridgeSubGrouping? sub,
+  bool? emptyGroups,
 }) => BridgeQuery(
   kind: kind,
   area: area,
@@ -246,6 +247,7 @@ BridgeQuery query(
   several: several,
   step: step,
   sub: sub,
+  emptyGroups: emptyGroups,
 );
 
 typedef CopiedView = ({

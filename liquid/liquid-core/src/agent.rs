@@ -748,9 +748,9 @@ impl<S: Store> Workspace<S> {
         permission: &Permission,
         copying: Copying,
     ) -> Result<bool, Error> {
-        let (page, with) = match copying {
+        let (page, with, becomes) = match copying {
             Copying::File(file) => return Ok(file.brings_automations()),
-            Copying::Page(page, with) => (page, with),
+            Copying::Page(page, with, becomes) => (page, with, becomes),
         };
         let mut scopes = vec![Scope::Page(page.clone())];
         if with.pages {
@@ -764,8 +764,11 @@ impl<S: Store> Workspace<S> {
             &with,
             crate::template_read::Threads::LeftOut,
             PageId::new()?,
+            &becomes,
         )?;
-        for id in &parts.outside {
+        let named = (parts.automations.iter()).flat_map(|part| part.setup.templates());
+        let named = named.map(PageId::to_string).collect::<Vec<_>>();
+        for id in parts.outside.iter().chain(&parts.sources).chain(&named) {
             scopes.extend(self.scope_named(id)?);
         }
         for scope in scopes {
@@ -773,6 +776,7 @@ impl<S: Store> Workspace<S> {
                 return Err(unreadable());
             }
         }
+        self.all_stay_in_template(&parts.outside, becomes.within())?;
         Ok(!parts.automations.is_empty())
     }
 

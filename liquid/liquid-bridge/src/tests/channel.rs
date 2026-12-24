@@ -346,6 +346,7 @@ fn a_grant_ends_and_is_announced_when_a_later_host_listing_lacks_its_thread() {
     assert!(served.status("kept").is_ok());
     assert!(heard() > before);
     assert_eq!(served.status("gone").unwrap_err().code, "no_grant");
+    threads::forget();
 }
 
 #[test]

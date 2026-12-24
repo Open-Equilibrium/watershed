@@ -71,6 +71,7 @@ impl Old {
             limit: 1,
             search: None,
             totals: vec![],
+            empty_groups: None,
         };
         let rename = Mutation::SetCell {
             block: self.places.clone(),

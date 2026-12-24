@@ -1819,6 +1819,7 @@ fn a_database_block_from_before_tables_opens_as_a_table_view_with_its_rows() {
         limit: 10,
         search: None,
         totals: Vec::new(),
+        empty_groups: None,
     };
     let rows = opened.rows(&tables[0].id, &query).unwrap().rows;
     assert_eq!(rows.len(), 1);
@@ -2045,6 +2046,7 @@ fn row_query() -> crate::RowQuery {
         limit: 10,
         search: None,
         totals: Vec::new(),
+        empty_groups: None,
     }
 }
 
