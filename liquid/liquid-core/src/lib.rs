@@ -69,6 +69,8 @@ mod found_kind;
 mod grouping;
 mod history;
 mod id;
+mod import_plan;
+mod import_write;
 mod inverse;
 mod inverse_moment;
 mod inverse_sequence;
@@ -130,6 +132,7 @@ mod store;
 mod tab;
 mod table_change;
 mod table_fill;
+mod table_import;
 mod table_paste;
 mod table_range;
 mod template;
@@ -320,6 +323,11 @@ pub use store::{
 pub use tab::{EmptyGroups, GroupLimit, HiddenGroup, Layout, MAX_TABS, Tab, TabSetup};
 pub use table_change::{FieldChange, NewOption, RowChange, RowCount, TableChange};
 pub use table_fill::{CellFill, CellsFilled, FilledCell, MAX_FILL_SHOWN};
+pub use table_import::{
+    CellChange, ColumnCheck, ColumnChoice, ColumnMisfit, ColumnTo, ImportCheck, ImportChoices,
+    ImportMisfit, ImportPlace, ImportProgress, Imported, ImportedChange, ImportedFile,
+    ImportedTable, SameRows, SheetCheck, SheetChoices, TableImport, WouldStart,
+};
 pub use table_paste::{
     Answers, Paste, PasteAnswer, PasteMisfit, PasteQuestion, PasteReport, PasteTarget, Pasted,
 };

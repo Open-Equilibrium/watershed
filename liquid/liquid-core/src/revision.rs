@@ -248,6 +248,7 @@ fn purged_title(kind: &str) -> &'static str {
         "SetCell" | "SetCells" | "SetRows" | "ChangeValues" | "AddRow" | "AddRows"
         | "RemoveRow" | "RemoveRows" | "MoveRow" | "AddViewRow" | "MoveViewRow"
         | "ChangeTables" => "Changed rows",
+        "ImportTables" => "Imported a file",
         "AddSource"
         | "RenameSource"
         | "RemoveSource"
@@ -984,6 +985,7 @@ impl<S: Store> Workspace<S> {
                 Mutation::SetCell { block, .. } | Mutation::SetFirstCell { block, .. } => {
                     format!("Changed a cell of {}", table(block))
                 }
+                Mutation::ImportTables { file, .. } => format!("Imported {}", quoted(file)),
                 Mutation::ChangeTables { tables } => tables.last().map_or_else(String::new, |it| {
                     let count = it.counted();
                     let told = [
@@ -1214,6 +1216,7 @@ impl<S: Store> Workspace<S> {
                     Mutation::SetFieldKind { .. }
                         | Mutation::RemoveOption { .. }
                         | Mutation::ChangeTables { .. }
+                        | Mutation::ImportTables { .. }
                 );
                 Ok(every_row
                     && self.any_place(own, |w, table, row| w.touches_row(action, table, row))?)

@@ -69,7 +69,15 @@ pub(crate) fn trigger(
             .map(|row| (crate::Trigger::RowAdded(to.clone()), row.clone()))
             .collect(),
         (Mutation::SetCells { block, row, cells }, _) => changed(block, row, cells),
-        (Mutation::ChangeTables { tables }, _) => {
+        (
+            Mutation::ChangeTables { tables }
+            | Mutation::ImportTables {
+                tables,
+                starts: true,
+                ..
+            },
+            _,
+        ) => {
             let rows = |change: &crate::TableChange| {
                 let rows = change.rows.iter().flat_map(|row| {
                     let added = (

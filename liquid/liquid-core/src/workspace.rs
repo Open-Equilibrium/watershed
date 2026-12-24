@@ -73,6 +73,7 @@ pub struct Workspace<S: Store> {
     pub(crate) past_limit: usize,
     pub(crate) changes: u64,
     pub(crate) commented: Option<comment::Commented>,
+    pub(crate) importing: Option<crate::ImportProgress>,
 }
 
 pub(crate) struct Loaded {
@@ -283,6 +284,7 @@ impl<S: Store> Workspace<S> {
             replica: None,
             failed_checks: HashMap::new(),
             typing: None,
+            importing: None,
             held: None,
             ended: Vec::new(),
             reviewed: Reviewed::default(),

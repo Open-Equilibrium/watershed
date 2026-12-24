@@ -6,8 +6,10 @@ use crate::{BlockId, FieldKind, Given, NumberFormat, NumberStyle, Region, values
 const MAX_TEXTS: usize = 20;
 const TIMES: usize = 3;
 const SHORT: usize = 40;
+const FEWEST: usize = 20;
+const MISFITS: usize = 20;
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct FoundKind {
     pub kind: FieldKind,
     pub several: bool,
@@ -48,6 +50,57 @@ pub fn find_kind(cells: &[Given], region: &Region, tables: &[RowNames]) -> Found
         .or_else(|| link(&filled, tables))
         .or_else(|| select(&filled))
         .unwrap_or_else(|| FieldKind::Text.into())
+}
+
+pub(crate) fn find_most(cells: &[Given], region: &Region, tables: &[RowNames]) -> FoundKind {
+    let found = find_kind(cells, region, tables);
+    let filled = cells.iter().filter(|cell| cell.filled().is_some());
+    let count = filled.clone().count();
+    if found.kind != FieldKind::Text || count < FEWEST {
+        return found;
+    }
+    let most = |fits: &dyn Fn(&Given) -> bool, kind: FieldKind| {
+        let fitting: Vec<Given> = filled.clone().filter(|it| fits(it)).cloned().collect();
+        if MISFITS * (count - fitting.len()) > count {
+            return None;
+        }
+        Some(find_kind(&fitting, region, &[])).filter(|found| found.kind == kind)
+    };
+    let days = region.day_orders().into_iter();
+    let numbers = region.number_orders().into_iter();
+    let mut days = days.filter_map(|order| {
+        let fits = |it: &Given| region.day(it, order, false).is_some();
+        most(&fits, FieldKind::Date)
+    });
+    let mut numbers = numbers.filter_map(|order| {
+        let fits = |it: &Given| region.number(it, order).is_some();
+        most(&fits, FieldKind::Number)
+    });
+    days.next().or_else(|| numbers.next()).unwrap_or(found)
+}
+
+pub(crate) fn two_ways(cells: &[Given], kind: FieldKind, region: &Region) -> bool {
+    let read = |cell: &Given| -> [Option<String>; 2] {
+        match kind {
+            FieldKind::Date => region
+                .day_orders()
+                .map(|order| region.day(cell, order, true)),
+            FieldKind::Number => region.number_orders().map(|order| {
+                let read = region.number(cell, order)?;
+                Some(read.number.to_string())
+            }),
+            _ => [None, None],
+        }
+    };
+    let mut differs = false;
+    for cell in cells {
+        match read(cell) {
+            [None, None] => {}
+            [Some(own), Some(other)] => differs |= own != other,
+            _ => return false,
+        }
+    }
+    differs
 }
 
 fn checkbox(filled: &[&Given], region: &Region) -> Option<FoundKind> {
