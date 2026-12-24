@@ -6,6 +6,7 @@ use std::time::Duration;
 use reqwest::Url;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+use tokio::time::Instant;
 
 use super::provider_instances::provider_of;
 use super::{Host, each, text};
@@ -423,16 +424,20 @@ pub(crate) async fn replace(
     let Some(_moving) = t3.moving(instance).await? else {
         return Ok(false);
     };
-    let mut listed = match new_home {
-        Some(home) => Some((t3.stream(PROVIDERS, json!({})).await?, home)),
-        None => None,
-    };
-    if let Some((providers, home)) = &mut listed {
-        until_listed(providers, instance, |at| at != Some(real(home))).await;
+    let until = Instant::now() + REPLACED_WAIT;
+    let mut listed = None;
+    if let Some(home) = new_home {
+        let home = real(home);
+        let mut providers = t3.stream(PROVIDERS, json!({})).await?;
+        let before = until_listed(&mut providers, instance, until, |at| {
+            at != &Some(Some(home.clone()))
+        })
+        .await;
+        listed = (before != Some(None)).then_some((providers, home));
     }
     let mut running = match opened(t3, AUTH, instance).await {
         Ok((state, mut stream)) => {
-            if signing_in(&state) || (!offers(&state) && offered(&mut stream).await) {
+            if signing_in(&state) || (!offers(&state) && offered(&mut stream, until).await) {
                 return Err(format!(
                     "The sign-in of {instance} is running, so its home is set up after it."
                 ));
@@ -444,18 +449,26 @@ pub(crate) async fn replace(
     };
     save.await?;
     if let Some((providers, home)) = &mut listed {
-        until_listed(providers, instance, |at| at == Some(real(home))).await;
+        let moved = |at: &Listed| {
+            at.as_ref()
+                .is_some_and(|at| at.as_ref().is_none_or(|at| at == home))
+        };
+        until_listed(providers, instance, until, moved).await;
     } else if let Some(stream) = &mut running {
-        offered(stream).await;
+        offered(stream, until).await;
     }
     Ok(true)
 }
 
+type Listed = Option<Option<PathBuf>>;
+
 async fn until_listed(
     providers: &mut Subscription,
     instance: &str,
-    runs_where: impl Fn(Option<PathBuf>) -> bool,
-) {
+    until: Instant,
+    runs_where: impl Fn(&Listed) -> bool,
+) -> Listed {
+    let mut shown = None;
     let listed = async {
         while let Some(event) = providers.recv().await {
             let config = match event["type"].as_str() {
@@ -463,15 +476,18 @@ async fn until_listed(
                 Some("providerStatuses") => &event["payload"],
                 _ => continue,
             };
-            let key = provider_of(config, instance)
-                .and_then(|provider| provider["continuation"]["groupKey"].as_str());
-            let home = key.and_then(|key| Some(real(Path::new(key.split_once(":home:")?.1))));
-            if runs_where(home) {
+            let provider = provider_of(config, instance);
+            shown = provider.map(|provider| {
+                let key = provider["continuation"]["groupKey"].as_str()?;
+                Some(real(Path::new(key.split_once(":home:")?.1)))
+            });
+            if runs_where(&shown) {
                 break;
             }
         }
     };
-    let _ = tokio::time::timeout(REPLACED_WAIT, listed).await;
+    let _ = tokio::time::timeout_at(until, listed).await;
+    shown
 }
 
 fn real(home: &Path) -> PathBuf {
@@ -486,7 +502,7 @@ fn offers(state: &Value) -> bool {
     state["methods"].is_array()
 }
 
-async fn offered(stream: &mut Subscription) -> bool {
+async fn offered(stream: &mut Subscription, until: Instant) -> bool {
     let offer = async {
         let mut signed_in = false;
         while let Some(state) = stream.recv().await {
@@ -497,7 +513,7 @@ async fn offered(stream: &mut Subscription) -> bool {
         }
         signed_in
     };
-    tokio::time::timeout(REPLACED_WAIT, offer)
+    tokio::time::timeout_at(until, offer)
         .await
         .unwrap_or_default()
 }

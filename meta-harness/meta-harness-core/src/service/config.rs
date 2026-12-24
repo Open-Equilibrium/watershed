@@ -141,14 +141,15 @@ impl Tools {
     }
 
     pub async fn look_after_work(&self, t3: &Client) {
-        t3.follow_shell(|shell| {
-            let mut waiting = lock(&self.at_work);
-            if waiting.iter().any(|instance| !works_on(shell, instance)) {
-                waiting.clear();
-                self.look_soon();
-            }
-        })
-        .await;
+        t3.follow_shell(|shell| self.look_once_free(shell)).await;
+    }
+
+    fn look_once_free(&self, shell: &Value) {
+        let mut waiting = lock(&self.at_work);
+        if waiting.iter().any(|instance| !works_on(shell, instance)) {
+            waiting.clear();
+            self.look_soon();
+        }
     }
 
     async fn place_homes(
@@ -162,7 +163,7 @@ impl Tools {
             return Ok(());
         };
         let (moved, mut failures) = homes.settle(store, &self.person, &instances);
-        let mut at_work = BTreeSet::new();
+        lock(&self.at_work).clear();
         for (instance, entry) in moved {
             let save = save_instance(t3, json!({}), "upsert", &instance, Some(entry.clone()));
             let home = &entry["config"]["homePath"];
@@ -179,12 +180,12 @@ impl Tools {
                     failures.push(format!(
                         "A thread is at work on {instance}, so its home is set up after it."
                     ));
-                    at_work.insert(instance);
+                    lock(&self.at_work).insert(instance);
+                    self.look_once_free(&*t3.shell().await?);
                 }
                 Err(error) => failures.push(error),
             }
         }
-        *lock(&self.at_work) = at_work;
         failures.extend(homes.tidy(&self.person, &instances).err());
         if failures.is_empty() {
             return Ok(());

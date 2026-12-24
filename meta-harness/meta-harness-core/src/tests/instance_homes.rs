@@ -18,17 +18,21 @@ const LOGIN: &str = "CLAUDE_SECURESTORAGE_CONFIG_DIR";
 const AUTH: &str = "provider.auth.subscribe";
 const PROVIDERS: &str = "subscribeServerConfig";
 
-fn providers(settings: &Value) -> Value {
+fn providers(settings: &Value, names_homes: bool) -> Value {
     let listed = settings["providerInstances"].as_object().unwrap().iter();
     let provider = |(id, entry): (&String, &Value)| {
         let home = entry["config"]["homePath"].as_str().unwrap_or("/own");
-        json!({"instanceId": id, "continuation": {"groupKey": format!("claude:home:{home}")}})
+        let key = match names_homes {
+            true => format!("claude:home:{home}"),
+            false => format!("claude:instance:{id}"),
+        };
+        json!({"instanceId": id, "continuation": {"groupKey": key}})
     };
     json!({"providers": listed.map(provider).collect::<Vec<_>>()})
 }
 
-fn statuses(settings: &Value) -> Value {
-    json!({"type": "providerStatuses", "payload": providers(settings)})
+fn statuses(settings: &Value, names_homes: bool) -> Value {
+    json!({"type": "providerStatuses", "payload": providers(settings, names_homes)})
 }
 
 struct Host {
@@ -39,6 +43,7 @@ struct Host {
     sign_in: Arc<Mutex<Option<&'static str>>>,
     threads: Arc<Mutex<Value>>,
     rebuilds: Arc<AtomicBool>,
+    names_homes: Arc<AtomicBool>,
     run: Arc<Mutex<Value>>,
     fake: Fake,
     client: Client,
@@ -61,6 +66,8 @@ impl Host {
         let threads = Arc::new(Mutex::new(json!([])));
         let listed = threads.clone();
         let rebuilds = Arc::new(AtomicBool::new(true));
+        let names_homes = Arc::new(AtomicBool::new(true));
+        let naming = names_homes.clone();
         let run = Arc::new(Mutex::new(settings.lock().unwrap().clone()));
         let (rebuilding, running) = (rebuilds.clone(), run.clone());
         let asked = Mutex::new(None);
@@ -76,7 +83,7 @@ impl Host {
             }
             if tag == PROVIDERS {
                 *asked.lock().unwrap() = Some(id.to_owned());
-                let config = providers(&running.lock().unwrap());
+                let config = providers(&running.lock().unwrap(), naming.load(Ordering::SeqCst));
                 return vec![chunk(
                     id,
                     vec![json!({"type": "snapshot", "config": config})],
@@ -106,7 +113,10 @@ impl Host {
             match &*asked.lock().unwrap() {
                 Some(asked) if rebuilding.load(Ordering::SeqCst) => {
                     *running.lock().unwrap() = held.clone();
-                    vec![saved, chunk(asked, vec![statuses(&held)])]
+                    vec![
+                        saved,
+                        chunk(asked, vec![statuses(&held, naming.load(Ordering::SeqCst))]),
+                    ]
                 }
                 _ => vec![saved],
             }
@@ -128,6 +138,7 @@ impl Host {
             sign_in,
             threads,
             rebuilds,
+            names_homes,
             run,
             fake,
         }
@@ -164,7 +175,7 @@ impl Host {
 
     fn rebuilt(&self) {
         let settings = self.runs_what_was_saved();
-        self.fake.push(PROVIDERS, vec![statuses(&settings)]);
+        self.fake.push(PROVIDERS, vec![statuses(&settings, true)]);
     }
 
     fn saved(&self) -> Vec<String> {
@@ -1309,6 +1320,68 @@ async fn an_account_moves_as_soon_as_no_thread_works_on_it() {
         () = host.tools.keep(Duration::from_secs(3600), look) => {}
         () = host.tools.look_after_work(&host.client) => {}
         () = rested => {}
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_thread_that_ends_while_another_account_moves_frees_its_own_home() {
+    let two = |base: &Accounts| {
+        let mut accounts = one_account(base);
+        accounts["second"] =
+            json!({"driver": "claudeAgent", "config": {"homePath": base.own("s")}});
+        accounts
+    };
+    let host = Host::new(two).await;
+    host.rebuilds.store(false, Ordering::SeqCst);
+    let thread = |run: Value| {
+        json!({"id": "t", "providerInstanceId": "plain", "activeRunId": run,
+            "modelSelection": {"instanceId": "plain"}})
+    };
+    *host.threads.lock().unwrap() = json!([thread(json!("r"))]);
+    let store = &host.fixture.store;
+    let look = || host.tools.look(store, &host.homes, &host.client);
+    let saved = async |instance: &str| {
+        until(format!("{instance} is saved"), || {
+            host.saved().contains(&instance.to_owned())
+        })
+        .await;
+    };
+    let told = tokio::sync::Notify::new();
+    let ended = async {
+        host.tools.look_soon();
+        saved("second").await;
+        *host.threads.lock().unwrap() = json!([thread(Value::Null)]);
+        let news = json!({"sequence": 2, "thread": thread(Value::Null)});
+        host.fake.push(SHELL, vec![news]);
+        told.notified().await;
+        host.rebuilt();
+        saved("plain").await;
+    };
+    let rests = |shell: &Value| !crate::thread_state::works_on(shell, "plain");
+    tokio::select! {
+        () = host.tools.keep(Duration::from_secs(3600), look) => {}
+        () = host.tools.look_after_work(&host.client) => {}
+        () = host.client.follow_shell(|shell| if rests(shell) { told.notify_one() }) => {}
+        () = ended => {}
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_account_whose_home_t3_does_not_name_is_not_waited_for() {
+    for listed in [false, true] {
+        let host = Host::new(one_account).await;
+        host.names_homes.store(false, Ordering::SeqCst);
+        host.rebuilds.store(!listed, Ordering::SeqCst);
+        if listed {
+            let own = host.entry("plain");
+            let mut run = host.run.lock().unwrap();
+            for instance in ["codex", "claudeAgent"] {
+                run["providerInstances"][instance] = own.clone();
+            }
+        }
+        let moved = tokio::time::timeout(Duration::from_secs(5), host.push()).await;
+        assert_eq!(moved.expect("the move ends at once"), None);
+        assert!(host.saved().contains(&"plain".to_owned()));
     }
 }
 
