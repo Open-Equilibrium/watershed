@@ -4,7 +4,7 @@ use serde::{Deserialize, Deserializer, Serialize};
 
 use crate::{
     ActionId, AgentProfileId, AreaId, AttachmentId, AutomationId, AutomationSetup, BlockId,
-    FieldId, Layout, OptionId, PageId, PersonId, RowId, TabId, TabSetup, ViewId,
+    CommentId, FieldId, Layout, OptionId, PageId, PersonId, RowId, TabId, TabSetup, ViewId,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -903,6 +903,15 @@ pub enum Mutation {
         block: BlockId,
         rows: Vec<RowId>,
     },
+    MoveRows {
+        from: BlockId,
+        rows: Vec<RowId>,
+        to: BlockId,
+        #[serde(default)]
+        fields: Vec<(FieldId, crate::FieldMove)>,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        apart: bool,
+    },
     MoveRow {
         block: BlockId,
         row: RowId,
@@ -1005,6 +1014,28 @@ pub enum Mutation {
     },
     UnprotectPage {
         page: PageId,
+    },
+    AddComment {
+        page: PageId,
+        text: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        answers: Option<CommentId>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        id: Option<CommentId>,
+    },
+    EditComment {
+        page: PageId,
+        comment: CommentId,
+        text: String,
+    },
+    ResolveComment {
+        page: PageId,
+        comment: CommentId,
+        resolved: bool,
+    },
+    DeleteComment {
+        page: PageId,
+        comment: CommentId,
     },
     ProtectSource {
         source: crate::SourceId,
@@ -1256,7 +1287,11 @@ impl Mutation {
             | Self::BindAppConnection { page, .. }
             | Self::UnbindAppConnection { page, .. }
             | Self::ProtectPage { page, .. }
-            | Self::UnprotectPage { page } => Some(page),
+            | Self::UnprotectPage { page }
+            | Self::AddComment { page, .. }
+            | Self::EditComment { page, .. }
+            | Self::ResolveComment { page, .. }
+            | Self::DeleteComment { page, .. } => Some(page),
             _ => None,
         }
     }
@@ -1289,6 +1324,16 @@ impl Mutation {
         }
     }
 
+    pub(crate) fn comments(&self) -> bool {
+        matches!(
+            self,
+            Self::AddComment { .. }
+                | Self::EditComment { .. }
+                | Self::ResolveComment { .. }
+                | Self::DeleteComment { .. }
+        )
+    }
+
     pub(crate) fn rows(&self) -> Option<(&BlockId, Vec<&RowId>)> {
         match self {
             Self::SetCell { block, row, .. }
@@ -1301,7 +1346,10 @@ impl Mutation {
             Self::SetRows { block, sets } => {
                 Some((block, sets.iter().flat_map(|(rows, _)| rows).collect()))
             }
-            Self::RemoveRows { block, rows } => Some((block, rows.iter().collect())),
+            Self::RemoveRows { block, rows }
+            | Self::MoveRows {
+                from: block, rows, ..
+            } => Some((block, rows.iter().collect())),
             _ => None,
         }
     }
@@ -1357,6 +1405,19 @@ impl Mutation {
                 page,
                 block,
                 path,
+                text: String::new(),
+            },
+            Self::AddComment {
+                page, answers, id, ..
+            } => Self::AddComment {
+                page,
+                text: String::new(),
+                answers,
+                id,
+            },
+            Self::EditComment { page, comment, .. } => Self::EditComment {
+                page,
+                comment,
                 text: String::new(),
             },
             Self::SetCodeText { code, .. } => Self::SetCodeText {
@@ -1422,6 +1483,7 @@ pub enum Created {
     Set(crate::SetId),
     Cli(crate::CliId),
     Folder(crate::FolderId),
+    Comment(CommentId),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -1432,6 +1494,7 @@ pub enum Changed {
     PageTitle(AreaId, PageId),
     Views(PageId),
     Block(PageId, BlockId),
+    Comments(PageId, Option<BlockId>),
     Tables,
     Apps,
     Table(BlockId),
@@ -1495,6 +1558,7 @@ pub enum Error {
     App(String),
     Changed,
     Conflict,
+    MovedSince(Box<crate::MovedSince>),
     NoGrant,
     Purged,
     Random,

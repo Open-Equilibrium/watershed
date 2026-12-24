@@ -103,6 +103,7 @@ pub enum Document {
     App(BlockId),
     Source(SourceId),
     Code(BlockId),
+    Comments(PageId),
 }
 
 impl Document {
@@ -110,7 +111,7 @@ impl Document {
         match self {
             Self::Workspace => None,
             Self::Area(area) => Some(area.as_str()),
-            Self::Page(page) => Some(page.as_str()),
+            Self::Page(page) | Self::Comments(page) => Some(page.as_str()),
             Self::Table(block) | Self::App(block) | Self::Code(block) => Some(block.as_str()),
             Self::Source(source) => Some(source.as_str()),
         }
@@ -125,6 +126,7 @@ impl Document {
             Self::App(app) => format!("app/{app}"),
             Self::Source(source) => format!("source/{source}"),
             Self::Code(code) => format!("code/{code}"),
+            Self::Comments(page) => format!("comments/{page}"),
         }
     }
 
@@ -139,6 +141,7 @@ impl Document {
             "app" => BlockId::parse(id).map(Self::App),
             "source" => SourceId::parse(id).map(Self::Source),
             "code" => BlockId::parse(id).map(Self::Code),
+            "comments" => PageId::parse(id).map(Self::Comments),
             _ => None,
         }
     }

@@ -64,6 +64,7 @@ export default function Todos() {
 
 const READ_ONLY: BridgeAllows = BridgeAllows {
     read: true,
+    comment: false,
     propose: false,
     apply: false,
     approve: false,

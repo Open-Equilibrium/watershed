@@ -16,6 +16,7 @@ import 'history_test.dart' show inHistory;
 
 const _everything = BridgeAllows(
   read: true,
+  comment: true,
   propose: true,
   apply: true,
   approve: true,

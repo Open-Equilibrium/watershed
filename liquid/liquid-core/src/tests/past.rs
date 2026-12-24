@@ -9,8 +9,8 @@ use crate::model::{self, DELETED};
 use crate::{
     Actor, BlockId, Cell, Chart, ChartEdge, ChartKind, ChartMoves, ChartRead, ChartSetup,
     ChartSource, ChartValue, Created, Document, Error, FieldId, FieldKind, Filter, Match,
-    MemoryStore, MovedRow, Mutation, OptionId, OverTime, PageId, PersonId, Place, Purge, RowId,
-    Used, Value, Workspace, Zone, database,
+    MemoryStore, MovedRow, Mutation, OptionId, OverTime, PageId, Permission, PersonId, Place,
+    Purge, RowId, Used, Value, Workspace, Zone, database,
 };
 
 const HOUR: i64 = 3_600;
@@ -559,7 +559,9 @@ fn a_tip_reads_only_the_rows_it_names() {
     for table in &tables {
         assert!(b.w.docs[table].databases.is_empty());
     }
-    let whole = b.w.row_names(&b.table.clone(), None).unwrap();
+    let whole =
+        b.w.row_names(&Permission::Owner, &b.table.clone(), None)
+            .unwrap();
     assert_eq!(moves.rows[0].row, whole[&ticket]);
 }
 
@@ -969,6 +971,63 @@ fn a_link_to_a_deleted_table_counts_as_empty_and_that_table_is_followed() {
         assert_eq!(chart.points.first().map_or(0.0, |point| point.value), 0.0);
         assert!(chart.uses.contains(&Used::Table(epics.clone())));
     }
+}
+
+#[test]
+fn a_link_to_a_moved_row_counts_while_the_row_lives_in_any_table() {
+    clock("2026-01-05", 9);
+    let mut b = Board::new();
+    let (epics, [epic, _]) = b.other("Epics", ["Import", "Quotes"]);
+    let homes = ["Plans", "Archive"].map(|name| b.other(name, ["Export", "Prices"]).0);
+    let link = b.link_to(&epics);
+    let title = b.titled();
+    let ticket = b.ticket_with(Cell::Number(2.0));
+    b.set(&ticket, &title, Cell::Text("Fix".into()));
+    b.set(&ticket, &link, Cell::Links(vec![epic.clone()]));
+    let filled = ChartSetup {
+        filters: vec![Filter {
+            field: link,
+            matches: Match::NotEmpty,
+        }],
+        ..b.left()
+    };
+    let now = ChartSetup {
+        over_time: false,
+        ..filled.clone()
+    };
+    let charts = [filled, now].map(|setup| b.chart(setup).unwrap());
+    let own = b.w.row_page(&epics, &epic).unwrap();
+    for (day, to) in ["2026-01-06", "2026-01-07"].into_iter().zip(&homes) {
+        clock(day, 9);
+        let (from, row) = b.w.row_of(&own).unwrap().unwrap();
+        let moving = Mutation::MoveRows {
+            from,
+            rows: vec![row],
+            to: to.clone(),
+            fields: Vec::new(),
+            apart: false,
+        };
+        apply(&mut b.w, moving).unwrap();
+    }
+    clock("2026-01-08", 9);
+    for chart in &charts {
+        let read = b.read(chart);
+        assert_eq!(read.points.last().unwrap().value, 2.0);
+        assert!(read.uses.contains(&Used::Table(homes[1].clone())));
+    }
+    let (block, row) = b.w.row_of(&own).unwrap().unwrap();
+    apply(&mut b.w, Mutation::RemoveRow { block, row }).unwrap();
+    let expected = [
+        ("2026-01-05", 2.0),
+        ("2026-01-06", 2.0),
+        ("2026-01-07", 2.0),
+        ("2026-01-08", 0.0),
+    ];
+    assert_eq!(shown(&b.read(&charts[0])), expected);
+    let told = ["Fix Changed: 2 → 0, Import → Empty"];
+    assert_eq!(b.told(&charts[0], "2026-01-08"), told);
+    let moves = b.moves(&charts[0], "2026-01-08");
+    assert!(moves.named.contains(&homes[1]));
 }
 
 #[test]

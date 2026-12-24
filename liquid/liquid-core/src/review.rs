@@ -151,10 +151,11 @@ pub fn by_agent(actor: &Actor) -> bool {
 pub(crate) fn awaits_review(action: &Action) -> bool {
     by_agent(&action.actor)
         && action.approver.is_none()
-        && matches!(
-            action.operation,
-            Operation::Mutation(_) | Operation::App { .. }
-        )
+        && match &action.operation {
+            Operation::Mutation(mutation) => !mutation.comments(),
+            Operation::App { .. } => true,
+            _ => false,
+        }
 }
 
 pub fn reviewable(action: &Action) -> bool {
@@ -302,7 +303,12 @@ impl<S: Store> Workspace<S> {
                 }
             }
             pending.push(Pending {
-                title: self.title(&action.operation, &titles, &mut known),
+                title: self.title(
+                    &crate::Permission::Owner,
+                    &action.operation,
+                    &titles,
+                    &mut known,
+                ),
                 action: action.id.clone(),
                 at: action.at,
                 actor: action.actor.clone(),

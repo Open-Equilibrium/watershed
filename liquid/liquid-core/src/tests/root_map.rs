@@ -451,6 +451,7 @@ fn the_fixed_changes_are_the_same_bytes_for_ever() {
         root_map::TABLE,
         root_map::APP,
         root_map::SOURCE,
+        root_map::COMMENTS,
     ];
     let mut names: Vec<&str> = every.concat();
     names.sort_unstable();

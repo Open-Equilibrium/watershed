@@ -62,6 +62,7 @@ extension on CoreKit {
               kind: .workspace,
               allows: BridgeAllows(
                 read: true,
+                comment: false,
                 propose: true,
                 apply: false,
                 approve: false,
@@ -342,7 +343,8 @@ void main() {
   ) async {
     final kit = await revertDialog(tester, gated: true);
     final notices = <String>[];
-    kit.workspace.notify = (level, text, {undo, open}) => notices.add(text);
+    kit.workspace.notify = (level, text, {undo, open, openLabel}) =>
+        notices.add(text);
     await tester.tap(find.text('Revert'));
     await tester.pump();
     await key(tester, .escape);
@@ -361,7 +363,8 @@ void main() {
       'in the status bar', (tester) async {
     final kit = await revertDialog(tester, changedLater: true, gated: true);
     final notices = <String>[];
-    kit.workspace.notify = (level, text, {undo, open}) => notices.add(text);
+    kit.workspace.notify = (level, text, {undo, open, openLabel}) =>
+        notices.add(text);
     await tester.tap(find.text('Revert'));
     await tester.pump();
     await key(tester, .escape);
@@ -468,7 +471,8 @@ void main() {
     expect(kit.purged.last, (null, table, null));
 
     final notices = <String>[];
-    kit.workspace.notify = (level, text, {undo, open}) => notices.add(text);
+    kit.workspace.notify = (level, text, {undo, open, openLabel}) =>
+        notices.add(text);
     kit.core.answers['purge'] = 'disk full';
     await askToPurge(tester, find.byKey(const Key('table actions')));
     await tap(tester, find.text('Delete earlier versions'));

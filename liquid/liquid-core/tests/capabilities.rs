@@ -555,7 +555,7 @@ fn take_overs_round_trip_as_one_history_entry_each_that_undo_brings_back() {
         &[("github", Some(server))],
     );
     apply(&mut w, first).unwrap();
-    let title = "Took over 2 instructions, 1 skill and 1 MCP server from This Mac";
+    let title = "Took over 2 instructions, 1 skill and 1 MCP server from “This Mac”";
     assert_eq!(entries(&mut w)[0].title, title);
     let exported = w.export_capabilities().unwrap();
     assert_eq!(exported.instructions["Code review"], review);
@@ -574,7 +574,7 @@ fn take_overs_round_trip_as_one_history_entry_each_that_undo_brings_back() {
     ];
     for (changed, skills, instructions, servers) in updates {
         apply(&mut w, take_over("Laptop", instructions, skills, servers)).unwrap();
-        let title = format!("Took over {changed} from Laptop");
+        let title = format!("Took over “{changed}” from “Laptop”");
         assert_eq!(entries(&mut w)[0].title, title);
     }
     let after = w.export_capabilities().unwrap();
