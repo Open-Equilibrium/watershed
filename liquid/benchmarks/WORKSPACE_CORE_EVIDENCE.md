@@ -114,6 +114,12 @@ Before the workload used Sections and held off App Nap, on 2026-11-23 at `0d373b
 | … beside the edits, Workspace held to copy it / to store it / the background thread's processor time (`perf/big-documents`) | 19 / 252 ms / 1.8 s | 14 / 136 ms / 1.7 s | 14 / 159 ms / 2.1 s |
 | The estimate of its memory with 100,000 rows / with 10,000 rows and 200,000 edits, against what is allocated: before | 209 of 219 MB / 147 of 86 MB | — | — |
 | … counted by the rows of the index | 196 of 219 MB / 82 of 86 MB | — | — |
+| Command Center search over all kinds, processor time, median of 5 (2026-12-24, a probe with an encrypted replica; load average 23–28): 5,000 Pages and a Section of 1 MB, typed "s" / "safari" / "safari ticket", before (`0fd550436`) | 5,478 / 187 / 1,164 ms | — | — |
+| … one query for all kinds, the excerpt cut from the hit alone (`perf/search-and-versions`) | 72 / 38 / 92 ms | — | — |
+| … a Table of 100,000 rows, before | 885 / 398 / 526 ms | — | — |
+| … after | 279 / 137 / 261 ms | — | — |
+| All versions of a row's Page, processor time, two rows: 100,000 rows and 20,000 edits / 10,000 rows and 200,000 edits / 10,000 rows and 20,000 edits, before (`0fd550436`) | 76.5 / 1,059 / 24.8 s | 76.4 / 1,048 / 24.5 s | — |
+| … the row asked for only while a version waits (`perf/search-and-versions`); the longest round, 0.5–6.1 s of wall time, is the one that loads the Table | 2.9 / 1.1 / 0.2 s | 2.8 / 1.0 / 0.2 s | — |
 | Importing the 200 Markdown files as one Action (2026-11-30, `3d8ee53c`) | 1.56 s | 1.89 s | 1.75 s |
 | Exporting them again as 201 files, at `3d8ee53c` | 117 ms | 129 ms | 124 ms |
 | Peak memory footprint of the import process, at `3d8ee53c` | 146.3 MB | 146.3 MB | 147.0 MB |
