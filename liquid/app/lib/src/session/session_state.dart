@@ -35,6 +35,7 @@ import 'composer_menu.dart';
 import 'diff_state.dart';
 import 'git_state.dart';
 import 'github_remote.dart';
+import 'host_answers.dart';
 import 'host_link.dart';
 import 'host_notices.dart';
 import 'host_pins.dart';
@@ -439,10 +440,9 @@ class SessionState {
   late final ValueNotifier<Map<(ThreadKey, String), int>> mcpSignedIn =
       main?.mcpSignedIn ?? ValueNotifier(const {});
 
-  int _listings = 0;
-  int _threadReads = 0;
-  final _threadLists =
-      <String?, ({int read, String? environment, List<HostThread> threads})>{};
+  late final _threadLists = HostAnswers<List<HostThread>>(
+    (address) => _agents[address],
+  );
 
   Notice notify(
     NoticeLevel level,

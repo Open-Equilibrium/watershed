@@ -432,6 +432,7 @@ class const _PhaseRow({
             ),
             Ticking(
               active: running && started.isNotEmpty,
+              since: started.isEmpty ? null : started.reduce(math.min),
               builder: (context) => Text(
                 [
                   '$settled/${members.length}',
@@ -476,6 +477,7 @@ class const SubagentStatus(final BridgeSubagent row, {super.key})
   @override
   Widget build(BuildContext context) => Ticking(
     active: row.active && row.startedMs != null,
+    since: row.startedMs,
     builder: (context) {
       final ws = context.ws;
       final elapsed = row.cached ? null : _elapsed(row.startedMs, row.endedMs);

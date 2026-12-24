@@ -68,6 +68,7 @@ Duration retryDelay(int failureCount, double random) {
 }
 
 const _stableAfter = Duration(seconds: 30);
+const _ownLook = Duration(seconds: 1);
 
 class RustAgentHostLinks(
   final SessionState _state,
@@ -97,6 +98,7 @@ class RustAgentHostLinks(
   final _retries = <String?, Timer>{};
   final _failures = <String?, int>{};
   final _connectedAt = <String?, DateTime>{};
+  Timer? _ownStart;
 
   @override
   Future<void> connect(String? address) async {
@@ -111,13 +113,22 @@ class RustAgentHostLinks(
         state.failHost(address, refusal);
       } else {
         final host = await _open(address);
-        final machine = address == null ? null : await _kindOf(host);
-        if (!current()) {
-          host.close();
-          return;
+        await state.addHost(
+          address,
+          host,
+          machine: address == null ? null : _kindOf(host),
+          wanted: current,
+        );
+        if (!current()) return;
+        if (state.answers(address)) {
+          if (address == null) {
+            _ownStart?.cancel();
+            _ownStart = null;
+          }
+          _connectedAt[address] = _clock();
+        } else if (!_retries.containsKey(address)) {
+          _retryLater(address);
         }
-        await state.addHost(address, host, machine: machine);
-        _connectedAt[address] = _clock();
       }
     } on Object catch (error) {
       if (current()) state.failHost(address, hostProblem(address, error));
@@ -144,6 +155,7 @@ class RustAgentHostLinks(
     if (_refusal(address) != null) return false;
     final failures = (_failures[address] ?? 0) + 1;
     _failures[address] = failures;
+    if (address == null) _ownStart ??= _awaitOwn();
     final random = _random.nextDouble();
     final delay = firstLoss
         ? Duration(milliseconds: (250 * (0.5 + random / 2)).round())
@@ -154,6 +166,26 @@ class RustAgentHostLinks(
       unawaited(connect(address));
     });
     return true;
+  }
+
+  Timer? _awaitOwn() {
+    final home = switch (_environment) {
+      {'META_HARNESS_HOME': final home} => home,
+      {'HOME': final home} => '$home/.meta-harness',
+      _ => null,
+    };
+    if (home == null) return null;
+    DateTime? seen;
+    return Timer.periodic(_ownLook, (_) async {
+      final FileStat(:type, :modified) = await FileStat.stat(
+        '$home/connection.json',
+      );
+      if (type == .notFound || modified == seen) return;
+      seen = modified;
+      _failures.remove(null);
+      await _attempts[null]?.future;
+      await connect(null);
+    });
   }
 
   void retryAll() {

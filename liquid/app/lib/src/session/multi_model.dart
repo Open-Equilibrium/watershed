@@ -141,7 +141,7 @@ extension MultiModelSend on ThreadSession {
         .info,
         'Started ${plural(started.length, 'thread')} in background',
       );
-      unawaited(_state.loadStart());
+      unawaited(_state.loadThreadsOf(at.address));
     }
     if (failed.isEmpty) {
       issue.value = null;

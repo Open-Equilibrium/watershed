@@ -55,6 +55,27 @@ fn boxes(nodes: Value, width: f32) -> Vec<[f32; 5]> {
 }
 
 #[test]
+fn a_page_that_is_a_grid_or_a_row_is_as_wide_as_its_room() {
+    for (look, left) in [
+        (json!({"display": "grid", "justify-items": "center"}), 100.0),
+        (json!({"display": "flex", "justify-content": "end"}), 200.0),
+        (
+            json!({"display": "flex", "flex-direction": "column", "align-items": "center"}),
+            100.0,
+        ),
+    ] {
+        let laid = boxes(
+            json!([
+                {"s": look, "c": [1]},
+                {"s": {"display": "block", "width": 100, "height": 20}, "c": []},
+            ]),
+            300.0,
+        );
+        assert_eq!((laid[0][3], laid[1][1]), (300.0, left), "{look}");
+    }
+}
+
+#[test]
 fn grid_tracks_calc_and_text_measured_by_the_caller_place_every_box() {
     let laid = boxes(
         json!([
