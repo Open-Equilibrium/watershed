@@ -353,7 +353,7 @@ fn what_no_browser_reads_is_left_out_and_named() {
         );
     }
     let kept = "display: math|visibility: collapse|corner-top-shape: bevel|width: -webkit-min-content|\
-        appearance: button|rule-color: red|text-transform: math-auto|empty-cells: hide";
+        appearance: base-select|rule-color: red|text-transform: math-auto|empty-cells: hide";
     for one in kept.split('|') {
         let css = format!(".a {{ {one} }}");
         let view = node("div", "a", json!([]));
@@ -1023,6 +1023,13 @@ fn layers_markers_and_closed_details_reach_flutter_with_their_style() {
     assert_eq!(shown["bd"], Value::Null);
     let content = refused("details::details-content { height: 0 }");
     assert!(content.contains("<div>"), "{content}");
+}
+
+#[test]
+fn a_counter_is_written_in_the_digits_of_its_script() {
+    let css = "p { counter-reset: a -12 } p::before { content: counter(a, persian) '|' counter(a, thai) '|' counter(a, lower-roman) }";
+    let made = styled(css, &node("p", "", json!([])), &Surroundings::default()).unwrap();
+    assert!(made.to_string().contains("-۱۲|-๑๒|-12"), "{made}");
 }
 
 #[test]
