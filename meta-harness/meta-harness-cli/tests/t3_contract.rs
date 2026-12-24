@@ -554,6 +554,10 @@ async fn the_launcher_tries_a_version_keeps_it_and_goes_back_from_one_cut_off() 
             tokio::time::sleep(Duration::from_millis(100)).await;
             ended = installation.state().unwrap().unwrap();
         }
+        if ended.last.unwrap().kept {
+            let t3 = t3_started(&home, "serve").expect("T3 runs");
+            rustix::process::kill_process(t3, rustix::process::Signal::STOP).unwrap();
+        }
     };
     let launched = async |what: &str| {
         let launched = tokio::time::timeout(Duration::from_secs(120), launcher.run(ended()));
@@ -580,6 +584,7 @@ async fn the_launcher_tries_a_version_keeps_it_and_goes_back_from_one_cut_off() 
     let cut_off = json!({"current": "1.1.0_1", "update": {
         "to": "1.0.0_1", "home": home, "databases": folders, "copied": databases, "phase": "begun"}});
     std::fs::write(&state, cut_off.to_string()).unwrap();
+    std::fs::remove_file(folders[1].join("server-runtime.json")).expect("a killed T3 leaves it");
     let back = launched("the way back").await;
     assert_eq!(back.current, "1.1.0_1");
     let last = back.last.unwrap();
