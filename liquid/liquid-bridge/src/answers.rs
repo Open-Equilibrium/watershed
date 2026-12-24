@@ -106,6 +106,7 @@ impl<'a> Asked<'a> {
                 .map_or(GroupUnit::default(), Mirror::mirror),
             search,
             totals: totals(&query.totals)?,
+            empty_groups: query.empty_groups,
         })
     }
 
