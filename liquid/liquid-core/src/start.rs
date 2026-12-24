@@ -436,7 +436,13 @@ impl<S: Store> Workspace<S> {
             return Ok(Some(self.broken_text(&broken)?));
         }
         let mut setup = automation.setup.clone();
-        let own = |field: &FieldId| kept.test || kept.filled.contains(field);
+        let index = known(self.table_index(&kept.table))?.map(|(_, index)| index);
+        let marks = index.and_then(|index| index.marks(&kept.row));
+        let filled = |field: &FieldId| {
+            let mark = marks.and_then(|marks| marks.get(field.as_str()));
+            mark.is_some_and(|mark| !mark.open() && mark.automation == kept.automation)
+        };
+        let own = |field: &FieldId| kept.test || kept.filled.contains(field) && filled(field);
         setup.conditions.retain(|condition| !own(&condition.field));
         Ok(match known(self.meets(&setup, &kept.row))? {
             Some(true) => None,

@@ -6,8 +6,15 @@ use crate::{Applied, Asking, BlockId, Error, Ran, RowId, Workspace};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Task {
-    Check { table: BlockId, row: RowId },
-    Fill { id: String, question: u64 },
+    Check {
+        table: BlockId,
+        row: RowId,
+        asked: String,
+    },
+    Fill {
+        id: String,
+        question: u64,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -34,7 +41,10 @@ impl<S: Store> Workspace<S> {
         };
         for (table, row) in unchecked {
             match self.check_ask(&table, &row) {
-                Ok(Some(ask)) => return Ok(Work::Decide(Task::Check { table, row }, ask)),
+                Ok(Some(ask)) => {
+                    let asked = ask.print()?;
+                    return Ok(Work::Decide(Task::Check { table, row, asked }, ask));
+                }
                 Ok(None) => {}
                 Err(error) => trouble = Some(error),
             }
@@ -72,7 +82,7 @@ impl<S: Store> Workspace<S> {
         answers: &[Answer],
     ) -> Result<Decided, Error> {
         let decided = match task {
-            Task::Check { table, row } => self
+            Task::Check { table, row, .. } => self
                 .checked(table, row, ask, answers)
                 .map(|applied| applied.map(|applied| Decided::Checked(Box::new(applied)))),
             Task::Fill { id, question } => self
@@ -94,7 +104,12 @@ impl<S: Store> Workspace<S> {
 
     pub fn undecided(&mut self, task: &Task, reason: &str) -> Result<Decided, Error> {
         match task {
-            Task::Check { table, row } => {
+            Task::Check { table, row, asked } => {
+                let now = self.check_ask(table, row)?;
+                let now = now.map(|ask| ask.print()).transpose()?;
+                if now.as_ref() != Some(asked) {
+                    return Ok(Decided::Nothing);
+                }
                 if let Some(applied) = self.check_failed(table, row)? {
                     return Ok(Decided::Checked(Box::new(applied)));
                 }

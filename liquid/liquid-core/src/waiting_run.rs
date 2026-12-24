@@ -524,15 +524,14 @@ impl<S: Store> Workspace<S> {
                 writes.push(run.write()?);
             }
         }
-        self.store.migrate(&writes)?;
+        let mut unreadable = self.unreadable_runs("")?;
+        unreadable.retain(|id| confirmed.contains(id) || declined.contains(id));
         changed.extend(self.end_runs(&stopped)?);
-        for id in self.unreadable_runs("")? {
-            let again = confirmed.contains(&id);
-            if again || declined.contains(&id) {
-                let ended = self.end_unreadable(&id, again);
-                changed.extend(ended.inspect_err(|_| self.rollback())?);
-            }
+        for id in unreadable {
+            let ended = self.end_unreadable(&id, !declined.contains(&id));
+            changed.extend(ended.inspect_err(|_| self.rollback())?);
         }
+        self.store.migrate(&writes)?;
         Ok(changed)
     }
 

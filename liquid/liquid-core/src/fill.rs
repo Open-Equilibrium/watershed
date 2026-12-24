@@ -63,6 +63,12 @@ pub(crate) struct Asked {
     pub(crate) fields: Vec<(FieldId, Vec<Choice>)>,
 }
 
+impl Ask {
+    pub(crate) fn print(&self) -> Result<String, Error> {
+        Ok(digest(&encode(self)?))
+    }
+}
+
 impl Asked {
     pub(crate) fn print(&self) -> Result<String, Error> {
         Ok(digest(&encode(&(&self.ask, &self.fields))?))
