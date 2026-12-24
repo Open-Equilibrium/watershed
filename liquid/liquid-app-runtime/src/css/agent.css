@@ -24,6 +24,7 @@ ol[type="I"] { list-style-type: upper-roman; }
 :is(ul, ol, menu) :is(ul, menu) { list-style-type: circle; }
 :is(ul, ol, menu) :is(ul, ol, menu) :is(ul, menu) { list-style-type: square; }
 li { display: list-item; }
+[hidden]:not(svg, svg *) { display: none; }
 dd { display: block; margin-inline-start: 40px; }
 blockquote, figure { margin-block: 1em; margin-inline: 40px; }
 address { font-style: italic; }
