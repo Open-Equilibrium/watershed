@@ -6,10 +6,10 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use common::*;
 use liquid_core::{
-    Answers, BlockId, Cell, CellRange, Clipboard, Created, Database, Field, FieldChange, FieldId,
-    FieldKind, Fill, Given, Misfit, Mutation, NewOption, NumberFormat, NumberStyle, OptionId,
-    Origin, PageId, Paste, PasteAnswer, PasteReport, PasteTarget, Pasted, Question, RangeRow,
-    RangeTable, Region, RowChange, RowId, TableChange, TypedCell, read_cells,
+    Answers, BlockId, Cell, CellFill, CellRange, Clipboard, Created, Database, Field, FieldChange,
+    FieldId, FieldKind, Given, Mutation, NewOption, NumberFormat, NumberStyle, OptionId, Origin,
+    PageId, Paste, PasteAnswer, PasteMisfit, PasteQuestion, PasteReport, PasteTarget, Pasted,
+    RangeRow, RangeTable, Region, RowChange, RowId, TableChange, TypedCell, read_cells,
 };
 
 const ROUNDS: u64 = 60;
@@ -440,7 +440,7 @@ fn names(text: &str) -> Vec<String> {
 enum Judged {
     Blank,
     Fits,
-    Asked(Misfit),
+    Asked(PasteMisfit),
     Named(Vec<String>),
 }
 
@@ -450,10 +450,10 @@ struct Judge {
     cells: Vec<(BlockId, usize, usize, Value)>,
 }
 
-fn problem(misfit: &Misfit) -> String {
+fn problem(misfit: &PasteMisfit) -> String {
     match misfit {
-        Misfit::Missing { .. } => "Missing".into(),
-        Misfit::Several { .. } => "Several".into(),
+        PasteMisfit::Missing { .. } => "Missing".into(),
+        PasteMisfit::Several { .. } => "Several".into(),
         other => format!("{other:?}"),
     }
 }
@@ -472,12 +472,12 @@ impl Sheets {
             one.is_some() && other.is_some() && one != other
         };
         match field.kind {
-            FieldKind::Number if value.number.is_none() => Judged::Asked(Misfit::NoNumber),
-            FieldKind::Number if other(value) => Judged::Asked(Misfit::OtherCurrency),
-            FieldKind::Date if value.day.is_none() => Judged::Asked(Misfit::NoDate),
-            FieldKind::Checkbox if value.tick.is_none() => Judged::Asked(Misfit::NoCheck),
+            FieldKind::Number if value.number.is_none() => Judged::Asked(PasteMisfit::NoNumber),
+            FieldKind::Number if other(value) => Judged::Asked(PasteMisfit::OtherCurrency),
+            FieldKind::Date if value.day.is_none() => Judged::Asked(PasteMisfit::NoDate),
+            FieldKind::Checkbox if value.tick.is_none() => Judged::Asked(PasteMisfit::NoCheck),
             FieldKind::File if matches!(value.own, Some((Cell::Files(_), _))) => Judged::Fits,
-            FieldKind::File if held != value.text => Judged::Asked(Misfit::NoFile),
+            FieldKind::File if held != value.text => Judged::Asked(PasteMisfit::NoFile),
             FieldKind::Link => {
                 let same =
                     matches!(&value.own, Some((Cell::Links(_), link)) if *link == field.link);
@@ -677,7 +677,7 @@ fn empty(shown: &Given) -> bool {
     matches!(shown.own, None | Some(Cell::Empty | Cell::Checkbox(false)))
 }
 
-type Answered = Vec<(Question, PasteAnswer)>;
+type Answered = Vec<(PasteQuestion, PasteAnswer)>;
 
 fn settled(
     random: &mut Random,
@@ -693,10 +693,10 @@ fn settled(
         let mut offered = vec![PasteAnswer::Empty];
         offered.extend(question.as_text.as_ref().map(|_| PasteAnswer::AsText));
         match &question.problem {
-            Misfit::Missing { may_add: true, .. } => {
+            PasteMisfit::Missing { may_add: true, .. } => {
                 offered.push(PasteAnswer::AddRows);
             }
-            Misfit::Several { rows, .. } => {
+            PasteMisfit::Several { rows, .. } => {
                 offered.push(PasteAnswer::Row(rows[0].0.clone()));
             }
             _ => {}
@@ -879,7 +879,7 @@ fn a_fill_writes_each_value_as_shown_before_or_asks_about_just_that_value() {
         let tables = from.tables.iter().map(|it| it.table.clone());
         let before: Vec<(BlockId, Seen)> = tables.map(|it| (it.clone(), s.seen(&it))).collect();
         let up = random.below(3) == 0;
-        let fill = Fill {
+        let fill = CellFill {
             added: if up || from.tables.len() > 1 {
                 0
             } else {
@@ -1155,10 +1155,8 @@ impl Sheets {
         };
         let rows = self.sides[0].rows.iter().zip(&told);
         let rows = rows.filter(|(_, (cell, _))| *cell != Cell::Empty);
-        let rows = rows.map(|(row, (cell, _))| RowChange {
-            row: row.clone(),
-            added: false,
-            cells: vec![(field.clone(), cell.clone())],
+        let rows = rows.map(|(row, (cell, _))| {
+            RowChange::of(row.clone(), vec![(field.clone(), cell.clone())])
         });
         let rows = rows.collect();
         let mut fields = vec![change];

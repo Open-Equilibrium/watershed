@@ -60,7 +60,7 @@ List<(BridgePasteAnswer, String)> answersTo(BridgePasteQuestion question) => [
   (_empty, question.problem == .noFile ? 'Leave as it is' : 'Leave empty'),
 ];
 
-IconData _iconOf(BridgeMisfit problem) => switch (problem) {
+IconData _iconOf(BridgePasteMisfit problem) => switch (problem) {
   .noNumber || .otherCurrency => LucideIcons.hash,
   .noDate => LucideIcons.calendar,
   .noCheck => LucideIcons.squareCheck,

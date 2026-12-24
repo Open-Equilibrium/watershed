@@ -90,6 +90,7 @@ pub(crate) fn scope_of(mutation: &Mutation) -> Option<Scope> {
         | Mutation::ChangeValues { block: table, .. }
         | Mutation::SetFieldSeveral { block: table, .. }
         | Mutation::SetFirstCell { block: table, .. }
+        | Mutation::SetOutsideRow { block: table, .. }
         | Mutation::ProtectTable { table, .. }
         | Mutation::UnprotectTable { table } => Scope::Table(table.clone()),
         Mutation::ChangeTables { tables } => Scope::Table(tables.first()?.table.clone()),
@@ -267,6 +268,12 @@ impl<S: Store> Workspace<S> {
                 let mut found = Vec::new();
                 for condition in setup.filters() {
                     let field = condition.field.clone();
+                    found.extend(self.reads(Root::Field(trigger.table().clone(), field))?);
+                }
+                for field in setup.steps.iter().flat_map(|step| match &step.act {
+                    crate::Step::Fill(fill) => fill.read.clone(),
+                    _ => Vec::new(),
+                }) {
                     found.extend(self.reads(Root::Field(trigger.table().clone(), field))?);
                 }
                 return Ok(found);
@@ -661,6 +668,9 @@ impl<S: Store> Workspace<S> {
             self.check_derived_reads(permission, mutation)?;
             return Ok(gate);
         }
+        if matches!(mutation, Mutation::SetOutsideRow { .. }) {
+            return Err(Error::NotAllowed);
+        }
         let mut gate = Gate::Apply;
         for scope in &scopes {
             if self.scope_gate(permission, scope)? == Gate::Propose {
@@ -688,11 +698,11 @@ impl<S: Store> Workspace<S> {
             Some(kind) => self.sensitive_in(permission, kind)?,
             None => false,
         };
-        let starts_agents = self.starts_agents(mutation)?;
-        if starts_agents && matches!(mutation, Mutation::SetAutomationOn { on: true, .. }) {
+        let needs_person = self.needs_person(mutation)?;
+        if needs_person && matches!(mutation, Mutation::SetAutomationOn { on: true, .. }) {
             return Err(Error::NotAllowed);
         }
-        Ok(if sensitive || starts_agents || automations {
+        Ok(if sensitive || needs_person || automations {
             Gate::Propose
         } else {
             gate

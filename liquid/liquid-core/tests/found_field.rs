@@ -374,11 +374,10 @@ fn found(kind: FieldKind, several: bool) -> Sheet {
             FieldKind::Select => options.to_vec(),
             _ => Vec::new(),
         },
-        rows: vec![RowChange {
-            row: s.rows[0].clone(),
-            added: false,
-            cells: vec![(s.field.clone(), cell)],
-        }],
+        rows: vec![RowChange::of(
+            s.rows[0].clone(),
+            vec![(s.field.clone(), cell)],
+        )],
         ..TableChange::of(s.table.clone())
     };
     let tables = vec![table];

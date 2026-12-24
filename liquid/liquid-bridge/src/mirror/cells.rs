@@ -1,14 +1,14 @@
 use liquid_core::{
-    Answers, CellRange, Clipboard, Fill, FilledCell, MadeTable, Misfit, PasteAnswer, PasteReport,
-    PasteTarget, Pasted, Question, RangeRow, RangeSummary, RangeTable, Region,
+    Answers, CellFill, CellRange, Clipboard, FilledCell, MadeTable, PasteAnswer, PasteMisfit,
+    PasteQuestion, PasteReport, PasteTarget, Pasted, RangeRow, RangeSummary, RangeTable, Region,
 };
 
 use super::{Mirror, mirrors, same_fields};
 use crate::api::cells::{
-    BridgeAnswers, BridgeCellRange, BridgeClipboard, BridgeFill, BridgeFilledCell,
-    BridgeLinkedCount, BridgeMadeTable, BridgeMisfit, BridgeNamedRow, BridgePasteAnswer,
-    BridgePasteAnswerKind, BridgePasteAsked, BridgePasteQuestion, BridgePasteReport,
-    BridgePasteTarget, BridgePastedCells, BridgeRangeRow, BridgeRangeSummary, BridgeRegion,
+    BridgeAnswers, BridgeCellFill, BridgeCellRange, BridgeClipboard, BridgeFilledCell,
+    BridgeLinkedCount, BridgeMadeTable, BridgeNamedRow, BridgePasteAnswer, BridgePasteAnswerKind,
+    BridgePasteAsked, BridgePasteMisfit, BridgePasteQuestion, BridgePasteReport, BridgePasteTarget,
+    BridgePastedCells, BridgeRangeRow, BridgeRangeSummary, BridgeRegion,
 };
 use crate::api::database::BridgeFieldCell;
 use crate::given::{each, given, units};
@@ -68,27 +68,32 @@ impl Mirror<BridgePastedCells> for Pasted {
     }
 }
 
-impl Mirror<BridgePasteQuestion> for Question {
+impl Mirror<BridgePasteQuestion> for PasteQuestion {
     fn mirror(self) -> BridgePasteQuestion {
         let plain = |problem| (problem, None, false, Vec::new());
         let (problem, table, may_add, rows) = match self.problem {
-            Misfit::NoNumber => plain(BridgeMisfit::NoNumber),
-            Misfit::OtherCurrency => plain(BridgeMisfit::OtherCurrency),
-            Misfit::NoDate => plain(BridgeMisfit::NoDate),
-            Misfit::NoCheck => plain(BridgeMisfit::NoCheck),
-            Misfit::TooManyOptions => plain(BridgeMisfit::TooManyOptions),
-            Misfit::TooManyValues => plain(BridgeMisfit::TooManyValues),
-            Misfit::NoTable => plain(BridgeMisfit::NoTable),
-            Misfit::NoFile => plain(BridgeMisfit::NoFile),
-            Misfit::Missing { table, may_add } => {
-                (BridgeMisfit::Missing, Some(table), may_add, Vec::new())
+            PasteMisfit::NoNumber => plain(BridgePasteMisfit::NoNumber),
+            PasteMisfit::OtherCurrency => plain(BridgePasteMisfit::OtherCurrency),
+            PasteMisfit::NoDate => plain(BridgePasteMisfit::NoDate),
+            PasteMisfit::NoCheck => plain(BridgePasteMisfit::NoCheck),
+            PasteMisfit::TooManyOptions => plain(BridgePasteMisfit::TooManyOptions),
+            PasteMisfit::TooManyValues => plain(BridgePasteMisfit::TooManyValues),
+            PasteMisfit::NoTable => plain(BridgePasteMisfit::NoTable),
+            PasteMisfit::NoFile => plain(BridgePasteMisfit::NoFile),
+            PasteMisfit::Missing { table, may_add } => {
+                (BridgePasteMisfit::Missing, Some(table), may_add, Vec::new())
             }
-            Misfit::Several { table, rows } => {
+            PasteMisfit::Several { table, rows } => {
                 let rows = rows.into_iter().map(|(row, name)| BridgeNamedRow {
                     row: row.mirror(),
                     name,
                 });
-                (BridgeMisfit::Several, Some(table), false, rows.collect())
+                (
+                    BridgePasteMisfit::Several,
+                    Some(table),
+                    false,
+                    rows.collect(),
+                )
             }
         };
         BridgePasteQuestion {
@@ -164,9 +169,9 @@ impl BridgeAnswers {
     }
 }
 
-impl BridgeFill {
-    pub(crate) fn to_core(&self) -> Result<Fill, String> {
-        Ok(Fill {
+impl BridgeCellFill {
+    pub(crate) fn to_core(&self) -> Result<CellFill, String> {
+        Ok(CellFill {
             from: self.from.to_core()?,
             onto: rows(&self.onto)?,
             added: units(self.added, "added")?,

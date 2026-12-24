@@ -5,8 +5,8 @@ mod common;
 use common::*;
 use liquid_core::{
     Answers, AreaId, BlockId, Cell, CellRange, Clipboard, Created, Error, FieldChange, FieldId,
-    FieldKind, Limit, MAX_PASTED_BYTES, MAX_PASTED_CELLS, MAX_PASTED_ROWS, Misfit, Mutation,
-    NumberFormat, NumberStyle, Paste, PasteAnswer, PasteReport, PasteTarget, Pasted, Question,
+    FieldKind, Limit, MAX_PASTED_BYTES, MAX_PASTED_CELLS, MAX_PASTED_ROWS, Mutation, NumberFormat,
+    NumberStyle, Paste, PasteAnswer, PasteMisfit, PasteQuestion, PasteReport, PasteTarget, Pasted,
     RangeRow, RangeTable, Region, RowChange, RowId, TableChange,
 };
 
@@ -101,7 +101,7 @@ impl Sheet {
         }
     }
 
-    fn asked(&mut self, target: PasteTarget, text: &str) -> (String, Vec<Question>) {
+    fn asked(&mut self, target: PasteTarget, text: &str) -> (String, Vec<PasteQuestion>) {
         match self.paste(target, copied(text), None) {
             Pasted::Asked {
                 asked, questions, ..
@@ -345,7 +345,7 @@ fn values_that_do_not_fit_are_asked_about_once_and_nothing_is_written_before() {
     let before = s.texts();
     let text = "a\topen\t2026-01-01\nb\tca. 300\tsoon\nc\t5\t\nd\topen\t\n";
     let (_, questions) = s.asked(s.target(0, 0), text);
-    let question = |field: &str, problem, count, examples: &[&str], as_text: &str| Question {
+    let question = |field: &str, problem, count, examples: &[&str], as_text: &str| PasteQuestion {
         field: field.into(),
         problem,
         count,
@@ -357,12 +357,12 @@ fn values_that_do_not_fit_are_asked_about_once_and_nothing_is_written_before() {
         [
             question(
                 "Amount",
-                Misfit::NoNumber,
+                PasteMisfit::NoNumber,
                 3,
                 &["open", "ca. 300"],
                 "Amount (text)"
             ),
-            question("Due", Misfit::NoDate, 1, &["soon"], "Due (text)"),
+            question("Due", PasteMisfit::NoDate, 1, &["soon"], "Due (text)"),
         ]
     );
     assert_eq!(s.texts(), before);
@@ -447,7 +447,7 @@ fn a_link_finds_rows_by_name_or_id_and_asks_about_missing_and_double_names() {
     several.sort();
     assert_eq!(
         questions[0].problem,
-        Misfit::Missing {
+        PasteMisfit::Missing {
             table: "Customers".into(),
             may_add: true
         }
@@ -457,7 +457,7 @@ fn a_link_finds_rows_by_name_or_id_and_asks_about_missing_and_double_names() {
     assert_eq!(questions[1].examples, ["Miller"]);
     assert_eq!(
         questions[1].problem,
-        Misfit::Several {
+        PasteMisfit::Several {
             table: "Customers".into(),
             rows: several
         }
@@ -516,7 +516,7 @@ fn options_over_the_limit_are_asked_about() {
         .map(|at| format!("v{at}"))
         .collect();
     let (_, questions) = s.asked(s.target(0, 1), &texts.join("\n"));
-    assert_eq!(questions[0].problem, Misfit::TooManyOptions);
+    assert_eq!(questions[0].problem, PasteMisfit::TooManyOptions);
     assert_eq!(questions[0].count, 1);
 
     let several = Mutation::SetFieldSeveral {
@@ -549,7 +549,7 @@ fn an_amount_in_another_currency_does_not_fit() {
     apply(&mut s.w, set).unwrap();
     s.written(s.target(0, 1), "€5\n7\n");
     let (_, questions) = s.asked(s.target(0, 1), "$5");
-    assert_eq!(questions[0].problem, Misfit::OtherCurrency);
+    assert_eq!(questions[0].problem, PasteMisfit::OtherCurrency);
 }
 
 #[test]
@@ -947,7 +947,7 @@ fn text_never_takes_the_files_of_a_cell_away() {
         let (_, questions) = s.asked(s.target(0, 0), text);
         assert_eq!(questions.len(), 1);
         assert_eq!(questions[0].field, "Receipt");
-        assert_eq!(questions[0].problem, Misfit::NoFile);
+        assert_eq!(questions[0].problem, PasteMisfit::NoFile);
         assert_eq!(questions[0].as_text.as_deref(), Some("Receipt (text)"));
         s.answered(s.target(0, 0), text, vec![answer]);
         assert_eq!(held(&mut s).as_ref(), Some(&files));
@@ -1083,20 +1083,16 @@ fn a_copy_of_the_most_cells_can_be_pasted_and_one_too_large_is_refused_at_once()
         .collect();
     let change = TableChange {
         rows: (0..rows)
-            .map(|_| RowChange {
-                row: RowId::new().unwrap(),
-                added: true,
-                cells: fields
-                    .iter()
-                    .map(|field| {
-                        let cell = match field.kind {
-                            FieldKind::Number => Cell::Number(-123_456_789_012.34),
-                            FieldKind::Date => Cell::Date("2026-12-24".into()),
-                            _ => Cell::Text("Nordwind & Daughters, Vienna".into()),
-                        };
-                        (field.field.clone(), cell)
-                    })
-                    .collect(),
+            .map(|_| {
+                let cells = fields.iter().map(|field| {
+                    let cell = match field.kind {
+                        FieldKind::Number => Cell::Number(-123_456_789_012.34),
+                        FieldKind::Date => Cell::Date("2026-12-24".into()),
+                        _ => Cell::Text("Nordwind & Daughters, Vienna".into()),
+                    };
+                    (field.field.clone(), cell)
+                });
+                RowChange::new(RowId::new().unwrap(), cells.collect())
             })
             .collect(),
         fields,
@@ -1128,13 +1124,10 @@ fn a_copy_of_the_most_cells_can_be_pasted_and_one_too_large_is_refused_at_once()
     assert!(liquid_core::cells_for_table(&copied).is_some());
 
     let long = range(&mut s, 11);
-    let rows = long.rows.iter().map(|row| RowChange {
-        row: row.row.clone(),
-        added: false,
-        cells: vec![(
-            long.tables[0].fields[2].clone().unwrap(),
-            Cell::Text("a".repeat(MAX_PASTED_BYTES / 10)),
-        )],
+    let rows = long.rows.iter().map(|row| {
+        let field = long.tables[0].fields[2].clone().unwrap();
+        let text = Cell::Text("a".repeat(MAX_PASTED_BYTES / 10));
+        RowChange::of(row.row.clone(), vec![(field, text)])
     });
     let tables = vec![TableChange {
         rows: rows.collect(),
@@ -1225,7 +1218,7 @@ fn a_copied_amount_keeps_its_currency_and_all_its_decimals() {
     let Pasted::Asked { questions, .. } = s.paste(s.target(0, 2), copied.clone(), None) else {
         panic!("euros are no dollars")
     };
-    assert_eq!(questions[0].problem, Misfit::OtherCurrency);
+    assert_eq!(questions[0].problem, PasteMisfit::OtherCurrency);
     assert_eq!(questions[0].examples, ["€3.456"]);
     for at in [3, 4, 5] {
         let pasted = s.paste(s.target(0, at), copied.clone(), None);

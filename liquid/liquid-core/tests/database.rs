@@ -173,6 +173,48 @@ fn a_conversion_tells_which_values_do_not_fit_before_it_is_made() {
 }
 
 #[test]
+fn a_value_from_before_a_conversion_goes_back_only_where_the_field_can_show_it() {
+    let ways = [
+        (Kind::Checkbox, Checkbox(true), Kind::Select, None),
+        (Kind::Number, Number(5.), Kind::Text, None),
+        (
+            Kind::Text,
+            Text("soon".into()),
+            Kind::Date,
+            Some(Text("soon".into())),
+        ),
+    ];
+    for (from, value, to, back) in ways {
+        let (mut w, t) = sheet();
+        let f = field(&mut w, &t, "Value", from);
+        let added = row(&mut w, &t);
+        set_cell(&mut w, &t, &added, &f, value);
+        let clear = SetCell {
+            block: t.clone(),
+            row: added,
+            field: f.clone(),
+            value: Empty,
+        };
+        let cleared = apply(&mut w, clear).unwrap().action;
+        let convert = SetFieldKind {
+            block: t.clone(),
+            field: f.clone(),
+            kind: to,
+            several: false,
+        };
+        apply(&mut w, convert).unwrap();
+        let reverted = w.revert(&owner(), &[cleared]).map(|_| ());
+        let refused = if back.is_some() {
+            Ok(())
+        } else {
+            Err(Error::Conflict)
+        };
+        assert_eq!(reverted, refused, "{from:?} to {to:?}");
+        assert_eq!(cells(&mut w, &t, &f, vec![]), [back.unwrap_or(Empty)]);
+    }
+}
+
+#[test]
 fn a_conversion_past_the_option_limit_is_refused_before_it_is_made() {
     let (mut w, t) = sheet();
     let f = field(&mut w, &t, "Points", Kind::Text);

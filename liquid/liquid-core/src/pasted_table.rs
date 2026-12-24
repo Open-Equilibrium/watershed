@@ -46,11 +46,7 @@ impl<S: Store> Workspace<S> {
         let mut taken: Vec<String> = Vec::new();
         let mut made: Vec<RowChange> = Vec::with_capacity(rows.len());
         for _ in &rows {
-            made.push(RowChange {
-                row: RowId::new()?,
-                added: true,
-                cells: Vec::with_capacity(width),
-            });
+            made.push(RowChange::new(RowId::new()?, Vec::with_capacity(width)));
         }
         let mut links = HashMap::new();
         for at in 0..width {
@@ -139,7 +135,7 @@ impl<S: Store> Workspace<S> {
         &mut self,
         (page, after): (&PageId, Option<&ViewId>),
         name: &str,
-        change: &TableChange,
+        (change, by_person): (&TableChange, bool),
         id: Option<&ViewId>,
     ) -> Result<Written, Error> {
         let table = &change.table;
@@ -161,7 +157,7 @@ impl<S: Store> Workspace<S> {
             cells.for_each(|(field, _)| own(field));
         }
         let created: Option<Created> = written.created.take();
-        written.absorb(self.write_table_change(&change)?);
+        written.absorb(self.write_table_change(&change, by_person)?);
         written.created = created;
         Ok(written)
     }

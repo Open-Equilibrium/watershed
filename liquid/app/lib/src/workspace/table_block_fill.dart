@@ -1,7 +1,7 @@
 part of 'table_block.dart';
 
 typedef _FillSource = ({_Picked picked, Future<List<BridgeRowId>> ids});
-typedef _FillOffer = ({BridgeFill fill, bool wrote, (int, int) edits});
+typedef _FillOffer = ({BridgeCellFill fill, bool wrote, (int, int) edits});
 
 extension _TableBlockFill on _TableBlockState {
   Future<CellRange> _placeOf(_Picked picked, List<BridgeRowId> from) async {
@@ -33,7 +33,7 @@ extension _TableBlockFill on _TableBlockState {
     );
   }
 
-  Future<({BridgeFill fill, CellRange at})> _fillFrom(
+  Future<({BridgeCellFill fill, CellRange at})> _fillFrom(
     _FillSource source,
     int rows, {
     bool repeat = false,
@@ -47,7 +47,7 @@ extension _TableBlockFill on _TableBlockState {
     final onto = await _rows.ids(first, up ? top - first : rows);
     final last = math.max((_rows.count ?? 0) - 1, bottom);
     final fields = _fieldsOf(picked);
-    final fill = BridgeFill(
+    final fill = BridgeCellFill(
       from: _rangeOver(from, fields),
       onto: _rangeOver(up ? [...onto.reversed] : onto, fields).rows,
       added: up || _overTables || _grouping != null
@@ -67,7 +67,7 @@ extension _TableBlockFill on _TableBlockState {
     bool repeat = false,
   }) async {
     final seen = _range.range;
-    BridgeFill? made;
+    BridgeCellFill? made;
     try {
       final filled = await _writeFill(seen, () async {
         final source = (picked: picked, ids: ids ?? _rowsOf(picked));
@@ -97,7 +97,7 @@ extension _TableBlockFill on _TableBlockState {
 
   (int, int) get _editsSeen => (_state.edits.value, _state.revised);
 
-  void _offer(BridgeFill fill, {required bool wrote}) {
+  void _offer(BridgeCellFill fill, {required bool wrote}) {
     if (!mounted) return;
     final edits = _editsSeen;
     _update(() => _fillOffer = (fill: fill, wrote: wrote, edits: edits));
@@ -105,9 +105,9 @@ extension _TableBlockFill on _TableBlockState {
 
   Future<({bool wrote, bool continues})?> _writeFill(
     CellRange? seen,
-    Future<(BridgeFill, CellRange)?> Function() prepare,
+    Future<(BridgeCellFill, CellRange)?> Function() prepare,
   ) async {
-    (BridgeFill, CellRange)? prepared;
+    (BridgeCellFill, CellRange)? prepared;
     final done = await _answered('Fill', () async {
       prepared = await prepare();
       final fill = prepared?.$1;
@@ -136,8 +136,8 @@ extension _TableBlockFill on _TableBlockState {
     final whole = _range.range;
     if (offer == null || whole == null || offer.fill.repeat == repeat) return;
     if (_state.revising) return;
-    final BridgeFill(:from, :onto, :added, :up, :values) = offer.fill;
-    final fill = BridgeFill(
+    final BridgeCellFill(:from, :onto, :added, :up, :values) = offer.fill;
+    final fill = BridgeCellFill(
       from: from,
       onto: onto,
       added: added,

@@ -1,14 +1,18 @@
+use std::cell::RefCell;
 use std::sync::mpsc::channel;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use liquid_core::{
-    Action, Document, Mutation, Operation, Origin, PageId, PersonId, Request, Store, Workspace,
+    Action, Document, ModelState, Mutation, Operation, Origin, PageId, PersonId, Request, Store,
+    Workspace,
 };
 
+use super::local_model::Desk;
 use super::opening::Memory;
 use super::space::{Space, all_of, every_entry, mutation, query};
 use super::workspace::{Folder, typed};
+use crate::api::local_model::{BridgeModelStage, BridgeModelTurnKind};
 use crate::api::replica::LiquidWorkspace;
 use crate::api::templates::{BridgeCopied, BridgeCopiedPart};
 use crate::api::workspace::{BridgeChange, BridgeResource, BridgeResourceKind};
@@ -40,27 +44,12 @@ fn typed_action(action: &Action) -> bool {
 }
 
 pub(super) fn each_ends_typing(space: &Space, calls: &[(&str, &dyn Fn())]) {
-    let mut text = "Five days".to_owned();
     for (name, call) in calls {
-        let section = space
-            .section_reader(space.page.clone(), space.block.clone())
-            .unwrap();
-        let before = typed_actions(space);
-        let open = (0..100).any(|_| {
-            space.make(typed(&space.page, &space.block, 1, "x"));
-            text.insert(0, 'x');
-            let shown = section.read().unwrap().paragraphs;
-            let [line] = &shown[..] else {
-                panic!("{name}: one line, not {shown:?}")
-            };
-            assert_eq!(line.runs[0].text, text, "{name}");
-            is_open(space)
-        });
-        assert!(open, "{name}: reading its Section leaves typing open");
+        let (before, text) = (typed_actions(space), open_typing(space));
         call();
         assert!(!is_open(space), "{name}");
         assert!(typed_actions(space) > before, "{name}");
-        assert_eq!(space.text(&space.block), [text.as_str()], "{name}");
+        assert_eq!(space.text(&space.block), [text], "{name}");
     }
 }
 
@@ -242,6 +231,95 @@ fn a_call_ends_typing_first_and_the_typed_section_reads_beside_it() {
         }),
     ];
     each_ends_typing(&space, &calls);
+}
+
+fn open_typing(space: &Space) -> String {
+    let mut text = space.text(&space.block).concat();
+    let section = space.section_reader(space.page.clone(), space.block.clone());
+    let section = section.unwrap();
+    let open = (0..100).any(|_| {
+        space.make(typed(&space.page, &space.block, 1, "x"));
+        text.insert(0, 'x');
+        let shown = section.read().unwrap().paragraphs;
+        let [line] = &shown[..] else {
+            panic!("one line, not {shown:?}")
+        };
+        assert_eq!(line.runs[0].text, text);
+        is_open(space)
+    });
+    assert!(open, "reading its Section leaves typing open");
+    text
+}
+
+#[test]
+fn every_call_for_the_local_model_ends_typing_first() {
+    let d = Desk::new("typing-model-calls", ModelState::Ready);
+    let automation = d.automation();
+    let table = || d.table.clone();
+    let row = d.ticket("urgent");
+    let sorted = d.sorted("urgent too");
+    let run = RefCell::<Vec<String>>::default();
+    let work = |kind| {
+        let turn = d.space.work_on_next().unwrap();
+        assert_eq!(turn.kind, kind);
+        run.borrow_mut()
+            .extend(turn.ran.into_iter().filter_map(|ran| ran.action));
+    };
+    let filled = |filled: bool| assert_eq!(d.chosen(&row).is_some(), filled);
+    let revert = || {
+        let reverted = d.space.revert(run.take()).unwrap();
+        assert!(reverted.action.is_some());
+    };
+    each_ends_typing(
+        &d.space,
+        &[
+            ("waiting", &|| assert_eq!(d.space.asks().unwrap().len(), 1)),
+            ("open rows", &|| drop(d.space.open_rows().unwrap())),
+            ("on other computers", &|| {
+                drop(d.space.rows_waiting(table()).unwrap());
+            }),
+            ("held rows", &|| drop(d.space.held_rows(table()).unwrap())),
+            ("confirm", &|| {
+                let asks = d.space.asks().unwrap();
+                let ids = asks.into_iter().map(|ask| ask.id).collect();
+                d.space.confirm_asks(ids, Vec::new()).unwrap();
+            }),
+            ("fill", &|| work(BridgeModelTurnKind::Done)),
+            ("nothing to do", &|| work(BridgeModelTurnKind::Idle)),
+            ("trial rows", &|| {
+                drop(d.space.trial_rows(table(), d.fill()).unwrap());
+            }),
+            ("trial", &|| {
+                let tried = d.space.try_row(table(), sorted.clone(), d.fill());
+                assert_eq!(tried.unwrap().kind, BridgeModelTurnKind::Done);
+            }),
+            ("undo of a fill", &revert),
+            ("rows to fill", &|| {
+                assert_eq!(d.space.rows_to_fill(automation.clone()), Ok(1));
+            }),
+            ("fill empty rows", &|| {
+                assert_eq!(d.space.fill_empty_rows(automation.clone()), Ok(1));
+            }),
+            ("start from outside", &|| {
+                assert_eq!(d.space.start_outside("none".into()), Ok(false));
+            }),
+        ],
+    );
+    filled(false);
+    let text = open_typing(&d.space);
+    assert_eq!(
+        d.space.local_model().unwrap().stage,
+        BridgeModelStage::Ready
+    );
+    d.space.pause_model();
+    d.space.load_model();
+    d.space.cancel_model();
+    d.space.remove_model();
+    assert!(is_open(&d.space), "the model's state is no Workspace data");
+    assert_eq!(d.space.text(&d.space.block), [text]);
+    d.model.become_state(ModelState::Ready);
+    work(BridgeModelTurnKind::Done);
+    filled(true);
 }
 
 #[test]

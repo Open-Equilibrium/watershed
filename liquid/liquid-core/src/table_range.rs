@@ -163,18 +163,15 @@ impl<S: Store> Workspace<S> {
             let fields: Vec<&Field> = fields.iter().flatten().filter_map(known).collect();
             let rows = range.distinct().into_iter().filter(|row| row.table == at);
             let rows = rows.filter_map(|RangeRow { row, .. }| {
-                let filled = |field: &&&Field| match shown[at].rows[row].cell(&field.id) {
+                let shown = &shown[at].rows[row];
+                let filled = |field: &&&Field| match shown.cell(&field.id) {
                     None | Some(Cell::Empty) => false,
-                    Some(Cell::Checkbox(false)) => field.found,
+                    Some(Cell::Checkbox(false)) => field.found || shown.is_marked(&field.id),
                     Some(_) => true,
                 };
                 let fields = fields.iter().filter(filled);
                 let cells: Vec<_> = fields.map(|it| (it.id.clone(), Cell::Empty)).collect();
-                (!cells.is_empty()).then(|| RowChange {
-                    row: row.clone(),
-                    added: false,
-                    cells,
-                })
+                (!cells.is_empty()).then(|| RowChange::of(row.clone(), cells))
             });
             let rows: Vec<RowChange> = rows.collect();
             if !rows.is_empty() {

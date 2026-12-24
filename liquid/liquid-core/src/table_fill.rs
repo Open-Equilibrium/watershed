@@ -13,7 +13,7 @@ use crate::{
 pub const MAX_FILL_SHOWN: usize = 500;
 
 #[derive(Clone, Debug)]
-pub struct Fill {
+pub struct CellFill {
     pub from: CellRange,
     pub onto: Vec<RangeRow>,
     pub added: usize,
@@ -23,7 +23,7 @@ pub struct Fill {
 }
 
 #[derive(Clone, Debug, PartialEq)]
-pub struct Filled {
+pub struct CellsFilled {
     pub continues: bool,
     pub written: Pasted,
 }
@@ -189,7 +189,7 @@ impl Source {
     }
 }
 
-impl Fill {
+impl CellFill {
     fn distinct(&self) -> Vec<&RangeRow> {
         let mut seen = HashSet::new();
         self.onto.iter().filter(|row| seen.insert(*row)).collect()
@@ -219,10 +219,10 @@ impl<S: Store> Workspace<S> {
         &mut self,
         actor: Actor,
         origin: Origin,
-        fill: &Fill,
+        fill: &CellFill,
         region: &Region,
         answers: Option<&Answers>,
-    ) -> Result<Filled, Error> {
+    ) -> Result<CellsFilled, Error> {
         let count = fill.count()?;
         if count == 0 {
             return Err(Error::NoChange);
@@ -255,12 +255,12 @@ impl<S: Store> Workspace<S> {
             .iter()
             .any(|it| !matches!(it.series, Series::Repeat));
         let written = self.place_cells(actor, origin, copied, &target, region, answers)?;
-        Ok(Filled { continues, written })
+        Ok(CellsFilled { continues, written })
     }
 
     pub fn fill_shown(
         &mut self,
-        fill: &Fill,
+        fill: &CellFill,
         region: &Region,
         start: usize,
         limit: usize,
@@ -304,7 +304,7 @@ impl<S: Store> Workspace<S> {
         Ok(shown)
     }
 
-    fn fill_sources(&mut self, fill: &Fill, region: &Region) -> Result<Vec<Source>, Error> {
+    fn fill_sources(&mut self, fill: &CellFill, region: &Region) -> Result<Vec<Source>, Error> {
         let range = &fill.from;
         let shown = self.range_shown(range, true)?;
         let rows = range.distinct();

@@ -1,3 +1,5 @@
+use std::collections::{HashMap, HashSet};
+
 use serde::{Deserialize, Serialize};
 
 use crate::cell_writer::CellWriter;
@@ -64,6 +66,26 @@ pub struct RowChange {
     pub added: bool,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub cells: Vec<(FieldId, Cell)>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub kept: bool,
+}
+
+impl RowChange {
+    pub fn of(row: RowId, cells: Vec<(FieldId, Cell)>) -> Self {
+        Self {
+            row,
+            added: false,
+            cells,
+            kept: false,
+        }
+    }
+
+    pub fn new(row: RowId, cells: Vec<(FieldId, Cell)>) -> Self {
+        Self {
+            added: true,
+            ..Self::of(row, cells)
+        }
+    }
 }
 
 impl TableChange {
@@ -113,18 +135,32 @@ impl<S: Store> Workspace<S> {
         chart::read_by(self, &reader, formula, table_changed(table, None))
     }
 
-    pub(crate) fn write_change_tables(&mut self, tables: &[TableChange]) -> Result<Written, Error> {
+    pub(crate) fn write_change_tables(
+        &mut self,
+        tables: &[TableChange],
+        by_person: bool,
+    ) -> Result<Written, Error> {
         let mut written = Written::default();
         for change in tables {
-            written.absorb(self.write_table_change(change)?);
+            written.absorb(self.write_table_change(change, by_person)?);
         }
         Ok(written)
     }
 
-    pub(crate) fn write_table_change(&mut self, change: &TableChange) -> Result<Written, Error> {
+    pub(crate) fn write_table_change(
+        &mut self,
+        change: &TableChange,
+        by_person: bool,
+    ) -> Result<Written, Error> {
         let table = &change.table;
         self.table_index(table)?;
         let mut written = table_changed(table, None);
+        let mut others: HashMap<&FieldId, HashSet<RowId>> = HashMap::new();
+        if change.rows.iter().any(|row| row.kept) {
+            let (_, index) = self.table_index(table)?;
+            let turned = change.fields.iter().map(|it| &it.field);
+            others.extend(turned.map(|field| (field, index.chosen_by_others(field))));
+        }
         for field in &change.fields {
             let mut linked = false;
             if !field.added {
@@ -166,14 +202,18 @@ impl<S: Store> Workspace<S> {
         for row in &change.rows {
             let (doc, index) = self.table_index(table)?;
             let cells = writer.row(doc, index, &row.row)?;
-            let mut others = Vec::new();
+            let mut linked = Vec::new();
             for (field, value) in &row.cells {
-                if !writer.set(doc, index, &cells, field, value)? {
-                    others.push((field, value));
+                let by_person = match others.get(field) {
+                    Some(others) if row.kept => !others.contains(&row.row),
+                    _ => by_person,
+                };
+                if !writer.set(doc, index, &cells, field, (value, by_person))? {
+                    linked.push((field, value, by_person));
                 }
             }
-            for (field, value) in others {
-                self.write_set_cell(table, &row.row, field, value)?;
+            for (field, value, by_person) in linked {
+                self.write_set_cell(table, &row.row, field, value, by_person)?;
             }
         }
         for row in &change.removed {

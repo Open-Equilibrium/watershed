@@ -395,6 +395,7 @@ final class _Text(final List<Piece> pieces, final List<(int, int, int)> chars) {
     final parts = style.str('word-break');
     return (
       all: parts == 'break-all',
+      any: style.str('line-break') == 'anywhere',
       keep: parts == 'keep-all',
       strict: style.str('line-break') == 'strict',
       chinese: _zh.hasMatch(_language(pieces[piece]) ?? ''),

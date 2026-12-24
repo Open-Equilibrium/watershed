@@ -80,9 +80,8 @@ struct Read {
 
 fn rows_of(field: &FieldId, cells: impl IntoIterator<Item = (RowId, Cell)>) -> Vec<RowChange> {
     let cells = cells.into_iter().map(|(row, cell)| RowChange {
-        row,
-        added: false,
-        cells: vec![(field.clone(), cell)],
+        kept: true,
+        ..RowChange::of(row, vec![(field.clone(), cell)])
     });
     cells.collect()
 }
@@ -403,7 +402,7 @@ impl<S: Store> Workspace<S> {
         let first = text.is_some() && alone;
         let turned = change.as_ref().map(|it| (it.kind, it.format.clone()));
         let formula = change.as_ref().is_some_and(|it| !it.formula.is_empty());
-        let own = (!formula).then(|| (row.clone(), cell));
+        let own = (!formula).then(|| RowChange::of(row.clone(), vec![(field.id.clone(), cell)]));
         let mut cells = match change.is_some() && !alone {
             true => self.said_in(table, field, region)?,
             false => Vec::new(),
@@ -412,7 +411,8 @@ impl<S: Store> Workspace<S> {
         let kept = cells
             .into_iter()
             .map(|(row, given)| (row, Cell::Text(given.text)));
-        let rows = rows_of(&field.id, kept.chain(own));
+        let mut rows = rows_of(&field.id, kept);
+        rows.extend(own);
         let change = TableChange {
             rows,
             fields: change.into_iter().collect(),

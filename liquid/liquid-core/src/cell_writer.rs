@@ -3,7 +3,7 @@ use std::collections::{HashMap, HashSet};
 use automerge::{AutoCommit, ObjId, ReadDoc};
 
 use crate::database::{self, CELLS, FIELDS, Index, OPTIONS, ROWS};
-use crate::{BlockId, Cell, Error, FieldId, FieldKind, RowId, model, values};
+use crate::{BlockId, Cell, Error, FieldId, FieldKind, RowId, model};
 
 struct Column {
     kind: FieldKind,
@@ -19,6 +19,7 @@ pub(crate) struct CellWriter {
 
 pub(crate) struct RowCells<'a> {
     row: &'a RowId,
+    entry: ObjId,
     cells: ObjId,
     keyed: HashSet<String>,
 }
@@ -67,6 +68,7 @@ impl CellWriter {
         Ok(RowCells {
             row,
             keyed: keyed.collect(),
+            entry,
             cells,
         })
     }
@@ -77,7 +79,7 @@ impl CellWriter {
         index: &mut Index,
         row: &RowCells,
         field: &FieldId,
-        value: &Cell,
+        (value, by_person): (&Cell, bool),
     ) -> Result<bool, Error> {
         let key = field.as_str();
         let column = self.columns.get(key).ok_or(Error::NotFound)?;
@@ -107,11 +109,9 @@ impl CellWriter {
             }
             _ => return Err(Error::WrongKind),
         };
-        if row.keyed.contains(key) {
-            values::clear(doc, &row.cells, key)?;
-        }
-        database::put_plain(doc, &row.cells, key, &stored)?;
-        index.set(row.row, field, &stored);
+        let place = (&row.entry, &row.cells, row.row, field);
+        let written = (by_person, row.keyed.contains(key));
+        database::write_one(doc, index, place, &stored, written)?;
         Ok(true)
     }
 }

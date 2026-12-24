@@ -1,17 +1,19 @@
 use liquid_core::{
-    Cell, Database, EmptyGroups, Field, FieldId, FieldKind, FieldTotal, Filter, Group, GroupLimit,
-    GroupUnit, HiddenGroup, JoinedRow, Layout, LinkedRow, Match, NumberFormat, NumberStyle, Row,
-    RowId, SelectOption, Sort, SubCell, SubGroup, SubGrouping, Tab, TabSetup, Total, Value,
+    AiMark, Cell, Chance, Choice, Database, EmptyGroups, Field, FieldId, FieldKind, FieldTotal,
+    Filter, Group, GroupLimit, GroupUnit, HiddenGroup, JoinedRow, Layout, LinkedRow, MarkState,
+    Match, NumberFormat, NumberStyle, OutsideState, Row, RowId, SelectOption, Sort, SubCell,
+    SubGroup, SubGrouping, Tab, TabSetup, Total, Value,
 };
 
 use super::{Mirror, mirrors, same_kinds};
 use crate::api::calculation::BridgeValueKind;
 use crate::api::database::{
-    BridgeCell, BridgeCellKind, BridgeComputed, BridgeDatabase, BridgeEmptyGroups, BridgeField,
-    BridgeFieldCell, BridgeFieldKind, BridgeFieldTotal, BridgeFilter, BridgeGroup,
-    BridgeGroupLimit, BridgeGroupUnit, BridgeHiddenGroup, BridgeLayout, BridgeLinkedRow,
-    BridgeMatch, BridgeNumberFormat, BridgeNumberStyle, BridgeOption, BridgeRow, BridgeSort,
-    BridgeSubCell, BridgeSubGroup, BridgeSubGrouping, BridgeTab, BridgeTotal,
+    BridgeAiMark, BridgeCell, BridgeCellKind, BridgeChance, BridgeComputed, BridgeDatabase,
+    BridgeEmptyGroups, BridgeField, BridgeFieldCell, BridgeFieldKind, BridgeFieldTotal,
+    BridgeFilter, BridgeGroup, BridgeGroupLimit, BridgeGroupUnit, BridgeHiddenGroup, BridgeLayout,
+    BridgeLinkedRow, BridgeMarkState, BridgeMatch, BridgeNumberFormat, BridgeNumberStyle,
+    BridgeOption, BridgeOutside, BridgeRow, BridgeSort, BridgeSubCell, BridgeSubGroup,
+    BridgeSubGrouping, BridgeTab, BridgeTotal,
 };
 use crate::api::media::BridgeMedia;
 use crate::given::{each, each_given, given, needed, units};
@@ -22,6 +24,7 @@ same_kinds! {
     }
     BridgeGroupUnit = GroupUnit { Day, Week, Month }
     BridgeLayout = Layout { Table, Board, Calendar }
+    BridgeOutside = OutsideState { Unchecked, Held, Unfit, Passed, LetThrough }
 }
 
 mirrors! {
@@ -50,7 +53,33 @@ mirrors! {
             })
             .collect(),
         table: None,
-        id, computed, page, comments,
+        id, computed, page, comments, marks, outside,
+    }
+    (chance: Chance) -> BridgeChance {
+        option: match &chance.choice {
+            Choice::Option(option) => Some(option.to_string()),
+            Choice::Checked(_) => None,
+        },
+        checked: chance.choice == Choice::Checked(true),
+        percent,
+    }
+    (mark: (FieldId, AiMark)) -> BridgeAiMark {
+        field: mark.0.to_string(),
+        id: mark.1.id,
+        at: mark.1.at,
+        automation: mark.1.automation.to_string(),
+        state: match &mark.1.state {
+            MarkState::Filled(_) => BridgeMarkState::Filled,
+            MarkState::Unsure => BridgeMarkState::Unsure,
+            MarkState::Waits { .. } => BridgeMarkState::Waits,
+        },
+        here: matches!(mark.1.state, MarkState::Waits { here: true, .. }),
+        computer: match mark.1.state {
+            MarkState::Waits { computer, .. } => Some(computer),
+            _ => None,
+        },
+        chances: mark.1.chances.mirror(),
+        unsure: mark.1.unsure,
     }
     (limit: GroupLimit) -> BridgeGroupLimit { field, value, rows }
     (group: HiddenGroup) -> BridgeHiddenGroup { field, value }

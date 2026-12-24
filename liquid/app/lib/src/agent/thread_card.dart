@@ -141,7 +141,15 @@ class const ThreadCard({
                                   opacity: shown ? 0 : 1,
                                   child: Ticking(
                                     active:
-                                        threadWord(state, listed) == .working,
+                                        threadWord(state, listed) == .working &&
+                                        listed
+                                                .thread
+                                                .placement
+                                                .workingSinceMs !=
+                                            null,
+                                    since:
+                                        listed.thread.placement.workingSinceMs,
+                                    clock: state.clock,
                                     builder: (context) {
                                       final (text, color) = threadWordLabel(
                                         context,

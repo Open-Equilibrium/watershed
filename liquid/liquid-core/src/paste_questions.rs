@@ -5,8 +5,8 @@ use sha2::{Digest, Sha256};
 use crate::paste_fit::{Column, Fit, Linked, Names};
 use crate::store::Store;
 use crate::{
-    BlockId, Error, FieldId, Misfit, PasteReport, Permission, Question, RangeRow, Region, RowId,
-    Workspace, database,
+    BlockId, Error, FieldId, PasteMisfit, PasteQuestion, PasteReport, Permission, RangeRow, Region,
+    RowId, Workspace, database,
 };
 
 const EXAMPLES: usize = 3;
@@ -30,7 +30,7 @@ pub(crate) struct Placed {
 
 pub(crate) struct Misses {
     pub(crate) column: usize,
-    pub(crate) problem: Misfit,
+    pub(crate) problem: PasteMisfit,
     pub(crate) name: Option<String>,
     pub(crate) texts: Vec<String>,
     pub(crate) count: usize,
@@ -49,12 +49,12 @@ impl Plan {
     pub(crate) fn questions<S: Store>(
         &mut self,
         workspace: &mut Workspace<S>,
-    ) -> Result<Vec<Question>, Error> {
+    ) -> Result<Vec<PasteQuestion>, Error> {
         let mut found: BTreeMap<(usize, u8, String), Misses> = BTreeMap::new();
         let mut miss = |column,
                         (order, name): (u8, Option<&str>),
                         text: &str,
-                        problem: &dyn Fn() -> Misfit| {
+                        problem: &dyn Fn() -> PasteMisfit| {
             let key = (column, order, name.unwrap_or_default().to_owned());
             let misses = found.entry(key).or_insert_with(|| Misses {
                 column,
@@ -71,12 +71,12 @@ impl Plan {
                 Fit::Cell(_) => {}
                 Fit::Not(problem) => {
                     let order = match problem {
-                        Misfit::NoNumber => 0,
-                        Misfit::OtherCurrency => 1,
-                        Misfit::NoDate => 2,
-                        Misfit::NoCheck => 3,
-                        Misfit::TooManyOptions => 4,
-                        Misfit::TooManyValues => 5,
+                        PasteMisfit::NoNumber => 0,
+                        PasteMisfit::OtherCurrency => 1,
+                        PasteMisfit::NoDate => 2,
+                        PasteMisfit::NoCheck => 3,
+                        PasteMisfit::TooManyOptions => 4,
+                        PasteMisfit::TooManyValues => 5,
                         _ => 6,
                     };
                     let text = placed.text.trim();
@@ -92,7 +92,7 @@ impl Plan {
                         match linked {
                             Linked::Row(_) => {}
                             Linked::Missing(name) => {
-                                miss(placed.column, (7, None), name, &|| Misfit::Missing {
+                                miss(placed.column, (7, None), name, &|| PasteMisfit::Missing {
                                     table: table(),
                                     may_add: names.title.is_some(),
                                 });
@@ -102,9 +102,11 @@ impl Plan {
                                     let rows = names.find(name).iter();
                                     rows.map(|row| (row.clone(), String::new())).collect()
                                 };
-                                miss(placed.column, (8, Some(name)), name, &|| Misfit::Several {
-                                    table: table(),
-                                    rows: rows(),
+                                miss(placed.column, (8, Some(name)), name, &|| {
+                                    PasteMisfit::Several {
+                                        table: table(),
+                                        rows: rows(),
+                                    }
                                 });
                             }
                         }
@@ -119,21 +121,21 @@ impl Plan {
             misses.texts.retain(|text| seen.insert(text.clone()));
             let column = &self.columns[misses.column];
             let mut as_text = column.as_text.clone();
-            if let Misfit::Missing { .. } | Misfit::Several { .. } = misses.problem {
+            if let PasteMisfit::Missing { .. } | PasteMisfit::Several { .. } = misses.problem {
                 as_text = None;
             }
-            if let (Misfit::Several { rows, .. }, Some(table)) =
+            if let (PasteMisfit::Several { rows, .. }, Some(table)) =
                 (&mut misses.problem, &column.field.link)
             {
                 for (row, label) in rows {
                     *label = workspace.row_label(table, row)?;
                 }
             }
-            questions.push(Question {
+            questions.push(PasteQuestion {
                 field: column.field.name.clone(),
                 problem: misses.problem.clone(),
                 count: match misses.problem {
-                    Misfit::Missing { .. } => misses.texts.len(),
+                    PasteMisfit::Missing { .. } => misses.texts.len(),
                     _ => misses.count,
                 },
                 examples: misses.texts.iter().take(EXAMPLES).cloned().collect(),
@@ -143,7 +145,7 @@ impl Plan {
         Ok(questions)
     }
 
-    pub(crate) fn digest(&self, region: &Region, questions: &[Question]) -> String {
+    pub(crate) fn digest(&self, region: &Region, questions: &[PasteQuestion]) -> String {
         let mut digest = Sha256::new();
         let mut add = |part: &str| {
             digest.update(part.len().to_le_bytes());
@@ -184,7 +186,7 @@ impl<S: Store> Workspace<S> {
         let (_, index) = self.table_index(table)?;
         let only = std::slice::from_ref(row);
         let mut rows = crate::database_query::search_rows(index, &live, Some(only));
-        self.link_names(&Permission::Owner, table, &mut rows)?;
+        self.finish_rows(&Permission::Owner, table, &mut rows)?;
         let Some(row) = rows.first() else {
             return Err(Error::NotFound);
         };

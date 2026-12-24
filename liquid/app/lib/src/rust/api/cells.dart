@@ -39,6 +39,45 @@ class BridgeAnswers {
           answers == other.answers;
 }
 
+class BridgeCellFill {
+  final BridgeCellRange from;
+  final List<BridgeRangeRow> onto;
+  final PlatformInt64 added;
+  final bool up;
+  final bool repeat;
+  final List<BridgeFieldCell> values;
+
+  const BridgeCellFill({
+    required this.from,
+    required this.onto,
+    required this.added,
+    required this.up,
+    required this.repeat,
+    required this.values,
+  });
+
+  @override
+  int get hashCode =>
+      from.hashCode ^
+      onto.hashCode ^
+      added.hashCode ^
+      up.hashCode ^
+      repeat.hashCode ^
+      values.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeCellFill &&
+          runtimeType == other.runtimeType &&
+          from == other.from &&
+          onto == other.onto &&
+          added == other.added &&
+          up == other.up &&
+          repeat == other.repeat &&
+          values == other.values;
+}
+
 class BridgeCellRange {
   final List<BridgeRangeTable> tables;
   final List<BridgeRangeRow> rows;
@@ -75,45 +114,6 @@ class BridgeClipboard {
           text == other.text &&
           html == other.html &&
           own == other.own;
-}
-
-class BridgeFill {
-  final BridgeCellRange from;
-  final List<BridgeRangeRow> onto;
-  final PlatformInt64 added;
-  final bool up;
-  final bool repeat;
-  final List<BridgeFieldCell> values;
-
-  const BridgeFill({
-    required this.from,
-    required this.onto,
-    required this.added,
-    required this.up,
-    required this.repeat,
-    required this.values,
-  });
-
-  @override
-  int get hashCode =>
-      from.hashCode ^
-      onto.hashCode ^
-      added.hashCode ^
-      up.hashCode ^
-      repeat.hashCode ^
-      values.hashCode;
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is BridgeFill &&
-          runtimeType == other.runtimeType &&
-          from == other.from &&
-          onto == other.onto &&
-          added == other.added &&
-          up == other.up &&
-          repeat == other.repeat &&
-          values == other.values;
 }
 
 class BridgeFilledCell {
@@ -168,19 +168,6 @@ class BridgeMadeTable {
           runtimeType == other.runtimeType &&
           applied == other.applied &&
           rows == other.rows;
-}
-
-enum BridgeMisfit {
-  noNumber,
-  otherCurrency,
-  noDate,
-  noCheck,
-  tooManyOptions,
-  tooManyValues,
-  noTable,
-  noFile,
-  missing,
-  several,
 }
 
 class BridgeNamedRow {
@@ -274,9 +261,22 @@ class BridgePasteAsked {
           fitting == other.fitting;
 }
 
+enum BridgePasteMisfit {
+  noNumber,
+  otherCurrency,
+  noDate,
+  noCheck,
+  tooManyOptions,
+  tooManyValues,
+  noTable,
+  noFile,
+  missing,
+  several,
+}
+
 class BridgePasteQuestion {
   final String field;
-  final BridgeMisfit problem;
+  final BridgePasteMisfit problem;
   final String? table;
   final bool mayAdd;
   final List<BridgeNamedRow> rows;

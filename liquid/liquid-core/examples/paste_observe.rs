@@ -66,6 +66,7 @@ fn main() {
         let rows = ids.iter().enumerate().map(|(row, id)| RowChange {
             row: id.clone(),
             added,
+            kept: false,
             cells: fields
                 .iter()
                 .enumerate()

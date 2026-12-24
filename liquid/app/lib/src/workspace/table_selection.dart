@@ -10,6 +10,7 @@ import '../rust/api/database.dart';
 import '../rust/api/media.dart';
 import '../shortcuts/keymap.dart';
 import '../theme/theme.dart';
+import 'ai_value.dart';
 import 'cell_pickers.dart';
 import 'cell_values.dart';
 import 'file_cells.dart';
@@ -22,6 +23,7 @@ import 'table_data.dart';
 
 class CellSelection({
   required final BridgeRow? Function(int index) rowAt,
+  required final BridgeRow? Function(String id) rowNamed,
   required final int Function() rowCount,
   required final List<BridgeField> Function() fields,
   required final Future<void> Function(
@@ -252,19 +254,12 @@ class CellSelection({
   List<PendingUpload> uploadsOf(String row, String field) =>
       _uploads[(row, field)] ?? const [];
 
-  BridgeRow? _rowById(String id) {
-    for (var at = 0; at < rowCount(); at++) {
-      if (rowAt(at) case final found? when rowKey(found) == id) return found;
-    }
-    return null;
-  }
-
   Future<void> _addFiles(
     String rowId,
     String fieldId,
     List<MediaSource> sources,
   ) async {
-    final read = _rowById(rowId);
+    final read = rowNamed(rowId);
     final column = read == null
         ? null
         : [for (final shown in fields()) ?fieldIn(read, shown)].byId(fieldId);
@@ -311,7 +306,7 @@ class CellSelection({
       _changed();
     }
     if (added.isEmpty || _disposed) return;
-    final now = _rowById(rowId);
+    final now = rowNamed(rowId);
     if (now == null) {
       report(
         'Liquid did not add the files, as their row went; add them again.',
@@ -394,8 +389,22 @@ class CellSelection({
 
   void pick(BridgeOption option) {
     if (target case (final row, final field, final cell)
-        when cell?.kind != .select || cell?.text != option.id) {
+        when cell?.kind != .select ||
+            cell?.text != option.id ||
+            pickedMark != null) {
       _write(row, field, textValue(.select, option.id));
+    }
+    closePick();
+  }
+
+  BridgeAiMark? get pickedMark => switch (target) {
+    (final row, final field, _) => markOn(row, field.id),
+    null => null,
+  };
+
+  void clearPick() {
+    if (target case (final row, final field, _)) {
+      _write(row, field, emptyValue);
     }
     closePick();
   }
@@ -612,7 +621,7 @@ class CellSelection({
       onError: (Object problem) {
         final refusal = 'Liquid did not write “$typed”: $problem';
         if (_disposed) return report(refusal);
-        final now = _rowById(at.$1) ?? row;
+        final now = rowNamed(at.$1) ?? row;
         _unwritten[at] = (text: typed, over: cellOf(now, at.$2));
         refuse(refusal);
       },
@@ -923,6 +932,7 @@ class _PickedCellState() extends State<PickedCell> {
           ? DatePicker.height
           : SelectPicker.heightFor(
               field.options.length,
+              mark: field.several ? null : cells.pickedMark,
               several: field.several,
             ),
       onTapOutside: (_) => cells.leavePick(),
@@ -941,6 +951,8 @@ class _PickedCellState() extends State<PickedCell> {
           ? cells.valuesMenu(field, cells.pickedRow!, cells)
           : SelectPicker(
               field: field,
+              mark: cells.pickedMark,
+              onClear: cells.clearPick,
               text: cells.pickText,
               onPick: cells.pick,
               onCreate: cells.create,

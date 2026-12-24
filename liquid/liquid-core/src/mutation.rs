@@ -82,9 +82,6 @@ impl Cell {
 
     pub(crate) fn text(&self, field: &crate::Field) -> String {
         match self {
-            Cell::Empty => String::new(),
-            Cell::Text(text) | Cell::Date(text) => text.clone(),
-            Cell::Number(number) => number.to_string(),
             Cell::Select(option) => field
                 .options
                 .iter()
@@ -92,6 +89,15 @@ impl Cell {
                 .map(|shown| shown.name.clone())
                 .unwrap_or_default(),
             Cell::Options(options) => crate::values::join_names(field.names_of(options)),
+            cell => cell.plain_text(),
+        }
+    }
+
+    pub(crate) fn plain_text(&self) -> String {
+        match self {
+            Cell::Empty | Cell::Select(_) | Cell::Options(_) | Cell::Links(_) => String::new(),
+            Cell::Text(text) | Cell::Date(text) => text.clone(),
+            Cell::Number(number) => number.to_string(),
             Cell::Checkbox(done) => {
                 if *done {
                     "x".into()
@@ -104,7 +110,6 @@ impl Cell {
                 .map(|file| file.name.as_str())
                 .collect::<Vec<_>>()
                 .join(", "),
-            Cell::Links(_) => String::new(),
             Cell::Agent(worker) => worker.label().to_owned(),
             Cell::Id(id) => id.to_string(),
         }
@@ -980,6 +985,13 @@ pub enum Mutation {
         kind: FieldKind,
         value: Cell,
     },
+    SetOutsideRow {
+        block: BlockId,
+        row: RowId,
+        state: crate::OutsideState,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        left_out: Vec<FieldId>,
+    },
     CreateAutomation {
         setup: Box<AutomationSetup>,
     },
@@ -1555,6 +1567,7 @@ pub enum Changed {
     Automations,
     Templates,
     Starts,
+    Asks,
     Roles,
     Proposals,
     Reviews,

@@ -1,12 +1,13 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::ops::Range;
 
+use automerge::iter::MapRange;
 use automerge::marks::Mark;
 use automerge::{
     ActorId, AutoCommit, ChangeHash, ObjId, ObjType, ReadDoc, ScalarValue, ScalarValueRef, ValueRef,
 };
 
-use crate::{CopiedRun, Document, Error};
+use crate::{CopiedRun, Document, Error, inverse};
 
 pub(crate) type Heads<'a> = Option<&'a [ChangeHash]>;
 
@@ -102,7 +103,15 @@ impl Units {
 }
 
 pub(crate) fn fields(doc: &AutoCommit, map: &ObjId, heads: Heads) -> Vec<(String, Held)> {
-    first_fields(doc, map, heads, usize::MAX)
+    let read = range(doc, map, heads).map(|item| {
+        let id = item.id();
+        let several = (item.conflict)
+            .then(|| inverse::shown_in(doc, map, &item.key, heads))
+            .flatten();
+        let held = several.unwrap_or_else(|| Held::of(item.value, || id));
+        (item.key.to_string(), held)
+    });
+    read.collect()
 }
 
 pub(crate) fn first_fields(
@@ -111,15 +120,18 @@ pub(crate) fn first_fields(
     heads: Heads,
     most: usize,
 ) -> Vec<(String, Held)> {
-    let read = match heads {
-        Some(heads) => doc.map_range_at(map, .., heads),
-        None => doc.map_range(map, ..),
-    };
-    let read = read.map(|item| {
+    let read = range(doc, map, heads).map(|item| {
         let id = item.id();
         (item.key.to_string(), Held::of(item.value, || id))
     });
     read.take(most).collect()
+}
+
+fn range<'a>(doc: &'a AutoCommit, map: &ObjId, heads: Heads) -> MapRange<'a> {
+    match heads {
+        Some(heads) => doc.map_range_at(map, .., heads),
+        None => doc.map_range(map, ..),
+    }
 }
 
 pub(crate) fn alike(

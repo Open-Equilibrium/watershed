@@ -44,14 +44,8 @@ fn sheet() -> Sheet {
 }
 
 fn cells(row: &RowId, cells: Vec<(&FieldId, Cell)>) -> RowChange {
-    RowChange {
-        row: row.clone(),
-        added: false,
-        cells: cells
-            .into_iter()
-            .map(|(it, cell)| (it.clone(), cell))
-            .collect(),
-    }
+    let cells = cells.into_iter().map(|(it, cell)| (it.clone(), cell));
+    RowChange::of(row.clone(), cells.collect())
 }
 
 fn text(text: &str) -> Cell {
@@ -283,6 +277,7 @@ fn every_row_of_a_change_starts_the_automations_it_would_start_alone() {
             }
             .into(),
         ],
+        outside: false,
     };
     let triggers = [
         ("Added", Trigger::RowAdded(s.table.clone())),
@@ -338,11 +333,7 @@ fn a_change_is_approved_only_with_the_right_on_every_table_it_writes() {
     let actor = s.w.agent_actor("desk", "t", Some(&profile), &mut vec![]);
     let actor = actor.unwrap();
     let row = |table: &BlockId| TableChange {
-        rows: vec![RowChange {
-            row: RowId::new().unwrap(),
-            added: true,
-            cells: Vec::new(),
-        }],
+        rows: vec![RowChange::new(RowId::new().unwrap(), Vec::new())],
         ..TableChange::of(table.clone())
     };
     let changes = [

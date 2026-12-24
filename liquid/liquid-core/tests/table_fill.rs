@@ -4,9 +4,9 @@ mod common;
 
 use common::*;
 use liquid_core::{
-    BlockId, Cell, CellRange, Error, FieldId, FieldKind, Fill, Filled, GroupUnit, Match, Misfit,
-    Mutation, NumberFormat, NumberStyle, Origin, PasteReport, Pasted, RangeRow, RangeTable, Region,
-    RowId, RowQuery, Sort,
+    BlockId, Cell, CellFill, CellRange, CellsFilled, Error, FieldId, FieldKind, GroupUnit, Match,
+    Mutation, NumberFormat, NumberStyle, Origin, PasteMisfit, PasteReport, Pasted, RangeRow,
+    RangeTable, Region, RowId, RowQuery, Sort,
 };
 
 struct Sheet {
@@ -54,8 +54,8 @@ impl Sheet {
         }
     }
 
-    fn down(&self, selected: usize) -> Fill {
-        Fill {
+    fn down(&self, selected: usize) -> CellFill {
+        CellFill {
             from: CellRange {
                 tables: vec![RangeTable {
                     table: self.table.clone(),
@@ -71,13 +71,13 @@ impl Sheet {
         }
     }
 
-    fn fill(&mut self, fill: &Fill) -> (bool, PasteReport) {
+    fn fill(&mut self, fill: &CellFill) -> (bool, PasteReport) {
         let filled = self
             .w
             .fill_cells(owner(), Origin::Ui, fill, &region(), None)
             .unwrap();
         match filled {
-            Filled {
+            CellsFilled {
                 continues,
                 written: Pasted::Written(report),
             } => (continues, *report),
@@ -208,7 +208,7 @@ fn days_and_numbers_in_even_steps_go_on_and_all_else_repeats() {
 #[test]
 fn a_fill_can_repeat_go_up_and_add_rows() {
     let mut s = sheet(FieldKind::Number, &numbers(&[10.0, 20.0]), 3);
-    let fill = Fill {
+    let fill = CellFill {
         repeat: true,
         ..s.down(2)
     };
@@ -217,19 +217,19 @@ fn a_fill_can_repeat_go_up_and_add_rows() {
 
     let mut from = s.down(2);
     from.from.rows = vec![s.row(3), s.row(4)];
-    let up = Fill {
+    let up = CellFill {
         onto: vec![s.row(2), s.row(1), s.row(0)],
         up: true,
         ..from
     };
     s.fill(&up);
     assert_eq!(s.cells(), numbers(&[50.0, 40.0, 30.0, 20.0, 10.0]));
-    s.fill(&Fill {
+    s.fill(&CellFill {
         repeat: true,
         ..up.clone()
     });
     assert_eq!(s.cells(), numbers(&[10.0, 20.0, 10.0, 20.0, 10.0]));
-    let above = Fill { added: 1, ..up };
+    let above = CellFill { added: 1, ..up };
     let refused = s.w.fill_cells(owner(), Origin::Ui, &above, &region(), None);
     assert_eq!(refused, Err(Error::OutOfRange));
 
@@ -320,7 +320,7 @@ fn the_ids_of_a_view_are_those_of_its_rows() {
 #[test]
 fn a_row_named_twice_is_filled_once_and_adds_no_other() {
     let mut s = sheet(FieldKind::Number, &numbers(&[1.0, 2.0]), 1);
-    let fill = Fill {
+    let fill = CellFill {
         onto: vec![s.row(2), s.row(2)],
         added: 1,
         ..s.down(2)
@@ -422,7 +422,7 @@ fn values_filled_into_a_field_of_another_kind_keep_what_they_say_or_are_asked_ab
         let filled = s.w.fill_cells(owner(), Origin::Ui, &fill, &region(), None);
         match filled.unwrap().written {
             Pasted::Asked { questions, .. } => {
-                assert_eq!(questions[0].problem, Misfit::OtherCurrency, "{told}");
+                assert_eq!(questions[0].problem, PasteMisfit::OtherCurrency, "{told}");
                 assert_eq!((wanted, shown.cell), (None, Cell::Empty), "{told}");
                 assert_eq!([shown.text], questions[0].examples[..], "{told}");
             }

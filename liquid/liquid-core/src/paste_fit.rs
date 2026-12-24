@@ -4,8 +4,8 @@ use crate::store::Store;
 use crate::table_range::{OwnColumn, file_fits, writable};
 use crate::typed_text::Order;
 use crate::{
-    BlockId, Cell, Error, Field, FieldId, FieldKind, FoundKind, Given, MAX_OPTIONS, Misfit,
-    NewOption, NumberStyle, OptionId, Permission, Region, RowId, RowNames, Workspace, database,
+    BlockId, Cell, Error, Field, FieldId, FieldKind, FoundKind, Given, MAX_OPTIONS, NewOption,
+    NumberStyle, OptionId, PasteMisfit, Permission, Region, RowId, RowNames, Workspace, database,
     values,
 };
 
@@ -79,7 +79,7 @@ impl Names {
 pub(crate) enum Fit {
     Cell(Cell),
     Rows(Vec<Linked>),
-    Not(Misfit),
+    Not(PasteMisfit),
 }
 
 #[derive(Clone)]
@@ -201,21 +201,23 @@ impl<S: Store> Workspace<S> {
         };
         Ok(match field.kind {
             FieldKind::Text => Fit::Cell(Cell::Text(given.text.clone())),
-            FieldKind::Number if given.own_number().is_some() => Fit::Not(Misfit::OtherCurrency),
+            FieldKind::Number if given.own_number().is_some() => {
+                Fit::Not(PasteMisfit::OtherCurrency)
+            }
             FieldKind::Number => match region.number(given, orders.number) {
-                None => Fit::Not(Misfit::NoNumber),
+                None => Fit::Not(PasteMisfit::NoNumber),
                 Some(read) if other_currency(&read.style, &field.format.style) => {
-                    Fit::Not(Misfit::OtherCurrency)
+                    Fit::Not(PasteMisfit::OtherCurrency)
                 }
                 Some(read) => Fit::Cell(Cell::Number(read.number)),
             },
             FieldKind::Date => match region.day(given, orders.day, true) {
                 Some(day) => Fit::Cell(Cell::Date(day)),
-                None => Fit::Not(Misfit::NoDate),
+                None => Fit::Not(PasteMisfit::NoDate),
             },
             FieldKind::Checkbox => match region.tick(text) {
                 Some(tick) => Fit::Cell(Cell::Checkbox(tick.ticked())),
-                None => Fit::Not(Misfit::NoCheck),
+                None => Fit::Not(PasteMisfit::NoCheck),
             },
             FieldKind::Select => {
                 let several = field.several;
@@ -225,10 +227,10 @@ impl<S: Store> Workspace<S> {
                     false => vec![text.to_owned()],
                 };
                 if names.len() > values::MAX_VALUES {
-                    return Ok(Fit::Not(Misfit::TooManyValues));
+                    return Ok(Fit::Not(PasteMisfit::TooManyValues));
                 }
                 if !column.has_room(&names) {
-                    return Ok(Fit::Not(Misfit::TooManyOptions));
+                    return Ok(Fit::Not(PasteMisfit::TooManyOptions));
                 }
                 let mut held = Vec::with_capacity(names.len());
                 for name in names {
@@ -242,7 +244,7 @@ impl<S: Store> Workspace<S> {
             }
             FieldKind::Link => {
                 let Some(names) = field.link.as_ref().and_then(|table| links.get(table)) else {
-                    return Ok(Fit::Not(Misfit::NoTable));
+                    return Ok(Fit::Not(PasteMisfit::NoTable));
                 };
                 let splits = field.several && given.own_number().is_none();
                 let whole = !splits || !names.find(text).is_empty();
@@ -251,7 +253,7 @@ impl<S: Store> Workspace<S> {
                     false => values::split_names(text),
                 };
                 if asked.len() > values::MAX_VALUES {
-                    return Ok(Fit::Not(Misfit::TooManyValues));
+                    return Ok(Fit::Not(PasteMisfit::TooManyValues));
                 }
                 let found = asked.into_iter().map(|name| match names.find(&name) {
                     [] => Linked::Missing(name),
@@ -264,7 +266,7 @@ impl<S: Store> Workspace<S> {
             | FieldKind::Formula
             | FieldKind::Button
             | FieldKind::Agent
-            | FieldKind::Id => Fit::Not(Misfit::NoFile),
+            | FieldKind::Id => Fit::Not(PasteMisfit::NoFile),
         })
     }
 

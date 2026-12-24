@@ -12,7 +12,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'session.dart';
 import 'templates.dart';
 
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
 
 class BridgeAssign {
   final String host;
@@ -131,17 +131,23 @@ class BridgeAutomationSetup {
   final BridgeTrigger? trigger;
   final List<BridgeFilter> conditions;
   final List<BridgeStep> steps;
+  final bool outside;
 
   const BridgeAutomationSetup({
     required this.name,
     this.trigger,
     required this.conditions,
     required this.steps,
+    this.outside = false,
   });
 
   @override
   int get hashCode =>
-      name.hashCode ^ trigger.hashCode ^ conditions.hashCode ^ steps.hashCode;
+      name.hashCode ^
+      trigger.hashCode ^
+      conditions.hashCode ^
+      steps.hashCode ^
+      outside.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -151,10 +157,46 @@ class BridgeAutomationSetup {
           name == other.name &&
           trigger == other.trigger &&
           conditions == other.conditions &&
-          steps == other.steps;
+          steps == other.steps &&
+          outside == other.outside;
 }
 
 enum BridgeChosenPairing { same, other, missing }
+
+class BridgeFill {
+  final List<String> read;
+  final List<String> fill;
+  final String instruction;
+  final int like;
+  final BridgeUnsure unsure;
+
+  const BridgeFill({
+    required this.read,
+    required this.fill,
+    required this.instruction,
+    required this.like,
+    required this.unsure,
+  });
+
+  @override
+  int get hashCode =>
+      read.hashCode ^
+      fill.hashCode ^
+      instruction.hashCode ^
+      like.hashCode ^
+      unsure.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeFill &&
+          runtimeType == other.runtimeType &&
+          read == other.read &&
+          fill == other.fill &&
+          instruction == other.instruction &&
+          like == other.like &&
+          unsure == other.unsure;
+}
 
 class BridgeLastRun {
   final PlatformInt64 at;
@@ -165,6 +207,8 @@ class BridgeLastRun {
   final PlatformInt64 kept;
   final PlatformInt64 assigned;
   final PlatformInt64 skipped;
+  final PlatformInt64 filled;
+  final PlatformInt64 unsure;
   final String? stopped;
 
   const BridgeLastRun({
@@ -176,6 +220,8 @@ class BridgeLastRun {
     this.kept = 0,
     this.assigned = 0,
     this.skipped = 0,
+    this.filled = 0,
+    this.unsure = 0,
     this.stopped,
   });
 
@@ -189,6 +235,8 @@ class BridgeLastRun {
       kept.hashCode ^
       assigned.hashCode ^
       skipped.hashCode ^
+      filled.hashCode ^
+      unsure.hashCode ^
       stopped.hashCode;
 
   @override
@@ -204,6 +252,8 @@ class BridgeLastRun {
           kept == other.kept &&
           assigned == other.assigned &&
           skipped == other.skipped &&
+          filled == other.filled &&
+          unsure == other.unsure &&
           stopped == other.stopped;
 }
 
@@ -310,11 +360,12 @@ class BridgeOrder {
 class BridgePlannedStep {
   final String what;
   final String? skipped;
+  final String? waits;
 
-  const BridgePlannedStep({required this.what, this.skipped});
+  const BridgePlannedStep({required this.what, this.skipped, this.waits});
 
   @override
-  int get hashCode => what.hashCode ^ skipped.hashCode;
+  int get hashCode => what.hashCode ^ skipped.hashCode ^ waits.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -322,7 +373,8 @@ class BridgePlannedStep {
       other is BridgePlannedStep &&
           runtimeType == other.runtimeType &&
           what == other.what &&
-          skipped == other.skipped;
+          skipped == other.skipped &&
+          waits == other.waits;
 }
 
 class BridgeRan {
@@ -371,6 +423,7 @@ class BridgeStart {
   final bool held;
   final BridgeStartState state;
   final String? refused;
+  final bool outside;
 
   const BridgeStart({
     required this.id,
@@ -383,6 +436,7 @@ class BridgeStart {
     required this.held,
     required this.state,
     this.refused,
+    this.outside = false,
   });
 
   @override
@@ -396,7 +450,8 @@ class BridgeStart {
       over.hashCode ^
       held.hashCode ^
       state.hashCode ^
-      refused.hashCode;
+      refused.hashCode ^
+      outside.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -412,7 +467,8 @@ class BridgeStart {
           over == other.over &&
           held == other.held &&
           state == other.state &&
-          refused == other.refused;
+          refused == other.refused &&
+          outside == other.outside;
 }
 
 class BridgeStartComment {
@@ -477,6 +533,7 @@ class BridgeStep {
   final bool row;
   final BridgeAssign? assign;
   final List<BridgeFilter> onlyIf;
+  final BridgeFill? fill;
 
   const BridgeStep({
     required this.kind,
@@ -492,6 +549,7 @@ class BridgeStep {
     this.row = false,
     this.assign,
     this.onlyIf = const [],
+    this.fill,
   });
 
   @override
@@ -508,7 +566,8 @@ class BridgeStep {
       parent.hashCode ^
       row.hashCode ^
       assign.hashCode ^
-      onlyIf.hashCode;
+      onlyIf.hashCode ^
+      fill.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -527,7 +586,8 @@ class BridgeStep {
           parent == other.parent &&
           row == other.row &&
           assign == other.assign &&
-          onlyIf == other.onlyIf;
+          onlyIf == other.onlyIf &&
+          fill == other.fill;
 }
 
 class BridgeStepCell {
@@ -558,7 +618,7 @@ class BridgeStepCell {
           fromRow == other.fromRow;
 }
 
-enum BridgeStepKind { set_, change, addRow, createPage, notify, assign }
+enum BridgeStepKind { set_, change, addRow, createPage, notify, assign, fill }
 
 class BridgeTestMessage {
   final String title;
@@ -623,6 +683,8 @@ class BridgeTrigger {
 }
 
 enum BridgeTriggerKind { rowAdded, fieldChanged, clicked }
+
+enum BridgeUnsure { fillAll, below60, below90 }
 
 class BridgeWorker {
   final String host;

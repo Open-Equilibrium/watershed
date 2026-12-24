@@ -109,17 +109,18 @@ globalThis.document = only("the document of an App", {
   documentElement: PAGE,
   getElementById(id) {
     if (!FINDS.ids) throw new Error("Liquid finds elements by id only when the App writes getElementById out; write document.getElementById(id)");
-    const shown = view?.orders.at(-1)?.[1] ?? [];
-    const found = shown.find((node) => node.order >= 0 && node.props.id !== undefined && `${node.props.id}` === `${id}`);
-    return found && id !== "" ? handle(found) : null;
+    const at = shownNodes().find((node) => node.props.id !== undefined && `${node.props.id}` === `${id}`);
+    return at && id !== "" ? handle(at) : null;
   },
+  querySelector(selector) { return found(selector).map(handle)[0] ?? null; },
+  querySelectorAll(selector) { return found(selector).map(handle); },
   createElement(tag) {
     if (`${tag}`.toLowerCase() !== "canvas") throw new Error(`document.createElement makes only a "canvas" to draw on out of sight; render a <${tag}> in the view`);
     return hiddenCanvas();
   },
   addEventListener: WINDOW.addEventListener, removeEventListener: WINDOW.removeEventListener,
 }, "use state, className and ref", {
-  querySelector: REF, querySelectorAll: REF, getElementsByClassName: REF, getElementsByTagName: REF,
+  getElementsByClassName: REF, getElementsByTagName: REF,
   createElementNS: "render the element, for example <svg>", createTextNode: "render the text",
   body: "style body in a .css file; for elements use a ref", head: "import a .css file in ui.tsx",
   title: "a person names the App; show a heading in the view", cookie: "keep data in a table of the App", location: "Apps have no address; keep the open part in state",

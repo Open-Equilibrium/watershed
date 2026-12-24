@@ -24,7 +24,7 @@ fn checked_icon(icon: &str) -> Result<&str, Error> {
 }
 
 impl<S: Store> Workspace<S> {
-    pub(crate) fn write(&mut self, mutation: &Mutation) -> Result<Written, Error> {
+    pub(crate) fn write(&mut self, mutation: &Mutation, by_person: bool) -> Result<Written, Error> {
         self.refuse_outside_view(mutation)?;
         match mutation {
             Mutation::CreateArea { name, id } => self.write_create_area(name, id.as_ref()),
@@ -396,7 +396,10 @@ impl<S: Store> Workspace<S> {
                 name,
                 change,
                 id,
-            } => self.write_paste_table((page, after.as_ref()), name, change, id.as_ref()),
+            } => {
+                let place = (page, after.as_ref());
+                self.write_paste_table(place, name, (change, by_person), id.as_ref())
+            }
             Mutation::DuplicateTable {
                 page,
                 after,
@@ -487,7 +490,7 @@ impl<S: Store> Workspace<S> {
                 block,
                 place,
                 cells,
-            } => self.write_add_view_row(page, view, block, place, cells),
+            } => self.write_add_view_row(page, view, block, place, (cells, by_person)),
             Mutation::MoveViewRow {
                 page,
                 view,
@@ -495,7 +498,10 @@ impl<S: Store> Workspace<S> {
                 row,
                 place,
                 ..
-            } => self.write_move_view_row(page, view, (block, row), place, mutation.regrouped()),
+            } => {
+                let drags = (mutation.regrouped(), by_person);
+                self.write_move_view_row(page, view, (block, row), place, drags)
+            }
             Mutation::DeleteTable { block } => self.write_delete_table(block),
             Mutation::RenameDatabase { block, name } => self.write_table_field(block, NAME, name),
             Mutation::SetTableIcon { block, icon } => {
@@ -623,29 +629,29 @@ impl<S: Store> Workspace<S> {
                 place,
                 cells,
             } => {
-                let row = self.write_row(block, place.as_ref(), cells)?;
+                let row = self.write_row(block, place.as_ref(), (cells, by_person))?;
                 Ok(table_changed(block, Some(Created::Row(row))))
             }
             Mutation::AddRows { block, rows } => {
                 let made: Vec<_> = rows
                     .iter()
-                    .map(|cells| self.write_row(block, crate::Place::Last, cells))
+                    .map(|cells| self.write_row(block, crate::Place::Last, (cells, by_person)))
                     .collect::<Result<_, _>>()?;
                 Ok(table_changed(block, Some(Created::Rows(made))))
             }
             Mutation::SetCells { block, row, cells } => {
-                self.write_cells(block, row, cells)?;
+                self.write_cells(block, row, (cells, by_person))?;
                 Ok(table_changed(block, None))
             }
             Mutation::SetRows { block, sets } => {
                 for (rows, cells) in sets {
                     for row in rows {
-                        self.write_cells(block, row, cells)?;
+                        self.write_cells(block, row, (cells, by_person))?;
                     }
                 }
                 Ok(table_changed(block, None))
             }
-            Mutation::ChangeTables { tables } => self.write_change_tables(tables),
+            Mutation::ChangeTables { tables } => self.write_change_tables(tables, by_person),
             Mutation::ChangeValues {
                 block,
                 row,
@@ -654,11 +660,11 @@ impl<S: Store> Workspace<S> {
             } => {
                 let mut written = table_changed(block, None);
                 for (field, value) in cells {
-                    written.absorb(self.write_set_cell(block, row, field, value)?);
+                    written.absorb(self.write_set_cell(block, row, field, value, by_person)?);
                 }
                 for change in values {
                     let again = self.held_of(block, row, change)?;
-                    written.absorb(self.write_change_values(block, row, change)?);
+                    written.absorb(self.write_change_values(block, row, change, by_person)?);
                     if again != Cell::Empty {
                         let doc = self.table_doc(block)?;
                         database::add_again(doc, block, row, &change.field, &again)?;
@@ -670,12 +676,18 @@ impl<S: Store> Workspace<S> {
                 block, row, place, ..
             } => {
                 for (field, from, to) in mutation.regrouped() {
-                    self.write_drag(block, row, field, from, to)?;
+                    self.write_drag(block, row, field, from, (to, by_person))?;
                 }
                 let (doc, index) = self.table_index(block)?;
                 database::move_row(doc, index, block, row, place.as_ref())?;
                 Ok(table_changed(block, None))
             }
+            Mutation::SetOutsideRow {
+                block,
+                row,
+                state,
+                left_out,
+            } => self.write_outside(block, row, *state, left_out),
             Mutation::MoveRows {
                 from,
                 rows,
@@ -692,7 +704,7 @@ impl<S: Store> Workspace<S> {
                 row,
                 field,
                 value,
-            } => self.write_set_cell(block, row, field, value),
+            } => self.write_set_cell(block, row, field, value, by_person),
             Mutation::SetFirstCell { .. } => Err(Error::WrongKind),
             Mutation::RemoveView { page, view } => self.write_remove_views(page, view, view),
             Mutation::RemoveViews { page, first, last } => {

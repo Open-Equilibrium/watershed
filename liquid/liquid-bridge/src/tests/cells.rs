@@ -1,9 +1,9 @@
 use super::space::{Space, mutation, query, written};
 use super::typing::each_ends_typing;
 use crate::api::cells::{
-    BridgeAnswers, BridgeCellRange, BridgeClipboard, BridgeFill, BridgeMisfit, BridgePasteAnswer,
-    BridgePasteAnswerKind, BridgePasteTarget, BridgeRangeRow, BridgeRangeTable, BridgeRegion,
-    BridgeTypedCell, cells_for_table,
+    BridgeAnswers, BridgeCellFill, BridgeCellRange, BridgeClipboard, BridgePasteAnswer,
+    BridgePasteAnswerKind, BridgePasteMisfit, BridgePasteTarget, BridgeRangeRow, BridgeRangeTable,
+    BridgeRegion, BridgeTypedCell, cells_for_table,
 };
 use crate::api::database::{BridgeCellKind, BridgeFieldKind};
 
@@ -68,7 +68,7 @@ fn a_range_is_pasted_filled_copied_and_cleared_through_one_call_each() {
     };
     paste("8\n9", None);
     let asked = paste("1,5\nopen", None).asked.unwrap();
-    assert_eq!(asked.questions[0].problem, BridgeMisfit::NoNumber);
+    assert_eq!(asked.questions[0].problem, BridgePasteMisfit::NoNumber);
     assert_eq!((asked.rows, asked.columns, asked.fitting), (2, 1, 1));
     let answers = BridgeAnswers {
         asked: asked.asked,
@@ -82,7 +82,7 @@ fn a_range_is_pasted_filled_copied_and_cleared_through_one_call_each() {
     assert_eq!(held(), [Some(1.5), None, None]);
     paste("1,5\n2", None);
 
-    let fill = || BridgeFill {
+    let fill = || BridgeCellFill {
         from: range(&table, &[&amount], &[&rows[0], &rows[1]]),
         onto: whole().rows.split_off(2),
         added: 1,
@@ -200,7 +200,7 @@ fn a_call_about_cells_ends_typing_first() {
         let pasted = space.paste_cells(copied(text), target, region(), None);
         pasted.unwrap()
     };
-    let fill = || BridgeFill {
+    let fill = || BridgeCellFill {
         from: range(&table, &[&amount], &[&rows[0]]),
         onto: whole().rows.split_off(1),
         added: 0,

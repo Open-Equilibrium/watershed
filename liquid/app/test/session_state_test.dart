@@ -369,6 +369,7 @@ void main() {
     test('without a project starts in a folder of its own, which a failed '
         'start removes again', () async {
       final threads = useFolders();
+      await pumpEventQueue();
       await state.loadStart();
       project.failures['threads'] = StateError('the host is unreachable');
       await failStart();
@@ -393,6 +394,7 @@ void main() {
     test('left while its folder is made starts without holding its session '
         'open', () async {
       useFolders();
+      await pumpEventQueue();
       await state.loadStart();
       final started = state.thread.send(_prompt);
       project.sessions['thread-2'] = FakeSession(id: 'thread-2');
@@ -788,6 +790,7 @@ void main() {
     ) async {
       final chat = ChatSettingsController(settings);
       final composer = SessionState(project, chatSettings: chat);
+      await pumpEventQueue();
       await composer.loadStart();
       return (composer, chat);
     }

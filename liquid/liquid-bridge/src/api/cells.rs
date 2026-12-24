@@ -88,7 +88,7 @@ pub struct BridgeAnswers {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum BridgeMisfit {
+pub enum BridgePasteMisfit {
     NoNumber,
     OtherCurrency,
     NoDate,
@@ -110,7 +110,7 @@ pub struct BridgeNamedRow {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgePasteQuestion {
     pub field: String,
-    pub problem: BridgeMisfit,
+    pub problem: BridgePasteMisfit,
     pub table: Option<String>,
     pub may_add: bool,
     pub rows: Vec<BridgeNamedRow>,
@@ -159,7 +159,7 @@ pub struct BridgePastedCells {
 }
 
 #[derive(Debug, Clone, PartialEq)]
-pub struct BridgeFill {
+pub struct BridgeCellFill {
     pub from: BridgeCellRange,
     pub onto: Vec<BridgeRangeRow>,
     pub added: i64,
@@ -288,7 +288,7 @@ impl LiquidWorkspace {
 
     pub fn fill_cells(
         &self,
-        fill: BridgeFill,
+        fill: BridgeCellFill,
         region: BridgeRegion,
         answers: Option<BridgeAnswers>,
     ) -> Result<BridgePastedCells, String> {
@@ -307,7 +307,7 @@ impl LiquidWorkspace {
 
     pub fn fill_shown(
         &self,
-        fill: BridgeFill,
+        fill: BridgeCellFill,
         region: BridgeRegion,
         start: i64,
         limit: i64,

@@ -2,11 +2,15 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 
+import '../format.dart';
+
 class const Ticking({
   super.key,
   required final WidgetBuilder builder,
   final bool active = true,
   final Duration every = const Duration(seconds: 1),
+  final int? since,
+  final DateTime Function() clock = DateTime.now,
 }) extends StatefulWidget {
   @override
   State<Ticking> createState() => _TickingState();
@@ -24,7 +28,7 @@ class _TickingState() extends State<Ticking> {
   @override
   void didUpdateWidget(Ticking old) {
     super.didUpdateWidget(old);
-    if (widget.active != old.active) _sync();
+    if (widget.active != old.active || widget.since != old.since) _sync();
   }
 
   @override
@@ -35,9 +39,22 @@ class _TickingState() extends State<Ticking> {
 
   void _sync() {
     _tick?.cancel();
-    if (widget.active) {
-      _tick = Timer.periodic(widget.every, (_) => setState(() {}));
-    }
+    if (widget.active) _tick = Timer(_untilChange(), _change);
+  }
+
+  void _change() {
+    setState(() {});
+    _sync();
+  }
+
+  Duration _untilChange() {
+    final now = widget.clock().millisecondsSinceEpoch;
+    final change = switch (widget.since) {
+      null => now + 1,
+      final since => now + untilWorkingDurationChanges(now - since),
+    };
+    final every = widget.every.inMilliseconds;
+    return Duration(milliseconds: (change / every).ceil() * every - now);
   }
 
   @override

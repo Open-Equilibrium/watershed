@@ -85,7 +85,7 @@ final class BoxLayout(
       final style = box.style.layout;
       final button = controlOf(box.parent!) == .push;
       return button && box.style.display == 'block'
-          ? {...style, 'centers': true}
+          ? {...style, 'centers': 'safe'}
           : style;
     }
     return box.replaced || box.isField

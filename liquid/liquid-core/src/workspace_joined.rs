@@ -574,6 +574,8 @@ impl<S: Store> Workspace<S> {
                             .collect(),
                         computed: Vec::new(),
                         links: Vec::new(),
+                        marks: Vec::new(),
+                        outside: None,
                         page: false,
                         kept_page: None,
                         comments: 0,

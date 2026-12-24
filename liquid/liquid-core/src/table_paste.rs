@@ -72,7 +72,7 @@ pub enum PasteAnswer {
 pub enum Pasted {
     Asked {
         asked: String,
-        questions: Vec<Question>,
+        questions: Vec<PasteQuestion>,
         rows: usize,
         columns: usize,
         fitting: usize,
@@ -81,16 +81,16 @@ pub enum Pasted {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Question {
+pub struct PasteQuestion {
     pub field: String,
-    pub problem: Misfit,
+    pub problem: PasteMisfit,
     pub count: usize,
     pub examples: Vec<String>,
     pub as_text: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
-pub enum Misfit {
+pub enum PasteMisfit {
     NoNumber,
     OtherCurrency,
     NoDate,
@@ -406,7 +406,7 @@ impl<S: Store> Workspace<S> {
                 let orders = &orders[at % width];
                 let place = (&mut plan.columns[column], &plan.links);
                 let fit = self.fit(place, given, orders, region)?;
-                if let (Fit::Not(Misfit::NoFile), Some(target)) = (&fit, &plan.targets[row]) {
+                if let (Fit::Not(PasteMisfit::NoFile), Some(target)) = (&fit, &plan.targets[row]) {
                     let field = &plan.columns[column].field;
                     let held = shown[target.table].rows[&target.row].cell(&field.id);
                     if held.is_some_and(|held| held.text(field) == given.text.trim()) {
@@ -434,7 +434,7 @@ impl<S: Store> Workspace<S> {
     fn paste_changes(
         &mut self,
         plan: Plan,
-        questions: &[Question],
+        questions: &[PasteQuestion],
         answers: &[PasteAnswer],
         target: &PasteTarget,
     ) -> Result<(Vec<TableChange>, PasteReport), Error> {
@@ -469,14 +469,14 @@ impl<S: Store> Workspace<S> {
             }
         }
         let mut texts: HashMap<usize, FieldId> = HashMap::new();
-        let mut empty: HashSet<(usize, Misfit)> = HashSet::new();
+        let mut empty: HashSet<(usize, PasteMisfit)> = HashSet::new();
         let mut chosen: HashMap<(usize, String), Option<RowId>> = HashMap::new();
         let mut others: BTreeMap<BlockId, Vec<RowChange>> = BTreeMap::new();
         let mut made: HashMap<(BlockId, String), RowId> = HashMap::new();
         for ((miss, question), answer) in misses.iter().zip(questions).zip(answers) {
             let column = &columns[miss.column];
             match (answer, &miss.problem) {
-                (PasteAnswer::Empty, Misfit::Missing { .. } | Misfit::Several { .. }) => {
+                (PasteAnswer::Empty, PasteMisfit::Missing { .. } | PasteMisfit::Several { .. }) => {
                     let names = miss.name.iter().chain(&miss.texts);
                     chosen.extend(names.map(|name| ((miss.column, name.clone()), None)));
                 }
@@ -484,8 +484,10 @@ impl<S: Store> Workspace<S> {
                     empty.insert((miss.column, problem.clone()));
                 }
                 (PasteAnswer::AsText, problem) => {
-                    let refused =
-                        matches!(problem, Misfit::Missing { .. } | Misfit::Several { .. });
+                    let refused = matches!(
+                        problem,
+                        PasteMisfit::Missing { .. } | PasteMisfit::Several { .. }
+                    );
                     let name = question.as_text.clone().filter(|_| !refused);
                     let name = name.ok_or(Error::OutOfRange)?;
                     if let Entry::Vacant(entry) = texts.entry(miss.column) {
@@ -497,7 +499,7 @@ impl<S: Store> Workspace<S> {
                         report.fields.push(name);
                     }
                 }
-                (PasteAnswer::AddRows, Misfit::Missing { may_add: true, .. }) => {
+                (PasteAnswer::AddRows, PasteMisfit::Missing { may_add: true, .. }) => {
                     let table = column.field.link.clone().ok_or(Error::NotFound)?;
                     let title = links.get(&table).and_then(|names| names.title.clone());
                     let title = title.ok_or(Error::NotFound)?;
@@ -506,18 +508,20 @@ impl<S: Store> Workspace<S> {
                             Entry::Occupied(made) => made.get().clone(),
                             Entry::Vacant(new) => {
                                 let row = new.insert(RowId::new()?).clone();
-                                others.entry(table.clone()).or_default().push(RowChange {
-                                    row: row.clone(),
-                                    added: true,
-                                    cells: vec![(title.clone(), Cell::Text(name.clone()))],
-                                });
+                                others
+                                    .entry(table.clone())
+                                    .or_default()
+                                    .push(RowChange::new(
+                                        row.clone(),
+                                        vec![(title.clone(), Cell::Text(name.clone()))],
+                                    ));
                                 row
                             }
                         };
                         chosen.insert((miss.column, name.clone()), Some(row));
                     }
                 }
-                (PasteAnswer::Row(row), Misfit::Several { rows, .. })
+                (PasteAnswer::Row(row), PasteMisfit::Several { rows, .. })
                     if rows.iter().any(|(known, _)| known == row) =>
                 {
                     let name = miss.name.clone().ok_or(Error::NotFound)?;
@@ -550,7 +554,7 @@ impl<S: Store> Workspace<S> {
                     values::holding(FieldKind::Link, true, &found)
                 }
                 Fit::Not(problem) => {
-                    let stays = problem == Misfit::NoFile;
+                    let stays = problem == PasteMisfit::NoFile;
                     if !empty.contains(&(at, problem)) {
                         let field = texts.get(&at).ok_or(Error::OutOfRange)?;
                         cells[row].push((field.clone(), Cell::Text(text)));
@@ -561,11 +565,13 @@ impl<S: Store> Workspace<S> {
                     Cell::Empty
                 }
             };
-            let now = targets[row]
-                .as_ref()
-                .and_then(|target| shown[target.table].rows.get(&target.row)?.cell(id));
-            let lost = column.changed || column.added;
-            if !same(now.filter(|_| !lost), &value, column.field.found) {
+            let target = targets[row].as_ref();
+            let known = target.and_then(|target| shown[target.table].rows.get(&target.row));
+            let known = known.filter(|_| !(column.changed || column.added));
+            let now = known.and_then(|known| known.cell(id));
+            let ends = known.is_some_and(|known| known.is_marked(id))
+                && (now.is_some() || value != Cell::Empty);
+            if ends || !same(now, &value, column.field.found) {
                 cells[row].push((id.clone(), value));
             }
         }
@@ -575,22 +581,14 @@ impl<S: Store> Workspace<S> {
             match place {
                 Some(RangeRow { table, row }) if !cells.is_empty() => {
                     report.changed += 1;
-                    changes[table].rows.push(RowChange {
-                        row,
-                        added: false,
-                        cells,
-                    });
+                    changes[table].rows.push(RowChange::of(row, cells));
                 }
                 Some(_) => {}
                 None => {
                     report.added += 1;
                     let fill = target.fill.iter();
                     cells.extend(fill.filter(|(field, _)| !pasted.contains(field)).cloned());
-                    changes[0].rows.push(RowChange {
-                        row: RowId::new()?,
-                        added: true,
-                        cells,
-                    });
+                    changes[0].rows.push(RowChange::new(RowId::new()?, cells));
                 }
             }
         }
