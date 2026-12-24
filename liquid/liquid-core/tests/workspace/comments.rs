@@ -683,6 +683,20 @@ export default app({ tables: { habits }, queries: {}, actions: {} });"#;
 }
 
 #[test]
+fn the_history_of_a_row_with_only_a_comment_is_deleted_for_good_after_a_restart() {
+    let mut b = board();
+    let said = say(&mut b.w, &b.ticket, "Check this", None);
+    let delete = Mutation::DeleteComment {
+        page: b.ticket.clone(),
+        comment: said,
+    };
+    apply(&mut b.w, delete).unwrap();
+    let mut w = Workspace::open(b.w.into_store()).unwrap();
+    let kept = w.purge(&owner(), &Purge::Page(b.ticket));
+    assert!(kept.is_ok(), "{kept:?}");
+}
+
+#[test]
 fn undoing_a_comment_on_a_deleted_row_works_beside_an_area_that_cannot_be_read() {
     let mut b = board();
     let work = area(&mut b.w, "Work");
