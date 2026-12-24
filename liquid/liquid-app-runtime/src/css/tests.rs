@@ -1,10 +1,11 @@
 mod hostile;
 mod written;
 
-use super::{Styles, Surroundings, check_asset, colour, inline, parse_svg, style};
+use super::{Styles, Surroundings, colour, inline, parse_svg, style};
 use crate::{
-    MAX_CSS_EFFECTS, MAX_CSS_LAYERS, MAX_CSS_LIST, MAX_CSS_NESTING, MAX_CSS_RULES, MAX_CSS_STOPS,
-    MAX_KEYFRAME_STEPS, MAX_VIEW_NODES,
+    AppSource, Asset, FontFacts, MAX_CSS_EFFECTS, MAX_CSS_LAYERS, MAX_CSS_LIST, MAX_CSS_NESTING,
+    MAX_CSS_RULES, MAX_CSS_STOPS, MAX_KEYFRAME_STEPS, MAX_VIEW_NODES,
+    font::{measure::measured, unpack},
 };
 use serde_json::{Value, json};
 
@@ -422,20 +423,7 @@ fn scrollbar_parts_colour_the_thumb_and_say_what_does_not_show() {
 }
 
 #[test]
-fn hostile_files_are_refused() {
-    let png = |width: u32, height: u32| {
-        let mut bytes = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR".to_vec();
-        bytes.extend(width.to_be_bytes().into_iter().chain(height.to_be_bytes()));
-        check_asset("x.png", &encoded(&bytes))
-    };
-    assert_eq!(png(4_096, 4_096), Ok(()));
-    assert!(png(4_097, 4_096).unwrap_err().contains("pixels"));
-    assert!(png(u32::MAX, u32::MAX).unwrap_err().contains("pixels"));
-    assert!(
-        check_asset("x.ttf", &encoded(b"%PDF"))
-            .unwrap_err()
-            .contains("font")
-    );
+fn hostile_svg_files_are_refused() {
     for (svg, part) in [
         ("<svg a=é></svg>", "quotes"),
         ("<svg a=", "quotes"),
@@ -456,17 +444,17 @@ fn hostile_files_are_refused() {
     }
 }
 
-fn encoded(bytes: &[u8]) -> String {
-    const DIGITS: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    let bits: Vec<u8> = bytes
-        .iter()
-        .flat_map(|byte| (0..8).rev().map(move |bit| byte >> bit & 1))
-        .collect();
-    let digit = |six: &[u8]| {
-        let value = (0..6).fold(0, |all, at| all << 1 | six.get(at).copied().unwrap_or(0));
-        char::from(DIGITS[usize::from(value)])
-    };
-    bits.chunks(6).map(digit).collect()
+fn with_font(name: &str, bytes: &[u8]) -> AppSource {
+    let unpacked = unpack::sfnt(bytes).ok();
+    let font = Asset::Font(FontFacts {
+        bytes: bytes.len() as u64,
+        dropped: Vec::new(),
+        measures: unpacked.and_then(|font| measured(&font)),
+    });
+    AppSource {
+        assets: [(name.to_owned(), font)].into(),
+        ..AppSource::default()
+    }
 }
 
 #[test]
@@ -512,11 +500,6 @@ fn colours_inline_styles_and_files_are_checked() {
         inline("widht", "1px")
             .unwrap()
             .is_some_and(|note| note.contains("did you mean width"))
-    );
-    assert!(
-        check_asset("x.png", "bm90IGEgcG5n")
-            .unwrap_err()
-            .contains("not a readable")
     );
     let drawing =
         parse_svg("<svg viewBox='0 0 2 2'><path d='M0 0' stroke-width='2'/></svg>").unwrap();
@@ -699,9 +682,7 @@ fn a_packed_font_measures_like_the_font_inside() {
     let height = |bytes: &[u8]| {
         let css = "@font-face { font-family: Hand; src: url(\"./hand.woff\"); } .a { font: 100px Hand; width: 1ch; height: 1ex; }";
         let mut styles = Styles::new(&[("a.css", css)]).unwrap();
-        styles
-            .learn(&[("hand.woff".to_owned(), encoded(bytes))].into())
-            .unwrap();
+        styles.learn(&with_font("hand.woff", bytes)).unwrap();
         let made = style(
             &styles,
             &node("div", "a", json!([])),
@@ -719,7 +700,7 @@ fn a_packed_font_measures_like_the_font_inside() {
 fn a_missing_font_file_gives_way_to_the_next_source() {
     let css = "@font-face { font-family: x; src: url(\"./gone.ttf\"), local(\"Arial\"); }";
     let mut styles = Styles::new(&[("a.css", css)]).unwrap();
-    styles.learn(&[].into()).unwrap();
+    styles.learn(&AppSource::default()).unwrap();
     let made = style(
         &styles,
         &node("div", "a", json!([])),
@@ -745,9 +726,7 @@ fn the_declared_values_choose_the_face() {
     let chosen = |wish: &str| {
         let css = format!("{css} .a {{ {wish} }}");
         let mut styles = Styles::new(&[("a.css", css.as_str())]).unwrap();
-        styles
-            .learn(&[("a.ttf".to_owned(), String::new())].into())
-            .unwrap();
+        styles.learn(&with_font("a.ttf", b"")).unwrap();
         let tree = node("div", "a", json!([]));
         let made = style(&styles, &tree, &Surroundings::default()).unwrap();
         assert_eq!(
@@ -805,7 +784,7 @@ fn the_declared_values_choose_the_face() {
     assert!(face(&format!("unicode-range: {many}")).contains("more than"));
 }
 
-fn variable_font() -> String {
+fn variable_font() -> Vec<u8> {
     let mut font = include_bytes!("../../../app/test/css_conformance/Ahem.ttf").to_vec();
     let axis = [100_u32, 400, 900].map(|value| (value << 16).to_be_bytes());
     let head = [1_u16, 0, 16, 2, 1, 20, 0, 8].map(u16::to_be_bytes);
@@ -822,14 +801,7 @@ fn variable_font() -> String {
     font[record + 8..record + 12].copy_from_slice(&start.to_be_bytes());
     font[record + 12..record + 16].copy_from_slice(&length.to_be_bytes());
     font.extend(table);
-    let letters = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    let bits = |byte: &u8| (0..8).rev().map(|bit| byte >> bit & 1).collect::<Vec<_>>();
-    let bits: Vec<u8> = font.iter().flat_map(bits).collect();
-    let letter = |six: &[u8]| {
-        let value = (0..6).fold(0, |sum, at| sum * 2 + six.get(at).unwrap_or(&0));
-        char::from(letters[usize::from(value)])
-    };
-    bits.chunks(6).map(letter).collect()
+    font
 }
 
 #[test]
@@ -840,9 +812,7 @@ fn a_variable_font_without_a_declared_weight_follows_its_axis() {
              .a {{ font: {weight} 16px Vary; }}"
         );
         let mut styles = Styles::new(&[("a.css", css.as_str())]).unwrap();
-        styles
-            .learn(&[("v.ttf".to_owned(), variable_font())].into())
-            .unwrap();
+        styles.learn(&with_font("v.ttf", &variable_font())).unwrap();
         let tree = node("div", "a", json!([]));
         let made = style(&styles, &tree, &Surroundings::default()).unwrap();
         at(&made, &[])["font-faces"][0].clone()

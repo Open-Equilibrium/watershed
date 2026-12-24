@@ -33,9 +33,10 @@ def package(args):
         (stage / "bin").mkdir(parents=True)
         for file in [ROOT / "LICENSE", META / "LICENSE-t3code", ROOT / "THIRD_PARTY_NOTICES.md"]:
             Path(shutil.copyfile(file, stage / file.name)).chmod(0o644)
-        binary = stage / "bin" / ("meta.exe" if windows else "meta")
-        shutil.copyfile(args.meta, binary)
-        binary.chmod(0o755)
+        for program, source_file in [("meta", args.meta), ("liq", args.liq)]:
+            binary = stage / "bin" / (program + (".exe" if windows else ""))
+            shutil.copyfile(source_file, binary)
+            binary.chmod(0o755)
         (stage / "bundle-info").write_bytes(f"{version}\n{platform}\n".encode())
         shutil.copytree(source, stage / "lib/meta-harness" / args.t3.name, symlinks=True)
         if windows:
@@ -63,7 +64,7 @@ def package(args):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(prog="package-meta-harness", allow_abbrev=False)
-    for option in ("--meta", "--t3", "--output"):
+    for option in ("--meta", "--liq", "--t3", "--output"):
         parser.add_argument(option, type=Path, required=True)
     parser.add_argument("--platform", choices=["darwin-arm64", "linux-x64", "win32-x64"], required=True)
     try:

@@ -22,7 +22,9 @@ mod browser;
 mod calls;
 pub(crate) mod carry;
 pub(crate) mod config;
+mod device_calls;
 pub(crate) mod followed;
+mod freed;
 pub(crate) mod listener;
 mod preview;
 pub(crate) mod sets;
@@ -33,7 +35,8 @@ use crate::api::{
 };
 use crate::backlog::{self, MOST_BYTES};
 use crate::config::{Homes, Person, provider_instances, sign_out_codex};
-use crate::hosts::{self, Access, Links};
+use crate::device_threads::{DeviceThreads, Pairing};
+use crate::hosts::{self, Access, ClientKind, Links};
 use crate::store::{Store, now_ms};
 use crate::thread::{Leaving, Resumed, Watching};
 use crate::thread_list::ThreadLedger;
@@ -107,6 +110,9 @@ struct Shared {
     local_handshakes: Arc<tokio::sync::Semaphore>,
     remote_handshakes: Arc<tokio::sync::Semaphore>,
     detached: std::sync::Mutex<Vec<tokio::task::AbortHandle>>,
+    device_calls: device_calls::DeviceCalls,
+    device_threads: DeviceThreads,
+    liq: PathBuf,
     followed: followed::Followed,
     listed: Mutex<ThreadLedger>,
 }
@@ -143,6 +149,18 @@ impl Service {
         );
         let name = host.environment_name().await?.to_lowercase();
         let links = Links::new(name.clone(), links_t3, links_home);
+        let liq = format!("liq{}", std::env::consts::EXE_SUFFIX);
+        let liq = config.relay.with_file_name(liq);
+        let device_threads = DeviceThreads::new(&config.home, config.relay.clone());
+        let linked = hosts::clients(&store.db())?;
+        let linked = linked.iter().any(|client| client.kind == ClientKind::Host);
+        let noted = device_threads.renew().and_then(|()| match linked {
+            true => device_threads.linked(),
+            false => Ok(()),
+        });
+        if let Err(error) = noted {
+            eprintln!("meta: {error}");
+        }
         let relay = crate::relay::Relay {
             program: config.relay,
             home: config.home.clone(),
@@ -194,6 +212,9 @@ impl Service {
             local_handshakes: Arc::new(tokio::sync::Semaphore::new(HANDSHAKES)),
             remote_handshakes: Arc::new(tokio::sync::Semaphore::new(HANDSHAKES)),
             detached: std::sync::Mutex::default(),
+            device_calls: device_calls::DeviceCalls::default(),
+            device_threads,
+            liq,
             followed: followed::Followed::default(),
             listed: Mutex::default(),
         });
@@ -214,6 +235,7 @@ impl Service {
         carry::resume(&shared);
         carry::detach(&shared, agents::keep_listed(shared.clone()));
         carry::detach(&shared, sets::keep(shared.clone()));
+        carry::detach(&shared, freed::keep_told(shared.clone()));
         let retrying = shared.clone();
         let retry = tokio::spawn(async move {
             tokio::join!(
@@ -337,13 +359,15 @@ async fn serve(
         Some(Admission::Session(caller, owner)) => {
             let session = Arc::new(Session {
                 shared: shared.clone(),
-                client: owner.clone().unwrap_or(client),
+                client: owner.as_ref().map_or(client, |owner| owner.client.clone()),
+                pairing: owner.clone().filter(|_| caller == Caller::Device),
                 caller,
                 projects: Mutex::default(),
                 previews: preview::Previews::default(),
                 viewers: browser::Viewers::default(),
             });
             let _client = shared.followed.join();
+            let owner = owner.map(|owner| owner.client);
             converse(socket, session, owner, ends, revocations).await;
         }
         Some(Admission::Paired(token, access)) => {
@@ -585,6 +609,7 @@ fn watch_items<T: Clone + Serialize + Send + Sync + 'static>(
 struct Session {
     shared: Arc<Shared>,
     client: String,
+    pairing: Option<Pairing>,
     caller: Caller,
     projects: Mutex<HashMap<String, Project>>,
     previews: preview::Previews,
@@ -656,6 +681,11 @@ impl Session {
         Ok(statuses)
     }
 
+    fn device(&self) -> Result<&Pairing, String> {
+        let pairing = self.pairing.as_ref();
+        pairing.ok_or_else(|| "Only a paired device can take the calls of a thread.".to_owned())
+    }
+
     fn setup_client(&self) -> crate::SetupClient {
         crate::SetupClient {
             name: self.client.clone(),
@@ -725,6 +755,11 @@ impl Session {
                 now_ms(),
             )?),
             Call::Hosts(call) => self.hosts_call(call).await,
+            Call::WriteToDeviceLine { connection, data } => {
+                let device = self.pairing.as_ref();
+                let written = self.shared.device_calls.write(device, &connection, &data);
+                to(written.await?)
+            }
         }
     }
 
@@ -774,6 +809,7 @@ impl Session {
         let shared = &self.shared;
         match call {
             HostsCall::T3Pairing { label } => {
+                shared.device_threads.linked()?;
                 let host = matches!(self.caller, Caller::Host(_)).then_some(self.client.as_str());
                 let environment = self.host().environment_id().await?;
                 let url = self.host().peer_url().await?;
@@ -803,6 +839,10 @@ impl Session {
             HostsCall::Adopted { thread, handoff } => {
                 let (_, handle) = self.arrived(&thread).await?;
                 to(adoption::adopted(shared, &handle, &handoff).await?)
+            }
+            HostsCall::FreeDeviceCalls(thread) => {
+                self.arrived(&thread).await?;
+                to(shared.device_threads.free(&thread)?)
             }
             HostsCall::Revoke(name) => {
                 let had_client = shared.links.revoke(&shared.store, &name).await?;
@@ -838,6 +878,11 @@ impl Session {
                 revision: self.shared.store.current()?.revision,
                 reconciled: self.shared.store.reconciled()
                     && self.shared.tools.outcome().landed_everywhere(),
+                liq: self
+                    .shared
+                    .liq
+                    .is_file()
+                    .then(|| self.shared.liq.to_string_lossy().into_owned()),
             }),
             HostCall::Providers => to(host.providers().await?),
             HostCall::EnvironmentName => to(host.environment_name().await?),
@@ -1003,7 +1048,11 @@ impl Session {
             ProjectCall::Threads => to(project.threads().await?),
             ProjectCall::Find => to(()),
             ProjectCall::Start(start) => {
-                let (id, thread) = sets::start(&self.shared, &project, start).await?;
+                let device = match start.device_calls {
+                    true => Some(self.device()?.clone()),
+                    false => None,
+                };
+                let (id, thread) = sets::start(&self.shared, &project, start, device).await?;
                 if let Some(thread) = thread {
                     self.shared.followed.keep(thread, |_| ());
                 }
@@ -1017,12 +1066,14 @@ impl Session {
                 to(project.only_thread_in_worktree(&thread).await?)
             }
             ProjectCall::Delete { thread, worktree } => {
+                self.shared.settle_device_calls(&thread.id).await;
                 let _turn = self.shared.followed.turn(&thread.id).await;
                 project.delete(&thread, worktree).await?;
                 self.shared.followed.forget(&thread.id);
                 to(sets::removed(&self.shared.store, &thread.id)?)
             }
             ProjectCall::DeleteUnused(thread) => {
+                self.shared.settle_device_calls(&thread).await;
                 let _turn = self.shared.followed.turn(&thread).await;
                 let deleted = project.delete_unused(&thread).await?;
                 if deleted {
@@ -1055,6 +1106,7 @@ impl Session {
                 project_id,
                 request,
             } => {
+                freed::may_move(&self.shared, id, &environment_id).await?;
                 let state = thread
                     .handoff_start(&environment_id, project_id.as_deref(), request.as_deref())
                     .await?;
@@ -1103,11 +1155,11 @@ impl Session {
             ThreadCall::Requests => to(thread.requests()),
             ThreadCall::Fork { turn, thread: id } => {
                 let id = thread.fork(turn, id).await?;
-                sets::branched(&self.shared, &thread, id).await
+                sets::branched(&self.shared, &thread, id, self.pairing.clone()).await
             }
             ThreadCall::SideChat(id) => {
                 let id = thread.side_chat(id).await?;
-                sets::branched(&self.shared, &thread, id).await
+                sets::branched(&self.shared, &thread, id, self.pairing.clone()).await
             }
             ThreadCall::SetTools {
                 set,
@@ -1233,6 +1285,29 @@ impl Session {
                 let (items, relayed) = Credited::new(credit);
                 let _relay = Relay::start(preview::pump(socket, admitted, items));
                 answer(out, id, Value::Null, relayed).await;
+            }
+            Stream::DeviceCalls => {
+                let listening = self.shared.device_calls.listen(self.device()?);
+                let items = unfold(listening, |mut listening| async move {
+                    Some((to(listening.next().await?), listening))
+                });
+                answer(out, id, Value::Null, items).await;
+            }
+            Stream::TakeDeviceCall(connection) => {
+                let line = self.shared.device_calls.take(self.device()?, &connection)?;
+                let (items, relayed) = Credited::new(credit);
+                let _relay = Relay::start(line.pass(items));
+                answer(out, id, Value::Null, relayed).await;
+            }
+            Stream::CallDevice(thread) => {
+                if self.caller != Caller::Local {
+                    return Err(REFUSED_CALL.to_owned());
+                }
+                let called = self.shared.call_device(&thread).await?;
+                let (items, relayed) = Credited::new(credit);
+                let first = to(called.as_ref().map(device_calls::Line::connection))?;
+                let _relay = called.ok().map(|line| Relay::start(line.pass(items)));
+                answer(out, id, first, relayed).await;
             }
             Stream::BrowserTabs { root, id: thread } => {
                 let watch = self.thread(&root, &thread).await?.browser_tabs().await?;

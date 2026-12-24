@@ -2,8 +2,8 @@
 
 use liquid_bridge::harness::{AGENT_HOST, Host};
 use liquid_channel::{
-    COMMANDS, MAX_IMPORT_FILES, MAX_RENDER_FILE_BYTES, MAX_RENDER_FILES, MAX_REQUEST_BYTES,
-    MAX_RESPONSE_BYTES, TOPICS, off_path, socket_path_in, topic_reference,
+    COMMANDS, MAX_IMPORT_FILES, MAX_PICTURE_BYTES, MAX_RENDER_FILE_BYTES, MAX_RENDER_FILES,
+    MAX_REQUEST_BYTES, MAX_RESPONSE_BYTES, TOPICS, off_path, socket_path_in, topic_reference,
 };
 use liquid_core::{
     AgentProfileId, Created, FieldKind, Mutation, Place, Repository, SourceKind, Template,
@@ -39,6 +39,7 @@ impl Home {
         cmd.current_dir(&self.0)
             .env("HOME", &self.0)
             .env_remove("T3CODE_THREAD_ID")
+            .env_remove("META_HARNESS_HOME")
             .args(args.split_ascii_whitespace());
         cmd
     }
@@ -287,7 +288,7 @@ fn command_payloads_and_import_boundaries() -> std::io::Result<()> {
         "history": ["--mine --limit 2", {"mine":true,"limit":2}],
         "apps": ["", {}],
         "app new": ["P List", {"page":"P","name":"List"}],
-        "app read": ["A", {"app":"A"}],
+        "app read": ["A", {"app":"A","save":null}],
         "app draft write": ["A x.ts --file trip/a.md", {"app":"A","path":"x.ts","text":"# A"}],
         "app draft rm": ["A x.ts", {"app":"A","path":"x.ts"}],
         "app draft summary": ["A desc", {"app":"A","summary":"desc"}],
@@ -319,6 +320,154 @@ fn command_payloads_and_import_boundaries() -> std::io::Result<()> {
     assert_eq!(error["code"], "too_large");
     assert_eq!(error["limit"], MAX_RESPONSE_BYTES);
     peer.join().unwrap()
+}
+
+fn device_thread() -> Value {
+    json!({"thread": {"device": {"client": "phone", "since_ms": 1}}})
+}
+
+impl Home {
+    fn meta(&self, script: &str, threads: &Value) {
+        self.linked_meta(script, threads, false);
+    }
+
+    fn linked_meta(&self, script: &str, threads: &Value, linked: bool) {
+        let folder = self.0.join(".meta-harness");
+        let meta = folder.join("meta program");
+        fs::create_dir_all(&folder).unwrap();
+        fs::write(&meta, format!("#!/bin/sh\ntouch ran\n{script}\n")).unwrap();
+        fs::set_permissions(&meta, fs::Permissions::from_mode(0o755)).unwrap();
+        let kept = json!({"meta": meta, "linked": linked, "threads": threads});
+        fs::write(folder.join("device-threads.json"), kept.to_string()).unwrap();
+    }
+
+    fn ran(&self) -> bool {
+        fs::remove_file(self.0.join("ran")).is_ok()
+    }
+}
+
+#[test]
+fn a_call_of_a_thread_a_device_started_goes_to_that_device() {
+    let home = Home::new();
+    home.meta(
+        r#"[ "$*" = "device-call thread" ] || exit 1
+echo '{"state":"open"}'
+read -r asked
+printf '{"ok":true,"result":%s}\n' "$asked""#,
+        &device_thread(),
+    );
+    let asked = json!({"thread":"thread","command":"page read","args":{"page":"P"}});
+    assert_eq!(home.call("page read P", "", true), asked);
+
+    fs::write(home.0.join("a.md"), "# A").unwrap();
+    home.meta(
+        r#"echo '{"state":"open"}'
+read -r asked; read -r record; read -r text
+echo '{"wants":[]}'
+read -r end
+[ "$text$end" = '# A{"kind":"end"}{"kind":"end"}' ] && echo '{"ok":true,"result":"imported"}'"#,
+        &device_thread(),
+    );
+    assert_eq!(home.call("page import a.md", "", true), "imported");
+}
+
+#[test]
+fn only_a_thread_that_surely_belongs_here_reaches_the_liquid_of_this_computer() {
+    let home = Home::new();
+    let socket = socket_path_in(&home.0);
+    fs::create_dir_all(socket.parent().unwrap()).unwrap();
+    let local = UnixListener::bind(socket).unwrap();
+    local.set_nonblocking(true).unwrap();
+    let refused = |code: &str| {
+        let refused = home.call("row rm T R", "", false);
+        assert_eq!(refused["code"], code, "{refused}");
+        let heard = local.accept();
+        assert!(heard.is_err(), "{code}: the call reached this computer");
+        home.ran()
+    };
+    let endless = format!(
+        r#"printf '{{"state":"busy"'; head -c {} /dev/zero | tr '\0' ' '; echo '}}'"#,
+        65 * 1024
+    );
+    let other = json!({"other": {"device": {"client": "phone", "since_ms": 1}}});
+    for (script, tied, untied) in [
+        (r#"echo '{"state":"away"}'"#, "not_running", "not_running"),
+        (r#"echo '{"state":"unreachable"}'"#, "not_running", "failed"),
+        (r#"echo '{"state":"refused"}'"#, "no_access", "no_access"),
+        (r#"echo '{"state":"busy"}'"#, "busy", "busy"),
+        (
+            r#"echo '{"state":"failed","error":"No token"}'; exit 1"#,
+            "failed",
+            "failed",
+        ),
+        ("echo open", "failed", "failed"),
+        ("exit 1", "failed", "failed"),
+        (r#"printf '{"state":"not_passed"}'"#, "failed", "failed"),
+        (endless.as_str(), "failed", "failed"),
+        (
+            r#"echo '{"state":"open"}'; read -r asked"#,
+            "unanswered",
+            "unanswered",
+        ),
+        (
+            r#"echo '{"state":"open"}'; read -r asked; printf '{"ok":true}'"#,
+            "unanswered",
+            "unanswered",
+        ),
+        (
+            r#"echo '{"state":"open"}'; read -r asked; printf '{"ok":true,"result":"\303'"#,
+            "unanswered",
+            "unanswered",
+        ),
+    ] {
+        for (threads, code) in [(&device_thread(), tied), (&other, untied)] {
+            home.meta(script, threads);
+            assert!(refused(code), "{script}: meta was asked");
+        }
+    }
+    home.meta(r#"echo '{"state":"not_passed"}'"#, &device_thread());
+    refused("failed");
+    for known in ["refused", "something newer"] {
+        home.meta("exit 1", &json!({"thread": known}));
+        assert!(!refused("no_access"), "{known}: known without meta");
+    }
+    home.linked_meta(r#"echo '{"state":"refused"}'"#, &json!({}), true);
+    assert!(refused("no_access"), "a linked host asks about each thread");
+    let file = home.0.join(".meta-harness/device-threads.json");
+    for damaged in ["", "{}", "{\"meta\":\"/meta\",\"threads\":{"] {
+        fs::write(&file, damaged).unwrap();
+        refused("failed");
+    }
+    fs::remove_file(&file).unwrap();
+    fs::create_dir(&file).unwrap();
+    refused("failed");
+    fs::remove_dir(&file).unwrap();
+
+    local.set_nonblocking(false).unwrap();
+    let peer = std::thread::spawn(move || {
+        for _ in 0..5 {
+            let (mut stream, _) = local.accept().unwrap();
+            read_json(&mut BufReader::new(&stream)).unwrap();
+            writeln!(stream, "{{\"ok\":true,\"result\":\"here\"}}").unwrap();
+        }
+    });
+    let here = |asked: bool| {
+        assert_eq!(home.call("status", "", true), "here");
+        assert_eq!(home.ran(), asked);
+    };
+    here(false);
+    let mut known = other.clone();
+    known["thread"] = json!("here");
+    for (threads, asked) in [
+        (&json!({"else": "here", "arrived": "freed"}), false),
+        (&json!({"thread": "freed", "else": "refused"}), false),
+        (&known, false),
+        (&other, true),
+    ] {
+        home.meta(r#"echo '{"state":"not_passed"}'"#, threads);
+        here(asked);
+    }
+    peer.join().unwrap();
 }
 
 #[test]
@@ -414,6 +563,107 @@ fn granted_mutations_are_attributed_reviewable_and_revocable() {
     assert_eq!(err("page import trip.md")["code"], "no_grant");
     drop(host);
     assert!(!socket.exists());
+}
+
+#[test]
+fn a_picture_of_an_app_goes_in_and_comes_out_as_a_file() {
+    let home = Home::new();
+    let host = Host::open(&home.0, &home.0.join("replica")).unwrap();
+    let ok = |args: &str| home.call(args, "", true);
+    let err = |args: &str| home.call(args, "", false);
+    let area = Mutation::CreateArea {
+        id: None,
+        name: "Private".into(),
+    };
+    host.apply(area).unwrap();
+    host.remember("thread", "scribe");
+    let allow = |role: Template| {
+        host.apply(Mutation::AllowAgentGrant {
+            host: AGENT_HOST.into(),
+            thread: "thread".into(),
+            profile: AgentProfileId::new("scribe"),
+            role: role.id(),
+            area: None,
+            expires: None,
+        })
+        .unwrap()
+    };
+    allow(Template::CanEdit);
+    ok("page new Trip");
+    ok("app new Trip Shop");
+
+    let sizes = [4_u32.to_be_bytes(), 3_u32.to_be_bytes()].concat();
+    let head = [b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR", &sizes[..]].concat();
+    let pixels: Vec<u8> = (0..2_500_000_u32).map(|at| (at % 251) as u8).collect();
+    let picture = [head, pixels].concat();
+    fs::write(home.0.join("mine.png"), &picture).unwrap();
+    ok("app draft write Shop img/hero.png --file mine.png");
+    let draft = &ok("app read Shop")["draft"];
+    let told = &draft["assets"]["img/hero.png"];
+    assert_eq!(told["size"], picture.len());
+    assert_eq!(told["dots"], json!([4, 3]));
+    assert!(draft["files"].get("img/hero.png").is_none());
+
+    fs::write(home.0.join("back.png"), "old").unwrap();
+    let saved = ok("app read Shop --save img/hero.png=back.png");
+    assert_eq!(saved["file"], "back.png");
+    assert_eq!(saved["size"], picture.len());
+    assert!(saved.get("bytes").is_none());
+    assert_eq!(fs::read(home.0.join("back.png")).unwrap(), picture);
+
+    fs::write(home.0.join("text.png"), "no picture").unwrap();
+    let large = fs::File::create(home.0.join("large.png")).unwrap();
+    large.set_len(MAX_PICTURE_BYTES as u64 + 1).unwrap();
+    let write = "app draft write Shop a.png";
+    for (args, code, said) in [
+        (write, "usage", "--file"),
+        (
+            "app draft write Shop a.png --file none.png",
+            "usage",
+            "none.png",
+        ),
+        ("app draft write Shop a.png --file text.png", "app", "a.png"),
+        (
+            "app draft write Shop a.png --file large.png",
+            "limit",
+            "MAX_PICTURE_BYTES",
+        ),
+        (
+            "app draft write None a.png --file mine.png",
+            "not_found",
+            "None",
+        ),
+        ("app read Shop --save img/hero.png", "usage", "--save"),
+        (
+            "app read Shop --save ui.tsx=back.png",
+            "not_found",
+            "picture or font",
+        ),
+        (
+            "app read Shop --save img/hero.png=none/a.png",
+            "usage",
+            "folder",
+        ),
+    ] {
+        let refused = err(args);
+        assert_eq!(refused["code"], code, "{args}: {refused}");
+        let error = refused["error"].as_str().unwrap();
+        assert!(error.contains(said), "{args}: {error}");
+    }
+    assert_eq!(fs::read(home.0.join("back.png")).unwrap(), picture);
+    let held = ok("app read Shop")["draft"]["assets"].clone();
+    assert_eq!(held.as_object().unwrap().len(), 1);
+
+    allow(Template::CanView);
+    let denied = err("app draft write Shop a.png --file mine.png");
+    let text = err("app draft write Shop a.ts --file text.png");
+    assert_eq!(denied, text);
+    assert!(
+        denied["error"].as_str().unwrap().contains("Role"),
+        "{denied}"
+    );
+    ok("app read Shop --save img/hero.png=seen.png");
+    assert_eq!(fs::read(home.0.join("seen.png")).unwrap(), picture);
 }
 
 #[test]

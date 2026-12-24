@@ -3,6 +3,7 @@ use tokio_tungstenite::tungstenite::http::StatusCode;
 
 use super::Shared;
 use crate::api::{self, Call, ConfigCall, HostsCall};
+use crate::device_threads::Pairing;
 use crate::hosts::{self, Access, ClientKind};
 use crate::store::now_ms;
 
@@ -31,6 +32,7 @@ impl Caller {
                         | Call::Thread { .. }
                         | Call::Git { .. }
                         | Call::Agents(_)
+                        | Call::WriteToDeviceLine { .. }
                 ) || matches!(call, Call::Config(call) if !matches!(call, ConfigCall::SetValue { .. } | ConfigCall::SawTools { .. }))
             }
             Self::Host(_) => matches!(
@@ -40,6 +42,7 @@ impl Caller {
                         | HostsCall::Carry { .. }
                         | HostsCall::CarryTools { .. }
                         | HostsCall::Adopted { .. }
+                        | HostsCall::FreeDeviceCalls(_)
                 )
             ),
         }
@@ -58,7 +61,7 @@ impl Caller {
 }
 
 pub(super) enum Admission {
-    Session(Caller, Option<String>),
+    Session(Caller, Option<Pairing>),
     Paired(String, Access),
 }
 
@@ -121,11 +124,11 @@ pub(super) fn admit(
                 None => None,
             };
             match client {
-                Some((ClientKind::Device, _, name)) => {
-                    Ok(Admission::Session(Caller::Device, Some(name)))
+                Some((ClientKind::Device, _, paired)) => {
+                    Ok(Admission::Session(Caller::Device, Some(paired)))
                 }
-                Some((ClientKind::Host, access, name)) => {
-                    Ok(Admission::Session(Caller::Host(access), Some(name)))
+                Some((ClientKind::Host, access, paired)) => {
+                    Ok(Admission::Session(Caller::Host(access), Some(paired)))
                 }
                 None => Err(refuse(
                     StatusCode::UNAUTHORIZED,

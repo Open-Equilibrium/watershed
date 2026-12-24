@@ -25,6 +25,7 @@ mod accounts;
 mod agents;
 mod annotations;
 mod deleted;
+mod device_calls;
 mod files;
 mod git;
 mod handoff;

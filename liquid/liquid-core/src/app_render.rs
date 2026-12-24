@@ -6,9 +6,11 @@ use liquid_channel::Failure;
 use serde_json::{Value, json};
 
 use crate::app_copy::{AppCopy, CopySource, ON_COPY};
-use crate::{AppBlock, AppRuntime};
+use crate::{AppAsset, AppBlock, AppRuntime, Error};
 
 const VIEW: u64 = 1;
+
+pub type ReadAsset = Box<dyn Fn(&AppAsset) -> Result<Vec<u8>, Error> + Send>;
 
 pub struct AppRender {
     source: CopySource,
@@ -35,16 +37,17 @@ impl AppRender {
         self.given = files;
     }
 
-    pub fn open(self) -> Result<OpenRender, Failure> {
+    pub fn open(self, read: ReadAsset) -> Result<OpenRender, Failure> {
         let mut copy = self.source.open()?;
         let (runtime, app) = copy.runtime_and_app()?;
-        let (mut worker, report) = runtime.load(&app.entry, app.files.clone())?;
+        let (mut worker, report) = runtime.load(&app.entry, app.files.source())?;
         copy.reconcile(report.declaration)?;
         let tree = worker.open_view(VIEW, &mut copy);
         let tree = tree.map_err(|error| refused(&error))?;
         Ok(OpenRender {
             copy,
             app,
+            read,
             runtime,
             given: self.given,
             worker,
@@ -57,6 +60,7 @@ impl AppRender {
 pub struct OpenRender {
     copy: AppCopy,
     app: AppBlock,
+    read: ReadAsset,
     runtime: AppRuntime,
     given: Vec<Vec<u8>>,
     worker: AppWorker,
@@ -73,8 +77,6 @@ impl OpenRender {
         for file in std::mem::take(&mut self.given) {
             say("file", &STANDARD.encode(file)).map_err(failed)?;
         }
-        let files = json!({"files": self.app.files}).to_string();
-        say("files", &files).map_err(failed)?;
         let opened = Ok(self.tree.take());
         self.answer(opened, &mut say).map_err(failed)?;
         for line in lines {
@@ -88,11 +90,24 @@ impl OpenRender {
                 say("fonts", &self.fonts(&value)?).map_err(failed)?;
                 continue;
             }
+            if value["op"] == "picture" {
+                let name = value["file"].as_str().unwrap_or_default();
+                say("picture", &self.picture(name)?).map_err(failed)?;
+                continue;
+            }
             let copy = &mut self.copy;
             let answer = self.worker.view_event(VIEW, handler, value, copy);
             self.answer(answer, &mut say).map_err(failed)?;
         }
         Ok(None)
+    }
+
+    fn picture(&self, name: &str) -> Result<String, Failure> {
+        let Some((asset, (width, height))) = self.app.files.picture(name) else {
+            return Ok(Value::Null.to_string());
+        };
+        let bytes = STANDARD.encode((self.read)(asset)?);
+        Ok(json!({"bytes": bytes, "width": width, "height": height}).to_string())
     }
 
     fn fonts(&self, asked: &Value) -> Result<String, Failure> {
@@ -101,8 +116,9 @@ impl OpenRender {
             names.filter_map(Value::as_str).map(str::to_owned).collect()
         };
         let Self { app, runtime, .. } = self;
-        let family = runtime.font_family(app, &names("files"), &names("held"));
-        let family = family.map_err(|error| refused(&error))?;
+        let family = runtime.font_family(app, &names("files"), &names("held"), |font| {
+            (self.read)(font)
+        })?;
         let fonts: Vec<String> = family
             .fonts
             .iter()

@@ -257,7 +257,8 @@ pub(super) async fn call(shared: &Arc<Shared>, call: AgentsCall) -> Result<Value
         AgentsCall::Create(new) => {
             configured(shared, &new.model).await?;
             let project = shared.host.project(Path::new(&new.root)).await?;
-            let (thread, left) = project.place(new.thread.as_deref()).await?;
+            let (_starting, thread, left) =
+                sets::placed(shared, &project, new.thread.as_deref(), None).await?;
             let earlier = sets::earlier(shared, &thread, left.as_ref()).await?;
             let mut agent = agents::create(&shared.store.db(), &shared.home, &new, &thread)?;
             let mut tried = None;
@@ -1056,6 +1057,7 @@ async fn open_agent(
         permissions: agent.permissions,
         message_id: Some(agents::message_id(&agent.id, agent.generation)),
         thread: None,
+        device_calls: false,
         title: Some(agent.title.clone()),
         set: SetChoice::Default,
         changes: Default::default(),

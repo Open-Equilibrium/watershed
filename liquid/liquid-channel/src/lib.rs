@@ -6,6 +6,7 @@ use serde_json::Value;
 
 mod reference;
 
+pub use liquid_app_runtime::{MAX_FONT_BYTES, MAX_PICTURE_BYTES, is_asset, is_font};
 pub use reference::*;
 
 pub const MAX_REQUEST_BYTES: usize = 256 * 1024;
@@ -49,6 +50,7 @@ pub fn liq_link() -> Result<PathBuf, String> {
     Ok(liq_link_in(Path::new(&home)))
 }
 
+#[cfg(unix)]
 pub fn point_liq_link(link: &Path, bundled: &Path) -> Result<(), String> {
     if std::fs::read_link(link).is_ok_and(|target| target == bundled) {
         return Ok(());

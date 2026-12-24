@@ -1,14 +1,17 @@
 use liquid_app_runtime::{
     AUTHORING_GUIDE, BUILD_CACHE_BYTES, CPU_TIME_LIMIT_MS, MAX_ACTIONS_PER_CALL,
-    MAX_APP_FONT_BYTES, MAX_APP_FONTS, MAX_READ_BYTES_PER_CALL, MAX_READ_ROWS_PER_CALL,
-    MAX_VIEW_BYTES, MAX_VIEW_NODES, MAX_WORKER_REQUEST_BYTES, MAX_WORKER_RESPONSE_BYTES,
-    MAX_WRITE_BYTES_PER_CALL, MAX_WRITES_PER_CALL, MEMORY_LIMIT_BYTES, SDK_DECLARATIONS,
-    STACK_LIMIT_BYTES, WALL_CLOCK_LIMIT_MS,
+    MAX_APP_FONT_BYTES, MAX_APP_FONTS, MAX_FONT_BYTES, MAX_IMAGE_PIXELS, MAX_PICTURE_BYTES,
+    MAX_READ_BYTES_PER_CALL, MAX_READ_ROWS_PER_CALL, MAX_VIEW_BYTES, MAX_VIEW_NODES,
+    MAX_WORKER_REQUEST_BYTES, MAX_WORKER_RESPONSE_BYTES, MAX_WRITE_BYTES_PER_CALL,
+    MAX_WRITES_PER_CALL, MEMORY_LIMIT_BYTES, SDK_DECLARATIONS, STACK_LIMIT_BYTES,
+    WALL_CLOCK_LIMIT_MS,
 };
 
 use crate::MAX_REQUEST_BYTES;
 
 pub const MAX_APP_BYTES: usize = 1024 * 1024;
+pub const MAX_APP_ASSET_BYTES: usize = 50 * 1024 * 1024;
+pub const MAX_APP_ASSETS: usize = 500;
 pub const MAX_SUMMARY_BYTES: usize = 200;
 pub const MAX_FIELDS: usize = 500;
 pub const APP_PAGE_ROWS: usize = 100;
@@ -68,7 +71,7 @@ commands! {
     "history" => " [--mine] [--limit n]", [], ["limit"], ["mine"];
     "apps" => "", [], [], [];
     "app new" => " <page> <name>", ["page", "name"], [], [];
-    "app read" => " <app>", ["app"], [], [];
+    "app read" => " <app> [--save <path>=<file>]", ["app"], ["save"], [];
     "app draft write" => " <app> <path> [--file <file>]", ["app", "path"], ["file"], [];
     "app draft rm" => " <app> <path>", ["app", "path"], [], [];
     "app draft summary" => " <app> <one line>", ["app", "summary"], [], [];
@@ -105,12 +108,14 @@ failed: Liquid could not do it; the message says why
 not_running: Liquid is not running; open the Workspace in Liquid
 channel_off: Liquid's channel is off; the message gives the reason
 permission_denied: a sandbox or the file permissions deny liq the channel
+no_access: this thread on another agent host has no access to the Workspace, or it ended; only the person can give it
 busy: the channel serves too many clients at once, or Liquid is still connecting to this computer's agent host; try again
 too_large: a request or an answer is over the channel's limit
 bad_request: the channel could not read the request
 forbidden: only the account that runs Liquid may use the channel
 closed: the Workspace is closed
 stopped: Liquid stopped serving the Workspace
+unanswered: the device that keeps the Workspace gave no answer; a change may have been made or not, so read the current state before you try again
 A change that waits for the person returns {\"proposal\": id}; the person allows or denies it in Liquid. Deletions, permission, grant and automation changes wait when the Role marks them sensitive.\nliq pages lists the Pages you may read, and --search finds them by the words of their titles and text (the start of a word is enough); a hit in the text comes with the text around it. --under keeps to the Pages below one Page. It returns a cursor while more Pages remain: pass it back as --cursor with the same options. A search looks at 10000 matches at most; \"complete\": false says that it stopped there: use rarer words or --under.\nPages and text are Markdown: page read returns a Page as Markdown, page import takes Markdown files or folders. An import that waits for the person takes at most 1048576 bytes of text: split a larger one.\nliq templates lists the templates you may use: area is null for one that ships with Liquid, tables are new for each Page and shares are Tables that every Page shows. page new --template makes a Page from one, with its Tables and Automations. One with automations comes as a proposal; they arrive switched off, and only a person chooses their agent host, project and access and switches them on.\nA Code document (a skill's file or an MCP server's config) is read with code read; code set takes its full new text on stdin. An agent's change to one waits in Liquid: a review change the person keeps or reverts, or a proposal the person allows or denies.\nliq sources lists the GitHub repository Sources only: id, name, repository (owner/name) and View tabs with id, list, name, link, url (the tab on GitHub) and partly (true when a filter has no GitHub qualifier). It never lists rows; read them on GitHub, for example with gh.\n";
 
 const TABLES: &str = "\
@@ -131,7 +136,7 @@ chart read <page> <chart> returns what a Chart shows, as points with a label and
 const WORKFLOW: &str = "\
 Build an App as a draft; a person reviews and applies it in Liquid. Agents never apply a draft.
 1. Make the App on a Page: liq app new <page> <name>. It starts as a small working App; replace its files.
-2. Write each file: liq app draft write <app> <path> --file <file>. Without --file, liq reads the text from stdin.
+2. Write each file: liq app draft write <app> <path> --file <file>. Without --file, liq reads the text from stdin. A picture (.png, .jpg, .gif, .webp) or font (.woff2, .woff, .ttf, .otf) always needs --file; liq app read <app> --save <path>=<file> saves one to your folder.
 3. An existing Table is reached through a connection the App declares (connection() in app.ts): liq app draft connect <app> <alias> <table> binds it in the draft; liq app draft disconnect <app> <alias> removes it. You must be able to read the Table. The check and the apply use the draft's bindings.
 4. liq app check <app>: builds the draft, runs it on a copy of the data and lists the UI with #ids. Never use liq app run while checking: it changes real data.
 5. Fix every error it reports, then press through the UI: liq app press <app> \"#<id>\" [--value v].
@@ -215,7 +220,12 @@ pub fn app_limits_table() -> String {
         };
     }
     limits! {
-        MAX_APP_BYTES => "bytes of all files of one App",
+        MAX_APP_BYTES => "bytes of all text files of one App, SVG included",
+        MAX_APP_ASSETS => "pictures and fonts of one App",
+        MAX_APP_ASSET_BYTES => "bytes of all pictures and fonts of one App",
+        MAX_PICTURE_BYTES => "bytes of one picture",
+        MAX_IMAGE_PIXELS => "pixels of one picture",
+        MAX_FONT_BYTES => "bytes of one font",
         MAX_FIELDS => "fields of one App Table",
         MAX_SUMMARY_BYTES => "bytes of a draft summary",
         APP_PAGE_ROWS => "rows a list() returns when it sets no limit",
