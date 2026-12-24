@@ -9,7 +9,7 @@ use liquid_core::{
     LineStyle::{self, *},
     MAX_DEPTH, MAX_FORMULA, MAX_NESTING,
     Mutation::{self, *},
-    PageId, Shown, Used,
+    PageId, SectionEdit, Shown, Used,
 };
 
 fn budget() -> (Workspace, PageId, PageId, BlockId, FieldId) {
@@ -405,6 +405,100 @@ fn charts_group_table_values_and_plot_plain_lines_and_track_formula_readers() {
     let mut expected = vec![Used::Table(table), Used::Block(other, reader.block)];
     expected.sort();
     assert_eq!(read(&mut w).used_by, expected);
+}
+
+#[test]
+fn a_chart_on_a_deleted_page_reads_as_a_deleted_table_does_until_it_returns() {
+    let (mut w, page, other, table, amount) = budget();
+    let source = ChartSource::Table(table.clone());
+    let sum = ChartValue::Sum(amount.clone());
+    let own = chart(&mut w, &page, source.clone(), sum.clone());
+    let tasks = common::table(&mut w, &other, "Tasks").0;
+    let task = row(&mut w, &tasks);
+    let of_task = w.row_page(&tasks, &task).unwrap();
+    let on_task = chart(&mut w, &of_task, source, sum);
+    let old = common::table(&mut w, &other, "Old").0;
+    let cost = field(&mut w, &old, "Cost", FieldKind::Number);
+    let paid = row(&mut w, &old);
+    set_cell(&mut w, &old, &paid, &cost, Cell::Number(1284.5));
+    let totals = common::table(&mut w, &other, "Totals").0;
+    row(&mut w, &totals);
+    let reads = [
+        format!("SUM({{{page}.{own}}})"),
+        format!("SUM({{{of_task}.{on_task}}})"),
+        format!("SUM({{{old}.{cost}}})"),
+    ];
+    for (name, formula) in ["Page", "Row", "Table"].iter().zip(&reads) {
+        let id = field(&mut w, &totals, name, FieldKind::Formula);
+        let set = SetFieldFormula {
+            block: totals.clone(),
+            field: id,
+            formula: formula.clone(),
+        };
+        apply(&mut w, set).unwrap();
+    }
+    let value = |w: &mut Workspace, on: &PageId, formula: &str| {
+        let text = section(w, on, None, "").0;
+        let value = SectionEdit::Value {
+            at: 1,
+            formula: formula.into(),
+        };
+        let edit = EditSection {
+            page: on.clone(),
+            block: text.clone(),
+            edits: vec![value],
+        };
+        apply(w, edit).unwrap();
+        text
+    };
+    let beside = value(&mut w, &page, &reads[0]);
+    let stored = reads.each_ref().map(|read| value(&mut w, &other, read));
+    let expect = |w: &mut Workspace, shown: [&str; 3]| {
+        let computed = w.rows(&totals, &all()).unwrap().rows[0].computed.clone();
+        let computed: Vec<String> = computed
+            .iter()
+            .map(|(_, value)| value.to_string())
+            .collect();
+        assert_eq!(computed, shown);
+        let texts = stored
+            .each_ref()
+            .map(|text| paragraphs(w, &other, text).unwrap());
+        assert_eq!(texts, shown.map(|text| [text.to_string()]));
+    };
+    let drawn = [(&page, &own), (&of_task, &on_task)]
+        .map(|(page, chart)| Changed::Block(page.clone(), chart.clone()));
+    let sum = "1284.5";
+    expect(&mut w, [sum; 3]);
+    let steps = [
+        (
+            RemoveRow {
+                block: tasks.clone(),
+                row: task.clone(),
+            },
+            Some(&drawn[1]),
+            [sum, "#REF!", sum],
+        ),
+        (
+            DeleteTable { block: old.clone() },
+            None,
+            [sum, sum, "#REF!"],
+        ),
+        (
+            DeletePage { page: page.clone() },
+            Some(&drawn[0]),
+            ["#REF!", sum, sum],
+        ),
+    ];
+    for (mutation, told, shown) in steps {
+        let gone = apply(&mut w, mutation).unwrap();
+        assert!(told.is_none_or(|told| gone.changed.contains(told)));
+        expect(&mut w, shown);
+        let back = w.undo(&owner()).unwrap().unwrap();
+        assert!(told.is_none_or(|told| back.changed.contains(told)));
+        expect(&mut w, [sum; 3]);
+    }
+    apply(&mut w, DeletePage { page: page.clone() }).unwrap();
+    assert_eq!(paragraphs(&mut w, &page, &beside).unwrap(), [sum]);
 }
 
 #[test]

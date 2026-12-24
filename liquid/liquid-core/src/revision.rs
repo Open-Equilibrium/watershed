@@ -1392,12 +1392,27 @@ impl<S: Store> Workspace<S> {
         }
         for page in before.without(&after) {
             index.extend(self.uncommented(page)?);
+            changed.extend(self.drawn(page)?);
         }
         for page in after.without(&before) {
             index.extend(self.comment_writes(page, None)?);
+            changed.extend(self.drawn(page)?);
         }
         changed.dedup();
         Ok((changed, index))
+    }
+
+    pub(crate) fn drawn(&mut self, page: &PageId) -> Result<Vec<Changed>, Error> {
+        let views = match self.views(page, 0, usize::MAX) {
+            Err(Error::NotFound) => Vec::new(),
+            views => views?,
+        };
+        let charts = views
+            .into_iter()
+            .filter(|view| view.kind == BlockKind::Chart);
+        Ok(charts
+            .map(|view| Changed::Block(page.clone(), view.block))
+            .collect())
     }
 
     fn rows_reindexed(
