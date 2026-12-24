@@ -2,13 +2,60 @@ use super::condition::Condition;
 use super::container::{Query, same, style};
 use super::media::{self, Screen};
 use super::open::Open;
-use super::sheet::supports;
+use super::sheet::{Declaration, supports};
 use super::tokens::{Scanner, Token, cost, print, split, trimmed};
 use crate::{MAX_CSS_EXPANSION, MAX_CSS_NESTING, MAX_CSS_VARIABLE_TOKENS};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
 pub type Variables = BTreeMap<Rc<str>, Rc<Vec<Token>>>;
+
+pub fn keep(variables: &mut Variables, name: &str, value: Option<Rc<Vec<Token>>>) {
+    match value {
+        Some(value) => variables.insert(name.into(), value),
+        None => variables.remove(name),
+    };
+}
+
+pub fn registered_first<'n>(
+    set: &BTreeMap<&'n str, &Rc<Declaration>>,
+    is_known: impl Fn(&str) -> bool,
+) -> Vec<&'n str> {
+    let (mut seen, mut order) = (BTreeSet::new(), Vec::new());
+    for name in set.keys().filter(|name| is_known(name)) {
+        visit(set, name, 0, &mut seen, &mut order);
+    }
+    order.retain(|name| is_known(name));
+    let others = set.keys().filter(|name| !is_known(name));
+    order.extend(others);
+    order
+}
+
+fn visit<'n>(
+    set: &BTreeMap<&'n str, &Rc<Declaration>>,
+    name: &str,
+    depth: usize,
+    seen: &mut BTreeSet<&'n str>,
+    order: &mut Vec<&'n str>,
+) {
+    let Some((name, held)) = set.get_key_value(name) else {
+        return;
+    };
+    if depth > MAX_CSS_NESTING || !seen.insert(name) {
+        return;
+    }
+    let mut left: Vec<&Token> = held.value.iter().collect();
+    while let Some(token) = left.pop() {
+        if let Token::Function(kind, args) = token
+            && kind == "var"
+            && let Some(Token::Ident(name)) = trimmed(args).first()
+        {
+            visit(set, name, depth + 1, seen, order);
+        }
+        left.extend(token.inner());
+    }
+    order.push(name);
+}
 
 const PERSONAL: [&str; 3] = ["attr", "sibling-index", "sibling-count"];
 const AROUND: [&str; 14] = [
