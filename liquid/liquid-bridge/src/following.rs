@@ -80,7 +80,7 @@ impl LiquidWorkspace {
     }
 
     #[cfg(test)]
-    pub(crate) fn crash_app_view_worker(&self, view: i64) {
+    pub(crate) fn crash_app_view_worker(&self, view: i64, after_actions: usize) {
         let Ok(inner) = self.state() else {
             return;
         };
@@ -89,7 +89,7 @@ impl LiquidWorkspace {
             .get(&view)
             .and_then(|block| inner.views.get(block))
         {
-            let _ = driver.sender.send(ViewMsg::Crash);
+            let _ = driver.sender.send(ViewMsg::Crash { after_actions });
         }
     }
 

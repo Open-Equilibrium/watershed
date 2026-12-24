@@ -282,6 +282,24 @@ fn a_view_that_starts_too_many_actions_at_once_keeps_its_first_64_and_stays_open
 }
 
 #[test]
+fn a_view_whose_worker_stops_opens_again_and_still_says_why_and_what_was_done() {
+    let (_folder, workspace, page, app) = app_with_ui("app-view-stopped", EAGER_UI);
+    let seen = watch(&workspace, 5, &page, &app, None);
+    let tree = wait_for(&workspace, 5, &seen, |tree| shows_text(tree, "0 rows"));
+    workspace.crash_app_view_worker(5, 3);
+    workspace
+        .send_app_event(5, handler(&tree, "button", "onClick"), "null".into())
+        .unwrap();
+    let tree = wait_for(&workspace, 5, &seen, |tree| shows_text(tree, "3 rows"));
+    let told = tree["css"]["asks"].to_string();
+    assert!(
+        told.contains("the App worker stopped; actions done before: 3"),
+        "{told}"
+    );
+    workspace.close_app_view(5);
+}
+
+#[test]
 fn a_view_that_adds_many_rows_in_one_action_adds_them_all_and_one_undo_takes_them_back() {
     let at_once = EAGER_UI.replace("\"addTask\"", "\"addTasks\"").replace(
         "for (let i = 0; i < 65; i++) await addTask({ title: \"More\" });",
@@ -305,7 +323,7 @@ fn a_view_and_its_app_calls_recover_with_current_data_after_the_app_worker_stops
     let (_folder, workspace, page, app) = todo_fixture("app-view-restart");
     let seen = watch(&workspace, 9, &page, &app, None);
     wait_for(&workspace, 9, &seen, |tree| !shows_text(tree, "Loading"));
-    workspace.crash_app_view_worker(9);
+    workspace.crash_app_view_worker(9, 0);
     workspace
         .run_app_action(
             page,
