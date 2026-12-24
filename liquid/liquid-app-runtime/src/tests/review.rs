@@ -189,3 +189,47 @@ export default () => <main title={kind}>{theme.word}</main>;";
         seen[0]
     );
 }
+
+#[test]
+fn a_stylesheet_brings_the_stylesheets_it_imports_before_its_own_rules() {
+    let view = "import \"./looks/a.css\"; import \"./b.css\"; export default () => <main />;";
+    let seen = |a: &str, b: &str, base: &str| {
+        let files = [
+            ("app.ts", BARE),
+            ("ui.tsx", view),
+            ("looks/a.css", a),
+            ("b.css", b),
+            ("base.css", base),
+            ("odd.css.ts", ""),
+        ];
+        let open = json!({"op": "open_view", "view": 1});
+        exchange_values(&[load("app.ts", &files), open])
+    };
+    let look = |a: &str, b: &str, base: &str| {
+        let seen = seen(a, b, base);
+        let made = &seen[1]["value"];
+        let main = made["children"][0]["s"].as_u64().unwrap_or_default() as usize;
+        let look = &made["css"]["styles"][main];
+        assert!(look.is_object(), "{seen:?}");
+        [&look["color"], &look["top"], &look["left"]].map(ToString::to_string)
+    };
+    let base = "main { color: red; top: 1px; left: 1px }";
+    let a = "@charset \"utf-8\"; /* x */ @import \"../base.css\"; main { color: blue; top: 2px }";
+    assert_eq!(look(a, "", base), ["\"#0000ffff\"", "2.0", "1.0"]);
+    let b = "@import url(base.css); main { left: 3px }";
+    assert_eq!(look(a, b, base), ["\"#ff0000ff\"", "1.0", "3.0"]);
+    let round = "@import './b.css'; main { color: lime }";
+    assert_eq!(look(a, b, round)[2], "3.0");
+    let late = "main { left: 3px } @import \"./base.css\";";
+    assert_eq!(look(a, late, base), ["\"#0000ffff\"", "2.0", "3.0"]);
+    for (b, part) in [
+        (
+            "\n@import \"./none.css\";",
+            "b.css:2:1: './none.css' is not an App file",
+        ),
+        ("@import \"./odd.css\";", "'./odd.css' is not an App file"),
+    ] {
+        let told = seen(a, b, base)[0].to_string();
+        assert!(told.contains(part), "{told}");
+    }
+}

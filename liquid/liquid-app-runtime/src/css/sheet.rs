@@ -1,5 +1,6 @@
 use super::condition::Condition;
 use super::container::Container;
+use super::imports::imports;
 use super::layers::Layers;
 use super::media::{self, Media};
 use super::open::{Defined, Terms};
@@ -82,6 +83,7 @@ struct Scope {
 pub(super) struct Parser<'s> {
     pub(super) scanner: Scanner<'s>,
     path: &'s str,
+    imported: usize,
     places: Places<'s>,
     pub(super) folder: String,
     pub(super) sheet: Sheet,
@@ -93,9 +95,12 @@ pub fn parse(path: &str, source: &str, ids: &mut Ids) -> Result<Sheet, AppError>
         .rsplit_once('/')
         .map_or("", |(folder, _)| folder)
         .to_owned();
+    let imported = imports(source)
+        .map_err(|Failure { offset, message }| error_at(path, source, offset, &message))?;
     let mut parser = Parser {
         scanner: Scanner::new(source),
         path,
+        imported: imported.end,
         places: Places::new(path, source),
         folder,
         sheet: Sheet::default(),
@@ -110,10 +115,6 @@ pub fn parse(path: &str, source: &str, ids: &mut Ids) -> Result<Sheet, AppError>
 pub const AGENT_PATH: &str = "liquid.css";
 
 const AT_RULES: &[(&str, &str)] = &[
-    (
-        "import",
-        "import the file from ui.tsx instead: import \"./other.css\"",
-    ),
     ("scope", "nest the rules in the selector of the scope"),
     ("starting-style", "use @keyframes for the first appearance"),
     ("namespace", "leave it out"),
@@ -424,6 +425,12 @@ impl Parser<'_> {
                 layer.or_else(|message| failure(start, message))?;
             }
             return Ok(());
+        }
+        if name == "import" && self.path.ends_with(".css") {
+            if start >= self.imported {
+                self.skip(start, "@import stands after a rule");
+            }
+            return self.skipped(start);
         }
         if scope.dead || PAGED.contains(&name.as_str()) || is_foreign(&Token::Ident(name.clone())) {
             return self.skipped(start);

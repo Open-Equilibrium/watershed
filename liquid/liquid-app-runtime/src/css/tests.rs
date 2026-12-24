@@ -125,7 +125,9 @@ fn anything_unsupported_names_its_line_the_value_and_an_alternative() {
     for case in [
         "a.css:2:3|offset-path|@keyframes|.a {\n  offset-path: circle(9px);\n}",
         "a.css:1:6|math|inline-table|.a { display: math; }",
-        "a.css:1:1|@import|import|@import \"b.css\";",
+        "a.css:1:1|@import|@media|@import \"b.css\" print;",
+        "a.css:2:1|@import|before|@layer a;\n@import \"b.css\";",
+        "a.css:1:1|stylesheet of the App|internet|@import url(https://example.com/a.css);",
         "a.css:1:1|@scope|@scope|@scope (.a) { p { top: 0 } }",
         "a.css:1:6|internet|App's own files|.a { background: url(https://example.com/x.png); }",
         "a.css:1:6|internet|App's own files|.a { background-image: url(data:image/png;base64,AAAA); }",
