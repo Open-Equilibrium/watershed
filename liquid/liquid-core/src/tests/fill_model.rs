@@ -1787,10 +1787,6 @@ impl Shop {
         let table = self.table.clone();
         let mut theirs = HashMap::new();
         let written = self.written[then..].iter();
-        let kinds = written.clone().filter(|(id, ..)| self.kinds.contains(id));
-        let with_kinds: HashSet<Spot> = kinds
-            .flat_map(|(.., diff)| diff.iter().map(|(spot, ..)| spot.clone()))
-            .collect();
         let at_once: Vec<Spot> = written
             .filter(|(id, ..)| !self.gone.contains_key(id) && !self.kinds.contains(id))
             .flat_map(|(.., diff)| diff.iter().map(|(spot, ..)| spot.clone()))
@@ -1865,7 +1861,8 @@ impl Shop {
             } else {
                 assert_eq!(shown, value);
                 self.hot = Some(spot.0.clone());
-                let held = match with_kinds.contains(&spot) {
+                let hidden = (spot.0.clone(), spot.1.clone());
+                let held = match self.veiled.contains(&hidden) {
                     true => read[&spot].clone(),
                     false => Held::by(now, By::Person),
                 };
