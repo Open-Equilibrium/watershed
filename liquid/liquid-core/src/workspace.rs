@@ -574,8 +574,18 @@ impl<S: Store> Workspace<S> {
             }
         }
         let found = self.area_of_row_page(page);
-        if found == Err(Error::NotFound) && unread.is_some() {
-            self.area_with(page)?;
+        if found == Err(Error::NotFound)
+            && unread.is_some()
+            && let Some(area) = self.area_with(page)?
+            && self.area_lives(&area)?
+            && model::live(
+                self.doc(&Document::Area(area.clone()))?,
+                PAGES,
+                page.as_str(),
+            )
+            .is_some()
+        {
+            return Ok(area);
         }
         found
     }
