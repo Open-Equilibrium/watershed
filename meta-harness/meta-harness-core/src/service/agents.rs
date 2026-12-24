@@ -29,7 +29,7 @@ pub(super) struct Watchers {
     listed: std::sync::Mutex<HashMap<String, Vec<Value>>>,
     unreachable: std::sync::Mutex<HashSet<String>>,
     pub(super) retrying: std::sync::Mutex<HashSet<String>>,
-    pub(super) carrying: std::sync::Mutex<HashMap<String, bool>>,
+    pub(super) carrying: tokio::sync::watch::Sender<HashMap<String, bool>>,
     pub(super) serial: Arc<tokio::sync::Mutex<()>>,
 }
 

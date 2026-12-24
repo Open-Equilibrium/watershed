@@ -1,6 +1,6 @@
 use super::handoff::{
-    LARGE, answer_lost, depart, depart_by_t3, departed, departing_bot, finished, hiring_thread,
-    moved_once, point_at, store, unfinished, without_sets,
+    LARGE, answer_lost, depart, depart_by_t3, departed, departing_bot, destination_at, finished,
+    hiring_thread, moved_once, point_at, store, tried, unfinished, without_sets,
 };
 use super::*;
 use meta_harness_core::UnfinishedMove;
@@ -212,6 +212,24 @@ async fn a_move_that_waits_for_the_other_host_is_told_until_it_arrives() {
     point_at(dir.path(), &address);
     moved_once(a, &link.b.1, &id).await;
     finished(a).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn try_again_ends_the_pause_of_a_move_that_waits() {
+    let dir = tempdir::Dir::new();
+    let (link, thread) = departing_bot(dir.path()).await;
+    let a = &link.a.1;
+    let mut tries = destination_at(dir.path(), true).await;
+    depart_by_t3(dir.path(), &link, &thread).await;
+    tried(&mut tries).await;
+    trying(a, thread.id()).await;
+    let mut within = async |time| tokio::time::timeout(time, tries.recv()).await.is_ok();
+    while within(Duration::from_millis(4500)).await {}
+    a.finish_move(thread.id()).await.unwrap();
+    assert!(
+        within(Duration::from_secs(2)).await,
+        "the pause is 8 s or more by now"
+    );
 }
 
 #[tokio::test(flavor = "multi_thread")]

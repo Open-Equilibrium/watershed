@@ -1128,7 +1128,10 @@ async fn a_routine_added_after_a_lost_answer_and_a_failed_try_stays_on_the_sourc
     assert_eq!(kept, ["Added"]);
 }
 
-async fn destination_at(dir: &Path, answer: bool) -> tokio::sync::mpsc::UnboundedReceiver<()> {
+pub(super) async fn destination_at(
+    dir: &Path,
+    answer: bool,
+) -> tokio::sync::mpsc::UnboundedReceiver<()> {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     store(dir, "a")
         .execute(
@@ -1151,7 +1154,7 @@ async fn destination_at(dir: &Path, answer: bool) -> tokio::sync::mpsc::Unbounde
     tries
 }
 
-async fn tried(tries: &mut tokio::sync::mpsc::UnboundedReceiver<()>) {
+pub(super) async fn tried(tries: &mut tokio::sync::mpsc::UnboundedReceiver<()>) {
     tokio::time::timeout(Duration::from_secs(60), tries.recv())
         .await
         .expect("the restart tries the carry again");

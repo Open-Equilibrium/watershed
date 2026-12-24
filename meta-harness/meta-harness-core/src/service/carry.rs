@@ -7,6 +7,7 @@ use std::time::Duration;
 
 use tokio::sync::watch;
 
+use super::agents::Watchers;
 use super::{Shared, agents, freed, sets};
 use crate::CarriedTools;
 use crate::agents::{AgentCarry, Mark, Sent};
@@ -29,7 +30,7 @@ pub(super) fn once_departed(
     started: bool,
     tries: Tries,
 ) {
-    if begins(&shared, &handoff, false) {
+    if begins(&shared.agents, &handoff, false) {
         follow(shared, thread, handoff, started, tries);
     }
 }
@@ -37,31 +38,48 @@ pub(super) fn once_departed(
 pub(super) async fn onward(shared: &Arc<Shared>, thread: Thread) -> Result<(), String> {
     let mut departed = freed::departed_in(&*shared.host.client.shell().await?);
     if let Some(handoff) = departed.remove(thread.id())
-        && begins(shared, &handoff, true)
+        && begins(&shared.agents, &handoff, true)
     {
         follow(shared.clone(), thread, handoff, true, Tries::UntilArrived);
     }
     Ok(())
 }
 
-fn begins(shared: &Shared, handoff: &Handoff, arrived: bool) -> bool {
-    let mut carrying = crate::util::lock(&shared.agents.carrying);
-    if let Some(again) = carrying.get_mut(handoff.handoff_id()) {
-        *again |= arrived;
-        return false;
-    }
-    carrying.insert(handoff.handoff_id().to_owned(), false);
-    true
+fn begins(agents: &Watchers, handoff: &Handoff, again: bool) -> bool {
+    let mut begins = false;
+    agents.carrying.send_if_modified(|carrying| {
+        if let Some(asked) = carrying.get_mut(handoff.handoff_id()) {
+            *asked |= again;
+            return again;
+        }
+        carrying.insert(handoff.handoff_id().to_owned(), false);
+        begins = true;
+        false
+    });
+    begins
 }
 
-fn ends(shared: &Shared, handoff: &Handoff) -> bool {
-    let mut carrying = crate::util::lock(&shared.agents.carrying);
-    let again = carrying.get_mut(handoff.handoff_id());
-    let again = again.is_some_and(std::mem::take);
-    if !again {
-        carrying.remove(handoff.handoff_id());
-    }
+fn ends(agents: &Watchers, handoff: &Handoff) -> bool {
+    let mut again = false;
+    agents.carrying.send_if_modified(|carrying| {
+        let asked = carrying.get_mut(handoff.handoff_id());
+        again = asked.is_some_and(std::mem::take);
+        if !again {
+            carrying.remove(handoff.handoff_id());
+        }
+        false
+    });
     !again
+}
+
+async fn asked_again(agents: &Watchers, handoff: &Handoff) {
+    let mut carrying = agents.carrying.subscribe();
+    let asked = carrying.wait_for(|carrying| carrying.get(handoff.handoff_id()) == Some(&true));
+    let _ = asked.await.map(drop);
+    agents.carrying.send_if_modified(|carrying| {
+        carrying.insert(handoff.handoff_id().to_owned(), false);
+        false
+    });
 }
 
 fn follow(shared: Arc<Shared>, thread: Thread, handoff: Handoff, started: bool, tries: Tries) {
@@ -77,7 +95,7 @@ fn follow(shared: Arc<Shared>, thread: Thread, handoff: Handoff, started: bool, 
                     thread.id()
                 );
             }
-            if ends(&shared, &handoff) {
+            if ends(&shared.agents, &handoff) {
                 break;
             }
         }
@@ -117,7 +135,7 @@ async fn rearm_pass(shared: &Arc<Shared>, armed: &Mutex<HashSet<String>>) -> Res
         if crate::util::lock(armed).contains(&agent.id) {
             continue;
         }
-        match rearm_thread(shared, &agent.root, &agent.thread).await {
+        match rearm_thread(shared, &agent.root, &agent.thread, false).await {
             Ok(()) => {
                 crate::util::lock(armed).insert(agent.id.clone());
             }
@@ -131,7 +149,7 @@ async fn rearm_pass(shared: &Arc<Shared>, armed: &Mutex<HashSet<String>>) -> Res
         if skipped || crate::util::lock(armed).contains(&thread) {
             continue;
         }
-        match rearm_thread(shared, &root, &thread).await {
+        match rearm_thread(shared, &root, &thread, false).await {
             Ok(()) => {
                 crate::util::lock(armed).insert(thread);
             }
@@ -169,7 +187,12 @@ async fn departing(
     Ok(handoff.map(|handoff| (thread, handoff)))
 }
 
-async fn rearm_thread(shared: &Arc<Shared>, root: &str, thread: &str) -> Result<(), String> {
+async fn rearm_thread(
+    shared: &Arc<Shared>,
+    root: &str,
+    thread: &str,
+    again: bool,
+) -> Result<(), String> {
     if let Some((thread, handoff)) = departing(shared, root, thread).await? {
         let failed = unfinished_moves::failed_move(&shared.store.db(), thread.id())?;
         let tries = if failed.as_deref() == Some(handoff.handoff_id()) {
@@ -177,7 +200,9 @@ async fn rearm_thread(shared: &Arc<Shared>, root: &str, thread: &str) -> Result<
         } else {
             Tries::UntilArrived
         };
-        once_departed(shared.clone(), thread, handoff, true, tries);
+        if begins(&shared.agents, &handoff, again) {
+            follow(shared.clone(), thread, handoff, true, tries);
+        }
     }
     Ok(())
 }
@@ -210,7 +235,7 @@ async fn carry_new(shared: &Arc<Shared>, departed: freed::Departed) -> Result<()
     let going = new.into_iter();
     let going = going.filter_map(|thread| Some((roots.get(&thread)?.clone(), thread)));
     each(going.collect(), |root, thread| async move {
-        rearm_thread(shared, &root, &thread).await
+        rearm_thread(shared, &root, &thread, false).await
     })
     .await
 }
@@ -233,7 +258,7 @@ pub(super) async fn finish(shared: &Arc<Shared>, thread: &str) -> Result<(), Str
     let roots = shared.host.leaving().await?;
     let root = roots.get(thread);
     let root = root.ok_or("This thread is not on another agent host any more.")?;
-    rearm_thread(shared, root, thread).await
+    rearm_thread(shared, root, thread, true).await
 }
 
 pub(super) async fn unfinished(shared: &Shared) -> Result<Vec<UnfinishedMove>, String> {
@@ -441,6 +466,7 @@ async fn carry(
         }
         tokio::select! {
             () = tokio::time::sleep(wait) => {}
+            () = asked_again(&shared.agents, handoff) => {}
             _ = stopping.wait_for(|stop| *stop) => return Ok(()),
         }
         if superseded(thread.snapshot().handoff.as_ref(), handoff) {
@@ -664,6 +690,8 @@ async fn moved_away(
 
 #[cfg(test)]
 mod tests {
+    use futures_util::FutureExt;
+
     use super::*;
 
     #[tokio::test]
@@ -684,6 +712,22 @@ mod tests {
             "environmentId": "env-b", "label": "B", "threadId": "thread:import:1",
             "lastError": "refused"}))
         .unwrap()
+    }
+
+    #[tokio::test]
+    async fn a_carry_is_asked_once_more_by_each_request_while_it_runs() {
+        let (agents, mine) = (Watchers::default(), handoff("departed", "mine"));
+        assert!(begins(&agents, &mine, true));
+        let mut asked = std::pin::pin!(asked_again(&agents, &mine));
+        assert!(asked.as_mut().now_or_never().is_none());
+        assert!(!begins(&agents, &mine, false));
+        assert!(asked.as_mut().now_or_never().is_none());
+        assert!(!begins(&agents, &mine, true));
+        asked.await;
+        assert!(!begins(&agents, &mine, true));
+        assert!(!ends(&agents, &mine), "asked since its last try");
+        assert!(ends(&agents, &mine));
+        assert!(begins(&agents, &mine, false));
     }
 
     #[test]

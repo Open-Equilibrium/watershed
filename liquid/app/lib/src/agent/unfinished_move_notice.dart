@@ -27,12 +27,17 @@ class const UnfinishedMoveNotice({
       ),
       null => null,
     };
+    final again = GhostButton(
+      label: 'Try again',
+      focusable: true,
+      onPressed: () => unawaited(state.finishMove(unfinished)),
+    );
     if (move.trying) {
       return NoticeBox(
         icon: LucideIcons.monitor,
         title: 'Moving ${move.agent ?? 'the capability set'} to $host…',
         description: move.reason,
-        actions: [?open],
+        actions: [?open, again],
       );
     }
     final from = state.hostLabel?.call(address) ?? state.hostNameOf(address);
@@ -56,14 +61,7 @@ class const UnfinishedMoveNotice({
       },
       description: move.reason,
       below: NoticeBox.detail(context, '$thread without $missing.'),
-      actions: [
-        ?open,
-        GhostButton(
-          label: 'Try again',
-          focusable: true,
-          onPressed: () => unawaited(state.finishMove(unfinished)),
-        ),
-      ],
+      actions: [?open, again],
     );
   }
 }

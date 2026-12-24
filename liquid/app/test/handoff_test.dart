@@ -186,7 +186,10 @@ void main() {
     expect(chat.host.calls, contains('finish move thread-1'));
     expect(find.text('Moving News bot to Studio…'), findsOneWidget);
     expect(find.text('Studio did not answer.'), findsOneWidget);
-    expect(find.text('Try again'), findsNothing);
+    chat.host.calls.clear();
+    await tester.tap(find.text('Try again'));
+    await tester.pumpAndSettle();
+    expect(chat.host.calls, contains('finish move thread-1'));
 
     chat.host
       ..unfinishedMoveList = []
