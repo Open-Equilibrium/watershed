@@ -70,7 +70,7 @@ fn a_call_ends_typing_first_and_the_typed_section_reads_beside_it() {
     let (table, other) = (space.table("Costs"), space.table("Bills"));
     let row = space.row(&table);
     let shared = Arc::downgrade(&space.inner);
-    let calls: [(&str, &dyn Fn()); 20] = [
+    let calls: [(&str, &dyn Fn()); 23] = [
         ("query", &|| drop(space.find(query!(Areas)))),
         ("history", &|| drop(space.entries(every_entry()))),
         ("pages", &|| {
@@ -126,6 +126,15 @@ fn a_call_ends_typing_first_and_the_typed_section_reads_beside_it() {
         ("workers", &|| {
             let none = "0".repeat(32);
             space.proposed_workers(none).unwrap_err();
+        }),
+        ("known hosts", &|| {
+            assert!(space.known_hosts().unwrap().linked.is_empty());
+        }),
+        ("forgotten hosts", &|| {
+            space.unlink_forgotten_hosts().unwrap()
+        }),
+        ("pairing", &|| {
+            space.choose_pairing("0".repeat(32)).unwrap_err();
         }),
     ];
     let mut text = "Five days".to_owned();
