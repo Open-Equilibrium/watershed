@@ -66,7 +66,7 @@ oxc_transformer = { workspace = true, optional = true }
 read-fonts = { workspace = true, optional = true }
 rquickjs = { workspace = true, optional = true }
 rusqlite = { workspace = true, features = ["bundled", "functions", "hooks", "limits", "serialize"], optional = true }
-rustix = { workspace = true, features = ["time"], optional = true }
+rustix = { workspace = true, features = ["alloc", "time"], optional = true }
 serde.workspace = true
 serde_json.workspace = true
 write-fonts = { workspace = true, optional = true }
