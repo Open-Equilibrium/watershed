@@ -279,8 +279,12 @@ pub(crate) fn read<S: Store>(
                 setup.filters = answerable(&database, &setup.filters);
                 let linking = setup.filters.iter();
                 for filter in linking.filter(|filter| asks_for_links(&database, filter)) {
-                    let link = database.field(&filter.field)?.link.clone();
-                    uses.extend(link.map(Used::Table));
+                    let Some(link) = database.field(&filter.field)?.link.clone() else {
+                        continue;
+                    };
+                    let moved = workspace.moved_on(&link)?.into_values().flatten();
+                    uses.extend(moved.map(|(there, _)| Used::Table(there)));
+                    uses.push(Used::Table(link));
                 }
                 let points = if setup.over_time {
                     broken = true;
