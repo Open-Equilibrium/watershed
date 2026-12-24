@@ -488,6 +488,39 @@ fn a_group_shows_without_rows_when_asked_for() {
 }
 
 #[test]
+fn a_linked_row_that_moved_to_another_table_is_a_group_without_rows_while_it_is_linked() {
+    let mut b = board();
+    let ticket = b.add(Some(0), &[0], &[]);
+    let area = b.w.areas().unwrap().remove(0).id;
+    let later = table_in_area(&mut b.w, &area, "Later");
+    let moved = Mutation::MoveRows {
+        from: b.epics.clone(),
+        rows: vec![b.themes[0].clone()],
+        to: later,
+        fields: Vec::new(),
+        apart: false,
+    };
+    apply(&mut b.w, moved).unwrap();
+    let epic = b.epic.clone();
+    let shown = |b: &mut Board, linked: usize| {
+        let query = RowQuery {
+            empty_groups: Some(true),
+            filters: vec![asks_for(&b.status, &b.state(1))],
+            limit: 0,
+            ..all()
+        };
+        let groups = b.w.groups(&b.table, &query, &epic).unwrap().groups;
+        let names: Vec<_> = groups.iter().map(|group| b.head(group)).collect();
+        let expected = [("Sign-in", 0), ("Unused", 0), ("Import and export", 0)];
+        let expected = expected.map(|(name, rows)| (name.to_string(), rows));
+        assert_eq!(names, expected[..linked]);
+    };
+    shown(&mut b, 3);
+    set_cell(&mut b.w, &b.table, &ticket, &epic, Links(Vec::new()));
+    shown(&mut b, 2);
+}
+
+#[test]
 fn showing_empty_groups_belongs_to_the_field_it_was_chosen_for() {
     let mut b = board();
     b.add(Some(0), &[0], &[]);
