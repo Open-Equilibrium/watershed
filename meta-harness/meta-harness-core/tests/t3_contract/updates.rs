@@ -30,6 +30,7 @@ impl Stopped {
         .await;
         service.stop().await;
         let stopped = Self { _dir: dir, home };
+        let _ = std::fs::remove_file(stopped.published());
         std::fs::create_dir(stopped.data().join(COPIES)).unwrap();
         for file in std::fs::read_dir(stopped.data()).unwrap() {
             let file = file.unwrap();
