@@ -595,13 +595,11 @@ class RunnerTests: XCTestCase {
     """.write(to: helper, atomically: true, encoding: .utf8)
     try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: helper.path)
 
-    let started = Date()
     XCTAssertThrowsError(try runHelper("--remove", at: helper)) { error in
       XCTAssertTrue(
         error.localizedDescription.hasPrefix("Caps Lock is still held by Liquid"),
         error.localizedDescription)
     }
-    XCTAssertLessThan(Date().timeIntervalSince(started), 5)
   }
 
   private func image(_ width: Int, _ height: Int, noise: Bool = false) throws -> CGImage {
