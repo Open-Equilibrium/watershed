@@ -170,7 +170,7 @@ fn server(space: &LiquidWorkspace, name: &str) -> String {
 
 fn undo_all(space: &LiquidWorkspace) {
     while !names(&space.capabilities_export().unwrap()).is_empty() {
-        assert!(space.undo().unwrap());
+        assert!(space.undo().unwrap().is_some());
     }
 }
 
@@ -312,7 +312,7 @@ fn an_item_like_one_a_host_has_again_by_itself_leaves_it_there_when_undone() {
     add(&space, "mail");
     laptop.sync(&space);
     while names(&space.capabilities_export().unwrap()).contains("mail") {
-        assert!(space.undo().unwrap());
+        assert!(space.undo().unwrap().is_some());
     }
     laptop.sync(&space);
     assert_eq!(laptop.held(), list(["mail", "notes"]));
@@ -390,7 +390,7 @@ fn undoing_a_deletion_and_then_the_take_over_leaves_the_item_on_its_host() {
         host.sync(&space);
         assert_eq!(host.held(), list([]));
     }
-    assert!(space.undo().unwrap());
+    assert!(space.undo().unwrap().is_some());
     for host in [&laptop, &mac] {
         host.sync(&space);
         assert_eq!(host.held(), list(["github"]));
@@ -470,7 +470,10 @@ fn what_changes_while_it_is_sent_leaves_the_host_or_stays_as_if_it_had_been_sent
         laptop.sync(&space)
     };
     laptop.take_over(&space);
-    assert_eq!(read(&|| assert!(space.undo().unwrap())), list(["github"]));
+    assert_eq!(
+        read(&|| assert!(space.undo().unwrap().is_some())),
+        list(["github"])
+    );
     let page = write(&space, "Rev");
     let kept = read(&|| {
         let renamed = space.capabilities_rename(page.clone(), "Review".into());
@@ -525,7 +528,7 @@ fn undoing_the_take_over_of_a_differing_item_leaves_the_hosts_own_text_until_a_c
     };
     take("Laptop");
     assert_eq!(both(), (own.clone(), own.clone()));
-    assert!(space.undo().unwrap());
+    assert!(space.undo().unwrap().is_some());
     for _ in 0..2 {
         assert_eq!(both(), (own.clone(), older.clone()));
         differing(&laptop, &space, "github");
@@ -536,9 +539,9 @@ fn undoing_the_take_over_of_a_differing_item_leaves_the_hosts_own_text_until_a_c
     set_text(&space, "github", "{\"command\": \"newer\"}");
     let (newer, _) = both();
     assert!(newer.contains("newer"));
-    assert!(space.undo().unwrap());
+    assert!(space.undo().unwrap().is_some());
     assert_eq!(both(), (own.clone(), own.clone()));
-    assert!(space.undo().unwrap());
+    assert!(space.undo().unwrap().is_some());
     assert_eq!(both(), (own, older));
     stop(laptop.service);
     stop(mac.service);
@@ -567,7 +570,7 @@ fn undoing_the_take_over_of_a_deletion_leaves_the_item_missing_where_it_was_dele
     assert_eq!(sync(), (list(["notes"]), list(["notes"])));
     let late = Host::new("sent-missing-late");
     late.sync(&space);
-    assert!(space.undo().unwrap());
+    assert!(space.undo().unwrap().is_some());
     for _ in 0..2 {
         assert_eq!(sync(), (list(["notes"]), list(["github", "notes"])));
         differing(&laptop, &space, "github");
@@ -604,7 +607,7 @@ fn a_host_back_from_another_workspace_keeps_its_own_text_when_a_take_over_is_und
         if !undone_while_away {
             laptop.sync(&space);
         }
-        assert!(space.undo().unwrap());
+        assert!(space.undo().unwrap().is_some());
         for _ in 0..2 {
             laptop.sync(&space);
             assert_eq!(laptop.text("github"), own);

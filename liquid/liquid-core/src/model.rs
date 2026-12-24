@@ -13,11 +13,14 @@ pub(crate) const AREAS: &str = "areas";
 pub(crate) const PAGES: &str = "pages";
 pub(crate) const BLOCKS: &str = "blocks";
 pub(crate) const VIEWS: &str = "views";
+pub(crate) const PURGED: &str = "purged";
 pub(crate) const NAME: &str = "name";
 pub(crate) const TITLE: &str = "title";
 pub(crate) const PARENT: &str = "parent";
 pub(crate) const SORT: &str = "sort";
 pub(crate) const DELETED: &str = "deleted";
+pub(crate) const LOST: &str = "lost";
+pub(crate) const UNDONE: &str = "undone";
 pub(crate) const KIND: &str = "kind";
 pub(crate) const TEXT: &str = "text";
 pub(crate) const BLOCK: &str = "block";
@@ -375,7 +378,90 @@ pub(crate) fn mark_deleted(doc: &mut AutoCommit, obj: &ObjId) -> Result<(), Erro
     Ok(doc.put(obj, DELETED, true)?)
 }
 
+pub(crate) fn is_purged(doc: &AutoCommit, map: &str, id: &str) -> bool {
+    child(doc, &ROOT, map)
+        .and_then(|map| child(doc, &map, id))
+        .is_some_and(|entry| string(doc, &entry, PURGED).is_some())
+}
+
+pub(crate) fn mark_purged(doc: &mut AutoCommit, map: &str, id: &str) -> Result<(), Error> {
+    if let Some(map) = child(doc, &ROOT, map)
+        && let Some(entry) = child(doc, &map, id)
+        && string(doc, &entry, PURGED).is_none()
+    {
+        doc.put(&entry, PURGED, "true")?;
+    }
+    Ok(())
+}
+
+pub(crate) fn purged(doc: &AutoCommit, map: &str) -> Vec<String> {
+    placements(doc, map)
+        .into_iter()
+        .map(|(id, _, _)| id)
+        .filter(|id| is_purged(doc, map, id))
+        .collect()
+}
+
+pub(crate) fn children(doc: &AutoCommit, map: &str) -> Vec<(String, ObjId)> {
+    child(doc, &ROOT, map).map_or_else(Vec::new, |map| {
+        let entries = doc.map_range(&map, ..);
+        entries
+            .map(|entry| (entry.key.to_string(), entry.id()))
+            .collect()
+    })
+}
+
+pub(crate) fn holders(doc: &AutoCommit, view: &ObjId) -> Vec<(&'static str, String)> {
+    let joined: Vec<_> = crate::joined::tables_of(doc, view)
+        .map(|table| (TABLES, table))
+        .collect();
+    if !joined.is_empty() {
+        return joined;
+    }
+    let shown = [(TABLE, TABLES), (APP, APPS)].into_iter();
+    shown
+        .filter_map(|(key, map)| Some((map, string(doc, view, key)?)))
+        .collect()
+}
+
+pub(crate) fn showing(doc: &AutoCommit, blocks: &HashSet<String>) -> Vec<String> {
+    let shows = |view: &ObjId| {
+        let holders = holders(doc, view);
+        !holders.is_empty() && holders.iter().all(|(_, block)| blocks.contains(block))
+    };
+    let views = children(doc, VIEWS).into_iter();
+    views
+        .filter(|(_, view)| shows(view))
+        .map(|(id, _)| id)
+        .collect()
+}
+
+pub(crate) fn is_lost(doc: &AutoCommit, obj: &ObjId) -> bool {
+    deleted(doc, obj) && matches!(doc.get(obj, LOST), Ok(Some(_)))
+}
+
+pub(crate) fn mark_lost(doc: &mut AutoCommit, obj: &ObjId, lost: bool) -> Result<(), Error> {
+    if lost {
+        doc.put(obj, LOST, true)?;
+    } else {
+        doc.delete(obj, LOST)?;
+    }
+    Ok(doc.put(obj, DELETED, lost)?)
+}
+
+pub(crate) fn mark_undone(doc: &mut AutoCommit, obj: &ObjId) -> Result<(), Error> {
+    doc.put(obj, UNDONE, true)?;
+    mark_deleted(doc, obj)
+}
+
+pub(crate) fn is_undone(doc: &AutoCommit, obj: &ObjId) -> bool {
+    deleted(doc, obj) && matches!(doc.get(obj, UNDONE), Ok(Some(_)))
+}
+
 pub(crate) fn revive(doc: &mut AutoCommit, obj: &ObjId) -> Result<(), Error> {
+    if is_undone(doc, obj) {
+        doc.delete(obj, UNDONE)?;
+    }
     Ok(doc.put(obj, DELETED, false)?)
 }
 
@@ -389,8 +475,13 @@ pub(crate) fn sort_at(siblings: &[Entry], place: Place<&str>) -> Result<String, 
 
 fn siblings(doc: &AutoCommit, map: &ObjId, parent: Option<&str>) -> Vec<Entry> {
     let mut entries = sorted_in(doc, map);
-    entries.retain(|entry| entry.get(PARENT) == parent);
+    entries.retain(|entry| parent_of(doc, entry) == parent);
     entries
+}
+
+pub(crate) fn parent_of<'a>(doc: &AutoCommit, entry: &'a Entry) -> Option<&'a str> {
+    let parent = entry.get(PARENT)?;
+    live(doc, PAGES, parent).map(|_| parent)
 }
 
 pub(crate) fn live_parent<'a>(
@@ -490,9 +581,24 @@ pub(crate) fn areas(doc: &AutoCommit) -> Vec<Area> {
         .collect()
 }
 
+pub(crate) fn shown(doc: &AutoCommit, map: &str, id: &str) -> Option<ObjId> {
+    let entry = live(doc, map, id)?;
+    let within = (map == TABLES).then(|| string(doc, &entry, AREA)).flatten();
+    let gone = within
+        .and_then(|area| child(doc, &child(doc, &ROOT, AREAS)?, &area))
+        .is_some_and(|area| deleted(doc, &area));
+    (!gone).then_some(entry)
+}
+
 pub(crate) fn tables(doc: &AutoCommit) -> Vec<TableEntry> {
+    let areas = placements(doc, AREAS).into_iter();
+    let gone: HashSet<String> = areas
+        .filter_map(|(area, _, deleted)| deleted.then_some(area))
+        .collect();
+    let within = |entry: &Entry| entry.get(AREA).is_none_or(|area| !gone.contains(area));
     sorted(doc, TABLES)
         .into_iter()
+        .filter(within)
         .map(|entry| TableEntry {
             id: BlockId::stored(&entry.id),
             area: AreaId::stored(entry.get(AREA).unwrap_or_default()),
@@ -504,10 +610,10 @@ pub(crate) fn tables(doc: &AutoCommit) -> Vec<TableEntry> {
         .collect()
 }
 
-fn page_of(entry: &Entry) -> PageEntry {
+fn page_of(entry: &Entry, parent: Option<&str>) -> PageEntry {
     PageEntry {
         id: PageId::stored(&entry.id),
-        parent: entry.get(PARENT).map(PageId::stored),
+        parent: parent.map(PageId::stored),
         title: entry.get(TITLE).unwrap_or_default().to_string(),
         icon: entry.get(ICON).unwrap_or_default().to_string(),
         template: entry.get(TEMPLATE) == Some("true"),
@@ -516,11 +622,16 @@ fn page_of(entry: &Entry) -> PageEntry {
 }
 
 pub(crate) fn page(doc: &AutoCommit, page: &str) -> Option<PageEntry> {
-    entry(doc, PAGES, page).as_ref().map(page_of)
+    let entry = entry(doc, PAGES, page)?;
+    Some(page_of(&entry, parent_of(doc, &entry)))
 }
 
 pub(crate) fn pages(doc: &AutoCommit) -> Vec<PageEntry> {
-    let all: Vec<PageEntry> = sorted(doc, PAGES).iter().map(page_of).collect();
+    let entries = sorted(doc, PAGES);
+    let known: HashSet<&str> = entries.iter().map(|entry| entry.id.as_str()).collect();
+    let parent = |entry| Entry::get(entry, PARENT).filter(|parent| known.contains(parent));
+    let entries = entries.iter().map(|entry| page_of(entry, parent(entry)));
+    let all: Vec<PageEntry> = entries.collect();
     let mut children: HashMap<Option<String>, Vec<PageEntry>> = HashMap::new();
     for page in &all {
         let parent = page
