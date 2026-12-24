@@ -1,5 +1,6 @@
 use std::time::{Duration, Instant};
 
+use super::typing_rows::Mover;
 use super::*;
 use crate::SectionEdit::{Insert, Splice};
 use crate::{Changed, KeptKind, Operation, SectionEdit, TextMark};
@@ -8,7 +9,7 @@ fn owner() -> Actor {
     Actor::Person(PersonId::new("benni"))
 }
 
-fn letters(at: usize, delete: usize, insert: &str) -> SectionEdit {
+pub(super) fn letters(at: usize, delete: usize, insert: &str) -> SectionEdit {
     Splice {
         at,
         delete,
@@ -226,7 +227,7 @@ fn pages(w: &mut Workspace<Flaky>) -> Vec<(AreaId, PageId, String)> {
     found
 }
 
-fn recovered(w: &mut Workspace<Flaky>) -> Vec<(AreaId, PageId, String)> {
+pub(super) fn recovered(w: &mut Workspace<Flaky>) -> Vec<(AreaId, PageId, String)> {
     let mut found = pages(w);
     found.retain(|(_, _, title)| title == RECOVERED);
     for (_, page, text) in &mut found {
@@ -568,6 +569,7 @@ struct Model {
     w: Option<Workspace<Flaky>>,
     now: i64,
     pages: Vec<Told>,
+    mover: Mover,
     lost: Vec<PageId>,
     unreadable: bool,
     recovered: Vec<String>,
@@ -576,16 +578,19 @@ struct Model {
     full: bool,
     refused: usize,
     shown_held: usize,
+    moved: [usize; 3],
 }
 
 impl Model {
     fn new() -> Self {
         let mut w = Workspace::create(PersonId::new("benni"), Flaky::default()).unwrap();
         apply(&mut w, name("0")).unwrap();
+        let mover = Mover::new(&mut w);
         let mut model = Self {
             w: Some(w),
             now: 1_000_000,
             pages: Vec::new(),
+            mover,
             lost: Vec::new(),
             unreadable: false,
             recovered: Vec::new(),
@@ -594,6 +599,7 @@ impl Model {
             full: false,
             refused: 0,
             shown_held: 0,
+            moved: [0; 3],
         };
         model.add_page();
         model.add_page();
@@ -614,10 +620,17 @@ impl Model {
         });
     }
 
-    fn key(&mut self, dice: &mut wander::Dice) {
-        let on = usize::from(dice.below(8) == 0);
-        let told = &self.pages[on];
-        let end = told.text.len();
+    fn on(&mut self, on: usize) -> (&PageId, &BlockId, &mut Vec<char>) {
+        match self.pages.get_mut(on) {
+            Some(told) => (&told.page, &told.block, &mut told.text),
+            None => (&self.mover.page, &self.mover.block, &mut self.mover.text),
+        }
+    }
+
+    fn key(&mut self, on: usize, dice: &mut wander::Dice) {
+        let letter = char::from_u32(self.letters).unwrap();
+        let (page, block, text) = self.on(on);
+        let end = text.len();
         let at = if dice.below(6) == 0 {
             dice.below(end + 1)
         } else {
@@ -625,23 +638,62 @@ impl Model {
         };
         let delete = if dice.below(3) == 0 { at.min(1) } else { 0 };
         let from = at - delete;
-        let insert = (delete == 0).then(|| char::from_u32(self.letters).unwrap());
-        self.letters += 1;
+        let insert = (delete == 0).then_some(letter);
         let text = insert.map(String::from).unwrap_or_default();
-        let request = Request {
-            actor: owner(),
-            origin: Origin::Ui,
-            mutation: Mutation::EditSection {
-                page: told.page.clone(),
-                block: told.block.clone(),
-                edits: vec![letters(1 + from, delete, &text)],
-            },
-        };
+        let request = typed_on(
+            (page.clone(), block.clone()),
+            letters(1 + from, delete, &text),
+        );
+        self.letters += 1;
         let now = self.now;
         match self.w().type_at(request, now) {
-            Ok(_) => drop(self.pages[on].text.splice(from..from + delete, insert)),
+            Ok(_) => drop(self.on(on).2.splice(from..from + delete, insert)),
             Err(Error::NoChange) if delete == 0 && insert.is_none() => {}
             Err(error) => self.refuse(&error),
+        }
+    }
+
+    fn key_on_a_closed_page(&mut self, at: usize) {
+        let Some(place) = self.mover.closed(at) else {
+            return;
+        };
+        let now = self.now;
+        match self.w().type_at(typed_on(place, letters(1, 0, "x")), now) {
+            Err(Error::Refused(_)) => {}
+            Err(error) => self.refuse(&error),
+            Ok(_) => panic!("a closed Page takes a key"),
+        }
+    }
+
+    fn move_row(&mut self, dice: &mut wander::Dice) {
+        if dice.below(3) == 0 {
+            self.key(2, dice);
+            self.w().store.writes_left = Some(0);
+        }
+        self.w().finish_typing().ok();
+        let held = self.w().typing_held().is_some();
+        let (to, apart) = (dice.below(2), dice.below(2) == 0);
+        if held && dice.below(2) == 0 {
+            self.w().store.writes_left = None;
+        }
+        let w = self.w.as_mut().unwrap();
+        match self.mover.go(w, to, apart) {
+            Ok(()) => self.moved[usize::from(held)] += 1,
+            Err(error) => {
+                self.moved[2] += usize::from(held);
+                self.refuse(&error);
+            }
+        }
+        if !self.full {
+            self.w().store.writes_left = None;
+        }
+    }
+
+    fn say(&mut self) {
+        self.w().finish_typing().ok();
+        let w = self.w.as_mut().unwrap();
+        if let Err(error) = self.mover.say(w) {
+            self.refuse(&error);
         }
     }
 
@@ -718,6 +770,7 @@ impl Model {
             let text = text_of(self.w(), &page, &block).unwrap();
             assert_eq!(text, String::from_iter(&self.pages[at].text), "{step}");
         }
+        self.mover.check(self.w.as_mut().unwrap(), held, step);
         assert_eq!(self.w().name_and_icon().unwrap().0, self.name, "{step}");
         let all = crate::EntryQuery {
             limit: 20,
@@ -737,7 +790,7 @@ impl Model {
 }
 
 impl Model {
-    fn state(&mut self) -> (Vec<String>, String) {
+    fn state(&mut self) -> (Vec<String>, String, Vec<(usize, String, usize)>) {
         let at: Vec<_> = self
             .pages
             .iter()
@@ -745,14 +798,16 @@ impl Model {
             .collect();
         let text = |(page, block): &(PageId, BlockId)| text_of(self.w(), page, block).unwrap();
         let texts = at.iter().map(text).collect();
-        (texts, self.w().name_and_icon().unwrap().0)
+        let row = self.mover.shown(self.w.as_mut().unwrap());
+        (texts, self.w().name_and_icon().unwrap().0, row)
     }
 
     fn step_back_and_forth(&mut self, steps: usize) -> usize {
         let mut states = vec![self.state()];
         for _ in 0..steps {
-            if self.w().undo(&owner()).unwrap().is_none() {
-                break;
+            match self.w().undo(&owner()) {
+                Ok(None) | Err(Error::MovedSince(_)) => break,
+                undone => drop(undone.unwrap()),
             }
             if self.pages.iter().any(|one| {
                 let w = self.w.as_mut().unwrap();
@@ -769,6 +824,18 @@ impl Model {
             assert_eq!(self.state(), state);
         }
         stepped
+    }
+}
+
+pub(super) fn typed_on((page, block): (PageId, BlockId), edit: SectionEdit) -> Request {
+    Request {
+        actor: owner(),
+        origin: Origin::Ui,
+        mutation: Mutation::EditSection {
+            page,
+            block,
+            edits: vec![edit],
+        },
     }
 }
 
@@ -792,7 +859,8 @@ fn query() -> crate::EntryQuery {
 #[test]
 fn no_order_of_failures_loses_doubles_or_hides_what_was_acknowledged() {
     let (mut refused, mut held, mut recovered, mut stepped) = (0, 0, 0, 0);
-    for seed in 0..30 {
+    let mut moved = [0; 3];
+    for seed in 0..36 {
         let mut dice = wander::Dice(seed);
         let mut model = Model::new();
         for at in 0..60 {
@@ -803,7 +871,7 @@ fn no_order_of_failures_loses_doubles_or_hides_what_was_acknowledged() {
             let left = model.full.then(|| dice.below(3));
             model.w().store.writes_left = left;
             model.w().store.read_fails_in = (dice.below(4) == 0).then(|| dice.below(6));
-            let kind = dice.below(21);
+            let kind = dice.below(30);
             let step = format!("seed {seed}, step {at}, kind {kind}");
             match kind {
                 0 => model.rename(at),
@@ -838,7 +906,10 @@ fn no_order_of_failures_loses_doubles_or_hides_what_was_acknowledged() {
                     model.unreadable = true;
                     model.reopen(false);
                 }
-                _ => model.key(&mut dice),
+                21..=23 => model.move_row(&mut dice),
+                24 => model.say(),
+                25 => model.key_on_a_closed_page(at),
+                _ => model.key([0, 0, 0, 0, 0, 1, 2, 2][dice.below(8)], &mut dice),
             }
             if dice.below(3) == 0 {
                 model.check(&step);
@@ -854,11 +925,15 @@ fn no_order_of_failures_loses_doubles_or_hides_what_was_acknowledged() {
         refused += model.refused;
         held += model.shown_held;
         recovered += model.recovered.len();
+        for (all, own) in moved.iter_mut().zip(model.moved) {
+            *all += own;
+        }
     }
     assert!(
         refused > 25 && held > 25 && recovered > 12 && stepped > 75,
         "{refused} {held} {recovered} {stepped}"
     );
+    assert!(moved.iter().all(|times| *times > 5), "{moved:?}");
 }
 
 #[test]

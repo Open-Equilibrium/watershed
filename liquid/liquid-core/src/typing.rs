@@ -32,10 +32,16 @@ pub(crate) struct Typing {
     told: bool,
 }
 
+#[derive(Clone, Debug, PartialEq)]
+struct Stands {
+    area: AreaId,
+    closed: bool,
+}
+
 #[derive(Debug)]
 pub(crate) struct Held {
     why: Error,
-    area: Option<AreaId>,
+    stands: Option<Stands>,
     tried: Instant,
     told: bool,
 }
@@ -433,20 +439,26 @@ impl<S: Store> Workspace<S> {
 
     fn hold(&mut self, error: Error, earlier: Option<Held>) -> Error {
         let page = self.typing.as_ref().map(|open| open.page.clone());
-        let area = page.and_then(|page| {
+        let stands = page.and_then(|page| {
             self.close_page(&page);
-            self.area_of(&page).ok()
+            self.stands(&page)
         });
         if earlier.is_none() {
             self.ended.push(Changed::Workspace);
         }
         self.held = Some(Held {
             why: error.clone(),
-            area,
+            stands,
             tried: Instant::now(),
             told: earlier.is_some_and(|held| held.told),
         });
         error
+    }
+
+    fn stands(&mut self, page: &PageId) -> Option<Stands> {
+        let area = self.area_of(page).ok()?;
+        let closed = self.is_closed(page).ok()?;
+        Some(Stands { area, closed })
     }
 
     pub(crate) fn refused_by_draft<'a>(
@@ -459,11 +471,11 @@ impl<S: Store> Workspace<S> {
             let of_a_page = |one: &Document| matches!(one, Document::Page(_));
             return documents.any(of_a_page).then(|| held.why.clone());
         };
-        let (why, area, page) = (held.why.clone(), held.area.clone(), open.page.clone());
+        let (why, stood, page) = (held.why.clone(), held.stands.clone(), open.page.clone());
         let document = Document::Page(page.clone());
         let moved = matches!(operation, Operation::Mutation(Mutation::MovePage { page: moved, .. }) if *moved == page);
         let touched = moved || documents.any(|one| *one == document);
-        (touched || self.area_of(&page).ok() != area).then_some(why)
+        (touched || self.stands(&page) != stood).then_some(why)
     }
 
     fn read_draft(&mut self) -> Result<Option<Typing>, Error> {

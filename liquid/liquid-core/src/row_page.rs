@@ -422,10 +422,15 @@ impl<S: Store> Workspace<S> {
         Ok(Some(table))
     }
 
+    pub(crate) fn is_closed(&mut self, page: &PageId) -> Result<bool, Error> {
+        let at = self.row_of(page)?;
+        let closed = at.map(|at| self.closed(&at)).transpose()?.flatten();
+        Ok(closed.as_ref() == Some(page))
+    }
+
     pub(crate) fn refuse_row_page(&mut self, mutation: &Mutation) -> Result<(), Error> {
         if let Some(page) = mutation.page()
-            && let Some(at) = self.row_of(page)?
-            && self.closed(&at)?.as_ref() == Some(page)
+            && self.is_closed(page)?
         {
             return Err(Error::Refused(CLOSED.into()));
         }
