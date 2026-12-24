@@ -382,9 +382,13 @@ pub(crate) struct Siblings {
 
 impl Siblings {
     pub(crate) fn read(doc: &AutoCommit, map: &ObjId, among: impl Fn(&Entry) -> bool) -> Self {
-        let every = every(doc, map).filter(among);
-        let (mut living, gone): (Vec<_>, Vec<_>) = every.partition(Entry::is_live);
-        let mut gone: Vec<Gone> = gone.iter().filter_map(Entry::gone).collect();
+        let (mut living, mut gone) = (Vec::new(), Vec::new());
+        for entry in every(doc, map).filter(among) {
+            match entry.is_live() {
+                true => living.push(entry),
+                false => gone.extend(entry.gone()),
+            }
+        }
         living.sort_by(order);
         gone.sort_by(order);
         Self { living, gone }

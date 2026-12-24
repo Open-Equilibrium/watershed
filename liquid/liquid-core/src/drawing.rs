@@ -439,8 +439,10 @@ pub(crate) fn edit(
         placed.sort_by(order);
         placed
     };
-    let (mut stack, mut gone) = (placed(&live), placed(&erased));
-    gone.retain(|(sort, _)| !sort.is_empty());
+    let (mut stack, gone) = match add {
+        [] => (Vec::new(), Vec::new()),
+        _ => (placed(&live), placed(&erased)),
+    };
     let (mut pages, mut all) = tally(
         live.iter()
             .chain(&erased)

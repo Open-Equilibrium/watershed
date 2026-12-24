@@ -320,9 +320,10 @@ impl Index {
         let mut renumbered = false;
         let mut placed: HashMap<&RowId, Indexed> = HashMap::new();
         let mut from = self.rows.len();
-        if !self.gone.is_empty() {
-            let read: HashSet<&str> = rows.iter().map(RowId::as_str).collect();
-            self.gone.retain(|(_, row)| !read.contains(row.as_str()));
+        let beside = rows.iter().filter(|row| !self.positions.contains_key(row));
+        let beside: HashSet<&str> = beside.map(RowId::as_str).collect();
+        if !beside.is_empty() {
+            self.gone.retain(|(_, row)| !beside.contains(row.as_str()));
         }
         let kept = self.gone.len();
         for row in rows {
