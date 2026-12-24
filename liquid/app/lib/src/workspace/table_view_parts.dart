@@ -143,10 +143,20 @@ class const SetupControl({
   }
 }
 
+typedef MenuSetting = ({
+  IconData icon,
+  String label,
+  String value,
+  String? note,
+  Future<String?> Function()? further,
+  VoidCallback onTap,
+});
+
 class const MoreMenu({
   super.key,
   required final List<(IconData, String, VoidCallback)> items,
   final List<(IconData, String, VoidCallback)> plain = const [],
+  final MenuSetting Function()? setting,
   final bool visible = true,
 }) extends StatefulWidget {
   @override
@@ -155,9 +165,16 @@ class const MoreMenu({
 
 class _MoreMenuState() extends State<MoreMenu> {
   final _menu = OverlayPortalController();
+  String? _further;
 
   void _close() {
     if (mounted && _menu.isShowing) setState(_menu.hide);
+  }
+
+  Future<void> _opened() async {
+    setState(() => _further = null);
+    final further = await widget.setting?.call().further?.call();
+    if (mounted && further != null) setState(() => _further = further);
   }
 
   void _changed() {
@@ -171,10 +188,23 @@ class _MoreMenuState() extends State<MoreMenu> {
       onTap();
     }
 
-    final entries = <MenuEntry>[
+    List<MenuEntry> entries() => [
+      if (widget.setting?.call() case final setting?)
+        MenuRow(
+          icon: setting.icon,
+          label: setting.label,
+          detail: setting.value,
+          wrap: setting.note != null || _further != null,
+          description: switch ([?setting.note, ?_further]) {
+            [] => null,
+            final notes => '${setting.value}. ${notes.join(' ')}',
+          },
+          onTap: () => run(setting.onTap),
+        ),
       for (final (icon, label, onTap) in widget.plain)
         MenuRow(icon: icon, label: label, onTap: () => run(onTap)),
-      if (widget.plain.isNotEmpty && widget.items.isNotEmpty)
+      if ((widget.setting != null || widget.plain.isNotEmpty) &&
+          widget.items.isNotEmpty)
         const MenuDivider(),
       for (final (icon, label, onTap) in widget.items)
         MenuRow(
@@ -193,8 +223,8 @@ class _MoreMenuState() extends State<MoreMenu> {
         icon: LucideIcons.ellipsis,
         tooltip: 'More actions',
         width: 220,
-        entries: (_) => entries,
-        onOpen: _changed,
+        entries: (_) => entries(),
+        onOpen: () => _opened().ignore(),
         onClose: _changed,
       ),
     );

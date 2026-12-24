@@ -9,7 +9,7 @@ use crate::model::{self, APPS, AREAS, NAME, PAGES, TABLES, TITLE, VIEWS};
 use crate::root_map;
 use crate::source::SOURCES;
 use crate::store::{Store, Write};
-use crate::workspace::{Recorded, header};
+use crate::workspace::{Loaded, Recorded, header};
 use crate::workspace_index::removed as removed_index;
 use crate::{
     Action, ActionId, Actor, Applied, AreaId, AttachmentId, BlockId, Changed, Document, Error,
@@ -771,6 +771,9 @@ impl<S: Store> Workspace<S> {
                 Document::Comments(page) => comment::begin(&self.device, page)?.doc,
                 _ => root_map::document(root_map::names(&kept), &self.device),
             };
+            if let Document::Page(page) = &kept {
+                self.hold_as_stored(page)?;
+            }
             let doc = self.doc(&kept)?;
             patch::rebuild(doc, &mut fresh)?;
             let options = || {
@@ -792,13 +795,12 @@ impl<S: Store> Workspace<S> {
             });
             recorded.dropped.push(kept.clone());
             if let Some(loaded) = self.docs.get_mut(&kept) {
-                loaded.doc = fresh;
-                loaded.past = None;
-                loaded.chunks = 1;
-                loaded.bytes = bytes;
-                loaded.uncompressed = uncompressed;
-                loaded.order = None;
-                loaded.databases.clear();
+                *loaded = Loaded {
+                    bytes,
+                    uncompressed,
+                    ..Loaded::new(fresh, 1)
+                };
+                loaded.follows.stay_until(self.changes);
             }
         }
         let reviewed = redact.iter().any(|action| crate::by_agent(&action.actor));
