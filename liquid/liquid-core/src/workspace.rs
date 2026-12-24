@@ -17,6 +17,7 @@ use crate::review::Reviewed;
 use crate::root_map;
 use crate::store::{Store, Write};
 use crate::typing::{Held, Typing};
+use crate::workspace_commit::holds_large_change;
 use crate::{
     Action, ActionId, Actor, AreaId, BlockId, Changed, Created, Document, Error, INDEX_VERSION,
     IndexWrite, Operation, Origin, PageId, Permission, PersonId, SourceId, clock, comment,
@@ -77,6 +78,8 @@ pub(crate) struct Loaded {
     pub(crate) used: u64,
     pub(crate) chunks: usize,
     pub(crate) bytes: usize,
+    pub(crate) packed: usize,
+    pub(crate) slow: bool,
     pub(crate) uncompressed: usize,
     pub(crate) order: Option<Order>,
     pub(crate) databases: HashMap<BlockId, database::Index>,
@@ -92,6 +95,8 @@ impl Loaded {
             used: 0,
             chunks,
             bytes: 0,
+            packed: 0,
+            slow: false,
             uncompressed: 0,
             order: None,
             databases: HashMap::new(),
@@ -103,6 +108,13 @@ impl Loaded {
 
     pub(crate) fn rests(&self) -> bool {
         self.chunks > 0 && self.doc.pending_ops() == 0
+    }
+
+    pub(crate) fn was_packed(&mut self, bytes: usize) {
+        self.chunks = 1;
+        self.bytes = bytes;
+        self.packed = bytes;
+        self.slow = false;
     }
 
     pub(crate) fn grew(&mut self, change: &automerge::Change) {
@@ -543,6 +555,8 @@ impl<S: Store> Workspace<S> {
                     let mut doc = model::load(&chunks.concat(), &self.device)?;
                     Loaded {
                         bytes: chunks.iter().map(Vec::len).sum(),
+                        packed: chunks[0].len(),
+                        slow: chunks[1..].iter().any(|chunk| holds_large_change(chunk)),
                         uncompressed: doc.save_nocompress().len(),
                         ..Loaded::new(doc, chunks.len())
                     }

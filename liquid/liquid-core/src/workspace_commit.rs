@@ -112,6 +112,14 @@ pub(crate) fn trigger(
     }
 }
 
+fn is_large(change: &automerge::Change) -> bool {
+    change.len() >= COMPACT_CHANGE
+}
+
+pub(crate) fn holds_large_change(chunk: &[u8]) -> bool {
+    automerge::Change::try_from(chunk).is_ok_and(|change| is_large(&change))
+}
+
 fn is_oversized(document: &Document, loaded: &Loaded, cap: usize) -> bool {
     matches!(document, Document::Page(_)) && loaded.bytes > cap
 }
@@ -402,17 +410,21 @@ impl<S: Store> Workspace<S> {
             if let Some(change) = &change {
                 loaded.grew(change);
             }
-            let large = change.as_ref().is_some_and(|it| it.len() >= COMPACT_CHANGE);
-            if large || loaded.chunks >= COMPACT_AFTER {
+            let large = change.as_ref().is_some_and(is_large);
+            let packs = match loaded.is_big() {
+                true => loaded.packs_in_the_edit(),
+                false => large || loaded.chunks >= COMPACT_AFTER,
+            };
+            if packs {
                 let snapshot = loaded.doc.save();
-                loaded.bytes = snapshot.len();
-                loaded.chunks = 1;
+                loaded.was_packed(snapshot.len());
                 oversized |= is_oversized(&document, loaded, cap);
                 writes.push(Write::Replace { document, snapshot });
             } else if let Some(mut change) = change {
                 let chunk = change.bytes().into_owned();
                 loaded.bytes += chunk.len();
                 loaded.chunks += 1;
+                loaded.slow |= large;
                 oversized |= is_oversized(&document, loaded, cap);
                 writes.push(Write::Append { document, chunk });
             }

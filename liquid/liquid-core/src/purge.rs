@@ -794,8 +794,7 @@ impl<S: Store> Workspace<S> {
             if let Some(loaded) = self.docs.get_mut(&kept) {
                 loaded.doc = fresh;
                 loaded.past = None;
-                loaded.chunks = 1;
-                loaded.bytes = bytes;
+                loaded.was_packed(bytes);
                 loaded.uncompressed = uncompressed;
                 loaded.order = None;
                 loaded.databases.clear();
