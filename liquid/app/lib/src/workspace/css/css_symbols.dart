@@ -72,6 +72,9 @@ const _texted = {
   'Hiragino Mincho ProN': '☝',
 };
 
+const _mayBeEmoji = r'\p{Emoji}';
+const _isEmoji = r'\p{Emoji_Presentation}';
+
 enum EmojiWay() {
   text,
   emoji,
@@ -85,8 +88,8 @@ enum EmojiWay() {
     unicode => _shown.hasMatch(.fromCharCode(code)),
   };
 
-  static final _emoji = RegExp(r'\p{Emoji}', unicode: true);
-  static final _shown = RegExp(r'\p{Emoji_Presentation}', unicode: true);
+  static final _emoji = RegExp(_mayBeEmoji, unicode: true);
+  static final _shown = RegExp(_isEmoji, unicode: true);
 }
 
 const _typed =
