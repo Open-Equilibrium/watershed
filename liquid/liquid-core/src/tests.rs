@@ -625,6 +625,20 @@ fn a_restore_that_fails_after_its_patches_leaves_the_page_as_it_was() {
 }
 
 #[test]
+fn an_area_that_cannot_be_read_for_a_moment_loses_no_page() {
+    let mut workspace = Workspace::create(PersonId::new("benni"), Flaky::default()).unwrap();
+    let (area, page) = new_page(&mut workspace);
+    let within = Document::Area(area.clone());
+    workspace.docs.remove(&within);
+    workspace.store.unreadable_once = Some(within.clone());
+    assert_eq!(workspace.area_of(&page), Ok(area));
+    apply(&mut workspace, Mutation::DeletePage { page: page.clone() }).unwrap();
+    workspace.docs.remove(&within);
+    workspace.store.unreadable_once = Some(within);
+    assert_eq!(workspace.area_of(&page), Err(Error::NotFound));
+}
+
+#[test]
 fn an_unreadable_area_does_not_hide_a_page_in_another_area() {
     let mut workspace = Workspace::create(PersonId::new("benni"), MemoryStore::default()).unwrap();
     let (broken, _) = new_page(&mut workspace);
